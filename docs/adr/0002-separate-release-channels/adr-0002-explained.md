@@ -35,7 +35,7 @@ Today every new OpenPost version goes to everyone at the same moment: the Hosted
 
 - Self-hosters wait longer for new features. In return, those features have run on Hosted and on test installs first.
 - The release tools need to understand test versions, for example `9.2.0-rc.1`. Today they only understand stable numbers.
-- The npm packages (CLI, SDK and the n8n integration) need the same split: test versions under `next`, stable versions under `latest`.
+- The npm packages (CLI, SDK and the n8n integration) need the same split: test versions under `next`, stable versions under `latest`. As with the images, `latest` never moves back to an older version; a fix for an older line gets its own tag, such as `latest-1.2`.
 
 ## Terms used
 

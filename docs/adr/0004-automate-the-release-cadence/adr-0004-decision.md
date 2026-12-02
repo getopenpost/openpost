@@ -43,7 +43,7 @@ The candidate ships through the existing release flow, which publishes the `beta
 - no open issue labelled `regression` is linked to this candidate;
 - the upgrade test ([ADR 0003](../0003-gate-stable-on-an-upgrade-test/adr-0003-decision.md)) passed for the candidate's exact digest;
 - the release branch CI is green;
-- the candidate contains every urgent fix that reached stable since it was cut.
+- the candidate contains every urgent fix that is in a stable release at promotion time, including fixes that were already stable when it was cut.
 
 Promotion adds the stable tags to the tested digest (ADR 0002); it never rebuilds. A shared tag (`latest`, `X`, `X.Y`) only ever moves forward: promoting `1.2.1` after `1.3.0` adds `v1.2.1` and `1.2`, but leaves `latest` and `1` on `1.3.0`. When the conditions do not hold, the workflow reports why and tries again the next day.
 
@@ -79,6 +79,6 @@ An existing tag is never moved or recreated.
 ## Confirmation
 
 - Scheduled cut, backport and promotion workflows exist, and the workflow contract check (`bun run check -- workflows`) covers them.
-- The promotion workflow refuses an ordinary candidate younger than 7 days, any candidate with an open linked `regression` or without a green upgrade test for its digest, any promotion to a version other than the candidate's target, and any candidate that lacks an urgent fix already in stable. It never moves a shared tag backward or reuses a candidate tag. Each refusal is covered by a test of the promotion script.
+- The promotion workflow refuses an ordinary candidate younger than 7 days, any candidate with an open linked `regression` or without a green upgrade test for its digest, any promotion to a version other than the candidate's target, and any candidate that lacks an urgent fix that is in a stable release at promotion time. It never moves a shared tag backward or reuses a candidate tag. Each refusal is covered by a test of the promotion script.
 - `AGENTS.md` reflects the narrower release authority.
 - After two cycles, the GitHub releases page shows stable releases about every two weeks, with pre-releases between them.

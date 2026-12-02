@@ -31,7 +31,7 @@ We will publish three release channels and only promote to `latest` from stable:
 | stable  | `vX.Y.Z` tags                      | `latest`, `X`, `X.Y`, `vX.Y.Z` | latest release | self-hosted installs            |
 
 - Release candidates use SemVer pre-release identifiers. Only stable tags move `latest`, `X`, `X.Y` and GitHub's latest release. A pre-release never does. These shared tags and GitHub's latest release only move forward, so a patch for an older line (for example `1.2.1` after `1.3.0`) gets its own tags and `1.2`, but not `latest` or `1`.
-- Hosted deploys every release candidate automatically. Hosted is where a candidate meets real data first, under the maintainer's watch, before it becomes stable.
+- Hosted deploys every release candidate automatically, but never moves to an older version than it runs. Hosted is where a candidate meets real data first, under the maintainer's watch, before it becomes stable. A candidate for an older line, such as an urgent `1.2.1` while Hosted runs a `1.3` candidate, is not deployed to Hosted; Hosted gets that fix from the newer candidate it is backported to (ADR 0004), so it never runs older code against data a newer release has migrated.
 - Between candidates, a maintainer can also deploy an edge build to Hosted through a manual dispatch. The build must pass the same gates as tag CI first. This keeps Hosted's cadence in the maintainer's hands without moving any channel that self-hosters follow.
 - The same digest moves through the channels. Promotion adds tags to the image that was tested; it never rebuilds.
 - The self-hosting documentation recommends `latest` or a pinned `X.Y` for production, and `beta` only for testing.
@@ -43,7 +43,7 @@ How candidates are cut, how long they soak and what gates promotion is decided i
 - Self-hosters get fewer, better-tested releases. A breaking release reaches them only after it has run on Hosted and on beta installs.
 - Hosted keeps a fast cadence, and the maintainer keeps the freedom to ship to Hosted quickly.
 - `release.yml`, `scripts/release.mjs` and `scripts/next-release-version.mjs` need pre-release support; `next-release-version.mjs` accepts only stable versions today. The public-site and changelog flow must treat pre-releases as not yet released.
-- npm packages (`@getopenpost/cli`, SDK, n8n) need a matching rule: publish pre-releases under the `next` dist-tag, and stable releases under `latest`.
+- npm packages (`@getopenpost/cli`, SDK, n8n) need a matching rule: publish pre-releases under the `next` dist-tag, and stable releases under `latest`, which also only moves forward. A stable patch for an older line, such as `1.2.1` after `1.3.0`, is published under the dist-tag `latest-1.2` instead, so `npm install` keeps resolving to the newest stable line.
 - Users who follow `latest` today change nothing; they simply receive stable releases only.
 
 ## Alternatives considered

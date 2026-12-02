@@ -296,7 +296,8 @@ async function ship() {
   );
 }
 
-// Main pushes and manual dispatches on main both run every core gate. A
+// GitHub's branch and SHA filters on the runs list can lag new runs by hours,
+// so lookups list the workflow's recent runs and filter them locally.
 async function pollWorkflowRunId(args, missingMessage) {
   for (let attempt = 0; attempt < 36; attempt += 1) {
     const result = runOptional(args);
@@ -307,6 +308,7 @@ async function pollWorkflowRunId(args, missingMessage) {
   throw new Error(missingMessage);
 }
 
+// Main pushes and manual dispatches on main both run every core gate. A
 // changelog-only commit skips push CI, so dispatch CI for it instead.
 async function waitForMainRun(revision) {
   return pollWorkflowRunId(
@@ -316,14 +318,12 @@ async function waitForMainRun(revision) {
       "list",
       "--workflow",
       "CI",
-      "--branch",
-      "main",
       "--limit",
       "30",
       "--json",
-      "databaseId,headSha,event",
+      "databaseId,headBranch,headSha,event",
       "--jq",
-      `[.[] | select(.headSha == "${revision}" and (.event == "push" or .event == "workflow_dispatch")) | .databaseId] | max // empty`,
+      `[.[] | select(.headBranch == "main" and .headSha == "${revision}" and (.event == "push" or .event == "workflow_dispatch")) | .databaseId] | max // empty`,
     ],
     `CI did not start on main for ${revision}. If the commit only changed CHANGELOG.md or changes/, run gh workflow run CI --ref main and resume ship.`,
   );
@@ -365,14 +365,12 @@ async function waitForTagRun(workflow, tag, revision) {
       "list",
       "--workflow",
       workflow,
-      "--branch",
-      tag,
       "--limit",
-      "5",
+      "30",
       "--json",
-      "databaseId,headSha",
+      "databaseId,headBranch,headSha",
       "--jq",
-      `[.[] | select(.headSha == "${revision}") | .databaseId] | max // empty`,
+      `[.[] | select(.headBranch == "${tag}" and .headSha == "${revision}") | .databaseId] | max // empty`,
     ],
     `${workflow} did not start for ${tag}`,
   );

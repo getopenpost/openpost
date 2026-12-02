@@ -242,6 +242,11 @@ func (commands publicationApplication) CreateFromWorkflow(ctx context.Context, u
 	if err != nil {
 		return PublicationResponse{}, err
 	}
+	// No one picks destinations during a run, so a draft without them would
+	// only fail later at approval or open in the composer with its defaults.
+	if len(prepared.input.Renditions) == 0 {
+		return PublicationResponse{}, publicationservice.NewError(publicationservice.ErrorInvalidInput, errors.New("Select at least one destination"))
+	}
 	publication := publicationModelFromCreate(prepared.input, userID, publicationCreationSource(ctx, userID), prepared.repostOverrideJSON, prepared.now)
 	request.ResourceID = publication.ID
 	result, err := idempotency.Execute(ctx, commands.handler.db, request, func(txCtx context.Context, tx bun.Tx) (PublicationResponse, error) {

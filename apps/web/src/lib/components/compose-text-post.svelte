@@ -60,7 +60,11 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { MediaQuery, SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { client, type SocialAccount, type Workspace } from '#lib/api/client.ts';
-	import { loadCapabilityCatalog, loadWorkspaceAccounts } from '#lib/api/performance-cache.ts';
+	import {
+		loadCapabilityCatalog,
+		loadWorkspaceAccounts,
+		loadWorkspaceSocialSets
+	} from '#lib/api/performance-cache.ts';
 	import {
 		nextPostingSlotQueryOptions,
 		publicationDetailQueryOptions,
@@ -2871,6 +2875,8 @@
 			].map((media) => [media.id, media.alt_text ?? ''])
 		);
 		hydrateCanonicalSettings(publication);
+		if ((publication.renditions ?? []).length === 0)
+			await applyDefaultSocialSet(publication.workspace_id);
 		savedCardRenditions = publication.renditions;
 		refreshSavedTextCardPreviews();
 		if (resolveAfter) await capabilityResolver.resolveCapabilities();
@@ -3421,6 +3427,21 @@
 			return !account || !mediaRequirement(account);
 		});
 		if (keep.length > 0 && keep.length < selectedAccountIds.length) selectedAccountIds = keep;
+	}
+
+	// A saved post without destinations starts from the default Social Set, as a new post does.
+	async function applyDefaultSocialSet(workspaceId: string) {
+		let sets: SocialSet[];
+		try {
+			sets = await loadWorkspaceSocialSets(workspaceId);
+		} catch {
+			// The destination control reports the failure and keeps the account fallback.
+			return;
+		}
+		const defaultSet = sets.find((set) => set.is_default);
+		if (defaultSet && selectedWorkspaceId === workspaceId) {
+			applySocialSet(defaultSet, { automatic: true });
+		}
 	}
 
 	function applySocialSet(set: SocialSet | null, options: { automatic?: boolean } = {}) {

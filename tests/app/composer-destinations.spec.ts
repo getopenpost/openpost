@@ -783,4 +783,49 @@ test.describe("text cards", () => {
     await page.getByRole("button", { name: "Dismiss", exact: true }).click();
     await expect(customize).toHaveCount(0);
   });
+
+  test("a saved draft without destinations opens with the default Social Set", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `default-set-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Default set");
+    const headers = { Authorization: `Bearer ${auth.token}` };
+    const member = { id: randomUUID(), platform: "x", name: "set-member" };
+    const outsider = { id: randomUUID(), platform: "mastodon", name: "outside-set" };
+    for (const account of [member, outsider])
+      execute(
+        `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account.id}','${workspace.id}','${account.name}','${account.platform}','${account.id}','${account.name}','\\x00',true);`,
+      );
+    const set = await request.post("/api/v1/social-sets", {
+      headers,
+      data: {
+        workspace_id: workspace.id,
+        name: "Launch set",
+        is_default: true,
+        accounts: [{ social_account_id: member.id }],
+      },
+    });
+    expect(set.ok(), await set.text()).toBe(true);
+    const created = await request.post("/api/v1/publications", {
+      headers,
+      data: {
+        workspace_id: workspace.id,
+        content_profile: "short_text",
+        title: "Saved without destinations",
+        source_text: "Saved without destinations",
+      },
+    });
+    expect(created.ok(), await created.text()).toBe(true);
+    const publication = await created.json();
+    expect(publication.renditions ?? []).toEqual([]);
+
+    await authenticatePage(page, auth.token);
+    await page.goto(`/publications/${publication.id}`);
+    const control = page.getByTestId("composer-account-control");
+    await expect(control).toHaveAccessibleName("Accounts: Launch set");
+    await control.click();
+    await expect(page.getByRole("checkbox", { name: /set-member/ })).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: /outside-set/ })).not.toBeChecked();
+  });
 });

@@ -11,7 +11,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import type { Value } from './api';
-	import { builderDestinationIssue } from './validation';
+	import { draftDestinationIssue } from './validation';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -19,18 +19,16 @@
 		accounts,
 		inputs,
 		readonly = false,
-		required = false,
 		onchange
 	}: {
 		workspaceID: string;
 		accounts: SocialAccount[];
 		inputs: Record<string, Value>;
 		readonly?: boolean;
-		required?: boolean;
 		onchange: (inputs: Record<string, Value>) => void;
 	} = $props();
 	const uid = $props.id();
-	const issue = $derived(required ? builderDestinationIssue(inputs) : '');
+	const issue = $derived(draftDestinationIssue(inputs));
 	// A new step starts empty; say what is needed, and show it as an error once the author has chosen.
 	let touched = $state(false);
 	const sets = createQuery(() => workspaceSocialSetsQueryOptions(queryAPI, workspaceID));
@@ -63,9 +61,7 @@
 
 <fieldset class="min-w-0 space-y-3" aria-describedby={issue ? `${uid}-error` : undefined}>
 	<legend class="mb-2 text-sm font-medium"
-		>{m.workflows_destinations()}{#if required}<span aria-hidden="true" class="text-destructive">
-				*</span
-			>{/if}</legend
+		>{m.workflows_destinations()} <span aria-hidden="true" class="text-destructive">*</span></legend
 	>
 	{#if issue}<p
 			id={`${uid}-error`}

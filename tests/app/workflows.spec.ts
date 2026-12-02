@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { execute } from "./database";
 import { authenticatePage, createWorkspace, registerUser } from "./helpers";
 
 test.describe("workflows", () => {
@@ -48,6 +49,11 @@ test.describe("workflows", () => {
   }) => {
     const { token, workspace } = await openWorkflows(page);
     const headers = { Authorization: `Bearer ${token}` };
+    const accountID = randomUUID();
+    execute(
+      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${accountID}','${workspace.id}','x-workflow-founder','x','${accountID}','workflow-founder','\\x00',true);`,
+    );
+    await page.reload();
     const completedRun = page.getByRole("paragraph").filter({ hasText: /^Completed$/ });
     await page.getByRole("button", { name: "New workflow", exact: true }).click();
     await page.getByLabel("Workflow name", { exact: true }).fill("Release announcement");
@@ -55,6 +61,10 @@ test.describe("workflows", () => {
     await page
       .getByLabel("Post text", { exact: true })
       .fill("Shipping {{source.title}}: {{source.body}}");
+    // A draft step needs a destination before it can run.
+    await page.getByTestId("composer-account-control").click();
+    await page.getByRole("checkbox", { name: /workflow-founder/ }).click();
+    await page.keyboard.press("Escape");
     await addStep(page, "Review post");
     await expect(page.getByText("Saved", { exact: true })).toBeVisible();
     const editorURL = page.url();
@@ -314,10 +324,11 @@ test.describe("workflows", () => {
     await text.press("ControlOrMeta+Shift+z");
     await expect(text).toHaveText("Original draft");
     await page.getByRole("button", { name: "Back to canvas", exact: true }).click();
-    const draft = page.getByRole("button", { name: "Create draft", exact: true });
+    // The draft has no destination yet, so the canvas flags it.
+    const draft = page.getByRole("button", { name: "Create draft Needs attention", exact: true });
     await draft.focus();
     await page.keyboard.press("ControlOrMeta+d");
-    const nodes = page.getByRole("button", { name: "Create draft", exact: true });
+    const nodes = page.getByRole("button", { name: "Create draft Needs attention", exact: true });
     await expect(nodes).toHaveCount(2);
     await page.getByRole("button", { name: "Organize", exact: true }).focus();
     await page.keyboard.press("Control+z");

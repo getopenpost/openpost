@@ -57,3 +57,28 @@ it('refreshes discovered source fields when the sample changes', () => {
 		}))
 	).toEqual([{ node: 'first', field: 'text' }]);
 });
+
+it('requires a destination for both draft steps', () => {
+	const draft = (id: string, kind: Step['kind'], inputs: Step['inputs']): Step => ({
+		id,
+		kind,
+		name: id,
+		inputs: { text: { literal: 'Launch notes' }, ...inputs }
+	});
+	const definition: Definition = {
+		schema: 1,
+		source: { kind: 'manual' },
+		steps: [
+			draft('empty', 'create_draft', { account_ids: { literal: [] } }),
+			draft('blank', 'create_draft', { account_ids: { literal: [' '] } }),
+			draft('built', 'build_draft', {}),
+			draft('accounts', 'create_draft', { account_ids: { literal: ['account-1'] } }),
+			draft('set', 'create_draft', { social_set_id: { literal: 'set-1' } }),
+			draft('referenced', 'create_draft', { account_ids: { reference: 'source.accounts' } })
+		]
+	};
+	const issues = workflowIssues(definition, { accounts: ['account-1'] }).filter(
+		({ field }) => field === 'account_ids'
+	);
+	expect(issues.map(({ node }) => node)).toEqual(['empty', 'blank', 'built']);
+});

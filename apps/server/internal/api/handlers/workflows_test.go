@@ -34,6 +34,7 @@ func workflowHandlerDB(t *testing.T) *bun.DB {
 		&models.Workspace{ID: "ws", OrganizationID: "org", Name: "Workspace", CreatedAt: now},
 		&models.WorkspaceMember{WorkspaceID: "ws", UserID: "user", Role: models.WorkspaceRoleAdmin, Status: models.WorkspaceMemberStatusActive, CreatedAt: now},
 		&models.UserSession{ID: "session", UserID: "user", CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(time.Hour)},
+		&models.SocialAccount{ID: "account", WorkspaceID: "ws", Slug: "x-person", Platform: "x", AccountID: "x-1", AccessTokenEnc: []byte("secret"), IsActive: true, CreatedAt: now},
 	} {
 		_, err := db.NewInsert().Model(row).Exec(t.Context())
 		require.NoError(t, err)
@@ -45,7 +46,7 @@ func TestWorkflowNativeDraftReplayAndStoredWorkspaceBoundary(t *testing.T) {
 	t.Parallel()
 	db := workflowHandlerDB(t)
 	actions := newTestWorkflowActions(NewPublicationHandler(db, workflowSession{}, nil))
-	input := workflows.EffectRequest{Kind: workflows.KindDraft, Inputs: map[string]any{"text": "Only once"}, Authority: workspaceaccess.StoredAuthority{UserID: "user", WorkspaceID: "ws", OrganizationID: "org", AssuredAt: time.Now().UTC()}, RunID: "run", StepID: "draft", ExpiresAt: time.Now().Add(time.Hour)}
+	input := workflows.EffectRequest{Kind: workflows.KindDraft, Inputs: map[string]any{"text": "Only once", "account_ids": []any{"account"}}, Authority: workspaceaccess.StoredAuthority{UserID: "user", WorkspaceID: "ws", OrganizationID: "org", AssuredAt: time.Now().UTC()}, RunID: "run", StepID: "draft", ExpiresAt: time.Now().Add(time.Hour)}
 	first, err := actions.Execute(t.Context(), input)
 	require.NoError(t, err)
 	second, err := actions.Execute(t.Context(), input)
@@ -65,6 +66,24 @@ func TestWorkflowNativeDraftReplayAndStoredWorkspaceBoundary(t *testing.T) {
 	require.NoError(t, err)
 	_, err = actions.Execute(t.Context(), input)
 	require.ErrorIs(t, err, workflows.ErrAccess)
+}
+
+func TestWorkflowNativeDraftRequiresADestination(t *testing.T) {
+	t.Parallel()
+	srv := newMCPTestServer(t)
+	actions := newTestWorkflowActions(srv.handler.publicationHandler())
+	for name, accounts := range map[string]any{"missing": nil, "empty literal": []any{}, "blank ids": []any{" ", ""}} {
+		inputs := map[string]any{"text": "Launch notes"}
+		if accounts != nil {
+			inputs["account_ids"] = accounts
+		}
+		input := workflows.EffectRequest{Kind: workflows.KindDraft, Inputs: inputs, Authority: workspaceaccess.StoredAuthority{UserID: "user-1", WorkspaceID: "ws-1", OrganizationID: "organization-1", AssuredAt: time.Now().UTC()}, RunID: "run-" + name, StepID: "draft", ExpiresAt: time.Now().Add(time.Hour)}
+		_, err := actions.Execute(t.Context(), input)
+		require.ErrorContains(t, err, "Select at least one destination", name)
+	}
+	count, err := srv.db.NewSelect().Model((*models.Publication)(nil)).Where("workspace_id = ?", "ws-1").Count(t.Context())
+	require.NoError(t, err)
+	require.Zero(t, count, "a failed draft step must not leave a destination-less publication")
 }
 
 func TestWorkflowNativeScheduleReplayKeepsOneJobAndOneAuthorization(t *testing.T) {

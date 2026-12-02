@@ -183,6 +183,32 @@ func TestImageFillClipsReturnedPixelsAndRejectsInvalidMasks(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalid)
 }
 
+func TestImageEditReadsLocallyStoredSource(t *testing.T) {
+	s, provider, _, _ := testImageService(t)
+	source := image.NewNRGBA(image.Rect(0, 0, 2, 2))
+	data, err := pngBytes(source)
+	require.NoError(t, err)
+	// Uploads store the path Save returns, which is absolute for local storage.
+	stored, err := s.storage.Save(t.Context(), "source.png", bytes.NewReader(data))
+	require.NoError(t, err)
+	_, err = s.db.NewInsert().Model(&models.MediaAttachment{
+		ID: "source", WorkspaceID: "ws", FilePath: stored, MimeType: "image/png", Width: 2, Height: 2,
+		Size: int64(len(data)), AssetKind: "library", ProcessingStatus: "ready",
+	}).Exec(t.Context())
+	require.NoError(t, err)
+	request := imageRequest()
+	request.Operation = "edit"
+	request.SourceMediaID = "source"
+
+	input, err := s.providerInput(t.Context(), request)
+
+	require.NoError(t, err)
+	decoded, err := png.Decode(bytes.NewReader(input.Source))
+	require.NoError(t, err)
+	require.Equal(t, image.Rect(0, 0, 2, 2), decoded.Bounds())
+	require.Zero(t, provider.calls)
+}
+
 func TestImageGenerationExpiredLeaseCannotOverwriteNewOwner(t *testing.T) {
 	s, _, _, actor := testImageService(t)
 	run, err := s.Create(t.Context(), actor, "submission-1", imageRequest())

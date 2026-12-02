@@ -4,6 +4,22 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.0.2] - 2026-12-02
+
+### Fixed
+
+- Instagram accounts connected through Facebook Login collect direct messages and can send replies again. OpenPost now reads and sends them through the connected Facebook Page, where Meta serves them, instead of the Instagram account ID, which returned no conversations and refused replies. Accounts that backed off after repeated empty syncs pick messages up within six hours, or right away when a new message arrives through a webhook.
+- A workflow **Create draft** step with no destinations now fails with "Select at least one destination" instead of succeeding and saving a post with no destinations. Before, such a post failed only later at approval or scheduling. When opened in the composer, it showed the workspace's default destinations, so scheduling it could publish to every connected account. The step checks destinations after resolving its Social Set, so a Social Set with no accounts is caught too.
+- The web composer opens a saved post without destinations with your default Social Set selected, as it does for new posts and as the mobile app already did, instead of selecting every connected account.
+- Ideas no longer fails after three minutes when the four options need a rewrite or the AI provider is slow. A build now has up to eight minutes.
+- With local storage, Ideas can read attached images and other files, and image editing can read its source image. Before, both failed with "OpenPost could not read selected asset 1." or a storage error.
+- The server log now records the failure code of every failed Ideas build, not only provider rejections.
+- A Facebook post with a link is no longer sent again without the link after an HTTP 5xx, 408 or 429 response. The text-only fallback still runs when Facebook explicitly rejects the link.
+- Facebook, Threads and Instagram publishing errors with HTTP 5xx or 408 and Graph code 1 ("An unknown error occurred") are no longer treated as safe-to-retry rejections. OpenPost blocks retry for the unconfirmed delivery and either checks its status or asks for manual review. Client errors (other 4xx) with code 1 are still reported as rejected.
+- Instagram no longer repeats an unconfirmed Story publish, or an Instagram publish that gets media-not-ready code 9007 (subcode 2207027) with HTTP 5xx or 408. Stories now also recover when a later publish attempt is rate-limited with a confirmed client error.
+- The container image installs BusyBox 1.37.0-r32, which fixes CVE-2026-140044.
+- The workflow editor now marks **Create draft** destinations as required, as it already did for AI drafts, and flags the step until you choose a Social Set or accounts.
+
 ## [9.0.0] - 2026-12-01
 
 ### Changed

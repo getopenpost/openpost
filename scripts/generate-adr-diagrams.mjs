@@ -64,48 +64,58 @@ export function anchor(box, tx, ty) {
   return [cx, dy > 0 ? box.y + box.h : box.y];
 }
 
-export function validateDiagram(diagram, source = "diagram") {
+function shapeProblems(diagram) {
   const problems = [];
   for (const key of ["title", "subtitle"]) {
-    if (typeof diagram?.[key] !== "string" || !diagram[key])
-      problems.push(`${source}: ${key} is required`);
+    if (typeof diagram?.[key] !== "string" || !diagram[key]) problems.push(`${key} is required`);
   }
   if (!Array.isArray(diagram?.boxes) || diagram.boxes.length === 0) {
-    problems.push(`${source}: boxes must be a non-empty array`);
+    problems.push("boxes must be a non-empty array");
   }
-  if (!Array.isArray(diagram?.edges)) problems.push(`${source}: edges must be an array`);
-  if (problems.length > 0) return problems;
+  if (!Array.isArray(diagram?.edges)) problems.push("edges must be an array");
+  return problems;
+}
 
-  const ids = new Set();
-  for (const box of diagram.boxes) {
-    if (ids.has(box.id)) problems.push(`${source}: box ${box.id} is declared twice`);
-    ids.add(box.id);
-    if (!PLACEMENTS[box.at])
-      problems.push(`${source}: box ${box.id} has unknown placement ${box.at}`);
-    if (!BOX_STYLES[box.style ?? "neutral"]) {
-      problems.push(`${source}: box ${box.id} has unknown style ${box.style}`);
-    }
-    if (!Number.isFinite(box.y) || !Number.isFinite(box.h)) {
-      problems.push(`${source}: box ${box.id} needs numeric y and h`);
-    }
-    if (!Array.isArray(box.lines) || box.lines.length === 0) {
-      problems.push(`${source}: box ${box.id} needs at least one line`);
-    }
+function boxProblems(box) {
+  const problems = [];
+  if (!PLACEMENTS[box.at]) problems.push(`box ${box.id} has unknown placement ${box.at}`);
+  if (!BOX_STYLES[box.style ?? "neutral"])
+    problems.push(`box ${box.id} has unknown style ${box.style}`);
+  if (!Number.isFinite(box.y) || !Number.isFinite(box.h)) {
+    problems.push(`box ${box.id} needs numeric y and h`);
   }
-  for (const edge of diagram.edges) {
-    for (const end of [edge.from, edge.to]) {
-      if (!ids.has(end))
-        problems.push(`${source}: edge ${edge.from} -> ${edge.to} names unknown box ${end}`);
-    }
-    if (!EDGE_STYLES[edge.style ?? "neutral"]) {
-      problems.push(`${source}: edge ${edge.from} -> ${edge.to} has unknown style ${edge.style}`);
-    }
+  if (!Array.isArray(box.lines) || box.lines.length === 0) {
+    problems.push(`box ${box.id} needs at least one line`);
   }
   return problems;
 }
 
-export function renderDiagram(diagram) {
-  const boxes = diagram.boxes.map((box) => {
+function edgeProblems(edge, ids) {
+  const name = `edge ${edge.from} -> ${edge.to}`;
+  const problems = [edge.from, edge.to]
+    .filter((end) => !ids.has(end))
+    .map((end) => `${name} names unknown box ${end}`);
+  if (!EDGE_STYLES[edge.style ?? "neutral"])
+    problems.push(`${name} has unknown style ${edge.style}`);
+  return problems;
+}
+
+export function validateDiagram(diagram, source = "diagram") {
+  let problems = shapeProblems(diagram);
+  if (problems.length === 0) {
+    const ids = new Set();
+    for (const box of diagram.boxes) {
+      if (ids.has(box.id)) problems.push(`box ${box.id} is declared twice`);
+      ids.add(box.id);
+      problems.push(...boxProblems(box));
+    }
+    for (const edge of diagram.edges) problems.push(...edgeProblems(edge, ids));
+  }
+  return problems.map((problem) => `${source}: ${problem}`);
+}
+
+function scaledBoxes(diagram) {
+  return diagram.boxes.map((box) => {
     const { x, w } = PLACEMENTS[box.at];
     return {
       ...box,
@@ -116,7 +126,9 @@ export function renderDiagram(diagram) {
       h: box.h * SCALE,
     };
   });
-  const byId = new Map(boxes.map((box) => [box.id, box]));
+}
+
+function frameSvg(diagram) {
   const svg = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif">`,
     "<defs>",
@@ -144,43 +156,59 @@ export function renderDiagram(diagram) {
       `<text x="${x + 20}" y="${y + 36}" font-size="24" font-weight="700" fill="${stroke}">${escapeXml(panel.label)}</text>`,
     );
   }
+  return svg;
+}
+
+function edgeSvg(edges, byId) {
+  const lines = [];
   const labels = [];
-  for (const edge of diagram.edges) {
+  for (const edge of edges) {
     const from = byId.get(edge.from);
     const to = byId.get(edge.to);
     const style = edge.style ?? "neutral";
     const color = EDGE_STYLES[style];
     const [x1, y1] = anchor(from, to.x + to.w / 2, to.y + to.h / 2);
     const [x2, y2] = anchor(to, from.x + from.w / 2, from.y + from.h / 2);
-    svg.push(
+    lines.push(
       `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="3" marker-end="url(#a-${style})"/>`,
     );
     if (edge.label) labels.push({ x: (x1 + x2) / 2, y: (y1 + y2) / 2, text: edge.label, color });
   }
-  for (const box of boxes) {
-    const [fill, stroke, text] = BOX_STYLES[box.style];
-    svg.push(
-      `<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" rx="10" fill="${fill}" stroke="${stroke}" stroke-width="2.5"/>`,
-    );
-    const lineHeight = 24;
-    const firstLine = box.y + box.h / 2 - ((box.lines.length - 1) * lineHeight) / 2 + 7;
-    box.lines.forEach((line, index) => {
+  return { lines, labels };
+}
+
+function boxSvg(box) {
+  const [fill, stroke, text] = BOX_STYLES[box.style];
+  const lineHeight = 24;
+  const firstLine = box.y + box.h / 2 - ((box.lines.length - 1) * lineHeight) / 2 + 7;
+  return [
+    `<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" rx="10" fill="${fill}" stroke="${stroke}" stroke-width="2.5"/>`,
+    ...box.lines.map((line, index) => {
       const bold = index === 0;
-      svg.push(
-        `<text x="${box.x + box.w / 2}" y="${firstLine + index * lineHeight}" font-size="${bold ? 19 : 17}" text-anchor="middle" fill="${text}" font-weight="${bold ? 700 : 400}">${escapeXml(line)}</text>`,
-      );
-    });
-  }
-  for (const label of labels) {
-    const width = 9.6 * label.text.length + 16;
-    svg.push(
-      `<rect x="${label.x - width / 2}" y="${label.y - 15}" width="${width}" height="28" rx="6" fill="#ffffff" stroke="${label.color}" stroke-width="1.5"/>`,
-    );
-    svg.push(
-      `<text x="${label.x}" y="${label.y + 5}" font-size="17" text-anchor="middle" fill="${label.color}" font-weight="600">${escapeXml(label.text)}</text>`,
-    );
-  }
-  svg.push("</svg>");
+      return `<text x="${box.x + box.w / 2}" y="${firstLine + index * lineHeight}" font-size="${bold ? 19 : 17}" text-anchor="middle" fill="${text}" font-weight="${bold ? 700 : 400}">${escapeXml(line)}</text>`;
+    }),
+  ];
+}
+
+function labelSvg(label) {
+  const width = 9.6 * label.text.length + 16;
+  return [
+    `<rect x="${label.x - width / 2}" y="${label.y - 15}" width="${width}" height="28" rx="6" fill="#ffffff" stroke="${label.color}" stroke-width="1.5"/>`,
+    `<text x="${label.x}" y="${label.y + 5}" font-size="17" text-anchor="middle" fill="${label.color}" font-weight="600">${escapeXml(label.text)}</text>`,
+  ];
+}
+
+// Edges are drawn under the boxes, and their labels on top of everything.
+export function renderDiagram(diagram) {
+  const boxes = scaledBoxes(diagram);
+  const { lines, labels } = edgeSvg(diagram.edges, new Map(boxes.map((box) => [box.id, box])));
+  const svg = [
+    ...frameSvg(diagram),
+    ...lines,
+    ...boxes.flatMap(boxSvg),
+    ...labels.flatMap(labelSvg),
+    "</svg>",
+  ];
   return `${svg.join("\n")}\n`;
 }
 

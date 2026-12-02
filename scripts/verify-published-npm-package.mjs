@@ -72,10 +72,7 @@ try {
       token: "smoke",
       timeoutMs: 15_000,
     });
-    if (
-      typeof client.publications?.create !== "function" ||
-      typeof client.media?.upload !== "function"
-    ) {
+    if (typeof client.posts?.create !== "function" || typeof client.media?.upload !== "function") {
       throw new Error("The registry-installed SDK is missing expected resources.");
     }
     const workspaces = await client.workspaces.list().catch((error) => error);

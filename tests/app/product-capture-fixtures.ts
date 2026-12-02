@@ -916,6 +916,44 @@ export async function createVideoEditorProject(page: Page, name: string): Promis
   await expect(page.locator("[data-document-menu]")).toBeVisible();
 }
 
+// Workspace accounts and the default Social Set that product captures show as destinations.
+export async function installCaptureDestinations(
+  page: Page,
+  workspaceID: string,
+  composerAccountIDs?: string[],
+): Promise<void> {
+  await page.route("**/api/v1/accounts?**", async (route) => {
+    await route.fulfill({
+      contentType: "application/json",
+      json: connectedAccounts,
+    });
+  });
+  await page.route("**/api/v1/social-sets?**", async (route) => {
+    await route.fulfill({
+      contentType: "application/json",
+      json: [
+        {
+          id: "social-set-shortform",
+          workspace_id: workspaceID,
+          name: "Shortform writing",
+          is_default: true,
+          created_at: fixedNow,
+          updated_at: fixedNow,
+          accounts: connectedAccounts
+            .filter((account) => !composerAccountIDs || composerAccountIDs.includes(account.id))
+            .map((account, displayOrder) => ({
+              social_account_id: account.id,
+              platform: account.platform,
+              account_username: account.account_username,
+              account_avatar_url: account.account_avatar_url,
+              display_order: displayOrder,
+            })),
+        },
+      ],
+    });
+  });
+}
+
 export async function prepareProductPage({
   page,
   request,
@@ -1160,36 +1198,7 @@ export async function prepareProductPage({
     await fulfillArtworkFixture(route, item.artwork);
   });
 
-  await page.route("**/api/v1/accounts?**", async (route) => {
-    await route.fulfill({
-      contentType: "application/json",
-      json: connectedAccounts,
-    });
-  });
-  await page.route("**/api/v1/social-sets?**", async (route) => {
-    await route.fulfill({
-      contentType: "application/json",
-      json: [
-        {
-          id: "social-set-shortform",
-          workspace_id: workspace.id,
-          name: "Shortform writing",
-          is_default: true,
-          created_at: fixedNow,
-          updated_at: fixedNow,
-          accounts: connectedAccounts
-            .filter((account) => !composerAccountIDs || composerAccountIDs.includes(account.id))
-            .map((account, displayOrder) => ({
-              social_account_id: account.id,
-              platform: account.platform,
-              account_username: account.account_username,
-              account_avatar_url: account.account_avatar_url,
-              display_order: displayOrder,
-            })),
-        },
-      ],
-    });
-  });
+  await installCaptureDestinations(page, workspace.id, composerAccountIDs);
   await page.route("**/api/v1/accounts/providers*", async (route) => {
     await route.fulfill({
       contentType: "application/json",

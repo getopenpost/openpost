@@ -34,6 +34,11 @@ export const offlineTranslations = {
 		'Questa pagina non è ancora disponibile su questo dispositivo. Riconnettiti per aprirla. I tuoi progetti locali salvati restano su questo dispositivo.',
 		'Riprova'
 	],
+	pl: [
+		'Jesteś offline',
+		'Ta strona nie jest jeszcze dostępna na tym urządzeniu. Połącz się ponownie, aby ją otworzyć. Twoje zapisane projekty lokalne pozostają na tym urządzeniu.',
+		'Spróbuj ponownie'
+	],
 	ja: [
 		'オフラインです',
 		'このページはまだこのデバイスで利用できません。再接続して開いてください。保存したローカルプロジェクトはこのデバイスに残っています。',

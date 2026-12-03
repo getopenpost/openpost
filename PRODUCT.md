@@ -36,7 +36,7 @@ The SvelteKit interface is embedded in the Go binary. A standalone Expo mobile a
 - Mobile Video Projects can record or import footage, preserve it offline, and upload a non-destructive preparation recipe for completion in the full web editor. Mobile does not claim full timeline editing or export parity.
 - The web app, typed HTTP API, CLI, and MCP server share authorization and workspace boundaries.
 - Provider capabilities, media limits, review requirements, quotas, and live-account readiness vary. Product copy and UI must preserve those distinctions.
-- The web app supports light and dark appearance, twelve translated locales, and responsive browser use. The native mobile app uses the same resolved theme semantics and supports light, dark, and system appearance on Android and iOS.
+- The web app supports light and dark appearance, thirteen translated locales, and responsive browser use. The native mobile app uses the same resolved theme semantics and supports light, dark, and system appearance on Android and iOS.
 - Self-hosted deployments must remain portable: embedded static assets, configurable storage, PostgreSQL only (bundled in the official image or bring your own), and no hard dependency on an external queue service.
 - OpenPost Image Editor remains focused on social images and bounded GIF animation. Its advertised page and layer operations are available to connected MCP clients through the same controller used by the web UI. Video timelines, keyframe animation, print color workflows, and arbitrary remote assets remain outside its product scope. GIF export supports up to 200 composited frames, 60 seconds, 2048 px per side and 100 million rendered pixels. AI image editing and background removal support still images.
 

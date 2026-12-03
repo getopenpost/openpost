@@ -126,6 +126,104 @@ describe('publication composer payloads', () => {
 		expect(payload.renditions[0].settings).toEqual({});
 	});
 
+	it('drops a shared link the destination format does not accept (#569)', () => {
+		const accounts = [
+			{ id: 'discord-1', platform: 'discord' },
+			{ id: 'tiktok-1', platform: 'tiktok' },
+			{ id: 'lemmy-1', platform: 'lemmy' }
+		];
+		const payload = buildPublicationPayload({
+			mode: 'post',
+			workspaceId: 'ws-1',
+			accounts,
+			fields: { postText: 'text with an url https://site.com', linkUrl: 'https://site.com' },
+			media: [],
+			resolvedByAccount: {
+				'discord-1': {
+					profile: 'image_post',
+					outputProfile: 'discord.post',
+					settingKeys: ['channel_id', 'embed', 'mention_policy'],
+					providerSettingKeys: ['channel_id', 'embed', 'mention_policy']
+				},
+				'tiktok-1': {
+					profile: 'carousel',
+					outputProfile: 'tiktok.photo',
+					settingKeys: ['privacy_level'],
+					providerSettingKeys: ['privacy_level']
+				},
+				'lemmy-1': {
+					profile: 'link_share',
+					outputProfile: 'lemmy.post',
+					settingKeys: ['community', 'url'],
+					providerSettingKeys: ['community', 'url']
+				}
+			},
+			settingsByAccount: {
+				'discord-1': { channel_id: 'c', url: 'https://site.com' },
+				'tiktok-1': { privacy_level: 'SELF_ONLY' },
+				'lemmy-1': { community: '!openpost@lemmy.world' }
+			}
+		});
+
+		const settings = Object.fromEntries(
+			payload.renditions.map((rendition) => [rendition.social_account_id, rendition.settings])
+		);
+		expect(settings['discord-1']).toEqual({ channel_id: 'c' });
+		expect(settings['tiktok-1']).toEqual({ privacy_level: 'SELF_ONLY' });
+		expect(settings['lemmy-1']).toEqual({
+			community: '!openpost@lemmy.world',
+			url: 'https://site.com'
+		});
+	});
+
+	it('drops provider settings left over from a previous format', () => {
+		const payload = buildPublicationPayload({
+			mode: 'post',
+			workspaceId: 'ws-1',
+			accounts: [{ id: 'ig-1', platform: 'instagram' }],
+			fields: { postText: 'Story time' },
+			media: [{ id: 'image-1', mimeType: 'image/jpeg' }],
+			resolvedByAccount: {
+				'ig-1': {
+					profile: 'story',
+					outputProfile: 'instagram.story',
+					settingKeys: ['share_to_feed'],
+					providerSettingKeys: ['share_to_feed', 'collaborators', 'location_id']
+				}
+			},
+			settingsByAccount: {
+				'ig-1': { share_to_feed: true, location_id: '123', caption_mentions: 'kept' }
+			}
+		});
+
+		expect(payload.renditions[0].settings).toEqual({
+			share_to_feed: true,
+			caption_mentions: 'kept'
+		});
+	});
+
+	it('keeps settings while the destination format is still resolving', () => {
+		const payload = buildPublicationPayload({
+			mode: 'post',
+			workspaceId: 'ws-1',
+			accounts: [{ id: 'ig-1', platform: 'instagram' }],
+			fields: { postText: 'Feed post' },
+			media: [{ id: 'image-1', mimeType: 'image/jpeg' }],
+			requestedOutputProfiles: { 'ig-1': 'instagram.feed' },
+			resolvedByAccount: {
+				'ig-1': {
+					profile: 'story',
+					outputProfile: 'instagram.story',
+					settingKeys: [],
+					providerSettingKeys: ['location_id']
+				}
+			},
+			settingsByAccount: { 'ig-1': { location_id: '123' } }
+		});
+
+		expect(payload.renditions[0].settings).toEqual({ location_id: '123' });
+	});
+
 	it('preserves adopted legacy URLs independently of the shared post URL', () => {
 		const payload = buildPublicationPayload({
 			mode: 'post',

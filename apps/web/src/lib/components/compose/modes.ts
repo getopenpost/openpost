@@ -18,6 +18,11 @@ const MEDIA_TEXT_LINK_PLATFORMS = new Set([
 	'instagram'
 ]);
 
+// The composer fills these from the shared post link, and the settings dialog
+// hides them while that link exists, so a format that rejects them must not
+// receive them.
+const NATIVE_LINK_SETTING_KEYS = new Set(['url', 'link_url', 'link_title', 'link_description']);
+
 export type ComposerModeKey = (typeof COMPOSER_MODE_KEYS)[number];
 
 export interface ComposerAccountTarget {
@@ -32,6 +37,10 @@ export interface ResolvedComposerTarget {
 	segmentStrategy?: 'preserve' | 'join';
 	revision?: string;
 	compatible?: boolean;
+	/** Setting keys the resolved format accepts. */
+	settingKeys?: readonly string[];
+	/** Setting keys the provider defines for any of its formats. */
+	providerSettingKeys?: readonly string[];
 }
 
 export interface DestinationSegmentOverride {
@@ -259,6 +268,7 @@ export function buildPublicationPayload(
 			if (platform === 'youtube' && input.thumbnailMediaId) {
 				settings.thumbnail_media_id ??= input.thumbnailMediaId;
 			}
+			dropSettingsOutsideFormat(settings, resolved, outputProfile);
 			const followUpSegments: PublicationPayloadRenditionSegment[] = [];
 			const destinationSegments =
 				resolved?.segmentStrategy === 'join' && canonicalSegments.length > 1
@@ -275,6 +285,7 @@ export function buildPublicationPayload(
 				}
 				const firstComment = parseComposerSettingString(segmentSettings.first_comment).trim();
 				delete segmentSettings.first_comment;
+				dropSettingsOutsideFormat(segmentSettings, resolved, outputProfile);
 				if (firstComment) {
 					followUpSegments.push({
 						publication_segment_id: segment.id,
@@ -368,6 +379,26 @@ export function buildPublicationPayload(
 	if (sourceURL) payload.source_url = sourceURL;
 	if (input.scheduledAt) payload.scheduled_at = input.scheduledAt;
 	return payload;
+}
+
+// Settings from an earlier format or media shape, or filled from the shared
+// link, stay in composer state after the settings dialog stops showing them.
+// The server rejects them for the resolved format, and the user has no control
+// left to clear them, so drop them here. Keys outside the provider catalog
+// (mentions, retained legacy keys) are left for the server to judge, and an
+// answer for a different format than the one being saved is not trusted.
+function dropSettingsOutsideFormat(
+	settings: ComposerSettings,
+	resolved: ResolvedComposerTarget | undefined,
+	outputProfile: string
+): void {
+	if (!resolved?.settingKeys || resolved.outputProfile !== outputProfile) return;
+	const accepted = new Set(resolved.settingKeys);
+	const providerKeys = new Set(resolved.providerSettingKeys);
+	for (const key of Object.keys(settings)) {
+		if (accepted.has(key)) continue;
+		if (NATIVE_LINK_SETTING_KEYS.has(key) || providerKeys.has(key)) delete settings[key];
+	}
 }
 
 function joinCanonicalSegments(segments: PublicationSegmentInput[]): PublicationSegmentInput {

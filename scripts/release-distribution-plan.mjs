@@ -39,13 +39,11 @@ export function distributionPlan(paths) {
           path,
         ),
       ),
-    cli:
-      npmTooling ||
-      paths.some((path) =>
-        /^(apps\/cli\/|packages\/cli\/|apps\/web\/openapi\.json$|go\.work(?:\.sum)?$|tsconfig[^/]*$|scripts\/(?:npm-package-release|check-npm-package-build)\.mjs$)/.test(
-          path,
-        ),
+    cli: paths.some((path) =>
+      /^(apps\/cli\/|packages\/cli\/|apps\/web\/openapi\.json$|go\.work(?:\.sum)?$|tsconfig[^/]*$|scripts\/(?:npm-package-release|check-npm-package-build)\.mjs$)/.test(
+        path,
       ),
+    ),
   };
 }
 

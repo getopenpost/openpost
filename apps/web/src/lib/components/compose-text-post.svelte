@@ -2133,6 +2133,12 @@
 		}));
 	}
 
+	function providerSettingKeys(provider: string): string[] {
+		return capabilities
+			.filter((capability) => capability.provider === provider)
+			.flatMap((capability) => (capability.settings ?? []).map((setting) => setting.key));
+	}
+
 	function publicationPayload(targetPublicationID: string): ComposerPublicationPayload {
 		const payload = buildPublicationPayload({
 			mode: textComposerMode,
@@ -2173,7 +2179,9 @@
 						outputProfile: capability.output_profile,
 						segmentStrategy: capability.segment_strategy,
 						revision: capability.capability_revision,
-						compatible: capability.compatible
+						compatible: capability.compatible,
+						settingKeys: (capability.settings ?? []).map((setting) => setting.key),
+						providerSettingKeys: providerSettingKeys(capability.provider)
 					} satisfies ResolvedComposerTarget
 				])
 			)

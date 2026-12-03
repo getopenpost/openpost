@@ -280,9 +280,11 @@ Example:
 
 TikTok direct video publishing requires `OPENPOST_MEDIA_URL` or `OPENPOST_S3_PUBLIC_BASE_URL` to point at public HTTPS media URLs.
 
-| Variable                              | Required | Default | Description                                                                                                                                                                                                                           |
-| ------------------------------------- | -------: | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OPENPOST_DISABLE_TIKTOK_DISPLAY_API` |       No | `false` | Request only the TikTok publishing scopes (`user.info.basic`, `video.publish`, `video.upload`). Set `true` when the TikTok app lacks Display API approval. Usernames, analytics, and public video ID reconciliation stay unavailable. |
+| Variable                               | Required | Default | Description                                                                                                                                                                                                                                                                |
+| -------------------------------------- | -------: | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENPOST_DISABLE_TIKTOK_DISPLAY_API`  |       No | `false` | Request only the TikTok publishing scopes (`user.info.basic` plus `video.publish` and `video.upload` for the enabled posting modes). Set `true` when the TikTok app lacks Display API approval. Usernames, analytics, and public video ID reconciliation stay unavailable. |
+| `OPENPOST_DISABLE_TIKTOK_DIRECT_POST`  |       No | `false` | Stop requesting `video.publish` and offer only TikTok Upload to inbox. Cannot be combined with `OPENPOST_DISABLE_TIKTOK_INBOX_UPLOAD`.                                                                                                                                     |
+| `OPENPOST_DISABLE_TIKTOK_INBOX_UPLOAD` |       No | `false` | Stop requesting `video.upload` and offer only TikTok Direct Post. Cannot be combined with `OPENPOST_DISABLE_TIKTOK_DIRECT_POST`.                                                                                                                                           |
 
 ## YouTube
 

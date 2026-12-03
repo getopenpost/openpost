@@ -30,6 +30,8 @@ type RegistryOptions struct {
 	EnableLinkedInMemberReads     bool
 	EnableLinkedInMemberAnalytics bool
 	DisableTikTokDisplayAPI       bool
+	DisableTikTokDirectPost       bool
+	DisableTikTokInboxUpload      bool
 }
 
 type RegistryEntry struct {
@@ -142,6 +144,11 @@ var appBuilders = map[string]appBuilder{
 		if opts.DisableTikTokDisplayAPI {
 			capabilities = capabilities.WithoutDisplayAPI()
 		}
+		if opts.DisableTikTokDirectPost && opts.DisableTikTokInboxUpload {
+			return nil, fmt.Errorf("tiktok provider app needs Direct Post or inbox upload enabled")
+		}
+		capabilities.DirectPost = !opts.DisableTikTokDirectPost
+		capabilities.InboxUpload = !opts.DisableTikTokInboxUpload
 		return NewTikTokAdapterWithCapabilities(app.ClientID, app.ClientSecret, app.RedirectURI, capabilities), nil
 	},
 	providerYouTube: func(app AppConfig, _ RegistryOptions) (Adapter, error) {

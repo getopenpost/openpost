@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -801,6 +802,14 @@ func (h *CapabilityResolverHandler) mergeAccountCapability(
 			}
 		}
 	}
+	for index := range resolved.Settings {
+		narrowSettingOptions(&resolved.Settings[index], result.SettingOptions)
+	}
+	for groupIndex := range resolved.SettingGroups {
+		for settingIndex := range resolved.SettingGroups[groupIndex].Settings {
+			narrowSettingOptions(&resolved.SettingGroups[groupIndex].Settings[settingIndex], result.SettingOptions)
+		}
+	}
 	if result.UnavailableReason != "" {
 		// The provider already explained why this account cannot post; a
 		// missing-options failure would only repeat it less clearly.
@@ -814,6 +823,22 @@ func (h *CapabilityResolverHandler) mergeAccountCapability(
 			h.addDynamicCapabilityFailure(resolved, settings, setting.Label+" options are not available.")
 			return
 		}
+	}
+}
+
+// narrowSettingOptions keeps only the catalogue options the provider allows
+// for this installation or account, and moves the default onto an allowed
+// value so new destinations start on a choice that can publish.
+func narrowSettingOptions(setting *capabilities.SettingDefinition, allowedByKey map[string][]string) {
+	allowed, ok := allowedByKey[setting.Key]
+	if !ok || len(setting.Options) == 0 {
+		return
+	}
+	setting.Options = slices.DeleteFunc(slices.Clone(setting.Options), func(option string) bool {
+		return !slices.Contains(allowed, option)
+	})
+	if defaultValue, isString := setting.Default.(string); isString && !slices.Contains(setting.Options, defaultValue) && len(setting.Options) > 0 {
+		setting.Default = setting.Options[0]
 	}
 }
 

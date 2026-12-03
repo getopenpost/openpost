@@ -17,7 +17,7 @@ Unaudited Direct Post apps can publish only with `SELF_ONLY` visibility, and the
 - Social app entry with provider key `tiktok`
 - Callback URL: `https://your-domain.com/api/v1/accounts/tiktok/callback`
 - Public `OPENPOST_MEDIA_URL` or S3/R2 public media URL for Direct Post media URLs
-- Publishing scopes: `user.info.basic`, `video.publish`, `video.upload`, plus photo-post access when using image posts
+- Publishing scopes: `user.info.basic`, plus `video.publish` for Direct Post and `video.upload` for Upload, plus photo-post access when using image posts
 - Optional Display API scopes: `user.info.profile` (username), `user.info.stats` (account analytics), `video.list` (video metrics and public video ID reconciliation)
 
 Example `OPENPOST_PROVIDER_APPS` entry:
@@ -57,6 +57,10 @@ Direct messages, Comments and replies, and Grow are not available for TikTok. An
 - TikTok app lacks Content Posting API access or required scopes.
 - The TikTok app's redirect URI does not exactly match OpenPost's callback URL.
 
+## One posting mode only
+
+OpenPost requests both posting scopes by default. Set `OPENPOST_DISABLE_TIKTOK_INBOX_UPLOAD=true` to stop requesting `video.upload` and offer only Direct Post, or `OPENPOST_DISABLE_TIKTOK_DIRECT_POST=true` to stop requesting `video.publish` and offer only Upload. Setting both is rejected at startup and when saving instance settings. The capability resolver lists only the enabled posting method, marks destinations saved with a disabled method as unavailable, publication validation reports `setting_option_unavailable`, and the adapter refuses the disabled method before calling TikTok. Reconnect accounts after changing the scopes.
+
 ## Without Display API approval
 
-Apps without Display API approval can still connect and publish with `user.info.basic`, `video.publish`, and `video.upload`. Set `OPENPOST_DISABLE_TIKTOK_DISPLAY_API=true` so OAuth requests only those scopes. OpenPost still reads the basic TikTok identity, including its display name and avatar; the username field, analytics, and public video ID reconciliation need Display API scopes. Without those scopes, analytics report the missing permissions and completed Direct Post videos keep the provider publish ID when OpenPost cannot reconcile a public video ID.
+Apps without Display API approval can still connect and publish with `user.info.basic` and the scopes of the enabled posting modes (`video.publish`, `video.upload`). Set `OPENPOST_DISABLE_TIKTOK_DISPLAY_API=true` so OAuth requests only those scopes. OpenPost still reads the basic TikTok identity, including its display name and avatar; the username field, analytics, and public video ID reconciliation need Display API scopes. Without those scopes, analytics report the missing permissions and completed Direct Post videos keep the provider publish ID when OpenPost cannot reconcile a public video ID.

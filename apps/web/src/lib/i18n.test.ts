@@ -29,3 +29,21 @@ describe('Arabic locale formatting', () => {
 		expect(offlineTranslations.ar[2]).toBe('إعادة المحاولة');
 	});
 });
+
+describe('Polish locale formatting', () => {
+	it('formats Polish with Polish month names, Polish separators and the Polish region', () => {
+		const locale = getLocaleTag('pl');
+		expect(localeLabels.pl).toBe('Polski');
+		expect(getLocaleRegion('pl')).toBe('PL');
+		expect(getTextDirection('pl')).toBe('ltr');
+		expect(new Intl.NumberFormat(locale).format(12345.6)).toBe('12\u00a0345,6');
+		expect(
+			new Intl.DateTimeFormat(locale, {
+				day: 'numeric',
+				month: 'long',
+				timeZone: 'UTC'
+			}).format(new Date('2026-10-14T12:00:00Z'))
+		).toBe('14 października');
+		expect(offlineTranslations.pl[2]).toBe('Spróbuj ponownie');
+	});
+});

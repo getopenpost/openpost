@@ -24,6 +24,11 @@ test("selects independent packages and shared build inputs", () => {
   });
   expect(distributionPlan(["bun.lock"])).toEqual({ sdk: true, n8n: true, cli: false });
   expect(distributionPlan(["apps/web/openapi.json"])).toEqual({ sdk: true, n8n: true, cli: true });
+  expect(distributionPlan(["scripts/verify-published-npm-package.mjs"])).toEqual({
+    sdk: true,
+    n8n: false,
+    cli: false,
+  });
 });
 
 test("mobile inputs include every declared local package and dependency lock", async () => {

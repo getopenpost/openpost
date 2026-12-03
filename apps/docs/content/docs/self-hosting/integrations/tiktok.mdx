@@ -42,9 +42,12 @@ https://post.example.com/api/v1/accounts/tiktok/callback
   </Step>
   <Step title="Enable the posting modes you need.">
     OpenPost requests `user.info.basic`, `video.publish` for Direct Post, and `video.upload` for inbox upload. Verify ownership of the media domain or URL prefix in the portal.
+
+    To use only one posting mode, turn the other off so OpenPost stops requesting its scope. Set `OPENPOST_DISABLE_TIKTOK_INBOX_UPLOAD=true` to drop `video.upload` and offer only Direct Post, or `OPENPOST_DISABLE_TIKTOK_DIRECT_POST=true` to drop `video.publish` and offer only Upload. At least one mode must stay on. The composer then shows only the enabled mode, and posts saved with a turned-off mode can't be scheduled or published until you switch them. Reconnect existing TikTok accounts after changing the scopes.
+
   </Step>
   <Step title="Decide on the Display API scopes.">
-    For usernames, analytics and public video ID reconciliation, obtain `user.info.profile`, `user.info.stats` and `video.list`. Without approval, set `OPENPOST_DISABLE_TIKTOK_DISPLAY_API=true` so OpenPost requests only `user.info.basic`, `video.publish` and `video.upload`. Basic identity, including display name and avatar, still works.
+    For usernames, analytics and public video ID reconciliation, obtain `user.info.profile`, `user.info.stats` and `video.list`. Without approval, set `OPENPOST_DISABLE_TIKTOK_DISPLAY_API=true` so OpenPost requests only `user.info.basic` and the scopes of your enabled posting modes. Basic identity, including display name and avatar, still works.
   </Step>
   <Step title="Submit for review and copy the credentials.">
     Submit the app and its scopes where TikTok requires it. Copy the **Client Key** and **Client Secret** from the app settings.
@@ -84,7 +87,7 @@ TikTok's audit reviews a recorded demo of your posting flow against the Required
 - After posting, the composer says TikTok can take a few minutes to process the post.
 - When TikTok won't accept more posts from the creator, the destination asks them to try again later.
 
-Record one continuous demo that connects an account, completes these settings and publishes. If your app requests both `video.publish` and `video.upload`, show Upload as well, including the post arriving in the TikTok inbox.
+Record one continuous demo that connects an account, completes these settings and publishes. If your app requests both `video.publish` and `video.upload`, show Upload as well, including the post arriving in the TikTok inbox. To leave Upload out of the review, set `OPENPOST_DISABLE_TIKTOK_INBOX_UPLOAD=true` and reconnect before recording, so the demo requests only the scopes you submit.
 
 ## Troubleshoot
 

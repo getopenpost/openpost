@@ -529,6 +529,8 @@ func main() {
 		EnableLinkedInMemberReads:     cfg.EnableLinkedInMemberReads,
 		EnableLinkedInMemberAnalytics: cfg.EnableLinkedInMemberAnalytics,
 		DisableTikTokDisplayAPI:       cfg.DisableTikTokDisplayAPI,
+		DisableTikTokDirectPost:       cfg.DisableTikTokDirectPost,
+		DisableTikTokInboxUpload:      cfg.DisableTikTokInboxUpload,
 	})
 	if err != nil {
 		fatalfWithDiagnostics(diagnosticsReporter, "failed to build provider app registry: %v", err)

@@ -222,6 +222,7 @@ func (h *PublicationHandler) validateDynamicPublicationCapabilities(ctx context.
 					issues = append(issues, issue)
 				}
 			}
+			issues = append(issues, unavailableSettingOptionIssues(rendition, segment.ID, settings, result)...)
 			issues = append(issues, validateDynamicConstraints(rendition, segment, segmentIndex, settings, result.Constraints)...)
 		}
 	}
@@ -733,4 +734,29 @@ func renditionSegmentMedia(segments []RenditionSegmentResponse, renditionMedia [
 		destinationMedia = append(destinationMedia, capabilityMediaFromSummaries(segmentMedia[index])...)
 	}
 	return segmentMedia, destinationMedia
+}
+
+// unavailableSettingOptionIssues reports saved select values the provider no
+// longer allows, such as a TikTok posting mode the installation turned off.
+func unavailableSettingOptionIssues(rendition models.Rendition, segmentID string, settings map[string]any, result platform.AccountCapabilityResult) []capabilities.ValidationIssue {
+	var issues []capabilities.ValidationIssue
+	for key, allowed := range result.SettingOptions {
+		if settings[key] == nil {
+			continue
+		}
+		selected := strings.TrimSpace(fmt.Sprint(settings[key]))
+		if selected == "" || slices.Contains(allowed, selected) {
+			continue
+		}
+		message := result.UnavailableReason
+		if message == "" {
+			message = fmt.Sprintf("%s is not available for this account.", key)
+		}
+		issue := dynamicPublicationIssue(rendition, "setting_option_unavailable", message, key)
+		issue.SegmentID = segmentID
+		issue.Scope = capabilities.SettingScopeSegment
+		issue.ScopeID = segmentID
+		issues = append(issues, issue)
+	}
+	return issues
 }

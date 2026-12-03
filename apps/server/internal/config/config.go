@@ -168,7 +168,9 @@ type Config struct {
 	ThreadsClientSecret string
 	ThreadsRedirectURI  string
 
-	DisableTikTokDisplayAPI bool
+	DisableTikTokDisplayAPI  bool
+	DisableTikTokDirectPost  bool
+	DisableTikTokInboxUpload bool
 
 	ProviderApps                  []platform.AppConfig
 	ConnectorsFile                string
@@ -386,6 +388,8 @@ func Load() *Config {
 		ThreadsClientSecret:           getEnvWithFallbacks("THREADS_CLIENT_SECRET", ""),
 		ThreadsRedirectURI:            oauthRedirectFromFrontend("THREADS_REDIRECT_URI", "", frontendURL, "/api/v1/accounts/threads/callback"),
 		DisableTikTokDisplayAPI:       getEnvBoolWithAliases(false, "OPENPOST_DISABLE_TIKTOK_DISPLAY_API"),
+		DisableTikTokDirectPost:       getEnvBoolWithAliases(false, "OPENPOST_DISABLE_TIKTOK_DIRECT_POST"),
+		DisableTikTokInboxUpload:      getEnvBoolWithAliases(false, "OPENPOST_DISABLE_TIKTOK_INBOX_UPLOAD"),
 		DisabledProviders:             parseStringList(getEnvDefault("OPENPOST_DISABLED_PROVIDERS", "")),
 		ProviderCertificationEnforced: getEnvBoolWithAliases(false, "OPENPOST_PROVIDER_CERTIFICATION_ENFORCED"),
 
@@ -932,6 +936,9 @@ func (c *Config) ValidateManagedSettings() error {
 	}
 	if invalid := c.invalidAuthenticationConfig(); len(invalid) > 0 {
 		return fmt.Errorf("invalid authentication configuration: %s", strings.Join(invalid, ", "))
+	}
+	if c.DisableTikTokDirectPost && c.DisableTikTokInboxUpload {
+		return fmt.Errorf("OPENPOST_DISABLE_TIKTOK_DIRECT_POST and OPENPOST_DISABLE_TIKTOK_INBOX_UPLOAD cannot both be true; TikTok needs at least one posting mode")
 	}
 	return nil
 }

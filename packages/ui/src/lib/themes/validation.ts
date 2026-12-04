@@ -7,7 +7,7 @@ import {
   oklabDistance,
 } from "@openpost/dither/theme-validation";
 import { DITHER_BUTTON_MIN_CONTRAST, DITHER_BUTTON_MAX_CONTRAST } from "@openpost/dither";
-import { hasThemeSchemeManifestShape } from "./runtime.js";
+import { hasThemeSchemeManifestShape } from "./manifest-shape.js";
 import { convert, isColor } from "@asamuzakjp/css-color";
 import {
   THEME_COLOR_TOKEN_KEYS,

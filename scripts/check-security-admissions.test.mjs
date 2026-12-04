@@ -24,6 +24,16 @@ test("security admission rejects changed dependencies, editor configuration and 
       `{\n  "packages": {\n    "left-pad/zod": ["zod@3.25.76", "", {}, ""],\n  }\n}\n`,
     );
     expect(run()).toBe(1);
+    writeFileSync(
+      path.join(fixture, "bun.lock"),
+      `{\n  "packages": {\n    "left-pad/minimatch": ["minimatch@10.2.5", "", {}, ""],\n  }\n}\n`,
+    );
+    expect(run()).toBe(1);
+    writeFileSync(
+      path.join(fixture, "bun.lock"),
+      `{\n  "packages": {\n    "left-pad/minimatch": ["minimatch@11.0.8", "", {}, ""],\n    "filelist/minimatch": ["minimatch@5.1.9", "", {}, ""],\n  }\n}\n`,
+    );
+    expect(run()).toBe(0);
     copyFileSync(path.join(root, "bun.lock"), path.join(fixture, "bun.lock"));
     writeFileSync(path.join(fixture, worker), "removeBackground(image, event.data.configuration)");
     expect(run()).toBe(1);
@@ -36,6 +46,7 @@ test("security admission rejects changed dependencies, editor configuration and 
       "import { schema } from '@n8n/config'",
       "import deepmerge from 'deepmerge'",
       "const merge = require('deepmerge/dist/cjs.js')",
+      "import { minimatch } from 'minimatch'",
     ]) {
       writeFileSync(helper, api);
       expect(run()).toBe(1);

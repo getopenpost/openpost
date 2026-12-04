@@ -61,7 +61,7 @@ func (unreachableMediaStore) OpenSeeker(context.Context, string) (io.ReadSeekClo
 // A missing file is a permanent 404; a failing store is not, so clients retry.
 func TestMediaTellsAMissingFileFromAFailingStore(t *testing.T) {
 	t.Parallel()
-	get := func(storage mediastore.BlobStorage) int {
+	get := func(storage mediastore.BlobStorage) *httptest.ResponseRecorder {
 		srv := newMediaDirectUploadTestServer(t, storage, entitlements.NewSelfHostedService())
 		_, err := srv.db.NewInsert().Model(&models.MediaAttachment{ID: "clip", WorkspaceID: "ws-1", FilePath: "clip.mp4", MimeType: "video/mp4", Size: 10, ProcessingStatus: "ready"}).Exec(t.Context())
 		require.NoError(t, err)
@@ -69,9 +69,13 @@ func TestMediaTellsAMissingFileFromAFailingStore(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer web-token")
 		response := httptest.NewRecorder()
 		srv.echo.ServeHTTP(response, req)
-		return response.Code
+		return response
 	}
 	local := mediastore.NewLocalStorage(t.TempDir(), "/media")
-	require.Equal(t, http.StatusNotFound, get(local))
-	require.Equal(t, http.StatusInternalServerError, get(unreachableMediaStore{local}))
+	missing := get(local)
+	require.Equal(t, http.StatusNotFound, missing.Code)
+	require.Contains(t, missing.Header().Get("Content-Type"), "application/json")
+	failing := get(unreachableMediaStore{local})
+	require.Equal(t, http.StatusInternalServerError, failing.Code)
+	require.Contains(t, failing.Header().Get("Content-Type"), "application/json")
 }

@@ -68,6 +68,10 @@ func (h *MediaHandler) serveStoredObject(c echo.Context, key, contentType string
 // storedObjectError keeps 404 for objects that are gone. A store that fails or
 // times out answers 500, so clients and caches do not record a permanent miss.
 func storedObjectError(c echo.Context, err error, missing string) error {
+	// The caller already labelled the response as the media; the error body is JSON.
+	header := c.Response().Header()
+	header.Del(echo.HeaderContentType)
+	header.Del(echo.HeaderContentDisposition)
 	if errors.Is(err, fs.ErrNotExist) {
 		return c.JSON(http.StatusNotFound, map[string]string{fieldError: missing})
 	}

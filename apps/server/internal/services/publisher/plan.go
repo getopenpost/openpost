@@ -54,6 +54,10 @@ type deliveryPlan struct {
 	// baseSettings are the destination settings without the native projection.
 	baseSettings map[string]any
 	segments     []preparedSegment
+	// destinationMedia is every attachment of the rendition, including those
+	// of segments already published, so a retried thread keeps the shape its
+	// settings were validated against.
+	destinationMedia []capabilities.MediaItem
 	// legacy marks a rendition without normalized segments. It is delivered as
 	// one synthetic segment whose provider-write subject is the rendition ID.
 	legacy bool
@@ -276,6 +280,7 @@ func (s *Service) prepareLegacySegment(ctx context.Context, plan *deliveryPlan) 
 	if err != nil {
 		return err
 	}
+	plan.destinationMedia = capabilityMedia(media)
 	plan.segments = []preparedSegment{{
 		id:            plan.rendition.ID,
 		body:          plan.rendition.Body,
@@ -312,15 +317,18 @@ func (s *Service) prepareSegments(ctx context.Context, plan *deliveryPlan, rows 
 	}
 	// A single output that carries several sources joins them into one post.
 	joinedSingle := len(rows) == 1 && len(canonical) > 1
-	pending := make([]string, 0, len(rows))
+	// Media of published segments is loaded too: it is not written again, but
+	// it is part of the destination shape that settings are judged against.
+	segmentIDs := make([]string, 0, len(rows))
 	for _, row := range rows {
-		if row.Status != models.RenditionStatusPublished {
-			pending = append(pending, row.ID)
-		}
+		segmentIDs = append(segmentIDs, row.ID)
 	}
-	media, err := s.loadSegmentMedia(ctx, pending)
+	media, err := s.loadSegmentMedia(ctx, segmentIDs)
 	if err != nil {
 		return err
+	}
+	for _, row := range rows {
+		plan.destinationMedia = append(plan.destinationMedia, capabilityMedia(media[row.ID].attachments)...)
 	}
 	plan.segments = make([]preparedSegment, len(rows))
 	for i := range rows {
@@ -492,11 +500,13 @@ func (s *Service) validatePreparedSegment(ctx context.Context, plan *deliveryPla
 			return fmt.Errorf("bluesky gallery preflight: %w", err)
 		}
 	}
-	var destinationMedia []capabilities.MediaItem
-	for i := range plan.segments {
-		destinationMedia = append(destinationMedia, capabilityMedia(plan.segments[i].media)...)
+	segment.settings = capabilities.NormalizeSegmentOutputSettings(account.Platform, plan.rendition.OutputProfile, plan.rendition.Profile, capabilityMedia(segment.media), plan.destinationMedia, segment.settings)
+	for i := range segment.mediaSettings {
+		if i < len(segment.media) {
+			item := capabilities.MediaItem{ID: segment.media[i].ID, MimeType: segment.media[i].MimeType}
+			segment.mediaSettings[i] = capabilities.NormalizeMediaItemSettings(account.Platform, plan.rendition.OutputProfile, plan.rendition.Profile, item, segment.mediaSettings[i])
+		}
 	}
-	segment.settings = capabilities.NormalizeSegmentOutputSettings(account.Platform, plan.rendition.OutputProfile, plan.rendition.Profile, capabilityMedia(segment.media), destinationMedia, segment.settings)
 	if account.Platform == "x" {
 		request := &platform.PublishRequest{MediaSettings: segment.mediaSettings}
 		if err := s.withFreshToken(ctx, plan.deliveryTarget, func(token string, _ bool) error {

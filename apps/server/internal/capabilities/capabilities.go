@@ -3,6 +3,7 @@ package capabilities
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"net/url"
 	"reflect"
@@ -1676,7 +1677,13 @@ func NormalizeSegmentOutputSettings(provider, outputProfile, fallbackProfile str
 	if capability, ok := segmentOutputCapability(provider, outputProfile, fallbackProfile, media, destinationMedia, settings); ok {
 		return NormalizeSettings(capability, settings, len(media))
 	}
-	// Legacy renditions without an output profile keep their settings.
+	// A legacy rendition has no output profile to select a format from, so
+	// settings for other formats cannot be told apart from ones the publisher
+	// adds (such as a resolved link url). Settings whose dependencies are
+	// unmet are still hidden for every format, so they are dropped.
+	if capability, ok := Find(provider, fallbackProfile); ok {
+		return withoutUnmetDependencies(capability.Settings, settings, len(media))
+	}
 	return settings
 }
 
@@ -1759,36 +1766,51 @@ func NormalizeSettings(capability Capability, settings map[string]any, mediaCoun
 			drop(key)
 		}
 	}
-	// Dropping a setting can leave another one's dependency unmet.
+	if out == nil {
+		out = settings
+	}
+	return withoutUnmetDependencies(capability.Settings, out, mediaCount)
+}
+
+// withoutUnmetDependencies drops settings whose dependencies are unmet,
+// repeating because dropping one can leave another's dependency unmet. The
+// input map is not modified.
+func withoutUnmetDependencies(definitions []SettingDefinition, settings map[string]any, mediaCount int) map[string]any {
+	byKey := make(map[string]SettingDefinition, len(definitions))
+	for _, setting := range definitions {
+		byKey[setting.Key] = setting
+	}
+	current := settings
+	copied := false
 	for changed := true; changed; {
 		changed = false
-		current := settings
-		if out != nil {
-			current = out
-		}
 		for key := range current {
-			if setting, ok := active[key]; ok && !settingDependenciesMet(setting, current, mediaCount) {
-				drop(key)
+			if setting, ok := byKey[key]; ok && !settingDependenciesMet(setting, current, mediaCount) {
+				if !copied {
+					current = maps.Clone(current)
+					copied = true
+				}
+				delete(current, key)
 				changed = true
 				break
 			}
 		}
 	}
-	if out == nil {
-		return settings
-	}
-	return out
+	return current
 }
 
+// mediaItemCapability selects the capability for one media item, keeping only
+// the media-item settings that apply to that item's own shape.
+//
 //nolint:gocyclo
-func ValidateMediaSettings(provider, outputProfile, fallbackProfile string, media MediaItem, settings map[string]any) []ValidationIssue {
+func mediaItemCapability(provider, outputProfile, fallbackProfile string, media MediaItem) (Capability, bool) {
 	shape := resolveMediaShape([]ResolveSegment{{Media: []MediaItem{media}}}, "")
 	capability, ok := findOutputForValidation(provider, outputProfile, fallbackProfile, shape)
 	if !ok {
 		capability, ok = Find(provider, fallbackProfile)
 	}
 	if !ok {
-		return []ValidationIssue{validationIssue("unsupported_profile", fmt.Sprintf("%s does not support %s", provider, fallbackProfile), provider, fallbackProfile, "profile")}
+		return Capability{}, false
 	}
 	intent := ""
 	if len(capability.Intents) > 0 {
@@ -1801,6 +1823,25 @@ func ValidateMediaSettings(provider, outputProfile, fallbackProfile string, medi
 		}
 	}
 	capability.Settings = active
+	return capability, true
+}
+
+// NormalizeMediaItemSettings drops the media-item settings the composer hides
+// for this item, such as image tags left on a video, before they are resolved
+// or sent to the provider.
+func NormalizeMediaItemSettings(provider, outputProfile, fallbackProfile string, media MediaItem, settings map[string]any) map[string]any {
+	if capability, ok := mediaItemCapability(provider, outputProfile, fallbackProfile, media); ok {
+		return NormalizeSettings(capability, settings, 1)
+	}
+	return settings
+}
+
+func ValidateMediaSettings(provider, outputProfile, fallbackProfile string, media MediaItem, settings map[string]any) []ValidationIssue {
+	capability, ok := mediaItemCapability(provider, outputProfile, fallbackProfile, media)
+	if !ok {
+		return []ValidationIssue{validationIssue("unsupported_profile", fmt.Sprintf("%s does not support %s", provider, fallbackProfile), provider, fallbackProfile, "profile")}
+	}
+	active := capability.Settings
 	settings = NormalizeSettings(capability, settings, 1)
 	issues := validateUnsupportedSettings(capability, settings)
 	for _, field := range active {

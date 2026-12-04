@@ -141,3 +141,54 @@ func TestXTaggedUserLookupAndPublishShareHostedBudget(t *testing.T) {
 	require.Equal(t, usage.XOperationUserRead, events[1].Operation)
 	require.EqualValues(t, 10_000, events[1].CostMicrousd)
 }
+
+// Issue #576: tags the composer hides on a video (they apply to images only)
+// are neither resolved nor sent, so a stale handle cannot block the post.
+func TestHiddenMediaTagsOnVideoAreNotResolvedOrSent(t *testing.T) {
+	t.Parallel()
+	adapter := &resolvingFakeAdapter{}
+	srv := newTaggedUsersTestServer(t, adapter)
+	insertTaggedUsersSegmentFixture(t, srv, "segment-video", "rsegment-video", "media-video", `{"tagged_users":"@stale_handle"}`)
+	_, err := srv.db.NewUpdate().Model((*models.MediaAttachment)(nil)).Set("mime_type = ?", "video/mp4").Set("original_filename = ?", "clip.mp4").Where("id = ?", "media-video").Exec(t.Context())
+	require.NoError(t, err)
+	_, err = srv.db.NewUpdate().Model((*models.Rendition)(nil)).Set("output_profile = ?", "x.post").Where("id = ?", "rendition-1").Exec(t.Context())
+	require.NoError(t, err)
+
+	require.NoError(t, publishTaggedUsersFixture(t, srv))
+	require.Zero(t, adapter.resolveCalls, "hidden tags must not be resolved")
+	require.Equal(t, 1, adapter.publishCalls)
+	require.Len(t, adapter.lastRequest.MediaSettings, 1)
+	require.NotContains(t, adapter.lastRequest.MediaSettings[0], "tagged_users")
+}
+
+// Issue #576: a retried thread judges destination settings against all of its
+// media, including segments already published. The image in the published
+// root keeps quote_url hidden for the pending reply.
+func TestRetriedThreadKeepsPublishedMediaInDestinationShape(t *testing.T) {
+	t.Parallel()
+	adapter := &resolvingFakeAdapter{}
+	srv := newTaggedUsersTestServer(t, adapter)
+	ctx := t.Context()
+	insertTaggedUsersSegmentFixture(t, srv, "segment-root", "rsegment-root", "media-root", `{}`)
+	_, err := srv.db.NewUpdate().Model((*models.RenditionSegment)(nil)).
+		Set("status = ?", models.RenditionStatusPublished).Set("external_id = ?", "root-post").Set("position = 0").
+		Where("id = ?", "rsegment-root").Exec(ctx)
+	require.NoError(t, err)
+	_, err = srv.db.NewInsert().Model(&models.PublicationSegment{ID: "segment-reply", PublicationID: "publication-1", Position: 1, Body: "Reply", SettingsJSON: "{}"}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = srv.db.NewInsert().Model(&models.RenditionSegment{
+		ID: "rsegment-reply", RenditionID: "rendition-1", PublicationSegmentID: "segment-reply", Position: 1,
+		Body: "Reply", SettingsJSON: "{}", Status: models.RenditionStatusDraft,
+	}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = srv.db.NewUpdate().Model((*models.Rendition)(nil)).
+		Set("output_profile = ?", "x.thread").Set("profile = ?", models.ContentProfileThread).
+		Set("settings_json = ?", `{"quote_url":"https://x.com/someone/status/1"}`).
+		Where("id = ?", "rendition-1").Exec(ctx)
+	require.NoError(t, err)
+
+	require.NoError(t, publishTaggedUsersFixture(t, srv))
+	require.Equal(t, 1, adapter.publishCalls, "only the pending reply is written")
+	require.Equal(t, "Reply", adapter.lastRequest.Content)
+	require.NotContains(t, adapter.lastRequest.Settings, "quote_url")
+}

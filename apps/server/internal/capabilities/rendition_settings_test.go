@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/stretchr/testify/require"
 )
 
 // Issue #553: rendition-wide settings follow the shape of the whole
@@ -91,4 +92,31 @@ func requireNoIssueForKey(t *testing.T, name string, issues []ValidationIssue, k
 			t.Errorf("%s: unexpected %s issue", name, issue.Code)
 		}
 	}
+}
+
+// A legacy rendition has no output profile, so only settings hidden for every
+// format (unmet dependencies) are dropped; values the publisher adds, such as a
+// resolved link url, are kept.
+func TestLegacyRenditionSettingsDropOnlyUnmetDependencies(t *testing.T) {
+	t.Parallel()
+	video := []MediaItem{{ID: "clip", MimeType: "video/mp4"}}
+	public := NormalizeSegmentOutputSettings(ProviderYouTube, "", models.ContentProfileLongVideo, video, video,
+		map[string]any{"privacy": "public", "publish_at": "2030-10-12T12:00:00Z"})
+	require.NotContains(t, public, "publish_at")
+	private := NormalizeSegmentOutputSettings(ProviderYouTube, "", models.ContentProfileLongVideo, video, video,
+		map[string]any{"privacy": "private", "publish_at": "2030-10-12T12:00:00Z"})
+	require.Contains(t, private, "publish_at")
+	link := NormalizeSegmentOutputSettings(ProviderX, "", models.ContentProfileShortText, nil, nil,
+		map[string]any{"url": "https://example.com"})
+	require.Equal(t, "https://example.com", link["url"])
+}
+
+func TestMediaItemSettingsFollowTheItemShape(t *testing.T) {
+	t.Parallel()
+	settings := map[string]any{"tagged_users": "@someone"}
+	image := NormalizeMediaItemSettings(ProviderX, "x.post", models.ContentProfileShortText, MediaItem{ID: "photo", MimeType: "image/jpeg"}, settings)
+	require.Equal(t, "@someone", image["tagged_users"])
+	video := NormalizeMediaItemSettings(ProviderX, "x.post", models.ContentProfileShortText, MediaItem{ID: "clip", MimeType: "video/mp4"}, settings)
+	require.NotContains(t, video, "tagged_users")
+	require.Equal(t, "@someone", settings["tagged_users"], "the input map is not modified")
 }

@@ -174,3 +174,79 @@ func pkceChallenge(verifier string) string {
 	sum := sha256.Sum256([]byte(verifier))
 	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
+
+func TestDynamicallyRegisteredClientCanAuthorizeEverySupportedScopeAndRefresh(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db := newExternalAppsTestDB(t)
+	seedExternalAppsTestData(t, db)
+	service := NewService(db, apitokens.NewService(db), "https://app.openpost.test")
+	service.SetDynamicRegistrationEnabled(true)
+
+	var granular []string
+	for _, scope := range SupportedScopes() {
+		if !isMCPScope(scope) {
+			granular = append(granular, scope)
+		}
+	}
+	registered, err := service.RegisterDynamicApplication(ctx, RegisterApplicationInput{
+		Name: "Dynamic", ClientType: ClientTypePublic,
+		RedirectURIs: []string{"https://dynamic.example/callback"}, AllowedScopes: granular,
+	})
+	require.NoError(t, err)
+
+	verifier := strings.Repeat("d", 43)
+	authorized, err := service.Authorize(ctx, AuthorizeInput{
+		UserID: "admin-1", ClientID: registered.Application.ClientID, RedirectURI: "https://dynamic.example/callback",
+		Scopes:          granular,
+		WorkspaceGrants: []WorkspaceGrantInput{{WorkspaceID: "ws-1", AccountIDs: []string{"account-1"}}},
+		CodeChallenge:   pkceChallenge(verifier),
+	})
+	require.NoError(t, err)
+	tokens, err := service.ExchangeCode(ctx, ExchangeInput{
+		Code: authorized.Code, ClientID: registered.Application.ClientID,
+		RedirectURI: "https://dynamic.example/callback", CodeVerifier: verifier,
+	})
+	require.NoError(t, err)
+	_, err = service.Refresh(ctx, RefreshInput{ClientID: registered.Application.ClientID, RefreshToken: tokens.RefreshToken})
+	require.NoError(t, err)
+}
+
+func TestMCPScopesCannotBeMixedWithGranularScopes(t *testing.T) {
+	t.Parallel()
+	for _, scopes := range [][]string{{ScopeMCPFull, ScopeWorkspaceRead}, {ScopeMCPRead, ScopeDraftsWrite, ScopeMCPFull}} {
+		_, err := normalizeScopes(scopes)
+		require.ErrorIs(t, err, ErrInvalidScope, scopes)
+	}
+	for _, scopes := range [][]string{{ScopeMCPFull}, {ScopeMCPRead, ScopeMCPFull}, {ScopeWorkspaceRead, ScopeDraftsWrite}} {
+		_, err := normalizeScopes(scopes)
+		require.NoError(t, err, scopes)
+	}
+}
+
+func TestTokenTargetBindsMCPScopesToTheMCPResource(t *testing.T) {
+	t.Parallel()
+	service := NewService(nil, nil, "https://app.openpost.test")
+	api := "https://app.openpost.test/api/v1"
+	mcp := "https://app.openpost.test/mcp"
+	for _, tc := range []struct {
+		name, scopes, resource, wantAudience, wantScope string
+		wantErr                                         error
+	}{
+		{"full defaults to mcp", "mcp:full", "", mcp, apitokens.ScopeMCP, nil},
+		{"full wins over read", "mcp:full mcp:read", mcp + "/", mcp, apitokens.ScopeMCP, nil},
+		{"read stays read", "mcp:read", mcp, mcp, apitokens.ScopeMCPRead, nil},
+		{"mcp scope on api resource", "mcp:full", api, "", "", ErrInvalidTarget},
+		{"granular defaults to api", "workspace:read", "", api, apitokens.ScopeExternalApp, nil},
+		{"granular on mcp resource", "workspace:read", mcp, "", "", ErrInvalidTarget},
+		{"granular on its api resource", "workspace:read", api + "/", api, apitokens.ScopeExternalApp, nil},
+		{"granular on a foreign resource", "workspace:read", "https://other.example/api", "", "", ErrInvalidTarget},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			audience, scope, err := service.tokenTarget(models.ExternalAppInstallation{Scopes: tc.scopes}, api, tc.resource, "")
+			require.ErrorIs(t, err, tc.wantErr)
+			require.Equal(t, tc.wantAudience, audience)
+			require.Equal(t, tc.wantScope, scope)
+		})
+	}
+}

@@ -1251,6 +1251,7 @@
 	"oauth_authorize_requested_access": "İstenen erişim",
 	"oauth_authorize_read_access_description": "Salt okunur erişim seçili çalışma alanını görüntüleyebilir. Veriyi değiştiremez, medya yükleyemez ya da sosyal ağda yazamaz. Sosyal hesap anahtarları OpenPost içinde kalır. Bu jetonu Ayarlar'dan kaldırabilirsin.",
 	"oauth_authorize_full_access_description": "Tam MCP erişimi; seçilen kapsamda taslak ve hesap sürümleri oluşturup düzenleyebilir, medya yükleyebilir, zamanlayabilir ya da yayımlayabilir, yanıtlayabilir ve denetleyebilir. OpenPost her değişikliği execute_operation üzerinden gönderir. Onay isteme zamanına MCP istemcisi karar verir. Sosyal hesap anahtarları OpenPost içinde kalır.",
+	"oauth_authorize_app_full_access_description": "Tam MCP erişimi, bu uygulamanın seçtiğiniz çalışma alanında ve hesaplarda taslakları ve hesap sürümlerini oluşturup düzenlemesine, medya yüklemesine ve yayınları planlamasına, yayımlamasına veya iptal etmesine izin verir. Onay isteme zamanına MCP istemcisi karar verir. Sosyal hesap anahtarları OpenPost içinde kalır. Uygulamanın bağlantısını Ayarlar'dan kesebilirsiniz.",
 	"oauth_authorize_access_boundary": "Çalışma alanı erişimi",
 	"oauth_authorize_approve": "Yetkilendir",
 	"oauth_authorize_authorizing": "Yetkilendiriliyor…",

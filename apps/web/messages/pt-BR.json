@@ -1251,6 +1251,7 @@
 	"oauth_authorize_requested_access": "Acesso solicitado",
 	"oauth_authorize_read_access_description": "O acesso somente leitura pode ver o espaço de trabalho selecionado. Não pode alterar dados, enviar mídia nem escrever em uma rede social. As chaves das contas sociais ficam dentro do OpenPost. Você pode remover este token nas Configurações.",
 	"oauth_authorize_full_access_description": "O acesso total via MCP pode criar e editar rascunhos e versões de contas, enviar mídia, agendar ou publicar, responder e moderar dentro do acesso selecionado. O OpenPost envia cada mudança por execute_operation. O cliente MCP decide quando pedir aprovação. As chaves das contas sociais ficam dentro do OpenPost.",
+	"oauth_authorize_app_full_access_description": "O acesso MCP completo permite que este aplicativo crie e edite rascunhos e versões por conta, envie mídia e agende, publique ou cancele publicações no espaço de trabalho e nas contas que você selecionar. O cliente MCP decide quando pedir aprovação. As chaves das contas sociais ficam no OpenPost. Você pode desconectar o aplicativo em Configurações.",
 	"oauth_authorize_access_boundary": "Acesso ao espaço de trabalho",
 	"oauth_authorize_approve": "Autorizar",
 	"oauth_authorize_authorizing": "Autorizando…",

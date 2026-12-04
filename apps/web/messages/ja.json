@@ -1251,6 +1251,7 @@
 	"oauth_authorize_requested_access": "要求されたアクセス",
 	"oauth_authorize_read_access_description": "読み取り専用アクセスでは、選択したワークスペースを閲覧できます。データの変更、メディアのアップロード、ソーシャルネットワークへの書き込みはできません。ソーシャルアカウントのキーはOpenPost内に残ります。このトークンは設定から削除できます。",
 	"oauth_authorize_full_access_description": "フルMCPアクセスでは、選択した範囲内で下書きやアカウント別バージョンの作成・編集、メディアのアップロード、予約や公開、返信、モデレーションができます。OpenPostはすべての変更をexecute_operation経由で実行します。承認を求めるタイミングはMCPクライアントが判断します。ソーシャルアカウントのキーはOpenPost内に残ります。",
+	"oauth_authorize_app_full_access_description": "フルMCPアクセスでは、このアプリが選択したワークスペースとアカウントで、下書きやアカウント別バージョンの作成・編集、メディアのアップロード、投稿の予約・公開・取り消しを行えます。承認を求めるタイミングはMCPクライアントが判断します。ソーシャルアカウントのキーはOpenPost内に残ります。アプリの接続は設定で解除できます。",
 	"oauth_authorize_access_boundary": "ワークスペースのアクセス",
 	"oauth_authorize_approve": "承認",
 	"oauth_authorize_authorizing": "承認中…",

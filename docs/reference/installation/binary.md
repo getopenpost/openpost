@@ -35,8 +35,8 @@ OPENPOST_ENCRYPTION_KEY=${encryption_key}
 OPENPOST_DISABLE_REGISTRATIONS=false
 
 # Example provider config
-# X_CLIENT_ID=
-# X_CLIENT_SECRET=
+# X_OAUTH2_CLIENT_ID=
+# X_OAUTH2_CLIENT_SECRET=
 # MASTODON_SERVERS='[{"name":"Personal","client_id":"...","client_secret":"...","instance_url":"https://mastodon.social"}]'
 # LINKEDIN_CLIENT_ID=
 # LINKEDIN_CLIENT_SECRET=

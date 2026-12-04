@@ -2,10 +2,7 @@ package handlers
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
-	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -151,16 +148,17 @@ func mcpTokenPolicyError(err error) error {
 
 func (h *MCPOAuthHandler) authorizationServerMetadata(c echo.Context) error {
 	baseURL := requestBaseURL(c.Request(), h.publicURL)
+	capabilities := supportedOAuthCapabilities()
 	metadata := map[string]any{
 		"issuer":                                         baseURL,
 		"authorization_endpoint":                         baseURL + "/oauth/authorize",
 		"token_endpoint":                                 baseURL + "/oauth/token",
 		"revocation_endpoint":                            baseURL + "/oauth/revoke",
-		"response_types_supported":                       []string{"code"},
-		"grant_types_supported":                          []string{"authorization_code", "refresh_token"},
-		"code_challenge_methods_supported":               []string{mcpoauth.CodeChallengeMethodS256},
-		"token_endpoint_auth_methods_supported":          []string{"none", "client_secret_post", "client_secret_basic"},
-		"scopes_supported":                               append([]string{mcpScopeRead, mcpScopeFull}, externalapps.SupportedScopes()...),
+		"response_types_supported":                       capabilities.ResponseTypes,
+		"grant_types_supported":                          capabilities.GrantTypes,
+		"code_challenge_methods_supported":               capabilities.CodeChallengeMethods,
+		"token_endpoint_auth_methods_supported":          capabilities.TokenEndpointAuthMethods,
+		"scopes_supported":                               capabilities.Scopes,
 		"client_id_metadata_document_supported":          true,
 		"resource_indicators_supported":                  true,
 		"authorization_response_iss_parameter_supported": true,
@@ -169,69 +167,6 @@ func (h *MCPOAuthHandler) authorizationServerMetadata(c echo.Context) error {
 		metadata["registration_endpoint"] = baseURL + "/oauth/register"
 	}
 	return c.JSON(http.StatusOK, metadata)
-}
-
-type dynamicClientRegistrationRequest struct {
-	ClientName              string   `json:"client_name"`
-	RedirectURIs            []string `json:"redirect_uris"`
-	TokenEndpointAuthMethod string   `json:"token_endpoint_auth_method"`
-	Scope                   string   `json:"scope"`
-}
-
-func (h *MCPOAuthHandler) registerExternalApplication(c echo.Context) error {
-	if h.externalApps == nil || !h.externalApps.DynamicRegistrationEnabled() {
-		return h.oauthError(c, http.StatusForbidden, "access_denied", "Dynamic client registration is disabled")
-	}
-	if h.limiter == nil || !h.limiter.Allow("oauth-register:"+registrationPeerIP(c.Request()), dynamicClientRegistrationsPerHour, time.Hour) {
-		return h.oauthError(c, http.StatusTooManyRequests, "temporarily_unavailable", "Dynamic client registration is rate limited")
-	}
-	var request dynamicClientRegistrationRequest
-	decoder := json.NewDecoder(http.MaxBytesReader(c.Response().Writer, c.Request().Body, 64*1024))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&request); err != nil {
-		return h.oauthError(c, http.StatusBadRequest, "invalid_client_metadata", "Invalid client metadata")
-	}
-	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return h.oauthError(c, http.StatusBadRequest, "invalid_client_metadata", "Invalid client metadata")
-	}
-	clientType := externalapps.ClientTypePublic
-	switch request.TokenEndpointAuthMethod {
-	case "", "none":
-		request.TokenEndpointAuthMethod = "none"
-	case "client_secret_post", "client_secret_basic":
-		clientType = externalapps.ClientTypeConfidential
-	default:
-		return h.oauthError(c, http.StatusBadRequest, "invalid_client_metadata", "Unsupported token endpoint authentication method")
-	}
-	registered, err := h.externalApps.RegisterDynamicApplication(c.Request().Context(), externalapps.RegisterApplicationInput{
-		Name: request.ClientName, ClientType: clientType, RedirectURIs: request.RedirectURIs,
-		AllowedScopes: strings.Fields(request.Scope),
-	})
-	if err != nil {
-		return h.oauthError(c, http.StatusBadRequest, "invalid_client_metadata", "Invalid client metadata")
-	}
-	return c.JSON(http.StatusCreated, map[string]any{
-		"client_id": registered.Application.ClientID, "client_secret": registered.ClientSecret,
-		"client_id_issued_at": registered.Application.CreatedAt.Unix(),
-		"client_name":         registered.Application.Name, "redirect_uris": request.RedirectURIs,
-		"token_endpoint_auth_method": request.TokenEndpointAuthMethod,
-		"grant_types":                []string{"authorization_code", "refresh_token"}, "response_types": []string{"code"},
-		"scope": registered.Application.AllowedScopes,
-	})
-}
-
-func registrationPeerIP(request *http.Request) string {
-	if request == nil {
-		return "unknown"
-	}
-	host, _, err := net.SplitHostPort(strings.TrimSpace(request.RemoteAddr))
-	if err == nil && host != "" {
-		return host
-	}
-	if host = strings.TrimSpace(request.RemoteAddr); host != "" {
-		return host
-	}
-	return "unknown"
 }
 
 func (h *MCPOAuthHandler) token(c echo.Context) error {
@@ -281,15 +216,20 @@ func (h *MCPOAuthHandler) externalApplicationToken(c echo.Context, grantType str
 	if grantType == "refresh_token" {
 		result, err = h.externalApps.Refresh(c.Request().Context(), externalapps.RefreshInput{
 			ClientID: clientID, ClientSecret: clientSecret, RefreshToken: c.FormValue("refresh_token"),
+			Resource: c.FormValue("resource"), MCPResource: requestBaseURL(c.Request(), h.publicURL) + "/mcp",
 		})
 	} else {
 		result, err = h.externalApps.ExchangeCode(c.Request().Context(), externalapps.ExchangeInput{
 			Code: c.FormValue("code"), ClientID: clientID, ClientSecret: clientSecret,
 			RedirectURI: c.FormValue("redirect_uri"), CodeVerifier: c.FormValue("code_verifier"),
+			Resource: c.FormValue("resource"), MCPResource: requestBaseURL(c.Request(), h.publicURL) + "/mcp",
 		})
 	}
 	if err != nil {
 		code := "invalid_grant"
+		if errors.Is(err, externalapps.ErrInvalidTarget) {
+			return h.oauthError(c, http.StatusBadRequest, "invalid_target", "The resource does not match the scopes this application was granted")
+		}
 		if errors.Is(err, externalapps.ErrInvalidClient) {
 			code = "invalid_client"
 		}

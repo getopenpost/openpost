@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -122,6 +123,11 @@ func (s *Service) generateTokenWithOptions(
 		return nil, err
 	}
 	if scope == ScopeExternalApp && (strings.TrimSpace(options.InstallationID) == "" || strings.TrimSpace(options.Audience) == "") {
+		return nil, ErrInvalidScope
+	}
+	// An MCP token tied to an installation is how an OAuth-registered MCP
+	// client connects; it must name its resource so audience checks apply.
+	if strings.TrimSpace(options.InstallationID) != "" && (strings.TrimSpace(options.Audience) == "" || scope == ScopeCLI || scope == ScopeAPIRead || scope == ScopeAPIWrite) {
 		return nil, ErrInvalidScope
 	}
 	name, err = NormalizeName(name)
@@ -314,7 +320,9 @@ func (s *Service) validateMatchedToken(ctx context.Context, token *models.APITok
 		return nil, err
 	}
 	delegatedScopes := ""
-	if token.Scope == ScopeExternalApp {
+	// Any credential issued to an installation stops working when the
+	// installation is revoked, whichever scope it carries.
+	if token.InstallationID != "" {
 		var installation models.ExternalAppInstallation
 		if err := s.db.NewSelect().Model(&installation).
 			Where("id = ? AND revoked_at IS NULL", token.InstallationID).Scan(ctx); err != nil {
@@ -324,6 +332,9 @@ func (s *Service) validateMatchedToken(ctx context.Context, token *models.APITok
 			return nil, err
 		}
 		delegatedScopes = installation.Scopes
+		if token.Scope == ScopeMCP || token.Scope == ScopeMCPRead {
+			delegatedScopes = MCPDelegatedScopes(token.Scope)
+		}
 	}
 
 	return &Principal{
@@ -380,4 +391,17 @@ func parseToken(rawToken string) (string, string, error) {
 		return "", "", ErrInvalidToken
 	}
 	return prefix, secret, nil
+}
+
+// MCPDelegatedScopes is the granular permission set behind an installation's
+// MCP token. mcp:read maps to the read scopes and mcp:full adds the write ones.
+// events:subscribe is never part of MCP access.
+func MCPDelegatedScopes(mcpScope string) string {
+	read := []string{"accounts:read", "media:read", "publications:read", "workspace:read"}
+	if mcpScope != ScopeMCP {
+		return strings.Join(read, " ")
+	}
+	full := slices.Concat(read, []string{"drafts:write", "media:write", "publications:cancel", "publications:publish", "publications:schedule"})
+	slices.Sort(full)
+	return strings.Join(full, " ")
 }

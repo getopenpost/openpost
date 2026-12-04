@@ -190,13 +190,15 @@ The backend exposes this registry through the instance-admin API and **Settings 
 
 ## X
 
-| Variable                                   |  Required | Default                         | Description                                                                                                        |
-| ------------------------------------------ | --------: | ------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `OPENPOST_PROVIDER_APPS`                   |        No | empty                           | Structured JSON provider app registry. Entries override matching legacy env providers and encrypted database rows. |
-| `OPENPOST_PROVIDER_CERTIFICATION_ENFORCED` |        No | `false`                         | In cloud mode, require complete certification evidence before connection or publishing.                            |
-| `X_CLIENT_ID`                              | Yes for X | empty                           | X OAuth client ID. Leave empty to disable X.                                                                       |
-| `X_CLIENT_SECRET`                          | Yes for X | empty                           | X OAuth client secret.                                                                                             |
-| `X_REDIRECT_URI`                           |        No | derived from `OPENPOST_APP_URL` | X OAuth callback URL override.                                                                                     |
+| Variable                                   |      Required | Default                         | Description                                                                                                        |
+| ------------------------------------------ | ------------: | ------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `OPENPOST_PROVIDER_APPS`                   |            No | empty                           | Structured JSON provider app registry. Entries override matching legacy env providers and encrypted database rows. |
+| `OPENPOST_PROVIDER_CERTIFICATION_ENFORCED` |            No | `false`                         | In cloud mode, require complete certification evidence before connection or publishing.                            |
+| `X_OAUTH2_CLIENT_ID`                       | For OAuth 2.0 | empty                           | X OAuth 2.0 Client ID. Required for X apps created on or after 2026-12-01, and to move OAuth 1.0a accounts over.   |
+| `X_OAUTH2_CLIENT_SECRET`                   | For OAuth 2.0 | empty                           | X OAuth 2.0 Client Secret. Set with `X_OAUTH2_CLIENT_ID`.                                                          |
+| `X_CLIENT_ID`                              |            No | empty                           | Legacy X OAuth 1.0a API Key. With OAuth 2.0 also set, connected accounts move to OAuth 2.0. Retires 2027-01-31.    |
+| `X_CLIENT_SECRET`                          |            No | empty                           | Legacy X OAuth 1.0a API Key Secret.                                                                                |
+| `X_REDIRECT_URI`                           |            No | derived from `OPENPOST_APP_URL` | X OAuth callback URL override.                                                                                     |
 
 ## Mastodon
 

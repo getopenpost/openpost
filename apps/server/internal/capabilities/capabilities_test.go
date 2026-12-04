@@ -224,8 +224,10 @@ func TestYouTubePublishTimeReadiness(t *testing.T) {
 		{"past time follows YouTube behavior", "private", "2020-10-12T12:00:00Z", ""},
 		{"invalid time", "private", "tomorrow", "setting_datetime_invalid"},
 		{"missing timezone", "private", "2030-10-12T20:00:00", "setting_datetime_invalid"},
-		{"public schedule", "public", "2030-10-12T12:00:00Z", "setting_dependency"},
-		{"unlisted schedule", "unlisted", "2030-10-12T12:00:00Z", "setting_dependency"},
+		// The composer hides the publish time unless the video is private,
+		// so a hidden value is dropped rather than blocking the post.
+		{"public schedule ignores hidden time", "public", "2030-10-12T12:00:00Z", ""},
+		{"unlisted schedule ignores hidden time", "unlisted", "2030-10-12T12:00:00Z", ""},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			resolved := Resolve(ProviderYouTube, ResolveInput{

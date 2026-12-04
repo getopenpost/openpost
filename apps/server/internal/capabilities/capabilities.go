@@ -1660,46 +1660,122 @@ func ValidateSegmentOutput(provider, outputProfile, fallbackProfile, body, title
 			return []ValidationIssue{validationIssue("text_card_invalid", err.Error(), provider, fallbackProfile, "text_card")}
 		}
 	}
-	shape := resolveMediaShape([]ResolveSegment{{Media: media}}, settingsValue(settings, "url"))
-	destinationShape := resolveMediaShape([]ResolveSegment{{Media: destinationMedia}}, settingsValue(settings, "url"))
 	settings = NormalizeMediaTextLinkSettings(provider, len(media), settings)
-	if capability, ok := findOutputForValidation(provider, outputProfile, fallbackProfile, shape); ok {
-		intent := ""
-		if len(capability.Intents) > 0 {
-			intent = capability.Intents[0]
-		}
-		active := make([]SettingDefinition, 0, len(capability.Settings))
-		for _, setting := range capability.Settings {
-			settingShape := destinationShape
-			if setting.Scope == SettingScopeSegment || setting.Scope == SettingScopeMediaItem {
-				settingShape = shape
-			}
-			if settingApplies(setting, intent, capability.OutputProfile, settingShape) {
-				active = append(active, setting)
-				continue
-			}
-			settings = withoutDisabledBoolean(settings, setting)
-		}
-		capability.Settings = active
+	if capability, ok := segmentOutputCapability(provider, outputProfile, fallbackProfile, media, destinationMedia, settings); ok {
 		return validateCapability(capability, body, title, description, media, settings)
 	}
 	return Validate(provider, fallbackProfile, body, title, description, media, settings)
 }
 
-// withoutDisabledBoolean drops a boolean setting that is switched off when it
-// does not apply to the current content. An off toggle requests nothing, so a
-// value kept from an earlier format or media shape is not an unsupported
-// setting. A switched-on value is kept and still reported.
-func withoutDisabledBoolean(settings map[string]any, setting SettingDefinition) map[string]any {
-	value, ok := settings[setting.Key]
-	if setting.Type != "boolean" || !ok || value == nil || settingBooleanValue(settings, setting.Key) {
+// NormalizeSegmentOutputSettings returns the settings ValidateSegmentOutput
+// judges for this segment, without the hidden ones. Publishing sends exactly
+// these, so a value the composer hides is never validated away and then
+// delivered to the provider anyway.
+func NormalizeSegmentOutputSettings(provider, outputProfile, fallbackProfile string, media, destinationMedia []MediaItem, settings map[string]any) map[string]any {
+	settings = NormalizeMediaTextLinkSettings(provider, len(media), settings)
+	if capability, ok := segmentOutputCapability(provider, outputProfile, fallbackProfile, media, destinationMedia, settings); ok {
+		return NormalizeSettings(capability, settings, len(media))
+	}
+	// Legacy renditions without an output profile keep their settings.
+	return settings
+}
+
+// segmentOutputCapability selects the output capability for a segment and
+// keeps only the settings that apply to its content. Destination-scoped
+// settings follow the destination's combined media shape; segment and media
+// settings follow the segment's own shape.
+func segmentOutputCapability(provider, outputProfile, fallbackProfile string, media, destinationMedia []MediaItem, settings map[string]any) (Capability, bool) {
+	shape := resolveMediaShape([]ResolveSegment{{Media: media}}, settingsValue(settings, "url"))
+	destinationShape := resolveMediaShape([]ResolveSegment{{Media: destinationMedia}}, settingsValue(settings, "url"))
+	capability, ok := findOutputForValidation(provider, outputProfile, fallbackProfile, shape)
+	if !ok {
+		return Capability{}, false
+	}
+	intent := ""
+	if len(capability.Intents) > 0 {
+		intent = capability.Intents[0]
+	}
+	active := make([]SettingDefinition, 0, len(capability.Settings))
+	for _, setting := range capability.Settings {
+		settingShape := destinationShape
+		if setting.Scope == SettingScopeSegment || setting.Scope == SettingScopeMediaItem {
+			settingShape = shape
+		}
+		if settingApplies(setting, intent, capability.OutputProfile, settingShape) {
+			active = append(active, setting)
+		}
+	}
+	capability.Settings = active
+	return capability, true
+}
+
+// providerSettingKeys lists every setting key any format of a provider
+// declares, so normalization can tell a value left from another format or
+// mode apart from a key the provider never offers.
+var providerSettingKeys = sync.OnceValue(func() map[string]map[string]struct{} {
+	keys := map[string]map[string]struct{}{}
+	for _, capability := range All() {
+		if keys[capability.Provider] == nil {
+			keys[capability.Provider] = map[string]struct{}{}
+		}
+		for _, setting := range capability.Settings {
+			keys[capability.Provider][setting.Key] = struct{}{}
+		}
+	}
+	return keys
+})
+
+// NormalizeSettings drops provider settings the composer does not show for
+// this content: keys the provider declares for another format, mode or media
+// shape, and settings whose dependencies are unmet (for example TikTok Direct
+// Post options in Upload mode). capability.Settings must hold only the
+// settings that apply to the content. The user cannot see or change hidden
+// values, so they must never block a post or reach the provider. Keys no
+// format of the provider declares are kept and reported as unsupported.
+func NormalizeSettings(capability Capability, settings map[string]any, mediaCount int) map[string]any {
+	if len(settings) == 0 {
 		return settings
 	}
-	out := make(map[string]any, len(settings)-1)
-	for key, item := range settings {
-		if key != setting.Key {
-			out[key] = item
+	active := make(map[string]SettingDefinition, len(capability.Settings))
+	for _, setting := range capability.Settings {
+		active[setting.Key] = setting
+	}
+	known := providerSettingKeys()[capability.Provider]
+	var out map[string]any
+	drop := func(key string) {
+		if out == nil {
+			out = make(map[string]any, len(settings))
+			for existing, value := range settings {
+				out[existing] = value
+			}
 		}
+		delete(out, key)
+	}
+	for key := range settings {
+		if _, ok := active[key]; ok {
+			continue
+		}
+		if _, ok := known[key]; ok {
+			drop(key)
+		}
+	}
+	// Dropping a setting can leave another one's dependency unmet.
+	for changed := true; changed; {
+		changed = false
+		current := settings
+		if out != nil {
+			current = out
+		}
+		for key := range current {
+			if setting, ok := active[key]; ok && !settingDependenciesMet(setting, current, mediaCount) {
+				drop(key)
+				changed = true
+				break
+			}
+		}
+	}
+	if out == nil {
+		return settings
 	}
 	return out
 }
@@ -1725,6 +1801,7 @@ func ValidateMediaSettings(provider, outputProfile, fallbackProfile string, medi
 		}
 	}
 	capability.Settings = active
+	settings = NormalizeSettings(capability, settings, 1)
 	issues := validateUnsupportedSettings(capability, settings)
 	for _, field := range active {
 		value := settingsValue(settings, field.Key)
@@ -1850,6 +1927,7 @@ func validateTitleDescriptionSettings(capability Capability, title, description 
 func validateCapability(capability Capability, body, title, description string, media []MediaItem, settings map[string]any) []ValidationIssue {
 	provider := capability.Provider
 	profile := capability.Profile
+	settings = NormalizeSettings(capability, settings, len(media))
 	issues := ValidateAttachmentRequirement(provider, profile, media, settings)
 	issues = append(issues, ValidateTextContent(capability, body, title, description, settings)...)
 	if len(media) < capability.Media.MinCount {

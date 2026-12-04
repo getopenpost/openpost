@@ -453,6 +453,17 @@ func normalizedSettings(settings map[string]any) (map[string]any, error) {
 
 // validatePreparedSegment runs every remaining check that can reject an
 // output before the first provider write of the rendition.
+// capabilityMedia lists the attachments still delivered with a segment.
+func capabilityMedia(attachments []models.MediaAttachment) []capabilities.MediaItem {
+	items := make([]capabilities.MediaItem, 0, len(attachments))
+	for _, media := range attachments {
+		if media.TrashedAt.IsZero() {
+			items = append(items, capabilities.MediaItem{ID: media.ID, MimeType: media.MimeType})
+		}
+	}
+	return items
+}
+
 func (s *Service) validatePreparedSegment(ctx context.Context, plan *deliveryPlan, segment *preparedSegment) error {
 	account := plan.account
 	if validator, ok := plan.provider.(platform.MentionTargetValidator); ok && !plan.legacy {
@@ -481,7 +492,11 @@ func (s *Service) validatePreparedSegment(ctx context.Context, plan *deliveryPla
 			return fmt.Errorf("bluesky gallery preflight: %w", err)
 		}
 	}
-	segment.settings = capabilities.NormalizeMediaTextLinkSettings(account.Platform, len(segment.media), segment.settings)
+	var destinationMedia []capabilities.MediaItem
+	for i := range plan.segments {
+		destinationMedia = append(destinationMedia, capabilityMedia(plan.segments[i].media)...)
+	}
+	segment.settings = capabilities.NormalizeSegmentOutputSettings(account.Platform, plan.rendition.OutputProfile, plan.rendition.Profile, capabilityMedia(segment.media), destinationMedia, segment.settings)
 	if account.Platform == "x" {
 		request := &platform.PublishRequest{MediaSettings: segment.mediaSettings}
 		if err := s.withFreshToken(ctx, plan.deliveryTarget, func(token string, _ bool) error {

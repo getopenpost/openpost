@@ -1251,6 +1251,7 @@
 	"oauth_authorize_requested_access": "Angeforderter Zugriff",
 	"oauth_authorize_read_access_description": "Lese­zugriff kann den gewählten Workspace ansehen. Er kann keine Daten ändern, keine Medien hochladen und nicht in ein soziales Netzwerk schreiben. Social-Media-Schlüssel bleiben in OpenPost. Du kannst dieses Token in den Einstellungen entfernen.",
 	"oauth_authorize_full_access_description": "Voller MCP-Zugriff kann Entwürfe und Konto­versionen erstellen und bearbeiten, Medien hochladen, planen oder veröffentlichen, antworten und moderieren. OpenPost leitet jede Änderung über execute_operation. Der MCP-Client entscheidet, wann er um Freigabe bittet. Social-Media-Schlüssel bleiben in OpenPost.",
+	"oauth_authorize_app_full_access_description": "Voller MCP-Zugriff erlaubt dieser App, in dem ausgewählten Arbeitsbereich und den ausgewählten Konten Entwürfe und Kontoversionen zu erstellen und zu bearbeiten, Medien hochzuladen sowie Veröffentlichungen zu planen, zu veröffentlichen oder abzubrechen. Der MCP-Client entscheidet, wann er um Freigabe bittet. Social-Media-Schlüssel bleiben in OpenPost. Du kannst die App in den Einstellungen trennen.",
 	"oauth_authorize_access_boundary": "Workspace-Zugriff",
 	"oauth_authorize_approve": "Autorisieren",
 	"oauth_authorize_authorizing": "Wird autorisiert…",

@@ -107,3 +107,28 @@ func conditionsHold(conditions []capabilities.SettingCondition, settings map[str
 	}
 	return true
 }
+
+// Issue #576: a scheduled TikTok video in Upload mode must stay valid. The
+// composer hides Direct Post and photo-only settings in that mode, so values
+// kept from an earlier mode or media shape cannot block the post.
+func TestTikTokUploadVideoIgnoresHiddenSettings(t *testing.T) {
+	t.Parallel()
+	video := []capabilities.MediaItem{{ID: "video", MimeType: "video/mp4", Size: 1024, Width: 1080, Height: 1920, DurationMS: 10_000, PublicURLReady: true, URL: "https://example.test/video.mp4", AnalysisStatus: "ready"}}
+	settings := map[string]any{
+		"content_posting_method": "UPLOAD",
+		"auto_add_music":         true,
+		"duet":                   true,
+		"privacy_level":          "SELF_ONLY",
+		"commercial_content":     true,
+		"brand_content_toggle":   true,
+	}
+	issues := capabilities.ValidateOutput(capabilities.ProviderTikTok, "tiktok.video", models.ContentProfileShortVideo, "caption", "", "", video, settings)
+	for _, issue := range issues {
+		require.NotEqual(t, "error", issue.Severity, "%s: %s", issue.Code, issue.Message)
+	}
+
+	// A setting the user can see in this mode is still checked.
+	settings = map[string]any{"content_posting_method": "UPLOAD", "unknown_flag": true}
+	issues = capabilities.ValidateOutput(capabilities.ProviderTikTok, "tiktok.video", models.ContentProfileShortVideo, "caption", "", "", video, settings)
+	require.NotEmpty(t, issues, "keys no TikTok format offers are still reported")
+}

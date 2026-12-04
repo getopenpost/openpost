@@ -736,6 +736,14 @@ func contextWithMCPPrincipal(ctx context.Context, principal *middleware.Principa
 	if principal.Scope != "" {
 		ctx = context.WithValue(ctx, middleware.ScopeKey, principal.Scope)
 	}
+	// OAuth-registered MCP clients keep the workspace and account boundaries
+	// the user approved.
+	if principal.InstallationID != "" {
+		ctx = context.WithValue(ctx, middleware.InstallationIDKey, principal.InstallationID)
+	}
+	if principal.DelegatedScopes != "" {
+		ctx = context.WithValue(ctx, middleware.DelegatedScopesKey, principal.DelegatedScopes)
+	}
 	return ctx
 }
 

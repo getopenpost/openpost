@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"reflect"
 	"slices"
 	"strings"
@@ -97,13 +98,53 @@ func (c *ConfigurationCatalog) Register(app RuntimeApp) error {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.apps[platform.AppConfigMergeKey(config)] = resolved
+	c.apps[catalogKey(config)] = resolved
 	return nil
+}
+
+// catalogKey is the one lookup key for registration and resolution. Instance
+// URLs are canonicalized the same way dynamic registration stores them, so a
+// gate asked about "example.social" finds the app registered for
+// "https://example.social". Fingerprints keep the configured spelling.
+func catalogKey(app platform.AppConfig) string {
+	app = platform.NormalizeAppConfig(app)
+	app.InstanceURL = CanonicalInstanceURL(app.Provider, app.InstanceURL)
+	return platform.AppConfigMergeKey(app)
+}
+
+// CanonicalInstanceURL returns the instance key readiness uses for providers
+// whose apps are registered per instance (Mastodon and Pixelfed): https by
+// default, lowercase scheme and host, no path, no trailing slash. Other
+// providers and connection modes are returned trimmed and unchanged.
+func CanonicalInstanceURL(provider, instanceURL string) string {
+	instanceURL = strings.TrimRight(strings.TrimSpace(instanceURL), "/")
+	if instanceURL == "" || !instanceKeyedProvider(provider) {
+		return instanceURL
+	}
+	raw := instanceURL
+	if !strings.Contains(raw, "://") {
+		raw = "https://" + raw
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Hostname() == "" {
+		return instanceURL
+	}
+	parsed.Scheme = strings.ToLower(parsed.Scheme)
+	parsed.Host = strings.ToLower(parsed.Host)
+	parsed.User = nil
+	parsed.Path, parsed.RawPath, parsed.RawQuery, parsed.Fragment = "", "", "", ""
+	parsed.ForceQuery, parsed.RawFragment = false, ""
+	return strings.TrimRight(parsed.String(), "/")
+}
+
+func instanceKeyedProvider(provider string) bool {
+	provider = strings.ToLower(strings.TrimSpace(provider))
+	return provider == capabilities.ProviderMastodon || provider == capabilities.ProviderPixelfed
 }
 
 func (c *ConfigurationCatalog) Resolve(provider, instanceURL string, environment ProviderEnvironment) RuntimeConfiguration {
 	provider = strings.ToLower(strings.TrimSpace(provider))
-	instanceURL = strings.TrimRight(strings.TrimSpace(instanceURL), "/")
+	instanceURL = CanonicalInstanceURL(provider, instanceURL)
 	app := platform.AppConfig{Provider: provider, InstanceURL: instanceURL}
 	fingerprintInstanceURL := instanceURL
 	if provider == capabilities.ProviderDiscord && instanceURL == platform.ConnectionModeBot {
@@ -114,7 +155,7 @@ func (c *ConfigurationCatalog) Resolve(provider, instanceURL string, environment
 		app.ConnectionMode = platform.ConnectionModeInstagramLogin
 		fingerprintInstanceURL = ""
 	}
-	key := platform.AppConfigMergeKey(app)
+	key := catalogKey(app)
 	if c != nil {
 		c.mu.RLock()
 		configured, ok := c.apps[key]
@@ -176,16 +217,21 @@ func AppFingerprint(config platform.AppConfig) (string, error) {
 			BotUsername: config.BotUsername, RedirectURI: config.RedirectURI,
 		})
 	}
+	// The X OAuth 2.0 client changes the authorization protocol, so it is
+	// part of the app identity. Omitted when unset, which keeps fingerprints
+	// of OAuth 1.0a-only X apps unchanged.
 	return digestJSON(struct {
-		Provider    string `json:"provider"`
-		ClientID    string `json:"client_id"`
-		RedirectURI string `json:"redirect_uri"`
-		InstanceURL string `json:"instance_url"`
+		Provider       string `json:"provider"`
+		ClientID       string `json:"client_id"`
+		RedirectURI    string `json:"redirect_uri"`
+		InstanceURL    string `json:"instance_url"`
+		OAuth2ClientID string `json:"oauth2_client_id,omitempty"`
 	}{
-		Provider:    config.Provider,
-		ClientID:    config.ClientID,
-		RedirectURI: config.RedirectURI,
-		InstanceURL: config.InstanceURL,
+		Provider:       config.Provider,
+		ClientID:       config.ClientID,
+		RedirectURI:    config.RedirectURI,
+		InstanceURL:    config.InstanceURL,
+		OAuth2ClientID: config.OAuth2ClientID,
 	})
 }
 

@@ -1,4 +1,5 @@
 import { DITHER_GRADIENT_MASK } from "@openpost/dither";
+import { defaultTheme } from "./builtins/default.js";
 import { resolveDefaultTheme } from "./default-theme.js";
 import {
   THEME_COLOR_TOKEN_KEYS,
@@ -33,7 +34,6 @@ import {
   type ThemeFontStage,
 } from "./font-stage.js";
 import { PROTECTED_EDITOR_TOKENS } from "./protected.js";
-import { isSafeThemeSchemeManifestValues } from "./validation.js";
 
 export interface ThemeScope {
   style: {
@@ -201,7 +201,12 @@ function isCompleteMotionRecipe(value: ThemeMotionRecipe | undefined): boolean {
   );
 }
 
-export function isCompleteThemeSchemeManifest(
+/**
+ * Checks that a manifest has every field the runtime reads, with the right
+ * types. Value safety (colors, contrast, bounds) is checked separately by
+ * isCompleteThemeSchemeManifest in validation.ts, which needs a CSS color engine.
+ */
+export function hasThemeSchemeManifestShape(
   value: unknown,
   scheme?: ThemeScheme,
 ): value is ThemeSchemeManifest {
@@ -209,7 +214,6 @@ export function isCompleteThemeSchemeManifest(
   // SAFETY: only known manifest properties are read, and every nested field is checked below.
   const candidate = value as Partial<ThemeSchemeManifest>;
   const protectedEditor = candidate.protectedEditor;
-  // SAFETY: the ordered guards establish the complete manifest shape before the strict value validator runs.
   return (
     hasKeys(candidate, schemeManifestKeys) &&
     hasKeys(candidate.colors, THEME_COLOR_TOKEN_KEYS) &&
@@ -241,7 +245,6 @@ export function isCompleteThemeSchemeManifest(
         (option) => option === candidate.components?.[recipe],
       ),
     ) &&
-    isSafeThemeSchemeManifestValues(candidate as ThemeSchemeManifest) &&
     (!scheme ||
       THEME_PROTECTED_EDITOR_TOKEN_KEYS.every(
         (key) => protectedEditor?.[key] === PROTECTED_EDITOR_TOKENS[scheme][key],
@@ -493,7 +496,7 @@ export function themeSchemeToCssVariables(
   theme: WebResolvedTheme,
   familyNames = createThemeFontPlan(theme)?.familyNames ?? new Map<string, string>(),
 ): ThemeCssVariables {
-  if (!isCompleteThemeSchemeManifest(theme.manifest, theme.scheme)) {
+  if (!hasThemeSchemeManifestShape(theme.manifest, theme.scheme)) {
     throw new Error("Theme manifest is incomplete");
   }
 
@@ -707,6 +710,23 @@ export function createBrowserThemeRuntimeLoaders(
 
 export const browserThemeRuntimeLoaders = createBrowserThemeRuntimeLoaders();
 
+/**
+ * The compiled default manifest is validated by tests, so an exact copy of it
+ * applies without loading the color validator. Startup pages that only show the
+ * default theme then never download the CSS color engine.
+ */
+async function hasSafeManifest(theme: WebResolvedTheme): Promise<boolean> {
+  if (!hasThemeSchemeManifestShape(theme.manifest, theme.scheme)) return false;
+  const builtIn = defaultTheme.schemes[theme.scheme];
+  if (builtIn && JSON.stringify(theme.manifest) === JSON.stringify(builtIn)) return true;
+  try {
+    const { isSafeThemeSchemeManifestValues } = await import("./validation.js");
+    return isSafeThemeSchemeManifestValues(theme.manifest);
+  } catch {
+    return false;
+  }
+}
+
 function fallbackTheme(
   theme: WebResolvedTheme,
   reason: "invalid-manifest" | "unsafe-resource" | "resource-failed",
@@ -731,7 +751,7 @@ export class WebThemeRuntime {
     theme: WebResolvedTheme,
     runtimeScope: "application" | "preview" = "application",
   ): Promise<PreparedTheme> {
-    let candidate = isCompleteThemeSchemeManifest(theme.manifest, theme.scheme)
+    let candidate = (await hasSafeManifest(theme))
       ? hasSafeResources(theme, runtimeScope)
         ? theme
         : fallbackTheme(theme, "unsafe-resource")

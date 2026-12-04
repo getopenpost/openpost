@@ -1,12 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { resolveBuiltInTheme } from '@openpost/ui/themes/builtins.js';
+import { BUILT_IN_THEMES, resolveBuiltInTheme } from '@openpost/ui/themes/builtins.js';
 import {
+	isCompleteThemeSchemeManifest,
 	isSafeThemeColor,
 	isSafeThemeSchemeManifestValues,
 	themeColorContrastRatio
 } from '@openpost/ui/themes/validation.js';
 
 describe('theme manifest value validation', () => {
+	// The runtime applies an exact copy of the default manifest without loading
+	// the validator, so every built-in must pass it here.
+	it('accepts every built-in scheme', () => {
+		for (const theme of BUILT_IN_THEMES) {
+			for (const scheme of theme.supportedSchemes) {
+				expect(
+					isCompleteThemeSchemeManifest(theme.schemes[scheme], scheme),
+					`${theme.id} ${scheme}`
+				).toBe(true);
+			}
+		}
+	});
+
 	it('uses CSS Color syntax instead of accepting color-shaped strings', () => {
 		expect(isSafeThemeColor('oklch(0.62 0.18 255 / 0.8)')).toBe(true);
 		expect(

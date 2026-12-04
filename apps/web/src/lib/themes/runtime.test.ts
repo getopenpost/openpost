@@ -325,6 +325,17 @@ describe('WebThemeRuntime', () => {
 		expect(scope.properties.get('--timeline-waveform')).toBe('oklch(0.3 0.05 245)');
 	});
 
+	it('validates an altered copy of the default theme instead of trusting its id', async () => {
+		const scope = fakeScope();
+		const runtime = new WebThemeRuntime(loaders());
+		const altered = resolveBuiltInTheme('dither-orange', 'light');
+		altered.manifest.colors.ink = altered.manifest.colors.canvas;
+
+		expect(await runtime.apply(altered, scope)).toBe(true);
+		expect(scope.getAttribute('data-theme-fallback')).toBe('invalid-manifest');
+		expect(scope.properties.get('--background')).toBe('oklch(0.985 0.003 70)');
+	});
+
 	it('rejects remote CSS and negative or unbounded render values before committing', async () => {
 		const unsafeThemes = [
 			(selected = resolveBuiltInTheme('flat-blue', 'light')) => {

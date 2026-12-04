@@ -8,7 +8,7 @@ import { useState } from "react";
 const repository = "https://github.com/getopenpost/openpost";
 
 /** A prefilled docs issue for the page, using `.github/ISSUE_TEMPLATE/docs.yml`. */
-export function docsIssueUrl(title: string, pageUrl: string) {
+function docsIssueUrl(title: string, pageUrl: string) {
   const params = new URLSearchParams({
     template: "docs.yml",
     title: `docs: ${title}`,

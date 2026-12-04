@@ -23,10 +23,18 @@ const labelsContext = Symbol("social-preview-video-labels");
 
 type LabelsResolver = () => PreviewVideoLabels | undefined;
 
-/** Labels a nested preview does not set come from the nearest preview above it. */
+/** Each label a nested preview does not set comes from the nearest preview above it. */
 export function providePreviewVideoLabels(resolve: LabelsResolver) {
   const inherited = getContext<LabelsResolver | undefined>(labelsContext);
-  setContext<LabelsResolver>(labelsContext, () => resolve() ?? inherited?.());
+  setContext<LabelsResolver>(labelsContext, () => {
+    const outer = inherited?.();
+    const own = resolve();
+    return {
+      play: own?.play || outer?.play,
+      pause: own?.pause || outer?.pause,
+      error: own?.error || outer?.error,
+    };
+  });
 }
 
 export function previewVideoLabels(): () => ResolvedPreviewVideoLabels {
@@ -72,6 +80,8 @@ export class VideoPlayback {
   attach: Attachment<HTMLVideoElement> = (video) => {
     this.#video = video;
     const onPlay = () => {
+      // A queued play event can arrive after a newer press paused this video.
+      if (video.paused) return;
       for (const other of playingVideos) if (other !== video) other.pause();
       playingVideos.add(video);
       this.playing = true;

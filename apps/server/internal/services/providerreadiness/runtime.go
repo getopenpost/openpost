@@ -133,6 +133,7 @@ func CanonicalInstanceURL(provider, instanceURL string) string {
 	parsed.Host = strings.ToLower(parsed.Host)
 	parsed.User = nil
 	parsed.Path, parsed.RawPath, parsed.RawQuery, parsed.Fragment = "", "", "", ""
+	parsed.ForceQuery, parsed.RawFragment = false, ""
 	return strings.TrimRight(parsed.String(), "/")
 }
 

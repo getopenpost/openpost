@@ -44,8 +44,8 @@ func TestConnectionGateAgreesWithProviderReadinessForEveryInstanceSpelling(t *te
 	})
 
 	instances := []string{
-		"example.social", "Example.Social/", "https://example.social", "https://EXAMPLE.social/",
-		"registered.example", "https://registered.example/",
+		"example.social", "Example.Social/", "https://example.social", "https://EXAMPLE.social/", "https://example.social?",
+		"registered.example", "https://registered.example/", "https://registered.example?",
 	}
 	for _, provider := range dynamic {
 		seen[provider] = true
@@ -66,6 +66,17 @@ func TestConnectionGateAgreesWithProviderReadinessForEveryInstanceSpelling(t *te
 	for _, provider := range dynamic {
 		if !service.DecideConnection(t.Context(), provider, "", ExecutionIntentProduction).Connectable {
 			t.Errorf("%s dynamic registration readiness is not connectable", provider)
+		}
+	}
+}
+
+func TestCanonicalInstanceURLGivesEverySpellingOneKey(t *testing.T) {
+	t.Parallel()
+	for _, spelling := range []string{
+		"example.social", "Example.Social/", "https://EXAMPLE.social/", "https://example.social?", "https://example.social/#about", "https://user@example.social/path",
+	} {
+		if got := CanonicalInstanceURL(capabilities.ProviderMastodon, spelling); got != "https://example.social" {
+			t.Errorf("CanonicalInstanceURL(%q) = %q, want https://example.social", spelling, got)
 		}
 	}
 }

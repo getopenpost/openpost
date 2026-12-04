@@ -298,7 +298,9 @@ for (const surface of ["web", "marketing"]) {
     expect(child.exitCode, child.stderr.toString()).toBe(0);
     const lines = child.stdout.toString().trim().split("\n");
     expect(JSON.parse(lines.at(-1) ?? "null")).toEqual(["hidden", false]);
-  });
+    // Loading a real SvelteKit Vite config in Node takes several seconds on a
+    // busy CI runner, past bun's 5 s default.
+  }, 60_000);
 }
 
 test("adapter-static shipping output excludes server code and prerender failures stay in logs", async () => {

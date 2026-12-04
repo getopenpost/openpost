@@ -1,0 +1,26 @@
+name: Documentation problem
+description: Report a wrong, missing, or confusing part of the docs
+title: "docs: "
+labels: [documentation]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Page
+      description: The docs page with the problem. The page's feedback link fills this in.
+      placeholder: https://openpo.st/docs/guides/quickstart
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What went wrong?
+      description: What you were trying to do, and what the page said or left out.
+      placeholder: Step 3 says to choose Queue next slot, but I only see Schedule.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What would have helped?
+      description: Optional. A missing step, a clearer example, or the right answer if you found it.

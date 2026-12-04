@@ -66,6 +66,7 @@ export interface TelemetryEventMap {
   "public image workspace import completed": Record<string, string | number | boolean>;
   "docs search used": { result_count?: number };
   "docs code copied": { language?: string };
+  "docs page rated": { helpful: boolean; page: string };
 }
 
 export type TelemetryEventName = keyof TelemetryEventMap;
@@ -100,6 +101,7 @@ export const eventPropertyAllowlists: Record<TelemetryEventName, readonly string
   "public image workspace import completed": ["source"],
   "docs search used": ["result_count"],
   "docs code copied": ["language"],
+  "docs page rated": ["helpful", "page"],
 };
 const planIDs = new Set(["founder", "team", "agency"]);
 const billingPeriods = new Set(["monthly", "annual"]);

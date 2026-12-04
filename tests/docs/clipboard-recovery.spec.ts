@@ -46,7 +46,8 @@ for (const { control, width, scheme } of cases) {
     const button = page.getByRole("button", { name: label, exact: true }).first();
     let expected: string;
     if (control === "code") {
-      expected = await button.locator("xpath=ancestor::figure").locator("pre").innerText();
+      // textContent keeps blank lines; Chromium's innerText drops empty Shiki lines.
+      expected = (await button.locator("xpath=ancestor::figure").locator("pre").textContent())!;
     } else if (control === "heading") {
       const id = await button.locator("xpath=..").getAttribute("id");
       const url = new URL(page.url());

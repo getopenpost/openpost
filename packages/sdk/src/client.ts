@@ -6,16 +6,27 @@ import {
 } from "./errors.js";
 import { SDK_VERSION } from "./version.js";
 
+/**
+ * Connection options shared by the client. See {@link https://openpo.st/docs/automate/sdk#configure-the-client}.
+ */
 export interface OpenPostClientOptions {
+  /**
+   * OpenPost origin without `/api/v1`. Defaults to `OPENPOST_URL`, then `OPENPOST_INSTANCE`, then `https://app.openpo.st`.
+   */
   baseUrl?: string;
+  /** Developer token. Defaults to `OPENPOST_TOKEN`. */
   token?: string;
+  /** Per-request timeout in milliseconds. Default 60000. */
   timeoutMs?: number;
+  /** Custom `fetch` implementation. Defaults to the global one. */
   fetch?: typeof fetch;
-  // Allow bearer credentials over cleartext HTTP. Default is HTTPS-only:
-  // self-hosted HTTP origins need this explicit opt-in per call site.
+  /**
+   * Allow the bearer token over cleartext HTTP, for self-hosted instances on a trusted network. Default `false`.
+   */
   allowInsecureHttp?: boolean;
 }
 
+/** Query parameter value. `undefined`, `null`, and empty strings are omitted from the URL. */
 export type QueryValue = string | number | boolean | undefined | null;
 
 interface RequestOptions {
@@ -51,6 +62,11 @@ function byteSize(body: Uint8Array | ArrayBuffer | Blob): number {
   return body.byteLength;
 }
 
+/**
+ * Low-level authenticated HTTP client behind every resource. Prefer {@link OpenPost}.
+ * Only retries one failed GET (429 or 5xx); writes are never retried.
+ * @see {@link https://openpo.st/docs/automate/sdk/reliability}
+ */
 export class HttpClient {
   readonly baseUrl: string;
   private readonly token: string | undefined;
@@ -59,6 +75,9 @@ export class HttpClient {
 
   private readonly allowInsecureHttp: boolean;
 
+  /**
+   * @param options Connection options. Missing values fall back to the `OPENPOST_*` environment variables.
+   */
   constructor(options: OpenPostClientOptions = {}) {
     const baseUrl =
       options.baseUrl ?? env("OPENPOST_URL") ?? env("OPENPOST_INSTANCE") ?? "https://app.openpo.st";
@@ -69,6 +88,10 @@ export class HttpClient {
     this.allowInsecureHttp = options.allowInsecureHttp ?? false;
   }
 
+  /**
+   * Returns the configured token.
+   * @throws OpenPostError with code `missing_config` when no token is set.
+   */
   requireToken(): string {
     if (!this.token) {
       throw new OpenPostError(
@@ -79,10 +102,18 @@ export class HttpClient {
     return this.token;
   }
 
+  /**
+   * Sends an authenticated GET to `path` and returns the parsed JSON body.
+   * @throws OpenPostError on a non-2xx response, timeout, or network failure.
+   */
   get(path: string, options: Omit<RequestOptions, "method" | "path"> = {}): Promise<unknown> {
     return this.request({ ...options, method: "GET", path });
   }
 
+  /**
+   * Sends an authenticated POST with a JSON body and returns the parsed JSON response.
+   * @throws OpenPostError on a non-2xx response, timeout, or network failure.
+   */
   post(
     path: string,
     body: unknown,
@@ -91,6 +122,10 @@ export class HttpClient {
     return this.request({ ...options, method: "POST", path, body });
   }
 
+  /**
+   * Sends an authenticated PUT with a JSON body and returns the parsed JSON response.
+   * @throws OpenPostError on a non-2xx response, timeout, or network failure.
+   */
   put(
     path: string,
     body: unknown,
@@ -99,6 +134,10 @@ export class HttpClient {
     return this.request({ ...options, method: "PUT", path, body });
   }
 
+  /**
+   * Sends an authenticated PATCH with a JSON body and returns the parsed JSON response.
+   * @throws OpenPostError on a non-2xx response, timeout, or network failure.
+   */
   patch(
     path: string,
     body: unknown,
@@ -107,10 +146,15 @@ export class HttpClient {
     return this.request({ ...options, method: "PATCH", path, body });
   }
 
+  /**
+   * Sends an authenticated DELETE and returns the parsed JSON response, or `null` for an empty body.
+   * @throws OpenPostError on a non-2xx response, timeout, or network failure.
+   */
   delete(path: string, options: Omit<RequestOptions, "method" | "path"> = {}): Promise<unknown> {
     return this.request({ ...options, method: "DELETE", path });
   }
 
+  /** Builds an absolute URL from `path` and `query`, skipping empty query values. */
   buildUrl(path: string, query?: Record<string, QueryValue>): string {
     const url = new URL(path.startsWith("http") ? path : `${this.baseUrl}${path}`);
     if (query) {
@@ -153,10 +197,10 @@ export class HttpClient {
     }
   }
 
-  // putBytes uploads raw bytes to a storage target. External targets receive
-  // only the caller-supplied headers; the API token never leaves the API
-  // origin. Internal API targets opt into the bearer token explicitly,
-  // because the session content route requires authentication.
+  /**
+   * Uploads raw bytes to a storage target. The bearer token is only sent when `auth` is true and the target is on the API origin.
+   * @throws OpenPostError with code `missing_config` for cleartext HTTP without `allowInsecureHttp`, or a cross-origin credentialed target; `network`, `timeout`, or a status-derived code when the upload fails.
+   */
   async putBytes(
     url: string,
     body: Uint8Array | ArrayBuffer | Blob,
@@ -204,7 +248,7 @@ export class HttpClient {
     }
   }
 
-  // Byte size helper for upload-session size declarations.
+  /** Returns the byte size of an upload body. */
   static sizeOf(body: Uint8Array | ArrayBuffer | Blob): number {
     return byteSize(body);
   }

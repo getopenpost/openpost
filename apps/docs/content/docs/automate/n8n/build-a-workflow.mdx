@@ -19,27 +19,26 @@ Creating a post does not schedule or publish it.
     that returns content. Keep one intended post per input item.
   </Step>
   <Step title="Create a draft.">
-    Add an OpenPost node and choose **Publication → Create**. Map the workspace, internal title,
-    content profile, source text, and accounts from the incoming item. Leave the first run
-    unpublished, then open the draft in **Posts** and check its accounts, text, media, and settings.
-    The package includes a `create-draft` example. Replace its placeholder workspace and account IDs
-    before you run it.
+    Add an OpenPost node and choose **Post → Create**. Map the workspace, internal title, content
+    profile, source text, and accounts from the incoming item. Leave the first run unpublished, then
+    open the draft in **Posts** and check its accounts, text, media, and settings. The package
+    includes a `create-draft` example. Replace its placeholder workspace and account IDs before you
+    run it.
   </Step>
   <Step title="Validate it.">
-    Add **Publication → Validate** with the new post's ID. Stop the workflow or route the item for
-    review when it returns issues. Validate again at publish time, because account settings can
-    change after an earlier draft passed.
+    Add **Post → Validate** with the new post's ID. Stop the workflow or route the item for review
+    when it returns issues. Validate again at publish time, because account settings can change
+    after an earlier draft passed.
   </Step>
   <Step title="Schedule or publish.">
-    Add **Publication → Schedule** or **Publication → Publish Now**, and pass the revision from the
-    latest create, update, or Set Renditions result. Scheduling uses the saved `scheduled_at`. To
-    use a workspace slot, run **Posting Schedule → Get Next Available Slot** and update the post
-    first.
+    Add **Post → Schedule** or **Post → Publish Now**, and pass the revision from the latest create,
+    update, or Set Variants result. Scheduling uses the saved `scheduled_at`. To use a workspace
+    slot, run **Posting Schedule → Get Next Available Slot** and update the post first.
   </Step>
   <Step title="Check the result.">
-    When the action returns a job ID, use **Job → Get** until the job finishes. Then use
-    **Publication → Get** or **Publication → Get Events** to read each account's outcome. Keep the
-    post and job IDs in the workflow output.
+    When the action returns a job ID, use **Job → Get** until the job finishes. Then use **Post →
+    Get** or **Post → Get Events** to read each account's outcome. Keep the post and job IDs in the
+    workflow output.
   </Step>
 </Steps>
 
@@ -56,7 +55,7 @@ Use **Media → Upload Binary** when an earlier node returns an image or video a
     Do this for images and video when the source does not supply it.
   </Step>
   <Step title="Run the node and keep the returned media ID.">
-    Map that ID into the post's or version's media field.
+    Map that ID into the post's or variant's media field.
   </Step>
 </Steps>
 

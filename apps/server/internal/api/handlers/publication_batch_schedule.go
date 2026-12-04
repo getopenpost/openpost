@@ -79,11 +79,11 @@ func (h *PublicationHandler) previewBatchSchedule(ctx context.Context, input *Ba
 	}
 	start, err := time.ParseInLocation(time.DateOnly, input.Body.StartDate, loc)
 	if err != nil {
-		return nil, huma.Error400BadRequest("invalid start date")
+		return nil, huma.Error400BadRequest("The start date is not valid. Use the format YYYY-MM-DD.")
 	}
 	end, err := time.ParseInLocation(time.DateOnly, input.Body.EndDate, loc)
 	if err != nil || end.Before(start) || end.Sub(start) > 366*24*time.Hour {
-		return nil, huma.Error400BadRequest("choose a range of up to one year")
+		return nil, huma.Error400BadRequest("Pick an end date on or after the start date, within one year.")
 	}
 	var slots []models.PostingSchedule
 	if input.Body.UseSlots {
@@ -178,7 +178,7 @@ func (h *PublicationHandler) validateBatchPreviewDate(ctx context.Context, post 
 	series := batchSeriesID(post.MetadataJSON)
 	switch {
 	case post.Status != models.PublicationStatusDraft:
-		return fmt.Errorf("only drafts can be scheduled together")
+		return userMessageError("Only drafts can be scheduled in bulk. Remove posts that are already scheduled or published.")
 	case at.IsZero():
 		return fmt.Errorf("no available date in this range")
 	case !at.After(time.Now()):
@@ -410,13 +410,13 @@ func (h *PublicationHandler) confirmBatchScheduleItemTx(
 func (h *PublicationHandler) validateBatchScheduleConfirmation(ctx context.Context, post *models.Publication, userID string, item BatchScheduleItem) (time.Time, error) {
 	at, err := time.Parse(time.RFC3339, item.ScheduledAt)
 	if err != nil || !at.After(time.Now()) {
-		return time.Time{}, huma.Error400BadRequest("choose a future date")
+		return time.Time{}, huma.Error400BadRequest("Pick a date and time in the future for every item.")
 	}
 	if item.Error != "" {
-		return time.Time{}, huma.Error409Conflict("resolve this preview item before confirming")
+		return time.Time{}, huma.Error409Conflict("This item has a problem in the preview. Fix it or remove it, then confirm again.")
 	}
 	if post.Status != models.PublicationStatusDraft {
-		return time.Time{}, huma.Error409Conflict("only drafts can be scheduled together")
+		return time.Time{}, huma.Error409Conflict("Only drafts can be scheduled in bulk. Remove posts that are already scheduled or published.")
 	}
 	if !post.ScheduledAt.IsZero() && !post.ScheduledAt.Equal(at) {
 		return time.Time{}, huma.Error409Conflict("a saved date changed; preview the selection again")

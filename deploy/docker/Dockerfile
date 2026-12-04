@@ -40,7 +40,8 @@ LABEL org.opencontainers.image.title="OpenPost" \
 # entrypoint drop root after fixing /data ownership.
 RUN apk add --no-cache ca-certificates ffmpeg tzdata su-exec \
     postgresql17 postgresql17-contrib \
-    'libcrypto3>=3.5.8-r0' 'libssl3>=3.5.8-r0'
+    'libcrypto3>=3.5.9-r2' 'libssl3>=3.5.9-r2' \
+    'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32'
 
 RUN adduser -D -u 1000 openpost
 

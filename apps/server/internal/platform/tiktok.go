@@ -50,8 +50,11 @@ func NewTikTokAdapter(clientKey, clientSecret, redirectURI string) *TikTokAdapte
 	return NewTikTokAdapterWithCapabilities(clientKey, clientSecret, redirectURI, TikTokDefaultScopeCapabilities())
 }
 
+// NewTikTokAdapterWithCapabilities builds an adapter for the installation's
+// enabled capability families. Direct Post and inbox upload are independent;
+// a set with neither posting mode cannot publish, so it falls back to both.
 func NewTikTokAdapterWithCapabilities(clientKey, clientSecret, redirectURI string, capabilities TikTokScopeCapabilities) *TikTokAdapter {
-	if !capabilities.DirectPost || !capabilities.InboxUpload {
+	if !capabilities.DirectPost && !capabilities.InboxUpload {
 		capabilities.DirectPost = true
 		capabilities.InboxUpload = true
 	}
@@ -258,6 +261,9 @@ func (t *TikTokAdapter) UploadMediaWithMetadata(ctx context.Context, accessToken
 	if !isTikTokUploadMode(req.Settings) {
 		return "", fmt.Errorf("tiktok file upload is available for Upload/Inbox mode only")
 	}
+	if reason := t.postingModeUnavailableReason(req.Settings); reason != "" {
+		return "", fmt.Errorf("tiktok: %s", reason)
+	}
 	if !isVideoMime(req.MimeType) {
 		return "", fmt.Errorf("tiktok file upload supports video attachments only")
 	}
@@ -285,6 +291,9 @@ func (t *TikTokAdapter) Publish(ctx context.Context, accessToken, _ string, req 
 func (t *TikTokAdapter) publish(ctx context.Context, accessToken string, req *PublishRequest) (string, error) {
 	if len(req.PlatformMediaIDs) == 0 || len(req.PlatformMediaIDs) != len(req.Media) {
 		return "", fmt.Errorf("tiktok publishing requires media URLs and metadata")
+	}
+	if reason := t.postingModeUnavailableReason(req.Settings); reason != "" {
+		return "", fmt.Errorf("tiktok: %s", reason)
 	}
 	if !isTikTokUploadMode(req.Settings) || req.Profile == "carousel" || allTikTokMediaImages(req.Media) {
 		if err := validateTikTokPublicMediaURLs(req.PlatformMediaIDs); err != nil {
@@ -753,24 +762,69 @@ func (t *TikTokAdapter) loadCreatorInfo(ctx context.Context, accessToken string)
 	return creatorResp.Data, nil
 }
 
-func (t *TikTokAdapter) AccountCapabilityKeyInput(input AccountCapabilityInput) string {
-	if isTikTokUploadMode(input.Settings) {
-		return "upload"
+// tiktokPostingMethodSetting is the composer setting that selects Direct Post
+// or inbox upload.
+const tiktokPostingMethodSetting = "content_posting_method"
+
+// postingMethods lists the composer posting methods this installation's
+// TikTok scopes allow, in catalogue order.
+func (t *TikTokAdapter) postingMethods() []string {
+	methods := make([]string, 0, 2)
+	if t.capabilities.DirectPost {
+		methods = append(methods, "DIRECT_POST")
 	}
-	return "direct"
+	if t.capabilities.InboxUpload {
+		methods = append(methods, "UPLOAD")
+	}
+	return methods
+}
+
+// postingModeUnavailableReason explains why the selected posting method
+// cannot run on this installation, or returns "" when it can. A missing
+// method is left to the explicit posting method check.
+func (t *TikTokAdapter) postingModeUnavailableReason(settings map[string]interface{}) string {
+	method, err := tiktokPostingMethod(settings)
+	if err != nil {
+		return ""
+	}
+	switch {
+	case method == "UPLOAD" && !t.capabilities.InboxUpload:
+		return "Upload to TikTok inbox is turned off for this OpenPost installation. Choose Direct Post."
+	case method == "DIRECT_POST" && !t.capabilities.DirectPost:
+		return "Direct Post to TikTok is turned off for this OpenPost installation. Choose Upload to inbox."
+	default:
+		return ""
+	}
+}
+
+func (t *TikTokAdapter) AccountCapabilityKeyInput(input AccountCapabilityInput) string {
+	mode := "direct"
+	if isTikTokUploadMode(input.Settings) {
+		mode = "upload"
+	}
+	return mode + "|" + strings.Join(t.postingMethods(), ",")
 }
 
 func (t *TikTokAdapter) ResolveAccountPublishingCapabilities(ctx context.Context, accessToken string, input AccountCapabilityInput) (AccountCapabilityResult, error) {
+	settingOptions := map[string][]string{tiktokPostingMethodSetting: t.postingMethods()}
+	if reason := t.postingModeUnavailableReason(input.Settings); reason != "" {
+		return AccountCapabilityResult{
+			Revision:          "tiktok-posting-mode-v1",
+			UnavailableReason: reason,
+			SettingOptions:    settingOptions,
+		}, nil
+	}
 	if isTikTokUploadMode(input.Settings) {
 		return AccountCapabilityResult{
-			Revision: "tiktok-upload-v1",
+			Revision:       "tiktok-upload-v1",
+			SettingOptions: settingOptions,
 		}, nil
 	}
 	info, err := t.loadCreatorInfo(ctx, accessToken)
 	if reason := tiktokPostingPausedReason(err); reason != "" {
 		// TikTok's guidelines require stopping the attempt and asking the
 		// creator to try later, rather than reporting a generic failure.
-		return AccountCapabilityResult{Revision: "tiktok-creator-info-v2", UnavailableReason: reason}, nil
+		return AccountCapabilityResult{Revision: "tiktok-creator-info-v2", UnavailableReason: reason, SettingOptions: settingOptions}, nil
 	}
 	if err != nil {
 		return AccountCapabilityResult{}, err
@@ -794,6 +848,7 @@ func (t *TikTokAdapter) ResolveAccountPublishingCapabilities(ctx context.Context
 			"stitch":  !info.StitchDisabled,
 			"comment": !info.CommentDisabled,
 		},
+		SettingOptions: settingOptions,
 	}, nil
 }
 

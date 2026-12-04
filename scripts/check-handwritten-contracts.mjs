@@ -40,8 +40,8 @@ export const CLI_CLIENT_PATH = "apps/cli/internal/api/client.go";
 export const OPENAPI_PATH = "apps/web/openapi.json";
 
 export const SDK_PAIRS = [
-  { handType: "Publication", schema: "PublicationResponse" },
-  { handType: "Rendition", schema: "RenditionResponse" },
+  { handType: "Post", schema: "PublicationResponse" },
+  { handType: "PostVariant", schema: "RenditionResponse" },
   { handType: "SocialAccount", schema: "AccountResponse" },
   { handType: "Job", schema: "JobResponse" },
   { handType: "Workspace", schema: "WorkspaceResponse" },
@@ -60,7 +60,7 @@ export const CLI_PAIRS = [
 // outside the v1 n8n action set.
 export const EXCLUSIONS = [
   {
-    artifact: "sdk:Publication",
+    artifact: "sdk:Post",
     field: "$schema",
     reason: "JSON-Schema document URL, not resource data; no SDK consumer reads it.",
   },

@@ -210,17 +210,23 @@ func facebookFeedLink(req *PublishRequest) string {
 	return EffectiveLinkURL(req.Settings, req.Content)
 }
 
-// isFacebookLinkScrapeFailure reports Meta error 1609005: the link cannot be
-// scraped, so the post must be retried text-only without the card.
+// isFacebookLinkScrapeFailure reports Meta error 1609005 on a response that
+// explicitly rejects the link: the link cannot be scraped, so the post may be
+// sent again text-only without the card. Only a 4xx answer other than 408 or
+// 429 qualifies. After a 5xx or 408 the linked post may already be live, a 429
+// asks the client to wait, and a transport or decoding failure proves nothing.
+// An error embedded in an HTTP 200 body is reported as a 400 and still falls
+// back. Provider codes travel only in HTTPError fields, never in error text, so
+// the text of other errors is deliberately not searched.
 func isFacebookLinkScrapeFailure(err error) bool {
-	if err == nil {
+	var httpErr *HTTPError
+	if !errors.As(err, &httpErr) {
 		return false
 	}
-	var httpErr *HTTPError
-	if errors.As(err, &httpErr) {
-		if strings.Contains(httpErr.Code, "1609005") || strings.Contains(httpErr.Subcode, "1609005") {
-			return true
-		}
+	status := httpErr.StatusCode
+	if status < http.StatusBadRequest || status >= http.StatusInternalServerError ||
+		status == http.StatusRequestTimeout || status == http.StatusTooManyRequests {
+		return false
 	}
-	return strings.Contains(err.Error(), "1609005")
+	return strings.Contains(httpErr.Code, "1609005") || strings.Contains(httpErr.Subcode, "1609005")
 }

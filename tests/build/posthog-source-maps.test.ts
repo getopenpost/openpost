@@ -346,6 +346,29 @@ test("adapter-static shipping output excludes server code and prerender failures
   expect(failure.log).toContain("prerender fixture failure");
 }, 60_000);
 
+// Vite 8 builds every SvelteKit environment in one app builder, where
+// isSsrBuild stays false for the server bundle. Scope must follow the
+// environment: only the client keeps hidden maps and reaches the uploader.
+for (const surface of ["app", "marketing"] as const) {
+  test(`${surface} environments keep maps and uploads on the client`, async () => {
+    const maps = postHogSourceMaps(surface);
+    const config = await resolveConfig(
+      {
+        configFile: false,
+        plugins: maps.plugins,
+        build: { sourcemap: "hidden" },
+        environments: { client: {}, ssr: {} },
+      },
+      "build",
+    );
+    expect(config.environments.client?.build.sourcemap).toBe("hidden");
+    expect(config.environments.ssr?.build.sourcemap).toBe(false);
+    const uploader = config.plugins.find((plugin) => plugin.name === "posthog-rollup-plugin");
+    expect(uploader?.applyToEnvironment?.({ name: "client" } as never)).toBe(true);
+    expect(uploader?.applyToEnvironment?.({ name: "ssr" } as never)).toBe(false);
+  });
+}
+
 test("release identity is mandatory and disabled uploads need no credentials", () => {
   const keys = [
     "OPENPOST_RELEASE_VERSION",

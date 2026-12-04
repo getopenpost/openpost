@@ -105,9 +105,12 @@
 /automate/api/authentication /automate/api 301
 /automate/api/authentication/ /automate/api 301
 /automate/api/authentication.md /automate/api/index.md 301
-/automate/sdk/media /automate/sdk/publications#upload-and-attach-media 301
-/automate/sdk/media/ /automate/sdk/publications#upload-and-attach-media 301
-/automate/sdk/media.md /automate/sdk/publications.md#upload-and-attach-media 301
+/automate/sdk/media /automate/sdk/posts#upload-and-attach-media 301
+/automate/sdk/media/ /automate/sdk/posts#upload-and-attach-media 301
+/automate/sdk/media.md /automate/sdk/posts.md#upload-and-attach-media 301
+/automate/sdk/publications /automate/sdk/posts 301
+/automate/sdk/publications/ /automate/sdk/posts 301
+/automate/sdk/publications.md /automate/sdk/posts.md 301
 /automate/n8n/media /automate/n8n/build-a-workflow#upload-media 301
 /automate/n8n/media/ /automate/n8n/build-a-workflow#upload-media 301
 /automate/n8n/media.md /automate/n8n/build-a-workflow.md#upload-media 301

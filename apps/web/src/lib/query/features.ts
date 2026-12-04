@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import type { FeatureQueryAPI } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
 import { queryGET } from './transport';
@@ -9,7 +10,7 @@ export function createFeatureQueryAPI(transport: QueryTransport): FeatureQueryAP
 		async listAccountFeatures(workspaceId, accountIds, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load account features.',
+				fallback: m.load_failed_features(),
 				request: async (requestSignal) => {
 					const result = await transport.GET('/account-features', {
 						params: {

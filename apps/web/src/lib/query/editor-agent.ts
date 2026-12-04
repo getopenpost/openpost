@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import {
 	editorAssistantStatusQueryOptions,
 	editorPreferencesQueryOptions
@@ -18,7 +19,7 @@ export function queryEditorPreferences(
 				getPreferences: async (signal) => {
 					const { data } = await queryGET({
 						signal,
-						fallback: 'Could not load editor preferences',
+						fallback: m.load_failed_editor_prefs(),
 						request: (requestSignal) =>
 							client.GET('/editor-agent/preferences', {
 								params: {

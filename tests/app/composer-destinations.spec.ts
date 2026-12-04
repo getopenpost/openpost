@@ -621,6 +621,96 @@ test.describe("editable previews", () => {
     await frame.scrollIntoViewIfNeeded();
     expect(errors).toEqual([]);
   });
+
+  test("an edit on All names the customized destinations it skipped", async ({ page, request }) => {
+    test.setTimeout(90_000);
+    const auth = await registerUser(request, `skipped-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Skipped destinations");
+    const accounts = [
+      { id: randomUUID(), platform: "bluesky", username: "skipsky" },
+      { id: randomUUID(), platform: "x", username: "skipx" },
+    ];
+    for (const account of accounts)
+      execute(
+        `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account.id}','${workspace.id}','skip-${account.id}','${account.platform}','${account.id}','${account.username}','\\x00',true);`,
+      );
+    await page.route("**/api/v1/capabilities/resolve", (route) =>
+      route.fulfill({
+        json: {
+          accounts: accounts.map((account) => ({
+            account_id: account.id,
+            provider: account.platform,
+            profile: "short_text",
+            output_profile: `${account.platform}.post`,
+            segment_strategy: "preserve",
+            label: account.platform,
+            text_limit: 280,
+            media: {
+              min_count: 0,
+              max_count: 4,
+              allowed_mimes: [],
+              requires_public_url: false,
+              requires_https_fetchable: false,
+            },
+            intents: ["post"],
+            media_shapes: ["text"],
+            settings: [],
+            setting_groups: [],
+            compatible: true,
+            active_constraints: {},
+            issues: [],
+            capability_revision: "skipped-test",
+            dynamic_options: {},
+            immediate_readiness: { state: "healthy", publishable: true },
+            scheduled_readiness: { state: "healthy", publishable: true },
+          })),
+        },
+      }),
+    );
+    const created = await request.post("/api/v1/publications", {
+      headers: { Authorization: `Bearer ${auth.token}` },
+      data: {
+        workspace_id: workspace.id,
+        title: "Skipped flow",
+        content_profile: "short_text",
+        source_text: "Shared launch note",
+        segments: [{ body: "Shared launch note" }],
+        renditions: accounts.map((account) => ({ social_account_id: account.id })),
+      },
+    });
+    expect(created.ok(), await created.text()).toBe(true);
+    const publication = await created.json();
+    await authenticatePage(page, auth.token);
+    await page.goto(`/publications/${publication.id}?workspace_id=${workspace.id}`);
+
+    await composerDestinations(page)
+      .getByRole("tab", { name: /@skipsky, Bluesky/ })
+      .click();
+    await page.getByRole("button", { name: "Shared content", exact: true }).click();
+    const skyText = page
+      .getByTestId("composer-account-preview")
+      .getByRole("textbox", { name: "Post text", exact: true });
+    await skyText.fill("Bluesky only note");
+    await composerDestinations(page).getByRole("tab", { name: "All", exact: true }).click();
+
+    // A destination that already differs is not news until an edit on All skips it.
+    const notice = page.getByText(/wasn't copied to/);
+    await expect(page.getByRole("textbox", { name: "Post text", exact: true })).toBeVisible();
+    await expect(notice).toHaveCount(0);
+
+    await page
+      .getByRole("textbox", { name: "Post text", exact: true })
+      .fill("Shared launch note v2");
+    await expect(notice).toHaveText(
+      "Your change wasn't copied to @skipsky · Bluesky because you edited their text separately.",
+    );
+    await page.getByRole("button", { name: "Keep their variants", exact: true }).click();
+    await expect(notice).toHaveCount(0);
+    await composerDestinations(page)
+      .getByRole("tab", { name: /@skipsky, Bluesky/ })
+      .click();
+    await expectPostText(skyText, "Bluesky only note");
+  });
 });
 
 test.describe("text cards", () => {
@@ -692,5 +782,50 @@ test.describe("text cards", () => {
     await expect(customize).toBeFocused();
     await page.getByRole("button", { name: "Dismiss", exact: true }).click();
     await expect(customize).toHaveCount(0);
+  });
+
+  test("a saved draft without destinations opens with the default Social Set", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `default-set-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Default set");
+    const headers = { Authorization: `Bearer ${auth.token}` };
+    const member = { id: randomUUID(), platform: "x", name: "set-member" };
+    const outsider = { id: randomUUID(), platform: "mastodon", name: "outside-set" };
+    for (const account of [member, outsider])
+      execute(
+        `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account.id}','${workspace.id}','${account.name}','${account.platform}','${account.id}','${account.name}','\\x00',true);`,
+      );
+    const set = await request.post("/api/v1/social-sets", {
+      headers,
+      data: {
+        workspace_id: workspace.id,
+        name: "Launch set",
+        is_default: true,
+        accounts: [{ social_account_id: member.id }],
+      },
+    });
+    expect(set.ok(), await set.text()).toBe(true);
+    const created = await request.post("/api/v1/publications", {
+      headers,
+      data: {
+        workspace_id: workspace.id,
+        content_profile: "short_text",
+        title: "Saved without destinations",
+        source_text: "Saved without destinations",
+      },
+    });
+    expect(created.ok(), await created.text()).toBe(true);
+    const publication = await created.json();
+    expect(publication.renditions ?? []).toEqual([]);
+
+    await authenticatePage(page, auth.token);
+    await page.goto(`/publications/${publication.id}`);
+    const control = page.getByTestId("composer-account-control");
+    await expect(control).toHaveAccessibleName("Accounts: Launch set");
+    await control.click();
+    await expect(page.getByRole("checkbox", { name: /set-member/ })).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: /outside-set/ })).not.toBeChecked();
   });
 });

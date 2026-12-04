@@ -1,14 +1,14 @@
 import { OpenPostError } from "../errors.js";
 import type {
-  CreatePublicationInput,
+  CreatePostInput,
   Job,
-  Publication,
-  PublicationAction,
-  PublicationEvent,
-  PublicationValidation,
-  Rendition,
-  RenditionInput,
-  UpdatePublicationInput,
+  Post,
+  PostAction,
+  PostEvent,
+  PostValidation,
+  PostVariant,
+  PostVariantInput,
+  UpdatePostInput,
   WaitOptions,
 } from "../types.js";
 import { resolveWaitOptions } from "../wait.js";
@@ -27,14 +27,14 @@ export type MockScenario =
 export interface MockHistoryEntry {
   sequence: number;
   operation: string;
-  publicationId?: string;
+  postId?: string;
 }
 
 const FIXED_NOW = "2026-01-01T00:00:00.000Z";
 
-function mockRendition(publicationId: string, accountId: string, index: number): Rendition {
+function mockRendition(postId: string, accountId: string, index: number): PostVariant {
   return {
-    id: `${publicationId}-r${index}`,
+    id: `${postId}-r${index}`,
     social_account_id: accountId,
     platform: "mock",
     profile: "short_text",
@@ -46,7 +46,7 @@ function mockRendition(publicationId: string, accountId: string, index: number):
   };
 }
 
-function applyInputs(overrides: RenditionInput[], renditions: Rendition[]): void {
+function applyInputs(overrides: PostVariantInput[], renditions: PostVariant[]): void {
   for (const override of overrides) {
     const target = renditions.find(
       (rendition) => rendition.social_account_id === override.social_account_id,
@@ -59,30 +59,32 @@ function applyInputs(overrides: RenditionInput[], renditions: Rendition[]): void
   }
 }
 
-export class MockPublications {
+export class MockPosts {
   constructor(private readonly mock: MockOpenPost) {}
 
-  async list(): Promise<Publication[]> {
-    this.mock.record("publications.list");
+  async list(): Promise<Post[]> {
+    this.mock.record("posts.list");
     return [...this.mock.store.values()];
   }
 
-  async get(id: string): Promise<Publication> {
-    this.mock.record("publications.get", id);
+  async get(id: string): Promise<Post> {
+    this.mock.record("posts.get", id);
     const found = this.mock.store.get(id);
     if (!found) {
-      throw new OpenPostError(`Publication ${id} not found`, { code: "not_found" });
+      throw new OpenPostError(`Post ${id} not found`, {
+        code: "not_found",
+      });
     }
     return structuredClone(found);
   }
 
-  async create(input: CreatePublicationInput): Promise<Publication> {
-    this.mock.record("publications.create");
+  async create(input: CreatePostInput): Promise<Post> {
+    this.mock.record("posts.create");
     const id = `pub-${this.mock.nextPublication()}`;
     const accountIds =
       input.social_account_ids ??
       (input.renditions ?? []).map((rendition) => rendition.social_account_id);
-    const publication: Publication = {
+    const publication: Post = {
       id,
       workspace_id: input.workspace_id,
       created_by: "mock-user",
@@ -109,15 +111,15 @@ export class MockPublications {
     return structuredClone(publication);
   }
 
-  async update(id: string, input: UpdatePublicationInput): Promise<Publication> {
+  async update(id: string, input: UpdatePostInput): Promise<Post> {
     const current = await this.get(id);
-    this.mock.record("publications.update", id);
+    this.mock.record("posts.update", id);
     if (input.expected_revision !== current.revision && !input.force) {
       throw new OpenPostError(`Revision conflict for publication ${id}`, {
         code: "conflict",
       });
     }
-    const next: Publication = {
+    const next: Post = {
       ...current,
       title: input.title ?? current.title,
       revision: current.revision + 1,
@@ -127,38 +129,41 @@ export class MockPublications {
     return structuredClone(next);
   }
 
-  async remove(id: string, expectedRevision: number): Promise<PublicationAction> {
+  async remove(id: string, expectedRevision: number): Promise<PostAction> {
     const current = await this.get(id);
-    this.mock.record("publications.remove", id);
+    this.mock.record("posts.remove", id);
     if (expectedRevision !== current.revision) {
       throw new OpenPostError(`Revision conflict for publication ${id}`, {
         code: "conflict",
       });
     }
     this.mock.store.delete(id);
-    return { message: `Publication ${id} removed` };
+    return { message: `Post ${id} removed` };
   }
 
-  async validate(id: string): Promise<PublicationValidation> {
+  async validate(id: string): Promise<PostValidation> {
     await this.get(id);
-    this.mock.record("publications.validate", id);
+    this.mock.record("posts.validate", id);
     return { valid: true, issues: [] };
   }
 
-  async schedule(id: string, expectedRevision: number): Promise<PublicationAction> {
+  async schedule(id: string, expectedRevision: number): Promise<PostAction> {
     const current = await this.get(id);
-    this.mock.record("publications.schedule", id);
+    this.mock.record("posts.schedule", id);
     this.mock.checkRevision(current, expectedRevision);
     current.status = "scheduled";
     current.revision += 1;
     for (const rendition of current.renditions) rendition.status = "scheduled";
     this.mock.store.set(id, current);
-    return { message: `Publication ${id} scheduled`, revision: current.revision };
+    return {
+      message: `Post ${id} scheduled`,
+      revision: current.revision,
+    };
   }
 
-  async publishNow(id: string, expectedRevision: number): Promise<PublicationAction> {
+  async publishNow(id: string, expectedRevision: number): Promise<PostAction> {
     const current = await this.get(id);
-    this.mock.record("publications.publishNow", id);
+    this.mock.record("posts.publishNow", id);
     this.mock.checkRevision(current, expectedRevision);
     switch (this.mock.scenario) {
       case "rate-limited":
@@ -167,10 +172,12 @@ export class MockPublications {
           retryAfterMs: 1000,
         });
       case "reconnect-required":
-        throw new OpenPostError("Mock account needs reconnect", { code: "unauthorized" });
+        throw new OpenPostError("Mock account needs reconnect", {
+          code: "unauthorized",
+        });
       case "ambiguous-accept":
         throw new OpenPostError(
-          `Publication ${id} may have been accepted; confirmation was lost. Re-read it before retrying.`,
+          `Post ${id} may have been accepted; confirmation was lost. Re-read it before retrying.`,
           { code: "ambiguous" },
         );
       case "processing-then-success":
@@ -214,12 +221,16 @@ export class MockPublications {
       status: failed ? "failed" : "completed",
       ...(failed ? { last_error: "One or more renditions failed" } : {}),
     });
-    return { message: `Publication ${id} publishing`, job_id: jobId, revision: current.revision };
+    return {
+      message: `Post ${id} publishing`,
+      job_id: jobId,
+      revision: current.revision,
+    };
   }
 
-  async cancel(id: string, expectedRevision: number): Promise<PublicationAction> {
+  async cancel(id: string, expectedRevision: number): Promise<PostAction> {
     const current = await this.get(id);
-    this.mock.record("publications.cancel", id);
+    this.mock.record("posts.cancel", id);
     this.mock.checkRevision(current, expectedRevision);
     current.status = "draft";
     current.revision += 1;
@@ -227,12 +238,15 @@ export class MockPublications {
       if (rendition.status !== "published") rendition.status = "draft";
     }
     this.mock.store.set(id, current);
-    return { message: `Publication ${id} cancelled`, revision: current.revision };
+    return {
+      message: `Post ${id} cancelled`,
+      revision: current.revision,
+    };
   }
 
-  async retryFailed(id: string): Promise<PublicationAction> {
+  async retryFailed(id: string): Promise<PostAction> {
     const current = await this.get(id);
-    this.mock.record("publications.retryFailed", id);
+    this.mock.record("posts.retryFailed", id);
     let retried = 0;
     current.renditions.forEach((rendition, index) => {
       if (rendition.status !== "failed") return;
@@ -250,22 +264,25 @@ export class MockPublications {
       current.revision += 1;
       this.mock.store.set(id, current);
     }
-    return { message: `Retried ${retried} rendition(s)`, revision: current.revision };
+    return {
+      message: `Retried ${retried} rendition(s)`,
+      revision: current.revision,
+    };
   }
 
-  async events(id: string): Promise<PublicationEvent[]> {
+  async events(id: string): Promise<PostEvent[]> {
     await this.get(id);
-    this.mock.record("publications.events", id);
+    this.mock.record("posts.events", id);
     return [];
   }
 
-  async upsertRenditions(
+  async upsertVariants(
     id: string,
     expectedRevision: number,
-    renditions: RenditionInput[],
-  ): Promise<Publication> {
+    renditions: PostVariantInput[],
+  ): Promise<Post> {
     const current = await this.get(id);
-    this.mock.record("publications.upsertRenditions", id);
+    this.mock.record("posts.upsertVariants", id);
     this.mock.checkRevision(current, expectedRevision);
     applyInputs(renditions, current.renditions);
     current.revision += 1;
@@ -275,7 +292,7 @@ export class MockPublications {
 
   // wait polls the stored publication until it reaches a terminal status.
   // Only the processing scenario stays non-terminal until advance().
-  async wait(id: string, options: WaitOptions = {}): Promise<Publication> {
+  async wait(id: string, options: WaitOptions = {}): Promise<Post> {
     const { timeoutMs, intervalMs } = resolveWaitOptions(options);
     const deadline = Date.now() + timeoutMs;
     for (;;) {
@@ -342,9 +359,9 @@ export class MockJobs {
 // automation. It runs no network, uses fixed ids and timestamps, and steers
 // publish behavior through one scenario string plus the advance() latch.
 export class MockOpenPost {
-  readonly publications = new MockPublications(this);
+  readonly posts = new MockPosts(this);
   readonly jobs = new MockJobs(this);
-  readonly store = new Map<string, Publication>();
+  readonly store = new Map<string, Post>();
   readonly jobStore = new Map<string, Job>();
   scenario: MockScenario;
   private publicationCounter = 0;
@@ -386,11 +403,11 @@ export class MockOpenPost {
     }
   }
 
-  record(operation: string, publicationId?: string): void {
+  record(operation: string, postId?: string): void {
     this.historyEntries.push({
       sequence: this.historyEntries.length + 1,
       operation,
-      ...(publicationId !== undefined ? { publicationId } : {}),
+      ...(postId !== undefined ? { postId } : {}),
     });
   }
 
@@ -404,7 +421,7 @@ export class MockOpenPost {
     return this.jobCounter;
   }
 
-  checkRevision(publication: Publication, expectedRevision: number): void {
+  checkRevision(publication: Post, expectedRevision: number): void {
     if (expectedRevision !== publication.revision) {
       throw new OpenPostError(`Revision conflict for publication ${publication.id}`, {
         code: "conflict",

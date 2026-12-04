@@ -60,7 +60,11 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { MediaQuery, SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { client, type SocialAccount, type Workspace } from '#lib/api/client.ts';
-	import { loadCapabilityCatalog, loadWorkspaceAccounts } from '#lib/api/performance-cache.ts';
+	import {
+		loadCapabilityCatalog,
+		loadWorkspaceAccounts,
+		loadWorkspaceSocialSets
+	} from '#lib/api/performance-cache.ts';
 	import {
 		nextPostingSlotQueryOptions,
 		publicationDetailQueryOptions,
@@ -660,6 +664,15 @@
 	$effect(() => {
 		if (composerMedia.nextAutoFit()) untrack(() => void composerMedia.autoFitNext());
 	});
+	// Fitted copies follow All when its media changes.
+	$effect(() => {
+		void posts;
+		void variants;
+		untrack(() => composerMedia.releaseStaleFits());
+	});
+	composerMedia.onSharedMediaEdit = () => {
+		sharedEdit = { ...sharedEdit, media: true };
+	};
 	const editorHandoff = new ComposerEditorHandoff(composer, composerMedia);
 	const destinationActions = new ComposerDestinationAction(composer);
 
@@ -1065,18 +1078,33 @@
 	const activeAccountIssues = $derived(
 		activeVariantAccount ? accountIssueMessages(activeVariantAccount) : []
 	);
-	// Customized destinations whose text or media no longer matches what All shows.
+	// What the author last changed on All. The notice only covers that change.
+	let sharedEdit = $state({ text: false, media: false });
 	let keptSeparateAccountIds = $state.raw<string[]>([]);
+	// Destinations the author customized whose text or media differs from the change just made on All.
+	// Media fitted for a destination is derived from All, not customized.
 	const skippedCustomAccounts = $derived(
-		activeVariantAccountId
+		activeVariantAccountId || (!sharedEdit.text && !sharedEdit.media)
 			? []
 			: selectedAccounts.filter(
 					(account) =>
 						!keptSeparateAccountIds.includes(account.id) &&
 						variants.has(account.id) &&
-						(variantFieldDiffers(account.id, 'content') || variantFieldDiffers(account.id, 'media'))
+						skippedFields(account.id).length > 0
 				)
 	);
+	const skippedCustomMessage = $derived.by(() => {
+		const accounts = new Intl.ListFormat(getLocaleTag(), {
+			style: 'long',
+			type: 'conjunction'
+		}).format(skippedCustomAccounts.map(accountContextLabel));
+		const fields = new Set(skippedCustomAccounts.flatMap((account) => skippedFields(account.id)));
+		if (fields.has('content') && fields.has('media'))
+			return m.compose_custom_not_applied_both({ accounts });
+		return fields.has('media')
+			? m.compose_custom_not_applied_media({ accounts })
+			: m.compose_custom_not_applied_text({ accounts });
+	});
 	// The side preview follows the open account tab; on All the author picks the network.
 	let sidePreviewAccountId = $state('');
 	const sidePreviewAccount = $derived(
@@ -1846,7 +1874,8 @@
 	function configuredPollError(): string {
 		for (const account of selectedAccounts) {
 			const issue = configuredPollErrorForAccount(account);
-			if (issue) return issue;
+			if (issue)
+				return m.compose_account_error({ account: accountContextLabel(account), message: issue });
 		}
 		return '';
 	}
@@ -2104,6 +2133,12 @@
 		}));
 	}
 
+	function providerSettingKeys(provider: string): string[] {
+		return capabilities
+			.filter((capability) => capability.provider === provider)
+			.flatMap((capability) => (capability.settings ?? []).map((setting) => setting.key));
+	}
+
 	function publicationPayload(targetPublicationID: string): ComposerPublicationPayload {
 		const payload = buildPublicationPayload({
 			mode: textComposerMode,
@@ -2144,7 +2179,9 @@
 						outputProfile: capability.output_profile,
 						segmentStrategy: capability.segment_strategy,
 						revision: capability.capability_revision,
-						compatible: capability.compatible
+						compatible: capability.compatible,
+						settingKeys: (capability.settings ?? []).map((setting) => setting.key),
+						providerSettingKeys: providerSettingKeys(capability.provider)
 					} satisfies ResolvedComposerTarget
 				])
 			)
@@ -2576,6 +2613,7 @@
 			posts = posts.map((item, index) =>
 				index === postIndex ? { ...item, mediaIds: next } : item
 			);
+			sharedEdit = { ...sharedEdit, media: true };
 		}
 		scheduleAutoSave();
 		capabilityResolver.scheduleCapabilityResolve();
@@ -2845,6 +2883,8 @@
 			].map((media) => [media.id, media.alt_text ?? ''])
 		);
 		hydrateCanonicalSettings(publication);
+		if ((publication.renditions ?? []).length === 0)
+			await applyDefaultSocialSet(publication.workspace_id);
 		savedCardRenditions = publication.renditions;
 		refreshSavedTextCardPreviews();
 		if (resolveAfter) await capabilityResolver.resolveCapabilities();
@@ -3397,6 +3437,21 @@
 		if (keep.length > 0 && keep.length < selectedAccountIds.length) selectedAccountIds = keep;
 	}
 
+	// A saved post without destinations starts from the default Social Set, as a new post does.
+	async function applyDefaultSocialSet(workspaceId: string) {
+		let sets: SocialSet[];
+		try {
+			sets = await loadWorkspaceSocialSets(workspaceId);
+		} catch {
+			// The destination control reports the failure and keeps the account fallback.
+			return;
+		}
+		const defaultSet = sets.find((set) => set.is_default);
+		if (defaultSet && selectedWorkspaceId === workspaceId) {
+			applySocialSet(defaultSet, { automatic: true });
+		}
+	}
+
 	function applySocialSet(set: SocialSet | null, options: { automatic?: boolean } = {}) {
 		pruneAutomaticSelection = Boolean(options.automatic);
 		if (!set) {
@@ -3462,6 +3517,11 @@
 			account.slug ||
 			getPlatformName(account.platform)
 		);
+	}
+
+	function blockingIssueSummary(issue: ComposerIssue | null): string {
+		if (!issue) return '';
+		return issue.targetLabel ? `${issue.targetLabel}: ${issue.message}` : issue.message;
 	}
 
 	function accountContextLabel(account: SocialAccount): string {
@@ -3967,7 +4027,7 @@
 					if (blockingIssue) await focusComposerIssue(blockingIssue);
 					throw new UserFacingError(
 						blockingIssue
-							? m.compose_fix_before_scheduling()
+							? m.compose_fix_before_scheduling({ issue: blockingIssueSummary(blockingIssue) })
 							: toUserMessage(scheduleError, m.compose_schedule_failed())
 					);
 				}
@@ -4112,8 +4172,8 @@
 				throw new UserFacingError(
 					blockingIssue
 						? publishNow
-							? m.compose_fix_before_publishing()
-							: m.compose_fix_before_scheduling()
+							? m.compose_fix_before_publishing({ issue: blockingIssueSummary(blockingIssue) })
+							: m.compose_fix_before_scheduling({ issue: blockingIssueSummary(blockingIssue) })
 						: toUserMessage(
 								actionError,
 								publishNow ? m.compose_publish_failed() : m.compose_schedule_failed()
@@ -4366,12 +4426,20 @@
 		);
 	}
 
+	function skippedFields(accountId: string): ('content' | 'media')[] {
+		const fields: ('content' | 'media')[] = [];
+		if (sharedEdit.text && variantFieldDiffers(accountId, 'content')) fields.push('content');
+		if (sharedEdit.media && variantFieldDiffers(accountId, 'media')) fields.push('media');
+		return fields;
+	}
+
 	function variantFieldDiffers(accountId: string, field: 'content' | 'media'): boolean {
 		return posts.some((post) => {
 			if (field === 'content') {
 				const content = getVariantContent(accountId, post.key);
 				return content !== null && content.trim() !== post.content.trim();
 			}
+			if (composerMedia.isFitDerived(accountId, post.key)) return false;
 			const mediaIds = getVariantMediaIds(accountId, post.key);
 			return mediaIds !== null && mediaIds.join('\n') !== post.mediaIds.join('\n');
 		});
@@ -4379,9 +4447,9 @@
 
 	function applySharedToCustomVariants() {
 		for (const account of skippedCustomAccounts) {
-			if (variantFieldDiffers(account.id, 'content')) resetNativeField(account, 'content');
-			if (variantFieldDiffers(account.id, 'media')) resetNativeField(account, 'media');
+			for (const field of skippedFields(account.id)) resetNativeField(account, field);
 		}
+		sharedEdit = { text: false, media: false };
 		scheduleAutoSave();
 	}
 
@@ -4390,6 +4458,7 @@
 			...keptSeparateAccountIds,
 			...skippedCustomAccounts.map((account) => account.id)
 		];
+		sharedEdit = { text: false, media: false };
 	}
 
 	function variantHasMediaOverride(accountId: string): boolean {
@@ -4797,6 +4866,7 @@
 			handleVariantChange(activeVariantAccountId, index, value, mentions);
 			return;
 		}
+		if (!activeVariantAccountId) sharedEdit = { ...sharedEdit, text: true };
 		setPostContent(index, value, mentions);
 	}
 
@@ -5758,14 +5828,7 @@
 					</InlineNotice>
 				{/if}
 				{#if skippedCustomAccounts.length > 0}
-					<InlineNotice
-						tone="warning"
-						size="compact"
-						class="mb-3"
-						message={m.compose_custom_not_applied({
-							accounts: skippedCustomAccounts.map(accountContextLabel).join(', ')
-						})}
-					>
+					<InlineNotice tone="warning" size="compact" class="mb-3" message={skippedCustomMessage}>
 						{#snippet actions()}
 							<Button variant="ghost" size="sm" onclick={applySharedToCustomVariants}
 								>{m.compose_custom_apply_too()}</Button
@@ -6555,6 +6618,9 @@
 				? (capabilityResolver.resolvedCapabilities[settingsAccount.id]?.format_selection_required ??
 					false)
 				: false}
+			socialSet={selectedSocialSetId && selectedWorkspaceId
+				? { workspaceId: selectedWorkspaceId, id: selectedSocialSetId }
+				: undefined}
 			onFormatChange={(value) => {
 				if (settingsAccount) selectDestinationFormat(settingsAccount, value);
 			}}

@@ -27,11 +27,7 @@ func (h *MCPHandler) callTool(ctx context.Context, principal *middleware.Princip
 	if rpcErr != nil {
 		return nil, rpcErr
 	}
-	canonicalName := canonicalMCPToolName(params.Name)
-	normalizeMCPArgumentKeys(params.Arguments)
-	if canonicalName == mcpToolQuery || canonicalName == mcpToolExecute {
-		normalizeMCPDelegatedArguments(params.Arguments)
-	}
+	canonicalName := params.Name
 	auditToolName, auditArgs := mcpToolAuditTarget(canonicalName, params.Arguments)
 	start := time.Now()
 	if rpcErr := h.checkToolRateLimit(principal); rpcErr != nil {
@@ -96,7 +92,7 @@ func mcpToolAuditTarget(canonicalName string, arguments map[string]any) (string,
 	auditArgs := arguments
 	if canonicalName == mcpToolQuery || canonicalName == mcpToolExecute {
 		if operationName, ok := arguments["operation"].(string); ok && strings.TrimSpace(operationName) != "" {
-			auditToolName = normalizeMCPOperationName(strings.TrimSpace(operationName))
+			auditToolName = strings.TrimSpace(operationName)
 		}
 		if operationArgs, ok := arguments["arguments"].(map[string]any); ok {
 			auditArgs = operationArgs
@@ -125,14 +121,11 @@ func (h *MCPHandler) executeMCPTool(ctx context.Context, userID, scope, canonica
 			break
 		}
 		input.Operation = strings.TrimSpace(input.Operation)
-		input.Operation = normalizeMCPOperationName(input.Operation)
-		normalizeMCPArgumentKeys(input.Arguments)
 		auditToolName = input.Operation
 		auditArgs = input.Arguments
 		result, rpcErr = h.callDiscoveredMCPOperation(ctx, userID, mcpOperationMode(canonicalName), input.Operation, input.Arguments)
 	default:
-		// Keep previously advertised operation names callable for clients that
-		// cached the legacy tool catalog before progressive discovery shipped.
+		// Operations are also callable directly by name.
 		result, rpcErr = h.callMCPOperation(ctx, userID, canonicalName, arguments)
 	}
 	return result, auditToolName, auditArgs, rpcErr
@@ -148,19 +141,6 @@ func validateMCPResult(canonicalName, auditToolName string, result any) *mcpErro
 		return &mcpError{Code: -32603, Message: "tool returned structured output that does not match its advertised output schema"}
 	}
 	return nil
-}
-
-func canonicalMCPToolName(name string) string {
-	switch name {
-	case mcpLegacyToolSearch:
-		return mcpToolSearch
-	case mcpLegacyToolQuery:
-		return mcpToolQuery
-	case mcpLegacyToolExecute:
-		return mcpToolExecute
-	default:
-		return normalizeMCPOperationName(name)
-	}
 }
 
 func validateMCPToolArguments(toolName string, args map[string]any) *mcpError {
@@ -276,7 +256,6 @@ type mcpDelegatedOperationInput struct {
 }
 
 func mcpOperationByName(name string) (mcpOperationDefinition, bool) {
-	name = normalizeMCPOperationName(name)
 	for _, operation := range mcpOperationCatalog() {
 		operationName, _ := operation.Descriptor["name"].(string)
 		if operationName == name {
@@ -301,7 +280,6 @@ func (h *MCPHandler) callDiscoveredMCPOperation(ctx context.Context, userID stri
 }
 
 func (h *MCPHandler) callMCPOperation(ctx context.Context, userID, operation string, args map[string]any) (any, *mcpError) {
-	operation = normalizeMCPOperationName(operation)
 	switch operation {
 	case mcpToolInboxList, mcpToolInboxGet, mcpToolInboxRefresh, mcpToolInboxState, mcpToolInboxRead, mcpToolInboxAction:
 		return h.callInboxTool(ctx, userID, operation, args)
@@ -329,7 +307,6 @@ func (h *MCPHandler) callMCPOperation(ctx context.Context, userID, operation str
 }
 
 func (h *MCPHandler) callWorkspaceActionTool(ctx context.Context, userID, toolName string, args map[string]any) (any, *mcpError) {
-	toolName = normalizeMCPOperationName(toolName)
 	switch toolName {
 	case mcpToolPreviewTextCard, mcpToolCreatePub, mcpToolListPubs, mcpToolGetPub, mcpToolUpdatePub, mcpToolPubRenditions, mcpToolReplyRendition,
 		mcpToolValidatePub, mcpToolSchedulePub, mcpToolCancelPub, mcpToolPublishPubNow, mcpToolDeletePub,
@@ -351,7 +328,6 @@ func (h *MCPHandler) callWorkspaceActionTool(ctx context.Context, userID, toolNa
 
 //nolint:gocyclo // Each switch case delegates one tool to its owning operation.
 func (h *MCPHandler) callPublicationTool(ctx context.Context, userID, toolName string, args map[string]any) (any, *mcpError) {
-	toolName = normalizeMCPOperationName(toolName)
 	switch toolName {
 	case mcpToolCreatePub:
 		return h.createPublication(ctx, userID, args)
@@ -461,7 +437,7 @@ func (h *MCPHandler) renderSchedulerWidget(args map[string]any) (any, *mcpError)
 }
 
 func mcpSchedulerWidgetViews() []string {
-	return []string{"summary", "workspaces", "providers", "accounts", "media", "publication", "publications", "post", "posts", "suggestion", "renditions", "variants"}
+	return []string{"summary", "workspaces", "providers", "accounts", "media", "post", "posts", "suggestion", "variants"}
 }
 
 func mcpValidSchedulerWidgetView(view string) bool {
@@ -475,10 +451,6 @@ func mcpValidSchedulerWidgetView(view string) bool {
 
 func mcpInferSchedulerWidgetView(data map[string]any) string {
 	switch {
-	case data["publication"] != nil:
-		return "publication"
-	case data["publications"] != nil:
-		return "publications"
 	case data["post"] != nil:
 		return "post"
 	case data["posts"] != nil:
@@ -493,8 +465,6 @@ func mcpInferSchedulerWidgetView(data map[string]any) string {
 		return "workspaces"
 	case data["suggestion"] != nil:
 		return "suggestion"
-	case data["renditions"] != nil:
-		return "renditions"
 	case data["variants"] != nil:
 		return "variants"
 	default:
@@ -503,7 +473,6 @@ func mcpInferSchedulerWidgetView(data map[string]any) string {
 }
 
 func decodeMCPArguments(args map[string]any, dest any) error {
-	normalizeMCPArgumentKeys(args)
 	payload, err := json.Marshal(args)
 	if err != nil {
 		return err

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -514,4 +515,43 @@ func TestMetaTokenExchangeFailureNamesTheFailingStep(t *testing.T) {
 	_, err = adapter.ExchangeCode(context.Background(), "auth-code", nil)
 	require.Error(t, err)
 	require.Equal(t, OAuthStepLongLivedTokenExchange, OAuthFailedStep(err))
+}
+
+// Meta can accept media_publish and still answer HTTP 5xx with Graph code 1. A
+// resumed publish must keep waiting for confirmation instead of recording a
+// rejection that would let the user publish the container twice.
+func TestInstagramResumePublishUnknownErrorIsRejectedOnlyForClientErrors(t *testing.T) {
+	t.Setenv("META_GRAPH_API_VERSION", "v25.0")
+	for _, tc := range []struct {
+		name           string
+		status         int
+		wantSubmission PublishSubmissionState
+		wantCode       string
+	}{
+		{"client error", http.StatusBadRequest, PublishSubmissionRejected, "meta:rejected:1"},
+		{"server error", http.StatusInternalServerError, PublishSubmissionPending, "meta:transient:1"},
+		{"request timeout", http.StatusRequestTimeout, PublishSubmissionPending, "meta:transient:1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			original := httpClient
+			defer func() { httpClient = original }()
+			publishes := 0
+			httpClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				if r.Method == http.MethodGet {
+					return jsonResponse(r, `{"status_code":"FINISHED"}`), nil
+				}
+				publishes++
+				return jsonResponseWithStatus(r, tc.status, `{"error":{"message":"An unknown error occurred","code":1}}`), nil
+			})}
+
+			result, err := NewInstagramAdapter("", "", "").ResumePublish(t.Context(), "token", "ig", &PublishRequest{}, "ig1:f:container")
+			var providerErr *HTTPError
+			if !errors.As(err, &providerErr) || providerErr.Code != tc.wantCode {
+				t.Fatalf("unexpected provider error %v", err)
+			}
+			if result.SubmissionState != tc.wantSubmission || publishes != 1 {
+				t.Fatalf("publish outcome must follow the provider status: publishes=%d result=%+v", publishes, result)
+			}
+		})
+	}
 }

@@ -393,41 +393,14 @@ timestamp-plus-ID pattern everywhere.
 
 ## Retired operation names and sunset policy
 
-The post/variant names above replaced the original publication/rendition
-names. `tools/list`, `search_operations`, and `prompts/list` advertise the new
-names only. The retired names below remain callable through `tools/call`,
-`query_operation`, and `execute_operation`, and retired argument keys
-(`publication_id`, `rendition_id`, `renditions`, `failed_rendition_count`) are
-accepted wherever their replacements (`post_id`, `variant_id`, `variants`,
-`failed_variant_count`) are documented; when a call sends both forms, the new
-key wins. Audit rows record the canonical name. Structured output uses the new
-names, except the top-level `publication` and `publications` keys, which are
-unchanged:
-
-| Retired                            | Canonical                    |
-| ---------------------------------- | ---------------------------- |
-| `create_publication`               | `create_post`                |
-| `list_publications`                | `list_posts`                 |
-| `get_publication`                  | `get_post`                   |
-| `update_publication`               | `update_post`                |
-| `set_publication_renditions`       | `set_post_variants`          |
-| `reply_to_rendition`               | `reply_to_variant`           |
-| `validate_publication`             | `validate_post`              |
-| `schedule_publication`             | `schedule_post`              |
-| `cancel_publication`               | `cancel_post`                |
-| `publish_publication_now`          | `publish_post_now`           |
-| `list_publication_events`          | `list_post_events`           |
-| `list_rendition_comments`          | `list_variant_comments`      |
-| prompt `adapt_platform_renditions` | prompt `adapt_post_variants` |
-
-The scheduler widget accepts both `renditions` and `variants` views. Retired
-names follow the same precedent as the legacy `search`/`query`/`execute`
-aliases: they stay callable indefinitely for cached clients, are never
-advertised, and are removed only by an explicitly announced breaking change
-that names the removal version, the migration window, and the replacement
-names. REST paths and bodies, OpenAPI, CLI nouns, database columns, and
-internal identifiers keep the publication/rendition terms; only the MCP
-assistant-facing surface uses post/variant names.
+MCP uses post/variant names only. The earlier publication/rendition tool names
+(`create_publication`, `set_publication_renditions`, `reply_to_rendition`, the
+`adapt_platform_renditions` prompt, and the rest), the `publication_id`,
+`rendition_id`, and `renditions` parameters, the `publication`/`publications`
+result keys, and the unprefixed `search`/`query`/`execute` tool names are
+removed and rejected. REST paths and bodies, OpenAPI, CLI nouns, database
+columns, and internal identifiers keep the publication/rendition terms; only the
+MCP assistant-facing surface uses post/variant names.
 
 ## Registry listing version and compatibility
 

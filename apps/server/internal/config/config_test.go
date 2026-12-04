@@ -131,6 +131,8 @@ var configTestEnvKeys = []string{
 	"OPENPOST_DISABLE_LINKEDIN_THREAD_REPLIES",
 	"OPENPOST_LINKEDIN_ORGANIZATIONS_ENABLED",
 	"OPENPOST_DISABLE_TIKTOK_DISPLAY_API",
+	"OPENPOST_DISABLE_TIKTOK_DIRECT_POST",
+	"OPENPOST_DISABLE_TIKTOK_INBOX_UPLOAD",
 	"THREADS_CLIENT_ID",
 	"THREADS_CLIENT_SECRET",
 	"THREADS_REDIRECT_URI",
@@ -180,6 +182,19 @@ func TestManagedEditionRejectsAllowedPrivateNetworks(t *testing.T) {
 
 	err := cfg.ValidateManagedSettings()
 	require.ErrorContains(t, err, "allowed private networks are limited to self-hosted deployments")
+}
+
+func TestTikTokPostingModesLoadIndependentlyAndKeepOneEnabled(t *testing.T) {
+	t.Setenv("OPENPOST_DISABLE_TIKTOK_INBOX_UPLOAD", "true")
+	cfg := Load()
+	require.True(t, cfg.DisableTikTokInboxUpload)
+	require.False(t, cfg.DisableTikTokDirectPost)
+	require.NoError(t, cfg.ValidateManagedSettings())
+
+	t.Setenv("OPENPOST_DISABLE_TIKTOK_DIRECT_POST", "true")
+	cfg = Load()
+	require.True(t, cfg.DisableTikTokDirectPost)
+	require.ErrorContains(t, cfg.ValidateManagedSettings(), "TikTok needs at least one posting mode")
 }
 
 func TestValidateRuntimeRejectsInvalidEncryptionKeyringWithoutEchoingKeys(t *testing.T) {

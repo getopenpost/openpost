@@ -405,12 +405,12 @@ func TestSelectedMentionCommandsUseStructuredContracts(t *testing.T) {
 	}))
 	defer srv.Close()
 	base := []string{"--instance", srv.URL, "--token", "op_cli_test", "--workspace", "Production", "--json"}
-	for _, command := range [][]string{{"account", "mentions", "alice", "--query", "A & B"}, {"post", "create", "--segments-file", path, "--accounts", "alice"}, {"publication", "create", "--segments-file", path, "--accounts", "alice"}, {"media", "prepare-image", "original", "--account", "alice", "--output-profile", "bluesky.post", "--alt", ""}} {
+	for _, command := range [][]string{{"account", "mentions", "alice", "--query", "A & B"}, {"post", "create", "--segments-file", path, "--accounts", "alice"}, {"media", "prepare-image", "original", "--account", "alice", "--output-profile", "bluesky.post", "--alt", ""}} {
 		if _, err := executeRootCaptureStdout(t, append(append([]string{}, base...), command...)...); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if creates != 2 || prepares != 1 || lookups != 1 {
+	if creates != 1 || prepares != 1 || lookups != 1 {
 		t.Fatalf("calls create=%d prepare=%d lookup=%d", creates, prepares, lookups)
 	}
 }

@@ -18,6 +18,20 @@ type metaMessagingAdapter struct {
 	platformParam string
 	requiredScope string
 	instagram     bool
+	// pageScoped routes the conversations and messages edges through the Page
+	// that owns the token. Instagram accounts connected through Facebook Login
+	// hold a Page token, and Meta serves their messaging only on the Page; the
+	// Instagram user ID answers with an empty list and "user cannot be found".
+	pageScoped bool
+}
+
+// edgeOwner is the Graph node whose conversations and messages edges belong
+// to accountID. "me" resolves to the Page for a Page token.
+func (m metaMessagingAdapter) edgeOwner(accountID string) string {
+	if m.pageScoped {
+		return "me"
+	}
+	return accountID
 }
 
 func (f *FacebookAdapter) MessagingSupport() MessagingSupport {
@@ -68,7 +82,7 @@ func (i *InstagramAdapter) messagingAdapter() metaMessagingAdapter {
 	if i.instagramLogin {
 		param = ""
 	}
-	return metaMessagingAdapter{graphURL: i.graphURL, platformParam: param, requiredScope: i.instagramScope("instagram_manage_messages"), instagram: true}
+	return metaMessagingAdapter{graphURL: i.graphURL, platformParam: param, requiredScope: i.instagramScope("instagram_manage_messages"), instagram: true, pageScoped: !i.instagramLogin}
 }
 
 func (m metaMessagingAdapter) conversationsQuery(token, cursor string) url.Values {
@@ -89,7 +103,7 @@ func (m metaMessagingAdapter) conversationsQuery(token, cursor string) url.Value
 
 func (m metaMessagingAdapter) fetch(ctx context.Context, token string, input FetchMessagesRequest) (FetchMessagesResult, error) {
 	query := m.conversationsQuery(token, input.Cursor)
-	body, err := DoRequest(ctx, http.MethodGet, m.graphURL(input.AccountID+"/conversations")+"?"+query.Encode(), nil, nil)
+	body, err := DoRequest(ctx, http.MethodGet, m.graphURL(m.edgeOwner(input.AccountID)+"/conversations")+"?"+query.Encode(), nil, nil)
 	if err != nil {
 		return FetchMessagesResult{}, fmt.Errorf("fetching Meta conversations: %w", err)
 	}
@@ -177,7 +191,7 @@ func (m metaMessagingAdapter) send(ctx context.Context, token string, input Send
 	if !m.instagram {
 		payload["messaging_type"] = "RESPONSE"
 	}
-	body, err := DoJSON(ctx, http.MethodPost, m.graphURL(input.AccountID+"/messages"), payload, nil)
+	body, err := DoJSON(ctx, http.MethodPost, m.graphURL(m.edgeOwner(input.AccountID)+"/messages"), payload, nil)
 	if err != nil {
 		return SendMessageResult{}, fmt.Errorf("sending Meta message: %w", err)
 	}

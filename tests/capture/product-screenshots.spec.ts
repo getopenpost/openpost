@@ -21,6 +21,7 @@ import {
   installLocalVideoWorkspace,
   createVideoEditorProject,
   prepareProductPage,
+  installCaptureDestinations,
 } from "../app/product-capture-fixtures";
 
 test.describe("product screenshot capture", () => {
@@ -77,11 +78,10 @@ test.describe("product screenshot capture", () => {
       }, captureScheme);
       await page.emulateMedia({ colorScheme: captureScheme, reducedMotion: "reduce" });
       await page.clock.setFixedTime(new Date(fixedNow));
-      await page.goto("/workflows");
-      await page
-        .getByRole("button", { name: "Start from a template", exact: true })
-        .first()
-        .click();
+      await installCaptureDestinations(page, workspace.id);
+      // Open templates directly: the other color scheme's capture may already have saved
+      // workflows, which replaces the empty-state template button.
+      await page.goto("/workflows?tab=templates");
       await page
         .getByRole("heading", { name: "Announce a GitHub release", exact: true })
         .locator("../..")
@@ -92,6 +92,15 @@ test.describe("product screenshot capture", () => {
       await page.getByLabel("GitHub repository", { exact: true }).fill("getopenpost/openpost");
       await expect(page.getByText("Saved", { exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Back to canvas", exact: true }).click();
+      await page.getByRole("button", { name: "Create draft Needs attention", exact: true }).click();
+      await page.getByTestId("composer-account-control").click();
+      await page.getByRole("button", { name: /^Shortform writing/ }).click();
+      await expect(page.getByTestId("composer-account-control")).not.toContainText(
+        "Choose accounts",
+      );
+      await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Back to canvas", exact: true }).click();
+      await expect(page.getByRole("button", { name: /^Needs attention/ })).toHaveCount(0);
       const nodes = page.locator(".svelte-flow__node");
       await expect(nodes).toHaveCount(3);
       const bounds = await nodes.evaluateAll((elements) => {
@@ -112,7 +121,7 @@ test.describe("product screenshot capture", () => {
         caret: "hide",
         scale: "device",
       });
-      await page.getByRole("button", { name: "Create draft", exact: true }).click();
+      await page.getByRole("button", { name: "Create draft Social Set", exact: true }).click();
       await expect(page.getByLabel("Post text", { exact: true })).toBeVisible();
       await captureDetail(page.getByRole("dialog"), `workflows-node-${captureScheme}.png`, 0);
 
@@ -156,7 +165,7 @@ test.describe("product screenshot capture", () => {
                     inputs: {
                       text: { reference: "launch_write.text" },
                       title: { reference: "source.title" },
-                      account_ids: { literal: [] },
+                      social_set_id: { literal: "social-set-shortform" },
                     },
                   },
                   {
@@ -205,7 +214,7 @@ test.describe("product screenshot capture", () => {
                     inputs: {
                       text: { literal: "{{update_text.text}}\n\n{{update_link.url}}" },
                       title: { reference: "source.title" },
-                      account_ids: { literal: [] },
+                      social_set_id: { literal: "social-set-shortform" },
                     },
                   },
                 ],
@@ -242,7 +251,7 @@ test.describe("product screenshot capture", () => {
         page.getByRole("button", { name: "Explain migration AI text", exact: true }),
         page.getByRole("button", { name: "Shorten notes Transform text", exact: true }),
         page.getByRole("button", { name: "Schedule in 1 hour After 60 min", exact: true }),
-        page.getByRole("button", { name: "Save update for later Create draft", exact: true }),
+        page.getByRole("button", { name: "Save update for later Social Set", exact: true }),
       ]);
     });
 

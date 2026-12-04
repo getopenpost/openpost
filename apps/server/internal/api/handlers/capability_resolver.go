@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -578,7 +579,7 @@ func segmentsWithDestinationFields(segments []capabilities.ResolveSegment, setti
 func (h *CapabilityResolverHandler) loadResolveAccounts(ctx context.Context, accountIDs []string) ([]models.SocialAccount, string, error) {
 	ids := uniqueNonEmpty(accountIDs)
 	if len(ids) == 0 {
-		return nil, "", huma.Error400BadRequest("at least one account_id is required")
+		return nil, "", huma.Error400BadRequest("Select at least one social account.")
 	}
 	var accounts []models.SocialAccount
 	if err := h.db.NewSelect().
@@ -595,7 +596,7 @@ func (h *CapabilityResolverHandler) loadResolveAccounts(ctx context.Context, acc
 	workspaceID := accounts[0].WorkspaceID
 	for _, account := range accounts {
 		if account.WorkspaceID != workspaceID {
-			return nil, "", huma.Error400BadRequest("all accounts must belong to one workspace")
+			return nil, "", huma.Error400BadRequest("The selected accounts belong to different workspaces. Select accounts from one workspace.")
 		}
 		byID[account.ID] = account
 	}
@@ -801,6 +802,14 @@ func (h *CapabilityResolverHandler) mergeAccountCapability(
 			}
 		}
 	}
+	for index := range resolved.Settings {
+		narrowSettingOptions(&resolved.Settings[index], result.SettingOptions)
+	}
+	for groupIndex := range resolved.SettingGroups {
+		for settingIndex := range resolved.SettingGroups[groupIndex].Settings {
+			narrowSettingOptions(&resolved.SettingGroups[groupIndex].Settings[settingIndex], result.SettingOptions)
+		}
+	}
 	if result.UnavailableReason != "" {
 		// The provider already explained why this account cannot post; a
 		// missing-options failure would only repeat it less clearly.
@@ -814,6 +823,22 @@ func (h *CapabilityResolverHandler) mergeAccountCapability(
 			h.addDynamicCapabilityFailure(resolved, settings, setting.Label+" options are not available.")
 			return
 		}
+	}
+}
+
+// narrowSettingOptions keeps only the catalogue options the provider allows
+// for this installation or account, and moves the default onto an allowed
+// value so new destinations start on a choice that can publish.
+func narrowSettingOptions(setting *capabilities.SettingDefinition, allowedByKey map[string][]string) {
+	allowed, ok := allowedByKey[setting.Key]
+	if !ok || len(setting.Options) == 0 {
+		return
+	}
+	setting.Options = slices.DeleteFunc(slices.Clone(setting.Options), func(option string) bool {
+		return !slices.Contains(allowed, option)
+	})
+	if defaultValue, isString := setting.Default.(string); isString && !slices.Contains(setting.Options, defaultValue) && len(setting.Options) > 0 {
+		setting.Default = setting.Options[0]
 	}
 }
 

@@ -170,8 +170,6 @@
           return payload;
         }
         function inferView(data) {
-          if (data.publication) return "publication";
-          if (data.publications) return "publications";
           if (data.post) return "post";
           if (data.posts) return "posts";
           if (data.media) return "media";
@@ -179,7 +177,6 @@
           if (data.providers) return "providers";
           if (data.workspaces) return "workspaces";
           if (data.suggestion) return "suggestion";
-          if (data.renditions) return "renditions";
           if (data.variants) return "variants";
           return "summary";
         }
@@ -293,8 +290,6 @@
           );
         }
         function renderData(view, data) {
-          if (view === "publication") return renderPublication(data.publication);
-          if (view === "publications") return renderCards(array(data.publications));
           if (view === "post") return renderPublication(data.post);
           if (view === "posts") return renderCards(array(data.posts));
           if (view === "media") return renderCards(array(data.media));
@@ -302,7 +297,6 @@
           if (view === "providers") return renderCards(array(data.providers));
           if (view === "workspaces") return renderCards(array(data.workspaces));
           if (view === "suggestion") return renderCards(data.suggestion ? [data.suggestion] : []);
-          if (view === "renditions") return renderCards(array(data.renditions));
           if (view === "variants") return renderCards(array(data.variants));
           return '<pre class="json">' + escapeHTML(JSON.stringify(data, null, 2)) + "</pre>";
         }

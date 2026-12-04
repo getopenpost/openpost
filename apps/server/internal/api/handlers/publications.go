@@ -36,14 +36,14 @@ const (
 )
 
 var (
-	errPublicationScheduleConflict  = errors.New("scheduled_at and clear_schedule cannot be used together")
-	errPublicationScheduleFuture    = errors.New("scheduled_at must be in the future")
-	errPublicationNotEditable       = errors.New("publication is no longer editable")
-	errPublicationNotFound          = errors.New("publication not found")
-	errPublicationAlreadyProcessing = errors.New("publication is already being processed")
-	errPublicationValidationBlocked = errors.New("publication has blocking validation errors")
-	errPublicationScheduleRequired  = errors.New("scheduled_at is required before scheduling")
-	errPublicationNotScheduled      = errors.New("publication is not scheduled")
+	errPublicationScheduleConflict  = userMessageError("Choose either a new schedule time or clear the schedule, not both.")
+	errPublicationScheduleFuture    = userMessageError("Pick a time in the future to schedule this post.")
+	errPublicationNotEditable       = userMessageError("This post can no longer be edited because it is already publishing or published. Use Duplicate as draft to make changes.")
+	errPublicationNotFound          = userMessageError("This post was not found. It may have been deleted. Refresh and try again.")
+	errPublicationAlreadyProcessing = userMessageError("This post is being published right now. Wait for it to finish, then try again.")
+	errPublicationValidationBlocked = userMessageError("This post has errors that block publishing. Fix the issues listed on the post, then try again.")
+	errPublicationScheduleRequired  = userMessageError("Pick a date and time to schedule this post.")
+	errPublicationNotScheduled      = userMessageError("This post is not scheduled, so there is nothing to change. Schedule it first.")
 )
 
 type PublicationHandler struct {
@@ -429,7 +429,7 @@ func (h *PublicationHandler) deletePublication(api huma.API) {
 		Errors:      []int{400, 403, 404, 409},
 	}, func(ctx context.Context, input *DeletePublicationInput) (*ActionOutput, error) {
 		if !input.Confirm {
-			return nil, huma.Error400BadRequest("confirm=true is required to delete a publication")
+			return nil, huma.Error400BadRequest("Confirm that you want to delete this post. This cannot be undone.")
 		}
 		if err := drafts.RequireExpectedRevision(input.ExpectedRevision); err != nil {
 			return nil, err
@@ -465,7 +465,7 @@ func (h *PublicationHandler) listPublicationEvents(api huma.API) {
 		)
 		if err != nil {
 			if errors.Is(err, errInvalidHistoryCursor) {
-				return nil, huma.Error400BadRequest("invalid publication history cursor")
+				return nil, huma.Error400BadRequest("The page link has expired. Reload the history and try again.")
 			}
 			return nil, huma.Error500InternalServerError("failed to load publication events")
 		}

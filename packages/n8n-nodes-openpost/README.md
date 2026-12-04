@@ -2,7 +2,7 @@
 
 Official n8n community node for OpenPost. The package is MIT licensed and calls the normal OpenPost `/api/v1` REST API with API tokens.
 
-> **Release status:** version 0.1.0 is the first stable package candidate. It has not yet been published to npm or accepted as an n8n verified community node. It requires Node.js 22.22 or newer.
+> **Release status:** variant 0.1.0 is the first stable package candidate. It has not yet been published to npm or accepted as an n8n verified community node. It requires Node.js 22.22 or newer.
 
 ## Install
 
@@ -28,14 +28,14 @@ The node exposes a curated automation surface generated from OpenPost's canonica
 - Social Set: Get, Get Many
 - Posting Schedule: Get Next Available Slot
 - Media: Get Many, Upload Binary
-- Publication: Create, Get, Get Many, Update, Set Renditions, Validate, Schedule, Cancel, Publish Now, Retry Failed Renditions, Get Events
+- Post: Create, Get, Get Many, Update, Set Variants, Validate, Schedule, Cancel, Publish Now, Retry Failed Variants, Get Events
 - Job: Get
 
-Create, Schedule, and Publish Now are separate operations. Creating a Publication never publishes as a hidden side effect.
+Create, Schedule, and Publish Now are separate operations. Creating a post never publishes as a hidden side effect.
 
 ## Triggers
 
-This release does not ship an OpenPost-specific trigger. Use n8n's Webhook or Schedule Trigger nodes where they fit. Native OpenPost triggers will follow a generic, versioned event and webhook API rather than an n8n-only endpoint.
+This release does not ship an OpenPost-specific trigger. Use n8n's Webhook or Schedule Trigger nodes where they fit. Native OpenPost triggers will follow a generic, varianted event and webhook API rather than an n8n-only endpoint.
 
 ## Reliability and safety
 

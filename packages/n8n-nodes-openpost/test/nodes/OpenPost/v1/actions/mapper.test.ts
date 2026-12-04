@@ -7,8 +7,8 @@ import {
 } from "../../../../../nodes/OpenPost/v1/actions/mapper";
 
 describe("OpenPost request mapper", () => {
-  test("maps native create publication fields and default idempotency keys", () => {
-    const mapper = findRequestMapper("publication", "create");
+  test("maps native create post fields and default idempotency keys", () => {
+    const mapper = findRequestMapper("post", "create");
 
     const request = buildOpenPostRequest({
       baseUrl: "https://example.com",
@@ -36,7 +36,7 @@ describe("OpenPost request mapper", () => {
     });
 
     expect(request.options.url).toBe("https://example.com/api/v1/publications");
-    expect(request.options.headers?.["Idempotency-Key"]).toBe("n8n:exec-1:publication.create:2");
+    expect(request.options.headers?.["Idempotency-Key"]).toBe("n8n:exec-1:post.create:2");
     expect(request.options.body).toMatchObject({
       workspace_id: "ws-1",
       title: "Launch",

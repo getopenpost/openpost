@@ -11,6 +11,10 @@ import (
 const (
 	contentAIRequestTimeout = 150 * time.Second
 	contentAIMaxRetries     = 12
+	// A four-option build runs the director, the writer and, after a creative
+	// critique, one rewrite in sequence. Each request may take the full request
+	// timeout, and the build must still finish inside its 10-minute job.
+	publicationBuilderTimeout = 8 * time.Minute
 )
 
 func openRouterConfigs(cfg *config.Config) (ai.OpenRouterConfig, ai.OpenRouterConfig) {

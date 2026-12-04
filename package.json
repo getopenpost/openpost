@@ -61,7 +61,7 @@
     "oxfmt": "0.61.0",
     "parse5": "7.3.0",
     "sharp": "0.35.5",
-    "tar": "7.5.22",
+    "tar": "8.0.5",
     "turbo": "^2.11.10",
     "zod": "4.6.7"
   },
@@ -73,7 +73,7 @@
     "axios": "1.20.0",
     "cross-spawn": "7.1.0",
     "devalue": "5.9.4",
-    "dompurify": "3.4.17",
+    "dompurify": "3.4.18",
     "fast-uri": "3.1.9",
     "follow-redirects": "1.16.1",
     "handlebars": "4.7.10",
@@ -86,11 +86,13 @@
     "sharp": "0.35.5",
     "source-map-js": "1.2.2",
     "svelte": "5.57.3",
-    "tar": "7.5.22",
+    "tar": "8.0.5",
+    "terser": "5.51.4",
     "undici": "7.30.1",
     "vite": "8.3.6",
     "vitest": "4.1.12",
-    "vue": "3.5.42"
+    "vue": "3.5.42",
+    "ws": "8.23.1"
   },
   "packageManager": "bun@1.4.4",
   "patchedDependencies": {

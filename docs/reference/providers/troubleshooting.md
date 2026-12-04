@@ -104,7 +104,7 @@ OpenPost saves the error type, status, safe error code, next retry time, and the
 ## TikTok
 
 - TikTok requires Login Kit plus Content Posting API access.
-- The publishing scopes are `user.info.basic`, `video.publish`, and `video.upload`. `user.info.profile`, `user.info.stats`, and `video.list` add username, analytics, and public video ID reconciliation. Set `OPENPOST_DISABLE_TIKTOK_DISPLAY_API=true` when the app lacks Display API approval. Basic identity remains available without those optional scopes.
+- The publishing scopes are `user.info.basic`, `video.publish` for Direct Post, and `video.upload` for Upload. `OPENPOST_DISABLE_TIKTOK_INBOX_UPLOAD=true` or `OPENPOST_DISABLE_TIKTOK_DIRECT_POST=true` drops the scope of a mode you don't use. `user.info.profile`, `user.info.stats`, and `video.list` add username, analytics, and public video ID reconciliation. Set `OPENPOST_DISABLE_TIKTOK_DISPLAY_API=true` when the app lacks Display API approval. Basic identity remains available without those optional scopes.
 - The redirect URI in the TikTok app must match `https://your-domain.com/api/v1/accounts/tiktok/callback` or the configured `redirect_uri`.
 - TikTok publishes one MP4 or MOV video, or a photo post with 1–35 JPEG or WebP images. Every media URL must use public HTTPS; text-only posts are not supported.
 

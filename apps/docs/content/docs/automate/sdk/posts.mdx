@@ -1,6 +1,6 @@
 ---
 title: Create and publish posts with the SDK
-description: Create a draft, attach media, customize each account's version, then publish and read the result.
+description: Create a draft, attach media, customize each account's variant, then publish and read the result.
 icon: Send
 ---
 
@@ -11,12 +11,12 @@ icon: Send
 
 </BeforeYouStart>
 
-The SDK calls a post a `Publication` and its version for one account a `Rendition`.
+The SDK calls a post a `Post` and its variant for one account a `PostVariant`.
 
 ## Create a draft
 
 ```ts
-const draft = await openpost.publications.create({
+const draft = await openpost.posts.create({
   workspace_id: openpost.workspaceId(),
   title: "Launch day",
   content_profile: "short_text",
@@ -25,7 +25,7 @@ const draft = await openpost.publications.create({
 });
 ```
 
-Omit `social_account_ids` to keep the draft without destinations. Pass `social_set_id` to copy that Social Set's accounts and saved destination defaults into the new Publication.
+Omit `social_account_ids` to keep the draft without destinations. Pass `social_set_id` to copy that Social Set's accounts and saved destination defaults into the new post.
 
 ## Selected mentions
 
@@ -40,7 +40,7 @@ const prefix = "Hi ";
 const start = new TextEncoder().encode(prefix).length;
 const body = prefix + candidate.label;
 
-const draft = await openpost.publications.create({
+const draft = await openpost.posts.create({
   workspace_id: openpost.workspaceId(),
   title: "Hello",
   content_profile: "short_text",
@@ -87,10 +87,10 @@ const asset = await openpost.media.upload({
 
 The SDK never sends your bearer token to an external storage origin.
 
-Attach the returned ID when you create a Publication:
+Attach the returned ID when you create a post:
 
 ```ts
-const draft = await openpost.publications.create({
+const draft = await openpost.posts.create({
   workspace_id: openpost.workspaceId(),
   title: "Import walkthrough",
   content_profile: "image_post",
@@ -120,13 +120,13 @@ Inspect the returned status and media, then explicitly attach `fitted.media.id` 
 
 ## Customize a destination
 
-Read the current revision before changing Renditions. Send every Rendition you want to keep because this method replaces the saved destination set.
+Read the current revision before changing variants. Send every variant you want to keep because this method replaces the saved destination set.
 
 ```ts
 const linkedinOptions = await openpost.accounts.destinationOptions("acc_linkedin");
 console.dir(linkedinOptions, { depth: null });
 
-const saved = await openpost.publications.upsertRenditions(draft.id, draft.revision, [
+const saved = await openpost.posts.upsertVariants(draft.id, draft.revision, [
   {
     social_account_id: "acc_linkedin",
     body: "We shipped a faster import flow. Read the release notes:",
@@ -139,14 +139,14 @@ const saved = await openpost.publications.upsertRenditions(draft.id, draft.revis
 ]);
 ```
 
-Resolve `accounts.destinationOptions(accountId)` before constructing provider-specific settings. It returns the current keys and choices for that account. OpenPost returns a conflict when an account has multiple subdestinations and the Rendition does not include a `target_key`.
+Resolve `accounts.destinationOptions(accountId)` before constructing provider-specific settings. It returns the current keys and choices for that account. OpenPost returns a conflict when an account has multiple subdestinations and the variant does not include a `target_key`.
 
 ## Validate and publish now
 
 ```ts
-await openpost.publications.validate(saved.id, { throwOnInvalid: true });
+await openpost.posts.validate(saved.id, { throwOnInvalid: true });
 
-const action = await openpost.publications.publishNow(saved.id, saved.revision);
+const action = await openpost.posts.publishNow(saved.id, saved.revision);
 if (action.job_id) {
   await openpost.jobs.wait(action.job_id);
 }
@@ -154,7 +154,7 @@ if (action.job_id) {
 
 To publish later, set `scheduled_at` with `create()` or `update()`, then call `schedule()` with the latest revision. A scheduled job stays pending until that time, so do not call `jobs.wait()` in a short-lived request.
 
-`publishNow`, `schedule`, `cancel`, and `remove` take the revision you last read, so a stale process cannot overwrite a newer edit. `retryFailed` retries failed Renditions without republishing the ones that succeeded.
+`publishNow`, `schedule`, `cancel`, and `remove` take the revision you last read, so a stale process cannot overwrite a newer edit. `retryFailed` retries failed variants without republishing the ones that succeeded.
 
 <Callout type="warning" title="Check before you publish again">
   The SDK never retries a write for you. If a response is lost, read the post first, and publish
@@ -164,7 +164,7 @@ To publish later, set `scheduled_at` with `create()` or `update()`, then call `s
 ## Read the outcome
 
 ```ts
-const result = await openpost.publications.wait(saved.id, {
+const result = await openpost.posts.wait(saved.id, {
   timeoutMs: 120_000,
   intervalMs: 2_000,
 });
@@ -174,7 +174,7 @@ for (const rendition of result.renditions) {
 }
 ```
 
-Do not treat a queued job as proof of provider delivery. Read the final Publication, its Renditions, or `publications.events(id)`.
+Do not treat a queued job as proof of provider delivery. Read the final post, its variants, or `posts.events(id)`.
 
 <WhatsNext>
   <Card

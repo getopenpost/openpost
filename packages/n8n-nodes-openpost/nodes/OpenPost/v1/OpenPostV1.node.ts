@@ -33,7 +33,7 @@ export class OpenPostV1 implements INodeType {
     // n8n treats absence as opt-out, while its scanner requires an explicit declaration.
     usableAsTool: undefined,
     subtitle: '={{$parameter["resource"] + ": " + $parameter["operation"]}}',
-    description: "Publish, schedule, and inspect OpenPost Publications.",
+    description: "Publish, schedule, and inspect OpenPost posts.",
     defaults: {
       name: "OpenPost",
     },

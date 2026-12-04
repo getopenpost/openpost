@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import type {
 	ImageEditorConfig,
 	ImageEditorDesignPage,
@@ -112,7 +113,7 @@ function createImageEditorQueryAPI(
 		async getConfig(signal): Promise<ImageEditorConfig> {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load the OpenPost Image Editor setup.',
+				fallback: m.load_failed_image_editor(),
 				request: (requestSignal) =>
 					transport.GET('/image-editor/presets', { signal: requestSignal })
 			});
@@ -129,7 +130,7 @@ function createImageEditorQueryAPI(
 		async getDesign(workspaceId, designId, signal): Promise<ImageEditorDocumentResponse> {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load the design.',
+				fallback: m.load_failed_image_editor(),
 				request: (requestSignal) =>
 					transport.GET('/image-editor/designs/{id}', {
 						params: { path: { id: designId } },
@@ -145,7 +146,7 @@ function createImageEditorQueryAPI(
 		): Promise<ImageEditorDesignPage<ImageEditorDesignSummary>> {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load designs.',
+				fallback: m.load_failed_image_editor(),
 				request: (requestSignal) =>
 					transport.GET('/image-editor/designs', {
 						params: { query: designListQuery(workspaceId, filters) },
@@ -161,7 +162,7 @@ function createImageEditorQueryAPI(
 		async listTemplates(workspaceId, signal): Promise<ImageEditorTemplate[]> {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load templates.',
+				fallback: m.templates_load_failed(),
 				request: (requestSignal) =>
 					transport.GET('/image-editor/templates', {
 						params: { query: { workspace_id: workspaceId } },
@@ -185,7 +186,7 @@ function createImageEditorQueryAPI(
 		async listPublicTemplates(signal): Promise<ImageEditorTemplate[]> {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load OpenPost Image Editor starter templates.',
+				fallback: m.load_failed_image_editor(),
 				request: (requestSignal) =>
 					transport.GET('/image-editor/public-templates', { signal: requestSignal })
 			});
@@ -194,7 +195,7 @@ function createImageEditorQueryAPI(
 		async getBrandKit(workspaceId, signal): Promise<ImageEditorBrandKit> {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load the brand kit.',
+				fallback: m.load_failed_image_editor(),
 				request: (requestSignal) =>
 					transport.GET('/image-editor/brand-kit', {
 						params: { query: { workspace_id: workspaceId } },
@@ -211,7 +212,7 @@ function createImageEditorQueryAPI(
 		): Promise<ImageEditorRevisionPageResult<ImageEditorRevisionSummary>> {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load design history.',
+				fallback: m.image_editor_history_load_failed(),
 				request: (requestSignal) =>
 					transport.GET('/image-editor/designs/{id}/revisions', {
 						params: {
@@ -234,7 +235,7 @@ function createImageEditorQueryAPI(
 		): Promise<ImageEditorRevisionResponse> {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not inspect this version.',
+				fallback: m.load_failed_image_editor(),
 				request: (requestSignal) =>
 					transport.GET('/image-editor/designs/{id}/revisions/{revision_id}', {
 						params: { path: { id: designId, revision_id: revisionId } },

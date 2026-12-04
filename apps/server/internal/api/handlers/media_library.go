@@ -480,7 +480,7 @@ func (h *MediaHandler) deleteMedia(ctx context.Context, input *DeleteMediaInput)
 		return nil, huma.Error500InternalServerError("failed to move media to Trash")
 	}
 	if !trashed {
-		return nil, huma.Error400BadRequest("cannot delete media while it is used by active work")
+		return nil, huma.Error400BadRequest("This media is used by a scheduled or in-progress post. Remove it from those posts, then delete it.")
 	}
 
 	return &DeleteMediaOutput{Body: struct {
@@ -515,11 +515,11 @@ func (h *MediaHandler) batchDeleteMedia(ctx context.Context, input *BatchDeleteM
 	userID := middleware.GetUserID(ctx)
 
 	if len(input.Body.MediaIDs) == 0 {
-		return nil, huma.Error400BadRequest("media_ids is required")
+		return nil, huma.Error400BadRequest("Select at least one media item.")
 	}
 
 	if len(input.Body.MediaIDs) > 100 {
-		return nil, huma.Error400BadRequest("max 100 media IDs at once")
+		return nil, huma.Error400BadRequest("You can change at most 100 media items at once. Select fewer items and try again.")
 	}
 
 	deleted := 0

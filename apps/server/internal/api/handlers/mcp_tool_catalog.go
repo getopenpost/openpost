@@ -268,7 +268,7 @@ func mcpObjectInputExample(name string, schema map[string]any) map[string]any {
 func mcpOpenObjectInputExample(name string) map[string]any {
 	examples := map[string]map[string]any{
 		"arguments": {"workspace_id": "2f4aa6c2-3c8f-4e1f-91ac-43de2c2b67b1"},
-		"data":      {"publications": []any{}},
+		"data":      {"posts": []any{}},
 		"metadata":  {"campaign": "spring-launch"},
 	}
 	if example, ok := examples[name]; ok {
@@ -310,7 +310,7 @@ var mcpStringInputExamples = map[string]string{
 	"filename":          "launch-demo.mp4",
 	"role":              "attachment",
 	"parent_id":         "provider-comment-123",
-	"view":              "publications",
+	"view":              "posts",
 	"profile":           "short_text",
 	"content_profile":   "short_text",
 	"status":            "draft",

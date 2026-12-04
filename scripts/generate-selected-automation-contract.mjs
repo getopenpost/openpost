@@ -86,18 +86,18 @@ export const desiredActions = [
       ],
     },
   ),
-  action("publication", "getMany", "list-publications", {
+  action("post", "getMany", "list-publications", {
     fields: [
       workspaceField(),
-      stringField("status", "Status", "Optional publication status filter."),
+      stringField("status", "Status", "Optional post status filter."),
       stringField("search", "Search", "Search title and source text."),
       numberField("limit", "Limit", "Maximum items to return.", 50),
     ],
   }),
-  action("publication", "create", "create-publication", {
+  action("post", "create", "create-publication", {
     fields: [
       workspaceField({ location: "body" }),
-      stringField("title", "Title", "Internal publication title.", { required: true }),
+      stringField("title", "Title", "Internal post title.", { required: true }),
       stringField("sourceText", "Source Text", "Canonical source text.", {
         type: "string",
         required: true,
@@ -133,7 +133,7 @@ export const desiredActions = [
       accountIdsField(),
       stringField("mediaIds", "Media IDs", "Comma-separated media IDs to attach in order."),
       stringField("sourceUrl", "Source URL", "Optional source URL."),
-      dateTimeField("scheduledAt", "Scheduled At", "Optional publication date and time."),
+      dateTimeField("scheduledAt", "Scheduled At", "Optional post date and time."),
       numberField(
         "randomDelayMinutes",
         "Random Delay Minutes",
@@ -147,13 +147,13 @@ export const desiredActions = [
       ),
     ],
   }),
-  action("publication", "get", "get-publication", {
-    fields: [workspaceField({ request: false }), publicationField()],
+  action("post", "get", "get-publication", {
+    fields: [workspaceField({ request: false }), postField()],
   }),
-  action("publication", "update", "update-publication", {
+  action("post", "update", "update-publication", {
     fields: [
       workspaceField({ request: false }),
-      publicationField(),
+      postField(),
       numberField(
         "expectedRevision",
         "Expected Revision",
@@ -161,9 +161,9 @@ export const desiredActions = [
         undefined,
         { required: true },
       ),
-      stringField("title", "Title", "Internal publication title."),
+      stringField("title", "Title", "Internal post title."),
       stringField("sourceText", "Source Text", "Canonical source text.", { rows: 4 }),
-      dateTimeField("scheduledAt", "Scheduled At", "Optional publication date and time."),
+      dateTimeField("scheduledAt", "Scheduled At", "Optional post date and time."),
       jsonField(
         "advancedJson",
         "Advanced JSON",
@@ -171,29 +171,34 @@ export const desiredActions = [
       ),
     ],
   }),
-  action("publication", "setRenditions", "upsert-publication-renditions", {
+  action("post", "setVariants", "upsert-publication-renditions", {
     fields: [
       workspaceField({ request: false }),
-      publicationField(),
+      postField(),
       numberField(
         "expectedRevision",
         "Expected Revision",
-        "Revision loaded before replacing renditions.",
+        "Revision loaded before replacing variants.",
         undefined,
         { required: true },
       ),
-      jsonField("renditionsJson", "Renditions JSON", "Array of RenditionInput objects.", {
-        required: true,
-      }),
+      jsonField(
+        "variantsJson",
+        "Variants JSON",
+        "Array of variant objects in the API RenditionInput shape.",
+        {
+          required: true,
+        },
+      ),
     ],
   }),
-  action("publication", "validate", "validate-publication", {
-    fields: [workspaceField({ request: false }), publicationField()],
+  action("post", "validate", "validate-publication", {
+    fields: [workspaceField({ request: false }), postField()],
   }),
-  action("publication", "schedule", "schedule-publication", {
+  action("post", "schedule", "schedule-publication", {
     fields: [
       workspaceField({ request: false }),
-      publicationField(),
+      postField(),
       numberField(
         "expectedRevision",
         "Expected Revision",
@@ -203,10 +208,10 @@ export const desiredActions = [
       ),
     ],
   }),
-  action("publication", "cancel", "cancel-publication", {
+  action("post", "cancel", "cancel-publication", {
     fields: [
       workspaceField({ request: false }),
-      publicationField(),
+      postField(),
       numberField(
         "expectedRevision",
         "Expected Revision",
@@ -216,10 +221,10 @@ export const desiredActions = [
       ),
     ],
   }),
-  action("publication", "publishNow", "publish-publication-now", {
+  action("post", "publishNow", "publish-publication-now", {
     fields: [
       workspaceField({ request: false }),
-      publicationField(),
+      postField(),
       numberField(
         "expectedRevision",
         "Expected Revision",
@@ -229,13 +234,13 @@ export const desiredActions = [
       ),
     ],
   }),
-  action("publication", "retryFailedRenditions", "retry-failed-publication-renditions", {
-    fields: [workspaceField({ request: false }), publicationField()],
+  action("post", "retryFailedVariants", "retry-failed-publication-renditions", {
+    fields: [workspaceField({ request: false }), postField()],
   }),
-  action("publication", "getEvents", "list-publication-events", {
+  action("post", "getEvents", "list-publication-events", {
     fields: [
       workspaceField({ request: false }),
-      publicationField(),
+      postField(),
       numberField("limit", "Limit", "Maximum events to return.", 50),
     ],
   }),
@@ -250,7 +255,7 @@ const resourceLabels = {
   socialSet: "Social Set",
   postingSchedule: "Posting Schedule",
   media: "Media",
-  publication: "Publication",
+  post: "Post",
   job: "Job",
 };
 
@@ -263,12 +268,12 @@ const operationLabels = {
   uploadBinary: "Upload Binary",
   create: "Create",
   update: "Update",
-  setRenditions: "Set Renditions",
+  setVariants: "Set Variants",
   validate: "Validate",
   schedule: "Schedule",
   cancel: "Cancel",
   publishNow: "Publish Now",
-  retryFailedRenditions: "Retry Failed Renditions",
+  retryFailedVariants: "Retry Failed Variants",
   getEvents: "Get Events",
 };
 
@@ -742,10 +747,10 @@ function accountField(options = {}) {
   });
 }
 
-function publicationField(options = {}) {
-  return field("publicationId", "id", "Publication", "Publication ID.", {
+function postField(options = {}) {
+  return field("postId", "id", "Post", "Post ID.", {
     required: true,
-    selector: "searchPublications",
+    selector: "searchPosts",
     location: "path",
     ...options,
   });

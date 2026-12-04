@@ -12,6 +12,7 @@ import * as ts from "typescript";
 // required schema field is absent from the SDK type (a wire field the consumer
 // cannot read). It reads only local checkout files, so it runs offline.
 
+// SDK names are product names (post, variant); schema names are the API's.
 const SDK_TYPES = [
   { sdk: "EngagementItem", schema: "EngagementItem" },
   { sdk: "EngagementAttachment", schema: "EngagementAttachment" },
@@ -24,9 +25,9 @@ const SDK_TYPES = [
   { sdk: "EngagementSyncState", schema: "EngagementSyncState" },
   { sdk: "RefreshCapabilityOutcome", schema: "RefreshCapabilityOutcome" },
 
-  { sdk: "PublicationSegmentInput", schema: "PublicationSegmentInput" },
-  { sdk: "RenditionSegmentInput", schema: "RenditionSegmentInput" },
-  { sdk: "RenditionSourceOverride", schema: "RenditionSourceOverride" },
+  { sdk: "PostSegmentInput", schema: "PublicationSegmentInput" },
+  { sdk: "PostVariantSegmentInput", schema: "RenditionSegmentInput" },
+  { sdk: "PostVariantSourceOverride", schema: "RenditionSourceOverride" },
   { sdk: "MentionTarget", schema: "MentionTarget" },
   { sdk: "MentionSpan", schema: "MentionSpan" },
   { sdk: "Mentions", schema: "Mentions" },
@@ -34,8 +35,8 @@ const SDK_TYPES = [
   { sdk: "PrepareMediaImageInput", schema: "PrepareMediaImageBody" },
 
   { sdk: "SocialAccount", schema: "AccountResponse" },
-  { sdk: "Publication", schema: "PublicationResponse" },
-  { sdk: "Rendition", schema: "RenditionResponse" },
+  { sdk: "Post", schema: "PublicationResponse" },
+  { sdk: "PostVariant", schema: "RenditionResponse" },
   { sdk: "Job", schema: "JobResponse" },
   { sdk: "Workspace", schema: "WorkspaceResponse" },
 ] as const;
@@ -43,10 +44,10 @@ const SDK_TYPES = [
 // Stable optional contract fields the acceptance criteria require even though
 // the schema does not mark them required.
 const REQUIRED_OPTIONALS: Record<string, string[]> = {
-  RenditionSegmentInput: ["source_overrides", "settings", "media_inherited", "media"],
-  RenditionSourceOverride: ["mentions", "body_override"],
-  Publication: ["segments", "media", "social_set_id", "creation_preset"],
-  Rendition: [
+  PostVariantSegmentInput: ["source_overrides", "settings", "media_inherited", "media"],
+  PostVariantSourceOverride: ["mentions", "body_override"],
+  Post: ["segments", "media", "social_set_id", "creation_preset"],
+  PostVariant: [
     "target_key",
     "format_locked",
     "output_profile",

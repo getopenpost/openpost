@@ -112,6 +112,15 @@
   // Shipped to external consumers; their API surface is used outside this graph.
   "publicPackages": ["@getopenpost/sdk", "@getopenpost/cli", "@getopenpost/n8n-nodes-openpost"],
 
+  // SDK resource methods are the package's public API; callers live outside
+  // this repository, so their class members are never traced as used here.
+  "overrides": [
+    {
+      "files": ["packages/sdk/src/resources/**"],
+      "rules": { "unused-class-members": "off" },
+    },
+  ],
+
   // Report-only rollout: warn everything actionable, disable what is either
   // by design or not modeled yet. Promote to "error" per rule with evidence.
   "rules": {

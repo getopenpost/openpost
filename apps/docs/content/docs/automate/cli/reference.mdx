@@ -25,24 +25,23 @@ Every command accepts these flags. Values you leave out come from the active pro
 
 ## Commands
 
-| Command                                         | What it does                                                     |
-| ----------------------------------------------- | ---------------------------------------------------------------- |
-| [`openpost account`](#openpost-account)         | Manage connected social accounts                                 |
-| [`openpost auth`](#openpost-auth)               | Authenticate with an OpenPost instance                           |
-| [`openpost billing`](#openpost-billing)         | Manage Hosted service billing                                    |
-| [`openpost completion`](#openpost-completion)   | Generate shell completion script                                 |
-| [`openpost doctor`](#openpost-doctor)           | Check local CLI configuration without contacting an instance     |
-| [`openpost inbox`](#openpost-inbox)             | Read and act on comments, incoming mentions and business reviews |
-| [`openpost instance`](#openpost-instance)       | Manage OpenPost instance profiles                                |
-| [`openpost jobs`](#openpost-jobs)               | List background jobs                                             |
-| [`openpost media`](#openpost-media)             | Upload and list media attachments                                |
-| [`openpost post`](#openpost-post)               | Create, list, view, update, and delete posts                     |
-| [`openpost provider`](#openpost-provider)       | Inspect provider availability and publishing support             |
-| [`openpost publication`](#openpost-publication) | Create, list, validate, and publish publications                 |
-| [`openpost schedule`](#openpost-schedule)       | Manage reusable posting schedule slots                           |
-| [`openpost thread`](#openpost-thread)           | Create multi-post threads                                        |
-| [`openpost version`](#openpost-version)         | Print the openpost CLI version                                   |
-| [`openpost workspace`](#openpost-workspace)     | Manage the active OpenPost workspace                             |
+| Command                                       | What it does                                                     |
+| --------------------------------------------- | ---------------------------------------------------------------- |
+| [`openpost account`](#openpost-account)       | Manage connected social accounts                                 |
+| [`openpost auth`](#openpost-auth)             | Authenticate with an OpenPost instance                           |
+| [`openpost billing`](#openpost-billing)       | Manage Hosted service billing                                    |
+| [`openpost completion`](#openpost-completion) | Generate shell completion script                                 |
+| [`openpost doctor`](#openpost-doctor)         | Check local CLI configuration without contacting an instance     |
+| [`openpost inbox`](#openpost-inbox)           | Read and act on comments, incoming mentions and business reviews |
+| [`openpost instance`](#openpost-instance)     | Manage OpenPost instance profiles                                |
+| [`openpost jobs`](#openpost-jobs)             | List background jobs                                             |
+| [`openpost media`](#openpost-media)           | Upload and list media attachments                                |
+| [`openpost post`](#openpost-post)             | Create, list, view, update, schedule, and publish posts          |
+| [`openpost provider`](#openpost-provider)     | Inspect provider availability and publishing support             |
+| [`openpost schedule`](#openpost-schedule)     | Manage reusable posting schedule slots                           |
+| [`openpost thread`](#openpost-thread)         | Create multi-post threads                                        |
+| [`openpost version`](#openpost-version)       | Print the openpost CLI version                                   |
+| [`openpost workspace`](#openpost-workspace)   | Manage the active OpenPost workspace                             |
 
 ## openpost account
 
@@ -277,16 +276,16 @@ Read stored Inbox items and feed health, without provider calls.
 openpost inbox list [flags]
 ```
 
-| Flag                        | Default | Description                                                      |
-| --------------------------- | ------- | ---------------------------------------------------------------- |
-| `--account-id <string>`     |         | Connected account ID.                                            |
-| `--archived`                |         | Read archived items instead of active items.                     |
-| `--cursor <string>`         |         | Next_cursor from the previous response.                          |
-| `--kind <string>`           |         | Comment, mention or review; omit for all.                        |
-| `--limit <int>`             | `50`    | Page size, from 1 to 100.                                        |
-| `--platform <string>`       |         | Filter by provider.                                              |
-| `--publication-id <string>` |         | Filter by an OpenPost post, excluding unrelated native activity. |
-| `--unread`                  |         | Only unread items.                                               |
+| Flag                    | Default | Description                                                      |
+| ----------------------- | ------- | ---------------------------------------------------------------- |
+| `--account-id <string>` |         | Connected account ID.                                            |
+| `--archived`            |         | Read archived items instead of active items.                     |
+| `--cursor <string>`     |         | Next_cursor from the previous response.                          |
+| `--kind <string>`       |         | Comment, mention or review; omit for all.                        |
+| `--limit <int>`         | `50`    | Page size, from 1 to 100.                                        |
+| `--platform <string>`   |         | Filter by provider.                                              |
+| `--post-id <string>`    |         | Filter by an OpenPost post, excluding unrelated native activity. |
+| `--unread`              |         | Only unread items.                                               |
 
 ### openpost inbox mark-read
 
@@ -296,13 +295,13 @@ Mark every matching unread item read across all pages.
 openpost inbox mark-read [flags]
 ```
 
-| Flag                        | Description                                                      |
-| --------------------------- | ---------------------------------------------------------------- |
-| `--account-id <string>`     | Connected account ID.                                            |
-| `--archived`                | Read archived items instead of active items.                     |
-| `--kind <string>`           | Comment, mention or review; omit for all.                        |
-| `--platform <string>`       | Filter by provider.                                              |
-| `--publication-id <string>` | Filter by an OpenPost post, excluding unrelated native activity. |
+| Flag                    | Description                                                      |
+| ----------------------- | ---------------------------------------------------------------- |
+| `--account-id <string>` | Connected account ID.                                            |
+| `--archived`            | Read archived items instead of active items.                     |
+| `--kind <string>`       | Comment, mention or review; omit for all.                        |
+| `--platform <string>`   | Filter by provider.                                              |
+| `--post-id <string>`    | Filter by an OpenPost post, excluding unrelated native activity. |
 
 ### openpost inbox refresh
 
@@ -482,9 +481,25 @@ openpost media usage <media-id>
 
 ## openpost post
 
-Create, list, view, update, and delete posts.
+Create, list, view, update, schedule, and publish posts.
 
-Create, list, view, update, and delete posts. The post command is the friendly name for Publication workflows; every command creates, reads, and mutates Publications and Renditions through the canonical API.
+Create, list, view, update, schedule, publish, and delete posts and their per-account variants. Machine-readable --json output keeps its existing field names.
+
+### openpost post cancel
+
+Cancel a scheduled post.
+
+```sh
+openpost post cancel <post-id>
+```
+
+### openpost post comments
+
+List comments for a published variant.
+
+```sh
+openpost post comments <variant-id>
+```
 
 ### openpost post create
 
@@ -494,24 +509,82 @@ Create a draft or scheduled post.
 openpost post create [flags]
 ```
 
-| Flag                        | Default | Description                                                                         |
-| --------------------------- | ------- | ----------------------------------------------------------------------------------- |
-| `--accounts <string>`       |         | Comma-separated account selectors.                                                  |
-| `--content <string>`        |         | Post content.                                                                       |
-| `--file <string>`           |         | Read post content from a file.                                                      |
-| `--media <stringArray>`     |         | Media id or local file path; repeatable.                                            |
-| `--media-alt <stringArray>` |         | Alt text for the matching uploaded --media.                                         |
-| `--random-delay <int>`      | `0`     | Random delay in minutes.                                                            |
-| `--schedule <string>`       |         | Natural-language, RFC3339, next-slot, now, or draft.                                |
-| `--segments-file <string>`  |         | Ordered segment JSON with settings.mentions and UTF-8 byte ranges; use - for stdin. |
-| `--thread-draft <string>`   |         | Encoded thread draft to attach.                                                     |
+| Flag                           | Default       | Description                                                                                            |
+| ------------------------------ | ------------- | ------------------------------------------------------------------------------------------------------ |
+| `--accounts <string>`          |               | Comma-separated account selectors.                                                                     |
+| `--caption <string>`           |               | Caption for image, carousel, story, or social video outputs.                                           |
+| `--content <string>`           |               | Post content.                                                                                          |
+| `--content-profile <string>`   |               | Content profile: short_text, thread, link_share, image_post, carousel, story, short_video, long_video. |
+| `--description <string>`       |               | Description field for link/video outputs.                                                              |
+| `--file <string>`              |               | Read post content from a file.                                                                         |
+| `--media <stringArray>`        |               | Media id or local file path; repeatable.                                                               |
+| `--media-alt <stringArray>`    |               | Alt text for the matching uploaded --media.                                                            |
+| `--privacy <string>`           |               | YouTube privacy status: private, unlisted, or public.                                                  |
+| `--random-delay <int>`         | `0`           | Random delay in minutes.                                                                               |
+| `--schedule <string>`          |               | Natural-language, RFC3339, next-slot, now, or draft.                                                   |
+| `--segments-file <string>`     |               | Ordered segment JSON with settings.mentions and UTF-8 byte ranges; use - for stdin.                    |
+| `--thread-draft <string>`      |               | Encoded thread draft to attach.                                                                        |
+| `--tiktok-method <string>`     | `DIRECT_POST` | TikTok content posting method.                                                                         |
+| `--tiktok-privacy <string>`    | `SELF_ONLY`   | TikTok privacy level.                                                                                  |
+| `--title <string>`             |               | Post title.                                                                                            |
+| `--url <string>`               |               | Source URL for link shares.                                                                            |
+| `--video-description <string>` |               | YouTube video description.                                                                             |
+| `--video-title <string>`       |               | YouTube video title.                                                                                   |
 
 ### openpost post delete
 
 Delete a draft or scheduled post.
 
 ```sh
-openpost post delete <post-id>
+openpost post delete <post-id> [flags]
+```
+
+| Flag        | Description                   |
+| ----------- | ----------------------------- |
+| `--confirm` | Skip the confirmation prompt. |
+
+### openpost post delete-comment
+
+Delete a provider comment.
+
+```sh
+openpost post delete-comment <comment-id> [flags]
+```
+
+| Flag        | Description                          |
+| ----------- | ------------------------------------ |
+| `--confirm` | Confirm permanent provider deletion. |
+
+### openpost post delete-variant
+
+Permanently delete one saved post destination.
+
+```sh
+openpost post delete-variant <post-id> <account-id> [flags]
+```
+
+| Flag        | Description                             |
+| ----------- | --------------------------------------- |
+| `--confirm` | Confirm permanent destination deletion. |
+
+### openpost post events
+
+List post lifecycle events.
+
+```sh
+openpost post events <post-id> [flags]
+```
+
+| Flag            | Default | Description                         |
+| --------------- | ------- | ----------------------------------- |
+| `--limit <int>` | `0`     | Maximum number of events to return. |
+
+### openpost post hide-comment
+
+Hide a provider comment.
+
+```sh
+openpost post hide-comment <comment-id>
 ```
 
 ### openpost post list
@@ -522,18 +595,63 @@ List posts.
 openpost post list [flags]
 ```
 
-| Flag                | Default | Description                                            |
-| ------------------- | ------- | ------------------------------------------------------ |
-| `--limit <int>`     | `0`     | Maximum number of posts to return.                     |
-| `--offset <int>`    | `0`     | Number of posts to skip.                               |
-| `--status <string>` |         | Filter by status: draft, scheduled, published, failed. |
+| Flag                         | Default | Description                                            |
+| ---------------------------- | ------- | ------------------------------------------------------ |
+| `--content-profile <string>` |         | Filter by content profile.                             |
+| `--limit <int>`              | `0`     | Maximum number of posts to return.                     |
+| `--offset <int>`             | `0`     | Number of posts to skip.                               |
+| `--status <string>`          |         | Filter by status: draft, scheduled, published, failed. |
+
+### openpost post publish-now
+
+Queue a post for immediate publishing.
+
+```sh
+openpost post publish-now <post-id>
+```
+
+### openpost post reply
+
+Queue an explicit reply to a published variant.
+
+```sh
+openpost post reply <variant-id> [flags]
+```
+
+| Flag                   | Description                                 |
+| ---------------------- | ------------------------------------------- |
+| `--at <string>`        | Optional reply schedule time.               |
+| `--body <string>`      | Reply text.                                 |
+| `--file <string>`      | Read reply text from file or '-' for stdin. |
+| `--parent-id <string>` | External provider post or comment ID.       |
+
+### openpost post reply-comment
+
+Reply to a provider comment.
+
+```sh
+openpost post reply-comment <comment-id> [flags]
+```
+
+| Flag              | Description                                 |
+| ----------------- | ------------------------------------------- |
+| `--body <string>` | Reply text.                                 |
+| `--file <string>` | Read reply text from file or '-' for stdin. |
+
+### openpost post retry
+
+Retry one failed post destination.
+
+```sh
+openpost post retry <post-id> <account-id>
+```
 
 ### openpost post schedule
 
-Schedule an existing publication.
+Schedule an existing post.
 
 ```sh
-openpost post schedule <publication-id> [flags]
+openpost post schedule <post-id> [flags]
 ```
 
 | Flag            | Description                                    |
@@ -548,15 +666,40 @@ Update a draft or scheduled post.
 openpost post update <post-id> [flags]
 ```
 
-| Flag                        | Default | Description                                                                         |
-| --------------------------- | ------- | ----------------------------------------------------------------------------------- |
-| `--accounts <string>`       |         | Comma-separated account selectors.                                                  |
-| `--content <string>`        |         | Post content.                                                                       |
-| `--media <stringArray>`     |         | Replacement media id or local file path; repeatable; pass an empty value to clear.  |
-| `--media-alt <stringArray>` |         | Alt text for the matching uploaded --media.                                         |
-| `--random-delay <int>`      | `0`     | Random delay in minutes.                                                            |
-| `--schedule <string>`       |         | Natural-language, RFC3339, next-slot, now, or draft; empty string unschedules.      |
-| `--segments-file <string>`  |         | Ordered segment JSON with settings.mentions and UTF-8 byte ranges; use - for stdin. |
+| Flag                         | Default | Description                                                                         |
+| ---------------------------- | ------- | ----------------------------------------------------------------------------------- |
+| `--accounts <string>`        |         | Comma-separated account selectors.                                                  |
+| `--content <string>`         |         | Post content.                                                                       |
+| `--content-profile <string>` |         | Content profile.                                                                    |
+| `--file <string>`            |         | Read post content from a file or '-' for stdin.                                     |
+| `--force`                    |         | Overwrite after reviewing a revision conflict.                                      |
+| `--media <stringArray>`      |         | Replacement media id or local file path; repeatable; pass an empty value to clear.  |
+| `--media-alt <stringArray>`  |         | Alt text for the matching uploaded --media.                                         |
+| `--random-delay <int>`       | `0`     | Random delay in minutes.                                                            |
+| `--schedule <string>`        |         | Natural-language, RFC3339, next-slot, now, or draft; empty string unschedules.      |
+| `--segments-file <string>`   |         | Ordered segment JSON with settings.mentions and UTF-8 byte ranges; use - for stdin. |
+| `--title <string>`           |         | Post title.                                                                         |
+| `--url <string>`             |         | Source URL; pass an empty value to clear.                                           |
+
+### openpost post validate
+
+Validate a post.
+
+```sh
+openpost post validate <post-id>
+```
+
+### openpost post variants
+
+Replace destination-specific variants from JSON.
+
+```sh
+openpost post variants <post-id> [flags]
+```
+
+| Flag              | Description                               |
+| ----------------- | ----------------------------------------- |
+| `--file <string>` | JSON array of variants, or '-' for stdin. |
 
 ### openpost post view
 
@@ -597,228 +740,6 @@ Inspect provider setup and blocking issues.
 
 ```sh
 openpost provider readiness
-```
-
-## openpost publication
-
-Create, list, validate, and publish publications.
-
-### openpost publication cancel
-
-Cancel a scheduled publication.
-
-```sh
-openpost publication cancel <publication-id>
-```
-
-### openpost publication comments
-
-List comments for a published rendition.
-
-```sh
-openpost publication comments <rendition-id>
-```
-
-### openpost publication create
-
-Create a format-first publication.
-
-```sh
-openpost publication create [flags]
-```
-
-| Flag                           | Default       | Description                                                                                            |
-| ------------------------------ | ------------- | ------------------------------------------------------------------------------------------------------ |
-| `--accounts <string>`          |               | Comma-separated account IDs/slugs/platforms.                                                           |
-| `--caption <string>`           |               | Caption for image, carousel, story, or social video outputs.                                           |
-| `--content <string>`           |               | Post text or fallback source text.                                                                     |
-| `--content-profile <string>`   | `short_text`  | Content profile: short_text, thread, link_share, image_post, carousel, story, short_video, long_video. |
-| `--description <string>`       |               | Description field for link/video outputs.                                                              |
-| `--file <string>`              |               | Read post/source text from file or '-' for stdin.                                                      |
-| `--media <stringArray>`        |               | Media ID or local file path to attach; repeatable.                                                     |
-| `--media-alt <stringArray>`    |               | Alt text for uploaded media.                                                                           |
-| `--privacy <string>`           |               | YouTube privacy status: private, unlisted, or public.                                                  |
-| `--schedule <string>`          |               | Schedule time.                                                                                         |
-| `--segments-file <string>`     |               | Ordered segment JSON with settings.mentions and UTF-8 byte ranges; use - for stdin.                    |
-| `--tiktok-method <string>`     | `DIRECT_POST` | TikTok content posting method.                                                                         |
-| `--tiktok-privacy <string>`    | `SELF_ONLY`   | TikTok privacy level.                                                                                  |
-| `--title <string>`             |               | Publication title.                                                                                     |
-| `--url <string>`               |               | Source URL for link shares.                                                                            |
-| `--video-description <string>` |               | YouTube video description.                                                                             |
-| `--video-title <string>`       |               | YouTube video title.                                                                                   |
-
-### openpost publication delete
-
-Permanently delete an editable publication.
-
-```sh
-openpost publication delete <publication-id> [flags]
-```
-
-| Flag        | Description                             |
-| ----------- | --------------------------------------- |
-| `--confirm` | Confirm permanent publication deletion. |
-
-### openpost publication delete-comment
-
-Delete a provider comment.
-
-```sh
-openpost publication delete-comment <comment-id> [flags]
-```
-
-| Flag        | Description                          |
-| ----------- | ------------------------------------ |
-| `--confirm` | Confirm permanent provider deletion. |
-
-### openpost publication delete-rendition
-
-Permanently delete one saved publication destination.
-
-```sh
-openpost publication delete-rendition <publication-id> <account-id> [flags]
-```
-
-| Flag        | Description                             |
-| ----------- | --------------------------------------- |
-| `--confirm` | Confirm permanent destination deletion. |
-
-### openpost publication events
-
-List publication lifecycle events.
-
-```sh
-openpost publication events <publication-id> [flags]
-```
-
-| Flag            | Default | Description                         |
-| --------------- | ------- | ----------------------------------- |
-| `--limit <int>` | `0`     | Maximum number of events to return. |
-
-### openpost publication hide-comment
-
-Hide a provider comment.
-
-```sh
-openpost publication hide-comment <comment-id>
-```
-
-### openpost publication list
-
-List publications.
-
-```sh
-openpost publication list [flags]
-```
-
-| Flag                         | Default | Description                               |
-| ---------------------------- | ------- | ----------------------------------------- |
-| `--content-profile <string>` |         | Filter by content profile.                |
-| `--limit <int>`              | `0`     | Maximum number of publications to return. |
-| `--offset <int>`             | `0`     | Number of publications to skip.           |
-| `--status <string>`          |         | Filter by status.                         |
-
-### openpost publication publish-now
-
-Queue a publication for immediate publishing.
-
-```sh
-openpost publication publish-now <publication-id>
-```
-
-### openpost publication renditions
-
-Replace destination-specific renditions from JSON.
-
-```sh
-openpost publication renditions <publication-id> [flags]
-```
-
-| Flag              | Description                                 |
-| ----------------- | ------------------------------------------- |
-| `--file <string>` | JSON array of renditions, or '-' for stdin. |
-
-### openpost publication reply
-
-Queue an explicit reply to a published rendition.
-
-```sh
-openpost publication reply <rendition-id> [flags]
-```
-
-| Flag                   | Description                                 |
-| ---------------------- | ------------------------------------------- |
-| `--at <string>`        | Optional reply schedule time.               |
-| `--body <string>`      | Reply text.                                 |
-| `--file <string>`      | Read reply text from file or '-' for stdin. |
-| `--parent-id <string>` | External provider post or comment ID.       |
-
-### openpost publication reply-comment
-
-Reply to a provider comment.
-
-```sh
-openpost publication reply-comment <comment-id> [flags]
-```
-
-| Flag              | Description                                 |
-| ----------------- | ------------------------------------------- |
-| `--body <string>` | Reply text.                                 |
-| `--file <string>` | Read reply text from file or '-' for stdin. |
-
-### openpost publication retry
-
-Retry one failed publication destination.
-
-```sh
-openpost publication retry <publication-id> <account-id>
-```
-
-### openpost publication schedule
-
-Schedule an existing publication.
-
-```sh
-openpost publication schedule <publication-id> [flags]
-```
-
-| Flag            | Description                                    |
-| --------------- | ---------------------------------------------- |
-| `--at <string>` | Schedule time, natural language, or next-slot. |
-
-### openpost publication update
-
-Update an editable publication.
-
-```sh
-openpost publication update <publication-id> [flags]
-```
-
-| Flag                         | Description                                                                         |
-| ---------------------------- | ----------------------------------------------------------------------------------- |
-| `--content <string>`         | Shared post or caption text.                                                        |
-| `--content-profile <string>` | Content profile.                                                                    |
-| `--file <string>`            | Read shared text from file or '-' for stdin.                                        |
-| `--force`                    | Overwrite after reviewing a revision conflict.                                      |
-| `--schedule <string>`        | New schedule time; use draft to clear.                                              |
-| `--segments-file <string>`   | Ordered segment JSON with settings.mentions and UTF-8 byte ranges; use - for stdin. |
-| `--title <string>`           | Publication title.                                                                  |
-| `--url <string>`             | Source URL; pass an empty value to clear.                                           |
-
-### openpost publication validate
-
-Validate a publication.
-
-```sh
-openpost publication validate <publication-id>
-```
-
-### openpost publication view
-
-View a publication.
-
-```sh
-openpost publication view <publication-id>
 ```
 
 ## openpost schedule

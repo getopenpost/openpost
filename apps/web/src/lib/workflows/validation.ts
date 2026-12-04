@@ -104,8 +104,8 @@ export function workflowIssues(definition: Definition, sourceData?: WorkflowData
 	function visit(steps: Step[]) {
 		for (const step of steps) {
 			const references = referencesForStep(step.id);
-			if (step.kind === 'build_draft') {
-				const message = builderDestinationIssue(step.inputs ?? {});
+			if (step.kind === 'create_draft' || step.kind === 'build_draft') {
+				const message = draftDestinationIssue(step.inputs ?? {});
 				if (message) issues.push({ node: step.id, field: 'account_ids', message });
 			}
 			for (const field of stepFields(step.kind, step.inputs)) {
@@ -190,7 +190,7 @@ export function feedURLIssue(value: string | undefined): string {
 	return '';
 }
 
-export function builderDestinationIssue(inputs: Record<string, Value>): string {
+export function draftDestinationIssue(inputs: Record<string, Value>): string {
 	if (inputs.account_ids?.reference || inputs.social_set_id?.reference) return '';
 	const set = inputs.social_set_id?.literal;
 	if (typeof set === 'string' && set.trim()) return '';

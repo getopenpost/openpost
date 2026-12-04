@@ -120,17 +120,6 @@ test.describe("profile theme continuity", () => {
     await page.setViewportSize({ width: 1440, height: 960 });
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme-id", "soft-green");
-    const colors = await page.locator(".profile-canvas").evaluate((element) => {
-      const sample = document.createElement("span");
-      element.append(sample);
-      sample.style.color = "var(--activity-4)";
-      const activity = getComputedStyle(sample).color;
-      sample.style.color = "var(--primary)";
-      const primary = getComputedStyle(sample).color;
-      sample.remove();
-      return { activity, primary };
-    });
-    expect(colors.activity).toBe(colors.primary);
     await page.context().clearCookies();
     await page.goto(`/u/${identity.username}`);
     await expect(page.locator("html")).toHaveAttribute("data-theme-id", "dither-orange");

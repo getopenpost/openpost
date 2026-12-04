@@ -145,7 +145,7 @@ func (h *PostBuilderHandler) generate(ctx context.Context, input *GeneratePostIn
 
 func (h *PostBuilderHandler) loadDestinations(ctx context.Context, workspaceID string, accountIDs []string) ([]postgeneration.Destination, error) {
 	if len(accountIDs) == 0 {
-		return nil, huma.Error400BadRequest("choose at least one destination")
+		return nil, huma.Error400BadRequest("Choose at least one destination account to write for.")
 	}
 	var accounts []models.SocialAccount
 	if err := h.db.NewSelect().Model(&accounts).
@@ -183,7 +183,7 @@ func (h *PostBuilderHandler) loadDestinations(ctx context.Context, workspaceID s
 
 func postBuilderError(err error) error {
 	if errors.Is(err, postgeneration.ErrInvalidInput) {
-		return huma.Error400BadRequest("the idea or destinations are invalid")
+		return huma.Error400BadRequest("The idea or the chosen destinations could not be used. Check that the idea is not empty and the accounts are connected, then try again.")
 	}
 	var providerErr *ai.ProviderError
 	if errors.As(err, &providerErr) && providerErr.StatusCode == http.StatusTooManyRequests {

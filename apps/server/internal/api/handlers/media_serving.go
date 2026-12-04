@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -14,6 +14,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/mediastore"
 )
 
 func (h *MediaHandler) serveMedia(c echo.Context) error {
@@ -37,21 +38,44 @@ func (h *MediaHandler) serveMedia(c echo.Context) error {
 		return c.JSON(http.StatusGone, map[string]string{fieldError: "media was deleted"})
 	}
 
-	file, err := h.storage.Open(c.Request().Context(), filepath.Base(media.FilePath))
+	contentType := setMediaResponseHeaders(c.Response().Header(), media.MimeType, media.OriginalFilename)
+	// Stored media never changes under its id, so its creation time is its modification time.
+	return h.serveStoredObject(c, filepath.Base(media.FilePath), contentType, media.CreatedAt, "media file not found")
+}
+
+// serveStoredObject answers byte-range requests when the storage can seek.
+// Browsers need ranges to seek, and Safari does not play video without them.
+// The caller sets the content headers first.
+func (h *MediaHandler) serveStoredObject(c echo.Context, key, contentType string, modified time.Time, missing string) error {
+	ctx := c.Request().Context()
+	if seekable, ok := h.storage.(mediastore.SeekableBlobStorage); ok {
+		content, err := seekable.OpenSeeker(ctx, key)
+		if err != nil {
+			return storedObjectError(c, err, missing)
+		}
+		defer content.Close()
+		http.ServeContent(c.Response(), c.Request(), "", modified, content)
+		return nil
+	}
+	file, err := h.storage.Open(ctx, key)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, map[string]string{fieldError: "media file not found"})
+		return storedObjectError(c, err, missing)
 	}
 	defer file.Close()
-
-	contentType := setMediaResponseHeaders(c.Response().Header(), media.MimeType, media.OriginalFilename)
-	if f, ok := file.(*os.File); ok {
-		if stat, err := f.Stat(); err == nil {
-			http.ServeContent(c.Response(), c.Request(), stat.Name(), stat.ModTime(), f)
-			return nil
-		}
-	}
-
 	return c.Stream(http.StatusOK, contentType, file)
+}
+
+// storedObjectError keeps 404 for objects that are gone. A store that fails or
+// times out answers 500, so clients and caches do not record a permanent miss.
+func storedObjectError(c echo.Context, err error, missing string) error {
+	// The caller already labelled the response as the media; the error body is JSON.
+	header := c.Response().Header()
+	header.Del(echo.HeaderContentType)
+	header.Del(echo.HeaderContentDisposition)
+	if errors.Is(err, fs.ErrNotExist) {
+		return c.JSON(http.StatusNotFound, map[string]string{fieldError: missing})
+	}
+	return echo.NewHTTPError(http.StatusInternalServerError, map[string]string{fieldError: "failed to read media file"}).SetInternal(err)
 }
 
 func (h *MediaHandler) serveThumbnailSize(c echo.Context) error {
@@ -97,21 +121,9 @@ func (h *MediaHandler) serveThumbnailSize(c echo.Context) error {
 		return c.JSON(http.StatusNotFound, map[string]string{fieldError: "thumbnail not found"})
 	}
 
-	file, err := h.storage.Open(c.Request().Context(), thumbFilename)
-	if err != nil {
-		return c.JSON(http.StatusNotFound, map[string]string{fieldError: "thumbnail file not found"})
-	}
-	defer file.Close()
-
-	if f, ok := file.(*os.File); ok {
-		if stat, err := f.Stat(); err == nil {
-			c.Response().Header().Set("Content-Length", strconv.FormatInt(stat.Size(), 10))
-		}
-	}
-
 	contentType := thumbnailContentType(thumbFilename)
 	setMediaResponseHeaders(c.Response().Header(), contentType, "")
-	return c.Stream(http.StatusOK, contentType, file)
+	return h.serveStoredObject(c, thumbFilename, contentType, time.Time{}, "thumbnail file not found")
 }
 
 func (h *MediaHandler) serveVideoPoster(c echo.Context) error {
@@ -132,19 +144,8 @@ func (h *MediaHandler) serveVideoPoster(c echo.Context) error {
 	if strings.TrimSpace(media.ThumbnailObjectKey) == "" {
 		return c.JSON(http.StatusNotFound, map[string]string{fieldError: "video poster not found"})
 	}
-	file, err := h.storage.Open(c.Request().Context(), media.ThumbnailObjectKey)
-	if err != nil {
-		return c.JSON(http.StatusNotFound, map[string]string{fieldError: "video poster file not found"})
-	}
-	defer file.Close()
 	setMediaResponseHeaders(c.Response().Header(), "image/jpeg", "")
-	if f, ok := file.(*os.File); ok {
-		if stat, statErr := f.Stat(); statErr == nil {
-			http.ServeContent(c.Response(), c.Request(), stat.Name(), stat.ModTime(), f)
-			return nil
-		}
-	}
-	return c.Stream(http.StatusOK, "image/jpeg", file)
+	return h.serveStoredObject(c, media.ThumbnailObjectKey, "image/jpeg", time.Time{}, "video poster file not found")
 }
 
 func (h *MediaHandler) optionalMediaAuth() echo.MiddlewareFunc {

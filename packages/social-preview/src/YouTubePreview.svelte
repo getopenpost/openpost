@@ -144,6 +144,11 @@
     aspect-ratio: auto;
   }
 
+  /* Once the video plays, the browser's controls replace the drawn player bar. */
+  .player:has(:global(video[controls])) .player-controls {
+    display: none;
+  }
+
   .empty-player {
     display: grid;
     height: 100%;

@@ -36,7 +36,7 @@ func (a *upgradingAdapter) UpgradeCredential(_ context.Context, accessToken stri
 	}
 	return &platform.TokenResult{
 		AccessToken: "oauth2-access", RefreshToken: "oauth2-refresh", ExpiresIn: 7200, TokenType: "bearer",
-		Extra: map[string]string{"scope": "tweet.read tweet.write users.read media.write offline.access"},
+		Extra: map[string]string{"scope": "tweet.read tweet.write users.read media.write like.write offline.access"},
 	}, nil
 }
 

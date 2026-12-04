@@ -29,9 +29,10 @@ import (
 const (
 	xDefaultOAuth2APIBaseURL   = "https://api.x.com"
 	xDefaultOAuth2AuthorizeURL = "https://x.com/i/oauth2/authorize"
-	// XOAuth2Scopes covers profile reads, posting, reposts, media upload and
-	// refresh tokens. Repost and unrepost need only tweet.write.
-	XOAuth2Scopes    = "tweet.read tweet.write users.read media.write offline.access"
+	// XOAuth2Scopes covers profile reads, posting, reposts, media upload,
+	// liking comments and refresh tokens. Repost and unrepost need only
+	// tweet.write.
+	XOAuth2Scopes    = "tweet.read tweet.write users.read media.write like.write offline.access"
 	XOAuth2TokenType = "bearer"
 	XOAuth1TokenType = "OAuth1"
 

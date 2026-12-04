@@ -127,3 +127,21 @@ func TestNewInstanceAdapterCoversCredentialProviders(t *testing.T) {
 		t.Fatal("empty instance URL must not produce an adapter")
 	}
 }
+
+// New X apps have only OAuth 2.0 credentials, so either client ID satisfies
+// the X contract, and an app with neither is still rejected.
+func TestXAppAcceptsEitherOAuthClient(t *testing.T) {
+	t.Parallel()
+	redirect := "https://app.test/api/v1/accounts/x/callback"
+	for _, app := range []AppConfig{
+		{Provider: "x", ClientID: "consumer-key", ClientSecret: "consumer-secret", RedirectURI: redirect},
+		{Provider: "x", OAuth2ClientID: "oauth2-client", OAuth2ClientSecret: "oauth2-secret", RedirectURI: redirect},
+	} {
+		require.NoError(t, ValidateAppConfig(app))
+		adapters, _, err := BuildAdapterRegistry([]AppConfig{app}, RegistryOptions{})
+		require.NoError(t, err)
+		require.Contains(t, adapters, "x")
+	}
+	err := ValidateAppConfig(AppConfig{Provider: "x", RedirectURI: redirect})
+	require.ErrorContains(t, err, "client_id or oauth2_client_id")
+}

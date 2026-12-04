@@ -96,7 +96,7 @@ func expectBasicAuth(t *testing.T, header string) {
 	}
 }
 
-const xTokenResponse = `{"token_type":"bearer","access_token":"x2-new-access","refresh_token":"x2-new-refresh","expires_in":7200,"scope":"tweet.read tweet.write users.read media.write offline.access"}`
+const xTokenResponse = `{"token_type":"bearer","access_token":"x2-new-access","refresh_token":"x2-new-refresh","expires_in":7200,"scope":"tweet.read tweet.write users.read media.write like.write offline.access"}`
 
 func TestXOAuth2AuthorizationURLUsesPKCES256(t *testing.T) {
 	adapter := NewXAdapter("consumer-key", "consumer-secret", "https://openpost.example/api/v1/accounts/x/callback")
@@ -119,7 +119,7 @@ func TestXOAuth2AuthorizationURLUsesPKCES256(t *testing.T) {
 		"response_type":         "code",
 		"client_id":             "oauth2-client",
 		"redirect_uri":          "https://openpost.example/api/v1/accounts/x/callback",
-		"scope":                 "tweet.read tweet.write users.read media.write offline.access",
+		"scope":                 "tweet.read tweet.write users.read media.write like.write offline.access",
 		"state":                 "state-1",
 		"code_challenge":        base64.RawURLEncoding.EncodeToString(digest[:]),
 		"code_challenge_method": "S256",

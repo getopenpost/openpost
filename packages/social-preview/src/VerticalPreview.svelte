@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { previewVideoFrame } from "./video-frame";
   import { previewEditing } from "./editing";
+  import { VideoPlayback } from "./video-playback.svelte";
+  import PreviewVideo from "./PreviewVideo.svelte";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Heart from "@lucide/svelte/icons/heart";
@@ -15,6 +16,8 @@
   import PreviewAvatar from "./PreviewAvatar.svelte";
 
   const editing = previewEditing();
+  // Owned here so the player's progress line can follow it.
+  const playback = new VideoPlayback();
 
   interface Props {
     model: PreviewModel;
@@ -66,20 +69,10 @@
 >
   <div class="vertical-media">
     {#if activeMedia?.kind === "video"}
-      {#key JSON.stringify([activeMedia.src, activeMedia.poster, activeMedia.previewFrameSeconds])}
-      <video
-        src={activeMedia.src}
-        poster={activeMedia.poster}
-        {@attach previewVideoFrame(activeMedia.previewFrameSeconds)}
-        aria-label={activeMedia.alt || "Video preview"}
-        muted
-        playsinline
-        preload="metadata"
-      ></video>
+      <!-- The id is part of the key so another slide behind the same source starts fresh. -->
+      {#key JSON.stringify([activeMedia.src, activeMedia.poster, activeMedia.previewFrameSeconds, activeMedia.id])}
+        <PreviewVideo item={activeMedia} mode="tap" {playback} />
       {/key}
-      <span class="center-play" aria-hidden="true"
-        ><Play fill="currentColor" /></span
-      >
     {:else if activeMedia}
       <img src={activeMedia.src} alt={activeMedia.alt || ""} />
     {:else}
@@ -203,7 +196,9 @@
   {/if}
 
   {#if !isPhoto}
-    <div class="player-progress" aria-hidden="true"><span></span></div>
+    <div class="player-progress" aria-hidden="true">
+      <span style:width={activeMedia?.kind === "video" ? `${playback.progress * 100}%` : undefined}></span>
+    </div>
   {/if}
 </div>
 
@@ -225,7 +220,7 @@
 
   .vertical-media,
   .vertical-media img,
-  .vertical-media video,
+  .vertical-media :global(video),
   .empty-frame {
     position: absolute;
     inset: 0;
@@ -234,7 +229,7 @@
   }
 
   .vertical-media img,
-  .vertical-media video {
+  .vertical-media :global(video) {
     display: block;
     object-fit: cover;
   }
@@ -262,27 +257,6 @@
 
   .empty-frame span {
     font-size: 0.82rem;
-  }
-
-  .center-play {
-    position: absolute;
-    z-index: 1;
-    top: 50%;
-    left: 50%;
-    display: grid;
-    width: 4rem;
-    height: 4rem;
-    translate: -50% -50%;
-    place-items: center;
-    border-radius: 50%;
-    background: rgb(0 0 0 / 35%);
-    color: white;
-  }
-
-  .center-play :global(svg) {
-    width: 2rem;
-    height: 2rem;
-    margin-left: 0.2rem;
   }
 
   .top-fade,
@@ -600,7 +574,7 @@
     }
   }
   .vertical-media img,
-  .vertical-media video {
+  .vertical-media :global(video) {
     object-fit: contain;
   }
   .story-heading strong,

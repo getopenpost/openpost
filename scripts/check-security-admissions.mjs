@@ -19,6 +19,22 @@ import path from "node:path";
 // Zod 3 may only enter through these reviewed parents. Any other parent, or a
 // first-party import of the legacy copy, requires re-review.
 const reviewedLegacyZodParents = /^(?:@imgly\/background-removal|@n8n\/[^/]+)\/zod$/;
+// GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4: affected minimatch copies (7.0.0
+// to 11.0.7) may only sit under these reviewed lint, codegen and n8n development
+// tools. A new parent, or a first-party import, requires re-review.
+const reviewedMinimatchKeys = new Set([
+  "@oclif/core/minimatch",
+  "@ts-morph/common/minimatch",
+  "@typescript-eslint/typescript-estree/minimatch",
+  "eslint-plugin-import-x/minimatch",
+  "glob/minimatch",
+  "@n8n/node-cli/@n8n/eslint-plugin-community-nodes/@typescript-eslint/typescript-estree/minimatch",
+  "eslint-plugin-n8n-nodes-base/@typescript-eslint/utils/@typescript-eslint/typescript-estree/minimatch",
+]);
+function compareVersions(a, b) {
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i];
+  return 0;
+}
 const reviewedArtifacts = {
   "apps/web/src/lib/image-editor/background-removal.worker.ts":
     "06f3aaf6c78d574c1d2538903e8bf34cf70032801824d8988a9ba2d2435749d5",
@@ -50,6 +66,9 @@ function inspectSources(directory) {
     if (/(?:from\s*|import\s*\(|require\s*\()\s*["']deepmerge(?:["'/])/.test(source)) {
       throw new Error(`Re-review deepmerge development-only admission: ${sourcePath}`);
     }
+    if (/(?:from\s*|import\s*\(|require\s*\()\s*["']minimatch(?:["'/])/.test(source)) {
+      throw new Error(`Re-review minimatch development-only admission: ${sourcePath}`);
+    }
     if (
       !sourcePath.startsWith(`packages${path.sep}n8n-nodes-openpost${path.sep}`) &&
       /(?:from\s*|import\s*\(|require\s*\()\s*["'](?:@n8n\/|n8n-workflow(?:["'/]))/.test(source)
@@ -64,6 +83,13 @@ try {
   for (const [, key] of lock.matchAll(/^ {4}"([^"]+)": \["zod@3\./gm)) {
     if (!reviewedLegacyZodParents.test(key))
       throw new Error(`Re-review legacy Zod admission: ${key}`);
+  }
+  for (const [, key, version] of lock.matchAll(/^ {4}"([^"]+)": \["minimatch@(\d+\.\d+\.\d+)"/gm)) {
+    const parts = version.split(".").map(Number);
+    const affected =
+      compareVersions(parts, [7, 0, 0]) >= 0 && compareVersions(parts, [11, 0, 7]) <= 0;
+    if (affected && !reviewedMinimatchKeys.has(key))
+      throw new Error(`Re-review minimatch development-only admission: ${key}`);
   }
   for (const [file, expected] of Object.entries(reviewedArtifacts)) {
     const actual = createHash("sha256").update(readFileSync(file)).digest("hex");

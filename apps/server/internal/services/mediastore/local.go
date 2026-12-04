@@ -22,6 +22,12 @@ type BlobStorage interface {
 	Open(context.Context, string) (io.ReadCloser, error)
 }
 
+// SeekableBlobStorage opens objects that can answer HTTP byte ranges. Browsers
+// need ranges to seek, and Safari does not play video without them.
+type SeekableBlobStorage interface {
+	OpenSeeker(context.Context, string) (io.ReadSeekCloser, error)
+}
+
 // RangeBlobStorage is an optional extension for provider resumable uploads.
 // It avoids downloading or reading bytes that the provider already committed.
 type RangeBlobStorage interface {
@@ -158,6 +164,14 @@ func (s *LocalStorage) GetURL(id string) string {
 }
 
 func (s *LocalStorage) Open(ctx context.Context, id string) (io.ReadCloser, error) {
+	file, err := s.openFile(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return file, nil
+}
+
+func (s *LocalStorage) openFile(ctx context.Context, id string) (*contextFile, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -170,6 +184,14 @@ func (s *LocalStorage) Open(ctx context.Context, id string) (io.ReadCloser, erro
 		return nil, err
 	}
 	return &contextFile{File: file, ctx: ctx}, nil
+}
+
+func (s *LocalStorage) OpenSeeker(ctx context.Context, id string) (io.ReadSeekCloser, error) {
+	file, err := s.openFile(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return file, nil
 }
 
 func (s *LocalStorage) OpenRange(ctx context.Context, id string, offset int64) (io.ReadCloser, error) {

@@ -16,6 +16,7 @@ import {
   DocumentationHeading,
 } from "@/components/documentation-copy";
 import { PageOptions } from "@/components/page-options";
+import { PageFeedback } from "@/components/page-feedback";
 import { HomeHero } from "@/components/home-hero";
 import { docsComponents } from "@/components/mdx";
 import { documentationHelp } from "@/lib/sections";
@@ -126,11 +127,13 @@ export default async function Page({ params }: Props) {
           }}
         />
       </DocsBody>
-      <footer className="docs-page-help">
-        <span>Need a hand?</span>
-        <a href={docsPath(help.href)}>{help.label}</a>
-        <a href="https://github.com/getopenpost/openpost/issues">Report an issue</a>
-      </footer>
+      <PageFeedback
+        key={page.url}
+        title={page.data.title}
+        pageUrl={page.url}
+        sourcePath={page.path}
+        help={help}
+      />
     </DocsPage>
   );
 }

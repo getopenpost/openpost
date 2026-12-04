@@ -19,7 +19,7 @@ import path from "node:path";
 // Zod 3 may only enter through these reviewed parents. Any other parent, or a
 // first-party import of the legacy copy, requires re-review.
 const reviewedLegacyZodParents = /^(?:@imgly\/background-removal|@n8n\/[^/]+)\/zod$/;
-// GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4: affected minimatch copies (7.4.0
+// GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4: affected minimatch copies (7.0.0
 // to 11.0.7) may only sit under these reviewed lint, codegen and n8n development
 // tools. A new parent, or a first-party import, requires re-review.
 const reviewedMinimatchKeys = new Set([
@@ -87,7 +87,7 @@ try {
   for (const [, key, version] of lock.matchAll(/^ {4}"([^"]+)": \["minimatch@(\d+\.\d+\.\d+)"/gm)) {
     const parts = version.split(".").map(Number);
     const affected =
-      compareVersions(parts, [7, 4, 0]) >= 0 && compareVersions(parts, [11, 0, 7]) <= 0;
+      compareVersions(parts, [7, 0, 0]) >= 0 && compareVersions(parts, [11, 0, 7]) <= 0;
     if (affected && !reviewedMinimatchKeys.has(key))
       throw new Error(`Re-review minimatch development-only admission: ${key}`);
   }

@@ -1,3 +1,4 @@
+import { AgentPrompt } from "./agent-prompt";
 import { BeforeYouStart, Kbd, SectionHero } from "./blocks";
 import { Callout } from "./callout";
 import {
@@ -22,6 +23,7 @@ import { Tab, Tabs } from "./tabs";
  * renders each one into the page's Markdown copy.
  */
 export const docsComponents = {
+  AgentPrompt,
   BeforeYouStart,
   Callout,
   Card,

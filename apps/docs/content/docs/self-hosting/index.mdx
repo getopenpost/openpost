@@ -18,6 +18,25 @@ One container serves the app, runs background jobs and includes its own PostgreS
 
 You can test locally first, but set the final public URLs before you connect social accounts, because providers check callbacks and fetch media from them.
 
+Have an agent with shell access to the server, such as Claude Code or Codex? Give it this prompt. It follows this page and stops before anything it cannot undo.
+
+<AgentPrompt title="Hand this to an agent on your server">
+
+```text
+Install OpenPost on this server with Docker Compose.
+
+Read https://openpo.st/docs/self-hosting/index.md first and follow it exactly.
+
+1. Check that Docker and the Compose plugin are installed. If they are not, stop and tell me.
+2. Ask me for the public HTTPS address OpenPost will use, or use http://localhost:8080 if I only want to try it.
+3. Create the openpost folder, .env with fresh secrets, and docker-compose.yml as the page shows. Pin a release tag instead of latest unless I say this is a trial.
+4. Start it, then confirm curl -fsS <address>/api/v1/ready reports "status":"ready" and "database":"ok".
+5. Tell me where .env is and remind me to back it up. Never print the secret values.
+6. If a step fails, show me the last 100 lines of the container log and stop.
+```
+
+</AgentPrompt>
+
 ## Install OpenPost
 
 <Steps>

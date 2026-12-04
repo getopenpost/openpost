@@ -19,6 +19,29 @@ https://app.openpo.st/api/v1
 
 For self-hosting, append `/api/v1` to your public address. Use the API from any language, or for an operation the SDK lacks.
 
+Working with a coding agent? Give it this prompt to write the client in your project's language.
+
+<AgentPrompt>
+
+```text
+Add an OpenPost HTTP API client to this project, in the language it already uses.
+
+Read these pages before you write code:
+- https://openpo.st/docs/automate/api/index.md
+- https://openpo.st/docs/automate/api/publications.md
+- https://openpo.st/docs/automate/api/reliability.md
+The OpenAPI contract is at https://openpo.st/openapi.json.
+
+Then:
+1. Read the base URL and bearer token from environment variables. Never put the token in source code.
+2. Add a function that creates a draft for the account IDs it is given, validates it, and publishes or schedules it.
+3. Send the revision with every change and an idempotency key with every retried write, as the reliability page describes.
+4. Follow the returned job and report each account's result.
+5. Show me a curl command that checks the token works.
+```
+
+</AgentPrompt>
+
 ## Make your first request
 
 <Steps>

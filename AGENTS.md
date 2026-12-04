@@ -19,28 +19,27 @@ Product copy calls these posts and variants. `Publication` and `Rendition` remai
 
 Load only the branch the task needs:
 
-| Task                                                                    | Read or use                                                                                        |
-| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Substantial, ambiguous, or multi-ticket work                            | `agent-workflow`; the OpenPost Vikunja project for the current spec, priority, and execution state |
-| Product scope, public copy, provider support, or capability claims      | `README.md` for current public claims and readiness; `PRODUCT.md` for purpose, terms, and scope    |
-| UI, visual, or user-facing copy changes                                 | `docs/specs/calm-ux.md`, `ux-consistency`, `DESIGN.md`; add `impeccable` for design critique       |
-| Public documentation structure, prose, examples, or images              | `documentation` and `unslop`; preserve complete tasks, useful images, and old routes               |
-| Public SEO, search discovery, or agent access audits                    | `openpost-seo`; verify live findings against the marketing and documentation source owners         |
-| Interaction sounds                                                      | `cuelume`                                                                                          |
-| Repository ownership or an unfamiliar seam                              | `docs/agents/repository-map.md`, then confirm its paths and symbols with `rg`                      |
-| Go HTTP or OpenAPI work                                                 | `huma`; for TypeScript consumers, also use `openapi-typescript`                                    |
-| Server-state reads, cache keys, invalidation, or loading boundaries     | `docs/specs/server-state-query-migration.md`                                                       |
-| Deployment, runtime configuration, release workflows, or revision proof | `docs/agents/deployable-inventory.md`                                                              |
-| n8n or SDK package release or package-only recovery                     | `docs/agents/n8n-package-release.md`, `docs/agents/sdk-package-release.md`                         |
-| Video Editor (including Quick trim) or Recorder                         | `docs/specs/video-editor-overhaul.md` first, then `docs/specs/video-editors-rebuild.md`            |
+| Task                                                                    | Read or use                                                                                     |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Substantial, ambiguous, or multi-ticket work                            | `agent-workflow`; the matching GitHub issue for the current spec, priority, and execution state |
+| Product scope, public copy, provider support, or capability claims      | `README.md` for current public claims and readiness; `PRODUCT.md` for purpose, terms, and scope |
+| UI, visual, or user-facing copy changes                                 | `docs/specs/calm-ux.md`, `ux-consistency`, `DESIGN.md`; add `impeccable` for design critique    |
+| Public documentation structure, prose, examples, or images              | `documentation` and `unslop`; preserve complete tasks, useful images, and old routes            |
+| Public SEO, search discovery, or agent access audits                    | `openpost-seo`; verify live findings against the marketing and documentation source owners      |
+| Interaction sounds                                                      | `cuelume`                                                                                       |
+| Repository ownership or an unfamiliar seam                              | `docs/agents/repository-map.md`, then confirm its paths and symbols with `rg`                   |
+| Go HTTP or OpenAPI work                                                 | `huma`; for TypeScript consumers, also use `openapi-typescript`                                 |
+| Server-state reads, cache keys, invalidation, or loading boundaries     | `docs/specs/server-state-query-migration.md`                                                    |
+| Deployment, runtime configuration, release workflows, or revision proof | `docs/agents/deployable-inventory.md`                                                           |
+| n8n or SDK package release or package-only recovery                     | `docs/agents/n8n-package-release.md`, `docs/agents/sdk-package-release.md`                      |
+| Video Editor (including Quick trim) or Recorder                         | `docs/specs/video-editor-overhaul.md` first, then `docs/specs/video-editors-rebuild.md`         |
 
 For reference implementations, read `docs/references/README.md` before inspecting a checkout. Use `postiz` or `shoutrrr` for publishing and durable automation, `miniPaint` for the Image Editor, and the named video references for recording or editing. Keep reference checkouts shallow and Git-ignored. Audit source and license before porting code; OpenPost's architecture, security, accessibility, provider rules, and product language remain authoritative.
 
 ## Authorities
 
-- **Vikunja** owns private work, specs, priorities, and execution state. **GitHub Issues and pull requests** own public reports and contributor discussion.
-- **Hindsight bank `rodrigo`** owns durable product terms, decisions, constraints, and history. Before substantial work, recall `project:openpost`, then verify the result against current code, Vikunja, or the live system. Retain only verified durable facts tagged `project:openpost` and `source:<agent>`.
-- **This repository** owns code, tests, generated contracts, build and security rules, and public technical documentation. Keep project state out of repo-local memory files and mutable task boards.
+- **GitHub Issues and pull requests** own work in progress, specs under discussion, priorities, execution state, public reports, and contributor discussion.
+- **This repository** owns code, tests, generated contracts, build and security rules, public technical documentation, and durable product decisions: `PRODUCT.md` for terms and scope, `docs/specs/` for feature specs and constraints. Verify recorded decisions against current code or the live system before relying on them. Keep project state out of repo-local memory files and mutable task boards.
 
 `packages/ui` owns reusable Svelte controls, theme manifests, icon registries and shared CSS. App paths may forward exports for compatibility; implement shared changes in the package. Keep SvelteKit, API clients and generated translations in their consuming apps; adapt UI labels through `provideUiMessages`. Open menus, popovers, selects and context menus through the `packages/ui` Root wrappers, not bits-ui Roots: bits-ui ignores outside presses whose `pointerdown` propagation was stopped, which editor drag handlers do, and the wrappers close the layer anyway (`stopped-outside-press.svelte.ts`). Docs consume `tokens.css`, and native theme generation consumes the package manifests. Shared package builds must serialize writes to their output directories. Root dependency installation builds the UI package and its Dither dependency before direct format, dev and component-test commands. Keep that preparation in the root postinstall lifecycle so fresh CI and local checkouts behave the same.
 

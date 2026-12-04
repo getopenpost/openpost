@@ -179,7 +179,7 @@ Keep the proposed product allowances and prices as hypotheses until these measur
 
 Hosted and self-hosted use the same Go link owner, redirect behavior, database-backed events, and workers. Self-hosting supports SQLite by default and PostgreSQL as already documented. Operators map their verified short-link hostnames through their reverse proxy. No Cloudflare account, Redis, external queue, or analytics vendor is required.
 
-Before implementation, record the spec and dependencies in Vikunja. Hindsight and Vikunja tools were not exposed in this research session, so no private task was inspected, created, or updated, and no durable decision was retained there. This file records research and a proposal, not approved product state or a mutable task board.
+Before implementation, record the spec and dependencies in a GitHub issue. This file records research and a proposal, not approved product state or a mutable task board.
 
 ## Acceptance inputs for a future implementation
 

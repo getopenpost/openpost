@@ -1,6 +1,6 @@
 # Repository Map
 
-Use this map to pull only the context needed for the current ticket. Paths and symbols can move: confirm each entry with `rg` or `rg --files` before changing code. Recall `project:openpost` from Hindsight for domain terms and prior decisions, then verify them against current code and the surrounding versioned design/spec documents.
+Use this map to pull only the context needed for the current ticket. Paths and symbols can move: confirm each entry with `rg` or `rg --files` before changing code. Take domain terms and prior decisions from `PRODUCT.md` and the versioned design/spec documents, then verify them against current code.
 
 The root groups projects by purpose:
 

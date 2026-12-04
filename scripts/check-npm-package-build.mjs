@@ -13,13 +13,14 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const expectedFiles = {
-  "packages/sdk": ["dist", "README.md", "LICENSE"],
-  "packages/cli": ["bin", "dist", "README.md", "LICENSE"],
+  "packages/sdk": ["dist", "README.md", "AGENTS.md", "LICENSE"],
+  "packages/cli": ["bin", "dist", "README.md", "AGENTS.md", "LICENSE"],
 };
 
 const expectedRootEntries = new Set([
   ".gitignore",
   ".turbo",
+  "AGENTS.md",
   "LICENSE",
   "README.md",
   "bin",

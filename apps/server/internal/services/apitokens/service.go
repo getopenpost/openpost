@@ -401,7 +401,7 @@ func MCPDelegatedScopes(mcpScope string) string {
 	if mcpScope != ScopeMCP {
 		return strings.Join(read, " ")
 	}
-	full := append(read, "drafts:write", "media:write", "publications:cancel", "publications:publish", "publications:schedule")
+	full := slices.Concat(read, []string{"drafts:write", "media:write", "publications:cancel", "publications:publish", "publications:schedule"})
 	slices.Sort(full)
 	return strings.Join(full, " ")
 }

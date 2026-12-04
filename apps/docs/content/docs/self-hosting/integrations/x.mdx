@@ -54,7 +54,14 @@ X_OAUTH2_CLIENT_SECRET=your-oauth2-client-secret
 To use `OPENPOST_PROVIDER_APPS` instead, add an entry with `"provider": "x"`, your credentials as `oauth2_client_id` and `oauth2_client_secret`, and `redirect_uri` set to `https://post.example.com/api/v1/accounts/x/callback`, with your own domain:
 
 ```json
-[{ "provider": "x", "oauth2_client_id": "your-oauth2-client-id", "oauth2_client_secret": "your-oauth2-client-secret", "redirect_uri": "https://post.example.com/api/v1/accounts/x/callback" }]
+[
+  {
+    "provider": "x",
+    "oauth2_client_id": "your-oauth2-client-id",
+    "oauth2_client_secret": "your-oauth2-client-secret",
+    "redirect_uri": "https://post.example.com/api/v1/accounts/x/callback"
+  }
+]
 ```
 
 The [provider apps](/self-hosting/configuration#provider-apps) section has the JSON format and says which method wins. An environment entry for X replaces a saved X provider app, so keep all X credentials in the same place.

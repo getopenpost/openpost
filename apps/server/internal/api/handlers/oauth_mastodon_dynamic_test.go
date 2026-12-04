@@ -164,7 +164,7 @@ func TestMastodonExchangeAcceptsDynamicInstanceTypedWithoutScheme(t *testing.T) 
 	}).Exec(ctx)
 	require.NoError(t, err)
 
-	instanceServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	instanceServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"client_id":"registered-client","client_secret":"registered-secret"}`))
 	}))

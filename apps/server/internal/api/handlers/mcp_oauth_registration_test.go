@@ -222,9 +222,10 @@ func newMCPDCRServer(t *testing.T) (*mcpOAuthTestServer, *externalapps.Service) 
 	return srv, apps
 }
 
-func (s *mcpOAuthTestServer) mcpCall(t *testing.T, token, method string) map[string]any {
+// listMCPTools calls tools/list at /mcp with token and requires success.
+func (s *mcpOAuthTestServer) listMCPTools(t *testing.T, token string) map[string]any {
 	t.Helper()
-	resp := s.request(t, http.MethodPost, "/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": map[string]any{
+	resp := s.request(t, http.MethodPost, "/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": map[string]any{
 		"protocolVersion": "2025-06-18", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "t", "version": "1"},
 	}}, token)
 	require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
@@ -236,8 +237,9 @@ func (s *mcpOAuthTestServer) mcpCall(t *testing.T, token, method string) map[str
 
 func mcpToolNames(t *testing.T, listed map[string]any) []string {
 	t.Helper()
-	var names []string
-	for _, tool := range listed["result"].(map[string]any)["tools"].([]any) {
+	tools := listed["result"].(map[string]any)["tools"].([]any)
+	names := make([]string, 0, len(tools))
+	for _, tool := range tools {
 		names = append(names, tool.(map[string]any)["name"].(string))
 	}
 	return names
@@ -295,11 +297,11 @@ func TestChatGPTDynamicRegistrationConnectsToMCPEndToEnd(t *testing.T) {
 		"response_types":             []string{"code"},
 	}, "mcp:full")
 	require.Equal(t, "https://app.openpost.test/mcp", tokens["resource"])
-	require.Contains(t, mcpToolNames(t, srv.mcpCall(t, tokens["access_token"].(string), "tools/list")), "create_post")
+	require.Contains(t, mcpToolNames(t, srv.listMCPTools(t, tokens["access_token"].(string))), "create_post")
 
 	refreshed := refreshTokens(t, srv, clientID, tokens)
 	require.NotEqual(t, tokens["access_token"], refreshed["access_token"])
-	require.Contains(t, mcpToolNames(t, srv.mcpCall(t, refreshed["access_token"].(string), "tools/list")), "create_post")
+	require.Contains(t, mcpToolNames(t, srv.listMCPTools(t, refreshed["access_token"].(string))), "create_post")
 }
 
 func TestClaudeDynamicRegistrationWithoutScopeAuthorizesMCPFull(t *testing.T) {
@@ -312,7 +314,7 @@ func TestClaudeDynamicRegistrationWithoutScopeAuthorizesMCPFull(t *testing.T) {
 		"response_types":             []string{"code"},
 		"token_endpoint_auth_method": "none",
 	}, "mcp:full")
-	require.Contains(t, mcpToolNames(t, srv.mcpCall(t, tokens["access_token"].(string), "tools/list")), "create_post")
+	require.Contains(t, mcpToolNames(t, srv.listMCPTools(t, tokens["access_token"].(string))), "create_post")
 }
 
 func TestReadOnlyDynamicClientStaysReadOnlyAtMCP(t *testing.T) {
@@ -322,7 +324,7 @@ func TestReadOnlyDynamicClientStaysReadOnlyAtMCP(t *testing.T) {
 		"client_name": "Reader", "redirect_uris": []string{"https://example.com/cb"}, "scope": "mcp:read mcp:full",
 	}, "mcp:read")
 	for _, token := range []string{tokens["access_token"].(string), refreshTokens(t, srv, clientID, tokens)["access_token"].(string)} {
-		tools := mcpToolNames(t, srv.mcpCall(t, token, "tools/list"))
+		tools := mcpToolNames(t, srv.listMCPTools(t, token))
 		require.NotContains(t, tools, "create_post")
 		require.Contains(t, tools, "list_posts")
 	}
@@ -335,7 +337,7 @@ func TestRevokedInstallationMCPTokenIsRejected(t *testing.T) {
 		"client_name": "ChatGPT", "redirect_uris": []string{"https://chatgpt.com/cb"}, "scope": "mcp:read mcp:full",
 	}, "mcp:full")
 	access := tokens["access_token"].(string)
-	srv.mcpCall(t, access, "tools/list")
+	srv.listMCPTools(t, access)
 	_, err := srv.db.NewUpdate().Model((*models.ExternalAppInstallation)(nil)).Set("revoked_at = ?", time.Now().UTC()).Where("revoked_at IS NULL").Exec(t.Context())
 	require.NoError(t, err)
 	resp := srv.request(t, http.MethodPost, "/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, access)

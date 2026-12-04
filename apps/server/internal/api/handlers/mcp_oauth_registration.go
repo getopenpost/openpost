@@ -78,55 +78,16 @@ func (h *MCPOAuthHandler) registerExternalApplication(c echo.Context) error {
 	invalid := func(format string, args ...any) error {
 		return h.oauthError(c, http.StatusBadRequest, "invalid_client_metadata", fmt.Sprintf(format, args...))
 	}
-	var request dynamicClientRegistrationRequest
-	decoder := json.NewDecoder(http.MaxBytesReader(c.Response().Writer, c.Request().Body, 64*1024))
-	if err := decoder.Decode(&request); err != nil {
-		var typeErr *json.UnmarshalTypeError
-		if errors.As(err, &typeErr) && typeErr.Field != "" {
-			return invalid("Client metadata field %s has the wrong type", typeErr.Field)
-		}
-		return invalid("Client metadata must be a JSON object")
-	}
-	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return invalid("Client metadata must be a single JSON object")
-	}
-
-	capabilities := supportedOAuthCapabilities()
-	clientType := externalapps.ClientTypePublic
-	if request.TokenEndpointAuthMethod == "" {
-		request.TokenEndpointAuthMethod = authMethodNone
-	}
-	if !slices.Contains(capabilities.TokenEndpointAuthMethods, request.TokenEndpointAuthMethod) {
-		return invalid("Unsupported token_endpoint_auth_method %q; supported: %s", request.TokenEndpointAuthMethod, strings.Join(capabilities.TokenEndpointAuthMethods, " "))
-	}
-	if request.TokenEndpointAuthMethod != authMethodNone {
-		clientType = externalapps.ClientTypeConfidential
-	}
-	grantTypes, err := registeredValues("grant_types", request.GrantTypes, capabilities.GrantTypes)
+	request, err := decodeRegistrationRequest(http.MaxBytesReader(c.Response().Writer, c.Request().Body, 64*1024))
 	if err != nil {
 		return invalid("%s", err)
 	}
-	if !slices.Contains(grantTypes, grantAuthorizationCode) {
-		return invalid("grant_types must include %s", grantAuthorizationCode)
-	}
-	responseTypes, err := registeredValues("response_types", request.ResponseTypes, capabilities.ResponseTypes)
+	metadata, err := validateRegistrationMetadata(request)
 	if err != nil {
 		return invalid("%s", err)
 	}
-	scopes := strings.Fields(request.Scope)
-	if len(scopes) == 0 {
-		scopes = defaultRegistrationScopes()
-	}
-	if unsupported := unsupportedValues(scopes, capabilities.Scopes); len(unsupported) > 0 {
-		return invalid("Unsupported scope %s; supported: %s", strings.Join(unsupported, " "), strings.Join(capabilities.Scopes, " "))
-	}
-
-	if mixesMCPScopes(scopes) {
-		return invalid("scope cannot combine %s or %s with granular scopes; register them separately", externalapps.ScopeMCPRead, externalapps.ScopeMCPFull)
-	}
-
 	registered, err := h.externalApps.RegisterDynamicApplication(c.Request().Context(), externalapps.RegisterApplicationInput{
-		Name: request.ClientName, ClientType: clientType, RedirectURIs: request.RedirectURIs, AllowedScopes: scopes,
+		Name: request.ClientName, ClientType: metadata.clientType, RedirectURIs: request.RedirectURIs, AllowedScopes: metadata.scopes,
 	})
 	if err != nil {
 		switch {
@@ -142,10 +103,72 @@ func (h *MCPOAuthHandler) registerExternalApplication(c echo.Context) error {
 		"client_id": registered.Application.ClientID, "client_secret": registered.ClientSecret,
 		"client_id_issued_at": registered.Application.CreatedAt.Unix(),
 		"client_name":         registered.Application.Name, "redirect_uris": request.RedirectURIs,
-		"token_endpoint_auth_method": request.TokenEndpointAuthMethod,
-		"grant_types":                grantTypes, "response_types": responseTypes,
+		"token_endpoint_auth_method": metadata.authMethod,
+		"grant_types":                metadata.grantTypes, "response_types": metadata.responseTypes,
 		"scope": registered.Application.AllowedScopes,
 	})
+}
+
+// registrationMetadata is client metadata that passed validation, with
+// defaults applied.
+type registrationMetadata struct {
+	clientType, authMethod            string
+	grantTypes, responseTypes, scopes []string
+}
+
+// decodeRegistrationRequest reads one JSON object. Unknown members are ignored
+// (RFC 7591 section 2); a member with the wrong type is named in the error.
+func decodeRegistrationRequest(body io.Reader) (dynamicClientRegistrationRequest, error) {
+	var request dynamicClientRegistrationRequest
+	decoder := json.NewDecoder(body)
+	if err := decoder.Decode(&request); err != nil {
+		var typeErr *json.UnmarshalTypeError
+		if errors.As(err, &typeErr) && typeErr.Field != "" {
+			return request, fmt.Errorf("client metadata field %s has the wrong type", typeErr.Field)
+		}
+		return request, errors.New("client metadata must be a JSON object")
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return request, errors.New("client metadata must be a single JSON object")
+	}
+	return request, nil
+}
+
+// validateRegistrationMetadata checks the request against what discovery
+// advertises and names the first value it rejects.
+func validateRegistrationMetadata(request dynamicClientRegistrationRequest) (registrationMetadata, error) {
+	capabilities := supportedOAuthCapabilities()
+	metadata := registrationMetadata{clientType: externalapps.ClientTypePublic, authMethod: request.TokenEndpointAuthMethod}
+	if metadata.authMethod == "" {
+		metadata.authMethod = authMethodNone
+	}
+	if !slices.Contains(capabilities.TokenEndpointAuthMethods, metadata.authMethod) {
+		return metadata, fmt.Errorf("unsupported token_endpoint_auth_method %q; supported: %s", metadata.authMethod, strings.Join(capabilities.TokenEndpointAuthMethods, " "))
+	}
+	if metadata.authMethod != authMethodNone {
+		metadata.clientType = externalapps.ClientTypeConfidential
+	}
+	var err error
+	if metadata.grantTypes, err = registeredValues("grant_types", request.GrantTypes, capabilities.GrantTypes); err != nil {
+		return metadata, err
+	}
+	if !slices.Contains(metadata.grantTypes, grantAuthorizationCode) {
+		return metadata, fmt.Errorf("grant_types must include %s", grantAuthorizationCode)
+	}
+	if metadata.responseTypes, err = registeredValues("response_types", request.ResponseTypes, capabilities.ResponseTypes); err != nil {
+		return metadata, err
+	}
+	metadata.scopes = strings.Fields(request.Scope)
+	if len(metadata.scopes) == 0 {
+		metadata.scopes = defaultRegistrationScopes()
+	}
+	if unsupported := unsupportedValues(metadata.scopes, capabilities.Scopes); len(unsupported) > 0 {
+		return metadata, fmt.Errorf("unsupported scope %s; supported: %s", strings.Join(unsupported, " "), strings.Join(capabilities.Scopes, " "))
+	}
+	if mixesMCPScopes(metadata.scopes) {
+		return metadata, fmt.Errorf("scope cannot combine %s or %s with granular scopes; register them separately", externalapps.ScopeMCPRead, externalapps.ScopeMCPFull)
+	}
+	return metadata, nil
 }
 
 // registeredValues returns the requested values after checking each is
@@ -155,7 +178,7 @@ func registeredValues(field string, requested, supported []string) ([]string, er
 		return slices.Clone(supported), nil
 	}
 	if unsupported := unsupportedValues(requested, supported); len(unsupported) > 0 {
-		return nil, fmt.Errorf("Unsupported %s %s; supported: %s", field, strings.Join(unsupported, " "), strings.Join(supported, " "))
+		return nil, fmt.Errorf("unsupported %s %s; supported: %s", field, strings.Join(unsupported, " "), strings.Join(supported, " "))
 	}
 	return requested, nil
 }

@@ -1709,7 +1709,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "self-hosting/integrations/x.mdx",
     "title": "X",
-    "description": "Set up X OAuth 1.0a user authentication so a workspace can publish to X from your instance.",
+    "description": "Set up X OAuth 2.0 user authentication so a workspace can publish to X from your instance.",
     "route": "/self-hosting/integrations/x",
     "agentRepresentation": {
       "membership": "ordinary"

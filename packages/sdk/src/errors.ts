@@ -90,7 +90,7 @@ export type OpenPostRetryDisposition =
   | "reconcile-first";
 
 /**
- * Maps an error code to its retry disposition. HTTP writes are never auto-retried, so `timeout` and `network` mean `after-delay` only when a retry is provably safe.
+ * Maps an error code to its retry disposition. The mapping uses the code only, not the request method. For a write, `timeout` and `network` still return `after-delay`, but the write may already have run: reconcile saved state or resend the same idempotency key before retrying it.
  */
 export function dispositionFor(code: OpenPostErrorCode): OpenPostRetryDisposition {
   switch (code) {
@@ -146,7 +146,7 @@ export class OpenPostError extends Error {
   }
 
   /**
-   * True for `rate_limited`, `server`, `timeout`, and `network`. A true value does not make a write safe to replay; check `disposition`.
+   * True for `rate_limited`, `server`, `timeout`, and `network`. A true value does not make a write safe to replay, and neither does `disposition`: reconcile saved state or resend the same idempotency key first.
    */
   get retryable(): boolean {
     return (

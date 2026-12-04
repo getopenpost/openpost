@@ -28,10 +28,12 @@ Read these pages before you write code:
 
 Then:
 1. Install @getopenpost/sdk with this project's package manager.
-2. Create one OpenPost client that reads OPENPOST_TOKEN and OPENPOST_WORKSPACE_ID from the environment. Never put the token in source code. Add both names to the example env file if the project has one.
+2. Create one OpenPost client that reads OPENPOST_TOKEN and OPENPOST_WORKSPACE_ID from the environment. Never put the token in source code, and never print its value in commands, logs or your replies. Add both names to the example env file if the project has one.
 3. Add a function that creates a draft for the account IDs it is given, validates it, and schedules it for a given time.
 4. Store the post ID and job ID, and handle retries as the reliability page describes, so a rerun never posts twice.
 5. Tell me which token access to create in Settings > You > Developer access, and how to list my account IDs.
+
+Stop there. Do not publish or schedule a real post with my credentials until I ask.
 ```
 
 </AgentPrompt>

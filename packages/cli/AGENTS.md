@@ -1,6 +1,6 @@
 # @getopenpost/cli: rules for coding agents
 
-Installs the `openpost` CLI and the `openpost-mcp` proxy. The npm package downloads the matching release binary and verifies its SHA-256 checksum. Node 20+ is needed only for the npm install.
+Installs the `openpost` CLI and the `openpost-mcp` proxy. The npm package downloads the matching release binary and verifies its SHA-256 checksum. The npm commands are Node wrappers around that binary, so they need Node 20+ whenever they run. A release binary installed directly does not need Node.
 
 ## Install and auth
 

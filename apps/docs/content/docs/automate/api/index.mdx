@@ -33,11 +33,13 @@ Read these pages before you write code:
 The OpenAPI contract is at https://openpo.st/openapi.json.
 
 Then:
-1. Read the base URL and bearer token from environment variables. Never put the token in source code.
+1. Read the base URL and bearer token from environment variables. Never put the token in source code, and never print its value in commands, logs or your replies.
 2. Add a function that creates a draft for the account IDs it is given, validates it, and publishes or schedules it.
 3. Send the revision with every change and an idempotency key with every retried write, as the reliability page describes.
 4. Follow the returned job and report each account's result.
-5. Show me a curl command that checks the token works.
+5. Show me a curl command that checks the token works, reading the token from its environment variable.
+
+Stop there. Do not publish or schedule a real post with my credentials until I ask.
 ```
 
 </AgentPrompt>

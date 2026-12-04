@@ -429,9 +429,6 @@ a {
   margin: 0;
   color: var(--color-fd-foreground);
 }
-.docs-feedback-thanks:empty {
-  display: none;
-}
 .docs-page-links {
   display: flex;
   flex-wrap: wrap;

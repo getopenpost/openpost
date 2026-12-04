@@ -29,7 +29,8 @@ export function PageFeedback({
 }: {
   title: string;
   pageUrl: string;
-  sourcePath: string;
+  /** Authored MDX path. Omitted for generated pages, which have no editable source. */
+  sourcePath?: string;
   help: { href: string; label: string };
 }) {
   const [rating, setRating] = useState<"yes" | "no" | null>(null);
@@ -74,13 +75,15 @@ export function PageFeedback({
         <a href={issueUrl} target="_blank" rel="noreferrer">
           Report a problem
         </a>
-        <a
-          href={`${repository}/edit/main/apps/docs/content/docs/${sourcePath}`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Edit this page
-        </a>
+        {sourcePath ? (
+          <a
+            href={`${repository}/edit/main/apps/docs/content/docs/${sourcePath}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Edit this page
+          </a>
+        ) : null}
         <a href={docsPath(help.href)}>{help.label}</a>
       </nav>
     </footer>

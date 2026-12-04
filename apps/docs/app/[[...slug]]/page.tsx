@@ -131,7 +131,7 @@ export default async function Page({ params }: Props) {
         key={page.url}
         title={page.data.title}
         pageUrl={page.url}
-        sourcePath={page.path}
+        sourcePath={page.data._openapi ? undefined : page.path}
         help={help}
       />
     </DocsPage>

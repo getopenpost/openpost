@@ -49,15 +49,17 @@ func (a mcpOAuthTestAuthenticator) AuthenticateBearer(ctx context.Context, token
 		return nil, err
 	}
 	return &middleware.Principal{
-		UserID:      principal.UserID,
-		Email:       principal.Email,
-		Scope:       principal.Scope,
-		WorkspaceID: principal.WorkspaceID,
-		Audience:    principal.Audience,
-		ClientID:    principal.TokenID,
-		ClientName:  principal.TokenName,
-		TokenPrefix: principal.TokenPrefix,
-		TokenID:     principal.TokenID,
+		UserID:          principal.UserID,
+		Email:           principal.Email,
+		Scope:           principal.Scope,
+		WorkspaceID:     principal.WorkspaceID,
+		Audience:        principal.Audience,
+		ClientID:        principal.TokenID,
+		ClientName:      principal.TokenName,
+		TokenPrefix:     principal.TokenPrefix,
+		TokenID:         principal.TokenID,
+		InstallationID:  principal.InstallationID,
+		DelegatedScopes: principal.DelegatedScopes,
 	}, nil
 }
 
@@ -136,6 +138,11 @@ func TestMCPOAuthAuthorizationCodeFlowIssuesUsableMCPToken(t *testing.T) {
 			require.Equal(t, "https://app.openpost.test/oauth/authorize", metadata["authorization_endpoint"])
 			require.Equal(t, "https://app.openpost.test/oauth/token", metadata["token_endpoint"])
 			require.Subset(t, metadata["scopes_supported"], []any{"mcp:read", "mcp:full"})
+			resourceResp := srv.request(t, http.MethodGet, "/.well-known/oauth-protected-resource", nil, "")
+			require.Equal(t, http.StatusOK, resourceResp.Code)
+			var resource map[string]any
+			require.NoError(t, json.Unmarshal(resourceResp.Body.Bytes(), &resource))
+			require.Subset(t, resource["scopes_supported"], []any{"mcp:read", "mcp:full"})
 			require.Contains(t, metadata["grant_types_supported"], "refresh_token")
 			require.Equal(t, true, metadata["client_id_metadata_document_supported"])
 			require.Equal(t, true, metadata["authorization_response_iss_parameter_supported"])

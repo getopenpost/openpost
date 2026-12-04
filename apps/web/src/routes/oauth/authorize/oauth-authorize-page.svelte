@@ -107,6 +107,7 @@
 			: requestedScopes.filter((scope) => scope.startsWith('mcp:'))
 	);
 
+	let requestsMCPAccess = $derived(scopes.some((scope) => scope.startsWith('mcp:')));
 	let requestedReadOnlyAccess = $derived(
 		scopes.includes('mcp:read') && !scopes.includes('mcp:full')
 	);
@@ -405,7 +406,7 @@
 
 		<InlineNotice
 			tone={requestedReadOnlyAccess ? 'info' : 'warning'}
-			message={isExternalApplication
+			message={isExternalApplication && !requestsMCPAccess
 				? m.oauth_authorize_app_access_description()
 				: requestedReadOnlyAccess
 					? m.oauth_authorize_read_access_description()

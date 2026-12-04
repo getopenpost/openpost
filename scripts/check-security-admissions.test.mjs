@@ -31,6 +31,11 @@ test("security admission rejects changed dependencies, editor configuration and 
     expect(run()).toBe(1);
     writeFileSync(
       path.join(fixture, "bun.lock"),
+      `{\n  "packages": {\n    "left-pad/minimatch": ["minimatch@7.3.0", "", {}, ""],\n  }\n}\n`,
+    );
+    expect(run()).toBe(1);
+    writeFileSync(
+      path.join(fixture, "bun.lock"),
       `{\n  "packages": {\n    "left-pad/minimatch": ["minimatch@11.0.8", "", {}, ""],\n    "filelist/minimatch": ["minimatch@5.1.9", "", {}, ""],\n  }\n}\n`,
     );
     expect(run()).toBe(0);

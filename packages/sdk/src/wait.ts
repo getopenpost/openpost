@@ -1,14 +1,16 @@
 import { OpenPostError } from "./errors.js";
 import type { WaitOptions } from "./types.js";
 
+/** Polling bounds with defaults applied. */
 export interface ResolvedWait {
   timeoutMs: number;
   intervalMs: number;
 }
 
-// resolveWaitOptions validates polling bounds before the first request.
-// Non-finite values would disable the deadline or spin a zero-delay loop,
-// so they fail fast with a validation error instead.
+/**
+ * Applies defaults (120000 ms timeout, 3000 ms interval) to wait options.
+ * @throws OpenPostError with code `validation` for a negative or non-finite timeout, or a non-positive or non-finite interval.
+ */
 export function resolveWaitOptions(options: WaitOptions = {}): ResolvedWait {
   const timeoutMs = options.timeoutMs ?? 120_000;
   const intervalMs = options.intervalMs ?? 3_000;

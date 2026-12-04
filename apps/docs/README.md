@@ -28,7 +28,7 @@ A new page that is not written yet is a stub: front matter, then `<Callout type=
 | Reference       | Tables in human units first, exact values second                                                                 | As long as needed         |
 | Troubleshooting | One heading per symptom, as the reader sees it; cause, fix, then where to go next                                | 60 to 150 words a symptom |
 
-The page template renders the title, the description as the lead, and the page actions. Write the description as one sentence that says what the reader gets.
+The page template renders the title, the description as the lead, the page actions, and the feedback footer (a helpful rating, a prefilled `docs.yml` issue, and an edit link). Write the description as one sentence that says what the reader gets.
 
 ## Voice
 
@@ -130,6 +130,20 @@ A muted demo from `assets/demos/`. It loads when scrolled into view, plays while
   caption="What the reader should notice."
 />
 ```
+
+### AgentPrompt
+
+A task to paste into a coding agent, for pages where an agent can do the work (SDK or API integration, installing on a server). It wraps one fenced `text` block, which gets the usual copy button, and adds **Open in Cursor**. Point the prompt at the pages' `.md` copies so the agent reads current instructions, keep secrets out of its output, and tell it where to stop. Put it after `BeforeYouStart`, with one sentence saying who it is for.
+
+````mdx
+<AgentPrompt title="Hand this to an agent on your server">
+
+```text
+Read https://openpo.st/docs/self-hosting/index.md first and follow it exactly.
+```
+
+</AgentPrompt>
+````
 
 ### SectionHero, BeforeYouStart, Kbd
 

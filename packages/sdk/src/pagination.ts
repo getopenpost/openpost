@@ -1,15 +1,21 @@
 import { OpenPostError } from "./errors.js";
 
+/**
+ * Bounds for {@link iterateOffsetPages}.
+ */
 export interface OffsetPageOptions {
+  /** Page size. Default 100. */
   limit?: number;
+  /** Maximum pages to fetch. Default 100. */
   maxPages?: number;
+  /** Maximum items to yield. Default 10000. */
   maxItems?: number;
 }
 
-// iterateOffsetPages walks an offset-paged list with bounded effort. The
-// walk stops at the first empty or short page and fails fast when the
-// caller-supplied bounds are exceeded, so a growing collection can never
-// turn automation into an unbounded loop.
+/**
+ * Iterates an offset-paged list, stopping at the first empty or short page.
+ * @throws OpenPostError with code `validation` for invalid bounds, or when `maxPages` or `maxItems` is exceeded.
+ */
 export async function* iterateOffsetPages<T>(
   fetchPage: (offset: number, limit: number) => Promise<T[]>,
   options: OffsetPageOptions = {},

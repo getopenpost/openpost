@@ -555,12 +555,16 @@ function renderDocsComponents(source, sourcePath, state) {
       .replace(/<Tab\b[^>]*>/gu, (tag) => `**${componentAttributes(tag).title ?? "Option"}**\n`)
       .replace(/<WhatsNext>/gu, "## What's next\n")
       .replace(/<BeforeYouStart>/gu, "**Before you start:**\n")
+      .replace(/<AgentPrompt\b[^>]*>/gu, (tag) => {
+        const { title = "Hand this to your coding agent" } = componentAttributes(tag);
+        return `**${title}:**\n`;
+      })
       .replace(/<SectionHero\b[^>]*>/gu, (tag) => {
         const { href, action } = componentAttributes(tag);
         return href && action ? `[${action}](${href})\n` : "";
       })
       .replace(
-        /<\/?(?:Callout|Steps|Step|Tabs|Tab|Cards|TaskCards|FeatureTiles|Journey|WhatsNext|LinkGrid|BeforeYouStart|SectionHero)\b[^>]*>/gu,
+        /<\/?(?:Callout|Steps|Step|Tabs|Tab|Cards|TaskCards|FeatureTiles|Journey|WhatsNext|LinkGrid|BeforeYouStart|SectionHero|AgentPrompt)\b[^>]*>/gu,
         "",
       )
   );

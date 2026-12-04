@@ -103,7 +103,15 @@
 
 	<div class="preview-stage" tabindex="0" role="region" aria-label={m.compose_preview()}>
 		<div class="preview-frame" style:width={previewWidth ? `${previewWidth}px` : '100%'}>
-			<SocialPreviewPage {model} {scheme} />
+			<SocialPreviewPage
+				{model}
+				{scheme}
+				videoLabels={{
+					play: m.preview_video_play(),
+					pause: m.preview_video_pause(),
+					error: m.preview_video_error()
+				}}
+			/>
 		</div>
 	</div>
 	{#if !connected}

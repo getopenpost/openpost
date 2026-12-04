@@ -39,7 +39,7 @@
           >
         </div>
       {:else if media.length > 0}
-        <PreviewMedia {media} layout="album" alertGutter={false} />
+        <PreviewMedia {media} layout="album" />
       {:else if model.format === "video"}
         <PreviewMedia media={[]} emptyLabel="Video preview" />
       {/if}

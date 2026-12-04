@@ -25,4 +25,4 @@ export type {
 } from "./model";
 
 export type { PreviewEditing } from "./editing";
-export type { PreviewVideoPlayback } from "./video-playback.svelte";
+export type { PreviewVideoLabels } from "./video-playback.svelte";

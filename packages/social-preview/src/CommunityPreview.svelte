@@ -91,7 +91,6 @@
     <PreviewMedia
       {media}
       layout={platform === "reddit" && media.length > 1 ? "carousel" : "single"}
-      alertGutter={false}
     />
   {/if}
 

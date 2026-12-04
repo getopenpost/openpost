@@ -9,11 +9,9 @@
   import PreviewActions from "./PreviewActions.svelte";
   import PreviewAvatar from "./PreviewAvatar.svelte";
   import PreviewMedia from "./PreviewMedia.svelte";
-  import { previewVideoPlayback } from "./video-playback.svelte";
   import VerticalPreview from "./VerticalPreview.svelte";
 
   const editing = previewEditing();
-  const videoPlayback = previewVideoPlayback();
 
   interface Props {
     model: PreviewModel;
@@ -24,8 +22,6 @@
   let { model, platform = "youtube", compact = false }: Props = $props();
   const primary = $derived(model.segments[0] ?? { id: "primary", text: "" });
   const media = $derived(primary.media ?? model.media);
-  // With playback on, the real control replaces the player's decorative play icon.
-  const playable = $derived(videoPlayback() !== undefined && media[0]?.kind === "video");
   const title = $derived(model.title || primary.text || "Your video title");
   const description = $derived(
     model.subtitle ||
@@ -49,8 +45,8 @@
           <span>Video preview</span>
         </div>
       {/if}
-      <div class={["player-controls", playable && "without-play"]} aria-hidden="true">
-        {#if !playable}<span class="play-button"><Play fill="currentColor" /></span>{/if}
+      <div class="player-controls" aria-hidden="true">
+        <span class="play-button"><Play fill="currentColor" /></span>
         <span
           >0:00{media[0]?.durationLabel
             ? ` / ${media[0].durationLabel}`
@@ -148,9 +144,9 @@
     aspect-ratio: auto;
   }
 
-  /* The optional play control sits above the player's own control bar. */
-  .player :global(.media-tile) {
-    --preview-play-inset: 3rem;
+  /* Once the video plays, the browser's controls replace the drawn player bar. */
+  .player:has(:global(video[controls])) .player-controls {
+    display: none;
   }
 
   .empty-player {
@@ -186,10 +182,6 @@
     background: linear-gradient(transparent, rgb(0 0 0 / 78%));
     color: #eee;
     font-size: 0.75rem;
-  }
-
-  .player-controls.without-play {
-    grid-template-columns: auto minmax(0, 1fr) auto;
   }
 
   .play-button {

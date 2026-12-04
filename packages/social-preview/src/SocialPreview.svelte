@@ -15,7 +15,7 @@
 
   import PreviewMediaView from "./PreviewMedia.svelte";
   import { providePreviewEditing, type PreviewEditing } from "./editing";
-  import { providePreviewVideoPlayback, type PreviewVideoPlayback } from "./video-playback.svelte";
+  import { providePreviewVideoLabels, type PreviewVideoLabels } from "./video-playback.svelte";
 
   interface Props {
     model: PreviewModel;
@@ -23,11 +23,8 @@
     class?: string;
     compact?: boolean;
     scheme?: "light" | "dark" | "system";
-    /**
-     * Opt in to playing videos. Off by default: videos are still frames with a
-     * decorative play icon. Pass localized labels from the host application.
-     */
-    playableVideo?: PreviewVideoPlayback;
+    /** Localized labels for the video play control; English by default. */
+    videoLabels?: PreviewVideoLabels;
   }
 
   let {
@@ -36,10 +33,10 @@
     class: className = "",
     compact = false,
     scheme = "system",
-    playableVideo,
+    videoLabels,
   }: Props = $props();
   providePreviewEditing(() => editor);
-  providePreviewVideoPlayback(() => playableVideo);
+  providePreviewVideoLabels(() => videoLabels);
   const platformName = $derived(platformNames[model.platform]);
   const previewLabel = $derived(`${platformName} ${model.format} preview`);
 </script>

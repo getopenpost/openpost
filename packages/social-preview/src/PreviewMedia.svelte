@@ -1,6 +1,5 @@
 <script lang="ts">
   import { previewEditing } from "./editing";
-  import { previewVideoPlayback } from "./video-playback.svelte";
   import PreviewDocument from "./PreviewDocument.svelte";
   import PreviewVideo from "./PreviewVideo.svelte";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
@@ -24,8 +23,6 @@
     layout?: Layout;
     class?: string;
     emptyLabel?: string;
-    /** Indents the playback alert; off where the media sits inside the text column. */
-    alertGutter?: boolean;
   }
 
   let {
@@ -34,38 +31,11 @@
     layout = "grid",
     class: className = "",
     emptyLabel = "",
-    alertGutter = true,
   }: Props = $props();
   const editing = previewEditing();
-  const videoPlayback = previewVideoPlayback();
   const MAX_VISIBLE_POSITION_DOTS = 5;
   let currentIndex = $state(0);
   let measuredRatios = $state<Record<string, number>>({});
-  // Small tiles cannot hold the failure message, so one alert below the media reports the
-  // latest failure. `failureOwner` is the logic and is deliberately not state: the reports
-  // arrive from effects, which must not read what they write.
-  const uid = $props.id();
-  const alertId = `playback-error-${uid}`;
-  let failureSeq = 0;
-  let failureOwner: string | undefined;
-  let latestFailure = $state<{ id: string; seq: number } | undefined>();
-
-  function reportFailure(id: string, failed: boolean) {
-    if (failed) {
-      if (failureOwner === id) return;
-      failureOwner = id;
-      latestFailure = { id, seq: ++failureSeq };
-    } else if (failureOwner === id) {
-      failureOwner = undefined;
-      latestFailure = undefined;
-    }
-  }
-
-  function reportAttempt() {
-    failureOwner = undefined;
-    latestFailure = undefined;
-  }
-
   function aspectRatio(item: PreviewMedia | undefined): number | undefined {
     if (!item) return undefined;
     return item.aspectRatio && item.aspectRatio > 0
@@ -107,31 +77,23 @@
   }
 </script>
 
-{#snippet mediaTile(item: PreviewMedia, extraClass = "", overflow = 0, smallTile = false)}
+{#snippet mediaTile(item: PreviewMedia, extraClass = "", overflow = 0)}
   <div
     class={["media-tile", `kind-${item.kind}`, extraClass]}
     style:--media-ratio={aspectRatio(item) ?? 16 / 9}
   >
     {#snippet display()}
       {#if item.kind === "video"}
-        {@const playable = videoPlayback() !== undefined && overflow === 0}
-        <!-- With playback on, the id is part of the key so another item behind the same source starts fresh. -->
-        {#key JSON.stringify(playable ? [item.src, item.poster, item.previewFrameSeconds, item.id] : [item.src, item.poster, item.previewFrameSeconds])}
+        <!-- The id is part of the key so another item behind the same source starts fresh. -->
+        {#key JSON.stringify([item.src, item.poster, item.previewFrameSeconds, item.id])}
         <PreviewVideo
           {item}
-          control={playable ? (smallTile ? "center" : "overlay") : "none"}
+          mode={overflow > 0 ? "still" : "player"}
           onloadedmetadata={(video) =>
             measure(item, video.videoWidth, video.videoHeight)}
-          onfailedchange={playable && smallTile ? reportFailure : undefined}
-          onattempt={playable && smallTile ? reportAttempt : undefined}
-          errorId={latestFailure?.id === item.id ? alertId : undefined}
         />
         {/key}
-        {#if !playable}<span class="video-play" aria-hidden="true"
-          ><Play fill="currentColor" /></span
-        >{/if}
-        {#if item.durationLabel}<span class="duration" class:logical={playable}
-            >{item.durationLabel}</span
+        {#if item.durationLabel}<span class="duration">{item.durationLabel}</span
           >{/if}
       {:else if item.kind === "document"}
         <PreviewDocument media={item} />
@@ -172,7 +134,7 @@
       Math.min(1.91, aspectRatio(media[0]) ?? 1),
     )}
   >
-    {@render mediaTile(active, "carousel-tile", 0, media.length > 1)}
+    {@render mediaTile(active, "carousel-tile")}
     {#if media.length > 1}
       <span class="carousel-count">{safeIndex + 1}/{media.length}</span>
       {#if safeIndex > 0}
@@ -214,7 +176,7 @@
   <div class={["attachment-gallery", `layout-${layout}`, className]}>
     {#if galleryMedia.length}
       <div class="mosaic" class:single={galleryMedia.length === 1}>
-        {#each galleryMedia as item (item.id)}{@render mediaTile(item, "", 0, galleryMedia.length > 1)}{/each}
+        {#each galleryMedia as item (item.id)}{@render mediaTile(item)}{/each}
       </div>
     {/if}
     {#each documents as item (item.id)}
@@ -235,7 +197,6 @@
         index === visibleFacebookMedia.length - 1
           ? Math.max(0, media.length - 5)
           : 0,
-        facebookCount > 1,
       )}
     {/each}
   </div>
@@ -248,7 +209,6 @@
         index === visibleGridMedia.length - 1
           ? Math.max(0, media.length - 4)
           : 0,
-        gridCount > 1,
       )}
     {/each}
   </div>
@@ -256,14 +216,6 @@
   <div class={["single-media", `layout-${layout}`, className]}>
     {@render mediaTile(active, layout === "document" ? "document-tile" : "")}
   </div>
-{/if}
-
-{#if latestFailure && videoPlayback()}
-  {#key latestFailure.seq}
-    <p id={alertId} class={["playback-error", alertGutter && "gutter"]} role="alert">
-      {videoPlayback()!.errorLabel}
-    </p>
-  {/key}
 {/if}
 
 <style>
@@ -307,26 +259,6 @@
     background: #000;
   }
 
-  .video-play {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    display: grid;
-    width: 3rem;
-    height: 3rem;
-    translate: -50% -50%;
-    place-items: center;
-    border-radius: 50%;
-    background: rgb(0 0 0 / 62%);
-    color: white;
-    pointer-events: none;
-  }
-
-  .video-play :global(svg) {
-    width: 1.35rem;
-    height: 1.35rem;
-    margin-left: 0.15rem;
-  }
 
   .duration,
   .carousel-count {
@@ -354,15 +286,15 @@
     bottom: 0.6rem;
   }
 
-  /* With playback on, the badge takes the end corner and the control the start corner. */
-  .duration.logical {
-    right: auto;
-    inset-inline-end: 0.7rem;
+  /* Once a video plays, the browser's controls show the time and own the bottom edge;
+     a failure message takes the badge's place in a small tile. */
+  .media-tile:has(:global(video[controls])) .duration,
+  .media-tile:has(:global([role="alert"])) .duration {
+    display: none;
   }
 
-  /* The centred play control stays above the position dots, however short the carousel. */
-  .media-carousel:has(.carousel-dots) {
-    --preview-center-inset: 2.4rem;
+  .media-carousel:has(:global(video[controls])) .carousel-dots {
+    bottom: 3.25rem;
   }
 
   .media-carousel .carousel-tile {
@@ -626,9 +558,6 @@
     font-size: 0.72rem;
   }
   @media (pointer: coarse) {
-    .media-carousel:has(.carousel-dots) {
-      --preview-center-inset: calc(44px + 0.8rem);
-    }
     .carousel-dots button {
       flex-shrink: 0;
       min-width: 44px;
@@ -639,16 +568,6 @@
       overflow-x: auto;
       justify-content: safe center;
     }
-  }
-  .playback-error.gutter {
-    padding-inline: 0.75rem;
-  }
-  .playback-error {
-    margin: 0.4rem 0 0;
-    color: inherit;
-    font-size: 0.8rem;
-    line-height: 1.35;
-    overflow-wrap: anywhere;
   }
   .media-tile.kind-document {
     aspect-ratio: auto;

@@ -33,6 +33,7 @@
   import PlatformGlyph from "./PlatformGlyph.svelte";
   import PreviewAvatar from "./PreviewAvatar.svelte";
   import SocialPreview from "./SocialPreview.svelte";
+  import { providePreviewVideoLabels, type PreviewVideoLabels } from "./video-playback.svelte";
   import VerifiedBadge from "./VerifiedBadge.svelte";
   import AdditionalPreviewPage from "./AdditionalPreviewPage.svelte";
 
@@ -40,9 +41,12 @@
     model: PreviewModel;
     class?: string;
     scheme?: PreviewScheme;
+    /** Localized labels for the video play control; English by default. */
+    videoLabels?: PreviewVideoLabels;
   }
 
-  let { model, class: className = "", scheme = "system" }: Props = $props();
+  let { model, class: className = "", scheme = "system", videoLabels }: Props = $props();
+  providePreviewVideoLabels(() => videoLabels);
   const platformName = $derived(platformNames[model.platform]);
   const handle = $derived(model.identity.handle.replace(/^@/u, ""));
 </script>

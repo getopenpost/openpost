@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { previewVideoFrame } from "./video-frame";
   import { previewEditing } from "./editing";
-  import { previewVideoPlayback, VideoPlayback } from "./video-playback.svelte";
-  import PreviewVideoControl from "./PreviewVideoControl.svelte";
+  import { VideoPlayback } from "./video-playback.svelte";
+  import PreviewVideo from "./PreviewVideo.svelte";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Heart from "@lucide/svelte/icons/heart";
@@ -17,7 +16,7 @@
   import PreviewAvatar from "./PreviewAvatar.svelte";
 
   const editing = previewEditing();
-  const videoPlayback = previewVideoPlayback();
+  // Owned here so the player's progress line can follow it.
   const playback = new VideoPlayback();
 
   interface Props {
@@ -49,9 +48,6 @@
         : segment.text || model.title,
   );
   const isStory = $derived(model.format === "story");
-  const playable = $derived(
-    videoPlayback() !== undefined && activeMedia?.kind === "video",
-  );
   const playerLabel = $derived(
     `${platform === "youtube" ? "YouTube" : platform[0]?.toUpperCase() + platform.slice(1)} ${model.format} player`,
   );
@@ -73,22 +69,10 @@
 >
   <div class="vertical-media">
     {#if activeMedia?.kind === "video"}
-      <!-- With playback on, the id is part of the key so another slide behind the same source starts fresh. -->
-      {#key JSON.stringify(playable ? [activeMedia.src, activeMedia.poster, activeMedia.previewFrameSeconds, activeMedia.id] : [activeMedia.src, activeMedia.poster, activeMedia.previewFrameSeconds])}
-      <video
-        src={activeMedia.src}
-        poster={activeMedia.poster}
-        {@attach previewVideoFrame(activeMedia.previewFrameSeconds)}
-        {@attach playable ? playback.attach : undefined}
-        aria-label={activeMedia.alt || "Video preview"}
-        muted
-        playsinline
-        preload="metadata"
-      ></video>
+      <!-- The id is part of the key so another slide behind the same source starts fresh. -->
+      {#key JSON.stringify([activeMedia.src, activeMedia.poster, activeMedia.previewFrameSeconds, activeMedia.id])}
+        <PreviewVideo item={activeMedia} mode="tap" {playback} />
       {/key}
-      {#if !playable}<span class="center-play" aria-hidden="true"
-          ><Play fill="currentColor" /></span
-        >{/if}
     {:else if activeMedia}
       <img src={activeMedia.src} alt={activeMedia.alt || ""} />
     {:else}
@@ -173,14 +157,8 @@
       <Heart aria-hidden="true" />
       <Send aria-hidden="true" />
     </div>
-    {#if playable}<PreviewVideoControl {playback} labels={videoPlayback()!} />{/if}
   {:else}
     <div class="vertical-copy">
-      {#if playable}<PreviewVideoControl
-          {playback}
-          labels={videoPlayback()!}
-          placement="flow"
-        />{/if}
       <div class="author-row">
         {#if platform !== "tiktok"}<PreviewAvatar
             identity={model.identity}
@@ -218,7 +196,9 @@
   {/if}
 
   {#if !isPhoto}
-    <div class="player-progress" aria-hidden="true"><span></span></div>
+    <div class="player-progress" aria-hidden="true">
+      <span style:width={activeMedia?.kind === "video" ? `${playback.progress * 100}%` : undefined}></span>
+    </div>
   {/if}
 </div>
 
@@ -240,7 +220,7 @@
 
   .vertical-media,
   .vertical-media img,
-  .vertical-media video,
+  .vertical-media :global(video),
   .empty-frame {
     position: absolute;
     inset: 0;
@@ -249,7 +229,7 @@
   }
 
   .vertical-media img,
-  .vertical-media video {
+  .vertical-media :global(video) {
     display: block;
     object-fit: cover;
   }
@@ -277,27 +257,6 @@
 
   .empty-frame span {
     font-size: 0.82rem;
-  }
-
-  .center-play {
-    position: absolute;
-    z-index: 1;
-    top: 50%;
-    left: 50%;
-    display: grid;
-    width: 4rem;
-    height: 4rem;
-    translate: -50% -50%;
-    place-items: center;
-    border-radius: 50%;
-    background: rgb(0 0 0 / 35%);
-    color: white;
-  }
-
-  .center-play :global(svg) {
-    width: 2rem;
-    height: 2rem;
-    margin-left: 0.2rem;
   }
 
   .top-fade,
@@ -583,12 +542,6 @@
     background: white;
   }
 
-  /* The optional play control sits above the Story reply bar. */
-  .is-story {
-    --preview-play-inset: 5.25rem;
-    --preview-play-gutter: 0.85rem;
-  }
-
   .platform-youtube {
     --player-width: 23rem;
     border-radius: 0.75rem;
@@ -621,7 +574,7 @@
     }
   }
   .vertical-media img,
-  .vertical-media video {
+  .vertical-media :global(video) {
     object-fit: contain;
   }
   .story-heading strong,

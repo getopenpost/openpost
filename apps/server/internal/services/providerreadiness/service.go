@@ -366,28 +366,39 @@ func (s *Service) resolveConfiguration(provider, instanceURL string) RuntimeConf
 	return s.configurations.Resolve(provider, instanceURL, providerEnv)
 }
 
+// resolveConnectionConfiguration is the single configuration rule behind every
+// connect gate and the provider-readiness projection. For a provider with
+// dynamic registration, connecting any instance is governed by the
+// provider-wide dynamic decision unless an operator or administrator
+// configured an app for that exact instance. An instance this process has not
+// registered yet (typed differently, or registered by another replica) is
+// therefore never reported as missing configuration (#514, #575).
 func (s *Service) resolveConnectionConfiguration(provider, instanceURL string) RuntimeConfiguration {
 	configuration := s.resolveConfiguration(provider, instanceURL)
 	provider = strings.ToLower(strings.TrimSpace(provider))
-	if configuration.Evidence.State != ConfigurationStateMissing || strings.TrimSpace(instanceURL) != "" {
-		return configuration
-	}
 	if s == nil {
 		return configuration
 	}
 	if _, ok := s.dynamicRegistration[provider]; !ok {
 		return configuration
 	}
+	if configuration.Evidence.State != ConfigurationStateMissing &&
+		configuration.Evidence.Source != ConfigurationSourceDynamic {
+		return configuration
+	}
 	fingerprint, _ := digestJSON(struct {
 		Provider string `json:"provider"`
 		Mode     string `json:"mode"`
 	}{Provider: provider, Mode: "dynamic_registration"})
-	configuration.AppFingerprint = fingerprint
-	configuration.Evidence = ConfigurationEvidence{
-		State: ConfigurationStateDynamic, Source: ConfigurationSourceDynamic,
-		AppFingerprint: fingerprint,
+	return RuntimeConfiguration{
+		Provider:            provider,
+		AppFingerprint:      fingerprint,
+		ProviderEnvironment: s.providerEnv,
+		Evidence: ConfigurationEvidence{
+			State: ConfigurationStateDynamic, Source: ConfigurationSourceDynamic,
+			AppFingerprint: fingerprint,
+		},
 	}
-	return configuration
 }
 
 func requiresCertifiedOperation(provider string) bool {

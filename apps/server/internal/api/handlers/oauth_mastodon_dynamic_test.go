@@ -148,3 +148,65 @@ func TestGetAuthURLRegistersDynamicMastodonInstance(t *testing.T) {
 	require.Equal(t, 1, registrationCalls)
 	require.Same(t, adapter, restartedRegistrations["mastodon:"+instanceServer.URL])
 }
+
+// Regression for #575: a pure dynamic-registration install connects with the
+// instance exactly as the user typed it, without a scheme. The exchange gate
+// must reach the same verdict as the auth-url gate and provider readiness.
+func TestMastodonExchangeAcceptsDynamicInstanceTypedWithoutScheme(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db := createHandlerTestDB(t)
+	seedHandlerUsers(t, db, "user-1")
+	_, err := db.NewInsert().Model(&models.Workspace{ID: "ws-1", Name: "Launch"}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.WorkspaceMember{
+		WorkspaceID: "ws-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin,
+	}).Exec(ctx)
+	require.NoError(t, err)
+
+	instanceServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"client_id":"registered-client","client_secret":"registered-secret"}`))
+	}))
+	defer instanceServer.Close()
+	typedInstance := strings.TrimPrefix(instanceServer.URL, "https://")
+
+	encryptor := crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef")
+	mastodonAppService := mastodonapps.NewService(db, encryptor, mastodonapps.Options{
+		RedirectURI: "urn:ietf:wg:oauth:2.0:oob",
+		HTTPClient:  instanceServer.Client(),
+		Validator:   func(context.Context, *url.URL) error { return nil },
+	})
+	newHandler := func() *echo.Echo {
+		handler := NewOAuthHandler(db, encryptor, map[string]platform.Adapter{}, testAuthenticator{}, false, "https://app.openpost.test")
+		handler.SetProviderReadiness(oauthDynamicRegistrationReadiness(
+			t, &oauthReadinessLedger{control: providerreadiness.RuntimeControlStateEnabled}, mastodonProvider,
+		))
+		handler.SetMastodonAppService(mastodonAppService)
+		e := echo.New()
+		api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
+		handler.GetAuthURL(api)
+		handler.ExchangeCode(api)
+		return e
+	}
+	exchange := func(e *echo.Echo, instance string) *httptest.ResponseRecorder {
+		return oauthSelectionRequest(t, e, http.MethodPost, "/api/v1/accounts/mastodon/exchange", map[string]string{
+			"workspace_id": "ws-1", "server_name": "", "instance_url": instance, "code": "provider-code",
+		}, true)
+	}
+
+	e := newHandler()
+	authURL := oauthSelectionRequest(t, e, http.MethodGet,
+		"/api/v1/accounts/mastodon/auth-url?workspace_id=ws-1&instance_url="+url.QueryEscape(typedInstance), nil, true)
+	require.Equal(t, http.StatusOK, authURL.Code, authURL.Body.String())
+
+	// The test instance cannot complete a token exchange, so reaching that
+	// provider call proves the readiness gate let the request through.
+	for name, resp := range map[string]*httptest.ResponseRecorder{
+		"same process":    exchange(e, typedInstance),
+		"another replica": exchange(newHandler(), typedInstance),
+	} {
+		require.NotEqual(t, http.StatusConflict, resp.Code, "%s: %s", name, resp.Body.String())
+		require.Contains(t, resp.Body.String(), "Provider token exchange failed", name)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -97,6 +98,14 @@ func (h *OAuthHandler) requireProviderConnection(
 	if decision.Connectable {
 		return nil
 	}
+	slog.WarnContext(ctx, "provider connection blocked by readiness",
+		"provider", provider,
+		"instance", providerreadiness.CanonicalInstanceURL(provider, instanceURL),
+		"intent", string(intent),
+		"state", string(decision.State),
+		"configuration", string(decision.Facts.Configuration),
+		"blockers", readinessBlockerCodes(decision.Blockers),
+	)
 	return huma.Error409Conflict((&providerreadiness.NotReadyError{Decision: decision}).Error())
 }
 

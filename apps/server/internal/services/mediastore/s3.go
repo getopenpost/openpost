@@ -5,8 +5,10 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"strings"
@@ -42,9 +44,14 @@ type S3Config struct {
 }
 
 type s3ObjectClient interface {
+	s3ObjectReader
 	PutObject(context.Context, *s3.PutObjectInput, ...func(*s3.Options)) (*s3.PutObjectOutput, error)
 	DeleteObject(context.Context, *s3.DeleteObjectInput, ...func(*s3.Options)) (*s3.DeleteObjectOutput, error)
+}
+
+type s3ObjectReader interface {
 	GetObject(context.Context, *s3.GetObjectInput, ...func(*s3.Options)) (*s3.GetObjectOutput, error)
+	HeadObject(context.Context, *s3.HeadObjectInput, ...func(*s3.Options)) (*s3.HeadObjectOutput, error)
 }
 
 type s3PresignClient interface {
@@ -411,6 +418,86 @@ func (s *S3Storage) OpenRange(ctx context.Context, id string, offset int64) (io.
 		byteRange = fmt.Sprintf("bytes=%d-", offset)
 	}
 	return s.open(ctx, id, byteRange)
+}
+
+// OpenSeeker reads the object's size once, then fetches from the current
+// position with one ranged GET per seek, so http.ServeContent can answer
+// byte-range requests without downloading the whole object.
+func (s *S3Storage) OpenSeeker(ctx context.Context, id string) (io.ReadSeekCloser, error) {
+	headCtx, cancel := s.callContext(ctx)
+	defer cancel()
+	head, err := s.client.HeadObject(headCtx, &s3.HeadObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(cleanObjectKey(id)),
+	})
+	if err != nil {
+		// Callers answer a missing object differently from an unreachable store.
+		var notFound *s3types.NotFound
+		if errors.As(err, &notFound) {
+			return nil, fmt.Errorf("media object %q: %w", id, fs.ErrNotExist)
+		}
+		return nil, err
+	}
+	return &s3Seeker{ctx: ctx, storage: s, id: id, size: aws.ToInt64(head.ContentLength)}, nil
+}
+
+type s3Seeker struct {
+	ctx     context.Context
+	storage *S3Storage
+	id      string
+	size    int64
+	offset  int64
+	// body streams from offset; nil until the next Read.
+	body io.ReadCloser
+}
+
+func (r *s3Seeker) Seek(offset int64, whence int) (int64, error) {
+	next := offset
+	switch whence {
+	case io.SeekStart:
+	case io.SeekCurrent:
+		next += r.offset
+	case io.SeekEnd:
+		next += r.size
+	default:
+		return 0, fmt.Errorf("invalid seek whence %d", whence)
+	}
+	if next < 0 {
+		return 0, fmt.Errorf("invalid media offset %d", next)
+	}
+	if next != r.offset {
+		r.closeBody()
+		r.offset = next
+	}
+	return next, nil
+}
+
+func (r *s3Seeker) Read(buffer []byte) (int, error) {
+	if r.offset >= r.size {
+		return 0, io.EOF
+	}
+	if r.body == nil {
+		body, err := r.storage.OpenRange(r.ctx, r.id, r.offset)
+		if err != nil {
+			return 0, err
+		}
+		r.body = body
+	}
+	read, err := r.body.Read(buffer)
+	r.offset += int64(read)
+	return read, err
+}
+
+func (r *s3Seeker) Close() error {
+	r.closeBody()
+	return nil
+}
+
+func (r *s3Seeker) closeBody() {
+	if r.body != nil {
+		_ = r.body.Close()
+		r.body = nil
+	}
 }
 
 func (s *S3Storage) open(ctx context.Context, id, byteRange string) (io.ReadCloser, error) {

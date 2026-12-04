@@ -1,3 +1,6 @@
+/**
+ * Machine-readable error category on {@link OpenPostError.code}.
+ */
 export type OpenPostErrorCode =
   | "missing_config"
   | "unauthorized"
@@ -12,10 +15,9 @@ export type OpenPostErrorCode =
   | "timeout"
   | "network";
 
-// Retry dispositions tell automation what to do next. `reconcile-first`
-// means the request may have executed (for example the response was lost
-// after dispatch): re-read state before retrying, never blind-retry.
-
+/**
+ * Fields accepted when constructing an {@link OpenPostError}.
+ */
 export interface OpenPostErrorOptions {
   status?: number | undefined;
   code?: OpenPostErrorCode | undefined;
@@ -35,9 +37,9 @@ function firstString(record: Record<string, unknown>, keys: string[]): string {
   return "";
 }
 
-// The server speaks Huma problem details ({ title, detail }) on most routes
-// while a few automation routes use { error, message }. Accept both shapes so
-// callers get the human sentence instead of a bare HTTP status.
+/**
+ * Extracts a human message from an API error body (`detail`, `message`, `error`, or `title`), else returns `fallback`.
+ */
 export function errorMessageFromBody(body: unknown, fallback: string): string {
   if (typeof body === "string") return body.slice(0, 300) || fallback;
   if (isRecord(body)) {
@@ -47,6 +49,9 @@ export function errorMessageFromBody(body: unknown, fallback: string): string {
   return fallback;
 }
 
+/**
+ * Maps an HTTP status to an {@link OpenPostErrorCode}. 400 and 422 map to `validation`; unmapped statuses map to `network`.
+ */
 export function inferCode(status: number | undefined, body: unknown): OpenPostErrorCode {
   if (status === 401) return "unauthorized";
   if (status === 403) return "forbidden";
@@ -62,6 +67,9 @@ export function inferCode(status: number | undefined, body: unknown): OpenPostEr
   return "network";
 }
 
+/**
+ * Parses a `Retry-After` header in seconds into milliseconds, capped at 60 seconds. Returns `undefined` when absent or invalid.
+ */
 export function retryAfterMsFromHeaders(headers: Headers): number | undefined {
   const retryAfter = headers.get("retry-after");
   if (retryAfter === null) return undefined;
@@ -70,16 +78,20 @@ export function retryAfterMsFromHeaders(headers: Headers): number | undefined {
   return Math.min(seconds, 60) * 1000;
 }
 
+/**
+ * What to do after an error: `never`, `after-delay`, `after-reconnect`, or `reconcile-first`.
+ * `reconcile-first` means the request may have run, so read saved state before retrying.
+ * @see {@link https://openpo.st/docs/automate/sdk/reliability#handle-typed-errors}
+ */
 export type OpenPostRetryDisposition =
   | "never"
   | "after-delay"
   | "after-reconnect"
   | "reconcile-first";
 
-// dispositionFor maps an error code to structured retry guidance. HTTP
-// mutations are never auto-retried by the client, so `timeout` and
-// `network` mean after-delay only when the caller can prove idempotency
-// (for example a read, or a write guarded by an idempotency key).
+/**
+ * Maps an error code to its retry disposition. The mapping uses the code only, not the request method. For a write, `timeout` and `network` still return `after-delay`, but the write may already have run: read the saved state first and write again only if the change is missing.
+ */
 export function dispositionFor(code: OpenPostErrorCode): OpenPostRetryDisposition {
   switch (code) {
     case "rate_limited":
@@ -101,10 +113,27 @@ export function dispositionFor(code: OpenPostErrorCode): OpenPostRetryDispositio
   }
 }
 
+/**
+ * Error thrown by every SDK call. Switch on `code` and `disposition`, not the message.
+ * @example
+ * try {
+ *   await openpost.posts.schedule(id, revision);
+ * } catch (error) {
+ *   if (error instanceof OpenPostError && error.code === "conflict") {
+ *     // Re-read the post and reconcile its revision before retrying.
+ *   }
+ *   throw error;
+ * }
+ * @see {@link https://openpo.st/docs/automate/sdk/reliability#handle-typed-errors}
+ */
 export class OpenPostError extends Error {
+  /** HTTP status, when the error came from a response. */
   readonly status: number | undefined;
+  /** Error category. Inferred from `status` when not given. */
   readonly code: OpenPostErrorCode;
+  /** Parsed response body or extra context, when available. */
   readonly details: unknown;
+  /** Server-requested wait in milliseconds, set on rate limits. */
   readonly retryAfterMs: number | undefined;
 
   constructor(message: string, options: OpenPostErrorOptions = {}) {
@@ -116,6 +145,9 @@ export class OpenPostError extends Error {
     this.retryAfterMs = options.retryAfterMs;
   }
 
+  /**
+   * True for `rate_limited`, `server`, `timeout`, and `network`. A true value does not make a write safe to replay, and neither does `disposition`: after a lost write response, read the saved state first and write again only if the change is missing.
+   */
   get retryable(): boolean {
     return (
       this.code === "rate_limited" ||
@@ -125,12 +157,12 @@ export class OpenPostError extends Error {
     );
   }
 
-  // Structured retry guidance derived from the code. `ambiguous` is never
-  // retryable: reconcile first, then decide.
+  /** Retry guidance derived from `code`. */
   get disposition(): OpenPostRetryDisposition {
     return dispositionFor(this.code);
   }
 
+  /** Serializable form for logs and job output. */
   toJSON(): {
     name: string;
     message: string;

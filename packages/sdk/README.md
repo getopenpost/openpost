@@ -12,7 +12,7 @@ const openpost = new OpenPost({
 });
 
 const draft = await openpost.posts.create({
-  workspace_id: await openpost.workspaceId(),
+  workspace_id: openpost.workspaceId(),
   title: "Launch day",
   content_profile: "short_text",
   source_text: "We just shipped our TypeScript SDK.",

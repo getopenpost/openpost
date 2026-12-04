@@ -870,6 +870,14 @@ openpost schedule
   manage posts](/guides/posts) first.
 </Callout>
 
+<AgentPrompt title="Set it up with your agent">
+
+\`\`\`text
+Read https://openpo.st/docs/guides/scheduling.md, then schedule my draft.
+\`\`\`
+
+</AgentPrompt>
+
 <Screenshot src="/docs/assets/screenshots/calendar-light.webp" darkSrc="/docs/assets/screenshots/calendar-dark.webp" alt="Calendar with a scheduled post" caption="Scheduled posts show in Calendar." />
 
 <WhatsNext>
@@ -896,6 +904,10 @@ openpost schedule
   assert.match(markdown, /\*\*Step 1: Write the post\*\*\s+Press `⌘ Enter` to save\./u);
   assert.match(markdown, /\*\*Step 2: Pick a time\*\*\s+```sh\nopenpost schedule\n```/u);
   assert.match(markdown, /\*\*Warning:\*\*\s+Deleting a post cannot be undone\./u);
+  assert.match(
+    markdown,
+    /\*\*Set it up with your agent:\*\*\s+```text\nRead https:\/\/openpo\.st\/docs\/guides\/scheduling\.md, then schedule my draft\.\n```/u,
+  );
   assert.match(
     markdown,
     /\[Find and manage posts\]\(https:\/\/openpo\.st\/docs\/guides\/posts\) first\./u,

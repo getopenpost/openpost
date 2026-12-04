@@ -1,11 +1,9 @@
 import type { OpenPostRetryDisposition } from "./errors.js";
 import type { Post, PostVariant } from "./types.js";
 
-// Per-destination outcome states. `unknown` means OpenPost accepted the work
-// but the SDK cannot prove the provider result: a `published` rendition
-// without a native id, or a `failed` rendition with no error detail. Unknown
-// outcomes must be reconciled (re-read the publication or check the
-// provider), never blind-retried.
+/**
+ * Per-account outcome. `unknown` means the SDK cannot prove the provider result (published without a native id, or failed without error detail); reconcile before retrying.
+ */
 export type VariantOutcomeState =
   | "draft"
   | "ready"
@@ -15,6 +13,7 @@ export type VariantOutcomeState =
   | "failed"
   | "unknown";
 
+/** Outcome of one post variant, with retry guidance. */
 export interface VariantOutcome {
   state: VariantOutcomeState;
   variantId: string;
@@ -40,9 +39,9 @@ function failedDisposition(rendition: PostVariant): {
   return { retryable: false, disposition: "never" };
 }
 
-// describeVariant maps one variant row to an exhaustive outcome. The
-// switch covers every PostVariantStatus, so a new server status fails the
-// build here instead of silently falling through in automation.
+/**
+ * Maps one {@link PostVariant} to a {@link VariantOutcome}.
+ */
 export function describeVariant(rendition: PostVariant): VariantOutcome {
   const base = {
     variantId: rendition.id,
@@ -119,8 +118,12 @@ export function describeVariant(rendition: PostVariant): VariantOutcome {
   }
 }
 
+/**
+ * Aggregate result: `complete` when every variant is published, `partial` when some are published, failed, or unknown, else `pending`.
+ */
 export type PostOutcomeStatus = "pending" | "complete" | "partial";
 
+/** Counts and per-account outcomes for a post. */
 export interface PostOutcomeSummary {
   status: PostOutcomeStatus;
   total: number;
@@ -131,9 +134,13 @@ export interface PostOutcomeSummary {
   outcomes: VariantOutcome[];
 }
 
-// summarizePost derives one aggregate from per-destination outcomes.
-// Partial success is first-class: a post with both live and failed
-// variants reports `partial`, never `failed` or `published`.
+/**
+ * Summarizes a post's per-account results. A finished job does not mean every network published, so call this after `posts.wait`.
+ * @example
+ * const summary = summarizePost(await openpost.posts.get(id));
+ * console.log(summary.status, summary.failed, summary.unknown);
+ * @see {@link https://openpo.st/docs/automate/sdk/reliability#read-the-outcome-per-account}
+ */
 export function summarizePost(publication: Post): PostOutcomeSummary {
   const outcomes = publication.renditions.map(describeVariant);
   let published = 0;

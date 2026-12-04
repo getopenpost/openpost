@@ -1,6 +1,6 @@
 {
   "name": "@getopenpost/cli",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Install and run the OpenPost CLI and MCP proxy from npm. Downloads verified release binaries from GitHub.",
   "keywords": [
     "cli",
@@ -28,6 +28,7 @@
     "bin",
     "dist",
     "README.md",
+    "AGENTS.md",
     "LICENSE"
   ],
   "type": "module",

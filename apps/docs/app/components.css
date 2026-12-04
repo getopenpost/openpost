@@ -321,6 +321,76 @@
   margin: 0;
 }
 
+/* ---------- Agent prompt ---------- */
+.op-agent-prompt {
+  margin-block: 1.5rem 2rem;
+  border: 1px solid var(--color-fd-border);
+  border-radius: var(--theme-radius-lg);
+  background: var(--color-fd-card);
+  overflow: hidden;
+}
+.op-agent-prompt-header {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.6rem 0.6rem 1rem;
+  border-bottom: 1px solid var(--color-fd-border);
+}
+.op-agent-prompt-icon {
+  flex-shrink: 0;
+  color: var(--action-focal);
+}
+.op-agent-prompt-title {
+  flex: 1;
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.op-agent-prompt-open {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 36px;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 0.6rem;
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.8rem;
+  background: transparent;
+  cursor: pointer;
+}
+.op-agent-prompt-open:hover {
+  color: var(--color-fd-foreground);
+  background: var(--color-fd-accent);
+}
+.op-agent-prompt-open:focus-visible {
+  outline: 2px solid var(--color-fd-ring);
+  outline-offset: 2px;
+}
+.op-agent-prompt-body {
+  max-width: none;
+}
+.op-agent-prompt-body > figure,
+.op-agent-prompt-body > div {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+.op-agent-prompt-body [role="region"],
+.op-agent-prompt-body pre {
+  max-height: none;
+}
+/* A prompt is prose: wrap it in the reading font so it reads like a brief. */
+.op-agent-prompt-body pre,
+.op-agent-prompt-body code {
+  font-family: var(--theme-font-sans, inherit);
+  font-size: 0.9rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* ---------- Cards, task cards, feature tiles ---------- */
 .op-cards {
   display: grid;

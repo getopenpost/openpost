@@ -1,3 +1,6 @@
+/**
+ * Provider identity of a mentioned person or page, as returned by `accounts.lookupMentions`.
+ */
 export interface MentionTarget {
   provider: "bluesky" | "mastodon" | "linkedin";
   kind: "person" | "page";
@@ -5,29 +8,35 @@ export interface MentionTarget {
   authority?: string;
   handle?: string;
 }
+/** One mention in a body. `start` and `end` are UTF-8 byte offsets. */
 export interface MentionSpan {
   start: number;
   end: number;
   text: string;
   target: MentionTarget;
 }
+/** Mention spans for a segment or variant body (`version` is 1). */
 export interface Mentions {
   version: 1;
   spans: MentionSpan[];
 }
+/** Per-segment settings, including `mentions`. */
 export interface PostSegmentSettings {
   mentions?: Mentions;
   [key: string]: unknown;
 }
+/** One account matched by a mention search; keep its `target`. */
 export interface MentionCandidate {
   label: string;
   detail: string;
   target: MentionTarget;
 }
+/** Result of `accounts.lookupMentions`. */
 export interface MentionLookup {
   candidates: MentionCandidate[];
   mode: "accounts" | "exact_company";
 }
+/** A variant's override of a shared segment's body, mentions, or media. */
 export interface PostVariantSourceOverride {
   publication_segment_id: string;
   body_override?: string;
@@ -41,6 +50,7 @@ export interface PostVariantSourceOverride {
 // src/types-parity.test.ts fails the build when a declared field is absent
 // from the matching schema or a required schema field is missing here.
 
+/** Content format of a post, such as `short_text` or `thread`. */
 export type ContentProfile =
   | "short_text"
   | "thread"
@@ -51,10 +61,13 @@ export type ContentProfile =
   | "short_video"
   | "long_video";
 
+/** Lifecycle status of a post. `published` and `failed` are final. */
 export type PostStatus = "draft" | "ready" | "scheduled" | "publishing" | "published" | "failed";
 
+/** Where a record was created. SDK records use `sdk`. */
 export type CreationSource = "web" | "api" | "sdk" | "mcp" | "cli" | "autopost" | "unknown";
 
+/** Lifecycle status of one account's variant. */
 export type PostVariantStatus =
   | "draft"
   | "ready"
@@ -63,8 +76,10 @@ export type PostVariantStatus =
   | "published"
   | "failed";
 
+/** Background job status. `completed` and `failed` are final. */
 export type JobStatus = "pending" | "processing" | "completed" | "failed";
 
+/** Reference to an uploaded media item to attach, by `media_id`. */
 export interface PostMediaInput {
   media_id: string;
   role?: string;
@@ -73,6 +88,9 @@ export interface PostMediaInput {
   settings?: Record<string, unknown>;
 }
 
+/**
+ * Shared segment (one thread part or the single body) sent when creating or updating a post.
+ */
 export interface PostSegmentInput {
   id?: string;
   body?: string;
@@ -83,6 +101,7 @@ export interface PostSegmentInput {
   media?: PostMediaInput[];
 }
 
+/** Per-account override of a segment. */
 export interface PostVariantSegmentInput {
   id?: string;
   publication_segment_id?: string;
@@ -100,6 +119,9 @@ export interface PostVariantSegmentInput {
   media?: PostMediaInput[];
 }
 
+/**
+ * Per-account variant to save. `social_account_id` is required; add `target_key` when the account has several subdestinations.
+ */
 export interface PostVariantInput {
   social_account_id: string;
   target_key?: string;
@@ -115,6 +137,9 @@ export interface PostVariantInput {
   segments?: PostVariantSegmentInput[];
 }
 
+/**
+ * Input for `posts.create`. Creating never publishes. Pass `social_account_ids` or `social_set_id` to choose destinations.
+ */
 export interface CreatePostInput {
   workspace_id: string;
   title: string;
@@ -135,6 +160,9 @@ export interface CreatePostInput {
   renditions?: PostVariantInput[];
 }
 
+/**
+ * Input for `posts.update`. `expected_revision` is the revision you last read; a stale value fails with `conflict`.
+ */
 export interface UpdatePostInput {
   expected_revision: number;
   force?: boolean;
@@ -153,6 +181,7 @@ export interface UpdatePostInput {
   renditions?: PostVariantInput[];
 }
 
+/** Filters and paging for `posts.list`. */
 export interface ListPostsQuery {
   workspace_id?: string;
   status?: string;
@@ -165,6 +194,7 @@ export interface ListPostsQuery {
   offset?: number;
 }
 
+/** A variant's resolved segment. */
 export interface PostVariantSegment {
   id: string;
   publication_segment_id: string;
@@ -191,6 +221,7 @@ export interface PostVariantSegment {
   source_overrides?: PostVariantSourceOverride[];
 }
 
+/** A saved shared segment of a post. */
 export interface PostSegment {
   id: string;
   position: number;
@@ -202,6 +233,7 @@ export interface PostSegment {
   url?: string;
 }
 
+/** Compact media description attached to a post or variant. */
 export interface MediaSummary {
   id: string;
   mime_type: string;
@@ -218,6 +250,7 @@ export interface MediaSummary {
   [key: string]: unknown;
 }
 
+/** Provider delivery details recorded for a variant. */
 export interface ProviderDelivery {
   target_key: string;
   state: string;
@@ -232,18 +265,23 @@ export interface ProviderDelivery {
   error_http_status?: number;
 }
 
+/** Repost-specific override for a variant. */
 export interface RepostOverride {
   mode: string;
   target_account_ids?: string[];
   rule?: Record<string, unknown>;
 }
 
+/** Account identity shown on a variant. */
 export interface PostVariantAccountIdentity {
   platform: string;
   display_name: string;
   avatar_url?: string;
 }
 
+/**
+ * A post's variant for one account, with its status, provider result (`external_id`, `external_url`), and error fields. The API calls it a rendition.
+ */
 export interface PostVariant {
   account?: PostVariantAccountIdentity;
   id: string;
@@ -274,6 +312,9 @@ export interface PostVariant {
   error_retryable?: boolean;
 }
 
+/**
+ * A saved post. Pass its `revision` to `publishNow`, `schedule`, `cancel`, and `remove`; per-account results are in `renditions`.
+ */
 export interface Post {
   id: string;
   workspace_id: string;
@@ -307,6 +348,7 @@ export interface Post {
   renditions: PostVariant[];
 }
 
+/** One problem found by `posts.validate`. */
 export interface ValidationIssue {
   severity: string;
   code: string;
@@ -316,23 +358,27 @@ export interface ValidationIssue {
   field?: string;
 }
 
+/** Result of `posts.validate`. */
 export interface PostValidation {
   valid: boolean;
   issues: ValidationIssue[];
 }
 
+/** Result of a post action. `job_id` is set when work was queued; pass it to `jobs.wait`. */
 export interface PostAction {
   message: string;
   job_id?: string;
   revision?: number;
 }
 
+/** Who caused a post event. */
 export interface PostEventActor {
   type?: string;
   id?: string;
   label?: string;
 }
 
+/** Account a post event refers to. */
 export interface PostEventDestination {
   rendition_id: string;
   social_account_id: string;
@@ -342,6 +388,7 @@ export interface PostEventDestination {
   status: string;
 }
 
+/** One entry in a post's event history (`posts.events`). */
 export interface PostEvent {
   id: string;
   workspace_id: string;
@@ -361,6 +408,7 @@ export interface PostEvent {
   created_at: string;
 }
 
+/** A connected social account. */
 export interface SocialAccount {
   id: string;
   platform: string;
@@ -402,28 +450,33 @@ export interface SocialAccount {
   [key: string]: unknown;
 }
 
+/** A network available on the instance. */
 export interface ProviderInfo {
   platform: string;
   display_name?: string;
   [key: string]: unknown;
 }
 
+/** One choice for an account's provider-specific setting. */
 export interface DestinationOption {
   key?: string;
   label?: string;
   [key: string]: unknown;
 }
 
+/** Setting choices for an account, from `accounts.destinationOptions`. */
 export interface DestinationOptionGroups {
   [group: string]: DestinationOption[];
 }
 
+/** Setup state and blockers for a network, from `accounts.readiness`. */
 export interface ProviderReadiness {
   platform?: string;
   status?: string;
   [key: string]: unknown;
 }
 
+/** A saved group of accounts with destination defaults. */
 export interface SocialSet {
   id: string;
   workspace_id: string;
@@ -431,6 +484,7 @@ export interface SocialSet {
   [key: string]: unknown;
 }
 
+/** A media library item. */
 export interface MediaItem {
   id: string;
   workspace_id: string;
@@ -444,11 +498,13 @@ export interface MediaItem {
   [key: string]: unknown;
 }
 
+/** A page of media library items. */
 export interface MediaPage {
   media: MediaItem[];
   total: number;
 }
 
+/** Uploaded media. Use `id` as `media_id` when attaching it to a post. */
 export interface MediaUploadResult {
   width?: number;
   height?: number;
@@ -467,6 +523,7 @@ export interface MediaUploadResult {
   [key: string]: unknown;
 }
 
+/** A background job. Publishing actions return its ID as `job_id`. */
 export interface Job {
   id: string;
   type: string;
@@ -482,6 +539,7 @@ export interface Job {
   [key: string]: unknown;
 }
 
+/** Filters and paging for `jobs.list`. */
 export interface ListJobsQuery {
   workspace_id?: string;
   status?: string;
@@ -489,6 +547,7 @@ export interface ListJobsQuery {
   offset?: number;
 }
 
+/** A workspace the token can open. */
 export interface Workspace {
   id: string;
   name: string;
@@ -509,23 +568,28 @@ export interface Workspace {
   sso_provider_name?: string;
 }
 
+/** Polling bounds for `jobs.wait` and `posts.wait`. */
 export interface WaitOptions {
+  /** Give up after this many milliseconds with a `timeout` error. Default 120000. */
   timeoutMs?: number;
+  /** Delay between polls in milliseconds. Default 3000. */
   intervalMs?: number;
 }
 
+/** Input for `media.prepareImage`: the target account and output profile. */
 export interface PrepareMediaImageInput {
   account_id: string;
   output_profile: string;
   settings?: Record<string, unknown>;
   alt_text?: string;
 }
+/** A derivative image fitted to one account and format. The original is kept. */
 export interface PreparedMediaImage {
   media: MediaUploadResult;
   status: "ready";
 }
 
-// Stored Inbox activity, shared with the REST contract.
+/** One stored Inbox item, such as a comment or review. */
 export interface EngagementItem {
   account_username?: string;
   archived_at?: string;
@@ -568,6 +632,7 @@ export interface EngagementItem {
   updated_at: string;
   workspace_id: string;
 }
+/** Attachment on an Inbox item. */
 export interface EngagementAttachment {
   alt_text?: string;
   mime_type?: string;
@@ -576,6 +641,7 @@ export interface EngagementAttachment {
   type: string;
   url: string;
 }
+/** What an Inbox item is about. */
 export interface EngagementSubject {
   kind: string;
   parent?: PostReference;
@@ -585,31 +651,37 @@ export interface EngagementSubject {
   url?: string;
   visibility?: string;
 }
+/** Review details for an Inbox review item. */
 export interface ReviewContext {
   anonymous: boolean;
   owner_reply?: ReviewReply;
   stars?: number;
 }
+/** Owner reply on a review. */
 export interface ReviewReply {
   policy_violation?: string;
   state: string;
   text: string;
   updated_at?: string;
 }
+/** Link from an Inbox item to a post. */
 export interface PostReference {
   cid: string;
   uri: string;
 }
+/** A page of Inbox items; follow `next_cursor` for older ones. */
 export interface EngagementPage {
   items: EngagementItem[] | null;
   next_cursor?: string;
   sync_states: EngagementSyncState[] | null;
   total: number;
 }
+/** One Inbox item with its detail. */
 export interface EngagementDetail {
   item: EngagementItem;
   parents: EngagementItem[] | null;
 }
+/** Collection state for an Inbox source. */
 export interface EngagementSyncState {
   error_code: string;
   error_message: string;
@@ -622,6 +694,7 @@ export interface EngagementSyncState {
   social_account_id: string;
   status: string;
 }
+/** Result of a refresh request for one capability. */
 export interface RefreshCapabilityOutcome {
   error_code?: string;
   job_ids?: string[] | null;

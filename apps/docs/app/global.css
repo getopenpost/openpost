@@ -364,9 +364,9 @@ a {
 .docs-page-help {
   position: relative;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1.25rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
   margin-top: 3rem;
   padding-top: 1.5rem;
   font-size: 0.85rem;
@@ -389,9 +389,55 @@ a {
   height: 1px;
   background: var(--color-fd-border);
 }
-.docs-page-help span {
+.docs-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+}
+.docs-feedback-question {
+  margin-inline-end: 0.25rem;
   color: var(--color-fd-foreground);
   font-weight: 500;
+}
+.docs-feedback-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 36px;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 0.6rem;
+  color: var(--color-fd-muted-foreground);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+.docs-feedback-button:hover {
+  color: var(--color-fd-foreground);
+  background: var(--color-fd-accent);
+}
+.docs-feedback-button:focus-visible {
+  outline: 2px solid var(--color-fd-ring);
+  outline-offset: 2px;
+}
+.docs-feedback-thanks {
+  margin: 0;
+  color: var(--color-fd-foreground);
+}
+.docs-page-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+}
+.docs-page-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
 }
 .docs-page-help a {
   text-decoration: underline;

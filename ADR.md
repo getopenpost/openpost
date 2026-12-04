@@ -1,17 +1,17 @@
 # Architecture decision records
 
-OpenPost records consequential technical decisions as architecture decision records (ADRs) in [`docs/adr/`](docs/adr/README.md). An ADR states one decision, the context that forced it, the options that were weighed, and the consequences, so contributors, self-hosters and agents can see what was decided and why without access to private planning.
+OpenPost records consequential technical decisions as architecture decision records (ADRs) in [`docs/adr/`](docs/adr/README.md). An ADR states one decision, the context that forced it, the options that were weighed, and the consequences, so contributors, self-hosters and agents can see what was decided and why without reading every issue, spec and commit.
 
 ADRs complement the existing owners; they do not replace them:
 
-| Owner                                        | Holds                                                             |
-| -------------------------------------------- | ----------------------------------------------------------------- |
-| `docs/adr/`                                  | Public decisions and their rationale                              |
-| `docs/specs/`                                | What to build for a larger change; a spec can implement an ADR    |
-| GitHub Issues and pull requests              | Public reports, proposals and the discussion that leads to an ADR |
-| Vikunja and the Hindsight bank (`AGENTS.md`) | Private execution state and durable working memory                |
+| Owner                           | Holds                                                                         |
+| ------------------------------- | ----------------------------------------------------------------------------- |
+| `docs/adr/`                     | Public decisions and their rationale                                          |
+| `docs/specs/`                   | What to build for a larger change; a spec can implement an ADR                |
+| GitHub Issues and pull requests | Work in progress, priorities, reports and the discussion that leads to an ADR |
+| `PRODUCT.md`                    | Durable product terms and scope                                               |
 
-## Three artifacts per ADR
+## Files per ADR
 
 Every ADR lives in its own directory, `docs/adr/NNNN-slug/`, with four files. An ADR is not complete, and cannot be Proposed, until all of them exist and agree with each other.
 

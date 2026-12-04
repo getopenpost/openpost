@@ -25,13 +25,13 @@
 <rect x="112.5" y="225" width="312.5" height="87.5" rx="10" fill="#e0e7ff" stroke="#3730a3" stroke-width="2.5"/>
 <text x="268.75" y="275.75" font-size="19" text-anchor="middle" fill="#1e1b4b" font-weight="700">Maintainer + agents</text>
 <rect x="112.5" y="387.5" width="312.5" height="125" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2.5"/>
-<text x="268.75" y="433" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">Vikunja</text>
-<text x="268.75" y="457" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">private specs</text>
-<text x="268.75" y="481" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">and priorities</text>
+<text x="268.75" y="433" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">GitHub issues</text>
+<text x="268.75" y="457" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">plans, priorities</text>
+<text x="268.75" y="481" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">and discussion</text>
 <rect x="625" y="200" width="312.5" height="137.5" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2.5"/>
-<text x="781.25" y="251.75" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">Hindsight bank</text>
-<text x="781.25" y="275.75" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">private durable</text>
-<text x="781.25" y="299.75" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">decisions</text>
+<text x="781.25" y="251.75" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">docs/specs</text>
+<text x="781.25" y="275.75" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">build plans, no</text>
+<text x="781.25" y="299.75" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">rejected options</text>
 <rect x="112.5" y="600" width="312.5" height="100" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
 <text x="268.75" y="645" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">Commit to main</text>
 <text x="268.75" y="669" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">and release</text>
@@ -42,7 +42,7 @@
 <text x="781.25" y="851.25" font-size="19" text-anchor="middle" fill="#1e1b4b" font-weight="700">Contributors and</text>
 <text x="781.25" y="875.25" font-size="17" text-anchor="middle" fill="#1e1b4b" font-weight="400">self-hosters</text>
 <rect x="112.5" y="1025" width="825" height="125" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2.5"/>
-<text x="525" y="1082.5" font-size="19" text-anchor="middle" fill="#7f1d1d" font-weight="700">Nobody outside can see or question a decision</text>
+<text x="525" y="1082.5" font-size="19" text-anchor="middle" fill="#7f1d1d" font-weight="700">No single place to see or question a decision</text>
 <text x="525" y="1106.5" font-size="17" text-anchor="middle" fill="#7f1d1d" font-weight="400">before it reaches every install</text>
 <rect x="1075" y="225" width="287.5" height="87.5" rx="10" fill="#e0e7ff" stroke="#3730a3" stroke-width="2.5"/>
 <text x="1218.75" y="275.75" font-size="19" text-anchor="middle" fill="#1e1b4b" font-weight="700">Issue or idea</text>
@@ -74,8 +74,8 @@
 <text x="1487.5" y="1106.5" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">before and after they ship</text>
 <rect x="222.35" y="335" width="92.8" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
 <text x="268.75" y="355" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">plans in</text>
-<rect x="459.4" y="253.75" width="131.2" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
-<text x="525" y="273.75" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">remembers in</text>
+<rect x="478.6" y="253.75" width="92.8" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="525" y="273.75" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">specs in</text>
 <rect x="231.95" y="735" width="73.6" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
 <text x="268.75" y="755" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">writes</text>
 <rect x="478.6" y="841.25" width="92.8" height="28" rx="6" fill="#ffffff" stroke="#b91c1c" stroke-width="1.5"/>

@@ -8,9 +8,10 @@
 
 ## Context
 
-OpenPost makes decisions that change how it is built, upgraded and released at a fast pace. Most of the reasoning behind them is recorded, but out of public view:
+OpenPost makes decisions that change how it is built, upgraded and released at a fast pace. The reasoning behind them is recorded, but not as decisions that can be found, questioned and checked:
 
-- `AGENTS.md` names Vikunja as the owner of specs, priorities and execution state, and the Hindsight bank `rodrigo` as the owner of durable product decisions and constraints. Neither is visible to contributors or self-hosters.
+- GitHub Issues and pull requests own work in progress, specs under discussion, priorities and execution state (`AGENTS.md`). The discussion is public, but the outcome is spread across comments, is not versioned with the code that implements it, and closes with the issue.
+- `PRODUCT.md` owns durable product terms and scope. It says what OpenPost is, not which technical alternatives were weighed for a change.
 - `docs/specs/` holds detailed specs for larger changes. [`v8-postgres.md`](../../specs/v8-postgres.md), for example, sets goals, non-goals and a "zero-touch upgrade for v7 self-hosters" requirement. Specs describe what to build; they do not record which alternatives were rejected, who decided, or how the decision is confirmed after release.
 - `docs/research/` holds measured investigations, such as the CI delivery design of 2026-10-29, with decision tables that are internal working notes rather than decisions.
 
@@ -27,7 +28,7 @@ We will record consequential technical decisions as ADRs in `docs/adr/`, followi
 - ADRs use the lifecycle Proposed → Accepted or Rejected, later Superseded or Deprecated, with a maintainer as the decider;
 - `AGENTS.md` and the `agent-workflow` skill route that work through `ADR.md`, and agents stop at a Proposed ADR until a maintainer decides.
 
-Vikunja, Hindsight, specs and research keep their current roles. An ADR links the spec that implements it, and a spec links the ADR it implements.
+GitHub Issues, `PRODUCT.md`, specs and research keep their current roles. An ADR links the issue where it is discussed and the spec that implements it, and a spec links the ADR it implements.
 
 ## Consequences
 
@@ -38,9 +39,8 @@ Vikunja, Hindsight, specs and research keep their current roles. An ADR links th
 
 ## Alternatives considered
 
-- **Keep decisions in Vikunja and Hindsight only.** Efficient for the maintainer, but invisible to everyone else, which is the problem this ADR addresses.
 - **Use `docs/specs/` for decisions.** Specs are long and describe a build; they change as the build progresses. Mixing decision records into them makes it hard to see what was decided, when, and what was rejected.
-- **GitHub Discussions or issues only.** Good for discussion, but the outcome is spread across comments and is not versioned with the code that implements it.
+- **Keep decisions in GitHub Issues.** Good for discussion and already where work is tracked, but the outcome is spread across comments, is not versioned with the code that implements it, and is hard to find once the issue is closed. An ADR records the outcome and links back to the issue.
 
 ## Confirmation
 

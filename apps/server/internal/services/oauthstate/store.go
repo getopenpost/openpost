@@ -28,6 +28,9 @@ type Payload struct {
 	Platform        string `json:"platform"`
 	ServerName      string `json:"server_name,omitempty"`
 	ExecutionIntent string `json:"execution_intent"`
+	// CodeVerifierEncrypted is a PKCE code verifier encrypted with the token
+	// encryptor. It is never stored in plaintext.
+	CodeVerifierEncrypted []byte `json:"code_verifier_encrypted,omitempty"`
 }
 
 func NewStore(db *bun.DB) *Store {

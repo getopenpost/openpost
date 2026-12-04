@@ -1,10 +1,12 @@
 ---
 title: X
-description: Set up X OAuth 1.0a user authentication so a workspace can publish to X from your instance.
+description: Set up X OAuth 2.0 user authentication so a workspace can publish to X from your instance.
 icon: x
 ---
 
-OpenPost uses X OAuth 1.0a user authentication to connect an account and publish on its behalf. Your X developer app needs the API access and user permissions for the actions you plan to use.
+OpenPost connects X accounts with OAuth 2.0 (Authorization Code with PKCE) and publishes on their behalf. Your X developer app needs the API access and user permissions for the actions you plan to use.
+
+X apps created on or after December 1, 2026 cannot enable OAuth 1.0a, and X retires OAuth 1.0a for existing apps on January 31, 2027. Instances configured with OAuth 1.0a only keep working until then. Add OAuth 2.0 credentials before that date, as described in [Move from OAuth 1.0a](#move-from-oauth-10a).
 
 ## What you need
 
@@ -22,8 +24,8 @@ OpenPost uses X OAuth 1.0a user authentication to connect an account and publish
   <Step title="Create a Project and App.">
     In the [developer portal](https://developer.x.com/en/portal/dashboard), create one, or open an existing App.
   </Step>
-  <Step title="Enable OAuth 1.0a with the right permissions.">
-    In the user authentication settings, enable **OAuth 1.0a**. Choose **Read and write** for publishing. Choose **Read, write, and Direct Messages** only if you will use OpenPost's optional Direct messages feature and your X API access supports it.
+  <Step title="Set up OAuth 2.0 user authentication.">
+    In the user authentication settings, choose **Web App, Automated App or Bot** as the type of app, which makes OpenPost a confidential client. Choose **Read and write** for publishing. Choose **Read, write, and Direct Messages** only if you will use OpenPost's optional Direct messages feature and your X API access supports it.
   </Step>
   <Step title="Register the callback URL.">
     Add this callback, using your own domain, then save the user authentication settings:
@@ -33,16 +35,40 @@ https://post.example.com/api/v1/accounts/x/callback
 ```
 
   </Step>
-  <Step title="Copy the API Key and API Key Secret.">
-    They are under **Keys and tokens** and are the OAuth 1.0a consumer credentials. Do not use the OAuth 2.0 Client ID and Client Secret.
+  <Step title="Copy the OAuth 2.0 Client ID and Client Secret.">
+    They are under **Keys and tokens**. X shows the Client Secret only once, so store it safely.
   </Step>
 </Steps>
 
-X explains [developer app permissions](https://docs.x.com/fundamentals/developer-apps) and the [OAuth 1.0a flow](https://docs.x.com/fundamentals/authentication/oauth-1-0a/overview).
+OpenPost requests the scopes `tweet.read tweet.write users.read media.write offline.access`. They cover the profile, posts, reposts, media upload and refresh tokens, so accounts stay connected without signing in again. X explains [developer app permissions](https://docs.x.com/fundamentals/developer-apps) and the [OAuth 2.0 flow](https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code).
 
 ## Save the credentials in OpenPost
 
-In **Settings → Advanced → Configuration → Provider apps**, choose **X** and enter the API Key as the client ID and the API Key Secret as the client secret. To use the environment instead, add an `OPENPOST_PROVIDER_APPS` entry with `"provider": "x"`, your client ID and secret as `client_id` and `client_secret`, and `redirect_uri` set to `https://post.example.com/api/v1/accounts/x/callback`, with your own domain. Restart OpenPost afterwards. The [provider apps](/self-hosting/configuration#provider-apps) section has the JSON format and says which method wins.
+Set the OAuth 2.0 credentials in the environment and restart OpenPost:
+
+```bash
+X_OAUTH2_CLIENT_ID=your-oauth2-client-id
+X_OAUTH2_CLIENT_SECRET=your-oauth2-client-secret
+```
+
+To use `OPENPOST_PROVIDER_APPS` instead, add an entry with `"provider": "x"`, your credentials as `oauth2_client_id` and `oauth2_client_secret`, and `redirect_uri` set to `https://post.example.com/api/v1/accounts/x/callback`, with your own domain:
+
+```json
+[{ "provider": "x", "oauth2_client_id": "your-oauth2-client-id", "oauth2_client_secret": "your-oauth2-client-secret", "redirect_uri": "https://post.example.com/api/v1/accounts/x/callback" }]
+```
+
+The [provider apps](/self-hosting/configuration#provider-apps) section has the JSON format and says which method wins. An environment entry for X replaces a saved X provider app, so keep all X credentials in the same place.
+
+## Move from OAuth 1.0a
+
+If your instance already connects X with the OAuth 1.0a API Key and Secret (`X_CLIENT_ID` and `X_CLIENT_SECRET`, or `client_id` and `client_secret` for X), keep them and add the OAuth 2.0 Client ID and Secret of the **same** X app next to them:
+
+- `X_OAUTH2_CLIENT_ID` and `X_OAUTH2_CLIENT_SECRET` beside `X_CLIENT_ID` and `X_CLIENT_SECRET`, or
+- `oauth2_client_id` and `oauth2_client_secret` in the same `OPENPOST_PROVIDER_APPS` entry as `client_id` and `client_secret`.
+
+After a restart, new connections use OAuth 2.0. Each connected account moves to OAuth 2.0 the next time OpenPost uses it, through X's token exchange, so nobody has to reconnect. If the exchange fails, for example because X is busy or the OAuth 2.0 credentials belong to a different X app, OpenPost keeps using OAuth 1.0a for that account and tries again later. Check the server log for `Credential upgrade deferred` if accounts do not move to OAuth 2.0.
+
+Without OAuth 2.0 credentials, OpenPost keeps using OAuth 1.0a and logs a warning at startup. That stops working on January 31, 2027.
 
 ## Connect and test
 
@@ -61,7 +87,7 @@ In **Settings → Advanced → Configuration → Provider apps**, choose **X** a
 
 ### OAuth fails
 
-Check that OAuth 1.0a is enabled and that the callback matches the configured URL exactly. Confirm you copied the API Key pair, not the OAuth 2.0 credentials.
+Check that OAuth 2.0 is set up as a Web App, that the callback matches the configured URL exactly, and that you copied the OAuth 2.0 Client ID and Client Secret, not the API Key pair. If X reports that OAuth 1.0a is not available for your app, set `X_OAUTH2_CLIENT_ID` and `X_OAUTH2_CLIENT_SECRET`.
 
 ### OAuth succeeds but a post fails
 

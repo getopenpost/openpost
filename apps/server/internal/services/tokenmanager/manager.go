@@ -33,6 +33,8 @@ const (
 
 var errObsoleteRefreshTarget = errors.New("token refresh target is obsolete")
 
+const transientRefreshError = "provider_refresh_transient"
+
 // IsObsoleteRefreshTarget reports whether a durable refresh job no longer has
 // an active credential owner and can finish without retrying or alerting.
 func IsObsoleteRefreshTarget(err error) bool {
@@ -80,6 +82,9 @@ func (tm *TokenManager) GetValidAccessToken(ctx context.Context, accountID strin
 
 	if account.OAuthGrantID == "" {
 		return tm.getValidLegacyAccessToken(ctx, account)
+	}
+	if token, handled, err := tm.upgradeGrantCredential(ctx, account, grant); handled {
+		return token, err
 	}
 	if grant.AccessTokenExpiresAt.IsZero() {
 		return tm.crypto.Decrypt(grant.AccessTokenEnc)
@@ -146,6 +151,9 @@ func (tm *TokenManager) ForceRefreshGrant(ctx context.Context, grantID string) (
 }
 
 func (tm *TokenManager) forceRefreshGrant(ctx context.Context, account *models.SocialAccount, grant *models.OAuthGrant) (string, error) {
+	if token, handled, err := tm.upgradeGrantCredential(ctx, account, grant); handled {
+		return token, err
+	}
 	provider, err := tm.providerForAccount(account)
 	if err != nil {
 		return "", err
@@ -501,7 +509,7 @@ func (tm *TokenManager) releaseTransientRefreshLease(ctx context.Context, grantI
 		Set("refresh_lease_owner = ''").
 		Set("refresh_lease_expires_at = NULL").
 		Set("last_refresh_finished_at = ?", now).
-		Set("last_refresh_error = 'provider_refresh_transient'").
+		Set("last_refresh_error = ?", transientRefreshError).
 		Set("updated_at = ?", now).
 		Where("id = ? AND workspace_id = ? AND refresh_lease_owner = ?", grantID, workspaceID, owner).
 		Exec(ctx)

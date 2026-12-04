@@ -216,16 +216,21 @@ func AppFingerprint(config platform.AppConfig) (string, error) {
 			BotUsername: config.BotUsername, RedirectURI: config.RedirectURI,
 		})
 	}
+	// The X OAuth 2.0 client changes the authorization protocol, so it is
+	// part of the app identity. Omitted when unset, which keeps fingerprints
+	// of OAuth 1.0a-only X apps unchanged.
 	return digestJSON(struct {
-		Provider    string `json:"provider"`
-		ClientID    string `json:"client_id"`
-		RedirectURI string `json:"redirect_uri"`
-		InstanceURL string `json:"instance_url"`
+		Provider       string `json:"provider"`
+		ClientID       string `json:"client_id"`
+		RedirectURI    string `json:"redirect_uri"`
+		InstanceURL    string `json:"instance_url"`
+		OAuth2ClientID string `json:"oauth2_client_id,omitempty"`
 	}{
-		Provider:    config.Provider,
-		ClientID:    config.ClientID,
-		RedirectURI: config.RedirectURI,
-		InstanceURL: config.InstanceURL,
+		Provider:       config.Provider,
+		ClientID:       config.ClientID,
+		RedirectURI:    config.RedirectURI,
+		InstanceURL:    config.InstanceURL,
+		OAuth2ClientID: config.OAuth2ClientID,
 	})
 }
 

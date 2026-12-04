@@ -145,6 +145,8 @@ type Config struct {
 	TwitterClientID                string
 	TwitterClientSecret            string
 	TwitterRedirectURI             string
+	XOAuth2ClientID                string
+	XOAuth2ClientSecret            string
 	XMonthlyBudgetMicrousd         int64
 	XPostCreateCostMicrousd        int64
 	XPostCreateWithURLCostMicrousd int64
@@ -364,6 +366,8 @@ func Load() *Config {
 		TwitterClientID:                getEnvWithFallbacks("X_CLIENT_ID", "", "TWITTER_CLIENT_ID"),
 		TwitterClientSecret:            getEnvWithFallbacks("X_CLIENT_SECRET", "", "TWITTER_CLIENT_SECRET"),
 		TwitterRedirectURI:             oauthRedirectFromFrontend("X_REDIRECT_URI", "TWITTER_REDIRECT_URI", frontendURL, "/api/v1/accounts/x/callback"),
+		XOAuth2ClientID:                getEnvDefault("X_OAUTH2_CLIENT_ID", ""),
+		XOAuth2ClientSecret:            getEnvDefault("X_OAUTH2_CLIENT_SECRET", ""),
 		XMonthlyBudgetMicrousd:         getEnvInt64("OPENPOST_X_MONTHLY_BUDGET_MICROUSD", 5_000_000),
 		XPostCreateCostMicrousd:        getEnvInt64("OPENPOST_X_POST_CREATE_COST_MICROUSD", 15_000),
 		XPostCreateWithURLCostMicrousd: getEnvInt64("OPENPOST_X_POST_CREATE_WITH_URL_COST_MICROUSD", 200_000),
@@ -455,6 +459,7 @@ func finalizeLoadedConfig(cfg *Config, encryptionKeyIDErr error) {
 			cfg.ProviderApps = mergeProviderApps(cfg.ProviderApps, defaultProviderAppConfig(cfg, apps)...)
 		}
 	}
+	warnOnXOAuth1Only(cfg.ProviderApps)
 	loadPreviousEncryptionKeys(cfg)
 	mediaSigningKey, mediaSigningKeyErr := getEncryptionKeyringEnvDefault("OPENPOST_MEDIA_SIGNING_KEY", cfg.EncryptionKey)
 	cfg.MediaSigningKey = mediaSigningKey
@@ -544,12 +549,14 @@ func resolveMediaURL(mediaURL, publicURL string) string {
 
 func providerAppsFromLegacyConfig(cfg *Config) []platform.AppConfig {
 	apps := []platform.AppConfig{{Provider: "bluesky"}, {Provider: "devnull"}, {Provider: "discord"}, {Provider: "peertube"}, {Provider: "lemmy"}, {Provider: "piefed"}}
-	if cfg.TwitterClientID != "" {
+	if cfg.TwitterClientID != "" || cfg.XOAuth2ClientID != "" {
 		apps = append(apps, platform.AppConfig{
-			Provider:     "x",
-			ClientID:     cfg.TwitterClientID,
-			ClientSecret: cfg.TwitterClientSecret,
-			RedirectURI:  cfg.TwitterRedirectURI,
+			Provider:           "x",
+			ClientID:           cfg.TwitterClientID,
+			ClientSecret:       cfg.TwitterClientSecret,
+			RedirectURI:        cfg.TwitterRedirectURI,
+			OAuth2ClientID:     cfg.XOAuth2ClientID,
+			OAuth2ClientSecret: cfg.XOAuth2ClientSecret,
 		})
 	}
 	for _, server := range cfg.MastodonServers {
@@ -1163,6 +1170,16 @@ func ignoredBarePaddleVars() []string {
 // production. The check only fires when neither env var was set
 // explicitly, so `devenv shell` and any operator who has set a real URL
 // are not affected.
+// warnOnXOAuth1Only flags an X app configured without OAuth 2.0 credentials.
+// It keeps working with OAuth 1.0a until X retires it, so it does not block.
+func warnOnXOAuth1Only(apps []platform.AppConfig) {
+	for _, app := range apps {
+		if app.Provider == "x" && app.ClientID != "" && app.OAuth2ClientID == "" {
+			log.Printf("WARNING: X is configured with OAuth 1.0a only. X retires OAuth 1.0a on January 31, 2027, and new X apps cannot enable it. Set X_OAUTH2_CLIENT_ID and X_OAUTH2_CLIENT_SECRET (or oauth2_client_id and oauth2_client_secret in OPENPOST_PROVIDER_APPS) to migrate connected X accounts to OAuth 2.0.")
+		}
+	}
+}
+
 func warnOnPlaceholderURL(cfg *Config) {
 	if envValueSet("OPENPOST_APP_URL") {
 		return

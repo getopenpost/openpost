@@ -32,6 +32,12 @@ type XAdapter struct {
 	messagingQuotaPending sync.Map
 	requestMeta           sync.Map
 	cleanupDone           chan struct{}
+	// OAuth 2.0 client of the same X app; see x_oauth2.go.
+	oauth2ClientID     string
+	oauth2ClientSecret string
+	oauth2APIBaseURL   string
+	oauth2AuthorizeURL string
+	httpClient         *http.Client
 }
 
 const (
@@ -90,6 +96,13 @@ func NewXAdapter(clientID, clientSecret, redirectURI string) *XAdapter {
 }
 
 func (x *XAdapter) AuthorizationGrantDescriptor() AuthorizationGrantDescriptor {
+	if x.OAuth2Enabled() {
+		return AuthorizationGrantDescriptor{
+			ProjectID:     x.oauth2ClientID,
+			ExecutionMode: "oauth2",
+			Evidence:      map[string]string{"protocol": "oauth2", "exchange": "authorization_code_pkce"},
+		}
+	}
 	return AuthorizationGrantDescriptor{
 		ProjectID:     x.consumerKey,
 		ExecutionMode: "oauth1",
@@ -206,7 +219,10 @@ func (x *XAdapter) GetRequestMetaForRequestToken(requestToken string) (XRequestM
 	return meta, true
 }
 
-func (x *XAdapter) ExchangeCode(_ context.Context, _ string, extra map[string]string) (*TokenResult, error) {
+func (x *XAdapter) ExchangeCode(ctx context.Context, code string, extra map[string]string) (*TokenResult, error) {
+	if verifier := extra["code_verifier"]; verifier != "" {
+		return x.exchangeOAuth2Code(ctx, code, verifier)
+	}
 	oauthToken := extra["oauth_token"]
 	oauthVerifier := extra["oauth_verifier"]
 	if oauthToken == "" || oauthVerifier == "" {
@@ -272,13 +288,9 @@ func (x *XAdapter) ExchangeCode(_ context.Context, _ string, extra map[string]st
 
 	return &TokenResult{
 		AccessToken: combined,
-		TokenType:   "OAuth1",
+		TokenType:   XOAuth1TokenType,
 		Extra:       resultExtra,
 	}, nil
-}
-
-func (x *XAdapter) RefreshToken(_ context.Context, _ RefreshTokenInput) (*TokenResult, error) {
-	return nil, fmt.Errorf("x oauth1 tokens do not support refresh")
 }
 
 func (x *XAdapter) GetProfile(ctx context.Context, accessToken string) (*UserProfile, error) {
@@ -484,6 +496,9 @@ func (x *XAdapter) uploadMediaSimple(ctx context.Context, token string, data []b
 }
 
 func (x *XAdapter) uploadMediaSimpleResult(ctx context.Context, accessToken string, data []byte, mediaCategory string) (ResumableMediaUploadState, error) {
+	if isXBearerToken(accessToken) {
+		return x.uploadMediaSimpleV2(ctx, accessToken, data, mediaCategory)
+	}
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
 	if err := writer.WriteField("media_category", mediaCategory); err != nil {
@@ -545,9 +560,6 @@ func (x *XAdapter) uploadMediaChunkedResumable(ctx context.Context, accessToken,
 		return "", err
 	}
 	mediaID := state.ProviderMediaID
-	finalizeValues := url.Values{}
-	finalizeValues.Set("command", "FINALIZE")
-	finalizeValues.Set("media_id", mediaID)
 
 	state.OpaqueState = "finalizing"
 	state.Status = MediaUploadUploaded
@@ -555,31 +567,44 @@ func (x *XAdapter) uploadMediaChunkedResumable(ctx context.Context, accessToken,
 	if err := checkpoint(state); err != nil {
 		return "", err
 	}
-	respBody, err := x.doSignedRequest(ctx, accessToken, "POST", x.uploadURL("/1.1/media/upload.json"), strings.NewReader(finalizeValues.Encode()), map[string]string{
-		headerContentType: contentTypeForm,
-	})
+	processingInfo, err := x.finalizeMedia(ctx, accessToken, mediaID)
 	if err != nil {
-		return "", fmt.Errorf("x FINALIZE: %w", err)
-	}
-
-	var finalizeResp struct {
-		ProcessingInfo *xMediaProcessingInfo `json:"processing_info"`
-	}
-	if err := json.Unmarshal(respBody, &finalizeResp); err != nil {
-		return "", fmt.Errorf("decoding X FINALIZE: %w", err)
+		return "", err
 	}
 
 	state.OpaqueState = "processing"
 	if err := checkpoint(state); err != nil {
 		return "", err
 	}
-	if finalizeResp.ProcessingInfo != nil {
-		if err := x.waitForMediaProcessing(ctx, accessToken, mediaID, finalizeResp.ProcessingInfo, state.SessionExpiresAt); err != nil {
+	if processingInfo != nil {
+		if err := x.waitForMediaProcessing(ctx, accessToken, mediaID, processingInfo, state.SessionExpiresAt); err != nil {
 			return "", err
 		}
 	}
 
 	return mediaID, nil
+}
+
+func (x *XAdapter) finalizeMedia(ctx context.Context, accessToken, mediaID string) (*xMediaProcessingInfo, error) {
+	if isXBearerToken(accessToken) {
+		return x.finalizeMediaV2(ctx, accessToken, mediaID)
+	}
+	finalizeValues := url.Values{}
+	finalizeValues.Set("command", "FINALIZE")
+	finalizeValues.Set("media_id", mediaID)
+	respBody, err := x.doSignedRequest(ctx, accessToken, "POST", x.uploadURL("/1.1/media/upload.json"), strings.NewReader(finalizeValues.Encode()), map[string]string{
+		headerContentType: contentTypeForm,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("x FINALIZE: %w", err)
+	}
+	var finalizeResp struct {
+		ProcessingInfo *xMediaProcessingInfo `json:"processing_info"`
+	}
+	if err := json.Unmarshal(respBody, &finalizeResp); err != nil {
+		return nil, fmt.Errorf("decoding X FINALIZE: %w", err)
+	}
+	return finalizeResp.ProcessingInfo, nil
 }
 
 type xMediaProcessingInfo struct {
@@ -689,20 +714,7 @@ func (x *XAdapter) publish(ctx context.Context, accessToken string, req *Publish
 			altText = req.MediaAltTexts[i]
 		}
 		if altText != "" {
-			metaPayload := map[string]interface{}{
-				"media_id": mediaID,
-				"alt_text": map[string]string{
-					jsonFieldText: altText,
-				},
-			}
-			metaBody, err := jsonMarshal(metaPayload)
-			if err != nil {
-				return "", fmt.Errorf("marshaling X media metadata: %w", err)
-			}
-			_, err = x.doSignedRequest(ctx, accessToken, "POST", x.uploadURL("/1.1/media/metadata/create.json"), bytes.NewReader(metaBody), map[string]string{
-				headerContentType: contentTypeJSON,
-			})
-			if err != nil {
+			if err := x.setMediaAltText(ctx, accessToken, mediaID, altText); err != nil {
 				return "", fmt.Errorf("setting X media alt text: %w", err)
 			}
 		}
@@ -734,6 +746,23 @@ func (x *XAdapter) publish(ctx context.Context, accessToken string, req *Publish
 	}
 
 	return result.Data.ID, nil
+}
+
+func (x *XAdapter) setMediaAltText(ctx context.Context, accessToken, mediaID, altText string) error {
+	if isXBearerToken(accessToken) {
+		return x.setMediaAltTextV2(ctx, accessToken, mediaID, altText)
+	}
+	metaBody, err := jsonMarshal(map[string]interface{}{
+		"media_id": mediaID,
+		"alt_text": map[string]string{jsonFieldText: altText},
+	})
+	if err != nil {
+		return fmt.Errorf("marshaling X media metadata: %w", err)
+	}
+	_, err = x.doSignedRequest(ctx, accessToken, "POST", x.uploadURL("/1.1/media/metadata/create.json"), bytes.NewReader(metaBody), map[string]string{
+		headerContentType: contentTypeJSON,
+	})
+	return err
 }
 
 func (x *XAdapter) Repost(ctx context.Context, accessToken, targetAccountID string, req RepostRequest) (RepostResult, error) {
@@ -1057,7 +1086,12 @@ func (x *XAdapter) doSignedRequest(ctx context.Context, combinedAccessToken, met
 	return x.doSignedRequestObserved(ctx, combinedAccessToken, method, requestURL, body, headers, nil)
 }
 
+// doSignedRequestObserved authenticates with the stored credential's own
+// protocol: Bearer for OAuth 2.0 tokens, an OAuth 1.0a signature otherwise.
 func (x *XAdapter) doSignedRequestObserved(ctx context.Context, combinedAccessToken, method, requestURL string, body io.Reader, headers map[string]string, observe func(int, http.Header) error) ([]byte, error) {
+	if isXBearerToken(combinedAccessToken) {
+		return x.doBearerRequest(ctx, combinedAccessToken, method, requestURL, body, headers, observe)
+	}
 	accessToken, accessSecret, err := splitXCombinedToken(combinedAccessToken)
 	if err != nil {
 		return nil, err
@@ -1089,29 +1123,7 @@ func (x *XAdapter) doSignedRequestObserved(ctx context.Context, combinedAccessTo
 			return nil, err
 		}
 	}
-
-	// X API responses are small JSON payloads. Bound the read with the
-	// shared 16 MB cap.
-	respBody, err := readProviderBody(resp)
-	if err != nil {
-		if isResponseTooLarge(err) {
-			return nil, err
-		}
-		return nil, fmt.Errorf("reading response: %w", err)
-	}
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		providerErr := NewHTTPError(resp.StatusCode, resp.Header, respBody)
-		if resp.StatusCode == http.StatusPaymentRequired {
-			var typed *HTTPError
-			if errors.As(providerErr, &typed) {
-				typed.Code = "x:credits_depleted"
-			}
-		}
-		return nil, providerErr
-	}
-
-	return respBody, nil
+	return readXResponse(resp)
 }
 
 func splitXCombinedToken(combined string) (string, string, error) {

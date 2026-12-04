@@ -203,7 +203,7 @@ func (h *OAuthHandler) generateProviderAuthURL(
 	intent providerreadiness.ExecutionIntent,
 ) (*GetAuthURLOutput, error) {
 	if input.Platform == "x" {
-		return generateXAuthURL(input, userID, adapter, intent)
+		return h.generateXAuthURL(ctx, input, userID, adapter, intent)
 	}
 	state, err := h.oauthStates.Create(ctx, oauthstate.Payload{
 		UserID: userID, WorkspaceID: input.WorkspaceID, Platform: input.Platform,
@@ -221,7 +221,8 @@ func (h *OAuthHandler) generateProviderAuthURL(
 	return resp, nil
 }
 
-func generateXAuthURL(
+func (h *OAuthHandler) generateXAuthURL(
+	ctx context.Context,
 	input *GetAuthURLInput,
 	userID string,
 	adapter platform.Adapter,
@@ -231,6 +232,9 @@ func generateXAuthURL(
 	if !ok {
 		return nil, huma.Error500InternalServerError("x adapter type mismatch")
 	}
+	if xAdapter.OAuth2Enabled() {
+		return h.generateXOAuth2AuthURL(ctx, input, userID, xAdapter, intent)
+	}
 	authURL, err := xAdapter.GenerateAuthURLWithIntent(userID, input.WorkspaceID, string(intent))
 	if err != nil {
 		log.Printf("[X OAuth] auth url generation failed: %v", err)
@@ -239,6 +243,41 @@ func generateXAuthURL(
 	resp := &GetAuthURLOutput{}
 	resp.Body.URL = authURL
 	return resp, nil
+}
+
+// generateXOAuth2AuthURL starts OAuth 2.0 PKCE. The verifier is stored
+// encrypted in the single-use OAuth state.
+func (h *OAuthHandler) generateXOAuth2AuthURL(
+	ctx context.Context,
+	input *GetAuthURLInput,
+	userID string,
+	xAdapter *platform.XAdapter,
+	intent providerreadiness.ExecutionIntent,
+) (*GetAuthURLOutput, error) {
+	verifier, err := platform.NewXOAuth2CodeVerifier()
+	if err != nil {
+		return nil, huma.Error500InternalServerError("failed to create oauth state")
+	}
+	encryptedVerifier, err := h.crypto.Encrypt(verifier)
+	if err != nil {
+		return nil, huma.Error500InternalServerError("failed to create oauth state")
+	}
+	state, err := h.oauthStates.Create(ctx, oauthstate.Payload{
+		UserID: userID, WorkspaceID: input.WorkspaceID, Platform: input.Platform,
+		ExecutionIntent: string(intent), CodeVerifierEncrypted: encryptedVerifier,
+	})
+	if err != nil {
+		return nil, huma.Error500InternalServerError("failed to create oauth state")
+	}
+	resp := &GetAuthURLOutput{}
+	resp.Body.URL = xAdapter.OAuth2AuthorizationURL(state, verifier)
+	return resp, nil
+}
+
+// isXOAuth1Callback reports an OAuth 1.0a callback, which carries the request
+// token instead of OAuth state.
+func isXOAuth1Callback(input *OAuthCallbackInput) bool {
+	return input.Platform == "x" && (input.OAuthToken != "" || input.Denied != "")
 }
 
 //nolint:gocyclo
@@ -349,7 +388,7 @@ func (h *OAuthHandler) resolveOAuthCallbackSession(ctx context.Context, input *O
 	var adapter platform.Adapter
 
 	extra := make(map[string]string)
-	if input.Platform == "x" {
+	if isXOAuth1Callback(input) {
 		var err error
 		adapter, err = h.getProvider(input.Platform, input.ServerName)
 		if err != nil {
@@ -360,7 +399,7 @@ func (h *OAuthHandler) resolveOAuthCallbackSession(ctx context.Context, input *O
 		extra["oauth_verifier"] = input.Verifier
 	}
 
-	if input.Platform == "x" {
+	if isXOAuth1Callback(input) {
 		xAdapter, ok := adapter.(*platform.XAdapter)
 		if !ok {
 			resp, err := h.redirectWithOAuthFailure(input.Platform, "provider_unavailable", nil)
@@ -387,6 +426,14 @@ func (h *OAuthHandler) resolveOAuthCallbackSession(ctx context.Context, input *O
 		userID = statePayload.UserID
 		workspaceID = statePayload.WorkspaceID
 		executionIntent = statePayload.ExecutionIntent
+		if input.Platform == "x" {
+			verifier, err := h.crypto.Decrypt(statePayload.CodeVerifierEncrypted)
+			if err != nil || verifier == "" {
+				resp, err := h.redirectWithOAuthFailure(input.Platform, "invalid_state", nil, workspaceID)
+				return nil, resp, err
+			}
+			extra["code_verifier"] = verifier
+		}
 		switch input.Platform {
 		case mastodonProvider, pixelfedProvider:
 			input.ServerName = statePayload.ServerName
@@ -418,7 +465,7 @@ func (h *OAuthHandler) resolveOAuthCallbackSession(ctx context.Context, input *O
 }
 
 func (h *OAuthHandler) resolveOAuthCallbackAdapter(ctx context.Context, input *OAuthCallbackInput, session *oauthCallbackSession) (*huma.StreamResponse, error) {
-	if input.Platform != "x" {
+	if session.adapter == nil {
 		var err error
 		if isCompatOAuthProvider(input.Platform) {
 			session.adapter, _, err = h.getCompatProvider(ctx, input.Platform, input.ServerName, "")
@@ -439,7 +486,7 @@ func (h *OAuthHandler) resolveOAuthCallbackAdapter(ctx context.Context, input *O
 }
 
 func (h *OAuthHandler) callbackErrorWorkspace(ctx context.Context, input *OAuthCallbackInput) string {
-	if input.Platform == "x" {
+	if isXOAuth1Callback(input) {
 		adapter, err := h.getProvider(input.Platform, input.ServerName)
 		if err != nil {
 			return ""

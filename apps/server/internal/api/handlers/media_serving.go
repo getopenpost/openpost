@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -50,7 +51,7 @@ func (h *MediaHandler) serveStoredObject(c echo.Context, key, contentType string
 	if seekable, ok := h.storage.(mediastore.SeekableBlobStorage); ok {
 		content, err := seekable.OpenSeeker(ctx, key)
 		if err != nil {
-			return c.JSON(http.StatusNotFound, map[string]string{fieldError: missing})
+			return storedObjectError(c, err, missing)
 		}
 		defer content.Close()
 		http.ServeContent(c.Response(), c.Request(), "", modified, content)
@@ -58,10 +59,19 @@ func (h *MediaHandler) serveStoredObject(c echo.Context, key, contentType string
 	}
 	file, err := h.storage.Open(ctx, key)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, map[string]string{fieldError: missing})
+		return storedObjectError(c, err, missing)
 	}
 	defer file.Close()
 	return c.Stream(http.StatusOK, contentType, file)
+}
+
+// storedObjectError keeps 404 for objects that are gone. A store that fails or
+// times out answers 500, so clients and caches do not record a permanent miss.
+func storedObjectError(c echo.Context, err error, missing string) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return c.JSON(http.StatusNotFound, map[string]string{fieldError: missing})
+	}
+	return echo.NewHTTPError(http.StatusInternalServerError, map[string]string{fieldError: "failed to read media file"}).SetInternal(err)
 }
 
 func (h *MediaHandler) serveThumbnailSize(c echo.Context) error {

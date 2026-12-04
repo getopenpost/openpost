@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -144,4 +145,28 @@ func TestS3SeekerAnswersByteRanges(t *testing.T) {
 	full := serve("")
 	require.Equal(t, http.StatusOK, full.Code)
 	require.Equal(t, object, full.Body.String())
+}
+
+func TestS3SeekerTellsAMissingObjectFromAFailingStore(t *testing.T) {
+	status := http.StatusNotFound
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+	}))
+	defer server.Close()
+	client := s3.NewFromConfig(aws.Config{
+		Region: "us-east-1", Credentials: credentials.NewStaticCredentialsProvider("test", "test", ""), HTTPClient: s3HTTPClient(),
+		RetryMaxAttempts: 1,
+	}, func(options *s3.Options) {
+		options.BaseEndpoint = aws.String(server.URL)
+		options.UsePathStyle = true
+	})
+	storage := newS3StorageWithClients(client, nil, S3Config{Bucket: "test"})
+
+	_, err := storage.OpenSeeker(t.Context(), "gone.mp4")
+	require.ErrorIs(t, err, fs.ErrNotExist)
+
+	status = http.StatusForbidden
+	_, err = storage.OpenSeeker(t.Context(), "video.mp4")
+	require.Error(t, err)
+	require.NotErrorIs(t, err, fs.ErrNotExist)
 }

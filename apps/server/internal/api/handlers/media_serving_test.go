@@ -1,6 +1,9 @@
 package handlers
 
 import (
+	"context"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -47,4 +50,28 @@ func TestMediaAnswersByteRangesForVideoPlayback(t *testing.T) {
 	require.Equal(t, "0123456789", full.Body.String())
 
 	require.Equal(t, http.StatusRequestedRangeNotSatisfiable, get("bytes=20-30").Code)
+}
+
+type unreachableMediaStore struct{ *mediastore.LocalStorage }
+
+func (unreachableMediaStore) OpenSeeker(context.Context, string) (io.ReadSeekCloser, error) {
+	return nil, errors.New("object store unreachable")
+}
+
+// A missing file is a permanent 404; a failing store is not, so clients retry.
+func TestMediaTellsAMissingFileFromAFailingStore(t *testing.T) {
+	t.Parallel()
+	get := func(storage mediastore.BlobStorage) int {
+		srv := newMediaDirectUploadTestServer(t, storage, entitlements.NewSelfHostedService())
+		_, err := srv.db.NewInsert().Model(&models.MediaAttachment{ID: "clip", WorkspaceID: "ws-1", FilePath: "clip.mp4", MimeType: "video/mp4", Size: 10, ProcessingStatus: "ready"}).Exec(t.Context())
+		require.NoError(t, err)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/media/clip", nil)
+		req.Header.Set("Authorization", "Bearer web-token")
+		response := httptest.NewRecorder()
+		srv.echo.ServeHTTP(response, req)
+		return response.Code
+	}
+	local := mediastore.NewLocalStorage(t.TempDir(), "/media")
+	require.Equal(t, http.StatusNotFound, get(local))
+	require.Equal(t, http.StatusInternalServerError, get(unreachableMediaStore{local}))
 }

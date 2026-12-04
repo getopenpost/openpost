@@ -5,8 +5,10 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"strings"
@@ -42,8 +44,12 @@ type S3Config struct {
 }
 
 type s3ObjectClient interface {
+	s3ObjectReader
 	PutObject(context.Context, *s3.PutObjectInput, ...func(*s3.Options)) (*s3.PutObjectOutput, error)
 	DeleteObject(context.Context, *s3.DeleteObjectInput, ...func(*s3.Options)) (*s3.DeleteObjectOutput, error)
+}
+
+type s3ObjectReader interface {
 	GetObject(context.Context, *s3.GetObjectInput, ...func(*s3.Options)) (*s3.GetObjectOutput, error)
 	HeadObject(context.Context, *s3.HeadObjectInput, ...func(*s3.Options)) (*s3.HeadObjectOutput, error)
 }
@@ -425,6 +431,11 @@ func (s *S3Storage) OpenSeeker(ctx context.Context, id string) (io.ReadSeekClose
 		Key:    aws.String(cleanObjectKey(id)),
 	})
 	if err != nil {
+		// Callers answer a missing object differently from an unreachable store.
+		var notFound *s3types.NotFound
+		if errors.As(err, &notFound) {
+			return nil, fmt.Errorf("media object %q: %w", id, fs.ErrNotExist)
+		}
 		return nil, err
 	}
 	return &s3Seeker{ctx: ctx, storage: s, id: id, size: aws.ToInt64(head.ContentLength)}, nil

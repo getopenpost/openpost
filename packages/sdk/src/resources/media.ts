@@ -7,6 +7,7 @@ import type {
   PreparedMediaImage,
 } from "../types.js";
 
+/** Origin of an uploaded media item. Use the default `upload` for your own files. */
 export type MediaSource =
   | "upload"
   | "media_copy"
@@ -19,6 +20,7 @@ export type MediaSource =
   | "video_editor_source"
   | "video_editor_export";
 
+/** Kind of media asset. Use the default `library` for post media. */
 export type MediaAssetKind =
   | "library"
   | "brand_asset"
@@ -27,11 +29,15 @@ export type MediaAssetKind =
   | "template_preview"
   | "project_asset";
 
+/** Input for `media.upload`. */
 export interface UploadMediaInput {
   workspaceId: string;
+  /** File bytes. */
   file: Uint8Array | ArrayBuffer | Blob;
   filename: string;
+  /** MIME type, such as `image/png`. */
   mimeType: string;
+  /** Alt text for the media. */
   altText?: string;
   source?: MediaSource;
   assetKind?: MediaAssetKind;
@@ -41,6 +47,7 @@ export interface UploadMediaInput {
   designDocumentId?: string;
   designPageId?: string;
   projectAssetId?: string;
+  /** SHA-256 of the file, if known. */
   clientSha256?: string;
 }
 
@@ -92,9 +99,13 @@ function parseUploadSession(payload: unknown): UploadSession {
   };
 }
 
+/**
+ * Media library. See {@link https://openpo.st/docs/automate/sdk/posts#upload-and-attach-media}.
+ */
 export class Media {
   constructor(private readonly http: HttpClient) {}
 
+  /** Lists the workspace's media library items. */
   async list(workspaceId: string, limit?: number): Promise<MediaPage> {
     const page = (await this.http.get("/api/v1/media", {
       query: { workspace_id: workspaceId, limit },
@@ -110,13 +121,29 @@ export class Media {
     )) as PreparedMediaImage;
   }
 
+  /** Removes a media item that is no longer used. */
   async remove(id: string): Promise<void> {
     await this.http.delete(`/api/v1/media/${encodeURIComponent(id)}`);
   }
 
-  // upload hides the three-step session flow: reserve the media row, PUT the
-  // bytes to the storage target, then complete the row. External storage
-  // targets never receive the API token; internal targets reuse it.
+  /**
+   * Uploads a file: reserves the media row, sends the bytes to storage, then completes it. The bearer token is never sent to an external storage origin. Workspace quotas and file validation still apply afterward.
+   * @returns The media; attach `id` as `media_id` when creating a post.
+   * @throws OpenPostError with code `missing_config` for a cleartext HTTP or cross-origin credentialed target, or `network`, `timeout`, or a status-derived code when the upload fails.
+   * @example
+   * const asset = await openpost.media.upload({
+   *   workspaceId: openpost.workspaceId(),
+   *   file: bytes,
+   *   filename: "cover.png",
+   *   mimeType: "image/png",
+   *   altText: "Product import screen",
+   * });
+   * const draft = await openpost.posts.create({
+   *   // ...
+   *   media: [{ media_id: asset.id }],
+   * });
+   * @see {@link https://openpo.st/docs/automate/sdk/posts#upload-and-attach-media}
+   */
   async upload(input: UploadMediaInput): Promise<MediaUploadResult> {
     const size = HttpClient.sizeOf(input.file);
     const sessionPayload = await this.http.post("/api/v1/media/upload-session", {
@@ -167,6 +194,7 @@ export class Media {
     })) as MediaUploadResult;
   }
 
+  /** Returns where a media item is used. */
   async usage(id: string): Promise<unknown> {
     return await this.http.get(`/api/v1/media/${encodeURIComponent(id)}/usage`);
   }

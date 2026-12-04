@@ -8,10 +8,11 @@ import { Posts } from "./resources/posts.js";
 import { SocialSets } from "./resources/social-sets.js";
 import { Workspaces } from "./resources/workspaces.js";
 
+/**
+ * Options for {@link OpenPost}, including connection settings.
+ */
 export interface OpenPostOptions extends OpenPostClientOptions {
-  // Default workspace used by resource helpers that accept an optional
-  // workspace id. Falls back to OPENPOST_WORKSPACE_ID, then OPENPOST_WORKSPACE
-  // to match the Go CLI environment.
+  /** Default workspace ID. Falls back to `OPENPOST_WORKSPACE_ID`, then `OPENPOST_WORKSPACE`. */
   workspaceId?: string;
 }
 
@@ -24,17 +25,47 @@ function env(name: string): string | undefined {
   }
 }
 
+/**
+ * TypeScript client for the OpenPost API, with one property per resource.
+ * @example
+ * import { OpenPost } from "@getopenpost/sdk";
+ *
+ * const openpost = new OpenPost({
+ *   token: process.env.OPENPOST_TOKEN,
+ *   workspaceId: process.env.OPENPOST_WORKSPACE_ID,
+ * });
+ * const workspaces = await openpost.workspaces.list();
+ * @see {@link https://openpo.st/docs/automate/sdk}
+ */
 export class OpenPost {
+  /** List and create workspaces. */
   readonly workspaces: Workspaces;
+  /** Connected social accounts, mention lookup, and destination options. */
   readonly accounts: Accounts;
+  /** Social Sets: saved groups of accounts and destination defaults. */
   readonly socialSets: SocialSets;
+  /**
+   * Create, validate, schedule, publish, and inspect posts. See {@link https://openpo.st/docs/automate/sdk/posts}.
+   */
   readonly posts: Posts;
+  /**
+   * Upload and manage media. See {@link https://openpo.st/docs/automate/sdk/posts#upload-and-attach-media}.
+   */
   readonly media: Media;
+  /**
+   * Inspect and wait on background jobs. See {@link https://openpo.st/docs/automate/sdk/reliability}.
+   */
   readonly jobs: Jobs;
+  /**
+   * Read and act on Inbox activity such as reviews. See {@link https://openpo.st/docs/automate/sdk#read-inbox-activity}.
+   */
   readonly inbox: Inbox;
 
   private readonly defaultWorkspaceId: string | undefined;
 
+  /**
+   * @param options Token, origin, and workspace. Each falls back to its `OPENPOST_*` environment variable.
+   */
   constructor(options: OpenPostOptions = {}) {
     const http = new HttpClient(options);
     this.workspaces = new Workspaces(http);
@@ -48,8 +79,10 @@ export class OpenPost {
       options.workspaceId ?? env("OPENPOST_WORKSPACE_ID") ?? env("OPENPOST_WORKSPACE");
   }
 
-  // workspaceId returns the configured default workspace or throws a
-  // missing_config error naming the environment variable.
+  /**
+   * Returns `override`, else the configured default workspace ID.
+   * @throws OpenPostError with code `missing_config` when neither is set.
+   */
   workspaceId(override?: string): string {
     const value = override ?? this.defaultWorkspaceId;
     if (!value) {

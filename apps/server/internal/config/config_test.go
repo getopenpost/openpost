@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/openpost/backend/internal/legalpolicy"
+	"github.com/openpost/backend/internal/platform"
 	"github.com/stretchr/testify/require"
 )
 
@@ -115,6 +116,8 @@ var configTestEnvKeys = []string{
 	"TWITTER_CLIENT_ID",
 	"X_CLIENT_SECRET",
 	"TWITTER_CLIENT_SECRET",
+	"X_OAUTH2_CLIENT_ID",
+	"X_OAUTH2_CLIENT_SECRET",
 	"X_REDIRECT_URI",
 	"TWITTER_REDIRECT_URI",
 	"OPENPOST_X_MONTHLY_BUDGET_MICROUSD",
@@ -430,4 +433,33 @@ func TestLoadReadsThePostgreSQLURLAndTheV7SQLiteImportPath(t *testing.T) {
 	require.Equal(t, "postgres://openpost@db/openpost", cfg.DatabaseURL)
 	require.Equal(t, "/srv/openpost/v7.db", cfg.V7SQLiteImportPath)
 	require.NoError(t, cfg.ValidateRuntime())
+}
+
+func TestLoadReadsXOAuth2ClientFromEnvAndProviderApps(t *testing.T) {
+	t.Setenv("OPENPOST_APP_URL", "https://app.openpo.st")
+	t.Setenv("X_OAUTH2_CLIENT_ID", "env-oauth2-client")
+	t.Setenv("X_OAUTH2_CLIENT_SECRET", "env-oauth2-secret")
+
+	xApp := func(cfg *Config) platform.AppConfig {
+		for _, app := range cfg.ProviderApps {
+			if app.Provider == "x" {
+				return app
+			}
+		}
+		t.Fatal("x provider app is missing")
+		return platform.AppConfig{}
+	}
+
+	// OAuth 2.0 credentials alone enable X for apps that cannot use OAuth 1.0a.
+	app := xApp(Load())
+	require.Empty(t, app.ClientID)
+	require.Equal(t, "env-oauth2-client", app.OAuth2ClientID)
+	require.Equal(t, "env-oauth2-secret", app.OAuth2ClientSecret)
+	require.Equal(t, "https://app.openpo.st/api/v1/accounts/x/callback", app.RedirectURI)
+
+	t.Setenv("OPENPOST_PROVIDER_APPS", `[{"provider":"x","client_id":"consumer-key","client_secret":"consumer-secret","oauth2_client_id":"json-oauth2-client","oauth2_client_secret":"json-oauth2-secret"}]`)
+	app = xApp(Load())
+	require.Equal(t, "consumer-key", app.ClientID)
+	require.Equal(t, "json-oauth2-client", app.OAuth2ClientID)
+	require.Equal(t, "json-oauth2-secret", app.OAuth2ClientSecret)
 }

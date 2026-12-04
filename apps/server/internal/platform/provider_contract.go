@@ -2,6 +2,7 @@ package platform
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -22,6 +23,8 @@ const (
 type ProviderAppContract struct {
 	Provider       string
 	ConnectionMode string
+	// RequiredFields lists fields that must be set. "a|b" is satisfied by
+	// either field.
 	RequiredFields []string
 	AdapterBacked  bool
 	BuiltIn        bool
@@ -37,7 +40,7 @@ func ApplicationContract(provider, connectionMode string) (ProviderAppContract, 
 		providerDiscord + ":" + ConnectionModeBot:              {Provider: providerDiscord, ConnectionMode: ConnectionModeBot, RequiredFields: []string{"client_id", "client_secret", "bot_token", "redirect_uri"}, AdapterBacked: true},
 		providerPinterest + ":" + ConnectionModeOAuth:          {Provider: providerPinterest, ConnectionMode: ConnectionModeOAuth, RequiredFields: []string{"client_id", "client_secret", "redirect_uri"}, AdapterBacked: true},
 		providerTelegram + ":" + ConnectionModeBot:             {Provider: providerTelegram, ConnectionMode: ConnectionModeBot, RequiredFields: []string{"bot_token", "bot_username", "webhook_secret"}},
-		providerX + ":" + ConnectionModeOAuth:                  {Provider: providerX, ConnectionMode: ConnectionModeOAuth, RequiredFields: []string{"client_id"}, AdapterBacked: true},
+		providerX + ":" + ConnectionModeOAuth:                  {Provider: providerX, ConnectionMode: ConnectionModeOAuth, RequiredFields: []string{"client_id|oauth2_client_id"}, AdapterBacked: true},
 		providerMastodon + ":" + ConnectionModeOAuthOOB:        {Provider: providerMastodon, ConnectionMode: ConnectionModeOAuthOOB, RequiredFields: []string{"client_id", "client_secret", "instance_url"}, AdapterBacked: true},
 		providerPixelfed + ":" + ConnectionModeOAuthOOB:        {Provider: providerPixelfed, ConnectionMode: ConnectionModeOAuthOOB, RequiredFields: []string{"client_id", "client_secret", "instance_url"}, AdapterBacked: true},
 		providerPeerTube + ":" + ConnectionModeAppPassword:     {Provider: providerPeerTube, ConnectionMode: ConnectionModeAppPassword, AdapterBacked: true, BuiltIn: true},
@@ -63,18 +66,20 @@ func ValidateAppConfig(app AppConfig) error {
 		return fmt.Errorf("unsupported provider app: %s (%s)", app.Provider, app.ConnectionMode)
 	}
 	values := map[string]string{
-		"client_id":      app.ClientID,
-		"client_secret":  app.ClientSecret,
-		"redirect_uri":   app.RedirectURI,
-		"instance_url":   app.InstanceURL,
-		"bot_token":      app.BotToken,
-		"bot_username":   app.BotUsername,
-		"webhook_secret": app.WebhookSecret,
+		"client_id":        app.ClientID,
+		"client_secret":    app.ClientSecret,
+		"redirect_uri":     app.RedirectURI,
+		"instance_url":     app.InstanceURL,
+		"bot_token":        app.BotToken,
+		"bot_username":     app.BotUsername,
+		"webhook_secret":   app.WebhookSecret,
+		"oauth2_client_id": app.OAuth2ClientID,
 	}
 	missing := make([]string, 0, len(contract.RequiredFields))
-	for _, field := range contract.RequiredFields {
-		if strings.TrimSpace(values[field]) == "" {
-			missing = append(missing, field)
+	for _, required := range contract.RequiredFields {
+		alternatives := strings.Split(required, "|")
+		if !slices.ContainsFunc(alternatives, func(field string) bool { return strings.TrimSpace(values[field]) != "" }) {
+			missing = append(missing, strings.Join(alternatives, " or "))
 		}
 	}
 	if len(missing) > 0 {

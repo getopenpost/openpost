@@ -21,6 +21,10 @@ type AppConfig struct {
 	BotToken       string `json:"bot_token,omitempty"`
 	BotUsername    string `json:"bot_username,omitempty"`
 	WebhookSecret  string `json:"webhook_secret,omitempty"`
+	// OAuth2ClientID and OAuth2ClientSecret are the OAuth 2.0 client of the
+	// same X app whose OAuth 1.0a consumer key is ClientID. X only.
+	OAuth2ClientID     string `json:"oauth2_client_id,omitempty"`
+	OAuth2ClientSecret string `json:"oauth2_client_secret,omitempty"`
 }
 
 type RegistryOptions struct {
@@ -47,10 +51,12 @@ type appBuilder func(AppConfig, RegistryOptions) (Adapter, error)
 
 var appBuilders = map[string]appBuilder{
 	providerX: func(app AppConfig, _ RegistryOptions) (Adapter, error) {
-		if strings.TrimSpace(app.ClientID) == "" {
-			return nil, fmt.Errorf("x provider app requires client_id")
+		if strings.TrimSpace(app.ClientID) == "" && strings.TrimSpace(app.OAuth2ClientID) == "" {
+			return nil, fmt.Errorf("x provider app requires client_id or oauth2_client_id")
 		}
-		return NewXAdapter(app.ClientID, app.ClientSecret, app.RedirectURI), nil
+		adapter := NewXAdapter(app.ClientID, app.ClientSecret, app.RedirectURI)
+		adapter.SetOAuth2Client(app.OAuth2ClientID, app.OAuth2ClientSecret)
+		return adapter, nil
 	},
 	providerMastodon: func(app AppConfig, _ RegistryOptions) (Adapter, error) {
 		if strings.TrimSpace(app.ClientID) == "" || strings.TrimSpace(app.ClientSecret) == "" || strings.TrimSpace(app.InstanceURL) == "" {
@@ -307,6 +313,8 @@ func NormalizeAppConfig(app AppConfig) AppConfig {
 	app.BotToken = strings.TrimSpace(app.BotToken)
 	app.BotUsername = strings.TrimPrefix(strings.TrimSpace(app.BotUsername), "@")
 	app.WebhookSecret = strings.TrimSpace(app.WebhookSecret)
+	app.OAuth2ClientID = strings.TrimSpace(app.OAuth2ClientID)
+	app.OAuth2ClientSecret = strings.TrimSpace(app.OAuth2ClientSecret)
 	return app
 }
 

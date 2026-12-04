@@ -5,14 +5,15 @@ This page is for operators configuring X and users connecting an account.
 ## What you need
 
 - X developer app
-- `X_CLIENT_ID`
-- `X_CLIENT_SECRET`
+- `X_OAUTH2_CLIENT_ID` and `X_OAUTH2_CLIENT_SECRET` (OAuth 2.0 Client ID and Secret)
 - Callback URL: `https://your-domain.com/api/v1/accounts/x/callback`
-- OAuth 1.0a user authentication enabled in the X developer portal
+- OAuth 2.0 user authentication enabled in the X developer portal, as a Web App (confidential client)
 
 ## Auth model
 
-OpenPost currently uses X OAuth 1.0a end-to-end. Configure an app type that supports OAuth 1.0a user context and the callback URL above.
+OpenPost connects X with OAuth 2.0 Authorization Code with PKCE and the scopes `tweet.read tweet.write users.read media.write like.write offline.access`. Access tokens last two hours and refresh tokens rotate on every refresh; the token manager serializes refreshes per grant.
+
+Instances that still set only `X_CLIENT_ID` and `X_CLIENT_SECRET` (the OAuth 1.0a API Key and Secret) keep using OAuth 1.0a, which X retires on January 31, 2027. With both credential pairs of the same X app set, each OAuth 1.0a account is exchanged for OAuth 2.0 tokens on its next use, without reconnecting. OAuth 2.0 accounts use the v2 media upload endpoints; OAuth 1.0a accounts keep v1.1.
 
 ## Account-specific limits
 

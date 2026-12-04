@@ -147,6 +147,9 @@ func (x *XAdapter) resumeMediaProcessing(ctx context.Context, token string, stat
 }
 
 func (x *XAdapter) mediaProcessingStatus(ctx context.Context, token, mediaID string) (*xMediaProcessingInfo, error) {
+	if isXBearerToken(token) {
+		return x.mediaProcessingStatusV2(ctx, token, mediaID)
+	}
 	endpoint := x.uploadURL("/1.1/media/upload.json") + "?command=STATUS&media_id=" + url.QueryEscape(mediaID)
 	body, err := x.doSignedRequest(ctx, token, http.MethodGet, endpoint, nil, nil)
 	if err != nil {
@@ -164,7 +167,9 @@ func (x *XAdapter) mediaProcessingStatus(ctx context.Context, token, mediaID str
 var _ ResumableMetadataMediaUploader = (*XAdapter)(nil)
 
 func (x *XAdapter) initChunkedMedia(ctx context.Context, accessToken, mimeType, mediaCategory string, totalBytes int64, checkpoint MediaUploadCheckpoint) (ResumableMediaUploadState, error) {
-	var state ResumableMediaUploadState
+	if isXBearerToken(accessToken) {
+		return x.initChunkedMediaV2(ctx, accessToken, mimeType, mediaCategory, totalBytes, checkpoint)
+	}
 	initValues := url.Values{}
 	initValues.Set("command", "INIT")
 	initValues.Set("total_bytes", strconv.FormatInt(totalBytes, 10))
@@ -189,14 +194,19 @@ func (x *XAdapter) initChunkedMedia(ctx context.Context, accessToken, mimeType, 
 	if initResp.MediaIDString == "" {
 		return ResumableMediaUploadState{}, fmt.Errorf("missing media_id_string in X INIT")
 	}
-	mediaID := initResp.MediaIDString
-	state.ProviderMediaID = mediaID
-	state.TotalBytes = totalBytes
-	state.Status = MediaUploadUploading
-	state.RetryClassification = MediaRetrySafeResume
-	state.OpaqueState = "appending"
-	if initResp.ExpiresAfterSecs > 0 {
-		state.SessionExpiresAt = time.Now().UTC().Add(time.Duration(initResp.ExpiresAfterSecs) * time.Second)
+	return checkpointInitializedXMedia(initResp.MediaIDString, totalBytes, initResp.ExpiresAfterSecs, checkpoint)
+}
+
+func checkpointInitializedXMedia(mediaID string, totalBytes int64, expiresAfterSecs int, checkpoint MediaUploadCheckpoint) (ResumableMediaUploadState, error) {
+	state := ResumableMediaUploadState{
+		ProviderMediaID:     mediaID,
+		TotalBytes:          totalBytes,
+		Status:              MediaUploadUploading,
+		RetryClassification: MediaRetrySafeResume,
+		OpaqueState:         "appending",
+	}
+	if expiresAfterSecs > 0 {
+		state.SessionExpiresAt = time.Now().UTC().Add(time.Duration(expiresAfterSecs) * time.Second)
 	}
 	if err := checkpoint(state); err != nil {
 		return ResumableMediaUploadState{}, err
@@ -218,31 +228,12 @@ func (x *XAdapter) appendMediaChunks(ctx context.Context, accessToken string, re
 			return state, fmt.Errorf("reading X media segment %d: %w", segmentIndex, readErr)
 		}
 
-		var body bytes.Buffer
-		writer := multipart.NewWriter(&body)
-		_ = writer.WriteField("command", "APPEND")
-		_ = writer.WriteField("media_id", state.ProviderMediaID)
-		_ = writer.WriteField("segment_index", strconv.Itoa(segmentIndex))
-		part, createErr := writer.CreateFormFile("media", "chunk.bin")
-		if createErr != nil {
-			return state, fmt.Errorf("x APPEND create form file: %w", createErr)
-		}
-		if _, writeErr := part.Write(chunk[:n]); writeErr != nil {
-			return state, fmt.Errorf("x APPEND write segment %d: %w", segmentIndex, writeErr)
-		}
-		if closeErr := writer.Close(); closeErr != nil {
-			return state, fmt.Errorf("x APPEND close writer: %w", closeErr)
-		}
-
 		state.OpaqueState = "append_started"
 		state.RetryClassification = MediaRetryReconcile
 		if err := checkpoint(state); err != nil {
 			return state, err
 		}
-		_, err := x.doSignedRequest(ctx, accessToken, "POST", x.uploadURL("/1.1/media/upload.json"), &body, map[string]string{
-			headerContentType: writer.FormDataContentType(),
-		})
-		if err != nil {
+		if err := x.appendMediaSegment(ctx, accessToken, state.ProviderMediaID, segmentIndex, chunk[:n]); err != nil {
 			return state, fmt.Errorf("x APPEND segment %d: %w", segmentIndex, err)
 		}
 		segmentIndex++
@@ -256,4 +247,31 @@ func (x *XAdapter) appendMediaChunks(ctx context.Context, accessToken string, re
 	}
 
 	return state, nil
+}
+
+func (x *XAdapter) appendMediaSegment(ctx context.Context, accessToken, mediaID string, segmentIndex int, segment []byte) error {
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	endpoint := x.uploadURL("/1.1/media/upload.json")
+	if isXBearerToken(accessToken) {
+		endpoint = x.oauth2URL("/2/media/upload/" + url.PathEscape(mediaID) + "/append")
+	} else {
+		_ = writer.WriteField("command", "APPEND")
+		_ = writer.WriteField("media_id", mediaID)
+	}
+	_ = writer.WriteField("segment_index", strconv.Itoa(segmentIndex))
+	part, err := writer.CreateFormFile("media", "chunk.bin")
+	if err != nil {
+		return fmt.Errorf("create form file: %w", err)
+	}
+	if _, err := part.Write(segment); err != nil {
+		return fmt.Errorf("write segment: %w", err)
+	}
+	if err := writer.Close(); err != nil {
+		return fmt.Errorf("close writer: %w", err)
+	}
+	_, err = x.doSignedRequest(ctx, accessToken, http.MethodPost, endpoint, &body, map[string]string{
+		headerContentType: writer.FormDataContentType(),
+	})
+	return err
 }

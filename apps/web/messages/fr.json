@@ -1251,6 +1251,7 @@
 	"oauth_authorize_requested_access": "Accès demandé",
 	"oauth_authorize_read_access_description": "L’accès en lecture seule peut voir l’espace de travail sélectionné. Il ne peut ni modifier les données, ni envoyer des médias, ni écrire sur un réseau social. Les clés des comptes sociaux restent dans OpenPost. Vous pouvez retirer ce jeton dans les réglages.",
 	"oauth_authorize_full_access_description": "L’accès MCP complet peut créer et modifier des brouillons et des versions de comptes, envoyer des médias, programmer ou publier, répondre et modérer dans le périmètre sélectionné. OpenPost fait passer chaque modification par execute_operation. Le client MCP décide quand demander une approbation. Les clés des comptes sociaux restent dans OpenPost.",
+	"oauth_authorize_app_full_access_description": "L'accès MCP complet permet à cette application de créer et modifier des brouillons et des versions de compte, d'importer des médias et de programmer, publier ou annuler des publications dans l'espace de travail et les comptes que vous sélectionnez. Le client MCP décide quand demander une approbation. Les clés des comptes sociaux restent dans OpenPost. Vous pouvez déconnecter l'application dans les Paramètres.",
 	"oauth_authorize_access_boundary": "Accès à l’espace de travail",
 	"oauth_authorize_approve": "Autoriser",
 	"oauth_authorize_authorizing": "Autorisation…",

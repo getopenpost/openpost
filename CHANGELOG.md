@@ -4,6 +4,32 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.2.1] - 2026-12-04
+
+### Fixed
+
+- X accounts can be connected again with X developer apps created on or after December 1, 2026, which cannot enable OAuth 1.0a. Set `X_OAUTH2_CLIENT_ID` and `X_OAUTH2_CLIENT_SECRET` (or `oauth2_client_id` and `oauth2_client_secret` on the X entry in `OPENPOST_PROVIDER_APPS`) and OpenPost connects X with OAuth 2.0 and PKCE.
+- ChatGPT, Claude, and other MCP clients that register themselves can now connect end to end. Registration accepts the standard `grant_types` and `response_types` fields, ignores metadata OpenPost does not use, and names the value it rejects.
+- The `mcp:read` and `mcp:full` scopes that OAuth discovery advertises can now be registered. A client that registers with them, or with no scope, gets an MCP token that works at `/mcp`, stays read-only for `mcp:read`, follows the workspaces and accounts you approve, and stops working when you disconnect the application.
+- Connecting a Mastodon or Pixelfed account through dynamic registration no longer fails with "provider operation is not ready: needs_configuration" after you paste the authorization code. Instances typed without `https://`, in another letter case, or registered by another server process now pass the same readiness check that the Accounts page shows.
+- When a provider connection is blocked by readiness, the server now logs a warning with the provider, the instance, the readiness state and its blockers.
+- Settings that a variant's current mode, format or media no longer shows, such as TikTok's Direct Post options after switching to Upload, or a TikTok photo option left on a video, no longer block a scheduled post. OpenPost now ignores these hidden values when it checks a post and leaves them out when it publishes, so they never reach the provider (#576).
+- Uploaded videos can be seeked, and play in Safari on Mac, iPhone and iPad. Media links now answer byte-range requests with local and S3-compatible storage alike.
+
+### Added
+
+- Instances that already use X OAuth 1.0a move each connected X account to OAuth 2.0 on its next use once OAuth 2.0 credentials of the same X app are set, with no reconnect. X retires OAuth 1.0a on January 31, 2027; without OAuth 2.0 credentials OpenPost keeps using OAuth 1.0a and logs a startup warning.
+- X OAuth 2.0 accounts refresh their rotating tokens automatically, upload media through the X API v2 media endpoints, and revoke their token on disconnect.
+- Every documentation page ends with "Was this page helpful?", a prefilled "Report a problem" link for that page, and "Edit this page".
+- The SDK, HTTP API and self-hosting guides include a prompt to hand to a coding agent, with copy and Open in Cursor buttons. Each prompt points the agent at the current Markdown copy of the docs.
+- `@getopenpost/sdk` documents every public method and type inline for editors, and the SDK and CLI packages ship an `AGENTS.md` with usage rules for coding agents.
+- Polish is now an interface language. Choose Polski from the language menu or in profile preferences to use the app in Polish, with dates and numbers formatted for Poland. The offline page also shows Polish when Polish is the chosen or browser language.
+- Videos in post previews now play. Press the play button on any preview video, in the composer, in client review, on the post page, in the full preview and in the free preview tools, to watch it with sound. Feed posts switch to the browser's player for pausing, seeking, volume and full screen, and Reels, Stories and Shorts pause with a tap as they do on the platform. Only one video plays at a time, and playback stops when the preview closes, is hidden, or moves to another slide.
+
+### Changed
+
+- Sign-in and the first page load download about 180 KB less JavaScript. OpenPost now loads its theme color checker only when a workspace uses a custom theme.
+
 ## [9.1.1] - 2026-12-03
 
 ### Fixed

@@ -400,7 +400,7 @@ func (s *Service) tokenTarget(installation models.ExternalAppInstallation, apiRe
 		}
 		return mcpResource, scope, nil
 	}
-	if requested == mcpResource {
+	if requested != "" && requested != strings.TrimRight(strings.TrimSpace(apiResource), "/") {
 		return "", "", ErrInvalidTarget
 	}
 	return apiResource, apitokens.ScopeExternalApp, nil

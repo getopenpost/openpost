@@ -410,7 +410,9 @@
 				? m.oauth_authorize_app_access_description()
 				: requestedReadOnlyAccess
 					? m.oauth_authorize_read_access_description()
-					: m.oauth_authorize_full_access_description()}
+					: isExternalApplication
+						? m.oauth_authorize_app_full_access_description()
+						: m.oauth_authorize_full_access_description()}
 		/>
 
 		{#if isExternalApplication}

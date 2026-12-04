@@ -239,6 +239,8 @@ func TestTokenTargetBindsMCPScopesToTheMCPResource(t *testing.T) {
 		{"mcp scope on api resource", "mcp:full", api, "", "", ErrInvalidTarget},
 		{"granular defaults to api", "workspace:read", "", api, apitokens.ScopeExternalApp, nil},
 		{"granular on mcp resource", "workspace:read", mcp, "", "", ErrInvalidTarget},
+		{"granular on its api resource", "workspace:read", api + "/", api, apitokens.ScopeExternalApp, nil},
+		{"granular on a foreign resource", "workspace:read", "https://other.example/api", "", "", ErrInvalidTarget},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			audience, scope, err := service.tokenTarget(models.ExternalAppInstallation{Scopes: tc.scopes}, api, tc.resource, "")

@@ -50,7 +50,9 @@ func TestDynamicRegistrationAcceptsStandardMetadata(t *testing.T) {
 	require.Equal(t, []string{"code"}, body.ResponseTypes)
 }
 
-func TestDynamicRegistrationEchoesNarrowedGrantTypes(t *testing.T) {
+// Grant types are not stored per client, so the response states the grants the
+// server honors instead of echoing a narrower request.
+func TestDynamicRegistrationReportsHonoredGrantTypes(t *testing.T) {
 	t.Parallel()
 	srv := newDCRTestServer(t)
 	resp := srv.request(t, http.MethodPost, "/oauth/register", map[string]any{
@@ -62,7 +64,7 @@ func TestDynamicRegistrationEchoesNarrowedGrantTypes(t *testing.T) {
 		GrantTypes []string `json:"grant_types"`
 	}
 	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &body))
-	require.Equal(t, []string{"authorization_code"}, body.GrantTypes)
+	require.Equal(t, []string{"authorization_code", "refresh_token"}, body.GrantTypes)
 }
 
 func TestDynamicRegistrationRejectsUnsupportedMetadata(t *testing.T) {

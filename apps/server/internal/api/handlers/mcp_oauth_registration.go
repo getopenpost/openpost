@@ -72,7 +72,7 @@ func (h *MCPOAuthHandler) registerExternalApplication(c echo.Context) error {
 	if h.externalApps == nil || !h.externalApps.DynamicRegistrationEnabled() {
 		return h.oauthError(c, http.StatusForbidden, "access_denied", "Dynamic client registration is disabled")
 	}
-	if h.limiter == nil || !h.limiter.Allow("oauth-register:"+registrationPeerIP(c.Request()), dynamicClientRegistrationsPerHour, time.Hour) {
+	if h.limiter == nil || !h.limiter.Allow("oauth-register:"+registrationClientIP(c), dynamicClientRegistrationsPerHour, time.Hour) {
 		return h.oauthError(c, http.StatusTooManyRequests, "temporarily_unavailable", "Dynamic client registration is rate limited")
 	}
 	invalid := func(format string, args ...any) error {
@@ -149,12 +149,17 @@ func validateRegistrationMetadata(request dynamicClientRegistrationRequest) (reg
 		metadata.clientType = externalapps.ClientTypeConfidential
 	}
 	var err error
-	if metadata.grantTypes, err = registeredValues("grant_types", request.GrantTypes, capabilities.GrantTypes); err != nil {
+	requestedGrants, err := registeredValues("grant_types", request.GrantTypes, capabilities.GrantTypes)
+	if err != nil {
 		return metadata, err
 	}
-	if !slices.Contains(metadata.grantTypes, grantAuthorizationCode) {
+	if !slices.Contains(requestedGrants, grantAuthorizationCode) {
 		return metadata, fmt.Errorf("grant_types must include %s", grantAuthorizationCode)
 	}
+	// Every registered client can use every supported grant, so the response
+	// states the grants the server honors rather than echoing a narrower
+	// request (RFC 7591 section 3.2.1 lets the server replace values).
+	metadata.grantTypes = slices.Clone(capabilities.GrantTypes)
 	if metadata.responseTypes, err = registeredValues("response_types", request.ResponseTypes, capabilities.ResponseTypes); err != nil {
 		return metadata, err
 	}
@@ -201,6 +206,17 @@ func unsupportedValues(requested, supported []string) []string {
 		}
 	}
 	return unsupported
+}
+
+// registrationClientIP keys the registration limit on the client the
+// trusted-proxy policy resolved, and on the peer address without that policy.
+func registrationClientIP(c echo.Context) string {
+	if c.Echo() != nil && c.Echo().IPExtractor != nil {
+		if ip := strings.TrimSpace(c.RealIP()); ip != "" {
+			return ip
+		}
+	}
+	return registrationPeerIP(c.Request())
 }
 
 func registrationPeerIP(request *http.Request) string {

@@ -1286,6 +1286,7 @@
 	"oauth_authorize_requested_access": "Requested access",
 	"oauth_authorize_read_access_description": "Read-only access can view the selected workspace. It cannot change data, upload media, or write to a social network. Social account keys stay inside OpenPost. You can remove this token in Settings.",
 	"oauth_authorize_full_access_description": "Full MCP access can create and edit drafts and variants, upload media, schedule or publish, reply, and moderate within the selected access. OpenPost sends every change through execute_operation. The MCP client decides when to ask for approval. Social account keys stay inside OpenPost.",
+	"oauth_authorize_app_full_access_description": "Full MCP access lets this app create and edit drafts and variants, upload media, and schedule, publish, or cancel publications in the workspace and accounts you select. The MCP client decides when to ask for approval. Social account keys stay inside OpenPost. You can disconnect the app in Settings.",
 	"oauth_authorize_access_boundary": "Workspace access",
 	"oauth_authorize_approve": "Authorize",
 	"oauth_authorize_authorizing": "Authorizing…",

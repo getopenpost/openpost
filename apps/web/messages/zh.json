@@ -1251,6 +1251,7 @@
 	"oauth_authorize_requested_access": "请求的访问权限",
 	"oauth_authorize_read_access_description": "只读权限可查看所选工作区，不能更改数据、上传媒体或写入社交平台。社交账号密钥保留在 OpenPost 内，你可以在设置中移除此令牌。",
 	"oauth_authorize_full_access_description": "完整 MCP 权限可在所选范围内创建和编辑草稿及账号版本、上传媒体、排期或发布、回复和审核。OpenPost 的每次更改都经过 execute_operation，MCP 客户端决定何时请求确认。社交账号密钥保留在 OpenPost 内。",
+	"oauth_authorize_app_full_access_description": "完整 MCP 访问权限允许此应用在你选择的工作区和账号中创建和编辑草稿及账号版本、上传媒体，以及安排、发布或取消发布内容。何时请求批准由 MCP 客户端决定。社交账号密钥保留在 OpenPost 内。你可以在设置中断开此应用。",
 	"oauth_authorize_access_boundary": "工作区访问范围",
 	"oauth_authorize_approve": "授权",
 	"oauth_authorize_authorizing": "正在授权…",

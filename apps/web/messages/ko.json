@@ -1251,6 +1251,7 @@
 	"oauth_authorize_requested_access": "요청된 접근 권한",
 	"oauth_authorize_read_access_description": "읽기 전용 접근은 선택한 작업 공간을 볼 수 있습니다. 데이터를 변경하거나, 미디어를 업로드하거나, 소셜 네트워크에 쓸 수 없습니다. 소셜 계정 키는 OpenPost 안에 보관됩니다. 설정에서 이 토큰을 제거할 수 있습니다.",
 	"oauth_authorize_full_access_description": "전체 MCP 접근은 선택한 범위 안에서 초안과 계정 버전을 만들고 편집하고, 미디어를 업로드하고, 예약·게시·답글·관리를 할 수 있습니다. OpenPost는 모든 변경을 execute_operation을 통해 보냅니다. 승인 요청 시점은 MCP 클라이언트가 정합니다. 소셜 계정 키는 OpenPost 안에 보관됩니다.",
+	"oauth_authorize_app_full_access_description": "전체 MCP 액세스를 사용하면 이 앱이 선택한 워크스페이스와 계정에서 초안과 계정별 버전을 만들고 편집하며, 미디어를 업로드하고, 게시물을 예약, 게시 또는 취소할 수 있습니다. 승인을 요청할 시점은 MCP 클라이언트가 결정합니다. 소셜 계정 키는 OpenPost 안에 남습니다. 설정에서 앱 연결을 해제할 수 있습니다.",
 	"oauth_authorize_access_boundary": "작업 공간 접근 범위",
 	"oauth_authorize_approve": "승인",
 	"oauth_authorize_authorizing": "승인 중…",

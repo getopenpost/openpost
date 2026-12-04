@@ -20,8 +20,6 @@ provider-parity, or product gap that OpenPost should address?
 - Grouped related follow-up commits into 25 substantive change clusters.
 - Read the source diffs, not only commit messages or release notes.
 - Compared each candidate with current OpenPost code and recent OpenPost history.
-- Checked the six active OpenPost Vikunja tasks. None already owns the adoption
-  candidates below.
 - Excluded release mail, README funding and star-history edits, dependency-only
   updates, generated media, and TryPost-specific framework maintenance unless
   they exposed a portable behavior change.

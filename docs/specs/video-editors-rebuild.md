@@ -16,7 +16,7 @@ Cloud projects synchronize portable authored state, required original Project As
 
 - Full editor product name: **OpenPost Video Editor**, route `/video-editor`.
 - Lossless trimming: **Quick trim**, a Video Editor preset. `/quick-cut` remains only as a redirect to the preset and as the one-time converter for saved Quick Cut projects.
-- Durable domain terms to retain in Hindsight: **Cloud Video Project** (Workspace-owned portable authored state and required Project Assets), **Project Asset** (source material required to reproduce a project), **Local-only project** (user-chosen disk folder holding project data), and **Recording** (capture produced by the recorder).
+- Durable domain terms: **Cloud Video Project** (Workspace-owned portable authored state and required Project Assets), **Project Asset** (source material required to reproduce a project), **Local-only project** (user-chosen disk folder holding project data), and **Recording** (capture produced by the recorder).
 - `/video-editor` and `/record` are the editor routes; `/quick-cut` redirects. The old `/video-studio` and `/studio` aliases do not exist.
 
 ## Architecture
@@ -72,7 +72,7 @@ Backend: `handlers/video_editor.go`(+test), `internal/videoproject/`, routes reg
 
 Contracts: regenerate `apps/web/openapi.json`, `packages/api-contract/src/schema.d.ts`, docs-site copy after route removal.
 
-Docs/marketing/legal: docs-site `usage/video-editor.md` rewritten for the new model; marketing launcher/tools pages retargeted; third-party notices add FreeCut (MIT) + mediabunny (MPL-2.0) attributions; privacy inventory entries updated; repository-map row updated; durable domain terms retained in Hindsight.
+Docs/marketing/legal: docs-site `usage/video-editor.md` rewritten for the new model; marketing launcher/tools pages retargeted; third-party notices add FreeCut (MIT) + mediabunny (MPL-2.0) attributions; privacy inventory entries updated; repository-map row updated.
 
 ## Acceptance criteria
 

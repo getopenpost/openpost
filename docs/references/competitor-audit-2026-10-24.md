@@ -113,7 +113,7 @@ The public integration guide, operator reference, and admin provider-app form no
 - The existing instance-configuration component test and a temporary before/after visual harness passed, 13 tests total. Screenshots were inspected at 1440, 390, and 320 CSS pixels in both schemes, with keyboard focus on the new link, its 44-pixel minimum target, and no horizontal overflow. Temporary test/fixture files were removed from source; evidence stays under ignored `tmp/weekly-audit-visuals/`.
 - Independent standards and requirements reviews found a Unicode URL-whitespace boundary and a persisted upload-recovery gap. Both were reproduced before repair and fixed with regressions. Final review results are recorded below.
 - No live provider publishes, paid provider reads, production deployment, tag, push, or release were performed.
-- Hindsight and Vikunja tools were not available in this session. Current source, versioned specs, official provider documentation, and the prior dated audit were used; no private task or memory write was claimed.
+- Current source, versioned specs, official provider documentation, and the prior dated audit were used.
 - Source licenses were inspected for the relevant candidates, including AGPL-3.0 Postiz/TryPost/PostHive, Apache-2.0 Shoutrrr, MIT FreeCut/Compositor/Social SDK/claude-seo, and GPL-2.0 LosslessCut. The fixes are independently implemented against provider contracts; no competitor source was vendored.
 
 ## Standards

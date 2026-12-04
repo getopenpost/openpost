@@ -37,8 +37,10 @@ test("login stays within its JavaScript budget with analytics disabled", async (
   // Decoded bytes make the budget independent of server compression settings.
   // Production message modules carry every locale's text, so finishing a
   // translation pass grows this page even though only one locale renders.
+  // The theme color validator loads only for custom themes; pulling it back
+  // into startup adds about 190 KB and fails this budget.
   expect(scriptBytes).toBeGreaterThan(0);
-  expect(scriptBytes).toBeLessThan(1_250_000);
+  expect(scriptBytes).toBeLessThan(1_150_000);
 });
 
 test("a failed settings download leaves navigation usable and can recover", async ({

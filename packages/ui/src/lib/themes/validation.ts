@@ -7,15 +7,17 @@ import {
   oklabDistance,
 } from "@openpost/dither/theme-validation";
 import { DITHER_BUTTON_MIN_CONTRAST, DITHER_BUTTON_MAX_CONTRAST } from "@openpost/dither";
-import { THEME_DITHER_BUTTON_OPACITY } from "./contracts.js";
+import { hasThemeSchemeManifestShape } from "./runtime.js";
 import { convert, isColor } from "@asamuzakjp/css-color";
 import {
   THEME_COLOR_TOKEN_KEYS,
+  THEME_DITHER_BUTTON_OPACITY,
   THEME_MOTION_RECIPE_KEYS,
   THEME_REDUCED_MOTION_OPTIONS,
   THEME_TYPOGRAPHY_ROLE_KEYS,
   type ThemeColorTokens,
   type ThemeMotionRecipe,
+  type ThemeScheme,
   type ThemeSchemeManifest,
 } from "./contracts.js";
 
@@ -626,4 +628,12 @@ export function isSafeThemeSchemeManifestValues(manifest: ThemeSchemeManifest): 
     mobileNavigationHeight !== undefined &&
     mobileNavigationHeight >= 56
   );
+}
+
+/** A manifest the runtime can read whose values are all safe to apply. */
+export function isCompleteThemeSchemeManifest(
+  value: unknown,
+  scheme?: ThemeScheme,
+): value is ThemeSchemeManifest {
+  return hasThemeSchemeManifestShape(value, scheme) && isSafeThemeSchemeManifestValues(value);
 }

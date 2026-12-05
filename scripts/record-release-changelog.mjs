@@ -203,7 +203,11 @@ function consumeTaggedDirectNotes(markdown, taggedMarkdown) {
 const changelogPath = resolve("CHANGELOG.md");
 const original = readFileSync(changelogPath, "utf8");
 const current = consumeTaggedDirectNotes(original, tagChangelog);
-if (new RegExp(`^## \\[${normalized}\\](?: - .+)?$`, "mu").test(current)) {
+if (
+  current
+    .split(/\r?\n/u)
+    .some((line) => /^## \[([^\]]+)\](?: - .+)?$/u.exec(line)?.[1] === normalized)
+) {
   // Idempotent reruns keep the dated section, repair pending direct notes
   // left by older recorders, and sweep consumed fragments left behind.
   if (current !== original) writeFileSync(changelogPath, current);

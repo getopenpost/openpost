@@ -104,14 +104,14 @@ function collectLocalBindings(source, seed = new Map()) {
   const bindings = new Map(seed);
   const declarations = [];
   const declarationPattern =
-    /\b(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*(`(?:\\.|[^`])*`|'(?:\\.|[^'])*'|"(?:\\.|[^"])*")/gu;
+    /\b(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*(`(?:\\[\s\S]|[^`\\])*`|'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*")/gu;
   for (const match of source.matchAll(declarationPattern)) {
     declarations.push([match[1], match[2]]);
   }
   const groupedConstants = /\bconst\s*\(([\s\S]*?)\)/gu;
   for (const group of source.matchAll(groupedConstants)) {
     const assignment =
-      /^\s*([A-Za-z_$][\w$]*)\s*=\s*(`(?:\\.|[^`])*`|'(?:\\.|[^'])*'|"(?:\\.|[^"])*")/gmu;
+      /^\s*([A-Za-z_$][\w$]*)\s*=\s*(`(?:\\[\s\S]|[^`\\])*`|'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*")/gmu;
     for (const match of group[1].matchAll(assignment)) {
       declarations.push([match[1], match[2]]);
     }
@@ -128,7 +128,7 @@ function collectLocalBindings(source, seed = new Map()) {
 function collectFunctionReturns(source, bindings) {
   const returns = new Map();
   const pattern =
-    /\bfunction\s+([A-Za-z_$][\w$]*)\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{\s*return\s+(`(?:\\.|[^`])*`|'(?:\\.|[^'])*'|"(?:\\.|[^"])*")\s*;?\s*\}/gu;
+    /\bfunction\s+([A-Za-z_$][\w$]*)\s*\([^)]*\)(?:\s*:\s*[^\{]+)?\s*\{\s*return\s+(`(?:\\[\s\S]|[^`\\])*`|'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*")\s*;?\s*\}/gu;
   for (const match of source.matchAll(pattern)) {
     const resolved = resolveExpression(match[2], bindings);
     if (resolved) returns.set(match[1], resolved);
@@ -198,7 +198,7 @@ export function extractBrowserStorageIdentifiers(
   const bindings = collectLocalBindings(source, globalBindings);
   const functionReturns = collectFunctionReturns(source, bindings);
   const expression =
-    "(`(?:\\\\.|[^`])*`|'(?:\\\\.|[^'])*'|\"(?:\\\\.|[^\"])*\"|[A-Za-z_$][\\w$]*(?:\\(\\))?)";
+    "(`(?:\\\\[\\s\\S]|[^`\\\\])*`|'(?:\\\\[\\s\\S]|[^'\\\\])*'|\"(?:\\\\[\\s\\S]|[^\"\\\\])*\"|[A-Za-z_$][\\w$]*(?:\\(\\))?)";
 
   const keyCall = new RegExp(
     `((?:(?:window|globalThis)\\.)?(?:localStorage|sessionStorage)|[A-Za-z_$][\\w$]*)\\s*\\.\\s*(?:getItem|setItem|removeItem)\\s*\\(\\s*${expression}`,
@@ -278,7 +278,7 @@ export function extractBrowserStorageIdentifiers(
   for (const match of source.matchAll(staticPrefixArray)) {
     const technology = storageTechnology("storage", source);
     if (!technology) continue;
-    const values = match[2].match(/'(?:\\.|[^'])*'|"(?:\\.|[^"])*"/gu) ?? [];
+    const values = match[2].match(/'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*"/gu) ?? [];
     for (const value of values) {
       const resolved = resolveExpression(value, bindings);
       addDiscovery(
@@ -295,7 +295,7 @@ export function extractBrowserStorageIdentifiers(
 
   const indexedDBStores = /\b(?:export\s+)?const\s+[A-Z][A-Z0-9_]*_STORES\s*=\s*\[([^\]]+)\]/gsu;
   for (const match of source.matchAll(indexedDBStores)) {
-    const values = match[1].match(/'(?:\\.|[^'])*'|"(?:\\.|[^"])*"/gu) ?? [];
+    const values = match[1].match(/'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*"/gu) ?? [];
     for (const value of values) {
       addDiscovery(
         discoveries,

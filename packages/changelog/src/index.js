@@ -1,6 +1,5 @@
 const sectionPattern = /^## \[([^\]]+)\](?: - (.+))?$/u;
 const groupPattern = /^### (.+)$/u;
-const itemPattern = /^-\s+(.+)$/u;
 
 export function parseChangelog(markdown) {
   const sections = [];
@@ -30,9 +29,8 @@ export function parseChangelog(markdown) {
       continue;
     }
 
-    const itemMatch = itemPattern.exec(line);
-    if (itemMatch && group) {
-      group.items.push(itemMatch[1]);
+    if (group && line.startsWith("-") && /^\s/u.test(line.slice(1))) {
+      group.items.push(line.slice(1).trimStart());
       continue;
     }
 

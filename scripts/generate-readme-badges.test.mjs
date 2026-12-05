@@ -28,7 +28,7 @@ test("fetches truthful counts and paginates every release page", async () => {
   const fetchImpl = async (url) => {
     requests.push(url);
     if (url.endsWith("/pkgs/container/openpost")) return ghcrPage(7);
-    if (url.includes("api.npmjs.org")) {
+    if (new URL(url).hostname === "api.npmjs.org") {
       if (url.includes("n8n-nodes-openpost")) return response({ downloads: 5 });
       if (url.includes("sdk")) return response({ downloads: 3 });
       return response({ downloads: 2 });
@@ -56,7 +56,7 @@ test("fetches truthful counts and paginates every release page", async () => {
   });
   assert.ok(requests.some((url) => url.includes("/releases?per_page=100&page=2")));
   assert.ok(
-    requests.filter((url) => url.includes("api.npmjs.org")).length === 3,
+    requests.filter((url) => new URL(url).hostname === "api.npmjs.org").length === 3,
     "every npm package contributes to the total",
   );
   assert.ok(requests.every((url) => !url.includes("/actions/workflows/")));
@@ -67,7 +67,7 @@ test("fails closed on API errors", async () => {
     () =>
       fetchBadgeData("getopenpost/openpost", {
         fetchImpl: async (url) =>
-          url.includes("api.npmjs.org") || url.includes("/pkgs/container/")
+          new URL(url).hostname === "api.npmjs.org" || url.includes("/pkgs/container/")
             ? ghcrPage(0)
             : response({}, 500),
       }),
@@ -80,7 +80,7 @@ test("fails closed on API errors", async () => {
           if (url.includes("/pkgs/container/")) return ghcrPage(0);
           if (url.endsWith("/openpost")) return response({ stargazers_count: 1 });
           if (url.endsWith("/releases/latest")) return response({ tag_name: "v1.0.0" });
-          if (url.includes("api.npmjs.org")) return response({}, 500);
+          if (new URL(url).hostname === "api.npmjs.org") return response({}, 500);
           return response([]);
         },
       }),
@@ -93,7 +93,7 @@ test("fails closed on API errors", async () => {
           if (url.includes("/pkgs/container/")) return ghcrPage(0);
           if (url.endsWith("/openpost")) return response({ stargazers_count: 1 });
           if (url.endsWith("/releases/latest")) return response({ tag_name: "v1.0.0" });
-          if (url.includes("api.npmjs.org")) return response({ downloads: "many" });
+          if (new URL(url).hostname === "api.npmjs.org") return response({ downloads: "many" });
           return response([]);
         },
       }),
@@ -104,7 +104,7 @@ test("fails closed on API errors", async () => {
 test("excludes draft releases and rejects malformed release assets", async () => {
   const baseResponses = (releases) => async (url) => {
     if (url.includes("/pkgs/container/")) return ghcrPage(0);
-    if (url.includes("api.npmjs.org")) return response({ downloads: 0 });
+    if (new URL(url).hostname === "api.npmjs.org") return response({ downloads: 0 });
     if (url.endsWith("/openpost")) return response({ stargazers_count: 1 });
     if (url.endsWith("/releases/latest")) return response({ tag_name: "v1.0.0" });
     return response(releases);
@@ -168,7 +168,7 @@ test("fails closed when the GHCR page no longer shows a download count", async (
       fetchBadgeData("getopenpost/openpost", {
         fetchImpl: async (url) => {
           if (url.includes("/pkgs/container/")) return response("<h3>Total downloads</h3>");
-          if (url.includes("api.npmjs.org")) return response({ downloads: 0 });
+          if (new URL(url).hostname === "api.npmjs.org") return response({ downloads: 0 });
           if (url.endsWith("/openpost")) return response({ stargazers_count: 1 });
           if (url.endsWith("/releases/latest")) return response({ tag_name: "v1.0.0" });
           return response([]);

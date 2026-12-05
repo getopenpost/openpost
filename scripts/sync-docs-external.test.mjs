@@ -27,28 +27,30 @@ test("the CLI preserves the committed snapshot offline and refreshes only on req
     writeFileSync(output, "Committed snapshot\n");
     writeFileSync(
       preload,
-      `import { writeFileSync } from "node:fs"; globalThis.fetch = async () => { writeFileSync(${JSON.stringify(attempted)}, "attempted"); throw new Error("network blocked"); };`,
+      'import { writeFileSync } from "node:fs"; globalThis.fetch = async () => { writeFileSync("network-attempted", "attempted"); throw new Error("network blocked"); };',
     );
-    const run = (...args) =>
+    const run = (args = [], env = {}) =>
       spawnSync("bun", ["--preload", preload, "scripts/sync-docs-external.mjs", ...args], {
         cwd: fixture,
         encoding: "utf8",
-        env: { ...process.env, OPENPOST_NIX_MODULE_PATH: "" },
+        env: { ...process.env, OPENPOST_NIX_MODULE_PATH: "", ...env },
       });
     const offline = run();
     expect(offline.status).toBe(0);
     expect(readFileSync(output, "utf8")).toBe("Committed snapshot\n");
     expect(existsSync(attempted)).toBe(false);
-    const failed = run("--refresh");
+    const failed = run(["--refresh"]);
     expect(failed.status).not.toBe(0);
     expect(existsSync(attempted)).toBe(true);
     expect(readFileSync(output, "utf8")).toBe("Committed snapshot\n");
+    writeFileSync(
+      preload,
+      "globalThis.fetch = async () => new Response(process.env.OPENPOST_SOURCE_FIXTURE);",
+    );
     for (const reference of [":verified", `@sha256:${"a".repeat(64)}`]) {
-      writeFileSync(
-        preload,
-        `globalThis.fetch = async () => new Response('default = "ghcr.io/getopenpost/openpost${reference}";\\n');`,
-      );
-      const refreshed = run("--refresh");
+      const refreshed = run(["--refresh"], {
+        OPENPOST_SOURCE_FIXTURE: `default = "ghcr.io/getopenpost/openpost${reference}";\n`,
+      });
       expect(refreshed.status).toBe(0);
       expect(readFileSync(output, "utf8")).toContain(
         'default = "ghcr.io/getopenpost/openpost:latest";',

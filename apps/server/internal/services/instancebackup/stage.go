@@ -205,9 +205,14 @@ func checkPostgresManifest(manifest Manifest, schemaVersions []int64) error {
 }
 
 func extractArchive(reader *zip.ReadCloser, pendingDir string, manifest Manifest) error {
+	root, err := os.OpenRoot(pendingDir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
 	extraction := archiveExtraction{
 		manifest:    manifest,
-		pendingDir:  pendingDir,
+		root:        root,
 		tables:      map[string]Table{},
 		foundTables: map[string]bool{},
 	}
@@ -225,7 +230,7 @@ func extractArchive(reader *zip.ReadCloser, pendingDir string, manifest Manifest
 // archiveExtraction tracks what an archive held so far against its manifest.
 type archiveExtraction struct {
 	manifest      Manifest
-	pendingDir    string
+	root          *os.Root
 	tables        map[string]Table
 	foundTables   map[string]bool
 	foundDatabase bool
@@ -242,12 +247,11 @@ func (e *archiveExtraction) extract(file *zip.File) error {
 		return nil
 	case e.manifest.FormatVersion == formatVersionV7 && file.Name == sqliteEntry:
 		e.foundDatabase = true
-		target := filepath.Join(e.pendingDir, filepath.FromSlash(sqliteEntry))
-		return extractVerifiedFile(file, target, e.manifest.DatabaseBytes, e.manifest.DatabaseSHA256)
+		return extractVerifiedFile(e.root, file, filepath.FromSlash(sqliteEntry), e.manifest.DatabaseBytes, e.manifest.DatabaseSHA256)
 	case isTable && !e.foundTables[file.Name]:
 		e.foundTables[file.Name] = true
-		target := filepath.Join(e.pendingDir, filepath.FromSlash(file.Name))
-		return extractVerifiedFile(file, target, table.Bytes, table.SHA256)
+		target := filepath.FromSlash(tablePrefix + table.Name + tableSuffix)
+		return extractVerifiedFile(e.root, file, target, table.Bytes, table.SHA256)
 	case strings.HasPrefix(file.Name, mediaPrefix):
 		if file.FileInfo().IsDir() {
 			return nil
@@ -256,8 +260,8 @@ func (e *archiveExtraction) extract(file *zip.File) error {
 		if !ok {
 			return ErrInvalidArchive
 		}
-		target := filepath.Join(e.pendingDir, "media", filepath.FromSlash(relative))
-		written, _, err := extractFile(file, target, e.manifest.MediaBytes-e.mediaBytes)
+		target := filepath.Join("media", filepath.FromSlash(relative))
+		written, _, err := extractFile(e.root, file, target, e.manifest.MediaBytes-e.mediaBytes)
 		if err != nil {
 			return err
 		}
@@ -282,8 +286,8 @@ func (e *archiveExtraction) complete() error {
 
 // extractVerifiedFile extracts a file whose exact size and SHA-256 the
 // manifest records.
-func extractVerifiedFile(file *zip.File, target string, size int64, sha string) error {
-	written, digest, err := extractFile(file, target, size)
+func extractVerifiedFile(root *os.Root, file *zip.File, target string, size int64, sha string) error {
+	written, digest, err := extractFile(root, file, target, size)
 	if err != nil {
 		return err
 	}
@@ -304,11 +308,11 @@ func safeRelativePath(name string) (string, bool) {
 	return cleaned, true
 }
 
-func extractFile(file *zip.File, target string, maxBytes int64) (int64, string, error) {
+func extractFile(root *os.Root, file *zip.File, target string, maxBytes int64) (int64, string, error) {
 	if maxBytes < 0 || file.UncompressedSize64 > uint64(maxBytes) {
 		return 0, "", ErrInvalidArchive
 	}
-	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+	if err := root.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return 0, "", err
 	}
 	source, err := file.Open()
@@ -316,7 +320,7 @@ func extractFile(file *zip.File, target string, maxBytes int64) (int64, string, 
 		return 0, "", ErrInvalidArchive
 	}
 	defer source.Close()
-	destination, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	destination, err := root.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return 0, "", err
 	}

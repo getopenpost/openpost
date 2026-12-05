@@ -784,7 +784,10 @@ func (h *MCPHandler) remoteMediaHTTPClient() *http.Client {
 		return h.mediaURLHTTP
 	}
 	client := netguard.NewHTTPClient(30*time.Second, mediaURLPolicy())
-	client.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) > 10 {
+			return netguard.ErrTooManyRedirects
+		}
 		validator := h.mediaURLValidator
 		if validator == nil {
 			validator = h.defaultValidateMediaURL

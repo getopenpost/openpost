@@ -456,7 +456,7 @@ func capabilityMediaFromSummaries(items []MediaSummary) []capabilities.MediaItem
 }
 
 func mergePublicationSettings(base, overrides map[string]interface{}) map[string]interface{} {
-	out := make(map[string]interface{}, len(base)+len(overrides))
+	out := make(map[string]interface{}, len(base))
 	for key, value := range base {
 		out[key] = value
 	}
@@ -467,7 +467,7 @@ func mergePublicationSettings(base, overrides map[string]interface{}) map[string
 }
 
 func mergeIssueParameters(base, extra map[string]any) map[string]any {
-	out := make(map[string]any, len(base)+len(extra))
+	out := make(map[string]any, len(base))
 	for key, value := range base {
 		out[key] = value
 	}

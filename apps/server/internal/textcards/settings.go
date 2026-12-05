@@ -65,7 +65,7 @@ func NewPostDefaults(provider string, settings map[string]any) map[string]any {
 	if !Supported(provider, "") {
 		return settings
 	}
-	result := make(map[string]any, len(settings)+1)
+	result := make(map[string]any, len(settings))
 	for key, value := range settings {
 		result[key] = value
 	}

@@ -476,6 +476,11 @@ func TestInstagramUnifiedLoginKeepsTokensThatAlreadyLast(t *testing.T) {
 						return jsonResponse(req, `{"access_token":"long-token","token_type":"bearer","expires_in":5184000}`), nil
 					}
 					return jsonResponse(req, tc.codeResponse), nil
+				case "/v25.0/debug_token":
+					if tc.wantExchanges != 0 {
+						return jsonResponse(req, `{"data":{"app_id":"client-id","is_valid":true,"type":"USER"}}`), nil
+					}
+					return jsonResponse(req, `{"data":{"app_id":"client-id","is_valid":true,"type":"SYSTEM_USER"}}`), nil
 				case "/v25.0/me/permissions":
 					return jsonResponse(req, `{"data":[{"permission":"instagram_basic","status":"granted"}]}`), nil
 				default:

@@ -717,7 +717,7 @@ async function checkTestPostgres() {
 }
 
 async function runGofmt(step, signal) {
-  const files = await gitFiles(step.directory, "*.go");
+  const files = await gitFiles(step.directory, ".go");
   if (files.length === 0) return 0;
   if (!step.check) return spawn(["gofmt", "-w", ...files], {}, signal);
   const result = await capture(["gofmt", "-l", ...files]);
@@ -748,10 +748,9 @@ async function runBackendBuild(signal) {
   );
 }
 
-async function gitFiles(directory, pattern) {
+async function gitFiles(directory, suffix) {
   const result = await capture(["git", "ls-files", "-co", "--exclude-standard", "--", directory]);
   if (result.status !== 0) return [];
-  const suffix = pattern.replace("*", "");
   return result.stdout
     .split("\n")
     .filter((file) => file.endsWith(suffix) && existsSync(path.join(root, file)));

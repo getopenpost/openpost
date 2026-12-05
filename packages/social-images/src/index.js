@@ -30,20 +30,22 @@ export function docsPath(pathname = "/") {
   return `${docsBasePath}${normalized}`;
 }
 
+function trimRoute(pathname) {
+  const path = pathname.split(/[?#]/u, 1)[0];
+  let start = 0;
+  let end = path.length;
+  while (path[start] === "/") start++;
+  while (end > start && path[end - 1] === "/") end--;
+  return path.slice(start, end);
+}
+
 export function docsSocialImageKey(route) {
   const routeWithoutBase = route?.startsWith(`${docsBasePath}/`)
     ? route.slice(docsBasePath.length)
     : route === docsBasePath
       ? "/"
       : route;
-  const normalized =
-    !routeWithoutBase || routeWithoutBase === "/"
-      ? "/"
-      : `/${routeWithoutBase
-          .split("?")[0]
-          .split("#")[0]
-          .replace(/^\/+|\/+$/g, "")}`;
-  return normalized === "/" ? "home" : normalized.slice(1).replaceAll("/", "--");
+  return trimRoute(routeWithoutBase ?? "").replaceAll("/", "--") || "home";
 }
 
 export function docsSocialImageUrlForRoute(route) {
@@ -409,11 +411,7 @@ export function marketingPrerenderEntries(section) {
 const marketingByPath = new Map(marketingSocialEntries.map((entry) => [entry.path, entry]));
 
 export function normalizeMarketingPath(pathname) {
-  if (!pathname || pathname === "/") return "/";
-  return `/${pathname
-    .split("?")[0]
-    .split("#")[0]
-    .replace(/^\/+|\/+$/g, "")}`;
+  return `/${trimRoute(pathname ?? "")}`;
 }
 
 // Only catalogue-owned public paths are safe analytics dimensions. Unknown

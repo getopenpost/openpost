@@ -450,7 +450,7 @@ function legalTextChunks(html) {
 
 function markdownPlainText(markdown) {
   return markdown
-    .replace(/^<!--.*-->$/gmu, "")
+    .replace(/^<!--(?:(?!-->)[\s\S])*-->$/gmu, "")
     .replace(/!?(\[([^\]]+)\])\([^)]+\)/gu, "$2")
     .replace(/[*`]/gu, "")
     .replace(/^[#>|-]+\s*/gmu, "")

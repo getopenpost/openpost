@@ -205,7 +205,7 @@ Configure that method's provider app and restart OpenPost. Instagram login uses 
 
 ### No Instagram account appears through Facebook
 
-For Unified Login (`config_id`), verify the account is Business or Creator, belongs to the selected business portfolio, and was shared during consent. Reconnect to select the correct portfolio and profile.
+To use Unified Login without a Facebook Page, confirm that the Facebook Login for Business configuration issues **System-user access tokens**. A `config_id` alone does not select this token type. Verify the account is Business or Creator, belongs to the selected business portfolio, and was shared during consent, then reconnect. Reconnecting with an unchanged user-token configuration still requires a linked Page.
 
 For Page-linked Facebook login, verify the account is linked to a Page the signed-in person can manage and that the Page and Instagram permissions were granted. Direct Instagram Login is another option for apps that support it.
 

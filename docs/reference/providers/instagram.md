@@ -6,7 +6,7 @@ description: Configure Meta OAuth and publish images, carousels, Stories, and Re
 
 This page is for operators configuring Instagram and users connecting a professional account.
 
-Instagram supports Business and Creator accounts through either direct Instagram Login or Facebook Login. Direct Instagram Login does not require a Facebook Page. Page-linked Facebook Login discovers the professional account through a Page and stores its Page access token. Unified Login (`config_id`) discovers the accounts shared from a business portfolio through `/me/assigned_instagram_accounts` and retains the system-user token; no Facebook Page is required.
+Instagram supports Business and Creator accounts through either direct Instagram Login or Facebook Login. Direct Instagram Login does not require a Facebook Page. Page-linked Facebook Login discovers the professional account through a Page and stores its Page access token. Unified Login requires a Facebook Login for Business configuration that issues **System-user access tokens**. OpenPost discovers the accounts shared from a business portfolio through `/me/assigned_instagram_accounts` and retains that token; no Facebook Page is required. A `config_id` whose configuration issues **User access tokens** still uses Page-linked discovery and requires a linked Page.
 
 ## Requirements
 
@@ -86,7 +86,7 @@ Analytics is an optional feature per connected Instagram account. It starts off 
 
 ## Troubleshooting
 
-- `facebook account has no connected instagram business accounts` usually means the Meta user has no eligible Pages with connected Instagram professional accounts, lacks full control of the Page, or the app lacks the required scopes. Business Portfolio Pages require `business_management` for discovery. For Unified Login (`config_id`), reconnect and share the professional Instagram account from its owning business portfolio instead; no Page is needed.
+- `facebook account has no connected instagram business accounts` usually means the Meta user has no eligible Pages with connected Instagram professional accounts, lacks full control of the Page, or the app lacks the required scopes. Business Portfolio Pages require `business_management` for discovery. To use Unified Login without a Facebook Page, first confirm that the Facebook Login for Business configuration issues **System-user access tokens**, then reconnect and share the professional Instagram account from its owning business portfolio. Reconnecting with an unchanged user-token configuration still requires a linked Page.
 - Media publish failures usually mean the media URL is not public HTTPS or Meta cannot fetch it.
 - Permission errors may require Meta app review for the permissions of the selected login method. Page permissions apply only to Facebook Login.
 - Graph error `100/33` means Meta cannot access an object or perform the requested operation. It does not prove that a Page or post was deleted. Check Instagram before retrying a failed or uncertain delivery. If the post is live, do not publish it again.

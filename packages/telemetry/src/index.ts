@@ -261,8 +261,8 @@ export class BrowserTelemetry {
     }
 
     this.sdk.init(config.projectToken!.trim(), {
-      api_host: config.apiHost!.trim().replace(/\/+$/, ""),
-      ...(config.uiHost?.trim() ? { ui_host: config.uiHost.trim().replace(/\/+$/, "") } : {}),
+      api_host: stripTrailingSlashes(config.apiHost!.trim()),
+      ...(config.uiHost?.trim() ? { ui_host: stripTrailingSlashes(config.uiHost.trim()) } : {}),
       autocapture: false,
       capture_pageview: false,
       capture_pageleave: true,
@@ -1039,6 +1039,12 @@ function safeReferrerOrigin(value: unknown): string {
   }
 }
 
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (value[end - 1] === "/") end--;
+  return value.slice(0, end);
+}
+
 function sanitizeError(value: unknown): Error {
   const source =
     value instanceof Error
@@ -1050,7 +1056,7 @@ function sanitizeError(value: unknown): Error {
   // Production Svelte errors contain only a documentation URL. Preserve the
   // public error code before URL redaction, without retaining query values.
   const message = (source.message || "Unknown client error").replace(
-    /https:\/\/svelte\.dev\/e\/([a-z_]+)(?:[?#][^\s]*)?(?=\s|$)/g,
+    /https:\/\/svelte\.dev\/e\/([a-z_]+)(?:[?#]\S*|(?=\s|$))/g,
     "Svelte error: $1",
   );
   const result = new Error(scrubPropertyString(message));
@@ -1098,7 +1104,7 @@ function scrubStack(value: string): string {
 }
 
 function scrubStackURL(value: string): string {
-  const withoutQueryOrFragment = value.replace(/[?#].*$/, "");
+  const withoutQueryOrFragment = value.split(/[?#]/, 1)[0]!;
   try {
     const url = new URL(withoutQueryOrFragment);
     if (typeof window === "undefined" || url.origin !== window.location.origin) {

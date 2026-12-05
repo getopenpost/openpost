@@ -4,17 +4,9 @@ type CryptoWithOptionalRandomUUID = Crypto & {
 	randomUUID?: () => string;
 };
 
-function generateUUID(cryptoAPI: CryptoWithOptionalRandomUUID | undefined): string {
+function generateUUID(cryptoAPI: CryptoWithOptionalRandomUUID): string {
 	const bytes = new Uint8Array(16);
-	if (typeof cryptoAPI?.getRandomValues === 'function') {
-		cryptoAPI.getRandomValues(bytes);
-	} else {
-		// These identifiers are not secrets. This keeps old non-browser runtimes usable
-		// when they expose neither Web Crypto UUID support nor getRandomValues.
-		for (let index = 0; index < bytes.length; index += 1) {
-			bytes[index] = Math.floor(Math.random() * 256);
-		}
-	}
+	cryptoAPI.getRandomValues(bytes);
 	bytes[6] = (bytes[6]! & 0x0f) | 0x40;
 	bytes[8] = (bytes[8]! & 0x3f) | 0x80;
 	const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -24,6 +16,7 @@ function generateUUID(cryptoAPI: CryptoWithOptionalRandomUUID | undefined): stri
 export function createUUID(): string {
 	// SAFETY: the browser exposes the Web Crypto object globally; the optional cast only models a method missing from older TypeScript DOM types.
 	const cryptoAPI = globalThis.crypto as CryptoWithOptionalRandomUUID | undefined;
+	if (!cryptoAPI) throw new Error('Web Crypto is required to generate UUIDs.');
 	if (typeof cryptoAPI?.randomUUID === 'function') return cryptoAPI.randomUUID();
 	return generateUUID(cryptoAPI);
 }

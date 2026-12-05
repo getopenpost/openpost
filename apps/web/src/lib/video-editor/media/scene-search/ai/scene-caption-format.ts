@@ -228,7 +228,7 @@ function decodeLooseValue(raw: string): string | null | undefined {
 	if (trimmed.length === 0) return undefined;
 	if (/^null$/i.test(trimmed)) return null;
 
-	if (/^"(?:\\.|[^"])*"$/s.test(trimmed)) {
+	if (/^"(?:\\.|[^"\\])*"$/s.test(trimmed)) {
 		try {
 			// SAFETY: JSON.parse on a quoted-trimmed string returns a JSON primitive; guard below narrows to string.
 			const parsed = JSON.parse(trimmed) as unknown;
@@ -238,7 +238,7 @@ function decodeLooseValue(raw: string): string | null | undefined {
 		}
 	}
 
-	if (/^'(?:\\.|[^'])*'$/s.test(trimmed)) {
+	if (/^'(?:\\.|[^'\\])*'$/s.test(trimmed)) {
 		return stripOuterQuotes(trimmed)
 			.replace(/\\'/g, "'")
 			.replace(/\\"/g, '"')
@@ -250,7 +250,7 @@ function decodeLooseValue(raw: string): string | null | undefined {
 
 function extractLooseScalar(raw: string, keys: string[]): string | null | undefined {
 	const pattern = new RegExp(
-		String.raw`(?:["']?(?:${keys.map(escapeRegExp).join('|')})["']?)\s*:\s*(null|"(?:\\.|[^"])*"|'(?:\\.|[^'])*'|[^,\r\n}]+)`,
+		String.raw`(?:["']?(?:${keys.map(escapeRegExp).join('|')})["']?)\s*:\s*(null|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^,\r\n}]+)`,
 		'i'
 	);
 	const match = raw.match(pattern);
@@ -261,7 +261,9 @@ function extractLooseSubjects(raw: string): string[] | undefined {
 	const match = raw.match(/(?:["']?subjects["']?)\s*:\s*\[([\s\S]*?)\]/i);
 	if (!match) return undefined;
 
-	const entries = Array.from((match[1] ?? '').matchAll(/"(?:\\.|[^"])*"|'(?:\\.|[^'])*'|[^,\]]+/g))
+	const entries = Array.from(
+		(match[1] ?? '').matchAll(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^,\]]+/g)
+	)
 		.map((entry) => decodeLooseValue(entry[0]))
 		.filter((entry): entry is string => isString(entry) && entry.length > 0);
 

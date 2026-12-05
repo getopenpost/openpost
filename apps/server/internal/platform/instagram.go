@@ -199,7 +199,15 @@ func (i *InstagramAdapter) ExchangeCode(ctx context.Context, code string, _ map[
 	if err != nil {
 		return nil, fmt.Errorf("instagram granted permissions: %w", err)
 	}
-	return tokenWithGrantedScopes(token, scopes), nil
+	token = tokenWithGrantedScopes(token, scopes)
+	if i.configID != "" {
+		connectionType, err := i.configuredLoginConnectionType(ctx, token.AccessToken)
+		if err != nil {
+			return nil, err
+		}
+		token.Extra["connection_type"] = connectionType
+	}
+	return token, nil
 }
 
 func (i *InstagramAdapter) RefreshCapability() RefreshCapability {
@@ -276,6 +284,10 @@ func (i *InstagramAdapter) RefreshAccountMetadata(ctx context.Context, accessTok
 }
 
 func (i *InstagramAdapter) ListAccountSelections(ctx context.Context, token *TokenResult) ([]AccountSelectionOption, error) {
+	if i.usesUnifiedLogin(token) {
+		return i.listUnifiedInstagramSelections(ctx, token)
+	}
+
 	pages, err := i.listInstagramPages(ctx, token)
 	if err != nil {
 		return nil, err
@@ -300,6 +312,10 @@ func (i *InstagramAdapter) ListAccountSelections(ctx context.Context, token *Tok
 }
 
 func (i *InstagramAdapter) SelectAccount(ctx context.Context, token *TokenResult, selectionID string) (*SelectedAccount, error) {
+	if i.usesUnifiedLogin(token) {
+		return i.selectUnifiedInstagramAccount(ctx, token, selectionID)
+	}
+
 	pages, err := i.listInstagramPages(ctx, token)
 	if err != nil {
 		return nil, err

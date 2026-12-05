@@ -6,12 +6,12 @@ description: Configure Meta OAuth and publish images, carousels, Stories, and Re
 
 This page is for operators configuring Instagram and users connecting a professional account.
 
-Instagram supports Business and Creator accounts through either direct Instagram Login or Facebook Login. Direct Instagram Login does not require a Facebook Page. Facebook Login discovers the professional account through a Page and stores its Page access token.
+Instagram supports Business and Creator accounts through either direct Instagram Login or Facebook Login. Direct Instagram Login does not require a Facebook Page. Page-linked Facebook Login discovers the professional account through a Page and stores its Page access token. Unified Login requires a Facebook Login for Business configuration that issues **System-user access tokens**. OpenPost discovers the accounts shared from a business portfolio through `/me/assigned_instagram_accounts` and retains that token; no Facebook Page is required. A `config_id` whose configuration issues **User access tokens** still uses Page-linked discovery and requires a linked Page.
 
 ## Requirements
 
 - Meta developer app configured for the selected login method
-- Instagram Business or Creator account. Only Facebook Login requires a linked Facebook Page.
+- Instagram Business or Creator account. Only the Page-linked Facebook Login flow requires a linked Facebook Page.
 - OAuth redirect URL:
 
 ```text
@@ -51,7 +51,7 @@ If `redirect_uri` is omitted, OpenPost derives it from `OPENPOST_APP_URL`.
 
 ## Current Scope
 
-- Connects an Instagram Business or Creator account directly or through a linked Facebook Page.
+- Connects an Instagram Business or Creator account directly, through Unified Login, or through a linked Facebook Page.
 - Publishes a single image URL with a caption.
 - Publishes a single video URL as a Reel.
 - Lets you choose a Reel cover frame or upload a separate cover image from destination settings.
@@ -77,7 +77,7 @@ Caption limits come from the capability catalogue. Meta documents publishing in 
 
 - No text-only Instagram posts.
 - Media URLs must be public HTTPS URLs.
-- Facebook Login discovers accounts through Pages returned by the authenticated Meta user. Direct Instagram Login uses the professional account returned by Instagram.
+- Page-linked Facebook Login discovers accounts through Pages returned by the authenticated Meta user. Unified Login discovers the professional accounts shared from the selected business portfolio. Direct Instagram Login uses the professional account returned by Instagram.
 - Live-account verification is still recommended before relying on production Instagram publishing.
 
 ## Analytics
@@ -86,7 +86,7 @@ Analytics is an optional feature per connected Instagram account. It starts off 
 
 ## Troubleshooting
 
-- `facebook account has no connected instagram business accounts` usually means the Meta user has no eligible Pages with connected Instagram professional accounts, lacks full control of the Page, or the app lacks the required scopes. Business Portfolio Pages require `business_management` for discovery.
+- `facebook account has no connected instagram business accounts` usually means the Meta user has no eligible Pages with connected Instagram professional accounts, lacks full control of the Page, or the app lacks the required scopes. Business Portfolio Pages require `business_management` for discovery. To use Unified Login without a Facebook Page, first confirm that the Facebook Login for Business configuration issues **System-user access tokens**, then reconnect and share the professional Instagram account from its owning business portfolio. Reconnecting with an unchanged user-token configuration still requires a linked Page.
 - Media publish failures usually mean the media URL is not public HTTPS or Meta cannot fetch it.
 - Permission errors may require Meta app review for the permissions of the selected login method. Page permissions apply only to Facebook Login.
 - Graph error `100/33` means Meta cannot access an object or perform the requested operation. It does not prove that a Page or post was deleted. Check Instagram before retrying a failed or uncertain delivery. If the post is live, do not publish it again.

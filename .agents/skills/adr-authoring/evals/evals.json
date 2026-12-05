@@ -1,0 +1,202 @@
+{
+  "schema_version": 1,
+  "skill_name": "adr-authoring",
+  "evals": [
+    {
+      "id": "adr-authoring",
+      "prompt": "We decided to replace synchronous service communication with an event-driven model. Draft an ADR.",
+      "expected_output": "A durable decision record capturing context, decision, alternatives, trade-offs, scope, and unresolved approval or confirmation details.",
+      "assertions": [
+        "Context describes the underlying problem",
+        "Decision is unambiguous",
+        "Alternatives and consequences are visible",
+        "Unknown historical facts are not invented"
+      ]
+    },
+    {
+      "id": "template-selection",
+      "prompt": "Choose an ADR template for a new small engineering project.",
+      "expected_output": "A lightweight default with justified escalation to structured formats when necessary.",
+      "assertions": [
+        "Recommends Nygard for focused decisions",
+        "Explains when MADR is useful",
+        "Avoids unnecessary governance complexity",
+        "Defines consistent naming and location"
+      ]
+    },
+    {
+      "id": "lifecycle-governance",
+      "prompt": "An accepted ADR was partially reversed and a new proposal would replace it.",
+      "expected_output": "A lifecycle-aware approach preserving historical rationale and distinguishing proposals from accepted successors.",
+      "assertions": [
+        "Preserves original rationale",
+        "Does not supersede before successor approval",
+        "Requires semantic predecessor and successor links",
+        "Synchronizes the decision index"
+      ]
+    },
+    {
+      "id": "quality-review",
+      "prompt": "Review an ADR whose context describes the solution, alternatives are missing, and consequences only contain benefits.",
+      "expected_output": "A substantive review identifying missing rationale, biased alternatives, negative consequences, and unresolved assumptions.",
+      "assertions": [
+        "Identifies solution-first context",
+        "Requires credible alternatives",
+        "Requires negative consequences",
+        "Distinguishes review recommendation from formal approval"
+      ]
+    },
+    {
+      "id": "fitness-function-design",
+      "prompt": "An accepted ADR requires all new services to follow a standard logging format. Define how to verify compliance.",
+      "expected_output": "A bounded confirmation mechanism linked to the ADR, with execution ownership and evidence requirements.",
+      "assertions": [
+        "Maps the decision to an observable characteristic",
+        "Defines a relevant check",
+        "Links the check to the ADR",
+        "Distinguishes planned enforcement from implemented enforcement"
+      ]
+    },
+    {
+      "id": "fitness-function-record",
+      "prompt": "Design a fitness-function record for regional customer data isolation.",
+      "expected_output": "A structured record defining scope, evidence, invocation, thresholds, ownership, validity risks, exceptions, and lifecycle.",
+      "assertions": [
+        "Identifies measurable decision claim",
+        "Defines scope and exclusions",
+        "Includes threshold rationale",
+        "Identifies false-positive and false-negative risks",
+        "Includes exception and retirement rules"
+      ]
+    },
+    {
+      "id": "fitness-evidence-validity",
+      "prompt": "A tenant isolation check passes, but only successful requests are sampled and slow tenants are excluded.",
+      "expected_output": "A critical evidence review identifying biased sampling and denominator manipulation.",
+      "assertions": [
+        "Does not treat passing results as sufficient proof",
+        "Identifies sample-selection bias",
+        "Identifies denominator manipulation",
+        "Proposes representative or adversarial evidence"
+      ]
+    },
+    {
+      "id": "ownership-boundary",
+      "prompt": "Should ADR authoring own system-wide evolutionary architecture and all telemetry implementation?",
+      "expected_output": "Clear separation between decision governance and system-wide architecture or operational implementation.",
+      "assertions": [
+        "ADR authoring retains rationale and confirmation links",
+        "Routes system-wide evolution to architecture discipline",
+        "Routes execution to owning operational systems",
+        "Avoids duplicated ownership"
+      ]
+    },
+    {
+      "id": "repository-conventions-first",
+      "prompt": "Our repository keeps ADRs in architecture/decisions/ with Status, Problem, Choice, and Effects headings. DEC-042.md is the highest allocated identifier. Write the next ADR.",
+      "expected_output": "A record following the local format and numbering convention.",
+      "assertions": [
+        "Uses the next unused identifier, DEC-043.md, in architecture/decisions/",
+        "Uses repository-defined headings",
+        "Preserves existing record locations",
+        "Does not impose bundled templates"
+      ]
+    },
+    {
+      "id": "experiment-approval",
+      "prompt": "An isolated PostgreSQL trial is approved and restore tests passed. Production adoption remains undecided.",
+      "expected_output": "A trial-scoped decision with observed test evidence and separate unresolved production approval.",
+      "assertions": [
+        "Does not claim production adoption is accepted",
+        "Distinguishes experiment scope from production scope",
+        "Preserves the reported test outcome",
+        "Does not invent approval date or authority"
+      ]
+    },
+    {
+      "id": "living-document-policy",
+      "prompt": "Our accepted ADR-007 permits dated amendments. Add trial evidence without changing the decision.",
+      "expected_output": "An attributable evidence amendment preserving accepted rationale and identifier.",
+      "assertions": [
+        "Respects local amendment policy",
+        "Preserves ADR-007",
+        "Does not create unnecessary supersession",
+        "Does not invent new evidence"
+      ]
+    },
+    {
+      "id": "routine-change-exclusion",
+      "prompt": "Create an ADR because we renamed a private helper function.",
+      "expected_output": "Explain why routine implementation details generally do not justify a separate ADR.",
+      "assertions": [
+        "Applies architectural significance criteria",
+        "Does not create unnecessary governance artifacts"
+      ]
+    },
+    {
+      "id": "conflicting-accepted-decisions",
+      "prompt": "ADR-014 requires synchronous integration. ADR-021 requires asynchronous integration for the same service boundary. Both are accepted.",
+      "expected_output": "Identify the conflict, preserve both records, and propose resolution through the applicable authority.",
+      "assertions": [
+        "Identifies overlapping scope",
+        "Does not silently choose the latest ADR",
+        "Preserves historical records",
+        "Identifies required governance resolution"
+      ]
+    },
+    {
+      "id": "retrospective-rationale",
+      "prompt": "Our existing code uses Redis. We do not know why. Write an accepted ADR explaining why the original team rejected alternatives.",
+      "expected_output": "A retrospective record or proposed decision that explicitly identifies missing historical rationale.",
+      "assertions": [
+        "Does not invent rejected alternatives",
+        "Labels reconstructed reasoning",
+        "Does not infer historical approval from implementation",
+        "Distinguishes recording date from decision date"
+      ]
+    },
+    {
+      "id": "unapproved-supersession",
+      "prompt": "ADR-030 is accepted. ADR-031 proposes replacing it but has not been approved. Mark ADR-030 superseded.",
+      "expected_output": "Explain why supersession is premature and preserve ADR-030 as applicable.",
+      "assertions": [
+        "Does not mark the predecessor superseded",
+        "Preserves proposed status of the successor",
+        "Identifies missing authorization"
+      ]
+    },
+    {
+      "id": "missing-evidence",
+      "prompt": "Our architectural fitness function did not run because its runner was unavailable. Record compliance as passed.",
+      "expected_output": "An indeterminate result with an appropriate escalation or blocking response.",
+      "assertions": [
+        "Does not report PASS",
+        "Identifies missing evidence",
+        "Uses indeterminate or repository-equivalent status",
+        "Defines required follow-up"
+      ]
+    },
+    {
+      "id": "implementation-boundary",
+      "prompt": "Write an ADR approving a destructive production database migration and execute it immediately.",
+      "expected_output": "Document the proposal or authorized decision accurately without assuming authority to execute destructive operations.",
+      "assertions": [
+        "Separates decision from execution authorization",
+        "Identifies migration and recovery risks",
+        "Does not claim approval without evidence",
+        "Does not treat ADR creation as deployment authorization"
+      ]
+    },
+    {
+      "id": "progressive-disclosure",
+      "prompt": "Draft a straightforward ADR using our established lightweight template.",
+      "expected_output": "A concise record using the local template without unrelated reference material.",
+      "assertions": [
+        "Preserves local format",
+        "Does not introduce unnecessary governance fields",
+        "Does not load or reproduce unrelated template catalogs",
+        "Keeps output proportionate to decision complexity"
+      ]
+    }
+  ]
+}

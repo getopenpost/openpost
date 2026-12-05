@@ -199,7 +199,10 @@ const MAX_FILENAME_LENGTH = 200;
  * Falls back to `source.bin` for empty / all-invalid inputs.
  */
 export function sanitizeWorkspaceFileName(fileName: string): string {
-	const trimmed = (fileName ?? '').replace(/^\s+|[\s.]+$/g, '');
+	const value = (fileName ?? '').trimStart();
+	let end = value.length;
+	while (end > 0 && /[\s.]/u.test(value.charAt(end - 1))) end--;
+	const trimmed = value.slice(0, end);
 	if (!trimmed) return 'source.bin';
 
 	let cleaned = trimmed.replace(INVALID_FILENAME_CHARS, '_');

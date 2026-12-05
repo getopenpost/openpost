@@ -137,7 +137,10 @@ export function extractFirstPartyAssetPath(message: string): string | null {
   const candidates = message.match(/(?:https?:\/\/[^\s'")\]]+|\/[^\s'")\]]+)/g);
   if (!candidates) return null;
   for (const candidate of candidates) {
-    const withoutSuffix = candidate.replace(/[?#].*$/, "").replace(/[.,;:]+$/, "");
+    const suffixStart = candidate.search(/[?#]/);
+    let end = suffixStart < 0 ? candidate.length : suffixStart;
+    while (end > 0 && ".,;:".includes(candidate[end - 1]!)) end--;
+    const withoutSuffix = candidate.slice(0, end);
     let pathname: string;
     try {
       pathname = new URL(withoutSuffix, "https://openpost.invalid").pathname;

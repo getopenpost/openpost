@@ -61,14 +61,19 @@ function fallbackError(error: Error | string): string {
 
 self.onmessage = async (event: MessageEvent<RenderExportWorkerRequest>) => {
 	const message = event.data;
+	// oxlint-disable-next-line anti-slop/no-runtime-typeof -- Worker messages cross a structured-clone boundary.
+	if (!message || typeof message.requestId !== 'string') return;
 	if (message.type === 'sequence-batch-ack') {
-		sequenceBatchAcks.get(sequenceBatchKey(message.requestId, message.batchId))?.();
+		if (!Number.isSafeInteger(message.batchId)) return;
+		const acknowledge = sequenceBatchAcks.get(sequenceBatchKey(message.requestId, message.batchId));
+		if (acknowledge) acknowledge();
 		return;
 	}
 	if (message.type === 'cancel') {
 		activeRequests.get(message.requestId)?.abort();
 		return;
 	}
+	if (message.type !== 'start') return;
 
 	configureProfiling({ enabled: message.profiling === true });
 	const controller = new AbortController();

@@ -66,7 +66,8 @@ self.onmessage = async (event: MessageEvent<RenderExportWorkerRequest>) => {
 	if (message.type === 'sequence-batch-ack') {
 		if (!Number.isSafeInteger(message.batchId)) return;
 		const acknowledge = sequenceBatchAcks.get(sequenceBatchKey(message.requestId, message.batchId));
-		if (acknowledge) acknowledge();
+		// oxlint-disable-next-line anti-slop/no-runtime-typeof -- Validate the callback selected by a worker message before calling it.
+		if (typeof acknowledge === 'function') acknowledge();
 		return;
 	}
 	if (message.type === 'cancel') {

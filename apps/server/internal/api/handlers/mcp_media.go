@@ -724,7 +724,7 @@ func (h *MCPHandler) fetchRemoteMedia(ctx context.Context, rawURL, requestedFile
 	if err != nil || remote == nil || remote.Host == "" {
 		return nil, "", "", nil, &mcpError{Code: -32602, Message: "url must be an absolute http(s) URL"}
 	}
-	if rpcErr := h.validateMediaURL(ctx, remote); rpcErr != nil {
+	if rpcErr := validateMediaURL(ctx, remote); rpcErr != nil {
 		return nil, "", "", nil, rpcErr
 	}
 
@@ -733,12 +733,12 @@ func (h *MCPHandler) fetchRemoteMedia(ctx context.Context, rawURL, requestedFile
 		return nil, "", "", nil, &mcpError{Code: -32602, Message: "invalid url"}
 	}
 	req.Header.Set("User-Agent", "openpost-mcp-media/"+h.serverVersion)
-	resp, err := h.remoteMediaHTTPClient().Do(req)
+	resp, err := remoteMediaHTTPClient().Do(req)
 	if err != nil {
 		return nil, "", "", nil, &mcpError{Code: -32602, Message: "failed to fetch media url"}
 	}
 	defer func() { _ = resp.Body.Close() }()
-	finalURL, content, rpcErr := h.readRemoteMediaResponse(ctx, resp)
+	finalURL, content, rpcErr := readRemoteMediaResponse(ctx, resp)
 	if rpcErr != nil {
 		return nil, "", "", nil, rpcErr
 	}
@@ -747,12 +747,12 @@ func (h *MCPHandler) fetchRemoteMedia(ctx context.Context, rawURL, requestedFile
 	return finalURL, filename, resp.Header.Get("Content-Type"), content, nil
 }
 
-func (h *MCPHandler) readRemoteMediaResponse(ctx context.Context, resp *http.Response) (*url.URL, []byte, *mcpError) {
+func readRemoteMediaResponse(ctx context.Context, resp *http.Response) (*url.URL, []byte, *mcpError) {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, nil, &mcpError{Code: -32602, Message: fmt.Sprintf("media url returned HTTP %d", resp.StatusCode)}
 	}
 	finalURL := resp.Request.URL
-	if rpcErr := h.validateMediaURL(ctx, finalURL); rpcErr != nil {
+	if rpcErr := validateMediaURL(ctx, finalURL); rpcErr != nil {
 		return nil, nil, rpcErr
 	}
 	content, err := io.ReadAll(io.LimitReader(resp.Body, maxRemoteMediaBytes+1))
@@ -779,37 +779,23 @@ func remoteMediaFilename(requestedFilename string, finalURL *url.URL) string {
 	return filename
 }
 
-func (h *MCPHandler) remoteMediaHTTPClient() *http.Client {
-	if h.mediaURLHTTP != nil {
-		return h.mediaURLHTTP
-	}
+func remoteMediaHTTPClient() *http.Client {
 	client := netguard.NewHTTPClient(30*time.Second, mediaURLPolicy())
+	validateRedirect := client.CheckRedirect
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if len(via) > 10 {
 			return netguard.ErrTooManyRedirects
 		}
-		validator := h.mediaURLValidator
-		if validator == nil {
-			validator = h.defaultValidateMediaURL
-		}
-		return validator(req.Context(), req.URL)
+		return validateRedirect(req, via)
 	}
 	return client
 }
 
-func (h *MCPHandler) validateMediaURL(ctx context.Context, remote *url.URL) *mcpError {
-	validator := h.mediaURLValidator
-	if validator == nil {
-		validator = h.defaultValidateMediaURL
-	}
-	if err := validator(ctx, remote); err != nil {
+func validateMediaURL(ctx context.Context, remote *url.URL) *mcpError {
+	if err := netguard.ValidateURL(ctx, remote, mediaURLPolicy()); err != nil {
 		return &mcpError{Code: -32602, Message: err.Error()}
 	}
 	return nil
-}
-
-func (h *MCPHandler) defaultValidateMediaURL(ctx context.Context, remote *url.URL) error {
-	return netguard.ValidateURL(ctx, remote, mediaURLPolicy())
 }
 
 func mediaURLPolicy() netguard.URLPolicy {

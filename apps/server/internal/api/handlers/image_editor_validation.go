@@ -29,7 +29,7 @@ func validateImageEditorMediaReferences(
 	extraIDs ...string,
 ) error {
 	ids := imageEditorMediaIDs(pages)
-	set := make(map[string]struct{}, len(ids)+len(extraIDs))
+	set := make(map[string]struct{}, len(ids))
 	for _, id := range ids {
 		set[id] = struct{}{}
 	}

@@ -3178,7 +3178,7 @@ func float64Pointer(value float64) *float64 {
 }
 
 func mergeSegmentSettings(destination, segment map[string]any) map[string]any {
-	merged := make(map[string]any, len(destination)+len(segment))
+	merged := make(map[string]any, len(destination))
 	for key, value := range destination {
 		merged[key] = value
 	}

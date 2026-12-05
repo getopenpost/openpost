@@ -37,7 +37,7 @@ func TestInstagramUnifiedLoginDiscoversSharedAccountsAndKeepsSystemToken(t *test
 	})}
 	adapter := NewInstagramAdapter("client-id", "client-secret", "https://app.example/callback")
 	adapter.configID = "config-1"
-	token := &TokenResult{AccessToken: "system-token", TokenType: "bearer", ExpiresIn: 5184000, Extra: map[string]string{"scope": "instagram_basic instagram_content_publish"}}
+	token := &TokenResult{AccessToken: "system-token", TokenType: "bearer", ExpiresIn: 5184000, Extra: map[string]string{"scope": "instagram_basic instagram_content_publish", "connection_type": "unified_login"}}
 	options, err := adapter.ListAccountSelections(context.Background(), token)
 	require.NoError(t, err)
 	require.Len(t, options, 2)
@@ -91,7 +91,7 @@ func TestInstagramUnifiedLoginValidatesSelectedProfile(t *testing.T) {
 			})}
 			adapter := NewInstagramAdapter("client-id", "client-secret", "https://app.example/callback")
 			adapter.configID = "config-1"
-			selected, err := adapter.SelectAccount(context.Background(), &TokenResult{AccessToken: "system-token"}, "ig-1")
+			selected, err := adapter.SelectAccount(context.Background(), &TokenResult{AccessToken: "system-token", Extra: map[string]string{"connection_type": "unified_login"}}, "ig-1")
 			if tc.wantError != "" {
 				require.ErrorContains(t, err, tc.wantError)
 				require.Nil(t, selected)
@@ -115,7 +115,7 @@ func TestInstagramUnifiedLoginRejectsAnUnsharedAccount(t *testing.T) {
 	})}
 	adapter := NewInstagramAdapter("client-id", "client-secret", "https://app.example/callback")
 	adapter.configID = "config-1"
-	selected, err := adapter.SelectAccount(context.Background(), &TokenResult{AccessToken: "system-token"}, "ig-unshared")
+	selected, err := adapter.SelectAccount(context.Background(), &TokenResult{AccessToken: "system-token", Extra: map[string]string{"connection_type": "unified_login"}}, "ig-unshared")
 	require.ErrorContains(t, err, "was not shared")
 	require.Nil(t, selected)
 	require.Equal(t, 1, calls, "must reject before querying an unshared account")
@@ -146,7 +146,7 @@ func TestInstagramUnifiedLoginDiscoveryFailsClosed(t *testing.T) {
 			})}
 			adapter := NewInstagramAdapter("client-id", "client-secret", "https://app.example/callback")
 			adapter.configID = "config-1"
-			options, err := adapter.ListAccountSelections(context.Background(), &TokenResult{AccessToken: "system-token"})
+			options, err := adapter.ListAccountSelections(context.Background(), &TokenResult{AccessToken: "system-token", Extra: map[string]string{"connection_type": "unified_login"}})
 			require.Error(t, err)
 			require.Nil(t, options)
 			if tc.nextBody != "" {
@@ -167,7 +167,7 @@ func TestInstagramUnifiedLoginRequiresAccessToken(t *testing.T) {
 	})}
 	adapter := NewInstagramAdapter("client-id", "client-secret", "https://app.example/callback")
 	adapter.configID = "config-1"
-	for _, token := range []*TokenResult{nil, {}, {AccessToken: " "}} {
+	for _, token := range []*TokenResult{{Extra: map[string]string{"connection_type": "unified_login"}}, {AccessToken: " ", Extra: map[string]string{"connection_type": "unified_login"}}} {
 		options, err := adapter.ListAccountSelections(context.Background(), token)
 		require.ErrorContains(t, err, "requires an access token")
 		require.Nil(t, options)

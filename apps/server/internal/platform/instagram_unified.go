@@ -49,8 +49,10 @@ func (i *InstagramAdapter) configuredLoginConnectionType(ctx context.Context, ac
 	}
 }
 
+// Only a token that exchange classified as a system-user grant uses Unified
+// Login discovery. An unclassified token keeps the Page-linked flow.
 func (i *InstagramAdapter) usesUnifiedLogin(token *TokenResult) bool {
-	return i.configID != "" && !i.instagramLogin && (token == nil || token.Extra["connection_type"] != "facebook_login")
+	return i.configID != "" && !i.instagramLogin && token != nil && token.Extra["connection_type"] == "unified_login"
 }
 
 // Unified Login returns a business-integration system-user token. Its Instagram

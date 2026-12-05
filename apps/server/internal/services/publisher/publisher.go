@@ -604,7 +604,7 @@ func (s *Service) recordPublicationLifecycleEvent(ctx context.Context, workspace
 }
 
 func mergePublisherSettings(base, overrides map[string]interface{}) map[string]interface{} {
-	out := make(map[string]interface{}, len(base)+len(overrides))
+	out := make(map[string]interface{}, len(base))
 	for key, value := range base {
 		out[key] = value
 	}

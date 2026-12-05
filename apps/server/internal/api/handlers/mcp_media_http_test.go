@@ -1,10 +1,7 @@
 package handlers
 
 import (
-	"context"
-	"errors"
 	"net/http"
-	"net/url"
 	"testing"
 
 	"github.com/openpost/backend/internal/netguard"
@@ -12,22 +9,16 @@ import (
 )
 
 func TestMCPMediaRedirectChecksDestinationAndBoundsChain(t *testing.T) {
-	disallowed := errors.New("destination rejected")
-	handler := MCPHandler{
-		mediaURLValidator: func(_ context.Context, destination *url.URL) error {
-			if destination.Hostname() != "cdn.example" {
-				return disallowed
-			}
-			return nil
-		},
-	}
-	previous, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://media.example/image", nil)
+	// Use IP literals so the redirect policy can run without DNS or HTTP traffic.
+	previous, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://1.1.1.1/image", nil)
 	require.NoError(t, err)
-	next, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://cdn.example/image", nil)
+	next, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://8.8.8.8/image", nil)
 	require.NoError(t, err)
-	check := handler.remoteMediaHTTPClient().CheckRedirect
+	local, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://127.0.0.1/image", nil)
+	require.NoError(t, err)
+	check := remoteMediaHTTPClient().CheckRedirect
 	require.NoError(t, check(next, []*http.Request{previous}))
-	require.ErrorIs(t, check(previous, []*http.Request{next}), disallowed)
+	require.ErrorContains(t, check(local, []*http.Request{previous}), "private or local address")
 
 	chain := make([]*http.Request, 11)
 	for i := range chain {

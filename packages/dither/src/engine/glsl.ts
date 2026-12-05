@@ -3,7 +3,6 @@
  * it runs anywhere, including the tests next to it.
  */
 
-const COMMENTS = /\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g;
 const DIRECTIVE = /^[ \t]*#/m;
 const STRUCT = /^\s*(?:(?:lowp|mediump|highp|const|uniform)\s+)*struct\b/;
 const PRECISION = /^\s*precision\b/;
@@ -13,12 +12,36 @@ const PRECISION = /^\s*precision\b/;
 const TOKEN =
   /\d+\.\d*(?:[eE][-+]?\d+)?|\.\d+(?:[eE][-+]?\d+)?|\d+(?:[eE][-+]?\d+)?|[A-Za-z_]\w*|\+\+|--|<=|>=|==|!=|&&|\|\||\^\^|[-+*/]=|\S/g;
 
+function withoutComments(source: string): string {
+  const starts = /\/[*\/]/g;
+  const lastBlockEnd = source.lastIndexOf("*/");
+  const parts: string[] = [];
+  let copied = 0;
+  for (let match = starts.exec(source); match; match = starts.exec(source)) {
+    let end = starts.lastIndex;
+    if (match[0] === "/*") {
+      // Preserve unfinished block comments for the GLSL compiler to report.
+      if (end > lastBlockEnd) {
+        starts.lastIndex = match.index + 1;
+        continue;
+      }
+      end = source.indexOf("*/", end) + 2;
+    } else {
+      while (end < source.length && source[end] !== "\r" && source[end] !== "\n") end++;
+    }
+    parts.push(source.slice(copied, match.index), " ");
+    copied = starts.lastIndex = end;
+  }
+  parts.push(source.slice(copied));
+  return parts.join("");
+}
+
 /**
  * GLSL without directives, split at the top level with comments dropped:
  * declarations ending in `;` and definitions ending in their `}`.
  */
 const topLevelChunks = (source: string): string[] => {
-  const code = source.replaceAll(COMMENTS, " ");
+  const code = withoutComments(source);
   const chunks: string[] = [];
   let depth = 0;
   let start = 0;
@@ -49,7 +72,7 @@ const topLevelChunks = (source: string): string[] => {
 
 const tokens = (chunk: string) => chunk.match(TOKEN)?.join(" ") ?? "";
 
-const hasDirective = (source: string) => DIRECTIVE.test(source.replaceAll(COMMENTS, " "));
+const hasDirective = (source: string) => DIRECTIVE.test(withoutComments(source));
 
 /**
  * `field` and `colorField` compile into one shader, where defining a helper

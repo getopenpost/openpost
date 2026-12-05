@@ -16,7 +16,8 @@ skips it. Delivery builds that exact recording commit through the existing publi
 build graph, preserving revision metadata. Recording-only pushes check all output
 contracts once; independent forced rebuilds remain in core CI and manual
 qualification, where compiler or generator changes can occur. Mixed code/content pushes use CI's
-producer instead. The generated OpenAPI, media limits and CLI reference share a
+producer instead. Delivery builds do not restore shared Actions caches. Within a
+build, the generated OpenAPI, media limits and CLI reference share a
 content-addressed cache that validates every restored output. Generator source,
 configuration, module inputs, toolchain and actual Go/embed dependencies invalidate
 it. Deployment run IDs and revisions do not enter these version-independent

@@ -74,9 +74,8 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           go-version-file: apps/server/go.mod
-          cache-dependency-path: |
-            apps/server/go.sum
-            apps/cli/go.sum
+          # Delivery must not execute build state restored from a shared cache.
+          cache: false
       - id: identity
         env:
           SOURCE: ${{ inputs.rollback_source || github.event.workflow_run.head_sha || github.sha }}
@@ -145,21 +144,6 @@ jobs:
         run: |
           timeout 120 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" > /tmp/rollback-run.json
           timeout 120 bun -e 'const r=await Bun.file("/tmp/rollback-run.json").json(); if(r.path!==".github/workflows/public-site-delivery.yml" || r.head_branch!=="main" || r.conclusion!=="success" || !["workflow_run","workflow_dispatch","push"].includes(r.event)) throw Error("untrusted rollback run"); const m=await Bun.file("delivery/manifest.json").json(); if(!/^[a-f0-9]{64}$/.test(process.env.DIGEST)||m.digest!==process.env.DIGEST) throw Error("rollback digest mismatch")'
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        if: steps.identity.outputs.build == 'true'
-        with:
-          path: .turbo/docs-inputs
-          key: docs-inputs-${{ runner.os }}-public-site-${{ github.sha }}
-          restore-keys: docs-inputs-${{ runner.os }}-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        if: steps.identity.outputs.build == 'true'
-        with:
-          path: |
-            .turbo/cache
-            apps/docs/.next/cache
-            ~/.bun/install/cache
-          key: public-site-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ github.sha }}
-          restore-keys: public-site-${{ runner.os }}-${{ hashFiles('bun.lock') }}-
       - name: Prepare public build environment
         if: steps.identity.outputs.build == 'true'
         run: timeout 600 bun install --frozen-lockfile

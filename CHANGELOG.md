@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.2.2] - 2026-12-06
+
+### Fixed
+
+- Keep video caption parsing responsive and use secure randomness for recording recovery IDs, including on self-hosted HTTP instances.
+- Confine local media and backup extraction to their configured directories, and cap redirects when importing media from a URL through MCP.
+- Connect Instagram Business and Creator accounts shared through Unified Login without requiring a linked Facebook Page, preserving the system-user token for publishing.
+
 ## [9.2.1] - 2026-12-04
 
 ### Fixed

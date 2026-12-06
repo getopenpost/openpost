@@ -159,6 +159,7 @@
 		invalidateDependentDestinationSettings
 	} from './compose/destination-options';
 	import {
+		isSchedulableInstant,
 		workspaceClock,
 		workspaceDateKeyFromISO,
 		workspaceScheduleFromISO,
@@ -205,7 +206,7 @@
 		createComposerPublicationClient,
 		publicationDraft
 	} from '#lib/composer/publication-client.ts';
-	import { buildComposerPreview } from '#lib/compose-preview.ts';
+	import { buildComposerPreview, previewTextHighlighter } from '#lib/compose-preview.ts';
 	import ComposerPreview from '#lib/components/composer-preview.svelte';
 	import { openPreviewWindow, type PreviewWindowSession } from '#lib/preview-window.ts';
 	import { uploadMediaFile } from '#lib/media-upload-client.ts';
@@ -618,6 +619,8 @@
 	let workspaceLoadError = $state('');
 	let workspaceSettingsError = $state('');
 	let workspaceChangeNotice = $state('');
+	let scheduleNotice = $state('');
+	let advancingStaleSchedule = false;
 	let workspaceSwitchState = $state.raw<ComposerWorkspaceSwitchState | null>(null);
 	let leaveEditorForWorkspaceID = '';
 	let accountLoadError = $state('');
@@ -4110,8 +4113,10 @@
 						: m.compose_select_date_time();
 				return;
 			}
-			if (new Date(scheduledAt).getTime() <= Date.now()) {
-				error = m.compose_schedule_future();
+			if (!isSchedulableInstant(scheduledAt, effectiveRandomDelayMinutes)) {
+				// Moving to the next slot changes the time on the button; scheduling
+				// waits for another press so the post never goes out at an unseen time.
+				if (!(await advanceStaleSchedule())) error = scheduleTooSoonMessage();
 				return;
 			}
 		}
@@ -4583,6 +4588,58 @@
 		await fillNextSlot(false);
 	}
 
+	function selectedScheduleIsReachable(): boolean {
+		const scheduledAt = getScheduledAt();
+		return !scheduledAt || isSchedulableInstant(scheduledAt, effectiveRandomDelayMinutes);
+	}
+
+	function scheduleTooSoonMessage(): string {
+		return effectiveRandomDelayMinutes > 0
+			? m.compose_schedule_too_soon_for_delay({ minutes: effectiveRandomDelayMinutes })
+			: m.compose_schedule_future();
+	}
+
+	// A draft's selected time goes stale while the composer stays open. Once the
+	// random delay could run it before now, the server refuses it, so move it to
+	// the next open slot and say so. Scheduled posts keep their time.
+	async function advanceStaleSchedule(): Promise<boolean> {
+		if (advancingStaleSchedule || !autoSavesDraft || !selectedDate || !selectedTime) return false;
+		if (!selectedWorkspaceSettingsReady || selectedScheduleIsReachable()) return false;
+		advancingStaleSchedule = true;
+		const missed = formatScheduledDisplay();
+		try {
+			if (!(await fillNextSlot(false))) return false;
+			scheduleNotice = m.compose_schedule_moved_to_next_slot({
+				missed,
+				schedule: formatScheduledDisplay()
+			});
+			return selectedScheduleIsReachable();
+		} finally {
+			advancingStaleSchedule = false;
+		}
+	}
+
+	$effect(() => {
+		if (!autoSavesDraft || !selectedDate || !selectedTime || !selectedWorkspaceSettingsReady) {
+			return;
+		}
+		void effectiveRandomDelayMinutes;
+		const check = () =>
+			untrack(() => {
+				if (!isSubmitting && !isSaving && !suggestingSlot) void advanceStaleSchedule();
+			});
+		const checkWhenVisible = () => {
+			if (document.visibilityState === 'visible') check();
+		};
+		check();
+		const timer = setInterval(check, 30_000);
+		document.addEventListener('visibilitychange', checkWhenVisible);
+		return () => {
+			clearInterval(timer);
+			document.removeEventListener('visibilitychange', checkWhenVisible);
+		};
+	});
+
 	async function quickSchedule() {
 		if (selectedDate && selectedTime) {
 			showScheduleDialog = false;
@@ -4621,6 +4678,8 @@
 	// A failed read keeps the generic label; pressing the primary reports the failure.
 	const queueSlotQuery = createQuery(() => ({
 		...nextPostingSlotQueryOptions(schedulingQueryAPI, selectedWorkspaceId),
+		// The open slot changes as time passes, so the label follows it.
+		refetchInterval: 60_000,
 		enabled:
 			!isEditMode &&
 			Boolean(selectedWorkspaceId) &&
@@ -5185,6 +5244,9 @@
 					value={editorValue(post, true)}
 					onchange={(value) => editorChanged(post, index, value, true)}
 					lookup={mentionLookup(true)}
+					highlight={activeVariantAccount
+						? previewTextHighlighter(activeVariantAccount.platform)
+						: undefined}
 					minimumQueryLength={activeVariantAccountId ? 2 : 0}
 					oncreate={activeVariantAccountId ? undefined : createSavedMention}
 					mentionScope={activeVariantAccount
@@ -5649,6 +5711,13 @@
 				workspaceChangeNotice = '';
 				ui.clearPendingComposerWorkspaceNotice();
 			}}
+		/>
+	{/if}
+	{#if scheduleNotice}
+		<AppToast
+			message={scheduleNotice}
+			dismissLabel={m.common_dismiss()}
+			onDismiss={() => (scheduleNotice = '')}
 		/>
 	{/if}
 	{#if success}

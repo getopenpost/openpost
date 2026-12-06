@@ -2059,6 +2059,8 @@
 	"compose_select_account": "Select at least one account.",
 	"compose_select_date_time": "Select a date and time.",
 	"compose_schedule_future": "Choose a future date and time.",
+	"compose_schedule_too_soon_for_delay": "Choose a time at least {minutes} minutes from now. The random delay can post up to {minutes} minutes early.",
+	"compose_schedule_moved_to_next_slot": "{missed} is too soon to schedule, so this post moved to the next open slot: {schedule}.",
 	"compose_thread_minimum": "A thread must have at least 2 posts with content or media",
 	"compose_publishing_now": "Publishing now... Check Posts for status.",
 	"compose_scheduled_success": "Scheduled!",

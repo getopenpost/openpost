@@ -59,7 +59,6 @@ func TestTikTokRegistryRejectsDisablingBothPostingModes(t *testing.T) {
 func TestTikTokAdapterWithoutPostingModeFallsBackToBoth(t *testing.T) {
 	adapter := NewTikTokAdapterWithCapabilities("key", "secret", "", TikTokScopeCapabilities{})
 	require.Equal(t, []string{"user.info.basic", "video.publish", "video.upload"}, adapter.RequestedScopes())
-
 }
 
 func TestTikTokDisabledInboxUploadIsUnavailableBeforeProviderIO(t *testing.T) {

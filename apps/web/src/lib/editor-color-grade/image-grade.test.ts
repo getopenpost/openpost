@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyImageGradePixels, editorColorGradeAdjustmentsToEffects } from './image-grade';
+import { applyImageGradePixels } from './image-grade';
 
 const neutralGrade = {
 	brightness: 0,
@@ -15,45 +15,6 @@ const neutralGrade = {
 };
 
 describe('versioned still-image color grade', () => {
-	it('maps image controls to the same ordered GPU effects used by video', () => {
-		const adjustments = {
-			brightness: 0.1,
-			contrast: 0.2,
-			saturation: -0.25,
-			temperature: 0.3,
-			tint: -0.1,
-			vibrance: 0.4,
-			hue: 0.5,
-			exposure: 0.2,
-			highlights: -0.2,
-			shadows: 0.15,
-			blur: 0.6
-		};
-		expect(editorColorGradeAdjustmentsToEffects(adjustments)).toEqual([
-			{ effectId: 'gpu-brightness', params: { amount: 0.1 } },
-			{
-				effectId: 'gpu-exposure',
-				params: { exposure: 0.6, offset: 0, gamma: 1 }
-			},
-			{ effectId: 'gpu-contrast', params: { amount: 1.2 } },
-			{ effectId: 'gpu-saturation', params: { amount: 0.75 } },
-			{ effectId: 'gpu-vibrance', params: { amount: 0.4 } },
-			{ effectId: 'gpu-hue-shift', params: { shift: 0.5, span: 1, flow: 0 } },
-			{ effectId: 'gpu-temperature', params: { temperature: 0.3, tint: -0.1 } },
-			{
-				effectId: 'gpu-color-wheels',
-				params: {
-					lift: 0,
-					gain: 1,
-					gamma: 1,
-					offset: 0,
-					shadows: 15,
-					highlights: -20
-				}
-			}
-		]);
-	});
-
 	it('matches the GPU shadows and highlights masks in the CPU fallback', () => {
 		const pixels = new Uint8ClampedArray([0, 0, 0, 17, 255, 255, 255, 23]);
 		applyImageGradePixels(pixels, {

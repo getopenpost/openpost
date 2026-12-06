@@ -362,12 +362,8 @@ func TestAPIWriteScopeRejectsUncataloguedLegacyMediaRoutes(t *testing.T) {
 		scope:       apitokens.ScopeAPIWrite,
 		workspaceID: "ws-1",
 	}
-	srv := newMediaDirectUploadTestServerWithAuthenticator(
-		t,
-		mediastore.NewLocalStorage(t.TempDir(), "/media"),
-		entitlements.NewSelfHostedService(),
-		authenticator,
-	)
+	e := echo.New()
+	NewMediaHandler(nil, nil, nil, authenticator, nil).RegisterLegacyRoutes(e)
 
 	for _, request := range []struct {
 		method string
@@ -380,7 +376,7 @@ func TestAPIWriteScopeRejectsUncataloguedLegacyMediaRoutes(t *testing.T) {
 		req := httptest.NewRequestWithContext(t.Context(), request.method, request.path, nil)
 		req.Header.Set("Authorization", "Bearer scoped-token")
 		rec := httptest.NewRecorder()
-		srv.echo.ServeHTTP(rec, req)
+		e.ServeHTTP(rec, req)
 		require.Equal(t, http.StatusForbidden, rec.Code, "%s %s", request.method, request.path)
 	}
 }

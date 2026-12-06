@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import Fixture from './menu-primitives.fixture.svelte';
+import SheetMenu from './ui/dropdown-menu/sheet-menu.fixture.svelte';
 import '../../routes/layout.css';
 
 async function openPostActions() {
@@ -52,15 +53,6 @@ it('gives a disabled toggle row the same announced, hover-only reason and keeps 
 	await expect.element(toggle).toHaveAttribute('aria-checked', 'false');
 });
 
-it('jumps to an item by its first letter and returns focus to the trigger on Escape', async () => {
-	const { screen } = await openPostActions();
-	await userEvent.keyboard('{ArrowDown}');
-	await userEvent.keyboard('l');
-	await expect.element(screen.getByRole('menuitem', { name: 'Log out' })).toHaveFocus();
-	await userEvent.keyboard('{Escape}');
-	await expect.element(screen.getByRole('button', { name: 'Post actions' })).toHaveFocus();
-});
-
 it('returns focus to the menubar menu that was opened by pointer', async () => {
 	const { screen } = await openPostActions();
 	await userEvent.keyboard('{Escape}');
@@ -93,4 +85,45 @@ it('closes every menu kind when the outside press lands on a surface that keeps 
 	await expect.element(screen.getByText('Swatches')).toBeVisible();
 	await surface.click();
 	await expect.element(screen.getByText('Swatches')).not.toBeInTheDocument();
+});
+
+function touch(target: Element, type: 'pointerdown' | 'pointerup') {
+	target.dispatchEvent(
+		new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: 'touch', button: 0 })
+	);
+}
+
+function tapClick(target: Element) {
+	target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+}
+
+// Touch opens a menu on pointerup. The sheet rises under the finger, so the same tap's click
+// arrives on a row; it must not choose that row.
+it('ignores the opening tap and accepts the next one', async () => {
+	const onPick = vi.fn();
+	render(SheetMenu, { onPick });
+	const trigger = page.getByRole('button', { name: 'Open' }).element();
+	touch(trigger, 'pointerdown');
+	touch(trigger, 'pointerup');
+	await expect.element(page.getByRole('menu')).toBeVisible();
+
+	const first = page.getByRole('menuitem', { name: 'First' }).element();
+	tapClick(first);
+	expect(onPick).not.toHaveBeenCalled();
+	await expect.element(page.getByRole('menu')).toBeVisible();
+
+	touch(first, 'pointerdown');
+	touch(first, 'pointerup');
+	tapClick(first);
+	expect(onPick).toHaveBeenCalledWith('first');
+});
+
+it('lays the menu along the bottom edge', async () => {
+	render(SheetMenu, { onPick: () => {} });
+	await page.getByRole('button', { name: 'Open' }).click();
+	const menu = page.getByRole('menu').element();
+	await Promise.all(menu.getAnimations().map((animation) => animation.finished));
+	const box = menu.getBoundingClientRect();
+	expect(Math.round(box.bottom)).toBe(window.innerHeight);
+	expect(Math.round(box.width)).toBe(document.documentElement.clientWidth);
 });

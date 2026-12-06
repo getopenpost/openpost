@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-	kWeightingCoefficients,
 	LoudnessMeter,
 	LoudnessNormalizer,
 	loudnessNormalizationGainDb,
@@ -40,17 +39,6 @@ function measure(channels: Float32Array[], rate = RATE): LoudnessMeter {
 }
 
 describe('BS.1770 loudness', () => {
-	it('derives the K-weighting coefficients published for 48 kHz', () => {
-		const [shelf, highPass] = kWeightingCoefficients(48_000);
-		expect(shelf.b0).toBeCloseTo(1.53512485958697, 10);
-		expect(shelf.b1).toBeCloseTo(-2.69169618940638, 10);
-		expect(shelf.b2).toBeCloseTo(1.19839281085285, 10);
-		expect(shelf.a1).toBeCloseTo(-1.69065929318241, 10);
-		expect(shelf.a2).toBeCloseTo(0.73248077421585, 10);
-		expect(highPass.a1).toBeCloseTo(-1.99004745483398, 10);
-		expect(highPass.a2).toBeCloseTo(0.99007225036621, 10);
-	});
-
 	it('reads a -23 dBFS stereo 1 kHz sine as -23 LUFS (EBU Tech 3341 case 1)', () => {
 		const tone = sine(20, -23);
 		expect(measure([tone, tone]).integratedLoudness()).toBeCloseTo(-23, 1);

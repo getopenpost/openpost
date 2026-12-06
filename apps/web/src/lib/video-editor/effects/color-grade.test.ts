@@ -9,6 +9,8 @@ import {
 	whiteBalanceFromPick,
 	withoutColorGradeEffects
 } from './color-grade';
+import { resolveColorGradeThumbnailTreatment } from './color-grade-thumbnail';
+import { BUILT_IN_EFFECT_PRESETS } from './effect-presets';
 
 function grade(id: string, effectId = 'gpu-color-wheels'): ItemEffect {
 	return { id, type: 'gpu', effectId, enabled: true, params: { lift: 0.2 } };
@@ -132,4 +134,33 @@ it('puts a look white balance on the Primaries wheels instead of a second Temper
 	);
 	expect(effects.map((effect) => effect.effectId)).toEqual(['gpu-vibrance', 'gpu-color-wheels']);
 	expect(effects[1]?.params).toMatchObject({ temperature: 18, tint: 4, gain: 1 });
+});
+
+describe('color presets', () => {
+	function presetTreatment(id: string) {
+		const preset = BUILT_IN_EFFECT_PRESETS.find((entry) => entry.id === id);
+		if (!preset) throw new Error(`missing preset ${id}`);
+		const effects: ItemEffect[] = preset.effects.map((template, index) => ({
+			type: 'gpu',
+			id: `${id}-${index}`,
+			enabled: true,
+			effectId: template.effectId,
+			params: { ...template.params }
+		}));
+		return resolveColorGradeThumbnailTreatment(effects);
+	}
+
+	describe('built-in temperature looks', () => {
+		it('cools with a blue cast and keeps every hue in place', () => {
+			const cold = presetTreatment('cold');
+			expect(cold.filter).not.toMatch(/hue-rotate|sepia/);
+			expect(cold.overlayBackground).toMatch(/hsla\(210,/);
+		});
+
+		it('warms with an orange cast and keeps every hue in place', () => {
+			const warm = presetTreatment('warm');
+			expect(warm.filter).not.toMatch(/hue-rotate|sepia/);
+			expect(warm.overlayBackground).toMatch(/hsla\(34,/);
+		});
+	});
 });

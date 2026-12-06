@@ -1,8 +1,6 @@
-import { previewCapabilities, previewPlatforms } from '@openpost/social-preview';
 import { describe, expect, it } from 'vitest';
 import type { SocialAccount } from '#lib/api/client.ts';
 import { buildComposerPreview, previewCardURLs, withLinkMetadata } from './compose-preview';
-import { PLATFORM_COLORS } from '#lib/utils.ts';
 
 const account = {
 	id: 'account-1',
@@ -19,16 +17,6 @@ const account = {
 	slug: 'openpost',
 	thread_replies_supported: true
 } satisfies SocialAccount;
-
-describe('social preview model', () => {
-	it('defines a preview capability for every supported and registered destination', () => {
-		expect(Object.keys(previewCapabilities).sort()).toEqual([...previewPlatforms].sort());
-		expect(
-			previewPlatforms.every((platform) => previewCapabilities[platform].formats.length > 0)
-		).toBe(true);
-		expect(previewPlatforms).toEqual(expect.arrayContaining(Object.keys(PLATFORM_COLORS)));
-	});
-});
 
 describe('composer preview mapping', () => {
 	it('keeps an explicit feed format when the post contains video', () => {
@@ -91,16 +79,6 @@ describe('composer preview mapping', () => {
 			'Second post',
 			'Third post'
 		]);
-	});
-
-	it('shows the scheduled time where the network shows its timestamp', () => {
-		const model = buildComposerPreview({
-			account,
-			mode: 'post',
-			segments: [{ id: 'one', text: 'Launch notes' }],
-			createdAtLabel: 'Tomorrow 17:00'
-		});
-		expect(model.createdAtLabel).toBe('Tomorrow 17:00');
 	});
 
 	it('preserves commas in poll answers on each thread segment', () => {

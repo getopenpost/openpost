@@ -1,15 +1,20 @@
 #!/usr/bin/env bun
 
-import { readFileSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { commitsInRange, releaseCommitsMissingFragments } from "./changelog-coverage.mjs";
 import { changelogFragmentEntries } from "./changelog-fragments.mjs";
-import { mobileReleasePaths } from "./release-distribution-plan.mjs";
+import {
+  applyReleaseIdentities,
+  planReleaseIdentities,
+  repositoryInputs,
+  requireReleaseIdentities,
+} from "./release-identities.mjs";
 import { checkMCPRegistryOwnership } from "./check-mcp-registry.mjs";
 import { publishedStableReleaseTag } from "./published-release-tag.mjs";
 import { releaseWatchSettlement } from "./release-watch.mjs";
+import { ensureTestPostgres } from "./test-postgres.mjs";
 import {
   changedReleasePaths,
   maintainedReleasePaths,
@@ -51,6 +56,9 @@ try {
         );
       }
       await ship();
+      break;
+    case "preflight":
+      preflight();
       break;
     case "watch":
       if (args.length === 0) throw new Error("pass one or more workflow run ids");
@@ -160,49 +168,215 @@ function checkFragmentCoverage(publishedTag) {
   );
 }
 
-async function checkReleaseMobileIdentity(previousReleaseTag) {
-  const previousPath =
-    git(["ls-tree", "--name-only", previousReleaseTag, "apps/mobile/app.json"]).trim().length > 0
-      ? "apps/mobile/app.json"
-      : "mobile/app.json";
-  const previousConfig = git(["show", `${previousReleaseTag}:${previousPath}`]);
-  const previousFile = path.join(
-    root,
-    ".devenv",
-    "state",
-    `previous-release-app-${process.pid}.json`,
-  );
-  await Bun.write(previousFile, previousConfig);
-  try {
-    const changed = git([
-      "diff",
-      "--name-only",
-      previousReleaseTag,
-      "--",
-      ...mobileReleasePaths,
-    ]).trim();
+// Prepares the CLI wrapper pin and Android identity the release needs and
+// commits them, so tag CI never stops on a missing bump after the tag exists.
+function prepareReleaseIdentities(publishedTag, tag) {
+  const { files, notes } = applyReleaseIdentities(publishedTag, tag);
+  if (files.length > 0) {
+    console.log(`Preparing release identities: ${notes.join("; ")}`);
+    run(["git", "add", "--", ...files]);
     run([
-      "bun",
-      "scripts/mobile-release.mjs",
-      "check-release",
-      "--config",
-      "apps/mobile/app.json",
-      "--package",
-      "apps/mobile/package.json",
-      "--previous-config",
-      previousFile,
-      "--changed",
-      changed ? "true" : "false",
+      "git",
+      "commit",
+      "--quiet",
+      "-m",
+      `chore(release): prepare identities for ${tag}`,
+      "-m",
+      notes.join("\n"),
     ]);
-  } finally {
-    await rm(previousFile, { force: true });
   }
+  requireReleaseIdentities(repositoryInputs(publishedTag, tag));
+  return files.length > 0;
+}
+// Maps changed files since baseTag to the app Playwright specs worth running
+// locally before pushing. Returns:
+// - `[]` when no web/server/E2E-relevant application files changed (e.g., mobile/CLI/scripts only)
+// - `null` when shared shell/auth/layout/core-server files changed (run full core suite)
+// - `[spec, ...]` for focused feature changes (CI still runs all 6 core shards)
+function selectLocalPlaywrightSpecs(changedFiles) {
+  if (process.env.OPENPOST_RELEASE_FULL_E2E === "1") return null;
+  const relevant = changedFiles.filter(
+    (file) =>
+      file.startsWith("apps/web/") ||
+      file.startsWith("apps/server/") ||
+      file.startsWith("tests/app/") ||
+      file.startsWith("packages/ui/") ||
+      file.startsWith("packages/social-preview/") ||
+      file.startsWith("packages/editor-shared/") ||
+      file.startsWith("packages/video-project/") ||
+      file.startsWith("packages/query-catalog/") ||
+      file.startsWith("packages/api-contract/") ||
+      file.startsWith("packages/platform-text/") ||
+      file.startsWith("packages/plan-catalog/"),
+  );
+  if (relevant.length === 0) return [];
+
+  const specs = new Set();
+  for (const file of relevant) {
+    if (file.startsWith("tests/app/") && file.endsWith(".spec.ts")) {
+      if (path.basename(file) !== "tool-draft-handoff.spec.ts") {
+        specs.add(file);
+      }
+      continue;
+    }
+    if (
+      /social-preview|compose|publication|link-preview|posttext|platform-text|poll|mention/i.test(
+        file,
+      )
+    ) {
+      specs.add("tests/app/composer-authoring.spec.ts");
+      specs.add("tests/app/composer-destinations.spec.ts");
+      specs.add("tests/app/composer-media.spec.ts");
+      specs.add("tests/app/posts.spec.ts");
+      continue;
+    }
+    if (/video-editor|quick-trim|quick-cut|video-project/i.test(file)) {
+      specs.add("tests/app/video-editor.spec.ts");
+      specs.add("tests/app/quick-trim.spec.ts");
+      continue;
+    }
+    if (/image-editor/i.test(file)) {
+      specs.add("tests/app/image-editor.spec.ts");
+      continue;
+    }
+    if (/workflow/i.test(file)) {
+      specs.add("tests/app/workflows.spec.ts");
+      specs.add("tests/app/workflow-runs.spec.ts");
+      continue;
+    }
+    if (/billing|paddle|plan-catalog/i.test(file)) {
+      specs.add("tests/app/billing.spec.ts");
+      continue;
+    }
+    if (/analytics/i.test(file)) {
+      specs.add("tests/app/analytics.spec.ts");
+      continue;
+    }
+    if (/inbox|comment|conversation|engagement/i.test(file)) {
+      specs.add("tests/app/inbox.spec.ts");
+      continue;
+    }
+    if (/media/i.test(file)) {
+      specs.add("tests/app/media.spec.ts");
+      continue;
+    }
+    if (/idea/i.test(file)) {
+      specs.add("tests/app/ideas.spec.ts");
+      continue;
+    }
+    if (/template|meme|textcard/i.test(file)) {
+      specs.add("tests/app/templates.spec.ts");
+      continue;
+    }
+    if (/theme/i.test(file)) {
+      specs.add("tests/app/theme.spec.ts");
+      specs.add("tests/app/startup-theme.spec.ts");
+      continue;
+    }
+    if (/i18n|messages\/|locale/i.test(file)) {
+      specs.add("tests/app/locale.spec.ts");
+      continue;
+    }
+    if (/mcp/i.test(file)) {
+      specs.add("tests/app/mcp-widget.spec.ts");
+      specs.add("tests/app/editor-agent-mcp.spec.ts");
+      continue;
+    }
+    if (file.endsWith("_test.go") || file.endsWith(".test.ts") || file.endsWith(".test.js")) {
+      continue;
+    }
+    // Unmapped shared shell, auth, UI primitive, or server core file: run full core.
+    return null;
+  }
+  return [...specs].sort();
+}
+
+function buildPrebuiltE2EArtifacts(env) {
+  run(["bun", "run", "build", "--", "frontend"], env);
+  const e2eDir = path.join(root, ".devenv", "state", "e2e");
+  mkdirSync(e2eDir, { recursive: true });
+  const binary = path.join(e2eDir, "openpost-e2e");
+  console.log(`\n==> go build -tags dev -buildvcs=false -o ${binary} ./cmd/openpost`);
+  const result = Bun.spawnSync(
+    ["go", "build", "-tags", "dev", "-buildvcs=false", "-o", binary, "./cmd/openpost"],
+    {
+      cwd: path.join(root, "apps/server"),
+      env: { ...process.env, ...env },
+      stdin: "inherit",
+      stdout: "inherit",
+      stderr: "inherit",
+    },
+  );
+  if (result.exitCode !== 0) throw new Error(`go build e2e server exited with ${result.exitCode}`);
+  return binary;
+}
+
+// Runs locally what main CI would otherwise report ten minutes after the
+// push: the affected static checks and tests, plus targeted (or core)
+// application browser specs using cached prebuilt artifacts and persistent
+// local PostgreSQL so Go test caching hits. Main CI stays the release
+// qualification; this catches common failures in seconds to a couple minutes.
+function runLocalReleaseChecks(baseTag) {
+  if (process.env.OPENPOST_RELEASE_SKIP_LOCAL_CHECKS === "1") {
+    console.log("Skipping local release checks (OPENPOST_RELEASE_SKIP_LOCAL_CHECKS=1).");
+    return;
+  }
+  const changed = changedReleasePaths(baseTag, root);
+  const playwrightSpecs = selectLocalPlaywrightSpecs(changed);
+  const pg = ensureTestPostgres({ root });
+  run(["bun", "run", "check:affected", "--base", baseTag], pg.env);
+  if (playwrightSpecs === null || playwrightSpecs.length > 0) {
+    const serverBinary = buildPrebuiltE2EArtifacts(pg.env);
+    run(
+      [
+        "bunx",
+        "playwright",
+        "test",
+        "--config",
+        "tests/app/playwright.config.ts",
+        ...(playwrightSpecs ?? []),
+      ],
+      {
+        ...pg.env,
+        OPENPOST_E2E_PREBUILT: "1",
+        OPENPOST_APP_E2E_SERVER_BINARY: serverBinary,
+        OPENPOST_APP_E2E_SUITE: "core",
+      },
+    );
+  }
+}
+
+// The release contracts and fragment coverage, plus the tags they are judged
+// against: the last published release and the next version.
+function checkReleaseInputs() {
+  const latestTag = git(["tag", "--list", "v*", "--sort=-v:refname"]).split("\n").find(Boolean);
+  if (!latestTag) throw new Error("no v* release tags found");
+  checkReleaseContracts();
+  const publishedTag = publishedStableReleaseTag();
+  checkFragmentCoverage(publishedTag);
+  const nextTag = runCapture(["bun", "scripts/next-release-version.mjs", latestTag]).trim();
+  return { publishedTag, nextTag };
+}
+
+// Everything ship checks before it pushes, without committing or pushing:
+// release inputs, the identities ship would commit, and the local checks.
+function preflight() {
+  const { publishedTag, nextTag: tag } = checkReleaseInputs();
+  const { notes } = planReleaseIdentities(repositoryInputs(publishedTag, tag));
+  console.log(
+    notes.length
+      ? `ship will commit release identities for ${tag}: ${notes.join("; ")}`
+      : `Release identities already match ${tag}`,
+  );
+  runLocalReleaseChecks(publishedTag);
+  console.log(`\nrelease preflight: ${tag} is ready to ship`);
 }
 
 // A green main CI run is the release qualification for its exact SHA: it runs
 // every core gate and builds the versioned candidate image. Ship validates the
-// cheap release inputs, pushes, waits for that run, then tags. An existing
-// immutable tag resumes independently of newer main commits.
+// release inputs, prepares the CLI and Android identities, runs the affected
+// checks and browser suite locally, pushes, waits for that run, then tags. An
+// existing immutable tag resumes independently of newer main commits.
 async function ship() {
   const started = Date.now();
   const phase = (message) => console.log(`\n[${formatDuration(Date.now() - started)}] ${message}`);
@@ -221,7 +395,7 @@ async function ship() {
     );
 
   runQuiet(["git", "fetch", "--quiet", "origin", "main", "--tags"]);
-  const revision = git(["rev-parse", "HEAD"]);
+  let revision = git(["rev-parse", "HEAD"]);
   let tag = git(["tag", "--points-at", "HEAD", "--list", "v*", "--sort=-v:refname"])
     .split("\n")
     .find(Boolean);
@@ -231,22 +405,24 @@ async function ship() {
   }
 
   if (!remoteTag) {
-    const [ahead, behind] = git(["rev-list", "--left-right", "--count", "HEAD...origin/main"])
+    const [aheadOfMain, behind] = git(["rev-list", "--left-right", "--count", "HEAD...origin/main"])
       .split(/\s+/u)
       .map(Number);
+    let ahead = aheadOfMain;
     if (behind > 0) {
       throw new Error(
         `main is ${behind} commit(s) behind origin/main; integrate origin/main before selecting a new candidate`,
       );
     }
     phase("Checking release inputs");
-    const latestTag = git(["tag", "--list", "v*", "--sort=-v:refname"]).split("\n").find(Boolean);
-    if (!latestTag) throw new Error("no v* release tags found");
-    checkReleaseContracts();
-    const publishedTag = publishedStableReleaseTag();
-    checkFragmentCoverage(publishedTag);
-    await checkReleaseMobileIdentity(publishedTag);
-    tag ??= runCapture(["bun", "scripts/next-release-version.mjs", latestTag]).trim();
+    const { publishedTag, nextTag } = checkReleaseInputs();
+    tag ??= nextTag;
+    if (prepareReleaseIdentities(publishedTag, tag)) {
+      revision = git(["rev-parse", "HEAD"]);
+      ahead += 1;
+    }
+    phase(`Running local release checks since ${publishedTag}`);
+    runLocalReleaseChecks(publishedTag);
     runCapture(["bun", "scripts/release-notes.mjs", tag]);
 
     if (ahead > 0) {
@@ -303,7 +479,7 @@ async function pollWorkflowRunId(args, missingMessage) {
     const result = runOptional(args);
     const id = result.ok ? result.stdout.trim() : "";
     if (/^[1-9][0-9]*$/u.test(id)) return id;
-    await Bun.sleep(5_000);
+    await Bun.sleep(3_000);
   }
   throw new Error(missingMessage);
 }
@@ -383,7 +559,7 @@ async function waitForTagRun(workflow, tag, revision) {
 // succeed and every other job except optional and background ones finished.
 async function watchRuns(
   runs,
-  { pollMs = 20_000, optional = new Set(), background = new Set(), completion = [] } = {},
+  { pollMs = 5_000, optional = new Set(), background = new Set(), completion = [] } = {},
 ) {
   const reported = new Set();
   let heartbeat = Date.now();
@@ -590,7 +766,7 @@ async function verifyProduction(version, revision) {
     } catch {
       // Deployment readiness may briefly fail while the service restarts.
     }
-    await Bun.sleep(5_000);
+    await Bun.sleep(2_000);
   }
   throw new Error(`production did not report ${version} at revision ${revision}`);
 }

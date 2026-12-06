@@ -1,8 +1,11 @@
 import { defineBrowserCommand, playwright } from '@vitest/browser-playwright';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import type { CDPSession, Page } from 'playwright';
 import { defineConfig } from 'vitest/config';
 import { paraglideTestMaps } from './scripts/paraglide-test-maps.mjs';
+
+const localNodeWorkers = Math.min(4, Math.max(2, Math.floor(os.cpus().length / 2)));
 
 const chromiumExecutablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
 const runRealMusicModel = process.env.VITE_OPENPOST_REAL_MUSIC_TEST === '1';
@@ -63,6 +66,7 @@ export default defineConfig({
 				},
 				test: {
 					name: 'client',
+					retry: Number(process.env.OPENPOST_VITEST_BROWSER_RETRIES ?? 1),
 					// SvelteKit, media workers, codecs, and GPU suites share one Vite module
 					// runner and Chromium process. Serial files so teardown cannot invalidate
 					// the runner while a worker-backed media request is still settling.
@@ -147,9 +151,14 @@ export default defineConfig({
 				test: {
 					name: 'server',
 					environment: 'node',
-					// Local app imports are large. More forks can exhaust laptop memory
-					// and spend more time swapping than running assertions.
-					maxWorkers: process.env.CI ? undefined : 2,
+					// Node unit tests share module graphs cleanly across workers; disabling
+					// per-file re-isolation cuts the 134-file suite from ~90s to ~12s.
+					pool: 'threads',
+					isolate: false,
+					unstubGlobals: true,
+					unstubEnvs: true,
+					// Bound local worker threads so large app imports use available cores without swapping.
+					maxWorkers: process.env.CI ? undefined : localNodeWorkers,
 					include: ['src/**/*.{test,spec}.{js,ts}'],
 					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}']
 				}

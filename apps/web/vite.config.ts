@@ -163,7 +163,9 @@ export default defineConfig(({ command, isSsrBuild }) => {
 		cacheDir:
 			isVitest && process.env.NODE_ENV === 'production'
 				? 'node_modules/.vite-vitest-production'
-				: undefined,
+				: isVitest && process.env.OPENPOST_VITEST_CACHE_SLOT
+					? `node_modules/.vite-vitest-slot-${process.env.OPENPOST_VITEST_CACHE_SLOT}`
+					: undefined,
 		define: {
 			'import.meta.env.VITE_APP_MODE': JSON.stringify(process.env.VITE_APP_MODE || 'web')
 		},
@@ -194,6 +196,9 @@ export default defineConfig(({ command, isSsrBuild }) => {
 				'@lucide/svelte/icons/zoom-out',
 
 				'@huggingface/transformers',
+				// Imported lazily by the video editor; discovering it mid-run reloads the
+				// browser tests and hangs their batch.
+				'onnxruntime-web',
 				'@lucide/svelte/icons/align-left',
 				'@lucide/svelte/icons/alert-circle',
 				'@lucide/svelte/icons/arrow-right',

@@ -4,7 +4,6 @@ import path from "node:path";
 import { describe, expect, test } from "bun:test";
 
 import {
-  frontendBuildHeapMiB,
   frontendBuildNodeOptions,
   parseFrontendBuildArguments,
   validateCompiledWorkerRunes,
@@ -25,7 +24,7 @@ describe("frontend Vite build memory", () => {
 
   test("raises a smaller user heap without discarding it or other options", () => {
     expect(frontendBuildNodeOptions("--max-old-space-size=4096 --trace-warnings")).toBe(
-      `--max-old-space-size=4096 --trace-warnings --max-old-space-size=${frontendBuildHeapMiB}`,
+      "--max-old-space-size=4096 --trace-warnings --max-old-space-size=8192",
     );
   });
 });

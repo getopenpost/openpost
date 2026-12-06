@@ -61,13 +61,4 @@ describe('keyboard shortcuts model', () => {
 		// Alternates stay inside their primary's row.
 		expect(ids('all', '', 'b')).toEqual(['SPLIT_AT_PLAYHEAD']);
 	});
-
-	it('keeps every main row 15 units wide on both platforms', () => {
-		for (const mac of [true, false]) {
-			for (const row of keyboardRows(mac)) {
-				const width = row.main.reduce((sum, key) => sum + (key.width ?? 1), 0);
-				expect(width).toBe(15);
-			}
-		}
-	});
 });

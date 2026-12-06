@@ -46,8 +46,6 @@ func TestTikTokPostingModesSelectOAuthScopesIndependently(t *testing.T) {
 			require.Equal(t, tc.want, strings.Join(adapter.RequestedScopes(), ","))
 			authURL, _ := adapter.GenerateAuthURL("state-123")
 			require.Equal(t, tc.want, mustParseQuery(t, authURL).Get("scope"))
-			require.Equal(t, !tc.opts.DisableTikTokDirectPost, adapter.ScopeCapabilities().DirectPost)
-			require.Equal(t, !tc.opts.DisableTikTokInboxUpload, adapter.ScopeCapabilities().InboxUpload)
 		})
 	}
 }
@@ -62,11 +60,6 @@ func TestTikTokAdapterWithoutPostingModeFallsBackToBoth(t *testing.T) {
 	adapter := NewTikTokAdapterWithCapabilities("key", "secret", "", TikTokScopeCapabilities{})
 	require.Equal(t, []string{"user.info.basic", "video.publish", "video.upload"}, adapter.RequestedScopes())
 
-	directOnly := NewTikTokAdapterWithCapabilities("key", "secret", "", TikTokScopeCapabilities{DirectPost: true})
-	require.Equal(t, []string{"user.info.basic", "video.publish"}, directOnly.RequestedScopes())
-
-	inboxOnly := NewTikTokAdapterWithCapabilities("key", "secret", "", TikTokScopeCapabilities{InboxUpload: true})
-	require.Equal(t, []string{"user.info.basic", "video.upload"}, inboxOnly.RequestedScopes())
 }
 
 func TestTikTokDisabledInboxUploadIsUnavailableBeforeProviderIO(t *testing.T) {

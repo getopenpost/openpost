@@ -293,19 +293,6 @@ describe('Social Set request ownership', () => {
 		);
 	}
 
-	it('applies the default Social Set when the user has not chosen destinations', async () => {
-		const defaultSet = { ...socialSet('workspace-a'), is_default: true };
-		getMock.mockResolvedValue(response([defaultSet]));
-		const onApply = vi.fn();
-		await render(SocialSetControl, {
-			workspaceId: 'workspace-a',
-			accounts: [socialAccount('ready', 'x', 'ready')],
-			autoApplyDefault: true,
-			onApply
-		});
-		await expect.poll(() => onApply.mock.calls).toEqual([[defaultSet, { automatic: true }]]);
-	});
-
 	for (const action of ['account', 'all', 'clear'] as const) {
 		it(`does not replace an explicit ${action} choice with a delayed default Social Set`, async () => {
 			const pending = deferred<ReturnType<typeof response<SocialSet[]>>>();

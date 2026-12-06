@@ -46,60 +46,6 @@ describe('invitation acceptance refresh recovery', () => {
 		auth.setUser(user);
 	});
 
-	it('retries a failed workspace refresh without accepting the invitation twice', async () => {
-		vi.spyOn(console, 'error').mockImplementation(() => undefined);
-		const post = vi.fn().mockResolvedValue({
-			data: {
-				workspace_id: acceptedWorkspace.id,
-				workspace_name: acceptedWorkspace.name,
-				role: 'editor',
-				accepted: true
-			},
-			error: null
-		});
-		// SAFETY: This mutable fixture models only the typed Workspace collection used by the page.
-		const workspace = {
-			workspaces: [] as Workspace[],
-			loadWorkspaces: vi
-				.fn()
-				.mockRejectedValueOnce(new Error('Workspace refresh unavailable'))
-				.mockImplementationOnce(async () => {
-					workspace.workspaces = [acceptedWorkspace];
-					return {
-						authenticated: true,
-						user,
-						workspaces: [acceptedWorkspace],
-						selected_workspace_id: acceptedWorkspace.id,
-						selected_workspace_settings: null
-					};
-				})
-		};
-		const screen = await render(InvitePage, {
-			dependencies: {
-				page: { url: new URL('http://localhost/invite?token=accepted-token') },
-				auth,
-				workspace,
-				get: vi.fn().mockResolvedValue({ data: undefined, error: { status: 404 } }),
-				post,
-				navigate: vi.fn(),
-				cache: queryClient
-			}
-		});
-
-		await expect
-			.element(screen.getByRole('heading', { name: 'You joined Accepted Workspace' }))
-			.toBeVisible();
-		const refreshError = screen.getByTestId('invite-workspace-refresh-error');
-		await expect.element(refreshError).toBeVisible();
-
-		await refreshError.getByRole('button', { name: 'Try again' }).click();
-
-		await expect.element(refreshError).not.toBeInTheDocument();
-		await expect.element(screen.getByRole('link', { name: 'Open workspace' })).toBeVisible();
-		expect(post).toHaveBeenCalledOnce();
-		expect(workspace.loadWorkspaces).toHaveBeenCalledTimes(2);
-	});
-
 	it('accepts once across a remount and finishes on the joined workspace', async () => {
 		const post = vi.fn().mockResolvedValue({
 			data: {

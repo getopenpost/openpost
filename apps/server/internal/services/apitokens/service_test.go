@@ -42,21 +42,11 @@ func (hook *blockLastUsedUpdateHook) BeforeQuery(ctx context.Context, event *bun
 
 func (*blockLastUsedUpdateHook) AfterQuery(context.Context, *bun.QueryEvent) {}
 
-func newServiceTestDB(t *testing.T) *bun.DB {
-	t.Helper()
-	return testdb.New(t)
-}
-
-func newConcurrentServiceTestDB(t *testing.T) *bun.DB {
-	t.Helper()
-	return testdb.New(t)
-}
-
 func TestGenerateTokenStoresHashOnlyAndDefaultExpiry(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	db := newServiceTestDB(t)
+	db := testdb.New(t)
 	seedServiceUser(ctx, t, db)
 
 	service := NewService(db)
@@ -67,11 +57,6 @@ func TestGenerateTokenStoresHashOnlyAndDefaultExpiry(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.NotEmpty(t, generated.Token)
-	require.NotContains(t, generated.Model.TokenHash, generated.Token)
-	require.Equal(t, "cli:full", generated.Model.Scope)
-	require.Equal(t, "ws-1", generated.Model.WorkspaceID)
-	require.Equal(t, "desktop-client", generated.Model.ClientID)
-	require.WithinDuration(t, time.Now().UTC().Add(90*24*time.Hour), generated.Model.ExpiresAt, 5*time.Second)
 
 	parts := strings.SplitN(generated.Token, "_", 4)
 	require.Len(t, parts, 4)
@@ -83,8 +68,6 @@ func TestGenerateTokenStoresHashOnlyAndDefaultExpiry(t *testing.T) {
 	digest := sha256.Sum256([]byte(parts[3]))
 	wantHash := hex.EncodeToString(digest[:])
 	require.Equal(t, wantHash[:8], parts[2], "token prefix must be the leading digest bytes")
-	require.Equal(t, wantHash, generated.Model.TokenHash, "returned model must carry the SHA-256 digest")
-	require.Equal(t, wantHash[:8], generated.Model.TokenPrefix)
 
 	var persisted models.APIToken
 	require.NoError(t, db.NewSelect().Model(&persisted).Where("id = ?", generated.Model.ID).Scan(ctx))
@@ -97,31 +80,33 @@ func TestGenerateTokenStoresHashOnlyAndDefaultExpiry(t *testing.T) {
 	require.WithinDuration(t, time.Now().UTC().Add(90*24*time.Hour), persisted.ExpiresAt, 5*time.Second)
 }
 
-func TestGenerateTokenRejectsExplicitNoExpiryAndUnsafeLifetimes(t *testing.T) {
+func TestGenerateTokenRejectsUnsafeLifetimesAndUnboundExternalScope(t *testing.T) {
 	t.Parallel()
 
-	ctx := context.Background()
-	db := newServiceTestDB(t)
-	seedServiceUser(ctx, t, db)
-
-	never := time.Time{}
-	_, err := NewService(db).GenerateToken(ctx, "user-1", "CI", DefaultScope, &never)
-	require.ErrorIs(t, err, ErrInvalidExpiry)
-
-	past := time.Now().UTC().Add(-time.Minute)
-	_, err = NewService(db).GenerateToken(ctx, "user-1", "CI", DefaultScope, &past)
-	require.ErrorIs(t, err, ErrInvalidExpiry)
-
-	tooLong := time.Now().UTC().Add(MaximumExpiration + time.Hour)
-	_, err = NewService(db).GenerateToken(ctx, "user-1", "CI", DefaultScope, &tooLong)
-	require.ErrorIs(t, err, ErrInvalidExpiry)
+	now := time.Now().UTC()
+	svc := NewService(nil)
+	for _, tc := range []struct {
+		name, scope string
+		expiry      *time.Time
+		want        error
+	}{
+		{"zero expiry without opt-in", "cli:full", new(time.Time{}), ErrInvalidExpiry},
+		{"past expiry", "cli:full", new(now.Add(-time.Minute)), ErrInvalidExpiry},
+		{"expiry beyond maximum", "cli:full", new(now.Add(366 * 24 * time.Hour)), ErrInvalidExpiry},
+		{"external scope without installation", ScopeExternalApp, nil, ErrInvalidScope},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := svc.GenerateToken(t.Context(), "user-1", "CI", tc.scope, tc.expiry)
+			require.ErrorIs(t, err, tc.want)
+		})
+	}
 }
 
 func TestGenerateTokenNeverExpiresOnlyWhenRequestedAndStaysRevocable(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	db := newServiceTestDB(t)
+	db := testdb.New(t)
 	seedServiceUser(ctx, t, db)
 	service := NewService(db)
 
@@ -159,7 +144,7 @@ func TestGenerateTokenAcceptsMaximumLifetimeWithClientClockSkew(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	db := newServiceTestDB(t)
+	db := testdb.New(t)
 	seedServiceUser(ctx, t, db)
 
 	// The UI's "1 year" preset is exactly 365 days computed against the
@@ -171,21 +156,11 @@ func TestGenerateTokenAcceptsMaximumLifetimeWithClientClockSkew(t *testing.T) {
 	require.WithinDuration(t, skewed, generated.Model.ExpiresAt, time.Second)
 }
 
-func TestGenerateTokenRejectsExternalScopeWithoutInstallation(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	db := newServiceTestDB(t)
-	seedServiceUser(ctx, t, db)
-
-	_, err := NewService(db).GenerateToken(ctx, "user-1", "Manual", ScopeExternalApp, nil)
-	require.ErrorIs(t, err, ErrInvalidScope)
-}
-
 func TestValidateTokenRejectsInvalidExpiredAndRevokedTokens(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	db := newServiceTestDB(t)
+	db := testdb.New(t)
 	seedServiceUser(ctx, t, db)
 
 	service := NewService(db)
@@ -207,7 +182,7 @@ func TestValidateTokenRejectsInvalidExpiredAndRevokedTokens(t *testing.T) {
 }
 
 func TestValidateTokenCannotReturnPrincipalAfterConcurrentRevocation(t *testing.T) {
-	db := newConcurrentServiceTestDB(t)
+	db := testdb.New(t)
 	ctx := t.Context()
 	seedServiceUser(ctx, t, db)
 

@@ -19,7 +19,9 @@ export default defineConfig({
       }),
       instances: [{ browser: "chromium", headless: true }],
     },
-    expect: { requireAssertions: true },
+    // Video playback waits on real decoding, which a busy machine (a full local
+    // release check) can stretch past the 1s default.
+    expect: { requireAssertions: true, poll: { timeout: 5000 } },
     include: ["src/**/*.svelte.{test,spec}.{js,ts}"],
   },
 });

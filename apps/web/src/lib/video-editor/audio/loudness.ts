@@ -38,9 +38,7 @@ export interface BiquadCoefficients {
  * analog prototypes. At 48 kHz these reproduce the coefficients printed in
  * the recommendation.
  */
-export function kWeightingCoefficients(
-	sampleRate: number
-): [BiquadCoefficients, BiquadCoefficients] {
+function kWeightingCoefficients(sampleRate: number): [BiquadCoefficients, BiquadCoefficients] {
 	const shelfFrequency = 1681.974450955533;
 	const shelfGainDb = 3.999843853973347;
 	const shelfQ = 0.7071752369554196;

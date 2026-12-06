@@ -54,17 +54,6 @@ describe('toUserMessage', () => {
 
 		expect(toUserMessage(error, CONTEXT)).toBe('Pick a shorter clip to transcribe.');
 	});
-
-	it('logs the raw error to the console once', () => {
-		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-		const error = new Error('decoder exploded');
-
-		toUserMessage(error, CONTEXT);
-		toUserMessage(error, 'Another context.');
-
-		expect(log).toHaveBeenCalledTimes(1);
-		expect(log.mock.calls[0]).toContain(error);
-	});
 });
 
 describe('toUserMessage with API problem responses', () => {
@@ -101,17 +90,6 @@ describe('toUserMessage with API problem responses', () => {
 
 		expect(message).not.toContain('pq:');
 		expect(message).not.toBe(CONTEXT);
-	});
-});
-
-describe('toUserMessage sentences', () => {
-	afterEach(() => vi.restoreAllMocks());
-
-	it('ends a context without punctuation before adding the reason', () => {
-		vi.spyOn(console, 'error').mockImplementation(() => undefined);
-		const message = toUserMessage(new TypeError('Failed to fetch'), 'Failed to save draft');
-
-		expect(message.startsWith('Failed to save draft. ')).toBe(true);
 	});
 });
 

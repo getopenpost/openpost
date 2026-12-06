@@ -6,8 +6,10 @@ import path from "node:path";
 
 import { shardRunPattern } from "./go-test-shards.mjs";
 import { DEFAULT_STEP_TIMEOUT_MS, spawnTaskProcess } from "./task-process.mjs";
+import { ensureTestPostgres } from "./test-postgres.mjs";
 
 const root = path.resolve(import.meta.dir, "..");
+let resolvedTestPostgresEnv = null;
 const [command, rawScope, ...flags] = process.argv.slice(2);
 const scope = rawScope?.startsWith("--") ? undefined : rawScope;
 const options = new Set(rawScope?.startsWith("--") ? [rawScope, ...flags] : flags);
@@ -64,7 +66,15 @@ const checks = {
     bun("scripts/generate-app-route-manifest.mjs", "--check"),
   ]),
   "public-routes": stage("public routes", [
-    commandStep("bunx", "turbo", "run", "_test:public-build"),
+    commandStep("bunx", "turbo", "run", "_test:public-build", {
+      env:
+        !process.env.CI && process.env.OPENPOST_PUBLIC_ARTIFACTS_REBUILD_PROOF !== "1"
+          ? {
+              OPENPOST_PUBLIC_ARTIFACTS_PREBUILT: "1",
+              OPENPOST_PUBLIC_ARTIFACTS_REBUILD_PROOF: "0",
+            }
+          : {},
+    }),
     bun("scripts/check-marketing-route-manifest.mjs"),
   ]),
   "legal-policy": stage("legal policy", [
@@ -202,13 +212,7 @@ export function resolvePlan(requestedCommand, requestedScope) {
           taskStage("lint", "lint"),
           taskStage("dead code", "fallow"),
           ...(requestedCommand === "preflight"
-            ? [
-                checks["npm-packages"],
-                checks["n8n-package"],
-                stage("mobile source checks", [
-                  commandStep("bun", "run", "check:source", { cwd: "apps/mobile" }),
-                ]),
-              ]
+            ? [checks["npm-packages"], checks["n8n-package"], mobileSourceChecks()]
             : []),
         ],
         [taskStage("tests", "test")],
@@ -268,22 +272,73 @@ function affectedPlan(selection) {
     }
   };
   if (selection.files.length) {
+    // Run targeted extra checks (contracts, changelog, workflows, npm/n8n, etc.)
+    const extraStages = (selection.extraChecks ?? []).map((name) => checks[name]).filter(Boolean);
+    if (extraStages.length) {
+      append(plan("check", "affected-checks", [extraStages]));
+    }
+    if (selection.needsFallow) {
+      append(fallowPlan());
+    }
+
+    // Run targeted scope typechecks without redundantly invoking `contracts`
+    // unless contract inputs actually changed (already queued above).
+    const hasFrontend = selection.scopes.includes("frontend");
+    const hasMarketing = selection.scopes.includes("marketing");
+    if (hasFrontend || hasMarketing) {
+      append(
+        checkPlan(
+          hasFrontend && hasMarketing
+            ? "frontend-marketing"
+            : hasFrontend
+              ? "frontend"
+              : "marketing",
+          { skipContracts: true },
+        ),
+      );
+    }
     for (const owner of selection.scopes) {
-      if (owner !== "mobile") append(checkPlan(owner, new Set()));
+      if (owner === "frontend" || owner === "marketing" || owner === "mobile") continue;
+      append(checkPlan(owner, { skipContracts: true }));
+    }
+
+    // Run targeted tests in parallel where independent.
+    const testPhase = [];
+    if (selection.scriptTests?.length) {
+      testPhase.push(
+        stage("affected script tests", [bunTest("--timeout=30000", ...selection.scriptTests)]),
+      );
+    }
+    if (selection.buildTests?.length) {
+      testPhase.push(
+        stage("affected build tests", [bunTest("--timeout=30000", ...selection.buildTests)]),
+      );
+    }
+    if (selection.packages?.length) {
+      testPhase.push(
+        stage("affected package tests", [
+          commandStep(
+            "bunx",
+            "turbo",
+            "run",
+            "test",
+            "--concurrency",
+            "4",
+            ...selection.packages.flatMap((name) => ["--filter", name]),
+          ),
+        ]),
+      );
     }
     for (const owner of selection.scopes) {
       if (owner === "mobile") {
-        append(
-          plan("check", "mobile", [
-            [
-              stage("mobile source checks", [
-                commandStep("bun", "run", "check:source", { cwd: "apps/mobile" }),
-              ]),
-            ],
-          ]),
-        );
-      } else append(testPlan(owner));
+        testPhase.push(mobileSourceChecks());
+      } else {
+        for (const items of testPlan(owner).phases) {
+          testPhase.push(...items);
+        }
+      }
     }
+    if (testPhase.length) append(plan("test", "affected", [testPhase]));
   }
   return { ...plan("check:affected", undefined, phases), affected: selection };
 }
@@ -415,7 +470,7 @@ function lintPlan(requestedScope) {
   return plan("lint", undefined, [[frontend, backend, marketing], [cli]]);
 }
 
-function checkPlan(requestedScope) {
+function checkPlan(requestedScope, { skipContracts = false } = {}) {
   if (requestedScope && checks[requestedScope] && requestedScope !== "docs") {
     return plan("check", requestedScope, [[checks[requestedScope]]]);
   }
@@ -459,13 +514,23 @@ function checkPlan(requestedScope) {
   const cli = stage("CLI types", [go("test", "-run", "^$", "./...", { cwd: "apps/cli" })]);
 
   if (requestedScope === "frontend") {
-    return plan("check", requestedScope, [[contracts], [translations], [frontend]]);
+    return plan("check", requestedScope, [
+      ...(skipContracts ? [] : [[contracts]]),
+      [translations],
+      [frontend],
+    ]);
   }
   if (requestedScope === "frontend-marketing") {
-    return plan("check", requestedScope, [[contracts], [translations], [frontendAndMarketing]]);
+    return plan("check", requestedScope, [
+      ...(skipContracts ? [] : [[contracts]]),
+      [translations],
+      [frontendAndMarketing],
+    ]);
   }
-  if (requestedScope === "backend") return plan("check", requestedScope, [[contracts], [backend]]);
-  if (requestedScope === "cli") return plan("check", requestedScope, [[contracts], [cli]]);
+  if (requestedScope === "backend")
+    return plan("check", requestedScope, [...(skipContracts ? [] : [[contracts]]), [backend]]);
+  if (requestedScope === "cli")
+    return plan("check", requestedScope, [...(skipContracts ? [] : [[contracts]]), [cli]]);
   if (requestedScope === "marketing")
     return plan("check", requestedScope, [[translations], [marketing]]);
   if (requestedScope === "docs") return plan("check", requestedScope, [[checks.docs]]);
@@ -484,7 +549,9 @@ function checkPlan(requestedScope) {
     ...policy,
     // The production-artifact proof rebuilds both public sites, so it runs
     // after policy work instead of inside the policy aggregate.
-    [checks["public-routes"]],
+    ...(process.env.CI || process.env.OPENPOST_CHECK_PUBLIC_ROUTES === "1"
+      ? [[checks["public-routes"]]]
+      : []),
   ]);
 }
 
@@ -508,18 +575,32 @@ function testPlan(requestedScope) {
   }
   backendArguments.push("./...");
   const backend = stage("backend tests", [
-    { type: "postgres-check", display: "check PostgreSQL at OPENPOST_TEST_POSTGRES_URL" },
-    go(...backendArguments, { cwd: "apps/server" }),
+    { type: "postgres-check", display: "ensure test PostgreSQL at OPENPOST_TEST_POSTGRES_URL" },
+    go(...backendArguments, { cwd: "apps/server", useTestPostgresEnv: true }),
   ]);
   const cli = stage("CLI tests", [go("test", "./...", { cwd: "apps/cli" })]);
+  // Split web tests into separately cached Turbo tasks so a single browser
+  // failure never discards the cached server test run, and run packages in parallel.
   const frontend = stage("frontend tests", [
     commandStep(
       "bunx",
       "turbo",
       "run",
-      "test",
+      "test:server",
+      "test:browser",
+      "test:production",
       "--filter",
       "@openpost/web",
+      "--concurrency",
+      "3",
+    ),
+    commandStep(
+      "bunx",
+      "turbo",
+      "run",
+      "test",
+      "--concurrency",
+      "4",
       "--filter",
       "@openpost/query-catalog",
       "--filter",
@@ -529,7 +610,19 @@ function testPlan(requestedScope) {
     ),
   ]);
   const workspace = stage("workspace tests", [
-    commandStep("bunx", "turbo", "run", "test", "--concurrency", "1"),
+    commandStep("bunx", "turbo", "run", "test", "--concurrency", "4", "--filter", "!@openpost/web"),
+    commandStep(
+      "bunx",
+      "turbo",
+      "run",
+      "test:server",
+      "test:browser",
+      "test:production",
+      "--filter",
+      "@openpost/web",
+      "--concurrency",
+      "3",
+    ),
   ]);
   // These tests spawn subprocesses and share the CPU with the Go suite.
   const repository = stage("repository tests", [bunTest("--timeout=30000", "./scripts")]);
@@ -684,8 +777,19 @@ async function runStep(step, signal) {
 }
 
 // Go tests clone a template database per test, so they need a running
-// PostgreSQL server; fail here with the fix instead of inside every test.
+// PostgreSQL server. Locally, auto-start the deterministic per-checkout test
+// cluster so Go's test cache hits across runs; CI still requires an explicit URL.
 async function checkTestPostgres() {
+  if (!process.env.CI) {
+    try {
+      const pg = ensureTestPostgres({ root });
+      resolvedTestPostgresEnv = pg.env;
+      return 0;
+    } catch (error) {
+      console.error(`Failed to ensure local test PostgreSQL: ${error.message}`);
+      return 1;
+    }
+  }
   const raw = process.env.OPENPOST_TEST_POSTGRES_URL;
   if (!raw) {
     console.error(
@@ -759,11 +863,13 @@ async function gitFiles(directory, suffix) {
 // Never attach stdin unless a step explicitly supplies input, so a missing
 // binary cannot sit on an install prompt.
 async function spawn(argv, step = {}, signal) {
+  const baseEnv =
+    step.useTestPostgresEnv && resolvedTestPostgresEnv ? resolvedTestPostgresEnv : process.env;
   return spawnTaskProcess(
     argv,
     {
       cwd: step.cwd ? path.join(root, step.cwd) : root,
-      env: { ...process.env, ...step.env },
+      env: { ...baseEnv, ...step.env },
       input: step.input,
       timeoutMs: step.timeoutMs ?? DEFAULT_STEP_TIMEOUT_MS,
     },
@@ -824,6 +930,16 @@ function publicAffectedStep(step) {
 
 function stage(label, steps) {
   return { label, steps };
+}
+
+// The standalone mobile app copies shared packages into its own node_modules at
+// install time, so a stale copy fails here while CI's fresh install passes.
+// Reinstalling first (well under a second when current) matches CI.
+function mobileSourceChecks() {
+  return stage("mobile source checks", [
+    commandStep("bun", "install", "--frozen-lockfile", { cwd: "apps/mobile" }),
+    commandStep("bun", "run", "check:source", { cwd: "apps/mobile" }),
+  ]);
 }
 
 function taskStage(label, task, scope) {

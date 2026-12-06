@@ -1,23 +1,29 @@
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import { createRequire } from 'node:module';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const shard = process.argv[2];
-if (process.argv.length > 3 || (shard !== undefined && !/^\d+\/\d+$/.test(shard)))
-	throw new Error('Pass at most one Vitest shard, such as 2/4');
+const rawArgs = process.argv.slice(2);
+const isShard = rawArgs.length === 1 && /^\d+\/\d+$/.test(rawArgs[0]);
+const explicitFiles = !isShard && rawArgs.length > 0 ? rawArgs : null;
+const shard = isShard ? rawArgs[0] : undefined;
 if (shard !== undefined) {
 	const [index, count] = shard.split('/').map(Number);
 	if (!Number.isSafeInteger(index) || !Number.isSafeInteger(count) || index < 1 || index > count)
 		throw new Error('Invalid Vitest shard');
 }
-const shards = shard === undefined ? ['1/4', '2/4', '3/4', '4/4'] : [shard];
 
 // A healthy batch finishes in well under a minute. A batch that outlives the
 // watchdog is hung, usually on one file that never settles; fail fast and name
 // it instead of letting the CI job time out without a culprit.
 const batchTimeoutMs = Number(process.env.OPENPOST_COMPONENT_BATCH_TIMEOUT_MS ?? 240_000);
+// Locally run up to 2 Chromium batches concurrently (instead of 13 sequential
+// cold launches). CI shards already parallelize across jobs.
+const maxConcurrentBatches = Number(
+	process.env.OPENPOST_COMPONENT_BATCH_CONCURRENCY ?? (process.env.CI || shard ? 1 : 2)
+);
+const componentBatchSize = process.env.CI || shard ? 12 : 20;
 
 const require = createRequire(import.meta.url);
 const vitest = join(dirname(require.resolve('vitest/package.json')), 'vitest.mjs');
@@ -42,9 +48,21 @@ function batches(files, size) {
 	return result;
 }
 
+function i18nIsFresh(webRoot) {
+	const generated = join(webRoot, 'src/lib/paraglide/messages.js');
+	if (!existsSync(generated)) return false;
+	const generatedMtime = statSync(generated).mtimeMs;
+	const messagesDir = join(webRoot, 'messages');
+	if (!existsSync(messagesDir)) return true;
+	for (const entry of readdirSync(messagesDir)) {
+		if (statSync(join(messagesDir, entry)).mtimeMs > generatedMtime) return false;
+	}
+	return true;
+}
+
 // Vitest prints each file path once that file finishes (pass or fail). Track
 // them from the streamed output so a hung batch reports only unfinished files.
-function browserRun(files, suite) {
+function browserRun(files, suite, slot) {
 	if (files.length === 0) return Promise.resolve();
 	const finished = new Set();
 	let lastSeen;
@@ -54,7 +72,11 @@ function browserRun(files, suite) {
 		{
 			detached: true,
 			stdio: ['ignore', 'pipe', 'pipe'],
-			env: { ...process.env, OPENPOST_COMPONENT_TEST_SUITE: suite }
+			env: {
+				...process.env,
+				OPENPOST_COMPONENT_TEST_SUITE: suite,
+				...(slot !== undefined ? { OPENPOST_VITEST_CACHE_SLOT: String(slot) } : {})
+			}
 		}
 	);
 	const observe = (target) => (chunk) => {
@@ -109,8 +131,35 @@ function browserRun(files, suite) {
 	});
 }
 
+async function runPool(jobs, concurrency) {
+	let cursor = 0;
+	let firstError = null;
+	const workerCount = Math.max(1, Math.min(concurrency, jobs.length));
+	const worker = async (slot) => {
+		while (!firstError) {
+			const index = cursor++;
+			if (index >= jobs.length) return;
+			try {
+				await jobs[index](workerCount > 1 ? slot : undefined);
+			} catch (error) {
+				firstError ??= error;
+				return;
+			}
+		}
+	};
+	await Promise.all(Array.from({ length: workerCount }, (_, slot) => worker(slot)));
+	if (firstError) throw firstError;
+}
+
+const webRoot = fileURLToPath(new URL('..', import.meta.url));
 const srcDirectory = fileURLToPath(new URL('../src/', import.meta.url));
-const tests = collectTests(srcDirectory);
+
+if (!i18nIsFresh(webRoot)) {
+	const i18n = spawnSync('bun', ['run', 'generate:i18n'], { cwd: webRoot, stdio: 'inherit' });
+	if (i18n.status !== 0) throw new Error('generate:i18n failed');
+}
+
+const tests = explicitFiles ?? collectTests(srcDirectory);
 const routes = tests.filter((file) => file.startsWith('src/routes/'));
 const dialogs = tests.filter(
 	(file) =>
@@ -122,18 +171,27 @@ const dialogs = tests.filter(
 const components = tests.filter((file) => !routes.includes(file) && !dialogs.includes(file));
 
 // Native dialogs, route initialization, and worker- or GPU-backed editor tests
-// get separate browser module runners. Component files run in small batches so
-// one long-lived Chromium page cannot exhaust the shard before its final file.
-const i18n = spawnSync('bun', ['run', 'generate:i18n'], { stdio: 'inherit' });
-if (i18n.status !== 0) throw new Error('generate:i18n failed');
-try {
-	for (const shard of shards) {
-		await browserRun(selectShard(dialogs, shard), 'dialogs');
-		for (const batch of batches(selectShard(components, shard), 12)) {
-			await browserRun(batch, 'components');
-		}
-		await browserRun(selectShard(routes, shard), 'routes');
+// get separate browser module runners. Component files run in bounded batches
+// so one long-lived Chromium page cannot exhaust memory before its final file.
+const jobs = [];
+if (shard !== undefined) {
+	const d = selectShard(dialogs, shard);
+	if (d.length) jobs.push((slot) => browserRun(d, 'dialogs', slot));
+	for (const batch of batches(selectShard(components, shard), componentBatchSize)) {
+		jobs.push((slot) => browserRun(batch, 'components', slot));
 	}
+	const r = selectShard(routes, shard);
+	if (r.length) jobs.push((slot) => browserRun(r, 'routes', slot));
+} else {
+	if (dialogs.length) jobs.push((slot) => browserRun(dialogs, 'dialogs', slot));
+	for (const batch of batches(components, componentBatchSize)) {
+		jobs.push((slot) => browserRun(batch, 'components', slot));
+	}
+	if (routes.length) jobs.push((slot) => browserRun(routes, 'routes', slot));
+}
+
+try {
+	await runPool(jobs, maxConcurrentBatches);
 } catch (error) {
 	console.error(`\n${error.message}`);
 	process.exit(1);

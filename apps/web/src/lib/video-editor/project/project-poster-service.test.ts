@@ -21,7 +21,7 @@ function clip(overrides: Partial<TimelineItem> = {}): TimelineItem {
 	} as TimelineItem;
 }
 
-function project(item: TimelineItem = clip()): PosterSource {
+function project(items: TimelineItem[] = [clip()]): PosterSource {
 	return {
 		metadata: { width: 1080, height: 1920 },
 		timeline: {
@@ -37,12 +37,14 @@ function project(item: TimelineItem = clip()): PosterSource {
 					order: 0
 				}
 			],
-			items: [item]
+			items
 		}
 	};
 }
 
-function harness(options: { mediaReady?: boolean; storedPoster?: boolean } = {}) {
+function harness(
+	options: { mediaReady?: (ids: readonly string[]) => boolean; storedPoster?: boolean } = {}
+) {
 	const queue: Array<() => void> = [];
 	const signatures = new Map<string, string>();
 	const rendered: Array<{
@@ -55,7 +57,7 @@ function harness(options: { mediaReady?: boolean; storedPoster?: boolean } = {})
 			rendered.push({ frame, size });
 			return new Blob(['poster'], { type: 'image/jpeg' });
 		},
-		mediaReady: () => options.mediaReady ?? true,
+		mediaReady: options.mediaReady ?? (() => true),
 		readSignature: (key) => signatures.get(key) ?? null,
 		writeSignature: (key, signature) => void signatures.set(key, signature),
 		defer: (task) => void queue.push(task)
@@ -83,13 +85,23 @@ function harness(options: { mediaReady?: boolean; storedPoster?: boolean } = {})
 }
 
 describe('project poster service', () => {
-	it('writes the poster at idle time, not inside the request', async () => {
-		const { service, target, rendered, stored, queue, flush } = harness();
-		service.request(target, project());
+	it('writes the first visible frame at idle time without waiting for later sources', async () => {
+		const { service, target, rendered, stored, queue, flush } = harness({
+			mediaReady: (ids) => ids.every((id) => id === 'media')
+		});
+		service.request(
+			target,
+			project([
+				clip({ id: 'audio', type: 'audio', mediaId: 'sound' }),
+				clip({ id: 'disabled', disabled: true, mediaId: 'off' }),
+				clip({ from: 30 }),
+				clip({ id: 'later', from: 150, mediaId: 'later' })
+			])
+		);
 		expect(rendered).toHaveLength(0);
 		expect(queue).toHaveLength(1);
 		await flush();
-		expect(rendered).toEqual([{ frame: 0, size: { width: 270, height: 480 } }]);
+		expect(rendered).toEqual([{ frame: 30, size: { width: 270, height: 480 } }]);
 		expect(stored).toHaveLength(1);
 	});
 
@@ -97,7 +109,7 @@ describe('project poster service', () => {
 		const { service, target, rendered, flush } = harness();
 		service.request(target, project());
 		await flush();
-		service.request(target, project());
+		service.request(target, project([clip(), clip({ id: 'later', from: 300 })]));
 		await flush();
 		expect(rendered).toHaveLength(1);
 	});
@@ -106,9 +118,18 @@ describe('project poster service', () => {
 		const { service, target, rendered, flush } = harness();
 		service.request(target, project());
 		await flush();
-		service.request(target, project(clip({ sourceStart: 60 })));
+		service.request(target, project([clip({ sourceStart: 60 })]));
 		await flush();
 		expect(rendered).toHaveLength(2);
+
+		const resized = {
+			...project([clip({ sourceStart: 60 })]),
+			metadata: { width: 320, height: 180 }
+		};
+		service.request(target, resized);
+		await flush();
+		expect(rendered).toHaveLength(3);
+		expect(rendered.at(-1)?.size).toEqual({ width: 320, height: 180 });
 	});
 
 	it('keeps the stored poster across sessions and rewrites it when the image is gone', async () => {
@@ -131,7 +152,7 @@ describe('project poster service', () => {
 	});
 
 	it('waits for sources to load', async () => {
-		const { service, target, rendered, flush } = harness({ mediaReady: false });
+		const { service, target, rendered, flush } = harness({ mediaReady: () => false });
 		service.request(target, project());
 		await flush();
 		expect(rendered).toHaveLength(0);
@@ -151,7 +172,7 @@ describe('project poster service', () => {
 
 	it('does nothing for a project with nothing to show', () => {
 		const { service, target, rendered, queue } = harness();
-		service.request(target, project(clip({ type: 'audio' })));
+		service.request(target, project([clip({ type: 'audio' })]));
 		expect(queue).toHaveLength(0);
 		expect(rendered).toHaveLength(0);
 	});

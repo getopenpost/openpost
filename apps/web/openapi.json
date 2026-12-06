@@ -12571,6 +12571,40 @@
 				"required": ["role"],
 				"type": "object"
 			},
+			"LinkPreviewBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/LinkPreviewBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"description": {
+						"description": "Open Graph description",
+						"type": "string"
+					},
+					"image_url": {
+						"description": "Absolute http(s) preview image URL",
+						"type": "string"
+					},
+					"site_name": {
+						"description": "Open Graph site name",
+						"type": "string"
+					},
+					"title": {
+						"description": "Open Graph title",
+						"type": "string"
+					},
+					"url": {
+						"description": "Requested page URL",
+						"type": "string"
+					}
+				},
+				"required": ["url"],
+				"type": "object"
+			},
 			"ListImageEditorDesignsOutputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -45730,6 +45764,59 @@
 					},
 					"retry": "transient"
 				}
+			}
+		},
+		"/link-previews": {
+			"get": {
+				"description": "Returns Open Graph metadata for a post link card. An unreachable page returns only the URL.",
+				"operationId": "get-link-preview",
+				"parameters": [
+					{
+						"description": "http(s) page URL to read Open Graph metadata from",
+						"explode": false,
+						"in": "query",
+						"name": "url",
+						"required": true,
+						"schema": {
+							"description": "http(s) page URL to read Open Graph metadata from",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/LinkPreviewBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Read link card metadata for a URL",
+				"tags": ["Posts"]
 			}
 		},
 		"/mcp/activity": {

@@ -72,10 +72,30 @@ type LinkPreview struct {
 	URL         string
 	Title       string
 	Description string
+	ImageURL    string
+	SiteName    string
 }
 
 // fetchLinkPreviewFunc is overridden in tests to avoid network access.
 var fetchLinkPreviewFunc = FetchLinkPreview
+
+// ValidateLinkURL reports whether rawURL is an http(s) URL the link preview
+// fetcher is allowed to request. Any error means the URL is invalid or blocked.
+func ValidateLinkURL(ctx context.Context, rawURL string) error {
+	_, err := parseLinkURL(ctx, rawURL)
+	return err
+}
+
+func parseLinkURL(ctx context.Context, rawURL string) (*url.URL, error) {
+	parsed, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || parsed.Host == "" {
+		return nil, errInvalidLinkURL
+	}
+	if err := netguard.ValidateURL(ctx, parsed, linkFetchPolicy()); err != nil {
+		return nil, err
+	}
+	return parsed, nil
+}
 
 func linkFetchPolicy() netguard.URLPolicy {
 	return netguard.URLPolicy{Label: "link URL", AllowedSchemes: []string{"https", "http"}}
@@ -84,14 +104,11 @@ func linkFetchPolicy() netguard.URLPolicy {
 // FetchLinkPreview fetches bounded Open Graph metadata through netguard so
 // DNS rebinding, private ranges, and redirects cannot receive the request.
 func FetchLinkPreview(ctx context.Context, rawURL string) (LinkPreview, error) {
-	parsed, err := url.Parse(strings.TrimSpace(rawURL))
-	if err != nil || parsed.Host == "" {
-		return LinkPreview{}, errInvalidLinkURL
-	}
-	policy := linkFetchPolicy()
-	if err := netguard.ValidateURL(ctx, parsed, policy); err != nil {
+	parsed, err := parseLinkURL(ctx, rawURL)
+	if err != nil {
 		return LinkPreview{}, err
 	}
+	policy := linkFetchPolicy()
 	fetchCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	client := netguard.NewHTTPClient(8*time.Second, policy)
@@ -113,11 +130,30 @@ func FetchLinkPreview(ctx context.Context, rawURL string) (LinkPreview, error) {
 	if err != nil {
 		return LinkPreview{}, err
 	}
-	title, description := parseOpenGraphMetadata(string(body))
-	return LinkPreview{URL: parsed.String(), Title: title, Description: description}, nil
+	pageURL := parsed
+	if resp.Request != nil && resp.Request.URL != nil {
+		pageURL = resp.Request.URL
+	}
+	meta := parseOpenGraphMetadata(string(body), pageURL)
+	return LinkPreview{
+		URL:         parsed.String(),
+		Title:       meta.Title,
+		Description: meta.Description,
+		ImageURL:    meta.ImageURL,
+		SiteName:    meta.SiteName,
+	}, nil
 }
 
-func parseOpenGraphMetadata(document string) (string, string) {
+type openGraphMetadata struct {
+	Title       string
+	Description string
+	ImageURL    string
+	SiteName    string
+}
+
+// parseOpenGraphMetadata reads link card fields from an HTML document. A
+// relative image URL resolves against pageURL; only http(s) images are kept.
+func parseOpenGraphMetadata(document string, pageURL *url.URL) openGraphMetadata {
 	title := textutil.FirstNonEmpty(
 		metaContentByProperty(document, "og:title"),
 		htmlTagContent(document, "title"),
@@ -126,9 +162,38 @@ func parseOpenGraphMetadata(document string) (string, string) {
 		metaContentByProperty(document, "og:description"),
 		metaContentByName(document, "description"),
 	)
+	image := textutil.FirstNonEmpty(
+		metaContentByProperty(document, "og:image"),
+		metaContentByProperty(document, "og:image:url"),
+		metaContentByProperty(document, "og:image:secure_url"),
+		metaContentByProperty(document, "twitter:image"),
+	)
 	// Attribute values and the title are HTML text: "Tom &amp; Jerry" and
 	// "Don&#39;t" are what the page says as "Tom & Jerry" and "Don't".
-	return strings.TrimSpace(html.UnescapeString(title)), strings.TrimSpace(html.UnescapeString(description))
+	clean := func(value string) string { return strings.TrimSpace(html.UnescapeString(value)) }
+	return openGraphMetadata{
+		Title:       clean(title),
+		Description: clean(description),
+		ImageURL:    resolveImageURL(clean(image), pageURL),
+		SiteName:    clean(metaContentByProperty(document, "og:site_name")),
+	}
+}
+
+func resolveImageURL(raw string, pageURL *url.URL) string {
+	if raw == "" {
+		return ""
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	if pageURL != nil {
+		parsed = pageURL.ResolveReference(parsed)
+	}
+	if (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
+		return ""
+	}
+	return parsed.String()
 }
 
 // metaContentValue matches a content attribute up to its own closing quote,
@@ -143,6 +208,7 @@ var (
 	ogTitleReverse       = regexp.MustCompile(`(?i)<meta[^>]*` + metaContentValue + `[^>]*property=["']og:title["']`)
 	ogDescriptionPattern = regexp.MustCompile(`(?i)<meta[^>]+property=["']og:description["'][^>]*` + metaContentValue)
 	ogDescriptionReverse = regexp.MustCompile(`(?i)<meta[^>]*` + metaContentValue + `[^>]*property=["']og:description["']`)
+	ogMetaPatterns       = buildOGMetaPatterns("og:image", "og:image:url", "og:image:secure_url", "twitter:image", "og:site_name")
 	metaDescription      = regexp.MustCompile(`(?i)<meta[^>]+name=["']description["'][^>]*` + metaContentValue)
 	metaDescriptionRev   = regexp.MustCompile(`(?i)<meta[^>]*` + metaContentValue + `[^>]*name=["']description["']`)
 	htmlTitlePattern     = regexp.MustCompile(`(?i)<title[^>]*>([^<]+)</title>`)
@@ -159,7 +225,24 @@ func metaContent(document string, patterns ...*regexp.Regexp) string {
 	return ""
 }
 
+// buildOGMetaPatterns compiles both attribute orders for each key. The key
+// may be carried by property= or name=, since twitter:image uses either.
+func buildOGMetaPatterns(keys ...string) map[string][2]*regexp.Regexp {
+	patterns := make(map[string][2]*regexp.Regexp, len(keys))
+	for _, key := range keys {
+		attr := `(?:property|name)=["']` + regexp.QuoteMeta(key) + `["']`
+		patterns[key] = [2]*regexp.Regexp{
+			regexp.MustCompile(`(?i)<meta[^>]+` + attr + `[^>]*` + metaContentValue),
+			regexp.MustCompile(`(?i)<meta[^>]*` + metaContentValue + `[^>]*` + attr),
+		}
+	}
+	return patterns
+}
+
 func metaContentByProperty(document, property string) string {
+	if pair, ok := ogMetaPatterns[property]; ok {
+		return metaContent(document, pair[0], pair[1])
+	}
 	switch property {
 	case "og:title":
 		return metaContent(document, ogTitlePattern, ogTitleReverse)

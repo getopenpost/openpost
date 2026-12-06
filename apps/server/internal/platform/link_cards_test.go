@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -130,4 +131,31 @@ func TestFacebookLinkScrapeFailureEmbeddedInAnOKBodyStillFallsBack(t *testing.T)
 	require.NoError(t, err)
 	require.Equal(t, "post-1", result.ExternalID)
 	require.Equal(t, 2, calls)
+}
+
+func TestParseOpenGraphMetadataImageAndSiteName(t *testing.T) {
+	t.Parallel()
+	page, err := url.Parse("https://example.com/blog/post?id=1")
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		name      string
+		document  string
+		wantImage string
+		wantSite  string
+	}{
+		{"absolute og image", `<meta property="og:image" content="https://cdn.example.com/a.png"><meta property="og:site_name" content="Tom &amp; Jerry">`, "https://cdn.example.com/a.png", "Tom & Jerry"},
+		{"relative og image resolves against page", `<meta content="/img/a.png?x=1&amp;y=2" property="og:image">`, "https://example.com/img/a.png?x=1&y=2", ""},
+		{"twitter image by name", `<meta name="twitter:image" content="cover.jpg">`, "https://example.com/blog/cover.jpg", ""},
+		{"twitter image by property", `<meta property='twitter:image' content='https://t.example.com/c.jpg'>`, "https://t.example.com/c.jpg", ""},
+		{"og image wins over twitter", `<meta name="twitter:image" content="https://t.example.com/c.jpg"><meta property="og:image" content="https://o.example.com/o.jpg">`, "https://o.example.com/o.jpg", ""},
+		{"secure url fallback", `<meta property="og:image:secure_url" content="https://s.example.com/s.jpg">`, "https://s.example.com/s.jpg", ""},
+		{"non http image dropped", `<meta property="og:image" content="javascript:alert(1)"><meta property="og:site_name" content="Site">`, "", "Site"},
+		{"data image dropped", `<meta property="og:image" content="data:image/png;base64,AAAA">`, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := parseOpenGraphMetadata(tc.document, page)
+			require.Equal(t, tc.wantImage, got.ImageURL)
+			require.Equal(t, tc.wantSite, got.SiteName)
+		})
+	}
 }

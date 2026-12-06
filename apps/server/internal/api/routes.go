@@ -305,6 +305,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	).RegisterRoutes(api)
 	handlers.NewTelegramConnectionHandler(deps.DB, deps.Authenticator, deps.BotIngressService, deps.TelegramService, deps.Entitlement).RegisterRoutes(api)
 	handlers.NewCapabilityHandler().RegisterRoutes(api)
+	handlers.NewLinkPreviewHandler(deps.Authenticator).RegisterRoutes(api)
 	capabilityResolverHandler := handlers.NewCapabilityResolverHandler(deps.DB, deps.Authenticator, deps.Providers, deps.TokenSource)
 	mediaHandler.SetCapabilityResolver(capabilityResolverHandler)
 	capabilityResolverHandler.SetPublicMediaVerifier(deps.PublicMediaVerifier)

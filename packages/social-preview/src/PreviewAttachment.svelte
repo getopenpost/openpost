@@ -15,10 +15,16 @@
   }
 
   let { card, platform, segment }: Props = $props();
+  // Discord and Telegram head an embed with the page's own name; the rest show its domain.
+  const source = $derived(
+    platform === "discord" || platform === "telegram"
+      ? (card.siteName ?? card.domain)
+      : card.domain,
+  );
 </script>
 
 {#snippet display()}
-      {#if card.domain}<span>{card.domain}</span>{/if}
+      {#if source}<span class="source">{source}</span>{/if}
       <strong>{card.title}</strong>
       {#if card.description}<p>{card.description}</p>{/if}
 {/snippet}
@@ -41,7 +47,13 @@
     <p>{card.title}</p>
     {#if card.description}<span>{card.description}</span>{/if}
   {:else}
-    {#if card.imageUrl}<img src={card.imageUrl} alt="" />{/if}
+    {#if card.imageUrl}<img
+        src={card.imageUrl}
+        alt=""
+        loading="lazy"
+        referrerpolicy="no-referrer"
+        onerror={(event) => event.currentTarget.remove()}
+      />{/if}
     <div class="link-copy">
       {#if editing()?.card && segment}{@render editing()!.card!(card, segment, display)}{:else}
       {@render display()}
@@ -172,14 +184,59 @@
   }
   .platform-facebook:not(.kind-quote):has(> img),
   .platform-linkedin:not(.kind-quote):has(> img),
-  .platform-bluesky:not(.kind-quote):has(> img) {
+  .platform-bluesky:not(.kind-quote):has(> img),
+  .platform-mastodon:not(.kind-quote):has(> img),
+  .platform-threads:not(.kind-quote):has(> img),
+  .platform-discord:not(.kind-quote):has(> img),
+  .platform-telegram:not(.kind-quote):has(> img) {
     grid-template-columns: minmax(0, 1fr);
   }
   .platform-facebook > img,
   .platform-linkedin > img,
-  .platform-bluesky > img {
+  .platform-bluesky > img,
+  .platform-mastodon > img,
+  .platform-threads > img {
     aspect-ratio: 1.91;
     min-height: 0;
+  }
+  .platform-facebook .source {
+    text-transform: uppercase;
+  }
+  .platform-discord .source {
+    font-size: 0.75rem;
+  }
+  .platform-discord .link-copy > strong {
+    color: var(--native-link, #00a8fc);
+  }
+  /* Discord and Telegram put the large image under the text. */
+  .platform-discord > img,
+  .platform-telegram > img {
+    order: 1;
+    aspect-ratio: 1.91;
+    width: calc(100% - 1.5rem);
+    min-height: 0;
+    margin: 0 0.75rem 0.75rem;
+    border-radius: 0.5rem;
+  }
+  .platform-telegram {
+    border: 0;
+    border-left: 3px solid light-dark(#168acd, #6ab3f3);
+    border-radius: 0.25rem;
+    background: light-dark(rgb(22 138 205 / 8%), rgb(106 179 243 / 10%));
+    color: inherit;
+    margin-top: 0.4rem;
+  }
+  .platform-telegram .link-copy {
+    padding: 0.35rem 0.6rem;
+  }
+  .platform-telegram .source {
+    color: light-dark(#168acd, #6ab3f3);
+    font-weight: 600;
+    font-size: 0.85rem;
+  }
+  .platform-telegram > img {
+    width: calc(100% - 1.2rem);
+    margin: 0 0.6rem 0.5rem;
   }
   .platform-facebook .link-copy,
   .platform-linkedin .link-copy {

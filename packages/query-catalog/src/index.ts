@@ -56,6 +56,7 @@ export * from "./x-messaging";
 
 export * from "./job-status";
 export * from "./app-branding";
+export * from "./link-previews";
 export * from "./mentions";
 export * from "./saved-mentions";
 export * from "./comment-automation";

@@ -66,17 +66,18 @@ function browserRun(files, suite, slot) {
 	if (files.length === 0) return Promise.resolve();
 	const finished = new Set();
 	let lastSeen;
+	const childEnv = {
+		...process.env,
+		OPENPOST_COMPONENT_TEST_SUITE: suite
+	};
+	if (slot !== undefined) childEnv.OPENPOST_VITEST_CACHE_SLOT = String(slot);
 	const child = spawn(
 		process.execPath,
 		[vitest, 'run', '--project', 'client', '--isolate', '--maxWorkers=1', ...files],
 		{
 			detached: true,
 			stdio: ['ignore', 'pipe', 'pipe'],
-			env: {
-				...process.env,
-				OPENPOST_COMPONENT_TEST_SUITE: suite,
-				...(slot !== undefined ? { OPENPOST_VITEST_CACHE_SLOT: String(slot) } : {})
-			}
+			env: childEnv
 		}
 	);
 	const observe = (target) => (chunk) => {

@@ -16,7 +16,7 @@
 			]
 		},
 		"build": {
-			"dependsOn": ["^build"],
+			"dependsOn": ["@openpost/ui#build", "@openpost/social-images#check"],
 			"inputs": [
 				"$TURBO_DEFAULT$",
 				"$TURBO_ROOT$/assets/**",

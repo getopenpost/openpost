@@ -1826,21 +1826,19 @@ test(
       return;
 
     // Marketing must build independently of generated application configuration.
-    // Run the independent docs and marketing cold rebuilds in parallel (docs
-    // reads apps/docs, marketing reads apps/marketing + apps/web/src/lib).
+    // Run forced cold rebuilds sequentially so shared package builds
+    // (@openpost/dither, @openpost/ui) never race on their output directories.
     const appConfig = path.join(root, "apps/web/.svelte-kit/tsconfig.json");
     const previousConfig = await readFile(appConfig).catch((error) => {
       if (error.code !== "ENOENT") throw error;
     });
     await rm(appConfig, { force: true });
     try {
-      await Promise.all([
-        runRootTask(root, ["build", "--", "docs"], { TURBO_FORCE: "true" }),
-        runRootTask(root, ["build", "--", "marketing"], {
-          TURBO_FORCE: "true",
-          ...marketingBuildEnvironment(),
-        }),
-      ]);
+      await runRootTask(root, ["build", "--", "docs"], { TURBO_FORCE: "true" });
+      await runRootTask(root, ["build", "--", "marketing"], {
+        TURBO_FORCE: "true",
+        ...marketingBuildEnvironment(),
+      });
     } finally {
       if (previousConfig) await writeFile(appConfig, previousConfig);
     }

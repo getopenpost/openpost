@@ -31,13 +31,16 @@ for (const surface of ["web", "marketing", "docs"]) {
     t.after(() => rm(root, { recursive: true, force: true }));
     const application = path.join(root, "apps", surface);
     await mkdir(application, { recursive: true });
+    const surfaceTurbo = JSON.parse(
+      await readFile(path.join(repository, "apps", surface, "turbo.json"), "utf8"),
+    );
     await writeFile(
       path.join(root, "package.json"),
       JSON.stringify({
         name: "build-env-fixture",
         private: true,
         packageManager: "bun@1.3.11",
-        workspaces: ["apps/*"],
+        workspaces: ["apps/*", "packages/*"],
       }),
     );
     await writeFile(path.join(root, "bunfig.toml"), "");
@@ -46,6 +49,28 @@ for (const surface of ["web", "marketing", "docs"]) {
       path.join(repository, "apps", surface, "turbo.json"),
       path.join(application, "turbo.json"),
     );
+    // Stub any explicit workspace package#task dependencies declared by the surface turbo.json.
+    const stubDeps = new Map();
+    for (const dep of surfaceTurbo.tasks?.build?.dependsOn ?? []) {
+      const hashIndex = dep.indexOf("#");
+      if (hashIndex <= 0) continue;
+      const pkg = dep.slice(0, hashIndex);
+      const task = dep.slice(hashIndex + 1);
+      if (!stubDeps.has(pkg)) stubDeps.set(pkg, new Set());
+      stubDeps.get(pkg).add(task);
+    }
+    let stubIndex = 0;
+    for (const [pkg, tasks] of stubDeps) {
+      const dir = path.join(root, "packages", `stub-${stubIndex++}`);
+      await mkdir(dir, { recursive: true });
+      await writeFile(
+        path.join(dir, "package.json"),
+        JSON.stringify({
+          name: pkg,
+          scripts: Object.fromEntries([...tasks].map((task) => [task, "true"])),
+        }),
+      );
+    }
     await writeFile(
       path.join(application, "package.json"),
       JSON.stringify({ name: `fixture-${surface}`, scripts: { build: "node build.cjs" } }),

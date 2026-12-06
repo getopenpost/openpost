@@ -3519,6 +3519,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/link-previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read link card metadata for a URL
+         * @description Returns Open Graph metadata for a post link card. An unreachable page returns only the URL.
+         */
+        get: operations["get-link-preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mcp/activity": {
         parameters: {
             query?: never;
@@ -12205,6 +12225,24 @@ export interface components {
             id?: string;
             role: string;
             version?: string;
+        };
+        LinkPreviewBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/LinkPreviewBody.json
+             */
+            readonly $schema?: string;
+            /** @description Open Graph description */
+            description?: string;
+            /** @description Absolute http(s) preview image URL */
+            image_url?: string;
+            /** @description Open Graph site name */
+            site_name?: string;
+            /** @description Open Graph title */
+            title?: string;
+            /** @description Requested page URL */
+            url: string;
         };
         ListImageEditorDesignsOutputBody: {
             /**
@@ -31946,6 +31984,47 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-link-preview": {
+        parameters: {
+            query: {
+                /** @description http(s) page URL to read Open Graph metadata from */
+                url: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkPreviewBody"];
                 };
             };
             /** @description Unprocessable Entity */

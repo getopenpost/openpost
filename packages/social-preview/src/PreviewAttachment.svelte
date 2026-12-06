@@ -230,7 +230,7 @@
     padding: 0.35rem 0.6rem;
   }
   .platform-telegram .source {
-    color: light-dark(#168acd, #6ab3f3);
+    color: light-dark(#0f6a9e, #6ab3f3);
     font-weight: 600;
     font-size: 0.85rem;
   }

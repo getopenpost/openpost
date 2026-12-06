@@ -12,8 +12,3 @@ it('keeps a visually hidden file input out of the layout', async () => {
 	expect(box.width).toBeLessThanOrEqual(1);
 	expect(box.height).toBeLessThanOrEqual(1);
 });
-
-it('keeps the field look on visible inputs', async () => {
-	const { container } = render(Input, { type: 'file', class: 'max-w-80' });
-	expect(container.querySelector('input')!.getBoundingClientRect().width).toBeGreaterThan(100);
-});

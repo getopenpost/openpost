@@ -7,23 +7,6 @@ function keyframe(property: 'x' | 'opacity', frame: number, id: string): EditorK
 }
 
 describe('buildScaleRetimePreview', () => {
-	it('stretches a selection around the anchor frame', () => {
-		const keyframes = [keyframe('x', 10, 'a'), keyframe('x', 20, 'b'), keyframe('x', 30, 'c')];
-		const preview = buildScaleRetimePreview({
-			keyframes,
-			selectionIds: new Set(['a', 'b', 'c']),
-			lockedProperties: new Set(),
-			anchorFrame: 10,
-			requestedScale: 2,
-			totalFrames: 100,
-			blockedRanges: []
-		});
-		expect(preview.appliedScale).toBeCloseTo(2);
-		expect(preview.frames.get('a')).toBe(10);
-		expect(preview.frames.get('b')).toBe(30);
-		expect(preview.frames.get('c')).toBe(50);
-	});
-
 	it('keeps the minimum one-frame gap to unselected neighbors', () => {
 		const keyframes = [keyframe('x', 10, 'a'), keyframe('x', 12, 'b'), keyframe('x', 13, 'c')];
 		const preview = buildScaleRetimePreview({

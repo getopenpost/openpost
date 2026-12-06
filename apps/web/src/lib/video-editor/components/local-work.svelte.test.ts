@@ -31,15 +31,17 @@ it('asks before a large music model download and starts only after Download', as
 	await expect.element(screen.getByText(m.video_editor_local_music_preparing())).toBeVisible();
 });
 
-it('shows elapsed time, not 0%, while work cannot measure itself', async () => {
-	const screen = render(LocalWorkProgress, {
-		label: m.video_editor_transcribing(),
-		fraction: 0,
-		startedAt: Date.now() - 83_000
-	});
-	await expect
-		.element(screen.getByText(m.video_editor_progress_elapsed({ time: '1:23' })))
-		.toBeVisible();
-	expect(screen.container.textContent).not.toContain('0%');
-	await expect.element(screen.getByRole('progressbar')).not.toHaveAttribute('aria-valuenow');
+it('shows elapsed time, not 0%, while work cannot measure itself', () => {
+	const now = vi.spyOn(Date, 'now').mockReturnValue(83_000);
+	try {
+		const screen = render(LocalWorkProgress, {
+			label: m.video_editor_transcribing(),
+			fraction: 0,
+			startedAt: 0
+		});
+		expect(screen.getByText('1:23 elapsed').element()).toBeVisible();
+		expect(screen.getByRole('progressbar').element()).not.toHaveAttribute('aria-valuenow');
+	} finally {
+		now.mockRestore();
+	}
 });

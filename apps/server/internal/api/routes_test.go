@@ -18,20 +18,13 @@ import (
 	"github.com/uptrace/bun"
 )
 
-func newSystemTestServer(t *testing.T, storages ...mediastore.BlobStorage) (*echo.Echo, *bun.DB, *Readiness) {
-	t.Helper()
-
-	db := testdb.New(t)
+func newSystemTestServer(db *bun.DB, storage mediastore.BlobStorage) (*echo.Echo, *Readiness) {
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	readiness := NewReadiness()
-	var storage mediastore.BlobStorage
-	if len(storages) > 0 {
-		storage = storages[0]
-	}
 	RegisterHealth(api, db, readiness, storage)
 	RegisterVersion(api, BuildInfo{Version: "v1.2.3", Revision: "abcdef", Edition: "cloud"})
-	return e, db, readiness
+	return e, readiness
 }
 
 type systemReadinessStorage struct {
@@ -58,16 +51,9 @@ func systemGET(t *testing.T, e *echo.Echo, path string) *httptest.ResponseRecord
 	return rec
 }
 
-func TestSystemEndpointsReportLivenessAndRunningRevision(t *testing.T) {
+func TestVersionReportsRunningRevision(t *testing.T) {
 	t.Parallel()
-
-	e, _, _ := newSystemTestServer(t)
-
-	health := systemGET(t, e, "/api/v1/health")
-	require.Equal(t, http.StatusOK, health.Code, health.Body.String())
-	var healthOut map[string]any
-	require.NoError(t, json.Unmarshal(health.Body.Bytes(), &healthOut))
-	require.Equal(t, "ok", healthOut["status"])
+	e, _ := newSystemTestServer(nil, nil)
 
 	version := systemGET(t, e, "/api/v1/version")
 	require.Equal(t, http.StatusOK, version.Code, version.Body.String())
@@ -81,61 +67,56 @@ func TestSystemEndpointsReportLivenessAndRunningRevision(t *testing.T) {
 func TestReadinessLifecycle(t *testing.T) {
 	t.Parallel()
 
+	db := testdb.New(t)
+	local, _ := newSystemTestServer(db, nil)
+	storage := &systemReadinessStorage{}
+	hosted, readiness := newSystemTestServer(db, storage)
+
+	type statusResponse struct {
+		Status   string `json:"status"`
+		Database string `json:"database"`
+		Storage  string `json:"storage"`
+	}
+	decodeStatus := func(t *testing.T, response *httptest.ResponseRecorder) statusResponse {
+		t.Helper()
+		var out statusResponse
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &out))
+		return out
+	}
+
 	t.Run("healthy database reports ready", func(t *testing.T) {
-		e, _, _ := newSystemTestServer(t)
-
-		resp := systemGET(t, e, "/api/v1/ready")
-
+		resp := systemGET(t, local, "/api/v1/ready")
 		require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
-		var out map[string]any
-		require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &out))
-		require.Equal(t, "ready", out["status"])
-		require.Equal(t, "ok", out["database"])
+		require.Equal(t, statusResponse{Status: "ready", Database: "ok"}, decodeStatus(t, resp))
 	})
 
-	t.Run("closed database fails readiness", func(t *testing.T) {
-		e, db, _ := newSystemTestServer(t)
-		require.NoError(t, db.Close())
+	t.Run("required object storage affects readiness", func(t *testing.T) {
+		resp := systemGET(t, hosted, "/api/v1/ready")
+		require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+		require.Equal(t, statusResponse{Status: "ready", Database: "ok", Storage: "ok"}, decodeStatus(t, resp))
 
-		resp := systemGET(t, e, "/api/v1/ready")
-
-		require.Equal(t, http.StatusServiceUnavailable, resp.Code, resp.Body.String())
-		require.Contains(t, resp.Body.String(), "database is not ready")
-	})
-
-	t.Run("draining process fails readiness but remains live", func(t *testing.T) {
-		e, _, readiness := newSystemTestServer(t)
-		readiness.BeginDrain()
-
-		readyResponse := systemGET(t, e, "/api/v1/ready")
-		require.Equal(t, http.StatusServiceUnavailable, readyResponse.Code, readyResponse.Body.String())
-		require.Contains(t, readyResponse.Body.String(), "process is draining")
-
-		healthResponse := systemGET(t, e, "/api/v1/health")
-		require.Equal(t, http.StatusOK, healthResponse.Code, healthResponse.Body.String())
-	})
-}
-
-func TestReadinessLifecycleObjectStorageAndDrain(t *testing.T) {
-	t.Parallel()
-
-	t.Run("unavailable object storage fails readiness", func(t *testing.T) {
-		e, _, _ := newSystemTestServer(t, &systemReadinessStorage{err: errors.New("bucket unavailable")})
-
-		resp := systemGET(t, e, "/api/v1/ready")
-
+		storage.err = errors.New("bucket unavailable")
+		resp = systemGET(t, hosted, "/api/v1/ready")
 		require.Equal(t, http.StatusServiceUnavailable, resp.Code, resp.Body.String())
 		require.Contains(t, resp.Body.String(), "object storage is not ready")
+		storage.err = nil
 	})
 
-	t.Run("healthy object storage reports ready", func(t *testing.T) {
-		e, _, _ := newSystemTestServer(t, &systemReadinessStorage{})
+	t.Run("draining fails readiness but remains live", func(t *testing.T) {
+		readiness.BeginDrain()
+		resp := systemGET(t, hosted, "/api/v1/ready")
+		require.Equal(t, http.StatusServiceUnavailable, resp.Code, resp.Body.String())
+		require.Contains(t, resp.Body.String(), "process is draining")
 
-		resp := systemGET(t, e, "/api/v1/ready")
+		health := systemGET(t, hosted, "/api/v1/health")
+		require.Equal(t, http.StatusOK, health.Code, health.Body.String())
+		require.Equal(t, "ok", decodeStatus(t, health).Status)
+	})
 
-		require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
-		var out map[string]any
-		require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &out))
-		require.Equal(t, "ok", out["storage"])
+	t.Run("closing the database fails readiness", func(t *testing.T) {
+		require.NoError(t, db.Close())
+		resp := systemGET(t, local, "/api/v1/ready")
+		require.Equal(t, http.StatusServiceUnavailable, resp.Code, resp.Body.String())
+		require.Contains(t, resp.Body.String(), "database is not ready")
 	})
 }

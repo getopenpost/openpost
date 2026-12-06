@@ -234,10 +234,19 @@ func (a mcpScopeAuthenticator) AuthenticateBearer(_ context.Context, token strin
 	return &principal, nil
 }
 
+// Protocol-only calls exercise the same HTTP routes without seeding inventory.
+func newMCPProtocolTestServer() *mcpTestServer {
+	e := echo.New()
+	handler := NewMCPHandler(nil, testAuthenticator{})
+	handler.SetPublicURL("https://app.openpost.test")
+	handler.RegisterRoutes(e)
+	return &mcpTestServer{echo: e, handler: handler}
+}
+
 func TestMCPRejectsMissingAuthorization(t *testing.T) {
 	t.Parallel()
 
-	srv := newMCPTestServer(t)
+	srv := newMCPProtocolTestServer()
 	resp := srv.request(t, "", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      1,
@@ -255,7 +264,7 @@ func TestMCPRejectsMissingAuthorization(t *testing.T) {
 
 func TestMCPRejectsUntrustedBrowserOrigins(t *testing.T) {
 	t.Parallel()
-	srv := newMCPTestServer(t)
+	srv := newMCPProtocolTestServer()
 	srv.handler.SetAllowedOrigins([]string{"https://trusted-client.example"})
 	srv.handler.auth = mcpScopeAuthenticator{
 		"web-token": {UserID: "user-1", SessionID: "session"},
@@ -285,7 +294,7 @@ func TestMCPRejectsUntrustedBrowserOrigins(t *testing.T) {
 func TestMCPAuthenticatesSupportedTokenScopes(t *testing.T) {
 	t.Parallel()
 
-	srv := newMCPTestServer(t)
+	srv := newMCPProtocolTestServer()
 	srv.handler.auth = mcpScopeAuthenticator{
 		"web-token":   {UserID: "user-1", Email: "user@example.com"},
 		"read-token":  {UserID: "user-1", Email: "user@example.com", Scope: "mcp:read"},
@@ -507,7 +516,7 @@ func TestMCPSearchRefusesOutOfScopeAndAmbiguousMutations(t *testing.T) {
 func TestMCPResourcesReadRejectsUnknownResource(t *testing.T) {
 	t.Parallel()
 
-	srv := newMCPTestServer(t)
+	srv := newMCPProtocolTestServer()
 	resp := srv.request(t, "web-token", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      "unknown-resource",
@@ -526,7 +535,7 @@ func TestMCPResourcesReadRejectsUnknownResource(t *testing.T) {
 func TestMCPPromptsGetRejectsUnknownPrompt(t *testing.T) {
 	t.Parallel()
 
-	srv := newMCPTestServer(t)
+	srv := newMCPProtocolTestServer()
 	resp := srv.request(t, "web-token", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      "bad-prompt",

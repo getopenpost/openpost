@@ -2,8 +2,10 @@ package database
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"embed"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,6 +13,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -84,6 +87,33 @@ func LatestSchemaVersion() (int64, error) {
 		return 0, err
 	}
 	return files[len(files)-1].Version, nil
+}
+
+var (
+	schemaHashOnce  sync.Once
+	schemaHashValue string
+	schemaHashErr   error
+)
+
+// SchemaHash returns a deterministic SHA-256 hex digest of all embedded SQL
+// schema migrations, allowing test runners to reuse one migrated template
+// database across packages and runs when the schema has not changed.
+func SchemaHash() (string, error) {
+	schemaHashOnce.Do(func() {
+		files, err := loadSchemaFiles(schemaFS())
+		if err != nil {
+			schemaHashErr = err
+			return
+		}
+		h := sha256.New()
+		for _, f := range files {
+			fmt.Fprintf(h, "%04d:%s\x00", f.Version, f.Name)
+			h.Write([]byte(f.SQL))
+			h.Write([]byte{0})
+		}
+		schemaHashValue = hex.EncodeToString(h.Sum(nil))
+	})
+	return schemaHashValue, schemaHashErr
 }
 
 func schemaFS() fs.FS {

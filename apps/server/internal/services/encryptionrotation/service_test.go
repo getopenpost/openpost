@@ -36,17 +36,24 @@ func rotationTestDB(t *testing.T) *bun.DB {
 DECLARE col record;
 BEGIN
 	FOR col IN
-		SELECT c.table_name, c.column_name FROM information_schema.columns c
-		WHERE c.table_schema = current_schema() AND c.is_nullable = 'NO'
-		AND c.table_name IN ('provider_inbox_receipts', 'x_messaging_grants', 'x_messaging_auth_requests', 'x_messaging_receipts',
+		SELECT cls.relname AS table_name, att.attname AS column_name
+		FROM pg_attribute att
+		JOIN pg_class cls ON cls.oid = att.attrelid
+		JOIN pg_namespace ns ON ns.oid = cls.relnamespace
+		WHERE ns.nspname = current_schema()
+		  AND att.attnum > 0
+		  AND NOT att.attisdropped
+		  AND att.attnotnull
+		  AND cls.relname IN ('provider_inbox_receipts', 'x_messaging_grants', 'x_messaging_auth_requests', 'x_messaging_receipts',
 			'workflow_connections', 'users', 'identity_providers', 'oidc_auth_requests', 'oidc_native_handoffs', 'mastodon_instances',
 			'provider_apps', 'instance_settings', 'ai_prompt_overrides', 'oauth_grants', 'social_accounts', 'oauth_account_selections',
 			'rendition_media_deliveries', 'external_webhook_subscriptions', 'auth_challenges', 'jobs')
-		AND NOT EXISTS (
-			SELECT 1 FROM information_schema.key_column_usage k
-			JOIN information_schema.table_constraints tc ON tc.constraint_name = k.constraint_name AND tc.table_schema = k.table_schema
-			WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
-			AND k.table_name = c.table_name AND k.column_name = c.column_name)
+		  AND NOT EXISTS (
+			SELECT 1 FROM pg_index idx
+			WHERE idx.indrelid = cls.oid
+			  AND idx.indisprimary
+			  AND att.attnum = ANY(idx.indkey)
+		  )
 	LOOP
 		EXECUTE format('ALTER TABLE %I ALTER COLUMN %I DROP NOT NULL', col.table_name, col.column_name);
 	END LOOP;

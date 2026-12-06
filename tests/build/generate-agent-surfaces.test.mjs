@@ -1825,24 +1825,27 @@ test(
     if (prebuiltProductionArtifacts && process.env.OPENPOST_PUBLIC_ARTIFACTS_REBUILD_PROOF === "0")
       return;
 
-    await runRootTask(root, ["build", "--", "docs"], { TURBO_FORCE: "true" });
-    await assertArtifactSnapshot(docsDirectory, firstDocsSurface);
-    assert.deepEqual(await semanticHTMLSnapshot(docsDirectory, expectedDocsHTML), firstDocsHTML);
-
     // Marketing must build independently of generated application configuration.
+    // Run the independent docs and marketing cold rebuilds in parallel (docs
+    // reads apps/docs, marketing reads apps/marketing + apps/web/src/lib).
     const appConfig = path.join(root, "apps/web/.svelte-kit/tsconfig.json");
     const previousConfig = await readFile(appConfig).catch((error) => {
       if (error.code !== "ENOENT") throw error;
     });
     await rm(appConfig, { force: true });
     try {
-      await runRootTask(root, ["build", "--", "marketing"], {
-        TURBO_FORCE: "true",
-        ...marketingBuildEnvironment(),
-      });
+      await Promise.all([
+        runRootTask(root, ["build", "--", "docs"], { TURBO_FORCE: "true" }),
+        runRootTask(root, ["build", "--", "marketing"], {
+          TURBO_FORCE: "true",
+          ...marketingBuildEnvironment(),
+        }),
+      ]);
     } finally {
       if (previousConfig) await writeFile(appConfig, previousConfig);
     }
+    await assertArtifactSnapshot(docsDirectory, firstDocsSurface);
+    assert.deepEqual(await semanticHTMLSnapshot(docsDirectory, expectedDocsHTML), firstDocsHTML);
     await assertArtifactSnapshot(marketingDirectory, firstMarketingSurface);
     assert.deepEqual(
       await semanticHTMLSnapshot(marketingDirectory, expectedMarketingHTML),

@@ -46,6 +46,10 @@ in
     package = pkgs.postgresql_17;
     port = postgresPort;
     listen_addresses = "127.0.0.1";
+    settings = {
+      max_locks_per_transaction = 1024;
+      max_connections = 256;
+    };
     initialDatabases = [
       {
         name = "openpost";

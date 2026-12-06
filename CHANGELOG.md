@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.3.2] - 2026-12-06
+
+### Changed
+
+- Automated CLI wrapper and Android release identity bumps before tagging so releases no longer stall on post-tag version checks.
+- Sped up local verification, CI caching, Go database test fixtures, frontend test execution, and release binary builds, and pruned redundant tests across the repository.
+
 ## [9.3.1] - 2026-12-06
 
 ### Added

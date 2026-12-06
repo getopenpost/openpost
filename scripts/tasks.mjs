@@ -580,7 +580,9 @@ function testPlan(requestedScope) {
   ]);
   const cli = stage("CLI tests", [go("test", "./...", { cwd: "apps/cli" })]);
   // Split web tests into separately cached Turbo tasks so a single browser
-  // failure never discards the cached server test run, and run packages in parallel.
+  // failure never discards the cached server test run, while serializing the
+  // three heavy web suites (server uses 4 threads; browser uses 2 Chromium
+  // instances) so they don't over-commit memory on a 16 GB workstation.
   const frontend = stage("frontend tests", [
     commandStep(
       "bunx",
@@ -592,7 +594,7 @@ function testPlan(requestedScope) {
       "--filter",
       "@openpost/web",
       "--concurrency",
-      "3",
+      "1",
     ),
     commandStep(
       "bunx",
@@ -621,7 +623,7 @@ function testPlan(requestedScope) {
       "--filter",
       "@openpost/web",
       "--concurrency",
-      "3",
+      "1",
     ),
   ]);
   // These tests spawn subprocesses and share the CPU with the Go suite.

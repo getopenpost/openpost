@@ -11,9 +11,6 @@ import {
 } from './media-tags';
 
 const mocks = { post: vi.fn(), patch: vi.fn(), put: vi.fn() };
-vi.spyOn(client, 'POST').mockImplementation(mocks.post);
-vi.spyOn(client, 'PATCH').mockImplementation(mocks.patch);
-vi.spyOn(client, 'PUT').mockImplementation(mocks.put);
 
 describe('media tag mutations', () => {
 	beforeEach(() => {
@@ -21,10 +18,14 @@ describe('media tag mutations', () => {
 		mocks.post.mockReset();
 		mocks.patch.mockReset();
 		mocks.put.mockReset();
+		vi.spyOn(client, 'POST').mockImplementation(mocks.post);
+		vi.spyOn(client, 'PATCH').mockImplementation(mocks.patch);
+		vi.spyOn(client, 'PUT').mockImplementation(mocks.put);
 	});
 
 	afterEach(() => {
 		registerQueryAuthorizationBoundary(undefined);
+		vi.restoreAllMocks();
 	});
 
 	it('creates a tag through the API after cancelling a stale tag read', async () => {

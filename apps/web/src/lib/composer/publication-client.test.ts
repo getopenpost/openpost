@@ -11,15 +11,16 @@ import { ComposerClientError } from './session';
 type Publication = components['schemas']['PublicationResponse'];
 
 const mocks = { post: vi.fn() };
-vi.spyOn(client, 'POST').mockImplementation(mocks.post);
 
 beforeEach(() => {
 	queryClient.clear();
 	mocks.post.mockReset();
+	vi.spyOn(client, 'POST').mockImplementation(mocks.post);
 });
 
 afterEach(() => {
 	registerQueryAuthorizationBoundary(undefined);
+	vi.restoreAllMocks();
 });
 
 describe('composer publication query cache', () => {

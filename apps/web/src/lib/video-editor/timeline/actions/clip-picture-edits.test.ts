@@ -105,6 +105,7 @@ describe('entrance and exit motion', () => {
 describe('reframeItems', () => {
 	beforeEach(() => {
 		commandHistory.clearHistory();
+		sequenceStore.reset();
 		sequenceStore._setRootResolution({ width: 1080, height: 1920, fps: 30 });
 		timelineStore.setAll({
 			fps: 30,
@@ -148,7 +149,10 @@ describe('reframeItems', () => {
 		});
 	});
 
-	afterEach(() => sequenceStore._setRootResolution({ width: 1920, height: 1080, fps: 30 }));
+	afterEach(() => {
+		sequenceStore.reset();
+		sequenceStore._setRootResolution({ width: 1920, height: 1080, fps: 30 });
+	});
 
 	it('fills a vertical canvas with a landscape talk, centred, in one undo step', () => {
 		expect(reframeItems('fill')).toBe(1);

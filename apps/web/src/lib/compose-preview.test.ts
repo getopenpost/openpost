@@ -277,9 +277,11 @@ describe('link card metadata', () => {
 		);
 	});
 
-	it('leaves Bluesky cards as OpenPost sends them', () => {
+	it('fills Bluesky cards, which OpenPost completes from the page', () => {
 		const model = preview('bluesky', { link_url: 'https://openpo.st' });
-		expect(previewCardURLs(model)).toEqual([]);
-		expect(withLinkMetadata(model, new Map([['https://openpo.st', page]]))).toBe(model);
+		expect(previewCardURLs(model)).toEqual(['https://openpo.st']);
+		expect(withLinkMetadata(model, new Map([['https://openpo.st', page]])).card?.imageUrl).toBe(
+			'https://openpo.st/og.png'
+		);
 	});
 });

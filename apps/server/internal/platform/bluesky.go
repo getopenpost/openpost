@@ -737,6 +737,7 @@ func (b *BlueskyAdapter) publish(ctx context.Context, accessToken, accountID str
 	if err != nil {
 		return "", err
 	}
+	b.completeBlueskyLinkCard(ctx, accessToken, record)
 
 	payload := map[string]interface{}{
 		"repo":       accountID,

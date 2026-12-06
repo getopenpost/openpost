@@ -83,7 +83,6 @@ export interface LinkMetadata {
 
 /** The pages whose metadata a preview's link cards can show. */
 export function previewCardURLs(model: PreviewModel): string[] {
-	if (model.platform === 'bluesky') return [];
 	const urls = [model.card, ...model.segments.map((segment) => segment.card)]
 		.filter((card) => card?.kind === 'link' && card.url)
 		.map((card) => card!.url!);
@@ -91,15 +90,15 @@ export function previewCardURLs(model: PreviewModel): string[] {
 }
 
 /**
- * Fills link cards from the linked page, as the networks scrape it when the post
- * goes out. A title or description set on the variant still wins. Bluesky is
- * left alone: OpenPost sends its card with only the fields set on the variant.
+ * Fills link cards from the linked page, as the networks (or OpenPost, for
+ * Bluesky) read it when the post goes out. A title or description set on the
+ * variant still wins.
  */
 export function withLinkMetadata(
 	model: PreviewModel,
 	metadata: ReadonlyMap<string, LinkMetadata>
 ): PreviewModel {
-	if (model.platform === 'bluesky' || metadata.size === 0) return model;
+	if (metadata.size === 0) return model;
 	const fill = (card: PreviewCard | undefined): PreviewCard | undefined => {
 		const page = card?.kind === 'link' && card.url ? metadata.get(card.url) : undefined;
 		if (!card || !page) return card;

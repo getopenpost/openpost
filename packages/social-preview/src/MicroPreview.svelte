@@ -12,6 +12,7 @@
   import PreviewActions from "./PreviewActions.svelte";
   import PreviewAttachment from "./PreviewAttachment.svelte";
   import PreviewAvatar from "./PreviewAvatar.svelte";
+  import RichText from "./RichText.svelte";
   import PreviewMediaView from "./PreviewMedia.svelte";
   import PreviewPollView from "./PreviewPoll.svelte";
   import VerifiedBadge from "./VerifiedBadge.svelte";
@@ -107,7 +108,7 @@
   {@const poll = segment.poll ?? (index === 0 ? model.poll : undefined)}
   {#if warning}{@render contentWarning(warning, segment.id)}{/if}
   {#if !warning || revealedWarnings[segment.id] === warning}
-    {#if editing()?.text}<div class="post-text">{@render editing()!.text(segment)}</div>{:else if segment.text}<p class="post-text" dir="auto">{segment.text}</p>{/if}
+    {#if editing()?.text}<div class="post-text">{@render editing()!.text(segment)}</div>{:else if segment.text}<p class="post-text" dir="auto"><RichText text={segment.text} {platform} /></p>{/if}
     {#if card}<PreviewAttachment {card} {platform} {segment} />{/if}
     {#if poll}<PreviewPollView {poll} {platform} {segment} />{/if}
     {@const segmentMedia = mediaForSegment(segment, index)}

@@ -45,7 +45,7 @@
       </div>
     </header>
 
-    {#if editing()?.text}<div class="post-text">{@render editing()!.text(primary)}</div>{:else if text}<div class="post-text"><PreviewText {text} lines={5} /></div>{/if}
+    {#if editing()?.text}<div class="post-text">{@render editing()!.text(primary)}</div>{:else if text}<div class="post-text"><PreviewText {text} lines={5} platform="facebook" /></div>{/if}
     {#if model.card}<PreviewAttachment segment={primary}
         card={model.card}
         platform="facebook"

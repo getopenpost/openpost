@@ -5,6 +5,7 @@
   import PreviewActions from "./PreviewActions.svelte";
   import PreviewAttachment from "./PreviewAttachment.svelte";
   import PreviewAvatar from "./PreviewAvatar.svelte";
+  import RichText from "./RichText.svelte";
   import PreviewMedia from "./PreviewMedia.svelte";
 
   const editing = previewEditing();
@@ -83,7 +84,7 @@
     </div>
   {/if}
 
-  {#if editing()?.text}<div class="post-body">{@render editing()!.text(primary)}</div>{:else if body}<p class="post-body" dir="auto">{body}</p>{/if}
+  {#if editing()?.text}<div class="post-body">{@render editing()!.text(primary)}</div>{:else if body}<p class="post-body" dir="auto"><RichText text={body} {platform} /></p>{/if}
   {#if model.card}
     <PreviewAttachment segment={primary} card={model.card} {platform} />
   {/if}

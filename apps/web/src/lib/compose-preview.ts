@@ -4,6 +4,7 @@ import { pollDurationLabel } from '#lib/components/compose/polls.ts';
 import {
 	createPreviewModel,
 	normalizePreviewPlatform,
+	richTextTokens,
 	supportsPreviewFormat,
 	type PreviewBusinessPost,
 	type PreviewCard,
@@ -54,6 +55,70 @@ export interface ComposerPreviewInput {
 	location?: string;
 	/** When the post goes out, shown where the network shows its timestamp. */
 	createdAtLabel?: string;
+}
+
+/**
+ * Editor highlight ranges for the links, tags and mentions a network turns into
+ * links, so inline preview editing colours them like the published post.
+ */
+export function previewTextHighlighter(platform: string) {
+	const key = normalizePreviewPlatform(platform);
+	return (text: string) =>
+		richTextTokens(text, key)
+			.filter((token) => token.kind !== 'text')
+			.map((token) => ({
+				start: token.start,
+				end: token.end,
+				class: `rt-entity rt-${token.kind}`
+			}));
+}
+
+/** Open Graph metadata for one linked page, as the link preview endpoint returns it. */
+export interface LinkMetadata {
+	title?: string;
+	description?: string;
+	image_url?: string;
+	site_name?: string;
+}
+
+/** The pages whose metadata a preview's link cards can show. */
+export function previewCardURLs(model: PreviewModel): string[] {
+	if (model.platform === 'bluesky') return [];
+	const urls = [model.card, ...model.segments.map((segment) => segment.card)]
+		.filter((card) => card?.kind === 'link' && card.url)
+		.map((card) => card!.url!);
+	return [...new Set(urls)];
+}
+
+/**
+ * Fills link cards from the linked page, as the networks scrape it when the post
+ * goes out. A title or description set on the variant still wins. Bluesky is
+ * left alone: OpenPost sends its card with only the fields set on the variant.
+ */
+export function withLinkMetadata(
+	model: PreviewModel,
+	metadata: ReadonlyMap<string, LinkMetadata>
+): PreviewModel {
+	if (model.platform === 'bluesky' || metadata.size === 0) return model;
+	const fill = (card: PreviewCard | undefined): PreviewCard | undefined => {
+		const page = card?.kind === 'link' && card.url ? metadata.get(card.url) : undefined;
+		if (!card || !page) return card;
+		const fallbackTitle = card.title === card.domain || card.title === 'Shared link';
+		return {
+			...card,
+			title: (fallbackTitle && page.title) || card.title,
+			description: card.description || page.description || undefined,
+			imageUrl: card.imageUrl || page.image_url || undefined,
+			siteName: card.siteName || page.site_name || undefined
+		};
+	};
+	return {
+		...model,
+		card: fill(model.card),
+		segments: model.segments.map((segment) =>
+			segment.card ? { ...segment, card: fill(segment.card) } : segment
+		)
+	};
 }
 
 const coverFrameMilliseconds = z
@@ -328,6 +393,7 @@ function previewCard(
 	if (!url) return undefined;
 	return {
 		kind: 'link',
+		url,
 		title:
 			(platform === 'linkedin'
 				? parseSettingText(settings, 'article_title')

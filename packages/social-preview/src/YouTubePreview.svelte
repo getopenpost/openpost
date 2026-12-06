@@ -8,6 +8,7 @@
   import PlatformGlyph from "./PlatformGlyph.svelte";
   import PreviewActions from "./PreviewActions.svelte";
   import PreviewAvatar from "./PreviewAvatar.svelte";
+  import RichText from "./RichText.svelte";
   import PreviewMedia from "./PreviewMedia.svelte";
   import VerticalPreview from "./VerticalPreview.svelte";
 
@@ -91,7 +92,7 @@
 
     <div class="description">
       {#if platform !== "peertube"}<strong>0 views · {model.createdAtLabel}</strong>{/if}
-      {#if editing()?.text}{@render editing()!.text(primary)}{:else}<p dir="auto">{description}</p>{/if}
+      {#if editing()?.text}{@render editing()!.text(primary)}{:else}<p dir="auto"><RichText text={description} platform="youtube" /></p>{/if}
       {#if platform !== "peertube"}<span class="more" aria-hidden="true">…more</span>{/if}
     </div>
 

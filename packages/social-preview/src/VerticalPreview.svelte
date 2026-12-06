@@ -14,6 +14,7 @@
   import type { PreviewModel, PreviewPlatform } from "./model";
   import PreviewActions from "./PreviewActions.svelte";
   import PreviewAvatar from "./PreviewAvatar.svelte";
+  import RichText from "./RichText.svelte";
 
   const editing = previewEditing();
   // Owned here so the player's progress line can follow it.
@@ -173,7 +174,7 @@
           <span>{platform === "youtube" ? "Subscribe" : "Follow"}</span>
         {/if}
       </div>
-      {#if platform === "youtube" && editing()?.title}<div class="editable-caption">{@render editing()!.title!(caption ?? "", segment)}</div>{:else if editing()?.text}<div class="editable-caption">{@render editing()!.text(segment)}</div>{:else}<p dir="auto">{caption || "Your caption will appear here."}</p>{/if}
+      {#if platform === "youtube" && editing()?.title}<div class="editable-caption">{@render editing()!.title!(caption ?? "", segment)}</div>{:else if editing()?.text}<div class="editable-caption">{@render editing()!.text(segment)}</div>{:else}<p dir="auto">{#if caption}<RichText text={caption} {platform} />{:else}Your caption will appear here.{/if}</p>{/if}
       <div class="audio-row">
         <Music2 aria-hidden="true" />
         <span

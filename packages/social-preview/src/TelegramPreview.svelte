@@ -4,7 +4,9 @@
   import FileText from "@lucide/svelte/icons/file-text";
   import type { PreviewModel } from "./model";
   import PreviewAvatar from "./PreviewAvatar.svelte";
+  import RichText from "./RichText.svelte";
   import PreviewMedia from "./PreviewMedia.svelte";
+  import PreviewAttachment from "./PreviewAttachment.svelte";
 
   const editing = previewEditing();
 
@@ -16,6 +18,9 @@
   let { model, compact = false }: Props = $props();
   const segment = $derived(model.segments[0]);
   const media = $derived(segment?.media ?? model.media);
+  const card = $derived(
+    media.length === 0 ? (segment?.card ?? model.card) : undefined,
+  );
   const document = $derived(
     media.length === 1 && media[0]?.kind === "document" ? media[0] : undefined,
   );
@@ -43,7 +48,8 @@
       {:else if model.format === "video"}
         <PreviewMedia media={[]} emptyLabel="Video preview" />
       {/if}
-      {#if editing()?.text && segment}{@render editing()!.text(segment)}{:else if segment?.text}<p dir="auto">{segment.text}</p>{/if}
+      {#if editing()?.text && segment}{@render editing()!.text(segment)}{:else if segment?.text}<p dir="auto"><RichText text={segment.text} platform="telegram" /></p>{/if}
+      {#if card?.kind === "link"}<PreviewAttachment {card} {segment} platform="telegram" />{/if}
       <footer>
         <span class="views"><Eye aria-hidden="true" />0</span>
         <span>{model.createdAtLabel}</span>

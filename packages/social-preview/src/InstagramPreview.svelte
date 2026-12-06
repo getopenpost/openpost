@@ -89,6 +89,7 @@
             <PreviewText
               text={primary.text}
               author={platform === "pixelfed" ? undefined : handle}
+              {platform}
               lines={2}
               buttonLabel="more"
             />

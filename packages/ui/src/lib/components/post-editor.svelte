@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, mount, unmount, untrack } from 'svelte';
-	import { Editor } from '@tiptap/core';
+	import { Editor, Extension } from '@tiptap/core';
 	import { shift } from '@floating-ui/dom';
 	import { IsUsingKeyboard } from 'bits-ui';
 	import Document from '@tiptap/extension-document';
@@ -9,7 +9,9 @@
 	import HardBreak from '@tiptap/extension-hard-break';
 	import Mention from '@tiptap/extension-mention';
 	import { UndoRedo, Placeholder } from '@tiptap/extensions';
-	import { PluginKey } from '@tiptap/pm/state';
+	import { Plugin, PluginKey } from '@tiptap/pm/state';
+	import { Decoration, DecorationSet } from '@tiptap/pm/view';
+	import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 	import { exitSuggestion, type SuggestionProps } from '@tiptap/suggestion';
 	import { postTextDocument, postTextValue } from '../post-text.js';
 	import {
@@ -34,7 +36,8 @@
 		onpaste,
 		onfocus,
 		minimumQueryLength = 2,
-		oncreate
+		oncreate,
+		highlight
 	}: {
 		id: string;
 		value: PostTextValue;
@@ -50,6 +53,8 @@
 		onfocus?: () => void;
 		minimumQueryLength?: number;
 		oncreate?: (query: string, complete: (candidate: MentionCandidate) => void) => void;
+		/** Character ranges of the plain text to decorate with a class, such as linked URLs. */
+		highlight?: (text: string) => { start: number; end: number; class: string }[];
 	} = $props();
 	const messages = getUiMessages();
 	const componentID = $props.id();
@@ -74,6 +79,41 @@
 			void retry();
 		}
 	});
+	// Maps the document's plain text back to positions so highlight ranges can be
+	// decorated. Mentions are atoms: a range that touches one is left alone.
+	function highlightDecorations(doc: ProseMirrorNode): DecorationSet {
+		if (!highlight) return DecorationSet.empty;
+		let text = '';
+		const positions: (number | undefined)[] = [];
+		let paragraphs = 0;
+		doc.descendants((node, pos) => {
+			if (node.type.name === 'paragraph' && paragraphs++) {
+				text += '\n';
+				positions.push(undefined);
+			}
+			if (node.isText && node.text) {
+				for (let index = 0; index < node.text.length; index += 1) positions.push(pos + index);
+				text += node.text;
+			} else if (node.type.name === 'hardBreak') {
+				text += '\n';
+				positions.push(undefined);
+			} else if (node.type.name === 'mention') {
+				const label = String(node.attrs.label ?? '');
+				text += label;
+				for (let index = 0; index < label.length; index += 1) positions.push(undefined);
+			}
+			return true;
+		});
+		const decorations: Decoration[] = [];
+		for (const range of highlight(text)) {
+			const from = positions[range.start];
+			const last = positions[range.end - 1];
+			if (from === undefined || last === undefined || last - from !== range.end - 1 - range.start)
+				continue;
+			decorations.push(Decoration.inline(from, last + 1, { class: range.class }));
+		}
+		return DecorationSet.create(doc, decorations);
+	}
 	function choose(index: number) {
 		if (index === list.items.length && oncreate && currentSuggestion && editor) {
 			const instance = editor;
@@ -285,6 +325,14 @@
 				}
 			}
 		});
+		const Highlights = Extension.create({
+			name: 'postTextHighlights',
+			addProseMirrorPlugins: () => [
+				new Plugin({
+					props: { decorations: (state) => highlightDecorations(state.doc) }
+				})
+			]
+		});
 		const instance = new Editor({
 			element,
 			editable: !disabled,
@@ -296,7 +344,8 @@
 				HardBreak,
 				UndoRedo,
 				Placeholder.configure({ placeholder: () => placeholder }),
-				Mentions
+				Mentions,
+				Highlights
 			],
 			editorProps: {
 				attributes: {

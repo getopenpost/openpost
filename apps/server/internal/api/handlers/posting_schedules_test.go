@@ -125,6 +125,26 @@ func TestFindNextConfiguredScheduleSlotTime_WindowBlocksNearbyScheduleWithDelay(
 	}
 }
 
+func TestFindNextConfiguredScheduleSlotTime_SkipsSlotTheRandomDelayCouldMoveIntoThePast(t *testing.T) {
+	t.Parallel()
+	loc := time.UTC
+	now := time.Date(2026, time.May, 4, 9, 50, 0, 0, loc)
+	schedules := []models.PostingSchedule{
+		{ID: "ten", DayOfWeek: int(time.Monday), UTCHour: 10, UTCMinute: 0},
+		{ID: "two", DayOfWeek: int(time.Monday), UTCHour: 14, UTCMinute: 0},
+	}
+
+	slot, when := findNextConfiguredScheduleSlotTime(now, loc, schedules, nil, 15)
+	require.NotNil(t, slot)
+	require.Equal(t, "two", slot.ID, "10:00 with a 15 minute delay could run at 09:45, before now")
+	_, err := resolveFuturePostRunAt(when, 15, now)
+	require.NoError(t, err, "the suggested slot must be accepted when scheduled")
+
+	slot, _ = findNextConfiguredScheduleSlotTime(now, loc, schedules, nil, 5)
+	require.NotNil(t, slot)
+	require.Equal(t, "ten", slot.ID, "10:00 with a 5 minute delay runs no earlier than 09:55")
+}
+
 // ---------------------------------------------------------------------------
 // postingScheduleResponseForWorkspace test
 // ---------------------------------------------------------------------------

@@ -496,7 +496,8 @@ func findNextConfiguredScheduleSlotTime(
 				continue
 			}
 			slotTime := time.Date(dayStart.Year(), dayStart.Month(), dayStart.Day(), slot.LocalHour, slot.LocalMinute, 0, 0, loc)
-			if !slotTime.After(now) {
+			// Scheduling rejects a slot whose random delay could run it before now.
+			if !slotTime.Add(-time.Duration(max(workspaceDelayMinutes, 0)) * time.Minute).After(now) {
 				continue
 			}
 			if isSlotOccupied(scheduledPublications, slotTime, workspaceDelayMinutes) {

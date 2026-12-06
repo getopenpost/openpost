@@ -283,11 +283,12 @@ const platformImplementations = [
 			detail: `${PLATFORM_LIMITS.x.charLimit} standard · up to ${X_PREMIUM_CHAR_LIMIT.toLocaleString('en-US')} subscribed`,
 			chips: ['Post 1', 'Reply 2', 'Reply 3']
 		},
-		accountRequirement: 'An X developer app with OAuth 1.0a user authentication enabled.',
-		auth: 'OAuth 1.0a',
+		accountRequirement:
+			'An X developer app with OAuth 2.0 user authentication and read and write access.',
+		auth: 'OAuth 2.0',
 		setup: [
-			'Configure the X client ID, secret, and the exact OpenPost callback URL.',
-			'Enable OAuth 1.0a user authentication in the X developer portal.',
+			'Set up OAuth 2.0 user authentication as a Web App with read and write access in the X developer portal.',
+			'Configure the X OAuth 2.0 client ID, secret, and the exact OpenPost callback URL.',
 			'Connect the X account from Social accounts, then publish a small test post.'
 		],
 		formats: [
@@ -316,7 +317,6 @@ const platformImplementations = [
 		],
 		limitations: [
 			'OpenPost uses standard limits when X cannot verify a connected account subscription tier.',
-			'Media publishing needs OAuth 1.0a access-token and secret pairs.',
 			'Polls, quote posts, and other format settings remain subject to the account API tier.'
 		],
 		verification: 'Check OAuth, account limits, and each post type you plan to use.',

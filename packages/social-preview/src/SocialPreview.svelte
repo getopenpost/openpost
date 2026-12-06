@@ -161,9 +161,10 @@
   }
 
   /* Linked entities in post text, coloured as each network renders them. The
-     inline editor's decorations share these classes. */
+     inline editor's decorations share these classes. Light colours are
+     darkened where the brand colour falls below 4.5:1 on its background. */
   .social-preview :global(.rt-entity) {
-    color: var(--native-link, light-dark(#1d9bf0, #1d9bf0));
+    color: var(--native-link, light-dark(#0d78c0, #1d9bf0));
     overflow-wrap: anywhere;
     text-decoration: none;
   }
@@ -177,23 +178,23 @@
   }
   .social-preview[data-platform="x"] :global(.rt-entity),
   .social-preview[data-platform="devnull"] :global(.rt-entity) {
-    color: #1d9bf0;
+    color: light-dark(#0d78c0, #1d9bf0);
   }
   .social-preview[data-platform="mastodon"] :global(.rt-entity) {
     color: light-dark(#563acc, #8c8dff);
   }
   .social-preview[data-platform="pixelfed"] :global(.rt-entity) {
-    color: light-dark(#3490dc, #6cb2eb);
+    color: light-dark(#2177bf, #6cb2eb);
   }
   .social-preview[data-platform="bluesky"] :global(.rt-entity) {
-    color: light-dark(#1083fe, #208bfe);
+    color: light-dark(#0171e9, #208bfe);
   }
   .social-preview[data-platform="linkedin"] :global(.rt-entity) {
     color: light-dark(#0a66c2, #71b7fb);
     font-weight: 600;
   }
   .social-preview[data-platform="threads"] :global(.rt-entity) {
-    color: light-dark(#0095f6, #4cb5f9);
+    color: light-dark(#0078c6, #4cb5f9);
   }
   .social-preview[data-platform="instagram"] :global(.rt-entity) {
     color: light-dark(#00376b, #e0f1ff);
@@ -209,14 +210,14 @@
     font-weight: 700;
   }
   .social-preview[data-platform="telegram"] :global(.rt-entity) {
-    color: light-dark(#168acd, #6ab3f3);
+    color: light-dark(#147ab6, #6ab3f3);
   }
   .social-preview[data-platform="reddit"] :global(.rt-entity) {
     color: light-dark(#0045ac, #648efc);
     text-decoration: underline;
   }
   .social-preview[data-platform="peertube"] :global(.rt-entity) {
-    color: #f2690d;
+    color: light-dark(#bf530a, #f2690d);
   }
 
   .photo-thread {

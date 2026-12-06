@@ -1,7 +1,7 @@
 import { previewCapabilities, previewPlatforms } from '@openpost/social-preview';
 import { describe, expect, it } from 'vitest';
 import type { SocialAccount } from '#lib/api/client.ts';
-import { buildComposerPreview } from './compose-preview';
+import { buildComposerPreview, previewCardURLs, withLinkMetadata } from './compose-preview';
 import { PLATFORM_COLORS } from '#lib/utils.ts';
 
 const account = {
@@ -239,4 +239,47 @@ it('projects an account-specific cover frame and Mastodon focal point without ch
 	expect(feed.media.map((item) => item.id)).toEqual(['left', 'center']);
 	expect(feed.media[0].focalPoint).toEqual({ x: -1, y: 1 });
 	expect(feed.media[1].focalPoint).toBeUndefined();
+});
+
+describe('link card metadata', () => {
+	const page = {
+		title: 'OpenPost',
+		description: 'The all-in-one content team',
+		image_url: 'https://openpo.st/og.png',
+		site_name: 'OpenPost'
+	};
+	function preview(platform: string, settings = {}) {
+		return buildComposerPreview({
+			account: { ...account, platform },
+			mode: 'post',
+			segments: [
+				{ id: 'one', text: 'Launch day https://openpo.st', url: 'https://openpo.st', settings }
+			]
+		});
+	}
+
+	it('fills the card from the linked page as the network scrapes it', () => {
+		const model = preview('linkedin');
+		expect(previewCardURLs(model)).toEqual(['https://openpo.st']);
+		const card = withLinkMetadata(model, new Map([['https://openpo.st', page]])).card;
+		expect(card).toMatchObject({
+			title: 'OpenPost',
+			description: 'The all-in-one content team',
+			imageUrl: 'https://openpo.st/og.png',
+			domain: 'openpo.st'
+		});
+	});
+
+	it('keeps a title set on the variant', () => {
+		const model = preview('linkedin', { article_title: 'Our launch' });
+		expect(withLinkMetadata(model, new Map([['https://openpo.st', page]])).card?.title).toBe(
+			'Our launch'
+		);
+	});
+
+	it('leaves Bluesky cards as OpenPost sends them', () => {
+		const model = preview('bluesky', { link_url: 'https://openpo.st' });
+		expect(previewCardURLs(model)).toEqual([]);
+		expect(withLinkMetadata(model, new Map([['https://openpo.st', page]]))).toBe(model);
+	});
 });

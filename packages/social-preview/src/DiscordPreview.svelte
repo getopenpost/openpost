@@ -7,6 +7,7 @@
   import type { PreviewModel } from "./model";
   import PreviewAttachment from "./PreviewAttachment.svelte";
   import PreviewAvatar from "./PreviewAvatar.svelte";
+  import RichText from "./RichText.svelte";
   import PreviewMedia from "./PreviewMedia.svelte";
 
   const editing = previewEditing();
@@ -33,7 +34,7 @@
           <span class="app-badge">APP</span>
           <span>{model.createdAtLabel}</span>
         </header>
-        {#if editing()?.text}{@render editing()!.text(segment)}{:else if segment.text}<p dir="auto">{segment.text}</p>{/if}
+        {#if editing()?.text}{@render editing()!.text(segment)}{:else if segment.text}<p dir="auto"><RichText text={segment.text} platform="discord" /></p>{/if}
         {#if segment.card ?? (index === 0 ? model.card : undefined)}<PreviewAttachment {segment}
             card={(segment.card ?? model.card)!}
             platform="discord"

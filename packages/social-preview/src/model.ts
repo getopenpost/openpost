@@ -75,9 +75,13 @@ export interface PreviewPoll {
 
 export interface PreviewCard {
   kind: "link" | "quote";
+  /** The linked page, for loading its Open Graph metadata. */
+  url?: string;
   title: string;
   description?: string;
   domain?: string;
+  /** The page's own name (og:site_name), which some networks show instead of the domain. */
+  siteName?: string;
   imageUrl?: string;
   author?: PreviewIdentity;
 }
@@ -215,6 +219,7 @@ export const previewCapabilities: Record<PreviewPlatform, PreviewCapability> = {
   telegram: {
     formats: ["post", "video"],
     media: ["image", "video", "document"],
+    cards: ["link"],
     maxImages: 10,
   },
   pinterest: {

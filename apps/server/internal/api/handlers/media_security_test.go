@@ -46,7 +46,7 @@ func TestMediaUploadRejectsActiveContent(t *testing.T) {
 					assertMCPUploadRejected(t, mcp, payload.content, "HTML and XML")
 					return
 				}
-				resetMediaFixtureAfter(t, ctx, srv)
+				resetMediaFixtureAfter(ctx, t, srv)
 				if transport == "session" || transport == "session-dedup" {
 					if transport == "session-dedup" {
 						hash := sha256.Sum256([]byte(payload.content))
@@ -101,7 +101,7 @@ func TestMediaUploadRejectsActiveContent(t *testing.T) {
 }
 
 // Each case gets empty media inventory without re-cloning the schema or reseeding access.
-func resetMediaFixtureAfter(t *testing.T, ctx context.Context, srv *mediaDirectUploadTestServer) {
+func resetMediaFixtureAfter(ctx context.Context, t *testing.T, srv *mediaDirectUploadTestServer) {
 	t.Helper()
 	t.Cleanup(func() {
 		_, err := srv.db.NewDelete().Model((*models.MediaAttachment)(nil)).Where("workspace_id = ?", "ws-1").Exec(ctx)
@@ -238,7 +238,7 @@ func TestMediaUploadRequiresDecodedImagePixels(t *testing.T) {
 					assertMCPUploadRejected(t, mcp, string(payload.content), payload.errorText)
 					return
 				}
-				resetMediaFixtureAfter(t, ctx, srv)
+				resetMediaFixtureAfter(ctx, t, srv)
 				var response *httptest.ResponseRecorder
 				if transport == "session" {
 					id := srv.createUploadSession(t, "pixels.png", declaredType, int64(len(payload.content)))

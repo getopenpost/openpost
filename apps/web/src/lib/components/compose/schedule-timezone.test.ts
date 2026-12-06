@@ -2,6 +2,7 @@ import { CalendarDate } from '@internationalized/date';
 import { describe, expect, it } from 'vitest';
 import {
 	isFutureSchedule,
+	isSchedulableInstant,
 	parseScheduleDateParam,
 	workspaceClock,
 	workspaceScheduleFromISO,
@@ -93,6 +94,18 @@ describe('workspaceScheduleToISO', () => {
 
 		expect(moved).toBe('2026-07-20T08:00:00.000Z');
 		expect(isFutureSchedule(moved!, Date.parse('2026-07-20T12:00:00.000Z'))).toBe(false);
+	});
+});
+
+describe('isSchedulableInstant', () => {
+	it('rejects a slot the random delay could run before now', () => {
+		const now = Date.parse('2026-12-06T09:50:00.000Z');
+		const slot = '2026-12-06T10:00:00.000Z';
+
+		expect(isSchedulableInstant(slot, 0, now)).toBe(true);
+		expect(isSchedulableInstant(slot, 5, now)).toBe(true);
+		expect(isSchedulableInstant(slot, 10, now)).toBe(false);
+		expect(isSchedulableInstant(slot, 15, now)).toBe(false);
 	});
 });
 

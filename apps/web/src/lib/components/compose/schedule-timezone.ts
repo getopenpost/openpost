@@ -83,6 +83,18 @@ export function isFutureSchedule(scheduledAt: string, now = Date.now()): boolean
 	return Number.isFinite(timestamp) && timestamp > now;
 }
 
+/**
+ * Returns true when the server will accept this schedule: the random delay can
+ * move a post up to that many minutes earlier, and it must still run after now.
+ */
+export function isSchedulableInstant(
+	scheduledAt: string,
+	randomDelayMinutes: number,
+	now = Date.now()
+): boolean {
+	return isFutureSchedule(scheduledAt, now + Math.max(0, randomDelayMinutes) * 60_000);
+}
+
 /** Moves an API instant to another workspace-local date while preserving its wall time. */
 export function workspaceScheduleMoveToDate(
 	value: string,

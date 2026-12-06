@@ -749,7 +749,9 @@ jobs:
         if: failure()
         run: |
           mkdir -p marketing-browser-diagnostics
-          [ -d "$HOME/.config/.wrangler/logs" ] && cp -R "$HOME/.config/.wrangler/logs" marketing-browser-diagnostics/wrangler-logs || true
+          if [ -d "$HOME/.config/.wrangler/logs" ]; then
+            cp -R "$HOME/.config/.wrangler/logs" marketing-browser-diagnostics/wrangler-logs || true
+          fi
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

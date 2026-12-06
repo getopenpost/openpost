@@ -4,7 +4,7 @@ import { transitionRegistry } from './registry';
 import type { TransitionDefinition } from './types';
 
 /** The transitions the browser shows first, in display order. Everything else is under "Show all". */
-export const CURATED_TRANSITION_IDS = [
+const CURATED_TRANSITION_IDS = [
 	'fade',
 	'dipToColorDissolve',
 	'slide',

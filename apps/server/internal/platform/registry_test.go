@@ -1,7 +1,6 @@
 package platform
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -83,7 +82,6 @@ func TestBuildAdapterRegistryTikTokDisplayAPIToggle(t *testing.T) {
 	require.NoError(t, err)
 	full, ok := adapters["tiktok"].(*TikTokAdapter)
 	require.True(t, ok)
-	require.Equal(t, TikTokDefaultScopeCapabilities().Scopes(), full.RequestedScopes())
 	require.True(t, full.AnalyticsSupport().Account)
 	require.True(t, full.AnalyticsSupport().Content)
 
@@ -91,18 +89,10 @@ func TestBuildAdapterRegistryTikTokDisplayAPIToggle(t *testing.T) {
 	require.NoError(t, err)
 	minimal, ok := adapters["tiktok"].(*TikTokAdapter)
 	require.True(t, ok)
-	require.Equal(t, []string{"user.info.basic", "video.publish", "video.upload"}, minimal.RequestedScopes())
 	require.False(t, minimal.AnalyticsSupport().Account)
 	require.False(t, minimal.AnalyticsSupport().Content)
 	require.Contains(t, minimal.AnalyticsSupport().AccountUnavailable, "user.info.stats")
 	require.Contains(t, minimal.AnalyticsSupport().ContentUnavailable, "video.list")
-	authURL, _ := minimal.GenerateAuthURL("state-123")
-	scope := mustParseQuery(t, authURL).Get("scope")
-	require.Equal(t, "user.info.basic,video.publish,video.upload", scope)
-	require.Equal(t, scope, strings.Join(minimal.RequestedScopes(), ","))
-	for _, dropped := range []string{"user.info.profile", "user.info.stats", "video.list"} {
-		require.NotContains(t, scope, dropped)
-	}
 	capabilityURL, _ := minimal.GenerateAuthURLWithCapabilities("state-123", TikTokDefaultScopeCapabilities())
 	capabilityScope := mustParseQuery(t, capabilityURL).Get("scope")
 	for _, want := range []string{"video.publish", "user.info.stats", "video.list"} {

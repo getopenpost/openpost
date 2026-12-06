@@ -6,9 +6,6 @@ FROM frontend_artifact AS frontend-builder
 # Build stage for backend
 FROM docker.io/library/golang:1.27.4-alpine@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS backend-builder
 
-ARG VERSION=dev
-ARG COMMIT=unknown
-
 WORKDIR /app
 
 COPY apps/server/go.mod apps/server/go.sum ./apps/server/
@@ -18,6 +15,9 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 COPY apps/server/ ./apps/server/
 # Package the frontend-owned build output at the backend embed boundary.
 COPY --from=frontend-builder / ./apps/server/cmd/openpost/public
+
+ARG VERSION=dev
+ARG COMMIT=unknown
 
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \

@@ -41,24 +41,22 @@ afterEach(() => renderQueueStore.hydrate([], false));
 
 test('a running export survives the parent re-rendering with the same project', async () => {
 	// Paused, so the shared runner leaves the job alone while the test watches the queue.
-	const loadQueue = vi.fn(async () => ({ jobs: [], isPaused: true }));
+	const loadQueue = vi.fn(async () => ({ jobs: [job('restored')], isPaused: true }));
 	const saveQueue = vi.fn(async () => undefined);
 	const screen = render(RenderQueueController, { projectId: 'project-1', loadQueue, saveQueue });
-	await vi.waitFor(() => expect(loadQueue).toHaveBeenCalledTimes(1));
-	await new Promise((resolve) => setTimeout(resolve, 0));
+	await expect
+		.poll(() => get(renderQueueStore).jobs.map((entry) => entry.id))
+		.toEqual(['restored']);
 
 	renderQueueStore.enqueue([job('job-1')]);
 	// The editor passes the id from a derived project object that changes on every edit.
 	await screen.rerender({ projectId: 'project-1' });
-	await new Promise((resolve) => setTimeout(resolve, 50));
-
-	expect(get(renderQueueStore).jobs.map((entry) => entry.id)).toEqual(['job-1']);
-	expect(loadQueue).toHaveBeenCalledTimes(1);
 	await vi.waitFor(() =>
 		expect(saveQueue).toHaveBeenLastCalledWith(
 			'project-1',
-			[expect.objectContaining({ id: 'job-1' })],
+			[expect.objectContaining({ id: 'restored' }), expect.objectContaining({ id: 'job-1' })],
 			true
 		)
 	);
+	expect(get(renderQueueStore).jobs.map((entry) => entry.id)).toEqual(['restored', 'job-1']);
 });

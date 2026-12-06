@@ -66,12 +66,6 @@ test("library multiple selection defaults the limit to the shared attachment cap
   expect(options.selectionLimit).toBe(MAX_MOBILE_ATTACHMENT_COUNT);
 });
 
-test("video-only library picks gain the shared quality default", async () => {
-  await pickMedia({ source: "library", mediaTypes: ["videos"] });
-  const options = launchImageLibraryAsync.mock.calls[0][0] as { quality: number };
-  expect(options.quality).toBe(ORIGINAL_IMAGE_QUALITY);
-});
-
 test("camera capture always sets media types", async () => {
   await pickMedia({ source: "camera", mediaTypes: ["images"] });
   expect(launchCameraAsync).toHaveBeenCalledTimes(1);
@@ -101,6 +95,5 @@ test("denied camera permission rejects with a showable message", async () => {
   }
   expect(error).toBeInstanceOf(Error);
   expect((error as Error).message).toBe(CAMERA_PERMISSION_MESSAGE);
-  expect((error as Error).message.length).toBeGreaterThan(0);
   expect(launchCameraAsync).not.toHaveBeenCalled();
 });

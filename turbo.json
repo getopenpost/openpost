@@ -14,7 +14,7 @@
     "check": {
       "dependsOn": ["^check"],
       "outputs": [],
-      "env": ["OPENPOST_CHECK_PREPARED"]
+      "passThroughEnv": ["OPENPOST_CHECK_PREPARED"]
     },
     "lint:oxlint": {
       "outputs": []
@@ -27,6 +27,14 @@
       "outputs": []
     },
     "test:server": {
+      "dependsOn": ["^check"],
+      "outputs": []
+    },
+    "test:browser": {
+      "dependsOn": ["^check"],
+      "outputs": []
+    },
+    "test:production": {
       "dependsOn": ["^check"],
       "outputs": []
     },

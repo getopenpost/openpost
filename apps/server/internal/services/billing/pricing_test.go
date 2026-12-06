@@ -44,8 +44,6 @@ func TestHostedPurchaseChoicesMatchPublishedPackages(t *testing.T) {
 			require.False(t, denied.Allowed)
 		})
 	}
-	for _, retired := range []string{"starter", "pro"} {
-		_, err := service.CreatePurchaseChoice(retired, "monthly")
-		require.ErrorIs(t, err, ErrPurchaseChoiceInvalid)
-	}
+	_, err := service.CreatePurchaseChoice("unlisted-plan", "monthly")
+	require.ErrorIs(t, err, ErrPurchaseChoiceInvalid)
 }

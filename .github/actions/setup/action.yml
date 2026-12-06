@@ -5,12 +5,21 @@ inputs:
   go:
     description: Install Go from apps/server/go.mod
     default: "false"
+  go-cache-scope:
+    description: Target scope for the Go build cache (e.g. linux-amd64, darwin-arm64)
+    default: "linux-amd64"
+  go-cache-save:
+    description: Save the Go module and build caches when the exact key missed
+    default: "false"
   node:
     description: Install the pinned Node.js runtime
     default: "false"
   install:
     description: Run a frozen root Bun install
     default: "true"
+  turbo-cache-save:
+    description: Save the local Turbo cache after the job finishes
+    default: "false"
   chromium:
     description: "Playwright Chromium build: none, full (channel chromium) or shell (headless shell)"
     default: none
@@ -32,20 +41,61 @@ runs:
       uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
       with:
         go-version-file: apps/server/go.mod
-        cache-dependency-path: |
-          apps/server/go.sum
-          apps/cli/go.sum
-    # Scripts that fall back to a checkout-local build cache (the contracts
-    # check) otherwise compile the server cold on every run.
+        # Manage Go caches explicitly so non-compiling jobs (like repository-tests)
+        # cannot poison the shared key with an empty 7 KB archive.
+        cache: false
     - if: inputs.go == 'true'
+      id: go-env
       shell: bash
-      run: echo "GOCACHE=$(go env GOCACHE)" >> "$GITHUB_ENV"
+      run: |
+        gocache="$(go env GOCACHE)"
+        gomodcache="$(go env GOMODCACHE)"
+        echo "GOCACHE=$gocache" >> "$GITHUB_ENV"
+        echo "GOMODCACHE=$gomodcache" >> "$GITHUB_ENV"
+        echo "gocache=$gocache" >> "$GITHUB_OUTPUT"
+        echo "gomodcache=$gomodcache" >> "$GITHUB_OUTPUT"
+    - if: inputs.go == 'true' && inputs.go-cache-save == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ steps.go-env.outputs.gomodcache }}
+          ${{ steps.go-env.outputs.gocache }}
+        key: go-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache-scope }}-${{ hashFiles('apps/server/go.sum', 'apps/cli/go.sum') }}
+        restore-keys: |
+          go-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache-scope }}-
+          go-build-v2-${{ runner.os }}-${{ runner.arch }}-linux-amd64-${{ hashFiles('apps/server/go.sum', 'apps/cli/go.sum') }}
+          go-build-v2-${{ runner.os }}-${{ runner.arch }}-linux-amd64-
+    - if: inputs.go == 'true' && inputs.go-cache-save != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ steps.go-env.outputs.gomodcache }}
+          ${{ steps.go-env.outputs.gocache }}
+        key: go-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache-scope }}-${{ hashFiles('apps/server/go.sum', 'apps/cli/go.sum') }}
+        restore-keys: |
+          go-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.go-cache-scope }}-
+          go-build-v2-${{ runner.os }}-${{ runner.arch }}-linux-amd64-${{ hashFiles('apps/server/go.sum', 'apps/cli/go.sum') }}
+          go-build-v2-${{ runner.os }}-${{ runner.arch }}-linux-amd64-
     - if: inputs.install == 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.bun/install/cache
         key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
         restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+    # Restore Turbo's cache before `bun install` so postinstall (`@openpost/ui#build`)
+    # hits cache instead of compiling shared packages cold in every job.
+    - if: inputs.install == 'true' && inputs.turbo-cache-save == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .turbo/cache
+        key: turbo-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', 'packages/ui/src/**', 'packages/dither/src/**') }}
+        restore-keys: turbo-v1-${{ runner.os }}-${{ runner.arch }}-
+    - if: inputs.install == 'true' && inputs.turbo-cache-save != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .turbo/cache
+        key: turbo-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', 'packages/ui/src/**', 'packages/dither/src/**') }}
+        restore-keys: turbo-v1-${{ runner.os }}-${{ runner.arch }}-
     - if: inputs.install == 'true'
       shell: bash
       run: bun install --frozen-lockfile

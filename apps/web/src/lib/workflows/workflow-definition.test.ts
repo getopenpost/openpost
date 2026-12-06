@@ -1,0 +1,294 @@
+import { describe, expect, it } from 'vitest';
+import type { Definition, Run, Step } from './api';
+import { workflowGraph } from './graph';
+import { duplicateStep } from './operations';
+import { workflowIssues } from './validation';
+import type { SocialAccount } from '#lib/api/client.ts';
+import { AI_SETUP_URL, describeRunError, workflowReadiness } from './readiness';
+
+describe('workflow graph', () => {
+	const definition: Definition = {
+		schema: 1,
+		source: { kind: 'manual' },
+		steps: [
+			{
+				id: 'decision',
+				name: 'Choose branch',
+				kind: 'condition',
+				inputs: {},
+				then: [{ id: 'draft', name: 'Draft', kind: 'create_draft', inputs: {} }],
+				else: [
+					{ id: 'prepare', name: 'Prepare', kind: 'text', inputs: {} },
+					{ id: 'alternative', name: 'Alternative', kind: 'create_draft', inputs: {} }
+				]
+			},
+			{ id: 'review', name: 'Review', kind: 'approval', inputs: {} }
+		]
+	};
+
+	describe('workflow diagram', () => {
+		it('joins both branches before the next step and separates their rows', () => {
+			const graph = workflowGraph(definition);
+			const node = (id: string) => graph.nodes.find((candidate) => candidate.id === id)!;
+			expect(graph.edges.map(({ source, target, port }) => ({ source, target, port }))).toEqual([
+				{ source: 'source', target: 'decision', port: 'after' },
+				{ source: 'decision', target: 'draft', port: 'then' },
+				{ source: 'decision', target: 'prepare', port: 'else' },
+				{ source: 'prepare', target: 'alternative', port: 'after' },
+				{ source: 'draft', target: 'review', port: 'after' },
+				{ source: 'alternative', target: 'review', port: 'after' }
+			]);
+			expect(node('draft').x).toBe(node('prepare').x);
+			expect(node('draft').y).toBeLessThan(node('decision').y);
+			expect(node('prepare').y).toBeGreaterThan(node('decision').y);
+			expect(node('review').x).toBeGreaterThan(node('alternative').x);
+			expect(node('review').y).toBe(node('decision').y);
+		});
+
+		it('preserves step outcomes and editor issues on their respective nodes', () => {
+			const run: Run = {
+				id: 'run',
+				workspace_id: 'workspace',
+				workflow_id: 'workflow',
+				workflow_name: 'Launch',
+				workflow_revision: 1,
+				revision: 4,
+				definition,
+				source: {},
+				state: 'failed',
+				mode: 'preview',
+				created_at: '2026-10-14T00:00:00Z',
+				updated_at: '2026-10-14T00:00:01Z',
+				steps: [
+					{
+						step_id: 'decision',
+						kind: 'condition',
+						name: 'Choose branch',
+						state: 'succeeded',
+						inputs: {},
+						output: {},
+						started_at: '2026-10-14T00:00:00Z'
+					},
+					{
+						step_id: 'draft',
+						kind: 'create_draft',
+						name: 'Draft',
+						state: 'failed',
+						inputs: {},
+						output: {},
+						started_at: '2026-10-14T00:00:00Z'
+					}
+				]
+			};
+			expect(
+				workflowGraph(definition, run).nodes.find((node) => node.id === 'draft')!.issues
+			).toBeGreaterThan(0);
+			const graph = workflowGraph(definition, run, [
+				{ node: 'source', field: 'url', message: 'Source missing' },
+				{ node: 'draft', field: 'text', message: 'Text missing' },
+				{ node: 'draft', field: 'destinations', message: 'Destination missing' }
+			]);
+			expect(graph.nodes.map(({ id, state, issues }) => ({ id, state, issues }))).toEqual([
+				{ id: 'source', state: 'succeeded', issues: 1 },
+				{ id: 'decision', state: 'succeeded', issues: 0 },
+				{ id: 'draft', state: 'failed', issues: 2 },
+				{ id: 'prepare', state: undefined, issues: 0 },
+				{ id: 'alternative', state: undefined, issues: 0 },
+				{ id: 'review', state: undefined, issues: 0 }
+			]);
+		});
+	});
+});
+
+describe('workflow branch duplication', () => {
+	it('remaps copied bindings and keeps upstream references and JavaScript intact', () => {
+		const original: Step = {
+			id: 'decision',
+			kind: 'condition',
+			name: 'Check',
+			inputs: { left: { reference: 'source.body' } },
+			then: [
+				{
+					id: 'draft',
+					kind: 'create_draft',
+					name: 'Draft',
+					inputs: {
+						text: { literal: '{{source.body}} {{decision.matched}} {{decision["matched.value"]}}' }
+					}
+				},
+				{
+					id: 'review',
+					kind: 'approval',
+					name: 'Review',
+					inputs: { publication_id: { reference: 'draft.id' } }
+				},
+				{
+					id: 'code',
+					kind: 'code',
+					name: 'Code',
+					inputs: {
+						data: { literal: { list: ['{{draft.id}}'] } },
+						code: { literal: 'return "{{draft.id}}";' }
+					}
+				}
+			],
+			else: []
+		};
+		const snapshot = JSON.stringify(original);
+		const copy = duplicateStep(original);
+		const [draft, review, code] = copy.then!;
+		expect(new Set([copy.id, draft.id, review.id, code.id]).size).toBe(4);
+		expect([copy.id, draft.id, review.id, code.id]).not.toContain('draft');
+		// Every authored ID must be reallocated; set uniqueness alone would still
+		// pass if one old ID survived alongside three new ones.
+		expect(copy.id).not.toBe(original.id);
+		expect(draft.id).not.toBe(original.then![0].id);
+		expect(review.id).not.toBe(original.then![1].id);
+		expect(code.id).not.toBe(original.then![2].id);
+		expect(copy.inputs!.left.reference).toBe('source.body');
+		expect(draft.inputs!.text.literal).toBe(
+			`{{source.body}} {{${copy.id}.matched}} {{${copy.id}["matched.value"]}}`
+		);
+		expect(review.inputs!.publication_id.reference).toBe(`${draft.id}.id`);
+		expect(code.inputs!.data.literal).toEqual({ list: [`{{${draft.id}.id}}`] });
+		expect(code.inputs!.code.literal).toBe('return "{{draft.id}}";');
+		expect(JSON.stringify(original)).toBe(snapshot);
+	});
+});
+
+describe('definition validation', () => {
+	function textStep(id: string, reference: string): Step {
+		return {
+			id,
+			kind: 'text',
+			name: id,
+			inputs: { text: { reference }, operation: { literal: 'trim' } }
+		};
+	}
+
+	it('validates each node against its preceding outputs and its own branch scope', () => {
+		const definition: Definition = {
+			schema: 1,
+			source: { kind: 'manual' },
+			steps: [
+				textStep('prepare', 'source["release.title"]'),
+				{
+					id: 'gate',
+					kind: 'condition',
+					name: 'Gate',
+					inputs: {
+						left: { reference: 'prepare.text' },
+						operator: { literal: 'contains' },
+						right: { literal: 'Release' }
+					},
+					then: [textStep('inside', 'gate.matched'), textStep('follow', 'inside.text')],
+					else: [textStep('opposite', 'inside.text')]
+				},
+				textStep('after', 'inside.text'),
+				textStep('self', 'self.text'),
+				textStep('nested', 'source.release.title')
+			]
+		};
+		const issues = workflowIssues(definition, { 'release.title': 'Release' });
+		expect(issues.map(({ node, field }) => ({ node, field }))).toEqual([
+			{ node: 'opposite', field: 'text' },
+			{ node: 'after', field: 'text' },
+			{ node: 'self', field: 'text' },
+			{ node: 'nested', field: 'text' }
+		]);
+	});
+
+	it('refreshes discovered source fields when the sample changes', () => {
+		const definition: Definition = {
+			schema: 1,
+			source: { kind: 'manual' },
+			steps: [textStep('first', 'source.title')]
+		};
+		expect(workflowIssues(definition, { title: 'Release' })).toEqual([]);
+		expect(
+			workflowIssues(definition, { body: 'Release' }).map(({ node, field }) => ({
+				node,
+				field
+			}))
+		).toEqual([{ node: 'first', field: 'text' }]);
+	});
+
+	it('requires a destination for both draft steps', () => {
+		const draft = (id: string, kind: Step['kind'], inputs: Step['inputs']): Step => ({
+			id,
+			kind,
+			name: id,
+			inputs: { text: { literal: 'Launch notes' }, ...inputs }
+		});
+		const definition: Definition = {
+			schema: 1,
+			source: { kind: 'manual' },
+			steps: [
+				draft('empty', 'create_draft', { account_ids: { literal: [] } }),
+				draft('blank', 'create_draft', { account_ids: { literal: [' '] } }),
+				draft('built', 'build_draft', {}),
+				draft('accounts', 'create_draft', { account_ids: { literal: ['account-1'] } }),
+				draft('set', 'create_draft', { social_set_id: { literal: 'set-1' } }),
+				draft('referenced', 'create_draft', { account_ids: { reference: 'source.accounts' } })
+			]
+		};
+		const issues = workflowIssues(definition, { accounts: ['account-1'] }).filter(
+			({ field }) => field === 'account_ids'
+		);
+		expect(issues.map(({ node }) => node)).toEqual(['empty', 'blank', 'built']);
+	});
+});
+
+describe('connection readiness', () => {
+	const step = (id: string, kind: Step['kind'], accounts: string[] = []): Step => ({
+		id,
+		kind,
+		name: id,
+		inputs: { account_ids: { literal: accounts } }
+	});
+	// SAFETY: readiness reads only `id` and `is_active` from an account.
+	const account = (id: string, active: boolean) => ({ id, is_active: active }) as SocialAccount;
+
+	describe('workflow readiness', () => {
+		const definition: Definition = {
+			schema: 1,
+			source: { kind: 'rss', url: 'https://example.com/feed' },
+			steps: [
+				{
+					...step('decide', 'ai_decision'),
+					then: [step('build', 'build_draft', ['x', 'gone'])],
+					else: [step('draft', 'create_draft', ['linkedin'])]
+				}
+			]
+		};
+
+		it('flags AI steps and unconnected accounts, including inside branches', () => {
+			const items = workflowReadiness(definition, {
+				aiAvailable: false,
+				accounts: [account('x', true), account('linkedin', false)]
+			});
+			expect(items.map((item) => [item.node, item.fix.href])).toEqual([
+				['decide', AI_SETUP_URL],
+				['build', AI_SETUP_URL],
+				['build', '/accounts'],
+				['draft', '/accounts']
+			]);
+		});
+
+		it('reports nothing until the server says AI is unavailable', () => {
+			expect(
+				workflowReadiness(definition, {
+					accounts: [account('x', true), account('gone', true), account('linkedin', true)]
+				})
+			).toEqual([]);
+		});
+	});
+
+	describe('run errors', () => {
+		it('explains a missing AI provider and links to the setup guide', () => {
+			const described = describeRunError('configure an AI provider before using Build draft');
+			expect(described.fix?.href).toBe(AI_SETUP_URL);
+			expect(described.message).not.toMatch(/^configure/);
+		});
+	});
+});

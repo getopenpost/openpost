@@ -95,7 +95,7 @@ jobs:
   web-quality:
     name: Format, policy and security
     needs: plan
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -106,6 +106,11 @@ jobs:
         with:
           go: "true"
           node: "true"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/docs-inputs
+          key: docs-inputs-v2-${{ runner.os }}-${{ hashFiles('apps/server/**/*.go', 'apps/cli/**/*.go', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs') }}
+          restore-keys: docs-inputs-v2-${{ runner.os }}-
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       - name: Install the pinned secret scanner
         shell: bash
@@ -191,15 +196,10 @@ jobs:
     name: Go lint and CLI
     needs: plan
     if: needs.plan.outputs.backend == 'true' || needs.plan.outputs.cli == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           go: "true"
@@ -239,9 +239,11 @@ jobs:
           POSTGRES_DB: openpost
           POSTGRES_USER: openpost
           POSTGRES_PASSWORD: openpost-ci-password
+          POSTGRES_INITDB_ARGS: "-c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_locks_per_transaction=1024 -c max_connections=256"
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=2g
           --health-cmd "pg_isready -U openpost -d openpost"
           --health-interval 5s
           --health-timeout 5s
@@ -249,16 +251,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The nightly run adds the race detector and coverage, which is several
-        # times slower, so it splits top-level tests across four shards.
-        shard: ${{ fromJSON(github.event_name == 'schedule' && '["1/4","2/4","3/4","4/4"]' || '["all"]') }}
+        # Nightly runs add the race detector and coverage across 4 shards;
+        # pushes and PRs run 2 parallel shards to keep backend off the critical path.
+        shard: ${{ fromJSON(github.event_name == 'schedule' && '["1/4","2/4","3/4","4/4"]' || '["1/2","2/2"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           go: "true"
@@ -279,7 +276,7 @@ jobs:
     name: Hosted PostgreSQL and object storage
     needs: plan
     if: needs.plan.outputs.backend == 'true' || needs.plan.outputs.image == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
       postgres:
@@ -288,9 +285,11 @@ jobs:
           POSTGRES_DB: openpost
           POSTGRES_USER: openpost
           POSTGRES_PASSWORD: openpost-ci-password
+          POSTGRES_INITDB_ARGS: "-c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_locks_per_transaction=1024 -c max_connections=256"
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=2g
           --health-cmd "pg_isready -U openpost -d openpost"
           --health-interval 5s
           --health-timeout 5s
@@ -305,11 +304,6 @@ jobs:
           - 9000:9000
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           go: "true"
@@ -386,7 +380,9 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           go: "true"
+          go-cache-save: "true"
           node: "true"
+          turbo-cache-save: "true"
       - name: Build the canonical application artifact and source maps
         env:
           POSTHOG_SOURCEMAPS_ENABLED: ${{ github.event_name == 'push' && secrets.POSTHOG_PERSONAL_API_KEY != '' && vars.POSTHOG_PROJECT_ID != '' && '1' || '0' }}
@@ -400,6 +396,7 @@ jobs:
         with:
           name: frontend-public-${{ github.sha }}-${{ github.run_attempt }}
           path: apps/server/cmd/openpost/public
+          compression-level: 1
           if-no-files-found: error
           retention-days: 14
       # Browser shards start this one dev-tagged server against the downloaded
@@ -411,6 +408,7 @@ jobs:
         with:
           name: e2e-server-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/e2e/openpost-e2e
+          compression-level: 1
           if-no-files-found: error
           retention-days: 3
 
@@ -418,7 +416,7 @@ jobs:
     name: Public artifact contract
     needs: plan
     if: needs.plan.outputs.marketing == 'true' || needs.plan.outputs.documentation == 'true' || needs.plan.outputs.application == 'true' || needs.plan.outputs.mode != 'filtered'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
       VITE_OPENPOST_ENVIRONMENT: ${{ github.event_name == 'push' && 'production' || 'ci' }}
@@ -443,8 +441,8 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/docs-inputs
-          key: docs-inputs-${{ runner.os }}-${{ github.sha }}
-          restore-keys: docs-inputs-${{ runner.os }}-
+          key: docs-inputs-v2-${{ runner.os }}-${{ hashFiles('apps/server/**/*.go', 'apps/cli/**/*.go', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs') }}
+          restore-keys: docs-inputs-v2-${{ runner.os }}-
       # One Turbo graph builds marketing and documentation in parallel, then
       # composes the public site. Pushes use the production analytics
       # configuration; pull requests use the local fixture so the browser
@@ -459,13 +457,16 @@ jobs:
         with:
           name: marketing-static-${{ github.sha }}-${{ github.run_attempt }}
           path: apps/marketing/dist
+          compression-level: 1
           if-no-files-found: error
           include-hidden-files: true
           retention-days: 14
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: needs.plan.outputs.public_proof == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docs-static-${{ github.sha }}-${{ github.run_attempt }}
           path: apps/docs/out
+          compression-level: 1
           if-no-files-found: error
           include-hidden-files: true
           retention-days: 3
@@ -474,6 +475,7 @@ jobs:
         with:
           name: public-site-${{ github.sha }}-${{ github.run_attempt }}
           path: dist/public-site
+          compression-level: 1
           if-no-files-found: error
           include-hidden-files: true
           retention-days: 3
@@ -498,6 +500,7 @@ jobs:
         with:
           name: public-site-qualified-${{ github.sha }}-${{ github.run_attempt }}
           path: delivery
+          compression-level: 1
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 90
@@ -511,7 +514,7 @@ jobs:
     name: Public artifact rebuild proof
     needs: [plan, public-site]
     if: needs.plan.outputs.public_proof == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       actions: read
@@ -536,11 +539,11 @@ jobs:
         with:
           go: "true"
           node: "true"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/docs-inputs
-          key: docs-inputs-${{ runner.os }}-${{ github.sha }}
-          restore-keys: docs-inputs-${{ runner.os }}-
+          key: docs-inputs-v2-${{ runner.os }}-${{ hashFiles('apps/server/**/*.go', 'apps/cli/**/*.go', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs') }}
+          restore-keys: docs-inputs-v2-${{ runner.os }}-
       - id: artifacts
         env:
           GH_TOKEN: ${{ github.token }}
@@ -589,9 +592,11 @@ jobs:
           POSTGRES_DB: openpost
           POSTGRES_USER: openpost
           POSTGRES_PASSWORD: openpost-ci-password
+          POSTGRES_INITDB_ARGS: "-c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_locks_per_transaction=1024 -c max_connections=256"
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=2g
           --health-cmd "pg_isready -U openpost -d openpost"
           --health-interval 5s
           --health-timeout 5s
@@ -603,11 +608,6 @@ jobs:
         suite: [1/6, 2/6, 3/6, 4/6, 5/6, 6/6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           chromium: full
@@ -667,20 +667,17 @@ jobs:
           POSTGRES_DB: openpost
           POSTGRES_USER: openpost
           POSTGRES_PASSWORD: openpost-ci-password
+          POSTGRES_INITDB_ARGS: "-c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_locks_per_transaction=1024 -c max_connections=256"
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=2g
           --health-cmd "pg_isready -U openpost -d openpost"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           chromium: full
@@ -732,11 +729,6 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           chromium: shell
@@ -777,11 +769,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           chromium: shell
@@ -886,6 +873,9 @@ jobs:
       CCACHE_BASEDIR: ${{ github.workspace }}
       CCACHE_COMPILERCHECK: content
       CCACHE_MAXSIZE: 1G
+      CCACHE_SLOPPINESS: pch_defines,time_macros
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -919,8 +909,8 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/openpost-ccache
-          key: android-ccache-ndk27-${{ runner.os }}-${{ hashFiles('apps/mobile/bun.lock') }}-${{ github.sha }}
-          restore-keys: android-ccache-ndk27-${{ runner.os }}-${{ hashFiles('apps/mobile/bun.lock') }}-
+          key: android-ccache-ndk27-v2-${{ runner.os }}-${{ hashFiles('apps/mobile/bun.lock', 'apps/mobile/app.json') }}
+          restore-keys: android-ccache-ndk27-v2-${{ runner.os }}-
       - run: echo "CCACHE_DIR=${RUNNER_TEMP}/openpost-ccache" >> "$GITHUB_ENV"
       - name: Install the standalone mobile app and check its release identity
         working-directory: apps/mobile
@@ -1023,11 +1013,24 @@ jobs:
             fi
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Build and smoke the candidate once
+      - name: Build the candidate once with BuildKit GHA cache
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          load: true
+          tags: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}-${{ matrix.arch }}
+          build-contexts: frontend_artifact=apps/server/cmd/openpost/public
+          build-args: |
+            VERSION=${{ steps.version.outputs.version }}
+            COMMIT=${{ github.sha }}
+          cache-from: type=gha,scope=openpost-production-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=openpost-production-${{ matrix.arch }}
+      - name: Smoke the candidate once
         shell: bash
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}:sha-${GITHUB_SHA}-${{ matrix.arch }}"
-          docker buildx build --load --platform "linux/${{ matrix.arch }}" --build-context frontend_artifact=apps/server/cmd/openpost/public --file deploy/docker/Dockerfile --tag "$image" --build-arg VERSION="${{ steps.version.outputs.version }}" --build-arg COMMIT="$GITHUB_SHA" --cache-from type=gha,scope="openpost-production-${{ matrix.arch }}" --cache-to type=gha,mode=max,scope="openpost-production-${{ matrix.arch }}" .
           scripts/smoke-production-image.sh "$image" "$GITHUB_SHA" "${{ steps.version.outputs.version }}" "${{ matrix.arch }}"
       # One vulnerability scan records the full report and the gate reads it;
       # the SBOM pass only inventories packages.
@@ -1111,11 +1114,6 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           install: "false"
@@ -1135,7 +1133,6 @@ jobs:
         with:
           name: ${{ steps.platforms.outputs.arm64 }}
           path: tested-platforms
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io

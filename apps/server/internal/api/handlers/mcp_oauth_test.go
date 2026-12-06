@@ -112,6 +112,30 @@ func newMCPOAuthTestServer(t *testing.T) *mcpOAuthTestServer {
 
 func TestMCPOAuthAuthorizationCodeFlowIssuesUsableMCPToken(t *testing.T) {
 	t.Parallel()
+	srv := newMCPOAuthTestServer(t)
+	redirectURI := "https://chatgpt.com/connector/oauth/callback/openpost"
+	client := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(w, `{"client_name":"ChatGPT OpenPost","redirect_uris":["%s"],"token_endpoint_auth_method":"none","scope":"mcp:read mcp:full"}`, redirectURI)
+	}))
+	t.Cleanup(client.Close)
+	srv.oauth.SetHTTPClient(client.Client())
+
+	metadataResp := srv.request(t, http.MethodGet, "/.well-known/oauth-authorization-server", nil, "")
+	require.Equal(t, http.StatusOK, metadataResp.Code)
+	var metadata map[string]any
+	require.NoError(t, json.Unmarshal(metadataResp.Body.Bytes(), &metadata))
+	require.Equal(t, "https://app.openpost.test/oauth/authorize", metadata["authorization_endpoint"])
+	require.Equal(t, "https://app.openpost.test/oauth/token", metadata["token_endpoint"])
+	require.Subset(t, metadata["scopes_supported"], []any{"mcp:read", "mcp:full"})
+	resourceResp := srv.request(t, http.MethodGet, "/.well-known/oauth-protected-resource", nil, "")
+	require.Equal(t, http.StatusOK, resourceResp.Code)
+	var resource map[string]any
+	require.NoError(t, json.Unmarshal(resourceResp.Body.Bytes(), &resource))
+	require.Subset(t, resource["scopes_supported"], []any{"mcp:read", "mcp:full"})
+	require.Contains(t, metadata["grant_types_supported"], "refresh_token")
+	require.Equal(t, true, metadata["client_id_metadata_document_supported"])
+	require.Equal(t, true, metadata["authorization_response_iss_parameter_supported"])
+
 	for _, tc := range []struct {
 		scope   string
 		granted string
@@ -123,30 +147,6 @@ func TestMCPOAuthAuthorizationCodeFlowIssuesUsableMCPToken(t *testing.T) {
 		{"mcp:read mcp:read", "mcp:read"},
 	} {
 		t.Run(tc.scope, func(t *testing.T) {
-			srv := newMCPOAuthTestServer(t)
-			redirectURI := "https://chatgpt.com/connector/oauth/callback/openpost"
-			client := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				_, _ = fmt.Fprintf(w, `{"client_name":"ChatGPT OpenPost","redirect_uris":["%s"],"token_endpoint_auth_method":"none","scope":"mcp:read mcp:full"}`, redirectURI)
-			}))
-			t.Cleanup(client.Close)
-			srv.oauth.SetHTTPClient(client.Client())
-
-			metadataResp := srv.request(t, http.MethodGet, "/.well-known/oauth-authorization-server", nil, "")
-			require.Equal(t, http.StatusOK, metadataResp.Code)
-			var metadata map[string]any
-			require.NoError(t, json.Unmarshal(metadataResp.Body.Bytes(), &metadata))
-			require.Equal(t, "https://app.openpost.test/oauth/authorize", metadata["authorization_endpoint"])
-			require.Equal(t, "https://app.openpost.test/oauth/token", metadata["token_endpoint"])
-			require.Subset(t, metadata["scopes_supported"], []any{"mcp:read", "mcp:full"})
-			resourceResp := srv.request(t, http.MethodGet, "/.well-known/oauth-protected-resource", nil, "")
-			require.Equal(t, http.StatusOK, resourceResp.Code)
-			var resource map[string]any
-			require.NoError(t, json.Unmarshal(resourceResp.Body.Bytes(), &resource))
-			require.Subset(t, resource["scopes_supported"], []any{"mcp:read", "mcp:full"})
-			require.Contains(t, metadata["grant_types_supported"], "refresh_token")
-			require.Equal(t, true, metadata["client_id_metadata_document_supported"])
-			require.Equal(t, true, metadata["authorization_response_iss_parameter_supported"])
-
 			verifier := strings.Repeat("e", 43)
 			authorizeResp := srv.request(t, http.MethodPost, "/api/v1/mcp/oauth/authorize", map[string]any{
 				"approved":              true,
@@ -224,6 +224,7 @@ func TestMCPOAuthAuthorizationCodeFlowIssuesUsableMCPToken(t *testing.T) {
 
 func TestMCPOAuthAuthorizationRejectsUnsupportedOrDisallowedScopes(t *testing.T) {
 	t.Parallel()
+	srv := newMCPOAuthTestServer(t)
 	for _, tc := range []struct {
 		name      string
 		requested string
@@ -234,7 +235,6 @@ func TestMCPOAuthAuthorizationRejectsUnsupportedOrDisallowedScopes(t *testing.T)
 		{"full is not registered", "mcp:read mcp:full", "mcp:read"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := newMCPOAuthTestServer(t)
 			redirectURI := "https://executor.example/oauth/callback"
 			client := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = fmt.Fprintf(w, `{"redirect_uris":["%s"],"scope":"%s"}`, redirectURI, tc.allowed)

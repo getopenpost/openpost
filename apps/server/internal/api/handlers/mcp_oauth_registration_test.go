@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -27,7 +29,9 @@ func newDCRTestServer(t *testing.T) *mcpOAuthTestServer {
 	return srv
 }
 
-func TestDynamicRegistrationAcceptsStandardMetadata(t *testing.T) {
+// Grant types are not stored per client, so the response states the grants the
+// server honors instead of echoing a narrower request.
+func TestDynamicRegistrationReportsHonoredMetadata(t *testing.T) {
 	t.Parallel()
 	srv := newDCRTestServer(t)
 	resp := srv.request(t, http.MethodPost, "/oauth/register", map[string]any{
@@ -35,7 +39,7 @@ func TestDynamicRegistrationAcceptsStandardMetadata(t *testing.T) {
 		"redirect_uris":              []string{"https://chatgpt.com/connector_platform_oauth_redirect"},
 		"token_endpoint_auth_method": "none",
 		"scope":                      "workspace:read accounts:read publications:read",
-		"grant_types":                []string{"authorization_code", "refresh_token"},
+		"grant_types":                []string{"authorization_code"},
 		"response_types":             []string{"code"},
 		"logo_uri":                   "https://chatgpt.com/logo.png",
 		"software_id":                "chatgpt",
@@ -46,25 +50,8 @@ func TestDynamicRegistrationAcceptsStandardMetadata(t *testing.T) {
 		ResponseTypes []string `json:"response_types"`
 	}
 	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &body))
-	require.Equal(t, []string{"authorization_code", "refresh_token"}, body.GrantTypes)
+	require.ElementsMatch(t, []string{"authorization_code", "refresh_token"}, body.GrantTypes)
 	require.Equal(t, []string{"code"}, body.ResponseTypes)
-}
-
-// Grant types are not stored per client, so the response states the grants the
-// server honors instead of echoing a narrower request.
-func TestDynamicRegistrationReportsHonoredGrantTypes(t *testing.T) {
-	t.Parallel()
-	srv := newDCRTestServer(t)
-	resp := srv.request(t, http.MethodPost, "/oauth/register", map[string]any{
-		"client_name": "Narrow", "redirect_uris": []string{"https://example.com/cb"},
-		"scope": "workspace:read", "grant_types": []string{"authorization_code"},
-	}, "")
-	require.Equal(t, http.StatusCreated, resp.Code, resp.Body.String())
-	var body struct {
-		GrantTypes []string `json:"grant_types"`
-	}
-	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &body))
-	require.Equal(t, []string{"authorization_code", "refresh_token"}, body.GrantTypes)
 }
 
 func TestDynamicRegistrationRejectsUnsupportedMetadata(t *testing.T) {
@@ -93,24 +80,9 @@ func TestDynamicRegistrationRejectsUnsupportedMetadata(t *testing.T) {
 	}
 }
 
-func TestDiscoveryDocumentsAgreeOnScopes(t *testing.T) {
-	t.Parallel()
-	srv, _ := newMCPDCRServer(t)
-	var authServer, resource struct {
-		Scopes []string `json:"scopes_supported"`
-	}
-	resp := srv.request(t, http.MethodGet, "/.well-known/oauth-authorization-server", nil, "")
-	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &authServer))
-	resp = srv.request(t, http.MethodGet, "/.well-known/oauth-protected-resource", nil, "")
-	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &resource))
-	require.ElementsMatch(t, externalapps.SupportedScopes(), authServer.Scopes)
-	require.Subset(t, authServer.Scopes, resource.Scopes)
-	require.Equal(t, mcpScopeFull, "mcp:full")
-}
-
 func TestDynamicRegistrationAcceptsEveryAdvertisedValue(t *testing.T) {
 	t.Parallel()
-	srv := newDCRTestServer(t)
+	srv, _ := newMCPDCRServer(t)
 	metadataResp := srv.request(t, http.MethodGet, "/.well-known/oauth-authorization-server", nil, "")
 	var metadata struct {
 		Scopes      []string `json:"scopes_supported"`
@@ -119,16 +91,33 @@ func TestDynamicRegistrationAcceptsEveryAdvertisedValue(t *testing.T) {
 		AuthMethods []string `json:"token_endpoint_auth_methods_supported"`
 		Challenges  []string `json:"code_challenge_methods_supported"`
 	}
+	require.Equal(t, http.StatusOK, metadataResp.Code)
 	require.NoError(t, json.Unmarshal(metadataResp.Body.Bytes(), &metadata))
-	require.NotEmpty(t, metadata.Scopes)
+	require.ElementsMatch(t, externalapps.SupportedScopes(), metadata.Scopes)
+	var resource struct {
+		Scopes []string `json:"scopes_supported"`
+	}
+	resourceResp := srv.request(t, http.MethodGet, "/.well-known/oauth-protected-resource", nil, "")
+	require.Equal(t, http.StatusOK, resourceResp.Code)
+	require.NoError(t, json.Unmarshal(resourceResp.Body.Bytes(), &resource))
+	require.ElementsMatch(t, []string{"mcp:read", "mcp:full"}, resource.Scopes)
+	require.Subset(t, metadata.Scopes, resource.Scopes)
 	require.Equal(t, []string{"S256"}, metadata.Challenges)
 
+	probe := 0
 	register := func(t *testing.T, body map[string]any) {
 		t.Helper()
-		srv := newDCRTestServer(t) // registrations are rate limited per handler
 		body["client_name"] = "Probe"
 		body["redirect_uris"] = []string{"https://example.com/cb"}
-		resp := srv.request(t, http.MethodPost, "/oauth/register", body, "")
+		var payload bytes.Buffer
+		require.NoError(t, json.NewEncoder(&payload).Encode(body))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/oauth/register", &payload)
+		req.Header.Set("Content-Type", "application/json")
+		// Each independent client gets its own registration limit bucket.
+		probe++
+		req.RemoteAddr = fmt.Sprintf("[2001:db8::%x]:1234", probe)
+		resp := httptest.NewRecorder()
+		srv.echo.ServeHTTP(resp, req)
 		require.Equal(t, http.StatusCreated, resp.Code, resp.Body.String())
 	}
 	var granular, mcpScopes []string
@@ -153,27 +142,6 @@ func TestDynamicRegistrationAcceptsEveryAdvertisedValue(t *testing.T) {
 	t.Run("all grants and responses", func(t *testing.T) {
 		register(t, map[string]any{"grant_types": metadata.Grants, "response_types": metadata.Responses})
 	})
-}
-
-func TestDynamicRegistrationAcceptsClaudeShapedBody(t *testing.T) {
-	t.Parallel()
-	srv := newDCRTestServer(t)
-	resp := srv.request(t, http.MethodPost, "/oauth/register", map[string]any{
-		"client_name":                "Claude",
-		"redirect_uris":              []string{"https://claude.ai/api/mcp/auth_callback"},
-		"grant_types":                []string{"authorization_code", "refresh_token"},
-		"response_types":             []string{"code"},
-		"token_endpoint_auth_method": "none",
-		"client_uri":                 "https://claude.ai",
-	}, "")
-	require.Equal(t, http.StatusCreated, resp.Code, resp.Body.String())
-	var body struct {
-		Scope string `json:"scope"`
-	}
-	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &body))
-	require.NotEmpty(t, body.Scope)
-	require.NotContains(t, body.Scope, "write")
-	require.NotContains(t, body.Scope, "publish")
 }
 
 func TestDynamicRegistrationRejectsWithSpecificErrors(t *testing.T) {
@@ -255,8 +223,12 @@ func registerAndConnect(t *testing.T, srv *mcpOAuthTestServer, apps *externalapp
 	require.Equal(t, http.StatusCreated, resp.Code, resp.Body.String())
 	var registered struct {
 		ClientID string `json:"client_id"`
+		Scope    string `json:"scope"`
 	}
 	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &registered))
+	if _, explicit := body["scope"]; !explicit {
+		require.ElementsMatch(t, []string{"mcp:read", "mcp:full"}, strings.Fields(registered.Scope))
+	}
 	redirect := body["redirect_uris"].([]string)[0]
 	verifier := strings.Repeat("c", 43)
 	authorized, err := apps.Authorize(t.Context(), externalapps.AuthorizeInput{
@@ -315,6 +287,7 @@ func TestClaudeDynamicRegistrationWithoutScopeAuthorizesMCPFull(t *testing.T) {
 		"grant_types":                []string{"authorization_code", "refresh_token"},
 		"response_types":             []string{"code"},
 		"token_endpoint_auth_method": "none",
+		"client_uri":                 "https://claude.ai",
 	}, "mcp:full")
 	require.Contains(t, mcpToolNames(t, srv.listMCPTools(t, tokens["access_token"].(string))), "create_post")
 }

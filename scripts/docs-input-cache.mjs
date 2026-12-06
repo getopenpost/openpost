@@ -58,11 +58,17 @@ export async function docsInputKey(root, env = process.env) {
     "go.work.sum",
   ]);
   const hash = createHash("sha256");
-  hash.update("docs-inputs-v1\0");
-  for (const file of [...new Set(files.split("\0").filter(Boolean))].sort()) {
-    // Deleted indexed files and unreadable inputs make reuse unsafe.
+  hash.update("docs-inputs-v2\0");
+  for (const file of [...new Set(files.split("\0").filter(Boolean))]
+    .filter((file) => !file.endsWith("_test.go") && !/\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file))
+    .sort()) {
     hash.update(file + "\0");
-    hash.update(await readFile(path.join(root, file)));
+    try {
+      hash.update(await readFile(path.join(root, file)));
+    } catch (error) {
+      if (error?.code === "ENOENT") hash.update("<deleted>");
+      else throw error;
+    }
     hash.update("\0");
   }
   for (const directory of ["apps/server", "apps/cli"]) {
@@ -128,11 +134,12 @@ export async function cachedDocsInputs({
   key,
   generate,
   outputs = docsOutputs,
-  directory = path.join(root, ".turbo/docs-inputs"),
+  directory = process.env.OPENPOST_DOCS_INPUT_CACHE_DIR || path.join(root, ".turbo/docs-inputs"),
 }) {
+  const precomputedKey = process.env.OPENPOST_DOCS_INPUT_KEY?.trim() || null;
   let identity;
   try {
-    identity = await key();
+    identity = precomputedKey ?? (await key());
   } catch {
     console.log("Docs inputs: unknown input state, regenerating");
     await generate();
@@ -167,7 +174,7 @@ export async function cachedDocsInputs({
   // Never associate outputs with inputs that changed during generation.
   let after;
   try {
-    after = await key();
+    after = precomputedKey ?? (await key());
   } catch {
     return "uncached";
   }

@@ -27,6 +27,7 @@ fi
 redacted_flags=(--redact=100 --verbose --no-banner --no-color --timeout=300)
 if [ "${1:-}" = "--all-history" ]; then
   log_options="--full-history --all --diff-filter=tuxdb"
+  full_dir_scan=1
 else
   head_revision="${OPENPOST_SECRET_SCAN_HEAD:-HEAD}"
   base_revision="${OPENPOST_SECRET_SCAN_BASE:-}"
@@ -45,6 +46,11 @@ else
   else
     log_options="--max-count=1 --diff-filter=tuxdb $head_revision"
   fi
+  if [ "${CI:-}" = "true" ] || [ "${OPENPOST_SECRET_SCAN_FULL:-0}" = "1" ]; then
+    full_dir_scan=1
+  else
+    full_dir_scan=0
+  fi
 fi
 
 gitleaks git "${redacted_flags[@]}" --log-opts="$log_options" "$root"
@@ -53,23 +59,75 @@ snapshot_root="$(mktemp -d "${TMPDIR:-/tmp}/openpost-secret-scan.XXXXXX")"
 trap 'rm -rf -- "$snapshot_root"' EXIT
 tracked_snapshot="$snapshot_root/tracked"
 mkdir "$tracked_snapshot"
-tracked_index="$snapshot_root/tracked-index"
-tracked_paths="$snapshot_root/tracked-files"
-tracked_archive="$snapshot_root/tracked.tar"
-git ls-files --cached -z > "$tracked_index"
 
-while IFS= read -r -d '' path; do
-	if [ -f "./$path" ] || [ -L "./$path" ]; then
-		printf './%s\0' "$path" >> "$tracked_paths"
-	fi
-done < "$tracked_index"
-tar --no-recursion --null --files-from="$tracked_paths" --create --file="$tracked_archive"
-tar --extract --file="$tracked_archive" --directory="$tracked_snapshot"
-rm -- "$tracked_archive" "$tracked_index" "$tracked_paths"
+# Always include gitleaks config and ignore rules in the snapshot.
+for meta in .gitleaks.toml .gitleaksignore; do
+  if [ -f "./$meta" ]; then
+    ln "./$meta" "$tracked_snapshot/$meta" 2>/dev/null || cp "./$meta" "$tracked_snapshot/$meta"
+  fi
+done
 
-gitleaks dir "${redacted_flags[@]}" \
-  --config "$tracked_snapshot/.gitleaks.toml" \
-  --gitleaks-ignore-path "$tracked_snapshot" \
-  "$tracked_snapshot"
+if [ "$full_dir_scan" -eq 1 ]; then
+  # Hardlink tracked files on the same filesystem (0-byte copy, ~100ms instead of
+  # tarring and extracting 330+ MiB of assets), falling back to cp across devices.
+  bun -e '
+    import { execFileSync } from "node:child_process";
+    import { copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, symlinkSync, readlinkSync } from "node:fs";
+    import path from "node:path";
+    const dest = process.argv[1];
+    const files = execFileSync("git", ["ls-files", "--cached", "-z"], { maxBuffer: 64 << 20 })
+      .toString("utf8").split("\0").filter(Boolean);
+    const dirs = new Set();
+    for (const file of files) {
+      if (!existsSync(file)) continue;
+      const target = path.join(dest, file);
+      const dir = path.dirname(target);
+      if (!dirs.has(dir)) { mkdirSync(dir, { recursive: true }); dirs.add(dir); }
+      const stat = lstatSync(file);
+      if (stat.isSymbolicLink()) {
+        try { symlinkSync(readlinkSync(file), target); } catch {}
+      } else if (stat.isFile()) {
+        try { linkSync(file, target); } catch { copyFileSync(file, target); }
+      }
+    }
+  ' "$tracked_snapshot"
+  gitleaks dir "${redacted_flags[@]}" \
+    --config "$tracked_snapshot/.gitleaks.toml" \
+    --gitleaks-ignore-path "$tracked_snapshot" \
+    "$tracked_snapshot"
+else
+  # Local runs already scanned all candidate commits above; scan any working-tree
+  # or staged modifications without copying the entire 6,500-file repository.
+  changed_count="$(bun -e '
+    import { execFileSync } from "node:child_process";
+    import { copyFileSync, existsSync, linkSync, lstatSync, mkdirSync } from "node:fs";
+    import path from "node:path";
+    const dest = process.argv[1];
+    const collect = (args) => execFileSync("git", args, { maxBuffer: 64 << 20 })
+      .toString("utf8").split("\0").filter(Boolean);
+    const files = new Set([
+      ...collect(["diff", "--name-only", "--diff-filter=ACMR", "-z"]),
+      ...collect(["diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"]),
+      ...collect(["ls-files", "--others", "--exclude-standard", "-z"]),
+    ]);
+    let count = 0;
+    for (const file of files) {
+      if (!existsSync(file)) continue;
+      const stat = lstatSync(file);
+      if (!stat.isFile()) continue;
+      const target = path.join(dest, file);
+      mkdirSync(path.dirname(target), { recursive: true });
+      try { linkSync(file, target); } catch { copyFileSync(file, target); }
+      count++;
+    }
+    process.stdout.write(String(count));
+  ' "$tracked_snapshot")"
+  if [ "$changed_count" -gt 0 ]; then
+    gitleaks dir "${redacted_flags[@]}" \
+      --config "$tracked_snapshot/.gitleaks.toml" \
+      --gitleaks-ignore-path "$tracked_snapshot" \
+      "$tracked_snapshot"
+  fi
+fi
 
 echo "secret-scan: candidate history and current files passed"

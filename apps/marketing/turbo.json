@@ -16,6 +16,7 @@
 			]
 		},
 		"build": {
+			"dependsOn": ["^build"],
 			"inputs": [
 				"$TURBO_DEFAULT$",
 				"$TURBO_ROOT$/assets/**",

@@ -1,25 +1,19 @@
 import { describe, expect, it } from 'vitest';
-
 import {
 	billingPeriodFromSearchParams,
 	checkoutPathForPlan,
-	hostedPlans,
 	normalizeBillingPeriod,
 	normalizeHostedPlanID,
 	paddleTransactionIDFromSearchParams
 } from './billing';
+import {
+	billingPortalBody,
+	parseBillingRecoveryStatus,
+	requiresBillingRecovery
+} from './billing-recovery';
+import { purchaseChoiceErrorCode } from './purchase-choice';
 
 describe('hosted billing catalog', () => {
-	it('keeps the USD-first monthly and annual prices in the product catalog', () => {
-		expect(hostedPlans.map((plan) => [plan.id, plan.monthlyPriceUSD, plan.annualPriceUSD])).toEqual(
-			[
-				['founder', 29, 290],
-				['team', 59, 590],
-				['agency', 99, 990]
-			]
-		);
-	});
-
 	it('rejects unknown plans instead of selecting Solo', () => {
 		expect(normalizeHostedPlanID('AGENCY')).toBe('agency');
 		expect(normalizeHostedPlanID('enterprise')).toBe('');
@@ -54,14 +48,95 @@ describe('hosted billing catalog', () => {
 		).toBe('');
 		expect(paddleTransactionIDFromSearchParams(new URLSearchParams())).toBe('');
 	});
+});
 
-	it('preserves every sellable plan across monthly and annual checkout links', () => {
-		for (const plan of hostedPlans) {
-			for (const period of ['monthly', 'annual'] as const) {
-				expect(checkoutPathForPlan(plan.id, period)).toBe(
-					`/checkout?plan=${plan.id}&billing_period=${period}`
-				);
-			}
-		}
+describe('billing recovery', () => {
+	function status(providerStatus: string, accessRestricted: boolean) {
+		return {
+			organization_id: 'organization-1',
+			workspace_id: 'workspace-1',
+			status: providerStatus,
+			can_manage_billing: true,
+			access_restricted: accessRestricted
+		};
+	}
+
+	describe('billing recovery', () => {
+		it('requires canonical past-due status and restricted access', () => {
+			expect(requiresBillingRecovery(status('past_due', true))).toBe(true);
+			expect(requiresBillingRecovery(status('PAST_DUE', true))).toBe(true);
+			expect(requiresBillingRecovery(status('active', false))).toBe(false);
+			expect(requiresBillingRecovery(status('past_due', false))).toBe(false);
+			expect(requiresBillingRecovery(undefined)).toBe(false);
+		});
+
+		it('builds purpose-specific portal requests', () => {
+			expect(billingPortalBody('workspace-1', 'update_payment_method')).toEqual({
+				workspace_id: 'workspace-1',
+				purpose: 'update_payment_method'
+			});
+			expect(billingPortalBody('workspace-1')).toEqual({
+				workspace_id: 'workspace-1',
+				purpose: 'manage'
+			});
+			expect(billingPortalBody('workspace-1', 'invoices')).toEqual({
+				workspace_id: 'workspace-1',
+				purpose: 'invoices'
+			});
+			expect(billingPortalBody('workspace-1', 'billing_details')).toEqual({
+				workspace_id: 'workspace-1',
+				purpose: 'billing_details'
+			});
+			expect(billingPortalBody('workspace-1', 'cancel_subscription')).toEqual({
+				workspace_id: 'workspace-1',
+				purpose: 'cancel_subscription'
+			});
+		});
+
+		it('accepts only a complete workspace-scoped recovery status', () => {
+			expect(parseBillingRecoveryStatus(status('past_due', true))).toMatchObject(
+				status('past_due', true)
+			);
+			expect(
+				parseBillingRecoveryStatus({ ...status('past_due', true), organization_id: '' })
+			).toBeNull();
+			expect(
+				parseBillingRecoveryStatus({ ...status('past_due', true), workspace_id: '' })
+			).toBeNull();
+			expect(
+				parseBillingRecoveryStatus({
+					...status('past_due', true),
+					can_manage_billing: 'yes'
+				})
+			).toBeNull();
+			expect(parseBillingRecoveryStatus(null)).toBeNull();
+		});
+	});
+});
+
+describe('purchase choice API errors', () => {
+	it('uses the stable problem type instead of localized detail text', () => {
+		expect(
+			purchaseChoiceErrorCode({
+				type: 'urn:openpost:problem:purchase-choice:expired',
+				detail: 'La selección ya no está disponible.'
+			})
+		).toBe('expired');
+		expect(
+			purchaseChoiceErrorCode({
+				type: 'urn:openpost:problem:purchase-choice:mismatch',
+				detail: 'Copy can change without changing behavior.'
+			})
+		).toBe('mismatch');
+	});
+
+	it('fails closed for unknown or absent problem types', () => {
+		expect(purchaseChoiceErrorCode({ detail: 'purchase choice has expired' })).toBe('unavailable');
+		expect(
+			purchaseChoiceErrorCode({
+				type: 'urn:openpost:problem:purchase-choice:new-case',
+				detail: 'A future case'
+			})
+		).toBe('unavailable');
 	});
 });

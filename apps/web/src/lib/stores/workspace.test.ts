@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { client, type Workspace } from '#lib/api/client.ts';
 
+const envMock = vi.hoisted(() => ({ browser: false }));
 // oxlint-disable-next-line anti-slop/no-module-mocking
-vi.mock('$app/env', () => ({ browser: true }));
+vi.mock('$app/env', () => envMock);
 import {
 	billingQueryKeys,
 	developerQueryKeys,
@@ -13,9 +14,6 @@ import { queryClient } from '#lib/query/client.ts';
 import { WorkspaceContext } from './workspace.svelte';
 
 const mocks = { delete: vi.fn(), get: vi.fn(), patch: vi.fn() };
-vi.spyOn(client, 'GET').mockImplementation(mocks.get);
-vi.spyOn(client, 'PATCH').mockImplementation(mocks.patch);
-vi.spyOn(client, 'DELETE').mockImplementation(mocks.delete);
 
 const workspaceA = {
 	id: 'workspace-a',
@@ -95,31 +93,41 @@ function deferred<T>() {
 }
 
 const storageData = new Map<string, string>();
-vi.stubGlobal('localStorage', {
-	getItem: (key: string) => storageData.get(key) ?? null,
-	setItem: (key: string, value: string) => void storageData.set(key, String(value)),
-	removeItem: (key: string) => void storageData.delete(key),
-	clear: () => storageData.clear(),
-	key: (index: number) => [...storageData.keys()][index] ?? null,
-	get length() {
-		return storageData.size;
-	}
-});
-vi.stubGlobal('indexedDB', {
-	deleteDatabase: vi.fn()
-});
-vi.stubGlobal('window', {});
 
 describe('workspace settings state', () => {
 	beforeEach(() => {
+		envMock.browser = true;
+		vi.stubGlobal('localStorage', {
+			getItem: (key: string) => storageData.get(key) ?? null,
+			setItem: (key: string, value: string) => void storageData.set(key, String(value)),
+			removeItem: (key: string) => void storageData.delete(key),
+			clear: () => storageData.clear(),
+			key: (index: number) => [...storageData.keys()][index] ?? null,
+			get length() {
+				return storageData.size;
+			}
+		});
+		vi.stubGlobal('indexedDB', {
+			deleteDatabase: vi.fn()
+		});
+		vi.stubGlobal('window', {});
 		vi.clearAllMocks();
 		mocks.get.mockReset();
 		mocks.patch.mockReset();
 		mocks.delete.mockReset();
+		vi.spyOn(client, 'GET').mockImplementation(mocks.get);
+		vi.spyOn(client, 'PATCH').mockImplementation(mocks.patch);
+		vi.spyOn(client, 'DELETE').mockImplementation(mocks.delete);
 		queryClient.clear();
 		vi.spyOn(console, 'error').mockImplementation(() => undefined);
 		storageData.clear();
 		localStorage.removeItem('openpost_current_workspace');
+	});
+
+	afterEach(() => {
+		envMock.browser = false;
+		vi.restoreAllMocks();
+		vi.unstubAllGlobals();
 	});
 
 	it('deduplicates concurrent workspace initialization requests', async () => {

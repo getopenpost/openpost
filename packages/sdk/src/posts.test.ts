@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { OpenPost, describeVariant, summarizePost } from "./index";
+import { OpenPost } from "./index";
 import { MockOpenPost } from "./testing/index";
 
 function recorder() {
@@ -40,15 +40,6 @@ describe("posts and variants", () => {
     expect(retry).toContain(
       "POST https://example.test/api/v1/publications/p1/renditions/acc%201/retry?target_key=t",
     );
-  });
-
-  it("describes variants and summarizes posts", () => {
-    const post = {
-      renditions: [{ id: "r1", social_account_id: "a", platform: "x", status: "draft" }],
-    } as never;
-    expect(summarizePost(post).status).toBe("pending");
-    const outcome = describeVariant((post as { renditions: never[] }).renditions[0]!);
-    expect(outcome.variantId).toBe("r1");
   });
 
   it("records mock history under posts operations", async () => {

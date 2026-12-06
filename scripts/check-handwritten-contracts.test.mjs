@@ -60,8 +60,6 @@ describe("Go struct reader", () => {
   });
 });
 
-describe("SDK interface reader", () => {});
-
 const exposed = (operationId) => ({
   operationId,
   "x-openpost-automation": {

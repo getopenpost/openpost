@@ -410,10 +410,9 @@ func TestDisableStopsSync(t *testing.T) {
 
 func TestHandleJobRejectsBadPayload(t *testing.T) {
 	t.Parallel()
-	db := newPostImportTestDB(t)
-	service := NewService(db, &stubTokenSource{token: "token"})
-	require.Error(t, service.HandleJob(context.Background(), "post_import_sync", `{}`))
-	require.Error(t, service.HandleJob(context.Background(), "unknown", `{}`))
+	service := NewService(nil, nil)
+	require.ErrorContains(t, service.HandleJob(t.Context(), JobTypeSync, `{}`), "workspace_id and social_account_id are required")
+	require.ErrorContains(t, service.HandleJob(t.Context(), "unknown", `{}`), "unsupported post import job type")
 }
 
 func TestDueImportIsQueuedOnceAfterItsFirstCycle(t *testing.T) {

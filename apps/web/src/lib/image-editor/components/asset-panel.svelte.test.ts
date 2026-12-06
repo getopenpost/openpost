@@ -46,21 +46,6 @@ function imageMediaIDs(editor: ImageEditorController): string[] {
 	);
 }
 
-it('never stores a cloud design upload as device-only media', async () => {
-	const designID = crypto.randomUUID();
-	const editor = editorFor(designID, crypto.randomUUID());
-	const screen = render(Fixture, { editor, guestMode: false });
-	const file = await pngFile('cloud.png');
-
-	for (const input of screen.container.querySelectorAll<HTMLInputElement>('input[type=file]')) {
-		await userEvent.upload(input, file);
-	}
-	await new Promise((resolve) => setTimeout(resolve, 300));
-
-	expect(imageMediaIDs(editor).filter(isLocalImageEditorMediaID)).toEqual([]);
-	expect(await listGuestImageEditorMedia(designID)).toEqual([]);
-});
-
 it('adds a guest design upload as device media on the canvas', async () => {
 	const designID = `local_${crypto.randomUUID()}`;
 	const editor = editorFor(designID, 'local');

@@ -106,6 +106,9 @@
     "**/*test-fixtures*.ts",
   ],
 
+  // PostgreSQL client and server tools come from the Devenv profile, not npm.
+  "ignoreBinaries": ["initdb", "pg_ctl", "pg_isready", "createdb", "psql"],
+
   // Consumed through config files (module path strings), never imports.
   "ignoreDependencies": ["@inlang/plugin-message-format", "@inlang/plugin-m-function-matcher"],
 

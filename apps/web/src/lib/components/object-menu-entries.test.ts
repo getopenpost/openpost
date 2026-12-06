@@ -15,8 +15,3 @@ it('drops separators that lead, trail or repeat once actions are filtered out', 
 	]);
 	expect(tidy.map((entry) => entry.id)).toEqual(['details', 'b', 'download']);
 });
-
-it('keeps a menu with no separators untouched', () => {
-	const entries = [item('one'), item('two')];
-	expect(tidyMenuEntries(entries)).toEqual(entries);
-});

@@ -1,0 +1,79 @@
+import { afterEach, expect, it } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+import { page } from 'vitest/browser';
+import OpeningFocus from '@openpost/ui/components/dialog/opening-focus.fixture.svelte';
+import Placement from '@openpost/ui/components/dialog/placement.fixture.svelte';
+import '../../../../routes/layout.css';
+
+afterEach(() => {
+	document.documentElement.dir = '';
+});
+
+async function placedBox() {
+	const content = document.querySelector<HTMLElement>('[data-testid="placed-dialog"]');
+	expect(content).not.toBeNull();
+	await Promise.all(content!.getAnimations().map((animation) => animation.finished));
+	return content!.getBoundingClientRect();
+}
+
+it.each([
+	{ name: 'a centred card', props: {}, position: 'centre' },
+	{
+		name: 'a full-screen task',
+		props: { mobileLayout: 'fullscreen', class: 'p-0 sm:max-w-4xl' },
+		position: 'fullscreen'
+	},
+	{
+		name: 'a bottom sheet',
+		props: { mobileLayout: 'sheet', class: 'sm:max-w-lg' },
+		position: 'bottom'
+	}
+] as const)('places $name inside an RTL phone viewport', async ({ props, position }) => {
+	await page.viewport(390, 844);
+	document.documentElement.dir = 'rtl';
+	await render(Placement, props);
+	const box = await placedBox();
+	expect(box.left).toBeGreaterThanOrEqual(0);
+	expect(box.right).toBeLessThanOrEqual(390);
+	if (position === 'centre') {
+		expect(Math.round(box.left)).toBe(Math.round(390 - box.right));
+		expect(Math.round(box.top)).toBe(Math.round(844 - box.bottom));
+	} else {
+		expect(Math.round(box.width)).toBe(390);
+		expect(Math.round(box.bottom)).toBe(844);
+		if (position === 'fullscreen') expect(Math.round(box.top)).toBe(0);
+	}
+});
+
+it('centres a sheet as a card on a tablet', async () => {
+	await page.viewport(768, 1024);
+	document.documentElement.dir = 'rtl';
+	await render(Placement, { mobileLayout: 'sheet', class: 'sm:max-w-lg' });
+	const box = await placedBox();
+	expect(box.width).toBe(512);
+	// Centre within the fixed containing block the dialog is placed against: with classic
+	// scrollbars (Linux Chromium) scroll locking can offset it from the window edges.
+	const probe = document.body.appendChild(document.createElement('div'));
+	probe.style.cssText = 'position:fixed;inset:0;pointer-events:none';
+	const frame = probe.getBoundingClientRect();
+	probe.remove();
+	expect(Math.abs(box.left - frame.left - (frame.right - box.right))).toBeLessThanOrEqual(1);
+	expect(Math.round(box.top)).toBe(Math.round(1024 - box.bottom));
+});
+
+it('allows an outside focus choice while a nontrapping dialog opens', async () => {
+	const outside = document.createElement('button');
+	outside.textContent = 'Continue outside';
+	document.body.append(outside);
+	try {
+		await render(OpeningFocus, {
+			onOpenAutoFocus: () => queueMicrotask(() => outside.focus())
+		});
+		await new Promise<void>((resolve) =>
+			requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+		);
+		expect(document.activeElement).toBe(outside);
+	} finally {
+		outside.remove();
+	}
+});

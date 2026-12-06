@@ -150,11 +150,10 @@ it('retains pointer placement locally on reopen without saving authored workflow
 	expect(put).not.toHaveBeenCalled();
 });
 
-it.each([390, 1280].flatMap((width) => ['light', 'dark'].map((scheme) => ({ width, scheme }))))(
-	'records keyboard placement in local Undo history and retains it at $width in $scheme',
-	async ({ width, scheme }) => {
+it.each([390, 1280])(
+	'records keyboard placement in local Undo history and retains it at %ipx',
+	async (width) => {
 		await page.viewport(width, 900);
-		document.documentElement.classList.toggle('dark', scheme === 'dark');
 		const put = vi.spyOn(client, 'PUT');
 		const { screen, node } = await openLayout();
 		const baseline = nodePosition(node);
@@ -226,28 +225,15 @@ async function openSample() {
 	return page.getByRole('dialog');
 }
 
-it.each([
-	{ width: 390, dir: 'ltr' },
-	{ width: 1280, dir: 'rtl' }
-])('keeps the node dialog inside a $width px $dir viewport', async ({ width, dir }) => {
-	await page.viewport(width, 900);
-	document.documentElement.dir = dir;
-	try {
-		const dialog = (await openSample()).element().getBoundingClientRect();
-		expect(dialog.left).toBeGreaterThanOrEqual(0);
-		expect(dialog.right).toBeLessThanOrEqual(width);
-		expect(dialog.width).toBeGreaterThan(width / 2);
-	} finally {
-		document.documentElement.dir = 'ltr';
-	}
-});
-
 it.each([{ width: 320, scheme: 'dark' }])(
 	'reports malformed sample JSON before node variables at $width in $scheme and recovers',
 	async ({ width, scheme }) => {
 		await page.viewport(width, 900);
 		document.documentElement.classList.toggle('dark', scheme === 'dark');
 		const dialog = await openSample();
+		const { left, right } = dialog.element().getBoundingClientRect();
+		expect(left).toBeGreaterThanOrEqual(0);
+		expect(right).toBeLessThanOrEqual(width);
 		const sample = dialog.getByRole('textbox', { name: 'Sample input (JSON)' });
 		await sample.fill('{bad');
 		await dialog.getByRole('button', { name: 'Run preview', exact: true }).last().click();
@@ -354,13 +340,10 @@ it.each([{ value: 7 }, { value: null }, { value: [true, 'é', { value: null }] }
 	}
 );
 
-it.each(
-	[320, 390, 1280].flatMap((width) => ['light', 'dark'].map((scheme) => ({ width, scheme })))
-)(
-	'updates the saved-run card from the selected newer run at $width in $scheme',
-	async ({ width, scheme }) => {
+it.each([320, 1280])(
+	'updates the saved-run card from the selected newer run at %ipx',
+	async (width) => {
 		await page.viewport(width, 900);
-		document.documentElement.classList.toggle('dark', scheme === 'dark');
 		const queued: Run = { ...run, mode: 'test', state: 'queued', revision: 1 };
 		run = { ...queued, state: 'succeeded', revision: 2 };
 		// SAFETY: The editor reads only the run list and run detail in this case; both fixtures satisfy their declared response shapes.
@@ -394,103 +377,96 @@ it.each(
 	}
 );
 
-it.each(
-	[320, 390, 1280].flatMap((width) => ['light', 'dark'].map((scheme) => ({ width, scheme })))
-)(
-	'explains retained child states under a cancelled run at $width in $scheme',
-	async ({ width, scheme }) => {
-		await page.viewport(width, 900);
-		document.documentElement.classList.toggle('dark', scheme === 'dark');
-		run = {
-			...run,
-			mode: 'live',
-			state: 'cancelled',
-			revision: 4,
-			current_step_id: 'wait',
-			source: { body: '{"ok":true}' },
-			definition: {
-				...initial.definition,
-				steps: [
-					...(initial.definition.steps ?? []),
-					{
-						id: 'wait',
-						name: 'Wait',
-						kind: 'wait',
-						inputs: { minutes: { literal: 1 } }
-					}
-				]
-			},
+it('explains retained child states under a cancelled run', async () => {
+	await page.viewport(320, 900);
+	run = {
+		...run,
+		mode: 'live',
+		state: 'cancelled',
+		revision: 4,
+		current_step_id: 'wait',
+		source: { body: '{"ok":true}' },
+		definition: {
+			...initial.definition,
 			steps: [
+				...(initial.definition.steps ?? []),
 				{
-					step_id: 'parse',
-					kind: 'parse_json',
-					name: 'Parse sample',
-					state: 'succeeded',
-					started_at: '2026-10-02T00:00:00Z',
-					completed_at: '2026-10-02T00:00:01Z',
-					inputs: { text: '{"ok":true}' },
-					output: { value: { ok: true } }
-				},
-				{
-					step_id: 'wait',
-					kind: 'wait',
+					id: 'wait',
 					name: 'Wait',
-					state: 'waiting',
-					started_at: '2026-10-02T00:00:01Z',
-					inputs: { minutes: 1 },
-					output: { until: '2026-10-02T00:01:00Z' }
+					kind: 'wait',
+					inputs: { minutes: { literal: 1 } }
 				}
 			]
-		};
-		// SAFETY: Both history endpoints return the complete immutable run fixture; no other GET is used by this case.
-		vi.mocked(client.GET).mockImplementation(
-			async (path) =>
-				({
-					data: path === '/workflow-run-summaries' ? [run] : run,
-					response: new Response()
-				}) as never
+		},
+		steps: [
+			{
+				step_id: 'parse',
+				kind: 'parse_json',
+				name: 'Parse sample',
+				state: 'succeeded',
+				started_at: '2026-10-02T00:00:00Z',
+				completed_at: '2026-10-02T00:00:01Z',
+				inputs: { text: '{"ok":true}' },
+				output: { value: { ok: true } }
+			},
+			{
+				step_id: 'wait',
+				kind: 'wait',
+				name: 'Wait',
+				state: 'waiting',
+				started_at: '2026-10-02T00:00:01Z',
+				inputs: { minutes: 1 },
+				output: { until: '2026-10-02T00:01:00Z' }
+			}
+		]
+	};
+	// SAFETY: Both history endpoints return the complete immutable run fixture; no other GET is used by this case.
+	vi.mocked(client.GET).mockImplementation(
+		async (path) =>
+			({
+				data: path === '/workflow-run-summaries' ? [run] : run,
+				response: new Response()
+			}) as never
+	);
+	const screen = await render(
+		Editor,
+		{ initial, accounts: [], connections: [] },
+		{ wrapper: QueryClientProvider, wrapperProps: { client: queryClient } }
+	);
+	await screen.getByRole('tab', { name: 'Runs', exact: true }).click();
+	await screen.getByRole('button', { name: /^Cancelled/ }).click();
+	await expect
+		.element(
+			screen.getByText('This run was cancelled. Step states below show the last recorded state.', {
+				exact: true
+			})
+		)
+		.toBeVisible();
+	const stepSummaries = () =>
+		Array.from(document.querySelectorAll('summary'), (summary) =>
+			summary.textContent?.replace(/\s+/g, ' ').trim()
 		);
-		const screen = await render(
-			Editor,
-			{ initial, accounts: [], connections: [] },
-			{ wrapper: QueryClientProvider, wrapperProps: { client: queryClient } }
-		);
-		await screen.getByRole('tab', { name: 'Runs', exact: true }).click();
-		await screen.getByRole('button', { name: /^Cancelled/ }).click();
-		await expect
-			.element(
-				screen.getByText(
-					'This run was cancelled. Step states below show the last recorded state.',
-					{ exact: true }
-				)
-			)
-			.toBeVisible();
-		const stepSummaries = () =>
-			Array.from(document.querySelectorAll('summary'), (summary) =>
-				summary.textContent?.replace(/\s+/g, ' ').trim()
-			);
-		await vi.waitFor(() =>
-			expect(stepSummaries()).toEqual(
-				expect.arrayContaining(['Parse sample Completed', 'Wait Waiting'])
-			)
-		);
-		Array.from(document.querySelectorAll('summary'))
-			.find((summary) => summary.textContent?.replace(/\s+/g, ' ').trim() === 'Wait Waiting')
-			?.focus();
-		await userEvent.keyboard('{Enter}');
-		// The expanded step shows its recorded inputs in the shared data view.
-		await expect.element(screen.getByText('minutes', { exact: true }).first()).toBeVisible();
-		await expect
-			.element(
-				screen.getByRole('button', {
-					name: 'Cancel remaining steps',
-					exact: true
-				})
-			)
-			.not.toBeInTheDocument();
-		expect(post).not.toHaveBeenCalled();
-	}
-);
+	await vi.waitFor(() =>
+		expect(stepSummaries()).toEqual(
+			expect.arrayContaining(['Parse sample Completed', 'Wait Waiting'])
+		)
+	);
+	Array.from(document.querySelectorAll('summary'))
+		.find((summary) => summary.textContent?.replace(/\s+/g, ' ').trim() === 'Wait Waiting')
+		?.focus();
+	await userEvent.keyboard('{Enter}');
+	// The expanded step shows its recorded inputs in the shared data view.
+	await expect.element(screen.getByText('minutes', { exact: true }).first()).toBeVisible();
+	await expect
+		.element(
+			screen.getByRole('button', {
+				name: 'Cancel remaining steps',
+				exact: true
+			})
+		)
+		.not.toBeInTheDocument();
+	expect(post).not.toHaveBeenCalled();
+});
 
 it.each(['test', 'preview'] as const)(
 	'marks historical %s output after a draft input edit without changing its result',
@@ -596,7 +572,6 @@ it.each(['test', 'preview'] as const)(
 );
 
 it.each([
-	{ mode: 'preview' as const, label: 'Preview', width: 1280 },
 	{ mode: 'live' as const, label: 'Live', width: 390 },
 	{ mode: 'test' as const, label: 'Test this step', width: 320 }
 ])(

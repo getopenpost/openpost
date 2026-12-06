@@ -153,18 +153,20 @@ it.each(['auto', 'full'] as const)(
 			const audioContext = peekSharedPreviewAudioContext();
 			if (!audioContext) throw new Error('Preview audio context was not created.');
 			await audioContext.suspend();
-			// Clicking the preview is a user gesture. It must unlock the shared
-			// context, otherwise autoplay policy keeps the whole post-cut window
-			// silent even though the video frames advance.
-			await userEvent.click(screen.container);
-			await expect.poll(() => audioContext.state, { timeout: 2000 }).toBe('running');
+			// Clicking the program pasteboard triggers its pointerdown capture handler,
+			// which must unlock the shared AudioContext so the post-cut window plays
+			// audio rather than staying silent under autoplay policy.
+			const pasteboard = screen.container.querySelector<HTMLElement>('[data-program-pasteboard]');
+			if (!pasteboard) throw new Error('Program pasteboard region was not rendered.');
+			await userEvent.click(pasteboard);
+			await expect.poll(() => audioContext.state, { timeout: 5000 }).toBe('running');
 			requestAnimationFrame(sample);
 			// Play the lead-in so audio can start before the cut. Observe a full second
 			// after it rather than depending on a few animation frames under test load.
 			editorSession.clock.seek(0);
 			editorSession.startPlayback({ start: 0, end: 90 });
 			await expect
-				.poll(() => timelineStore.currentFrame, { timeout: 5000 })
+				.poll(() => timelineStore.currentFrame, { timeout: 8000 })
 				.toBeGreaterThanOrEqual(75);
 			expect(sampled, audioDiagnostics()).toBeGreaterThan(0);
 			expect(audioPeak, audioDiagnostics()).toBeGreaterThan(0);

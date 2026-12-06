@@ -11,6 +11,12 @@
 		"test:server": {
 			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/posthog-source-maps.ts"]
 		},
+		"test:browser": {
+			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/posthog-source-maps.ts"]
+		},
+		"test:production": {
+			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/posthog-source-maps.ts"]
+		},
 		"build": {
 			"inputs": [
 				"$TURBO_DEFAULT$",

@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import os from "node:os";
 import { fileURLToPath } from "node:url";
 
 import { adminDatabaseURL, e2eDatabaseName, e2eDatabaseURL } from "./database";
@@ -25,7 +26,10 @@ const usePrebuiltArtifact = process.env.OPENPOST_E2E_PREBUILT === "1";
 // CI builds the dev-tagged server once (with the frontend embedded) and every
 // shard starts that binary instead of compiling it again with `go run`.
 const serverBinary = process.env.OPENPOST_APP_E2E_SERVER_BINARY;
-const workers = Number(process.env.OPENPOST_APP_E2E_WORKERS ?? 2);
+const defaultWorkers = process.env.CI
+  ? 2
+  : Math.min(5, Math.max(2, Math.floor(os.cpus().length / 2)));
+const workers = Number(process.env.OPENPOST_APP_E2E_WORKERS ?? defaultWorkers);
 const chromiumExecutablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
 // Extra Chromium flags for local runs whose browser renders differently from
 // the pinned CI browser (for example newer engines without overlay
@@ -65,9 +69,10 @@ export default defineConfig({
   workers,
   forbidOnly: !!process.env.CI,
   // CI retries a failed test once so a single timing flake cannot fail the
-  // run; the GitHub reporter still annotates every flaky test. The nightly
-  // qualification run rejects flakes so they keep getting fixed.
-  retries: process.env.CI ? 1 : 0,
+  // run; the GitHub reporter still annotates every flaky test. Local runs match
+  // that retry budget unless overridden. The nightly qualification run rejects
+  // flakes so they keep getting fixed.
+  retries: process.env.CI ? 1 : Number(process.env.OPENPOST_APP_E2E_RETRIES ?? 1),
   failOnFlakyTests: process.env.GITHUB_EVENT_NAME === "schedule",
   reporter: process.env.CI
     ? [["github"], ["html", { open: "never", outputFolder: `${repositoryRoot}/playwright-report` }]]

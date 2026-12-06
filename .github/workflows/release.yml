@@ -59,9 +59,8 @@ jobs:
           echo "previous_tag=$previous_tag" >> "$GITHUB_OUTPUT"
           bun scripts/release-distribution-plan.mjs "$previous_tag" "$GITHUB_SHA" > distribution-plan.txt
           cat distribution-plan.txt >> "$GITHUB_OUTPUT"
-          if grep -qx 'cli=true' distribution-plan.txt; then
-            bun -e 'const pkg=await Bun.file("packages/cli/package.json").json(); if(pkg.openpost?.releaseTag!==process.env.GITHUB_REF_NAME) throw Error("Changed CLI requires a new wrapper version pinned to this release tag before publication");'
-          fi
+          # release ship prepares these before tagging; this re-checks the tag.
+          bun scripts/release-identities.mjs check "$previous_tag" "$GITHUB_REF_NAME" "$GITHUB_SHA"
           bun scripts/release-distribution-plan.mjs "$previous_tag" "$GITHUB_SHA" --json > distribution-plan.json
           bun scripts/release-reuse-notes.mjs "$GITHUB_REF_NAME" distribution-plan.json reused-downloads.md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -220,7 +219,7 @@ jobs:
     # Every target cross-compiles on Linux. The v7 SQLite importer uses the
     # pure-Go modernc driver, so darwin and windows need no cgo and no macOS
     # runner queue on the release path.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: setup
     timeout-minutes: 15
     permissions:
@@ -234,15 +233,12 @@ jobs:
           - { os: windows, arch: amd64, cgo: "0", ext: ".exe" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
-          sparse-checkout-cone-mode: false
-      # The shared setup restores the Go module and build cache main CI saved.
+      # Restores the populated Go module + per-target build cache.
       - uses: ./.github/actions/setup
         with:
           go: "true"
+          go-cache-scope: ${{ matrix.os }}-${{ matrix.arch }}
+          go-cache-save: "true"
           install: "false"
       - name: Download the frontend the qualifying CI run tested
         env:
@@ -268,7 +264,7 @@ jobs:
 
   build-cli:
     name: Build CLI and MCP binaries
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: setup
     if: needs.setup.outputs.cli_changed == 'true'
     timeout-minutes: 10
@@ -276,15 +272,37 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: ./.github/actions/setup
         with:
-          go-version-file: apps/cli/go.mod
-          cache-dependency-path: apps/cli/go.sum
-      # Every target is a pure-Go cross-compile, so one runner builds them all.
+          go: "true"
+          go-cache-scope: cli
+          go-cache-save: "true"
+          install: "false"
+      # Every target is a pure-Go cross-compile, so build all 4 targets concurrently.
       - name: Build and checksum CLI and MCP binaries
         shell: bash
         run: |
           set -euo pipefail
+          pids=()
+          for target in linux/amd64 linux/arm64 darwin/arm64 windows/amd64; do
+            (
+              set -euo pipefail
+              os="${target%/*}"
+              arch="${target#*/}"
+              ext=""
+              [[ "$os" == windows ]] && ext=".exe"
+              for command in cli mcp; do
+                source="./cmd/openpost"
+                [[ "$command" == mcp ]] && source="./cmd/openpost-mcp"
+                asset="openpost-${command}-${os}-${arch}${ext}"
+                (cd apps/cli && CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -ldflags="-s -w -X main.version=${GITHUB_REF_NAME}" -o "../../${asset}" "$source")
+                sha256sum "$asset" > "${asset}.sha256"
+                sha256sum --check "${asset}.sha256"
+              done
+            ) &
+            pids+=("$!")
+          done
+          for pid in "${pids[@]}"; do wait "$pid"; done
           assets=()
           for target in linux/amd64 linux/arm64 darwin/arm64 windows/amd64; do
             os="${target%/*}"
@@ -292,12 +310,7 @@ jobs:
             ext=""
             [[ "$os" == windows ]] && ext=".exe"
             for command in cli mcp; do
-              source="./cmd/openpost"
-              [[ "$command" == mcp ]] && source="./cmd/openpost-mcp"
               asset="openpost-${command}-${os}-${arch}${ext}"
-              (cd apps/cli && CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -ldflags="-s -w -X main.version=${GITHUB_REF_NAME}" -o "../../${asset}" "$source")
-              sha256sum "$asset" > "${asset}.sha256"
-              sha256sum --check "${asset}.sha256"
               assets+=("$asset" "${asset}.sha256")
             done
           done
@@ -387,11 +400,6 @@ jobs:
       digest: ${{ steps.promote.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
-          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
@@ -520,6 +528,11 @@ jobs:
           node-version: "24.19.0"
       - name: Install the trusted-publishing npm CLI
         run: npm install --global "npm@${NPM_CLI_VERSION}"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile
       # Main CI checked this exact package source; build only what packs.
       - name: Build the package
@@ -569,6 +582,11 @@ jobs:
           node-version: "24.19.0"
       - name: Install the trusted-publishing npm CLI
         run: npm install --global "npm@${NPM_CLI_VERSION}"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile
       # Main CI checked this exact package source; build only what packs.
       - name: Build the package
@@ -613,6 +631,11 @@ jobs:
           node-version: "24.19.0"
       - name: Install the trusted-publishing npm CLI
         run: npm install --global "npm@${NPM_CLI_VERSION}"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile
       # Main CI checked this exact package source; build only what packs.
       - name: Build the package
@@ -674,11 +697,8 @@ jobs:
   publish-release:
     name: Publish complete deployed release
     runs-on: ubuntu-latest
-    # build-android is intentionally not a need: a skipped need would skip
-    # publication. Server-only releases publish core assets; mobile releases
-    # wait below for the parallel signing job to attach its APK.
-    needs: [setup, promote-image, deploy-production]
-    if: ${{ !cancelled() && needs.setup.result == 'success' && needs.promote-image.result == 'success' && needs.deploy-production.result == 'success' }}
+    needs: [setup, promote-image, deploy-production, build-android]
+    if: ${{ !cancelled() && needs.setup.result == 'success' && needs.promote-image.result == 'success' && needs.deploy-production.result == 'success' && (needs.build-android.result == 'success' || (needs.setup.outputs.mobile_changed == 'false' && needs.build-android.result == 'skipped')) }}
     permissions:
       actions: read
       contents: write
@@ -702,15 +722,6 @@ jobs:
           # Server-only releases publish core assets without Android packaging;
           # mobile releases verify the full set including the signed APK.
           asset_scope="$([[ "$MOBILE_CHANGED" == 'true' ]] && echo '--complete' || echo '--core')"
-          if [[ "$MOBILE_CHANGED" == 'true' ]]; then
-            # The signing job runs in parallel; wait for its APK before the
-            # full-set verification instead of coupling the job graph.
-            for _ in $(seq 1 40); do
-              apk_count="$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[] | select(.name == "openpost-app-android.apk")] | length')"
-              [[ "$apk_count" -ge 1 ]] && break
-              sleep 30
-            done
-          fi
           bun scripts/release-notes.mjs "$GITHUB_REF_NAME" > release-notes.md
           cat reused-downloads.md >> release-notes.md
           release_id="$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json databaseId --jq '.databaseId')"

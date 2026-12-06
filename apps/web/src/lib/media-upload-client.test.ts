@@ -197,29 +197,25 @@ describe('media-upload-client', () => {
 });
 
 describe('withUploadRetry', () => {
-	let originalWindow: typeof globalThis.window;
-
 	beforeEach(() => {
-		originalWindow = globalThis.window;
-		// Provide a minimal window so abortableDelay works in server-side tests.
-		const windowStub = { setTimeout, clearTimeout };
-		// SAFETY: windowStub provides only the two timer functions abortableDelay
-		// reads from window; no other window members are observed.
-		(globalThis as { window?: unknown }).window = windowStub;
+		vi.useFakeTimers();
+		vi.stubGlobal('window', { setTimeout, clearTimeout });
 	});
 
 	afterEach(() => {
-		globalThis.window = originalWindow;
+		vi.unstubAllGlobals();
+		vi.useRealTimers();
 	});
 
 	it('retries transient failures and succeeds', async () => {
 		let attempts = 0;
-		const result = await withUploadRetry(async () => {
+		const result = withUploadRetry(async () => {
 			attempts++;
 			if (attempts < 3) throw new UploadRequestError('server error', 500);
 			return 'ok';
 		});
-		expect(result).toBe('ok');
+		await vi.runAllTimersAsync();
+		await expect(result).resolves.toBe('ok');
 		expect(attempts).toBe(3);
 	});
 });

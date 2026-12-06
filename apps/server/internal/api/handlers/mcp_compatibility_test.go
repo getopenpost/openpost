@@ -21,6 +21,12 @@ const compatibilityPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQV
 
 func TestMCPBase64UploadRejectsInvalidOrUnauthorizedFiles(t *testing.T) {
 	t.Parallel()
+	srv := newMCPTestServer(t)
+	ctx := t.Context()
+	srv.handler.auth = mcpScopeAuthenticator{
+		"read-token": {UserID: "user-1", Scope: "mcp:read", WorkspaceID: "ws-1"},
+		"web-token":  {UserID: "user-1"},
+	}
 	for _, tc := range []struct{ name, token, workspace, filename, content, mime, errorText string }{
 		{"read scope", "read-token", "ws-1", "launch.png", compatibilityPNG, "", "mcp:read"},
 		{"viewer", "web-token", "ws-1", "launch.png", compatibilityPNG, "", "edit access"},
@@ -33,13 +39,13 @@ func TestMCPBase64UploadRejectsInvalidOrUnauthorizedFiles(t *testing.T) {
 		{"invalid data URL", "web-token", "ws-1", "launch.png", "data:image/png," + compatibilityPNG, "", "base64"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := newMCPTestServer(t)
-			if tc.token == "read-token" {
-				srv.handler.auth = mcpScopeAuthenticator{"read-token": {UserID: "user-1", Scope: "mcp:read", WorkspaceID: "ws-1"}}
-			}
 			if tc.name == "viewer" {
 				_, err := srv.db.NewUpdate().Model((*models.WorkspaceMember)(nil)).Set("role = ?", models.WorkspaceRoleViewer).Where("workspace_id = ? AND user_id = ?", "ws-1", "user-1").Exec(t.Context())
 				require.NoError(t, err)
+				t.Cleanup(func() {
+					_, err := srv.db.NewUpdate().Model((*models.WorkspaceMember)(nil)).Set("role = ?", models.WorkspaceRoleAdmin).Where("workspace_id = ? AND user_id = ?", "ws-1", "user-1").Exec(ctx)
+					require.NoError(t, err)
+				})
 			}
 			args := map[string]any{"workspace_id": tc.workspace, "filename": tc.filename, "content_base64": tc.content}
 			if tc.mime != "" {
@@ -60,7 +66,7 @@ func TestMCPBase64UploadRejectsInvalidOrUnauthorizedFiles(t *testing.T) {
 
 func TestMCPInboxReadsOrphansAndEnforcesScopeBeforeMutations(t *testing.T) {
 	t.Parallel()
-	srv := newMCPTestServer(t)
+	srv := newMCPProtocolTestServer()
 	db := testdb.New(t)
 	for _, row := range []any{
 		&models.User{ID: "user-1", Email: "inbox@example.test"},
@@ -74,6 +80,7 @@ func TestMCPInboxReadsOrphansAndEnforcesScopeBeforeMutations(t *testing.T) {
 		require.NoError(t, err)
 	}
 	srv.db, srv.handler.db = db, db
+	srv.handler.SetFeatureGate(alwaysEnabledMCPGate{})
 	srv.handler.SetEngagementService(engagement.NewService(srv.db, nil, nil))
 	srv.handler.auth = mcpScopeAuthenticator{
 		"read":  {UserID: "user-1", Scope: "mcp:read", WorkspaceID: "ws-1"},

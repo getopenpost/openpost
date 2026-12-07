@@ -9,4 +9,6 @@
 
 ### Fixed
 
+- A Discord picker selection now pings only the selected text, even when the same message contains a typed mention of the same role or another broadcast. New broadcast selections stay bound to the Discord server where you chose them.
+
 - Explain what a Discord bot needs when a mention option is unavailable, and document enabling Server Members Intent and the @everyone permission.

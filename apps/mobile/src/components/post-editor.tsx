@@ -8,6 +8,7 @@ import { useDrawerInputSpace } from "@/components/bottom-drawer";
 import { EnrichedTextInput, type EnrichedTextInputInstance } from "react-native-enriched-html";
 import { nativePostHTML, nativePostValue, nativePostTextChange } from "@/lib/post-editor-value";
 import {
+  accountMentionMinimumQueryLength,
   supportsAccountMentionLookup,
   type PostTextValue,
   type MentionCandidate,
@@ -66,6 +67,7 @@ export function PostEditor({
   const libraryMode = !accountId && !!workspaceId;
   const supported =
     libraryMode || (!!accountId && supportsAccountMentionLookup(platform ?? "", accountKind));
+  const minimumQueryLength = accountMentionMinimumQueryLength(platform ?? "", accountKind);
   useEffect(() => {
     rememberMentionClipboardTargets(workspaceId, value.mentions ?? []);
   }, [value, workspaceId]);
@@ -90,19 +92,23 @@ export function PostEditor({
     const timer = setTimeout(() => setDebounced(query ?? ""), 180);
     return () => clearTimeout(timer);
   }, [query]);
-  const showingSuggestions = supported && query !== null && (libraryMode || query.length >= 2);
+  const canSearchAccount = query !== null && query.trim().length >= minimumQueryLength;
+  const showingSuggestions = supported && query !== null && (libraryMode || canSearchAccount);
   useEffect(() => {
     if (!showingSuggestions) reserveInputSpace(0);
     return () => reserveInputSpace(0);
   }, [showingSuggestions, reserveInputSpace]);
+  const searchOptions = mentionLookupQueryOptions(
+    nativeMentionLookupAPI,
+    workspaceId,
+    accountId ?? "",
+    debounced,
+    minimumQueryLength,
+  );
   const search = useQuery({
-    ...mentionLookupQueryOptions(nativeMentionLookupAPI, workspaceId, accountId ?? "", debounced),
+    ...searchOptions,
     enabled:
-      !libraryMode &&
-      supported &&
-      query !== null &&
-      query === debounced &&
-      query.trim().length >= 2,
+      searchOptions.enabled && !libraryMode && supported && canSearchAccount && query === debounced,
   });
   const library = useQuery({
     ...savedMentionsQueryOptions(nativeSavedMentionAPI, workspaceId),
@@ -131,7 +137,7 @@ export function PostEditor({
       : [];
   const loading = libraryMode
     ? library.isFetching
-    : query !== null && query.trim().length >= 2 && (!active || search.isFetching);
+    : canSearchAccount && (!active || search.isFetching);
   const lookupError =
     active && search.error
       ? search.error instanceof OpenPostQueryError && search.error.status === 403

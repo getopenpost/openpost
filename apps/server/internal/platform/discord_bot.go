@@ -551,19 +551,12 @@ func (d *DiscordBotAdapter) publish(ctx context.Context, guildID string, req *Pu
 	if len(media) > 0 && channelPermissions&discordPermissionAttachFiles == 0 {
 		return PublishResult{}, &HTTPError{StatusCode: http.StatusForbidden, Code: discordAttachmentPermissionLostCode}
 	}
-	content, selected, err := encodeDiscordMentions(req.Content, req.Settings)
-	if err != nil {
-		return PublishResult{}, &HTTPError{StatusCode: http.StatusBadRequest, Code: "discord_mentions_invalid"}
-	}
-	mentions, err := d.approvedMentions(ctx, permissionContext, channelPermissions, req.Settings)
+	content, mentions, err := encodeDiscordMentions(req.Content, guildID, req.Settings)
 	if err != nil {
 		return PublishResult{}, err
 	}
-	if !selected.empty() {
-		if err := d.validateDiscordMentionAllowance(ctx, permissionContext, channelPermissions, selected); err != nil {
-			return PublishResult{}, err
-		}
-		mentions = mentions.union(selected)
+	if err := d.validateDiscordMentionAllowance(ctx, permissionContext, channelPermissions, mentions); err != nil {
+		return PublishResult{}, err
 	}
 
 	body, err := json.Marshal(discordBotMessagePayload(req, content, media, embeds, mentions))
@@ -977,24 +970,17 @@ type discordMentionAllowance struct {
 	roles    []string
 }
 
-func (d *DiscordBotAdapter) approvedMentions(ctx context.Context, permissionContext discordPermissionContext, channelPermissions uint64, settings map[string]interface{}) (discordMentionAllowance, error) {
+func discordLegacyMentionAllowance(settings map[string]any) (discordMentionAllowance, error) {
 	switch strings.TrimSpace(stringSetting(settings, "mention_policy")) {
 	case "", "none":
 		return discordMentionAllowance{}, nil
 	case "everyone":
-		if channelPermissions&discordPermissionMentionEveryone == 0 {
-			return discordMentionAllowance{}, &HTTPError{StatusCode: http.StatusForbidden, Code: discordMentionPermissionLostCode}
-		}
 		return discordMentionAllowance{everyone: true}, nil
 	case "selected":
-		allowance := discordMentionAllowance{
+		return discordMentionAllowance{
 			users: uniqueDiscordIDs(stringSliceSetting(settings, "mention_user_ids")),
 			roles: uniqueDiscordIDs(stringSliceSetting(settings, "mention_role_ids")),
-		}
-		if err := d.validateDiscordMentionAllowance(ctx, permissionContext, channelPermissions, allowance); err != nil {
-			return discordMentionAllowance{}, err
-		}
-		return allowance, nil
+		}, nil
 	default:
 		return discordMentionAllowance{}, &HTTPError{StatusCode: http.StatusBadRequest, Code: "discord_mention_policy_invalid"}
 	}

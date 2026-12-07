@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   joinPostText,
+  mentionTarget,
   postTextForDestination,
   nativeMentionTarget,
   readMentionMetadata,
@@ -69,4 +70,13 @@ it("keeps selected Discord mentions and searches only bot-connected Discord acco
   expect(supportsAccountMentionLookup("discord", "webhook")).toBe(false);
   expect(supportsAccountMentionLookup("bluesky")).toBe(true);
   expect(supportsAccountMentionLookup("x")).toBe(false);
+});
+
+it("preserves the guild of a Discord broadcast and accepts legacy unscoped selections", () => {
+  const legacy = { provider: "discord", kind: "everyone", id: "here" };
+  const selected = { ...legacy, authority: "123" };
+  expect(mentionTarget(legacy)).toEqual(legacy);
+  expect(mentionTarget(selected)).toEqual(selected);
+  expect(mentionTarget({ ...legacy, authority: "https://discord.com" })).toBeNull();
+  expect(mentionTarget({ ...selected, kind: "role", id: "555" })).toBeNull();
 });

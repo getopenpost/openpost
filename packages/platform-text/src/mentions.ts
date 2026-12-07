@@ -107,6 +107,14 @@ export function mentionTarget(value: unknown, allowProfile = true): MentionTarge
     return { provider, kind, id, profiles: parsed };
   }
   if (profiles !== undefined || kind === "profile") return null;
+  if (provider === "discord") {
+    if (kind === "everyone") {
+      if (id !== "everyone" && id !== "here") return null;
+      if (typeof authority === "string" && authority && !discordSnowflake(authority)) return null;
+    } else if ((kind !== "person" && kind !== "role") || authority || !discordSnowflake(id)) {
+      return null;
+    }
+  }
   return {
     provider,
     kind,
@@ -114,6 +122,10 @@ export function mentionTarget(value: unknown, allowProfile = true): MentionTarge
     ...(typeof authority === "string" ? { authority } : {}),
     ...(typeof handle === "string" ? { handle } : {}),
   };
+}
+
+function discordSnowflake(value: string): boolean {
+  return value.length > 0 && value.length <= 20 && !/[^0-9]/.test(value);
 }
 
 export function nativeMentionTarget(value: unknown): NativeMentionTarget | null {
@@ -267,4 +279,8 @@ export function joinPostText(values: readonly PostTextValue[]): PostTextValue {
 export function supportsAccountMentionLookup(platform: string, accountKind?: string): boolean {
   if (platform === "discord") return accountKind === "bot";
   return platform === "bluesky" || platform === "mastodon" || platform === "linkedin";
+}
+
+export function accountMentionMinimumQueryLength(platform: string, accountKind?: string): 0 | 2 {
+  return platform === "discord" && accountKind === "bot" ? 0 : 2;
 }

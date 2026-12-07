@@ -18,6 +18,7 @@ export function mentionLookupQueryOptions(
   workspaceId: string,
   accountId: string,
   query: string,
+  minimumQueryLength = 2,
 ) {
   const normalized = query.trim();
   const queryKey = openPostWorkspaceKey(
@@ -30,7 +31,7 @@ export function mentionLookupQueryOptions(
   return {
     ...openPostQueryPolicy(queryStaleTime),
     queryKey,
-    enabled: Boolean(workspaceId && accountId && normalized.length >= 2),
+    enabled: Boolean(workspaceId && accountId && normalized.length >= minimumQueryLength),
     queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
       api.lookupMentions(workspaceId, accountId, normalized, signal),
   };

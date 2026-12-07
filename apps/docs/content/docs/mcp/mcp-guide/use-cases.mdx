@@ -60,8 +60,9 @@ Mention the right people in the Bluesky version of this draft. Search each name,
 
 <Steps>
   <Step title="Search through the account.">
-    `lookup_mentions` takes `workspace_id`, `account_id` and a `query` of 2 to 100 characters. For
-    LinkedIn, supply the exact company page vanity name.
+    Pass `workspace_id`, `account_id`, and a `query` of 2 to 100 characters to `lookup_mentions`.
+    For LinkedIn, use the exact company page vanity name. To list roles and broadcast mentions for a
+    Discord bot account, omit `query`.
   </Step>
   <Step title="Keep the identity paired with its text.">
     Put the returned target and label in the segment's `settings.mentions`, with version 1 and UTF-8

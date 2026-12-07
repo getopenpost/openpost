@@ -12,12 +12,13 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/providerpolicy"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
 type MentionLookupInput struct {
 	AccountID string `path:"account_id" doc:"Connected destination account"`
-	Query     string `query:"query" minLength:"2" maxLength:"100" doc:"Account search, or exact LinkedIn company vanity name"`
+	Query     string `query:"query" maxLength:"100" doc:"Use 2 to 100 characters, or an exact LinkedIn company vanity name. For Discord bots, omit the query to list roles and broadcast mentions."`
 }
 type MentionLookupOutput struct {
 	Body struct {
@@ -33,15 +34,15 @@ func (h *DestinationOptionsHandler) registerMentionLookup(api huma.API) {
 }
 func (h *DestinationOptionsHandler) lookupAccountMentions(ctx context.Context, input *MentionLookupInput, userID string) (*MentionLookupOutput, error) {
 	input.Query = strings.TrimSpace(input.Query)
-	if utf8.RuneCountInString(input.Query) < 2 || utf8.RuneCountInString(input.Query) > 100 {
-		return nil, huma.Error400BadRequest("Type 2 to 100 characters to search for a mention.")
-	}
 	var account models.SocialAccount
 	if err := h.db.NewSelect().Model(&account).Where("id = ? AND is_active = ?", input.AccountID, true).Scan(ctx); err != nil {
 		return nil, huma.Error404NotFound("connected account not found")
 	}
 	if err := h.authorizeMentionLookupAccount(ctx, account, userID); err != nil {
 		return nil, err
+	}
+	if !validAccountMentionQuery(account, input.Query) {
+		return nil, huma.Error400BadRequest("Type 2 to 100 characters to search for a mention.")
 	}
 	adapter, ok := h.adapterForDestinationAccount(account).(platform.MentionLookupAdapter)
 	if !ok {
@@ -56,7 +57,7 @@ func (h *DestinationOptionsHandler) lookupAccountMentions(ctx context.Context, i
 	if err != nil {
 		return nil, huma.Error403Forbidden("Reconnect this account to search mentions")
 	}
-	candidates, err := adapter.LookupMentions(ctx, token, strings.TrimSpace(input.Query))
+	candidates, err := adapter.LookupMentions(ctx, token, input.Query)
 	if err != nil {
 		var upstream *platform.HTTPError
 		if errors.As(err, &upstream) {
@@ -79,6 +80,12 @@ func (h *DestinationOptionsHandler) lookupAccountMentions(ctx context.Context, i
 		output.Body.Candidates = []platform.MentionCandidate{}
 	}
 	return output, nil
+}
+
+func validAccountMentionQuery(account models.SocialAccount, query string) bool {
+	length := utf8.RuneCountInString(query)
+	discordBot := account.Platform == "discord" && providerpolicy.AccountKind(account) == platform.ConnectionModeBot
+	return length <= 100 && (length >= 2 || discordBot)
 }
 
 func (h *DestinationOptionsHandler) authorizeMentionLookupAccount(ctx context.Context, account models.SocialAccount, userID string) error {

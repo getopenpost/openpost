@@ -444,8 +444,8 @@ export const generatedDescriptionProperties = [
         operation: ["lookupMentions"],
       },
     },
-    description: "Account search, or exact LinkedIn company vanity name",
-    required: true,
+    description:
+      "Account search or exact LinkedIn company vanity name. Leave blank for Discord bot role and broadcast suggestions.",
   },
   {
     displayName: "Workspace",

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"testing"
 
 	"github.com/openpost/backend/internal/posttext"
@@ -58,11 +59,41 @@ func discordSelectedMentions(spans ...posttext.MentionSpan) map[string]any {
 	}
 }
 
+func TestDiscordBroadcastCandidatesCarryTheirGuild(t *testing.T) {
+	candidates := discordEveryoneCandidates("123", "", true)
+	require.Len(t, candidates, 2)
+	for _, candidate := range candidates {
+		require.Equal(t, "123", candidate.Target.Authority)
+	}
+}
+
+func TestDiscordBotRejectsBroadcastFromAnotherGuildBeforeWrite(t *testing.T) {
+	originalClient := httpClient
+	defer func() { httpClient = originalClient }()
+	httpClient = &http.Client{Transport: discordMentionTestTransport(t, discordTestMentionEveryonePermissions, nil)}
+	adapter := NewDiscordBotAdapter("app", "secret", "bot-token", "https://openpost.test/callback")
+	const body = "@here"
+	span := posttext.MentionSpan{Start: 0, End: len(body), Text: body, Target: posttext.MentionTarget{
+		Provider: "discord", Kind: "everyone", ID: "here", Authority: "200",
+	}}
+	req := &PublishRequest{Content: body, Settings: discordSelectedMentions(span)}
+	writeStarted := false
+	req.SetWriteFence(func(PublishResult) error { writeStarted = true; return nil }, nil)
+
+	var providerErr *HTTPError
+	require.ErrorAs(t, adapter.ValidateMentionTargets(t.Context(), discordGuildCredentialPrefix+"100", req), &providerErr)
+	require.Equal(t, "discord_mentions_invalid", providerErr.Code)
+	_, err := adapter.Publish(t.Context(), "ignored", "100", req)
+	require.ErrorAs(t, err, &providerErr)
+	require.Equal(t, "discord_mentions_invalid", providerErr.Code)
+	require.False(t, writeStarted)
+}
+
 func TestDiscordBotPublishesSelectedMentionsAsTagsThatPing(t *testing.T) {
 	originalClient := httpClient
 	defer func() { httpClient = originalClient }()
 
-	body := "Hey @Launch crew, @everyone: v2 is live"
+	body := "Hey @Launch crew, @everyone: v2 is live. Examples: @here and <@&555>"
 	role := posttext.MentionSpan{Start: 4, End: 16, Text: "@Launch crew", Target: posttext.MentionTarget{Provider: "discord", Kind: "role", ID: "555"}}
 	everyone := posttext.MentionSpan{Start: 18, End: 27, Text: "@everyone", Target: posttext.MentionTarget{Provider: "discord", Kind: "everyone", ID: "everyone"}}
 	var sent map[string]any
@@ -72,7 +103,7 @@ func TestDiscordBotPublishesSelectedMentionsAsTagsThatPing(t *testing.T) {
 	_, err := NewDiscordBotAdapter("app", "secret", "bot-token", "https://openpost.test/callback").Publish(t.Context(), "ignored", "100", req)
 	require.NoError(t, err)
 
-	require.Equal(t, "Hey <@&555>, @everyone: v2 is live", sent["content"])
+	require.Equal(t, "Hey <@&555>, @everyone: v2 is live. Examples: @\u200bhere and <@\u200b&555>", sent["content"])
 	require.Equal(t, map[string]any{"parse": []any{"everyone"}, "roles": []any{"555"}, "replied_user": false}, sent["allowed_mentions"])
 }
 
@@ -120,11 +151,54 @@ func TestDiscordBotMentionLookupOffersOnlyPingableTargets(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, candidates, "@everyone needs the Mention Everyone permission")
 
-	httpClient = &http.Client{Transport: discordMentionTestTransport(t, discordTestMentionEveryonePermissions, nil)}
+	baseTransport := discordMentionTestTransport(t, discordTestMentionEveryonePermissions, nil)
+	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		require.NotEqual(t, "/api/v10/guilds/100/members/search", req.URL.Path)
+		require.NotEqual(t, "/api/v10/oauth2/applications/@me", req.URL.Path)
+		return baseTransport.RoundTrip(req)
+	})}
+	candidates, err = adapter.LookupMentions(t.Context(), credential, "")
+	require.NoError(t, err)
+	require.Equal(t, []string{"@everyone", "@here", "@Launch crew", "@Moderators"}, labels(candidates))
+	candidates, err = adapter.LookupMentions(t.Context(), credential, "l")
+	require.NoError(t, err)
+	require.Equal(t, []string{"@Launch crew"}, labels(candidates))
+
+	httpClient = &http.Client{Transport: baseTransport}
 	candidates, err = adapter.LookupMentions(t.Context(), credential, "ev")
 	require.NoError(t, err)
 	require.Equal(t, []string{"@everyone"}, labels(candidates))
 	candidates, err = adapter.LookupMentions(t.Context(), credential, "mod")
 	require.NoError(t, err)
 	require.Equal(t, []string{"@Moderators"}, labels(candidates), "Mention Everyone also allows unmentionable roles")
+}
+
+func TestDiscordLegacyMentionPolicyStillAppliesToUnselectedText(t *testing.T) {
+	content := "@here and @everyone"
+	settings := discordSelectedMentions(posttext.MentionSpan{Start: 0, End: 5, Text: "@here", Target: posttext.MentionTarget{Provider: "discord", Kind: "everyone", ID: "here"}})
+	settings["mention_policy"] = "everyone"
+	encoded, allowance, err := encodeDiscordMentions(content, "100", settings)
+	require.NoError(t, err)
+	require.Equal(t, content, encoded)
+	require.True(t, allowance.everyone)
+}
+
+func TestDiscordBotChecksCombinedMentionLimitBeforeWrite(t *testing.T) {
+	originalClient := httpClient
+	defer func() { httpClient = originalClient }()
+	httpClient = &http.Client{Transport: discordMentionTestTransport(t, discordTestSendPermissions, nil)}
+	settings := discordSelectedMentions(posttext.MentionSpan{Start: 0, End: 5, Text: "@crew", Target: posttext.MentionTarget{Provider: "discord", Kind: "role", ID: "555"}})
+	settings["mention_policy"] = "selected"
+	roles := make([]string, 100)
+	for i := range roles {
+		roles[i] = strconv.Itoa(1000 + i)
+	}
+	settings["mention_role_ids"] = roles
+	req := &PublishRequest{Content: "@crew", Settings: settings}
+	req.SetWriteFence(func(PublishResult) error { t.Fatal("too many mentions reached the write fence"); return nil }, nil)
+	adapter := NewDiscordBotAdapter("app", "secret", "bot-token", "https://openpost.test/callback")
+	_, err := adapter.Publish(t.Context(), "ignored", "100", req)
+	var providerErr *HTTPError
+	require.ErrorAs(t, err, &providerErr)
+	require.Equal(t, "discord_mentions_limit", providerErr.Code)
 }

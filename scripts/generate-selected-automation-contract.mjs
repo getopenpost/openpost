@@ -26,10 +26,14 @@ export const desiredActions = [
     fields: [
       workspaceField({ request: false }),
       accountField(),
-      stringField("query", "Search", "Account search, or exact LinkedIn company vanity name.", {
-        required: true,
-        location: "query",
-      }),
+      stringField(
+        "query",
+        "Search",
+        "Account search or exact LinkedIn company vanity name. Leave blank for Discord bot role and broadcast suggestions.",
+        {
+          location: "query",
+        },
+      ),
     ],
   }),
   action("account", "getProviderReadiness", "get-provider-readiness", {

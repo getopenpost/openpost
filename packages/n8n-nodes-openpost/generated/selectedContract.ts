@@ -250,13 +250,14 @@ export const selectedContract = {
         {
           apiName: "query",
           body: false,
-          description: "Account search, or exact LinkedIn company vanity name",
+          description:
+            "Account search or exact LinkedIn company vanity name. Leave blank for Discord bot role and broadcast suggestions.",
           displayName: "Search",
           location: "query",
           name: "query",
           nodeType: "string",
           request: true,
-          required: true,
+          required: false,
         },
       ],
       method: "GET",
@@ -2191,7 +2192,7 @@ export const selectedContract = {
       synthetic: false,
     },
   ],
-  checksum: "763e42cacd74dff25ef50ed341863294b9a4b4ee75e281e24377042e93133ae7",
+  checksum: "e05dbdad4d0745a33728019ac841b94975ecf7ed0fa04caa38f4025bea58b510",
   findings: [],
   generatedAt: "1970-01-01T00:00:00.000Z",
   source: {

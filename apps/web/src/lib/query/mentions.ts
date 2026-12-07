@@ -25,9 +25,12 @@ export function lookupComposerMentions(
 	workspaceId: string,
 	accountId: string,
 	query: string,
-	signal: AbortSignal
+	signal: AbortSignal,
+	minimumQueryLength = 2
 ) {
 	return runWithCallerAbort(signal, () =>
-		queryClient.query(mentionLookupQueryOptions(lookupAPI, workspaceId, accountId, query))
+		queryClient.query(
+			mentionLookupQueryOptions(lookupAPI, workspaceId, accountId, query, minimumQueryLength)
+		)
 	).then((page) => page.candidates);
 }

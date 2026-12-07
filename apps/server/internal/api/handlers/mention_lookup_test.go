@@ -22,6 +22,47 @@ type mentionExternalAuthenticator struct{}
 func (mentionExternalAuthenticator) AuthenticateBearer(context.Context, string) (*middleware.Principal, error) {
 	return &middleware.Principal{UserID: "user-1", WorkspaceID: "workspace-1", TokenID: "external-token", Scope: apitokens.ScopeExternalApp, Audience: "https://app.example/api/v1", InstallationID: "installation-1", DelegatedScopes: "accounts:read"}, nil
 }
+
+func TestMentionLookupAcceptsBareDiscordBotQuery(t *testing.T) {
+	t.Parallel()
+	db := createHandlerTestDB(t, (*models.WorkspaceMember)(nil))
+	seedFKWorkspace(t, db, "workspace-1", "", "user-1")
+	_, err := db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "workspace-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin}).Exec(t.Context())
+	require.NoError(t, err)
+	seedHandlerAccount(t, db, "bot", "discord")
+	seedHandlerAccount(t, db, "webhook", "discord")
+	seedHandlerAccount(t, db, "bsky", "bluesky")
+	_, err = db.NewUpdate().Model((*models.SocialAccount)(nil)).Set("capability_state_json = ?", `{"connection_type":"bot"}`).Where("id = ?", "bot").Exec(t.Context())
+	require.NoError(t, err)
+
+	discord := &mentionLookupTestAdapter{target: posttext.MentionTarget{Provider: "discord", Kind: "role", ID: "555"}}
+	bluesky := &mentionLookupTestAdapter{}
+	e := echo.New()
+	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
+	h := NewDestinationOptionsHandler(db, testAuthenticator{}, map[string]platform.Adapter{
+		"discord:bot": discord, "bluesky": bluesky,
+	}, &destinationOptionsTokenSource{})
+	h.RegisterRoutes(api)
+	for _, tt := range []struct {
+		path string
+		want int
+	}{
+		{"bot/mentions?query=", http.StatusOK},
+		{"bot/mentions?query=a", http.StatusOK},
+		{"webhook/mentions?query=", http.StatusBadRequest},
+		{"bsky/mentions?query=", http.StatusBadRequest},
+		{"bsky/mentions?query=a", http.StatusBadRequest},
+	} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/accounts/"+tt.path, nil)
+		req.Header.Set("Authorization", "Bearer web-token")
+		out := httptest.NewRecorder()
+		e.ServeHTTP(out, req)
+		require.Equal(t, tt.want, out.Code, "%s: %s", tt.path, out.Body.String())
+	}
+	require.Equal(t, 2, discord.calls)
+	require.Zero(t, bluesky.calls)
+}
+
 func TestMentionLookupHonorsCurrentDelegatedAccountGrantsBeforeProviderIO(t *testing.T) {
 	t.Parallel()
 	db := createHandlerTestDB(t, (*models.WorkspaceMember)(nil), (*models.ExternalAppInstallation)(nil), (*models.ExternalAppWorkspaceGrant)(nil), (*models.ExternalAppAccountGrant)(nil))

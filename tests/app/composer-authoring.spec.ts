@@ -72,6 +72,56 @@ test.describe("thread preservation", () => {
 });
 
 test.describe("mentions", () => {
+  test("bare @ offers Discord role and broadcast suggestions", async ({ page, request }) => {
+    const auth = await registerUser(request, `discord-mentions-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Discord mentions");
+    const accountID = randomUUID();
+    execute(
+      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active,capability_state_json) VALUES ('${accountID}','${workspace.id}','discord','discord','100','Discord server','\\x00',true,'{"connection_type":"bot"}');`,
+    );
+    const response = await request.post("/api/v1/publications", {
+      headers: { Authorization: `Bearer ${auth.token}` },
+      data: {
+        workspace_id: workspace.id,
+        title: "Discord launch",
+        content_profile: "short_text",
+        source_text: "Launch update",
+        renditions: [{ social_account_id: accountID }],
+      },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    const publication = await response.json();
+    await page.route(`**/api/v1/accounts/${accountID}/mentions**`, (route) => {
+      expect(new URL(route.request().url()).searchParams.get("query") ?? "").toBe("");
+      return route.fulfill({
+        json: {
+          mode: "accounts",
+          candidates: [
+            {
+              label: "@Launch crew",
+              target: { provider: "discord", kind: "role", id: "555" },
+            },
+            {
+              label: "@here",
+              target: { provider: "discord", kind: "everyone", id: "here", authority: "100" },
+            },
+          ],
+        },
+      });
+    });
+    await authenticatePage(page, auth.token);
+    await page.goto(`/publications/${publication.id}?workspace_id=${workspace.id}`);
+    await page.locator(`#composer-destination-${accountID}`).click();
+    const editor = page.getByRole("textbox", { name: "Post text", exact: true });
+    await editor.click();
+    await editor.press("ControlOrMeta+End");
+    await editor.pressSequentially(" @");
+    await expect(page.getByRole("option", { name: "@Launch crew" })).toBeVisible();
+    await expect(page.getByRole("option", { name: "@here" })).toBeVisible();
+    await editor.press("Enter");
+    await expect(editor.locator("[data-mention]")).toHaveText("@Launch crew");
+  });
+
   test("selected mentions survive edits, undo, copying, thread saves and reloads", async ({
     page,
     request,

@@ -3,6 +3,7 @@
 	import { formatWallClockTime } from '#lib/relative-time.ts';
 	import { mergeProps } from 'bits-ui';
 	import {
+		accountMentionMinimumQueryLength,
 		joinPostText,
 		postTextForDestination,
 		supportsAccountMentionLookup
@@ -5009,6 +5010,14 @@
 		}
 		setEditorContent(index, value.body, metadata);
 	}
+	const mentionMinimumQueryLength = $derived(
+		activeVariantAccount
+			? accountMentionMinimumQueryLength(
+					activeVariantAccount.platform,
+					activeVariantAccount.account_kind
+				)
+			: 0
+	);
 	function mentionLookup(
 		native = false
 	): ((query: string, signal: AbortSignal) => Promise<MentionCandidate[]>) | undefined {
@@ -5022,7 +5031,12 @@
 		)
 			return undefined;
 
-		return (query, signal) => lookupComposerMentions(workspaceId, account.id, query, signal);
+		const minimumQueryLength = accountMentionMinimumQueryLength(
+			account.platform,
+			account.account_kind
+		);
+		return (query, signal) =>
+			lookupComposerMentions(workspaceId, account.id, query, signal, minimumQueryLength);
 	}
 	function createSavedMention(query: string, complete: (candidate: MentionCandidate) => void) {
 		mentionDialog = {
@@ -5251,7 +5265,7 @@
 					highlight={activeVariantAccount
 						? previewTextHighlighter(activeVariantAccount.platform)
 						: undefined}
-					minimumQueryLength={activeVariantAccountId ? 2 : 0}
+					minimumQueryLength={mentionMinimumQueryLength}
 					oncreate={activeVariantAccountId ? undefined : createSavedMention}
 					mentionScope={activeVariantAccount
 						? {
@@ -6199,7 +6213,7 @@
 														value={editorValue(post)}
 														onchange={(value) => editorChanged(post, i, value)}
 														lookup={mentionLookup()}
-														minimumQueryLength={activeVariantAccountId ? 2 : 0}
+														minimumQueryLength={mentionMinimumQueryLength}
 														oncreate={activeVariantAccountId ? undefined : createSavedMention}
 														onpaste={(event) => composerMedia.handlePaste(event, i)}
 														onfocus={() => setActivePost(i)}

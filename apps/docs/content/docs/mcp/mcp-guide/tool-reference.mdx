@@ -29,13 +29,13 @@ Assistants discover the exact input schema from the server, so this page is for 
 
 Find the workspace and the connected accounts a post can target, and check whether each network is ready.
 
-| Tool                                                | Access | What it does                                                                                  |
-| --------------------------------------------------- | ------ | --------------------------------------------------------------------------------------------- |
-| [`list_workspaces`](#list_workspaces)               | Read   | List workspaces before any workspace-scoped task when no workspace ID is known.               |
-| [`list_accounts`](#list_accounts)                   | Read   | List connected destinations before drafting or scheduling for a workspace.                    |
-| [`list_provider_catalog`](#list_provider_catalog)   | Read   | Inspect the provider catalog before choosing a social platform.                               |
-| [`get_provider_readiness`](#get_provider_readiness) | Read   | Check whether configured providers are ready before scheduling or publishing.                 |
-| [`lookup_mentions`](#lookup_mentions)               | Read   | Search people on Bluesky or Mastodon, or look up the exact LinkedIn company page vanity name. |
+| Tool                                                | Access | What it does                                                                                                                  |
+| --------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| [`list_workspaces`](#list_workspaces)               | Read   | List workspaces before any workspace-scoped task when no workspace ID is known.                                               |
+| [`list_accounts`](#list_accounts)                   | Read   | List connected destinations before drafting or scheduling for a workspace.                                                    |
+| [`list_provider_catalog`](#list_provider_catalog)   | Read   | Inspect the provider catalog before choosing a social platform.                                                               |
+| [`get_provider_readiness`](#get_provider_readiness) | Read   | Check whether configured providers are ready before scheduling or publishing.                                                 |
+| [`lookup_mentions`](#lookup_mentions)               | Read   | Search people on Bluesky or Mastodon, look up an exact LinkedIn company page vanity name, or find mentions for a Discord bot. |
 
 ### list_workspaces
 
@@ -75,15 +75,15 @@ Access: Read.
 
 ### lookup_mentions
 
-**Find mention targets.** Search people on Bluesky or Mastodon, or look up the exact LinkedIn company page vanity name. Use returned provider identity and visible label in settings.mentions, with version 1 and UTF-8 byte ranges in the exact segment body. Never guess identities across providers. Permission and rate-limit failures require recovery, not a different person.
+**Find mention targets.** Search people on Bluesky or Mastodon, look up an exact LinkedIn company page vanity name, or find mentions for a Discord bot. Use the returned provider identity and label in settings.mentions, with version 1 and UTF-8 byte ranges in the exact segment body. Never guess identities across providers. Permission and rate-limit failures require recovery, not a different person.
 
 Access: Read.
 
-| Argument                  | Type   | Description |
-| ------------------------- | ------ | ----------- |
-| `account_id` (required)   | string |             |
-| `query` (required)        | string |             |
-| `workspace_id` (required) | string |             |
+| Argument                  | Type   | Description                                                                                            |
+| ------------------------- | ------ | ------------------------------------------------------------------------------------------------------ |
+| `account_id` (required)   | string |                                                                                                        |
+| `workspace_id` (required) | string |                                                                                                        |
+| `query`                   | string | Use at least two characters to search for people. Omit for Discord bot role and broadcast suggestions. |
 
 ## Posts
 

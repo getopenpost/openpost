@@ -12891,7 +12891,7 @@ export interface components {
             text: string;
         };
         MentionTarget: {
-            /** @description Connected instance origin for Mastodon; empty for global identity namespaces */
+            /** @description Connected instance origin for Mastodon or guild ID for Discord broadcast selections; empty for global identity namespaces */
             authority?: string;
             /** @description Native account address returned by the provider lookup */
             handle?: string;
@@ -20159,7 +20159,7 @@ export interface operations {
     "lookup-account-mentions": {
         parameters: {
             query?: {
-                /** @description Account search, or exact LinkedIn company vanity name */
+                /** @description Use 2 to 100 characters, or an exact LinkedIn company vanity name. For Discord bots, omit the query to list roles and broadcast mentions. */
                 query?: string;
             };
             header?: never;

@@ -6,7 +6,6 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import Disclosure from '#lib/components/disclosure.svelte';
 	import { countPlatformText, YOUTUBE_DESCRIPTION_MAX_BYTES } from '@openpost/platform-text';
 	import AppSelect from './app-select.svelte';
@@ -26,7 +25,6 @@
 	} from './video-cover-frame-picker.svelte';
 	import type { ComposerSettingValue } from '#lib/components/compose/modes.ts';
 	import { settingLabel } from '#lib/setting-label.ts';
-	import { writeClipboardText } from '#lib/clipboard.ts';
 	import { showToast } from '#lib/toast.ts';
 	import DiscordEmbedEditor from './discord-embed-editor.svelte';
 	import type { TextCardResult } from '#lib/text-cards.ts';
@@ -95,8 +93,6 @@
 			file: File,
 			metadata: GeneratedCoverFrame
 		) => Promise<void>;
-		/** Inserts a destination-specific tag (such as a Discord mention) into the post text. */
-		onInsertText?: (snippet: string) => void;
 		onRemove?: () => void;
 	}
 
@@ -130,7 +126,6 @@
 		onRetry,
 		onFileChange,
 		onEditCover,
-		onInsertText,
 		onRemove
 	}: Props = $props();
 
@@ -168,6 +163,7 @@
 						setting.group === group &&
 						dependenciesMet(setting, values) &&
 						parentAllows(setting) &&
+						(!setting.legacy || hasVisibleValue(setting, values)) &&
 						(!setting.unavailable_reason ||
 							isAlwaysRequired(setting) ||
 							hasVisibleValue(setting, values))
@@ -183,6 +179,7 @@
 		settings.filter(
 			(setting) =>
 				setting.unavailable_reason &&
+				!setting.legacy &&
 				!isAlwaysRequired(setting) &&
 				(setting.scope === 'media_item'
 					? mediaItems.length > 0 &&
@@ -384,42 +381,6 @@
 			.replaceAll('_', ' ')
 			.toLowerCase();
 		return words.charAt(0).toUpperCase() + words.slice(1);
-	}
-
-	function discordMentionTag(settingKey: string, id: string): string {
-		if (settingKey === 'mention_role_ids') return `<@&${id}>`;
-		if (settingKey === 'mention_user_ids') return `<@${id}>`;
-		return '';
-	}
-
-	function postContainsDiscordTag(text: string, settingKey: string, id: string): boolean {
-		if (settingKey === 'mention_role_ids') return text.includes(`<@&${id}>`);
-		if (settingKey === 'mention_user_ids') {
-			return text.includes(`<@${id}>`) || text.includes(`<@!${id}>`);
-		}
-		return false;
-	}
-
-	function postContainsEveryoneMention(text: string, tag: '@everyone' | '@here'): boolean {
-		const escaped = tag.slice(1);
-		return new RegExp(`(?:^|[\\s([{"'])@${escaped}(?=$|[\\s.,!?:;)\\]}"'])`).test(text);
-	}
-
-	function insertDiscordMentionTag(tag: string): void {
-		if (!onInsertText || !tag) return;
-		onInsertText(tag);
-	}
-
-	async function copyDiscordMentionTag(tag: string): Promise<void> {
-		if (!tag) return;
-		try {
-			await writeClipboardText(tag);
-			showToast(m.compose_setting_mention_copied({ tag }), 'success', {
-				position: 'top-right'
-			});
-		} catch {
-			showToast(m.interaction_copy_failed(), 'error', { position: 'top-right' });
-		}
 	}
 
 	function selectedChoices(key: string, scopedValues = values): string[] {
@@ -800,100 +761,25 @@
 									{:else if control === 'remote_picker'}
 										<div class="mt-1">
 											{#if isMultipleRemotePicker(setting) && selectedChoices(setting.key).length > 0}
-												<ul class="mb-2 space-y-1.5">
+												<div class="mb-2 flex flex-wrap gap-2">
 													{#each selectedChoices(setting.key) as selected (selected)}
 														{@const selectedLabel =
 															(optionGroups[setting.options_source ?? ''] ?? []).find(
 																(option) => option.value === selected
 															)?.label ?? selected}
-														{@const mentionTag = discordMentionTag(setting.key, selected)}
-														{@const alreadyInPost =
-															Boolean(onInsertText && mentionTag) &&
-															postContainsDiscordTag(textCardText, setting.key, selected)}
-														<li
-															class="flex min-h-11 items-center justify-between gap-2 rounded-md border border-border bg-muted/30 py-1 ps-3 pe-1.5"
+														<Button
+															type="button"
+															variant="outline"
+															size="sm"
+															class="min-h-11"
+															aria-label={m.compose_remove_tag({ tag: selectedLabel })}
+															onclick={() => removeRemoteChoice(setting, selected)}
 														>
-															<span
-																class="min-w-0 flex-1 truncate text-sm font-medium text-foreground"
-															>
-																{selectedLabel}
-															</span>
-															<div class="flex shrink-0 items-center gap-1">
-																{#if onInsertText && mentionTag}
-																	{#if alreadyInPost}
-																		<span
-																			class="inline-flex items-center gap-1 px-2 text-xs text-muted-foreground"
-																		>
-																			<ThemeIcon role="check" class="size-3.5 shrink-0" />
-																			{m.compose_setting_mention_in_post()}
-																		</span>
-																	{:else}
-																		<Tip
-																			label={m.compose_setting_mention_insert_tag({
-																				tag: mentionTag
-																			})}
-																		>
-																			{#snippet trigger(tipProps)}
-																				<Button
-																					{...tipProps}
-																					type="button"
-																					variant="outline"
-																					size="sm"
-																					class="min-h-9 [@media(pointer:coarse)]:min-h-11"
-																					aria-label={m.compose_setting_mention_insert_for({
-																						name: selectedLabel
-																					})}
-																					onclick={() => insertDiscordMentionTag(mentionTag)}
-																				>
-																					<ThemeIcon role="add" class="size-3.5" />
-																					{m.compose_setting_mention_insert()}
-																				</Button>
-																			{/snippet}
-																		</Tip>
-																	{/if}
-																{:else if mentionTag}
-																	<Tip
-																		label={m.compose_setting_mention_copy_tag({
-																			tag: mentionTag
-																		})}
-																	>
-																		{#snippet trigger(tipProps)}
-																			<Button
-																				{...tipProps}
-																				type="button"
-																				variant="outline"
-																				size="sm"
-																				class="min-h-9 [@media(pointer:coarse)]:min-h-11"
-																				aria-label={m.compose_setting_mention_copy_for({
-																					name: selectedLabel
-																				})}
-																				onclick={() => void copyDiscordMentionTag(mentionTag)}
-																			>
-																				<ThemeIcon role="copy" class="size-3.5" />
-																				{m.compose_setting_mention_copy()}
-																			</Button>
-																		{/snippet}
-																	</Tip>
-																{/if}
-																<Tip label={m.compose_remove_tag({ tag: selectedLabel })}>
-																	{#snippet trigger(tipProps)}
-																		<Button
-																			{...tipProps}
-																			type="button"
-																			variant="ghost"
-																			size="icon"
-																			class="size-9 [@media(pointer:coarse)]:size-11"
-																			aria-label={m.compose_remove_tag({ tag: selectedLabel })}
-																			onclick={() => removeRemoteChoice(setting, selected)}
-																		>
-																			<ThemeIcon role="remove" class="size-3.5" />
-																		</Button>
-																	{/snippet}
-																</Tip>
-															</div>
-														</li>
+															{selectedLabel}
+															<ThemeIcon role="remove" class="ms-1 size-3" />
+														</Button>
 													{/each}
-												</ul>
+												</div>
 											{/if}
 											<DestinationOptionCombobox
 												id="destination-setting-{setting.key}"
@@ -956,37 +842,6 @@
 											options={selectOptionsFor(setting, authoredSelectValue)}
 											class="mt-1 h-11 w-full"
 										/>
-										{#if setting.key === 'mention_policy' && effectiveSelectValue === 'everyone' && (setting.options ?? []).includes('everyone') && onInsertText}
-											<div class="mt-2 flex flex-wrap items-center gap-2">
-												{#each ['@everyone', '@here'] as const as everyoneTag (everyoneTag)}
-													{#if postContainsEveryoneMention(textCardText, everyoneTag)}
-														<span
-															class="inline-flex min-h-9 items-center gap-1 px-1 text-xs text-muted-foreground"
-														>
-															<ThemeIcon role="check" class="size-3.5 shrink-0" />
-															<span>
-																{m.compose_setting_mention_tag_in_post({
-																	tag: everyoneTag
-																})}
-															</span>
-														</span>
-													{:else}
-														<Button
-															type="button"
-															variant="outline"
-															size="sm"
-															class="min-h-9 [@media(pointer:coarse)]:min-h-11"
-															onclick={() => insertDiscordMentionTag(everyoneTag)}
-														>
-															<ThemeIcon role="add" class="size-3.5" />
-															{m.compose_setting_mention_insert_tag({
-																tag: everyoneTag
-															})}
-														</Button>
-													{/if}
-												{/each}
-											</div>
-										{/if}
 									{:else if control === 'chips' && setting.options?.length}
 										<div
 											class="mt-2 flex flex-wrap gap-x-4 gap-y-1"

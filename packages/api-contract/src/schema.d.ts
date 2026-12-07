@@ -12896,12 +12896,15 @@ export interface components {
             /** @description Native account address returned by the provider lookup */
             handle?: string;
             id: string;
-            /** @enum {string} */
-            kind: "person" | "page" | "profile";
+            /**
+             * @description Discord uses person, role, or everyone (ID everyone or here)
+             * @enum {string}
+             */
+            kind: "person" | "page" | "profile" | "role" | "everyone";
             /** @description Immutable per-network snapshot for a reusable Workspace mention */
             profiles?: components["schemas"]["MentionProfile"][] | null;
             /** @enum {string} */
-            provider: "bluesky" | "mastodon" | "linkedin" | "workspace";
+            provider: "bluesky" | "mastodon" | "linkedin" | "discord" | "workspace";
         };
         Mentions: {
             /** @description Ordered, nonoverlapping native mention selections; an empty list explicitly contains no selected mentions */
@@ -16378,6 +16381,8 @@ export interface components {
             intents?: string[] | null;
             key: string;
             label: string;
+            /** @description Kept for API compatibility; apps show it only while a saved value differs from its default */
+            legacy?: boolean;
             media_shapes?: string[] | null;
             message_key: string;
             /** @description Choices that cannot be selected while their conditions match */

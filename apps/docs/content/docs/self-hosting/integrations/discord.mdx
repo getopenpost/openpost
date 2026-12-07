@@ -54,7 +54,7 @@ OpenPost requests the `identify`, `guilds` and `bot` scopes, and the bot permiss
 
   </Step>
   <Step title="Optional: allow mentioning people.">
-    Under **Bot → Privileged Gateway Intents**, turn on **Server Members Intent** and save. OpenPost needs it to search server members for **Mention person**. Without it, that setting appears under **Unavailable**. Once the bot is in 100 or more servers, Discord requires [app verification](https://support-dev.discord.com/hc/en-us/articles/23926564536471-How-Do-I-Get-My-App-Verified) before it grants this intent.
+    Under **Bot → Privileged Gateway Intents**, turn on **Server Members Intent** and save. OpenPost needs it to suggest people when you type `@` in a Discord post. Roles and `@everyone` work without it. Once the bot is in 100 or more servers, Discord requires [app verification](https://support-dev.discord.com/hc/en-us/articles/23926564536471-How-Do-I-Get-My-App-Verified) before it grants this intent.
   </Step>
 </Steps>
 
@@ -117,25 +117,31 @@ If an attachment fails, check the bot's **Attach Files** permission in that chan
 
 ## Mentions and notifications
 
-Webhook connections always send `allowed_mentions: { "parse": [] }` so webhook posts never trigger notification pings.
+Webhook connections never ping anyone: OpenPost sends `allowed_mentions: { "parse": [] }` for every webhook post.
 
-In bot mode, **Mentions** (`mention_policy`) controls which mentions in the post text can send Discord notifications:
+In bot mode, open the post's **Discord** tab in the composer, type `@`, then at least two letters, and pick a role, a person, `@everyone` or `@here`. The mention goes where you type it. OpenPost publishes it as Discord's tag (`<@&role_id>`, `<@user_id>`) and lets Discord notify exactly the mentions you picked. Text you type without picking a suggestion does not ping. The one exception is Discord's own rule: once you pick `@everyone` or `@here`, every `@everyone` and `@here` in that message pings.
 
-| `mention_policy`    | Effect                                                                                                                                                                      | Requirements                                                                  |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `none` (or omitted) | Blocks all notification pings (`parse: []`).                                                                                                                                | Default for every channel.                                                    |
-| `selected`          | Allows pings only for the IDs in `mention_user_ids` and `mention_role_ids`. Include `<@user_id>` or `<@&role_id>` in the post text (or use **Insert tag** in the composer). | Mentionable roles or the bot's Server Members intent for people.              |
-| `everyone`          | Allows `@everyone` and `@here` in the post text to notify the channel (`parse: ["everyone"]`).                                                                              | Grant **Mention @everyone, @here, and All Roles** to the bot in that channel. |
+Suggestions include only what the bot can ping:
 
-`selected` and `everyone` are mutually exclusive: `everyone` only allows `@everyone` and `@here` (not role or user tags), and `selected` only allows the chosen people and roles (not `@everyone`).
+| Mention              | What the bot needs                                                                                                                |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| A role               | The role allows anyone to mention it, or the bot has **Mention @everyone, @here, and All Roles**.                                 |
+| A person             | **Server Members Intent** on the bot ([setup](#configure-the-discord-app-for-bot-mode)).                                          |
+| `@everyone`, `@here` | **Mention @everyone, @here, and All Roles**. In Discord, open **Server Settings → Roles**, choose the bot's role, and turn it on. |
 
-To ping everyone in a channel:
+Suggestions follow the server's role permissions. Before publishing, OpenPost checks the selected channel, including its permission overrides, and stops the post with a clear error if the bot can no longer ping a selected mention. Permission changes in Discord can take up to a minute to appear in OpenPost.
 
-1. In Discord, open **Server Settings → Roles**, select the bot's role, and turn on **Mention @everyone, @here, and All Roles**. A channel permission override works too.
-2. In OpenPost, open the post's Discord settings and set **Mentions** to **@everyone and @here**. The option appears only after the bot has that permission in the selected channel.
-3. Select **Insert @everyone** or **Insert @here** to add the mention to the post.
+### API
 
-Discord can still highlight literal `@everyone` text visually even when pings are blocked; `mention_policy: "none"` prevents Discord from sending a notification.
+Publication segments carry Discord mentions in `mentions`, like other networks: each span covers the visible label and targets `{ "provider": "discord", "kind": "role" | "person" | "everyone", "id": "<role or user ID, or everyone or here>" }`. Find targets with `GET /accounts/{account_id}/mentions?query=...`.
+
+The older `mention_policy` setting still works for existing posts and integrations, and OpenPost combines its allowances with selected mentions:
+
+| `mention_policy`    | Effect                                                                                                                                |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `none` (or omitted) | No additional pings.                                                                                                                  |
+| `selected`          | Also allows pings for the IDs in `mention_user_ids` and `mention_role_ids`. The post text must contain `<@user_id>` or `<@&role_id>`. |
+| `everyone`          | Also allows `@everyone` and `@here` anywhere in the text.                                                                             |
 
 ## Troubleshoot
 

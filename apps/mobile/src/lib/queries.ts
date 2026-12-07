@@ -51,6 +51,7 @@ export type MobileAccount = Pick<
   | "account_avatar_url"
   | "instance_url"
   | "is_active"
+  | "account_kind"
 >;
 
 export function workspacesOptions() {
@@ -122,6 +123,7 @@ export function accountsOptions(workspaceId: string) {
           account_avatar_url: account.account_avatar_url,
           instance_url: account.instance_url,
           is_active: account.is_active,
+          account_kind: account.account_kind,
         })),
   });
 }

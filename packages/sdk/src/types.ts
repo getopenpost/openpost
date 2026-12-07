@@ -2,8 +2,9 @@
  * Provider identity of a mentioned person or page, as returned by `accounts.lookupMentions`.
  */
 export interface MentionTarget {
-  provider: "bluesky" | "mastodon" | "linkedin";
-  kind: "person" | "page";
+  provider: "bluesky" | "mastodon" | "linkedin" | "discord";
+  /** Discord also uses `role`, and `everyone` with ID `everyone` or `here`. */
+  kind: "person" | "page" | "role" | "everyone";
   id: string;
   authority?: string;
   handle?: string;

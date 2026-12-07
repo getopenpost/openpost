@@ -2,7 +2,9 @@ import { expect, it } from "vitest";
 import {
   joinPostText,
   postTextForDestination,
+  nativeMentionTarget,
   readMentionMetadata,
+  supportsAccountMentionLookup,
   type MentionTarget,
 } from "./mentions";
 
@@ -45,4 +47,26 @@ it("projects reusable snapshots by selected UTF-8 spans through a joined thread"
   expect(
     readMentionMetadata(shared.body, { version: 1, spans: shared.mentions })?.spans[0].target,
   ).toEqual(target);
+});
+
+it("keeps selected Discord mentions and searches only bot-connected Discord accounts", () => {
+  const body = "Hey @Launch crew";
+  const metadata = readMentionMetadata(body, {
+    version: 1,
+    spans: [
+      {
+        start: 4,
+        end: 16,
+        text: "@Launch crew",
+        target: { provider: "discord", kind: "role", id: "555" },
+      },
+    ],
+  });
+  expect(metadata?.spans[0]?.target).toEqual({ provider: "discord", kind: "role", id: "555" });
+  expect(nativeMentionTarget({ provider: "discord", kind: "role", id: "555" })).toBeNull();
+
+  expect(supportsAccountMentionLookup("discord", "bot")).toBe(true);
+  expect(supportsAccountMentionLookup("discord", "webhook")).toBe(false);
+  expect(supportsAccountMentionLookup("bluesky")).toBe(true);
+  expect(supportsAccountMentionLookup("x")).toBe(false);
 });

@@ -7,7 +7,11 @@ import { Pressable, ScrollView, View } from "react-native";
 import { useDrawerInputSpace } from "@/components/bottom-drawer";
 import { EnrichedTextInput, type EnrichedTextInputInstance } from "react-native-enriched-html";
 import { nativePostHTML, nativePostValue, nativePostTextChange } from "@/lib/post-editor-value";
-import type { PostTextValue, MentionCandidate } from "@openpost/platform-text/mentions";
+import {
+  supportsAccountMentionLookup,
+  type PostTextValue,
+  type MentionCandidate,
+} from "@openpost/platform-text/mentions";
 import { useQuery } from "@tanstack/react-query";
 import {
   mentionLookupQueryOptions,
@@ -24,6 +28,7 @@ export function PostEditor({
   onChange,
   accountId,
   platform,
+  accountKind,
   instanceURL,
   workspaceId = "",
   label,
@@ -36,6 +41,7 @@ export function PostEditor({
   onChange: (value: PostTextValue) => void;
   accountId?: string;
   platform?: string;
+  accountKind?: string;
   instanceURL?: string;
   label: string;
   placeholder: string;
@@ -59,7 +65,7 @@ export function PostEditor({
   const [debounced, setDebounced] = useState("");
   const libraryMode = !accountId && !!workspaceId;
   const supported =
-    libraryMode || (!!accountId && ["bluesky", "mastodon", "linkedin"].includes(platform ?? ""));
+    libraryMode || (!!accountId && supportsAccountMentionLookup(platform ?? "", accountKind));
   useEffect(() => {
     rememberMentionClipboardTargets(workspaceId, value.mentions ?? []);
   }, [value, workspaceId]);

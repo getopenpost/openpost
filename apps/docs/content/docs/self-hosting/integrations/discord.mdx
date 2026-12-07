@@ -119,7 +119,7 @@ If an attachment fails, check the bot's **Attach Files** permission in that chan
 
 Webhook connections never ping anyone: OpenPost sends `allowed_mentions: { "parse": [] }` for every webhook post.
 
-In bot mode, open the post's **Discord** tab in the composer, type `@`, then at least two letters, and pick a role, a person, `@everyone` or `@here`. The mention goes where you type it. OpenPost publishes it as Discord's tag (`<@&role_id>`, `<@user_id>`) and lets Discord notify exactly the mentions you picked. Text you type without picking a suggestion does not ping. The one exception is Discord's own rule: once you pick `@everyone` or `@here`, every `@everyone` and `@here` in that message pings.
+In bot mode, open the post's **Discord** tab and type `@` to see roles, `@everyone`, and `@here` the bot can ping. Type at least two characters after `@` to search for members. The mention goes where you type it. OpenPost publishes it as Discord's tag (`<@&role_id>`, `<@user_id>`) and lets Discord notify exactly the mentions you picked. A typed `@everyone` or `@here` stays silent even if you pick another broadcast in the same post. If you also use the legacy API settings below, their explicit permissions apply to typed tags.
 
 Suggestions include only what the bot can ping:
 
@@ -133,7 +133,7 @@ Suggestions follow the server's role permissions. Before publishing, OpenPost ch
 
 ### API
 
-Publication segments carry Discord mentions in `mentions`, like other networks: each span covers the visible label and targets `{ "provider": "discord", "kind": "role" | "person" | "everyone", "id": "<role or user ID, or everyone or here>" }`. Find targets with `GET /accounts/{account_id}/mentions?query=...`.
+Use `GET /accounts/{account_id}/mentions` to look up Discord targets. Omit the query to list roles and broadcasts, or pass `?query=...` to search. Store the returned target and the UTF-8 byte range of its visible label in the publication segment's `mentions`. Keep the returned `authority` on broadcast targets so the selection stays bound to its Discord server.
 
 The older `mention_policy` setting still works for existing posts and integrations, and OpenPost combines its allowances with selected mentions:
 

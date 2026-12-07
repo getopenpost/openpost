@@ -91,3 +91,26 @@ func TestDiscordMentionsAcceptOnlyServerIdentitiesWithMatchingLabels(t *testing.
 	plain := MentionSpan{Start: 0, End: 3, Text: "Hey", Target: role.Target}
 	require.Error(t, ValidateDestination(body, "discord", "", &Mentions{Version: 1, Spans: []MentionSpan{plain}}))
 }
+
+func TestDiscordBroadcastProjectionKeepsSelectedGuild(t *testing.T) {
+	const body = "@here"
+	span := MentionSpan{Start: 0, End: len(body), Text: body, Target: MentionTarget{
+		Provider: "discord", Kind: "everyone", ID: "here", Authority: "123",
+	}}
+	settings := map[string]any{NativeSettingsKey: Projection{Mentions: Mentions{Version: 1, Spans: []MentionSpan{span}}}}
+	for _, guild := range []string{"", "123"} {
+		projection, err := ReadProjection(body, "discord", guild, settings)
+		require.NoError(t, err)
+		require.Equal(t, "123", projection.Spans[0].Target.Authority)
+	}
+	_, err := ReadProjection(body, "discord", "456", settings)
+	require.ErrorIs(t, err, ErrInvalid)
+
+	span.Target.Authority = ""
+	settings[NativeSettingsKey] = Projection{Mentions: Mentions{Version: 1, Spans: []MentionSpan{span}}}
+	_, err = ReadProjection(body, "discord", "456", settings)
+	require.NoError(t, err, "legacy broadcast selections have no guild binding")
+
+	span.Target.Authority = "https://discord.com"
+	require.ErrorIs(t, Validate(body, &Mentions{Version: 1, Spans: []MentionSpan{span}}), ErrInvalid)
+}

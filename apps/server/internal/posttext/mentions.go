@@ -27,7 +27,7 @@ type MentionTarget struct {
 	Provider  string           `json:"provider" enum:"bluesky,mastodon,linkedin,discord,workspace"`
 	Kind      string           `json:"kind" enum:"person,page,profile,role,everyone" doc:"Discord uses person, role, or everyone (ID everyone or here)"`
 	ID        string           `json:"id" minLength:"1" maxLength:"2048"`
-	Authority string           `json:"authority,omitempty" maxLength:"2048" doc:"Connected instance origin for Mastodon; empty for global identity namespaces"`
+	Authority string           `json:"authority,omitempty" maxLength:"2048" doc:"Connected instance origin for Mastodon or guild ID for Discord broadcast selections; empty for global identity namespaces"`
 	Handle    string           `json:"handle,omitempty" maxLength:"512" doc:"Native account address returned by the provider lookup"`
 	Profiles  []MentionProfile `json:"profiles,omitempty" maxItems:"32" doc:"Immutable per-network snapshot for a reusable Workspace mention"`
 }
@@ -145,23 +145,29 @@ func validBlueskyTarget(target MentionTarget) bool {
 	return target.Kind == "person" && didPattern.MatchString(target.ID) && target.Authority == ""
 }
 
-// Discord identities are snowflakes scoped to the connected server. Delivery
-// checks they still exist there and that the bot may ping them.
+// Discord person and role IDs are global. Broadcasts are relative to the guild
+// in which they were selected, except for legacy unscoped annotations.
 func validDiscordTarget(target MentionTarget) bool {
-	if target.Authority != "" {
-		return false
-	}
 	switch target.Kind {
 	case "person", "role":
-		return asciiDigits(target.ID) && len(target.ID) <= 20
+		return target.Authority == "" && discordSnowflake(target.ID)
 	case "everyone":
-		return target.ID == "everyone" || target.ID == "here"
+		return (target.ID == "everyone" || target.ID == "here") &&
+			(target.Authority == "" || discordSnowflake(target.Authority))
 	}
 	return false
 }
-func discordSpanText(span MentionSpan) bool {
+
+func discordSnowflake(value string) bool {
+	return len(value) <= 20 && asciiDigits(value)
+}
+
+func discordDestinationSpan(span MentionSpan, guildID string) bool {
 	if span.Target.Kind == "everyone" {
-		return span.Text == "@"+span.Target.ID
+		// Shared publication projection does not always have a guild ID. The
+		// bot supplies it when validating the projection before delivery.
+		return span.Text == "@"+span.Target.ID &&
+			(guildID == "" || span.Target.Authority == "" || guildID == span.Target.Authority)
 	}
 	return strings.HasPrefix(span.Text, "@")
 }
@@ -193,7 +199,7 @@ func ValidateDestination(body, provider, authority string, mentions *Mentions) e
 		return nil
 	}
 	for _, span := range mentions.Spans {
-		if span.Target.Provider != provider || provider == "mastodon" && (Authority(span.Target.Authority) != Authority(authority) || span.Text != "@"+strings.TrimPrefix(span.Target.Handle, "@")) || provider == "discord" && !discordSpanText(span) {
+		if span.Target.Provider != provider || provider == "mastodon" && (Authority(span.Target.Authority) != Authority(authority) || span.Text != "@"+strings.TrimPrefix(span.Target.Handle, "@")) || provider == "discord" && !discordDestinationSpan(span, authority) {
 			return fmt.Errorf("%w: choose mentions for this destination account", ErrInvalid)
 		}
 	}

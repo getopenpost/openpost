@@ -126,6 +126,27 @@ func (a *mentionLookupTestAdapter) LookupMentions(_ context.Context, _ string, q
 	a.calls++
 	return []platform.MentionCandidate{{Label: "@alice", Detail: query, Target: a.target}}, nil
 }
+
+func TestMCPDiscordBotMentionLookupAllowsOmittingQuery(t *testing.T) {
+	t.Parallel()
+	srv := newMCPTestServer(t)
+	_, err := srv.db.NewUpdate().Model((*models.SocialAccount)(nil)).
+		Set("platform = ?", "discord").Set("capability_state_json = ?", `{"connection_type":"bot"}`).
+		Where("id = ?", "account-other-workspace").Exec(t.Context())
+	require.NoError(t, err)
+	adapter := &mentionLookupTestAdapter{target: posttext.MentionTarget{Provider: "discord", Kind: "role", ID: "555"}}
+	srv.handler.SetProviderCatalog(map[string]platform.Adapter{"discord:bot": adapter}, false)
+	srv.handler.SetTokenSource(&destinationOptionsTokenSource{})
+	response := srv.request(t, "web-token", map[string]any{
+		"jsonrpc": "2.0", "id": "discord-mentions", "method": "tools/call",
+		"params": map[string]any{"name": mcpToolLookupMentions, "arguments": map[string]any{
+			"workspace_id": "ws-2", "account_id": "account-other-workspace",
+		}},
+	})
+	require.Contains(t, response.Body.String(), `"kind":"role"`)
+	require.Equal(t, 1, adapter.calls)
+}
+
 func TestMCPMentionLookupAndAuthoredThreadRoundTrip(t *testing.T) {
 	t.Parallel()
 	srv := newMCPTestServer(t)

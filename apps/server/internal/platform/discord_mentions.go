@@ -4,9 +4,12 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/openpost/backend/internal/posttext"
 	"github.com/openpost/backend/internal/textutil"
@@ -29,9 +32,9 @@ func (d *DiscordBotAdapter) LookupMentions(ctx context.Context, credential, quer
 	}
 	permissions := discordBasePermissions(permissionContext.guild, permissionContext.bot)
 	canMentionEveryone := permissions&(discordPermissionMentionEveryone|discordPermissionAdministrator) != 0
-	result := discordEveryoneCandidates(query, canMentionEveryone)
+	result := discordEveryoneCandidates(guildID, query, canMentionEveryone)
 	result = append(result, discordRoleCandidates(permissionContext.guild, query, canMentionEveryone)...)
-	if query != "" && len(result) < discordMentionLookupLimit {
+	if utf8.RuneCountInString(query) >= 2 && len(result) < discordMentionLookupLimit {
 		members, err := d.lookupDiscordMemberMentions(ctx, guildID, query, discordMentionLookupLimit-len(result))
 		if err != nil {
 			return nil, err
@@ -44,14 +47,14 @@ func (d *DiscordBotAdapter) LookupMentions(ctx context.Context, credential, quer
 	return result, nil
 }
 
-func discordEveryoneCandidates(query string, canMentionEveryone bool) []MentionCandidate {
+func discordEveryoneCandidates(guildID, query string, canMentionEveryone bool) []MentionCandidate {
 	result := []MentionCandidate{}
 	if !canMentionEveryone {
 		return result
 	}
 	for _, id := range []string{"everyone", "here"} {
 		if strings.HasPrefix(id, query) {
-			result = append(result, MentionCandidate{Label: "@" + id, Detail: discordEveryoneDetail(id), Target: posttext.MentionTarget{Provider: "discord", Kind: "everyone", ID: id}})
+			result = append(result, MentionCandidate{Label: "@" + id, Detail: discordEveryoneDetail(id), Target: posttext.MentionTarget{Provider: "discord", Kind: "everyone", ID: id, Authority: guildID}})
 		}
 	}
 	return result
@@ -121,12 +124,12 @@ func discordMentionCandidate(label, detail, kind, id string) (MentionCandidate, 
 // ValidateMentionTargets checks every selected mention against the server and
 // channel before any part of the post is written.
 func (d *DiscordBotAdapter) ValidateMentionTargets(ctx context.Context, credential string, req *PublishRequest) error {
-	_, selected, err := encodeDiscordMentions(req.Content, req.Settings)
-	if err != nil || selected.empty() {
-		return err
-	}
 	guildID, err := discordGuildIDFromCredential(credential)
 	if err != nil {
+		return err
+	}
+	_, selected, err := encodeDiscordMentions(req.Content, guildID, req.Settings)
+	if err != nil || selected.empty() {
 		return err
 	}
 	permissionContext, err := d.permissionContext(ctx, guildID)
@@ -140,35 +143,68 @@ func (d *DiscordBotAdapter) ValidateMentionTargets(ctx context.Context, credenti
 	return d.validateDiscordMentionAllowance(ctx, permissionContext, channelPermissions, selected)
 }
 
-// encodeDiscordMentions replaces selected mention labels with Discord's tags
-// and returns the pings those selections allow. Unselected text stays as typed.
-func encodeDiscordMentions(content string, settings map[string]any) (string, discordMentionAllowance, error) {
-	projection, err := posttext.ReadProjection(content, "discord", "", settings)
-	if err != nil || projection == nil {
-		return content, discordMentionAllowance{}, err
+// Discord applies allowed_mentions to the whole message. Break native tokens in
+// literal text when a picker selection would otherwise authorize them as well.
+var discordLiteralMention = regexp.MustCompile(`@everyone|@here|<@[!&]?[0-9]+>`)
+
+func (a discordMentionAllowance) includesToken(token string) bool {
+	if token[0] == '@' {
+		return a.everyone
+	}
+	id := token[2 : len(token)-1]
+	if strings.HasPrefix(id, "&") {
+		return slices.Contains(a.roles, id[1:])
+	}
+	return slices.Contains(a.users, strings.TrimPrefix(id, "!"))
+}
+
+func encodeDiscordMentions(content, guildID string, settings map[string]any) (string, discordMentionAllowance, error) {
+	legacy, err := discordLegacyMentionAllowance(settings)
+	if err != nil {
+		return "", discordMentionAllowance{}, err
+	}
+	projection, err := posttext.ReadProjection(content, "discord", guildID, settings)
+	if err != nil {
+		return "", discordMentionAllowance{}, &HTTPError{StatusCode: http.StatusBadRequest, Code: "discord_mentions_invalid"}
+	}
+	if projection == nil || len(projection.Spans) == 0 {
+		return content, legacy, nil
+	}
+	var selected discordMentionAllowance
+	for _, span := range projection.Spans {
+		switch span.Target.Kind {
+		case "role":
+			selected.roles = append(selected.roles, span.Target.ID)
+		case "person":
+			selected.users = append(selected.users, span.Target.ID)
+		case "everyone":
+			selected.everyone = true
+		}
 	}
 	var output strings.Builder
-	var allowance discordMentionAllowance
+	writeLiteral := func(text string) {
+		output.WriteString(discordLiteralMention.ReplaceAllStringFunc(text, func(token string) string {
+			if selected.includesToken(token) && !legacy.includesToken(token) {
+				return strings.Replace(token, "@", "@\u200b", 1)
+			}
+			return token
+		}))
+	}
 	previous := 0
 	for _, span := range projection.Spans {
-		output.WriteString(content[previous:span.Start])
+		writeLiteral(content[previous:span.Start])
 		switch span.Target.Kind {
 		case "role":
 			output.WriteString("<@&" + span.Target.ID + ">")
-			allowance.roles = append(allowance.roles, span.Target.ID)
 		case "person":
 			output.WriteString("<@" + span.Target.ID + ">")
-			allowance.users = append(allowance.users, span.Target.ID)
 		case "everyone":
 			output.WriteString("@" + span.Target.ID)
-			allowance.everyone = true
 		}
 		previous = span.End
 	}
-	output.WriteString(content[previous:])
-	allowance.users = uniqueDiscordIDs(allowance.users)
-	allowance.roles = uniqueDiscordIDs(allowance.roles)
-	return output.String(), allowance, nil
+	writeLiteral(content[previous:])
+	return output.String(), legacy.union(selected), nil
 }
 
 func (a discordMentionAllowance) empty() bool {

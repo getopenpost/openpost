@@ -1,11 +1,12 @@
 /**
- * Provider identity of a mentioned person or page, as returned by `accounts.lookupMentions`.
+ * Provider identity of a mention, as returned by `accounts.lookupMentions`.
  */
 export interface MentionTarget {
   provider: "bluesky" | "mastodon" | "linkedin" | "discord";
   /** Discord also uses `role`, and `everyone` with ID `everyone` or `here`. */
   kind: "person" | "page" | "role" | "everyone";
   id: string;
+  /** Connected Mastodon instance origin or Discord guild ID for broadcast mentions. */
   authority?: string;
   handle?: string;
 }

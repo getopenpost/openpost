@@ -256,7 +256,6 @@ func newAccountMentionsCmd() *cobra.Command {
 		}
 		return printerFrom(cfg).PrintJSON(result)
 	}}
-	cmd.Flags().StringVar(&query, "query", "", "Account search, or exact LinkedIn company vanity name")
-	_ = cmd.MarkFlagRequired("query")
+	cmd.Flags().StringVar(&query, "query", "", "Account search or exact LinkedIn company vanity name. Omit for Discord bot role and broadcast suggestions")
 	return cmd
 }

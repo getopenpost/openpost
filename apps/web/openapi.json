@@ -14005,7 +14005,7 @@
 				"additionalProperties": false,
 				"properties": {
 					"authority": {
-						"description": "Connected instance origin for Mastodon; empty for global identity namespaces",
+						"description": "Connected instance origin for Mastodon or guild ID for Discord broadcast selections; empty for global identity namespaces",
 						"maxLength": 2048,
 						"type": "string"
 					},
@@ -30349,14 +30349,13 @@
 						}
 					},
 					{
-						"description": "Account search, or exact LinkedIn company vanity name",
+						"description": "Use 2 to 100 characters, or an exact LinkedIn company vanity name. For Discord bots, omit the query to list roles and broadcast mentions.",
 						"explode": false,
 						"in": "query",
 						"name": "query",
 						"schema": {
-							"description": "Account search, or exact LinkedIn company vanity name",
+							"description": "Use 2 to 100 characters, or an exact LinkedIn company vanity name. For Discord bots, omit the query to list roles and broadcast mentions.",
 							"maxLength": 100,
-							"minLength": 2,
 							"type": "string"
 						}
 					}

@@ -47,3 +47,16 @@ describe('Polish locale formatting', () => {
 		expect(offlineTranslations.pl[2]).toBe('Spróbuj ponownie');
 	});
 });
+
+it('offers Slovak and formats publication dates for Slovakia', () => {
+	expect(localeLabels.sk).toBe('Slovenčina');
+	expect(getLocaleRegion('sk')).toBe('SK');
+	expect(
+		new Intl.DateTimeFormat(getLocaleTag('sk'), {
+			day: 'numeric',
+			month: 'long',
+			timeZone: 'UTC'
+		}).format(new Date('2026-10-14T12:00:00Z'))
+	).toBe('14. októbra');
+	expect(offlineTranslations.sk[2]).toBe('Skúsiť znova');
+});

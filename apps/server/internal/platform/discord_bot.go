@@ -340,7 +340,7 @@ func (d *DiscordBotAdapter) ResolveAccountPublishingCapabilities(ctx context.Con
 		permissionContext, channelPermissions, channelPermitted, memberSearchApproved,
 	)
 	result := AccountCapabilityResult{
-		Revision: "discord-bot-v4", Options: groups, CompleteOptionSources: []string{"discord_channels"},
+		Revision: "discord-bot-v5", Options: groups, CompleteOptionSources: []string{"discord_channels"},
 		Constraints: map[string]interface{}{"text_limit": 2000, "media_max_count": 10},
 		AvailableFeatures: map[string]bool{
 			"channel_id":       len(groups["discord_channels"]) > 0,
@@ -551,12 +551,22 @@ func (d *DiscordBotAdapter) publish(ctx context.Context, guildID string, req *Pu
 	if len(media) > 0 && channelPermissions&discordPermissionAttachFiles == 0 {
 		return PublishResult{}, &HTTPError{StatusCode: http.StatusForbidden, Code: discordAttachmentPermissionLostCode}
 	}
+	content, selected, err := encodeDiscordMentions(req.Content, req.Settings)
+	if err != nil {
+		return PublishResult{}, &HTTPError{StatusCode: http.StatusBadRequest, Code: "discord_mentions_invalid"}
+	}
 	mentions, err := d.approvedMentions(ctx, permissionContext, channelPermissions, req.Settings)
 	if err != nil {
 		return PublishResult{}, err
 	}
+	if !selected.empty() {
+		if err := d.validateDiscordMentionAllowance(ctx, permissionContext, channelPermissions, selected); err != nil {
+			return PublishResult{}, err
+		}
+		mentions = mentions.union(selected)
+	}
 
-	body, err := json.Marshal(discordBotMessagePayload(req, media, embeds, mentions))
+	body, err := json.Marshal(discordBotMessagePayload(req, content, media, embeds, mentions))
 	if err != nil {
 		return PublishResult{}, fmt.Errorf("encoding discord bot message: %w", err)
 	}
@@ -579,9 +589,9 @@ func (d *DiscordBotAdapter) publish(ctx context.Context, guildID string, req *Pu
 	return result, nil
 }
 
-func discordBotMessagePayload(req *PublishRequest, media []UploadMediaRequest, embeds []discordEmbed, mentions discordMentionAllowance) map[string]any {
+func discordBotMessagePayload(req *PublishRequest, content string, media []UploadMediaRequest, embeds []discordEmbed, mentions discordMentionAllowance) map[string]any {
 	payload := map[string]any{
-		"content":          strings.TrimSpace(req.Content),
+		"content":          strings.TrimSpace(content),
 		"allowed_mentions": discordAllowedMentions(mentions),
 	}
 	if len(embeds) > 0 {
@@ -676,6 +686,7 @@ type discordRole struct {
 	Name        string `json:"name"`
 	Permissions string `json:"permissions"`
 	Mentionable bool   `json:"mentionable"`
+	Managed     bool   `json:"managed"`
 }
 
 type discordGuild struct {
@@ -976,18 +987,14 @@ func (d *DiscordBotAdapter) approvedMentions(ctx context.Context, permissionCont
 		}
 		return discordMentionAllowance{everyone: true}, nil
 	case "selected":
-		users := uniqueDiscordIDs(stringSliceSetting(settings, "mention_user_ids"))
-		roles := uniqueDiscordIDs(stringSliceSetting(settings, "mention_role_ids"))
-		if len(users) > 100 || len(roles) > 100 {
-			return discordMentionAllowance{}, &HTTPError{StatusCode: http.StatusBadRequest, Code: "discord_mentions_limit"}
+		allowance := discordMentionAllowance{
+			users: uniqueDiscordIDs(stringSliceSetting(settings, "mention_user_ids")),
+			roles: uniqueDiscordIDs(stringSliceSetting(settings, "mention_role_ids")),
 		}
-		if err := d.validateDiscordMemberMentions(ctx, permissionContext.guild.ID, users); err != nil {
+		if err := d.validateDiscordMentionAllowance(ctx, permissionContext, channelPermissions, allowance); err != nil {
 			return discordMentionAllowance{}, err
 		}
-		if err := validateDiscordRoleMentions(permissionContext.guild, channelPermissions, roles); err != nil {
-			return discordMentionAllowance{}, err
-		}
-		return discordMentionAllowance{users: users, roles: roles}, nil
+		return allowance, nil
 	default:
 		return discordMentionAllowance{}, &HTTPError{StatusCode: http.StatusBadRequest, Code: "discord_mention_policy_invalid"}
 	}

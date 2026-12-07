@@ -136,6 +136,9 @@ type SettingDefinition struct {
 	AccessRequirements []string           `json:"access_requirements,omitempty"`
 	UnavailableReason  string             `json:"unavailable_reason,omitempty"`
 	Help               string             `json:"help,omitempty"`
+	// Legacy settings stay in the API for existing posts and integrations.
+	// Apps show them only while a saved value differs from the default.
+	Legacy bool `json:"legacy,omitempty" doc:"Kept for API compatibility; apps show it only while a saved value differs from its default"`
 	// Parent nests this boolean under another boolean toggle. The parent
 	// counts as on while any child is on, so values saved before the parent
 	// existed keep working. Clients show children while the parent is on and
@@ -3145,9 +3148,9 @@ func discordSettings() []SettingDefinition {
 	return []SettingDefinition{
 		{Key: "channel_id", Label: "Channel", Type: "select", Control: "remote_picker", OptionsSource: "discord_channels"},
 		{Key: "embed", Label: "Embed", Type: "json", Control: "structured_editor", Help: "Add a title, description, image, or other details alongside your message."},
-		{Key: "mention_policy", Label: "Mentions", Type: "select", Default: "none", Options: []string{"none", "selected", "everyone"}, Dependencies: []SettingCondition{{Key: "channel_id", Operator: "present"}}},
-		{Key: "mention_user_ids", Label: "Mention person", Type: "select", Control: "remote_picker", OptionsSource: "discord_members", Dependencies: []SettingCondition{{Key: "mention_policy", Operator: "equals", Value: "selected"}, {Key: "channel_id", Operator: "present"}}},
-		{Key: "mention_role_ids", Label: "Mention role", Type: "select", Control: "remote_picker", OptionsSource: "discord_roles", Dependencies: []SettingCondition{{Key: "mention_policy", Operator: "equals", Value: "selected"}, {Key: "channel_id", Operator: "present"}}},
+		{Key: "mention_policy", Label: "Mentions", Legacy: true, Type: "select", Default: "none", Options: []string{"none", "selected", "everyone"}, Dependencies: []SettingCondition{{Key: "channel_id", Operator: "present"}}},
+		{Key: "mention_user_ids", Label: "Mention person", Legacy: true, Type: "select", Control: "remote_picker", OptionsSource: "discord_members", Dependencies: []SettingCondition{{Key: "mention_policy", Operator: "equals", Value: "selected"}, {Key: "channel_id", Operator: "present"}}},
+		{Key: "mention_role_ids", Label: "Mention role", Legacy: true, Type: "select", Control: "remote_picker", OptionsSource: "discord_roles", Dependencies: []SettingCondition{{Key: "mention_policy", Operator: "equals", Value: "selected"}, {Key: "channel_id", Operator: "present"}}},
 	}
 }
 

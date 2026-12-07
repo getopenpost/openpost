@@ -24,8 +24,8 @@ var didPattern = regexp.MustCompile(`^did:[a-z0-9]+:[A-Za-z0-9._:%-]+$`)
 var organizationURN = regexp.MustCompile(`^urn:li:organization:[1-9][0-9]{0,30}$`)
 
 type MentionTarget struct {
-	Provider  string           `json:"provider" enum:"bluesky,mastodon,linkedin,workspace"`
-	Kind      string           `json:"kind" enum:"person,page,profile"`
+	Provider  string           `json:"provider" enum:"bluesky,mastodon,linkedin,discord,workspace"`
+	Kind      string           `json:"kind" enum:"person,page,profile,role,everyone" doc:"Discord uses person, role, or everyone (ID everyone or here)"`
 	ID        string           `json:"id" minLength:"1" maxLength:"2048"`
 	Authority string           `json:"authority,omitempty" maxLength:"2048" doc:"Connected instance origin for Mastodon; empty for global identity namespaces"`
 	Handle    string           `json:"handle,omitempty" maxLength:"512" doc:"Native account address returned by the provider lookup"`
@@ -133,6 +133,8 @@ func validateTarget(target MentionTarget) error {
 		valid = target.Kind == "page" && organizationURN.MatchString(target.ID) && target.Authority == ""
 	case "mastodon":
 		valid = validMastodonTarget(target)
+	case "discord":
+		valid = validDiscordTarget(target)
 	}
 	if !valid {
 		return ErrInvalid
@@ -141,6 +143,27 @@ func validateTarget(target MentionTarget) error {
 }
 func validBlueskyTarget(target MentionTarget) bool {
 	return target.Kind == "person" && didPattern.MatchString(target.ID) && target.Authority == ""
+}
+
+// Discord identities are snowflakes scoped to the connected server. Delivery
+// checks they still exist there and that the bot may ping them.
+func validDiscordTarget(target MentionTarget) bool {
+	if target.Authority != "" {
+		return false
+	}
+	switch target.Kind {
+	case "person", "role":
+		return asciiDigits(target.ID) && len(target.ID) <= 20
+	case "everyone":
+		return target.ID == "everyone" || target.ID == "here"
+	}
+	return false
+}
+func discordSpanText(span MentionSpan) bool {
+	if span.Target.Kind == "everyone" {
+		return span.Text == "@"+span.Target.ID
+	}
+	return strings.HasPrefix(span.Text, "@")
 }
 func validMastodonTarget(target MentionTarget) bool {
 	return target.Kind == "person" && Authority(target.Authority) != "" && target.Handle != "" && !strings.ContainsAny(target.Handle, " \t\r\n") && asciiDigits(target.ID)
@@ -170,7 +193,7 @@ func ValidateDestination(body, provider, authority string, mentions *Mentions) e
 		return nil
 	}
 	for _, span := range mentions.Spans {
-		if span.Target.Provider != provider || provider == "mastodon" && (Authority(span.Target.Authority) != Authority(authority) || span.Text != "@"+strings.TrimPrefix(span.Target.Handle, "@")) {
+		if span.Target.Provider != provider || provider == "mastodon" && (Authority(span.Target.Authority) != Authority(authority) || span.Text != "@"+strings.TrimPrefix(span.Target.Handle, "@")) || provider == "discord" && !discordSpanText(span) {
 			return fmt.Errorf("%w: choose mentions for this destination account", ErrInvalid)
 		}
 	}

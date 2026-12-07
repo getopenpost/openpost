@@ -1256,7 +1256,9 @@ function Composer({
 
   function renderAccountOverrides(accountId: string) {
     if (expandedAccount !== accountId) return null;
-    const platform = accounts.data?.find((account) => account.id === accountId)?.platform ?? "";
+    const destinationAccount = accounts.data?.find((account) => account.id === accountId);
+    const platform = destinationAccount?.platform ?? "";
+    const accountKind = destinationAccount?.account_kind;
     return (
       <View style={{ gap: spacing.small }}>
         {(() => {
@@ -1313,6 +1315,7 @@ function Composer({
                 }
                 accountId={accountId}
                 platform={platform}
+                accountKind={accountKind}
                 instanceURL={
                   accounts.data?.find((account) => account.id === accountId)?.instance_url
                 }

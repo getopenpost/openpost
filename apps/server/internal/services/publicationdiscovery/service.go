@@ -87,17 +87,23 @@ func (service *Service) Discover(ctx context.Context, input Input) (Result, erro
 		return Result{}, fmt.Errorf("%w: could not encode discovery context", ErrInvalidInput)
 	}
 
+	provider, ok := service.generator.(interface{ SupportsWebSearch() bool })
+	webSearch := ok && provider.SupportsWebSearch()
+	instructions := planningInstructions
+	if webSearch {
+		instructions = researchInstructions
+	}
 	requestCtx, cancel := context.WithTimeout(ctx, service.timeout)
 	defer cancel()
 	generated, err := service.generator.Generate(requestCtx, ai.GenerateRequest{
 		Model:           service.model,
-		SystemPrompt:    discoverySystemPrompt,
+		SystemPrompt:    instructions + "\n" + discoverySystemPrompt,
 		UserPrompt:      prompt,
-		ResponseSchema:  discoveryResponseSchema(normalized),
+		ResponseSchema:  discoveryResponseSchema(normalized, webSearch),
 		MaxOutputTokens: maxOutputTokens,
 		ReasoningEffort: ai.ReasoningEffortMedium,
 		WebSearch: ai.WebSearchConfig{
-			Enabled:                true,
+			Enabled:                webSearch,
 			MaxResults:             webSearchMaxResults,
 			MaxUses:                webSearchMaxUses,
 			MaxTotalResults:        webSearchMaxTotalResults,
@@ -113,7 +119,7 @@ func (service *Service) Discover(ctx context.Context, input Input) (Result, erro
 	if err := decodeStrictOutput(generated.Text, &output); err != nil {
 		return Result{}, fmt.Errorf("%w: structured response was rejected", ErrInvalidOutput)
 	}
-	opportunities, err := validateAndNormalizeOutput(output, normalized, now)
+	opportunities, err := validateAndNormalizeOutput(output, normalized, now, webSearch)
 	if err != nil {
 		return Result{}, err
 	}

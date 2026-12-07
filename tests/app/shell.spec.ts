@@ -546,12 +546,12 @@ test.describe("locale", () => {
     context,
     baseURL,
   }) => {
-    await context.addCookies([{ name: "PARAGLIDE_LOCALE", value: "en", url: baseURL! }]);
+    await context.addCookies([{ name: "PARAGLIDE_LOCALE", value: "sk", url: baseURL! }]);
     await page.goto("/login");
-    await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible({
+    await expect(page.getByRole("heading", { name: "Prihlásenie", exact: true })).toBeVisible({
       timeout: 30_000,
     });
-    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page.locator("html")).toHaveAttribute("lang", "sk");
   });
 });
 

@@ -155,3 +155,40 @@ func TestPublicationValidationFlagsUnavailableDiscordMentionPolicy(t *testing.T)
 	require.Empty(t, unavailableSettingOptionIssues(rendition, "segment-1", map[string]any{"mention_policy": "none"}, result))
 	require.Empty(t, unavailableSettingOptionIssues(rendition, "segment-1", map[string]any{}, result))
 }
+
+func TestDiscordUnavailableMentionSettingsExplainWhatTheBotNeeds(t *testing.T) {
+	t.Parallel()
+	segments := []capabilities.ResolveSegment{{ID: "segment-1", Body: "A normal update"}}
+	settings := map[string]any{"channel_id": "channel-1", "mention_policy": "selected"}
+	account := models.SocialAccount{
+		ID: "discord-account", Platform: capabilities.ProviderDiscord,
+		CapabilityState: `{"connection_type":"bot"}`,
+	}
+	resolved := capabilities.Resolve(account.Platform, capabilities.ResolveInput{
+		CreationPreset: capabilities.IntentPost,
+		Segments:       segments,
+		Settings:       settings,
+	})
+	provider := xCapabilityResolverAdapter{result: platform.AccountCapabilityResult{
+		Options: map[string][]platform.DestinationOption{
+			"discord_channels": {{Value: "channel-1", Label: "#updates"}},
+		},
+		AvailableFeatures: map[string]bool{"mention_user_ids": false, "mention_role_ids": true, "mention_policy": false},
+		FeatureUnavailableReasons: map[string]string{
+			"mention_user_ids": "Turn on Server Members Intent.",
+			"mention_role_ids": "Make a role mentionable.",
+		},
+	}}
+	handler := NewCapabilityResolverHandler(nil, nil, map[string]platform.Adapter{
+		"discord:bot": provider,
+	}, capabilityResolverTokenSource{})
+	handler.mergeAccountCapability(t.Context(), account, "en-US", "US", settings, segments, &resolved)
+
+	reasons := map[string]string{}
+	for _, setting := range resolved.Settings {
+		reasons[setting.Key] = setting.UnavailableReason
+	}
+	require.Equal(t, "Turn on Server Members Intent.", reasons["mention_user_ids"])
+	require.Empty(t, reasons["mention_role_ids"])
+	require.Equal(t, "This setting is not available for the connected account.", reasons["mention_policy"])
+}

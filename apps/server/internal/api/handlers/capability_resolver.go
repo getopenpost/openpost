@@ -781,25 +781,11 @@ func (h *CapabilityResolverHandler) mergeAccountCapability(
 	}
 	applyDynamicCapabilityConstraints(resolved, result.Constraints, segments, settings)
 	for settingIndex := range resolved.Settings {
-		setting := &resolved.Settings[settingIndex]
-		if available, exists := result.AvailableFeatures[setting.Key]; exists {
-			if available {
-				setting.UnavailableReason = ""
-			} else {
-				setting.UnavailableReason = "This setting is not available for the connected account."
-			}
-		}
+		applyFeatureAvailability(&resolved.Settings[settingIndex], result)
 	}
 	for groupIndex := range resolved.SettingGroups {
 		for settingIndex := range resolved.SettingGroups[groupIndex].Settings {
-			setting := &resolved.SettingGroups[groupIndex].Settings[settingIndex]
-			if available, exists := result.AvailableFeatures[setting.Key]; exists {
-				if available {
-					setting.UnavailableReason = ""
-				} else {
-					setting.UnavailableReason = "This setting is not available for the connected account."
-				}
-			}
+			applyFeatureAvailability(&resolved.SettingGroups[groupIndex].Settings[settingIndex], result)
 		}
 	}
 	for index := range resolved.Settings {
@@ -829,6 +815,24 @@ func (h *CapabilityResolverHandler) mergeAccountCapability(
 // narrowSettingOptions keeps only the catalogue options the provider allows
 // for this installation or account, and moves the default onto an allowed
 // value so new destinations start on a choice that can publish.
+// applyFeatureAvailability clears or sets a setting's unavailable reason from
+// the account's resolved features, preferring the adapter's specific reason.
+func applyFeatureAvailability(setting *capabilities.SettingDefinition, result platform.AccountCapabilityResult) {
+	available, exists := result.AvailableFeatures[setting.Key]
+	if !exists {
+		return
+	}
+	if available {
+		setting.UnavailableReason = ""
+		return
+	}
+	if reason := strings.TrimSpace(result.FeatureUnavailableReasons[setting.Key]); reason != "" {
+		setting.UnavailableReason = reason
+		return
+	}
+	setting.UnavailableReason = "This setting is not available for the connected account."
+}
+
 func narrowSettingOptions(setting *capabilities.SettingDefinition, allowedByKey map[string][]string) {
 	allowed, ok := allowedByKey[setting.Key]
 	if !ok || len(setting.Options) == 0 {

@@ -53,6 +53,9 @@ https://post.example.com/api/v1/accounts/discord/callback
 OpenPost requests the `identify`, `guilds` and `bot` scopes, and the bot permissions View Channel, Send Messages, Embed Links, Attach Files and Read Message History.
 
   </Step>
+  <Step title="Optional: allow mentioning people.">
+    Under **Bot → Privileged Gateway Intents**, turn on **Server Members Intent** and save. OpenPost needs it to search server members for **Mention person**. Without it, that setting appears under **Unavailable**. Once the bot is in 100 or more servers, Discord requires [app verification](https://support-dev.discord.com/hc/en-us/articles/23926564536471-How-Do-I-Get-My-App-Verified) before it grants this intent.
+  </Step>
 </Steps>
 
 Discord's [bot setup guide](https://docs.discord.com/developers/quick-start/getting-started) and [OAuth2 permissions guide](https://docs.discord.com/developers/platform/oauth2-and-permissions) explain these portal settings.
@@ -125,6 +128,12 @@ In bot mode, **Mentions** (`mention_policy`) controls which mentions in the post
 | `everyone`          | Allows `@everyone` and `@here` in the post text to notify the channel (`parse: ["everyone"]`).                                                                              | Grant **Mention @everyone, @here, and All Roles** to the bot in that channel. |
 
 `selected` and `everyone` are mutually exclusive: `everyone` only allows `@everyone` and `@here` (not role or user tags), and `selected` only allows the chosen people and roles (not `@everyone`).
+
+To ping everyone in a channel:
+
+1. In Discord, open **Server Settings → Roles**, select the bot's role, and turn on **Mention @everyone, @here, and All Roles**. A channel permission override works too.
+2. In OpenPost, open the post's Discord settings and set **Mentions** to **@everyone and @here**. The option appears only after the bot has that permission in the selected channel.
+3. Select **Insert @everyone** or **Insert @here** to add the mention to the post.
 
 Discord can still highlight literal `@everyone` text visually even when pings are blocked; `mention_policy: "none"` prevents Discord from sending a notification.
 

@@ -340,13 +340,17 @@ func (d *DiscordBotAdapter) ResolveAccountPublishingCapabilities(ctx context.Con
 		permissionContext, channelPermissions, channelPermitted, memberSearchApproved,
 	)
 	result := AccountCapabilityResult{
-		Revision: "discord-bot-v3", Options: groups, CompleteOptionSources: []string{"discord_channels"},
+		Revision: "discord-bot-v4", Options: groups, CompleteOptionSources: []string{"discord_channels"},
 		Constraints: map[string]interface{}{"text_limit": 2000, "media_max_count": 10},
 		AvailableFeatures: map[string]bool{
 			"channel_id":       len(groups["discord_channels"]) > 0,
 			"mention_policy":   len(allowedMentionPolicies) > 1,
 			"mention_user_ids": memberSearchApproved,
 			"mention_role_ids": roleMentionsApproved,
+		},
+		FeatureUnavailableReasons: map[string]string{
+			"mention_user_ids": "Turn on Server Members Intent for this bot in the Discord Developer Portal (Bot, Privileged Gateway Intents).",
+			"mention_role_ids": "Make a role mentionable in Discord, or give the bot Mention @everyone, @here, and All Roles in this channel.",
 		},
 		SettingOptions: map[string][]string{
 			"mention_policy": allowedMentionPolicies,

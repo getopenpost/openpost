@@ -136,3 +136,22 @@ func TestCoordinateCapabilityRefreshReportsUnavailableIndependently(t *testing.T
 	require.Equal(t, "service_unavailable", result.Engagement.ErrorCode)
 	require.Equal(t, "queued", result.Messaging.Status)
 }
+
+func TestPublicationValidationFlagsUnavailableDiscordMentionPolicy(t *testing.T) {
+	t.Parallel()
+	rendition := models.Rendition{ID: "rendition-1", Platform: capabilities.ProviderDiscord}
+	result := platform.AccountCapabilityResult{
+		SettingOptions: map[string][]string{"mention_policy": {"none", "selected"}},
+	}
+
+	issues := unavailableSettingOptionIssues(rendition, "segment-1", map[string]any{"mention_policy": "everyone"}, result)
+	require.Len(t, issues, 1)
+	require.Equal(t, "setting_option_unavailable", issues[0].Code)
+	require.Equal(t, "mention_policy", issues[0].Field)
+	require.NotContains(t, issues[0].Message, "mention_policy")
+	require.Contains(t, issues[0].Message, "Discord mention setting")
+
+	require.Empty(t, unavailableSettingOptionIssues(rendition, "segment-1", map[string]any{"mention_policy": "selected"}, result))
+	require.Empty(t, unavailableSettingOptionIssues(rendition, "segment-1", map[string]any{"mention_policy": "none"}, result))
+	require.Empty(t, unavailableSettingOptionIssues(rendition, "segment-1", map[string]any{}, result))
+}

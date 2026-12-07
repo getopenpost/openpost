@@ -251,6 +251,11 @@ var providerFailureOverrides = map[string]providerFailureOverride{
 		message: "Allow Attach Files for the bot in this Discord channel, or remove the attachments.",
 		kind:    FailurePermission,
 	},
+	"discord_mention_permission_lost": {
+		message: "Allow the bot to mention those roles, people, or @everyone in this Discord channel, or update the post's mention settings.",
+		kind:    FailurePermission,
+		action:  FailureActionEdit,
+	},
 }
 
 func classifyProviderSpecificFailure(providerErr *platform.HTTPError) (Failure, bool) {

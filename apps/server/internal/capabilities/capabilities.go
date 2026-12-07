@@ -3121,7 +3121,7 @@ func googlebusinessSettings() []SettingDefinition {
 		{Key: "topic_type", Label: "Post type", Type: "select", Default: "standard", Options: []string{"standard", "event", "offer"}, Help: "Google accepts What's New, Event, and Offer local posts."},
 		{Key: "language_code", Label: "Language", Type: "text", Control: "language", Default: "en-US"},
 		{Key: "call_to_action", Label: "Button", Type: "select", Default: "none", Options: []string{"none", "book", "order", "shop", "learn_more", "sign_up", "call"}, Help: "Offer posts carry no button because Google ignores it on that type."},
-		{Key: "action_url", Label: "Button link", Type: "url", Dependencies: []SettingCondition{{Key: "call_to_action", Operator: "not_equals", Value: "none"}}},
+		{Key: "action_url", Label: "Button link", Type: "url", Dependencies: []SettingCondition{{Key: "call_to_action", Operator: "present"}, {Key: "call_to_action", Operator: "not_equals", Value: "none"}}},
 		{Key: "event_title", Label: "Event name", Type: "text", Constraints: SettingConstraint{MaxLength: 58}, Dependencies: eventOrOffer},
 		{Key: "event_start_date", Label: "Start date", Type: "date", Dependencies: eventOrOffer},
 		{Key: "event_start_time", Label: "Start time", Type: "time", Dependencies: eventOrOffer},
@@ -3145,7 +3145,7 @@ func discordSettings() []SettingDefinition {
 	return []SettingDefinition{
 		{Key: "channel_id", Label: "Channel", Type: "select", Control: "remote_picker", OptionsSource: "discord_channels"},
 		{Key: "embed", Label: "Embed", Type: "json", Control: "structured_editor", Help: "Add a title, description, image, or other details alongside your message."},
-		{Key: "mention_policy", Label: "Mentions", Type: "select", Default: "none", Options: []string{"none", "selected"}, Dependencies: []SettingCondition{{Key: "channel_id", Operator: "present"}}},
+		{Key: "mention_policy", Label: "Mentions", Type: "select", Default: "none", Options: []string{"none", "selected", "everyone"}, Dependencies: []SettingCondition{{Key: "channel_id", Operator: "present"}}},
 		{Key: "mention_user_ids", Label: "Mention person", Type: "select", Control: "remote_picker", OptionsSource: "discord_members", Dependencies: []SettingCondition{{Key: "mention_policy", Operator: "equals", Value: "selected"}, {Key: "channel_id", Operator: "present"}}},
 		{Key: "mention_role_ids", Label: "Mention role", Type: "select", Control: "remote_picker", OptionsSource: "discord_roles", Dependencies: []SettingCondition{{Key: "mention_policy", Operator: "equals", Value: "selected"}, {Key: "channel_id", Operator: "present"}}},
 	}

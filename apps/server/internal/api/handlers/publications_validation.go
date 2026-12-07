@@ -750,7 +750,7 @@ func unavailableSettingOptionIssues(rendition models.Rendition, segmentID string
 		}
 		message := result.UnavailableReason
 		if message == "" {
-			message = fmt.Sprintf("%s is not available for this account.", key)
+			message = unavailableSettingOptionMessage(rendition.Platform, key)
 		}
 		issue := dynamicPublicationIssue(rendition, "setting_option_unavailable", message, key)
 		issue.SegmentID = segmentID
@@ -759,4 +759,21 @@ func unavailableSettingOptionIssues(rendition models.Rendition, segmentID string
 		issues = append(issues, issue)
 	}
 	return issues
+}
+
+func unavailableSettingOptionMessage(provider, key string) string {
+	if provider == capabilities.ProviderDiscord && key == "mention_policy" {
+		return "That Discord mention setting is not allowed by the bot's permissions in this channel."
+	}
+	for _, capability := range capabilities.All() {
+		if capability.Provider != provider {
+			continue
+		}
+		for _, setting := range capability.Settings {
+			if setting.Key == key && strings.TrimSpace(setting.Label) != "" {
+				return fmt.Sprintf("%s is not available for this account.", setting.Label)
+			}
+		}
+	}
+	return fmt.Sprintf("%s is not available for this account.", key)
 }

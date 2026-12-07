@@ -494,6 +494,192 @@ describe('DestinationSettingsDialog', () => {
 			await expect.element(screen.getByText('Posting to Creator Name')).toBeVisible();
 		});
 	});
+
+	describe('Discord mentions', () => {
+		const discordMentionSettings = [
+			setting('channel_id', 'Channel', {
+				control: 'remote_picker',
+				type: 'select',
+				options_source: 'discord_channels',
+				required: true
+			}),
+			setting('mention_policy', 'Mentions', {
+				control: 'select',
+				type: 'select',
+				default: 'none',
+				options: ['none', 'selected', 'everyone'],
+				dependencies: [{ key: 'channel_id', operator: 'present' }],
+				help: 'Controls which mentions in your post text send Discord notifications. No mentions blocks all pings.'
+			}),
+			setting('mention_role_ids', 'Mention role', {
+				control: 'remote_picker',
+				type: 'select',
+				options_source: 'discord_roles',
+				dependencies: [
+					{ key: 'mention_policy', operator: 'equals', value: 'selected' },
+					{ key: 'channel_id', operator: 'present' }
+				],
+				help: 'Allows pings for selected roles. Include their <@&role_id> tag in your post text.'
+			})
+		];
+
+		it('shows the default policy without a duplicate None option', async () => {
+			const onChange = vi.fn();
+			const screen = await render(DestinationSettingsDialog, {
+				props: {
+					open: true,
+					account: discordAccount,
+					settings: discordMentionSettings,
+					values: { channel_id: 'channel-1' },
+					optionGroups: {
+						discord_channels: [{ value: 'channel-1', label: '#announcements' }]
+					},
+					onChange
+				}
+			});
+
+			const trigger = screen.getByRole('button', { name: 'Mentions', exact: true });
+			await expect.element(trigger).toHaveTextContent('No mentions');
+			await trigger.click();
+
+			expect(screen.getByRole('option', { name: 'None', exact: true }).query()).toBeNull();
+			await expect
+				.element(screen.getByRole('option', { name: 'No mentions', exact: true }))
+				.toBeVisible();
+			await expect
+				.element(screen.getByRole('option', { name: 'Selected people or roles', exact: true }))
+				.toBeVisible();
+			await expect
+				.element(screen.getByRole('option', { name: '@everyone and @here', exact: true }))
+				.toBeVisible();
+			await screen.getByRole('option', { name: '@everyone and @here', exact: true }).click();
+			expect(onChange).toHaveBeenLastCalledWith('mention_policy', 'everyone');
+		});
+
+		it('inserts a selected role mention tag into the post and shows when it is included', async () => {
+			const onInsertText = vi.fn();
+			const onChange = vi.fn();
+			const screen = await render(DestinationSettingsDialog, {
+				props: {
+					open: true,
+					account: discordAccount,
+					settings: discordMentionSettings,
+					values: {
+						channel_id: 'channel-1',
+						mention_policy: 'selected',
+						mention_role_ids: ['role-42']
+					},
+					optionGroups: {
+						discord_channels: [{ value: 'channel-1', label: '#announcements' }],
+						discord_roles: [{ value: 'role-42', label: '@Launch crew' }]
+					},
+					textCardText: 'New version is live!',
+					onChange,
+					onInsertText
+				}
+			});
+
+			await expect.element(screen.getByText('@Launch crew')).toBeVisible();
+			await screen
+				.getByRole('button', { name: 'Insert tag for @Launch crew', exact: true })
+				.click();
+			expect(onInsertText).toHaveBeenCalledWith('<@&role-42>');
+
+			await screen.rerender({ textCardText: 'New version is live! <@&role-42>' });
+			await expect.element(screen.getByText('In post', { exact: true })).toBeVisible();
+			expect(
+				screen.getByRole('button', { name: 'Insert tag for @Launch crew', exact: true }).query()
+			).toBeNull();
+		});
+
+		it('offers Copy tag when opened outside the composer and can remove the role', async () => {
+			const onChange = vi.fn();
+			const screen = await render(DestinationSettingsDialog, {
+				props: {
+					open: true,
+					account: discordAccount,
+					settings: discordMentionSettings,
+					values: {
+						channel_id: 'channel-1',
+						mention_policy: 'selected',
+						mention_role_ids: ['role-42']
+					},
+					optionGroups: {
+						discord_channels: [{ value: 'channel-1', label: '#announcements' }],
+						discord_roles: [{ value: 'role-42', label: '@Launch crew' }]
+					},
+					onChange
+				}
+			});
+
+			await expect
+				.element(screen.getByRole('button', { name: 'Copy tag for @Launch crew', exact: true }))
+				.toBeVisible();
+			await screen.getByRole('button', { name: 'Remove @Launch crew', exact: true }).click();
+			expect(onChange).toHaveBeenCalledWith('mention_role_ids', []);
+		});
+
+		it('offers quick-insert actions for @everyone and @here when allowed', async () => {
+			const onInsertText = vi.fn();
+			const screen = await render(DestinationSettingsDialog, {
+				props: {
+					open: true,
+					account: discordAccount,
+					settings: discordMentionSettings,
+					values: {
+						channel_id: 'channel-1',
+						mention_policy: 'everyone'
+					},
+					optionGroups: {
+						discord_channels: [{ value: 'channel-1', label: '#announcements' }]
+					},
+					textCardText: 'Release notes are ready.',
+					onChange: vi.fn(),
+					onInsertText
+				}
+			});
+
+			await screen.getByRole('button', { name: /Insert .*@everyone/ }).click();
+			expect(onInsertText).toHaveBeenCalledWith('@everyone');
+
+			await screen.rerender({ textCardText: 'Release notes are ready. @everyone' });
+			await expect.element(screen.getByText(/@everyone.* is in the post/)).toBeVisible();
+			expect(screen.getByRole('button', { name: /Insert .*@everyone/ }).query()).toBeNull();
+			await expect.element(screen.getByRole('button', { name: /Insert .*@here/ })).toBeVisible();
+		});
+
+		it('keeps a saved policy visible as disabled when channel permissions narrow it out', async () => {
+			const narrowedSettings = discordMentionSettings.map((item) =>
+				item.key === 'mention_policy' ? { ...item, options: ['none', 'selected'] } : item
+			);
+			const screen = await render(DestinationSettingsDialog, {
+				props: {
+					open: true,
+					account: discordAccount,
+					settings: narrowedSettings,
+					values: {
+						channel_id: 'channel-1',
+						mention_policy: 'everyone'
+					},
+					optionGroups: {
+						discord_channels: [{ value: 'channel-1', label: '#announcements' }]
+					},
+					textCardText: 'Release notes are ready.',
+					onChange: vi.fn(),
+					onInsertText: vi.fn()
+				}
+			});
+
+			const trigger = screen.getByRole('button', { name: 'Mentions', exact: true });
+			await expect.element(trigger).toHaveTextContent('@everyone and @here');
+			expect(screen.getByRole('button', { name: /Insert .*@everyone/ }).query()).toBeNull();
+			await trigger.click();
+			const everyoneOption = screen.getByRole('option', { name: /@everyone and @here/ });
+			await expect.element(everyoneOption).toHaveAttribute('aria-disabled', 'true');
+			await expect.element(everyoneOption).toHaveTextContent('Not available for this account');
+			await userEventEscape();
+		});
+	});
 });
 
 it.each([

@@ -247,7 +247,7 @@ func (s *Service) reviewActionAuthority(ctx context.Context, item models.Engagem
 	}
 	adapter := s.activityAdapter(authority.Account)
 	support, found := activityFeed(adapter, "reviews")
-	if !found || len(platform.MissingAnalyticsScopes(authority.Account.GrantedScopes, support.RequiredScopes)) > 0 {
+	if !found || !support.HasRequiredScopes(authority.Account.GrantedScopes) {
 		return activityAuthority{}, nil, fmt.Errorf("review reply permission is missing")
 	}
 	reviews, ok := adapter.(platform.ReviewAdapter)

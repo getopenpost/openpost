@@ -137,6 +137,10 @@ func NewAnalyticsError(status AnalyticsStatus, code string) error {
 }
 
 func MissingAnalyticsScopes(granted string, required []string) []string {
+	return missingOAuthScopes(granted, required, false)
+}
+
+func missingOAuthScopes(granted string, required []string, hierarchical bool) []string {
 	if len(required) == 0 {
 		return nil
 	}
@@ -145,7 +149,9 @@ func MissingAnalyticsScopes(granted string, required []string) []string {
 	})
 	missing := make([]string, 0, len(required))
 	for _, scope := range required {
-		if !slices.Contains(fields, scope) {
+		if !slices.ContainsFunc(fields, func(grant string) bool {
+			return grant == scope || (hierarchical && strings.HasPrefix(scope, grant+":"))
+		}) {
 			missing = append(missing, scope)
 		}
 	}

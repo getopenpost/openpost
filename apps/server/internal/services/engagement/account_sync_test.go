@@ -23,6 +23,39 @@ type activityProvider struct {
 	duringRead func()
 }
 
+type mastodonActivityProvider struct {
+	*activityProvider
+}
+
+func (*mastodonActivityProvider) AccountActivitySupport() []platform.AccountActivitySupport {
+	return (&platform.MastodonAdapter{}).AccountActivitySupport()
+}
+
+func TestMastodonMentionsSyncWithParentScope(t *testing.T) {
+	t.Parallel()
+	s := admissionTestService(t)
+	s.tokenSource = moderationTokens{}
+	instance := "https://mastodon.example"
+	grant := &models.OAuthGrant{ID: "mastodon-grant", WorkspaceID: "w", Provider: "mastodon", InstanceURL: instance, AccessTokenEnc: []byte("token"), GrantedScopes: "read write"}
+	_, err := s.db.NewInsert().Model(grant).Exec(t.Context())
+	require.NoError(t, err)
+	_, err = s.db.NewUpdate().Model((*models.SocialAccount)(nil)).
+		Set("platform='mastodon'").Set("instance_url=?", instance).Set("oauth_grant_id=?", grant.ID).Where("id='a'").Exec(t.Context())
+	require.NoError(t, err)
+	provider := &activityProvider{fail: "never", pages: map[string]platform.AccountActivityPage{"": {Items: []platform.AccountActivityItem{activityMention("mention", "Hello")}}}}
+	s.SetActivityProvider(platform.AccountProviderKey("mastodon", instance, ""), &mastodonActivityProvider{provider})
+
+	_, err = s.RefreshWorkspace(t.Context(), Actor{UserID: "u"}, "w", true)
+	require.NoError(t, err)
+	var state models.EngagementAccountSyncState
+	require.NoError(t, s.db.NewSelect().Model(&state).Where("social_account_id='a' AND feed='mentions'").Scan(t.Context()))
+	require.Equal(t, "pending", state.Status, state.ErrorCode)
+	executeAccountActivity(t, s, accountActivityReceipt(t, s))
+	require.NoError(t, s.db.NewSelect().Model(&state).Where("social_account_id='a' AND feed='mentions'").Scan(t.Context()))
+	require.Equal(t, "ok", state.Status, state.ErrorCode)
+	require.Equal(t, []string{""}, provider.cursors)
+}
+
 func (*activityProvider) AccountActivitySupport() []platform.AccountActivitySupport {
 	return []platform.AccountActivitySupport{{Feed: "mentions"}}
 }

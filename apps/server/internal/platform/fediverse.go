@@ -189,11 +189,20 @@ func (c mastodonCompatCredentials) exchangeCode(ctx context.Context, code string
 	if err != nil {
 		return nil, fmt.Errorf("fediverse token exchange: %w", err)
 	}
-	var tokenResp TokenResult
+	var tokenResp struct {
+		TokenResult
+		Scope string `json:"scope"`
+	}
 	if err := json.Unmarshal(respBody, &tokenResp); err != nil {
 		return nil, fmt.Errorf("decoding fediverse token: %w", err)
 	}
-	return &tokenResp, nil
+	if scope := strings.TrimSpace(tokenResp.Scope); scope != "" {
+		if tokenResp.Extra == nil {
+			tokenResp.Extra = make(map[string]string)
+		}
+		tokenResp.Extra["scope"] = scope
+	}
+	return &tokenResp.TokenResult, nil
 }
 
 type compatProfile struct {

@@ -48,7 +48,7 @@ type RenditionInput struct {
 	TargetKey        string                  `json:"target_key,omitempty" doc:"Provider subdestination key; defaults to the account destination"`
 	Profile          string                  `json:"profile,omitempty" doc:"Content profile override"`
 	OutputProfile    string                  `json:"output_profile,omitempty" doc:"Resolved provider-qualified output profile"`
-	FormatLocked     bool                    `json:"format_locked,omitempty" doc:"Preserve an explicitly selected format when source content changes"`
+	FormatLocked     *bool                   `json:"format_locked,omitempty" doc:"Preserve the selected format when source content changes. Defaults to true when output_profile is provided. Pass false to keep future format selection automatic."`
 	ScheduleOverride *time.Time              `json:"schedule_override,omitempty" doc:"Optional destination-specific schedule"`
 	Body             string                  `json:"body,omitempty" doc:"Platform-specific body"`
 	Title            string                  `json:"title,omitempty" doc:"Platform-specific title"`

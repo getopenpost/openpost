@@ -15073,7 +15073,7 @@ export interface components {
             body?: string;
             /** @description Platform-specific description */
             description?: string;
-            /** @description Preserve an explicitly selected format when source content changes */
+            /** @description Preserve the selected format when source content changes. Defaults to true when output_profile is provided. Pass false to keep future format selection automatic. */
             format_locked?: boolean;
             /** @description Legacy client reference; replacement IDs are server-generated */
             id?: string;

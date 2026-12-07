@@ -629,6 +629,10 @@ func (h *PublicationHandler) insertRenditions(
 		// are preserved by the resolver, including when their source becomes invalid.
 		profile := publicationFirstNonEmpty(resolved.Profile, input.Profile, publication.ContentProfile)
 		outputProfile := publicationFirstNonEmpty(input.OutputProfile, resolved.OutputProfile, account.Platform+".post")
+		formatLocked := strings.TrimSpace(input.OutputProfile) != ""
+		if input.FormatLocked != nil {
+			formatLocked = *input.FormatLocked
+		}
 		status := models.RenditionStatusDraft
 		if publication.Status == models.PublicationStatusScheduled {
 			status = models.RenditionStatusScheduled
@@ -652,7 +656,7 @@ func (h *PublicationHandler) insertRenditions(
 			Platform:        account.Platform,
 			Profile:         profile,
 			OutputProfile:   outputProfile,
-			FormatLocked:    input.FormatLocked,
+			FormatLocked:    formatLocked,
 			Body:            publicationFirstNonEmpty(effectiveBody, publication.SourceText),
 			Title:           publicationFirstNonEmpty(effectiveTitle, publication.Title),
 			Description:     effectiveDescription,

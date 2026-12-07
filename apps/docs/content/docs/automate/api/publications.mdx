@@ -62,6 +62,8 @@ curl 'https://app.openpo.st/api/v1/accounts/acc_bluesky/mentions?query=alice' \
   -H "Authorization: Bearer $OPENPOST_TOKEN"
 ```
 
+For a Discord bot account, omit `query` to list roles and broadcast mentions. Type at least two characters to search for members.
+
 Use the returned stable `target` with its visible label in a segment's `settings.mentions`:
 
 ```json

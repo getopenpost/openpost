@@ -19,10 +19,11 @@ export class Accounts {
   }
 
   /**
-   * Searches people or companies on the account's network to mention. Keep the chosen candidate's `target` for the post's mention spans.
+   * Finds native mention targets. Omit the query for Discord bot role and broadcast suggestions.
+   * Keep the chosen candidate's `target` for the post's mention spans.
    * @see {@link https://openpo.st/docs/automate/sdk/posts#selected-mentions}
    */
-  async lookupMentions(accountId: string, query: string): Promise<MentionLookup> {
+  async lookupMentions(accountId: string, query?: string): Promise<MentionLookup> {
     return (await this.http.get(`/api/v1/accounts/${encodeURIComponent(accountId)}/mentions`, {
       query: { query },
     })) as MentionLookup;

@@ -34,7 +34,7 @@ const [workspace] = await openpost.workspaces.list();
 | Method                                 | Purpose                                       | Returns                   |
 | -------------------------------------- | --------------------------------------------- | ------------------------- |
 | `list(workspaceId)`                    | Connected social accounts                     | `SocialAccount[]`         |
-| `lookupMentions(accountId, query)`     | Search people or companies to mention         | `MentionLookup`           |
+| `lookupMentions(accountId, query?)`    | Find native mention targets                   | `MentionLookup`           |
 | `providers()`                          | Networks available on the instance            | `ProviderInfo[]`          |
 | `readiness(workspaceId)`               | Setup state and blockers for each network     | `ProviderReadiness[]`     |
 | `destinationOptions(accountId, query)` | Per-account settings choices, such as regions | `DestinationOptionGroups` |

@@ -72,6 +72,7 @@ func TestResolveKeepsMessageSettingsForLinkPostsWithoutLinkShare(t *testing.T) {
 		settings map[string]any
 	}{
 		{ProviderDiscord, map[string]any{"channel_id": "channel-1", "mention_policy": "none"}},
+		{ProviderDiscord, map[string]any{"channel_id": "channel-1", "mention_policy": "everyone"}},
 		{ProviderTelegram, map[string]any{"chat_id": "-100123"}},
 	} {
 		t.Run(tc.provider, func(t *testing.T) {

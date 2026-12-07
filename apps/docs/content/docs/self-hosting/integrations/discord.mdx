@@ -112,6 +112,22 @@ If an attachment fails, check the bot's **Attach Files** permission in that chan
   </Tab>
 </Tabs>
 
+## Mentions and notifications
+
+Webhook connections always send `allowed_mentions: { "parse": [] }` so webhook posts never trigger notification pings.
+
+In bot mode, **Mentions** (`mention_policy`) controls which mentions in the post text can send Discord notifications:
+
+| `mention_policy`    | Effect                                                                                                                                                                      | Requirements                                                                  |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `none` (or omitted) | Blocks all notification pings (`parse: []`).                                                                                                                                | Default for every channel.                                                    |
+| `selected`          | Allows pings only for the IDs in `mention_user_ids` and `mention_role_ids`. Include `<@user_id>` or `<@&role_id>` in the post text (or use **Insert tag** in the composer). | Mentionable roles or the bot's Server Members intent for people.              |
+| `everyone`          | Allows `@everyone` and `@here` in the post text to notify the channel (`parse: ["everyone"]`).                                                                              | Grant **Mention @everyone, @here, and All Roles** to the bot in that channel. |
+
+`selected` and `everyone` are mutually exclusive: `everyone` only allows `@everyone` and `@here` (not role or user tags), and `selected` only allows the chosen people and roles (not `@everyone`).
+
+Discord can still highlight literal `@everyone` text visually even when pings are blocked; `mention_policy: "none"` prevents Discord from sending a notification.
+
 ## Troubleshoot
 
 ### A webhook stops working

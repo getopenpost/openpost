@@ -43,9 +43,9 @@
 </script>
 
 <svelte:head>
-	<title>{m.nav_ideas()} — {appBranding.profile.display_name}</title>
+	<title>{m.common_ideas()} — {appBranding.profile.display_name}</title>
 </svelte:head>
 
-<PageContainer title={m.nav_ideas()} themeIconRole="sparkles">
+<PageContainer title={m.common_ideas()} themeIconRole="sparkles">
 	<div use:mountBuilder class="min-w-0"></div>
 </PageContainer>

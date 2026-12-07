@@ -46,7 +46,7 @@ export function mediaTaskStageLabel(task: MediaTask): string {
 	if (task.status === 'cancelling' || task.stage === 'cancelling') {
 		return m.video_editor_task_cancelling();
 	}
-	if (task.status === 'queued') return m.video_editor_task_queued();
+	if (task.status === 'queued') return m.common_queued();
 	switch (task.stage) {
 		case 'reading':
 			return m.video_editor_task_reading();
@@ -61,7 +61,7 @@ export function mediaTaskStageLabel(task: MediaTask): string {
 		case 'extracting':
 			return m.video_editor_task_extracting();
 		case 'decoding':
-			return m.video_editor_task_decoding();
+			return m.video_editor_transcribe_decoding();
 	}
 	if (task.kind === 'scene-analysis') {
 		switch (task.stage) {

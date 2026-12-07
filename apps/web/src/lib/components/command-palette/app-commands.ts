@@ -60,13 +60,13 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 	return () => {
 		const workspace = workspaceCtx.currentWorkspace;
 		const canEdit = Boolean(workspace?.can_edit);
-		const settingsLabel = m.sidebar_settings();
+		const settingsLabel = m.common_settings();
 		const studioLabel = m.nav_studio();
 
 		const navigation: CommandPaletteItem[] = [
 			{
 				id: 'nav:posts',
-				label: m.sidebar_activity(),
+				label: m.common_posts(),
 				icon: 'publications',
 				run: open(publicationView.href)
 			},
@@ -74,7 +74,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 				id: 'nav:posts-calendar',
 				label: m.command_palette_posts_calendar(),
 				icon: 'calendar',
-				context: m.sidebar_activity(),
+				context: m.common_posts(),
 				run: () => {
 					publicationView.remember('calendar');
 					return goto(resolveAppPath('/calendar'));
@@ -84,7 +84,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 				id: 'nav:posts-list',
 				label: m.command_palette_posts_list(),
 				icon: 'publications',
-				context: m.sidebar_activity(),
+				context: m.common_posts(),
 				run: () => {
 					publicationView.remember('list');
 					return goto(resolveAppPath(publicationView.listHref));
@@ -92,19 +92,19 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 			},
 			{
 				id: 'nav:inbox',
-				label: m.sidebar_communications(),
+				label: m.common_inbox(),
 				icon: 'communications',
 				run: open('/inbox/engagement')
 			},
 			{
 				id: 'nav:notifications',
-				label: m.notifications_heading(),
+				label: m.common_notifications(),
 				icon: 'notification',
 				run: open('/inbox/notifications')
 			},
 			{
 				id: 'nav:analytics',
-				label: m.sidebar_analytics(),
+				label: m.common_analytics(),
 				icon: 'analytics',
 				run: open('/analytics')
 			},
@@ -112,7 +112,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 				? [
 						{
 							id: 'nav:ideas',
-							label: m.nav_ideas(),
+							label: m.common_ideas(),
 							icon: 'sparkles',
 							run: open('/ideate')
 						} satisfies CommandPaletteItem
@@ -142,7 +142,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 			},
 			{
 				id: 'nav:templates',
-				label: m.templates_title(),
+				label: m.common_templates(),
 				icon: 'media',
 				context: studioLabel,
 				run: open('/templates')
@@ -161,7 +161,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 				context: studioLabel,
 				run: open('/prompts')
 			},
-			{ id: 'nav:media', label: m.sidebar_media(), icon: 'media', run: open('/media') },
+			{ id: 'nav:media', label: m.common_media(), icon: 'media', run: open('/media') },
 			{
 				id: 'nav:automations',
 				label: m.nav_automations(),
@@ -170,7 +170,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 			},
 			{
 				id: 'nav:accounts',
-				label: m.sidebar_accounts(),
+				label: m.common_accounts(),
 				icon: 'organization',
 				run: open('/accounts')
 			},
@@ -189,10 +189,10 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 
 		const create: CommandPaletteItem[] = canEdit
 			? [
-					{ id: 'create:post', label: m.sidebar_new_post(), icon: 'compose', run: newPost },
+					{ id: 'create:post', label: m.common_new_post(), icon: 'compose', run: newPost },
 					{
 						id: 'create:video',
-						label: m.command_palette_new_video(),
+						label: m.common_new_video(),
 						icon: 'video',
 						run: open('/video-editor/new')
 					},
@@ -233,7 +233,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 				),
 			{
 				id: 'workspace:settings',
-				label: m.sidebar_workspace_settings(),
+				label: m.common_workspace_settings(),
 				icon: 'settings',
 				run: open('/settings?tab=general')
 			}
@@ -262,7 +262,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 				? ([
 						{
 							id: 'preferences:open',
-							label: m.personal_preferences(),
+							label: m.common_preferences(),
 							icon: 'controls',
 							run: () => void (ui.isPreferencesOpen = true)
 						},
@@ -278,9 +278,9 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 
 		const groups: CommandPaletteGroup[] = [
 			{ id: 'navigation', heading: m.command_palette_group_navigation(), items: navigation },
-			{ id: 'create', heading: m.command_palette_group_create(), items: create },
+			{ id: 'create', heading: m.common_create(), items: create },
 			{ id: 'workspace', heading: m.settings_workspace(), items: workspaces },
-			{ id: 'preferences', heading: m.personal_preferences(), items: preferences }
+			{ id: 'preferences', heading: m.common_preferences(), items: preferences }
 		];
 		return groups.filter((group) => group.items.length > 0);
 	};

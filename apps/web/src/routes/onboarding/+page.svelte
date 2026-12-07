@@ -172,13 +172,13 @@
 						throw cause;
 					}
 					if (!cachedConfiguration) throw cause;
-					configurationBackgroundError = m.onboarding_load_failed();
+					configurationBackgroundError = m.workspace_load_failed();
 				}
 			}
 		} catch (caught) {
 			if (requestSequence !== onboardingLoadSequence) return;
 			console.error('Failed to load welcome state:', caught);
-			loadError = m.onboarding_load_failed();
+			loadError = m.workspace_load_failed();
 		} finally {
 			if (requestSequence === onboardingLoadSequence) pageLoading = false;
 		}
@@ -398,8 +398,7 @@
 				<WorkStyleChoice />
 
 				<div class="space-y-2">
-					<label for="workspace-name" class="text-sm font-medium"
-						>{m.onboarding_workspace_name()}</label
+					<label for="workspace-name" class="text-sm font-medium">{m.common_workspace_name()}</label
 					>
 					<Input
 						id="workspace-name"
@@ -412,7 +411,7 @@
 				</div>
 
 				<div class="space-y-2">
-					<Label for="onboarding-timezone">{m.settings_timezone()}</Label>
+					<Label for="onboarding-timezone">{m.common_timezone()}</Label>
 					<TimezoneSelect id="onboarding-timezone" bind:value={timezone} />
 				</div>
 
@@ -464,7 +463,7 @@
 									<span class="text-sm text-muted-foreground tabular-nums"
 										>${planPriceUSD(plan, billingPeriod).toLocaleString(
 											getLocaleTag()
-										)}/{billingPeriod === 'annual' ? m.checkout_year() : m.checkout_month()}</span
+										)}/{billingPeriod === 'annual' ? m.checkout_year() : m.common_month()}</span
 									>
 								</label>
 							{/each}
@@ -493,7 +492,7 @@
 							: m.onboarding_selfhost_confirming()
 						: purchaseChoiceRequired
 							? m.onboarding_submit()
-							: m.onboarding_selfhost_submit()}
+							: m.common_create_workspace()}
 				</Button>
 			</form>
 		{/if}

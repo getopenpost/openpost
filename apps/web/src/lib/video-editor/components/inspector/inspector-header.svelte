@@ -228,13 +228,13 @@
 	<DropdownMenu.Root onOpenChange={(open) => open && (copied = hasCopiedItemAttributes())}>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props: menuProps })}
-				<Tip label={m.image_editor_more_actions()}>
+				<Tip label={m.common_more_actions()}>
 					{#snippet trigger(tipProps)}
 						<button
 							{...mergeProps(menuProps, tipProps)}
 							type="button"
 							class="grid size-6 shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
-							aria-label={m.image_editor_more_actions()}
+							aria-label={m.common_more_actions()}
 						>
 							<ThemeIcon role="more-horizontal" class="size-3.5" />
 						</button>
@@ -262,7 +262,7 @@
 				disabled={locked}
 				onclick={() => run('clip.resetAttributes', { itemIds: ids })}
 			>
-				{m.video_editor_inspector_reset_all()}
+				{m.common_reset_all()}
 			</DropdownMenu.Item>
 			<DropdownMenu.Item disabled={!canSaveStyle || saving} onclick={() => void saveStyle()}>
 				{m.video_editor_inspector_save_style()}

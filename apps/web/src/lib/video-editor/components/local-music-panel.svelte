@@ -292,7 +292,7 @@
 	<div class="space-y-1.5 border-b border-[var(--video-editor-border)] p-2">
 		<div>
 			<label for="local-music-preset" class="block text-xs text-[var(--video-editor-muted)]">
-				{m.video_editor_local_music_starting_point()}
+				{m.common_starting_point()}
 			</label>
 			<Select.Root
 				type="single"
@@ -302,7 +302,7 @@
 			>
 				<Select.Trigger
 					id="local-music-preset"
-					aria-label={m.video_editor_local_music_starting_point()}
+					aria-label={m.common_starting_point()}
 					class="mt-0.5 h-8 w-full justify-between rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-xs text-[var(--video-editor-text)] shadow-none hover:translate-y-0 hover:bg-[var(--video-editor-panel)] data-placeholder:text-[var(--video-editor-muted)]"
 				>
 					<span class="truncate">{selectedPresetLabel}</span>
@@ -353,7 +353,7 @@
 			</div>
 			<div class="min-w-0">
 				<label for="local-music-quality" class="text-xs text-[var(--video-editor-muted)]">
-					{m.video_editor_local_music_quality()}
+					{m.common_quality()}
 				</label>
 				<Select.Root
 					type="single"
@@ -363,20 +363,18 @@
 				>
 					<Select.Trigger
 						id="local-music-quality"
-						aria-label={m.video_editor_local_music_quality()}
+						aria-label={m.common_quality()}
 						class="mt-0.5 h-8 w-full min-w-0 justify-between overflow-hidden rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-xs text-[var(--video-editor-text)] shadow-none hover:translate-y-0 hover:bg-[var(--video-editor-panel)]"
 					>
 						<span class="min-w-0 truncate pe-1 text-start">
-							{audioQuality === 'high'
-								? m.video_editor_local_music_high()
-								: m.video_editor_local_music_standard()}
+							{audioQuality === 'high' ? m.common_high() : m.video_editor_local_music_standard()}
 						</span>
 					</Select.Trigger>
 					<Select.Content
 						class="video-editor-theme bg-[var(--video-editor-panel)] text-[var(--video-editor-text)]"
 					>
 						<Select.Item value="standard">{m.video_editor_local_music_standard()}</Select.Item>
-						<Select.Item value="high">{m.video_editor_local_music_high()}</Select.Item>
+						<Select.Item value="high">{m.common_high()}</Select.Item>
 					</Select.Content>
 				</Select.Root>
 			</div>
@@ -433,7 +431,7 @@
 						void generate(true);
 					}}
 				>
-					{m.video_editor_local_music_download()}
+					{m.common_download()}
 				</Button>
 			</div>
 		{:else}
@@ -452,7 +450,7 @@
 						icon="loading"
 						class="size-3 animate-spin motion-reduce:animate-none"
 					/>{/if}
-				{generating ? m.video_editor_local_music_cancel() : m.video_editor_local_music_generate()}
+				{generating ? m.video_editor_local_ai_cancel() : m.video_editor_local_music_generate()}
 			</Button>
 		{/if}
 	</div>
@@ -496,9 +494,7 @@
 						disabled={generation.saving || generation.mediaId !== undefined}
 						onclick={() => void save(generation, false)}
 					>
-						{generation.mediaId
-							? m.video_editor_local_ai_saved()
-							: m.video_editor_local_music_save()}
+						{generation.mediaId ? m.image_editor_saved() : m.common_save()}
 					</Button>
 					<Button
 						size="xs"

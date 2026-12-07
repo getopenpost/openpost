@@ -86,7 +86,7 @@ export function publicationMenuEntries(
 		id: 'copy-link',
 		label: publicationProviderUrl(publication)
 			? m.publication_menu_copy_post_link()
-			: m.publication_menu_copy_link(),
+			: m.common_copy_link(),
 		icon: 'link',
 		run: options.onCopyLink
 	});
@@ -98,7 +98,7 @@ export function publicationMenuEntries(
 			{
 				kind: 'item',
 				id: 'delete',
-				label: deleteKind === 'remove' ? m.publication_remove_local() : m.common_delete(),
+				label: deleteKind === 'remove' ? m.common_remove_from_openpost() : m.common_delete(),
 				icon: 'delete',
 				destructive: true,
 				run: options.onDelete

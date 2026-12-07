@@ -79,7 +79,7 @@
 
 	const summary = $derived(
 		[
-			speed === null ? m.video_editor_property_mixed() : speed !== 1 ? `${speed.toFixed(2)}×` : '',
+			speed === null ? m.common_mixed() : speed !== 1 ? `${speed.toFixed(2)}×` : '',
 			reversed ? m.video_editor_clip_reverse() : '',
 			items.some((item) => item.speedRamp?.length) ? m.video_editor_clip_speed_curve() : ''
 		]

@@ -28,20 +28,20 @@ const settingsDestinationDefinitions = [
 	{
 		id: 'profile',
 		group: 'you',
-		label: m.settings_profile,
+		label: m.common_profile,
 		loadingVariant: 'profile',
 		aliases: ['account']
 	},
 	{
 		id: 'preferences',
 		group: 'you',
-		label: m.personal_preferences,
+		label: m.common_preferences,
 		loadingVariant: 'form'
 	},
 	{
 		id: 'notifications',
 		group: 'you',
-		label: m.notifications_settings,
+		label: m.common_notifications,
 		loadingVariant: 'cards'
 	},
 	{
@@ -60,26 +60,26 @@ const settingsDestinationDefinitions = [
 	{
 		id: 'general',
 		group: 'workspace',
-		label: m.settings_general,
+		label: m.common_general,
 		loadingVariant: 'form',
 		aliases: ['workspace', 'media']
 	},
 	{
 		id: 'appearance',
 		group: 'workspace',
-		label: m.settings_appearance,
+		label: m.common_appearance,
 		loadingVariant: 'cards'
 	},
 	{
 		id: 'brand',
 		group: 'workspace',
-		label: m.settings_brand,
+		label: m.image_editor_brand,
 		loadingVariant: 'form'
 	},
 	{
 		id: 'schedule',
 		group: 'workspace',
-		label: m.settings_schedule,
+		label: m.settings_posting_schedule,
 		loadingVariant: 'list'
 	},
 	{
@@ -169,7 +169,7 @@ const settingsDestinationDefinitions = [
 	{
 		id: 'reposts',
 		group: 'workspace',
-		label: m.settings_reposts,
+		label: m.common_reposts,
 		loadingVariant: 'list',
 		moved: true
 	}

@@ -93,7 +93,7 @@
 	title={m.workspace_delete_title()}
 	description={m.workspace_delete_dialog_description()}
 	confirmInputID="workspace-delete-name"
-	confirmLabelFor={(name) => m.workspace_delete_name_label({ name: name || workspaceName })}
+	confirmLabelFor={(name) => m.common_enter_exactly({ name: name || workspaceName })}
 	passwordInputID="workspace-delete-password"
 	{hasPassword}
 	reauthAction="workspace.delete"

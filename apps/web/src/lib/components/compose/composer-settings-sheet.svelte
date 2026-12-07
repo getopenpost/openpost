@@ -70,7 +70,7 @@
 						onclick={openVersionHistory}
 					>
 						<ThemeIcon role="history" class="size-4 text-muted-foreground" />
-						{m.image_editor_version_history()}
+						{m.common_version_history()}
 					</Button>
 				{/if}
 				{#if onCopyAsDraft}

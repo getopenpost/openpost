@@ -52,7 +52,7 @@
 	const editingPost = $derived(currentPath === '/' || /^\/publications\/[^/]+$/.test(currentPath));
 
 	const currentWorkspaceName = $derived(
-		workspaceCtx.currentWorkspace?.name ?? m.sidebar_select_workspace()
+		workspaceCtx.currentWorkspace?.name ?? m.common_select_workspace()
 	);
 	const currentWorkspaceAvatarURL = $derived(workspaceAvatarURL(workspaceCtx.currentWorkspace));
 	const currentWorkspaceInitials = $derived(workspaceInitials(workspaceCtx.currentWorkspace));
@@ -115,25 +115,25 @@
 	function navigationLabel(id: PrimaryNavigationItem['id']) {
 		switch (id) {
 			case 'new':
-				return m.sidebar_new_post();
+				return m.common_new_post();
 			case 'publications':
-				return m.sidebar_activity();
+				return m.common_posts();
 			case 'analytics':
-				return m.sidebar_analytics();
+				return m.common_analytics();
 			case 'ideate':
-				return m.nav_ideas();
+				return m.common_ideas();
 			case 'communications':
-				return m.sidebar_communications();
+				return m.common_inbox();
 			case 'media':
-				return m.sidebar_media();
+				return m.common_media();
 			case 'workflows':
 				return m.nav_automations();
 			case 'studio':
 				return m.nav_studio();
 			case 'accounts':
-				return m.sidebar_accounts();
+				return m.common_accounts();
 			case 'settings':
-				return m.sidebar_settings();
+				return m.common_settings();
 		}
 	}
 
@@ -319,7 +319,7 @@
 
 		{#if workspaceCtx.currentWorkspace?.can_edit}
 			<Tip
-				label={sidebar.state === 'collapsed' && !sidebar.isMobile ? m.sidebar_new_post() : ''}
+				label={sidebar.state === 'collapsed' && !sidebar.isMobile ? m.common_new_post() : ''}
 				side="right"
 			>
 				{#snippet trigger(tipProps)}
@@ -329,12 +329,12 @@
 						variant={editingPost ? 'outline' : 'focal'}
 						size="sm"
 						class="w-full gap-2 group-data-[collapsible=icon]:px-0"
-						aria-label={m.sidebar_new_post()}
+						aria-label={m.common_new_post()}
 						data-testid="sidebar-new-post"
 						onclick={handleNewPostClick}
 					>
 						<ThemeIcon role="compose" class="size-4" />
-						{#if sidebar.state !== 'collapsed'}<span>{m.sidebar_new_post()}</span>{/if}
+						{#if sidebar.state !== 'collapsed'}<span>{m.common_new_post()}</span>{/if}
 					</Button>
 				{/snippet}
 			</Tip>

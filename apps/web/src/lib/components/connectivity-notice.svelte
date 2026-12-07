@@ -38,7 +38,7 @@
 {/if}
 {#if !online}
 	<InlineNotice tone="warning" class={cn('mx-4 mt-4 sm:mx-6 lg:mx-8', className)}>
-		<p class="font-medium">{m.app_offline_banner_title()}</p>
+		<p class="font-medium">{m.app_offline_title()}</p>
 		<p class="text-current/80">{m.app_offline_banner_description()}</p>
 	</InlineNotice>
 {/if}

@@ -119,21 +119,21 @@
 
 	const resourceOptions = $derived([
 		{ value: '', label: m.settings_audit_all_resources() },
-		{ value: 'organization', label: m.settings_audit_resource_organization() },
-		{ value: 'workspace', label: m.settings_audit_resource_workspace() },
+		{ value: 'organization', label: m.settings_audit_organization() },
+		{ value: 'workspace', label: m.settings_workspace() },
 		{
 			value: 'workspace_member',
 			label: m.settings_audit_resource_workspace_member()
 		},
 		{
 			value: 'workspace_invitation',
-			label: m.settings_audit_resource_workspace_invitation()
+			label: m.common_workspace_invitation()
 		},
 		{
 			value: 'organization_ownership_transfer',
 			label: m.settings_audit_resource_organization_ownership_transfer()
 		},
-		{ value: 'provider', label: m.settings_audit_resource_provider() },
+		{ value: 'provider', label: m.settings_sso_provider() },
 		{ value: 'policy', label: m.settings_audit_resource_policy() },
 		{ value: 'domain', label: m.settings_audit_resource_domain() },
 		{ value: 'session', label: m.settings_audit_resource_session() },
@@ -150,7 +150,7 @@
 			value: 'impersonation',
 			label: m.settings_audit_resource_impersonation()
 		},
-		{ value: 'billing', label: m.settings_audit_resource_billing() },
+		{ value: 'billing', label: m.settings_billing() },
 		{
 			value: 'mcp_tool_call',
 			label: m.settings_audit_resource_mcp_tool_call()
@@ -168,8 +168,8 @@
 	const resultOptions = $derived([
 		{ value: '', label: m.settings_audit_all_results() },
 		{ value: 'succeeded', label: m.settings_audit_result_succeeded() },
-		{ value: 'failed', label: m.settings_audit_result_failed() },
-		{ value: 'pending', label: m.settings_audit_result_pending() }
+		{ value: 'failed', label: m.activity_status_failed() },
+		{ value: 'pending', label: m.common_pending() }
 	]);
 	const organizationOptions = $derived(
 		organizations.map((organization) => ({
@@ -356,7 +356,7 @@
 			.length
 	);
 	const workspaceOptions = $derived([
-		{ value: '', label: m.settings_audit_all_workspaces() },
+		{ value: '', label: m.common_all_workspaces() },
 		...workspaceCtx.workspaces
 			.filter((workspace) => workspace.organization_id === selectedOrganizationID)
 			.map((workspace) => ({ value: workspace.id, label: workspace.name }))
@@ -577,7 +577,7 @@
 						/>
 					</div>
 					<div class="space-y-2">
-						<Label for="audit-from">{m.settings_audit_from()}</Label><Input
+						<Label for="audit-from">{m.common_from()}</Label><Input
 							id="audit-from"
 							type="datetime-local"
 							bind:value={from}
@@ -593,9 +593,9 @@
 				</div>
 				<div class="flex flex-wrap justify-end gap-2">
 					<Button variant="ghost" size="sm" onclick={resetFilters}
-						>{m.settings_audit_clear_filters()}</Button
+						>{m.common_clear_filters()}</Button
 					>
-					<Button size="sm" onclick={applyFilters}>{m.settings_audit_apply_filters()}</Button>
+					<Button size="sm" onclick={applyFilters}>{m.common_apply_filters()}</Button>
 				</div>
 			</Popover.Content>
 		</Popover.Root>

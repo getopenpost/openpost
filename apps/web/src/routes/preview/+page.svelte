@@ -87,8 +87,8 @@
 					>
 				{/each}
 			</div>
-			<div class="flex gap-1" role="group" aria-label={m.settings_appearance()}>
-				{#each [{ value: 'system', label: m.sidebar_appearance_system() }, { value: 'light', label: m.sidebar_appearance_light() }, { value: 'dark', label: m.sidebar_appearance_dark() }] as option (option.value)}
+			<div class="flex gap-1" role="group" aria-label={m.common_appearance()}>
+				{#each [{ value: 'system', label: m.sidebar_appearance_system() }, { value: 'light', label: m.sidebar_appearance_light() }, { value: 'dark', label: m.common_dark() }] as option (option.value)}
 					<Button
 						variant={scheme === option.value ? 'secondary' : 'ghost'}
 						size="sm"

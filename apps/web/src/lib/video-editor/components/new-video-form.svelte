@@ -140,7 +140,7 @@
 				onValueChange={(value) => chooseStorage(value === 'local' ? 'local' : 'cloud')}
 				class="grid grid-cols-2 gap-2"
 			>
-				{#each [{ value: 'cloud', label: m.video_editor_storage_cloud() }, { value: 'local', label: m.video_editor_storage_device() }] as option (option.value)}
+				{#each [{ value: 'cloud', label: m.common_openpost_cloud() }, { value: 'local', label: m.common_this_device() }] as option (option.value)}
 					<label
 						class="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm has-data-[state=checked]:border-[var(--video-editor-focus)] has-data-[state=checked]:bg-[var(--video-editor-control-hover)] [@media(pointer:coarse)]:min-h-11"
 					>
@@ -167,7 +167,7 @@
 					icon="loading"
 					class="size-4 animate-spin motion-reduce:animate-none"
 				/>{/if}
-			{m.video_editor_project_create()}
+			{m.common_create()}
 		</Button>
 	</div>
 </form>

@@ -59,7 +59,7 @@
 			items.every((item) => item.transform?.aspectRatioLocked ?? item.type !== 'text')
 	);
 	const aspectLabel = $derived(
-		aspectLocked ? m.video_editor_property_unlock_aspect() : m.video_editor_property_lock_aspect()
+		aspectLocked ? m.video_editor_property_unlock_aspect() : m.common_lock_aspect_ratio()
 	);
 
 	/** Media size, for Fit and Fill; text and shapes have no intrinsic size. */
@@ -189,7 +189,7 @@
 					? m.video_editor_frame_fill()
 					: width !== null && height !== null
 						? `${Math.round(width)} × ${Math.round(height)}`
-						: m.video_editor_property_mixed()
+						: m.common_mixed()
 	);
 </script>
 
@@ -206,7 +206,7 @@
 		disabled={locked}
 		ariaLabel={label}
 		{value}
-		placeholder={m.video_editor_property_mixed()}
+		placeholder={m.common_mixed()}
 		min={property === 'width' || property === 'height' ? 1 : undefined}
 		max={property === 'width' || property === 'height' ? 7680 : undefined}
 		step={1}
@@ -223,7 +223,7 @@
 	<div class="flex flex-col px-2.5" data-testid="clip-transform-section">
 		{#if fitsMedia}
 			<SegmentedRow
-				label={m.video_editor_frame_scale_mode()}
+				label={m.common_scale()}
 				value={fitMode}
 				disabled={locked}
 				options={[
@@ -242,8 +242,8 @@
 			resetLabel={m.video_editor_property_reset_position()}
 			onreset={() => apply('RESET_CLIP_POSITION', () => ({ x: 0, y: 0 }))}
 		>
-			{@render axis('x', 'X', m.video_editor_position_x(), x)}
-			{@render axis('y', 'Y', m.video_editor_position_y(), y)}
+			{@render axis('x', 'X', m.common_horizontal_position(), x)}
+			{@render axis('y', 'Y', m.common_vertical_position(), y)}
 			{#snippet keyframe()}
 				<PropertyKeyframeButton
 					{items}
@@ -267,8 +267,8 @@
 			resetLabel={m.video_editor_property_reset_size()}
 			onreset={() => apply('RESET_CLIP_SIZE', naturalSize)}
 		>
-			{@render axis('width', 'W', m.video_editor_property_width(), width)}
-			{@render axis('height', 'H', m.video_editor_property_height(), height)}
+			{@render axis('width', 'W', m.image_editor_width(), width)}
+			{@render axis('height', 'H', m.common_height(), height)}
 			<Tip label={aspectLabel}>
 				{#snippet trigger(props)}
 					<button
@@ -294,7 +294,7 @@
 			{/snippet}
 		</ControlRow>
 		<NumberControl
-			label={m.video_editor_rotation()}
+			label={m.common_rotation()}
 			disabled={locked}
 			value={rotation}
 			defaultValue={0}
@@ -302,16 +302,11 @@
 			max={180}
 			step={1}
 			unit="°"
-			resetLabel={m.video_editor_property_reset_rotation()}
+			resetLabel={m.common_reset_rotation()}
 			{...gestures.rotation}
 		>
 			{#snippet keyframe()}
-				<PropertyKeyframeButton
-					{items}
-					property="rotation"
-					label={m.video_editor_rotation()}
-					{onedit}
-				/>
+				<PropertyKeyframeButton {items} property="rotation" label={m.common_rotation()} {onedit} />
 			{/snippet}
 		</NumberControl>
 	</div>

@@ -128,15 +128,14 @@
 	const oauthWorkspaceOptions = $derived([
 		{
 			value: 'current',
-			label: m.oauth_authorize_current_workspace(),
+			label: m.common_current_workspace(),
 			description:
-				dependencies.workspace.currentWorkspace?.name ??
-				m.oauth_authorize_current_workspace_description()
+				dependencies.workspace.currentWorkspace?.name ?? m.common_selected_workspace_only()
 		},
 		{
 			value: 'all',
-			label: m.oauth_authorize_all_workspaces(),
-			description: m.oauth_authorize_all_workspaces_description()
+			label: m.common_all_workspaces(),
+			description: m.settings_all_workspaces_body()
 		}
 	]);
 	const selectedOAuthWorkspaceScope = $derived(
@@ -372,7 +371,7 @@
 {/snippet}
 
 <StandaloneShell
-	title={isExternalApplication ? m.oauth_authorize_app_heading() : m.oauth_authorize_heading()}
+	title={isExternalApplication ? m.oauth_authorize_app_heading() : m.oauth_authorize_title()}
 	description={isExternalApplication
 		? m.oauth_authorize_app_description({ client: clientLabel })
 		: m.oauth_authorize_description({ client: clientLabel })}
@@ -394,7 +393,7 @@
 		</div>
 
 		<div class="space-y-2">
-			<p class="text-sm font-medium">{m.oauth_authorize_requested_access()}</p>
+			<p class="text-sm font-medium">{m.common_requested_access()}</p>
 			<div class="flex flex-wrap gap-2">
 				{#each scopes as scope (scope)}
 					<Badge>{scope}</Badge>
@@ -418,7 +417,7 @@
 		{#if isExternalApplication}
 			<div class="space-y-3">
 				<div class="flex items-center justify-between gap-3">
-					<p class="text-sm font-medium">{m.oauth_authorize_access_boundary()}</p>
+					<p class="text-sm font-medium">{m.common_workspace_access()}</p>
 					<Label class="flex items-center gap-2 text-sm font-normal">
 						<Checkbox
 							checked={eligibleWorkspaces.length > 0 &&
@@ -482,7 +481,7 @@
 			</div>
 		{:else}
 			<div class="space-y-2">
-				<p class="text-sm font-medium">{m.oauth_authorize_access_boundary()}</p>
+				<p class="text-sm font-medium">{m.common_workspace_access()}</p>
 				<Select.Root
 					type="single"
 					value={oauthWorkspaceScope}
@@ -534,7 +533,7 @@
 				{:else}
 					<ThemeIcon role="close" class="h-4 w-4" />
 				{/if}
-				{pendingDecision === false ? m.oauth_authorize_denying() : m.oauth_authorize_deny()}
+				{pendingDecision === false ? m.oauth_authorize_denying() : m.common_deny()}
 			</Button>
 		</div>
 	</div>

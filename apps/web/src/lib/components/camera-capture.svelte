@@ -247,7 +247,7 @@
 	{#if !capturedURL}
 		<div class="grid grid-cols-[1fr_auto] gap-2">
 			<label class="grid gap-1 text-xs text-muted-foreground">
-				<span>{m.image_editor_camera()}</span>
+				<span>{m.common_camera()}</span>
 				<AppSelect
 					bind:value={selectedDeviceID}
 					onValueChange={() => void startCamera()}
@@ -276,12 +276,12 @@
 			</Tip>
 		</div>
 		<label class="grid gap-1 text-xs text-muted-foreground">
-			<span>{m.camera_countdown()}</span>
+			<span>{m.common_countdown()}</span>
 			<AppSelect
 				value={String(countdown)}
 				onValueChange={(value) => (countdown = Number(value) as 0 | 3 | 10)}
 				options={[
-					{ value: '0', label: m.camera_off() },
+					{ value: '0', label: m.video_editor_record_countdown_off() },
 					{ value: '3', label: m.camera_seconds({ count: 3 }) },
 					{ value: '10', label: m.camera_seconds({ count: 10 }) }
 				]}
@@ -306,7 +306,7 @@
 		{:else}
 			<Button onclick={capture} disabled={loading || !stream || countdownRemaining > 0}>
 				<ThemeIcon role="camera" />
-				{m.camera_take_photo()}
+				{m.common_take_photo()}
 			</Button>
 		{/if}
 	</div>

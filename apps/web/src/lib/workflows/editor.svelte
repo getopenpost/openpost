@@ -666,12 +666,12 @@
 		/>
 		{#if !inspector}<span class="shrink-0 text-xs text-muted-foreground" aria-live="polite"
 				>{saving
-					? m.workflows_saving()
+					? m.common_saving()
 					: dirty
-						? m.workflows_unsaved()
+						? m.common_unsaved_changes()
 						: record.enabled && record.revision !== record.published_revision
 							? m.workflows_saved_unpublished()
-							: m.workflows_saved()}</span
+							: m.image_editor_saved()}</span
 			>{/if}
 		<div class="col-span-3 flex flex-wrap items-center justify-between gap-2 sm:contents">
 			<div class="flex items-center gap-1 sm:ms-auto">
@@ -683,21 +683,21 @@
 					}}
 				>
 					<Tabs.List>
-						<Tabs.Trigger value="editor">{m.workflows_editor()}</Tabs.Trigger>
+						<Tabs.Trigger value="editor">{m.workflows_edit()}</Tabs.Trigger>
 						<Tabs.Trigger value="runs">{m.workflows_runs()}</Tabs.Trigger>
 					</Tabs.List>
 				</Tabs.Root>
 				{@render historyButton(
-					m.workflows_undo(),
+					m.common_undo(),
 					formatShortcut('mod+z'),
-					!history.length ? m.workflows_nothing_to_undo() : '',
+					!history.length ? m.common_nothing_to_undo() : '',
 					undo,
 					'undo'
 				)}
 				{@render historyButton(
-					m.workflows_redo(),
+					m.common_redo(),
 					formatShortcut('mod+shift+z'),
-					!future.length ? m.workflows_nothing_to_redo() : '',
+					!future.length ? m.common_nothing_to_redo() : '',
 					redo,
 					'redo'
 				)}
@@ -792,7 +792,7 @@
 									class="mt-2 block text-sm font-medium">{runStateLabel(run.state)}</span
 								><span class="mt-1 block text-xs text-muted-foreground">
 									{run.mode === 'preview'
-										? m.workflows_preview()
+										? m.compose_preview()
 										: run.mode === 'test'
 											? m.workflows_test_node()
 											: m.workflows_live()}</span
@@ -911,7 +911,7 @@
 								inspector = true;
 								panel = 'configure';
 							}}
-							><ProtectedIcon icon="warning" class="size-4" />{m.workflows_needs_attention()} · {canvasIssues.length}</Button
+							><ProtectedIcon icon="warning" class="size-4" />{m.common_needs_attention()} · {canvasIssues.length}</Button
 						>{/if}
 				</div>
 				<Tip label={m.workflows_add_step()} hint={adminOnlyReason}>
@@ -1039,7 +1039,11 @@
 						{/if}
 
 						<span class="shrink-0 px-2 text-xs text-muted-foreground sm:px-0" aria-live="polite">
-							{saving ? m.workflows_saving() : dirty ? m.workflows_unsaved() : m.workflows_saved()}
+							{saving
+								? m.common_saving()
+								: dirty
+									? m.common_unsaved_changes()
+									: m.image_editor_saved()}
 						</span>
 					</div>
 					<Tip

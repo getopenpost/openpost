@@ -10,7 +10,7 @@ export function captionStylePresetLabel(id: CaptionStylePresetId): string {
 		case 'bold-yellow':
 			return m.video_editor_caption_preset_bold_yellow();
 		case 'minimal-stroke':
-			return m.video_editor_caption_preset_outlined();
+			return m.common_outlined();
 		case 'tiktok':
 			return m.video_editor_caption_preset_tiktok();
 	}

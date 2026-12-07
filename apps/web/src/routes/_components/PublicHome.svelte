@@ -14,9 +14,9 @@ FIRST VIEWPORT: Brand and sign-in sit above the offer; entry price and trial ter
 
 	const productSite = 'https://openpo.st';
 	const planBestFor = {
-		founder: m.public_home_plan_founder_best_for,
-		team: m.public_home_plan_team_best_for,
-		agency: m.public_home_plan_agency_best_for
+		founder: m.settings_plan_founder_description,
+		team: m.settings_plan_team_description,
+		agency: m.settings_plan_agency_description
 	} satisfies Record<HostedPlanID, () => string>;
 	const features = [
 		{
@@ -61,7 +61,7 @@ FIRST VIEWPORT: Brand and sign-in sit above the offer; entry price and trial ter
 				>
 			</a>
 			<div class="flex items-center gap-1.5">
-				<Button href="/login" variant="ghost" size="sm">{m.landing_sign_in()}</Button>
+				<Button href="/login" variant="ghost" size="sm">{m.common_sign_in()}</Button>
 				<Button
 					href="/register?plan=founder&billing_period=monthly"
 					size="sm"
@@ -103,7 +103,7 @@ FIRST VIEWPORT: Brand and sign-in sit above the offer; entry price and trial ter
 					<p class="mt-2 text-5xl font-semibold tracking-[-0.035em]">
 						${hostedPlans[0].monthlyPriceUSD}<span
 							class="text-base font-normal tracking-normal text-muted-foreground"
-							>/{m.public_home_month()}</span
+							>/{m.common_month()}</span
 						>
 					</p>
 					<p class="mt-4 max-w-sm text-sm leading-6 text-muted-foreground">
@@ -173,7 +173,7 @@ FIRST VIEWPORT: Brand and sign-in sit above the offer; entry price and trial ter
 							<p class="mt-3 text-2xl font-semibold tracking-tight tabular-nums">
 								${plan.monthlyPriceUSD}<span
 									class="text-xs font-normal tracking-normal text-muted-foreground"
-									>/{m.public_home_month()}</span
+									>/{m.common_month()}</span
 								>
 							</p>
 							<p class="mt-3 text-xs leading-5 text-muted-foreground">{planBestFor[plan.id]()}</p>

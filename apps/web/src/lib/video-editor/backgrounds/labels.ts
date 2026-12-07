@@ -29,13 +29,13 @@ export function backgroundPresetLabel(id: string): string {
 		case 'mesh-neon':
 			return m.video_editor_background_preset_mesh_neon();
 		case 'pattern-dots':
-			return m.video_editor_background_preset_pattern_dots();
+			return m.video_editor_gpu_option_dots();
 		case 'pattern-grid':
 			return m.video_editor_background_preset_pattern_grid();
 		case 'pattern-stripes':
 			return m.video_editor_background_preset_pattern_stripes();
 		case 'pattern-checker':
-			return m.video_editor_background_preset_pattern_checker();
+			return m.video_editor_background_pattern_checker();
 		default:
 			return id;
 	}

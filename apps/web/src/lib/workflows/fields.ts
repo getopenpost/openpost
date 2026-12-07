@@ -22,11 +22,11 @@ const field = (
 ): FieldSpec => ({ key, label, ...extra });
 export function stepFields(kind: Step['kind'], inputs?: Step['inputs']): FieldSpec[] {
 	const required = { required: true };
-	const text = field('text', m.workflows_post_text(), {
+	const text = field('text', m.common_post_text(), {
 		...required,
 		multiline: true
 	});
-	const inputText = field('text', m.workflows_text_input(), {
+	const inputText = field('text', m.video_editor_tool_text(), {
 		...required,
 		multiline: true
 	});
@@ -126,14 +126,14 @@ export function stepFields(kind: Step['kind'], inputs?: Step['inputs']): FieldSp
 			field('response_format', m.workflows_response_format(), {
 				options: [
 					{ value: 'auto', label: m.workflows_response_auto() },
-					{ value: 'json', label: m.workflows_response_json() },
+					{ value: 'json', label: m.common_json() },
 					{ value: 'text', label: m.workflows_response_text() }
 				]
 			})
 		],
 		code: () => [
 			field('data', m.workflows_data(), { json: true }),
-			field('code', m.workflows_code_label(), {
+			field('code', m.workflows_code(), {
 				...required,
 				multiline: true,
 				code: true
@@ -147,7 +147,7 @@ export function stepFields(kind: Step['kind'], inputs?: Step['inputs']): FieldSp
 			})
 		],
 		ai_decision: () => [
-			field('text', m.workflows_decision_input(), {
+			field('text', m.workflows_input(), {
 				...required,
 				multiline: true
 			}),
@@ -196,7 +196,7 @@ export function stepFields(kind: Step['kind'], inputs?: Step['inputs']): FieldSp
 		list_sort: () => [
 			items,
 			field('field', m.workflows_item_field(), required),
-			field('direction', m.workflows_direction(), {
+			field('direction', m.common_order(), {
 				options: [
 					{ value: 'ascending', label: m.workflows_ascending() },
 					{ value: 'descending', label: m.workflows_descending() }
@@ -222,11 +222,11 @@ export function stepFields(kind: Step['kind'], inputs?: Step['inputs']): FieldSp
 				options: [
 					{ value: 'iso', label: m.workflows_iso() },
 					{ value: 'date', label: m.workflows_date_only() },
-					{ value: 'time', label: m.workflows_time_only() },
+					{ value: 'time', label: m.batch_time() },
 					{ value: 'readable', label: m.workflows_readable_date() }
 				]
 			}),
-			field('timezone', m.workflows_timezone())
+			field('timezone', m.common_timezone())
 		],
 		tracking_link: () => [
 			field('url', m.workflows_url(), required),

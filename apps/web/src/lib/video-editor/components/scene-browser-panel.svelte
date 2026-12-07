@@ -199,10 +199,10 @@
 			onchange={(value) => editorSettings.set('captionSearchMode', value)}
 		/>
 		<SelectRow
-			label={m.video_editor_scene_scope()}
+			label={m.common_media()}
 			value={sceneBrowser.scope ?? ''}
 			options={[
-				{ value: '', label: m.video_editor_scene_scope_all() },
+				{ value: '', label: m.common_all_media() },
 				...sceneBrowser.analyzedMediaIds.map((mediaId) => ({
 					value: mediaId,
 					label: mediaPool.get(mediaId)?.fileName ?? mediaId
@@ -216,7 +216,7 @@
 			options={[
 				{ value: 'relevance', label: m.video_editor_scene_sort_relevance() },
 				{ value: 'time', label: m.video_editor_scene_sort_time() },
-				{ value: 'name', label: m.video_editor_scene_sort_name() }
+				{ value: 'name', label: m.media_sort_name() }
 			]}
 			onchange={(value) =>
 				(sceneBrowser.sortMode = value === 'time' || value === 'name' ? value : 'relevance')}
@@ -225,8 +225,7 @@
 			size="sm"
 			variant={sceneBrowser.colorMode ? 'secondary' : 'outline'}
 			aria-pressed={sceneBrowser.colorMode}
-			onclick={() => (sceneBrowser.colorMode = !sceneBrowser.colorMode)}
-			>{m.video_editor_scene_colors()}</Button
+			onclick={() => (sceneBrowser.colorMode = !sceneBrowser.colorMode)}>{m.common_colors()}</Button
 		>
 		{#if sceneBrowser.colorMode && libraryColors.length > 0}
 			<div class="space-y-1" role="group" aria-label={m.video_editor_scene_library_colors()}>

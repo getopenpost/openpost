@@ -83,12 +83,12 @@
 	>([
 		{ value: 'low', label: m.image_ai_quality_low() },
 		{ value: 'medium', label: m.image_ai_quality_medium() },
-		{ value: 'high', label: m.image_ai_quality_high() },
+		{ value: 'high', label: m.common_high() },
 		{ value: 'xhigh', label: m.image_ai_quality_xhigh() },
 		{ value: 'max', label: m.image_ai_quality_max() }
 	]);
 	const sizeOptions = $derived<Array<{ value: ImageGenerationRequest['size']; label: string }>>([
-		{ value: 'square_hd', label: m.image_ai_square() },
+		{ value: 'square_hd', label: m.common_square_1_1() },
 		{ value: 'portrait_4_3', label: m.image_ai_portrait() },
 		{ value: 'landscape_4_3', label: m.image_ai_landscape() },
 		{ value: 'portrait_16_9', label: m.image_ai_tall() },
@@ -99,7 +99,7 @@
 	>([
 		{ value: 'auto', label: m.image_ai_automatic() },
 		{ value: 'opaque', label: m.image_ai_opaque() },
-		{ value: 'transparent', label: m.image_ai_transparent() }
+		{ value: 'transparent', label: m.common_transparent() }
 	]);
 
 	export function openFor(next: ImageGenerationRequest['operation']) {
@@ -114,7 +114,7 @@
 		if (run.state === 'failed') return m.image_ai_status_failed();
 		if (run.state === 'unknown') return m.image_ai_unknown();
 		if (run.state === 'saving') return m.image_ai_saving();
-		return run.state === 'generating' ? m.image_ai_generating() : m.image_ai_queued();
+		return run.state === 'generating' ? m.image_ai_generating() : m.common_queued();
 	}
 	function costLabel(run: ImageGenerationRun) {
 		if (run.cost_microusd !== null)
@@ -274,7 +274,7 @@
 									{m.image_ai_requires_cloud()}
 								</p>
 								<Button class="w-full" onclick={onSaveToOpenPost}
-									>{m.image_editor_public_save_openpost()}</Button
+									>{m.common_save_to_openpost()}</Button
 								>
 							{:else if config.isPending}<p role="status" class="text-sm text-muted-foreground">
 									{m.common_loading()}
@@ -356,9 +356,9 @@
 												/></label
 											>
 											<label class="grid gap-1 text-xs"
-												><span>{m.image_ai_quality()}</span><AppSelect
+												><span>{m.common_quality()}</span><AppSelect
 													value={quality}
-													ariaLabel={m.image_ai_quality()}
+													ariaLabel={m.common_quality()}
 													options={qualityOptions}
 													onValueChange={(value) =>
 														(quality =
@@ -377,9 +377,9 @@
 													/></label
 												>{/if}
 											<label class="grid gap-1 text-xs"
-												><span>{m.image_ai_background()}</span><AppSelect
+												><span>{m.common_background()}</span><AppSelect
 													value={background}
-													ariaLabel={m.image_ai_background()}
+													ariaLabel={m.common_background()}
 													options={backgroundOptions}
 													onValueChange={(value) =>
 														(background =
@@ -398,7 +398,7 @@
 											!targetReady ||
 											!prompt.trim()}
 										>{busy
-											? m.image_ai_preparing()
+											? m.common_preparing_image()
 											: generating
 												? m.image_ai_generating()
 												: operation === 'generate'

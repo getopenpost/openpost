@@ -55,13 +55,13 @@
 	function labelFor(id: (typeof items)[number]['id']) {
 		switch (id) {
 			case 'analytics':
-				return m.sidebar_analytics();
+				return m.common_analytics();
 			case 'new':
 				return m.sidebar_new();
 			case 'communications':
-				return m.sidebar_communications();
+				return m.common_inbox();
 			case 'publications':
-				return m.sidebar_activity();
+				return m.common_posts();
 			default:
 				return '';
 		}
@@ -91,7 +91,7 @@
 						type="button"
 						class="flex min-h-[var(--theme-touch-target)] w-full flex-col items-center justify-center gap-0.5 rounded-md text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 						onclick={startNewPost}
-						aria-label={m.sidebar_new_post()}
+						aria-label={m.common_new_post()}
 					>
 						<ThemeIcon role="add" class="size-5" />
 						<span class="text-xs leading-none font-medium">{labelFor(item.id)}</span>

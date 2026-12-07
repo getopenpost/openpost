@@ -305,8 +305,7 @@
 						size="sm"
 						disabled={!workspaceId || !available}
 						aria-expanded={preferencesOpen}
-						onclick={() => (preferencesOpen = !preferencesOpen)}
-						>{m.editor_agent_preferences()}</Button
+						onclick={() => (preferencesOpen = !preferencesOpen)}>{m.common_preferences()}</Button
 					>
 				</div>
 				<p class="mt-1 text-xs text-muted-foreground">{m.editor_agent_style_help()}</p>
@@ -352,7 +351,7 @@
 								variant="ghost"
 								disabled={undoneRules.includes(rule.id!)}
 								onclick={() => void undoRule(rule, receipt.previous, receipt.deleted)}
-								>{m.video_editor_undo()}</Button
+								>{m.common_undo()}</Button
 							>
 						</div>
 					{/each}

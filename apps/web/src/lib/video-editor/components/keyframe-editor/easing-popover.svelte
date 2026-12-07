@@ -246,7 +246,7 @@
 			<span class="min-w-0 flex-1 truncate text-[13px] font-medium">
 				{segmentCount > 1
 					? m.video_editor_easing_title_count({ count: segmentCount })
-					: m.video_editor_easing_title()}
+					: m.common_easing()}
 			</span>
 			<SegmentedControl
 				label={m.video_editor_easing_filter()}
@@ -256,11 +256,7 @@
 				onchange={(value) => (filter = value)}
 			/>
 		</div>
-		<div
-			class="grid grid-cols-4 gap-1 p-2"
-			role="listbox"
-			aria-label={m.video_editor_easing_title()}
-		>
+		<div class="grid grid-cols-4 gap-1 p-2" role="listbox" aria-label={m.common_easing()}>
 			{#each tiles as entry (entry.id)}
 				<Tip label={easingLabel(entry.id)} hint={easingHint(entry.id)} side="top">
 					{#snippet trigger(props)}
@@ -362,7 +358,7 @@
 							<button
 								type="button"
 								class="h-7 shrink-0 rounded border border-[var(--video-editor-border)] px-2 text-[12px] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-								onclick={saveCurrent}>{m.video_editor_easing_save()}</button
+								onclick={saveCurrent}>{m.common_save()}</button
 							>
 						</div>
 					</div>

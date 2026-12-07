@@ -484,7 +484,7 @@ export class WorkspaceContext {
 				return;
 			}
 			const message =
-				e instanceof Error && e.message ? e.message : m.workspace_settings_load_failed();
+				e instanceof Error && e.message ? e.message : m.settings_workspace_load_failed();
 			if (e instanceof OpenPostQueryError && (e.status === 403 || e.status === 404)) {
 				const lostWorkspace = this.workspaces.find((workspace) => workspace.id === workspaceID);
 				queryClient.removeQueries({

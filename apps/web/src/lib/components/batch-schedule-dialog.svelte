@@ -327,7 +327,7 @@
 									tone="error"
 									message={item.error || outcome?.error || ''}
 								/>{:else if outcome?.state === 'scheduled'}<p class="text-sm" role="status">
-									{m.batch_scheduled()}
+									{m.activity_status_scheduled()}
 								</p>{/if}
 						</li>{/each}
 				</ol>

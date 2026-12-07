@@ -97,8 +97,8 @@
 
 	{#if query.data?.length}<Input
 			class="mb-4 max-w-xs"
-			aria-label={m.settings_instance_search()}
-			placeholder={m.settings_instance_search()}
+			aria-label={m.common_search()}
+			placeholder={m.common_search()}
 			bind:value={search}
 		/>{/if}
 	{#if query.isSuccess && !query.data.length}<EmptyState
@@ -219,9 +219,9 @@
 				/>
 			</div>
 			<div class="space-y-2">
-				<Label for="connection-kind">{m.workflows_connection_kind()}</Label><Choice
+				<Label for="connection-kind">{m.common_authentication()}</Label><Choice
 					id="connection-kind"
-					label={m.workflows_connection_kind()}
+					label={m.common_authentication()}
 					value={kind}
 					options={[
 						{ value: 'github', label: 'GitHub' },

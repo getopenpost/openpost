@@ -26,7 +26,7 @@ it('asks before a large music model download and starts only after Download', as
 		.toBeVisible();
 	expect(generateMusic).not.toHaveBeenCalled();
 
-	await screen.getByRole('button', { name: m.video_editor_local_music_download() }).click();
+	await screen.getByRole('button', { name: m.common_download() }).click();
 	expect(generateMusic).toHaveBeenCalledTimes(1);
 	await expect.element(screen.getByText(m.video_editor_local_music_preparing())).toBeVisible();
 });

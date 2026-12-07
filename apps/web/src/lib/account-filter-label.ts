@@ -23,6 +23,6 @@ export function accountName(account: SocialAccount): string {
  * single account scopes the request.
  */
 export function accountFilterLabel(account: SocialAccount | undefined): string {
-	if (!account) return m.engagement_all_accounts();
+	if (!account) return m.common_all_accounts();
 	return `${m.analytics_account_filter()}: ${accountName(account)}, ${getPlatformName(account.platform)}`;
 }

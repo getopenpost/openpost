@@ -157,7 +157,7 @@ export function createShellCommands(shell: EditorShell) {
 		defineEditorCommand({
 			id: 'project.history',
 			agent: false,
-			label: m.video_editor_history,
+			label: m.common_version_history,
 			scope: 'global',
 			args: noArgs,
 			enabled: () => shell.env.cloudStorage || m.video_editor_command_reason_cloud_only(),
@@ -407,7 +407,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'sequence.duplicate',
-			label: m.video_editor_sequence_duplicate,
+			label: m.common_duplicate,
 			scope: 'timeline',
 			description: 'Duplicate the open sequence (or sequenceId) and open the copy.',
 			exclusive: true,

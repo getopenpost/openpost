@@ -58,7 +58,7 @@
 				? m.accounts_provider_lemmy()
 				: m.accounts_provider_piefed()
 	);
-	const serverLabel = $derived(m.accounts_instance_url());
+	const serverLabel = $derived(m.common_instance_url());
 </script>
 
 <Dialog.Root bind:open>
@@ -119,7 +119,7 @@
 					/>
 				</div>
 				<div class="space-y-2">
-					<Label for="fediverse-username">{m.accounts_fediverse_username()}</Label>
+					<Label for="fediverse-username">{m.common_username()}</Label>
 					<Input
 						type="text"
 						id="fediverse-username"
@@ -131,7 +131,7 @@
 					/>
 				</div>
 				<div class="space-y-2">
-					<Label for="fediverse-password">{m.accounts_fediverse_password()}</Label>
+					<Label for="fediverse-password">{m.common_password()}</Label>
 					<Input
 						type="password"
 						id="fediverse-password"

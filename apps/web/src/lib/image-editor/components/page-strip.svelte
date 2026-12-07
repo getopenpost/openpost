@@ -526,8 +526,7 @@
 								variant="ghost"
 								size="icon-xs"
 								class="size-11"
-								aria-label={m.image_editor_more_actions()}
-								><ThemeIcon role="more-horizontal" /></Button
+								aria-label={m.common_more_actions()}><ThemeIcon role="more-horizontal" /></Button
 							>
 						{/snippet}
 					</DropdownMenu.Trigger>

@@ -8,8 +8,8 @@ const transitionLabels: Record<string, () => string> = {
 	split: m.video_editor_transition_preset_split,
 	flip: m.video_editor_transition_preset_flip,
 	clockWipe: m.video_editor_transition_preset_clock_wipe,
-	iris: m.video_editor_transition_preset_iris,
-	dissolve: m.video_editor_transition_preset_dissolve,
+	iris: m.video_editor_transition_category_iris,
+	dissolve: m.video_editor_transition_cross_dissolve,
 	additiveDissolve: m.video_editor_transition_preset_additive_dissolve,
 	blurDissolve: m.video_editor_transition_preset_blur_dissolve,
 	dipToColorDissolve: m.video_editor_transition_preset_dip_to_color,
@@ -34,19 +34,19 @@ const transitionLabels: Record<string, () => string> = {
 };
 
 const transitionOptionLabels: Record<string, () => string> = {
-	circle: m.video_editor_transition_shape_circle,
+	circle: m.common_circle,
 	oval: m.video_editor_transition_shape_oval,
-	square: m.video_editor_transition_shape_square,
-	diamond: m.video_editor_transition_shape_diamond,
-	triangle: m.video_editor_transition_shape_triangle,
+	square: m.video_editor_gpu_option_square,
+	diamond: m.common_diamond,
+	triangle: m.video_editor_shape_primitive_triangle,
 	pentagon: m.video_editor_transition_shape_pentagon,
 	hexagon: m.video_editor_transition_shape_hexagon,
 	cross: m.video_editor_transition_shape_cross,
 	arrow: m.video_editor_transition_shape_arrow,
 	eye: m.video_editor_transition_shape_eye,
 	box: m.video_editor_transition_shape_box,
-	heart: m.video_editor_transition_shape_heart,
-	star: m.video_editor_transition_shape_star,
+	heart: m.video_editor_shape_primitive_heart,
+	star: m.video_editor_shape_primitive_star,
 	triangleLeft: m.video_editor_transition_shape_triangle_left,
 	triangleRight: m.video_editor_transition_shape_triangle_right
 };

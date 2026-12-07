@@ -176,7 +176,7 @@
 	<Dialog.Content class="sm:max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title>
-				{m.settings_instance_change_plan_title({
+				{m.settings_instance_change_plan_user({
 					user: user?.display_name?.trim() || user?.email || ''
 				})}
 			</Dialog.Title>
@@ -186,7 +186,7 @@
 		<div class="space-y-4">
 			{#if currentPlan}
 				<div class="flex items-center gap-2">
-					<span class="text-sm text-muted-foreground">{m.settings_instance_current_plan()}:</span>
+					<span class="text-sm text-muted-foreground">{m.settings_current_plan()}:</span>
 					<Badge tone="info">
 						{planOptions.find((p) => p.value === currentPlan)?.label || currentPlan}
 					</Badge>

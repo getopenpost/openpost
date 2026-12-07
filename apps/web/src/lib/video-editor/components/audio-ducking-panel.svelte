@@ -118,9 +118,9 @@
 	id="inspector.ducking"
 	label={m.video_editor_duck_title()}
 	summary={enabled === null
-		? m.video_editor_property_mixed()
+		? m.common_mixed()
 		: enabled
-			? `${duckDb ?? m.video_editor_property_mixed()} dB`
+			? `${duckDb ?? m.common_mixed()} dB`
 			: undefined}
 	canExpand={enabled !== false}
 	onexpandblocked={() => setEnabled(true)}

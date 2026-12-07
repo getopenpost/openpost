@@ -217,14 +217,14 @@ export async function duplicateProject(
 		const source = await getProject(options.projectId);
 		const copy = await duplicateProjectWithMedia(
 			options.projectId,
-			options.name?.trim() || m.video_editor_project_copy_name({ name: source?.name ?? '' })
+			options.name?.trim() || m.image_editor_layer_copy_name({ name: source?.name ?? '' })
 		);
 		return { projectId: copy.id, name: copy.name };
 	}
 	const repository = cloudProjectRepository(options.workspaceId);
 	const source = await repository.get(options.projectId);
 	const name =
-		options.name?.trim() || m.video_editor_project_copy_name({ name: source.document.name });
+		options.name?.trim() || m.image_editor_layer_copy_name({ name: source.document.name });
 	try {
 		const created = await repository.create(name, cloneProjectDocument(source.document, { name }), {
 			sourceProjectId: options.projectId

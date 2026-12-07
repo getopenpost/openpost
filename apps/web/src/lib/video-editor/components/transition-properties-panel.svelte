@@ -69,36 +69,36 @@
 	] satisfies TransitionCategory[];
 
 	const parameterLabels = {
-		Blur: m.video_editor_transition_parameter_blur,
+		Blur: m.common_blur,
 		Blocks: m.video_editor_transition_parameter_blocks,
 		Burn: m.video_editor_transition_parameter_burn,
-		Chroma: m.video_editor_transition_parameter_chroma,
-		Color: m.video_editor_transition_parameter_color,
-		Density: m.video_editor_transition_parameter_density,
-		Exposure: m.video_editor_transition_parameter_exposure,
+		Chroma: m.video_editor_gpu_param_chroma,
+		Color: m.video_editor_marker_color,
+		Density: m.video_editor_gpu_param_density,
+		Exposure: m.common_exposure,
 		'Gate Width': m.video_editor_transition_parameter_gate_width,
-		Glow: m.video_editor_transition_parameter_glow,
+		Glow: m.common_glow,
 		Grain: m.video_editor_transition_parameter_grain,
-		Intensity: m.video_editor_transition_parameter_intensity,
-		'Block Size': m.video_editor_transition_parameter_block_size,
+		Intensity: m.video_editor_gpu_param_intensity,
+		'Block Size': m.video_editor_gpu_param_block_size,
 		'RGB Split': m.video_editor_transition_parameter_rgb_split,
 		Roll: m.video_editor_transition_parameter_roll,
-		Scale: m.video_editor_transition_parameter_scale,
-		Shake: m.video_editor_transition_parameter_shake,
-		Shape: m.video_editor_transition_parameter_shape,
+		Scale: m.common_scale,
+		Shake: m.video_editor_motion_shake,
+		Shape: m.image_editor_shape_kind,
 		Shine: m.video_editor_transition_parameter_shine,
-		Size: m.video_editor_transition_parameter_size,
+		Size: m.video_editor_property_size,
 		Slip: m.video_editor_transition_parameter_slip,
-		Softness: m.video_editor_transition_parameter_softness,
-		Spin: m.video_editor_transition_parameter_spin,
+		Softness: m.video_editor_property_softness,
+		Spin: m.video_editor_gpu_param_spin,
 		Spread: m.video_editor_transition_parameter_spread,
-		Strength: m.video_editor_transition_parameter_strength,
+		Strength: m.common_strength,
 		Swirl: m.video_editor_transition_parameter_swirl,
 		Turbulence: m.video_editor_transition_parameter_turbulence,
-		Vignette: m.video_editor_transition_parameter_vignette,
+		Vignette: m.video_editor_gpu_param_vignette,
 		Warmth: m.video_editor_transition_parameter_warmth,
 		Warp: m.video_editor_transition_parameter_warp,
-		Zoom: m.video_editor_transition_parameter_zoom
+		Zoom: m.common_zoom
 	};
 
 	function transitionLabel(item: TransitionDefinition): string {
@@ -109,7 +109,7 @@
 		const labels = {
 			basic: m.video_editor_transition_category_basic,
 			dissolve: m.video_editor_transition_category_dissolve,
-			motion: m.video_editor_transition_category_motion,
+			motion: m.common_motion,
 			wipe: m.video_editor_transition_category_wipe,
 			iris: m.video_editor_transition_category_iris,
 			// oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- Message key matches the transition domain category.
@@ -216,14 +216,14 @@
 			value: timing,
 			label:
 				timing === 'ease-in'
-					? m.video_editor_keyframe_easing_in()
+					? m.video_editor_easing_ease_in()
 					: timing === 'ease-out'
-						? m.video_editor_keyframe_easing_out()
+						? m.video_editor_easing_ease_out()
 						: timing === 'ease-in-out'
 							? m.video_editor_keyframe_easing_in_out()
 							: timing === 'cubic-bezier'
 								? m.video_editor_keyframe_easing_bezier()
-								: m.video_editor_keyframe_easing_linear()
+								: m.video_editor_easing_linear()
 		}))
 	);
 
@@ -315,7 +315,7 @@
 		{/if}
 		{#if definition.hasDirection}
 			<SelectRow
-				label={m.video_editor_transition_direction()}
+				label={m.video_editor_shape_direction()}
 				value={transition.direction ?? definition.directions?.[0] ?? 'from-left'}
 				options={directionOptions.filter((option) =>
 					definition.directions?.includes(option.value as TransitionDirection)
@@ -367,7 +367,7 @@
 		{/if}
 		<Button size="sm" variant="outline" class="mt-2 self-start" onclick={remove}>
 			<ThemeIcon role="delete" class="size-3.5" />
-			{m.video_editor_transition_delete()}
+			{m.video_editor_break_transition()}
 		</Button>
 	</section>
 {/if}

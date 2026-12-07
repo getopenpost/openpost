@@ -135,7 +135,7 @@
 			class="destination-tabs-scrollbar w-full min-w-0 justify-start gap-1 overflow-x-auto"
 			style={fadeMask ? `mask-image:${fadeMask};-webkit-mask-image:${fadeMask}` : undefined}
 			onscroll={measureOverflow}
-			aria-label={m.compose_destination_tabs()}
+			aria-label={m.common_destinations()}
 		>
 			<TabsTrigger id="composer-destination-all" value="all" class="max-w-full flex-none px-3">
 				{m.compose_all_channels()}
@@ -151,7 +151,7 @@
 						: issues.length === 1
 							? m.compose_destination_issue_count_one()
 							: issues.length > 1
-								? m.compose_destination_issue_count_other({ count: issues.length })
+								? m.common_issues({ count: issues.length })
 								: custom
 									? m.tip_custom_destination()
 									: ''}
@@ -177,7 +177,7 @@
 								issues.length === 1
 									? m.compose_destination_issue_count_one()
 									: issues.length > 1
-										? m.compose_destination_issue_count_other({ count: issues.length })
+										? m.common_issues({ count: issues.length })
 										: ''
 							]
 								.filter(Boolean)

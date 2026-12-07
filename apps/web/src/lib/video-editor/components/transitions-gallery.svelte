@@ -50,7 +50,7 @@
 	const CATEGORIES = [
 		{ id: 'basic', label: m.video_editor_transition_category_basic },
 		{ id: 'dissolve', label: m.video_editor_transition_category_dissolve },
-		{ id: 'motion', label: m.video_editor_transition_category_motion },
+		{ id: 'motion', label: m.common_motion },
 		{ id: 'wipe', label: m.video_editor_transition_category_wipe },
 		{ id: 'iris', label: m.video_editor_transition_category_iris },
 		{ id: 'shape', label: m.video_editor_transition_category_shape },

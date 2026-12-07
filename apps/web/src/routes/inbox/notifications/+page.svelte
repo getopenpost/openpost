@@ -214,9 +214,9 @@
 	}
 
 	function dateGroupLabel(date: Date): string {
-		if (Number.isNaN(date.getTime())) return m.notifications_heading();
+		if (Number.isNaN(date.getTime())) return m.common_notifications();
 		const difference = calendarDayDifference(date);
-		if (difference === 0) return m.notifications_group_today();
+		if (difference === 0) return m.common_today();
 		if (difference === 1) return m.notifications_group_yesterday();
 		return new Intl.DateTimeFormat(getLocaleTag(), { dateStyle: 'full' }).format(date);
 	}
@@ -230,7 +230,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.notifications_heading()} · {appBranding.profile.display_name}</title>
+	<title>{m.common_notifications()} · {appBranding.profile.display_name}</title>
 </svelte:head>
 
 {#if toast}
@@ -245,7 +245,7 @@
 <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{statusMessage}</p>
 
 <PageContainer
-	title={m.notifications_heading()}
+	title={m.common_notifications()}
 	themeIconRole="notification"
 	headerActionLayout="inline"
 	loading={initialLoading}
@@ -260,8 +260,8 @@
 				disabled={inbox.unreadCount === 0 || bulkActionPending !== ''}
 			>
 				<ThemeIcon role="check" class="size-4" /><span class="hidden sm:inline"
-					>{m.notifications_mark_all_read()}</span
-				><span class="sr-only sm:hidden">{m.notifications_mark_all_read()}</span>
+					>{m.common_mark_all_read()}</span
+				><span class="sr-only sm:hidden">{m.common_mark_all_read()}</span>
 			</Button>
 			<Tip label={m.notifications_open_settings()}>
 				{#snippet trigger(tipProps)}
@@ -296,11 +296,11 @@
 	{#if inbox.initialized && inbox.items.length === 0}
 		<EmptyState
 			themeIconRole="notification"
-			title={m.notifications_empty_title()}
+			title={m.common_you_re_all_caught_up()}
 			variant="muted"
 		/>
 	{:else if inbox.items.length > 0}
-		<section bind:this={notificationList} tabindex="-1" aria-label={m.notifications_heading()}>
+		<section bind:this={notificationList} tabindex="-1" aria-label={m.common_notifications()}>
 			<div class="mb-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
 				<Tabs.Root value={readFilter} onValueChange={(next) => (readFilter = next as ReadFilter)}>
 					<Tabs.List aria-label={m.notifications_filter_label()}>
@@ -359,7 +359,7 @@
 									<article
 										class="group flex w-full items-start gap-3 px-3 py-3 sm:px-4"
 										aria-label={m.notifications_item_label({
-											type: typeLabel || m.notifications_heading(),
+											type: typeLabel || m.common_notifications(),
 											status: unread
 												? m.notifications_status_unread()
 												: m.notifications_status_read(),
@@ -506,7 +506,7 @@
 			{#if inbox.nextCursor}
 				<div class="mt-5 flex justify-center">
 					<Button variant="outline" disabled={inbox.loadingMore} onclick={() => void loadMore()}>
-						{inbox.loadingMore ? m.notifications_loading_more() : m.notifications_load_more()}
+						{inbox.loadingMore ? m.notifications_loading_more() : m.common_load_more()}
 					</Button>
 				</div>
 			{/if}

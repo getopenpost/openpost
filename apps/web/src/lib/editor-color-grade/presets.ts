@@ -32,7 +32,7 @@ export const EDITOR_COLOR_GRADE_PRESETS: readonly EditorColorGradePreset[] = [
 export function editorColorGradePresetLabel(id: EditorColorGradePresetID): string {
 	if (id === 'original') return m.image_editor_look_original();
 	if (id === 'crisp') return m.image_editor_look_crisp();
-	if (id === 'warm') return m.image_editor_look_warm();
+	if (id === 'warm') return m.common_warm();
 	if (id === 'cool') return m.image_editor_look_cool();
 	return m.image_editor_look_mono();
 }

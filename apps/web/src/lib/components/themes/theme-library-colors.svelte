@@ -39,7 +39,7 @@
 <div class="space-y-3">
 	<div>
 		<h3 id="theme-library-color-heading" class="text-sm font-medium">
-			{m.theme_library_color_heading()}
+			{m.theme_editor_panel_color()}
 		</h3>
 		{#if !selected}
 			<p id="theme-library-color-note" class="mt-0.5 text-sm text-muted-foreground">

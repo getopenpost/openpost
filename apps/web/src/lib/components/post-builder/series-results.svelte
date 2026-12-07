@@ -262,7 +262,7 @@
 			{#if child?.state === 'committed'}<Button
 					variant="outline"
 					href={resolveAppPath(`/publications/${child.publication_id}`)}
-					>{m.ideate_open_draft()}</Button
+					>{m.common_open_draft()}</Button
 				>
 			{:else if child?.state === 'ready'}<Button
 					variant="outline"

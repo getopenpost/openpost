@@ -206,10 +206,10 @@
 {/snippet}
 
 <Gallery
-	label={m.video_editor_text_templates()}
+	label={m.common_templates()}
 	{sections}
 	bind:query
-	searchPlaceholder={m.video_editor_text_templates_search()}
+	searchPlaceholder={m.common_search_templates()}
 	{thumb}
 	{hint}
 	onactivate={activate}

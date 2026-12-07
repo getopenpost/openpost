@@ -622,7 +622,7 @@
 							tabindex="0"
 							aria-pressed={selectedIndices.includes(index)}
 							aria-label={drawing && index === 0
-								? m.video_editor_path_close()
+								? m.video_editor_path_finish_closed()
 								: m.video_editor_path_vertex({ index: index + 1 })}
 							onpointerdown={(event) => startVertex(event, index)}
 							ondblclick={(event) => toggleVertex(event, index)}
@@ -664,7 +664,7 @@
 					</ContextMenu.Item>
 					<ContextMenu.Separator />
 					<ContextMenu.Item disabled={topologyLocked} onclick={reversePath}>
-						{m.video_editor_path_reverse()}
+						{m.common_reverse_path()}
 					</ContextMenu.Item>
 					<ContextMenu.Item
 						disabled={topologyLocked || item.pathClosed === false || selectedIndex === 0}
@@ -698,7 +698,7 @@
 		class="flex min-h-8 max-w-full flex-wrap items-center justify-center gap-0.5 rounded bg-black/85 p-0.5 text-[10px] text-white shadow-lg [&_button]:min-h-[25px] [&_button]:shrink-0 [&_button]:whitespace-nowrap [@media(pointer:coarse)]:[&_button]:min-h-11 [@media(pointer:coarse)]:[&_button]:min-w-11"
 		role="toolbar"
 		aria-label={toolbarContext === 'mask'
-			? m.image_editor_more_actions()
+			? m.common_more_actions()
 			: m.video_editor_canvas_tool_path()}
 	>
 		{#if toolbarContext === 'path'}
@@ -715,7 +715,7 @@
 				{/snippet}
 			</Tip>
 			<Tip
-				label={m.video_editor_path_edit_mode()}
+				label={m.common_edit()}
 				hint={`${m.video_editor_path_edit_hint()} ${m.video_editor_path_selection_hint()}`}
 				side="top"
 			>
@@ -725,7 +725,7 @@
 						type="button"
 						class="rounded px-2 py-1 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white aria-pressed:bg-[var(--video-editor-guide-soft)]"
 						aria-pressed={!drawing}
-						onclick={() => setPathToolMode('edit')}>{m.video_editor_path_edit_mode()}</button
+						onclick={() => setPathToolMode('edit')}>{m.common_edit()}</button
 					>
 				{/snippet}
 			</Tip>
@@ -757,7 +757,7 @@
 				<DropdownMenu.Trigger>
 					{#snippet child({ props: menuProps })}
 						<Tip
-							label={m.image_editor_more_actions()}
+							label={m.common_more_actions()}
 							hint={toolbarContext === 'mask'
 								? `${m.video_editor_path_edit_hint()} ${m.video_editor_path_selection_hint()}`
 								: ''}
@@ -768,7 +768,7 @@
 									{...mergeProps(menuProps, tipProps)}
 									type="button"
 									class="flex size-7 items-center justify-center rounded hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
-									aria-label={m.image_editor_more_actions()}
+									aria-label={m.common_more_actions()}
 									><ThemeIcon role="more-horizontal" class="size-3.5" /></button
 								>
 							{/snippet}

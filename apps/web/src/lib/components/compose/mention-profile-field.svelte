@@ -91,7 +91,7 @@
 		</p>{/if}
 	{#if error}<p class="text-xs text-destructive" role="status">{error}</p>{/if}
 	{#if matches.length}
-		<div class="space-y-1" aria-label={m.editor_mentions()}>
+		<div class="space-y-1" aria-label={m.common_mentions()}>
 			{#each matches as candidate (candidate.target.id)}
 				<Button
 					multiline

@@ -17,7 +17,7 @@ export function localModelFeatureLabel(feature: LocalModelFeature): string {
 		case 'music':
 			return m.video_editor_model_feature_music();
 		case 'smooth-motion':
-			return m.video_editor_model_feature_smooth_motion();
+			return m.video_editor_enhance_smooth_motion();
 	}
 }
 

@@ -78,14 +78,14 @@
 				<span class="min-w-0"
 					><span class="block truncate text-sm font-medium">{info.label}</span><span
 						class="mt-1 block truncate text-xs text-muted-foreground"
-						>{info.issues ? m.workflows_needs_attention() : info.description}</span
+						>{info.issues ? m.common_needs_attention() : info.description}</span
 					></span
 				>
 				{#if info.issues}<ProtectedIcon
 						icon="warning"
 						class="size-4 shrink-0 text-destructive"
 					/>{:else if info.state === 'succeeded' || info.state === 'failed'}<Tip
-						label={info.state === 'succeeded' ? m.workflows_succeeded() : m.workflows_failed()}
+						label={info.state === 'succeeded' ? m.common_completed() : m.activity_status_failed()}
 					>
 						{#snippet trigger(tipProps)}
 							<span {...tipProps} tabindex="-1" class="inline-flex shrink-0"
@@ -97,8 +97,8 @@
 										class="size-4 text-destructive"
 									/>{/if}<span class="sr-only"
 									>{info.state === 'succeeded'
-										? m.workflows_succeeded()
-										: m.workflows_failed()}</span
+										? m.common_completed()
+										: m.activity_status_failed()}</span
 								></span
 							>
 						{/snippet}
@@ -119,7 +119,7 @@
 					>
 				{/each}{/if}
 			{#if info.onduplicate}<ContextMenu.Item onSelect={info.onduplicate}
-					><ThemeIcon role="copy" class="size-4" />{m.workflows_duplicate()}</ContextMenu.Item
+					><ThemeIcon role="copy" class="size-4" />{m.common_duplicate()}</ContextMenu.Item
 				>{/if}
 			{#if info.onremove}<ContextMenu.Separator /><ContextMenu.Item
 					variant="destructive"
@@ -141,7 +141,7 @@
 			? m.workflows_port_output({ node: info.label })
 			: m.workflows_port_branch_output({
 					node: info.label,
-					branch: port === 'then' ? m.workflows_yes() : m.workflows_no()
+					branch: port === 'then' ? m.common_yes() : m.common_no()
 				})}
 		position={Position.Right}
 		isConnectable={!info.readonly}
@@ -151,7 +151,7 @@
 	{#if info.branch}<span
 			class="pointer-events-none absolute -end-7 rounded-sm bg-background px-0.5 text-xs text-muted-foreground"
 			style={`top:${port === 'then' ? 25 : 75}%;transform:translateY(-50%)`}
-			>{port === 'then' ? m.workflows_yes() : m.workflows_no()}</span
+			>{port === 'then' ? m.common_yes() : m.common_no()}</span
 		>{/if}
 	{#if info.onadd}<Tip
 			label={port === 'then'

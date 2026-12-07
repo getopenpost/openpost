@@ -27,7 +27,7 @@
 		dirty,
 		saving = false,
 		invalidReason = '',
-		label = m.settings_save_changes(),
+		label = m.common_save_changes(),
 		savingLabel = m.common_saving(),
 		type = 'button',
 		onSave,
@@ -54,12 +54,12 @@
 				role="status"
 				aria-live="polite"
 			>
-				{invalidReason || m.settings_save_bar_unsaved()}
+				{invalidReason || m.common_unsaved_changes()}
 			</p>
 			<div class="flex shrink-0 items-center gap-2">
 				{#if onDiscard}
 					<Button type="button" variant="ghost" disabled={saving} onclick={onDiscard}>
-						{m.settings_save_bar_discard()}
+						{m.settings_backup_discard()}
 					</Button>
 				{/if}
 				<AsyncActionButton

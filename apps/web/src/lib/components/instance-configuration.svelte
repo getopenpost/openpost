@@ -102,12 +102,12 @@
 	let destroyed = false;
 
 	const sections = $derived([
-		{ id: 'accounts' as const, label: m.settings_configuration_accounts() },
-		{ id: 'billing' as const, label: m.settings_configuration_billing() },
+		{ id: 'accounts' as const, label: m.common_accounts() },
+		{ id: 'billing' as const, label: m.settings_billing() },
 		{ id: 'email' as const, label: m.settings_configuration_email() },
 		{
 			id: 'authentication' as const,
-			label: m.settings_configuration_authentication()
+			label: m.common_authentication()
 		},
 		{ id: 'features' as const, label: m.settings_configuration_features() },
 		{
@@ -721,7 +721,7 @@
 											</span>
 											<Button variant="ghost" size="sm" onclick={() => undoUnset(setting.key)}>
 												<ThemeIcon role="refresh" class="size-3.5" />
-												{m.settings_configuration_undo()}
+												{m.common_undo()}
 											</Button>
 										</div>
 									{:else}
@@ -848,7 +848,7 @@
 					{/if}
 					<div class="grid gap-4 sm:grid-cols-2">
 						<div class="space-y-2">
-							<Label for="provider-app-provider">{m.settings_configuration_provider()}</Label>
+							<Label for="provider-app-provider">{m.common_provider()}</Label>
 							<AppSelect
 								id="provider-app-provider"
 								bind:value={provider}
@@ -857,11 +857,11 @@
 							/>
 						</div>
 						<div class="space-y-2">
-							<Label for="provider-app-client-id">{m.settings_configuration_client_id()}</Label>
+							<Label for="provider-app-client-id">{m.settings_sso_client_id()}</Label>
 							<Input id="provider-app-client-id" bind:value={providerClientID} required />
 						</div>
 						<div class="space-y-2">
-							<Label for="provider-app-secret">{m.settings_configuration_client_secret()}</Label>
+							<Label for="provider-app-secret">{m.settings_sso_client_secret()}</Label>
 							<Input
 								id="provider-app-secret"
 								type="password"
@@ -886,7 +886,7 @@
 								<Input id="provider-app-name" bind:value={providerName} />
 							</div>
 							<div class="space-y-2">
-								<Label for="provider-app-instance">{m.settings_configuration_instance_url()}</Label>
+								<Label for="provider-app-instance">{m.common_instance_url()}</Label>
 								<Input
 									id="provider-app-instance"
 									type="url"
@@ -911,7 +911,7 @@
 								/>{/if}
 							{editingProviderID
 								? m.settings_configuration_save_provider()
-								: m.settings_configuration_add_provider_action()}
+								: m.settings_configuration_add_provider()}
 						</Button>
 					</div>
 				</form>

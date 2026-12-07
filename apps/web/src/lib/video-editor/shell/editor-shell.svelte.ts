@@ -169,7 +169,7 @@ export class EditorShell {
 					result.tone ?? 'success',
 					result.undoable
 						? {
-								actionLabel: m.video_editor_undo(),
+								actionLabel: m.common_undo(),
 								onAction: () => this.run('history.undo')
 							}
 						: undefined
@@ -337,7 +337,7 @@ export class EditorShell {
 			const copy = await duplicateProject(this.#storageRef);
 			const query = this.env.cloudStorage ? '?storage=cloud' : '';
 			showToast(m.video_editor_duplicate_done({ name: copy.name }), 'success', {
-				actionLabel: m.video_editor_duplicate_open(),
+				actionLabel: m.video_editor_export_open(),
 				onAction: () => void goto(resolveAppPath(`/video-editor/${copy.projectId}${query}`))
 			});
 		} catch (error) {
@@ -426,7 +426,7 @@ export class EditorShell {
 
 	save(): void {
 		if (!this.env.project) return;
-		void editorSession.saveNow().catch(() => showToast(m.video_editor_save_failed(), 'error'));
+		void editorSession.saveNow().catch(() => showToast(m.common_save_failed(), 'error'));
 	}
 
 	async retrySave(): Promise<void> {
@@ -439,7 +439,7 @@ export class EditorShell {
 				);
 			}
 		} catch {
-			showToast(m.video_editor_save_failed(), 'error');
+			showToast(m.common_save_failed(), 'error');
 		}
 	}
 

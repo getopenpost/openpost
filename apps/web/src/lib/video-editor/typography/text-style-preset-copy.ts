@@ -9,7 +9,7 @@ export function localizedTextStylePresetLabel(id: TextStylePresetId): string {
 		case 'poster':
 			return m.video_editor_text_preset_poster();
 		case 'outline-pill':
-			return m.video_editor_text_preset_outline();
+			return m.video_editor_gpu_param_outline();
 		case 'lower-third':
 			return m.video_editor_text_preset_lower_third();
 		case 'speaker-card':
@@ -29,7 +29,7 @@ export function localizedTextStylePresetLabel(id: TextStylePresetId): string {
 		case 'launch-stack':
 			return m.video_editor_text_preset_launch();
 		case 'badge':
-			return m.video_editor_text_preset_badge();
+			return m.common_badge();
 	}
 }
 
@@ -41,7 +41,7 @@ export function localizedTextStylePresetCopy(id: TextStylePresetId): TextStylePr
 				label,
 				sample: {
 					title: m.video_editor_text_sample_main(),
-					subtitle: m.video_editor_text_sample_title()
+					subtitle: m.video_editor_text_span_title()
 				}
 			};
 		case 'poster':
@@ -79,7 +79,7 @@ export function localizedTextStylePresetCopy(id: TextStylePresetId): TextStylePr
 			return {
 				label,
 				sample: {
-					title: m.video_editor_text_sample_quote(),
+					title: m.video_editor_text_preset_quote(),
 					subtitle: m.video_editor_text_sample_attribution()
 				}
 			};
@@ -88,7 +88,7 @@ export function localizedTextStylePresetCopy(id: TextStylePresetId): TextStylePr
 				label,
 				sample: {
 					title: m.video_editor_text_sample_neon(),
-					subtitle: m.video_editor_text_sample_glow()
+					subtitle: m.common_glow()
 				}
 			};
 		case 'headline-stack':
@@ -96,7 +96,7 @@ export function localizedTextStylePresetCopy(id: TextStylePresetId): TextStylePr
 				label,
 				sample: {
 					eyebrow: m.video_editor_text_sample_top_story(),
-					title: m.video_editor_text_sample_headline(),
+					title: m.video_editor_text_preset_headline(),
 					subtitle: m.video_editor_text_sample_subhead()
 				}
 			};

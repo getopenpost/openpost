@@ -122,7 +122,7 @@
 		'slide-in-up': m.video_editor_motion_slide_in_up(),
 		'slide-in-down': m.video_editor_motion_slide_in_down(),
 		'pop-in': m.video_editor_motion_pop_in(),
-		'zoom-in': m.video_editor_motion_zoom_in(),
+		'zoom-in': m.common_zoom_in(),
 		'spin-in': m.video_editor_motion_spin_in(),
 		'bounce-in': m.video_editor_motion_bounce_in(),
 		'fade-out': m.video_editor_motion_fade_out(),
@@ -131,8 +131,8 @@
 		'slide-out-up': m.video_editor_motion_slide_out_up(),
 		'slide-out-down': m.video_editor_motion_slide_out_down(),
 		'pop-out': m.video_editor_motion_pop_out(),
-		'zoom-out': m.video_editor_motion_zoom_out(),
-		pulse: m.video_editor_motion_pulse(),
+		'zoom-out': m.common_zoom_out(),
+		pulse: m.common_pulse(),
 		shake: m.video_editor_motion_shake(),
 		wobble: m.video_editor_motion_wobble(),
 		flash: m.video_editor_motion_flash()
@@ -140,7 +140,7 @@
 
 	const categoryLabels = $derived<Record<MotionPresetCategory, string>>({
 		entrance: m.video_editor_motion_entrance(),
-		exit: m.video_editor_motion_exit(),
+		exit: m.common_exit(),
 		emphasis: m.video_editor_motion_emphasis()
 	});
 
@@ -278,7 +278,7 @@
 	}
 
 	function modeLabel(): string {
-		return mode === 'replace' ? m.video_editor_motion_replace() : m.video_editor_motion_add();
+		return mode === 'replace' ? m.common_replace() : m.common_add();
 	}
 
 	function tileTitle(preset: MotionPreset): string {
@@ -331,7 +331,7 @@
 							>
 						</button>
 						<Button size="xs" variant="ghost" onclick={clearManualKeyframes}>
-							{m.video_editor_motion_layer_remove()}
+							{m.common_remove()}
 						</Button>
 					</div>
 				{/if}
@@ -349,7 +349,7 @@
 							aria-label={m.video_editor_motion_layer_remove_named({ name: layer.name })}
 							onclick={() => removeLayer(layer.id)}
 						>
-							{m.video_editor_motion_layer_remove()}
+							{m.common_remove()}
 						</Button>
 					</div>
 				{/each}
@@ -399,8 +399,8 @@
 					: m.video_editor_motion_add_hint()}
 				value={mode}
 				options={[
-					{ value: 'replace', label: m.video_editor_motion_replace() },
-					{ value: 'add', label: m.video_editor_motion_add() }
+					{ value: 'replace', label: m.common_replace() },
+					{ value: 'add', label: m.common_add() }
 				]}
 				onchange={(next) => (application.mode = next)}
 			/>
@@ -410,7 +410,7 @@
 				bind:open={optionsOpen}
 			>
 				<SliderRow
-					label={m.video_editor_motion_duration()}
+					label={m.common_duration()}
 					value={durationScale}
 					min={0.25}
 					max={3}
@@ -422,7 +422,7 @@
 					onValueCommit={(value) => (application.settings.durationScale = value)}
 				/>
 				<SliderRow
-					label={m.video_editor_motion_intensity()}
+					label={m.video_editor_gpu_param_intensity()}
 					value={intensityScale}
 					min={0}
 					max={2}

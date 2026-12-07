@@ -56,9 +56,9 @@
 
 	const SECTION_ORDER: EditorShortcutSection[] = ['playback', 'editing', 'timeline', 'project'];
 	const SECTION_LABELS = {
-		playback: m.video_editor_shortcuts_section_playback,
+		playback: m.video_editor_clip_playback,
 		editing: m.video_editor_shortcuts_section_editing,
-		timeline: m.video_editor_shortcuts_section_timeline,
+		timeline: m.video_editor_timeline,
 		project: m.video_editor_shortcuts_section_project
 	} satisfies Record<EditorShortcutSection, () => string>;
 	// Group palette from the theme's chart tokens, so keys follow the theme.
@@ -320,7 +320,7 @@
 		data-editor-shortcuts-disabled
 	>
 		<Dialog.Header class="border-b border-border px-5 py-3 pe-14">
-			<Dialog.Title class="text-sm font-medium">{m.video_editor_shortcuts_title()}</Dialog.Title>
+			<Dialog.Title class="text-sm font-medium">{m.common_keyboard_shortcuts()}</Dialog.Title>
 		</Dialog.Header>
 
 		<Input
@@ -484,7 +484,7 @@
 							</div>
 							<div class="min-w-0">
 								<dt class="text-[var(--video-editor-muted)]">
-									{m.video_editor_shortcuts_default()}
+									{m.settings_configuration_source_default()}
 								</dt>
 								<dd class="mt-1">
 									{@render keycaps(keyboardShortcuts.defaultBinding(selectedId), 'md')}
@@ -645,7 +645,7 @@
 							{m.common_cancel()}
 						</Button>
 						<Button type="button" variant="destructive" size="sm" onclick={resetAll}>
-							{m.video_editor_shortcuts_reset_all()}
+							{m.common_reset_all()}
 						</Button>
 					{:else}
 						<Button type="button" variant="ghost" size="sm" onclick={() => importInput?.click()}>
@@ -664,7 +664,7 @@
 							onclick={() => (confirmReset = true)}
 						>
 							<ThemeIcon role="undo" class="size-3.5" />
-							{m.video_editor_shortcuts_reset_all()}
+							{m.common_reset_all()}
 						</Button>
 					{/if}
 				</div>
@@ -722,9 +722,7 @@
 												{:else}
 													{#each bound as id, index (id)}
 														{#if index > 0}
-															<span class="text-[var(--video-editor-muted)]"
-																>{m.video_editor_shortcuts_or()}</span
-															>
+															<span class="text-[var(--video-editor-muted)]">{m.common_or()}</span>
 														{/if}
 														{@render keycaps(bindings[id])}
 													{/each}

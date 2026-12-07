@@ -70,7 +70,7 @@
 
 	const summary = $derived(
 		enabled === null || amount === null
-			? m.video_editor_property_mixed()
+			? m.common_mixed()
 			: enabled
 				? m.video_editor_audio_noise_applied({ amount: String(amount) })
 				: undefined
@@ -89,7 +89,7 @@
 			hint={m.video_editor_audio_noise_description()}
 		/>
 		<EditorSwitch
-			label={m.video_editor_audio_noise_enable()}
+			label={m.common_enable()}
 			checked={enabled}
 			disabled={locked}
 			onchange={setEnabled}
@@ -97,7 +97,7 @@
 	{/snippet}
 	<div class="flex flex-col px-2.5" data-testid="noise-reduction-panel">
 		<NumberControl
-			label={m.video_editor_audio_noise_amount()}
+			label={m.common_strength()}
 			disabled={locked || enabled === false}
 			value={amount}
 			defaultValue={NOISE_REDUCTION_DEFAULT_AMOUNT}

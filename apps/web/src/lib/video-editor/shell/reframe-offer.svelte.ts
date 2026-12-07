@@ -62,7 +62,7 @@ export function offerReframeOnPlacement(projectId: () => string): void {
 				{
 					duration: Number.POSITIVE_INFINITY,
 					closeButton: true,
-					actionLabel: m.video_editor_reframe_offer_fill(),
+					actionLabel: m.video_editor_reframe_fill(),
 					onAction: () => {
 						activeOffer = null;
 						void editorCommands.invoke('clips.reframe', { mode: 'fill', itemIds: [placed.id] });

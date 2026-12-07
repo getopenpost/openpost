@@ -213,7 +213,7 @@
 		{ value: 'graph' as const, label: m.video_editor_keyframe_view_graph() },
 		{
 			value: 'split' as const,
-			label: m.video_editor_keyframe_view_split(),
+			label: m.video_editor_color_split(),
 			disabled: !splitFits,
 			title: splitFits ? undefined : m.video_editor_keyframe_view_split_short()
 		}
@@ -698,7 +698,7 @@
 			},
 			{
 				disabled: selectedSegments.length === 0,
-				text: m.video_editor_keyframe_easing(),
+				text: m.common_easing(),
 				attr: 'easing',
 				hint: m.video_editor_keyframe_easing_hint(),
 				reason: m.video_editor_keyframe_select_segment_first()

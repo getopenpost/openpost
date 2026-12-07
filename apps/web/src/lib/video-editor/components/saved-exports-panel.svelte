@@ -163,7 +163,7 @@
 		<InlineNotice tone="error" size="compact" message={loadError}>
 			{#snippet actions()}
 				<Button size="sm" variant="outline" onclick={() => void load()}>
-					{m.video_editor_saved_exports_retry()}
+					{m.common_retry()}
 				</Button>
 			{/snippet}
 		</InlineNotice>
@@ -268,7 +268,7 @@
 												{/snippet}
 											</Tip>
 										{/if}
-										<Tip label={m.video_editor_export_download()}>
+										<Tip label={m.common_download()}>
 											{#snippet trigger(props)}
 												<Button
 													{...props}
@@ -298,7 +298,7 @@
 						<ContextMenu.Content class="video-editor-theme w-64">
 							{#if entry.kind === 'file'}
 								<ContextMenu.Item disabled={Boolean(busyPath)} onclick={() => void download(entry)}>
-									{m.video_editor_export_download()}
+									{m.common_download()}
 								</ContextMenu.Item>
 								{#if onopen && !isArchive(entry.name)}
 									<ContextMenu.Item onclick={() => onopen(pathKey(entry))}>
@@ -320,7 +320,7 @@
 								disabled={Boolean(busyPath)}
 								onclick={() => requestDelete(entry)}
 							>
-								{m.video_editor_saved_exports_delete_named({ name: entry.name })}
+								{m.templates_delete_named({ name: entry.name })}
 							</ContextMenu.Item>
 						</ContextMenu.Content>
 					</ContextMenu.Root>
@@ -338,9 +338,7 @@
 
 <DestructiveConfirmDialog
 	bind:open={deleteDialogOpen}
-	title={pendingDelete
-		? m.video_editor_saved_exports_delete_title({ name: pendingDelete.name })
-		: ''}
+	title={pendingDelete ? m.theme_library_delete_title({ name: pendingDelete.name }) : ''}
 	description={m.video_editor_saved_exports_delete_description()}
 	onConfirm={confirmDelete}
 />

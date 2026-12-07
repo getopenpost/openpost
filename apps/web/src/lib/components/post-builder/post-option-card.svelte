@@ -210,7 +210,7 @@
 		{/if}
 		{#if editing}<div class="grid gap-2">
 				{#each plan.segments as segment, i (i)}<label class="grid gap-1 text-xs font-medium"
-						>{m.ideate_post_text()}<Textarea
+						>{m.common_post_text()}<Textarea
 							value={segment.body}
 							rows={4}
 							oninput={(event) => changeBody(i, event.currentTarget.value)}

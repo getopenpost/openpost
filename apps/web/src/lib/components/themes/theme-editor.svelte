@@ -212,7 +212,7 @@
 			spacing: m.theme_editor_panel_spacing({}, options),
 			shape: m.theme_editor_panel_geometry({}, options),
 			elevation: m.theme_editor_panel_depth({}, options),
-			motion: m.theme_editor_panel_motion({}, options),
+			motion: m.common_motion({}, options),
 			shell: m.theme_editor_panel_shell({}, options),
 			components: m.theme_editor_panel_components({}, options),
 			icons: m.theme_editor_panel_icons({}, options),
@@ -451,7 +451,7 @@
 	}
 
 	function resetTheme() {
-		applyDraft(m.theme_editor_theme_reset(), cloneTheme(baseline));
+		applyDraft(m.theme_editor_reset_theme(), cloneTheme(baseline));
 	}
 
 	function randomize() {
@@ -556,7 +556,7 @@
 			if (result) draft = cloneTheme(result);
 			savedFingerprint = themeEditorFingerprint(draft);
 			manifestSource = serializeThemeManifest(draft);
-			statusMessage = m.theme_editor_draft_saved();
+			statusMessage = m.common_draft_saved();
 		} catch (error) {
 			operationError = parseThemeExternalErrorMessage(
 				error,
@@ -649,7 +649,7 @@
 			case 'light':
 				return m.sidebar_appearance_light();
 			case 'dark':
-				return m.sidebar_appearance_dark();
+				return m.common_dark();
 			case 'fallback':
 				return m.theme_editor_fallback();
 		}
@@ -661,11 +661,11 @@
 			dashboard: m.theme_preview_scene_dashboard(),
 			cards: m.theme_preview_scene_cards(),
 			composer: m.theme_preview_scene_composer(),
-			calendar: m.theme_preview_scene_calendar(),
-			settings: m.theme_preview_scene_settings(),
+			calendar: m.common_calendar(),
+			settings: m.common_settings(),
 			forms: m.theme_preview_scene_forms(),
 			tables: m.theme_preview_scene_tables(),
-			dialog: m.theme_preview_scene_dialog(),
+			dialog: m.theme_editor_dialog(),
 			notices: m.theme_preview_scene_notices(),
 			empty: m.theme_preview_scene_empty(),
 			loading: m.theme_preview_scene_loading(),
@@ -702,10 +702,10 @@
 				/>
 				<p class="mt-0.5 text-xs text-muted-foreground">
 					{hasUnsavedWork
-						? m.theme_editor_unsaved_changes()
-						: m.theme_editor_revision({ revision: draft.revision })}
+						? m.common_unsaved_changes()
+						: m.common_revision({ revision: draft.revision })}
 					{#if issueCount > 0}
-						· {m.theme_editor_issue_count({ count: issueCount })}{/if}
+						· {m.common_issues({ count: issueCount })}{/if}
 				</p>
 			</div>
 
@@ -730,17 +730,17 @@
 
 			<div class="flex flex-wrap items-center gap-2">
 				<Button size="sm" intent="quiet" onclick={undo} disabled={!canUndo || editorBusy}
-					>{m.theme_editor_undo()}</Button
+					>{m.common_undo()}</Button
 				>
 				<Button size="sm" intent="quiet" onclick={redo} disabled={!canRedo || editorBusy}
-					>{m.theme_editor_redo()}</Button
+					>{m.common_redo()}</Button
 				>
 				<Button
 					size="sm"
 					intent="ordinary"
 					onclick={() => void save()}
 					disabled={!onSave || !dirty || manifestSourceDirty || editorBusy}
-					>{m.theme_editor_save_draft()}</Button
+					>{m.common_save_draft()}</Button
 				>
 				<Button
 					size="sm"
@@ -851,7 +851,7 @@
 								aria-pressed={scheme === candidate}
 								onclick={() => (scheme = candidate as ThemeScheme)}
 							>
-								{candidate === 'light' ? m.sidebar_appearance_light() : m.sidebar_appearance_dark()}
+								{candidate === 'light' ? m.sidebar_appearance_light() : m.common_dark()}
 								{#if !draft.schemes[candidate as ThemeScheme]}<span
 										class="ms-1 text-xs font-normal opacity-65">{m.theme_editor_fallback()}</span
 									>{/if}
@@ -1030,7 +1030,7 @@
 								<Select.Item value="editing">{m.theme_editor_editing_scheme()}</Select.Item>
 								<Select.Item value="system">{m.sidebar_appearance_system()}</Select.Item>
 								<Select.Item value="light">{m.sidebar_appearance_light()}</Select.Item>
-								<Select.Item value="dark">{m.sidebar_appearance_dark()}</Select.Item>
+								<Select.Item value="dark">{m.common_dark()}</Select.Item>
 								<Select.Item value="fallback">{m.theme_editor_fallback()}</Select.Item>
 							</Select.Content>
 						</Select.Root>
@@ -1169,7 +1169,7 @@
 				<Button
 					intent="quiet"
 					disabled={pendingOperation === 'reload'}
-					onclick={() => (reloadDialogOpen = false)}>{m.theme_editor_keep_editing()}</Button
+					onclick={() => (reloadDialogOpen = false)}>{m.common_keep_editing()}</Button
 				>
 				<Button
 					intent="destructive"

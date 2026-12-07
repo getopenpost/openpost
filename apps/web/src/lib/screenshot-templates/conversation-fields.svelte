@@ -67,7 +67,7 @@
 				/>
 			</div>
 			<TextField
-				label={m.templates_timestamp()}
+				label={m.common_date_and_time()}
 				value={value.timestamp}
 				oninput={(timestamp) => patch({ timestamp }, 'timestamp')}
 			/>
@@ -156,13 +156,13 @@
 	</details>
 	<div class="space-y-3">
 		<div class="flex items-center justify-between">
-			<h2 class="text-sm font-medium">{m.templates_messages()}</h2>
+			<h2 class="text-sm font-medium">{m.common_messages()}</h2>
 			<span class="text-xs text-muted-foreground">{messages.length}/80</span>
 		</div>
 		<ReorderList
 			items={reorderMessages}
 			scope={prefix}
-			label={m.templates_messages()}
+			label={m.common_messages()}
 			onReorder={(items) => patch({ messages: items.map(({ key: _key, ...message }) => message) })}
 			>{#snippet item(message, index, handle)}<div
 					id="field-{message.id}"

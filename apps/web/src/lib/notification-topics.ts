@@ -12,7 +12,7 @@ const notificationPresentation = {
 		icon: { kind: 'theme', role: 'feedback' }
 	},
 	post_published: {
-		label: m.notifications_event_post_published,
+		label: m.common_post_published,
 		icon: { kind: 'protected', role: 'success' }
 	},
 	publish_failed: {
@@ -40,7 +40,7 @@ const notificationPresentation = {
 		icon: { kind: 'theme', role: 'reply' }
 	},
 	workspace_invite: {
-		label: m.notifications_event_workspace_invite,
+		label: m.common_workspace_invitation,
 		icon: { kind: 'theme', role: 'growth' }
 	},
 	ownership_transfer: {
@@ -83,7 +83,7 @@ export function notificationTopicEmailFrequencies(
 function groupLabel(group: string): string {
 	if (group === 'publishing') return m.notifications_group_publishing();
 	if (group === 'conversations') return m.notifications_group_conversations();
-	if (group === 'workspace') return m.notifications_group_workspace();
+	if (group === 'workspace') return m.settings_workspace();
 	if (group === 'account') return m.notifications_group_account();
 	return m.notifications_type_unknown();
 }

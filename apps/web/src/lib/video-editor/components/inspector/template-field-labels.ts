@@ -25,13 +25,13 @@ export function templateFieldPropertyLabel(
 	}
 	switch (property) {
 		case 'text.text':
-			return m.video_editor_template_field_text();
+			return m.video_editor_tool_text();
 		case 'text.color':
-			return m.video_editor_template_field_text_color();
+			return m.video_editor_text_color();
 		case 'shape.fillColor':
 			return m.video_editor_template_field_fill_color();
 		case 'shape.strokeColor':
-			return m.video_editor_template_field_stroke_color();
+			return m.video_editor_text_stroke_color();
 	}
 }
 

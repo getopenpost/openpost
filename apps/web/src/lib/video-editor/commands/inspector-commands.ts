@@ -77,7 +77,7 @@ const pasteAttributesCommand = defineEditorCommand({
 
 const resetAttributesCommand = defineEditorCommand({
 	id: 'clip.resetAttributes',
-	label: m.video_editor_inspector_reset_all,
+	label: m.common_reset_all,
 	scope: 'timeline',
 	args: z.object({ itemIds }),
 	enabled: (_ctx, args) => needsSelection(args.itemIds),

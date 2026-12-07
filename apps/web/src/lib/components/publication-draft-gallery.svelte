@@ -38,7 +38,7 @@
 
 <div class="publication-masonry" use:publicationMasonry data-testid="draft-gallery">
 	{#each publications as publication (publication.id)}
-		{@const text = publicationPreviewText(publication) || m.activity_untitled_post()}
+		{@const text = publicationPreviewText(publication) || m.common_untitled_post()}
 		{@const media = publicationPreviewMedia(publication)}
 		{@const destinations = [
 			...new Map(

@@ -196,7 +196,7 @@ export function buildPublicationPayload(
 		firstSegment?.title,
 		firstLine(firstSegment?.content),
 		firstLine(input.fields.postText),
-		m.compose_mode_post()
+		m.common_post()
 	);
 	const contentProfile = compatibilityProfile(input.mode, canonicalSegments, input.fields.linkUrl);
 	const segments = canonicalSegments.map((segment) => {

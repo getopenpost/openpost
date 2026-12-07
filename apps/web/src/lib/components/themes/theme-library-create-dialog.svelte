@@ -60,7 +60,7 @@
 				</span>
 			</label>
 			<label class="grid gap-1.5 text-sm font-medium" for="theme-create-source">
-				{m.theme_library_starting_point()}
+				{m.common_starting_point()}
 				<Select.Root
 					value={themeReferenceKey(source)}
 					onValueChange={(value: string) => {
@@ -73,7 +73,7 @@
 					<Select.Trigger
 						id="theme-create-source"
 						class="w-full"
-						aria-label={m.theme_library_starting_point()}
+						aria-label={m.common_starting_point()}
 					>
 						{sourceItem.manifest.name}
 					</Select.Trigger>
@@ -92,7 +92,7 @@
 					>{m.common_cancel()}</Button
 				>
 				<Button type="submit" intent="focal" disabled={busy || !valid}>
-					{busy ? m.theme_library_creating() : m.theme_library_create_draft()}
+					{busy ? m.theme_library_creating() : m.common_create_draft()}
 				</Button>
 			</Dialog.Footer>
 		</form>

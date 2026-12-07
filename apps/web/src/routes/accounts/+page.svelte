@@ -118,7 +118,7 @@
 </svelte:head>
 
 <PageContainer
-	title={m.sidebar_accounts()}
+	title={m.common_accounts()}
 	themeIconRole="users"
 	loading={accountsLoading}
 	loadingMessage={m.common_loading()}

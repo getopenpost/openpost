@@ -52,7 +52,7 @@
 		class="video-editor-theme w-[calc(100%_-_2rem)] max-w-[560px] border-border bg-popover text-popover-foreground sm:max-w-[560px]"
 	>
 		<Dialog.Header>
-			<Dialog.Title>{m.video_editor_project_trash_title()}</Dialog.Title>
+			<Dialog.Title>{m.common_trash()}</Dialog.Title>
 			<Dialog.Description>{m.video_editor_project_trash_retention()}</Dialog.Description>
 		</Dialog.Header>
 		<ul class="max-h-[60vh] divide-y divide-[var(--video-editor-border)] overflow-y-auto">
@@ -63,7 +63,7 @@
 						<p class="truncate text-sm font-medium"><bdi>{entry.name}</bdi></p>
 						<p class="text-xs text-[var(--video-editor-muted)]">
 							{entry.storage === 'local'
-								? m.video_editor_storage_device()
+								? m.common_this_device()
 								: m.video_editor_storage_badge_cloud()} · {formatRelativeTime(
 								entry.deletedAt,
 								Date.now(),
@@ -82,7 +82,7 @@
 								icon="loading"
 								class="size-4 animate-spin motion-reduce:animate-none"
 							/>{/if}
-						{m.video_editor_project_restore()}
+						{m.common_restore()}
 					</Button>
 					{#if entry.storage === 'local'}
 						<Button

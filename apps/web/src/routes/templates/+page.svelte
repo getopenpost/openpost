@@ -152,9 +152,10 @@
 	}
 </script>
 
-<svelte:head><title>{m.templates_title()} · {appBranding.profile.display_name}</title></svelte:head>
+<svelte:head><title>{m.common_templates()} · {appBranding.profile.display_name}</title></svelte:head
+>
 <PageContainer
-	title={m.templates_title()}
+	title={m.common_templates()}
 	themeIconRole="layout"
 	loading={designs.isPending}
 	loadingLayout="gallery"
@@ -167,7 +168,7 @@
 			>
 				<TabsTrigger value="designs">{m.media_designs()}</TabsTrigger>
 				<TabsTrigger value="screenshots">{m.templates_screenshots()}</TabsTrigger>
-				<TabsTrigger value="memes">{m.media_picker_meme()}</TabsTrigger>
+				<TabsTrigger value="memes">{m.common_meme()}</TabsTrigger>
 			</TabsList>
 		</Tabs>
 	{/snippet}
@@ -275,7 +276,7 @@
 				</div>
 			</section>
 		{:else}
-			<section aria-label={m.media_picker_meme()}>
+			<section aria-label={m.common_meme()}>
 				<fieldset disabled={!canEdit || Boolean(busy)} class="min-w-0">
 					{#key workspaceId}<MemeBrowser
 							{workspaceId}
@@ -290,7 +291,7 @@
 		{#if kind !== 'designs'}
 			<section class="mt-10 space-y-3" aria-labelledby="template-drafts-heading">
 				<SectionHeading level={2} size="section" id="template-drafts-heading"
-					>{m.templates_drafts()}</SectionHeading
+					>{m.common_your_designs()}</SectionHeading
 				>
 				{#if !designs.data?.designs?.length}
 					<EmptyState themeIconRole="layout" title={m.templates_no_drafts()} size="sm" />
@@ -344,12 +345,12 @@
 							variant="outline"
 							size="sm"
 							disabled={offset === 0}
-							onclick={() => (offset = Math.max(0, offset - 40))}>{m.templates_previous()}</Button
+							onclick={() => (offset = Math.max(0, offset - 40))}>{m.common_previous()}</Button
 						><Button
 							variant="outline"
 							size="sm"
 							disabled={offset + 40 >= (designs.data?.total ?? 0)}
-							onclick={() => (offset += 40)}>{m.templates_next()}</Button
+							onclick={() => (offset += 40)}>{m.common_next()}</Button
 						>
 					</div>{/if}
 			</section>

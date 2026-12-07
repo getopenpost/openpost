@@ -103,7 +103,7 @@
 {#if !ideate.open && ideate.status !== 'idle' && !onIdeasPage}
 	<div class="fixed end-4 bottom-[calc(var(--mobile-bottom-nav-clearance,0px)+1rem)] z-30">
 		<Button variant="secondary" onclick={() => ideate.show()}
-			>{m.nav_ideas()} · {ideate.status === 'working'
+			>{m.common_ideas()} · {ideate.status === 'working'
 				? m.ideate_generating()
 				: m.ideate_resume()}</Button
 		>

@@ -408,12 +408,12 @@
 		: 'flex h-full min-h-0 min-w-0 flex-col overflow-hidden'}
 	role={mode === 'overlay' ? 'dialog' : undefined}
 	aria-modal={mode === 'overlay' ? true : undefined}
-	aria-label={mode === 'overlay' ? m.image_editor_add() : undefined}
+	aria-label={mode === 'overlay' ? m.common_add() : undefined}
 	onkeydown={handleOverlayKeydown}
 >
 	<div class="flex min-h-8 items-center border-b px-3">
 		<h2 class="min-w-0 flex-1 text-sm font-medium text-foreground">
-			{m.image_editor_add()}
+			{m.common_add()}
 		</h2>
 		<!-- The dock presentation lives in a sheet that owns its own close control. -->
 		{#if mode === 'overlay'}
@@ -439,27 +439,27 @@
 	{/if}
 	<div class="min-h-0 flex-1 overflow-y-auto p-2">
 		<section class="mb-3">
-			<div class="flex gap-1" role="toolbar" aria-label={m.image_editor_add()}>
-				<IconTooltip label={m.image_editor_text()}>
+			<div class="flex gap-1" role="toolbar" aria-label={m.common_add()}>
+				<IconTooltip label={m.video_editor_tool_text()}>
 					{#snippet trigger(props)}
 						<Button
 							{...props}
 							variant="outline"
 							size="icon-sm"
-							aria-label={m.image_editor_text()}
+							aria-label={m.video_editor_tool_text()}
 							onclick={() => editor.addText(undefined, { edit: true })}
 						>
 							<ProtectedIcon icon="editor-text" />
 						</Button>
 					{/snippet}
 				</IconTooltip>
-				<IconTooltip label={m.image_editor_rectangle()}>
+				<IconTooltip label={m.common_rectangle()}>
 					{#snippet trigger(props)}
 						<Button
 							{...props}
 							variant="outline"
 							size="icon-sm"
-							aria-label={m.image_editor_rectangle()}
+							aria-label={m.common_rectangle()}
 							onclick={() => editor.addShape('rectangle')}
 						>
 							<ProtectedIcon icon="editor-shape-rectangle" />
@@ -479,13 +479,13 @@
 						</Button>
 					{/snippet}
 				</IconTooltip>
-				<IconTooltip label={m.image_editor_ellipse()}>
+				<IconTooltip label={m.common_ellipse()}>
 					{#snippet trigger(props)}
 						<Button
 							{...props}
 							variant="outline"
 							size="icon-sm"
-							aria-label={m.image_editor_ellipse()}
+							aria-label={m.common_ellipse()}
 							onclick={() => editor.addShape('ellipse')}
 						>
 							<ProtectedIcon icon="editor-shape-ellipse" />
@@ -525,7 +525,7 @@
 					}}
 				>
 					<ThemeIcon role="upload" />
-					<span class="truncate">{m.media_picker_upload()}</span>
+					<span class="truncate">{m.common_upload()}</span>
 				</Button>
 				<Button
 					variant={guestMode && guestSource === 'stock' ? 'secondary' : 'outline'}
@@ -545,7 +545,7 @@
 					onclick={() => (guestMode ? (guestSource = 'camera') : openPicker('camera'))}
 				>
 					<ThemeIcon role="camera" />
-					<span class="truncate">{m.media_camera()}</span>
+					<span class="truncate">{m.common_camera()}</span>
 				</Button>
 			</div>
 		</section>
@@ -601,7 +601,7 @@
 							void searchMedia();
 						}}
 						options={[
-							{ value: 'newest', label: m.media_sort_newest() },
+							{ value: 'newest', label: m.common_newest() },
 							{ value: 'oldest', label: m.media_sort_oldest() },
 							{ value: 'name', label: m.media_sort_name() },
 							{ value: 'size', label: m.media_sort_size() },
@@ -672,7 +672,7 @@
 			<PageLoading layout="gallery" label={m.common_loading()} items={6} />
 		{:else if !guestMode || guestSource === 'library'}
 			<section>
-				<h3 class="mb-2 text-xs font-semibold">{m.image_editor_all_media()}</h3>
+				<h3 class="mb-2 text-xs font-semibold">{m.common_all_media()}</h3>
 				{#if media.length > 0}
 					<div class="grid grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] gap-2">
 						{#each media as item (item.id)}
@@ -722,7 +722,7 @@
 											onclick={() => addMedia(item, true)}
 										>
 											<ThemeIcon role="refresh" class="size-4" />
-											{m.image_editor_replace_selected()}
+											{m.image_editor_replace_image()}
 										</ContextMenu.Item>
 										<ContextMenu.Item onclick={() => editor.setPageBackgroundImage(item.id)}>
 											<ProtectedIcon icon="editor-backgrounds" class="size-4" />
@@ -767,7 +767,7 @@
 			if (!id) return;
 			const target = captureMediaTarget();
 			if (target.background) {
-				setBackgroundMedia(id, m.image_editor_image());
+				setBackgroundMedia(id, m.common_image());
 			} else {
 				try {
 					const listed = media.find((entry) => entry.id === id);
@@ -781,7 +781,7 @@
 						{
 							id: item.id,
 							mime_type: item.mime_type ?? '',
-							original_filename: item.original_filename ?? m.image_editor_image(),
+							original_filename: item.original_filename ?? m.common_image(),
 							width: item.width ?? 0,
 							height: item.height ?? 0
 						},

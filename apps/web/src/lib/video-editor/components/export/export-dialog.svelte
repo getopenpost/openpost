@@ -326,7 +326,7 @@
 			case 'best':
 				return m.video_editor_export_outcome_best();
 			case 'recommended':
-				return m.video_editor_export_outcome_recommended();
+				return m.common_recommended();
 			case 'small':
 				return m.video_editor_export_outcome_small();
 			case 'vertical':
@@ -640,8 +640,8 @@
 						label={m.video_editor_export_type()}
 						value={kind}
 						options={[
-							{ value: 'video', label: m.video_editor_export_type_video() },
-							{ value: 'audio', label: m.video_editor_export_type_audio() },
+							{ value: 'video', label: m.common_video() },
+							{ value: 'audio', label: m.common_audio() },
 							{ value: 'frames', label: m.video_editor_export_type_frames() }
 						]}
 						onchange={setKind}
@@ -673,7 +673,7 @@
 					{#if kind === 'video'}
 						<section aria-labelledby="export-outcome-label">
 							<h3 id="export-outcome-label" class="text-xs font-medium">
-								{m.video_editor_export_outcome_label()}
+								{m.video_editor_audio_eq_preset()}
 							</h3>
 							<div
 								class="mt-2 grid grid-cols-2 gap-2"
@@ -736,12 +736,12 @@
 									onchange={setCodec}
 								/>
 								<SegmentedRow
-									label={m.video_editor_export_quality()}
+									label={m.common_quality()}
 									value={quality}
 									options={[
 										{ value: 'draft', label: m.video_editor_export_quality_draft() },
-										{ value: 'standard', label: m.video_editor_export_quality_standard() },
-										{ value: 'high', label: m.video_editor_export_quality_high() }
+										{ value: 'standard', label: m.video_editor_local_music_standard() },
+										{ value: 'high', label: m.common_high() }
 									]}
 									onchange={setQuality}
 								/>
@@ -801,8 +801,8 @@
 								value={quality}
 								options={[
 									{ value: 'draft', label: m.video_editor_export_quality_draft() },
-									{ value: 'standard', label: m.video_editor_export_quality_standard() },
-									{ value: 'high', label: m.video_editor_export_quality_high() }
+									{ value: 'standard', label: m.video_editor_local_music_standard() },
+									{ value: 'high', label: m.common_high() }
 								]}
 								onchange={setQuality}
 							/>
@@ -821,7 +821,7 @@
 									{ value: 'zip', label: m.video_editor_export_sequence_destination_zip() },
 									{
 										value: 'directory',
-										label: m.video_editor_export_sequence_destination_directory()
+										label: m.video_editor_saved_exports_folder()
 									}
 								]}
 								onchange={(value) => (sequenceDestination = value)}
@@ -830,7 +830,7 @@
 					{/if}
 					{#if hasCaptions && kind === 'video'}
 						<SelectRow
-							label={m.video_editor_export_captions()}
+							label={m.video_editor_speech_captions()}
 							value={subtitleMode}
 							options={[
 								{ value: 'burn', label: m.video_editor_export_captions_burn() },

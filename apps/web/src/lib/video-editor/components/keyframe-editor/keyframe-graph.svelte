@@ -1332,7 +1332,7 @@
 								role="button"
 								tabindex="0"
 								data-keyframe-graph-id={point.id}
-								aria-label={m.video_editor_keyframe_graph_point({
+								aria-label={m.video_editor_keyframe_sheet_point({
 									property: propertyLabel,
 									frame: point.keyframe.frame
 								})}

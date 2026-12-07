@@ -102,7 +102,7 @@
 	const summary = $derived(
 		[
 			volumeDb === null
-				? m.video_editor_property_mixed()
+				? m.common_mixed()
 				: Math.abs(volumeDb) >= 0.05
 					? `${volumeDb > 0 ? '+' : ''}${volumeDb.toFixed(1)} dB`
 					: '',
@@ -113,7 +113,7 @@
 	);
 </script>
 
-<Section id="inspector.audio" label={m.video_editor_property_audio()} {summary} {defaultOpen}>
+<Section id="inspector.audio" label={m.common_audio()} {summary} {defaultOpen}>
 	<div class="flex flex-col px-2.5" data-testid="clip-audio-core-section">
 		<ClipSourceTrackRow {items} />
 		<NumberControl
@@ -146,7 +146,7 @@
 			/>
 			{#if enhanced !== false}
 				<NumberControl
-					label={m.video_editor_enhance_voice_strength()}
+					label={m.common_strength()}
 					disabled={locked}
 					value={strength}
 					defaultValue={ENHANCE_VOICE_DEFAULT_STRENGTH}

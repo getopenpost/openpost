@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { execute } from "./database";
 import { expect, test } from "@playwright/test";
 import { authenticatePage, createWorkspace, registerUser } from "./helpers";
@@ -129,7 +130,10 @@ test.describe("ideate", () => {
     expect(publication.renditions[0].segments[0].body).toBe("The editor now keeps up with me.");
   });
 
-  test("clients review submitted posts without entering authoring", async ({ page, request }) => {
+  test("clients play and approve submitted videos without entering authoring", async ({
+    page,
+    request,
+  }) => {
     const owner = await registerUser(request, `review-owner-${randomUUID()}@example.com`);
     const clientEmail = `review-client-${randomUUID()}@example.com`;
     const reviewer = await registerUser(request, clientEmail);
@@ -138,14 +142,31 @@ test.describe("ideate", () => {
     execute(
       `INSERT INTO social_accounts(id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES(${sql(accountID)},${sql(workspace.id)},${sql(accountID)},'x',${sql(accountID)},'client-brand','\\x00',true); INSERT INTO workspace_members(workspace_id,user_id,role,status) VALUES(${sql(workspace.id)},(SELECT id FROM users WHERE email=${sql(clientEmail)}),'client','active');`,
     );
+    const headers = { Authorization: `Bearer ${owner.token}` };
+    const upload = await request.post("/api/v1/media/upload", {
+      headers,
+      multipart: {
+        workspace_id: workspace.id,
+        file: {
+          name: "product-demo.mp4",
+          mimeType: "video/mp4",
+          buffer: await readFile(
+            new URL("./fixtures/product-screenshots/study-sos-demo.mp4", import.meta.url),
+          ),
+        },
+      },
+    });
+    expect(upload.ok(), await upload.text()).toBe(true);
+    const { id: videoID } = await upload.json();
     const created = await request.post("/api/v1/publications", {
-      headers: { Authorization: `Bearer ${owner.token}` },
+      headers,
       data: {
         workspace_id: workspace.id,
         title: "Release approval",
         content_profile: "short_text",
         source_text: "Offline drafts are now available.",
         social_account_ids: [accountID],
+        media: [{ media_id: videoID }],
       },
     });
     expect(created.ok(), await created.text()).toBe(true);
@@ -179,12 +200,19 @@ test.describe("ideate", () => {
       name: "Client review",
       exact: true,
     });
+    const preview = reviewDialog.getByTestId("composer-account-preview").first();
     await expect(
-      reviewDialog
-        .getByTestId("composer-account-preview")
-        .first()
-        .getByText("Offline drafts are now available.", { exact: true }),
+      preview.getByText("Offline drafts are now available.", { exact: true }),
     ).toBeVisible();
+    const video = preview.locator("video");
+    const play = preview.getByRole("button", { name: "Play video", exact: true });
+    await expect(play).toBeVisible();
+    await expect(video).toHaveJSProperty("paused", true);
+    await play.press("Enter");
+    await expect(video).toHaveJSProperty("controls", true);
+    await expect
+      .poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime))
+      .toBeGreaterThan(0.1);
     await expect(
       reviewDialog.getByRole("button", {
         name: "Approve this version",

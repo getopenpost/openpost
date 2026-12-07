@@ -1284,13 +1284,6 @@
 		}
 	}
 
-	const connectLinkedIn = () => connectOAuthProvider('linkedin');
-	const connectThreads = () => connectOAuthProvider('threads');
-	const connectTikTok = () => connectOAuthProvider('tiktok');
-	const connectFacebook = () => connectOAuthProvider('facebook');
-	const connectInstagram = () => connectOAuthProvider('instagram');
-	const connectYouTube = () => connectOAuthProvider('youtube');
-
 	function providerKey(provider: ProviderEntry): string {
 		return provider.installation_id || provider.platform;
 	}
@@ -1460,24 +1453,19 @@
 		}
 	}
 
-	function providerUsesOAuth(provider: ProviderEntry): boolean {
-		return [
-			'x',
-			'mastodon',
-			'pixelfed',
-			'threads',
-			'linkedin',
-			'instagram',
-			'facebook',
-			'youtube',
-			'tiktok'
-		].includes(provider.platform);
+	function usesRedirectOAuth(provider: ProviderEntry): boolean {
+		return provider.auth_mode === 'oauth';
 	}
 
 	function connectProvider(provider: ProviderEntry) {
 		if (!providerCanConnect(provider)) return;
 		clearConnectionFailure();
-		if (providerUsesOAuth(provider)) {
+		if (
+			!isConnectorProvider(provider) &&
+			(usesRedirectOAuth(provider) ||
+				provider.platform === 'mastodon' ||
+				provider.platform === 'pixelfed')
+		) {
 			oauthConfirmProvider = provider;
 			oauthConfirmOpen = true;
 			return;
@@ -1489,14 +1477,13 @@
 		const provider = oauthConfirmProvider;
 		if (!provider) return;
 		oauthConfirmOpen = false;
-		if (provider.platform === 'instagram') {
-			void connectOAuthProvider('instagram', connectionMode);
-			return;
-		}
-		beginProviderConnection(provider);
+		beginProviderConnection(provider, connectionMode);
 	}
 
-	function beginProviderConnection(provider: ProviderEntry) {
+	function beginProviderConnection(
+		provider: ProviderEntry,
+		connectionMode?: 'oauth' | 'instagram_login'
+	) {
 		if (isConnectorProvider(provider)) {
 			void connectConnector(provider);
 			return;
@@ -1520,9 +1507,6 @@
 			case 'piefed':
 				openFediverseModal('piefed');
 				break;
-			case 'threads':
-				connectThreads();
-				break;
 			case 'bluesky':
 				connectBluesky();
 				break;
@@ -1535,21 +1519,10 @@
 			case 'telegram':
 				telegramModalOpen = true;
 				break;
-			case 'linkedin':
-				connectLinkedIn();
-				break;
-			case 'instagram':
-				connectInstagram();
-				break;
-			case 'facebook':
-				connectFacebook();
-				break;
-			case 'youtube':
-				connectYouTube();
-				break;
-			case 'tiktok':
-				connectTikTok();
-				break;
+			default:
+				if (usesRedirectOAuth(provider)) {
+					void connectOAuthProvider(provider.platform, connectionMode);
+				}
 		}
 	}
 

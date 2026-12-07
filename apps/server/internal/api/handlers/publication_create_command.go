@@ -106,7 +106,6 @@ func applySocialSetRenditionDefaults(input *CreatePublicationBody, accounts []So
 		}
 		if rendition.OutputProfile == "" && account.DefaultOutputProfile != "" {
 			rendition.OutputProfile = account.DefaultOutputProfile
-			rendition.FormatLocked = true
 		}
 		rendition.Settings = mergePublicationSettings(account.DefaultSettings, rendition.Settings)
 		if len(account.DefaultSegmentSettings) == 0 {

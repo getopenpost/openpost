@@ -10,7 +10,7 @@ export function analyticsMetricLabel(key: string): string {
 		case 'impressions':
 			return m.analytics_impressions();
 		case 'reach':
-			return m.analytics_reach();
+			return m.common_reach();
 		case 'likes':
 		case 'report_likes':
 			return m.analytics_likes();
@@ -20,18 +20,18 @@ export function analyticsMetricLabel(key: string): string {
 			return m.analytics_engagements();
 		case 'comments':
 		case 'report_comments':
-			return m.analytics_comments();
+			return m.common_comments();
 		case 'reposts':
-			return m.analytics_reposts();
+			return m.common_reposts();
 		case 'quotes':
-			return m.analytics_quotes();
+			return m.common_quotes();
 		case 'shares':
 		case 'report_shares':
-			return m.analytics_shares();
+			return m.common_shares();
 		case 'saves':
 			return m.analytics_saves();
 		case 'clicks':
-			return m.analytics_clicks();
+			return m.common_clicks();
 		case 'pin_clicks':
 			return m.analytics_pin_clicks();
 		case 'outbound_clicks':

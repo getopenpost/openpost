@@ -209,7 +209,7 @@
 				saving={autosave.saving}
 				saved={autosave.saved}
 				savingLabel={m.common_saving()}
-				savedLabel={m.settings_autosave_saved()}
+				savedLabel={m.image_editor_saved()}
 				testId="settings-autosave-status"
 			/>
 		{/snippet}

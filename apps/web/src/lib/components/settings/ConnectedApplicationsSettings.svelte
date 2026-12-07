@@ -107,7 +107,7 @@
 					</div>
 					<div class="mt-4 space-y-2 border-t pt-3">
 						<p class="text-xs font-medium text-muted-foreground">
-							{m.settings_connected_workspaces()}
+							{m.common_workspaces()}
 						</p>
 						{#each installation.workspace_ids ?? [] as workspaceID (workspaceID)}
 							<div class="flex min-h-10 items-center justify-between gap-3 text-sm">
@@ -117,7 +117,7 @@
 									size="sm"
 									onclick={() => requestRevocation(installation.id, workspaceID)}
 								>
-									{m.settings_remove()}
+									{m.common_remove()}
 								</Button>
 							</div>
 						{/each}
@@ -136,6 +136,6 @@
 	description={pendingRevocation?.workspaceID
 		? m.settings_remove_connected_workspace_body()
 		: m.settings_disconnect_app_body()}
-	confirmLabel={pendingRevocation?.workspaceID ? m.settings_remove() : m.settings_disconnect()}
+	confirmLabel={pendingRevocation?.workspaceID ? m.common_remove() : m.settings_disconnect()}
 	onConfirm={confirmRevocation}
 />

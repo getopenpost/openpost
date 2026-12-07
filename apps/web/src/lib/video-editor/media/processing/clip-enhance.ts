@@ -106,5 +106,5 @@ export async function runClipEnhance(
 	replaceClipWithEnhancedMedia(found.item.id, generated);
 	return action === 'upscale'
 		? m.video_editor_media_upscale_done({ name: generated.fileName })
-		: m.video_editor_media_interpolate_done({ name: generated.fileName });
+		: m.video_editor_media_upscale_done({ name: generated.fileName });
 }

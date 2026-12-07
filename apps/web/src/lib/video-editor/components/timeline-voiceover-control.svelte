@@ -132,11 +132,11 @@
 				<Popover.Content side="top" align="start" class="video-editor-theme w-72 space-y-3 p-3">
 					<p class="text-xs font-semibold">{m.video_editor_voiceover_settings()}</p>
 					<label class="block space-y-1 text-xs">
-						<span>{m.video_editor_voiceover_microphone()}</span>
+						<span>{m.common_microphone()}</span>
 						<AppSelect
 							value={voiceoverRecorder.selectedDeviceId ?? ''}
 							options={deviceOptions}
-							ariaLabel={m.video_editor_voiceover_microphone()}
+							ariaLabel={m.common_microphone()}
 							onValueChange={(value) => voiceoverRecorder.setSelectedDeviceId(value || null)}
 						/>
 					</label>

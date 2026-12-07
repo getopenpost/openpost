@@ -52,7 +52,7 @@ function statusLabel(status: string): string {
 		case 'publishing':
 			return m.activity_status_publishing();
 		case 'ready':
-			return m.activity_status_pending();
+			return m.common_pending();
 		default:
 			return m.activity_status_draft();
 	}
@@ -135,7 +135,7 @@ export function registerPostCommands(): void {
 				if (results.query !== query || results.posts.length === 0) return [];
 				const term = query.trim();
 				const options: PostItemOptions = {
-					untitled: m.activity_untitled_post(),
+					untitled: m.common_untitled_post(),
 					statusLabel,
 					formatDate,
 					open: (href) => void goto(resolveAppPath(href)),
@@ -144,7 +144,7 @@ export function registerPostCommands(): void {
 				return [
 					{
 						id: 'posts',
-						heading: term ? m.command_palette_group_posts() : m.command_palette_group_drafts(),
+						heading: term ? m.common_posts() : m.command_palette_group_drafts(),
 						items: results.posts.map((post) => postPaletteItem(post, options))
 					}
 				];

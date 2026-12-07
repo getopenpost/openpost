@@ -26,7 +26,7 @@ function missingValue(value: Value | undefined): boolean {
 	);
 }
 function bindingIssue(value: Value | undefined, references: Reference[], required = false): string {
-	if (required && missingValue(value)) return m.workflows_required();
+	if (required && missingValue(value)) return m.common_this_field_is_required();
 	if (value?.reference && !referenceExists(value.reference, references))
 		return m.workflows_invalid_variable({ reference: value.reference });
 	if (value?.literal && typeof value.literal === 'object') {
@@ -60,13 +60,21 @@ export function workflowIssues(definition: Definition, sourceData?: WorkflowData
 				: '';
 	if (source.kind === 'comment_received') {
 		if (!source.account_ids?.length)
-			issues.push({ node: 'source', field: 'account_ids', message: m.workflows_required() });
+			issues.push({
+				node: 'source',
+				field: 'account_ids',
+				message: m.common_this_field_is_required()
+			});
 		if (
 			source.post_scope === 'selected' &&
 			!source.rendition_ids?.length &&
 			!source.post_ids?.length
 		)
-			issues.push({ node: 'source', field: 'post_ids', message: m.workflows_required() });
+			issues.push({
+				node: 'source',
+				field: 'post_ids',
+				message: m.common_this_field_is_required()
+			});
 		if (
 			!Number.isInteger(source.daily_limit) ||
 			Number(source.daily_limit) < 1 ||
@@ -83,7 +91,11 @@ export function workflowIssues(definition: Definition, sourceData?: WorkflowData
 		if (message) issues.push({ node: 'source', field: 'url', message });
 	}
 	if (requiredSource && !source[requiredSource])
-		issues.push({ node: 'source', field: requiredSource, message: m.workflows_required() });
+		issues.push({
+			node: 'source',
+			field: requiredSource,
+			message: m.common_this_field_is_required()
+		});
 	if (
 		source.kind === 'interval' &&
 		(!Number.isInteger(source.interval_minutes) ||
@@ -141,7 +153,9 @@ export function fieldIssue(
 	references: Reference[]
 ): string {
 	if (field.code)
-		return field.required && !String(value?.literal ?? '').trim() ? m.workflows_required() : '';
+		return field.required && !String(value?.literal ?? '').trim()
+			? m.common_this_field_is_required()
+			: '';
 	if (field.json && typeof value?.literal === 'string' && value.literal.trim()) {
 		try {
 			value = { ...value, literal: JSON.parse(value.literal) };
@@ -177,7 +191,7 @@ function urlIssue(value: Value['literal']): string {
 }
 
 export function feedURLIssue(value: string | undefined): string {
-	if (!value?.trim()) return m.workflows_required();
+	if (!value?.trim()) return m.common_this_field_is_required();
 	const authority = value.match(/^https?:\/\/([^/?#]*)/i)?.[1];
 	if (!authority || authority.includes('@') || value !== value.trim())
 		return m.workflows_invalid_url();

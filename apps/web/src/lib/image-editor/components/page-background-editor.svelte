@@ -258,7 +258,7 @@
 			onclick={() => setBackgroundType('transparent')}
 		>
 			<span class="background-checker size-4 rounded-sm border"></span>
-			{m.image_editor_transparent()}
+			{m.common_transparent()}
 		</Button>
 		<Button
 			variant={background.type === 'solid' ? 'secondary' : 'outline'}
@@ -283,7 +283,7 @@
 			onclick={() => setBackgroundType('gradient')}
 		>
 			<span class="size-4 rounded-sm border" style:background={gradientPreview}></span>
-			{m.image_editor_gradient()}
+			{m.common_gradient()}
 		</Button>
 		<Button
 			variant={background.type === 'image' ? 'secondary' : 'outline'}
@@ -293,13 +293,13 @@
 			onclick={() => setBackgroundType('image')}
 		>
 			<ThemeIcon role="image" />
-			{m.image_editor_image()}
+			{m.common_image()}
 		</Button>
 	</div>
 
 	{#if background.type === 'solid'}
 		<ColorPicker
-			label={m.image_editor_background_color()}
+			label={m.common_background_color()}
 			value={background.color ?? '#ffffff'}
 			disabled={!editor.canEdit}
 			{brandColors}
@@ -318,10 +318,10 @@
 					onValueChange={(value) => setGradientType(value as ImageEditorGradientType)}
 					options={[
 						{ value: 'linear', label: m.image_editor_gradient_linear() },
-						{ value: 'radial', label: m.image_editor_gradient_radial() },
+						{ value: 'radial', label: m.common_radial() },
 						{ value: 'angle', label: m.image_editor_gradient_angle() },
 						{ value: 'reflected', label: m.image_editor_gradient_reflected() },
-						{ value: 'diamond', label: m.image_editor_gradient_diamond() }
+						{ value: 'diamond', label: m.common_diamond() }
 					]}
 					class="h-11 w-full lg:h-10"
 				/>

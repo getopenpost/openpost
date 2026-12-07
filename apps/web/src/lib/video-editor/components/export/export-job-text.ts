@@ -29,14 +29,14 @@ export function jobPathText(job: RenderQueueJob): string {
 export function jobStatusText(job: RenderQueueJob): string {
 	switch (job.status) {
 		case 'queued':
-			return m.video_editor_queue_status_queued();
+			return m.common_queued();
 		case 'rendering':
 			return `${Math.round(job.progress * 100)}%`;
 		case 'completed':
 			return jobPathText(job);
 		case 'failed':
-			return m.video_editor_queue_status_failed();
+			return m.activity_status_failed();
 		case 'cancelled':
-			return m.video_editor_queue_status_cancelled();
+			return m.common_cancelled();
 	}
 }

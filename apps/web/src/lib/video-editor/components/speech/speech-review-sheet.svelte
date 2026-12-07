@@ -94,7 +94,7 @@
 	function sensitivityLabel(level: CleanupSensitivity): string {
 		if (level === 'conservative') return m.video_editor_cleanup_preset_conservative();
 		if (level === 'aggressive') return m.video_editor_cleanup_preset_aggressive();
-		return m.video_editor_cleanup_preset_balanced();
+		return m.video_editor_layout_preset_balanced();
 	}
 
 	function rowLabel(candidate: SpeechCleanupCandidate): string {
@@ -177,7 +177,7 @@
 							value={editorSettings.speechCleanupMethod}
 							options={[
 								{ value: 'signal', label: m.video_editor_speech_method_signal() },
-								{ value: 'speech', label: m.video_editor_speech_method_speech() }
+								{ value: 'speech', label: m.video_editor_transcribe_model() }
 							]}
 							onchange={(value) => editorSettings.set('speechCleanupMethod', value)}
 						/>
@@ -215,7 +215,7 @@
 					value={pauseMode}
 					options={[
 						{ value: 'shorten', label: m.video_editor_speech_pause_shorten() },
-						{ value: 'remove', label: m.video_editor_speech_pause_remove() }
+						{ value: 'remove', label: m.common_remove() }
 					]}
 					onchange={(value) => (pauseMode = value)}
 				/>
@@ -277,7 +277,7 @@
 			class="flex shrink-0 items-center gap-2 border-t border-[var(--video-editor-border)] px-4 py-3"
 		>
 			<span class="min-w-0 flex-1 truncate text-xs text-[var(--video-editor-muted)] tabular-nums">
-				{m.video_editor_speech_review_summary({ count: chosen.length })}
+				{m.common_selected({ count: chosen.length })}
 			</span>
 			<Button size="sm" variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
 			<Button size="sm" disabled={chosen.length === 0 || applying} onclick={() => void apply()}

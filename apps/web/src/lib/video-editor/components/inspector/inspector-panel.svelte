@@ -288,7 +288,7 @@
 					</div>
 				{/each}
 				{#if advancedSections.length > 0}
-					<Section id="inspector.advanced" label={m.video_editor_advanced()} defaultOpen={false}>
+					<Section id="inspector.advanced" label={m.common_advanced()} defaultOpen={false}>
 						<div class="flex flex-col">
 							{#each advancedSections as section (section.id)}
 								<div data-inspector-section={section.id} data-tier="advanced">

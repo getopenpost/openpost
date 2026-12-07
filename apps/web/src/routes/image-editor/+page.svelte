@@ -264,7 +264,7 @@
 		}
 		await startPreset({
 			key: 'custom',
-			name: m.image_editor_custom_size(),
+			name: m.common_custom_size(),
 			width_px: customWidth,
 			height_px: customHeight,
 			default_format: 'png',
@@ -396,7 +396,7 @@
 					<span class="hidden sm:inline">{m.editor_back_to_studio()}</span>
 					<span class="sr-only sm:hidden">{m.editor_back_to_studio()}</span>
 				</Button>{:else}<Button href="/login?redirect=%2Fimage-editor" variant="ghost" size="sm"
-					>{m.landing_sign_in()}</Button
+					>{m.common_sign_in()}</Button
 				>{/if}
 		{/snippet}
 		{#snippet actions()}
@@ -405,8 +405,8 @@
 					ariaLabel={m.editor_storage_destination()}
 					onValueChange={(value) => (storageChoice = value as 'cloud' | 'local')}
 					options={[
-						{ value: 'cloud', label: m.editor_storage_choice_cloud() },
-						{ value: 'local', label: m.editor_storage_choice_local() }
+						{ value: 'cloud', label: m.common_openpost_cloud() },
+						{ value: 'local', label: m.common_this_device() }
 					]}
 					class="h-8 w-36 text-xs"
 				/>{/if}
@@ -418,7 +418,7 @@
 						icon="loading"
 						class="animate-spin motion-reduce:animate-none"
 					/>{:else}<ThemeIcon role="add" />{/if}
-				{m.media_new_design()}
+				{m.common_new_design()}
 			</Button>
 			<Button
 				variant="outline"
@@ -451,7 +451,7 @@
 							tabindex="-1"
 							class="text-lg font-semibold outline-none"
 						>
-							{m.media_your_designs()}
+							{m.common_your_designs()}
 						</h2>
 					</div>
 				</div>
@@ -510,9 +510,7 @@
 							themeIconRole="image"
 							headingLevel={3}
 							title={m.media_no_designs()}
-							actionLabel={enabled && presets.length > 0
-								? m.image_editor_choose_format()
-								: undefined}
+							actionLabel={enabled && presets.length > 0 ? m.common_choose_a_format() : undefined}
 							onAction={focusFormats}
 						/>
 					</div>
@@ -576,7 +574,7 @@
 			{/if}
 		{/if}
 		{#if workspaceID}
-			<section class="mt-10 mb-10" aria-label={m.media_lifecycle_trash()}>
+			<section class="mt-10 mb-10" aria-label={m.common_trash()}>
 				<Button
 					variant="ghost"
 					size="sm"
@@ -591,11 +589,11 @@
 						role="chevron-right"
 						class="size-4 transition-transform {trashOpen ? 'rotate-90' : ''}"
 					/>
-					{m.media_lifecycle_trash()}
+					{m.common_trash()}
 				</Button>
 				{#if trashOpen}
 					{#if trashedDesigns.length === 0 && trashedDesignsQuery.isSuccess}
-						<p class="mt-1 text-sm text-muted-foreground">{m.image_editor_trash_empty()}</p>
+						<p class="mt-1 text-sm text-muted-foreground">{m.common_trash_is_empty()}</p>
 					{/if}
 					{#if trashedDesignsQuery.isPending}<p
 							role="status"
@@ -619,7 +617,7 @@
 								{#if workspaceCtx.currentWorkspace?.can_edit}<Button
 										variant="outline"
 										disabled={Boolean(restoring)}
-										onclick={() => void restoreDesign(design.id)}>{m.image_editor_restore()}</Button
+										onclick={() => void restoreDesign(design.id)}>{m.common_restore()}</Button
 									>{/if}
 							</div>
 						{/each}

@@ -476,7 +476,7 @@
 			case 'compressing':
 				return m.video_upload_compressing();
 			case 'uploading':
-				return isVideoFile(item.file) ? m.video_upload_uploading() : m.media_uploading();
+				return isVideoFile(item.file) ? m.video_upload_uploading() : m.common_uploading();
 			case 'finalizing':
 				return m.video_upload_finalizing();
 			case 'processing':
@@ -563,7 +563,7 @@
 					</div>
 					{#if successfulCount > 0}
 						<Button variant="ghost" size="sm" onclick={clearFinished} disabled={busy}>
-							{m.media_upload_clear_finished()}
+							{m.common_clear_finished()}
 						</Button>
 					{/if}
 				</div>
@@ -707,7 +707,7 @@
 		{#if busy}
 			<p class="mt-3 flex items-center gap-2 text-sm text-muted-foreground" role="status">
 				<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
-				{m.media_uploading()}
+				{m.common_uploading()}
 			</p>
 		{/if}
 		{#if error}<InlineNotice tone="error" message={error} />{/if}

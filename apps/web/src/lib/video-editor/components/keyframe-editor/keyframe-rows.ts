@@ -36,40 +36,40 @@ export interface KeyframeRow {
 const BUILT_IN_LABELS = {
 	x: m.video_editor_keyframe_prop_position_x,
 	y: m.video_editor_keyframe_prop_position_y,
-	width: m.video_editor_keyframe_prop_width,
-	height: m.video_editor_keyframe_prop_height,
+	width: m.image_editor_width,
+	height: m.common_height,
 	scaleX: m.video_editor_keyframe_prop_scale_x,
 	scaleY: m.video_editor_keyframe_prop_scale_y,
-	anchorX: m.video_editor_keyframe_prop_anchor_x,
-	anchorY: m.video_editor_keyframe_prop_anchor_y,
-	rotation: m.video_editor_keyframe_prop_rotation,
-	opacity: m.video_editor_keyframe_prop_opacity,
-	cornerRadius: m.video_editor_keyframe_prop_corner_radius,
+	anchorX: m.video_editor_property_anchor_x,
+	anchorY: m.video_editor_property_anchor_y,
+	rotation: m.common_rotation,
+	opacity: m.common_opacity,
+	cornerRadius: m.common_corner_radius,
 	backgroundRotation: m.video_editor_keyframe_prop_background_rotation,
 	backgroundScale: m.video_editor_keyframe_prop_background_scale,
 	backgroundOffsetX: m.video_editor_keyframe_prop_background_x,
 	backgroundOffsetY: m.video_editor_keyframe_prop_background_y,
-	backgroundSmoothness: m.video_editor_keyframe_prop_smoothness,
-	backgroundDensity: m.video_editor_keyframe_prop_density,
-	backgroundForegroundOpacity: m.video_editor_keyframe_prop_foreground_opacity,
+	backgroundSmoothness: m.video_editor_background_smoothness,
+	backgroundDensity: m.video_editor_gpu_param_density,
+	backgroundForegroundOpacity: m.video_editor_background_fg_opacity,
 	cropLeft: m.video_editor_keyframe_prop_crop_left,
 	cropRight: m.video_editor_keyframe_prop_crop_right,
 	cropTop: m.video_editor_keyframe_prop_crop_top,
 	cropBottom: m.video_editor_keyframe_prop_crop_bottom,
 	cropSoftness: m.video_editor_keyframe_prop_crop_softness,
-	volume: m.video_editor_keyframe_prop_volume,
+	volume: m.video_editor_clip_volume,
 	textStyleScale: m.video_editor_keyframe_prop_style_scale,
-	fontSize: m.video_editor_keyframe_prop_font_size,
+	fontSize: m.video_editor_gpu_param_font_size,
 	fontWeight: m.video_editor_keyframe_prop_font_weight,
-	lineHeight: m.video_editor_keyframe_prop_line_height,
-	letterSpacing: m.video_editor_keyframe_prop_letter_spacing,
-	paddingX: m.video_editor_keyframe_prop_padding_x,
-	paddingY: m.video_editor_keyframe_prop_padding_y,
+	lineHeight: m.common_line_height,
+	letterSpacing: m.common_letter_spacing,
+	paddingX: m.video_editor_property_padding_x,
+	paddingY: m.video_editor_property_padding_y,
 	borderRadius: m.video_editor_keyframe_prop_background_radius,
-	textShadowOffsetX: m.video_editor_keyframe_prop_shadow_x,
-	textShadowOffsetY: m.video_editor_keyframe_prop_shadow_y,
-	textShadowBlur: m.video_editor_keyframe_prop_shadow_blur,
-	strokeWidth: m.video_editor_keyframe_prop_stroke_width,
+	textShadowOffsetX: m.video_editor_text_shadow_x,
+	textShadowOffsetY: m.video_editor_text_shadow_y,
+	textShadowBlur: m.common_shadow_blur,
+	strokeWidth: m.common_stroke_width,
 	trimPathStart: m.video_editor_keyframe_prop_trim_start,
 	trimPathEnd: m.video_editor_keyframe_prop_trim_end,
 	trimPathOffset: m.video_editor_keyframe_prop_trim_offset,
@@ -139,12 +139,11 @@ function builtInNaming(property: KeyframeProperty): RowNaming {
 		return { group: 'path', groupLabel: m.video_editor_keyframe_sheet_group_path(), label };
 	if (property.startsWith('crop'))
 		return { group: 'crop', groupLabel: m.video_editor_keyframe_sheet_group_crop(), label };
-	if (property === 'volume')
-		return { group: 'audio', groupLabel: m.video_editor_keyframe_sheet_group_audio(), label };
+	if (property === 'volume') return { group: 'audio', groupLabel: m.common_audio(), label };
 	if (TRANSFORM.has(property))
 		return {
 			group: 'transform',
-			groupLabel: m.video_editor_keyframe_sheet_group_transform(),
+			groupLabel: m.video_editor_canvas_tool_transform(),
 			label
 		};
 	if (TYPOGRAPHY.has(property))
@@ -209,10 +208,10 @@ function colorWheelNaming(property: KeyframeProperty): RowNaming | null {
 	const groupLabel = level ? gpuParamLabel(level) : wheel.group;
 	const label =
 		wheel.part === 'level'
-			? m.video_editor_keyframe_prop_master()
+			? m.video_editor_curves_master()
 			: wheel.part === 'hue'
-				? m.video_editor_keyframe_prop_hue()
-				: m.video_editor_keyframe_prop_amount();
+				? m.common_hue()
+				: m.video_editor_gpu_param_amount();
 	return { group: `wheel:${wheel.group}`, groupLabel, label };
 }
 

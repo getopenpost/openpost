@@ -150,9 +150,7 @@
 	{#if custom}
 		<div class={showFps && !compact ? 'grid grid-cols-3 gap-2' : 'grid grid-cols-2 gap-2'}>
 			<div class="grid gap-1">
-				<label for={`${id}-width`} class="text-xs font-medium"
-					>{m.video_editor_project_width()}</label
-				>
+				<label for={`${id}-width`} class="text-xs font-medium">{m.image_editor_width()}</label>
 				<Input
 					id={`${id}-width`}
 					type="number"
@@ -165,9 +163,7 @@
 				/>
 			</div>
 			<div class="grid gap-1">
-				<label for={`${id}-height`} class="text-xs font-medium"
-					>{m.video_editor_project_height()}</label
-				>
+				<label for={`${id}-height`} class="text-xs font-medium">{m.common_height()}</label>
 				<Input
 					id={`${id}-height`}
 					type="number"
@@ -182,7 +178,7 @@
 			{#if showFps}
 				<div class={compact ? 'col-span-2 grid gap-1' : 'grid gap-1'}>
 					<label for={`${id}-fps`} class="text-xs font-medium"
-						>{m.video_editor_project_frame_rate()}</label
+						>{m.video_editor_media_info_frame_rate()}</label
 					>
 					<AppSelect
 						id={`${id}-fps`}

@@ -34,7 +34,7 @@
 	let easingOpen = $state(false);
 	const seconds = $derived((application.lastFrame - application.firstFrame) / Math.max(1, fps));
 	const curveLabel = $derived(
-		application.mixedEasing ? m.video_editor_motion_easing_mixed() : easingLabel(application.easing)
+		application.mixedEasing ? m.common_mixed() : easingLabel(application.easing)
 	);
 
 	function retime(args: EditorCommandArguments): void {
@@ -79,11 +79,11 @@
 			aria-label={m.video_editor_motion_layer_remove_named({ name: application.presetName })}
 			onclick={onremove}
 		>
-			{m.video_editor_motion_layer_remove()}
+			{m.common_remove()}
 		</button>
 	</div>
 	{#if application.segmentCount > 0}
-		<ControlRow label={m.video_editor_motion_easing()} affordances={false}>
+		<ControlRow label={m.common_easing()} affordances={false}>
 			<button
 				bind:this={easingAnchor}
 				type="button"
@@ -107,7 +107,7 @@
 			</button>
 		</ControlRow>
 		<NumberControl
-			label={m.video_editor_motion_length()}
+			label={m.video_editor_local_music_duration()}
 			value={seconds}
 			min={1 / Math.max(1, fps)}
 			max={60}

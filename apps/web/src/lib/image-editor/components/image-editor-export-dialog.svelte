@@ -205,7 +205,7 @@
 				pageIDs,
 				(done, total) => {
 					if (generation !== exportPreviewGeneration) return;
-					exportPreviewProgress = m.image_editor_export_preview_encoding_progress({
+					exportPreviewProgress = m.image_editor_preparing_attach_progress({
 						done,
 						total
 					});
@@ -672,7 +672,7 @@
 		<div class="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pb-1">
 			<section
 				class="overflow-hidden rounded-xl border bg-muted/20"
-				aria-label={m.image_editor_export_preview()}
+				aria-label={m.compose_preview()}
 			>
 				<div class="grid min-h-32 place-items-center p-3 sm:min-h-52">
 					{#if exportPreviewBusy}
@@ -690,7 +690,7 @@
 						<div class="grid max-w-sm justify-items-center gap-3 text-center">
 							<p class="text-sm text-destructive" role="alert">{exportPreviewError}</p>
 							<Button variant="outline" size="sm" onclick={retryEncodedExportPreview}>
-								{m.image_editor_export_preview_retry()}
+								{m.common_retry_preview()}
 							</Button>
 						</div>
 					{:else if exportPreview}
@@ -774,10 +774,10 @@
 
 			<div class="grid gap-3 sm:grid-cols-2">
 				<label class="grid gap-1.5 text-sm">
-					<span class="font-medium">{m.image_editor_format()}</span>
+					<span class="font-medium">{m.video_editor_export_container()}</span>
 					<AppSelect
 						value={exportFormat}
-						ariaLabel={m.image_editor_format()}
+						ariaLabel={m.video_editor_export_container()}
 						disabled={!editor.canEdit}
 						onValueChange={(value) => {
 							if (value === 'pdf') {
@@ -822,11 +822,11 @@
 				</label>
 				{#if exportFormat !== 'gif'}
 					<div class="grid gap-1.5 text-sm">
-						<span class="font-medium">{m.image_editor_export_scale()}</span>
+						<span class="font-medium">{m.common_scale()}</span>
 						<div
 							class="grid h-10 grid-cols-2 gap-1 rounded-md border bg-muted/30 p-1"
 							role="group"
-							aria-label={m.image_editor_export_scale()}
+							aria-label={m.common_scale()}
 						>
 							{#each [1, 2] as scaleOption (scaleOption)}
 								<button
@@ -920,8 +920,8 @@
 						<label
 							class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5"
 						>
-							<RadioGroup.Item value="download" aria-label={m.image_editor_download()} />
-							<span class="text-sm font-medium">{m.image_editor_download()}</span>
+							<RadioGroup.Item value="download" aria-label={m.common_download()} />
+							<span class="text-sm font-medium">{m.common_download()}</span>
 						</label>
 						<label
 							class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5 has-data-disabled:cursor-not-allowed has-data-disabled:opacity-50"
@@ -929,9 +929,9 @@
 							<RadioGroup.Item
 								value="media"
 								disabled={!editor.canEdit}
-								aria-label={m.image_editor_media()}
+								aria-label={m.common_media()}
 							/>
-							<span class="text-sm font-medium">{m.image_editor_media()}</span>
+							<span class="text-sm font-medium">{m.common_media()}</span>
 						</label>
 						<label
 							class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5 has-data-disabled:cursor-not-allowed has-data-disabled:opacity-50"
@@ -939,9 +939,9 @@
 							<RadioGroup.Item
 								value="post"
 								disabled={!editor.canEdit}
-								aria-label={m.image_editor_export_new_post()}
+								aria-label={m.common_new_post()}
 							/>
-							<span class="text-sm font-medium">{m.image_editor_export_new_post()}</span>
+							<span class="text-sm font-medium">{m.common_new_post()}</span>
 						</label>
 						{#if returnToken}
 							<label
@@ -985,9 +985,9 @@
 						class="animate-spin motion-reduce:animate-none"
 					/>{/if}
 				{exportMode === 'download'
-					? m.image_editor_download()
+					? m.common_download()
 					: exportMode === 'post'
-						? m.image_editor_export_new_post()
+						? m.common_new_post()
 						: exportMode === 'attach'
 							? coverHandoff
 								? attachLabel
@@ -1004,7 +1004,7 @@
 		tone="success"
 		dismissLabel={m.common_dismiss()}
 		onDismiss={() => (toastVisible = false)}
-		actionLabel={guestMode ? m.image_editor_public_save_openpost() : undefined}
+		actionLabel={guestMode ? m.common_save_to_openpost() : undefined}
 		onAction={guestMode ? onsaveguest : undefined}
 	/>
 {/if}

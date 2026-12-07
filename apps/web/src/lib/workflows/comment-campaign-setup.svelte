@@ -166,7 +166,7 @@
 				(source.post_scope === 'selected' &&
 					!source.rendition_ids?.length &&
 					!source.post_ids?.length)}
-			onclick={inspect}>{m.workflows_preview()}</Button
+			onclick={inspect}>{m.compose_preview()}</Button
 		><Button disabled={busy || !valid} onclick={() => onsubmit(name, definition)}
 			>{m.workflows_comment_create()}</Button
 		>

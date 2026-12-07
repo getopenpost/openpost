@@ -183,7 +183,7 @@
 {/snippet}
 
 <Gallery
-	label={m.video_editor_effects()}
+	label={m.common_effects()}
 	{sections}
 	bind:query
 	searchPlaceholder={m.video_editor_effects_search()}

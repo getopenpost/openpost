@@ -147,7 +147,7 @@
 	function apiTokenStatusLabel(status: APITokenSummary['status']) {
 		if (status === 'expired') return m.settings_token_status_expired();
 		if (status === 'revoked') return m.settings_token_status_revoked();
-		return m.settings_token_status_active();
+		return m.workflows_active();
 	}
 
 	function apiTokenExpiryLabel() {
@@ -441,12 +441,12 @@
 	const apiTokenWorkspaceOptions = $derived([
 		{
 			value: 'current',
-			label: m.settings_current_workspace(),
-			description: workspaceCtx.currentWorkspace?.name ?? m.settings_current_workspace_body()
+			label: m.common_current_workspace(),
+			description: workspaceCtx.currentWorkspace?.name ?? m.common_selected_workspace_only()
 		},
 		{
 			value: 'all',
-			label: m.settings_all_workspaces(),
+			label: m.common_all_workspaces(),
 			description: m.settings_all_workspaces_body()
 		}
 	]);
@@ -577,7 +577,7 @@
 		</Select.Root>
 	</div>
 	<div class="space-y-2">
-		<Label for="api-token-workspace">{m.settings_access_boundary()}</Label>
+		<Label for="api-token-workspace">{m.common_workspace_access()}</Label>
 		<Select.Root
 			type="single"
 			value={apiTokenWorkspaceScope}
@@ -727,10 +727,10 @@
 							date: formatDateTime(token.created_at)
 						})}
 						{#if token.workspace_id}
-							· {m.settings_token_workspace()}
+							· {m.settings_workspace()}
 							<span>{workspaceLabel(token.workspace_id)}</span>
 						{:else}
-							· {m.settings_all_workspaces()}
+							· {m.common_all_workspaces()}
 						{/if}
 					</p>
 					<p class="mt-1 text-xs text-muted-foreground">
@@ -808,7 +808,7 @@
 							<p class="mt-1 text-xs text-muted-foreground">
 								{formatDateTime(call.created_at)} · {call.duration_ms} ms
 								{#if call.workspace_id}
-									· {m.settings_mcp_workspace()}
+									· {m.settings_workspace()}
 									<span>{workspaceLabel(call.workspace_id)}</span>
 								{/if}
 							</p>

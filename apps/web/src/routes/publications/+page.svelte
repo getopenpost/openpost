@@ -440,7 +440,7 @@
 	function threadPostCount(count: number) {
 		return count === 1
 			? m.activity_thread_post_one({ count })
-			: m.activity_thread_post_many({ count });
+			: m.calendar_day_posts_summary({ count });
 	}
 
 	function activityItem(publication: Publication): ActivityItem {
@@ -449,7 +449,7 @@
 			publication.source_text.trim() ||
 			segments.find((segment) => segment.body.trim())?.body.trim() ||
 			publication.title.trim() ||
-			m.activity_untitled_post();
+			m.common_untitled_post();
 		const isThread = publication.intent === 'thread' || segments.length > 1;
 		return {
 			publication,
@@ -502,7 +502,7 @@
 			case 'publishing':
 				return m.activity_status_publishing();
 			case 'ready':
-				return m.activity_status_pending();
+				return m.common_pending();
 			default:
 				return m.activity_status_draft();
 		}
@@ -602,7 +602,7 @@
 			scheduled: m.activity_tab_scheduled(),
 			published: m.activity_tab_published(),
 			failed: m.activity_tab_failed(),
-			drafts: m.activity_tab_drafts()
+			drafts: m.common_drafts()
 		} satisfies Record<ActivityTab, string>;
 		return label === tabLabels[activeTab] ? '' : label;
 	}
@@ -830,7 +830,7 @@
 				duplicateKeys.delete(publication.id);
 				const draftHref = resolveAppPath(`/publications/${encodeURIComponent(outcome.draft.id)}`);
 				showToast(m.publication_draft_created(), 'success', {
-					actionLabel: m.publication_open_draft(),
+					actionLabel: m.common_open_draft(),
 					onAction: () => void goto(draftHref)
 				});
 			}
@@ -865,8 +865,7 @@
 		deleteTarget = null;
 		return {
 			ok: true,
-			successMessage:
-				kind === 'remove' ? m.publication_remove_success() : m.day_posts_delete_success()
+			successMessage: kind === 'remove' ? m.publication_remove_success() : m.common_post_deleted()
 		};
 	}
 
@@ -910,7 +909,7 @@
 			if (!activityViewIsCurrent(operation)) return;
 			removePostFromCache(operation.workspaceId, post.id);
 			const toastID = showToast(m.activity_dismissed_failed(), 'success', {
-				actionLabel: m.activity_restore_failed(),
+				actionLabel: m.common_undo(),
 				onAction: () => {
 					failureDismissalToastIDs.delete(toastID);
 					if (!activityViewIsCurrent(operation)) return;
@@ -981,7 +980,7 @@
 								class="h-8 text-xs"
 								onclick={() => dismissFailedPost(post)}
 							>
-								{m.activity_dismiss_failed()}
+								{m.common_dismiss()}
 							</Button>
 						</div>
 					</div>
@@ -1046,8 +1045,8 @@
 	{#if items.length === 0}
 		<EmptyState
 			themeIconRole="file"
-			title={searchTerm ? m.posts_search_results({ count: 0, query: searchTerm }) : emptyTitle}
-			actionLabel={searchTerm ? m.posts_clear_search() : m.activity_new_post()}
+			title={searchTerm ? m.common_results_for({ count: 0, query: searchTerm }) : emptyTitle}
+			actionLabel={searchTerm ? m.posts_clear_search() : m.common_new_post()}
 			onAction={searchTerm ? () => (searchQuery = '') : () => ui.startNewPost()}
 			variant="muted"
 		/>
@@ -1389,12 +1388,12 @@
 {/snippet}
 
 <svelte:head>
-	<title>{m.activity_title()} — {appBranding.profile.display_name}</title>
+	<title>{m.common_posts()} — {appBranding.profile.display_name}</title>
 </svelte:head>
 
 <Tabs value={activeTab} onValueChange={selectActivityTab} class="min-w-0 flex-1">
 	<PageContainer
-		title={m.activity_title()}
+		title={m.common_posts()}
 		headerActionLayout={selecting ? 'responsive' : 'inline'}
 		themeIconRole="publications"
 		loading={initialLoading}
@@ -1407,7 +1406,7 @@
 					<PublicationViewSwitch view={inventoryView} />
 					<ListSearch
 						bind:value={searchQuery}
-						label={m.engagement_search_posts()}
+						label={m.common_search_posts()}
 						class="min-w-0 flex-1 sm:w-56"
 					/>
 				</div>
@@ -1415,7 +1414,7 @@
 					<TabsTrigger value="scheduled">{m.activity_tab_scheduled()}</TabsTrigger>
 					<TabsTrigger value="published">{m.activity_tab_published()}</TabsTrigger>
 					<TabsTrigger value="failed">{m.activity_tab_failed()}</TabsTrigger>
-					<TabsTrigger value="drafts">{m.activity_tab_drafts()}</TabsTrigger>
+					<TabsTrigger value="drafts">{m.common_drafts()}</TabsTrigger>
 				</TabsList>
 			</div>
 		{/snippet}
@@ -1485,7 +1484,7 @@
 				<div class="min-w-0">
 					<p class="mt-0.5 text-xs text-muted-foreground">
 						{searchQuery
-							? m.posts_search_results({ count: visibleResultsCount, query: searchQuery })
+							? m.common_results_for({ count: visibleResultsCount, query: searchQuery })
 							: m.posts_results_count({ shown: activePosts.length, total: visibleResultsCount })}
 					</p>
 				</div>
@@ -1557,7 +1556,7 @@
 											variant="ghost"
 											size="sm"
 											onclick={() => goto(resolveAppPath(failedJobHref(job)))}
-											>{m.activity_open_post()}</Button
+											>{m.common_open_post()}</Button
 										>
 									{/if}
 								</div>
@@ -1609,7 +1608,7 @@
 								class="me-1.5 size-3.5 animate-spin motion-reduce:animate-none"
 							/>
 						{/if}
-						{m.notifications_load_more()}
+						{m.common_load_more()}
 					</Button>
 				</div>
 			{/if}
@@ -1620,11 +1619,11 @@
 <DestructiveConfirmDialog
 	bind:open={deleteDialogOpen}
 	title={deleteTargetKind === 'remove'
-		? m.publication_remove_local()
+		? m.common_remove_from_openpost()
 		: m.day_posts_delete_confirm()}
 	description={deleteTargetKind === 'remove'
 		? m.publication_remove_description()
 		: m.day_posts_delete_body()}
-	confirmLabel={deleteTargetKind === 'remove' ? m.publication_remove_local() : undefined}
+	confirmLabel={deleteTargetKind === 'remove' ? m.common_remove_from_openpost() : undefined}
 	onConfirm={deletePost}
 />

@@ -46,7 +46,7 @@
 	let mutes = $state.raw<NotificationMute[]>([]);
 	let muteScope = $state<'account' | 'workspace'>('account');
 	const muteDurations = [
-		{ hours: 1, label: () => m.notifications_mute_for_hour() },
+		{ hours: 1, label: () => m.common_1_hour() },
 		{ hours: 8, label: () => m.notifications_mute_for_hours({ count: 8 }) },
 		{ hours: 24, label: () => m.notifications_mute_for_day() },
 		{ hours: 168, label: () => m.notifications_mute_for_week() }
@@ -272,9 +272,9 @@
 					><Select.Trigger id="notification-mute-scope" class="min-h-11 w-full"
 						>{muteScope === 'workspace'
 							? m.notifications_mute_workspace({ workspace: workspaceName })
-							: m.notifications_mute_account()}</Select.Trigger
+							: m.common_all_workspaces()}</Select.Trigger
 					><Select.Content
-						><Select.Item value="account">{m.notifications_mute_account()}</Select.Item><Select.Item
+						><Select.Item value="account">{m.common_all_workspaces()}</Select.Item><Select.Item
 							value="workspace"
 							disabled={!workspaceID}
 							>{m.notifications_mute_workspace({ workspace: workspaceName })}</Select.Item
@@ -315,7 +315,7 @@
 									? m.notifications_mute_workspace({
 											workspace: mute.workspace_name || mute.workspace_id || workspaceName
 										})
-									: m.notifications_mute_account()}</span
+									: m.common_all_workspaces()}</span
 							><span class="block text-muted-foreground"
 								>{m.notifications_muted_until({ end: muteEndLabel(mute.ends_at) })}</span
 							>

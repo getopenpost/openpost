@@ -215,7 +215,7 @@
 			<button
 				type="button"
 				class="rounded px-1.5 py-0.5 text-xs text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-				onclick={reset}>{m.video_editor_lottie_reset()}</button
+				onclick={reset}>{m.common_reset()}</button
 			>
 		{/if}
 	</div>
@@ -262,7 +262,7 @@
 			/>
 		{/if}
 		<NumberControl
-			label={m.video_editor_lottie_speed()}
+			label={m.video_editor_clip_speed()}
 			value={item.speed ?? 1}
 			defaultValue={1}
 			min={0.05}
@@ -304,7 +304,7 @@
 			/>
 		{/if}
 		<NumberControl
-			label={m.video_editor_property_start()}
+			label={m.common_start()}
 			value={item.lottieSegmentStart ?? 0}
 			defaultValue={0}
 			min={0}
@@ -314,7 +314,7 @@
 			oncommit={(value) => setNumber('lottieSegmentStart', value)}
 		/>
 		<NumberControl
-			label={m.video_editor_property_end()}
+			label={m.common_end()}
 			value={item.lottieSegmentEnd ?? maxFrame}
 			defaultValue={maxFrame}
 			min={0}
@@ -352,7 +352,7 @@
 		{/if}
 
 		{#if colorGroups.length > 0}
-			{@render subheading(m.video_editor_lottie_colors(), Boolean(item.lottieColorOverrides), () =>
+			{@render subheading(m.common_colors(), Boolean(item.lottieColorOverrides), () =>
 				commit({ lottieColorOverrides: undefined })
 			)}
 			{@render colorRows(namedColors.length > 0 ? namedColors : otherColors)}

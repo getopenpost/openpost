@@ -109,19 +109,19 @@
 					<div class="grid gap-2 sm:grid-cols-2">
 						<Button href={links.home} variant="outline" class="min-h-11 w-full justify-start">
 							<ThemeIcon role="compose" data-icon="inline-start" />
-							{m.sidebar_new_post()}
+							{m.common_new_post()}
 						</Button>
 						<Button href={links.activity} variant="outline" class="min-h-11 w-full justify-start">
 							<ThemeIcon role="publications" data-icon="inline-start" />
-							{m.sidebar_activity()}
+							{m.common_posts()}
 						</Button>
 						<Button href={links.calendar} variant="outline" class="min-h-11 w-full justify-start">
 							<ThemeIcon role="calendar" data-icon="inline-start" />
-							{m.sidebar_calendar()}
+							{m.common_calendar()}
 						</Button>
 						<Button href={links.media} variant="outline" class="min-h-11 w-full justify-start">
 							<ThemeIcon role="media" data-icon="inline-start" />
-							{m.sidebar_media()}
+							{m.common_media()}
 						</Button>
 					</div>
 				</nav>

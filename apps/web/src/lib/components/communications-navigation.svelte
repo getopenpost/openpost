@@ -28,9 +28,9 @@
 		{
 			id: 'comments',
 			href: '/inbox/engagement?kind=comment',
-			label: m.engagement_activity_comments
+			label: m.common_comments
 		},
-		{ id: 'messages', href: '/inbox/messages', label: m.messages_heading },
+		{ id: 'messages', href: '/inbox/messages', label: m.common_messages },
 		{
 			id: 'reviews',
 			href: '/inbox/engagement?kind=review',
@@ -41,7 +41,7 @@
 
 <PageTabs
 	{active}
-	label={m.communications_navigation()}
+	label={m.common_inbox()}
 	testId="communications-navigation"
 	tabs={tabs.map((tab) => ({
 		id: tab.id,

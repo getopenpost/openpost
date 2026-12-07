@@ -197,7 +197,7 @@
 					{
 						kind: 'item',
 						id: 'remove-background',
-						label: m.image_editor_remove_background(),
+						label: m.common_remove_background(),
 						icon: 'sparkles',
 						run: () => mediaActions.openInImageEditor(media, 'remove-background')
 					}
@@ -223,7 +223,7 @@
 				{
 					kind: 'item',
 					id: 'duplicate',
-					label: m.image_editor_duplicate(),
+					label: m.common_duplicate(),
 					icon: 'copy',
 					run: () => void mediaActions.duplicate(media)
 				}
@@ -232,7 +232,7 @@
 		entries.push({
 			kind: 'item',
 			id: 'download',
-			label: m.media_download(),
+			label: m.common_download(),
 			icon: 'download',
 			run: () => void mediaActions.download(media)
 		});
@@ -370,7 +370,7 @@
 {/if}
 
 <PageContainer
-	title={m.media_hub_title()}
+	title={m.common_media()}
 	themeIconRole="image"
 	loading={workspaceLoading || library.initialLoading}
 	loadingMessage={m.common_loading()}
@@ -397,9 +397,9 @@
 				aria-label={m.media_lifecycle_navigation()}
 				data-testid="media-lifecycle-tabs"
 			>
-				<TabsTrigger class="sm:px-3" value="library">{m.media_lifecycle_library()}</TabsTrigger>
+				<TabsTrigger class="sm:px-3" value="library">{m.media_picker_library()}</TabsTrigger>
 				<TabsTrigger class="sm:px-3" value="temporary">{m.media_lifecycle_temporary()}</TabsTrigger>
-				<TabsTrigger class="sm:px-3" value="trash">{m.media_lifecycle_trash()}</TabsTrigger>
+				<TabsTrigger class="sm:px-3" value="trash">{m.common_trash()}</TabsTrigger>
 			</TabsList>
 		</Tabs>
 		<MediaToolbar
@@ -434,7 +434,7 @@
 		<p class="pb-3 text-sm text-muted-foreground" role="status" data-testid="media-result-count">
 			{library.total === 1
 				? m.media_search_result_one({ query: discovery.appliedSearch })
-				: m.media_search_results({ count: library.total, query: discovery.appliedSearch })}
+				: m.common_results_for({ count: library.total, query: discovery.appliedSearch })}
 		</p>
 	{/if}
 
@@ -448,10 +448,10 @@
 				<span class="min-w-0 flex-1 truncate px-2 text-sm font-semibold" role="status">
 					{library.selection.size === 1
 						? m.media_selected_one()
-						: m.media_selected_many({ count: library.selection.size })}
+						: m.common_selected({ count: library.selection.size })}
 				</span>
 				<Button variant="ghost" size="sm" onclick={() => library.toggleAll()}>
-					{library.allSelected ? m.media_deselect_all() : m.media_select_all()}
+					{library.allSelected ? m.media_deselect_all() : m.common_select_all()}
 				</Button>
 				<Tip label={m.media_exit_selection()}>
 					{#snippet trigger(tipProps)}
@@ -505,7 +505,7 @@
 						mixedIds={selectedTagState.some}
 						canEdit
 						variant="ghost"
-						label={m.media_tags()}
+						label={m.common_tags()}
 						class="h-8 shrink-0 rounded-md"
 						onToggle={(tagID, selected) =>
 							mediaActions.setTag(
@@ -572,7 +572,7 @@
 			<EmptyState
 				themeIconRole="image"
 				title={m.media_empty_page_title()}
-				actionLabel={m.media_previous_page()}
+				actionLabel={m.common_previous()}
 				onAction={() => library.goToPage(Math.max(0, library.totalPages - 1))}
 				variant="dashed"
 				size="lg"
@@ -581,7 +581,7 @@
 			<EmptyState
 				themeIconRole="image"
 				title={m.media_empty_title()}
-				actionLabel={canUpload ? m.media_upload_action() : undefined}
+				actionLabel={canUpload ? m.common_upload() : undefined}
 				onAction={canUpload ? () => openUpload() : undefined}
 				variant="dashed"
 				size="lg"
@@ -589,7 +589,7 @@
 		{:else}
 			<EmptyState
 				themeIconRole={trash ? 'delete' : 'time'}
-				title={trash ? m.media_trash_empty() : m.media_temporary_empty()}
+				title={trash ? m.common_trash_is_empty() : m.media_temporary_empty()}
 				variant="dashed"
 				size="lg"
 			/>
@@ -657,12 +657,12 @@
 					disabled={library.page === 0}
 				>
 					<ThemeIcon role="chevron-left" class="me-1 h-4 w-4" />
-					{m.media_previous_page()}
+					{m.common_previous()}
 				</Button>
 				<span
 					class="order-first w-full text-center text-sm text-muted-foreground sm:order-none sm:w-auto"
 				>
-					{m.media_page_count({ current: library.page + 1, total: library.totalPages })}
+					{m.common_page_of({ current: library.page + 1, total: library.totalPages })}
 				</span>
 				<Button
 					variant="outline"
@@ -670,7 +670,7 @@
 					onclick={() => library.goToPage(library.page + 1)}
 					disabled={library.page >= library.totalPages - 1}
 				>
-					{m.media_next_page()}
+					{m.common_next()}
 					<ThemeIcon role="chevron-right" class="ms-1 h-4 w-4" />
 				</Button>
 			</nav>

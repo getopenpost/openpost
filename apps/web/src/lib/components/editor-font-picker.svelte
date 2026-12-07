@@ -89,7 +89,7 @@
 				class="flex h-9 w-full min-w-0 items-center rounded-md border border-input bg-background px-2 text-start text-xs hover:border-foreground/25 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:h-11"
 				disabled={disabled || pending}
 				aria-busy={pending}
-				aria-label={m.image_editor_font_family()}
+				aria-label={m.common_font_family()}
 				aria-describedby={ariaDescribedby}
 				data-editor-font-picker
 			>

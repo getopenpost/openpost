@@ -19,7 +19,7 @@
 				? m.video_editor_shader_twist()
 				: background.shader === 'clouds'
 					? m.video_editor_property_softness()
-					: m.video_editor_effects_brightness()
+					: m.common_brightness()
 	);
 </script>
 
@@ -37,7 +37,7 @@
 			}}
 		/>
 	{/each}
-	{#each [{ key: 'speed', label: m.video_editor_lottie_speed(), value: background.speed, max: 3, step: 0.05 }, { key: 'phase', label: m.video_editor_shader_phase(), value: background.phase, max: 60, step: 0.1 }, { key: 'detail', label: detailLabel, value: background.detail, max: 1, step: 0.01 }] as control (control.key)}
+	{#each [{ key: 'speed', label: m.video_editor_clip_speed(), value: background.speed, max: 3, step: 0.05 }, { key: 'phase', label: m.video_editor_shader_phase(), value: background.phase, max: 60, step: 0.1 }, { key: 'detail', label: detailLabel, value: background.detail, max: 1, step: 0.01 }] as control (control.key)}
 		<NumberControl
 			label={control.label}
 			value={control.value}

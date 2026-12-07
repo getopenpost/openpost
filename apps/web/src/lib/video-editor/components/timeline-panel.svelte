@@ -3096,9 +3096,9 @@
 	});
 
 	function clearKeyframePropertyLabel(item: TimelineItem, property: KeyframeClearProperty): string {
-		if (property === 'position') return m.video_editor_expression_position();
-		if (property === 'scale') return m.video_editor_expression_scale();
-		if (property === 'anchor') return m.video_editor_expression_anchor();
+		if (property === 'position') return m.video_editor_property_position();
+		if (property === 'scale') return m.common_scale();
+		if (property === 'anchor') return m.video_editor_property_anchor();
 		const label = effectPropertyLabel(item, property) ?? editorPropertyLabel(item, property);
 		return `${label.slice(0, 1).toLocaleUpperCase()}${label.slice(1)}`;
 	}
@@ -3391,9 +3391,9 @@
 									<span class="ms-1 tabular-nums"
 										>{m.video_editor_media_placement_position({
 											track: drops.mediaDropPreview.newTrack
-												? m.video_editor_media_placement_new_track_badge()
+												? m.video_editor_source_target_create()
 												: (trackBadgeById.get(drops.mediaDropPreview.trackId) ??
-													m.video_editor_media_placement_new_track_badge()),
+													m.video_editor_source_target_create()),
 											time: formatTimelinePreviewTimecode(
 												drops.mediaDropPreview.from,
 												timelineStore.fps
@@ -3455,7 +3455,7 @@
 							<div
 								class="pointer-events-none sticky top-0 z-50 -mt-6 mb-6 h-0"
 								role="group"
-								aria-label={m.video_editor_markers_lane()}
+								aria-label={m.video_editor_marker_list()}
 							>
 								{#each sortedMarkers as marker (marker.id)}
 									<Tip
@@ -3824,7 +3824,7 @@
 			>
 				{#if contextTransition}
 					<ContextMenu.Item variant="destructive" onclick={removeContextTransition}>
-						{m.video_editor_transition_delete()}
+						{m.video_editor_break_transition()}
 					</ContextMenu.Item>
 				{:else if timelineContextTarget?.kind === 'items'}
 					<TimelineItemContextMenu
@@ -3897,7 +3897,7 @@
 						>
 					</ContextMenu.Item>
 					<ContextMenu.Item disabled={!itemClipboardStore.hasItems} onclick={pasteAtContextSpace}>
-						{m.video_editor_shortcuts_command_paste()}
+						{m.common_paste()}
 						<ContextMenu.Shortcut
 							>{formatShortcutBinding(keyboardShortcuts.bindings.PASTE)}</ContextMenu.Shortcut
 						>

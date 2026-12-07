@@ -32,7 +32,7 @@
 		}}
 	>
 		<ThemeIcon role="language" class="me-2 size-4 text-muted-foreground" />
-		<span>{m.language_label()}</span>
+		<span>{m.common_language()}</span>
 		<span class="ms-auto text-muted-foreground">{localeLabels[currentLocale]}</span>
 		<ThemeIcon
 			role="chevron-down"
@@ -43,7 +43,7 @@
 		<div
 			class="grid gap-0.5 border-s border-border/60 ps-8"
 			role="group"
-			aria-label={m.language_label()}
+			aria-label={m.common_language()}
 		>
 			{#each locales as locale (locale)}
 				<DropdownMenu.Item class={touchSize ? 'min-h-11' : ''} onclick={() => selectLocale(locale)}>
@@ -61,7 +61,7 @@
 	<DropdownMenu.Sub>
 		<DropdownMenu.SubTrigger class={touchSize ? 'min-h-11' : ''}>
 			<ThemeIcon role="language" class="me-2 size-4 text-muted-foreground" />
-			<span>{m.language_label()}</span>
+			<span>{m.common_language()}</span>
 			<span class="text-muted-foreground">{localeLabels[currentLocale]}</span>
 		</DropdownMenu.SubTrigger>
 		<DropdownMenu.SubContent class="w-44">
@@ -85,7 +85,7 @@
 					{...props}
 					type="button"
 					class="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1.5 text-sm text-foreground transition-colors hover:border-foreground/30"
-					aria-label={m.language_label()}
+					aria-label={m.common_language()}
 				>
 					<ThemeIcon role="language" class="h-4 w-4" />
 					{#if !compact}
@@ -95,7 +95,7 @@
 			{/snippet}
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content class="w-44" align="end">
-			<DropdownMenu.Label>{m.language_label()}</DropdownMenu.Label>
+			<DropdownMenu.Label>{m.common_language()}</DropdownMenu.Label>
 			<DropdownMenu.Separator />
 			{#each locales as locale (locale)}
 				<DropdownMenu.Item onclick={() => selectLocale(locale)}>

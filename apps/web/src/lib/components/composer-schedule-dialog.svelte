@@ -421,7 +421,7 @@
 						</div>
 					{/if}
 					<div class="mt-4 min-h-0 border-t pt-3">
-						<h3 class="mb-1 text-sm font-medium">{m.sidebar_activity()}</h3>
+						<h3 class="mb-1 text-sm font-medium">{m.common_posts()}</h3>
 						{#if postsQuery.isError}
 							<InlineNotice tone="error" message={m.calendar_failed_load()} />
 							<Button variant="ghost" size="sm" onclick={() => postsQuery.refetch()}
@@ -443,7 +443,7 @@
 										>
 										<div class="min-w-0">
 											<p class="line-clamp-2 text-sm font-medium wrap-anywhere">
-												{post.title || post.source_text || m.calendar_untitled_post()}
+												{post.title || post.source_text || m.common_untitled_post()}
 											</p>
 											<p class="mt-1 text-xs text-muted-foreground">
 												{mediaUsageStatusLabel(post.status)}

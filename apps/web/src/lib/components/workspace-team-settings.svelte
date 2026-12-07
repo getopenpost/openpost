@@ -186,7 +186,7 @@
 	const editableRoleOptions = $derived(roleOptions.slice(1));
 	const invitationStatusOptions = $derived([
 		{ value: 'created', label: m.settings_invitation_status_created() },
-		{ value: 'queued', label: m.settings_invitation_status_queued() },
+		{ value: 'queued', label: m.common_queued() },
 		{ value: 'sent', label: m.settings_invitation_status_sent() },
 		{ value: 'delivered', label: m.settings_invitation_status_delivered() },
 		{
@@ -203,9 +203,9 @@
 	] satisfies Array<{ value: InvitationStatus; label: string }>);
 	const statusOptions = $derived([
 		{ value: 'all', label: m.settings_team_all_statuses() },
-		{ value: 'active', label: m.settings_member_status_active() },
+		{ value: 'active', label: m.workflows_active() },
 		{ value: 'inactive', label: m.settings_member_status_inactive() },
-		{ value: 'pending', label: m.settings_invitation_status_pending() },
+		{ value: 'pending', label: m.common_pending() },
 		...invitationStatusOptions
 	]);
 
@@ -719,8 +719,7 @@
 
 	function invitationStatusLabel(status: InvitationStatus) {
 		return (
-			invitationStatusOptions.find((option) => option.value === status)?.label ??
-			m.settings_invitation_status_pending()
+			invitationStatusOptions.find((option) => option.value === status)?.label ?? m.common_pending()
 		);
 	}
 
@@ -914,7 +913,7 @@
 					bind:value={search}
 					class="ps-9"
 					aria-label={m.settings_team_search()}
-					placeholder={m.settings_team_search_placeholder()}
+					placeholder={m.settings_instance_search_users()}
 				/>
 			</div>
 			<AppSelect
@@ -939,7 +938,7 @@
 			{#if statusFilter !== 'pending' && statusFilter !== 'expired'}
 				<section aria-labelledby="team-members-heading" class="min-w-0">
 					<h2 id="team-members-heading" class="mb-2 text-sm font-semibold">
-						{m.settings_members_heading()}
+						{m.settings_members()}
 					</h2>
 					<ul data-testid="team-members-list" class="divide-y border-y">
 						{#each filteredMembers as member (member.user_id)}
@@ -982,7 +981,7 @@
 																variant="ghost"
 																size="icon"
 																disabled={Boolean(busyKey)}
-																aria-label={m.settings_member_actions({
+																aria-label={m.common_actions_for({
 																	name: member.display_name || member.email
 																})}
 															>
@@ -1020,7 +1019,7 @@
 													disabled={lastAdmin}
 													onSelect={() => requestDestructiveAction({ kind: 'remove', member })}
 												>
-													{m.settings_member_remove()}
+													{m.common_remove()}
 												</DropdownMenu.Item>
 											</DropdownMenu.Content>
 										</DropdownMenu.Root>
@@ -1084,7 +1083,7 @@
 																	variant="ghost"
 																	size="icon"
 																	disabled={Boolean(busyKey)}
-																	aria-label={m.settings_member_actions({ name: invitation.email })}
+																	aria-label={m.common_actions_for({ name: invitation.email })}
 																>
 																	{#if busyKey === `invitation:${invitation.id}`}
 																		<ProtectedIcon
@@ -1173,7 +1172,7 @@
 	confirmLabel={destructiveAction?.kind === 'deactivate'
 		? m.settings_member_deactivate()
 		: destructiveAction?.kind === 'remove'
-			? m.settings_member_remove()
+			? m.common_remove()
 			: m.settings_revoke()}
 	onConfirm={confirmDestructiveAction}
 />

@@ -828,7 +828,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.communications_navigation()} · {appBranding.profile.display_name}</title>
+	<title>{m.common_inbox()} · {appBranding.profile.display_name}</title>
 </svelte:head>
 
 {#if toast}
@@ -854,11 +854,11 @@
 				}
 			}}
 		>
-			<Select.Trigger class="h-11 w-full sm:h-9" aria-label={m.engagement_all_platforms()}>
-				{platformFilter ? getPlatformName(platformFilter) : m.engagement_all_platforms()}
+			<Select.Trigger class="h-11 w-full sm:h-9" aria-label={m.common_all_networks()}>
+				{platformFilter ? getPlatformName(platformFilter) : m.common_all_networks()}
 			</Select.Trigger>
 			<Select.Content>
-				<Select.Item value="all">{m.engagement_all_platforms()}</Select.Item>
+				<Select.Item value="all">{m.common_all_networks()}</Select.Item>
 				{#each knownPlatforms as provider (provider)}
 					<Select.Item value={provider}>{getPlatformName(provider)}</Select.Item>
 				{/each}
@@ -886,14 +886,14 @@
 							size="sm"
 						/>
 					{:else}
-						{m.engagement_all_accounts()}
+						{m.common_all_accounts()}
 					{/if}
 				{:else}
-					{m.engagement_all_accounts()}
+					{m.common_all_accounts()}
 				{/if}
 			</Select.Trigger>
 			<Select.Content class="w-72 max-w-[calc(100vw-1rem)]">
-				<Select.Item value="all" class="min-h-11">{m.engagement_all_accounts()}</Select.Item>
+				<Select.Item value="all" class="min-h-11">{m.common_all_accounts()}</Select.Item>
 				{#each accounts.filter((account) => !platformFilter || account.platform === platformFilter) as account (account.id)}
 					<Select.Item value={account.id} class="min-h-12 py-2">
 						<SocialAccountIdentity
@@ -919,7 +919,7 @@
 {/snippet}
 
 <PageContainer
-	title={m.communications_navigation()}
+	title={m.common_inbox()}
 	themeIconRole="communications"
 	loading={initialLoading}
 	loadingLayout="list"
@@ -1005,10 +1005,10 @@
 								class="h-11 max-sm:min-w-11 max-sm:px-3 sm:h-9"
 								aria-label={activeFilterCount
 									? m.engagement_filter_button_active({ count: activeFilterCount })
-									: m.engagement_filter_button()}
+									: m.common_filters()}
 							>
 								<ThemeIcon role="filter" class="size-4" />
-								<span class="max-sm:sr-only">{m.engagement_filter_button()}</span>
+								<span class="max-sm:sr-only">{m.common_filters()}</span>
 								{#if activeFilterCount}
 									<span
 										class="min-w-5 rounded-full bg-muted px-1.5 text-xs text-foreground tabular-nums"
@@ -1098,7 +1098,7 @@
 		{:else if conversationsQuery.data && conversations.length === 0 && unreadOnly && !platformFilter && !accountFilter && !archived && !search && accounts.length > 0}
 			<EmptyState
 				themeIconRole="inbox"
-				title={m.messages_empty_unread_title()}
+				title={m.common_you_re_all_caught_up()}
 				actionLabel={m.messages_empty_show_all()}
 				onAction={() => (unreadOnly = false)}
 				variant="muted"
@@ -1107,7 +1107,7 @@
 			<EmptyState
 				themeIconRole="inbox"
 				title={archived ? m.messages_archived_empty_title() : m.messages_filtered_empty_title()}
-				actionLabel={m.messages_clear_filters()}
+				actionLabel={m.common_clear_filters()}
 				onAction={clearConversationFilters}
 				variant="muted"
 			/>
@@ -1116,7 +1116,7 @@
 				themeIconRole="inbox"
 				title={m.messages_empty_title()}
 				actionLabel={accounts.length === 0
-					? m.analytics_no_accounts_action()
+					? m.common_connect_an_account()
 					: messagingAllDisabled
 						? undefined
 						: m.messaging_refresh()}
@@ -1137,7 +1137,7 @@
 			>
 				<section
 					class={['border-e', selectedId ? 'hidden lg:block' : 'block']}
-					aria-label={m.messages_heading()}
+					aria-label={m.common_messages()}
 				>
 					<div class="h-full divide-y overflow-y-auto">
 						{#each conversations as conversation (conversation.id)}
@@ -1345,9 +1345,9 @@
 											>
 												{dateLabel(message.remote_created_at || message.created_at)}
 												{#if message.send_status === 'queued'}
-													· {m.publication_delivery_queued()}{/if}
+													· {m.common_queued()}{/if}
 												{#if message.send_status === 'failed'}
-													· {m.messages_failed_status()}{/if}
+													· {m.activity_status_failed()}{/if}
 												{#if message.send_status === 'sent'}· {m.messages_sent_status()}{/if}
 												{#if message.send_status === 'sending'}· {m.messages_sending_status()}{/if}
 											</p>

@@ -64,7 +64,7 @@
 		? 'flex'
 		: 'hidden'}"
 	class:editor-panel-sheet={layout.mobileEditPane === 'tools'}
-	aria-label={m.video_editor_inspector_panel()}
+	aria-label={m.video_editor_menu_inspector()}
 >
 	{#if !layout.rightSidebarRail}
 		<PanelResizeHandle
@@ -118,13 +118,13 @@
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger>
 						{#snippet child({ props: menuProps })}
-							<Tip label={m.image_editor_more_actions()}>
+							<Tip label={m.common_more_actions()}>
 								{#snippet trigger(tipProps)}
 									<Button
 										{...mergeProps(menuProps, tipProps)}
 										size="icon-xs"
 										variant="ghost"
-										aria-label={m.image_editor_more_actions()}
+										aria-label={m.common_more_actions()}
 									>
 										<ThemeIcon role="more-horizontal" />
 									</Button>

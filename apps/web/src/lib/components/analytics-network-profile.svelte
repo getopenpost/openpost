@@ -90,7 +90,7 @@
 			read: (n: Totals) => n.growth,
 			text: (value: number) => `+${formatValue(value)}`
 		},
-		{ label: m.analytics_distinct_posts(), read: (n: Totals) => n.posts, text: formatValue }
+		{ label: m.common_posts(), read: (n: Totals) => n.posts, text: formatValue }
 	]);
 
 	// Each measure is read against its own leader, so one large audience cannot flatten the rest.

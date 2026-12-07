@@ -461,7 +461,7 @@
 				</div>
 				<div class="space-y-2">
 					<label class="text-sm font-medium" for="notification-digest-timezone">
-						{m.notifications_digest_timezone()}
+						{m.common_timezone()}
 					</label>
 					<Select.Root type="single" bind:value={digestTimezone} onValueChange={scheduleSave}>
 						<Select.Trigger id="notification-digest-timezone" class="w-full">

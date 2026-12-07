@@ -21,7 +21,7 @@ export function transcriptionLanguageUiLabel(value: string): string {
 		case '':
 			return m.video_editor_transcribe_language_auto();
 		case 'en':
-			return m.video_editor_transcribe_language_english();
+			return m.video_editor_local_ai_engine_english();
 		case 'pt':
 			return m.video_editor_transcribe_language_portuguese();
 		case 'es':

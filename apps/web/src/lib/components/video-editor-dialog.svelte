@@ -241,7 +241,7 @@
 	}
 
 	function stageLabel(aspect: string): string {
-		return aspect === 'original' ? m.video_upload_editor_original_aspect() : aspect;
+		return aspect === 'original' ? m.image_editor_crop_original() : aspect;
 	}
 
 	function formatSeconds(value: number): string {
@@ -359,7 +359,7 @@
 						<legend class="text-sm font-medium">{m.video_upload_editor_trim()}</legend>
 						<div class="grid grid-cols-2 gap-3">
 							<label class="space-y-1 text-xs text-muted-foreground">
-								<span>{m.video_upload_editor_start()}</span>
+								<span>{m.common_start()}</span>
 								<Input
 									type="number"
 									min="0"
@@ -371,7 +371,7 @@
 								/>
 							</label>
 							<label class="space-y-1 text-xs text-muted-foreground">
-								<span>{m.video_upload_editor_end()}</span>
+								<span>{m.common_end()}</span>
 								<Input
 									type="number"
 									min={Math.min(duration, trimStart + 0.1)}
@@ -389,7 +389,7 @@
 								max={duration}
 								step={0.1}
 								value={trimStart}
-								ariaLabel={m.video_upload_editor_start()}
+								ariaLabel={m.common_start()}
 								onValueChange={updateStart}
 							/>
 							<Slider
@@ -397,7 +397,7 @@
 								max={duration}
 								step={0.1}
 								value={trimEnd}
-								ariaLabel={m.video_upload_editor_end()}
+								ariaLabel={m.common_end()}
 								onValueChange={updateEnd}
 							/>
 						</div>
@@ -408,7 +408,7 @@
 					</fieldset>
 
 					<fieldset class="space-y-2">
-						<legend class="text-sm font-medium">{m.video_upload_editor_aspect()}</legend>
+						<legend class="text-sm font-medium">{m.common_aspect_ratio()}</legend>
 						<div class="flex flex-wrap gap-2">
 							{#each aspectOptions as aspect (aspect)}
 								<Button

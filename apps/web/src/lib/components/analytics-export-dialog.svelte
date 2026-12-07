@@ -105,7 +105,7 @@
 	const formatOptions = $derived([
 		{ value: 'csv' as const, label: m.analytics_export_format_csv() },
 		{ value: 'xlsx' as const, label: m.analytics_export_format_xlsx() },
-		{ value: 'json' as const, label: m.analytics_export_format_json() }
+		{ value: 'json' as const, label: m.common_json() }
 	]);
 
 	function groupLabel(value: GroupBy) {
@@ -121,7 +121,7 @@
 			case 'platform':
 				return m.analytics_export_group_platform();
 			default:
-				return m.analytics_export_group_account();
+				return m.common_account();
 		}
 	}
 
@@ -130,11 +130,11 @@
 			case 'report':
 				return m.analytics_export_table_report();
 			case 'posts':
-				return m.analytics_export_table_posts();
+				return m.common_posts();
 			case 'daily':
 				return m.analytics_export_table_daily();
 			default:
-				return m.analytics_export_table_accounts();
+				return m.common_accounts();
 		}
 	}
 
@@ -211,7 +211,7 @@
 		</Dialog.Header>
 		<div class="min-h-0 flex-1 space-y-5 overflow-y-auto pe-1" data-testid="analytics-export-form">
 			<div class="space-y-2">
-				<Label id="analytics-export-format-label">{m.analytics_export_format()}</Label>
+				<Label id="analytics-export-format-label">{m.video_editor_export_container()}</Label>
 				<div
 					class="inline-flex flex-wrap gap-0.5 rounded-md bg-muted p-0.5"
 					role="group"
@@ -234,7 +234,7 @@
 
 			<div class="grid gap-4 sm:grid-cols-2">
 				<div class="space-y-2">
-					<Label for="analytics-export-timezone">{m.analytics_export_timezone()}</Label>
+					<Label for="analytics-export-timezone">{m.common_timezone()}</Label>
 					<Select.Root type="single" value={timezone} onValueChange={(value) => (timezone = value)}>
 						<Select.Trigger id="analytics-export-timezone" class="h-11 w-full sm:h-9">
 							{timezone}
@@ -287,14 +287,14 @@
 
 			{#if accounts.length > 0}
 				<fieldset class="min-w-0 space-y-2">
-					<legend class="text-sm font-medium">{m.analytics_export_table_accounts()}</legend>
+					<legend class="text-sm font-medium">{m.common_accounts()}</legend>
 					<label class="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
 						<Checkbox
 							checked={selectedAccounts.length === 0}
 							indeterminate={selectedAccounts.length > 0}
 							onCheckedChange={() => (selectedAccounts = [])}
 						/>
-						<span>{m.analytics_all_accounts()}</span>
+						<span>{m.common_all_accounts()}</span>
 					</label>
 					<AccountPickerList
 						{accounts}
@@ -357,7 +357,7 @@
 				{m.common_cancel()}
 			</Button>
 			<AsyncActionButton
-				label={m.analytics_export_download()}
+				label={m.common_download()}
 				icon="download"
 				disabled={!workspaceId}
 				onclick={download}

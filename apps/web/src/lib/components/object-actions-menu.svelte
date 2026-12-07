@@ -19,7 +19,7 @@
 		class: className = '',
 		contentClass = 'min-w-52'
 	}: {
-		/** Accessible name, e.g. `m.media_actions_for({ name })`. */
+		/** Accessible name, e.g. `m.common_actions_for({ name })`. */
 		label: string;
 		entries: ObjectMenuEntry[];
 		open?: boolean;

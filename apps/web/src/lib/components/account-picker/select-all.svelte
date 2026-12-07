@@ -23,7 +23,7 @@
 		onSelectAll,
 		onClearAll,
 		disabled = false,
-		checkboxLabel = m.media_select_all()
+		checkboxLabel = m.common_select_all()
 	}: Props = $props();
 
 	const selectionDisabled = $derived(disabled || totalCount === 0);

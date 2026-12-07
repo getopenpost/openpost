@@ -41,7 +41,7 @@ export function createSchedulingQueryAPI(transport: QueryTransport): SchedulingQ
 		async listPublicationEvents(_workspaceId, publicationId, page, signal) {
 			const { data, response } = await queryGET({
 				signal,
-				fallback: m.activity_failed_load(),
+				fallback: m.activity_failed_posts(),
 				request: async (requestSignal) => {
 					const result = await transport.GET('/publications/{id}/events', {
 						params: {

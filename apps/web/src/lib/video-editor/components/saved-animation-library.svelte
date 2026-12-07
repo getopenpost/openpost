@@ -158,7 +158,7 @@
 			/>
 			<div>
 				<button type="button" class="quiet" onclick={() => (saveOpen = false)}>
-					{m.video_editor_motion_bake_cancel()}
+					{m.common_cancel()}
 				</button>
 				<button type="button" class="accent" disabled={!presetName.trim()} onclick={savePreset}>
 					{m.video_editor_saved_animation_save_confirm()}
@@ -208,10 +208,10 @@
 						<div class="delete-confirm">
 							<span>{m.video_editor_saved_animation_delete_confirm()}</span>
 							<button type="button" class="quiet" onclick={() => (deletePresetId = null)}>
-								{m.video_editor_motion_bake_cancel()}
+								{m.common_cancel()}
 							</button>
 							<button type="button" class="danger" onclick={() => removePreset(preset)}>
-								{m.video_editor_saved_animation_delete()}
+								{m.common_delete()}
 							</button>
 						</div>
 					{:else}
@@ -222,7 +222,7 @@
 								aria-label={m.video_editor_saved_animation_delete_named({ name: preset.name })}
 								onclick={() => (deletePresetId = preset.id)}
 							>
-								{m.video_editor_saved_animation_delete()}
+								{m.common_delete()}
 							</button>
 							<Tip label={reason ?? m.video_editor_saved_animation_apply_hint()}>
 								{#snippet trigger(props)}
@@ -234,9 +234,7 @@
 											disabled={reason !== null}
 											onclick={() => applyPreset(preset)}
 										>
-											{mode === 'replace'
-												? m.video_editor_saved_animation_replace()
-												: m.video_editor_saved_animation_add()}
+											{mode === 'replace' ? m.common_replace() : m.common_add()}
 										</button>
 									</span>
 								{/snippet}

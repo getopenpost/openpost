@@ -33,7 +33,7 @@
 		size="sm"
 		class={`min-h-11 flex-1 gap-1.5 px-2 sm:min-h-9 sm:gap-2 sm:px-4 ${view === 'list' ? 'bg-background text-foreground' : ''}`}
 		aria-current={view === 'list' ? 'page' : undefined}
-		><ThemeIcon role="publications" class="size-4" />{m.publication_view_list()}</Button
+		><ThemeIcon role="publications" class="size-4" />{m.common_list()}</Button
 	>
 	<Button
 		href={viewHref('grid')}
@@ -50,6 +50,6 @@
 		size="sm"
 		class={`min-h-11 flex-1 gap-1.5 px-2 sm:min-h-9 sm:gap-2 sm:px-4 ${view === 'calendar' ? 'bg-background text-foreground' : ''}`}
 		aria-current={view === 'calendar' ? 'page' : undefined}
-		><ThemeIcon role="calendar" class="size-4" />{m.sidebar_calendar()}</Button
+		><ThemeIcon role="calendar" class="size-4" />{m.common_calendar()}</Button
 	>
 </nav>

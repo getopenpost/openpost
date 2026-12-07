@@ -73,7 +73,7 @@
 		layout: [
 			{
 				property: 'lineHeight',
-				label: m.video_editor_property_line_height(),
+				label: m.common_line_height(),
 				min: 0.5,
 				max: 4,
 				step: 0.05,
@@ -82,7 +82,7 @@
 			},
 			{
 				property: 'letterSpacing',
-				label: m.video_editor_property_tracking(),
+				label: m.theme_editor_tracking(),
 				min: -10,
 				max: 50,
 				step: 0.1,

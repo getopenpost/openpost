@@ -11,7 +11,7 @@ const tokenMessages = {
 	surfaceRaised: m.theme_token_surface_raised,
 	surfaceSunken: m.theme_token_surface_sunken,
 	mutedInk: m.theme_token_muted_ink,
-	border: m.theme_token_border,
+	border: m.common_border,
 	input: m.theme_token_input,
 	focus: m.theme_token_focus,
 	selection: m.theme_token_selection,
@@ -68,7 +68,7 @@ const tokenMessages = {
 	navigationHover: m.theme_token_navigation_hover,
 	navigationActive: m.theme_token_navigation_active,
 	navigationActiveInk: m.theme_token_navigation_active_ink,
-	sidebar: m.theme_token_sidebar,
+	sidebar: m.common_sidebar,
 	sidebarInk: m.theme_token_sidebar_ink,
 	sidebarActive: m.theme_token_sidebar_active,
 	sidebarActiveInk: m.theme_token_sidebar_active_ink,
@@ -83,7 +83,7 @@ const tokenMessages = {
 	chart4: m.theme_token_chart_4,
 	chart5: m.theme_token_chart_5,
 	display: m.theme_token_type_display,
-	title: m.theme_token_type_title,
+	title: m.video_editor_text_span_title,
 	body: m.theme_token_type_body,
 	label: m.theme_token_type_label,
 	metadata: m.theme_token_type_metadata,
@@ -91,29 +91,29 @@ const tokenMessages = {
 	press: m.theme_token_motion_press,
 	hover: m.theme_token_motion_hover,
 	entry: m.theme_token_motion_entry,
-	exit: m.theme_token_motion_exit,
+	exit: m.common_exit,
 	loading: m.theme_token_motion_loading,
 	pageTransition: m.theme_token_motion_page_transition,
 	button: m.theme_token_component_button,
 	tabs: m.theme_token_component_tabs,
-	navigation: m.theme_token_component_navigation,
+	navigation: m.theme_preview_layer_navigation,
 	select: m.theme_token_component_select,
 	switch: m.theme_token_component_switch,
 	checkbox: m.theme_token_component_checkbox,
 	radio: m.theme_token_component_radio,
 	card: m.theme_token_component_card,
 	container: m.theme_token_component_container,
-	table: m.theme_token_component_table,
-	list: m.theme_token_component_list,
-	badge: m.theme_token_component_badge,
+	table: m.workflows_table,
+	list: m.common_list,
+	badge: m.common_badge,
 	chip: m.theme_token_component_chip,
-	dialog: m.theme_token_component_dialog,
-	popover: m.theme_token_component_popover,
+	dialog: m.theme_editor_dialog,
+	popover: m.theme_editor_popover,
 	toast: m.theme_token_component_toast,
 	toolbar: m.theme_token_component_toolbar,
 	pagination: m.theme_token_component_pagination,
-	emptyState: m.theme_token_component_empty_state,
-	loadingState: m.theme_token_component_loading_state,
+	emptyState: m.theme_preview_scene_empty,
+	loadingState: m.theme_preview_scene_loading,
 	editorChrome: m.theme_token_component_editor_chrome,
 	decoration: m.theme_token_component_decoration,
 	'background-texture': m.theme_token_asset_background_texture,
@@ -130,7 +130,7 @@ const valueMessages = {
 	solid: m.theme_value_solid,
 	dashed: m.theme_value_dashed,
 	plain: m.theme_value_plain,
-	paper: m.theme_value_paper,
+	paper: m.common_paper,
 	playful: m.theme_value_playful,
 	garden: m.theme_value_garden,
 	study: m.theme_value_study,
@@ -139,7 +139,7 @@ const valueMessages = {
 	instant: m.theme_value_instant,
 	crossfade: m.theme_value_crossfade,
 	tonal: m.theme_value_tonal,
-	outlined: m.theme_value_outlined,
+	outlined: m.common_outlined,
 	precise: m.theme_value_precise,
 	underlined: m.theme_value_underlined,
 	subtle: m.theme_value_subtle,
@@ -160,17 +160,17 @@ const valueMessages = {
 	illustrated: m.theme_value_illustrated,
 	framed: m.theme_value_framed,
 	spinner: m.theme_value_spinner,
-	pulse: m.theme_value_pulse,
+	pulse: m.common_pulse,
 	skeleton: m.theme_value_skeleton,
 	neutral: m.theme_value_neutral,
 	none: m.theme_value_none,
 	editorial: m.theme_value_editorial,
 	botanical: m.theme_value_botanical,
-	normal: m.theme_value_normal,
-	italic: m.theme_value_italic,
+	normal: m.image_editor_normal,
+	italic: m.common_italic,
 	swap: m.theme_value_swap,
 	fallback: m.theme_value_fallback,
-	optional: m.theme_value_optional
+	optional: m.common_optional
 } satisfies Record<string, LabelMessage>;
 
 const iconPackMessages = {
@@ -202,7 +202,7 @@ export function themeEditorIconPackLabel(value: string, locale: Locale = getLoca
 export function themeSchemeLabel(scheme: string, locale: Locale = getLocale()): string {
 	const options = { locale } as const;
 	if (scheme === 'light') return m.sidebar_appearance_light({}, options);
-	if (scheme === 'dark') return m.sidebar_appearance_dark({}, options);
+	if (scheme === 'dark') return m.common_dark({}, options);
 	return scheme;
 }
 
@@ -212,9 +212,7 @@ export function parseThemeEditorValidationMessage(
 ): string {
 	const options = { locale } as const;
 	if (!(error instanceof ThemeEditorValidationError)) {
-		return error instanceof Error
-			? error.message
-			: m.theme_validation_manifest_invalid({}, options);
+		return error instanceof Error ? error.message : m.theme_error_invalid_manifest({}, options);
 	}
 	const value = (key: string) => String(error.values[key] ?? '');
 	const scheme = (key = 'scheme') => themeSchemeLabel(value(key), locale);
@@ -263,7 +261,7 @@ export function parseThemeEditorValidationMessage(
 		case 'unknown_fields':
 			return m.theme_validation_unknown_fields({ fields: value('fields') }, options);
 		case 'required_field':
-			return m.theme_validation_required_field({ field: value('field') }, options);
+			return m.common_is_required({ field: value('field') }, options);
 		case 'resource_limit':
 			return m.theme_validation_resource_limit({}, options);
 		case 'invalid_font':

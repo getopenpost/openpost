@@ -255,7 +255,7 @@
 									)}
 									aria-label={media.is_favorite
 										? m.media_unfavorite_named({ name })
-										: m.media_favorite_named({ name })}
+										: m.common_favorite({ name })}
 									aria-pressed={media.is_favorite}
 									onclick={() => onFavorite(media)}
 								>
@@ -282,7 +282,7 @@
 							{/if}
 						</p>
 						{#if tagNames.length > 0 && !trash}
-							<ul class="mt-1.5 flex min-w-0 flex-wrap gap-1" aria-label={m.media_tags()}>
+							<ul class="mt-1.5 flex min-w-0 flex-wrap gap-1" aria-label={m.common_tags()}>
 								{#each tagNames.slice(0, 2) as tagName (tagName)}
 									<li
 										class="max-w-full truncate rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
@@ -305,13 +305,13 @@
 								onclick={() => onRestore(media)}
 							>
 								<ThemeIcon role="refresh" />
-								{m.media_trash_restore()}
+								{m.common_restore()}
 							</Button>
 						{/if}
 					</div>
 					{#if showMenu}
 						<ObjectActionsMenu
-							label={m.media_actions_for({ name })}
+							label={m.common_actions_for({ name })}
 							{entries}
 							bind:open={menuOpen}
 							class="-mt-1 shrink-0 opacity-0 group-hover/tile:opacity-100 group-has-focus-visible/tile:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"

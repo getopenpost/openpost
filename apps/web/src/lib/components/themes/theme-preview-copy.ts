@@ -99,7 +99,7 @@ export function themePreviewCopy(locale: Locale = getLocale()): ThemePreviewCopy
 				title: m.theme_preview_cards_title({}, options)
 			},
 			composer: {
-				eyebrow: m.theme_preview_composer_eyebrow({}, options),
+				eyebrow: m.common_new_post({}, options),
 				title: m.theme_preview_composer_title({}, options)
 			},
 			calendar: {
@@ -111,7 +111,7 @@ export function themePreviewCopy(locale: Locale = getLocale()): ThemePreviewCopy
 				title: m.theme_preview_tables_title({}, options)
 			},
 			settings: {
-				eyebrow: m.theme_preview_settings_eyebrow({}, options),
+				eyebrow: m.common_workspace_settings({}, options),
 				title: workspaceName
 			},
 			forms: {
@@ -131,28 +131,28 @@ export function themePreviewCopy(locale: Locale = getLocale()): ThemePreviewCopy
 				title: m.theme_preview_empty_title({}, options)
 			},
 			loading: {
-				eyebrow: m.theme_preview_loading_eyebrow({}, options),
+				eyebrow: m.theme_preview_scene_loading({}, options),
 				title: m.theme_preview_loading_title({}, options)
 			},
 			'image-editor': {
-				eyebrow: m.theme_preview_image_editor_eyebrow({}, options),
+				eyebrow: m.theme_preview_scene_image_editor({}, options),
 				title: m.theme_preview_protected_editor_title({}, options)
 			},
 			'video-editor': {
-				eyebrow: m.theme_preview_video_editor_eyebrow({}, options),
+				eyebrow: m.theme_preview_scene_video_editor({}, options),
 				title: m.theme_preview_protected_editor_title({}, options)
 			}
 		},
 		desktopNavigation: [
 			{ label: m.theme_preview_navigation_compose({}, options), role: 'compose' },
-			{ label: m.theme_preview_navigation_calendar({}, options), role: 'calendar' },
-			{ label: m.theme_preview_navigation_media({}, options), role: 'media' }
+			{ label: m.common_calendar({}, options), role: 'calendar' },
+			{ label: m.common_media({}, options), role: 'media' }
 		],
 		mobileNavigation: [
-			{ label: m.sidebar_calendar({}, options), role: 'calendar' },
-			{ label: m.sidebar_activity({}, options), role: 'publications' },
+			{ label: m.common_calendar({}, options), role: 'calendar' },
+			{ label: m.common_posts({}, options), role: 'publications' },
 			{ label: m.sidebar_new({}, options), role: 'add' },
-			{ label: m.sidebar_media({}, options), role: 'media' },
+			{ label: m.common_media({}, options), role: 'media' },
 			{ label: m.sidebar_more({}, options), role: 'menu' }
 		],
 		previewNavigation: m.theme_preview_navigation_label({}, options),
@@ -161,17 +161,17 @@ export function themePreviewCopy(locale: Locale = getLocale()): ThemePreviewCopy
 		scheduledToday: m.theme_preview_scheduled_today({ count: 3 }, options),
 		allSystemsReady: m.theme_preview_all_systems_ready({}, options),
 		date: localizedDate(locale),
-		createPost: m.theme_preview_create_post({}, options),
-		draft: m.theme_preview_draft({}, options),
+		createPost: m.common_create_post({}, options),
+		draft: m.activity_status_draft({}, options),
 		composerBody: m.theme_preview_composer_body({}, options),
 		composerDestinations: 'LinkedIn · Bluesky · Threads',
-		review: m.theme_preview_review({}, options),
+		review: m.video_editor_speech_review({}, options),
 		shellStatement: m.theme_preview_shell_statement({}, options),
 		shellDescription: m.theme_preview_shell_description({}, options),
 		shellLayers: [
 			m.theme_preview_layer_navigation({}, options),
-			m.theme_preview_layer_content({}, options),
-			m.theme_preview_layer_actions({}, options)
+			m.settings_instance_content({}, options),
+			m.common_actions({}, options)
 		],
 		cards: [
 			{
@@ -181,52 +181,52 @@ export function themePreviewCopy(locale: Locale = getLocale()): ThemePreviewCopy
 			},
 			{
 				title: m.theme_preview_item_behind_build({}, options),
-				status: m.theme_preview_status_draft({}, options),
+				status: m.activity_status_draft({}, options),
 				color: 'var(--chart-2)'
 			},
 			{
 				title: m.theme_preview_item_customer_lesson({}, options),
-				status: m.theme_preview_status_scheduled({}, options),
+				status: m.activity_status_scheduled({}, options),
 				color: 'var(--chart-3)'
 			}
 		],
 		channels: m.theme_preview_channels({ count: 2 }, options),
 		tableHeaders: {
-			publication: m.theme_preview_table_publication({}, options),
-			status: m.theme_preview_table_status({}, options),
-			reach: m.theme_preview_table_reach({}, options)
+			publication: m.common_post({}, options),
+			status: m.common_status({}, options),
+			reach: m.common_reach({}, options)
 		},
 		tableRows: [
 			{
 				publication: m.theme_preview_item_launch_notes({}, options),
-				status: m.theme_preview_status_published({}, options),
+				status: m.activity_status_published({}, options),
 				reach: localizedCompactNumber(locale, 12_400)
 			},
 			{
 				publication: m.theme_preview_item_build_log({}, options),
-				status: m.theme_preview_status_scheduled({}, options),
+				status: m.activity_status_scheduled({}, options),
 				reach: '—'
 			},
 			{
 				publication: m.theme_preview_item_customer_lesson({}, options),
-				status: m.theme_preview_status_draft({}, options),
+				status: m.activity_status_draft({}, options),
 				reach: '—'
 			}
 		],
 		settings: [
-			m.theme_preview_setting_timezone({}, options),
+			m.theme_preview_default_timezone({}, options),
 			m.theme_preview_setting_safeguards({}, options),
 			m.theme_preview_setting_approvals({}, options),
-			m.theme_preview_setting_notifications({}, options)
+			m.common_notifications({}, options)
 		],
-		workspaceDefault: m.theme_preview_workspace_default({}, options),
-		enabled: m.theme_preview_enabled({}, options),
-		workspaceNameLabel: m.theme_preview_workspace_name({}, options),
+		workspaceDefault: m.common_workspace_default({}, options),
+		enabled: m.settings_value_enabled({}, options),
+		workspaceNameLabel: m.common_workspace_name({}, options),
 		defaultTimezone: m.theme_preview_default_timezone({}, options),
 		cancel: m.common_cancel({}, options),
-		saveChanges: m.theme_preview_save_changes({}, options),
+		saveChanges: m.common_save_changes({}, options),
 		deleteDraftLabel: m.theme_preview_delete_draft_label({}, options),
-		deleteDraftTitle: m.theme_preview_delete_draft_title({}, options),
+		deleteDraftTitle: m.common_delete_this_draft({}, options),
 		deleteDraftDescription: m.theme_preview_delete_draft_description({}, options),
 		keepDraft: m.theme_preview_keep_draft({}, options),
 		delete: m.common_delete({}, options),
@@ -248,7 +248,7 @@ export function themePreviewCopy(locale: Locale = getLocale()): ThemePreviewCopy
 			},
 			{
 				tone: 'info',
-				title: m.theme_preview_notice_saved_title({}, options),
+				title: m.common_draft_saved({}, options),
 				description: m.theme_preview_notice_saved_description({}, options)
 			}
 		],
@@ -257,7 +257,7 @@ export function themePreviewCopy(locale: Locale = getLocale()): ThemePreviewCopy
 		loadingWorkspace: m.theme_preview_loading_workspace({}, options),
 		loadingPublications: m.theme_preview_loading_publications({}, options),
 		thisWeek: m.theme_preview_this_week({}, options),
-		postCount: m.theme_preview_post_count({ count: 12 }, options),
+		postCount: m.calendar_day_posts_summary({ count: 12 }, options),
 		onTrack: m.theme_preview_on_track({}, options),
 		readyToPublish: m.theme_preview_ready_to_publish({}, options),
 		readyItems: [

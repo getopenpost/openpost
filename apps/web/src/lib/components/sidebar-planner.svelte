@@ -190,10 +190,7 @@
 			id: publication.id,
 			revision: publication.revision,
 			href: `/publications/${encodeURIComponent(publication.id)}`,
-			title:
-				publication.source_text.trim() ||
-				publication.title.trim() ||
-				m.calendar_untitled_publication(),
+			title: publication.source_text.trim() || publication.title.trim() || m.common_untitled_post(),
 			isThread: publication.intent === 'thread',
 			postCount: Math.max(1, segments.length),
 			hasMedia:
@@ -294,7 +291,7 @@
 						bind:this={draftDeleteReturnFocus}
 						tabindex="-1"
 						class="text-xs font-medium text-sidebar-foreground/70 outline-none"
-						>{m.sidebar_drafts()}</span
+						>{m.common_drafts()}</span
 					>
 				</div>
 				<button
@@ -410,7 +407,7 @@
 
 <DestructiveConfirmDialog
 	bind:open={deleteDraftDialogOpen}
-	title={m.sidebar_delete_draft_confirm()}
+	title={m.common_delete_this_draft()}
 	description={m.compose_delete_draft_body()}
 	onConfirm={deleteDraft}
 />

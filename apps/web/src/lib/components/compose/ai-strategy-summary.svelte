@@ -10,23 +10,23 @@
 	function localizedAIObjective(objective: string): string {
 		switch (objective) {
 			case 'reach':
-				return m.compose_ai_objective_reach();
+				return m.common_reach();
 			case 'comments':
-				return m.compose_ai_objective_comments();
+				return m.common_comments();
 			case 'reposts':
-				return m.compose_ai_objective_reposts();
+				return m.common_reposts();
 			case 'authority':
 				return m.compose_ai_objective_authority();
 			case 'trust':
 				return m.compose_ai_objective_trust();
 			case 'shares':
-				return m.compose_ai_objective_shares();
+				return m.common_shares();
 			case 'conversation':
 				return m.compose_ai_objective_conversation();
 			case 'follows':
 				return m.compose_ai_objective_follows();
 			case 'clicks':
-				return m.compose_ai_objective_clicks();
+				return m.common_clicks();
 			case 'boosts':
 				return m.compose_ai_objective_boosts();
 			case 'hashtag_discovery':
@@ -38,7 +38,7 @@
 			case 'target_feed':
 				return m.compose_ai_objective_target_feed();
 			case 'quotes':
-				return m.compose_ai_objective_quotes();
+				return m.common_quotes();
 			case 'community_growth':
 				return m.compose_ai_objective_community_growth();
 			case 'cross_meta_reach':
@@ -55,7 +55,7 @@
 			case 'annotate_source':
 				return m.compose_ai_media_annotate_source();
 			case 'meme':
-				return m.compose_ai_media_meme();
+				return m.common_meme();
 			case 'statement_card':
 				return m.compose_ai_media_statement_card();
 			case 'carousel':

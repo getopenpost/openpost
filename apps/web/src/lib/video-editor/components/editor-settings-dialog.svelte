@@ -87,8 +87,8 @@
 	});
 
 	const sections: Array<{ id: Section; label: () => string; themeIcon: ThemeIconRole }> = [
-		{ id: 'general', label: m.video_editor_settings_general, themeIcon: 'settings' },
-		{ id: 'timeline', label: m.video_editor_settings_timeline, themeIcon: 'layout' },
+		{ id: 'general', label: m.common_general, themeIcon: 'settings' },
+		{ id: 'timeline', label: m.video_editor_timeline, themeIcon: 'layout' },
 		{ id: 'ai', label: m.video_editor_settings_ai, themeIcon: 'sparkles' },
 		{ id: 'models', label: m.video_editor_settings_models, themeIcon: 'download' },
 		{ id: 'storage', label: m.video_editor_settings_storage, themeIcon: 'storage' }
@@ -318,15 +318,12 @@
 
 				{#if section === 'general'}
 					<section aria-labelledby="settings-general-title">
-						{@render sectionHeader(
-							'settings-general-title',
-							m.video_editor_settings_general(),
-							undefined,
-							() => resetSection('general')
+						{@render sectionHeader('settings-general-title', m.common_general(), undefined, () =>
+							resetSection('general')
 						)}
 						<div class="divide-y divide-border">
 							<div class="flex flex-wrap items-center justify-between gap-4 py-3">
-								{@render rowText(m.language_label())}
+								{@render rowText(m.common_language())}
 								<a
 									class="text-xs text-[var(--video-editor-focus)] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
 									href={resolveAppPath('/settings?tab=profile')}
@@ -348,7 +345,7 @@
 										<div class="flex items-center justify-between gap-3 text-xs">
 											<span>{m.video_editor_settings_autosave_interval()}</span>
 											<span class="text-[var(--video-editor-muted)] tabular-nums">
-												{m.video_editor_settings_autosave_interval_minutes({
+												{m.common_min({
 													count: editorSettings.autoSaveIntervalMinutes
 												})}
 											</span>
@@ -367,9 +364,9 @@
 							</div>
 							<div class="space-y-3 py-3">
 								<div class="flex items-center justify-between gap-4">
-									{@render rowText(m.video_editor_settings_interface_sounds())}
+									{@render rowText(m.common_interface_sounds())}
 									<EditorSwitch
-										label={m.video_editor_settings_interface_sounds()}
+										label={m.common_interface_sounds()}
 										checked={soundPreferences.enabled}
 										onchange={(enabled) => soundPreferences.setEnabled(enabled)}
 									/>
@@ -434,7 +431,7 @@
 					<section aria-labelledby="settings-timeline-title">
 						{@render sectionHeader(
 							'settings-timeline-title',
-							m.video_editor_settings_timeline(),
+							m.video_editor_timeline(),
 							undefined,
 							() => resetSection('timeline')
 						)}
@@ -480,15 +477,11 @@
 								/>
 							</div>
 							<div class="flex flex-wrap items-center justify-between gap-3 py-3">
-								{@render rowText(
-									m.video_editor_transcribe_language(),
-									undefined,
-									'editor-transcription-language'
-								)}
+								{@render rowText(m.common_language(), undefined, 'editor-transcription-language')}
 								<AppSelect
 									id="editor-transcription-language"
 									value={editorSettings.defaultTranscriptionLanguage}
-									ariaLabel={m.video_editor_transcribe_language()}
+									ariaLabel={m.common_language()}
 									options={TRANSCRIPTION_LANGUAGE_OPTIONS.map((option) => ({
 										value: option.value,
 										label: transcriptionLanguageUiLabel(option.value)
@@ -587,7 +580,7 @@
 											)}
 									>
 										{@render spinner('generate-proxies')}
-										{actionText('generate-proxies', m.video_editor_settings_generate())}
+										{actionText('generate-proxies', m.common_generate())}
 									</Button>
 								</div>
 							{/if}

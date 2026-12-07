@@ -297,7 +297,7 @@
 			},
 			{
 				key: 'reach',
-				label: m.analytics_reach(),
+				label: m.common_reach(),
 				metric: summary.reach,
 				denominator: destinationCount,
 				unit: 'destination' as const
@@ -365,13 +365,13 @@
 		[
 			rangeLabel,
 			scopedAccounts.length === 1
-				? m.analytics_account_total_one()
+				? m.common_1_account()
 				: m.analytics_account_total({ count: scopedAccounts.length }),
 			overview?.publication_total === undefined
 				? ''
 				: overview.publication_total === 1
-					? m.analytics_post_total_one()
-					: m.analytics_post_total({ count: overview.publication_total }),
+					? m.common_1_post()
+					: m.calendar_day_posts_summary({ count: overview.publication_total }),
 			activeCoverageLine
 		]
 			.filter(Boolean)
@@ -660,8 +660,8 @@
 
 	function contentStatus(item: AnalyticsContent) {
 		if (item.status === 'permission_required')
-			return item.error_message || m.analytics_permission_required();
-		if (item.status === 'unsupported') return item.error_message || m.analytics_unsupported();
+			return item.error_message || m.common_reconnect_required();
+		if (item.status === 'unsupported') return item.error_message || m.common_not_available();
 		if (item.status === 'rate_limited') return m.analytics_rate_limited();
 		if (item.status === 'temporarily_unavailable')
 			return item.error_message || m.analytics_collection_delayed();
@@ -726,7 +726,7 @@
 			case 'available':
 				return m.analytics_evidence_available();
 			case 'pending':
-				return m.analytics_evidence_pending();
+				return m.common_pending();
 			case 'insufficient_data':
 				return m.analytics_evidence_insufficient();
 			default:
@@ -746,7 +746,7 @@
 	}
 
 	function contentLabel(item: Pick<AnalyticsContent, 'title' | 'excerpt'>) {
-		return item.title || item.excerpt || m.analytics_untitled_publication();
+		return item.title || item.excerpt || m.common_untitled_post();
 	}
 
 	function insightTitle(insight: AnalyticsInsight) {
@@ -786,8 +786,7 @@
 			});
 		}
 		return m.analytics_insight_most_engagement_body({
-			content:
-				insight.content?.title || insight.content?.excerpt || m.analytics_untitled_publication(),
+			content: insight.content?.title || insight.content?.excerpt || m.common_untitled_post(),
 			engagement: formatNumber(insight.value)
 		});
 	}
@@ -849,7 +848,7 @@
 
 	function insightMetricLabel(insight: AnalyticsInsight) {
 		return insight.metric === 'followers'
-			? m.analytics_evidence_followers()
+			? m.analytics_summary_followers()
 			: m.analytics_evidence_engagement_actions();
 	}
 </script>
@@ -863,7 +862,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 -->
 
 <svelte:head>
-	<title>{m.analytics_title()} · {appBranding.profile.display_name}</title>
+	<title>{m.common_analytics()} · {appBranding.profile.display_name}</title>
 </svelte:head>
 
 <AnalyticsExportDialog
@@ -899,14 +898,14 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 				onClearAll={() => selectAccounts([])}
 			/>
 			<AnalyticsDateRange days={rangeDays} from={rangeFrom} to={rangeTo} onchange={setDateRange} />
-			<Tip label={m.analytics_export()}>
+			<Tip label={m.common_export()}>
 				{#snippet trigger(tipProps)}
 					<Button
 						{...tipProps}
 						variant="outline"
 						size="icon-sm"
 						class="hidden sm:inline-flex"
-						aria-label={m.analytics_export()}
+						aria-label={m.common_export()}
 						disabled={!overview || filterAccounts.length === 0}
 						onclick={() => (exportOpen = true)}
 						data-testid="analytics-export"
@@ -981,11 +980,11 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 							<InlineNotice
 								tone="warning"
 								class="flex-col items-start"
-								message={`${accountLabel(account)}: ${account.error_message || m.analytics_permission_required()}`}
+								message={`${accountLabel(account)}: ${account.error_message || m.common_reconnect_required()}`}
 							>
 								{#snippet actions()}
 									<Button href="/settings?tab=accounts" variant="outline" size="sm"
-										>{m.analytics_reconnect()}</Button
+										>{m.common_manage_accounts()}</Button
 									>
 								{/snippet}
 							</InlineNotice>
@@ -1024,9 +1023,9 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 										<span class="min-w-0 truncate">
 											<bdi>{formatSocialAccountLabel(account.username, account.platform)}</bdi>:
 											{account.status === 'unsupported'
-												? m.analytics_unsupported()
+												? m.common_not_available()
 												: account.status === 'permission_required'
-													? m.analytics_permission_required()
+													? m.common_reconnect_required()
 													: account.status === 'rate_limited'
 														? m.analytics_rate_limited()
 														: account.status === 'failed'
@@ -1038,7 +1037,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 												href="/settings?tab=accounts"
 												variant="ghost"
 												size="xs"
-												class="shrink-0">{m.analytics_reconnect()}</Button
+												class="shrink-0">{m.common_manage_accounts()}</Button
 											>
 										{/if}
 									</li>
@@ -1059,7 +1058,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 									variant="outline"
 									size="icon-sm"
 									class="sm:hidden"
-									aria-label={m.engagement_more_actions()}
+									aria-label={m.common_more_actions()}
 								>
 									<ThemeIcon role="more-horizontal" class="size-4" />
 								</Button>
@@ -1073,7 +1072,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 						disabled={!overview || filterAccounts.length === 0}
 						onSelect={() => (exportOpen = true)}
 					>
-						<ThemeIcon role="download" class="size-4" />{m.analytics_export()}
+						<ThemeIcon role="download" class="size-4" />{m.common_export()}
 					</DropdownMenu.Item>
 					<DropdownMenu.Item
 						class="min-h-11"
@@ -1120,7 +1119,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 {/if}
 
 <PageContainer
-	title={m.analytics_title()}
+	title={m.common_analytics()}
 	themeIconRole="analytics"
 	{actions}
 	loading={initialLoading}
@@ -1155,7 +1154,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 		<EmptyState
 			themeIconRole="users"
 			title={m.analytics_no_accounts_title()}
-			actionLabel={m.analytics_no_accounts_action()}
+			actionLabel={m.common_connect_an_account()}
 			actionHref="/settings?tab=accounts"
 			size="lg"
 		/>
@@ -1178,7 +1177,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 				</p>
 			</div>
 
-			<section aria-label={m.analytics_title()}>
+			<section aria-label={m.common_analytics()}>
 				<div
 					class="grid grid-cols-2 gap-3 sm:grid-cols-3 [&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-1"
 					role="group"
@@ -1361,7 +1360,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 											<dd>{insightMetricLabel(insight)}</dd>
 										</div>
 										<div class="flex flex-wrap gap-x-1">
-											<dt>{m.analytics_evidence_unit()}:</dt>
+											<dt>{m.common_unit()}:</dt>
 											<dd>{m.analytics_evidence_count()}</dd>
 										</div>
 										<div class="flex flex-wrap gap-x-1">
@@ -1436,7 +1435,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 								{sortMode === 'visibility'
 									? m.analytics_visibility()
 									: sortMode === 'newest'
-										? m.analytics_sort_newest()
+										? m.common_newest()
 										: sortMode === 'views'
 											? m.analytics_sort_views()
 											: m.analytics_sort_engagement()}
@@ -1445,7 +1444,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 								<Select.Item value="visibility">{m.analytics_visibility()}</Select.Item>
 								<Select.Item value="engagement">{m.analytics_sort_engagement()}</Select.Item>
 								<Select.Item value="views">{m.analytics_sort_views()}</Select.Item>
-								<Select.Item value="newest">{m.analytics_sort_newest()}</Select.Item>
+								<Select.Item value="newest">{m.common_newest()}</Select.Item>
 							</Select.Content>
 						</Select.Root>
 					</div>
@@ -1461,12 +1460,12 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 							class="analytics-content-grid analytics-content-table-header hidden gap-4 border-b border-border bg-muted/30 px-4 py-2.5 text-xs font-medium text-muted-foreground"
 							aria-hidden="true"
 						>
-							<span class="analytics-post">{m.analytics_table_post()}</span>
-							<span class="analytics-destination">{m.analytics_table_platforms()}</span>
+							<span class="analytics-post">{m.common_post()}</span>
+							<span class="analytics-destination">{m.common_destinations()}</span>
 							<span class="analytics-engagement text-end">{m.analytics_summary_engagement()}</span>
 							<span class="analytics-views text-end">{m.analytics_visibility()}</span>
 							<span class="analytics-published hidden">{m.analytics_table_published()}</span>
-							<span class="analytics-actions sr-only">{m.analytics_table_actions()}</span>
+							<span class="analytics-actions sr-only">{m.common_actions()}</span>
 						</div>
 						<div class="divide-y divide-border">
 							{#each contentItems as item (contentIdentity(item))}
@@ -1668,7 +1667,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 
 			{#if overview?.last_synced_at}
 				<p class="text-xs text-muted-foreground">
-					{m.analytics_last_updated({ date: formatDateTime(overview.last_synced_at) })}
+					{m.common_last_updated({ date: formatDateTime(overview.last_synced_at) })}
 				</p>
 			{/if}
 		</div>

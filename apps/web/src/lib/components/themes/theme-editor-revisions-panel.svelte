@@ -26,7 +26,7 @@
 			</div>
 			{#if !revision.current}
 				<Button size="sm" intent="ordinary" onclick={() => onRestore(revision)}
-					>{m.theme_editor_restore()}</Button
+					>{m.common_restore()}</Button
 				>
 			{/if}
 		</div>

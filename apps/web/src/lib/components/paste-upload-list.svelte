@@ -42,7 +42,7 @@
 			{#if upload.status === 'uploading'}
 				<ProtectedIcon icon="loading" class="size-5 animate-spin motion-reduce:animate-none" />
 				<p class="text-xs font-medium">
-					{upload.file.name}: {m.media_upload_action()}
+					{upload.file.name}: {m.common_upload()}
 					{#if upload.progress !== null}
 						{Math.round(upload.progress * 100)}%
 					{/if}
@@ -51,7 +51,7 @@
 					<div
 						class="h-1.5 w-full max-w-36 overflow-hidden rounded-full bg-white/25"
 						role="progressbar"
-						aria-label={`${m.media_upload_action()}: ${upload.file.name}`}
+						aria-label={`${m.common_upload()}: ${upload.file.name}`}
 						aria-valuemin="0"
 						aria-valuemax="100"
 						aria-valuenow={Math.round(upload.progress * 100)}

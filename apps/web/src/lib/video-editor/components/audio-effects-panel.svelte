@@ -56,7 +56,7 @@
 		compressor: [
 			{
 				key: 'thresholdDb',
-				label: m.video_editor_audio_effects_threshold,
+				label: m.video_editor_gpu_param_threshold,
 				min: -60,
 				max: 0,
 				step: 1,
@@ -72,7 +72,7 @@
 			},
 			{
 				key: 'attackMs',
-				label: m.video_editor_audio_effects_attack,
+				label: m.video_editor_duck_attack,
 				min: 0.1,
 				max: 100,
 				step: 1,
@@ -88,9 +88,7 @@
 				unit: 'dB'
 			}
 		],
-		pan: [
-			{ key: 'pan', label: m.video_editor_audio_effects_pan_label, min: -1, max: 1, step: 0.05 }
-		],
+		pan: [{ key: 'pan', label: m.video_editor_audio_effects_pan, min: -1, max: 1, step: 0.05 }],
 		reverb: [
 			{
 				key: 'decaySeconds',
@@ -177,7 +175,7 @@
 		distortion: [
 			{
 				key: 'amount',
-				label: m.video_editor_audio_effects_amount,
+				label: m.video_editor_gpu_param_amount,
 				min: 0,
 				max: 1,
 				step: 0.05,
@@ -403,14 +401,13 @@
 										<button
 											type="button"
 											class="rounded bg-[var(--video-editor-control)] px-1.5 py-0.5 text-xs text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-											aria-label={m.video_editor_audio_effects_reset_effect({ name })}
-											onclick={() => resetEffect(effect.id)}
-											>{m.video_editor_audio_effects_reset()}</button
+											aria-label={m.editor_control_reset({ name })}
+											onclick={() => resetEffect(effect.id)}>{m.common_reset()}</button
 										>
 										<button
 											type="button"
 											class="grid size-[22px] place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-											aria-label={m.video_editor_audio_effects_remove_effect({ name })}
+											aria-label={m.media_upload_remove({ name })}
 											onclick={() => removeEffect(effect.id)}
 											><ThemeIcon role="delete" class="size-3.5" /></button
 										>

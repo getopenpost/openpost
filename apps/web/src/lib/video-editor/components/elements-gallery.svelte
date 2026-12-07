@@ -539,7 +539,7 @@
 			class="h-7 w-full text-xs"
 			onclick={() => (section = sectionId)}
 		>
-			{m.video_editor_gallery_show_more()}
+			{m.common_show_more()}
 		</Button>
 	{/if}
 {/snippet}

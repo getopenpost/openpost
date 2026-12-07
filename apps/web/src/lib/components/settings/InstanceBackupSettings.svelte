@@ -316,7 +316,7 @@
 								disabled={busy}
 								onclick={() => requestRestorePointDelete(point.name)}
 							>
-								{m.settings_backup_points_delete()}
+								{m.common_delete()}
 							</Button>
 						</li>
 					{/each}

@@ -358,14 +358,14 @@
 	<MarkerListPopover {onedit} onselect={onselectmarker} />
 
 	<div class="ms-auto flex shrink-0 items-center gap-0.5">
-		<Tip label={m.video_editor_mixer_toggle()} hint={m.video_editor_mixer_toggle_hint()}>
+		<Tip label={m.video_editor_mixer()} hint={m.video_editor_mixer_toggle_hint()}>
 			{#snippet trigger(props)}
 				<button
 					{...props}
 					type="button"
 					class={toggleButton}
 					aria-pressed={mixerOpen}
-					aria-label={m.video_editor_mixer_toggle()}
+					aria-label={m.video_editor_mixer()}
 					onclick={ontogglemixer}
 				>
 					<ThemeIcon role="controls" class="size-3.5" />
@@ -397,13 +397,13 @@
 		</Tip>
 
 		<span class={separator} aria-hidden="true"></span>
-		<Tip label={m.video_editor_zoom_out()} shortcut={shortcut('ZOOM_OUT')}>
+		<Tip label={m.common_zoom_out()} shortcut={shortcut('ZOOM_OUT')}>
 			{#snippet trigger(props)}
 				<button
 					{...props}
 					type="button"
 					class={iconButton}
-					aria-label={m.video_editor_zoom_out()}
+					aria-label={m.common_zoom_out()}
 					onclick={() => run('timeline.zoomOut')}
 				>
 					<ProtectedIcon icon="editor-zoom-out" class="size-3.5" />
@@ -413,7 +413,7 @@
 		<EditorSlider
 			tip
 			class="w-24 shrink-0"
-			label={m.video_editor_zoom()}
+			label={m.common_zoom()}
 			value={timelineZoomToSlider(zoom)}
 			min={0}
 			max={1}
@@ -422,13 +422,13 @@
 			oninput={onzoomslider}
 			oncommit={onzoomslider}
 		/>
-		<Tip label={m.video_editor_zoom_in()} shortcut={shortcut('ZOOM_IN')}>
+		<Tip label={m.common_zoom_in()} shortcut={shortcut('ZOOM_IN')}>
 			{#snippet trigger(props)}
 				<button
 					{...props}
 					type="button"
 					class={iconButton}
-					aria-label={m.video_editor_zoom_in()}
+					aria-label={m.common_zoom_in()}
 					onclick={() => run('timeline.zoomIn')}
 				>
 					<ProtectedIcon icon="editor-zoom-in" class="size-3.5" />
@@ -448,7 +448,7 @@
 					aria-label={m.video_editor_zoom_fit()}
 					onclick={onfit}
 				>
-					{m.video_editor_zoom_fit_short()}
+					{m.video_editor_preview_zoom_fit()}
 				</button>
 			{/snippet}
 		</Tip>

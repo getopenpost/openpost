@@ -67,7 +67,7 @@ export async function removeSavedEntry(entry: LibraryEntry): Promise<void> {
 	try {
 		await videoLibrary.remove(entry);
 		showToast(m.video_editor_library_remove({ name: entry.name }), 'neutral', {
-			actionLabel: m.video_editor_undo(),
+			actionLabel: m.common_undo(),
 			onAction: () => {
 				void videoLibrary
 					.restore(copy)

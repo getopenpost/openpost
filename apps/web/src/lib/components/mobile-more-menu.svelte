@@ -42,19 +42,19 @@
 	function itemLabel(id: PrimaryNavigationItem['id']) {
 		switch (id) {
 			case 'analytics':
-				return m.sidebar_analytics();
+				return m.common_analytics();
 			case 'ideate':
-				return m.nav_ideas();
+				return m.common_ideas();
 			case 'studio':
 				return m.nav_studio();
 			case 'media':
-				return m.sidebar_media();
+				return m.common_media();
 			case 'workflows':
 				return m.nav_automations();
 			case 'accounts':
-				return m.sidebar_accounts();
+				return m.common_accounts();
 			default:
-				return m.sidebar_settings();
+				return m.common_settings();
 		}
 	}
 	let section = $state<'main' | 'workspace' | 'profile'>('main');
@@ -115,7 +115,7 @@
 		bind:ref={workspaceItem}
 		closeOnSelect={false}
 		onSelect={() => openSection('workspace')}
-		><ThemeIcon role="workspace" class="size-4" />{m.sidebar_workspace()}<ThemeIcon
+		><ThemeIcon role="workspace" class="size-4" />{m.settings_workspace()}<ThemeIcon
 			role="chevron-right"
 			class="ms-auto size-4"
 		/></DropdownMenu.Item
@@ -125,7 +125,7 @@
 		bind:ref={profileItem}
 		closeOnSelect={false}
 		onSelect={() => openSection('profile')}
-		><ThemeIcon role="user" class="size-4" />{m.personal_profile()}<ThemeIcon
+		><ThemeIcon role="user" class="size-4" />{m.common_profile()}<ThemeIcon
 			role="chevron-right"
 			class="ms-auto size-4"
 		/></DropdownMenu.Item

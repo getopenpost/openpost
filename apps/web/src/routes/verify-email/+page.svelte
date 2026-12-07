@@ -220,7 +220,7 @@
 	<ThemeIcon role="mail" class="size-6" />
 {/snippet}
 
-<StandaloneShell title={m.auth_verify_email_heading()} {description} {icon} logoHref="/">
+<StandaloneShell title={m.auth_forgot_success_title()} {description} {icon} logoHref="/">
 	{#if !challengeID}
 		<InlineNotice tone="error" message={m.auth_verify_email_invalid()} />
 
@@ -293,7 +293,7 @@
 			>
 				{#if isVerifying}
 					<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
-					{m.auth_verify_email_loading()}
+					{m.common_verifying()}
 				{:else}
 					{m.auth_verify_email_submit()}
 				{/if}
@@ -309,11 +309,11 @@
 		>
 			{#if isResending}
 				<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
-				{m.auth_verify_email_resending()}
+				{m.auth_forgot_loading()}
 			{:else if resendSeconds > 0}
 				{m.auth_verify_email_resend_in({ seconds: resendSeconds })}
 			{:else}
-				{m.auth_verify_email_resend()}
+				{m.common_send_a_new_code()}
 			{/if}
 		</Button>
 	{/if}

@@ -563,7 +563,7 @@
 												size="icon-sm"
 												class="text-destructive hover:text-destructive"
 												onclick={() => removePolicy(index)}
-												aria-label={m.repost_remove_rule({ name: policy.name })}
+												aria-label={m.media_upload_remove({ name: policy.name })}
 											>
 												<ThemeIcon role="delete" class="size-4" />
 											</Button>

@@ -37,7 +37,7 @@
 <Dialog.Root bind:open>
 	<Dialog.Content class="sm:max-w-2xl" data-testid="composer-connect-dialog">
 		<Dialog.Header>
-			<Dialog.Title>{m.compose_connect_account_title()}</Dialog.Title>
+			<Dialog.Title>{m.common_connect_an_account()}</Dialog.Title>
 		</Dialog.Header>
 		<AccountManagement
 			connectOnly

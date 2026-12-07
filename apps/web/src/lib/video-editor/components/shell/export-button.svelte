@@ -267,7 +267,7 @@
 							class="h-7 px-2 text-xs"
 							onclick={() => renderQueueStore.clearFinished()}
 						>
-							{m.video_editor_queue_clear_finished()}
+							{m.common_clear_finished()}
 						</Button>
 					{/if}
 				</div>

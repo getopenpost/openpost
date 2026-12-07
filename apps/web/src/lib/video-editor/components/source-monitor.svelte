@@ -799,9 +799,7 @@
 		class="patch-toggle"
 		aria-pressed={patch.on && patch.available}
 		disabled={!patch.available}
-		aria-label={patch.kind === 'video'
-			? m.video_editor_source_video()
-			: m.video_editor_source_audio()}
+		aria-label={patch.kind === 'video' ? m.common_video() : m.common_audio()}
 		onclick={() => {
 			if (patch.kind === 'video') videoEnabled = !videoEnabled;
 			else audioEnabled = !audioEnabled;
@@ -1204,9 +1202,7 @@
 					{@const target = patch.kind === 'video' ? videoTarget : audioTarget}
 					<div class="patch-chip" class:off={!patch.on || !patch.available}>
 						<Tip
-							label={patch.kind === 'video'
-								? m.video_editor_source_video()
-								: m.video_editor_source_audio()}
+							label={patch.kind === 'video' ? m.common_video() : m.common_audio()}
 							hint={patch.available
 								? m.video_editor_source_patch_hint()
 								: patch.kind === 'video'

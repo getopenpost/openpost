@@ -1499,11 +1499,7 @@
 							</div>
 						{/if}
 						{#if needsStackedComposition}
-							<div
-								class="absolute inset-0"
-								role="img"
-								aria-label={m.video_editor_preview_suggestion()}
-							>
+							<div class="absolute inset-0" role="img" aria-label={m.compose_preview()}>
 								<canvas
 									bind:this={stackCanvas}
 									width={stackWidth}
@@ -1679,11 +1675,10 @@
 							>
 								{diagnosticSnapshot.samples > 0
 									? `${diagnosticSnapshot.frameTimeEmaMs.toFixed(1)} ms`
-									: m.video_editor_diagnostics_status_waiting()} · {Math.round(
-									diagnosticSnapshot.qualityScale * 100
-								)}% · {diagnosticSnapshot.renderWidth}x{diagnosticSnapshot.renderHeight} · {m.video_editor_diagnostics_overlay_layers(
-									{ count: diagnosticSnapshot.activeLayers }
-								)}
+									: m.common_waiting()} · {Math.round(diagnosticSnapshot.qualityScale * 100)}% · {diagnosticSnapshot.renderWidth}x{diagnosticSnapshot.renderHeight}
+								· {m.video_editor_diagnostics_overlay_layers({
+									count: diagnosticSnapshot.activeLayers
+								})}
 							</div>
 						{/if}
 						<EditPreviewOverlay {canvasWidth} {canvasHeight} {urls} {proxyUrls} />

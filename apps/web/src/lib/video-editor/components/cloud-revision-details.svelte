@@ -71,7 +71,7 @@
 		</div>
 		{#if document.description}
 			<div>
-				<dt class="text-xs text-muted-foreground">{m.video_editor_project_description_label()}</dt>
+				<dt class="text-xs text-muted-foreground">{m.common_description()}</dt>
 				<dd class="break-words whitespace-pre-wrap">{document.description}</dd>
 			</div>
 		{/if}
@@ -80,7 +80,7 @@
 			<dd>{document.metadata.width} × {document.metadata.height}</dd>
 		</div>
 		<div>
-			<dt class="text-xs text-muted-foreground">{m.video_editor_project_frame_rate()}</dt>
+			<dt class="text-xs text-muted-foreground">{m.video_editor_media_info_frame_rate()}</dt>
 			<dd>{document.metadata.fps}</dd>
 		</div>
 	</dl>
@@ -105,7 +105,7 @@
 		<details class="text-sm">
 			<summary
 				class="cursor-pointer rounded-sm py-1 focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-11"
-				>{m.video_editor_details()}</summary
+				>{m.common_details()}</summary
 			>
 			<ul class="mt-2 max-h-48 space-y-1 overflow-y-auto break-words">
 				{#each document.timeline.tracks as track (track.id)}<li>{track.name}</li>{/each}

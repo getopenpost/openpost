@@ -292,7 +292,7 @@ function chooseCaptionTrack(
 		created: true,
 		track: {
 			id: crypto.randomUUID(),
-			name: m.video_editor_captions_lane(),
+			name: m.video_editor_speech_captions(),
 			kind: 'video',
 			height: 64,
 			locked: false,

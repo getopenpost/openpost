@@ -69,7 +69,7 @@
 		<Dialog.Header>
 			<Dialog.Title class="flex items-center gap-2 text-base">
 				<ProtectedIcon icon="editor-keyframe" class="size-4 text-destructive" />
-				{m.video_editor_clear_keyframes_title()}
+				{m.video_editor_menu_clear_keyframes()}
 			</Dialog.Title>
 			<Dialog.Description class="text-xs leading-relaxed text-[var(--video-editor-muted)]">
 				{m.video_editor_clear_keyframes_description({ count: itemIds.length })}

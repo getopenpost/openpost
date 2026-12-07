@@ -91,7 +91,7 @@
 			: setup?.next_action === 'resume_checkout'
 				? m.workspace_setup_resume_checkout()
 				: setup?.next_action === 'connect_destination'
-					? m.workspace_setup_connect_destination()
+					? m.common_connect_an_account()
 					: m.workspace_setup_create_publication()
 	);
 	const description = $derived(
@@ -106,9 +106,9 @@
 
 	function stepLabel(stepID: SetupStepID) {
 		return stepID === 'subscription'
-			? m.workspace_setup_subscription()
+			? m.common_plan()
 			: stepID === 'destination'
-				? m.workspace_setup_destination()
+				? m.common_connect_an_account()
 				: stepID === 'composition'
 					? m.workspace_setup_composition()
 					: stepID === 'publication'

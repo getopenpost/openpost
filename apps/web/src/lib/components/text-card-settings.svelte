@@ -80,33 +80,33 @@
 						value={String(values.text_card_appearance ?? 'light')}
 						ariaLabel={m.text_card_appearance()}
 						options={[
-							{ value: 'light', label: m.text_card_light() },
-							{ value: 'dark', label: m.text_card_dark() }
+							{ value: 'light', label: m.sidebar_appearance_light() },
+							{ value: 'dark', label: m.common_dark() }
 						]}
 						onValueChange={(value) => onChange('text_card_appearance', value)}
 					/>
 				</div>
 				<div class="space-y-2">
-					<Label for="text-card-background">{m.text_card_background()}</Label>
+					<Label for="text-card-background">{m.common_background()}</Label>
 					<AppSelect
 						id="text-card-background"
 						value={background}
-						ariaLabel={m.text_card_background()}
+						ariaLabel={m.common_background()}
 						options={[
 							{ value: 'solid', label: m.image_editor_solid_color() },
-							{ value: 'gradient', label: m.image_editor_gradient() },
+							{ value: 'gradient', label: m.common_gradient() },
 							{ value: 'mesh', label: m.text_card_mesh() }
 						]}
 						onValueChange={(value) => onChange('text_card_background', value)}
 					/>
 				</div>
 				<ColorPicker
-					label={m.image_editor_background_color()}
+					label={m.common_background_color()}
 					value={String(values.text_card_color ?? defaults.text_card_color ?? '')}
 					onChange={(value) => onChange('text_card_color', value)}
 				/>
 				{#if background !== 'solid'}<ColorPicker
-						label={m.image_editor_gradient_end_color()}
+						label={m.common_end_color()}
 						value={String(values.text_card_color_end ?? defaults.text_card_color_end ?? '')}
 						onChange={(value) => onChange('text_card_color_end', value)}
 					/>{/if}

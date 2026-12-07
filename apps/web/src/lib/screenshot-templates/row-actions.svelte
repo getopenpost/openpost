@@ -48,7 +48,7 @@
 			{/snippet}
 		</Tip>
 	{/if}
-	<Tip label={m.templates_duplicate()} hint={count >= maximum ? m.tip_list_full() : ''}>
+	<Tip label={m.common_duplicate()} hint={count >= maximum ? m.tip_list_full() : ''}>
 		{#snippet trigger(tipProps)}
 			<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -58,7 +58,7 @@
 					size="icon-sm"
 					disabled={count >= maximum}
 					onclick={onduplicate}
-					aria-label={m.templates_duplicate()}><ThemeIcon role="copy" class="size-3.5" /></Button
+					aria-label={m.common_duplicate()}><ThemeIcon role="copy" class="size-3.5" /></Button
 				>
 			</span>
 		{/snippet}

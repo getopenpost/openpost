@@ -255,7 +255,7 @@
 			value={scope}
 			options={[
 				{ value: 'clip', label: m.video_editor_speech_scope_clip() },
-				{ value: 'timeline', label: m.video_editor_speech_scope_timeline() }
+				{ value: 'timeline', label: m.video_editor_export_range_all() }
 			]}
 			class="min-w-0 flex-1"
 			onchange={setScope}
@@ -336,7 +336,7 @@
 						editorSettings.set('defaultTranscriptionModel', value as TranscriptionModel)}
 				/>
 				<SelectRow
-					label={m.video_editor_transcribe_language()}
+					label={m.common_language()}
 					value={language || 'auto'}
 					options={languageOptions}
 					onchange={(value) =>
@@ -522,7 +522,7 @@
 			<Section
 				id="speech.captions"
 				label={m.video_editor_speech_captions()}
-				summary={captionsOn ? undefined : m.video_editor_speech_captions_off()}
+				summary={captionsOn ? undefined : m.video_editor_export_captions_off()}
 				defaultOpen
 			>
 				{#snippet actions()}

@@ -30,13 +30,13 @@
 	}
 </script>
 
-<Tip label={m.video_editor_library_favorite({ name })}>
+<Tip label={m.common_favorite({ name })}>
 	{#snippet trigger(props)}
 		<Button
 			{...props}
 			size="icon-xs"
 			variant="ghost"
-			aria-label={m.video_editor_library_favorite({ name })}
+			aria-label={m.common_favorite({ name })}
 			aria-pressed={entry?.favorite ?? false}
 			onclick={toggle}
 			class={`pointer-events-none opacity-0 group-focus-within/library-item:pointer-events-auto group-focus-within/library-item:opacity-100 group-hover/library-item:pointer-events-auto group-hover/library-item:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 ${placement === 'overlay' ? 'absolute! end-1 top-1 z-10 border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)]' : ''} ${entry?.favorite ? 'text-[var(--video-editor-focus)]' : 'text-[var(--video-editor-muted)]'}`}

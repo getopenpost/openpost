@@ -203,7 +203,7 @@
 	let fediverseConnectionID = $state('');
 	let selectedWorkspaceName = $derived(
 		workspaces?.find((workspace) => workspace.id === selectedWorkspaceId)?.name ||
-			m.accounts_select_workspace()
+			m.common_select_workspace()
 	);
 	let toastMessage = $state('');
 	let toastActionHref = $state('');
@@ -340,7 +340,7 @@
 		lastFailedMessage = message;
 		showToast(
 			message,
-			needsBilling ? { href: links.billingHref, label: m.accounts_open_billing() } : undefined
+			needsBilling ? { href: links.billingHref, label: m.common_open_billing() } : undefined
 		);
 	}
 
@@ -391,7 +391,7 @@
 	}
 
 	function accountRemovalActionLabel(account: SocialAccount, kind: AccountRemovalKind): string {
-		if (isConnectorAccount(account)) return m.accounts_connector_remove_action();
+		if (isConnectorAccount(account)) return m.common_remove_from_openpost();
 		if (kind === 'disconnect-destination') return m.accounts_disconnect_destination();
 		const count = grantDestinationCount(account);
 		return count > 1
@@ -438,7 +438,7 @@
 	function accountRemovalConfirmLabel(): string {
 		const action = accountRemovalAction;
 		if (!action) return '';
-		if (isConnectorAccount(action.account)) return m.accounts_connector_remove_action();
+		if (isConnectorAccount(action.account)) return m.common_remove_from_openpost();
 		if (action.kind === 'disconnect-destination') return m.accounts_disconnect_destination();
 		return grantDestinationCount(action.account) > 1
 			? m.accounts_remove_authorization()
@@ -1311,7 +1311,7 @@
 
 	function providerActionLabel(provider: ProviderEntry): string {
 		if (connectingInstallationID && connectingInstallationID === provider.installation_id) {
-			return m.accounts_connector_connecting();
+			return m.common_connecting();
 		}
 		if (provider.status === 'planned') return m.accounts_provider_planned();
 		if (providerCanConnect(provider)) return m.common_connect();
@@ -1319,7 +1319,7 @@
 			case 'retry':
 				return m.accounts_provider_retry_readiness();
 			case 'reconnect':
-				return m.activity_reconnect_account();
+				return m.common_reconnect_account();
 			case 'configure':
 			case 'contact_admin':
 			default:
@@ -1613,7 +1613,7 @@
 					<EmptyState
 						themeIconRole="users"
 						title={m.accounts_no_workspaces_title()}
-						actionLabel={m.accounts_create_workspace()}
+						actionLabel={m.common_create_workspace()}
 						actionHref={links.createWorkspaceHref}
 						variant="muted"
 					/>
@@ -1631,7 +1631,7 @@
 					<!-- Connected Accounts -->
 					<div class={accountsReady && accounts.length === 0 ? '' : 'mb-10'}>
 						{#if !(accountsReady && accounts.length === 0)}<SectionHeader
-								title={m.accounts_connected_channels()}
+								title={m.common_connected_accounts()}
 								description={accountsLoadError && !accountsReady
 									? undefined
 									: m.accounts_connection_summary({
@@ -1923,9 +1923,7 @@
 				>
 					{#snippet summaryEnd()}
 						<span class="text-xs font-normal text-muted-foreground"
-							>{setupRequiredOpen
-								? m.accounts_provider_admin_hide()
-								: m.accounts_provider_admin_show()}</span
+							>{setupRequiredOpen ? m.common_hide() : m.image_editor_show()}</span
 						>
 					{/snippet}
 					<div class="border-t px-3 py-3">
@@ -2021,7 +2019,7 @@
 			id: `${compatModalProvider}-server`,
 			label:
 				compatModalProvider === 'pixelfed'
-					? m.accounts_pixelfed_server_address()
+					? m.accounts_mastodon_server_address()
 					: m.accounts_mastodon_server_address(),
 			placeholder: compatModalProvider === 'pixelfed' ? 'pixelfed.social' : 'mastodon.social',
 			autocomplete: 'url',
@@ -2102,7 +2100,7 @@
 	fields={[
 		{
 			id: 'devnull-username',
-			label: m.accounts_devnull_username(),
+			label: m.common_username(),
 			placeholder: 'octocat',
 			autocomplete: 'username',
 			get value() {
@@ -2162,7 +2160,7 @@
 		}
 	]}
 	loading={discordLoading}
-	loadingLabel={m.accounts_discord_verifying()}
+	loadingLabel={m.common_verifying()}
 	error={discordError}
 	onSubmit={() => void submitDiscordWebhook()}
 	onErrorDismiss={() => (discordError = '')}
@@ -2249,7 +2247,7 @@
 										icon="loading"
 										class="size-4 animate-spin motion-reduce:animate-none"
 									/>
-									{m.accounts_refreshing_profile()}
+									{m.common_refreshing()}
 								{:else}
 									<ThemeIcon role="refresh" class="size-4" aria-hidden="true" />
 									{m.accounts_refresh_profile()}

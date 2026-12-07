@@ -10,9 +10,9 @@
 
 	const { layout } = getEditorShell();
 	const groups: { group: LeftRailGroup; icon: ProtectedIconRole; label: () => string }[] = [
-		{ group: 'media', icon: 'editor-media', label: m.video_editor_tool_media },
+		{ group: 'media', icon: 'editor-media', label: m.common_media },
 		{ group: 'text', icon: 'editor-text', label: m.video_editor_tool_text },
-		{ group: 'effects', icon: 'editor-effects', label: m.video_editor_effects }
+		{ group: 'effects', icon: 'editor-effects', label: m.common_effects }
 	];
 	const buttonClass =
 		'flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded px-1 text-[10px] text-[var(--video-editor-muted)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [&.active]:bg-navigation-active [&.active]:text-navigation-active-foreground';
@@ -49,7 +49,7 @@
 		onclick={() => (layout.mobileEditPane = 'tools')}
 	>
 		<ThemeIcon role="settings" class="size-4" />
-		{m.video_editor_inspector()}
+		{m.common_properties()}
 	</button>
 	<button
 		type="button"

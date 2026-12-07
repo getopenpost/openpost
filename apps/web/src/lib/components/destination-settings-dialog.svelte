@@ -230,9 +230,9 @@
 	function groupLabel(group: SettingGroup): string {
 		switch (group) {
 			case 'content':
-				return m.compose_setting_group_content();
+				return m.settings_instance_content();
 			case 'conversation':
-				return m.compose_setting_group_conversation();
+				return m.compose_ai_objective_conversation();
 			case 'distribution':
 				return m.compose_setting_group_distribution();
 			case 'disclosure':
@@ -419,7 +419,7 @@
 	function finish(): void {
 		if (formatRequired && formatOptions.length > 1 && onFormatChange) {
 			validationKey = '__format__';
-			validationMessage = m.compose_field_required({ field: m.compose_destination_format() });
+			validationMessage = m.common_is_required({ field: m.compose_destination_format() });
 		} else {
 			const missing = missingRequiredSetting();
 			const unmet = missing
@@ -595,7 +595,7 @@
 						id="destination-format"
 						value={formatRequired ? '' : formatValue}
 						options={formatOptions}
-						placeholder={m.compose_choose_format()}
+						placeholder={m.common_choose_a_format()}
 						ariaLabel={m.compose_destination_format()}
 						class="h-11"
 						onValueChange={(value) => {
@@ -681,9 +681,9 @@
 										class="mt-1 h-11 w-full"
 										value={valueAsString(setting.key) || 'inherit'}
 										options={[
-											{ value: 'inherit', label: m.compose_setting_unset() },
-											{ value: 'true', label: m.compose_setting_yes() },
-											{ value: 'false', label: m.compose_setting_no() }
+											{ value: 'inherit', label: m.common_not_specified() },
+											{ value: 'true', label: m.common_yes() },
+											{ value: 'false', label: m.common_no() }
 										]}
 										onValueChange={(value) =>
 											onChange(setting.key, value === 'inherit' ? null : value === 'true')}

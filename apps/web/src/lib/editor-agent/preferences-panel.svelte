@@ -61,7 +61,7 @@
 			showToast(
 				m.editor_agent_preferences_changed(),
 				'success',
-				undo ? { actionLabel: m.video_editor_undo(), onAction: () => void change(undo) } : undefined
+				undo ? { actionLabel: m.common_undo(), onAction: () => void change(undo) } : undefined
 			);
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : String(cause);
@@ -132,7 +132,7 @@
 					<span class="min-w-0 break-words">{rule.rule}</span>
 				</label>
 				<p class="ps-6 text-muted-foreground">
-					{rule.project_id ? m.video_editor_transcript_scope_project() : m.settings_personal()}
+					{rule.project_id ? m.video_editor_shortcuts_section_project() : m.settings_personal()}
 				</p>
 				{#if rule.context}<p class="ps-6 text-muted-foreground">{rule.context}</p>{/if}
 				{#if editingId === rule.id}

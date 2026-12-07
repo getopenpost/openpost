@@ -127,7 +127,7 @@ export class ComposerTextShortening {
 					? m.compose_shortened_truncated_toast()
 					: m.compose_shortened_toast({ limit: options.limit.limit }),
 				result.truncated ? 'warning' : 'success',
-				{ actionLabel: m.compose_shorten_undo(), onAction: this.undoShorten, duration: 10000 }
+				{ actionLabel: m.common_undo(), onAction: this.undoShorten, duration: 10000 }
 			);
 			this.shortenUndo = {
 				postKey: post.key,

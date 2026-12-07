@@ -63,7 +63,7 @@
 					class="h-7 px-2 text-xs"
 					onclick={() => run(ondownload)}
 				>
-					{m.video_editor_export_download()}
+					{m.common_download()}
 				</Button>
 			{/if}
 		</div>

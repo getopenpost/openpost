@@ -51,7 +51,7 @@
 			: viewState === 'error'
 				? m.accounts_callback_attention_heading()
 				: viewState === 'loading'
-					? m.accounts_callback_finishing_heading()
+					? m.accounts_callback_finishing()
 					: m.accounts_callback_attention_heading()
 	);
 	let shellDescription = $derived(

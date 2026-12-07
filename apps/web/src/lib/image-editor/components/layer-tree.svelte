@@ -32,11 +32,11 @@
 	function layerTypeLabel(type: ImageEditorLayer['type']): string {
 		switch (type) {
 			case 'image':
-				return m.image_editor_layer_type_image();
+				return m.common_image();
 			case 'shape':
-				return m.image_editor_layer_type_figure();
+				return m.image_editor_shape_kind();
 			case 'text':
-				return m.image_editor_layer_type_text();
+				return m.video_editor_tool_text();
 			case 'group':
 				return m.image_editor_layer_type_group();
 			case 'paint':
@@ -446,7 +446,7 @@
 		<div class="ms-auto flex items-center gap-1">
 			{#if editor.selectedLayerIDs.length > 1}
 				<span class="me-1 text-xs text-muted-foreground">
-					{m.image_editor_selected_count({ count: editor.selectedLayerIDs.length })}
+					{m.common_selected({ count: editor.selectedLayerIDs.length })}
 				</span>
 			{/if}
 			<Tip label={m.image_editor_add_layer()}>
@@ -583,7 +583,7 @@
 											/>
 										</Button>
 									{/if}
-									<Tip label={m.image_editor_drag_to_reorder()} side="top">
+									<Tip label={m.common_drag_to_reorder()} side="top">
 										{#snippet trigger(tipProps)}
 											<button
 												{...tipProps}

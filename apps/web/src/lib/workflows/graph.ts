@@ -56,7 +56,7 @@ function stepSummary(step: Step): string {
 			if (inputs.social_set_id?.literal) return m.workflows_summary_set();
 			const accounts = inputs.account_ids?.literal;
 			return Array.isArray(accounts) && accounts.length
-				? m.workflows_summary_accounts({ count: accounts.length })
+				? m.day_posts_destination_count({ count: accounts.length })
 				: '';
 		}
 		case 'wait':

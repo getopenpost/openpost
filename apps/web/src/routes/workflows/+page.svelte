@@ -298,7 +298,7 @@
 										? m.workflows_active()
 										: workflow.published_revision
 											? m.workflows_paused()
-											: m.workflows_draft()}</Badge
+											: m.activity_status_draft()}</Badge
 								><ThemeIcon role="chevron-right" class="size-4 shrink-0" /></a
 							>
 							{#if workspaceCtx.currentWorkspace?.role === 'admin'}<Tip
@@ -351,7 +351,7 @@
 			{:else if workflowsQuery.isSuccess && repostsQuery.isSuccess}<EmptyState
 					themeIconRole="repeat"
 					title={m.workflows_no_workflows()}
-					actionLabel={m.workflows_templates()}
+					actionLabel={m.common_start_from_a_template()}
 					onAction={() => goto('/workflows?tab=templates')}
 				/>{/if}
 		{:else if tab === 'templates'}
@@ -366,7 +366,7 @@
 				{/key}
 			{:else}
 				{@const all = templates()}
-				{#each [{ id: 'publishing', label: m.workflows_template_group_publishing(), items: all.filter((item) => item.definition.source.kind !== 'comment_received') }, { id: 'replies', label: m.workflows_template_group_replies(), items: all.filter((item) => item.definition.source.kind === 'comment_received') }] as group (group.id)}
+				{#each [{ id: 'publishing', label: m.notifications_group_publishing(), items: all.filter((item) => item.definition.source.kind !== 'comment_received') }, { id: 'replies', label: m.workflows_template_group_replies(), items: all.filter((item) => item.definition.source.kind === 'comment_received') }] as group (group.id)}
 					<section class="space-y-3" aria-labelledby={`templates-${group.id}`}>
 						<h2 id={`templates-${group.id}`} class="text-sm font-medium text-muted-foreground">
 							{group.label}
@@ -486,7 +486,7 @@
 								class="mt-1 block text-xs text-muted-foreground"
 							>
 								{new Date(run.created_at).toLocaleString()} · {run.mode === 'preview'
-									? m.workflows_preview()
+									? m.compose_preview()
 									: run.mode === 'test'
 										? m.workflows_test_node()
 										: m.workflows_live()}</span

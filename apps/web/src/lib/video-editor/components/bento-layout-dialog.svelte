@@ -321,9 +321,7 @@
 					class="flex flex-col gap-2 rounded-lg border border-border p-3 sm:flex-row sm:items-end"
 				>
 					<label class="min-w-0 flex-1 space-y-1 text-xs">
-						<span class="text-[var(--video-editor-muted)]"
-							>{m.video_editor_bento_preset_name()}</span
-						>
+						<span class="text-[var(--video-editor-muted)]">{m.common_preset_name()}</span>
 						<Input
 							bind:value={presetName}
 							maxlength={80}
@@ -352,7 +350,7 @@
 			</p>
 			<div class="flex gap-2">
 				<Button variant="ghost" onclick={() => (open = false)}>
-					{m.video_editor_bento_cancel()}
+					{m.common_cancel()}
 				</Button>
 				<Button disabled={eligibleIds.length < 2} onclick={applyLayout}>
 					{m.video_editor_bento_apply()}

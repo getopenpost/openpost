@@ -110,14 +110,14 @@
 		<div class="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_2.75rem] items-end gap-2">
 			<div>
 				<label class="sr-only" for="{id}-value-{index}">
-					{valueKey === 'username' ? m.compose_media_tag_username() : m.compose_media_tag_product()}
+					{valueKey === 'username' ? m.common_username() : m.compose_media_tag_product()}
 				</label>
 				<Input
 					id="{id}-value-{index}"
 					class="h-11"
 					value={tag.value}
 					placeholder={valueKey === 'username'
-						? m.compose_media_tag_username()
+						? m.common_username()
 						: m.compose_media_tag_product()}
 					{disabled}
 					oninput={(event) => updateTag(index, 'value', event.currentTarget.value)}

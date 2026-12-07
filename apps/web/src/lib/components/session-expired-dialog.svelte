@@ -163,7 +163,7 @@
 							icon="loading"
 							class="size-4 animate-spin motion-reduce:animate-none"
 						/>{/if}
-					{busy ? m.auth_login_loading() : m.auth_login_submit()}
+					{busy ? m.auth_login_loading() : m.common_sign_in()}
 				</Button>
 			</form>
 		{/if}

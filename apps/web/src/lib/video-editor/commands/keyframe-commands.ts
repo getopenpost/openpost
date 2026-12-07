@@ -70,7 +70,7 @@ function resolveKeys(args: z.infer<typeof keysArgs>): ResolvedKeys | null {
 }
 
 function needsKeys(args: z.infer<typeof keysArgs>): true | string {
-	return (resolveKeys(args)?.keys.length ?? 0) > 0 || m.video_editor_keyframe_reason_select_keys();
+	return (resolveKeys(args)?.keys.length ?? 0) > 0 || m.video_editor_keyframe_select_first();
 }
 
 function idsOf(keys: readonly EditorKeyframe[]): Set<string> {

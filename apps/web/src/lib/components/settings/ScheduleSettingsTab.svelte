@@ -614,8 +614,8 @@ the parent's section rhythm because display: contents would drop it. -->
 							>{m.common_cancel()}</Button
 						>
 						<AsyncActionButton
-							label={m.settings_generate()}
-							pendingLabel={m.settings_generate()}
+							label={m.common_generate()}
+							pendingLabel={m.common_generate()}
 							size="sm"
 							state={generatingSchedule ? 'pending' : 'idle'}
 							disabled={generatingSchedule}
@@ -704,7 +704,7 @@ the parent's section rhythm because display: contents would drop it. -->
 				<div class="min-w-[680px]">
 					<div class="grid grid-cols-[120px_repeat(7,minmax(56px,1fr))_52px] border-b bg-muted/30">
 						<div class="px-4 py-3 text-xs font-semibold text-muted-foreground">
-							{m.settings_time()}
+							{m.batch_time()}
 						</div>
 						{#each dayOrder as dayIndex (dayIndex)}
 							<div class="px-2 py-3 text-center text-xs font-semibold text-muted-foreground">
@@ -782,7 +782,7 @@ the parent's section rhythm because display: contents would drop it. -->
 						{#if workspaceCtx.settings.random_delay_minutes === 0}
 							{m.settings_no_delay()}
 						{:else}
-							±{m.settings_minutes({
+							±{m.common_minutes({
 								minutes: workspaceCtx.settings.random_delay_minutes
 							})}
 						{/if}
@@ -791,10 +791,10 @@ the parent's section rhythm because display: contents would drop it. -->
 						<Select.Item value="0">{m.settings_no_delay()}</Select.Item>
 						{#each [5, 10, 15, 30, 45] as delay (delay)}
 							<Select.Item value={String(delay)}
-								>±{m.settings_minutes({ minutes: delay })}</Select.Item
+								>±{m.common_minutes({ minutes: delay })}</Select.Item
 							>
 						{/each}
-						<Select.Item value="60">±{m.settings_one_hour()}</Select.Item>
+						<Select.Item value="60">±{m.common_1_hour()}</Select.Item>
 					</Select.Content>
 				</Select.Root>
 			</div>
@@ -902,6 +902,6 @@ the parent's section rhythm because display: contents would drop it. -->
 			})
 		: ''}
 	description={m.settings_remove_time_body()}
-	confirmLabel={m.settings_remove()}
+	confirmLabel={m.common_remove()}
 	onConfirm={confirmRemoveTimeRow}
 />

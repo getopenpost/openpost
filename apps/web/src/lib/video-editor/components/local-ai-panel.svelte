@@ -394,7 +394,7 @@
 					</div>
 					<div>
 						<label for="local-ai-speed" class="text-xs text-[var(--video-editor-muted)]">
-							{m.video_editor_local_ai_speed()}
+							{m.video_editor_clip_speed()}
 						</label>
 						<Slider
 							value={speed}
@@ -402,7 +402,7 @@
 							max={speedRange.max}
 							step={0.05}
 							disabled={generating}
-							ariaLabel={m.video_editor_local_ai_speed()}
+							ariaLabel={m.video_editor_clip_speed()}
 							onValueChange={(v) => (speed = v)}
 							class="mt-0.5"
 						/>
@@ -414,12 +414,12 @@
 				{#if engine === 'supertonic'}
 					<div>
 						<label for="local-ai-language" class="block text-xs text-[var(--video-editor-muted)]">
-							{m.video_editor_local_ai_language()}
+							{m.common_language()}
 						</label>
 						<Select.Root type="single" bind:value={language} disabled={generating}>
 							<Select.Trigger
 								id="local-ai-language"
-								aria-label={m.video_editor_local_ai_language()}
+								aria-label={m.common_language()}
 								class="mt-0.5 h-8 w-full justify-between rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-xs text-[var(--video-editor-text)] shadow-none"
 							>
 								<span class="truncate"
@@ -488,7 +488,7 @@
 					>
 						<div class="mb-1 flex items-center justify-between gap-1">
 							<span class="text-xs text-[var(--video-editor-muted)]">
-								{m.video_editor_local_ai_duration({
+								{m.video_editor_record_seconds({
 									seconds: generation.result.duration.toFixed(1)
 								})}
 							</span>
@@ -509,9 +509,7 @@
 								disabled={generation.saving || generation.mediaId !== undefined}
 								onclick={() => void save(generation, false)}
 							>
-								{generation.mediaId
-									? m.video_editor_local_ai_saved()
-									: m.video_editor_local_ai_save()}
+								{generation.mediaId ? m.image_editor_saved() : m.common_save_to_media()}
 							</Button>
 							<Button
 								size="xs"
@@ -522,7 +520,7 @@
 								<ThemeIcon role="add" class="size-3" />
 								{generation.sourceTextItemId
 									? m.video_editor_local_ai_add_and_link()
-									: m.video_editor_local_ai_add_timeline()}
+									: m.video_editor_stock_add_playhead()}
 							</Button>
 						</div>
 					</article>

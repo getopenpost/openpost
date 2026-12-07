@@ -264,7 +264,7 @@
 
 	function destructiveActionConfirmLabel() {
 		if (destructiveAction?.kind === 'session' && destructiveAction.session.current) {
-			return m.settings_sign_out();
+			return m.common_sign_out();
 		}
 		if (destructiveAction?.kind === 'identity') return m.settings_unlink_identity();
 		if (destructiveAction?.kind === 'totp') return m.settings_disable_authenticator();
@@ -1536,7 +1536,7 @@
 									onclick={() => void resendEmailChange()}
 									disabled={emailChangeBusy}
 								>
-									{m.settings_resend_email_change()}
+									{m.common_send_a_new_code()}
 								</Button>
 								<Button
 									type="button"
@@ -1677,7 +1677,7 @@
 														date: formatDate(identity.created_at)
 													})}
 													{#if identity.last_login_at}
-														· {m.settings_identity_last_used({
+														· {m.settings_token_last_used({
 															date: formatDateTime(identity.last_login_at)
 														})}
 													{/if}
@@ -2002,7 +2002,7 @@
 										<p class="truncate text-sm font-medium">{passkey.name}</p>
 										<p class="text-xs text-muted-foreground">
 											{#if passkey.last_used_at && passkey.last_used_at !== '0001-01-01T00:00:00Z'}
-												{m.settings_passkey_last_used({
+												{m.settings_token_last_used({
 													date: formatDateTime(passkey.last_used_at)
 												})}
 											{:else}
@@ -2019,7 +2019,7 @@
 										onclick={() => void requestPasskeyRemoval(passkey.id)}
 										disabled={securityBusy || (!passwordReauthUsable && !hasStepUpMethod)}
 									>
-										{m.settings_remove()}
+										{m.common_remove()}
 									</Button>
 								</li>
 							{/each}
@@ -2146,7 +2146,7 @@
 										class="me-2 h-4 w-4 animate-spin motion-reduce:animate-none"
 									/>
 								{/if}
-								{session.current ? m.settings_sign_out() : m.settings_revoke()}
+								{session.current ? m.common_sign_out() : m.settings_revoke()}
 							</Button>
 						</li>
 					{/each}

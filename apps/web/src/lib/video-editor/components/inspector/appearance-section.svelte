@@ -87,15 +87,10 @@
 	);
 </script>
 
-<Section
-	id="inspector.appearance"
-	label={m.video_editor_property_appearance()}
-	{summary}
-	{defaultOpen}
->
+<Section id="inspector.appearance" label={m.common_appearance()} {summary} {defaultOpen}>
 	<div class="flex flex-col px-2.5" data-testid="clip-appearance-section">
 		<NumberControl
-			label={m.video_editor_clip_opacity()}
+			label={m.common_opacity()}
 			disabled={locked}
 			value={opacity}
 			defaultValue={1}
@@ -108,16 +103,11 @@
 			{...opacityGesture}
 		>
 			{#snippet keyframe()}
-				<PropertyKeyframeButton
-					{items}
-					property="opacity"
-					label={m.video_editor_clip_opacity()}
-					{onedit}
-				/>
+				<PropertyKeyframeButton {items} property="opacity" label={m.common_opacity()} {onedit} />
 			{/snippet}
 		</NumberControl>
 		<SelectRow
-			label={m.video_editor_blend_mode()}
+			label={m.common_blend_mode()}
 			tooltip={isMask ? m.video_editor_blend_mode_mask_hint() : undefined}
 			value={isMask ? 'normal' : blendMode}
 			options={blendOptions}
@@ -127,7 +117,7 @@
 		/>
 		{#if showFades}
 			<NumberControl
-				label={m.video_editor_fade_in()}
+				label={m.video_editor_motion_fade_in()}
 				tooltip={m.video_editor_fade_in_from_black()}
 				disabled={locked}
 				value={fadeIn}
@@ -139,7 +129,7 @@
 				{...fadeInGesture}
 			/>
 			<NumberControl
-				label={m.video_editor_fade_out()}
+				label={m.video_editor_motion_fade_out()}
 				tooltip={m.video_editor_fade_out_to_black()}
 				disabled={locked}
 				value={fadeOut}

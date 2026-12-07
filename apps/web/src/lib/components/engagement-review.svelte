@@ -28,7 +28,7 @@
 		if (state === 'PENDING') return m.engagement_review_pending();
 		if (state === 'APPROVED') return m.engagement_review_approved();
 		if (state === 'REJECTED') return m.engagement_review_rejected();
-		return state || m.engagement_review_unknown();
+		return state || m.common_not_specified();
 	}
 </script>
 
@@ -36,7 +36,7 @@
 	<div class="mt-3 grid gap-2 text-sm" data-review-context>
 		<p>
 			{review.stars == null
-				? m.engagement_review_unknown()
+				? m.common_not_specified()
 				: m.engagement_review_rating({ stars: review.stars })}
 		</p>
 		{#if review.owner_reply}

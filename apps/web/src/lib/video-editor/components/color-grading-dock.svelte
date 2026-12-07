@@ -116,7 +116,7 @@
 		{ id: 'qualifier', label: m.video_editor_color_tab_qualifier() },
 		{ id: 'windows', label: m.video_editor_color_tab_window() },
 		{ id: 'lut', label: m.video_editor_color_tab_lut() },
-		{ id: 'effects', label: m.video_editor_effects() }
+		{ id: 'effects', label: m.common_effects() }
 	]);
 	const dedicatedEffectId = $derived.by((): string | undefined => {
 		if (activePalette === 'qualifier') return 'gpu-secondary-qualifier';

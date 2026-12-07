@@ -51,9 +51,9 @@ const EXTRA_EFFECT_IDS: ReadonlySet<string> = new Set([
 function categoryLabel(category: GpuEffectCategory): string {
 	switch (category) {
 		case 'color':
-			return m.video_editor_gpu_category_color();
+			return m.theme_editor_panel_color();
 		case 'blur':
-			return m.video_editor_gpu_category_blur();
+			return m.common_blur();
 		case 'distort':
 			return m.video_editor_gpu_category_distort();
 		case 'stylize':
@@ -80,7 +80,7 @@ function presetLabel(presetId: string, fallback: string): string {
 		case 'cold':
 			return m.video_editor_effect_preset_cold();
 		case 'warm':
-			return m.video_editor_effect_preset_warm();
+			return m.common_warm();
 		case 'dramatic':
 			return m.video_editor_effect_preset_dramatic();
 		case 'faded':

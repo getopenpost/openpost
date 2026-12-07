@@ -389,11 +389,11 @@
 				<Tabs.List class="grid w-full grid-cols-2">
 					<Tabs.Trigger value="ideas">
 						<ThemeIcon role="sparkles" />
-						{m.meme_generator_ideas_tab()}
+						{m.common_ideas()}
 					</Tabs.Trigger>
 					<Tabs.Trigger value="templates">
 						<ThemeIcon role="image" />
-						{m.meme_generator_templates_tab()}
+						{m.common_templates()}
 					</Tabs.Trigger>
 				</Tabs.List>
 
@@ -585,7 +585,7 @@
 				<Tabs.Content value="templates" class="mt-4 space-y-4">
 					<form class="flex items-end gap-2" onsubmit={submitTemplateSearch}>
 						<div class="min-w-0 flex-1 space-y-1.5">
-							<Label for={`${uid}-search`}>{m.meme_generator_search_label()}</Label>
+							<Label for={`${uid}-search`}>{m.common_search_templates()}</Label>
 							<div class="relative">
 								<ThemeIcon
 									role="search"
@@ -607,7 +607,7 @@
 							{:else}
 								<ThemeIcon role="search" />
 							{/if}
-							{m.media_picker_search_action()}
+							{m.common_search()}
 						</Button>
 					</form>
 
@@ -698,7 +698,7 @@
 								{#if templatesLoadingMore}
 									<ProtectedIcon icon="loading" class="animate-spin motion-reduce:animate-none" />
 								{/if}
-								{m.meme_generator_show_more()}
+								{m.common_show_more()}
 							</Button>
 						{/if}
 					{:else if !templatesError}
@@ -706,7 +706,7 @@
 							themeIconRole="search"
 							title={m.meme_generator_templates_empty_title()}
 							description={m.meme_generator_templates_empty_body()}
-							actionLabel={searchedFor ? m.media_clear_search() : undefined}
+							actionLabel={searchedFor ? m.posts_clear_search() : undefined}
 							onAction={searchedFor
 								? () => {
 										templateSearch = '';

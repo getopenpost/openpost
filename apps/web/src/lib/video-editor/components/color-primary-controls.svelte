@@ -67,9 +67,9 @@
 	const wheelDescriptors = EDITOR_COLOR_WHEELS;
 	const channelIndices = [0, 1, 2] as const;
 	const channelLabels = [
-		m.video_editor_color_channel_red,
-		m.video_editor_color_channel_green,
-		m.video_editor_color_channel_blue
+		m.video_editor_curves_red,
+		m.video_editor_curves_green,
+		m.video_editor_curves_blue
 	] as const;
 	const channelNames = ['red', 'green', 'blue'] as const;
 
@@ -563,7 +563,7 @@
 					step={display.step}
 					precision={display.decimals}
 					suffix={display.suffix}
-					placeholder={m.image_editor_mixed_value()}
+					placeholder={m.common_mixed()}
 					onValueChange={(next) => updateParameter(name, parameterFromDisplay(name, next))}
 					onValueCommit={(next) => commitParameter(name, parameterFromDisplay(name, next))}
 					onValueCancel={() => cancelParameter(name)}
@@ -576,7 +576,7 @@
 					step={display.step}
 					value={displayParameter(name) ??
 						Number(defaults[name] ?? 0) * display.scale + display.bias}
-					ariaValueText={parameterIsMixed(name) ? m.image_editor_mixed_value() : undefined}
+					ariaValueText={parameterIsMixed(name) ? m.common_mixed() : undefined}
 					ariaLabel={gpuParamLabel(param)}
 					onValueChange={(nextValue) =>
 						updateParameter(name, parameterFromDisplay(name, nextValue))}
@@ -746,7 +746,7 @@
 									precision={descriptor.display.decimals}
 									valueWidth="100%"
 									class="wheel-chip"
-									placeholder={m.image_editor_mixed_value()}
+									placeholder={m.common_mixed()}
 									onValueChange={(next) =>
 										updateParameter(descriptor.level, levelFromDisplay(descriptor, next))}
 									onValueCommit={(next) =>
@@ -768,7 +768,7 @@
 									precision={descriptor.display.decimals}
 									valueWidth="100%"
 									class="wheel-chip wheel-chip-{channelNames[channelIndex]}"
-									placeholder={m.image_editor_mixed_value()}
+									placeholder={m.common_mixed()}
 									onValueChange={(next) => updateChannel(descriptor, channelIndex, next, 'live')}
 									onValueCommit={(next) => updateChannel(descriptor, channelIndex, next, 'commit')}
 									onValueCancel={() => cancelChannel(descriptor)}
@@ -783,9 +783,7 @@
 								max={levelRange.max}
 								step={descriptor.display.step}
 								value={displayLevel(descriptor) ?? descriptor.display.bias}
-								ariaValueText={parameterIsMixed(descriptor.level)
-									? m.image_editor_mixed_value()
-									: undefined}
+								ariaValueText={parameterIsMixed(descriptor.level) ? m.common_mixed() : undefined}
 								ariaLabel={m.video_editor_color_wheel_master({ wheel: label(descriptor.level) })}
 								onValueChange={(nextValue) =>
 									updateParameter(descriptor.level, levelFromDisplay(descriptor, nextValue))}
@@ -812,7 +810,7 @@
 			onclick={() => (showMore = !showMore)}
 			data-color-more
 		>
-			{showMore ? m.video_editor_color_fewer() : m.video_editor_color_more()}
+			{showMore ? m.video_editor_color_fewer() : m.sidebar_more()}
 			<ThemeIcon role={showMore ? 'chevron-up' : 'chevron-down'} class="size-3" />
 		</button>
 	</div>

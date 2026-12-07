@@ -30,7 +30,9 @@
 	const eq = $derived(readEqTarget(target));
 	const preset = $derived(eq.mixed ? null : (findAudioEqPresetId(eq.settings) ?? 'custom'));
 	const options = $derived([
-		...(preset === 'custom' ? [{ value: 'custom', label: m.video_editor_audio_eq_custom() }] : []),
+		...(preset === 'custom'
+			? [{ value: 'custom', label: m.video_editor_project_preset_custom() }]
+			: []),
 		...AUDIO_EQ_PRESETS.map((entry) => ({ value: entry.id, label: eqPresetLabel(entry.id) }))
 	]);
 	const gesture = createEqTargetGesture(
@@ -63,11 +65,11 @@
 
 	const summary = $derived(
 		eq.enabled === null || eq.mixed
-			? m.video_editor_property_mixed()
+			? m.common_mixed()
 			: !eq.enabled
 				? m.video_editor_audio_eq_bypassed()
 				: preset === 'custom'
-					? m.video_editor_audio_eq_custom()
+					? m.video_editor_project_preset_custom()
 					: preset
 						? eqPresetLabel(preset)
 						: undefined

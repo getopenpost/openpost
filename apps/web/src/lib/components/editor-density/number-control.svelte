@@ -16,7 +16,7 @@
 	 * `createPropertyGesture(...)` callbacks.
 	 *
 	 * ```svelte
-	 * <NumberControl label={m.video_editor_rotation()} value={rotation} min={-180} max={180}
+	 * <NumberControl label={m.common_rotation()} value={rotation} min={-180} max={180}
 	 *   unit="°" defaultValue={0} {...rotationGesture}>
 	 *   {#snippet keyframe()}<PropertyKeyframeButton ... />{/snippet}
 	 * </NumberControl>
@@ -186,7 +186,7 @@
 			parse={read}
 			suffix={unit}
 			resetValue={defaultValue}
-			placeholder={m.video_editor_property_mixed()}
+			placeholder={m.common_mixed()}
 			{disabled}
 			onbegin={() => gesture.begin()}
 			onValueChange={(next) => gesture.input(next)}

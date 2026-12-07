@@ -131,14 +131,14 @@
 	const kindOptions = $derived(
 		stockMediaKindsForProviders(providers, accept).map((value) => ({
 			value,
-			label: value === 'photo' ? m.stock_media_photos() : m.stock_media_videos()
+			label: value === 'photo' ? m.stock_media_photos() : m.common_videos()
 		}))
 	);
 	const orientationOptions = $derived([
 		{ value: '', label: m.stock_filter_any_orientation() },
-		{ value: 'landscape', label: m.stock_filter_landscape() },
-		{ value: 'portrait', label: m.stock_filter_portrait() },
-		...(provider !== 'pixabay' ? [{ value: 'square', label: m.stock_filter_square() }] : [])
+		{ value: 'landscape', label: m.common_landscape() },
+		{ value: 'portrait', label: m.common_portrait() },
+		...(provider !== 'pixabay' ? [{ value: 'square', label: m.media_square() }] : [])
 	]);
 	const selectingAsset = $derived(results.find((asset) => asset.external_id === selecting) ?? null);
 	const emptyMessage = $derived(
@@ -315,7 +315,7 @@
 	{#if !compact}
 		<div>
 			<h2 class="text-base font-semibold">
-				{m.stock_media_search()}
+				{m.common_search_stock_media()}
 			</h2>
 		</div>
 	{/if}
@@ -376,21 +376,21 @@
 						bind:value={query}
 						class="ps-9"
 						placeholder={m.stock_media_query_placeholder()}
-						aria-label={m.stock_media_search()}
+						aria-label={m.common_search_stock_media()}
 					/>
 				</div>
 				<AppSelect
 					value={provider}
 					onValueChange={changeProvider}
 					options={providerOptions}
-					ariaLabel={m.stock_media_provider()}
+					ariaLabel={m.common_provider()}
 				/>
 				{#if kindOptions.length > 1}
 					<AppSelect
 						value={kind}
 						onValueChange={changeKind}
 						options={kindOptions}
-						ariaLabel={m.stock_media_kind()}
+						ariaLabel={m.media_type()}
 					/>
 				{/if}
 				<Button type="submit" disabled={!query.trim() || !provider || searching}>
@@ -398,7 +398,7 @@
 							icon="loading"
 							class="size-4 animate-spin motion-reduce:animate-none"
 						/>{:else}<ThemeIcon role="search" class="size-4" />{/if}
-					{m.stock_media_search_action()}
+					{m.common_search()}
 				</Button>
 			</div>
 
@@ -410,7 +410,7 @@
 					onclick={() => (filtersOpen = !filtersOpen)}
 				>
 					<ThemeIcon role="controls" />
-					{m.stock_filters()}
+					{m.common_filters()}
 					{#if activeFilterCount > 0}<span class="font-mono text-xs">{activeFilterCount}</span>{/if}
 					<ThemeIcon
 						role="chevron-down"
@@ -430,7 +430,7 @@
 				{/if}
 				{#if activeFilterCount > 0}
 					<Button type="button" variant="ghost" size="sm" onclick={resetFilters}
-						>{m.stock_filters_clear()}</Button
+						>{m.common_clear_filters()}</Button
 					>
 				{/if}
 			</div>
@@ -439,7 +439,7 @@
 				<div class="grid gap-3 rounded-xl border bg-muted/15 p-3 sm:grid-cols-2 lg:grid-cols-3">
 					{#if availableFilters.has('orientation')}
 						<label class="grid gap-1 text-xs text-muted-foreground">
-							<span>{m.stock_filter_orientation()}</span>
+							<span>{m.common_orientation()}</span>
 							<AppSelect bind:value={orientation} options={orientationOptions} class="h-10" />
 						</label>
 					{/if}
@@ -450,9 +450,9 @@
 								bind:value={size}
 								options={[
 									{ value: '', label: m.stock_filter_any_size() },
-									{ value: 'small', label: m.stock_filter_small() },
+									{ value: 'small', label: m.templates_small() },
 									{ value: 'medium', label: m.stock_filter_medium() },
-									{ value: 'large', label: m.stock_filter_large() }
+									{ value: 'large', label: m.templates_large() }
 								]}
 								class="h-10"
 							/>
@@ -460,13 +460,13 @@
 					{/if}
 					{#if availableFilters.has('color')}
 						<label class="grid gap-1 text-xs text-muted-foreground">
-							<span>{m.stock_filter_color()}</span>
+							<span>{m.video_editor_marker_color()}</span>
 							<AppSelect bind:value={color} options={colorOptions()} class="h-10 capitalize" />
 						</label>
 					{/if}
 					{#if availableFilters.has('order')}
 						<label class="grid gap-1 text-xs text-muted-foreground">
-							<span>{m.stock_filter_order()}</span>
+							<span>{m.common_order()}</span>
 							<AppSelect
 								bind:value={order}
 								options={[
@@ -474,7 +474,7 @@
 									...(provider === 'unsplash'
 										? [{ value: 'relevant', label: m.stock_filter_relevant() }]
 										: [{ value: 'popular', label: m.stock_filter_popular() }]),
-									{ value: 'latest', label: m.stock_filter_latest() }
+									{ value: 'latest', label: m.common_newest() }
 								]}
 								class="h-10"
 							/>
@@ -500,7 +500,7 @@
 					{/if}
 					{#if availableFilters.has('category')}
 						<label class="grid gap-1 text-xs text-muted-foreground">
-							<span>{m.stock_filter_category()}</span>
+							<span>{m.common_category()}</span>
 							<AppSelect
 								bind:value={category}
 								options={[
@@ -623,7 +623,7 @@
 			<div class="flex items-center justify-between gap-3">
 				<p class="text-sm text-muted-foreground">
 					{total > 0
-						? m.stock_results_count({ shown: results.length, total })
+						? m.posts_results_count({ shown: results.length, total })
 						: m.stock_results_shown({ count: results.length })}
 				</p>
 			</div>
@@ -754,7 +754,7 @@
 								icon="loading"
 								class="animate-spin motion-reduce:animate-none"
 							/>{/if}
-						{m.stock_load_more()}
+						{m.common_load_more()}
 					</Button>
 				</div>
 			{/if}

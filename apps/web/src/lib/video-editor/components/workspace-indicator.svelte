@@ -63,13 +63,13 @@
 			align="end"
 			sideOffset={8}
 			role="dialog"
-			aria-label={m.video_editor_workspaces()}
+			aria-label={m.common_editor_workspaces()}
 			class="video-editor-theme w-56 border-border bg-popover p-2 text-popover-foreground"
 		>
 			<p
 				class="px-2 py-1.5 text-[10px] font-medium tracking-wide text-[var(--video-editor-muted)] uppercase"
 			>
-				{m.video_editor_workspaces()}
+				{m.common_editor_workspaces()}
 			</p>
 
 			<div class="flex flex-col">
@@ -123,10 +123,10 @@
 									void removeWorkspace(workspace.id);
 								}}
 							>
-								{m.video_editor_workspace_remove()}
+								{m.common_remove()}
 							</Button>
 						{:else}
-							<Tip label={m.video_editor_workspace_remove_named({ name: workspace.name })}>
+							<Tip label={m.media_upload_remove({ name: workspace.name })}>
 								{#snippet trigger(props)}
 									<Button
 										{...props}
@@ -135,7 +135,7 @@
 										size="icon-sm"
 										class="shrink-0 text-[var(--video-editor-muted)] hover:text-destructive"
 										disabled={gate.busy}
-										aria-label={m.video_editor_workspace_remove_named({ name: workspace.name })}
+										aria-label={m.media_upload_remove({ name: workspace.name })}
 										onclick={(event) => {
 											event.stopPropagation();
 											confirmRemoveId = workspace.id;

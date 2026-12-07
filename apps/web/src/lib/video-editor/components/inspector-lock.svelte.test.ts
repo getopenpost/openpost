@@ -141,7 +141,7 @@ it('keeps the text menu and corner-pin section usable while locked edit controls
 	await expect
 		.element(
 			caption.getByRole('button', {
-				name: m.video_editor_caption_bold(),
+				name: m.common_bold(),
 				exact: true
 			})
 		)
@@ -170,7 +170,7 @@ it('edits unlocked caption bold through the control and preserves Undo, Redo and
 		onedit: vi.fn()
 	});
 	const bold = screen.getByRole('button', {
-		name: m.video_editor_caption_bold(),
+		name: m.common_bold(),
 		exact: true
 	});
 	bold.element().focus();

@@ -59,9 +59,9 @@
 	let openMenuID = $state('');
 
 	function typeLabel(media: MediaItem): string {
-		if (isVideo(media.mime_type)) return m.media_kind_video();
-		if (isAudio(media.mime_type)) return m.media_audio();
-		if (isImage(media.mime_type)) return m.media_kind_image();
+		if (isVideo(media.mime_type)) return m.common_video();
+		if (isAudio(media.mime_type)) return m.common_audio();
+		if (isImage(media.mime_type)) return m.common_image();
 		return media.mime_type;
 	}
 
@@ -126,15 +126,15 @@
 		</colgroup>
 		<thead class="border-b bg-muted/30 text-xs text-muted-foreground">
 			<tr>
-				<th scope="col" class="px-2 py-2"><span class="sr-only">{m.media_preview()}</span></th>
+				<th scope="col" class="px-2 py-2"><span class="sr-only">{m.compose_preview()}</span></th>
 				{@render sortHeader('name', m.media_filename(), 'name')}
 				<th scope="col" class="px-2 py-2 text-start font-medium">{m.media_type()}</th>
 				{@render sortHeader('size', m.media_sort_size(), 'size')}
-				<th scope="col" class="px-2 py-2 text-start font-medium">{m.media_dimensions()}</th>
-				<th scope="col" class="px-2 py-2 text-start font-medium">{m.media_tags()}</th>
+				<th scope="col" class="px-2 py-2 text-start font-medium">{m.common_dimensions()}</th>
+				<th scope="col" class="px-2 py-2 text-start font-medium">{m.common_tags()}</th>
 				<th scope="col" class="px-2 py-2 text-start font-medium">{m.media_used_by()}</th>
 				{@render sortHeader('date', m.media_created(), sort === 'newest' ? 'oldest' : 'newest')}
-				<th scope="col" class="px-2 py-2"><span class="sr-only">{m.media_actions()}</span></th>
+				<th scope="col" class="px-2 py-2"><span class="sr-only">{m.common_actions()}</span></th>
 			</tr>
 		</thead>
 		<tbody class="divide-y">
@@ -224,7 +224,7 @@
 								</td>
 								<td class="px-1 text-end">
 									{#if trash && canEdit}
-										<Tip label={m.media_trash_restore()}>
+										<Tip label={m.common_restore()}>
 											{#snippet trigger(tipProps)}
 												<Button
 													{...tipProps}
@@ -239,7 +239,7 @@
 										</Tip>
 									{:else if !selecting && entries.length > 0}
 										<ObjectActionsMenu
-											label={m.media_actions_for({ name })}
+											label={m.common_actions_for({ name })}
 											{entries}
 											bind:open={
 												() => openMenuID === media.id, (next) => (openMenuID = next ? media.id : '')

@@ -32,11 +32,11 @@
 		editorSession.saveError
 			? editorSession.saveConflict
 				? m.video_editor_conflict_title()
-				: m.video_editor_save_failed()
+				: m.common_save_failed()
 			: editorSession.saving
-				? m.video_editor_saving()
+				? m.common_saving()
 				: dirty
-					? m.video_editor_status_unsaved()
+					? m.common_unsaved_changes()
 					: savedLabel
 	);
 	const agentLabel = $derived(
@@ -186,7 +186,7 @@
 			{#if editorSession.saveError || dirty}
 				<Button size="xs" variant="outline" onclick={saveAction}>
 					{editorSession.saveConflict
-						? m.video_editor_history()
+						? m.common_version_history()
 						: editorSession.saveError
 							? m.common_retry()
 							: m.video_editor_status_save_now()}
@@ -200,7 +200,7 @@
 				<span class="min-w-0 flex-1 truncate">{lastSavedLabel}</span>
 				{#if shell.env.cloudStorage}
 					<Button size="xs" variant="ghost" onclick={() => dialogs.openHistory()}>
-						{m.video_editor_history()}
+						{m.common_version_history()}
 					</Button>
 				{/if}
 			</p>

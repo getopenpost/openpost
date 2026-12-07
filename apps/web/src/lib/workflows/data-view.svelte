@@ -172,10 +172,10 @@
 		</div>
 		<Tabs.Root value={mode} onValueChange={(next) => (chosen = next as typeof mode)}>
 			<Tabs.List aria-label={label}>
-				{#if preview}<Tabs.Trigger value="preview">{m.workflows_preview_tab()}</Tabs.Trigger>{/if}
+				{#if preview}<Tabs.Trigger value="preview">{m.compose_preview()}</Tabs.Trigger>{/if}
 				<Tabs.Trigger value="schema">{m.workflows_schema()}</Tabs.Trigger>
 				<Tabs.Trigger value="table">{m.workflows_table()}</Tabs.Trigger>
-				<Tabs.Trigger value="json">{m.workflows_json()}</Tabs.Trigger>
+				<Tabs.Trigger value="json">{m.common_json()}</Tabs.Trigger>
 			</Tabs.List>
 		</Tabs.Root>
 	</header>

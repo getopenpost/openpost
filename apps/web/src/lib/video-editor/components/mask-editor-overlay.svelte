@@ -126,7 +126,7 @@
 		},
 		{
 			id: 'delete',
-			label: m.video_editor_mask_delete_points(),
+			label: m.common_delete(),
 			icon: 'editor-delete' as const,
 			run: deleteSelection
 		}
@@ -166,7 +166,7 @@
 				aria-pressed={penMode}
 				onclick={startDrawNew}
 			>
-				{m.video_editor_mask_mode_draw()}
+				{m.common_draw()}
 			</button>
 			<button
 				type="button"
@@ -179,7 +179,7 @@
 					status = '';
 				}}
 			>
-				{m.video_editor_mask_mode_edit()}
+				{m.common_edit()}
 			</button>
 		</div>
 		{#if !penMode}

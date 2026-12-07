@@ -45,7 +45,7 @@
 		class="video-editor-theme w-[calc(100%_-_2rem)] max-w-[560px] border-border bg-popover text-popover-foreground sm:max-w-[560px]"
 	>
 		<Dialog.Header>
-			<Dialog.Title>{m.video_editor_project_settings()}</Dialog.Title>
+			<Dialog.Title>{m.video_editor_menu_project_settings()}</Dialog.Title>
 		</Dialog.Header>
 		{#if target}
 			<ProjectSettingsForm

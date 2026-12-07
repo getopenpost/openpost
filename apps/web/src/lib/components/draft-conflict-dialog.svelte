@@ -83,7 +83,7 @@
 				{m.draft_conflict_overwrite()}
 			</Button>
 			<Button variant="ghost" disabled={Boolean(pendingAction)} onclick={() => (open = false)}>
-				{m.draft_conflict_keep_editing()}
+				{m.common_keep_editing()}
 			</Button>
 		</Dialog.Footer>
 	</Dialog.Content>

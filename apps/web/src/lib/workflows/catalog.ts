@@ -60,7 +60,7 @@ const actionLabels = {
 	date: m.workflows_date,
 	tracking_link: m.workflows_tracking_link,
 	read_feed: m.workflows_read_feed,
-	create_draft: m.workflows_create_draft,
+	create_draft: m.common_create_draft,
 	build_draft: m.workflows_build_draft,
 	approval: m.workflows_approval,
 	schedule: m.workflows_schedule,
@@ -258,7 +258,7 @@ export function sourceLabel(kind: Definition['source']['kind']): string {
 		manual: m.workflows_manual(),
 		github_release: m.workflows_github(),
 		rss: m.workflows_rss(),
-		rendition_published: m.workflows_published(),
+		rendition_published: m.common_post_published(),
 		interval: m.workflows_interval(),
 		publication_created: m.workflows_post_created(),
 		rendition_failed: m.workflows_post_failed()
@@ -367,7 +367,7 @@ export function templates(): {
 	const draft: Step = {
 		id: 'draft',
 		kind: 'create_draft',
-		name: m.workflows_create_draft(),
+		name: m.common_create_draft(),
 		inputs: {
 			text: literal('{{source.title}}\n\n{{source.body}}\n\n{{source.url}}'),
 			title: reference('source.title'),
@@ -780,19 +780,19 @@ export function createAvailableReferences(
 export function runStateLabel(state: string): string {
 	switch (state) {
 		case 'queued':
-			return m.workflows_queued();
+			return m.common_queued();
 		case 'running':
 			return m.workflows_running();
 		case 'waiting':
-			return m.workflows_waiting();
+			return m.common_waiting();
 		case 'awaiting_approval':
 			return m.workflows_awaiting_approval();
 		case 'succeeded':
-			return m.workflows_succeeded();
+			return m.common_completed();
 		case 'failed':
-			return m.workflows_failed();
+			return m.activity_status_failed();
 		case 'cancelled':
-			return m.workflows_cancelled();
+			return m.common_cancelled();
 		default:
 			return state;
 	}

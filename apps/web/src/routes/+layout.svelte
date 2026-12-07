@@ -50,25 +50,25 @@
 		editor_mention_limit: m.editor_mention_limit,
 		editor_mention_account_required: m.editor_mention_account_required,
 
-		editor_mentions: m.editor_mentions,
+		editor_mentions: m.common_mentions,
 		editor_searching: m.editor_searching,
 		editor_no_matches: m.editor_no_matches,
 		editor_lookup_failed: m.editor_lookup_failed,
-		editor_retry: m.editor_retry,
+		editor_retry: m.common_retry,
 
 		calendar_next: m.calendar_next,
 		calendar_previous: m.calendar_previous,
-		calendar_label: m.calendar_label,
+		calendar_label: m.common_calendar,
 		common_close: m.common_close,
 		common_toggle_sidebar: m.common_toggle_sidebar,
 		common_mobile_sidebar_description: m.common_mobile_sidebar_description,
 		common_sidebar: m.common_sidebar,
 		chart_keyboard_help: m.chart_keyboard_help,
-		chart_category: m.chart_category,
+		chart_category: m.common_category,
 		chart_series: m.chart_series,
 		chart_spotlight: (label) => m.chart_spotlight({ label }),
 		chart_slices: m.chart_slices,
-		chart_value: m.chart_value,
+		chart_value: m.common_value,
 		chart_share: m.chart_share,
 		chart_slice_keyboard_help: m.chart_slice_keyboard_help,
 		chart_axis: m.chart_axis,
@@ -88,10 +88,10 @@
 		color_picker_recent_colors: m.image_editor_recent_colors,
 		color_picker_hex_color: m.image_editor_hex_color,
 		color_picker_hex_invalid: m.color_picker_hex_invalid,
-		color_picker_hue: m.image_editor_hue,
-		color_picker_saturation: m.image_editor_saturation,
+		color_picker_hue: m.common_hue,
+		color_picker_saturation: m.common_saturation,
 		color_picker_lightness: m.image_editor_lightness,
-		color_picker_opacity: m.theme_editor_opacity
+		color_picker_opacity: m.common_opacity
 	});
 	const unsavedChanges = setUnsavedChanges(new UnsavedChangesContext());
 	const publicationQueryInvalidationBridge = createPublicationQueryInvalidationBridge(queryClient);
@@ -720,9 +720,9 @@
 			allowLabel={m.telemetry_consent_accept()}
 			cookielessLabel={m.telemetry_consent_cookieless()}
 			cookielessDescription={m.telemetry_consent_cookieless_description()}
-			optionsLabel={m.telemetry_consent_options()}
-			offLabel={m.telemetry_consent_decline()}
-			privacyLabel={m.telemetry_consent_privacy()}
+			optionsLabel={m.common_more_options()}
+			offLabel={m.common_decline()}
+			privacyLabel={m.common_details()}
 			privacyHref="https://openpo.st/privacy"
 			closeLabel={m.common_close()}
 		/>
@@ -770,10 +770,10 @@
 						logoHref="/"
 					>
 						<div class="grid gap-2 sm:grid-cols-2">
-							<Button href={resolve('login')} class="min-h-11 w-full">{m.landing_sign_in()}</Button>
+							<Button href={resolve('login')} class="min-h-11 w-full">{m.common_sign_in()}</Button>
 
 							<Button href={resolve('register')} variant="outline" class="min-h-11 w-full"
-								>{m.landing_create_account()}</Button
+								>{m.common_create_account()}</Button
 							>
 						</div>
 					</StandaloneShell>

@@ -67,30 +67,30 @@
 		typewriter: m.video_editor_text_motion_typewriter(),
 		'fade-up': m.video_editor_text_motion_fade_up(),
 		rise: m.video_editor_text_motion_rise(),
-		cascade: m.video_editor_text_motion_cascade(),
+		cascade: m.video_editor_gpu_option_cascade(),
 		pop: m.video_editor_text_motion_pop(),
 		'blur-in': m.video_editor_text_motion_blur_in(),
 		'slide-mask': m.video_editor_text_motion_slide_mask(),
 		'wave-in': m.video_editor_text_motion_wave_in(),
 		'fade-down': m.video_editor_text_motion_fade_down(),
 		sink: m.video_editor_text_motion_sink(),
-		'pop-out': m.video_editor_text_motion_pop_out(),
+		'pop-out': m.video_editor_motion_pop_out(),
 		'blur-out': m.video_editor_text_motion_blur_out(),
 		'typewriter-erase': m.video_editor_text_motion_typewriter_erase(),
-		pulse: m.video_editor_text_motion_pulse(),
-		wave: m.video_editor_text_motion_wave(),
+		pulse: m.common_pulse(),
+		wave: m.image_editor_curve_wave(),
 		shimmer: m.video_editor_text_motion_shimmer(),
 		swing: m.video_editor_text_motion_swing()
 	});
 	const slotLabels = $derived<Record<TextMotionSlot, string>>({
 		in: m.video_editor_text_motion_in(),
 		out: m.video_editor_text_motion_out(),
-		loop: m.video_editor_text_motion_loop()
+		loop: m.video_editor_lottie_loop()
 	});
 	const unitLabels = $derived<Record<TextMotionUnit, string>>({
 		character: m.video_editor_text_motion_character(),
 		word: m.video_editor_text_motion_word(),
-		line: m.video_editor_text_motion_line(),
+		line: m.video_editor_text_line(),
 		'whole-clip': m.video_editor_text_motion_whole_clip()
 	});
 	const orderLabels = $derived<Record<TextMotionOrder, string>>({
@@ -160,7 +160,7 @@
 					{/snippet}
 				</Tip>
 			</div>
-			<span>{m.video_editor_motion_selected({ count: String(selectedTextItems.length) })}</span>
+			<span>{m.common_selected({ count: String(selectedTextItems.length) })}</span>
 		</header>
 		{#if appliedBands.length > 0}
 			<div class="applied-row" data-testid="text-motion-applied">
@@ -203,7 +203,7 @@
 								class:active
 								aria-pressed={active}
 								aria-label={active
-									? m.video_editor_text_motion_remove({ name: presetLabels[preset.id] })
+									? m.media_upload_remove({ name: presetLabels[preset.id] })
 									: presetLabels[preset.id]}
 								onclick={() => togglePreset(slot, preset)}
 								>{presetLabels[preset.id]}{active ? ' ×' : ''}</button
@@ -214,7 +214,7 @@
 				{#if effect}
 					<div class="controls mt-1.5">
 						<SliderRow
-							label={m.video_editor_text_motion_duration()}
+							label={m.common_duration()}
 							value={effect.durationFrames}
 							min={1}
 							max={90}
@@ -226,7 +226,7 @@
 						/>
 						{#if slot !== 'loop'}
 							<SliderRow
-								label={m.video_editor_text_motion_offset()}
+								label={m.video_editor_gpu_param_offset()}
 								value={effect.offsetFrames ?? 0}
 								min={0}
 								max={Math.max(0, maxOffsetFor(slot))}
@@ -249,7 +249,7 @@
 							onValueCommit={(value) => commitEdit(slot, { staggerFrames: value })}
 						/>
 						<SliderRow
-							label={m.video_editor_text_motion_intensity()}
+							label={m.video_editor_gpu_param_intensity()}
 							value={effect.intensity}
 							min={0}
 							max={2}
@@ -262,19 +262,19 @@
 						/>
 						<div class="select-row">
 							<label
-								>{m.video_editor_text_motion_unit()}<AppSelect
+								>{m.common_unit()}<AppSelect
 									value={effect.unit ?? getTextMotionPreset(effect.presetId).unit}
 									options={units.map((unit) => ({ value: unit, label: unitLabels[unit] }))}
-									ariaLabel={m.video_editor_text_motion_unit()}
+									ariaLabel={m.common_unit()}
 									onValueChange={(value) => commitEdit(slot, { unit: value as TextMotionUnit })}
 									class="h-[25px] text-xs"
 								/></label
 							>
 							<label
-								>{m.video_editor_text_motion_order()}<AppSelect
+								>{m.common_order()}<AppSelect
 									value={effect.order}
 									options={orders.map((order) => ({ value: order, label: orderLabels[order] }))}
-									ariaLabel={m.video_editor_text_motion_order()}
+									ariaLabel={m.common_order()}
 									onValueChange={(value) => commitEdit(slot, { order: value as TextMotionOrder })}
 									class="h-[25px] text-xs"
 								/></label

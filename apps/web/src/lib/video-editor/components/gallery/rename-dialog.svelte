@@ -52,7 +52,7 @@
 			<Input
 				bind:value={draft}
 				maxlength={120}
-				aria-label={m.video_editor_library_name()}
+				aria-label={m.media_sort_name()}
 				aria-invalid={error ? true : undefined}
 				autofocus
 			/>

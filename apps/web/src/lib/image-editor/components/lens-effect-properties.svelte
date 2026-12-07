@@ -31,7 +31,7 @@
 				{ value: 'flare', label: m.image_editor_lens_flare() },
 				{ value: 'starburst', label: m.image_editor_lens_starburst() },
 				{ value: 'mist', label: m.image_editor_lens_mist() },
-				{ value: 'prism', label: m.image_editor_lens_prism() },
+				{ value: 'prism', label: m.common_prism() },
 				{ value: 'bokeh', label: m.image_editor_lens_bokeh() }
 			]}
 			onValueChange={(value) => {
@@ -43,7 +43,7 @@
 		/>
 	</label>
 	{#if effect}
-		{#each [{ key: 'amount', label: m.image_editor_lens_amount() }, { key: 'threshold', label: m.image_editor_lens_threshold() }, { key: 'size', label: m.image_editor_lens_size() }] as field (field.key)}
+		{#each [{ key: 'amount', label: m.common_strength() }, { key: 'threshold', label: m.image_editor_lens_threshold() }, { key: 'size', label: m.video_editor_property_size() }] as field (field.key)}
 			<SliderRow
 				label={field.label}
 				value={effect[field.key as 'amount' | 'threshold' | 'size'] * 100}
@@ -58,7 +58,7 @@
 		{/each}
 		{#if effect.kind !== 'mist'}
 			<SliderRow
-				label={m.image_editor_lens_angle()}
+				label={m.image_editor_shadow_angle()}
 				value={effect.angle}
 				min={-180}
 				max={180}

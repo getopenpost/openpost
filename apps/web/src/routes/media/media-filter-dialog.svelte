@@ -51,7 +51,7 @@
 				<AppSelect
 					bind:value={draft.usage}
 					options={[
-						{ value: 'all', label: m.media_filter_all() },
+						{ value: 'all', label: m.common_all() },
 						{ value: 'unused', label: m.media_filter_unused() }
 					]}
 					class="h-11 w-full"
@@ -64,9 +64,9 @@
 					ariaLabel={m.media_type()}
 					options={[
 						{ value: 'all', label: m.media_all_types() },
-						{ value: 'image', label: m.media_images() },
-						{ value: 'video', label: m.media_videos() },
-						{ value: 'audio', label: m.media_audio() }
+						{ value: 'image', label: m.common_images() },
+						{ value: 'video', label: m.common_videos() },
+						{ value: 'audio', label: m.common_audio() }
 					]}
 					class="h-11 w-full"
 				/>
@@ -79,8 +79,8 @@
 						{ value: 'all', label: m.media_all_sources() },
 						{ value: 'upload', label: m.media_uploads() },
 						{ value: 'media_copy', label: m.media_copies() },
-						{ value: 'camera', label: m.media_camera() },
-						{ value: 'screenshot_template', label: m.templates_title() },
+						{ value: 'camera', label: m.common_camera() },
+						{ value: 'screenshot_template', label: m.common_templates() },
 						{ value: 'image_editor_export', label: m.media_image_editor_exports() },
 						{ value: 'image_editor_edit', label: m.media_image_editor_edits() },
 						{ value: 'background_removal', label: m.media_background_removal() }
@@ -89,14 +89,14 @@
 				/>
 			</label>
 			<label class="grid gap-1.5 text-sm font-medium">
-				<span>{m.media_aspect_ratio()}</span>
+				<span>{m.common_aspect_ratio()}</span>
 				<AppSelect
 					bind:value={draft.aspect}
 					options={[
 						{ value: 'all', label: m.media_any_aspect() },
 						{ value: 'square', label: m.media_square() },
-						{ value: 'portrait', label: m.media_portrait() },
-						{ value: 'landscape', label: m.media_landscape() }
+						{ value: 'portrait', label: m.common_portrait() },
+						{ value: 'landscape', label: m.common_landscape() }
 					]}
 					class="h-11 w-full"
 				/>
@@ -154,7 +154,7 @@
 				</div>
 				<div class="grid grid-cols-2 gap-2 sm:col-span-2">
 					<label class="grid gap-1 text-xs font-medium">
-						<span>{m.media_from()}</span>
+						<span>{m.common_from()}</span>
 						<Input
 							class="h-11 min-w-0 px-2"
 							type="date"
@@ -187,8 +187,8 @@
 			</p>
 		{/if}
 		<Dialog.Footer>
-			<Button variant="ghost" onclick={reset}>{m.media_reset_filters()}</Button>
-			<Button disabled={rangesInvalid} onclick={apply}>{m.media_apply_filters()}</Button>
+			<Button variant="ghost" onclick={reset}>{m.common_reset()}</Button>
+			<Button disabled={rangesInvalid} onclick={apply}>{m.common_apply_filters()}</Button>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

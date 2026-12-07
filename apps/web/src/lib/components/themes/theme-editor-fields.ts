@@ -60,7 +60,7 @@ const colorGroupDefinitions: readonly ThemeEditorFieldGroupDefinition<ThemeColor
 	},
 	{
 		id: 'actions',
-		label: (locale) => m.theme_editor_group_actions({}, { locale }),
+		label: (locale) => m.common_actions({}, { locale }),
 		description: (locale) => m.theme_editor_group_actions_description({}, { locale }),
 		fields: [
 			'actionFocal',
@@ -90,7 +90,7 @@ const colorGroupDefinitions: readonly ThemeEditorFieldGroupDefinition<ThemeColor
 	},
 	{
 		id: 'controls',
-		label: (locale) => m.theme_editor_group_controls({}, { locale }),
+		label: (locale) => m.theme_editor_controls({}, { locale }),
 		description: (locale) => m.theme_editor_group_controls_description({}, { locale }),
 		fields: [
 			'disabled',
@@ -150,7 +150,7 @@ const componentGroupDefinitions: readonly ThemeEditorFieldGroupDefinition<ThemeC
 		},
 		{
 			id: 'content',
-			label: (locale) => m.theme_editor_group_content({}, { locale }),
+			label: (locale) => m.settings_instance_content({}, { locale }),
 			description: (locale) => m.theme_editor_group_content_description({}, { locale }),
 			fields: ['card', 'container', 'table', 'list', 'badge', 'chip', 'pagination']
 		},

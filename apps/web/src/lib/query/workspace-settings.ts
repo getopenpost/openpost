@@ -47,7 +47,7 @@ function createWorkspaceSettingsQueryAPI(transport: QueryTransport): WorkspaceSe
 		async getWorkspaceSettings(workspaceId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: m.workspace_settings_load_failed(),
+				fallback: m.settings_workspace_load_failed(),
 				request: (requestSignal) =>
 					transport.GET('/workspaces/{id}/settings', {
 						params: { path: { id: workspaceId } },

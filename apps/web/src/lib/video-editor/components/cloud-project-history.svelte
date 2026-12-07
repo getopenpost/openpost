@@ -142,7 +142,7 @@
 		working = true;
 		error = '';
 		try {
-			const copyName = m.video_editor_project_copy_name({ name: conflict.document.name });
+			const copyName = m.image_editor_layer_copy_name({ name: conflict.document.name });
 			const copy = await repository().create(
 				copyName,
 				{
@@ -179,7 +179,7 @@
 <Dialog.Root bind:open>
 	<Dialog.Content class="video-editor-theme max-h-[min(44rem,90dvh)] max-w-2xl overflow-y-auto">
 		<Dialog.Header>
-			<Dialog.Title>{m.video_editor_history()}</Dialog.Title>
+			<Dialog.Title>{m.common_version_history()}</Dialog.Title>
 			<Dialog.Description>{m.video_editor_history_description()}</Dialog.Description>
 		</Dialog.Header>
 
@@ -188,7 +188,7 @@
 				<Input
 					bind:value={checkpointName}
 					placeholder={m.video_editor_checkpoint_placeholder()}
-					aria-label={m.video_editor_checkpoint_name()}
+					aria-label={m.common_checkpoint_name()}
 					onkeydown={(event) => {
 						if (event.key === 'Enter') void createCheckpoint();
 					}}
@@ -197,7 +197,7 @@
 					disabled={working || !checkpointName.trim()}
 					onclick={() => void createCheckpoint()}
 				>
-					{m.video_editor_checkpoint_create()}
+					{m.common_create_checkpoint()}
 				</Button>
 			</div>
 
@@ -230,7 +230,7 @@
 							<details class="mt-2 text-sm">
 								<summary
 									class="cursor-pointer rounded-sm py-1 focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-11"
-									>{m.video_editor_details()}</summary
+									>{m.common_details()}</summary
 								>
 								{#if conflict.deviceId}<p class="font-mono text-xs break-all">
 										{conflict.deviceId}
@@ -245,7 +245,7 @@
 							</p>
 							<div class="mt-3 flex flex-wrap gap-2">
 								<Button size="sm" onclick={() => void useConflict(conflict.id)} disabled={working}>
-									{m.video_editor_restore()}
+									{m.common_restore()}
 								</Button>
 								<Button
 									size="sm"
@@ -271,7 +271,7 @@
 
 			<section class="space-y-2" aria-labelledby="video-project-history-heading">
 				<h3 id="video-project-history-heading" class="text-sm font-semibold">
-					{m.video_editor_history_cloud()}
+					{m.video_editor_saved_cloud()}
 				</h3>
 				{#if loading}
 					<p class="text-sm text-muted-foreground">{m.common_loading()}</p>
@@ -315,7 +315,7 @@
 											disabled={working || revision.revision === revisions[0]?.revision}
 											onclick={() => void restoreRevision(revision.revision)}
 										>
-											{m.video_editor_restore()}
+											{m.common_restore()}
 										</Button>
 									</div>
 								</div>

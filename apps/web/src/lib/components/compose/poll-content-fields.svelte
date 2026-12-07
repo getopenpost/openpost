@@ -62,7 +62,7 @@
 <div class="grid min-w-0 gap-3">
 	{#if questionSource === 'poll'}
 		<div class="grid gap-1.5">
-			<label for="{uid}-question" class="text-sm font-medium">{m.compose_poll_question()}</label>
+			<label for="{uid}-question" class="text-sm font-medium">{m.common_question()}</label>
 			<Input
 				id="{uid}-question"
 				maxlength={questionLimit}

@@ -134,7 +134,7 @@
 								variant="outline"
 								size="xs"
 								disabled={!compatible || !editor.canEdit || editor.isLayerLocked(layer.id) || busy}
-								onclick={apply}>{m.image_editor_effect_preset_apply()}</Button
+								onclick={apply}>{m.media_apply()}</Button
 							>
 						</span>
 					{/snippet}
@@ -143,7 +143,7 @@
 		{/if}
 		{#if canManage}
 			<label for={fieldID} class="block text-xs text-muted-foreground"
-				>{m.image_editor_effect_preset_name()}</label
+				>{m.common_preset_name()}</label
 			>
 			<Input
 				id={fieldID}

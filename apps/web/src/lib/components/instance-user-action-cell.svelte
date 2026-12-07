@@ -35,9 +35,7 @@
 		{m.settings_instance_change_plan()}
 	</Button>
 	{#if user.is_admin}
-		<span class="text-xs text-muted-foreground"
-			>{m.settings_instance_impersonation_unavailable()}</span
-		>
+		<span class="text-xs text-muted-foreground">{m.common_not_available()}</span>
 	{:else}
 		<Button
 			variant="outline"

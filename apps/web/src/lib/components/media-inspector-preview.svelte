@@ -126,7 +126,7 @@
 			{/if}
 			{#if isVideo(media.mime_type)}
 				<div>
-					<dt class="text-xs text-muted-foreground">{m.media_duration()}</dt>
+					<dt class="text-xs text-muted-foreground">{m.common_duration()}</dt>
 					<dd class="mt-0.5">{formatVideoDuration(media.duration_ms)}</dd>
 				</div>
 				<div>
@@ -164,7 +164,7 @@
 				{/if}
 			{/if}
 			<div class="sm:col-span-2">
-				<dt class="text-xs text-muted-foreground">{m.media_tags()}</dt>
+				<dt class="text-xs text-muted-foreground">{m.common_tags()}</dt>
 				<dd class="mt-1.5 flex flex-wrap items-center gap-1.5">
 					{#each media.tags as tagID (tagID)}
 						{@const tag = tags.find((item) => item.id === tagID)}

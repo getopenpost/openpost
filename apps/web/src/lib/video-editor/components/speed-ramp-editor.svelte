@@ -300,9 +300,9 @@
 				class="grid grid-cols-[3.7rem_minmax(0,1fr)_1.1fr_1.75rem] gap-1 text-[9px] text-[var(--video-editor-muted)]"
 			>
 				<span>{m.video_editor_marker_frame()}</span><span>{m.video_editor_clip_speed()}</span>
-				<Tip label={m.video_editor_keyframe_easing()} hint={m.video_editor_keyframe_easing_hint()}>
+				<Tip label={m.common_easing()} hint={m.video_editor_keyframe_easing_hint()}>
 					{#snippet trigger(props)}
-						<span {...props}>{m.video_editor_keyframe_easing()}</span>
+						<span {...props}>{m.common_easing()}</span>
 					{/snippet}
 				</Tip>
 			</div>

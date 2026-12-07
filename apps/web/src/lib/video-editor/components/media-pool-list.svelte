@@ -617,7 +617,7 @@
 				{
 					kind: 'submenu',
 					id: 'enhance',
-					label: m.video_editor_media_enhance(),
+					label: m.video_editor_enhance(),
 					icon: { kind: 'theme', role: 'sparkles' },
 					items: enhance
 				}
@@ -643,13 +643,13 @@
 	function groupLabel(kind: MediaLibraryKind): string {
 		switch (kind) {
 			case 'video':
-				return m.video_editor_media_filter_video();
+				return m.common_video();
 			case 'audio':
-				return m.video_editor_media_filter_audio();
+				return m.common_audio();
 			case 'image':
-				return m.video_editor_media_filter_image();
+				return m.common_images();
 			case 'lottie':
-				return m.video_editor_media_filter_lottie();
+				return m.video_editor_animations();
 			default:
 				return m.video_editor_media_filter_other();
 		}
@@ -687,7 +687,7 @@
 			throw error;
 		}
 		const imported = mediaPool.get(id);
-		showToast(m.video_editor_media_import_url_done({ name: imported?.fileName ?? id }), 'success');
+		showToast(m.video_editor_project_imported({ name: imported?.fileName ?? id }), 'success');
 	}
 
 	function mediaProcessing(mediaId: string): boolean {
@@ -1041,7 +1041,7 @@
 	function duplicateComposition(sequence: SubComposition): void {
 		const duplicateId = duplicateSequence(
 			sequence.id,
-			m.video_editor_sequence_copy_name({ name: sequence.name })
+			m.image_editor_layer_copy_name({ name: sequence.name })
 		);
 		if (!duplicateId) {
 			showToast(m.video_editor_sequence_duplicate_failed(), 'error');
@@ -1167,7 +1167,7 @@
 			});
 		}
 		if (mediaDeleteTargets.length === 1) {
-			return m.video_editor_media_delete_title({
+			return m.theme_library_delete_title({
 				name: mediaDeleteTargets[0]?.fileName ?? ''
 			});
 		}
@@ -1212,7 +1212,7 @@
 	>
 		<div class="flex items-center gap-1.5">
 			<label class="relative min-w-0 flex-1">
-				<span class="sr-only">{m.video_editor_media_search()}</span>
+				<span class="sr-only">{m.image_editor_search_media()}</span>
 				<ThemeIcon
 					role="search"
 					class="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
@@ -1220,7 +1220,7 @@
 				<Input
 					type="search"
 					bind:value={query}
-					placeholder={m.video_editor_media_search()}
+					placeholder={m.image_editor_search_media()}
 					class="h-8 w-full rounded-md border border-field-border bg-field ps-7 pe-2 text-xs text-field-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25"
 				/>
 			</label>
@@ -1330,23 +1330,23 @@
 								class="h-[25px]! w-full! rounded-md! border-field-border! bg-field! px-1.5! py-0! text-xs! text-field-foreground! shadow-none! hover:translate-y-0! hover:bg-field-hover! aria-expanded:translate-y-0!"
 							>
 								{filter === 'all'
-									? m.video_editor_media_filter_all()
+									? m.common_all_media()
 									: filter === 'video'
-										? m.video_editor_media_filter_video()
+										? m.common_video()
 										: filter === 'audio'
-											? m.video_editor_media_filter_audio()
+											? m.common_audio()
 											: filter === 'image'
-												? m.video_editor_media_filter_image()
-												: m.video_editor_media_filter_lottie()}
+												? m.common_images()
+												: m.video_editor_animations()}
 							</Select.Trigger>
 							<Select.Content
 								class="video-editor-theme rounded-md! border-border! bg-popover! text-popover-foreground! shadow-lg!"
 							>
-								<Select.Item value="all">{m.video_editor_media_filter_all()}</Select.Item>
-								<Select.Item value="video">{m.video_editor_media_filter_video()}</Select.Item>
-								<Select.Item value="audio">{m.video_editor_media_filter_audio()}</Select.Item>
-								<Select.Item value="image">{m.video_editor_media_filter_image()}</Select.Item>
-								<Select.Item value="lottie">{m.video_editor_media_filter_lottie()}</Select.Item>
+								<Select.Item value="all">{m.common_all_media()}</Select.Item>
+								<Select.Item value="video">{m.common_video()}</Select.Item>
+								<Select.Item value="audio">{m.common_audio()}</Select.Item>
+								<Select.Item value="image">{m.common_images()}</Select.Item>
+								<Select.Item value="lottie">{m.video_editor_animations()}</Select.Item>
 							</Select.Content>
 						</Select.Root>
 					</div>
@@ -1362,17 +1362,17 @@
 								{sort === 'added'
 									? m.video_editor_media_sort_added()
 									: sort === 'name'
-										? m.video_editor_media_sort_name()
+										? m.media_sort_name()
 										: sort === 'duration'
-											? m.video_editor_media_sort_duration()
+											? m.common_duration()
 											: m.video_editor_media_sort_size()}
 							</Select.Trigger>
 							<Select.Content
 								class="video-editor-theme rounded-md! border-border! bg-popover! text-popover-foreground! shadow-lg!"
 							>
 								<Select.Item value="added">{m.video_editor_media_sort_added()}</Select.Item>
-								<Select.Item value="name">{m.video_editor_media_sort_name()}</Select.Item>
-								<Select.Item value="duration">{m.video_editor_media_sort_duration()}</Select.Item>
+								<Select.Item value="name">{m.media_sort_name()}</Select.Item>
+								<Select.Item value="duration">{m.common_duration()}</Select.Item>
 								<Select.Item value="size">{m.video_editor_media_sort_size()}</Select.Item>
 							</Select.Content>
 						</Select.Root>
@@ -1464,10 +1464,10 @@
 			<div
 				class="flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-muted px-1.5 py-1"
 				role="status"
-				aria-label={m.video_editor_media_selected_count({ count: selectedAssetCount })}
+				aria-label={m.common_selected({ count: selectedAssetCount })}
 			>
 				<span class="min-w-0 flex-1 truncate text-xs font-medium tabular-nums">
-					{m.video_editor_media_selected_count({ count: selectedAssetCount })}
+					{m.common_selected({ count: selectedAssetCount })}
 				</span>
 				{#if selectedProxyMedia.length > 0}
 					<Tip
@@ -1541,7 +1541,7 @@
 				class="h-[25px]! shrink-0 px-2! text-xs!"
 				onclick={() => mediaRecovery.show()}
 			>
-				{m.video_editor_media_recovery_review()}
+				{m.video_editor_speech_review()}
 			</Button>
 		</div>
 	{/if}
@@ -1672,7 +1672,7 @@
 											</DropdownMenu.Item>
 											<DropdownMenu.Item onclick={() => duplicateComposition(sequence)}>
 												<ThemeIcon role="copy" class="size-4" />
-												{m.video_editor_sequence_duplicate()}
+												{m.common_duplicate()}
 											</DropdownMenu.Item>
 											<DropdownMenu.Separator />
 											<DropdownMenu.Item
@@ -1706,7 +1706,7 @@
 							</ContextMenu.Item>
 							<ContextMenu.Item onclick={() => duplicateComposition(sequence)}>
 								<ThemeIcon role="copy" class="size-4" />
-								{m.video_editor_sequence_duplicate()}
+								{m.common_duplicate()}
 							</ContextMenu.Item>
 							<ContextMenu.Separator />
 							<ContextMenu.Item
@@ -1968,7 +1968,7 @@
 <DestructiveConfirmDialog
 	bind:open={deleteDialogOpen}
 	title={deleteTargets.length === 1
-		? m.video_editor_sequence_delete_title({ name: deleteTargets[0]?.name ?? '' })
+		? m.theme_library_delete_title({ name: deleteTargets[0]?.name ?? '' })
 		: m.video_editor_sequence_delete_batch_title({ count: deleteTargets.length })}
 	description={deleteTargets.length > 0
 		? deleteReferenceCount > 0

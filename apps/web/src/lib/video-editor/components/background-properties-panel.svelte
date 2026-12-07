@@ -106,9 +106,9 @@
 	{#snippet actions()}
 		<HintButton label={m.video_editor_background_hint()} hint={m.video_editor_background_hint()} />
 	{/snippet}
-	<div class="flex flex-col px-2.5" aria-label={m.video_editor_background_inspector()} role="group">
+	<div class="flex flex-col px-2.5" aria-label={m.common_background()} role="group">
 		<SelectRow
-			label={m.video_editor_background_preset()}
+			label={m.video_editor_audio_eq_preset()}
 			value={preset}
 			options={BACKGROUND_PRESETS.map((candidate) => ({
 				value: candidate.id,
@@ -147,9 +147,9 @@
 				label={m.video_editor_background_pattern_kind()}
 				value={bg.pattern}
 				options={[
-					{ value: 'dots', label: m.video_editor_background_pattern_dots() },
-					{ value: 'grid', label: m.video_editor_background_pattern_grid() },
-					{ value: 'stripes', label: m.video_editor_background_pattern_stripes() },
+					{ value: 'dots', label: m.video_editor_gpu_option_dots() },
+					{ value: 'grid', label: m.video_editor_background_preset_pattern_grid() },
+					{ value: 'stripes', label: m.video_editor_background_preset_pattern_stripes() },
 					{ value: 'checker', label: m.video_editor_background_pattern_checker() }
 				]}
 				onchange={(next) => edited(updateBackgroundPatternKind(item.id, next))}
@@ -160,12 +160,12 @@
 				oncommit={(next) => edited(updateBackgroundForeground(item.id, next))}
 			/>
 			<ColorRow
-				label={m.video_editor_background_background_color()}
+				label={m.common_background()}
 				value={bg.background}
 				oncommit={(next) => edited(updateBackgroundBackgroundColor(item.id, next))}
 			/>
 			<NumberControl
-				label={m.video_editor_background_density()}
+				label={m.video_editor_gpu_param_density()}
 				value={bg.density}
 				min={0.05}
 				max={1}
@@ -187,7 +187,7 @@
 			/>
 		{/if}
 		<NumberControl
-			label={m.video_editor_background_rotation()}
+			label={m.common_rotation()}
 			value={bg.rotation}
 			defaultValue={0}
 			min={-360}
@@ -197,7 +197,7 @@
 			{...gestures.backgroundRotation}
 		/>
 		<NumberControl
-			label={m.video_editor_background_scale()}
+			label={m.common_scale()}
 			value={bg.scale}
 			defaultValue={1}
 			min={0.25}
@@ -207,7 +207,7 @@
 			{...gestures.backgroundScale}
 		/>
 		<NumberControl
-			label={m.video_editor_background_offset_x()}
+			label={m.video_editor_gpu_param_offset_x()}
 			value={bg.offsetX}
 			defaultValue={0}
 			min={-offsetRange}
@@ -218,7 +218,7 @@
 			{...gestures.backgroundOffsetX}
 		/>
 		<NumberControl
-			label={m.video_editor_background_offset_y()}
+			label={m.video_editor_gpu_param_offset_y()}
 			value={bg.offsetY}
 			defaultValue={0}
 			min={-offsetRange}

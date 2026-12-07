@@ -115,7 +115,7 @@
 				data-export-details
 				onclick={() => (detailsOpen = !detailsOpen)}
 			>
-				{m.video_editor_details()}
+				{m.common_details()}
 			</button>
 		{/if}
 	</div>

@@ -88,7 +88,7 @@ export function mediaSourceLabel(value: string): string {
 		case 'media_copy':
 			return m.media_copies();
 		case 'camera':
-			return m.media_camera();
+			return m.common_camera();
 		case 'image_editor_export':
 			return m.media_image_editor_exports();
 		case 'image_editor_edit':
@@ -96,9 +96,9 @@ export function mediaSourceLabel(value: string): string {
 		case 'background_removal':
 			return m.media_background_removal();
 		case 'screenshot_template':
-			return m.templates_title();
+			return m.common_templates();
 		case 'meme_generator':
-			return m.media_picker_meme();
+			return m.common_meme();
 		default:
 			return m.media_uploads();
 	}
@@ -145,11 +145,11 @@ export function mediaUsageStatusLabel(status: string) {
 		case 'publishing':
 			return m.activity_status_publishing();
 		case 'completed':
-			return m.activity_status_completed();
+			return m.common_completed();
 		case 'processing':
 			return m.activity_status_processing();
 		case 'pending':
-			return m.activity_status_pending();
+			return m.common_pending();
 		case 'draft':
 			return m.activity_status_draft();
 		default:

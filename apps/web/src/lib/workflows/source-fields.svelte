@@ -69,7 +69,7 @@
 				{ value: 'rendition_failed', label: m.workflows_post_failed() },
 				{ value: 'github_release', label: m.workflows_github() },
 				{ value: 'rss', label: m.workflows_rss() },
-				{ value: 'rendition_published', label: m.workflows_published() }
+				{ value: 'rendition_published', label: m.common_post_published() }
 			]}
 			onchange={(kind) =>
 				onchange({
@@ -108,7 +108,7 @@
 					id="workflow-repository-error"
 					class="text-xs text-destructive"
 				>
-					{m.workflows_required()}
+					{m.common_this_field_is_required()}
 				</p>{/if}
 		</div>
 		<div class="space-y-2">

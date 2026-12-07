@@ -28,7 +28,7 @@
 </script>
 
 <svelte:head
-	><title>{design.data?.title ?? m.templates_title()} · {appBranding.profile.display_name}</title
+	><title>{design.data?.title ?? m.common_templates()} · {appBranding.profile.display_name}</title
 	></svelte:head
 >
 {#if design.isPending && !design.data}<PageLoading

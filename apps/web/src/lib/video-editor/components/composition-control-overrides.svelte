@@ -117,7 +117,7 @@
 						label={control.name}
 						modified={isOverridden(control)}
 						overridden={isOverridden(control)}
-						resetLabel={m.video_editor_motion_override_reset({ name: control.name })}
+						resetLabel={m.editor_control_reset({ name: control.name })}
 						onreset={() => setValue(control, sourceValue(control))}
 					>
 						<Input

@@ -177,7 +177,7 @@
 <Dialog.Root bind:open>
 	<Dialog.Content class="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-w-2xl">
 		<Dialog.Header
-			><Dialog.Title>{m.review_title()}</Dialog.Title><Dialog.Description
+			><Dialog.Title>{m.common_client_review()}</Dialog.Title><Dialog.Description
 				>{m.review_description()}</Dialog.Description
 			></Dialog.Header
 		>

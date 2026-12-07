@@ -45,7 +45,7 @@
 		ui.isPreferencesOpen = true;
 	}}
 >
-	<ThemeIcon role="controls" class="size-4 text-muted-foreground" />{m.personal_preferences()}
+	<ThemeIcon role="controls" class="size-4 text-muted-foreground" />{m.common_preferences()}
 </DropdownMenu.Item>
 <DropdownMenu.Separator />
 <DropdownMenu.Item
@@ -70,5 +70,5 @@
 {/if}
 <DropdownMenu.Separator />
 <DropdownMenu.Item class="min-h-9 gap-3 [@media(pointer:coarse)]:min-h-11" onclick={handleLogout}>
-	<ThemeIcon role="logout" class="size-4 text-muted-foreground" />{m.sidebar_log_out()}
+	<ThemeIcon role="logout" class="size-4 text-muted-foreground" />{m.common_sign_out()}
 </DropdownMenu.Item>

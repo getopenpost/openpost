@@ -24,7 +24,7 @@
 {#snippet content(value: Content)}
 	<div class="space-y-2 text-sm break-words">
 		{#if value.title && value.title !== value.body}<div>
-				<p class="text-xs text-muted-foreground">{m.compose_publication_title()}</p>
+				<p class="text-xs text-muted-foreground">{m.workflows_sample_title()}</p>
 				<p class="font-medium">{value.title}</p>
 			</div>{/if}
 		{#if value.body}<div>
@@ -35,7 +35,7 @@
 			</div>{/if}
 		{#if value.description && value.description !== value.body && value.description !== value.title}<div
 			>
-				<p class="text-xs text-muted-foreground">{m.compose_description()}</p>
+				<p class="text-xs text-muted-foreground">{m.common_description()}</p>
 				<p class="whitespace-pre-wrap">{value.description}</p>
 			</div>{/if}
 		{#if value.url}<p class="break-all text-muted-foreground">{value.url}</p>{/if}
@@ -70,7 +70,7 @@
 <div class="space-y-4">
 	{#if publication.renditions?.length}
 		<h4 class="text-xs font-medium text-muted-foreground">
-			{m.publication_destinations_heading()}
+			{m.common_destinations()}
 		</h4>
 		{#each publication.renditions as rendition (rendition.id)}
 			{@const account = accounts.find((account) => account.id === rendition.social_account_id)}

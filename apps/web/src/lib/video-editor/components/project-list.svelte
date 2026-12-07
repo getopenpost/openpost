@@ -96,32 +96,32 @@
 	const storageOptions = [
 		{ value: 'all', label: m.video_editor_project_all_storage() },
 		{ value: 'cloud', label: m.video_editor_storage_badge_cloud() },
-		{ value: 'local', label: m.video_editor_storage_device() }
+		{ value: 'local', label: m.common_this_device() }
 	];
 	const sortOptions: { value: ProjectSort; label: string }[] = [
 		{ value: 'updated', label: m.video_editor_project_sort_updated() },
-		{ value: 'name', label: m.video_editor_project_sort_name() },
-		{ value: 'resolution', label: m.video_editor_project_sort_resolution() }
+		{ value: 'name', label: m.media_sort_name() },
+		{ value: 'resolution', label: m.video_editor_export_resolution() }
 	];
 
 	function menuItems(entry: ProjectListEntry): MenuItem[] {
 		const items: MenuItem[] = [
 			{
 				id: 'open',
-				label: m.video_editor_project_open_short(),
+				label: m.video_editor_export_open(),
 				icon: 'arrow-right',
 				run: () => actions.open(entry)
 			},
 			{ id: 'rename', label: m.common_rename(), icon: 'edit', run: () => void startRename(entry) },
 			{
 				id: 'settings',
-				label: m.video_editor_project_settings(),
+				label: m.video_editor_menu_project_settings(),
 				icon: 'settings',
 				run: () => actions.settings(entry)
 			},
 			{
 				id: 'duplicate',
-				label: m.video_editor_project_duplicate(),
+				label: m.common_duplicate(),
 				icon: 'copy',
 				run: () => actions.duplicate(entry)
 			}
@@ -137,7 +137,7 @@
 		}
 		items.push({
 			id: 'export',
-			label: m.video_editor_project_export_file(),
+			label: m.video_editor_menu_export_file(),
 			icon: 'download',
 			run: () => actions.exportFile(entry)
 		});
@@ -170,7 +170,7 @@
 	}
 
 	function badge(entry: ProjectListEntry): string {
-		if (entry.storage === 'local') return m.video_editor_storage_device();
+		if (entry.storage === 'local') return m.common_this_device();
 		return entry.offline
 			? m.video_editor_storage_badge_offline()
 			: m.video_editor_storage_badge_cloud();
@@ -219,13 +219,13 @@
 				{#snippet child({ props })}
 					<Button {...props} variant="outline">
 						<ThemeIcon role="filter" class="size-4" />
-						{m.video_editor_projects_filters()}
+						{m.common_filters()}
 						{#if activeFilterCount > 0}<span class="tabular-nums">({activeFilterCount})</span>{/if}
 					</Button>
 				{/snippet}
 			</Popover.Trigger>
 			<Popover.Content class="video-editor-theme grid w-72 gap-3" align="end">
-				{#each [{ key: 'resolution', label: m.video_editor_project_filter_resolution(), options: resolutionOptions }, { key: 'fps', label: m.video_editor_project_filter_fps(), options: fpsOptions }, { key: 'storage', label: m.video_editor_project_filter_storage(), options: storageOptions }, { key: 'sort', label: m.video_editor_project_sort(), options: sortOptions }] as field (field.key)}
+				{#each [{ key: 'resolution', label: m.video_editor_export_resolution(), options: resolutionOptions }, { key: 'fps', label: m.video_editor_media_info_frame_rate(), options: fpsOptions }, { key: 'storage', label: m.video_editor_settings_storage(), options: storageOptions }, { key: 'sort', label: m.video_editor_project_sort(), options: sortOptions }] as field (field.key)}
 					<div class="grid gap-1">
 						<label for={`project-filter-${field.key}`} class="text-sm font-medium"
 							>{field.label}</label
@@ -258,7 +258,7 @@
 		<Button
 			class="mt-3"
 			variant="outline"
-			onclick={() => (filter = { ...DEFAULT_PROJECT_LIST_FILTER })}>{m.media_clear_search()}</Button
+			onclick={() => (filter = { ...DEFAULT_PROJECT_LIST_FILTER })}>{m.posts_clear_search()}</Button
 		>
 	</div>
 {:else}
@@ -350,7 +350,7 @@
 													class="shrink-0"
 													disabled={busyKey !== null}
 													aria-busy={busyKey === key}
-													aria-label={m.video_editor_project_actions({ name: entry.name })}
+													aria-label={m.common_actions_for({ name: entry.name })}
 												>
 													{#if busyKey === key}
 														<ProtectedIcon

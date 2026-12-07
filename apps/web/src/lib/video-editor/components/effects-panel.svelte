@@ -687,7 +687,7 @@
 		? 'short-scroll-effects'
 		: ''}"
 	role="region"
-	aria-label={m.video_editor_effects()}
+	aria-label={m.common_effects()}
 >
 	{#if !dedicatedGpuEffectId}
 		<div
@@ -756,8 +756,8 @@
 				class="h-8 min-w-0 flex-1 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-xs"
 				bind:value={presetName}
 				maxlength={80}
-				aria-label={m.video_editor_effects_preset_name()}
-				placeholder={m.video_editor_effects_preset_name()}
+				aria-label={m.common_preset_name()}
+				placeholder={m.common_preset_name()}
 				onkeydown={(event) => {
 					if (event.key === 'Enter') saveCurrentPreset();
 					if (event.key === 'Escape') showPresetSave = false;
@@ -769,7 +769,7 @@
 				disabled={!presetName.trim() || effects.length === 0}
 				onclick={saveCurrentPreset}
 			>
-				<ThemeIcon role="save" class="size-3" />{m.video_editor_effects_preset_save()}
+				<ThemeIcon role="save" class="size-3" />{m.common_save()}
 			</button>
 			<Tip label={m.common_cancel()}>
 				{#snippet trigger(props)}
@@ -880,7 +880,7 @@
 																	{...mergeProps(props, tipProps)}
 																	type="button"
 																	class="flex size-[22px] items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-																	aria-label={m.video_editor_effects_more_actions({
+																	aria-label={m.video_editor_media_more_actions({
 																		name: effectLabel(effect)
 																	})}
 																>

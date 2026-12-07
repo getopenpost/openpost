@@ -79,8 +79,8 @@
 
 	function sourceLabel(kind: RecorderKind): string {
 		if (kind === 'screen') return m.record_source_screen();
-		if (kind === 'camera') return m.record_source_camera();
-		return m.record_source_audio();
+		if (kind === 'camera') return m.common_camera();
+		return m.common_microphone();
 	}
 
 	function selectedFrameRate(): 24 | 30 | 60 {
@@ -331,7 +331,7 @@
 		>
 			{#if handoffBusy}
 				<div role="status" aria-live="polite" class="p-4 text-center text-sm">
-					{m.video_editor_saving()}
+					{m.common_saving()}
 				</div>
 			{:else if recorder.screenStream || recorder.cameraStream}
 				<div class="grid w-full gap-3 sm:grid-cols-2">
@@ -398,7 +398,7 @@
 								disabled={savingRecovery}
 								onclick={handleSaveRecoveryToCloud}
 							>
-								{savingRecovery ? m.common_loading() : m.video_editor_save_cloud()}
+								{savingRecovery ? m.common_loading() : m.common_save_to_openpost()}
 							</Button>
 						{/if}
 						<Button variant="ghost" class="mt-3 min-h-11" onclick={handleDiscardRecovery}>
@@ -462,9 +462,9 @@
 							bind:checked={includeCamera}
 							onCheckedChange={(checked) =>
 								recorderPreferences.set('includeCamera', checked === true)}
-							aria-label={m.record_source_camera()}
+							aria-label={m.common_camera()}
 						/>
-						<span class="truncate text-sm">{m.record_source_camera()}</span>
+						<span class="truncate text-sm">{m.common_camera()}</span>
 					</label>
 					<label
 						data-state={includeMic ? 'checked' : 'unchecked'}
@@ -474,19 +474,19 @@
 							bind:checked={includeMic}
 							onCheckedChange={(checked) =>
 								recorderPreferences.set('includeMicrophone', checked === true)}
-							aria-label={m.record_source_audio()}
+							aria-label={m.common_microphone()}
 						/>
-						<span class="truncate text-sm">{m.record_source_audio()}</span>
+						<span class="truncate text-sm">{m.common_microphone()}</span>
 					</label>
 				</div>
 
 				<div class="flex flex-wrap gap-3">
 					{#if includeCamera}
 						<div class="flex flex-1 flex-col gap-1 text-xs">
-							<span>{m.record_camera()}</span>
+							<span>{m.common_camera()}</span>
 							<AppSelect
 								value={cameraId}
-								ariaLabel={m.record_camera()}
+								ariaLabel={m.common_camera()}
 								options={[
 									{ value: '', label: m.record_device_default() },
 									...cameras.map((c) => ({
@@ -504,10 +504,10 @@
 					{/if}
 					{#if includeMic}
 						<div class="flex flex-1 flex-col gap-1 text-xs">
-							<span>{m.record_microphone()}</span>
+							<span>{m.common_microphone()}</span>
 							<AppSelect
 								value={micId}
-								ariaLabel={m.record_microphone()}
+								ariaLabel={m.common_microphone()}
 								options={[
 									{ value: '', label: m.record_device_default() },
 									...microphones.map((d) => ({
@@ -525,7 +525,7 @@
 					{/if}
 				</div>
 
-				<Disclosure label={m.record_more_options()} class="border-t border-b-0 pt-1">
+				<Disclosure label={m.common_more_options()} class="border-t border-b-0 pt-1">
 					{#if cloudWorkspaceId}
 						<div
 							class="flex flex-wrap items-center gap-2 pb-2"
@@ -544,7 +544,7 @@
 										: ''}
 									aria-pressed={storageMode === 'cloud'}
 									disabled={captureBusy}
-									onclick={() => chooseStorage('cloud')}>{m.editor_storage_choice_cloud()}</Button
+									onclick={() => chooseStorage('cloud')}>{m.common_openpost_cloud()}</Button
 								>
 								<Button
 									size="sm"
@@ -554,7 +554,7 @@
 										: ''}
 									aria-pressed={storageMode === 'local'}
 									disabled={captureBusy}
-									onclick={() => chooseStorage('local')}>{m.editor_storage_choice_local()}</Button
+									onclick={() => chooseStorage('local')}>{m.common_this_device()}</Button
 								>
 							</div>
 						</div>
@@ -622,10 +622,10 @@
 
 					<div class="grid gap-3 sm:grid-cols-2">
 						<div class="flex flex-col gap-1 text-xs">
-							<span>{m.video_editor_record_countdown()}</span>
+							<span>{m.common_countdown()}</span>
 							<AppSelect
 								value={countdown}
-								ariaLabel={m.video_editor_record_countdown()}
+								ariaLabel={m.common_countdown()}
 								options={[
 									{ value: '0', label: m.video_editor_record_countdown_off() },
 									{
@@ -659,19 +659,19 @@
 								options={[
 									{
 										value: '2',
-										label: m.video_editor_record_minutes({ minutes: 2 })
+										label: m.common_minutes({ minutes: 2 })
 									},
 									{
 										value: '5',
-										label: m.video_editor_record_minutes({ minutes: 5 })
+										label: m.common_minutes({ minutes: 5 })
 									},
 									{
 										value: '15',
-										label: m.video_editor_record_minutes({ minutes: 15 })
+										label: m.common_minutes({ minutes: 15 })
 									},
 									{
 										value: '30',
-										label: m.video_editor_record_minutes({ minutes: 30 })
+										label: m.common_minutes({ minutes: 30 })
 									}
 								]}
 								onValueChange={(value) => {
@@ -696,7 +696,7 @@
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 					<span {...props} class="mx-auto inline-flex" tabindex={hasSelection ? undefined : 0}>
 						<Button class="min-h-11 min-w-36" disabled={!hasSelection} onclick={handleStart}>
-							{m.record_start()}
+							{m.common_start_recording()}
 						</Button>
 					</span>
 				{/snippet}
@@ -742,7 +742,7 @@
 					{/if}
 					{#if includeCamera}
 						<div class="flex justify-between rounded bg-[var(--video-editor-control)] px-2 py-1.5">
-							<span>{m.record_source_camera()}</span><span class="font-mono tabular-nums"
+							<span>{m.common_camera()}</span><span class="font-mono tabular-nums"
 								>{m.video_editor_recording_chunks({
 									count: recorder.counters.camera.chunks
 								})} · {formatBytes(recorder.counters.camera.bytes)}</span
@@ -753,7 +753,7 @@
 						<div
 							class="flex flex-wrap items-center justify-between gap-2 rounded bg-[var(--video-editor-control)] px-2 py-1.5"
 						>
-							<span>{m.record_source_audio()}</span>
+							<span>{m.common_microphone()}</span>
 							<div class="flex items-center gap-2">
 								<div
 									role="meter"

@@ -708,7 +708,7 @@
 					target="_blank"
 					rel="noopener noreferrer"
 					class="justify-self-center text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
-					>{m.ideate_unavailable_help()}</a
+					>{m.workflows_fix_ai()}</a
 				>
 			</div>
 		{:else}
@@ -748,8 +748,8 @@
 							disabled={active || using || uploading || assets.length >= 10}
 						>
 							<ThemeIcon role="image-add" class="size-4" />{uploading
-								? m.ideate_uploading()
-								: m.ideate_attach()}
+								? m.common_uploading()
+								: m.common_attach()}
 						</Button>
 						{#if missingAssets.length}
 							<Button
@@ -817,7 +817,7 @@
 						</div>
 					{/if}
 					{#if assets.length}
-						<ul class="grid gap-2" aria-label={m.compose_ai_media()}>
+						<ul class="grid gap-2" aria-label={m.common_media()}>
 							{#each assets as asset (asset.id)}
 								{@const metadata = assetMetadata.data?.media.find((item) => item.id === asset.id)}
 								{@const name = metadata?.original_filename || asset.name}
@@ -857,7 +857,7 @@
 												class="shrink-0"
 												onclick={() => setAssets(assets.filter((item) => item.id !== asset.id))}
 												disabled={active || using}
-												aria-label={m.ideate_remove_attachment({ name })}
+												aria-label={m.media_upload_remove({ name })}
 											>
 												<ThemeIcon role="close" class="size-4" />
 											</Button>
@@ -868,7 +868,7 @@
 						</ul>
 					{/if}
 					<div class="grid min-w-0 gap-2">
-						<p class="text-sm font-medium">{m.compose_destinations()}</p>
+						<p class="text-sm font-medium">{m.common_accounts()}</p>
 						<SocialSetControl
 							{workspaceId}
 							accounts={accounts.data ?? []}
@@ -946,7 +946,7 @@
 							><Checkbox
 								bind:checked={seriesMode}
 								disabled={active || using}
-							/>{m.series_create()}</label
+							/>{m.series_title()}</label
 						>
 						{#if generateDisabled && !hasInput && !active}
 							<Tip label={m.ideate_generate_needs_input()}>
@@ -990,7 +990,7 @@
 								variant="ghost"
 								size="sm"
 								href={resolveAppPath('/settings?tab=accounts')}
-								onclick={() => (ideate.open = false)}>{m.sidebar_accounts()}</Button
+								onclick={() => (ideate.open = false)}>{m.common_accounts()}</Button
 							>{:else if build?.state === 'failed'}<Button
 								variant="ghost"
 								size="sm"
@@ -1085,7 +1085,7 @@
 				</div>{/if}
 			{#if build?.state === 'committed'}<Button
 					href={resolveAppPath(`/publications/${build.publication_id}`)}
-					>{m.ideate_open_draft()}</Button
+					>{m.common_open_draft()}</Button
 				>{/if}
 		{/if}
 	</div>
@@ -1112,7 +1112,7 @@
 		data-testid="ideate-dialog"
 	>
 		<Dialog.Header class="shrink-0 border-b px-4 py-4 pe-14 sm:px-6">
-			<Dialog.Title>{m.nav_ideas()}</Dialog.Title>
+			<Dialog.Title>{m.common_ideas()}</Dialog.Title>
 			<Dialog.Description class="mt-1 text-sm text-muted-foreground"
 				>{seriesMode ? m.series_description() : m.ideate_description()}</Dialog.Description
 			>

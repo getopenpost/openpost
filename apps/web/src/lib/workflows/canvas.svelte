@@ -229,9 +229,9 @@
 				'node.a11yDescription.keyboardDisabled': readonly
 					? m.workflows_node_keyboard_readonly_help()
 					: m.workflows_node_keyboard_help(),
-				'controls.ariaLabel': m.image_editor_zoom(),
-				'controls.zoomIn.ariaLabel': m.image_editor_zoom_in(),
-				'controls.zoomOut.ariaLabel': m.image_editor_zoom_out(),
+				'controls.ariaLabel': m.common_zoom(),
+				'controls.zoomIn.ariaLabel': m.common_zoom_in(),
+				'controls.zoomOut.ariaLabel': m.common_zoom_out(),
 				'controls.fitView.ariaLabel': m.image_editor_fit_canvas()
 			}}
 		>

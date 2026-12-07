@@ -128,7 +128,7 @@
 		<Tip
 			label={unreadCount > 0
 				? m.notifications_bell_label({ count: unreadCount })
-				: m.notifications_heading()}
+				: m.common_notifications()}
 			side={tipSide}
 		>
 			{#snippet trigger(tipProps)}
@@ -154,7 +154,7 @@
 						tooltipContent={m.notifications_bell_label({ count: unreadCount })}
 					>
 						<ThemeIcon role="notification" class="size-4" />
-						<span>{m.notifications_heading()}</span>
+						<span>{m.common_notifications()}</span>
 						{@render badge()}
 					</Sidebar.MenuButton>
 				{/snippet}
@@ -167,12 +167,12 @@
 		side="bottom"
 		collisionPadding={8}
 		class="flex max-h-[min(36rem,var(--bits-popover-content-available-height))] w-[min(24rem,calc(100vw-1rem))] flex-col overflow-hidden p-0"
-		aria-label={m.notifications_heading()}
+		aria-label={m.common_notifications()}
 		data-testid="notification-panel"
 	>
 		<div class="flex shrink-0 items-center justify-between gap-2 border-b p-3">
 			<div class="min-w-0">
-				<h2 class="text-sm font-semibold">{m.notifications_heading()}</h2>
+				<h2 class="text-sm font-semibold">{m.common_notifications()}</h2>
 				<p class="text-xs text-muted-foreground" role="status">
 					{unreadCount === 1
 						? m.notifications_unread_count_one()
@@ -212,7 +212,7 @@
 					<EmptyState
 						themeIconRole="notification"
 						title={inbox.unreadCount === 0
-							? m.notifications_empty_title()
+							? m.common_you_re_all_caught_up()
 							: m.notifications_no_results_title()}
 						variant="muted"
 						headingLevel={3}
@@ -288,9 +288,7 @@
 						class="w-full"
 						disabled={inbox.loadingMore}
 						onclick={() => void notificationInbox.loadMore(workspaceId)}
-						>{inbox.loadingMore
-							? m.notifications_loading_more()
-							: m.notifications_load_more()}</Button
+						>{inbox.loadingMore ? m.notifications_loading_more() : m.common_load_more()}</Button
 					>
 					{#if inbox.loadMoreError}<InlineNotice
 							tone="error"
@@ -304,7 +302,7 @@
 				variant="ghost"
 				size="sm"
 				disabled={unreadCount === 0 || pending !== ''}
-				onclick={() => void markRead({ all: true })}>{m.notifications_mark_all_read()}</Button
+				onclick={() => void markRead({ all: true })}>{m.common_mark_all_read()}</Button
 			>
 			<Button
 				variant="outline"

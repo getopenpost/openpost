@@ -57,7 +57,7 @@
 			? undefined
 			: [
 					semitones === null
-						? m.video_editor_property_mixed()
+						? m.common_mixed()
 						: semitones
 							? `${semitones > 0 ? '+' : ''}${semitones} st`
 							: '',

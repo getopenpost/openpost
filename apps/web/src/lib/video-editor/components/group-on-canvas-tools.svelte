@@ -111,25 +111,25 @@
 	const alignmentActions = $derived<CanvasAlignmentAction[]>([
 		{
 			type: 'left',
-			label: m.image_editor_align_left(),
+			label: m.video_editor_align_left(),
 			icon: 'editor-align-left',
 			min: 1
 		},
 		{
 			type: 'center-horizontal',
-			label: m.image_editor_align_center(),
+			label: m.video_editor_align_center(),
 			icon: 'editor-align-center-vertical',
 			min: 1
 		},
 		{
 			type: 'right',
-			label: m.image_editor_align_right(),
+			label: m.video_editor_align_right(),
 			icon: 'editor-align-right',
 			min: 1
 		},
 		{
 			type: 'top',
-			label: m.image_editor_align_top(),
+			label: m.video_editor_property_top(),
 			icon: 'editor-align-top',
 			min: 1
 		},
@@ -147,13 +147,13 @@
 		},
 		{
 			type: 'distribute-horizontal',
-			label: m.video_editor_distribute_horizontal(),
+			label: m.common_distribute_horizontally(),
 			icon: 'editor-distribute-horizontal',
 			min: 3
 		},
 		{
 			type: 'distribute-vertical',
-			label: m.video_editor_distribute_vertical(),
+			label: m.common_distribute_vertically(),
 			icon: 'editor-distribute-vertical',
 			min: 3
 		}

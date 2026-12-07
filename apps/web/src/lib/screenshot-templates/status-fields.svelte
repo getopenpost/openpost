@@ -35,7 +35,7 @@
 		oninput={(headline) => patch({ headline }, 'headline')}
 	/>
 	<div class="space-y-1.5">
-		<Label for="{prefix}-severity">{m.templates_severity()}</Label><AppSelect
+		<Label for="{prefix}-severity">{m.common_status()}</Label><AppSelect
 			id="{prefix}-severity"
 			value={value.severity}
 			options={[
@@ -86,7 +86,7 @@
 					oninput={(text) => updatePatch(update.id, { text })}
 				/>
 				<TextField
-					label={m.templates_timestamp()}
+					label={m.common_date_and_time()}
 					value={update.timestamp}
 					oninput={(timestamp) => updatePatch(update.id, { timestamp })}
 				/>

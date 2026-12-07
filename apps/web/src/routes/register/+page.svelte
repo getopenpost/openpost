@@ -482,7 +482,7 @@
 					<ProtectedIcon icon="loading" class="h-4 w-4 animate-spin motion-reduce:animate-none" />
 					{m.auth_register_loading()}
 				{:else}
-					{m.auth_register_submit()}
+					{m.common_create_account()}
 				{/if}
 			</Button>
 		</form>
@@ -492,7 +492,7 @@
 			<a
 				href={resolveAppPath(loginTarget())}
 				class="inline-flex min-h-11 items-center px-1 font-medium text-primary hover:underline"
-				>{m.auth_register_sign_in()}</a
+				>{m.common_sign_in()}</a
 			>
 		</p>
 	</StandaloneShell>

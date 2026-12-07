@@ -92,7 +92,7 @@
 	);
 	let checkpointName = $state('');
 	let templateName = $state('');
-	let templateCategory = $state<string>(m.image_editor_workspace_category());
+	let templateCategory = $state<string>(m.settings_workspace());
 	let templateTargetID = $state('new');
 	let workspaceTemplates = $state<ImageEditorTemplate[]>([]);
 
@@ -283,7 +283,7 @@
 			if (!(await saveNow())) throw new Error(m.image_editor_template_save_first());
 			const templateInput = {
 				name: templateName.trim(),
-				category: templateCategory.trim() || m.image_editor_workspace_category(),
+				category: templateCategory.trim() || m.settings_workspace(),
 				preview_media_id: editor.document.pages[0]?.latest_export_media_id,
 				document: editor.document
 			};
@@ -312,7 +312,7 @@
 		historyError = '';
 		templateTargetID = 'new';
 		templateName = editor.document?.title ?? '';
-		templateCategory = m.image_editor_workspace_category();
+		templateCategory = m.settings_workspace();
 		templateOpen = true;
 		try {
 			workspaceTemplates = (await queryImageEditorTemplates(editor.workspaceID)).filter(
@@ -336,7 +336,7 @@
 <Dialog.Root open={historyOpen} onOpenChange={setHistoryDialogOpen}>
 	<Dialog.Content class="max-h-[90dvh] overflow-hidden sm:max-w-4xl">
 		<Dialog.Header>
-			<Dialog.Title>{m.image_editor_version_history()}</Dialog.Title>
+			<Dialog.Title>{m.common_version_history()}</Dialog.Title>
 		</Dialog.Header>
 		<div
 			class="grid max-h-[65dvh] min-h-72 gap-4 overflow-hidden sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]"
@@ -393,7 +393,7 @@
 									icon="loading"
 									class="me-2 size-4 animate-spin motion-reduce:animate-none"
 								/>{/if}
-							{m.notifications_load_more()}
+							{m.common_load_more()}
 						</Button>
 					{/if}
 				{/if}
@@ -428,10 +428,10 @@
 									size="sm"
 									disabled={revisionPreviewPage === 0}
 									onclick={() => (revisionPreviewPage = Math.max(0, revisionPreviewPage - 1))}
-									>{m.media_previous_page()}</Button
+									>{m.common_previous()}</Button
 								>
 								<span>
-									{m.version_preview_page({
+									{m.common_page_of({
 										current: revisionPreviewPage + 1,
 										total: revisionPreview.document.pages.length
 									})}
@@ -444,7 +444,7 @@
 										(revisionPreviewPage = Math.min(
 											revisionPreview!.document.pages.length - 1,
 											revisionPreviewPage + 1
-										))}>{m.media_next_page()}</Button
+										))}>{m.common_next()}</Button
 								>
 							</div>
 						{/if}
@@ -511,7 +511,7 @@
 					setHistoryDialogOpen(false);
 					checkpointOpen = true;
 				}}
-				disabled={!editor.canEdit}>{m.image_editor_create_checkpoint()}</Button
+				disabled={!editor.canEdit}>{m.common_create_checkpoint()}</Button
 			>
 		</Dialog.Footer>
 	</Dialog.Content>
@@ -554,10 +554,10 @@
 <Dialog.Root bind:open={checkpointOpen}>
 	<Dialog.Content class="sm:max-w-md">
 		<Dialog.Header>
-			<Dialog.Title>{m.image_editor_create_checkpoint()}</Dialog.Title>
+			<Dialog.Title>{m.common_create_checkpoint()}</Dialog.Title>
 		</Dialog.Header>
 		<label class="grid gap-1.5 text-sm">
-			<span class="font-medium">{m.image_editor_checkpoint_name()}</span>
+			<span class="font-medium">{m.common_checkpoint_name()}</span>
 			<Input
 				bind:value={checkpointName}
 				maxlength={100}
@@ -576,7 +576,7 @@
 						icon="loading"
 						class="animate-spin motion-reduce:animate-none"
 					/>{/if}
-				{m.image_editor_create_checkpoint()}
+				{m.common_create_checkpoint()}
 			</Button>
 		</Dialog.Footer>
 	</Dialog.Content>
@@ -611,7 +611,7 @@
 				<Input bind:value={templateName} maxlength={120} />
 			</label>
 			<label class="grid gap-1.5 text-sm">
-				<span class="font-medium">{m.image_editor_category()}</span>
+				<span class="font-medium">{m.common_category()}</span>
 				<Input bind:value={templateCategory} maxlength={80} />
 			</label>
 			{#if historyError}

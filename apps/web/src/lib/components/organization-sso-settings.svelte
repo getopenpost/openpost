@@ -734,7 +734,7 @@
 				</div>
 				<div class="grid gap-4 sm:grid-cols-2">
 					<div class="space-y-2">
-						<Label for="sso-provider-name">{m.settings_sso_provider_name()}</Label>
+						<Label for="sso-provider-name">{m.settings_display_name()}</Label>
 						<Input id="sso-provider-name" bind:value={providerName} />
 					</div>
 					<div class="space-y-2">
@@ -834,7 +834,7 @@
 							value={policyMode}
 							options={[
 								{ value: 'disabled', label: m.settings_sso_mode_disabled() },
-								{ value: 'optional', label: m.settings_sso_mode_optional() },
+								{ value: 'optional', label: m.common_optional() },
 								{ value: 'required', label: m.settings_sso_mode_required() }
 							]}
 							class="w-full"
@@ -974,7 +974,7 @@
 						</div>
 						<div>
 							<dt class="text-muted-foreground">
-								{m.settings_sso_dns_value()}
+								{m.common_value()}
 							</dt>
 							<dd>{pendingDNS.value}</dd>
 						</div>

@@ -82,7 +82,7 @@
 
 <section aria-labelledby="formats-heading" bind:this={formatsSection}>
 	<SectionHeading level={2} size="section" id="formats-heading" class="mb-3">
-		{m.image_editor_choose_format()}
+		{m.common_choose_a_format()}
 	</SectionHeading>
 	<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
 		{#each presets as preset (preset.key)}
@@ -98,7 +98,7 @@
 	</div>
 </section>
 
-<Disclosure summary={m.image_editor_custom_size()} class="mt-4 border-b pb-4">
+<Disclosure summary={m.common_custom_size()} class="mt-4 border-b pb-4">
 	<div class="pt-1">
 		<div class="grid max-w-xl gap-2 sm:grid-cols-[1fr_1fr_auto]">
 			<label class="grid gap-1 text-xs">
@@ -106,7 +106,7 @@
 				<Input type="number" min="64" max="4096" bind:value={customWidth} />
 			</label>
 			<label class="grid gap-1 text-xs">
-				<span>{m.image_editor_height()}</span>
+				<span>{m.common_height()}</span>
 				<Input type="number" min="64" max="4096" bind:value={customHeight} />
 			</label>
 			<Button
@@ -124,7 +124,7 @@
 <section class="mt-12 space-y-8" aria-labelledby="templates-heading">
 	<div class="flex flex-wrap items-end justify-between gap-3">
 		<SectionHeading level={2} size="section" id="templates-heading">
-			{m.image_editor_templates()}
+			{m.common_templates()}
 		</SectionHeading>
 		<div class="relative w-full max-w-xs">
 			<ThemeIcon
@@ -135,8 +135,8 @@
 				type="search"
 				bind:value={templateSearch}
 				class="ps-9"
-				placeholder={m.image_editor_search_templates()}
-				aria-label={m.image_editor_search_templates()}
+				placeholder={m.common_search_templates()}
+				aria-label={m.common_search_templates()}
 			/>
 		</div>
 	</div>

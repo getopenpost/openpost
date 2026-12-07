@@ -45,10 +45,10 @@
 			[100, m.image_editor_thin()],
 			[200, m.image_editor_extra_light()],
 			[300, m.image_editor_light()],
-			[400, m.image_editor_regular()],
+			[400, m.common_regular()],
 			[500, m.image_editor_medium()],
-			[600, m.image_editor_semibold()],
-			[700, m.image_editor_bold()],
+			[600, m.common_semibold()],
+			[700, m.common_bold()],
 			[800, m.image_editor_extra_bold()],
 			[900, m.image_editor_black()]
 		].map(([weight, label]) => ({
@@ -72,9 +72,9 @@
 	});
 
 	function alignmentLabel(alignment: string): string {
-		if (alignment === 'left') return m.image_editor_align_left();
-		if (alignment === 'center') return m.image_editor_align_center();
-		return m.image_editor_align_right();
+		if (alignment === 'left') return m.video_editor_align_left();
+		if (alignment === 'center') return m.video_editor_align_center();
+		return m.video_editor_align_right();
 	}
 
 	function numberValue(event: Event, fallback: number): number {
@@ -150,7 +150,7 @@
 			</div>
 		{/if}
 		<label class="grid gap-1 text-xs">
-			<span>{m.image_editor_text()}</span>
+			<span>{m.video_editor_tool_text()}</span>
 			<Textarea
 				class="min-h-20"
 				value={layer.text.text}
@@ -199,7 +199,7 @@
 		</label>
 		{#if textRange}
 			<p class="text-xs text-muted-foreground" role="status">
-				{m.image_editor_selected_count({
+				{m.common_selected({
 					count: textRange.end - textRange.start
 				})}
 			</p>
@@ -208,7 +208,7 @@
 			</p>
 		{/if}
 		<label class="grid gap-1 text-xs">
-			<span>{m.image_editor_font_family()}</span>
+			<span>{m.common_font_family()}</span>
 			<ImageEditorFontPicker
 				value={layer.text.font_family}
 				ariaDescribedby={textRange ? textScopeID : undefined}
@@ -228,7 +228,7 @@
 		</label>
 		<div class="grid grid-cols-2 gap-2">
 			<label class="grid gap-1 text-xs">
-				<span>{m.image_editor_size()}</span>
+				<span>{m.video_editor_text_size()}</span>
 				<Input
 					type="number"
 					aria-describedby={textRange ? textScopeID : undefined}
@@ -252,10 +252,10 @@
 				/>
 			</label>
 			<label class="grid gap-1 text-xs">
-				<span>{m.image_editor_weight()}</span>
+				<span>{m.common_weight()}</span>
 				<AppSelect
 					value={String(selectedStyle?.font_weight ?? layer.text.font_weight)}
-					ariaLabel={m.image_editor_weight()}
+					ariaLabel={m.common_weight()}
 					disabled={!editor.canEdit || layerLocked}
 					onValueChange={(value) => editor.updateTextStyle(layer.id, 'font_weight', Number(value))}
 					options={fontWeightOptions}
@@ -279,7 +279,7 @@
 		<div
 			class="inline-flex w-fit items-center rounded-md border bg-background p-0.5"
 			role="group"
-			aria-label={m.image_editor_text_alignment()}
+			aria-label={m.common_alignment()}
 		>
 			{#each [['left', 'editor-align-left'], ['center', 'editor-align-center-horizontal'], ['right', 'editor-align-right']] as [alignment, icon] (alignment)}
 				<IconTooltip label={alignmentLabel(alignment)}>

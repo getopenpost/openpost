@@ -15,13 +15,13 @@
 	}));
 	function status(value: string): string {
 		return value === 'pending'
-			? m.workflows_waiting()
+			? m.common_waiting()
 			: value === 'ready'
-				? m.workflows_queued()
+				? m.common_queued()
 				: value === 'succeeded'
-					? m.workflows_succeeded()
+					? m.common_completed()
 					: value === 'failed'
-						? m.workflows_failed()
+						? m.activity_status_failed()
 						: m.workflows_skipped();
 	}
 </script>
@@ -48,7 +48,7 @@
 							?.username || run.target_account_id}
 					</p>
 					{#if run.next_check_at && (run.status === 'pending' || run.status === 'ready')}<p>
-							{m.workflows_waiting()}: {new Date(run.next_check_at).toLocaleString()}
+							{m.common_waiting()}: {new Date(run.next_check_at).toLocaleString()}
 						</p>{/if}
 					{#if run.error}<InlineNotice
 							tone={run.status === 'failed' ? 'error' : 'info'}
@@ -62,11 +62,11 @@
 									class="underline underline-offset-4"
 									href={stage.external_url}
 									target="_blank"
-									rel="noopener noreferrer">{m.workflows_review_post()}</a
+									rel="noopener noreferrer">{m.common_open_post()}</a
 								>{/if}
 						</p>{/each}
 					<Button variant="outline" href={`/publications/${run.publication_id}`}
-						>{m.workflows_review_post()}</Button
+						>{m.common_open_post()}</Button
 					>
 					<Disclosure
 						summary={m.workflows_details()}

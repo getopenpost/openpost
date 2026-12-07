@@ -82,7 +82,7 @@
 			</p>
 		{/if}
 		<SegmentedControl
-			label={m.video_editor_quick_trim_mode()}
+			label={m.video_editor_gpu_param_mode()}
 			value={layout.quickTrimMode}
 			options={[
 				{ value: 'keep', label: m.video_editor_quick_trim_mode_keep() },
@@ -131,7 +131,7 @@
 						</span>
 						<Tip
 							label={keepMode
-								? m.video_editor_quick_trim_drop_keep_short()
+								? m.video_editor_quick_trim_add_remove()
 								: m.video_editor_quick_trim_drop_remove_short()}
 						>
 							{#snippet trigger(props)}

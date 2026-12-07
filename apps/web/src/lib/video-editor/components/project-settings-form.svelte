@@ -185,9 +185,9 @@
 		</fieldset>
 
 		<div class="flex items-center justify-between gap-3">
-			<span class="text-sm font-medium">{m.video_editor_project_canvas_background()}</span>
+			<span class="text-sm font-medium">{m.common_background()}</span>
 			<ColorPicker
-				label={m.video_editor_project_canvas_background_color()}
+				label={m.common_background_color()}
 				value={backgroundColor}
 				variant="swatch"
 				live={false}
@@ -206,7 +206,7 @@
 						icon="loading"
 						class="size-4 animate-spin motion-reduce:animate-none"
 					/>{/if}
-				{m.video_editor_project_save_changes()}
+				{m.common_save_changes()}
 			</Button>
 		</div>
 	</form>

@@ -250,7 +250,7 @@
 				</Tabs.Trigger>
 				<Tabs.Trigger value="camera">
 					<ThemeIcon role="camera" />
-					{m.media_camera()}
+					{m.common_camera()}
 				</Tabs.Trigger>
 			</Tabs.List>
 		</Tabs.Root>
@@ -278,33 +278,27 @@
 						</div>
 						{#if file.type !== 'image/gif'}
 							<label class="grid gap-2 text-sm">
-								<span>{m.avatar_upload_zoom()}</span>
-								<Slider
-									bind:value={zoom}
-									min={1}
-									max={3}
-									step={0.05}
-									ariaLabel={m.avatar_upload_zoom()}
-								/>
+								<span>{m.common_zoom()}</span>
+								<Slider bind:value={zoom} min={1} max={3} step={0.05} ariaLabel={m.common_zoom()} />
 							</label>
 							<label class="grid gap-2 text-sm">
-								<span>{m.avatar_upload_horizontal()}</span>
+								<span>{m.common_horizontal_position()}</span>
 								<Slider
 									bind:value={horizontal}
 									min={-100}
 									max={100}
 									step={1}
-									ariaLabel={m.avatar_upload_horizontal()}
+									ariaLabel={m.common_horizontal_position()}
 								/>
 							</label>
 							<label class="grid gap-2 text-sm">
-								<span>{m.avatar_upload_vertical()}</span>
+								<span>{m.common_vertical_position()}</span>
 								<Slider
 									bind:value={vertical}
 									min={-100}
 									max={100}
 									step={1}
-									ariaLabel={m.avatar_upload_vertical()}
+									ariaLabel={m.common_vertical_position()}
 								/>
 							</label>
 						{/if}
@@ -324,7 +318,7 @@
 						class="mb-3 flex size-11 items-center justify-center rounded-lg bg-background ring-1 ring-border"
 						><ThemeIcon role="image" class="size-5 text-primary" /></span
 					>
-					<span class="font-medium">{m.avatar_upload_choose()}</span>
+					<span class="font-medium">{m.avatar_upload_title()}</span>
 					<span class="mt-1 text-sm text-muted-foreground">{m.avatar_upload_limits()}</span>
 				</button>
 			{/if}

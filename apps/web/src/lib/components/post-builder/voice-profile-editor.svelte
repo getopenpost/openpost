@@ -140,7 +140,7 @@
 	}}
 >
 	<label class="grid gap-1.5 text-sm font-medium"
-		>{m.ideate_voice_name()}<Input
+		>{m.media_sort_name()}<Input
 			bind:value={name}
 			maxlength={80}
 			required

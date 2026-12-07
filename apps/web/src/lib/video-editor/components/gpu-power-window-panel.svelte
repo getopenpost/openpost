@@ -225,8 +225,8 @@
 		<AppSelect
 			value={shapeValue}
 			options={[
-				{ value: 'ellipse', label: m.video_editor_power_window_ellipse() },
-				{ value: 'rectangle', label: m.video_editor_power_window_rectangle() }
+				{ value: 'ellipse', label: m.common_ellipse() },
+				{ value: 'rectangle', label: m.common_rectangle() }
 			]}
 			ariaLabel={label}
 			{disabled}
@@ -250,7 +250,7 @@
 {/each}
 
 <div class="pt-2 pb-1 text-xs font-medium text-[var(--video-editor-muted)]">
-	{m.video_editor_power_window_matte()}
+	{m.video_editor_qualifier_matte()}
 </div>
 <div class="flex gap-1 pb-1">
 	{#each MATTE_KEYS as name (name)}
@@ -272,7 +272,7 @@
 </div>
 
 <div class="pt-2 pb-1 text-xs font-medium text-[var(--video-editor-muted)]">
-	{m.video_editor_power_window_correction()}
+	{m.video_editor_qualifier_correction()}
 </div>
 {#each CORRECTION_KEYS as name (name)}
 	{@const param = schemaFor(name)}

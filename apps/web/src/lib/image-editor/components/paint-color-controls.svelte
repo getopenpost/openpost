@@ -30,7 +30,7 @@
 <div class="flex min-w-0 flex-wrap items-center gap-1" data-testid="image-editor-paint-colors">
 	<div class="w-24 min-w-0 flex-1 sm:w-32 sm:flex-none">
 		<ColorPicker
-			label={gradient ? m.image_editor_gradient_start_color() : m.image_editor_foreground_color()}
+			label={gradient ? m.common_start_color() : m.image_editor_foreground_color()}
 			value={primary}
 			{brandColors}
 			{recentColors}
@@ -58,7 +58,7 @@
 		</IconTooltip>
 		<div class="w-24 min-w-0 flex-1 sm:w-32 sm:flex-none">
 			<ColorPicker
-				label={m.image_editor_gradient_end_color()}
+				label={m.common_end_color()}
 				value={secondary}
 				{brandColors}
 				{recentColors}

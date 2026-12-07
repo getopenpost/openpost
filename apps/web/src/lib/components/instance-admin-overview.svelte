@@ -98,7 +98,7 @@
 				</div>
 				<div class="border-b p-4 sm:border-e sm:border-b-0">
 					<dt class="text-sm text-muted-foreground">
-						{m.settings_instance_workspaces()}
+						{m.common_workspaces()}
 					</dt>
 					<dd class="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
 						{formatNumber(overview.total_workspaces)}
@@ -106,7 +106,7 @@
 				</div>
 				<div class="p-4">
 					<dt class="text-sm text-muted-foreground">
-						{m.settings_instance_published_posts()}
+						{m.settings_usage_published_posts()}
 					</dt>
 					<dd class="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
 						{formatNumber(overview.published_last_30_days)}
@@ -133,12 +133,12 @@
 				</div>
 				<div class="min-w-0 p-4">
 					<h3 class="text-sm font-semibold">
-						{m.settings_instance_publication_trend()}
+						{m.common_publishing_activity()}
 					</h3>
 					<div class="mt-4">
 						<InstanceAdminTrend
 							points={overview.publication_trend ?? []}
-							label={m.settings_instance_publication_trend()}
+							label={m.common_publishing_activity()}
 							seriesLabel={m.settings_instance_successful_publications()}
 							emptyLabel={m.settings_instance_chart_no_activity()}
 						/>

@@ -132,7 +132,7 @@
 					{#if accept.some((item) => item === 'image/*' || item.startsWith('image/'))}
 						<Tabs.Trigger value="camera">
 							<ThemeIcon role="camera" />
-							{m.media_camera()}
+							{m.common_camera()}
 						</Tabs.Trigger>
 					{/if}
 					{#if canUseStock}

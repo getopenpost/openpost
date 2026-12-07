@@ -135,7 +135,7 @@
 		if (event.changed_domains?.length) {
 			details.push(m.draft_conflict_changed({ domains: event.changed_domains.join(', ') }));
 		}
-		if (event.revision) details.push(m.media_brand_revision({ revision: event.revision }));
+		if (event.revision) details.push(m.common_revision({ revision: event.revision }));
 		if (event.destination_count) {
 			details.push(m.day_posts_destination_count({ count: event.destination_count }));
 		}
@@ -147,9 +147,9 @@
 			case 'retry':
 				return m.activity_retry_destination();
 			case 'reconnect':
-				return m.activity_reconnect_account();
+				return m.common_reconnect_account();
 			case 'billing':
-				return m.activity_open_billing();
+				return m.common_open_billing();
 			case 'open_provider':
 				return m.activity_review_account();
 			default:
@@ -160,18 +160,18 @@
 
 <section
 	aria-labelledby={showHeading ? `publication-history-${publicationId}` : undefined}
-	aria-label={!showHeading ? m.image_editor_version_history() : undefined}
+	aria-label={!showHeading ? m.common_version_history() : undefined}
 >
 	{#if showHeading}
 		<div class="mb-3 flex items-center gap-2">
 			<ThemeIcon role="history" class="size-4 text-muted-foreground" />
 			{#if headingLevel === 3}
 				<h3 id={`publication-history-${publicationId}`} class="text-base font-semibold">
-					{m.image_editor_version_history()}
+					{m.common_version_history()}
 				</h3>
 			{:else}
 				<h2 id={`publication-history-${publicationId}`} class="text-base font-semibold">
-					{m.image_editor_version_history()}
+					{m.common_version_history()}
 				</h2>
 			{/if}
 		</div>
@@ -314,7 +314,7 @@
 				>
 					{historyInfinite.isFetchingNextPage
 						? m.notifications_loading_more()
-						: m.notifications_load_more()}
+						: m.common_load_more()}
 				</Button>
 			</div>
 		{/if}

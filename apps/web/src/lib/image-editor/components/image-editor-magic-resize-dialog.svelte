@@ -119,7 +119,7 @@
 		</Dialog.Header>
 		<div class="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pb-1">
 			<fieldset class="grid gap-2 sm:grid-cols-2" disabled={busy}>
-				<legend class="sr-only">{m.image_editor_choose_format()}</legend>
+				<legend class="sr-only">{m.common_choose_a_format()}</legend>
 				{#each presets as preset (preset.key)}
 					<label
 						class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5"
@@ -145,8 +145,8 @@
 					disabled={busy}
 					onValueChange={(value) => (mode = value as ImageEditorResizeMode)}
 					options={[
-						{ value: 'fit', label: m.image_editor_resize_fit() },
-						{ value: 'fill', label: m.image_editor_resize_fill() }
+						{ value: 'fit', label: m.video_editor_frame_fit() },
+						{ value: 'fill', label: m.video_editor_frame_fill() }
 					]}
 					class="h-10 w-full"
 				/>

@@ -486,7 +486,7 @@ export class ImageEditorController {
 
 	private emitChange(): void {
 		this.saveState = 'idle';
-		this.saveMessage = m.image_editor_unsaved_changes();
+		this.saveMessage = m.common_unsaved_changes();
 		for (const listener of this.changeListeners) listener();
 	}
 
@@ -1354,12 +1354,12 @@ export class ImageEditorController {
 			type: 'shape',
 			name:
 				kind === 'ellipse'
-					? m.image_editor_ellipse()
+					? m.common_ellipse()
 					: kind === 'rounded_rectangle'
 						? m.image_editor_rounded_rectangle()
 						: kind === 'line'
 							? m.image_editor_line()
-							: m.image_editor_rectangle(),
+							: m.common_rectangle(),
 			visible: true,
 			locked: false,
 			opacity: 1,
@@ -1622,7 +1622,7 @@ export class ImageEditorController {
 		mask: Uint8Array,
 		start: SelectionPoint,
 		end: SelectionPoint,
-		name = m.image_editor_gradient()
+		name = m.common_gradient()
 	): void {
 		if (!this.document) return;
 		const bounds = pixelMaskBounds(
@@ -2577,7 +2577,7 @@ export class ImageEditorController {
 			: this.activePage.name;
 		const page = cloneImageEditorPage(
 			this.activePage,
-			m.image_editor_page_copy_name({ name: displayName })
+			m.image_editor_layer_copy_name({ name: displayName })
 		);
 		page.width_px = this.activePageDimensions.width;
 		page.height_px = this.activePageDimensions.height;

@@ -102,15 +102,12 @@
 	}
 </script>
 
-<section
-	class="flex h-full min-h-0 flex-col"
-	aria-label={m['video_editor_gpu_effect_gpu-curves']()}
->
+<section class="flex h-full min-h-0 flex-col" aria-label={m['video_editor_color_tab_curves']()}>
 	<ColorEffectHeader
 		{itemId}
 		{itemIds}
 		effectId={EFFECT_ID}
-		label={m['video_editor_gpu_effect_gpu-curves']()}
+		label={m['video_editor_color_tab_curves']()}
 		{onedit}
 	/>
 	<div class="min-h-0 flex-1 overflow-hidden p-2">

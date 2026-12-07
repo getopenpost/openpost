@@ -52,13 +52,13 @@ export const IMAGE_EDITOR_ALIGN_ACTIONS: readonly ImageEditorAlignAction[] = [
 	{
 		id: 'distribute_horizontal',
 		icon: 'editor-distribute-horizontal',
-		label: () => m.image_editor_distribute_x(),
+		label: () => m.common_distribute_horizontally(),
 		separatorBefore: true
 	},
 	{
 		id: 'distribute_vertical',
 		icon: 'editor-distribute-vertical',
-		label: () => m.image_editor_distribute_y()
+		label: () => m.common_distribute_vertically()
 	}
 ];
 

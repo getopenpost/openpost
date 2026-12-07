@@ -55,7 +55,7 @@
 	const railOptions = $derived<RailOption<LeftRailGroup>[]>([
 		{
 			value: 'media',
-			label: m.video_editor_tool_media(),
+			label: m.common_media(),
 			iconKind: 'protected',
 			icon: 'editor-media'
 		},
@@ -73,7 +73,7 @@
 		},
 		{
 			value: 'effects',
-			label: m.video_editor_effects(),
+			label: m.common_effects(),
 			iconKind: 'protected',
 			icon: 'editor-effects'
 		},
@@ -89,7 +89,7 @@
 	const activeGroup = $derived(leftGroupForPanel(layout.leftPanel));
 	const heading = $derived(
 		activeGroup === 'ai'
-			? m.video_editor_rail_assistant()
+			? m.video_editor_agent_assistant()
 			: (railOptions.find((option) => option.value === activeGroup)?.label ??
 					m.video_editor_assets())
 	);
@@ -97,9 +97,9 @@
 		switch (activeGroup) {
 			case 'media':
 				return [
-					{ panel: 'media', view: 'project', label: m.video_editor_media_tab() },
+					{ panel: 'media', view: 'project', label: m.common_media() },
 					{ panel: 'media', view: 'scenes', label: m.video_editor_scenes() },
-					{ panel: 'generate', label: m.video_editor_agent_generate() },
+					{ panel: 'generate', label: m.common_generate() },
 					// Stock appears only when this instance has a stock provider.
 					...(stockAvailability.configured || layout.leftPanel === 'stock'
 						? [{ panel: 'stock' as const, label: m.video_editor_stock_assets() }]
@@ -107,7 +107,7 @@
 				];
 			case 'effects':
 				return [
-					{ panel: 'effects', label: m.video_editor_effects() },
+					{ panel: 'effects', label: m.common_effects() },
 					{ panel: 'transitions', label: m.video_editor_transitions() }
 				];
 			default:

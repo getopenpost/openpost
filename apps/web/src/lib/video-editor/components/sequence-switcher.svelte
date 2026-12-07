@@ -170,7 +170,7 @@
 			{#if active.id}
 				<DropdownMenu.Item onclick={beginRename}>{m.common_rename()}</DropdownMenu.Item>
 				<DropdownMenu.Item onclick={() => void editorCommands.invoke('sequence.duplicate')}>
-					{m.video_editor_sequence_duplicate()}
+					{m.common_duplicate()}
 				</DropdownMenu.Item>
 				<DropdownMenu.Separator />
 				<DropdownMenu.Item

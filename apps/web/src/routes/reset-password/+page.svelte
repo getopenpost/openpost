@@ -30,14 +30,14 @@
 	const newPasswordError = $derived(validatePassword(newPassword));
 	const confirmPasswordError = $derived(
 		!confirmPassword
-			? m.interaction_field_required()
+			? m.common_this_field_is_required()
 			: newPassword !== confirmPassword
 				? m.auth_register_password_mismatch()
 				: ''
 	);
 	function validatePassword(value: string): string {
 		const count = passwordCharacterCount(value);
-		if (!count) return m.interaction_field_required();
+		if (!count) return m.common_this_field_is_required();
 		if (count < PASSWORD_MIN_CHARACTERS) return m.auth_register_password_short();
 		if (count > PASSWORD_MAX_CHARACTERS) return m.auth_register_password_long();
 		return '';

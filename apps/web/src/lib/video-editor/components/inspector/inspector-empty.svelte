@@ -53,7 +53,7 @@
 {:else}
 	<section
 		class="flex flex-col gap-3 rounded-md border border-[var(--video-editor-border)] p-3"
-		aria-label={m.video_editor_inspector_project_summary()}
+		aria-label={m.video_editor_inspector_back_to_project()}
 		data-inspector-empty
 	>
 		<h3 class="truncate text-sm font-medium text-[var(--video-editor-text)]">
@@ -61,15 +61,15 @@
 		</h3>
 		<dl class="grid grid-cols-3 gap-2 text-xs">
 			<div class="min-w-0">
-				<dt class="text-[var(--video-editor-muted)]">{m.video_editor_inspector_format()}</dt>
+				<dt class="text-[var(--video-editor-muted)]">{m.video_editor_format()}</dt>
 				<dd class="truncate text-[var(--video-editor-text)] tabular-nums">{width} × {height}</dd>
 			</div>
 			<div class="min-w-0">
-				<dt class="text-[var(--video-editor-muted)]">{m.video_editor_inspector_frame_rate()}</dt>
+				<dt class="text-[var(--video-editor-muted)]">{m.video_editor_media_info_frame_rate()}</dt>
 				<dd class="truncate text-[var(--video-editor-text)] tabular-nums">{fpsLabel} fps</dd>
 			</div>
 			<div class="min-w-0">
-				<dt class="text-[var(--video-editor-muted)]">{m.video_editor_inspector_length()}</dt>
+				<dt class="text-[var(--video-editor-muted)]">{m.video_editor_local_music_duration()}</dt>
 				<dd class="truncate text-[var(--video-editor-text)] tabular-nums">{duration}</dd>
 			</div>
 		</dl>

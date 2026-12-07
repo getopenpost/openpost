@@ -75,7 +75,7 @@
 
 	const typographyFields = [
 		['size', () => m.theme_editor_size()],
-		['lineHeight', () => m.theme_editor_line_height()],
+		['lineHeight', () => m.common_line_height()],
 		['tracking', () => m.theme_editor_tracking()]
 	] as const;
 	const spacingFields = [
@@ -92,20 +92,20 @@
 		['radiusSm', () => m.theme_editor_small_controls()],
 		['radiusMd', () => m.theme_editor_controls()],
 		['radiusLg', () => m.theme_editor_containers()],
-		['radiusMedia', () => m.theme_editor_media()],
+		['radiusMedia', () => m.common_media()],
 		['radiusPill', () => m.theme_editor_pills()],
-		['borderWidth', () => m.theme_editor_border_width()]
+		['borderWidth', () => m.common_border_width()]
 	] as const;
 	const elevationFields = [
 		['card', () => m.theme_editor_resting_card()],
 		['popover', () => m.theme_editor_popover()],
 		['dialog', () => m.theme_editor_dialog()],
-		['focalAction', () => m.theme_editor_focal_action()]
+		['focalAction', () => m.theme_token_action_focal()]
 	] as const;
 	const motionFields = [
-		['duration', () => m.theme_editor_duration()],
-		['easing', () => m.theme_editor_easing()],
-		['distance', () => m.theme_editor_distance()]
+		['duration', () => m.common_duration()],
+		['easing', () => m.common_easing()],
+		['distance', () => m.common_distance()]
 	] as const;
 	const shellFields = [
 		['contentMaxWidth', () => m.theme_editor_content_width()],
@@ -254,7 +254,7 @@
 						</label>
 						<div class="grid grid-cols-2 gap-3">
 							<label class="grid gap-1.5 text-xs font-medium">
-								{m.theme_editor_weight()}
+								{m.common_weight()}
 								{#if uploadedWeights.length > 0}
 									<Select.Root
 										value={String(manifest.typography[role].weight)}
@@ -393,7 +393,7 @@
 							</label>
 						{/each}
 						<label class="grid gap-1.5 text-xs font-medium">
-							{m.theme_editor_opacity()}
+							{m.common_opacity()}
 							<Input
 								type="number"
 								min="0"

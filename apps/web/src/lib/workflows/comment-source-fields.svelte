@@ -55,7 +55,7 @@
 	}));
 	const nativePosts = $derived(imported.data?.posts ?? []);
 	const options = $derived([
-		{ value: '', label: m.workflows_required() },
+		{ value: '', label: m.common_this_field_is_required() },
 		...[...(posts.data?.items ?? []), ...(scheduled.data?.items ?? [])].flatMap((post) =>
 			(post.renditions ?? [])
 				.filter(
@@ -91,7 +91,7 @@
 			id="comment-account"
 			value={accountID}
 			options={[
-				{ value: '', label: m.workflows_required() },
+				{ value: '', label: m.common_this_field_is_required() },
 				...eligible.map((account) => ({
 					value: account.id,
 					label: `${account.account_username || account.platform} · ${account.platform}`
@@ -127,7 +127,7 @@
 	</div>
 	{#if source.post_scope === 'selected'}
 		<div class="space-y-2">
-			<Label for="comment-post-search">{m.workflows_comment_search_posts()}</Label><Input
+			<Label for="comment-post-search">{m.common_search_posts()}</Label><Input
 				id="comment-post-search"
 				bind:value={search}
 			/>
@@ -205,7 +205,7 @@
 				options={[
 					{ value: 'word', label: m.workflows_comment_word() },
 					{ value: 'exact', label: m.workflows_comment_exact() },
-					{ value: 'contains', label: m.workflows_comment_contains() }
+					{ value: 'contains', label: m.workflows_contains() }
 				]}
 				onchange={(match_mode) =>
 					onchange({ ...source, match_mode: match_mode as Source['match_mode'] })}

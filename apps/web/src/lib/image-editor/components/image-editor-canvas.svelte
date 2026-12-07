@@ -2312,7 +2312,7 @@
 						},
 						{
 							value: 'page_background',
-							label: m.image_editor_eyedropper_page_background()
+							label: m.image_editor_page_background()
 						}
 					]}
 					class="h-7 w-40 border-[var(--editor-border)] bg-[var(--editor-control)] text-[var(--editor-text)]"
@@ -2387,8 +2387,8 @@
 					options={[
 						{ value: 'free', label: m.image_editor_crop_free() },
 						{ value: 'original', label: m.image_editor_crop_original() },
-						{ value: '1', label: m.image_editor_crop_square() },
-						{ value: '0.8', label: m.image_editor_crop_portrait() },
+						{ value: '1', label: m.common_square_1_1() },
+						{ value: '0.8', label: m.common_portrait_4_5() },
 						{ value: String(1.91), label: m.image_editor_crop_landscape() },
 						{ value: String(9 / 16), label: m.image_editor_crop_story() },
 						{ value: String(16 / 9), label: m.image_editor_crop_thumbnail() }
@@ -2431,7 +2431,7 @@
 						aria-pressed={crop.mode === 'content'}
 						onclick={() => crop.setMode('content')}
 					>
-						{m.image_editor_crop_content_mode()}
+						{m.common_image()}
 					</Button>
 				</div>
 				<div
@@ -2462,7 +2462,7 @@
 					class="h-7 px-1.5 text-xs text-[var(--editor-text)] hover:text-[var(--editor-text)] [@media(pointer:coarse)]:h-11"
 					onclick={() => crop.reset()}
 				>
-					{m.image_editor_reset()}
+					{m.common_reset()}
 				</Button>
 			</div>
 		{/if}
@@ -2507,7 +2507,7 @@
 												: editor.activeTool === 'magic_eraser'
 													? m.image_editor_magic_erase()
 													: editor.activeTool === 'gradient'
-														? m.image_editor_gradient()
+														? m.common_gradient()
 														: m.image_editor_paint_bucket()}
 				</span>
 				{#if editor.activeTool === 'polygonal_lasso'}
@@ -2521,7 +2521,7 @@
 						role="group"
 						aria-label={m.image_editor_selection_mode()}
 					>
-						{#each [{ value: 'replace', label: m.image_editor_selection_replace() }, { value: 'add', label: m.image_editor_selection_add() }, { value: 'subtract', label: m.image_editor_selection_subtract() }, { value: 'intersect', label: m.image_editor_selection_intersect() }] as mode (mode.value)}
+						{#each [{ value: 'replace', label: m.image_editor_selection_replace() }, { value: 'add', label: m.common_add() }, { value: 'subtract', label: m.image_editor_selection_subtract() }, { value: 'intersect', label: m.image_editor_selection_intersect() }] as mode (mode.value)}
 							<Button
 								variant={editor.selectionMode === mode.value ? 'secondary' : 'ghost'}
 								size="sm"
@@ -2662,13 +2662,13 @@
 							onValueChange={(value) => (editor.gradientType = value as ImageEditorGradientType)}
 							options={[
 								{ value: 'linear', label: m.image_editor_gradient_linear() },
-								{ value: 'radial', label: m.image_editor_gradient_radial() },
+								{ value: 'radial', label: m.common_radial() },
 								{ value: 'angle', label: m.image_editor_gradient_angle() },
 								{
 									value: 'reflected',
 									label: m.image_editor_gradient_reflected()
 								},
-								{ value: 'diamond', label: m.image_editor_gradient_diamond() }
+								{ value: 'diamond', label: m.common_diamond() }
 							]}
 							class="h-7 w-36 border-[var(--editor-border)] bg-[var(--editor-control)] text-[var(--editor-text)]"
 						/>
@@ -2782,7 +2782,7 @@
 							class="h-7 px-1.5 text-xs text-[var(--editor-text)] hover:text-[var(--editor-text)]"
 							onclick={() => (editor.paintOpacity = 1)}
 						>
-							{m.image_editor_reset()}
+							{m.common_reset()}
 						</Button>
 					{/if}
 				{/if}
@@ -2797,7 +2797,7 @@
 							class="h-7 px-1.5 text-xs"
 							onclick={() => editor.duplicateFloatingPixelSelection()}
 						>
-							{m.image_editor_duplicate()}
+							{m.common_duplicate()}
 						</Button>
 						<Button
 							variant="ghost"

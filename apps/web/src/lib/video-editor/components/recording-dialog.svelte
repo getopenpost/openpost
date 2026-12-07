@@ -154,8 +154,8 @@
 	const sourceSummary = $derived.by(() => {
 		const sources: string[] = [];
 		if (includeScreen) sources.push(m.record_source_screen());
-		if (includeCamera) sources.push(m.record_source_camera());
-		if (includeMic) sources.push(m.record_source_audio());
+		if (includeCamera) sources.push(m.common_camera());
+		if (includeMic) sources.push(m.common_microphone());
 		return sources.join(' + ');
 	});
 	const countdownActive = $derived(recorder.status === 'countdown');
@@ -227,8 +227,8 @@
 
 	function sourceLabel(kind: RecorderKind): string {
 		if (kind === 'screen') return m.record_source_screen();
-		if (kind === 'camera') return m.record_source_camera();
-		return m.record_source_audio();
+		if (kind === 'camera') return m.common_camera();
+		return m.common_microphone();
 	}
 
 	function selectedFrameRate(): 24 | 30 | 60 {
@@ -504,7 +504,7 @@
 								bind:checked={includeCamera}
 								onCheckedChange={(checked) => preferences.set('includeCamera', checked === true)}
 							/>
-							<span class="text-sm">{m.record_source_camera()}</span>
+							<span class="text-sm">{m.common_camera()}</span>
 						</label>
 						<label
 							data-state={includeMic ? 'checked' : 'unchecked'}
@@ -515,14 +515,14 @@
 								onCheckedChange={(checked) =>
 									preferences.set('includeMicrophone', checked === true)}
 							/>
-							<span class="text-sm">{m.record_source_audio()}</span>
+							<span class="text-sm">{m.common_microphone()}</span>
 						</label>
 					</div>
 
 					<div class="flex flex-wrap gap-3">
 						{#if includeCamera}
 							<div class="flex min-w-0 flex-1 flex-col gap-1 text-xs">
-								<span>{m.record_camera()}</span>
+								<span>{m.common_camera()}</span>
 								<AppSelect
 									value={cameraId}
 									options={[
@@ -532,7 +532,7 @@
 											label: c.label || m.record_device_default()
 										}))
 									]}
-									ariaLabel={m.record_camera()}
+									ariaLabel={m.common_camera()}
 									onValueChange={(v) => {
 										cameraId = v;
 										preferences.set('cameraDeviceId', v);
@@ -543,7 +543,7 @@
 						{/if}
 						{#if includeMic}
 							<div class="flex min-w-0 flex-1 flex-col gap-1 text-xs">
-								<span>{m.record_microphone()}</span>
+								<span>{m.common_microphone()}</span>
 								<AppSelect
 									value={micId}
 									options={[
@@ -553,7 +553,7 @@
 											label: d.label || m.record_device_default()
 										}))
 									]}
-									ariaLabel={m.record_microphone()}
+									ariaLabel={m.common_microphone()}
 									onValueChange={(v) => {
 										micId = v;
 										preferences.set('microphoneDeviceId', v);
@@ -594,11 +594,11 @@
 								><ThemeIcon
 									role="chevron-right"
 									class="size-3.5 group-open:rotate-90 rtl:group-open:-rotate-90"
-								/><span>{m.video_editor_advanced()}</span></span
+								/><span>{m.common_advanced()}</span></span
 							><span class="text-xs font-normal text-muted-foreground"
 								>{includeScreen || includeCamera
 									? `${videoResolution} · ${videoFrameRate} fps`
-									: m.record_source_audio()}</span
+									: m.common_microphone()}</span
 							></summary
 						>
 						{#if includeScreen || includeCamera}
@@ -697,7 +697,7 @@
 
 						<div class="grid min-w-0 gap-3 sm:grid-cols-2">
 							<div class="flex min-w-0 flex-col gap-1 text-xs">
-								<span>{m.video_editor_record_countdown()}</span>
+								<span>{m.common_countdown()}</span>
 								<AppSelect
 									value={countdown}
 									options={[
@@ -715,7 +715,7 @@
 											label: m.video_editor_record_seconds({ seconds: 10 })
 										}
 									]}
-									ariaLabel={m.video_editor_record_countdown()}
+									ariaLabel={m.common_countdown()}
 									onValueChange={(value) => {
 										countdown = value;
 										preferences.set(
@@ -733,19 +733,19 @@
 									options={[
 										{
 											value: '2',
-											label: m.video_editor_record_minutes({ minutes: 2 })
+											label: m.common_minutes({ minutes: 2 })
 										},
 										{
 											value: '5',
-											label: m.video_editor_record_minutes({ minutes: 5 })
+											label: m.common_minutes({ minutes: 5 })
 										},
 										{
 											value: '15',
-											label: m.video_editor_record_minutes({ minutes: 15 })
+											label: m.common_minutes({ minutes: 15 })
 										},
 										{
 											value: '30',
-											label: m.video_editor_record_minutes({ minutes: 30 })
+											label: m.common_minutes({ minutes: 30 })
 										}
 									]}
 									ariaLabel={m.video_editor_record_planned()}
@@ -809,7 +809,7 @@
 						class="size-6 animate-spin text-muted-foreground motion-reduce:animate-none"
 					/>
 					<p class="text-sm font-medium">
-						{stoppingActive ? m.video_editor_export_phase_finalizing() : m.video_editor_saving()}
+						{stoppingActive ? m.video_editor_export_phase_finalizing() : m.common_saving()}
 					</p>
 					<p class="text-xs text-muted-foreground">{sourceSummary}</p>
 				</div>
@@ -854,7 +854,7 @@
 
 					{#if includeMic}
 						<div class="flex items-center gap-3 text-xs text-muted-foreground">
-							<span>{m.record_microphone()}</span>
+							<span>{m.common_microphone()}</span>
 							<div
 								role="meter"
 								aria-label={m.video_editor_voiceover_input_level()}
@@ -949,7 +949,7 @@
 						disabled={!hasSelection || (includeScreen && !hasDisplayMedia)}
 						onclick={handleStart}
 					>
-						{m.video_editor_recording_start()}
+						{m.common_start_recording()}
 					</Button>
 				</div>
 			{/if}

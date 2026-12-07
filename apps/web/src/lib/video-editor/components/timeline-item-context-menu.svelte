@@ -308,7 +308,7 @@
 {#if multiple}
 	<ContextMenu.Group>
 		<ContextMenu.GroupHeading>
-			{m.video_editor_menu_selected_count({ count: items.length })}
+			{m.video_editor_items_selected({ count: items.length })}
 		</ContextMenu.GroupHeading>
 		{@render compoundItems()}
 		{#if canReframe}
@@ -320,7 +320,7 @@
 
 <ContextMenu.Group>
 	<ContextMenu.Item disabled={!itemsEditable} onclick={() => run('clipboard.cut', { itemIds })}>
-		{m.video_editor_shortcuts_command_cut()}
+		{m.common_cut()}
 		<ContextMenu.Shortcut>{key('CUT')}</ContextMenu.Shortcut>
 	</ContextMenu.Item>
 	<ContextMenu.Item onclick={() => run('clipboard.copy', { itemIds })}>
@@ -328,7 +328,7 @@
 		<ContextMenu.Shortcut>{key('COPY')}</ContextMenu.Shortcut>
 	</ContextMenu.Item>
 	<ContextMenu.Item disabled={!itemClipboardStore.hasItems} onclick={() => run('clipboard.paste')}>
-		{m.video_editor_shortcuts_command_paste()}
+		{m.common_paste()}
 		<ContextMenu.Shortcut>{key('PASTE')}</ContextMenu.Shortcut>
 	</ContextMenu.Item>
 	<ContextMenu.Item
@@ -340,14 +340,14 @@
 				placement: 'after'
 			})}
 	>
-		{m.video_editor_composition_timeline_duplicate()}
+		{m.common_duplicate()}
 	</ContextMenu.Item>
 </ContextMenu.Group>
 
 <ContextMenu.Separator />
 <ContextMenu.Group>
 	<ContextMenu.Item disabled={!itemsEditable} onclick={() => run('clip.split')}>
-		{m.video_editor_shortcuts_command_split()}
+		{m.video_editor_split()}
 		<ContextMenu.Shortcut>{key('SPLIT_AT_PLAYHEAD_ALT')}</ContextMenu.Shortcut>
 	</ContextMenu.Item>
 	{#if trimmable && primaryItem && !multiple}
@@ -374,7 +374,7 @@
 					disabled: primaryItem?.disabled !== true
 				})}
 		>
-			{primaryItem.disabled ? m.video_editor_clip_enable() : m.video_editor_clip_disable()}
+			{primaryItem.disabled ? m.video_editor_inspector_enable() : m.video_editor_clip_disable()}
 			<ContextMenu.Shortcut>{key('TOGGLE_CLIP_ENABLED')}</ContextMenu.Shortcut>
 		</ContextMenu.Item>
 	{/if}
@@ -449,7 +449,7 @@
 			</ContextMenu.Item>
 		{/if}
 	{/snippet}
-	{@render submenu(m.video_editor_menu_audio(), audioItems)}
+	{@render submenu(m.common_audio(), audioItems)}
 {/if}
 {#if hasCaptionsMenu && primaryItem}
 	{#snippet captionItems()}
@@ -481,7 +481,7 @@
 			</ContextMenu.Item>
 		{/if}
 	{/snippet}
-	{@render submenu(m.video_editor_tool_captions(), captionItems)}
+	{@render submenu(m.video_editor_speech_captions(), captionItems)}
 {/if}
 {#if hasColorMenu}
 	{#snippet colorItems()}
@@ -497,7 +497,7 @@
 			</ContextMenu.Item>
 		{/if}
 	{/snippet}
-	{@render submenu(m.video_editor_menu_color(), colorItems)}
+	{@render submenu(m.image_editor_color(), colorItems)}
 {/if}
 {#if hasEnhanceMenu && enhance}
 	{#snippet enhanceItems()}
@@ -548,7 +548,7 @@
 		disabled={!itemsEditable}
 		onclick={() => run('clip.delete')}
 	>
-		{m.video_editor_delete_leave_gap()}
+		{m.common_delete()}
 		<ContextMenu.Shortcut>{key('DELETE_SELECTED')}</ContextMenu.Shortcut>
 	</ContextMenu.Item>
 	<ContextMenu.Item

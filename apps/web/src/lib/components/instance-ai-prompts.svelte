@@ -264,7 +264,7 @@
 			if (!reset) return;
 			if (!mutationIsCurrent(generation, identity)) return;
 			showToast(m.settings_ai_prompts_reset(), 'success', {
-				actionLabel: m.settings_ai_prompts_undo(),
+				actionLabel: m.common_undo(),
 				onAction: () => {
 					void saveValue(reset, previous, identity, generation)
 						.then((saved) => {

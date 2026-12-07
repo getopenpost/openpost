@@ -171,11 +171,11 @@
 			</p>
 			<div class="grid grid-cols-2 gap-3">
 				<label class="min-w-0 space-y-1 text-xs">
-					<span>{m.video_editor_property_start()}</span>
+					<span>{m.common_start()}</span>
 					<Input
 						class="h-8 text-sm tabular-nums"
 						value={time(active.start)}
-						aria-label={m.video_editor_property_start()}
+						aria-label={m.common_start()}
 						disabled={locked || activeCreated}
 						onchange={(event) =>
 							review.adjustTime(active.id, 'first_word', parseTime(event.currentTarget.value))}
@@ -185,11 +185,11 @@
 					>
 				</label>
 				<label class="min-w-0 space-y-1 text-xs">
-					<span>{m.video_editor_property_end()}</span>
+					<span>{m.common_end()}</span>
 					<Input
 						class="h-8 text-sm tabular-nums"
 						value={time(active.end)}
-						aria-label={m.video_editor_property_end()}
+						aria-label={m.common_end()}
 						disabled={locked || activeCreated}
 						onchange={(event) =>
 							review.adjustTime(active.id, 'last_word', parseTime(event.currentTarget.value))}
@@ -257,7 +257,7 @@
 					{#if output}
 						<Button size="sm" variant="ghost" class="h-7 px-2" onclick={() => onopen(output)}>
 							{output.kind === 'sequence'
-								? m.video_editor_find_clips_open_sequence()
+								? m.video_editor_sequence_open()
 								: m.repurpose_open_project()}
 						</Button>
 					{/if}

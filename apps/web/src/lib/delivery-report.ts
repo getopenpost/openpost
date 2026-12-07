@@ -19,16 +19,16 @@ export function buildDeliveryReport(
 ) {
 	const lines = [
 		m.activity_report_heading(),
-		`${m.activity_report_post()}: ${post.id}`,
-		`${m.activity_report_created()}: ${post.created_at}`
+		`${m.common_post()}: ${post.id}`,
+		`${m.media_created()}: ${post.created_at}`
 	];
 	if (post.scheduled_at) lines.push(`${m.activity_report_scheduled()}: ${post.scheduled_at}`);
 	for (const destination of post.destinations) {
 		const delivery = destination.delivery;
 		lines.push(
 			'',
-			`${m.activity_report_destination()}: ${destinationName(destination)} (${destination.platform})`,
-			`${m.activity_report_status()}: ${deliveryStateLabel(delivery?.state || destination.status)}`
+			`${m.common_account()}: ${destinationName(destination)} (${destination.platform})`,
+			`${m.common_status()}: ${deliveryStateLabel(delivery?.state || destination.status)}`
 		);
 		if (destination.error_message) {
 			lines.push(`${m.activity_report_reason()}: ${destination.error_message}`);

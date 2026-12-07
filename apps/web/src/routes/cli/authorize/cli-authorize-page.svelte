@@ -78,8 +78,8 @@
 	const selectedWorkspaceLabel = $derived(
 		selectedWorkspaceID
 			? (dependencies.workspace.workspaces.find((workspace) => workspace.id === selectedWorkspaceID)
-					?.name ?? m.cli_authorize_current_workspace())
-			: m.cli_authorize_all_workspaces()
+					?.name ?? m.common_current_workspace())
+			: m.common_all_workspaces()
 	);
 
 	let scopes = $derived(
@@ -314,7 +314,7 @@
 			</div>
 
 			<div class="space-y-2">
-				<Label>{m.cli_authorize_scopes()}</Label>
+				<Label>{m.common_requested_access()}</Label>
 				<div class="flex flex-wrap gap-2">
 					{#each scopes as scope (scope)}
 						<Badge>{scope}</Badge>
@@ -330,7 +330,7 @@
 			</div>
 
 			<div class="space-y-2">
-				<Label for="cli-workspace-scope">{m.cli_authorize_access_boundary()}</Label>
+				<Label for="cli-workspace-scope">{m.common_workspace_access()}</Label>
 				<Select.Root
 					type="single"
 					value={selectedWorkspaceID || '__all__'}
@@ -343,7 +343,7 @@
 						{#each dependencies.workspace.workspaces as workspace (workspace.id)}
 							<Select.Item value={workspace.id}>{workspace.name}</Select.Item>
 						{/each}
-						<Select.Item value="__all__">{m.cli_authorize_all_workspaces()}</Select.Item>
+						<Select.Item value="__all__">{m.common_all_workspaces()}</Select.Item>
 					</Select.Content>
 				</Select.Root>
 				<p class="text-sm leading-6 text-muted-foreground">
@@ -375,7 +375,7 @@
 					{:else}
 						<ThemeIcon role="close" class="h-4 w-4" />
 					{/if}
-					{m.cli_authorize_deny()}
+					{m.common_deny()}
 				</Button>
 			</div>
 		</div>

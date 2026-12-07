@@ -35,19 +35,19 @@ export const SHAPE_PRESETS: readonly ShapePreset[] = [
 	{
 		id: 'rectangle',
 		type: 'rectangle',
-		label: m.video_editor_shape_primitive_rectangle,
+		label: m.common_rectangle,
 		path: 'M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z'
 	},
 	{
 		id: 'circle',
 		type: 'circle',
-		label: m.video_editor_shape_primitive_circle,
+		label: m.common_circle,
 		path: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18Z'
 	},
 	{
 		id: 'ellipse',
 		type: 'ellipse',
-		label: m.video_editor_shape_primitive_ellipse,
+		label: m.common_ellipse,
 		path: 'M2.5 12c0-4.1 4.3-7 9.5-7s9.5 2.9 9.5 7-4.3 7-9.5 7-9.5-2.9-9.5-7Z'
 	},
 	{
@@ -77,7 +77,7 @@ export const SHAPE_PRESETS: readonly ShapePreset[] = [
 	{
 		id: 'path',
 		type: 'path',
-		label: m.video_editor_shape_primitive_pen,
+		label: m.video_editor_path_pen_mode,
 		path: 'M4 19c3.5-8 6-12 9-12 2.7 0 2.7 4 5.5 4 1.1 0 1.8-.7 2.5-2M4 19l4-1-3-3-1 4Z'
 	}
 ];

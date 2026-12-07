@@ -154,8 +154,8 @@
 								{#if accountCount(profile) > 0}
 									<span class="text-xs text-muted-foreground">
 										{accountCount(profile) === 1
-											? m.ideate_voice_accounts_one()
-											: m.ideate_voice_accounts_many({ count: accountCount(profile) })}
+											? m.common_1_account()
+											: m.analytics_account_total({ count: accountCount(profile) })}
 									</span>
 								{/if}
 								<ThemeIcon role="chevron-right" class="size-4 text-muted-foreground" />
@@ -184,7 +184,7 @@
 							<AppSelect
 								value={assignment?.id ?? ''}
 								options={[
-									{ value: '', label: m.ideate_voice_inherit() },
+									{ value: '', label: m.common_workspace_default() },
 									...voices.map((profile) => ({ value: profile.id, label: profile.name }))
 								]}
 								onValueChange={(id) => void assign(account.id, id)}

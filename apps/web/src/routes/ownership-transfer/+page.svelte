@@ -185,7 +185,7 @@
 				<Button disabled={busy} onclick={() => void complete('accept')}
 					>{m.ownership_transfer_accept()}</Button
 				><Button variant="outline" disabled={busy} onclick={() => void complete('decline')}
-					>{m.ownership_transfer_decline()}</Button
+					>{m.common_decline()}</Button
 				>
 			</div>
 		</div>{/if}

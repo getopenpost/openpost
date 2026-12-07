@@ -6,7 +6,7 @@ export function streamLabel(stream: MediaStreamInfo): string {
 	const number = stream.index + 1;
 	const parts: string[] = [
 		stream.kind === 'audio'
-			? m.video_editor_stream_audio({ number })
+			? m.video_editor_track_audio_name({ number })
 			: m.video_editor_stream_video({ number })
 	];
 	const title = [stream.language, stream.name].filter(Boolean).join(' ');

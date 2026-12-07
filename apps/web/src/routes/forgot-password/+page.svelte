@@ -58,7 +58,7 @@
 			href={resolve('login')}
 			class="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
 		>
-			{m.auth_login_submit()}
+			{m.common_sign_in()}
 		</a>
 	</StandaloneShell>
 {:else}
@@ -135,7 +135,7 @@
 			<a
 				href={resolve('login')}
 				class="inline-flex min-h-11 items-center font-medium text-primary hover:underline"
-				>{m.auth_login_submit()}</a
+				>{m.common_sign_in()}</a
 			>
 		</p>
 	</StandaloneShell>

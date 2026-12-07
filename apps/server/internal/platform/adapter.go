@@ -341,6 +341,9 @@ type AccountCapabilityResult struct {
 	CompleteOptionSources []string
 	Constraints           map[string]interface{}
 	AvailableFeatures     map[string]bool
+	// FeatureUnavailableReasons explains, keyed by setting key, what the
+	// account needs before an unavailable feature can be used.
+	FeatureUnavailableReasons map[string]string
 	// SettingOptions narrows a select setting's catalogue options to the
 	// values this installation or account can use, keyed by setting key.
 	SettingOptions    map[string][]string

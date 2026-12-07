@@ -78,7 +78,7 @@ func (b *BlueskyAdapter) ListAccountActivity(ctx context.Context, token, account
 }
 
 func (m *MastodonAdapter) AccountActivitySupport() []AccountActivitySupport {
-	return []AccountActivitySupport{{Feed: "mentions", RequiredScopes: []string{"read:notifications"}}}
+	return []AccountActivitySupport{{Feed: "mentions", RequiredScopes: []string{"read:notifications"}, hierarchicalScopes: true}}
 }
 
 func (m *MastodonAdapter) ListAccountActivity(ctx context.Context, token, accountID string, input AccountActivityRequest) (AccountActivityPage, error) {

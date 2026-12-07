@@ -164,7 +164,7 @@ func decodeStrictOutput(text string, target any) error {
 }
 
 //nolint:gocyclo // Every opportunity is untrusted model output with independent structural checks.
-func validateAndNormalizeOutput(output generatedResult, input Input, now time.Time) ([]Opportunity, error) {
+func validateAndNormalizeOutput(output generatedResult, input Input, now time.Time, webSearch bool) ([]Opportunity, error) {
 	if len(output.Opportunities) == 0 || len(output.Opportunities) > input.Limit {
 		return nil, invalidOutput("opportunities must contain 1 to the requested limit")
 	}
@@ -197,15 +197,11 @@ func validateAndNormalizeOutput(output generatedResult, input Input, now time.Ti
 		if err != nil {
 			return nil, invalidOutput("opportunity hook is missing or too long")
 		}
-		signalDate, err := currentDate(generated.SignalDate, now)
-		if err != nil {
-			return nil, invalidOutput("opportunity signal_date is outside the current window")
-		}
 		angles, err := normalizeAngles(generated.Angles)
 		if err != nil {
 			return nil, err
 		}
-		sources, err := normalizeSources(generated.Sources, now)
+		signalDate, sources, err := opportunityEvidence(generated, now, webSearch)
 		if err != nil {
 			return nil, err
 		}
@@ -226,6 +222,21 @@ func validateAndNormalizeOutput(output generatedResult, input Input, now time.Ti
 		})
 	}
 	return opportunities, nil
+}
+
+func opportunityEvidence(generated generatedOpportunity, now time.Time, webSearch bool) (string, []SourceCitation, error) {
+	if !webSearch {
+		if generated.SignalDate != "" || len(generated.Sources) != 0 {
+			return "", nil, invalidOutput("context-only ideas cannot claim research evidence")
+		}
+		return "", nil, nil
+	}
+	date, err := currentDate(generated.SignalDate, now)
+	if err != nil {
+		return "", nil, invalidOutput("opportunity signal_date is outside the current window")
+	}
+	sources, err := normalizeSources(generated.Sources, now)
+	return date, sources, err
 }
 
 func normalizeAngles(generated []generatedAngle) ([]Angle, error) {

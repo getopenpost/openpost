@@ -10,6 +10,38 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestMastodonExchangeCodePreservesGrantedScopes(t *testing.T) {
+	originalClient := httpClient
+	t.Cleanup(func() { httpClient = originalClient })
+	adapter := NewMastodonAdapter("client-id", "client-secret", "urn:ietf:wg:oauth:2.0:oob", "https://mastodon.example")
+	for _, tt := range []struct {
+		name, response, scopes string
+	}{
+		{"reported", `{"access_token":"token","token_type":"Bearer","scope":"read write"}`, "read write"},
+		{"omitted", `{"access_token":"token","token_type":"Bearer"}`, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				require.Equal(t, "/oauth/token", req.URL.Path)
+				return jsonResponse(req, tt.response), nil
+			})}
+			token, err := adapter.ExchangeCode(t.Context(), "code", nil)
+			require.NoError(t, err)
+			require.Equal(t, "token", token.AccessToken)
+			require.Equal(t, tt.scopes, token.Extra["scope"])
+		})
+	}
+}
+
+func TestMastodonMentionScopesDoNotBroadenOtherProviders(t *testing.T) {
+	support := (&MastodonAdapter{}).AccountActivitySupport()[0]
+	require.True(t, support.HasRequiredScopes("read"))
+	require.True(t, support.HasRequiredScopes("read:notifications"))
+	require.False(t, support.HasRequiredScopes("read:accounts write"))
+	require.False(t, (AccountActivitySupport{RequiredScopes: []string{"boards:read"}}).HasRequiredScopes("boards"))
+	require.Equal(t, []string{"boards:read"}, MissingAnalyticsScopes("boards", []string{"boards:read"}))
+}
+
 func TestMastodonPublishRejectsPollWithMedia(t *testing.T) {
 	adapter := NewMastodonAdapter("client-id", "client-secret", "https://app.example/callback", "https://mastodon.example")
 	_, err := adapter.Publish(context.Background(), "access-token", "acct-1", &PublishRequest{

@@ -165,11 +165,12 @@ func (s *Service) prepareActivityState(ctx context.Context, account models.Socia
 		}
 		state.SocialAccountID, state.WorkspaceID, state.Platform, state.Feed = account.ID, account.WorkspaceID, account.Platform, support.Feed
 		state.GrantID, state.GrantConsentedAt, state.FeatureDecidedAt = authority.Account.OAuthGrantID, authority.GrantConsentedAt, authority.FeatureDecidedAt
-		if state.Status == "permission_required" && len(platform.MissingAnalyticsScopes(authority.Account.GrantedScopes, support.RequiredScopes)) == 0 {
+		hasScopes := support.HasRequiredScopes(authority.Account.GrantedScopes)
+		if state.Status == "permission_required" && hasScopes {
 			state.Status, state.ErrorCode, state.ErrorMessage = "pending", "", ""
 			state.NextSyncAt = time.Time{}
 		}
-		if len(platform.MissingAnalyticsScopes(authority.Account.GrantedScopes, support.RequiredScopes)) > 0 {
+		if !hasScopes {
 			state.Status, state.ErrorCode, state.ErrorMessage = "permission_required", "missing_scope", "Reconnect this account and grant access to this activity feed."
 		}
 		state.UpdatedAt = s.now()
@@ -270,7 +271,7 @@ func (s *Service) activityCheckpoint(ctx context.Context, db bun.IDB, input acco
 	}
 	adapter := s.activityAdapter(authority.Account)
 	support, found := activityFeed(adapter, input.Feed)
-	if !found || len(platform.MissingAnalyticsScopes(authority.Account.GrantedScopes, support.RequiredScopes)) > 0 {
+	if !found || !support.HasRequiredScopes(authority.Account.GrantedScopes) {
 		return state, authority, adapter, errActivityChanged
 	}
 	if err := db.NewSelect().Model(&state).Where("social_account_id=? AND feed=?", input.AccountID, input.Feed).Scan(ctx); err != nil {

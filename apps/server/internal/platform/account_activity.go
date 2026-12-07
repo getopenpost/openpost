@@ -8,8 +8,13 @@ import (
 )
 
 type AccountActivitySupport struct {
-	Feed           string
-	RequiredScopes []string
+	Feed               string
+	RequiredScopes     []string
+	hierarchicalScopes bool
+}
+
+func (s AccountActivitySupport) HasRequiredScopes(granted string) bool {
+	return len(missingOAuthScopes(granted, s.RequiredScopes, s.hierarchicalScopes)) == 0
 }
 
 type AccountActivityRequest struct {

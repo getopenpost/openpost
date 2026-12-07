@@ -756,7 +756,7 @@
 							id="sso-client-secret"
 							type="password"
 							bind:value={clientSecret}
-							placeholder={providerID ? m.settings_sso_secret_unchanged() : ''}
+							placeholder={providerID ? m.settings_configuration_secret_keep() : ''}
 							autocomplete="new-password"
 						/>
 					</div>

@@ -36,7 +36,7 @@
 					codeLabel: m.accounts_mastodon_callback_code(),
 					codePlaceholder: m.accounts_mastodon_callback_code_placeholder(),
 					connecting: m.common_connecting(),
-					connectAction: m.accounts_mastodon_callback_connect_action()
+					connectAction: m.common_connect_an_account()
 				}
 			: {
 					title: m.accounts_mastodon_callback_title(),
@@ -50,7 +50,7 @@
 					codeLabel: m.accounts_mastodon_callback_code(),
 					codePlaceholder: m.accounts_mastodon_callback_code_placeholder(),
 					connecting: m.common_connecting(),
-					connectAction: m.accounts_mastodon_callback_connect_action()
+					connectAction: m.common_connect_an_account()
 				}
 	);
 

@@ -240,7 +240,7 @@
 					class="flex min-h-8 items-center gap-1 px-1 text-xs text-muted-foreground md:min-h-7 [@media(pointer:coarse)]:min-h-11"
 				>
 					<ProtectedIcon icon="loading" class="size-3.5 animate-spin motion-reduce:animate-none" />
-					{m.video_editor_voiceover_saving()}
+					{m.common_saving()}
 				</span>
 			{:else}
 				<div

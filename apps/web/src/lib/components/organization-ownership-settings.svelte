@@ -562,7 +562,7 @@
 										{!nomineeUserID
 											? m.settings_ownership_needs_nominee()
 											: confirmation !== organizationName
-												? m.settings_ownership_needs_name({ organization: organizationName })
+												? m.settings_ownership_confirm({ organization: organizationName })
 												: m.settings_ownership_needs_password()}
 									</p>
 								{/if}

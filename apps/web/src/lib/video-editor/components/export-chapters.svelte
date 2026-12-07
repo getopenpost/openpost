@@ -20,7 +20,7 @@
 			await writeClipboardText(text);
 			showToast(m.video_editor_chapters_copied(), 'success');
 		} catch {
-			showToast(m.video_editor_chapters_copy_failed(), 'error');
+			showToast(m.interaction_copy_failed(), 'error');
 		}
 	}
 </script>

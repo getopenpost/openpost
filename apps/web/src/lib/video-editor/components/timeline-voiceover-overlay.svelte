@@ -37,7 +37,7 @@
 				aria-hidden="true"
 			></span>
 			{voiceoverRecorder.status === 'finalizing'
-				? m.video_editor_voiceover_saving()
+				? m.common_saving()
 				: m.video_editor_voiceover_recording_short()}
 		</div>
 	</div>

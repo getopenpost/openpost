@@ -162,7 +162,7 @@
 		if (status === 'success') return m.settings_mcp_status_success();
 		if (status === 'error') return m.settings_mcp_status_error();
 		if (status === 'failed') return m.settings_mcp_status_failed();
-		if (status === 'pending') return m.settings_mcp_status_pending();
+		if (status === 'pending') return m.common_pending();
 		return status;
 	}
 

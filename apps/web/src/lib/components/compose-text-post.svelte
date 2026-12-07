@@ -80,6 +80,8 @@
 		type QueryMutationSession
 	} from '#lib/query/authorization-boundary.ts';
 	import type { components } from '#lib/api/types.js';
+	import { planDestinationSnippetInsert } from '#lib/components/compose/destination-text.ts';
+	import { showToast } from '#lib/toast.ts';
 	import AIMemeRecommendation from '#lib/components/post-builder/ai-meme-recommendation.svelte';
 	import {
 		MAX_COMPOSER_DRAFT_MEDIA,
@@ -4889,6 +4891,27 @@
 		scheduleAutoSave();
 		capabilityResolver.scheduleCapabilityResolve();
 	}
+	function insertDestinationText(account: SocialAccount, snippet: string): void {
+		const index = Math.min(Math.max(activePostIndex, 0), Math.max(posts.length - 1, 0));
+		const post = posts[index];
+		if (!post) return;
+		const plan = planDestinationSnippetInsert({
+			selectedAccountCount: selectedAccountIds.length,
+			hasVariantOverride: variantHasContentOverride(account.id),
+			sharedText: post.content,
+			variantText: getVariantContent(account.id, post.key) ?? undefined,
+			snippet
+		});
+		if (plan.target === 'variant') {
+			handleVariantChange(account.id, index, plan.nextText);
+			if (plan.detachedFromShared) {
+				showToast(m.compose_setting_mention_detached(), 'info', { position: 'top-right' });
+			}
+			return;
+		}
+		setPostContent(index, plan.nextText);
+	}
+
 	function customizePollText(post: PostItem, account: SocialAccount, index: number) {
 		activeVariantAccountId = account.id;
 		activePostIndex = index;
@@ -6725,6 +6748,9 @@
 			}}
 			onFileChange={uploadDestinationSettingFile}
 			onEditCover={editorHandoff.editDestinationCover}
+			onInsertText={(snippet) => {
+				if (settingsAccount) insertDestinationText(settingsAccount, snippet);
+			}}
 		/>
 	{/await}
 {/if}

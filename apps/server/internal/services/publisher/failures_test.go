@@ -84,6 +84,18 @@ func TestDiscordAttachmentPermissionFailureExplainsHowToPublish(t *testing.T) {
 	require.Contains(t, failure.Message, "remove the attachments")
 }
 
+func TestDiscordMentionPermissionFailureExplainsHowToFix(t *testing.T) {
+	t.Parallel()
+	failure := ClassifyFailure(&platform.HTTPError{
+		StatusCode: http.StatusForbidden,
+		Code:       "discord_mention_permission_lost",
+	})
+	require.Equal(t, FailurePermission, failure.Kind)
+	require.False(t, failure.Retryable)
+	require.Equal(t, FailureActionEdit, failure.Action)
+	require.Contains(t, failure.Message, "@everyone")
+}
+
 func TestProviderPrerequisiteFailuresGiveProviderGuidance(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {

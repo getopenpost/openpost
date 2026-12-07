@@ -19128,7 +19128,7 @@
 						"type": "string"
 					},
 					"format_locked": {
-						"description": "Preserve an explicitly selected format when source content changes",
+						"description": "Preserve the selected format when source content changes. Defaults to true when output_profile is provided. Pass false to keep future format selection automatic.",
 						"type": "boolean"
 					},
 					"id": {

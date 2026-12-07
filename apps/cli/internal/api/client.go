@@ -831,7 +831,7 @@ type PublicationMediaInput struct {
 type RenditionInput struct {
 	TargetKey        string                  `json:"target_key,omitempty"`
 	OutputProfile    string                  `json:"output_profile,omitempty"`
-	FormatLocked     bool                    `json:"format_locked,omitempty"`
+	FormatLocked     *bool                   `json:"format_locked,omitempty"`
 	ScheduleOverride *time.Time              `json:"schedule_override,omitempty"`
 	Segments         []RenditionSegmentInput `json:"segments,omitempty"`
 	SocialAccountID  string                  `json:"social_account_id"`

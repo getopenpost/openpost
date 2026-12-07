@@ -698,7 +698,6 @@ func socialSetRenditionInputs(accounts []SocialSetAccountInput) []RenditionInput
 		result = append(result, RenditionInput{
 			SocialAccountID: account.SocialAccountID,
 			OutputProfile:   account.DefaultOutputProfile,
-			FormatLocked:    account.DefaultOutputProfile != "",
 		})
 	}
 	return result

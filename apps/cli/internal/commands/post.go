@@ -657,7 +657,7 @@ func retainedRenditionsForAccounts(accountIDs []string, current *api.Publication
 }
 
 func authoredRenditionInput(rendition api.Rendition, canonical []api.PublicationSegment) (api.RenditionInput, error) {
-	out := api.RenditionInput{SocialAccountID: rendition.SocialAccountID, TargetKey: rendition.TargetKey, Profile: rendition.Profile, OutputProfile: rendition.OutputProfile, FormatLocked: rendition.FormatLocked, Settings: rendition.Settings}
+	out := api.RenditionInput{SocialAccountID: rendition.SocialAccountID, TargetKey: rendition.TargetKey, Profile: rendition.Profile, OutputProfile: rendition.OutputProfile, FormatLocked: new(rendition.FormatLocked), Settings: rendition.Settings}
 	if rendition.ScheduleOverride != "" {
 		parsed, err := time.Parse(time.RFC3339Nano, rendition.ScheduleOverride)
 		if err != nil {

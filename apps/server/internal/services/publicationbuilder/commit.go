@@ -201,7 +201,7 @@ func publicationCreateCommand(
 			SocialAccountID: destination.AccountID,
 			Profile:         contentProfileForOutput(destination.Platform, destination.OutputProfile),
 			OutputProfile:   destination.OutputProfile,
-			FormatLocked:    true,
+			FormatLocked:    new(true),
 			Body:            body,
 			Title:           title,
 			Description:     description,

@@ -139,6 +139,8 @@ func NewOpenRouter(config OpenRouterConfig) (*OpenRouter, error) {
 	}, nil
 }
 
+func (o *OpenRouter) SupportsWebSearch() bool { return !o.customEndpoint }
+
 func (o *OpenRouter) Generate(ctx context.Context, request GenerateRequest) (GenerateResult, error) {
 	chatRequest, requestOptions, err := buildOpenRouterRequest(request, o.provider, o.requireZDR, o.customEndpoint)
 	if err != nil {

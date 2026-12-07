@@ -765,7 +765,7 @@
 						<Tip
 							label={!selectedAccounts.length
 								? m.tip_choose_account_first()
-								: m.ideate_suggest_description()}
+								: m.ideate_topic_suggestions_description()}
 						>
 							{#snippet trigger(tipProps)}
 								<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
@@ -793,7 +793,7 @@
 					</div>
 					{#if discoveryError}<InlineNotice tone="error" message={discoveryError} />{/if}
 					{#if discovering}<p class="text-sm text-muted-foreground" role="status">
-							{m.ideate_suggest_description()}
+							{m.ideate_topic_suggestions_description()}
 						</p>{/if}
 					{#if opportunities.length}
 						<div class="grid gap-2" role="group" aria-label={m.ideate_suggest()}>

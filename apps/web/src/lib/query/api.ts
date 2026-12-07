@@ -126,7 +126,7 @@ export function createOpenPostQueryAPI(transport: QueryTransport): OpenPostQuery
 		async listSocialSets(workspaceId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: m.load_failed_social_sets(),
+				fallback: m.social_set_load_failed(),
 				request: (requestSignal) =>
 					transport.GET('/social-sets', {
 						params: { query: { workspace_id: workspaceId } },

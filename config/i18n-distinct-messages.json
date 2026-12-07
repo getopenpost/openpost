@@ -43,7 +43,6 @@
     "video_editor_blend_color",
     "video_editor_marker_color"
   ],
-  "Connect account": ["accounts_mastodon_callback_connect_action", "repost_connect_account"],
   "Content": ["settings_instance_content", "workflows_utm_content"],
   "Created": ["media_created", "settings_invitation_status_created"],
   "Crisp": ["image_editor_look_crisp", "video_editor_settings_sound_theme_crisp"],
@@ -149,7 +148,6 @@
   "Linear": ["image_editor_gradient_linear", "video_editor_easing_linear"],
   "Lines": ["video_editor_gpu_option_lines", "video_editor_text_lines"],
   "Live": ["publication_delivery_live", "workflows_live"],
-  "Loading": ["theme_editor_loading", "theme_token_motion_loading"],
   "Main": ["video_editor_main_sequence", "video_editor_text_sample_main"],
   "Master": ["video_editor_curves_master", "video_editor_mixer_master"],
   "Medium": [
@@ -196,7 +194,6 @@
   "Overlay": ["image_editor_blend_overlay", "theme_token_overlay"],
   "Playful": ["meme_generator_tone_playful", "theme_value_playful"],
   "Preview": ["compose_preview", "stock_media_preview"],
-  "Privacy Policy": ["auth_register_privacy", "checkout_privacy"],
   "Published": [
     "activity_status_published",
     "activity_tab_published",

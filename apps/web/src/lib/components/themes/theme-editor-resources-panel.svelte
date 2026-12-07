@@ -189,7 +189,7 @@
 			</label>
 		</div>
 		<label class="grid gap-1.5 text-xs font-medium">
-			{m.theme_editor_loading()}
+			{m.common_loading()}
 			<Select.Root bind:value={fontDisplay}>
 				<Select.Trigger class="w-full">{themeEditorValueLabel(fontDisplay, locale)}</Select.Trigger>
 				<Select.Content>

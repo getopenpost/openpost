@@ -80,7 +80,7 @@
 					<Select.Content>
 						{#each items as item (themeReferenceKey(item.reference))}
 							<Select.Item value={themeReferenceKey(item.reference)}>
-								{item.manifest.name}{item.state === 'draft' ? ` ${m.theme_library_draft()}` : ''}
+								{item.manifest.name}{item.state === 'draft' ? ` ${m.activity_status_draft()}` : ''}
 							</Select.Item>
 						{/each}
 					</Select.Content>

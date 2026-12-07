@@ -68,7 +68,7 @@
 								{item.hasDraftChanges
 									? m.theme_library_draft_changes()
 									: item.state === 'draft'
-										? m.theme_library_draft()
+										? m.activity_status_draft()
 										: m.theme_library_published()}
 							</span>
 						</div>

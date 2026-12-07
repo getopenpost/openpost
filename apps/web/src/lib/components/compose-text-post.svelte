@@ -1188,7 +1188,7 @@
 
 	async function ensureComposerWorkspace(workspaceId: string) {
 		const workspace = workspaces.find((candidate) => candidate.id === workspaceId);
-		if (!workspace) throw new UserFacingError(m.compose_load_workspaces_failed());
+		if (!workspace) throw new UserFacingError(m.workspace_load_failed());
 
 		if (workspaceCtx.currentWorkspace?.id !== workspaceId) {
 			await workspaceCtx.setWorkspace(workspace);
@@ -2923,7 +2923,7 @@
 		} catch (e) {
 			if (composerDestroyed || requestSequence !== workspaceRequestSequence) return;
 			console.error('Failed to load workspaces:', e);
-			workspaceLoadError = m.compose_load_workspaces_failed();
+			workspaceLoadError = m.workspace_load_failed();
 		} finally {
 			if (requestSequence === workspaceRequestSequence) {
 				loadingWorkspaces = false;

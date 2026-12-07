@@ -503,7 +503,7 @@
 			<EmptyState
 				themeIconRole="repeat"
 				title={m.repost_no_supported_accounts()}
-				actionLabel={m.repost_connect_account()}
+				actionLabel={m.common_connect_an_account()}
 				actionHref="/settings?tab=accounts"
 				size="lg"
 			/>
@@ -512,7 +512,7 @@
 				<InlineNotice tone="warning" message={m.repost_no_supported_accounts()}>
 					{#snippet actions()}
 						<Button href="/settings?tab=accounts" variant="outline" size="sm">
-							{m.repost_connect_account()}
+							{m.common_connect_an_account()}
 						</Button>
 					{/snippet}
 				</InlineNotice>

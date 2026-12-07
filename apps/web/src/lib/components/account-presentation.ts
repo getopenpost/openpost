@@ -112,7 +112,7 @@ export function providerDescription(provider: ProviderEntry): string {
 		case 'tiktok':
 			return m.accounts_provider_tiktok();
 		default:
-			return provider.description || m.repost_connect_account();
+			return provider.description || m.common_connect_an_account();
 	}
 }
 

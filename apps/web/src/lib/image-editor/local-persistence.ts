@@ -688,7 +688,7 @@ function guestMediaItem(record: LocalImageEditorMedia): ImageEditorMediaItem {
 
 function assertSupportedGuestImage(file: File): void {
 	if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
-		throw new Error(m.image_editor_public_image_type());
+		throw new Error(m.avatar_upload_type());
 	}
 }
 

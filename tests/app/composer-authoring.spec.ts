@@ -191,7 +191,7 @@ test.describe("mentions", () => {
         { exact: true },
       ),
     ).toBeVisible();
-    await expect(page.getByText("No matching accounts", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("No matching accounts.", { exact: true })).toHaveCount(0);
     failLookup = false;
     await page.getByRole("button", { name: "Try again", exact: true }).click();
     await expect(page.getByRole("option", { name: /@alice\.bsky\.social/ })).toBeVisible();

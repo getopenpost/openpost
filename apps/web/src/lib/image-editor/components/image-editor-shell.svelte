@@ -1342,7 +1342,7 @@
 			setTimeout(() => URL.revokeObjectURL(url), 0);
 			statusAnnouncement = m.image_editor_project_exported();
 		} catch (cause) {
-			projectError = imageEditorErrorMessage(cause) ?? m.image_editor_project_export_failed();
+			projectError = imageEditorErrorMessage(cause) ?? m.video_editor_project_export_failed();
 			statusAnnouncement = projectError;
 		} finally {
 			projectBusy = false;
@@ -1441,7 +1441,7 @@
 						})
 					: m.image_editor_project_import_partial_recoverable({
 							count: recovery.replacements.size,
-							error: imageEditorErrorMessage(cause) ?? m.image_editor_project_import_failed()
+							error: imageEditorErrorMessage(cause) ?? m.video_editor_project_import_failed()
 						});
 			statusAnnouncement = projectError;
 		} finally {
@@ -2015,8 +2015,8 @@
 					? m.image_editor_raster_busy()
 					: m.image_editor_raster_requirements();
 		const availability = imageEditorCommand(id).availability;
-		if (availability === 'undo') return m.image_editor_nothing_to_undo();
-		if (availability === 'redo') return m.image_editor_nothing_to_redo();
+		if (availability === 'undo') return m.common_nothing_to_undo();
+		if (availability === 'redo') return m.common_nothing_to_redo();
 		if (availability === 'selection') return m.image_editor_command_requires_selection();
 		if (availability === 'pixel_selection')
 			return m.image_editor_command_requires_pixel_selection();
@@ -2896,7 +2896,7 @@
 				<IconTooltip
 					label={commandMenuLabel('undo')}
 					shortcut={commandShortcut('undo')}
-					hint={!editor.canUndo ? m.image_editor_nothing_to_undo() : ''}
+					hint={!editor.canUndo ? m.common_nothing_to_undo() : ''}
 				>
 					{#snippet trigger(props)}
 						{#if !editor.canUndo}
@@ -2927,7 +2927,7 @@
 				<IconTooltip
 					label={commandMenuLabel('redo')}
 					shortcut={commandShortcut('redo')}
-					hint={!editor.canRedo ? m.image_editor_nothing_to_redo() : ''}
+					hint={!editor.canRedo ? m.common_nothing_to_redo() : ''}
 				>
 					{#snippet trigger(props)}
 						{#if !editor.canRedo}

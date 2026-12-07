@@ -656,12 +656,12 @@
 						>,
 						<a
 							class="underline underline-offset-2 hover:text-foreground"
-							href="https://openpo.st/privacy">{m.checkout_privacy()}</a
+							href="https://openpo.st/privacy">{m.public_home_privacy()}</a
 						>,
 						{m.checkout_and()}
 						<a
 							class="underline underline-offset-2 hover:text-foreground"
-							href="https://openpo.st/refunds">{m.checkout_refunds()}</a
+							href="https://openpo.st/refunds">{m.public_home_refunds()}</a
 						>.
 					</p>
 				{/if}

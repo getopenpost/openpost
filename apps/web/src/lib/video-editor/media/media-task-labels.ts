@@ -44,7 +44,7 @@ function mediaTaskKindLabel(task: MediaTask): string {
 
 export function mediaTaskStageLabel(task: MediaTask): string {
 	if (task.status === 'cancelling' || task.stage === 'cancelling') {
-		return m.video_editor_task_cancelling();
+		return m.compose_ai_cancelling();
 	}
 	if (task.status === 'queued') return m.common_queued();
 	switch (task.stage) {
@@ -57,11 +57,11 @@ export function mediaTaskStageLabel(task: MediaTask): string {
 		case 'saving':
 			return m.video_editor_task_saving();
 		case 'encoding':
-			return m.video_editor_task_encoding();
+			return m.image_editor_export_preview_encoding();
 		case 'extracting':
 			return m.video_editor_task_extracting();
 		case 'decoding':
-			return m.video_editor_transcribe_decoding();
+			return m.video_editor_beat_decoding();
 	}
 	if (task.kind === 'scene-analysis') {
 		switch (task.stage) {
@@ -84,7 +84,7 @@ export function mediaTaskStageLabel(task: MediaTask): string {
 			case 'preparing':
 				return m.video_editor_transcribe_preparing();
 			case 'decoding':
-				return m.video_editor_transcribe_decoding();
+				return m.video_editor_beat_decoding();
 			case 'transcribing':
 				return m.video_editor_transcribing();
 		}

@@ -75,9 +75,7 @@ const setRangeCommand = defineEditorCommand({
 	enabled: (_ctx, args) => {
 		const start = args.inFrame === undefined ? timelineStore.inPoint : args.inFrame;
 		const end = args.outFrame === undefined ? timelineStore.outPoint : args.outFrame;
-		return (
-			start === null || end === null || start < end || m.video_editor_command_reason_set_in_out()
-		);
+		return start === null || end === null || start < end || m.video_editor_source_marks_needed();
 	},
 	run: (_ctx, args) => {
 		executeAtomic('SET_IN_OUT', () => {

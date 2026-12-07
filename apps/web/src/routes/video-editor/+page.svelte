@@ -434,16 +434,11 @@
 			settingsOpen = true;
 		},
 		duplicate: (entry) =>
-			void run(
-				'duplicate',
-				projectEntryKey(entry),
-				m.video_editor_project_duplicate_failed(),
-				async () => {
-					const copy = await duplicateProject(ref(entry));
-					await refresh(entry.storage);
-					showToast(m.video_editor_duplicate_done({ name: copy.name }), 'success');
-				}
-			),
+			void run('duplicate', projectEntryKey(entry), m.video_editor_duplicate_failed(), async () => {
+				const copy = await duplicateProject(ref(entry));
+				await refresh(entry.storage);
+				showToast(m.video_editor_duplicate_done({ name: copy.name }), 'success');
+			}),
 		toggleOffline: (entry) =>
 			void run('offline', projectEntryKey(entry), m.video_editor_offline_failed(), async () => {
 				if (entry.offline) {

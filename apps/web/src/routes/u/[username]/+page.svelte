@@ -323,7 +323,7 @@
 				>
 					{#if showsPlatforms}
 						<div>
-							<h2 class="text-base font-semibold">{m.public_profile_top_platforms()}</h2>
+							<h2 class="text-base font-semibold">{m.settings_public_field_platforms()}</h2>
 							{#if topPlatforms.length}
 								<ul class="mt-2">
 									{#each topPlatforms as platform (platform.key)}

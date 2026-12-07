@@ -667,7 +667,7 @@ test.describe("image editor page text", () => {
     await expect(resizePage.getByRole("radio", { name: "Custom size", exact: true })).toBeChecked();
     await resizePage.getByRole("spinbutton", { name: "Width", exact: true }).fill("720");
     await resizePage.getByRole("spinbutton", { name: "Height", exact: true }).fill("1280");
-    await resizePage.getByRole("button", { name: "Resize this page", exact: true }).click();
+    await resizePage.getByRole("button", { name: "Resize page", exact: true }).click();
     const sizes = async () => {
       const data = await (
         await request.get(`/api/v1/image-editor/designs/${id}`, { headers })
@@ -712,7 +712,7 @@ test.describe("image editor page text", () => {
     await expect(designSize).toHaveAccessibleName(/current size$/);
     await resizeDesign.getByText("Instagram square", { exact: true }).click();
     await expect(designSize).toBeChecked();
-    await resizeDesign.getByRole("button", { name: "Resize this design", exact: true }).click();
+    await resizeDesign.getByRole("button", { name: "Resize design", exact: true }).click();
     await expect.poll(sizes).toEqual([
       [1080, 1080],
       [1080, 1080],

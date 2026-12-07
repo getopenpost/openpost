@@ -92,7 +92,7 @@
 				? m.workspace_setup_resume_checkout()
 				: setup?.next_action === 'connect_destination'
 					? m.common_connect_an_account()
-					: m.workspace_setup_create_publication()
+					: m.common_create_post()
 	);
 	const description = $derived(
 		setup?.next_action === 'name_workspace'

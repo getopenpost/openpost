@@ -834,7 +834,7 @@
 						</div>
 						{#if THEME_EDITOR_SECTIONS.includes(panel as ThemeEditorSection) && schemeManifest}
 							<Button size="sm" intent="quiet" onclick={resetSection} disabled={editorBusy}
-								>{m.theme_editor_reset_section()}</Button
+								>{m.video_editor_settings_reset_section()}</Button
 							>
 						{/if}
 					</div>

@@ -779,7 +779,7 @@
 
 	function sourceTranscriptActionLabel(mediaId: string): string {
 		const task = sourceTranscriptTask(mediaId);
-		if (task?.status === 'cancelling') return m.video_editor_task_cancelling();
+		if (task?.status === 'cancelling') return m.compose_ai_cancelling();
 		if (task) return m.video_editor_transcribe_cancel();
 		const status = transcriptionService.sourceTranscriptStatus(mediaId);
 		if (status === 'loading') return m.video_editor_source_transcript_loading();
@@ -867,7 +867,7 @@
 
 	function proxyActionLabel(media: MediaMetadata): string {
 		const task = proxyTask(media.id);
-		if (task?.status === 'cancelling') return m.video_editor_task_cancelling();
+		if (task?.status === 'cancelling') return m.compose_ai_cancelling();
 		if (task) return m.video_editor_proxy_cancel();
 		return mediaProxy(media.id) ? m.video_editor_proxy_remove() : m.video_editor_proxy_generate();
 	}

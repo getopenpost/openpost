@@ -227,7 +227,7 @@
 	function stageLabel(stage: string): string {
 		if (stage === 'downloading') return m.video_editor_transcribe_downloading();
 		if (stage === 'preparing') return m.video_editor_transcribe_preparing();
-		if (stage === 'decoding') return m.video_editor_transcribe_decoding();
+		if (stage === 'decoding') return m.video_editor_beat_decoding();
 		if (stage === 'queued') return m.video_editor_speech_queued();
 		return m.video_editor_transcribing();
 	}

@@ -1636,7 +1636,7 @@
 									disabled={actionInFlight === item.id}
 									onSelect={() => void setState(item, { read: true })}
 								>
-									<ThemeIcon role="check" class="size-4" />{m.engagement_mark_read()}
+									<ThemeIcon role="check" class="size-4" />{m.notifications_mark_read()}
 								</DropdownMenu.Item>
 							{/if}
 							<DropdownMenu.Item

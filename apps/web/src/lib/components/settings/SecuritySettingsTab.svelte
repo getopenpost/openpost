@@ -246,7 +246,7 @@
 		if (destructiveAction?.kind === 'session') {
 			return destructiveAction.session.current
 				? m.settings_sign_out_session_title()
-				: m.settings_revoke_session_title();
+				: m.settings_sign_out_session_title();
 		}
 		if (destructiveAction?.kind === 'identity') return m.settings_unlink_identity_title();
 		return m.settings_disable_authenticator_title();

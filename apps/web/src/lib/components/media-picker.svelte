@@ -700,8 +700,8 @@
 						type="search"
 						enterkeyhint="search"
 						class="ps-9"
-						placeholder={m.media_picker_search()}
-						aria-label={m.media_picker_search()}
+						placeholder={m.image_editor_search_media()}
+						aria-label={m.image_editor_search_media()}
 					/>
 				</div>
 				<Popover.Root>

@@ -123,7 +123,7 @@
 					target="_blank"
 					rel="noreferrer"
 					class="font-medium text-primary underline-offset-4 hover:underline"
-					>{m.auth_register_terms()}</a
+					>{m.public_home_terms()}</a
 				>
 				{m.auth_register_legal_join()}
 				<a
@@ -131,7 +131,7 @@
 					target="_blank"
 					rel="noreferrer"
 					class="font-medium text-primary underline-offset-4 hover:underline"
-					>{m.auth_register_privacy()}</a
+					>{m.public_home_privacy()}</a
 				>.
 			</Label>
 		</div>

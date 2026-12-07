@@ -67,7 +67,7 @@ const extractInOutCommand = defineEditorCommand({
 		(args.startFrame ?? timelineStore.inPoint) !== null &&
 		(args.endFrame ?? timelineStore.outPoint) !== null
 			? true
-			: m.video_editor_command_reason_set_in_out(),
+			: m.video_editor_source_marks_needed(),
 	run: (ctx, args) => {
 		// Marks from the UI land on keyframes while "Snap cuts to keyframes" is on; agents cut exactly.
 		const snap = (frame: number) =>

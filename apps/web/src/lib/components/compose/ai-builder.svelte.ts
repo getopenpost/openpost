@@ -316,7 +316,7 @@ export class ComposerAIBuilder {
 		editingLabel: m.compose_ai_meme_opening(),
 		retryLabel: m.common_retry_preview(),
 		retryingLabel: m.compose_ai_meme_rendering_preview(),
-		previewLoading: m.compose_ai_meme_preview_loading(),
+		previewLoading: m.meme_generator_candidate_preview_loading(),
 		previewUnavailable: m.compose_ai_meme_preview_unavailable(),
 		emptyTitle: m.compose_ai_meme_empty_title(),
 		emptyDescription: m.compose_ai_meme_empty_description(),

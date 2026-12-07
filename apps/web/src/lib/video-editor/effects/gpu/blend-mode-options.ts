@@ -33,7 +33,7 @@ export function getBlendModeOptions(inUse: readonly BlendMode[] = []): AppSelect
 		'color-dodge': m.video_editor_blend_color_dodge(),
 		'linear-dodge': m.video_editor_blend_linear_dodge(),
 		overlay: m.image_editor_blend_overlay(),
-		'soft-light': m.video_editor_blend_soft_light(),
+		'soft-light': m.image_editor_blend_soft_light(),
 		'hard-light': m.video_editor_blend_hard_light(),
 		'vivid-light': m.video_editor_blend_vivid_light(),
 		'linear-light': m.video_editor_blend_linear_light(),

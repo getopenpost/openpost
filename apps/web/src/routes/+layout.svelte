@@ -52,7 +52,7 @@
 
 		editor_mentions: m.common_mentions,
 		editor_searching: m.editor_searching,
-		editor_no_matches: m.editor_no_matches,
+		editor_no_matches: m.account_picker_no_matches,
 		editor_lookup_failed: m.editor_lookup_failed,
 		editor_retry: m.common_retry,
 

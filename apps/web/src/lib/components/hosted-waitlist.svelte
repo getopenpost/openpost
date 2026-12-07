@@ -63,7 +63,7 @@
 					href={privacyURL || 'https://openpo.st/privacy'}
 					class="font-medium text-primary underline underline-offset-4"
 					target="_blank"
-					rel="noreferrer">{m.auth_register_privacy()}</a
+					rel="noreferrer">{m.public_home_privacy()}</a
 				>
 			</p>
 			<Button type="submit" class="w-full gap-2" disabled={submitting}>

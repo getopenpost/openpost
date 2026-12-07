@@ -33,6 +33,7 @@ func TestAccountCapabilityTTLAndExpiry(t *testing.T) {
 	require.Equal(t, 5*time.Minute, accountCapabilityTTL(capabilities.ProviderTikTok))
 	require.Equal(t, 15*time.Minute, accountCapabilityTTL(capabilities.ProviderYouTube))
 	require.Equal(t, time.Hour, accountCapabilityTTL(capabilities.ProviderMastodon))
+	require.Equal(t, time.Minute, accountCapabilityTTL(capabilities.ProviderDiscord))
 
 	handler := NewCapabilityResolverHandler(nil, nil, nil, nil)
 	result := platform.AccountCapabilityResult{Revision: "revision-1"}

@@ -1,7 +1,7 @@
 /** UTF-8 byte offsets match the publication contract and provider facets. */
 export interface MentionTarget {
-  provider: "bluesky" | "mastodon" | "linkedin" | "workspace";
-  kind: "person" | "page" | "profile";
+  provider: "bluesky" | "mastodon" | "linkedin" | "discord" | "workspace";
+  kind: "person" | "page" | "profile" | "role" | "everyone";
   id: string;
   authority?: string;
   handle?: string;
@@ -52,8 +52,13 @@ export function mentionTarget(value: unknown, allowProfile = true): MentionTarge
     (provider !== "bluesky" &&
       provider !== "mastodon" &&
       provider !== "linkedin" &&
+      provider !== "discord" &&
       provider !== "workspace") ||
-    (kind !== "person" && kind !== "page" && kind !== "profile") ||
+    (kind !== "person" &&
+      kind !== "page" &&
+      kind !== "profile" &&
+      kind !== "role" &&
+      kind !== "everyone") ||
     typeof id !== "string" ||
     !id ||
     id.length > 2048 ||
@@ -113,7 +118,13 @@ export function mentionTarget(value: unknown, allowProfile = true): MentionTarge
 
 export function nativeMentionTarget(value: unknown): NativeMentionTarget | null {
   const target = mentionTarget(value, false);
-  if (!target || target.provider === "workspace" || target.kind === "profile") return null;
+  if (
+    !target ||
+    target.provider === "workspace" ||
+    target.provider === "discord" ||
+    (target.kind !== "person" && target.kind !== "page")
+  )
+    return null;
   return {
     provider: target.provider,
     kind: target.kind,
@@ -247,4 +258,13 @@ export function joinPostText(values: readonly PostTextValue[]): PostTextValue {
   }
   if (spans.length > 50) throw new Error("mention_limit");
   return annotated ? { body, mentions: spans } : { body };
+}
+
+/**
+ * Whether `@` in an account's own text searches that network. Discord needs
+ * its bot connection; webhooks cannot read the server's roles or members.
+ */
+export function supportsAccountMentionLookup(platform: string, accountKind?: string): boolean {
+  if (platform === "discord") return accountKind === "bot";
+  return platform === "bluesky" || platform === "mastodon" || platform === "linkedin";
 }

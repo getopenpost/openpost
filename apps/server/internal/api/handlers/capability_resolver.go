@@ -1101,6 +1101,10 @@ func accountCapabilityTTL(provider string) time.Duration {
 		return 15 * time.Minute
 	case capabilities.ProviderMastodon:
 		return time.Hour
+	case capabilities.ProviderDiscord:
+		// Server admins change roles and channel permissions while composing;
+		// a long cache hides those changes from the mention settings.
+		return time.Minute
 	default:
 		return 15 * time.Minute
 	}

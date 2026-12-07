@@ -14020,7 +14020,8 @@
 						"type": "string"
 					},
 					"kind": {
-						"enum": ["person", "page", "profile"],
+						"description": "Discord uses person, role, or everyone (ID everyone or here)",
+						"enum": ["person", "page", "profile", "role", "everyone"],
 						"type": "string"
 					},
 					"profiles": {
@@ -14032,7 +14033,7 @@
 						"type": ["array", "null"]
 					},
 					"provider": {
-						"enum": ["bluesky", "mastodon", "linkedin", "workspace"],
+						"enum": ["bluesky", "mastodon", "linkedin", "discord", "workspace"],
 						"type": "string"
 					}
 				},
@@ -22424,6 +22425,10 @@
 					},
 					"label": {
 						"type": "string"
+					},
+					"legacy": {
+						"description": "Kept for API compatibility; apps show it only while a saved value differs from its default",
+						"type": "boolean"
 					},
 					"media_shapes": {
 						"items": {

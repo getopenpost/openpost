@@ -42,6 +42,7 @@ An identity-only change advances the publication authorship revision. Provider e
 
 - Bluesky search returns stable DIDs. Delivery emits UTF-8 facets without resolving a selected mutable handle again.
 - Mastodon search runs on the connected instance. Selection records instance authority, account ID and qualified address. Delivery checks that the selected ID still owns that address before writing.
+- Discord lookup (bot connections only) offers the server's roles, members and `@everyone`/`@here` the bot may ping, judged by server role permissions. Targets use `kind` `role`, `person` or `everyone` (ID `everyone` or `here`). Delivery replaces each selected label with Discord's tag and derives `allowed_mentions` from the selections, combined with the legacy `mention_policy` setting; the channel's overrides and member existence are checked before the write fence.
 - LinkedIn lookup uses an exact company page vanity name, where the application and grant allow organization lookup. Delivery emits native organization markup only from validated selections, preserving ordinary escaping and hashtags elsewhere.
 
 The same lookup owner serves MCP `lookup_mentions`, CLI `account mentions`, SDK `accounts.lookupMentions`, web and mobile. REST and MCP publication mutations accept the same structured segments. CLI `post` and `publication` commands accept `--segments-file`; SDK publication types include the metadata. Body-only compatibility is enforced by the server, including clients that have not adopted the editor.

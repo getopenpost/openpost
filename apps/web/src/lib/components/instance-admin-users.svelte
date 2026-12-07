@@ -146,9 +146,9 @@
 			header: ({ column }) =>
 				renderComponent(InstanceUserSortHeader, {
 					column,
-					label: m.settings_instance_user(),
+					label: m.common_untitled_user(),
 					sortLabel: m.settings_instance_sort_by({
-						column: m.settings_instance_user()
+						column: m.common_untitled_user()
 					})
 				}),
 			cell: ({ row }) => renderComponent(InstanceUserIdentityCell, { user: row.original }),
@@ -157,7 +157,7 @@
 		{
 			id: 'plan_ids',
 			accessorKey: 'plan_ids',
-			header: m.settings_instance_plan(),
+			header: m.common_plan(),
 			cell: ({ row }) =>
 				renderComponent(InstanceUserPlanCell, {
 					planIDs: row.original.plan_ids ?? []
@@ -189,7 +189,7 @@
 				renderComponent(InstanceUserMetricsCell, {
 					primaryLabel: m.settings_instance_organizations(),
 					primaryValue: row.original.organization_count,
-					secondaryLabel: m.settings_instance_workspaces(),
+					secondaryLabel: m.common_workspaces(),
 					secondaryValue: row.original.workspace_count
 				})
 		},
@@ -206,9 +206,9 @@
 				}),
 			cell: ({ row }) =>
 				renderComponent(InstanceUserMetricsCell, {
-					primaryLabel: m.settings_instance_social_accounts(),
+					primaryLabel: m.common_accounts(),
 					primaryValue: row.original.social_account_count,
-					secondaryLabel: m.settings_instance_publications(),
+					secondaryLabel: m.common_posts(),
 					secondaryValue: row.original.publication_count
 				})
 		},
@@ -247,7 +247,7 @@
 		},
 		{
 			id: 'actions',
-			header: m.settings_instance_actions(),
+			header: m.common_actions(),
 			cell: ({ row }) =>
 				renderComponent(InstanceUserActionCell, {
 					user: row.original,
@@ -435,7 +435,7 @@
 	}
 
 	function columnLabel(columnID: string) {
-		if (columnID === 'plan_ids') return m.settings_instance_plan();
+		if (columnID === 'plan_ids') return m.common_plan();
 		if (columnID === 'role') return m.settings_role();
 		if (columnID === 'workspace_count') return m.settings_instance_access();
 		if (columnID === 'publication_count') return m.settings_instance_content();
@@ -475,11 +475,11 @@
 				{#if usersLoading && users}
 					<ProtectedIcon icon="loading" class="animate-spin motion-reduce:animate-none" />
 				{/if}
-				{m.settings_instance_search()}
+				{m.common_search()}
 			</Button>
 			{#if appliedSearch}
 				<Button type="button" variant="ghost" onclick={clearSearch} disabled={usersLoading}>
-					{m.settings_instance_clear_search()}
+					{m.compose_clear()}
 				</Button>
 			{/if}
 		</div>
@@ -602,7 +602,7 @@
 							<Pagination.Content>
 								<Pagination.Item>
 									<Pagination.Previous
-										label={m.settings_instance_previous()}
+										label={m.common_previous()}
 										ariaLabel={m.settings_instance_previous_user_page()}
 									/>
 								</Pagination.Item>
@@ -627,7 +627,7 @@
 								{/each}
 								<Pagination.Item>
 									<Pagination.Next
-										label={m.settings_instance_next()}
+										label={m.common_next()}
 										ariaLabel={m.settings_instance_next_user_page()}
 									/>
 								</Pagination.Item>
@@ -674,10 +674,10 @@
 						<Button variant="outline" onclick={copyImpersonationLink}>
 							{#if impersonationCopied}
 								<ThemeIcon role="check" class="text-emerald-600 dark:text-emerald-400" />
-								{m.settings_instance_copied()}
+								{m.common_copied()}
 							{:else}
 								<ThemeIcon role="copy" />
-								{m.settings_instance_copy_link()}
+								{m.common_copy_link()}
 							{/if}
 						</Button>
 					</div>

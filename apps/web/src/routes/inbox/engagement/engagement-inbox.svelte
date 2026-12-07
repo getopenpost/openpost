@@ -313,7 +313,7 @@
 					detail: group.kind === 'reconnect' ? undefined : syncStateMessage(state),
 					action:
 						group.kind === 'reconnect'
-							? { label: m.analytics_reconnect(), href: '/settings?tab=accounts' }
+							? { label: m.common_manage_accounts(), href: '/settings?tab=accounts' }
 							: group.kind === 'retry' || group.kind === 'investigate'
 								? { label: m.engagement_refresh(), onclick: refresh, disabled: refreshing }
 								: undefined
@@ -361,7 +361,7 @@
 				label: publicationLabel(selectedPublication)
 			});
 		}
-		return [{ value: '', label: m.engagement_all_posts() }, ...options];
+		return [{ value: '', label: m.common_all_posts() }, ...options];
 	});
 
 	onMount(() => {
@@ -928,11 +928,7 @@
 	}
 
 	function publicationLabel(publication: Publication) {
-		return (
-			publication.title ||
-			publication.source_text?.slice(0, 80) ||
-			m.engagement_untitled_publication()
-		);
+		return publication.title || publication.source_text?.slice(0, 80) || m.common_untitled_post();
 	}
 
 	function groupMeta(firstItem: EngagementItem, count: number) {
@@ -945,7 +941,7 @@
 			firstItem.kind === 'review'
 				? m.engagement_activity_reviews()
 				: firstItem.kind === 'mention'
-					? m.engagement_activity_mentions()
+					? m.common_mentions()
 					: count > 1
 						? m.engagement_comment_count({ count })
 						: '';
@@ -1009,13 +1005,13 @@
 </script>
 
 <svelte:head>
-	<title>{m.communications_navigation()} · {appBranding.profile.display_name}</title>
+	<title>{m.common_inbox()} · {appBranding.profile.display_name}</title>
 </svelte:head>
 
 <svelte:window onkeydown={handleTriageKey} />
 
 <PageContainer
-	title={m.communications_navigation()}
+	title={m.common_inbox()}
 	themeIconRole="communications"
 	headerActionLayout="inline"
 	loading={initialLoading}
@@ -1039,7 +1035,7 @@
 						Boolean(actionInFlight)}
 				>
 					<ThemeIcon role="check" class="size-4" />
-					{m.engagement_mark_all_read()}
+					{m.common_mark_all_read()}
 				</Button>
 			{/if}
 			<Tip label={m.engagement_refresh()}>
@@ -1071,7 +1067,7 @@
 									variant="outline"
 									size="icon-sm"
 									class="sm:hidden"
-									aria-label={m.engagement_more_actions()}
+									aria-label={m.common_more_actions()}
 								>
 									<ThemeIcon role="more-horizontal" class="size-4" />
 								</Button>
@@ -1086,7 +1082,7 @@
 							disabled={!workspaceCtx.currentWorkspace?.can_edit || Boolean(actionInFlight)}
 							onSelect={() => void markAllMatchingRead()}
 						>
-							<ThemeIcon role="check" class="size-4" />{m.engagement_mark_all_read()}
+							<ThemeIcon role="check" class="size-4" />{m.common_mark_all_read()}
 						</DropdownMenu.Item>
 					{/if}
 					<DropdownMenu.Item
@@ -1152,10 +1148,10 @@
 								class="h-11 max-sm:min-w-11 max-sm:px-3 sm:h-9"
 								aria-label={activeFilterCount
 									? m.engagement_filter_button_active({ count: activeFilterCount })
-									: m.engagement_filter_button()}
+									: m.common_filters()}
 							>
 								<ThemeIcon role="filter" class="size-4" />
-								<span class="max-sm:sr-only">{m.engagement_filter_button()}</span>
+								<span class="max-sm:sr-only">{m.common_filters()}</span>
 								{#if activeFilterCount}
 									<span
 										class="min-w-5 rounded-full bg-muted px-1.5 text-xs text-foreground tabular-nums"
@@ -1193,12 +1189,10 @@
 										class="h-11 w-full text-sm sm:h-9"
 										aria-labelledby="engagement-platform-label"
 									>
-										{platformFilter
-											? getPlatformName(platformFilter)
-											: m.engagement_all_platforms()}
+										{platformFilter ? getPlatformName(platformFilter) : m.common_all_networks()}
 									</Select.Trigger>
 									<Select.Content>
-										<Select.Item value="all">{m.engagement_all_platforms()}</Select.Item>
+										<Select.Item value="all">{m.common_all_networks()}</Select.Item>
 										{#each knownPlatforms as provider (provider)}
 											<Select.Item value={provider}>{getPlatformName(provider)}</Select.Item>
 										{/each}
@@ -1206,9 +1200,7 @@
 								</Select.Root>
 							</div>
 							<div class="grid gap-1.5">
-								<span class="text-xs font-medium text-muted-foreground"
-									>{m.engagement_filter_account()}</span
-								>
+								<span class="text-xs font-medium text-muted-foreground">{m.common_account()}</span>
 								<Select.Root
 									type="single"
 									value={accountFilter || 'all'}
@@ -1232,15 +1224,15 @@
 													size="sm"
 												/>
 											{:else}
-												{m.engagement_all_accounts()}
+												{m.common_all_accounts()}
 											{/if}
 										{:else}
-											{m.engagement_all_accounts()}
+											{m.common_all_accounts()}
 										{/if}
 									</Select.Trigger>
 									<Select.Content class="w-72 max-w-[calc(100vw-1rem)]">
 										<Select.Item value="all" class="min-h-11">
-											{m.engagement_all_accounts()}
+											{m.common_all_accounts()}
 										</Select.Item>
 										{#each accounts.filter((account) => !platformFilter || account.platform === platformFilter) as account (account.id)}
 											<Select.Item value={account.id} class="min-h-12 py-2">
@@ -1257,15 +1249,14 @@
 							<div class="grid gap-1.5">
 								<label
 									for="engagement-publication-filter"
-									class="text-xs font-medium text-muted-foreground"
-									>{m.engagement_filter_post()}</label
+									class="text-xs font-medium text-muted-foreground">{m.common_post()}</label
 								>
 								<DestinationOptionCombobox
 									id="engagement-publication-filter"
 									value={publicationFilter}
-									label={m.engagement_all_posts()}
-									placeholder={m.engagement_all_posts()}
-									searchPlaceholder={m.engagement_search_posts()}
+									label={m.common_all_posts()}
+									placeholder={m.common_all_posts()}
+									searchPlaceholder={m.common_search_posts()}
 									emptyLabel={m.engagement_no_posts_found()}
 									loadingLabel={m.common_loading()}
 									options={publicationOptions}
@@ -1383,7 +1374,7 @@
 				<EmptyState
 					themeIconRole="communications"
 					title={m.engagement_empty_title()}
-					actionLabel={m.analytics_no_accounts_action()}
+					actionLabel={m.common_connect_an_account()}
 					actionHref="/settings?tab=accounts"
 					variant="muted"
 				/>
@@ -1391,7 +1382,7 @@
 				<EmptyState
 					themeIconRole="communications"
 					title={m.engagement_search_empty_title({ query: searchQuery })}
-					actionLabel={m.engagement_search_clear()}
+					actionLabel={m.posts_clear_search()}
 					onAction={() => {
 						searchInput = '';
 						searchQuery = '';
@@ -1401,7 +1392,7 @@
 			{:else if unreadOnly}
 				<EmptyState
 					themeIconRole="communications"
-					title={m.engagement_empty_unread_title()}
+					title={m.common_you_re_all_caught_up()}
 					actionLabel={m.engagement_empty_show_all()}
 					onAction={() => (unreadOnly = false)}
 					variant="muted"
@@ -1440,7 +1431,7 @@
 											? m.engagement_review_context()
 											: firstItem.kind === 'mention'
 												? m.engagement_mention_context()
-												: m.engagement_untitled_publication())}
+												: m.common_untitled_post())}
 								</h2>
 								<p class="truncate text-xs text-muted-foreground">
 									<bdi>{groupMeta(firstItem, group.items.length)}</bdi>
@@ -1654,7 +1645,7 @@
 								onSelect={() => void setState(item, { archived: !archived })}
 							>
 								<ThemeIcon role={archived ? 'inbox' : 'archive'} class="size-4" />
-								{archived ? m.engagement_restore() : m.engagement_archive()}
+								{archived ? m.common_restore() : m.engagement_archive()}
 								<DropdownMenu.Shortcut>E</DropdownMenu.Shortcut>
 							</DropdownMenu.Item>
 							{#if item.can_hide && !item.hidden && !isDeleted}
@@ -1663,7 +1654,7 @@
 									disabled={actionInFlight === item.id}
 									onSelect={() => requestProviderAction(item, 'hide')}
 								>
-									<ThemeIcon role="eye-off" class="size-4" />{m.engagement_hide()}
+									<ThemeIcon role="eye-off" class="size-4" />{m.common_hide()}
 								</DropdownMenu.Item>
 							{/if}
 							{#if canAutomateComment(item) && workspaceCtx.currentWorkspace?.role === 'admin'}
@@ -1855,7 +1846,7 @@
 		? m.engagement_remove_owner_reply()
 		: confirmAction === 'delete'
 			? m.engagement_delete({ platform: confirmPlatformName })
-			: m.engagement_hide()}
+			: m.common_hide()}
 	description={confirmAction === 'delete_reply'
 		? m.engagement_remove_owner_reply_description()
 		: confirmAction === 'delete'
@@ -1865,6 +1856,6 @@
 		? m.engagement_remove_owner_reply()
 		: confirmAction === 'delete'
 			? m.engagement_delete({ platform: confirmPlatformName })
-			: m.engagement_hide()}
+			: m.common_hide()}
 	onConfirm={confirmProviderAction}
 />

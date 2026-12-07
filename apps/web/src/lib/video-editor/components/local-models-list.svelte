@@ -119,9 +119,7 @@
 			disabled={clearingId !== null || downloaded.length === 0}
 			onclick={() => void remove(downloaded, 'all')}
 		>
-			{clearingId === 'all'
-				? m.video_editor_local_models_removing()
-				: m.video_editor_models_remove_all()}
+			{clearingId === 'all' ? m.common_removing() : m.video_editor_models_remove_all()}
 		</Button>
 	</div>
 	{#if runtimeMessage}
@@ -152,9 +150,7 @@
 							disabled={clearingId !== null}
 							onclick={() => void remove([summary], summary.entry.id)}
 						>
-							{clearingId === summary.entry.id
-								? m.video_editor_local_models_removing()
-								: m.video_editor_models_remove()}
+							{clearingId === summary.entry.id ? m.common_removing() : m.common_remove()}
 						</Button>
 					{/if}
 				</li>

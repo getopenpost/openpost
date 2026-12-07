@@ -141,7 +141,7 @@
 				disabled={loadingMore}
 				onclick={() => void loadMore()}
 			>
-				{m.account_imports_load_more()}
+				{m.common_load_more()}
 			</Button>
 		{/if}
 		{#if loadMoreError}<InlineNotice tone="error" message={loadMoreError} />{/if}

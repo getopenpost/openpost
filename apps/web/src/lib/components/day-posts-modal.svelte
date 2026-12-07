@@ -224,7 +224,7 @@
 			post.source_text.trim() ||
 			post.segments?.find((segment) => segment.body.trim())?.body.trim() ||
 			post.title.trim() ||
-			m.calendar_untitled_publication();
+			m.common_untitled_post();
 		return text.length > 100 ? `${text.slice(0, 100).trim()}…` : text;
 	}
 
@@ -299,7 +299,7 @@
 			postToDelete = null;
 			return {
 				ok: true,
-				successMessage: m.day_posts_delete_success(),
+				successMessage: m.common_post_deleted(),
 				returnFocus: view.returnFocus
 			};
 		} catch (cause) {
@@ -325,7 +325,7 @@
 				{#if isFutureDay}
 					<Button size="sm" onclick={handleNewPost}>
 						<ThemeIcon role="add" class="me-1.5 size-4" />
-						{m.day_posts_new_for_day()}
+						{m.common_new_post()}
 					</Button>
 				{/if}
 			</div>
@@ -366,7 +366,7 @@
 				<EmptyState
 					themeIconRole="calendar"
 					title={m.day_posts_empty()}
-					actionLabel={isFutureDay ? m.day_posts_new_for_day() : undefined}
+					actionLabel={isFutureDay ? m.common_new_post() : undefined}
 					onAction={isFutureDay ? handleNewPost : undefined}
 					headingLevel={3}
 					size="sm"

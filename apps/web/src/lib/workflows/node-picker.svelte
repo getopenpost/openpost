@@ -30,11 +30,11 @@
 		{ id: 'all', label: m.workflows_all_nodes() },
 		{ id: 'recipes', label: m.workflows_recipes() },
 		{ id: 'triggers', label: m.workflows_triggers_group() },
-		{ id: 'content', label: m.workflows_content_group() },
+		{ id: 'content', label: m.settings_instance_content() },
 		{ id: 'ai', label: m.workflows_ai_group() },
 		{ id: 'flow', label: m.workflows_flow_group() },
-		{ id: 'data', label: m.workflows_data_group() },
-		{ id: 'tools', label: m.workflows_tools_group() }
+		{ id: 'data', label: m.workflows_data() },
+		{ id: 'tools', label: m.common_tools() }
 	]);
 	// Founders mostly turn sources into posts, so content steps lead. Comment actions answer
 	// one incoming comment and only appear after a comment trigger.

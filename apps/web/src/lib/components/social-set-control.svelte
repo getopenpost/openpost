@@ -193,7 +193,7 @@
 	const destinationLabel = $derived.by(() => {
 		if (selectedSet) return selectedSet.name;
 		if (mode === 'filter') {
-			if (selectedAccountIds.length === 0) return m.analytics_all_accounts();
+			if (selectedAccountIds.length === 0) return m.common_all_accounts();
 			if (selectedAccountIds.length === 1 && selectedAccounts[0])
 				return accountLabel(selectedAccounts[0]);
 			return accountCountLabel(selectedAccountIds.length);
@@ -746,7 +746,7 @@
 					variant="outline"
 					size="sm"
 					class="h-11 max-w-[min(22rem,70vw)] gap-2 px-2.5 md:h-9"
-					aria-label={`${mode === 'filter' ? m.analytics_account_filter() : m.compose_destinations()}: ${mode === 'filter' ? destinationLabel : destinationAccessibleValue}`}
+					aria-label={`${mode === 'filter' ? m.analytics_account_filter() : m.common_accounts()}: ${mode === 'filter' ? destinationLabel : destinationAccessibleValue}`}
 					disabled={disabled || (loading && accounts.length === 0 && sets.length === 0)}
 					data-testid="composer-account-control"
 				>
@@ -786,7 +786,7 @@
 				<div>
 					<div class="flex items-center justify-between gap-3">
 						<p class="text-sm font-medium">
-							{mode === 'filter' ? m.analytics_account_filter() : m.compose_destinations()}
+							{mode === 'filter' ? m.analytics_account_filter() : m.common_accounts()}
 						</p>
 						<p class="text-xs text-muted-foreground" role="status">
 							{m.media_picker_selected_count({
@@ -811,14 +811,14 @@
 					<label class="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
 						<Checkbox
 							checked={selectedAccountIds.length === 0}
-							aria-label={m.analytics_all_accounts()}
+							aria-label={m.common_all_accounts()}
 							onCheckedChange={() => {
 								selectedSetId = '';
 								onClearAll?.();
 							}}
 							{disabled}
 						/>
-						{m.analytics_all_accounts()}
+						{m.common_all_accounts()}
 					</label>
 				{:else if onSelectAll && onClearAll}
 					<!-- Composer destination list: all, subset, and none are distinct authored states. -->
@@ -897,7 +897,7 @@
 					</div>
 				{/if}
 
-				<div class="border-t py-1" role="group" aria-label={m.social_set_accounts()}>
+				<div class="border-t py-1" role="group" aria-label={m.common_accounts()}>
 					<AccountPickerList
 						{accounts}
 						query={pickerSearch}
@@ -1004,7 +1004,7 @@
 					</label>
 
 					<fieldset class="space-y-2">
-						<legend class="text-sm font-medium">{m.social_set_accounts()}</legend>
+						<legend class="text-sm font-medium">{m.common_accounts()}</legend>
 						<p class="text-xs text-muted-foreground">
 							{m.social_set_media_settings_on_post()}
 						</p>
@@ -1068,7 +1068,7 @@
 										</div>
 										{#if !editorOutputProfiles[account.id]}
 											<p class="text-xs text-muted-foreground">
-												{m.compose_choose_format()}
+												{m.common_choose_a_format()}
 											</p>
 										{/if}
 										{#if settingsResolveError && settingsEditorAccountId === account.id}

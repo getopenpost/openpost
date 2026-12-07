@@ -69,11 +69,7 @@
 	}
 
 	function postTitle(publication: (typeof scheduled)[number]) {
-		return (
-			publication.source_text.trim() ||
-			publication.title.trim() ||
-			m.calendar_untitled_publication()
-		);
+		return publication.source_text.trim() || publication.title.trim() || m.common_untitled_post();
 	}
 </script>
 

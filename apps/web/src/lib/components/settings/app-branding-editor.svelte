@@ -157,7 +157,7 @@
 	{#if error}<InlineNotice tone="error" message={error} />{/if}
 	{#if !organization && !settings.allow_workspace_override}
 		<p class="text-sm text-muted-foreground">
-			{m.app_branding_locked({ scope: m.app_branding_organization() })}
+			{m.app_branding_locked({ scope: m.common_organization_default() })}
 		</p>
 	{:else if !organization && !settings.workspace_override}
 		<p class="text-sm text-muted-foreground">{m.app_branding_inheriting()}</p>
@@ -208,7 +208,7 @@
 								</div>
 								<FileUploadButton
 									id={`app-branding-${field.slot}`}
-									label={previews[field.slot] ? m.app_branding_replace() : m.app_branding_upload()}
+									label={previews[field.slot] ? m.common_replace() : m.common_upload()}
 									accept="image/png,image/jpeg,image/webp"
 									ariaLabel={field.label}
 									ariaDescribedBy="app-branding-image-help"
@@ -218,8 +218,8 @@
 								{#if previews[field.slot]}
 									<Button
 										variant="ghost"
-										aria-label={m.app_branding_remove_image({ name: field.label })}
-										onclick={() => remove(field.slot)}>{m.app_branding_remove()}</Button
+										aria-label={m.media_upload_remove({ name: field.label })}
+										onclick={() => remove(field.slot)}>{m.common_remove()}</Button
 									>
 								{/if}
 							</div>
@@ -251,8 +251,8 @@
 				</div>
 			{/if}
 		</fieldset>
-		<section class="space-y-3" aria-label={m.app_branding_preview()}>
-			<h3 class="text-sm font-medium">{m.app_branding_preview()}</h3>
+		<section class="space-y-3" aria-label={m.compose_preview()}>
+			<h3 class="text-sm font-medium">{m.compose_preview()}</h3>
 			<div class="grid gap-3 sm:grid-cols-2">
 				{#each [false, true] as dark}
 					<div
@@ -261,7 +261,7 @@
 						style:color={dark ? '#f4f2ee' : '#302b28'}
 						style:--sidebar-foreground={dark ? '#f4f2ee' : '#302b28'}
 					>
-						<p class="text-xs">{dark ? m.app_branding_dark() : m.app_branding_light()}</p>
+						<p class="text-xs">{dark ? m.common_dark() : m.sidebar_appearance_light()}</p>
 						<Logo branding={preview} {dark} showText width={28} height={28} />
 						<div class="flex items-center gap-3">
 							<Logo branding={preview} {dark} width={24} height={24} /><span class="text-xs"

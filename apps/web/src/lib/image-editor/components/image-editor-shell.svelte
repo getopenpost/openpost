@@ -175,9 +175,7 @@
 		Boolean(returnToken && loadEditorHandoff(returnToken, 'image')?.purpose === 'destination_cover')
 	);
 
-	const attachLabel = $derived(
-		coverHandoff ? m.compose_cover_use_design() : m.image_editor_attach()
-	);
+	const attachLabel = $derived(coverHandoff ? m.compose_cover_use_design() : m.common_attach());
 
 	const editor = provideImageEditor(
 		new ImageEditorController({
@@ -1160,11 +1158,11 @@
 				editor.saveMessage =
 					recoveredDocument === submittedDocument
 						? m.image_editor_saved_locally()
-						: m.image_editor_unsaved_changes();
+						: m.common_unsaved_changes();
 				statusAnnouncement = editor.saveMessage;
 			} else {
 				editor.saveState = 'error';
-				editor.saveMessage = imageEditorErrorMessage(cause) ?? m.image_editor_save_failed();
+				editor.saveMessage = imageEditorErrorMessage(cause) ?? m.common_save_failed();
 				statusAnnouncement = editor.saveMessage;
 			}
 			return retryable ? 'retry' : 'blocked';
@@ -2074,51 +2072,51 @@
 	function commandLabel(id: ImageEditorCommandID): string {
 		const labels = {
 			save: m.common_save(),
-			save_to_openpost: m.image_editor_public_save_openpost(),
-			version_history: m.image_editor_version_history(),
-			create_checkpoint: m.image_editor_create_checkpoint(),
+			save_to_openpost: m.common_save_to_openpost(),
+			version_history: m.common_version_history(),
+			create_checkpoint: m.common_create_checkpoint(),
 			save_template: m.image_editor_save_template(),
 			resize_design: m.image_editor_resize_design(),
 			resize_into_copies: m.image_editor_magic_resize_command(),
 			export_project: m.image_editor_export_project(),
 			import_project: m.image_editor_import_project(),
-			export_design: m.image_editor_export(),
-			undo: m.image_editor_undo(),
-			redo: m.image_editor_redo(),
-			duplicate: m.image_editor_duplicate(),
+			export_design: m.common_export(),
+			undo: m.common_undo(),
+			redo: m.common_redo(),
+			duplicate: m.common_duplicate(),
 			group: m.image_editor_group(),
 			ungroup: m.image_editor_ungroup(),
 			rasterize: m.image_editor_rasterize(),
 			merge_down: m.image_editor_merge_down(),
 			merge_selected: m.image_editor_merge_selected(),
 			flatten_page: m.image_editor_flatten_page(),
-			remove_background: m.image_editor_remove_background(),
+			remove_background: m.common_remove_background(),
 			cut_out_subject: m.image_editor_cut_out_subject(),
 			fill_page: m.image_editor_fill_page(),
 			bring_to_front: m.image_editor_bring_front(),
 			bring_forward: m.image_editor_bring_forward(),
 			send_backward: m.image_editor_send_backward(),
 			send_to_back: m.image_editor_send_back(),
-			toggle_visibility: m.image_editor_hide(),
+			toggle_visibility: m.common_hide(),
 			toggle_lock: m.image_editor_lock(),
-			select_all: m.image_editor_select_all(),
-			deselect: m.image_editor_deselect(),
+			select_all: m.common_select_all(),
+			deselect: m.image_editor_deselect_pixels(),
 			selection_invert: m.image_editor_selection_invert(),
 			selection_expand: m.image_editor_selection_expand(),
 			selection_contract: m.image_editor_selection_contract(),
 			selection_from_layer_alpha: m.image_editor_selection_from_layer_alpha(),
 			copy: m.common_copy(),
-			cut: m.image_editor_cut(),
-			paste: m.image_editor_paste(),
+			cut: m.common_cut(),
+			paste: m.common_paste(),
 			delete: m.common_delete(),
 			fit_canvas: m.image_editor_fit_canvas(),
-			zoom_100: m.image_editor_zoom_100(),
+			zoom_100: m.common_zoom_to_100(),
 			focus_canvas: m.image_editor_focused_canvas(),
 			toggle_inspector: m.image_editor_toggle_inspector(),
 			toggle_snapping: m.image_editor_snapping(),
 			toggle_rulers: m.image_editor_rulers(),
 			toggle_guides: m.image_editor_guides(),
-			toggle_grid: m.image_editor_grid(),
+			toggle_grid: m.video_editor_background_preset_pattern_grid(),
 			toggle_snap_grid: m.image_editor_snap_grid(),
 			clear_guides: m.image_editor_clear_guides(),
 			add_guide: m.image_editor_add_guide_ellipsis(),
@@ -2131,15 +2129,15 @@
 			tool_magic_wand: m.image_editor_magic_select(),
 			tool_crop: m.image_editor_crop(),
 			tool_eyedropper: m.image_editor_eyedropper(),
-			tool_text: m.image_editor_text(),
-			tool_shape: m.image_editor_shape(),
+			tool_text: m.video_editor_tool_text(),
+			tool_shape: m.image_editor_shape_kind(),
 			tool_pencil: m.image_editor_pencil(),
 			tool_eraser: m.image_editor_erase(),
 			tool_magic_eraser: m.image_editor_magic_erase(),
 			tool_bucket: m.image_editor_paint_bucket(),
-			tool_gradient: m.image_editor_gradient(),
+			tool_gradient: m.common_gradient(),
 			tool_hand: m.image_editor_hand(),
-			tool_zoom: m.image_editor_zoom()
+			tool_zoom: m.common_zoom()
 		} satisfies Record<ImageEditorCommandID, string>;
 		return labels[id];
 	}
@@ -2170,7 +2168,7 @@
 	function commandMenuLabel(id: ImageEditorCommandID): string {
 		if (id === 'toggle_visibility' && editor.selectedLayers.length > 0) {
 			return editor.selectedLayers.every((layer) => layer.visible)
-				? m.image_editor_hide()
+				? m.common_hide()
 				: m.image_editor_show();
 		}
 		if (id === 'toggle_lock' && editor.selectedLayers.length > 0) {
@@ -2190,11 +2188,11 @@
 	function compactCommandCategoryLabel(category: CompactMenuSection): string {
 		if (category === 'file') return m.image_editor_file();
 		if (category === 'view') return m.image_editor_view();
-		if (category === 'help') return m.image_editor_help();
+		if (category === 'help') return m.common_help();
 		if (category === 'edit') return m.image_editor_edit();
 		if (category === 'layer') return m.image_editor_layer();
 		if (category === 'select') return m.image_editor_select();
-		return m.image_editor_tools_menu();
+		return m.common_tools();
 	}
 
 	async function copySelection(): Promise<void> {
@@ -2423,7 +2421,7 @@
 				});
 			statusAnnouncement = m.image_editor_background_done();
 			showToast(m.image_editor_background_done(), 'success', {
-				actionLabel: m.image_editor_undo(),
+				actionLabel: m.common_undo(),
 				onAction: undoEditor
 			});
 			finishMetric();
@@ -2727,7 +2725,7 @@
 						</Menubar.Content>
 					</Menubar.Menu>
 					<Menubar.Menu value="tools">
-						<Menubar.Trigger>{m.image_editor_tools_menu()}</Menubar.Trigger>
+						<Menubar.Trigger>{m.common_tools()}</Menubar.Trigger>
 						<Menubar.Content class="min-w-52">
 							{#each imageEditorCommandsForCategory('tools') as command (command.id)}
 								<Menubar.Item
@@ -2797,7 +2795,7 @@
 						</Menubar.Content>
 					</Menubar.Menu>
 					<Menubar.Menu value="help">
-						<Menubar.Trigger>{m.image_editor_help()}</Menubar.Trigger>
+						<Menubar.Trigger>{m.common_help()}</Menubar.Trigger>
 						<Menubar.Content class="min-w-48">
 							{#each imageEditorCommandsForCategory('help') as command (command.id)}
 								<Menubar.Item onSelect={() => executeEditorCommand(command.id)}>
@@ -2831,7 +2829,7 @@
 						emblem: { kind: 'theme', role: 'appearance' }
 					}
 				]}
-				ariaLabel={m.editor_workspaces()}
+				ariaLabel={m.common_editor_workspaces()}
 				idPrefix="image-editor-workspace-tab"
 				panelId="image-editor-workspace-panel"
 				onvaluechange={(workspace) => {
@@ -2909,7 +2907,7 @@
 									size="icon-sm"
 									class="size-8 [@media(pointer:coarse)]:size-11"
 									disabled
-									aria-label={m.image_editor_undo()}><ThemeIcon role="undo" /></Button
+									aria-label={m.common_undo()}><ThemeIcon role="undo" /></Button
 								>
 							</span>
 						{:else}
@@ -2921,7 +2919,7 @@
 								onclick={undoEditor}
 								aria-label={editor.undoLabel
 									? m.image_editor_undo_named({ name: editor.undoLabel })
-									: m.image_editor_undo()}><ThemeIcon role="undo" /></Button
+									: m.common_undo()}><ThemeIcon role="undo" /></Button
 							>
 						{/if}
 					{/snippet}
@@ -2940,7 +2938,7 @@
 									size="icon-sm"
 									class="size-8 [@media(pointer:coarse)]:size-11"
 									disabled
-									aria-label={m.image_editor_redo()}><ThemeIcon role="redo" /></Button
+									aria-label={m.common_redo()}><ThemeIcon role="redo" /></Button
 								>
 							</span>
 						{:else}
@@ -2952,13 +2950,13 @@
 								onclick={redoEditor}
 								aria-label={editor.redoLabel
 									? m.image_editor_redo_named({ name: editor.redoLabel })
-									: m.image_editor_redo()}><ThemeIcon role="redo" /></Button
+									: m.common_redo()}><ThemeIcon role="redo" /></Button
 							>
 						{/if}
 					{/snippet}
 				</IconTooltip>
 				<DropdownMenu.Root onOpenChange={() => (compactMenuSection = null)}>
-					<IconTooltip label={m.image_editor_more_actions()}>
+					<IconTooltip label={m.common_more_actions()}>
 						{#snippet trigger(tooltipProps)}
 							<DropdownMenu.Trigger {...tooltipProps}>
 								{#snippet child({ props })}
@@ -2967,7 +2965,7 @@
 										variant="ghost"
 										size="icon-sm"
 										class="size-11 md:size-8 lg:hidden [@media(pointer:coarse)]:size-11"
-										aria-label={m.image_editor_more_actions()}
+										aria-label={m.common_more_actions()}
 									>
 										<ThemeIcon role="more-horizontal" />
 									</Button>
@@ -3065,7 +3063,7 @@
 
 							<DropdownMenu.Item
 								class="lg:hidden [@media(pointer:coarse)]:min-h-11"
-								onSelect={openProperties}>{m.image_editor_properties()}</DropdownMenu.Item
+								onSelect={openProperties}>{m.common_properties()}</DropdownMenu.Item
 							>
 							{#if !guestMode}
 								<DropdownMenu.Item
@@ -3087,20 +3085,20 @@
 						class="hidden h-8 2xl:inline-flex"
 						onclick={saveToOpenPost}
 					>
-						{m.image_editor_public_save_openpost()}
+						{m.common_save_to_openpost()}
 					</Button>
 				{/if}
 				<Button
 					variant="default"
 					size="sm"
 					class="size-11 px-0 sm:h-8 sm:w-auto sm:px-2.5 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
-					aria-label={returnToken ? attachLabel : m.image_editor_export()}
+					aria-label={returnToken ? attachLabel : m.common_export()}
 					onclick={() =>
 						exportDialog?.openExport(returnToken && editor.canEdit ? 'attach' : 'download')}
 				>
 					<ThemeIcon role="download" class="size-3.5" />
 					<span class="hidden sm:inline"
-						>{#if returnToken}{attachLabel}{:else}{m.image_editor_export()}{/if}</span
+						>{#if returnToken}{attachLabel}{:else}{m.common_export()}{/if}</span
 					>
 				</Button>
 			</div>
@@ -3281,7 +3279,7 @@
 			class="no-scrollbar hidden min-h-0 flex-col items-center gap-1 overflow-y-auto border-e bg-card py-2 lg:flex"
 			aria-label={m.image_editor_tools()}
 		>
-			<IconTooltip label={m.image_editor_add()} side="right">
+			<IconTooltip label={m.common_add()} side="right">
 				{#snippet trigger(props)}
 					<Button
 						{...props}
@@ -3292,7 +3290,7 @@
 							if (assetOverlayOpen) closeAssetOverlay();
 							else assetOverlayOpen = true;
 						}}
-						aria-label={m.image_editor_add()}
+						aria-label={m.common_add()}
 						aria-pressed={assetOverlayOpen}
 					>
 						<ThemeIcon role="add" class="size-4" />
@@ -3325,7 +3323,7 @@
 						{#snippet menu()}
 							<DropdownMenu.Item onclick={() => insertShape('rectangle')}>
 								<ProtectedIcon icon="editor-shape-rectangle" />
-								{m.image_editor_rectangle()}
+								{m.common_rectangle()}
 								<span class="ms-auto text-xs text-muted-foreground">U</span>
 							</DropdownMenu.Item>
 							<DropdownMenu.Item onclick={() => insertShape('rounded_rectangle')}>
@@ -3334,7 +3332,7 @@
 							</DropdownMenu.Item>
 							<DropdownMenu.Item onclick={() => insertShape('ellipse')}>
 								<ProtectedIcon icon="editor-shape-ellipse" />
-								{m.image_editor_ellipse()}
+								{m.common_ellipse()}
 							</DropdownMenu.Item>
 							<DropdownMenu.Item onclick={() => insertShape('line')}>
 								<ProtectedIcon icon="editor-path" />
@@ -3416,7 +3414,7 @@
 						? 'bottom-[9.5rem] lg:bottom-[calc(var(--image-editor-pages-height)_+_0.75rem)]'
 						: 'bottom-14 lg:bottom-12'} z-10 flex items-center gap-1 rounded-lg bg-background/90 p-1 shadow ring-1 ring-black/10"
 			>
-				<IconTooltip label={m.image_editor_zoom_out()} side="top">
+				<IconTooltip label={m.common_zoom_out()} side="top">
 					{#snippet trigger(props)}
 						<Button
 							{...props}
@@ -3424,7 +3422,7 @@
 							size="icon-xs"
 							class="size-8 md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11"
 							onclick={() => (editor.zoom = Math.max(0.1, editor.zoom - 0.1))}
-							aria-label={m.image_editor_zoom_out()}><ThemeIcon role="remove" /></Button
+							aria-label={m.common_zoom_out()}><ThemeIcon role="remove" /></Button
 						>
 					{/snippet}
 				</IconTooltip>
@@ -3440,13 +3438,13 @@
 							size="icon-xs"
 							class="size-8 min-w-12 px-2 text-xs md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:min-w-11"
 							onclick={() => editor.fitZoom()}
-							aria-label={`${m.image_editor_zoom()} ${Math.round(editor.zoom * 100)}%`}
+							aria-label={`${m.common_zoom()} ${Math.round(editor.zoom * 100)}%`}
 						>
 							{Math.round(editor.zoom * 100)}%
 						</Button>
 					{/snippet}
 				</IconTooltip>
-				<IconTooltip label={m.image_editor_zoom_in()} side="top">
+				<IconTooltip label={m.common_zoom_in()} side="top">
 					{#snippet trigger(props)}
 						<Button
 							{...props}
@@ -3454,7 +3452,7 @@
 							size="icon-xs"
 							class="size-8 md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11"
 							onclick={() => (editor.zoom = Math.min(4, editor.zoom + 0.1))}
-							aria-label={m.image_editor_zoom_in()}><ThemeIcon role="add" /></Button
+							aria-label={m.common_zoom_in()}><ThemeIcon role="add" /></Button
 						>
 					{/snippet}
 				</IconTooltip>
@@ -3578,7 +3576,7 @@
 			onclick={() => (mobileSheet = 'assets')}
 		>
 			<ThemeIcon role="layout" />
-			<span class="max-w-full truncate">{m.image_editor_add()}</span>
+			<span class="max-w-full truncate">{m.common_add()}</span>
 		</Button>
 		<ToolFamilyButton
 			label={m.image_editor_select()}
@@ -3614,14 +3612,14 @@
 			{/snippet}
 		</ToolFamilyButton>
 		<ToolFamilyButton
-			label={m.image_editor_draw()}
+			label={m.common_draw()}
 			active={['text', 'pencil', 'bucket', 'gradient'].includes(editor.activeTool)}
 			layout="bottom"
 			onclick={() => setTool(mobileDrawTool)}
 		>
 			{#snippet icon()}
 				<ThemeIcon role="edit" />
-				<span class="max-w-full truncate">{m.image_editor_draw()}</span>
+				<span class="max-w-full truncate">{m.common_draw()}</span>
 			{/snippet}
 			{#snippet menu()}
 				{#each mobileToolCommands('draw') as command (command.id)}
@@ -3664,7 +3662,7 @@
 					onclick={() => removeBackground()}
 					disabled={!editor.selectedLayers[0]?.image}
 				>
-					<ProtectedIcon icon="editor-effects" />{m.image_editor_remove_background()}
+					<ProtectedIcon icon="editor-effects" />{m.common_remove_background()}
 				</DropdownMenu.Item>
 
 				<DropdownMenu.Item
@@ -3689,7 +3687,7 @@
 			onclick={() => (mobileSheet = 'properties')}
 		>
 			<ThemeIcon role="controls" />
-			<span class="max-w-full truncate">{m.image_editor_properties()}</span>
+			<span class="max-w-full truncate">{m.common_properties()}</span>
 		</Button>
 	</nav>
 
@@ -3701,8 +3699,7 @@
 		<Button
 			variant="ghost"
 			class="h-12 w-16 shrink-0 snap-start flex-col gap-0 px-0 text-xs md:h-12"
-			onclick={() => (mobileSheet = 'assets')}
-			><ThemeIcon role="layout" /> {m.image_editor_add()}</Button
+			onclick={() => (mobileSheet = 'assets')}><ThemeIcon role="layout" /> {m.common_add()}</Button
 		>
 
 		{#each railSlots as railSlot (railSlot.slot)}
@@ -3732,7 +3729,7 @@
 					{#snippet menu()}
 						<DropdownMenu.Item onclick={() => insertShape('rectangle')}>
 							<ProtectedIcon icon="editor-shape-rectangle" />
-							{m.image_editor_rectangle()}
+							{m.common_rectangle()}
 							<span class="ms-auto text-xs text-muted-foreground">U</span>
 						</DropdownMenu.Item>
 						<DropdownMenu.Item onclick={() => insertShape('rounded_rectangle')}>
@@ -3741,7 +3738,7 @@
 						</DropdownMenu.Item>
 						<DropdownMenu.Item onclick={() => insertShape('ellipse')}>
 							<ProtectedIcon icon="editor-shape-ellipse" />
-							{m.image_editor_ellipse()}
+							{m.common_ellipse()}
 						</DropdownMenu.Item>
 						<DropdownMenu.Item onclick={() => insertShape('line')}>
 							<ProtectedIcon icon="editor-path" />
@@ -3786,7 +3783,7 @@
 			onclick={() => (mobileSheet = 'properties')}
 		>
 			<ThemeIcon role="controls" />
-			{m.image_editor_properties()}
+			{m.common_properties()}
 		</Button>
 	</nav>
 </div>
@@ -3805,7 +3802,7 @@
 		class="max-h-[62dvh] w-full! rounded-t-2xl p-0"
 	>
 		<Sheet.Header class="sr-only">
-			<Sheet.Title>{m.image_editor_properties()}</Sheet.Title>
+			<Sheet.Title>{m.common_properties()}</Sheet.Title>
 			<Sheet.Description>{m.image_editor_editing_controls()}</Sheet.Description>
 		</Sheet.Header>
 		<div class="relative max-h-[62dvh] overflow-y-auto">
@@ -3852,7 +3849,7 @@
 	>
 		<Sheet.Header class="sr-only">
 			<Sheet.Title
-				>{mobileSheet === 'assets' ? m.image_editor_add() : m.image_editor_layers()}</Sheet.Title
+				>{mobileSheet === 'assets' ? m.common_add() : m.image_editor_layers()}</Sheet.Title
 			>
 			<Sheet.Description>{m.image_editor_editing_controls()}</Sheet.Description>
 		</Sheet.Header>
@@ -3965,7 +3962,7 @@
 			<li class="rounded-lg border p-3"><strong>3.</strong> {m.image_editor_help_export()}</li>
 		</ol>
 		<div class="rounded-lg bg-muted p-3 text-sm">
-			<p class="font-medium">{m.image_editor_shortcuts()}</p>
+			<p class="font-medium">{m.common_keyboard_shortcuts()}</p>
 			<div class="mt-2 grid max-h-72 gap-3 overflow-y-auto">
 				{#each shortcutHelpGroups as group (group.category)}
 					<section>

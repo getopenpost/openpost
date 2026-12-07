@@ -187,8 +187,8 @@
 				<p class="text-sm">{m.repurpose_transcribe_hint()}</p>
 				<Button disabled={phase === 'transcribing'} onclick={() => void transcribe()}>
 					{phase === 'transcribing'
-						? m.video_editor_find_clips_transcribing()
-						: m.video_editor_find_clips_transcribe()}
+						? m.video_editor_transcribing()
+						: m.video_editor_speech_transcribe()}
 				</Button>
 			{:else if context}
 				<SegmentedControl

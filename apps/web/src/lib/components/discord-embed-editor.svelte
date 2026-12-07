@@ -104,9 +104,7 @@
 	{:else}
 		<div class="grid gap-3 sm:grid-cols-2">
 			<div>
-				<label class="text-xs font-medium" for={`${id}-title`}
-					>{m.compose_publication_title()}</label
-				>
+				<label class="text-xs font-medium" for={`${id}-title`}>{m.workflows_sample_title()}</label>
 				<Input
 					id={`${id}-title`}
 					class="mt-1 h-11"
@@ -116,8 +114,7 @@
 				/>
 			</div>
 			<div class="sm:col-span-2">
-				<label class="text-xs font-medium" for={`${id}-description`}
-					>{m.compose_description()}</label
+				<label class="text-xs font-medium" for={`${id}-description`}>{m.common_description()}</label
 				>
 				<Textarea
 					id={`${id}-description`}
@@ -253,7 +250,7 @@
 					/>
 				</div>
 				<div>
-					<label class="text-xs font-medium" for={`${id}-footer`}>{m.compose_embed_footer()}</label>
+					<label class="text-xs font-medium" for={`${id}-footer`}>{m.common_footer()}</label>
 					<Input
 						id={`${id}-footer`}
 						class="mt-1 h-11"
@@ -292,7 +289,7 @@
 						>
 						<div>
 							<label class="text-xs font-medium" for={`${id}-field-name-${index}`}
-								>{m.compose_embed_field_name()}</label
+								>{m.media_sort_name()}</label
 							><Input
 								id={`${id}-field-name-${index}`}
 								class="mt-1 h-11"
@@ -303,7 +300,7 @@
 						</div>
 						<div>
 							<label class="text-xs font-medium" for={`${id}-field-value-${index}`}
-								>{m.compose_embed_field_value()}</label
+								>{m.common_value()}</label
 							><Input
 								id={`${id}-field-value-${index}`}
 								class="mt-1 h-11"

@@ -64,7 +64,7 @@
 				disabled={uploadsPending || action.destinationActionTargetIds.length === 0}
 				onclick={action.applyDestinationAction}
 			>
-				{m.compose_apply_changes()}
+				{m.media_apply()}
 			</Button>
 		</Dialog.Footer>
 	</Dialog.Content>

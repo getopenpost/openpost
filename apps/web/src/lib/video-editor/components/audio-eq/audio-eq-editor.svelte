@@ -100,7 +100,9 @@
 	const disabled = $derived(eq.locked || eq.mixed || eq.enabled === false);
 	const preset = $derived(eq.mixed ? null : (findAudioEqPresetId(settings) ?? 'custom'));
 	const presetOptions = $derived([
-		...(preset === 'custom' ? [{ value: 'custom', label: m.video_editor_audio_eq_custom() }] : []),
+		...(preset === 'custom'
+			? [{ value: 'custom', label: m.video_editor_project_preset_custom() }]
+			: []),
 		...AUDIO_EQ_PRESETS.map((entry) => ({ value: entry.id, label: eqPresetLabel(entry.id) }))
 	]);
 
@@ -191,7 +193,7 @@
 			boxed
 			ariaLabel={`${band.label()}: ${label}`}
 			value={eq.mixed ? null : Number(read(band.key, name))}
-			placeholder={m.video_editor_property_mixed()}
+			placeholder={m.common_mixed()}
 			min={spec.min}
 			max={spec.max}
 			step={spec.step}
@@ -315,7 +317,7 @@
 					disabled={disabled || !on}
 					onValueChange={(next) => commit({ [field(band.key, 'Type')]: next })}
 				/>
-				{@render cell(band, 'FrequencyHz', m.video_editor_audio_eq_band_frequency(), {
+				{@render cell(band, 'FrequencyHz', m.video_editor_gpu_param_frequency(), {
 					min: 20,
 					max: 20000,
 					step: 1,
@@ -338,7 +340,7 @@
 						onchange={(next) => commit({ [field(band.key, 'SlopeDbPerOct')]: Number(next) })}
 					/>
 				{:else}
-					{@render cell(band, 'GainDb', m.video_editor_audio_eq_band_gain(), {
+					{@render cell(band, 'GainDb', m.video_editor_gpu_param_gain(), {
 						min: AUDIO_EQ_GAIN_DB_MIN,
 						max: AUDIO_EQ_GAIN_DB_MAX,
 						step: 0.1,

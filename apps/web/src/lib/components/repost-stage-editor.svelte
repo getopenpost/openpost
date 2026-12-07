@@ -23,7 +23,7 @@
 
 	const delayOptions = [
 		{ value: 0, label: m.repost_delay_immediately() },
-		{ value: 900, label: m.repost_delay_minutes({ count: 15 }) },
+		{ value: 900, label: m.common_min({ count: 15 }) },
 		{ value: 3600, label: m.repost_delay_hours({ count: 1 }) },
 		{ value: 10800, label: m.repost_delay_hours({ count: 3 }) },
 		{ value: 21600, label: m.repost_delay_hours({ count: 6 }) },

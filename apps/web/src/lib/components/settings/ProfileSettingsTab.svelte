@@ -123,7 +123,7 @@
 	}
 
 	function publicProfileFieldLabel(field: string) {
-		if (field === 'display_name') return m.settings_public_field_display_name();
+		if (field === 'display_name') return m.settings_display_name();
 		if (field === 'avatar') return m.settings_public_field_avatar();
 		if (field === 'joined_at') return m.settings_public_field_joined_at();
 		if (field === 'activity') return m.settings_public_field_activity();
@@ -420,7 +420,7 @@
 						class="text-destructive hover:text-destructive"
 						onclick={removeAvatar}
 						disabled={profileBusy}
-						><ThemeIcon role="delete" class="size-4" />{m.settings_remove()}</Button
+						><ThemeIcon role="delete" class="size-4" />{m.common_remove()}</Button
 					>{/if}
 			</div>
 			<div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
@@ -438,7 +438,7 @@
 				</FormField>
 				<FormField
 					id="profile-username"
-					label={m.settings_username()}
+					label={m.common_username()}
 					description={m.settings_username_help()}
 					error={usernameError}
 					touched={usernameTouched}
@@ -493,7 +493,7 @@
 		<p class="text-sm text-muted-foreground">{m.settings_public_profile_unavailable()}</p>
 	{:else if publicProfilesAvailable === true}
 		<section class="space-y-5">
-			<SectionHeader title={m.settings_public_profile_heading()} />
+			<SectionHeader title={m.common_public_profile()} />
 			<div class="flex items-start gap-3">
 				<Checkbox
 					id="profile-public"

@@ -312,7 +312,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.image_editor_new_design()} · {appBranding.title(m.image_editor_title())}</title>
+	<title>{m.common_new_design()} · {appBranding.title(m.image_editor_title())}</title>
 	<meta
 		name="description"
 		content="Create posts, carousel pages, Story slides, and thumbnails in your browser."
@@ -368,7 +368,7 @@
 						icon="loading"
 						class="animate-spin motion-reduce:animate-none"
 					/>{:else}<ThemeIcon role="add" />{/if}
-				{m.media_new_design()}
+				{m.common_new_design()}
 			</Button>
 		{/snippet}
 
@@ -435,7 +435,7 @@
 			{#if recentDesigns.length > 0}
 				<section class="mb-10" aria-labelledby="recent-designs-heading">
 					<SectionHeading level={2} size="section" id="recent-designs-heading" class="mb-3">
-						{m.media_your_designs()}
+						{m.common_your_designs()}
 					</SectionHeading>
 					<div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
 						{#each recentDesigns as design (design.id)}

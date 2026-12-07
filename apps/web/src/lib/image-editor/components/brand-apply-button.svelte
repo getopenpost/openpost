@@ -41,7 +41,7 @@
 				? m.image_editor_brand_applied_pages({ count: pageCount })
 				: m.image_editor_brand_applied(),
 			'success',
-			{ actionLabel: m.image_editor_undo(), onAction: () => editor.undo() }
+			{ actionLabel: m.common_undo(), onAction: () => editor.undo() }
 		);
 	}
 </script>

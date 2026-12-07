@@ -42,9 +42,9 @@
 						{#if item.reference.publication_id}<a
 								class="line-clamp-2 text-sm font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring"
 								href={resolve('/publications/[id]', { id: item.reference.publication_id })}
-								>{item.title || item.excerpt || m.analytics_untitled_publication()}</a
+								>{item.title || item.excerpt || m.common_untitled_post()}</a
 							>{:else}<p class="line-clamp-2 text-sm font-medium">
-								{item.title || item.excerpt || m.analytics_untitled_publication()}
+								{item.title || item.excerpt || m.common_untitled_post()}
 							</p>{/if}
 						<p class="mt-1 text-xs text-muted-foreground">
 							{m.analytics_visibility()}: {item.visibility

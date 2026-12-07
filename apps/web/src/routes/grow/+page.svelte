@@ -194,7 +194,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 		!isStaleDisabled && showGrid && items.length === 0 && syncState?.status === 'ok'
 	);
 	const lastUpdatedText = $derived(
-		lastSuccessAt ? m.grow_last_updated({ date: formatDate(lastSuccessAt) }) : ''
+		lastSuccessAt ? m.common_last_updated({ date: formatDate(lastSuccessAt) }) : ''
 	);
 	const canRefresh = $derived(
 		!isStaleDisabled && !growDisabled && Boolean(selectedAccountID) && !noCompatible && !noEligible
@@ -375,14 +375,14 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			} else if (kind === 'auth') {
 				inlineMessage = m.grow_auth_required_description();
 				inlineTone = 'warning';
-				inlineActionLabel = m.grow_reconnect();
+				inlineActionLabel = m.common_manage_accounts();
 				inlineActionHandler = () => {
 					window.location.assign('/settings?tab=accounts');
 				};
 			} else if (kind === 'failed') {
 				inlineMessage = m.grow_temporary_unavailable();
 				inlineTone = 'error';
-				inlineActionLabel = m.grow_refresh();
+				inlineActionLabel = m.common_refresh();
 				inlineActionHandler = () => {
 					if (workspaceID && selectedAccountID) void handleRefresh();
 				};
@@ -675,7 +675,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 </script>
 
 <PageContainer
-	title={m.grow_title()}
+	title={m.grow_find_people()}
 	themeIconRole="growth"
 	loading={initialLoading}
 	loadingLayout="grid"
@@ -688,15 +688,15 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 				size="sm"
 				onclick={handleRefresh}
 				disabled={busy || !canRefresh}
-				aria-label={busy ? m.grow_refreshing() : m.grow_refresh()}
+				aria-label={busy ? m.common_refreshing() : m.common_refresh()}
 				data-testid="grow-refresh-button"
 			>
 				{#if busy}
 					<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
-					{m.grow_refreshing()}
+					{m.common_refreshing()}
 				{:else}
 					<ThemeIcon role="refresh" class="size-4" />
-					{m.grow_refresh()}
+					{m.common_refresh()}
 				{/if}
 			</Button>
 		{/if}
@@ -711,7 +711,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			data-testid="grow-back-to-inbox"
 		>
 			<ThemeIcon role="arrow-left" class="size-4" />
-			{m.communications_navigation()}
+			{m.common_inbox()}
 		</Button>
 		{#if showAccountSelector}
 			<div class="flex flex-wrap items-center gap-3">
@@ -767,7 +767,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 							icon="loading"
 							class="size-3.5 animate-spin motion-reduce:animate-none"
 						/>
-						{m.grow_refreshing()}
+						{m.common_refreshing()}
 					</span>
 				{/if}
 			</div>
@@ -777,17 +777,13 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 		{#if readError}
 			<InlineNotice tone="error" message={readError}>
 				{#snippet actions()}
-					<Button variant="outline" size="sm" onclick={retryReads}
-						>{m.grow_load_failed_retry()}</Button
-					>
+					<Button variant="outline" size="sm" onclick={retryReads}>{m.common_retry()}</Button>
 				{/snippet}
 			</InlineNotice>
 		{:else if backgroundReadError}
 			<InlineNotice tone="error" message={backgroundReadError}>
 				{#snippet actions()}
-					<Button variant="outline" size="sm" onclick={retryReads}
-						>{m.grow_load_failed_retry()}</Button
-					>
+					<Button variant="outline" size="sm" onclick={retryReads}>{m.common_retry()}</Button>
 				{/snippet}
 			</InlineNotice>
 		{/if}
@@ -809,7 +805,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 								size="sm"
 								data-testid="grow-disabled-billing-link"
 							>
-								{m.feature_disabled_open_billing()}
+								{m.common_open_billing()}
 							</Button>
 						{:else if staleGrowFeature?.availability === 'missing_scope'}
 							<Button
@@ -818,7 +814,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 								size="sm"
 								data-testid="grow-disabled-recovery-link"
 							>
-								{m.feature_disabled_reconnect()}
+								{m.common_reconnect_account()}
 							</Button>
 						{:else}
 							<Button
@@ -929,7 +925,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 					<div class="min-w-0 space-y-1.5 min-[360px]:col-span-2 sm:order-2 sm:col-span-1">
 						<label for="grow-sort-select" class="text-xs font-medium text-muted-foreground">
-							{m.grow_sort_label()}
+							{m.common_sort_by()}
 						</label>
 						<Select.Root
 							type="single"
@@ -943,7 +939,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 							<Select.Trigger
 								id="grow-sort-select"
 								class="h-9 w-full"
-								aria-label={m.grow_sort_label()}
+								aria-label={m.common_sort_by()}
 								data-testid="grow-sort-select"
 							>
 								<span class="truncate">
@@ -969,7 +965,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			<EmptyState
 				themeIconRole="users"
 				title={m.grow_no_compatible_title()}
-				actionLabel={m.grow_connect_account()}
+				actionLabel={m.common_connect_an_account()}
 				actionHref="/settings?tab=accounts"
 			/>
 		{:else if noEligible}
@@ -1025,7 +1021,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			<EmptyState
 				themeIconRole="users"
 				title={m.grow_empty_title()}
-				actionLabel={m.grow_refresh()}
+				actionLabel={m.common_refresh()}
 				onAction={canRefresh ? handleRefresh : undefined}
 			/>
 		{:else if filterEmpty}
@@ -1038,7 +1034,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 		{:else if showGrid}
 			{#if busy && items.length > 0}
 				<div class="text-xs text-muted-foreground" aria-live="polite">
-					{m.grow_refreshing()}
+					{m.common_refreshing()}
 				</div>
 			{/if}
 			<div

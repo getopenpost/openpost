@@ -136,7 +136,7 @@
 					title = '';
 					description = '';
 					usePostURL = true;
-				}}>{m.compose_preview_reset()}</Button
+				}}>{m.common_reset()}</Button
 			><Button
 				variant="outline"
 				size="sm"

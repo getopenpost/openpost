@@ -459,7 +459,7 @@
 			<div class="space-y-2">
 				{#if organizations.length > 1}
 					<div class="max-w-sm space-y-2">
-						<Label for="ownership-organization">{m.settings_ownership_organization()}</Label>
+						<Label for="ownership-organization">{m.settings_audit_organization()}</Label>
 						<Select.Root type="single" bind:value={organizationID} disabled={busy}>
 							<Select.Trigger id="ownership-organization" class="w-full">
 								{selectedOrganization?.name ?? m.settings_ownership_choose_organization()}
@@ -539,7 +539,7 @@
 								><Input id="ownership-confirm" bind:value={confirmation} autocomplete="off" />
 							</div>
 							{#if passwordUsable}<div class="space-y-2">
-									<Label for="ownership-password">{m.settings_ownership_password()}</Label><Input
+									<Label for="ownership-password">{m.settings_current_password()}</Label><Input
 										id="ownership-password"
 										type="password"
 										bind:value={password}

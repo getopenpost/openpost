@@ -53,7 +53,7 @@
 	);
 	const profileName = $derived(profile?.display_name || profile?.username || 'OpenPost');
 	const title = $derived(
-		profile ? `${profileName} (@${profile.username})` : m.public_profile_page_title()
+		profile ? `${profileName} (@${profile.username})` : m.common_public_profile()
 	);
 	const activityData = $derived(
 		(profile?.activity ?? []).map((day) => ({ date: day.date, value: day.count }))
@@ -93,8 +93,8 @@
 
 	function postsLabel(count: number): string {
 		return count === 1
-			? m.public_profile_posts_one()
-			: m.public_profile_posts_many({ count: formatNumber(count) });
+			? m.common_1_post()
+			: m.calendar_day_posts_summary({ count: formatNumber(count) });
 	}
 
 	function daysLabel(count: number): string {
@@ -143,7 +143,7 @@
 			</a>
 			{#if $auth.isAuthenticated}
 				<Button href={`${resolve('/settings' as const)}?tab=profile`} variant="outline" size="sm">
-					{m.settings_profile()}
+					{m.common_profile()}
 					<ArrowRight data-icon="inline-end" class="rtl:-scale-x-100" />
 				</Button>
 			{:else if !$auth.isLoading}
@@ -289,7 +289,7 @@
 				<section class="mt-8" aria-labelledby="activity-title">
 					<div class="flex items-center justify-between gap-4">
 						<h2 id="activity-title" class="text-lg font-semibold tracking-[-0.02em]">
-							{m.public_profile_activity()}
+							{m.common_publishing_activity()}
 						</h2>
 						{#if profile.joined_at}
 							<p class="text-xs text-muted-foreground">{formatJoined(profile.joined_at)}</p>

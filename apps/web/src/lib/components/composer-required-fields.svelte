@@ -142,7 +142,7 @@
 						options={(capability.available_formats ?? [])
 							.filter((format) => format.compatible)
 							.map((format) => ({ value: format.output_profile, label: format.label }))}
-						placeholder={m.compose_choose_format()}
+						placeholder={m.common_choose_a_format()}
 						ariaLabel={m.compose_format_for_account({ account: accountContextLabel(account) })}
 						class="mt-1 h-11"
 						onValueChange={(value) => onFormatChange(account, value)}

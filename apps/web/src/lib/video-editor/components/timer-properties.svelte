@@ -93,7 +93,7 @@
 				label={m.video_editor_timer_direction()}
 				value={timer.direction}
 				options={[
-					{ value: 'down', label: m.video_editor_timer_down() },
+					{ value: 'down', label: m.common_countdown() },
 					{ value: 'up', label: m.video_editor_timer_up() }
 				]}
 				onchange={(value) => update({ direction: value })}
@@ -219,7 +219,7 @@
 								bodyColor: undefined,
 								accentColor: undefined,
 								finishEffect: undefined
-							})}>{m.video_editor_settings_reset()}</Button
+							})}>{m.common_reset()}</Button
 					>
 				</div>
 			</Disclosure>

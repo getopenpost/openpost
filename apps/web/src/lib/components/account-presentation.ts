@@ -112,7 +112,7 @@ export function providerDescription(provider: ProviderEntry): string {
 		case 'tiktok':
 			return m.accounts_provider_tiktok();
 		default:
-			return provider.description || m.accounts_provider_default();
+			return provider.description || m.repost_connect_account();
 	}
 }
 
@@ -133,7 +133,7 @@ export function providerStatusLabel(provider: ProviderEntry): string {
 		case 'needs_configuration':
 			return m.provider_readiness_label_needs_configuration();
 		case 'reconnect_required':
-			return m.provider_readiness_label_reconnect_required();
+			return m.common_reconnect_required();
 		case 'degraded':
 			return m.provider_readiness_label_degraded();
 		case 'approval_required':

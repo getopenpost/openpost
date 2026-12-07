@@ -384,7 +384,7 @@ const saveFrameCommand = defineEditorCommand({
 		return {
 			ok: true,
 			fileName: file.name,
-			notice: m.video_editor_frame_downloaded({ name: file.name })
+			notice: m.video_editor_export_done({ name: file.name })
 		};
 	}
 });

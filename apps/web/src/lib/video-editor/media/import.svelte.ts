@@ -595,7 +595,7 @@ export async function importFromPicker(options: ImportOptions): Promise<string[]
 		multiple: true,
 		types: [
 			{
-				description: m.video_editor_media_tab(),
+				description: m.common_media(),
 				accept: {
 					'video/*': ['.mp4', '.webm', '.mov', '.mkv', '.m4v'],
 					'audio/*': ['.mp3', '.wav', '.m4a', '.aac', '.ogg'],

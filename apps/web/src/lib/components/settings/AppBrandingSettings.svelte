@@ -111,7 +111,7 @@
 				<Button
 					variant={organization ? 'secondary' : 'ghost'}
 					aria-pressed={organization}
-					onclick={() => selectScope('organization')}>{m.app_branding_organization()}</Button
+					onclick={() => selectScope('organization')}>{m.common_organization_default()}</Button
 				>
 				<Button
 					variant={!organization ? 'secondary' : 'ghost'}

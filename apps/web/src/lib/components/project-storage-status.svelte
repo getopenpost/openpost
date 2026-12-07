@@ -16,10 +16,10 @@
 	const busy = $derived(syncStatus === 'uploading' || syncStatus === 'saving');
 
 	const label = $derived.by(() => {
-		if (syncStatus === 'needs_attention') return m.compose_needs_attention();
-		if (busy) return m.video_editor_saving();
+		if (syncStatus === 'needs_attention') return m.common_needs_attention();
+		if (busy) return m.common_saving();
 		if (syncStatus === 'pending')
-			return storage === 'local' ? m.image_editor_unsaved_changes() : m.editor_storage_pending();
+			return storage === 'local' ? m.common_unsaved_changes() : m.editor_storage_pending();
 		if (storage === 'local') return m.video_editor_local_only();
 		return offline ? m.video_editor_available_offline() : m.editor_storage_online();
 	});

@@ -301,7 +301,7 @@
 	const heading = $derived.by(() => {
 		if (accepted) return m.invite_joined_heading({ workspace: accepted.workspace_name });
 		if (preview) return m.invite_landing_heading({ workspace: preview.workspace_name });
-		return m.invite_heading();
+		return m.common_workspace_invitation();
 	});
 	const description = $derived.by(() => {
 		if (accepted) {
@@ -384,7 +384,7 @@
 		/>
 		{#if preview.status === 'accepted'}
 			<Button class="w-full" href={signedOut ? authHref('/login') : resolve('/')}>
-				{signedOut ? m.auth_login_submit() : m.invite_open_workspace()}
+				{signedOut ? m.common_sign_in() : m.invite_open_workspace()}
 			</Button>
 		{/if}
 	{:else if emailMismatch && preview}
@@ -402,8 +402,8 @@
 		</div>
 	{:else if signedOut && preview}
 		<div class="grid gap-3 sm:grid-cols-2">
-			<Button href={authHref('/register')}>{m.landing_create_account()}</Button>
-			<Button variant="outline" href={authHref('/login')}>{m.auth_login_submit()}</Button>
+			<Button href={authHref('/register')}>{m.common_create_account()}</Button>
+			<Button variant="outline" href={authHref('/login')}>{m.common_sign_in()}</Button>
 		</div>
 	{/if}
 	{#if accepted}

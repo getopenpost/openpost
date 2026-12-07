@@ -58,7 +58,7 @@
 					{#if state?.intent === 'save'}
 						<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
 					{/if}
-					{editMode ? m.compose_save_changes() : m.compose_save_draft()}
+					{editMode ? m.common_save_changes() : m.common_save_draft()}
 				</Button>
 			</div>
 		</Dialog.Footer>

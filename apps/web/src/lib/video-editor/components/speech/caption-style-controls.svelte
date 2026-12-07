@@ -67,7 +67,7 @@
 	const wordsOptions = $derived(
 		WORDS_PER_LINE.map((value) => ({
 			value,
-			label: value === 'auto' ? m.video_editor_speech_words_auto() : value
+			label: value === 'auto' ? m.editor_agent_auto() : value
 		}))
 	);
 	const lineOptions = [
@@ -167,7 +167,7 @@
 		</div>
 
 		{#if variant === 'inspector'}
-			<ControlRow label={m.video_editor_text_font()} disabled={locked} affordances={false}>
+			<ControlRow label={m.common_font()} disabled={locked} affordances={false}>
 				<div class="min-w-0 flex-1">
 					<EditorFontPicker
 						disabled={locked}
@@ -193,8 +193,8 @@
 				slider={false}
 				{...sizeGesture}
 			/>
-			<ControlRow label={m.video_editor_text_style()} disabled={locked} affordances={false}>
-				{#each [{ key: 'bold', on: (primary.fontWeight ?? 600) >= 700, label: m.video_editor_caption_bold(), toggle: () => commitAll( { fontWeight: (primary.fontWeight ?? 600) >= 700 ? 600 : 700 } ) }, { key: 'italic', on: primary.fontStyle === 'italic', label: m.video_editor_text_italic(), toggle: () => commitAll( { fontStyle: primary.fontStyle === 'italic' ? 'normal' : 'italic' } ) }, { key: 'underline', on: primary.underline === true, label: m.video_editor_text_underline(), toggle: () => commitAll( { underline: !primary.underline } ) }] as toggle (toggle.key)}
+			<ControlRow label={m.brand_font_style()} disabled={locked} affordances={false}>
+				{#each [{ key: 'bold', on: (primary.fontWeight ?? 600) >= 700, label: m.common_bold(), toggle: () => commitAll( { fontWeight: (primary.fontWeight ?? 600) >= 700 ? 600 : 700 } ) }, { key: 'italic', on: primary.fontStyle === 'italic', label: m.common_italic(), toggle: () => commitAll( { fontStyle: primary.fontStyle === 'italic' ? 'normal' : 'italic' } ) }, { key: 'underline', on: primary.underline === true, label: m.video_editor_text_underline(), toggle: () => commitAll( { underline: !primary.underline } ) }] as toggle (toggle.key)}
 					<Tip label={toggle.label}>
 						{#snippet trigger(props)}
 							<button
@@ -214,7 +214,7 @@
 				{/each}
 			</ControlRow>
 			<SegmentedRow
-				label={m.video_editor_text_alignment()}
+				label={m.common_alignment()}
 				disabled={locked}
 				value={primary.textAlign ?? 'center'}
 				options={[
@@ -237,7 +237,7 @@
 				oncommit={(strokeColor) => commitAll({ strokeColor })}
 			/>
 			<NumberControl
-				label={m.video_editor_property_stroke()}
+				label={m.common_stroke()}
 				disabled={locked}
 				value={primary.strokeWidth ?? 0}
 				min={0}
@@ -248,7 +248,7 @@
 				{...strokeGesture}
 			/>
 			<NumberControl
-				label={m.video_editor_property_line_height()}
+				label={m.common_line_height()}
 				disabled={locked}
 				value={primary.lineHeight ?? 1.25}
 				min={0.5}
@@ -269,7 +269,7 @@
 				onchange={(value) => runStyle({ wordsPerLine: value === 'auto' ? null : Number(value) })}
 			/>
 			<SegmentedRow
-				label={m.video_editor_speech_max_lines()}
+				label={m.video_editor_text_lines()}
 				disabled={locked}
 				value={String(transcriptSource.maxLines ?? 2) as '1' | '2' | '3'}
 				options={lineOptions}

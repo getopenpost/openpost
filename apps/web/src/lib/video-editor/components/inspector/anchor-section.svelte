@@ -95,12 +95,12 @@
 		{
 			property: 'flipHorizontal',
 			icon: 'editor-flip-horizontal',
-			label: m.video_editor_property_flip_x()
+			label: m.common_flip_x()
 		},
 		{
 			property: 'flipVertical',
 			icon: 'editor-flip-vertical',
-			label: m.video_editor_property_flip_y()
+			label: m.common_flip_y()
 		}
 	] as const;
 	const flipped = $derived(
@@ -131,7 +131,7 @@
 					disabled={locked}
 					ariaLabel={field.label}
 					value={field.value}
-					placeholder={m.video_editor_property_mixed()}
+					placeholder={m.common_mixed()}
 					step={1}
 					precision={0}
 					suffix="px"

@@ -36,14 +36,14 @@
 	}: { items: TimelineItem[]; defaultOpen: boolean; onedit: () => void } = $props();
 
 	const SHAPES: Array<{ value: ShapeType; label: string }> = [
-		{ value: 'rectangle', label: m.video_editor_shape_primitive_rectangle() },
-		{ value: 'circle', label: m.video_editor_shape_primitive_circle() },
-		{ value: 'ellipse', label: m.video_editor_shape_primitive_ellipse() },
+		{ value: 'rectangle', label: m.common_rectangle() },
+		{ value: 'circle', label: m.common_circle() },
+		{ value: 'ellipse', label: m.common_ellipse() },
 		{ value: 'triangle', label: m.video_editor_shape_primitive_triangle() },
 		{ value: 'star', label: m.video_editor_shape_primitive_star() },
 		{ value: 'polygon', label: m.video_editor_shape_primitive_polygon() },
 		{ value: 'heart', label: m.video_editor_shape_primitive_heart() },
-		{ value: 'path', label: m.video_editor_shape_primitive_pen() }
+		{ value: 'path', label: m.video_editor_path_pen_mode() }
 	];
 	const RADIUS_SHAPES = new Set(['rectangle', 'triangle', 'star', 'polygon']);
 
@@ -211,7 +211,7 @@
 	{/each}
 {/snippet}
 
-<Section id="inspector.shape" label={m.video_editor_shape()} {defaultOpen}>
+<Section id="inspector.shape" label={m.image_editor_shape_kind()} {defaultOpen}>
 	<div class="flex flex-col px-2.5">
 		<SelectRow
 			label={m.video_editor_shape_kind()}
@@ -223,7 +223,7 @@
 		/>
 		{#if !isMask}
 			<SwitchRow
-				label={m.video_editor_shape_fill_enabled()}
+				label={m.image_editor_fill()}
 				checked={fillEnabled}
 				disabled={locked}
 				onchange={(next) => commit({ fillEnabled: next })}
@@ -241,7 +241,7 @@
 				/>
 				{#if fillType === 'linear'}
 					<ColorRow
-						label={m.video_editor_shape_gradient_start()}
+						label={m.common_start_color()}
 						value={sharedValue(
 							items,
 							(item) => item.gradientStartColor ?? item.fillColor ?? '#f97316'
@@ -250,7 +250,7 @@
 						oncommit={(next) => commit({ gradientStartColor: next })}
 					/>
 					<ColorRow
-						label={m.video_editor_shape_gradient_end()}
+						label={m.common_end_color()}
 						value={sharedValue(items, (item) => item.gradientEndColor ?? '#fb7185') ?? '#fb7185'}
 						disabled={locked}
 						oncommit={(next) => commit({ gradientEndColor: next })}
@@ -274,7 +274,7 @@
 					>
 				{:else}
 					<ColorRow
-						label={m.video_editor_shape_fill()}
+						label={m.video_editor_template_field_fill_color()}
 						value={sharedValue(items, (item) => item.fillColor ?? '#f97316') ?? '#f97316'}
 						disabled={locked}
 						oncommit={(next) => commit({ fillColor: next })}
@@ -282,20 +282,20 @@
 				{/if}
 			{/if}
 			<SwitchRow
-				label={m.video_editor_shape_stroke_enabled()}
+				label={m.common_stroke()}
 				checked={strokeEnabled}
 				disabled={locked}
 				onchange={(next) => commit({ strokeEnabled: next })}
 			/>
 			{#if strokeEnabled !== false}
 				<ColorRow
-					label={m.video_editor_shape_stroke()}
+					label={m.common_border_color()}
 					value={sharedValue(items, (item) => item.strokeColor ?? '#ffffff') ?? '#ffffff'}
 					disabled={locked}
 					oncommit={(next) => commit({ strokeColor: next })}
 				/>
 				<NumberControl
-					label={m.video_editor_shape_stroke_width()}
+					label={m.common_border_width()}
 					disabled={locked}
 					value={sharedNumber(items, (item) => view(item).strokeWidth ?? 8, 0.01)}
 					defaultValue={8}
@@ -322,7 +322,7 @@
 					disabled={locked}
 					options={[
 						{ value: 'miter', label: m.video_editor_shape_line_join_miter() },
-						{ value: 'round', label: m.video_editor_shape_line_join_round() },
+						{ value: 'round', label: m.video_editor_shape_line_cap_round() },
 						{ value: 'bevel', label: m.video_editor_shape_line_join_bevel() }
 					]}
 					onchange={(next) => commit({ strokeLineJoin: next })}
@@ -350,7 +350,7 @@
 		{/if}
 		{#if shapeType && RADIUS_SHAPES.has(shapeType)}
 			<NumberControl
-				label={m.video_editor_corner_radius()}
+				label={m.common_corner_radius()}
 				disabled={locked}
 				value={sharedNumber(items, (item) => item.shapeCornerRadius ?? 0)}
 				defaultValue={0}
@@ -367,10 +367,10 @@
 				value={sharedValue(items, (item) => item.shapeDirection ?? 'up')}
 				disabled={locked}
 				options={[
-					{ value: 'up', label: m.video_editor_shape_direction_up() },
-					{ value: 'down', label: m.video_editor_shape_direction_down() },
-					{ value: 'left', label: m.video_editor_shape_direction_left() },
-					{ value: 'right', label: m.video_editor_shape_direction_right() }
+					{ value: 'up', label: m.video_editor_gpu_option_up() },
+					{ value: 'down', label: m.video_editor_gpu_option_down() },
+					{ value: 'left', label: m.video_editor_gpu_option_left() },
+					{ value: 'right', label: m.video_editor_gpu_option_right() }
 				]}
 				onchange={(next) =>
 					commit({ shapeDirection: next as NonNullable<TimelineItem['shapeDirection']> })}

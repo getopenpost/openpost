@@ -10,9 +10,9 @@ export const EXPORT_SCALE = 2;
 export function templateName(id: string): string {
 	switch (id) {
 		case 'meme':
-			return m.media_picker_meme();
+			return m.common_meme();
 		case 'messages':
-			return m.templates_messages();
+			return m.common_messages();
 		case 'group-chat':
 			return m.templates_group_chat();
 		case 'receipt':
@@ -20,7 +20,7 @@ export function templateName(id: string): string {
 		case 'status-page':
 			return m.templates_status_page();
 		default:
-			return m.templates_title();
+			return m.common_templates();
 	}
 }
 export function newDocument(templateID: TemplateID): ScreenshotDocument {

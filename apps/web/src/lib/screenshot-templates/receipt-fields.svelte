@@ -36,7 +36,7 @@
 		oninput={(address) => patch({ address }, 'address')}
 	/>
 	<TextField
-		label={m.templates_timestamp()}
+		label={m.common_date_and_time()}
 		value={value.timestamp}
 		oninput={(timestamp) => patch({ timestamp }, 'timestamp')}
 	/>
@@ -149,7 +149,7 @@
 		oninput={(custom_total) => patch({ custom_total }, 'custom-total')}
 	/>
 	<TextField
-		label={m.templates_footer()}
+		label={m.common_footer()}
 		value={value.footer}
 		maxlength={500}
 		multiline

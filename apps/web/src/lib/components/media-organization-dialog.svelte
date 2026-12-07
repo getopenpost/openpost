@@ -150,7 +150,7 @@
 									variant="ghost"
 									size="icon-sm"
 									onclick={() => edit(tag)}
-									aria-label={m.media_organization_edit_named({ name: tag.name })}
+									aria-label={m.image_editor_image_edit_title({ name: tag.name })}
 								>
 									<ThemeIcon role="edit" />
 								</Button>
@@ -163,7 +163,7 @@
 									variant="ghost"
 									size="icon-sm"
 									onclick={() => requestDelete(tag)}
-									aria-label={m.media_organization_delete_named({ name: tag.name })}
+									aria-label={m.templates_delete_named({ name: tag.name })}
 								>
 									<ThemeIcon role="delete" />
 								</Button>

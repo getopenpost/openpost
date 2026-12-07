@@ -184,7 +184,7 @@
 			></Dialog.Header
 		>
 		<label class="grid gap-2 text-sm font-medium"
-			>{m.ideate_post_text()}<Textarea bind:value={ai.requirementReviewText} rows={5} /></label
+			>{m.common_post_text()}<Textarea bind:value={ai.requirementReviewText} rows={5} /></label
 		>
 		<Dialog.Footer
 			><Button variant="outline" onclick={() => (ai.requirementReviewId = '')}

@@ -32,7 +32,7 @@
 	});
 </script>
 
-<Section id="inspector.effects" label={m.video_editor_effects()} {summary} {defaultOpen}>
+<Section id="inspector.effects" label={m.common_effects()} {summary} {defaultOpen}>
 	<div class="px-1">
 		{#if gradable}
 			<button

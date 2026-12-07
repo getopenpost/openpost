@@ -52,14 +52,14 @@
 				<label
 					class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5"
 				>
-					<RadioGroup.Item value="horizontal" aria-label={m.image_editor_horizontal()} />
-					{m.image_editor_horizontal()}
+					<RadioGroup.Item value="horizontal" aria-label={m.common_horizontal()} />
+					{m.common_horizontal()}
 				</label>
 				<label
 					class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5"
 				>
-					<RadioGroup.Item value="vertical" aria-label={m.image_editor_vertical()} />
-					{m.image_editor_vertical()}
+					<RadioGroup.Item value="vertical" aria-label={m.common_vertical()} />
+					{m.common_vertical()}
 				</label>
 			</RadioGroup.Root>
 			<div class="grid gap-1.5 text-sm">

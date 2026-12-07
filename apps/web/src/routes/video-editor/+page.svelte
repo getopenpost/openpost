@@ -394,7 +394,7 @@
 			async () => {
 				await restoreStoredProject(ref(entry));
 				await refresh(entry.storage);
-				showToast(m.video_editor_project_restored({ name: entry.name }), 'success');
+				showToast(m.video_editor_media_recovery_restored({ name: entry.name }), 'success');
 			}
 		);
 	}
@@ -441,7 +441,7 @@
 				async () => {
 					const copy = await duplicateProject(ref(entry));
 					await refresh(entry.storage);
-					showToast(m.video_editor_project_duplicated({ name: copy.name }), 'success');
+					showToast(m.video_editor_duplicate_done({ name: copy.name }), 'success');
 				}
 			),
 		toggleOffline: (entry) =>
@@ -473,7 +473,7 @@
 				await trashStoredProject(ref(entry));
 				await refresh(entry.storage);
 				showToast(m.video_editor_project_moved_to_trash(), 'success', {
-					actionLabel: m.video_editor_undo(),
+					actionLabel: m.common_undo(),
 					onAction: () => void restore(entry)
 				});
 			})
@@ -486,7 +486,7 @@
 			showToast(
 				result.failedMediaIds.length > 0
 					? m.video_editor_project_media_cleanup_partial({ count: result.failedMediaIds.length })
-					: m.video_editor_project_deleted_forever({ name: entry.name }),
+					: m.video_editor_saved_exports_deleted({ name: entry.name }),
 				result.failedMediaIds.length > 0 ? 'warning' : 'success'
 			);
 		});
@@ -640,7 +640,7 @@
 			</Button>
 			<Button onclick={() => openNewVideo(null)}>
 				<ThemeIcon role="add" class="size-4" />
-				{m.video_editor_new_video()}
+				{m.common_new_video()}
 			</Button>
 		{/snippet}
 
@@ -660,7 +660,7 @@
 					width={4}
 					height={3}
 					custom
-					detail={m.video_editor_project_preset_custom_size()}
+					detail={m.common_custom_size()}
 					onclick={() => openNewVideo('custom')}
 				/>
 			</div>
@@ -695,12 +695,12 @@
 					disabled={!bundleController || bundleController.signal.aborted}
 					onclick={() => bundleController?.abort()}
 				>
-					{m.video_editor_project_bundle_cancel()}
+					{m.common_cancel()}
 				</Button>
 			</div>
 		{/if}
 
-		<section aria-label={m.video_editor_projects_title()}>
+		<section aria-label={m.common_projects()}>
 			{#if cloudError}
 				<InlineNotice tone="error" class="mb-4">
 					{cloudError}

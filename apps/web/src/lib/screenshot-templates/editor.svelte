@@ -443,14 +443,14 @@
 						aria-label={m.common_back()}><ThemeIcon role="arrow-left" class="size-4" /></Button
 					>
 				{/snippet}
-			</Tip><span class="truncate text-sm font-medium">{m.templates_title()}</span>{/snippet}
+			</Tip><span class="truncate text-sm font-medium">{m.common_templates()}</span>{/snippet}
 		{#snippet workspaces()}<span class="hidden text-xs text-muted-foreground sm:inline"
 				>{templateName(doc.template_id)}</span
 			>{/snippet}
 		{#snippet actions()}<span class="max-w-24 truncate" role="status"
 				>{saving ? m.common_saving() : dirty ? m.templates_unsaved() : m.image_editor_saved()}</span
 			><ToolbarGroup ariaLabel={m.templates_history()}
-				><Tip label={m.image_editor_undo()} shortcut={formatShortcut('mod+z')}>
+				><Tip label={m.common_undo()} shortcut={formatShortcut('mod+z')}>
 					{#snippet trigger(tipProps)}
 						<Button
 							{...tipProps}
@@ -458,10 +458,10 @@
 							variant="ghost"
 							disabled={!canUndo || busy || !canEdit}
 							onclick={undo}
-							aria-label={m.image_editor_undo()}><ThemeIcon role="undo" class="size-3.5" /></Button
+							aria-label={m.common_undo()}><ThemeIcon role="undo" class="size-3.5" /></Button
 						>
 					{/snippet}
-				</Tip><Tip label={m.image_editor_redo()} shortcut={formatShortcut('mod+shift+z')}>
+				</Tip><Tip label={m.common_redo()} shortcut={formatShortcut('mod+shift+z')}>
 					{#snippet trigger(tipProps)}
 						<Button
 							{...tipProps}
@@ -469,7 +469,7 @@
 							variant="ghost"
 							disabled={!canRedo || busy || !canEdit}
 							onclick={redo}
-							aria-label={m.image_editor_redo()}><ThemeIcon role="redo" class="size-3.5" /></Button
+							aria-label={m.common_redo()}><ThemeIcon role="redo" class="size-3.5" /></Button
 						>
 					{/snippet}
 				</Tip></ToolbarGroup
@@ -486,7 +486,7 @@
 				variant={mobileView === 'preview' ? 'secondary' : 'ghost'}
 				size="sm"
 				onclick={() => (mobileView = 'preview')}
-				aria-pressed={mobileView === 'preview'}>{m.templates_preview()}</Button
+				aria-pressed={mobileView === 'preview'}>{m.compose_preview()}</Button
 			>
 		</div>
 		<div class="hidden text-xs text-muted-foreground lg:block">{m.templates_editor_hint()}</div>
@@ -498,7 +498,7 @@
 					disabled={busy || exportUnavailable || previewRejected}
 					onclick={() => exportImage('download')}
 				>
-					<ThemeIcon role="download" class="size-3.5" />{m.image_editor_download()}
+					<ThemeIcon role="download" class="size-3.5" />{m.common_download()}
 				</Button>
 			{/if}
 			{#if canEdit}
@@ -506,7 +506,7 @@
 						variant="outline"
 						size="sm"
 						disabled={busy || exportUnavailable || previewRejected}
-						onclick={() => exportImage('media')}>{m.templates_save_media()}</Button
+						onclick={() => exportImage('media')}>{m.common_save_to_media()}</Button
 					>{/if}
 				<Button
 					size="sm"
@@ -520,13 +520,13 @@
 					<DropdownMenu.Root bind:open={exportMenuOpen}>
 						<DropdownMenu.Trigger>
 							{#snippet child({ props })}
-								<Tip label={m.image_editor_more_actions()}>
+								<Tip label={m.common_more_actions()}>
 									{#snippet trigger(tipProps)}
 										<Button
 											{...mergeProps(tipProps, props)}
 											variant="outline"
 											size="icon-sm"
-											aria-label={m.image_editor_more_actions()}
+											aria-label={m.common_more_actions()}
 										>
 											<ThemeIcon role="more-horizontal" class="size-4" />
 										</Button>
@@ -537,14 +537,14 @@
 								disabled={busy || exportUnavailable || previewRejected}
 								onclick={() => exportImage('download')}
 							>
-								<ThemeIcon role="download" class="size-4" />{m.image_editor_download()}
+								<ThemeIcon role="download" class="size-4" />{m.common_download()}
 							</DropdownMenu.Item>
 
 							<DropdownMenu.Item
 								disabled={busy || exportUnavailable || previewRejected}
 								onclick={() => exportImage('media')}
 							>
-								<ThemeIcon role="media" class="size-4" />{m.templates_save_media()}
+								<ThemeIcon role="media" class="size-4" />{m.common_save_to_media()}
 							</DropdownMenu.Item>
 						</DropdownMenu.Content>
 					</DropdownMenu.Root>
@@ -579,19 +579,19 @@
 			class:hidden-mobile={mobileView !== 'edit'}
 			inert={mobileView !== 'edit' && viewportIsNarrow}
 			class="fields-panel min-w-0 overflow-y-auto border-e bg-card"
-			aria-label={m.templates_content()}
+			aria-label={m.settings_instance_content()}
 		>
 			{#if !doc.meme}<div class="sticky top-0 z-10 flex border-b bg-card px-3 py-2">
 					<Button
 						variant={tab === 'content' ? 'secondary' : 'ghost'}
 						size="sm"
 						aria-pressed={tab === 'content'}
-						onclick={() => (tab = 'content')}>{m.templates_content()}</Button
+						onclick={() => (tab = 'content')}>{m.settings_instance_content()}</Button
 					><Button
 						variant={tab === 'appearance' ? 'secondary' : 'ghost'}
 						size="sm"
 						aria-pressed={tab === 'appearance'}
-						onclick={() => (tab = 'appearance')}>{m.templates_appearance()}</Button
+						onclick={() => (tab = 'appearance')}>{m.common_appearance()}</Button
 					>
 				</div>
 			{/if}
@@ -620,12 +620,12 @@
 						/>{/if}
 				{:else}
 					<div class="space-y-1.5">
-						<Label for="template-appearance">{m.templates_appearance()}</Label><AppSelect
+						<Label for="template-appearance">{m.common_appearance()}</Label><AppSelect
 							id="template-appearance"
 							value={doc.appearance}
 							options={[
-								{ value: 'light', label: m.templates_light() },
-								{ value: 'dark', label: m.templates_dark() }
+								{ value: 'light', label: m.sidebar_appearance_light() },
+								{ value: 'dark', label: m.common_dark() }
 							]}
 							onValueChange={(appearance) => {
 								if (appearance === 'light' || appearance === 'dark') update({ ...doc, appearance });
@@ -638,8 +638,8 @@
 							value={doc.frame}
 							options={[
 								{ value: 'natural', label: m.templates_natural() },
-								{ value: 'square', label: m.templates_square() },
-								{ value: 'portrait', label: m.templates_portrait() }
+								{ value: 'square', label: m.common_square_1_1() },
+								{ value: 'portrait', label: m.common_portrait_4_5() }
 							]}
 							onValueChange={(frame) => {
 								if (frame === 'natural' || frame === 'square' || frame === 'portrait')
@@ -678,7 +678,7 @@
 			class:hidden-mobile={mobileView !== 'preview'}
 			inert={mobileView !== 'preview' && viewportIsNarrow}
 			class="preview-panel min-w-0 overflow-y-auto bg-muted/40"
-			aria-label={m.templates_preview()}
+			aria-label={m.compose_preview()}
 		>
 			{#if doc.meme}
 				<div
@@ -705,7 +705,7 @@
 					<div
 						class="mb-4 flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground"
 					>
-						<span>{m.templates_preview()}</span><span>·</span><span
+						<span>{m.compose_preview()}</span><span>·</span><span
 							>{preview.current
 								? `${preview.current.width} × ${preview.current.height} px`
 								: ''}</span

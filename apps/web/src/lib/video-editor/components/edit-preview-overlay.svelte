@@ -67,7 +67,7 @@
 		if (state.kind === 'rolling') return m.video_editor_edit_preview_rolling();
 		if (state.kind === 'ripple') return m.video_editor_edit_preview_ripple();
 		if (state.kind === 'slip') return m.video_editor_edit_preview_slip();
-		if (state.kind === 'slide') return m.video_editor_edit_preview_slide();
+		if (state.kind === 'slide') return m.video_editor_tool_slide();
 		return '';
 	});
 
@@ -194,7 +194,7 @@
 									<div
 										class="flex items-center justify-between gap-1 border-b border-[var(--video-editor-border)] bg-[var(--video-editor-surface)] px-1.5 py-0.5 text-xs leading-none text-[var(--video-editor-muted)]"
 									>
-										<span class="truncate">{m.video_editor_edit_preview_baseline()}</span>
+										<span class="truncate">{m.video_editor_color_before()}</span>
 										{#if corner.timecode}
 											<span class="font-mono tabular-nums">{corner.timecode}</span>
 										{/if}

@@ -150,7 +150,7 @@
 
 	function providerCostOperationLabel(operation: string) {
 		if (operation === 'post_read') return m.analytics_content_title();
-		if (operation === 'user_read') return m.analytics_accounts_title();
+		if (operation === 'user_read') return m.common_connected_accounts();
 		if (operation === 'post_create') return m.settings_provider_cost_post_create();
 		if (operation === 'post_create_with_url') {
 			return m.settings_provider_cost_post_create_with_url();
@@ -425,8 +425,8 @@
 						<AsyncActionButton
 							variant="destructive"
 							class="mt-3 w-full sm:w-auto"
-							label={m.billing_recovery_update_payment_method()}
-							pendingLabel={m.billing_recovery_update_payment_method()}
+							label={m.common_update_payment_method()}
+							pendingLabel={m.common_update_payment_method()}
 							state={billingPortalBusy ? 'pending' : 'idle'}
 							disabled={billingPortalBusy}
 							onclick={() => void openBillingPortal('update_payment_method')}
@@ -509,7 +509,7 @@
 						onclick={() => void openBillingPortal('update_payment_method')}
 						disabled={billingPortalBusy}
 					>
-						{m.settings_update_payment_method()}
+						{m.common_update_payment_method()}
 					</Button>
 					<Button
 						variant="outline"

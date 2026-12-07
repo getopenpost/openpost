@@ -333,7 +333,7 @@
 		if (!pageResult) return [];
 		return pageResult.items.map((revision) => ({
 			revision: revision.revision,
-			label: m.theme_editor_revision({ revision: revision.revision }),
+			label: m.common_revision({ revision: revision.revision }),
 			publishedAt: revision.published_at,
 			current: detail?.summary.published_revision === revision.revision
 		}));
@@ -472,7 +472,7 @@
 {/if}
 
 {#if settings.isError}
-	<InlineNotice tone="error" message={m.workspace_settings_load_failed()}>
+	<InlineNotice tone="error" message={m.settings_workspace_load_failed()}>
 		{#snippet actions()}
 			<Button intent="ordinary" onclick={() => void settings.refetch()}>{m.common_retry()}</Button>
 		{/snippet}

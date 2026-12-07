@@ -335,7 +335,7 @@
 	{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
 
 	<section class="space-y-4">
-		<SectionHeader title={m.brand_colors()} />
+		<SectionHeader title={m.common_colors()} />
 		<div class="space-y-3">
 			{#each colors as color, index (color.id)}
 				<div
@@ -402,14 +402,14 @@
 						brandColors={colors}
 						onChange={(value) => updateBackground(index, value)}
 					/>
-					<IconTooltip label={m.brand_remove_background()}>
+					<IconTooltip label={m.common_remove_background()}>
 						{#snippet trigger(props)}
 							<Button
 								{...props}
 								variant="ghost"
 								size="icon"
 								class="size-11"
-								aria-label={m.brand_remove_background()}
+								aria-label={m.common_remove_background()}
 								onclick={() =>
 									(backgrounds = backgrounds.filter((_, itemIndex) => itemIndex !== index))}
 							>
@@ -540,7 +540,7 @@
 						<Input class="min-h-11" bind:value={fontFamily} />
 					</label>
 					<label class="grid gap-1.5 text-sm font-medium">
-						<span>{m.brand_font_weight()}</span>
+						<span>{m.common_weight()}</span>
 						<AppSelect
 							value={String(fontWeight)}
 							onValueChange={(value) => (fontWeight = Number(value))}
@@ -558,7 +558,7 @@
 							onValueChange={(value) => (fontStyle = value as 'normal' | 'italic')}
 							options={[
 								{ value: 'normal', label: m.image_editor_normal() },
-								{ value: 'italic', label: m.image_editor_italic() }
+								{ value: 'italic', label: m.common_italic() }
 							]}
 							class="h-11 w-full"
 						/>
@@ -626,7 +626,7 @@
 							/>
 						</label>
 						<label class="grid gap-1 text-xs font-medium lg:col-span-2">
-							<span>{m.image_editor_font_family()}</span>
+							<span>{m.common_font_family()}</span>
 							<div class="[&>button]:min-h-11">
 								<ImageEditorFontPicker
 									value={style.font_family}
@@ -636,7 +636,7 @@
 							</div>
 						</label>
 						<label class="grid gap-1 text-xs font-medium">
-							<span>{m.brand_font_weight()}</span>
+							<span>{m.common_weight()}</span>
 							<AppSelect
 								value={String(style.font_weight)}
 								onValueChange={(value) => updateTextStyle(index, 'font_weight', Number(value))}
@@ -654,13 +654,13 @@
 								onValueChange={(value) => updateTextStyle(index, 'font_style', value)}
 								options={[
 									{ value: 'normal', label: m.image_editor_normal() },
-									{ value: 'italic', label: m.image_editor_italic() }
+									{ value: 'italic', label: m.common_italic() }
 								]}
 								class="h-11 w-full"
 							/>
 						</label>
 						<label class="grid gap-1 text-xs font-medium">
-							<span>{m.brand_font_size()}</span>
+							<span>{m.video_editor_text_size()}</span>
 							<Input
 								class="min-h-11"
 								type="number"
@@ -689,7 +689,7 @@
 						onclick={() => (textStyles = textStyles.filter((_, itemIndex) => itemIndex !== index))}
 					>
 						<ThemeIcon role="delete" />
-						{m.brand_remove()}
+						{m.common_remove()}
 					</Button>
 				</div>
 			</details>

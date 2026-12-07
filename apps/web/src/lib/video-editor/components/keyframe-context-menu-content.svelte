@@ -29,7 +29,7 @@
 
 <ContextMenu.Content class="video-editor-theme w-60">
 	<ContextMenu.Item disabled={selectedCount === 0} onclick={oncut}>
-		{m.video_editor_shortcuts_command_cut()}
+		{m.common_cut()}
 		<ContextMenu.Shortcut
 			>{formatShortcutBinding(keyboardShortcuts.bindings.CUT)}</ContextMenu.Shortcut
 		>
@@ -41,7 +41,7 @@
 		>
 	</ContextMenu.Item>
 	<ContextMenu.Item disabled={!clipboardAvailable} onclick={onpaste}>
-		{m.video_editor_shortcuts_command_paste()}
+		{m.common_paste()}
 		<ContextMenu.Shortcut
 			>{formatShortcutBinding(keyboardShortcuts.bindings.PASTE)}</ContextMenu.Shortcut
 		>

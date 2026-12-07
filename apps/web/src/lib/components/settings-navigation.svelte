@@ -25,14 +25,14 @@
 	const activeDestination = $derived(
 		allDestinations.find((destination) => destination.id === active) ?? allDestinations[0]
 	);
-	const activeLabel = $derived(activeDestination?.label ?? m.settings_general());
+	const activeLabel = $derived(activeDestination?.label ?? m.common_general());
 	const visibleGroups = $derived(
 		(
 			[
 				{ id: 'you', label: m.settings_group_you() },
 				{ id: 'workspace', label: m.settings_workspace() },
-				{ id: 'plan', label: m.settings_group_plan() },
-				{ id: 'advanced', label: m.settings_group_advanced() }
+				{ id: 'plan', label: m.common_plan() },
+				{ id: 'advanced', label: m.common_advanced() }
 			] as const
 		)
 			.map((group) => ({
@@ -80,7 +80,7 @@
 			value={active}
 			onValueChange={(value) => value && openDestination(value as SettingsDestinationID)}
 		>
-			<Select.Trigger class="min-h-11 w-full" aria-label={m.settings_nav_label()}>
+			<Select.Trigger class="min-h-11 w-full" aria-label={m.common_settings()}>
 				{activeLabel}
 			</Select.Trigger>
 			<Select.Content>
@@ -98,7 +98,7 @@
 	</div>
 
 	<nav class="hidden lg:block" aria-label={m.settings_groups_label()}>
-		<p class="mt-3.5 mb-4 px-2.5 text-sm font-semibold">{m.sidebar_settings()}</p>
+		<p class="mt-3.5 mb-4 px-2.5 text-sm font-semibold">{m.common_settings()}</p>
 		{#each visibleGroups as group, index (group.id)}
 			<div class={index > 0 ? 'mt-4 border-t pt-4' : ''}>
 				{#if group.id === 'advanced'}

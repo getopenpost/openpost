@@ -612,7 +612,7 @@
 	const scriptCommands = [
 		scriptCommand('copy', m.common_copy, ['mod+c'], () => void copyWords(false)),
 		scriptCommand('cut', shortcutCommandLabels.CUT, ['mod+x'], () => void copyWords(true)),
-		scriptCommand('selectAll', m.image_editor_select_all, ['mod+a'], () => {
+		scriptCommand('selectAll', m.common_select_all, ['mod+a'], () => {
 			anchorId = words[0]?.id ?? null;
 			focusId = words.at(-1)?.id ?? null;
 			selecting = true;
@@ -620,7 +620,7 @@
 		scriptCommand('deleteWords', m.video_editor_speech_delete, ['delete', 'backspace'], () => {
 			void deleteWords();
 		}),
-		scriptCommand('clearSelection', m.video_editor_command_clear_selection, ['escape'], () =>
+		scriptCommand('clearSelection', m.video_editor_media_clear_selection, ['escape'], () =>
 			clearSelection()
 		),
 		scriptCommand(

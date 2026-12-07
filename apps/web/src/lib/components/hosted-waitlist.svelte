@@ -81,7 +81,7 @@
 		<a
 			href={resolveAppPath(loginHref)}
 			class="inline-flex min-h-11 items-center rounded-sm px-1 font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-			>{m.auth_register_sign_in()}</a
+			>{m.common_sign_in()}</a
 		>
 	</p>
 </StandaloneShell>

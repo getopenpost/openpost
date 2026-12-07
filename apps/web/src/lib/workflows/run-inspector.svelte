@@ -181,7 +181,7 @@
 					{[
 						m.workflows_run_revision({ revision: run.workflow_revision }),
 						run.mode === 'preview'
-							? m.workflows_preview()
+							? m.compose_preview()
 							: run.mode === 'test'
 								? m.workflows_test_node()
 								: m.workflows_live()
@@ -235,7 +235,7 @@
 					>{/snippet}</InlineNotice
 			>{:else if runError}<InlineNotice tone="error" message={runError.message} />{/if}
 		{#if run.wake_at}<p class="text-sm text-muted-foreground">
-				{m.workflows_waiting()}: {new Date(run.wake_at).toLocaleString()}
+				{m.common_waiting()}: {new Date(run.wake_at).toLocaleString()}
 			</p>{/if}
 		{#if comment.data}<EngagementAutomation item={comment.data.item} />{/if}
 		{#if publicationID}

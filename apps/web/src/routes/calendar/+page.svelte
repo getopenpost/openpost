@@ -375,7 +375,7 @@
 	}
 	const selectedWorkspaceLabel = $derived.by(() => {
 		if (selectedWorkspaceIds.length === 0 || selectedWorkspaceIds.length === workspaces.length) {
-			return m.calendar_all_workspaces();
+			return m.common_all_workspaces();
 		}
 		if (selectedWorkspaceIds.length === 1) {
 			return workspaceName(selectedWorkspaceIds[0]);
@@ -546,7 +546,7 @@
 		const renditions = publication.renditions ?? [];
 		const accounts = accountsForRenditions(publication.workspace_id, renditions);
 		const title =
-			publication.title || firstLine(publication.source_text) || m.calendar_untitled_publication();
+			publication.title || firstLine(publication.source_text) || m.common_untitled_post();
 		return {
 			id: publication.id,
 			key: `publication:${publication.id}`,
@@ -1166,7 +1166,7 @@
 			case 'published':
 				return m.calendar_status_published();
 			default:
-				return m.calendar_status_all();
+				return m.common_all_posts();
 		}
 	}
 
@@ -1215,7 +1215,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.activity_title()} · {m.sidebar_calendar()} · {appBranding.profile.display_name}</title>
+	<title>{m.common_posts()} · {m.common_calendar()} · {appBranding.profile.display_name}</title>
 </svelte:head>
 
 <div
@@ -1267,7 +1267,7 @@
 		contentLayout="fill"
 		headerActionLayout="inline"
 		themeIconRole="publications"
-		title={m.activity_title()}
+		title={m.common_posts()}
 	>
 		{#snippet navigation()}
 			<div class="space-y-3">
@@ -1285,7 +1285,7 @@
 										class="gap-1.5"
 									>
 										<ThemeIcon role="filter" class="size-4" />
-										{m.media_filters()}
+										{m.common_filters()}
 										{#if activeFilterCount}<span class="rounded-sm bg-muted px-1.5 text-xs"
 												>{activeFilterCount}</span
 											>{/if}
@@ -1310,7 +1310,7 @@
 								{#if workspaces.length > 1}
 									<div class="space-y-1">
 										<p class="text-xs font-medium text-muted-foreground">
-											{m.calendar_workspace_filter()}
+											{m.common_workspaces()}
 										</p>
 										<DropdownMenu.Root>
 											<DropdownMenu.Trigger>
@@ -1326,13 +1326,13 @@
 												{/snippet}
 											</DropdownMenu.Trigger>
 											<DropdownMenu.Content class="w-64" align="end">
-												<DropdownMenu.Label>{m.calendar_workspace_filter()}</DropdownMenu.Label>
+												<DropdownMenu.Label>{m.common_workspaces()}</DropdownMenu.Label>
 												<DropdownMenu.CheckboxItem
 													checked={selectedWorkspaceIds.length === 0}
 													onCheckedChange={() => (selectedWorkspaceIds = [])}
 													class="gap-2"
 												>
-													<span>{m.calendar_all_workspaces()}</span>
+													<span>{m.common_all_workspaces()}</span>
 												</DropdownMenu.CheckboxItem>
 												<DropdownMenu.Separator />
 												{#each workspaces as workspace (workspace.id)}
@@ -1364,7 +1364,7 @@
 												<Button {...props} variant="outline" class="w-full justify-between">
 													<span class="truncate">
 														{selectedPlatform === 'all'
-															? m.calendar_all_platforms()
+															? m.common_all_networks()
 															: platformLabel(selectedPlatform)}
 													</span>
 												</Button>
@@ -1374,7 +1374,7 @@
 											<DropdownMenu.Label>{m.calendar_platform_filter()}</DropdownMenu.Label>
 											<DropdownMenu.RadioGroup bind:value={selectedPlatform}>
 												<DropdownMenu.RadioItem value="all" class="gap-2">
-													<span>{m.calendar_all_platforms()}</span>
+													<span>{m.common_all_networks()}</span>
 												</DropdownMenu.RadioItem>
 												{#each availablePlatforms as platform (platform)}
 													<DropdownMenu.RadioItem value={platform} class="gap-2">
@@ -1389,7 +1389,7 @@
 
 								<div class="space-y-1">
 									<p class="text-xs font-medium text-muted-foreground">
-										{m.calendar_status_filter()}
+										{m.common_status()}
 									</p>
 									<DropdownMenu.Root>
 										<DropdownMenu.Trigger>
@@ -1400,10 +1400,10 @@
 											{/snippet}
 										</DropdownMenu.Trigger>
 										<DropdownMenu.Content class="w-48" align="end">
-											<DropdownMenu.Label>{m.calendar_status_filter()}</DropdownMenu.Label>
+											<DropdownMenu.Label>{m.common_status()}</DropdownMenu.Label>
 											<DropdownMenu.RadioGroup bind:value={selectedStatus}>
 												<DropdownMenu.RadioItem value="all">
-													{m.calendar_status_all()}
+													{m.common_all_posts()}
 												</DropdownMenu.RadioItem>
 												<DropdownMenu.RadioItem value="scheduled">
 													{m.calendar_status_scheduled()}
@@ -1418,7 +1418,7 @@
 
 								<div class="space-y-1">
 									<p class="text-xs font-medium text-muted-foreground">
-										{m.sidebar_accounts()}
+										{m.common_accounts()}
 									</p>
 									<DropdownMenu.Root>
 										<DropdownMenu.Trigger>
@@ -1428,7 +1428,7 @@
 													class="w-full justify-between"
 													><span class="flex min-w-0 items-center gap-2"
 														>{#if selectedAccountIds === null}
-															<span class="truncate">{m.analytics_all_accounts()}</span>
+															<span class="truncate">{m.common_all_accounts()}</span>
 														{:else}
 															<span
 																class="flex shrink-0 items-center -space-x-1"
@@ -1439,20 +1439,20 @@
 																{/each}
 															</span>
 															<span class="truncate"
-																>{`${m.sidebar_accounts()} (${selectedAccountIds?.length ?? 0})`}</span
+																>{`${m.common_accounts()} (${selectedAccountIds?.length ?? 0})`}</span
 															>
 														{/if}</span
 													></Button
 												>{/snippet}
 										</DropdownMenu.Trigger>
 										<DropdownMenu.Content class="w-64" align="end">
-											<DropdownMenu.Label>{m.sidebar_accounts()}</DropdownMenu.Label>
+											<DropdownMenu.Label>{m.common_accounts()}</DropdownMenu.Label>
 											<DropdownMenu.CheckboxItem
 												checked={selectedAccountIds === null}
 												onCheckedChange={() => (selectedAccountIds = null)}
 												class="gap-2"
 											>
-												<span>{m.analytics_all_accounts()}</span>
+												<span>{m.common_all_accounts()}</span>
 											</DropdownMenu.CheckboxItem>
 											<DropdownMenu.Separator />
 											{#each availableAccounts as account (account.id)}
@@ -1475,7 +1475,7 @@
 								</div>
 								{#if hasSelectedFilters}
 									<Button variant="ghost" size="sm" class="w-full" onclick={clearFilters}
-										>{m.messages_clear_filters()}</Button
+										>{m.common_clear_filters()}</Button
 									>
 								{/if}
 							</Popover.Content>
@@ -1512,7 +1512,7 @@
 					<div
 						class="flex flex-wrap items-center gap-1.5"
 						role="group"
-						aria-label={m.media_filters()}
+						aria-label={m.common_filters()}
 					>
 						{#if selectedStatus !== 'all'}
 							<button
@@ -1542,9 +1542,9 @@
 								type="button"
 								class="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-muted/60 px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:h-11"
 								onclick={() => (selectedAccountIds = null)}
-								aria-label={`${m.common_remove()}: ${m.sidebar_accounts()} (${selectedAccountIds.length})`}
+								aria-label={`${m.common_remove()}: ${m.common_accounts()} (${selectedAccountIds.length})`}
 							>
-								<span>{`${m.sidebar_accounts()} (${selectedAccountIds.length})`}</span>
+								<span>{`${m.common_accounts()} (${selectedAccountIds.length})`}</span>
 								<ThemeIcon role="close" class="size-3 text-muted-foreground" />
 							</button>
 						{/if}
@@ -1563,18 +1563,14 @@
 				{/if}
 				<div class="flex flex-wrap items-center gap-2">
 					<div class="flex min-w-0 flex-1 items-center gap-1">
-						<Tip
-							label={viewMode === 'month'
-								? m.calendar_previous_month()
-								: m.calendar_previous_week()}
-						>
+						<Tip label={viewMode === 'month' ? m.calendar_previous() : m.calendar_previous_week()}>
 							{#snippet trigger(tipProps)}
 								<Button
 									{...tipProps}
 									variant="ghost"
 									size="icon-sm"
 									aria-label={viewMode === 'month'
-										? m.calendar_previous_month()
+										? m.calendar_previous()
 										: m.calendar_previous_week()}
 									onclick={() => changeMonth(-1)}
 								>
@@ -1585,28 +1581,26 @@
 						<p class="min-w-0 flex-1 text-sm font-semibold sm:flex-none sm:px-2" aria-live="polite">
 							{formatCalendarTitle()}
 						</p>
-						<Tip label={viewMode === 'month' ? m.calendar_next_month() : m.calendar_next_week()}>
+						<Tip label={viewMode === 'month' ? m.calendar_next() : m.calendar_next_week()}>
 							{#snippet trigger(tipProps)}
 								<Button
 									{...tipProps}
 									variant="ghost"
 									size="icon-sm"
-									aria-label={viewMode === 'month'
-										? m.calendar_next_month()
-										: m.calendar_next_week()}
+									aria-label={viewMode === 'month' ? m.calendar_next() : m.calendar_next_week()}
 									onclick={() => changeMonth(1)}
 								>
 									<ThemeIcon role="chevron-right" class="size-4" />
 								</Button>
 							{/snippet}
 						</Tip>
-						<Button variant="outline" size="sm" onclick={goToToday}>{m.calendar_today()}</Button>
+						<Button variant="outline" size="sm" onclick={goToToday}>{m.common_today()}</Button>
 					</div>
 					<div class="flex items-center gap-2 sm:ms-auto">
 						<div
 							class="inline-flex gap-0.5 rounded-md border border-border/60 bg-muted p-0.5"
 							role="group"
-							aria-label={m.sidebar_calendar()}
+							aria-label={m.common_calendar()}
 						>
 							<Button
 								variant="ghost"
@@ -1698,7 +1692,7 @@
 					>
 						{#snippet actions()}
 							<Button variant="outline" size="sm" onclick={clearFilters}
-								>{m.messages_clear_filters()}</Button
+								>{m.common_clear_filters()}</Button
 							>
 						{/snippet}
 					</InlineNotice>
@@ -1776,7 +1770,7 @@
 									class="gap-1.5"
 									onclick={() => createPostOnDate(selectedCompactDay.date)}
 								>
-									<ThemeIcon role="add" class="size-4" />{m.calendar_create_post()}
+									<ThemeIcon role="add" class="size-4" />{m.common_create_post()}
 								</Button>
 							{/if}
 						</div>
@@ -2066,7 +2060,7 @@
 													type="button"
 													class="absolute inset-0 w-full cursor-crosshair focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset disabled:cursor-not-allowed"
 													disabled={isPastDay(day)}
-													aria-label={`${m.calendar_create_post()} ${day.key} ${formatClockHour(hour)}`}
+													aria-label={`${m.common_create_post()} ${day.key} ${formatClockHour(hour)}`}
 													onclick={(event) => createPostOnDate(day.date, snappedTime(event, hour))}
 												></button>
 												{#each itemsForHour(day, hour) as item (item.key)}
@@ -2155,7 +2149,7 @@
 				{#if selectedMonthDay && !isPastDay(selectedMonthDay)}
 					<Button size="sm" onclick={createPostFromMonthDay}>
 						<ThemeIcon role="add" class="me-1.5 size-4" />
-						{m.calendar_create_post()}
+						{m.common_create_post()}
 					</Button>
 				{/if}
 			</div>

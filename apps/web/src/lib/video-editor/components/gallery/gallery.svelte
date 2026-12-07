@@ -376,7 +376,7 @@
 			</span>
 		</button>
 		{#if item.favorite}
-			<Tip label={m.video_editor_library_favorite({ name: item.label })} side="top">
+			<Tip label={m.common_favorite({ name: item.label })} side="top">
 				{#snippet trigger(props)}
 					<button
 						{...props}
@@ -384,7 +384,7 @@
 						class="gallery-star"
 						data-on={favorite || undefined}
 						tabindex="-1"
-						aria-label={m.video_editor_library_favorite({ name: item.label })}
+						aria-label={m.common_favorite({ name: item.label })}
 						aria-pressed={favorite}
 						onclick={() => void toggleFavorite(item)}
 					>
@@ -404,7 +404,7 @@
 									type="button"
 									class="gallery-more"
 									tabindex="-1"
-									aria-label={m.video_editor_gallery_more_actions({ name: item.label })}
+									aria-label={m.video_editor_media_more_actions({ name: item.label })}
 								>
 									<ThemeIcon role="more-horizontal" class="size-3" />
 								</button>
@@ -468,14 +468,14 @@
 				aria-label={m.video_editor_gallery_sections()}
 			>
 				{#if supportsFavorites}
-					<Tip label={m.video_editor_library_favorites()}>
+					<Tip label={m.common_favorites()}>
 						{#snippet trigger(props)}
 							<button
 								{...props}
 								type="button"
 								class="gallery-chip"
 								aria-pressed={favoritesOnly}
-								aria-label={m.video_editor_library_favorites()}
+								aria-label={m.common_favorites()}
 								onclick={() => (favoritesOnly = !favoritesOnly)}
 							>
 								<ThemeIcon role="favorite" class="size-3" />

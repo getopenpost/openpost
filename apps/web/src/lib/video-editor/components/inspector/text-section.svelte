@@ -84,10 +84,10 @@
 	const speakable = $derived(getTextItemPlainText(primary).trim());
 
 	const WEIGHTS = [
-		{ value: '400', label: m.video_editor_text_weight_regular() },
-		{ value: '500', label: m.video_editor_text_weight_medium() },
-		{ value: '600', label: m.video_editor_text_weight_semibold() },
-		{ value: '700', label: m.video_editor_text_weight_bold() }
+		{ value: '400', label: m.common_regular() },
+		{ value: '500', label: m.image_editor_medium() },
+		{ value: '600', label: m.common_semibold() },
+		{ value: '700', label: m.common_bold() }
 	];
 
 	const spanLabel = textLineLabel;
@@ -369,7 +369,7 @@
 				onchange={setTemplateField}
 			/>
 		{/if}
-		<ControlRow label={m.video_editor_text_font()} disabled={locked} affordances={false}>
+		<ControlRow label={m.common_font()} disabled={locked} affordances={false}>
 			<div class="min-w-0 flex-1">
 				<EditorFontPicker
 					disabled={locked}
@@ -385,7 +385,7 @@
 			</div>
 		</ControlRow>
 		<SelectRow
-			label={m.video_editor_property_weight()}
+			label={m.common_weight()}
 			value={fontWeight}
 			options={WEIGHTS}
 			disabled={locked}
@@ -402,8 +402,8 @@
 			slider={false}
 			{...span ? spanSizeGesture : sizeGesture}
 		/>
-		<ControlRow label={m.video_editor_text_style()} disabled={locked} affordances={false}>
-			{#each [{ key: 'italic', on: italic, label: m.video_editor_text_italic(), toggle: () => commitStyle( { fontStyle: italic ? 'normal' : 'italic' } ) }, { key: 'underline', on: underline, label: m.video_editor_text_underline(), toggle: () => commitStyle( { underline: !underline } ) }] as toggle (toggle.key)}
+		<ControlRow label={m.brand_font_style()} disabled={locked} affordances={false}>
+			{#each [{ key: 'italic', on: italic, label: m.common_italic(), toggle: () => commitStyle( { fontStyle: italic ? 'normal' : 'italic' } ) }, { key: 'underline', on: underline, label: m.video_editor_text_underline(), toggle: () => commitStyle( { underline: !underline } ) }] as toggle (toggle.key)}
 				<button
 					type="button"
 					disabled={locked}
@@ -416,14 +416,14 @@
 			{/each}
 		</ControlRow>
 		<ColorRow
-			label={m.video_editor_text_color_text()}
+			label={m.video_editor_text_color()}
 			value={color}
 			disabled={locked}
 			oncommit={(next) => commitStyle({ color: next })}
 		/>
 		{#if !span}
 			<SwitchRow
-				label={m.video_editor_text_color_background()}
+				label={m.common_background()}
 				checked={hasBackground}
 				disabled={locked}
 				onchange={(next) => commitAll({ backgroundColor: next ? '#000000' : undefined })}
@@ -436,9 +436,9 @@
 					oncommit={(next) => commitAll({ backgroundColor: next })}
 				/>
 			{/if}
-			<ControlRow label={m.video_editor_text_alignment()} disabled={locked} affordances={false}>
+			<ControlRow label={m.common_alignment()} disabled={locked} affordances={false}>
 				<SegmentedControl
-					label={m.video_editor_text_alignment()}
+					label={m.common_alignment()}
 					value={textAlign}
 					disabled={locked}
 					options={[
@@ -473,15 +473,15 @@
 					options={[
 						{ value: 'none', label: m.video_editor_text_effect_none() },
 						{ value: 'shadow', label: m.video_editor_text_effect_shadow() },
-						{ value: 'outline', label: m.video_editor_text_effect_outline() },
-						{ value: 'glow', label: m.video_editor_text_effect_glow() }
+						{ value: 'outline', label: m.video_editor_gpu_param_outline() },
+						{ value: 'glow', label: m.common_glow() }
 					]}
 					onchange={setEffect}
 				/>
 			</ControlRow>
 			{#if showStroke}
 				<NumberControl
-					label={m.video_editor_property_stroke()}
+					label={m.common_stroke()}
 					disabled={locked}
 					value={strokeWidth}
 					defaultValue={0}
@@ -522,7 +522,7 @@
 					{...shadowGestures.y}
 				/>
 				<NumberControl
-					label={m.video_editor_text_shadow_blur()}
+					label={m.common_shadow_blur()}
 					disabled={locked}
 					value={shadowBlur}
 					defaultValue={0}
@@ -533,7 +533,7 @@
 					{...shadowGestures.blur}
 				/>
 				<ColorRow
-					label={m.video_editor_text_shadow_color()}
+					label={m.common_shadow_color()}
 					value={shadowColor}
 					disabled={locked}
 					oncommit={setShadowColor}

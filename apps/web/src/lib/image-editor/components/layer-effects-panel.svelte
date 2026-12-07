@@ -157,7 +157,7 @@
 	}
 
 	function blendLabel(mode: ImageEditorBlendMode): string {
-		if (mode === 'multiply') return m.image_editor_blend_multiply();
+		if (mode === 'multiply') return m.common_multiply();
 		if (mode === 'screen') return m.image_editor_blend_screen();
 		if (mode === 'overlay') return m.image_editor_blend_overlay();
 		if (mode === 'darken') return m.image_editor_blend_darken();
@@ -225,14 +225,14 @@
 							{m.image_editor_shadow_lift()}
 						</Button>
 						<Button variant="outline" size="xs" onclick={() => applyDropShadowPreset('glow')}>
-							{m.image_editor_shadow_glow()}
+							{m.common_glow()}
 						</Button>
 					</div>
 				{/if}
 				<label class="grid gap-1 text-xs">
-					<span>{m.image_editor_shadow_color()}</span>
+					<span>{m.common_shadow_color()}</span>
 					<ColorPicker
-						label={m.image_editor_shadow_color()}
+						label={m.common_shadow_color()}
 						value={shadow.color}
 						disabled={!editor.canEdit || layerLocked}
 						{brandColors}
@@ -256,26 +256,26 @@
 				</label>
 				<div class="grid grid-cols-2 gap-3">
 					<label class="grid gap-1 text-xs">
-						<span>{m.image_editor_shadow_blur()} · {Math.round(shadow.blur)}</span>
+						<span>{m.common_shadow_blur()} · {Math.round(shadow.blur)}</span>
 						<Slider
 							value={shadow.blur}
 							min={0}
 							max={100}
 							step={1}
 							disabled={!editor.canEdit || layerLocked}
-							ariaLabel={m.image_editor_shadow_blur()}
+							ariaLabel={m.common_shadow_blur()}
 							onValueChange={(blur) => updateShadow(kind, { blur }, `${kind}-blur:${layer.id}`)}
 						/>
 					</label>
 					<label class="grid gap-1 text-xs">
-						<span>{m.image_editor_shadow_distance()} · {Math.round(shadow.distance)}</span>
+						<span>{m.common_distance()} · {Math.round(shadow.distance)}</span>
 						<Slider
 							value={shadow.distance}
 							min={0}
 							max={200}
 							step={1}
 							disabled={!editor.canEdit || layerLocked}
-							ariaLabel={m.image_editor_shadow_distance()}
+							ariaLabel={m.common_distance()}
 							onValueChange={(distance) =>
 								updateShadow(kind, { distance }, `${kind}-distance:${layer.id}`)}
 						/>
@@ -309,7 +309,7 @@
 				type="button"
 				class="flex min-h-7 w-full items-center gap-2 rounded-md px-2 text-start text-xs font-semibold hover:bg-muted"
 			>
-				<span class="min-w-0 flex-1">{m.image_editor_effects()}</span>
+				<span class="min-w-0 flex-1">{m.common_effects()}</span>
 				{#if activeEffectCount > 0}
 					<span class="text-[11px] font-normal text-muted-foreground">
 						{m.image_editor_effects_active({ count: activeEffectCount })}
@@ -325,10 +325,10 @@
 	<Collapsible.Content class="space-y-3 pt-3">
 		<LayerEffectPresets {layer} {canUseInnerShadow} {canUseStroke} />
 		<label class="grid gap-1 text-xs">
-			<span>{m.image_editor_blend_mode()}</span>
+			<span>{m.common_blend_mode()}</span>
 			<AppSelect
 				value={currentEffects().blend_mode}
-				ariaLabel={m.image_editor_blend_mode()}
+				ariaLabel={m.common_blend_mode()}
 				disabled={!editor.canEdit || layerLocked}
 				onValueChange={(value) => setBlendMode(value as ImageEditorBlendMode)}
 				options={blendModes.map((mode) => ({
@@ -344,7 +344,7 @@
 			{@const stroke = currentEffects().stroke}
 			<div class="rounded-md border" data-testid="image-editor-layer-border">
 				<div class="flex min-h-8 items-center gap-2 px-2">
-					<span class="min-w-0 flex-1 text-xs font-medium">{m.image_editor_border()}</span>
+					<span class="min-w-0 flex-1 text-xs font-medium">{m.common_border()}</span>
 					<IconTooltip
 						label={stroke ? m.image_editor_remove_border() : m.image_editor_add_border()}
 					>
@@ -365,7 +365,7 @@
 				{#if stroke}
 					<div class="space-y-3 border-t p-2">
 						<ColorPicker
-							label={m.image_editor_border_color()}
+							label={m.common_border_color()}
 							value={stroke.color}
 							disabled={!editor.canEdit || layerLocked}
 							{brandColors}
@@ -400,14 +400,14 @@
 							/>
 						</label>
 						<label class="grid gap-1 text-xs">
-							<span>{m.image_editor_stroke_width()} · {Math.round(stroke.width)}</span>
+							<span>{m.common_stroke_width()} · {Math.round(stroke.width)}</span>
 							<Slider
 								value={stroke.width}
 								min={1}
 								max={200}
 								step={1}
 								disabled={!editor.canEdit || layerLocked}
-								ariaLabel={m.image_editor_stroke_width()}
+								ariaLabel={m.common_stroke_width()}
 								onValueChange={(width) => updateStroke({ width }, `stroke-width:${layer.id}`)}
 							/>
 						</label>
@@ -441,11 +441,11 @@
 						onValueChange={setMask}
 						options={[
 							{ value: 'none', label: m.image_editor_mask_none() },
-							{ value: 'rectangle', label: m.image_editor_mask_rectangle() },
+							{ value: 'rectangle', label: m.common_rectangle() },
 							{ value: 'rounded_rectangle', label: m.image_editor_mask_rounded() },
-							{ value: 'circle', label: m.image_editor_mask_circle() },
-							{ value: 'ellipse', label: m.image_editor_mask_ellipse() },
-							{ value: 'diamond', label: m.image_editor_mask_diamond() }
+							{ value: 'circle', label: m.common_circle() },
+							{ value: 'ellipse', label: m.common_ellipse() },
+							{ value: 'diamond', label: m.common_diamond() }
 						]}
 						class="h-7 w-full"
 					/>

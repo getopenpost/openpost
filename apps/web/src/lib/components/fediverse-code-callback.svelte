@@ -28,15 +28,15 @@
 					title: m.accounts_pixelfed_callback_title(),
 					connect: m.accounts_pixelfed_callback_connect(),
 					description: m.accounts_pixelfed_callback_description(),
-					codeRequired: m.accounts_pixelfed_callback_code_required(),
-					workspaceMissing: m.accounts_pixelfed_callback_workspace_missing(),
+					codeRequired: m.accounts_mastodon_callback_code_required(),
+					workspaceMissing: m.accounts_mastodon_callback_workspace_missing(),
 					instanceMissing: m.accounts_pixelfed_callback_instance_missing(),
 					exchangeFailed: m.accounts_pixelfed_callback_exchange_failed(),
-					server: (server: string) => m.accounts_pixelfed_callback_server({ server }),
-					codeLabel: m.accounts_pixelfed_callback_code(),
-					codePlaceholder: m.accounts_pixelfed_callback_code_placeholder(),
-					connecting: m.accounts_pixelfed_callback_connecting(),
-					connectAction: m.accounts_pixelfed_callback_connect_action()
+					server: (server: string) => m.accounts_mastodon_callback_server({ server }),
+					codeLabel: m.accounts_mastodon_callback_code(),
+					codePlaceholder: m.accounts_mastodon_callback_code_placeholder(),
+					connecting: m.common_connecting(),
+					connectAction: m.accounts_mastodon_callback_connect_action()
 				}
 			: {
 					title: m.accounts_mastodon_callback_title(),
@@ -49,7 +49,7 @@
 					server: (server: string) => m.accounts_mastodon_callback_server({ server }),
 					codeLabel: m.accounts_mastodon_callback_code(),
 					codePlaceholder: m.accounts_mastodon_callback_code_placeholder(),
-					connecting: m.accounts_mastodon_callback_connecting(),
+					connecting: m.common_connecting(),
 					connectAction: m.accounts_mastodon_callback_connect_action()
 				}
 	);

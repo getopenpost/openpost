@@ -3,7 +3,7 @@ import type { TimerSettings } from './timer';
 export function videoTimerPresets(): Array<{ name: string; timer: TimerSettings }> {
 	return [
 		{
-			name: m.video_editor_timer_down(),
+			name: m.common_countdown(),
 			timer: { finishHoldSeconds: 0.5, style: 'numbers', direction: 'down', format: 'seconds' }
 		},
 		{

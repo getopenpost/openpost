@@ -159,7 +159,7 @@
 			ok: true,
 			successMessage:
 				publicationDeleteKind(target, true) === 'delete'
-					? m.day_posts_delete_success()
+					? m.common_post_deleted()
 					: m.publication_remove_success()
 		};
 	}
@@ -339,7 +339,7 @@
 			if (response.error) throw new Error(m.activity_dismiss_failed_error());
 			if (!(await reconcilePublicationRecovery(operation))) return;
 			if (!recoveryViewIsCurrent(operation, requestSequence)) return;
-			recoveryMessage = wasDismissed ? m.activity_restore_failed() : m.activity_dismissed_failed();
+			recoveryMessage = wasDismissed ? m.common_undo() : m.activity_dismissed_failed();
 			await loadPublication(currentPublication.id, currentPublication.workspace_id, true);
 		} catch {
 			if (recoveryViewIsCurrent(operation, requestSequence)) {
@@ -396,9 +396,7 @@
 				{
 					kind: 'item',
 					id: 'toggle-dismissal',
-					label: current.failure_dismissed_at
-						? m.activity_restore_failed()
-						: m.activity_dismiss_failed(),
+					label: current.failure_dismissed_at ? m.common_undo() : m.common_dismiss(),
 					icon: current.failure_dismissed_at ? 'refresh' : 'eye-off',
 					run: () => void toggleFailureDismissal()
 				}
@@ -461,12 +459,12 @@
 				: m.publication_detail_title()}
 		loading={!hasLoaded}
 		loadingLayout="composer"
-		loadingMessage={m.publication_edit_loading()}
+		loadingMessage={m.publication_edit_loading_title()}
 	>
 		{#snippet actions()}
 			<Button variant="ghost" size="sm" href={resolve('publications')} class="gap-1.5">
 				<ThemeIcon role="arrow-left" class="size-4" />
-				{m.activity_title()}
+				{m.common_posts()}
 			</Button>
 			{#if publication}
 				<OverflowMenu label={m.day_posts_actions()}>
@@ -531,7 +529,7 @@
 
 				<section aria-labelledby="publication-destinations-heading">
 					<h2 id="publication-destinations-heading" class="mb-3 text-base font-semibold">
-						{m.publication_destinations_heading()}
+						{m.common_destinations()}
 					</h2>
 					<div class="divide-y rounded-xl border bg-card px-4">
 						{#each publication.renditions ?? [] as rendition (rendition.id)}
@@ -583,7 +581,7 @@
 				data-testid="publication-history-drawer"
 			>
 				<Sheet.Header class="shrink-0 border-b px-4 py-3 pe-14 text-start">
-					<Sheet.Title>{m.image_editor_version_history()}</Sheet.Title>
+					<Sheet.Title>{m.common_version_history()}</Sheet.Title>
 				</Sheet.Header>
 				<div
 					class="min-h-0 flex-1 overflow-y-auto px-4 py-4"
@@ -606,10 +604,10 @@
 
 <DestructiveConfirmDialog
 	bind:open={removeDialogOpen}
-	title={removalKind === 'delete' ? m.day_posts_delete_confirm() : m.publication_remove_local()}
+	title={removalKind === 'delete' ? m.day_posts_delete_confirm() : m.common_remove_from_openpost()}
 	description={removalKind === 'delete'
 		? m.day_posts_delete_body()
 		: m.publication_remove_description()}
-	confirmLabel={removalKind === 'delete' ? undefined : m.publication_remove_local()}
+	confirmLabel={removalKind === 'delete' ? undefined : m.common_remove_from_openpost()}
 	onConfirm={removeLocalRecord}
 />

@@ -9,14 +9,14 @@
 
 	const options = $derived([
 		{ value: true, label: m.inbox_read_filter_unread() },
-		{ value: false, label: m.inbox_read_filter_all() }
+		{ value: false, label: m.common_all() }
 	]);
 </script>
 
 <div
 	class="inline-flex shrink-0 gap-0.5 rounded-md bg-muted p-0.5"
 	role="group"
-	aria-label={m.inbox_read_filter_label()}
+	aria-label={m.grow_view_label()}
 	data-testid="inbox-read-switch"
 >
 	{#each options as option (option.value)}

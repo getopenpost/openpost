@@ -216,7 +216,7 @@
 		overlayProps={{ 'data-feedback-ignore': '' }}
 	>
 		<Dialog.Header>
-			<Dialog.Title>{m.feedback_title()}</Dialog.Title>
+			<Dialog.Title>{m.feedback_open()}</Dialog.Title>
 			<Dialog.Description>{m.feedback_description()}</Dialog.Description>
 		</Dialog.Header>
 		{#if config && feedbackConfigQuery.isError}
@@ -295,14 +295,14 @@
 				</p>
 
 				<fieldset class="space-y-2">
-					<legend class="text-sm font-medium">{m.feedback_category()}</legend>
+					<legend class="text-sm font-medium">{m.media_type()}</legend>
 					<RadioGroup.Root
 						class="grid grid-cols-3 gap-2"
 						value={category}
 						onValueChange={(value) => (category = value as FeedbackCategory)}
-						aria-label={m.feedback_category()}
+						aria-label={m.media_type()}
 					>
-						{#each [['bug', m.feedback_category_bug()], ['idea', m.feedback_category_idea()], ['question', m.feedback_category_question()]] as option (option[0])}
+						{#each [['bug', m.feedback_category_bug()], ['idea', m.feedback_category_idea()], ['question', m.common_question()]] as option (option[0])}
 							<label
 								class={[
 									'relative flex min-h-11 cursor-pointer items-center justify-center rounded-md border px-3 text-sm has-[[data-slot=radio-group-item]:focus-visible]:ring-2 has-[[data-slot=radio-group-item]:focus-visible]:ring-ring has-[[data-slot=radio-group-item]:focus-visible]:outline-none',

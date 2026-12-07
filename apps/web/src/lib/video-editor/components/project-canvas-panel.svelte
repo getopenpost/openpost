@@ -107,11 +107,11 @@
 
 		<div class="grid gap-1 border-t border-[var(--video-editor-border)] pt-3">
 			<label for={`${id}-background`} class="text-xs font-medium">
-				{m.video_editor_project_canvas_background()}
+				{m.common_background()}
 			</label>
 			<div class="flex items-center gap-2">
 				<ColorPicker
-					label={m.video_editor_project_canvas_background_color()}
+					label={m.common_background_color()}
 					value={background}
 					variant="swatch"
 					live={false}

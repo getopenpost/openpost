@@ -21,15 +21,15 @@
 
 	const rows = $derived([
 		{
-			label: m.video_editor_media_info_type(),
+			label: m.media_type(),
 			value: formatMediaType(media.mimeType) || m.common_none()
 		},
 		{
-			label: m.video_editor_media_info_duration(),
+			label: m.common_duration(),
 			value: media.duration > 0 ? formatMediaDuration(media.duration) : m.common_none()
 		},
 		{
-			label: m.video_editor_media_info_dimensions(),
+			label: m.common_dimensions(),
 			value:
 				media.width > 0 && media.height > 0 ? `${media.width} × ${media.height}` : m.common_none()
 		},
@@ -52,9 +52,9 @@
 			label: m.video_editor_media_info_bitrate(),
 			value: media.bitrate > 0 ? formatMediaBitrate(media.bitrate) : m.common_none()
 		},
-		{ label: m.video_editor_media_info_size(), value: formatMediaBytes(media.fileSize) },
+		{ label: m.video_editor_media_sort_size(), value: formatMediaBytes(media.fileSize) },
 		{
-			label: m.video_editor_media_info_storage(),
+			label: m.video_editor_settings_storage(),
 			value:
 				media.storageType === 'handle'
 					? m.video_editor_media_info_linked()
@@ -79,7 +79,7 @@
 				<dd class="min-w-0 text-end font-medium break-words">{row.value}</dd>
 			{/each}
 			{#if media.tags.length > 0}
-				<dt class="text-[var(--video-editor-muted)]">{m.video_editor_media_info_tags()}</dt>
+				<dt class="text-[var(--video-editor-muted)]">{m.common_tags()}</dt>
 				<dd class="min-w-0 text-end font-medium break-words">{media.tags.join(', ')}</dd>
 			{/if}
 			{#await mediaStreams(media) then streams}
@@ -94,7 +94,7 @@
 			{/await}
 			{#if media.attribution}
 				<dt class="text-[var(--video-editor-muted)]">
-					{m.video_editor_media_info_attribution()}
+					{m.media_source()}
 				</dt>
 				<dd class="min-w-0 text-end font-medium break-words">
 					{[media.attribution.author, media.attribution.provider, media.attribution.license]

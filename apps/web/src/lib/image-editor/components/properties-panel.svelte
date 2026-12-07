@@ -240,20 +240,20 @@
 	];
 
 	const toneControls: AdjustmentControl[] = [
-		[m.image_editor_brightness(), 'brightness', -1, 1],
-		[m.image_editor_exposure(), 'exposure', -1, 1],
-		[m.image_editor_contrast(), 'contrast', -1, 1],
-		[m.image_editor_highlights(), 'highlights', -1, 1],
-		[m.image_editor_shadows(), 'shadows', -1, 1]
+		[m.common_brightness(), 'brightness', -1, 1],
+		[m.common_exposure(), 'exposure', -1, 1],
+		[m.common_contrast(), 'contrast', -1, 1],
+		[m.common_highlights(), 'highlights', -1, 1],
+		[m.common_shadows(), 'shadows', -1, 1]
 	];
 	const colorControls: AdjustmentControl[] = [
-		[m.image_editor_temperature(), 'temperature', -1, 1],
-		[m.image_editor_tint(), 'tint', -1, 1],
-		[m.image_editor_vibrance(), 'vibrance', -1, 1],
-		[m.image_editor_saturation(), 'saturation', -1, 1],
-		[m.image_editor_hue(), 'hue', -1, 1]
+		[m.common_temperature(), 'temperature', -1, 1],
+		[m.common_tint(), 'tint', -1, 1],
+		[m.common_vibrance(), 'vibrance', -1, 1],
+		[m.common_saturation(), 'saturation', -1, 1],
+		[m.common_hue(), 'hue', -1, 1]
 	];
-	const detailControls: AdjustmentControl[] = [[m.image_editor_blur(), 'blur', 0, 1]];
+	const detailControls: AdjustmentControl[] = [[m.common_blur(), 'blur', 0, 1]];
 	const adjustmentGroups = [
 		{ label: m.image_editor_tone(), controls: toneControls },
 		{ label: m.image_editor_color(), controls: colorControls },
@@ -300,7 +300,7 @@
 <div class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
 	<div class="flex min-h-9 items-center gap-2 border-b px-3 {onOpenLayers ? 'py-0' : 'py-1'}">
 		<h2 class="min-w-0 flex-1 text-sm font-medium text-foreground">
-			{colorWorkspace ? m.image_editor_color() : m.image_editor_properties()}
+			{colorWorkspace ? m.image_editor_color() : m.common_properties()}
 		</h2>
 		{#if colorWorkspace && onOpenLayers}
 			<Button variant="ghost" size="xs" onclick={onOpenLayers}>
@@ -365,22 +365,22 @@
 					<TextContentProperties>
 						<div class="grid grid-cols-2 gap-2">
 							<label class="grid gap-1 text-xs">
-								<span>{m.image_editor_style()}</span>
+								<span>{m.brand_font_style()}</span>
 								<AppSelect
 									value={selectedTextStyle?.font_style ?? layer.text.font_style}
-									ariaLabel={m.image_editor_style()}
+									ariaLabel={m.brand_font_style()}
 									disabled={!editor.canEdit || layerLocked}
 									onValueChange={(value) =>
 										editor.updateTextStyle(layer.id, 'font_style', value as 'normal' | 'italic')}
 									options={[
 										{ value: 'normal', label: m.image_editor_normal() },
-										{ value: 'italic', label: m.image_editor_italic() }
+										{ value: 'italic', label: m.common_italic() }
 									]}
 									class="h-7 w-full"
 								/>
 							</label>
 							<label class="grid gap-1 text-xs">
-								<span>{m.image_editor_line_height()}</span>
+								<span>{m.common_line_height()}</span>
 								<Input
 									type="number"
 									min="0.5"
@@ -417,7 +417,7 @@
 										!(selectedTextStyle?.underline ?? layer.text!.underline)
 									)}
 							>
-								{m.image_editor_underline()}
+								{m.video_editor_text_underline()}
 							</Button>
 							<Button
 								variant={layer.text.strike ? 'secondary' : 'outline'}
@@ -456,7 +456,7 @@
 							/>
 						</label>
 						<label class="grid gap-1 text-xs">
-							<span>{m.image_editor_letter_spacing()}</span>
+							<span>{m.common_letter_spacing()}</span>
 							<Input
 								type="number"
 								min="-20"
@@ -494,8 +494,8 @@
 											label: m.image_editor_curve_arc_down()
 										},
 										{ value: 'wave', label: m.image_editor_curve_wave() },
-										{ value: 'circle', label: m.image_editor_curve_circle() },
-										{ value: 'ellipse', label: m.image_editor_curve_ellipse() }
+										{ value: 'circle', label: m.common_circle() },
+										{ value: 'ellipse', label: m.common_ellipse() }
 									]}
 									class="h-7 w-full"
 								/>
@@ -539,7 +539,7 @@
 											}
 										})}
 								>
-									{m.image_editor_curve_reverse()}
+									{m.common_reverse_path()}
 								</Button>
 							{/if}
 						</div>
@@ -560,9 +560,9 @@
 								/>
 							</label>
 							<label class="grid gap-1 text-xs">
-								<span>{m.image_editor_stroke()}</span>
+								<span>{m.common_stroke()}</span>
 								<ColorPicker
-									label={m.image_editor_stroke()}
+									label={m.common_stroke()}
 									value={layer.text.stroke_color?.slice(0, 7) || '#000000'}
 									disabled={!editor.canEdit || layerLocked}
 									{brandColors}
@@ -576,7 +576,7 @@
 							</label>
 						</div>
 						<label class="grid gap-1 text-xs">
-							<span>{m.image_editor_stroke_width()}</span>
+							<span>{m.common_stroke_width()}</span>
 							<Input
 								type="number"
 								min="0"
@@ -635,12 +635,12 @@
 										}
 									})}
 								options={[
-									{ value: 'rectangle', label: m.image_editor_rectangle() },
+									{ value: 'rectangle', label: m.common_rectangle() },
 									{
 										value: 'rounded_rectangle',
 										label: m.image_editor_rounded_rectangle()
 									},
-									{ value: 'ellipse', label: m.image_editor_ellipse() },
+									{ value: 'ellipse', label: m.common_ellipse() },
 									{ value: 'line', label: m.image_editor_line() }
 								]}
 								class="h-7 w-full"
@@ -683,9 +683,9 @@
 						</Button>
 						<div class="grid grid-cols-2 gap-2">
 							<label class="grid gap-1 text-xs">
-								<span>{m.image_editor_stroke()}</span>
+								<span>{m.common_stroke()}</span>
 								<ColorPicker
-									label={m.image_editor_stroke()}
+									label={m.common_stroke()}
 									value={layer.shape.stroke}
 									disabled={!editor.canEdit || layerLocked}
 									{brandColors}
@@ -698,7 +698,7 @@
 								/>
 							</label>
 							<label class="grid gap-1 text-xs">
-								<span>{m.image_editor_stroke_width()}</span>
+								<span>{m.common_stroke_width()}</span>
 								<Input
 									type="number"
 									min="0"
@@ -734,7 +734,7 @@
 							{m.image_editor_no_stroke()}
 						</Button>
 						<label class="grid gap-1 text-xs">
-							<span>{m.image_editor_corner_radius()}</span>
+							<span>{m.common_corner_radius()}</span>
 							<Input
 								type="number"
 								min="0"
@@ -761,7 +761,7 @@
 				{#if singleType && layer.type === 'image' && layer.image}
 					<section class="space-y-2 border-t pt-4">
 						<h3 class="text-xs font-medium text-muted-foreground">
-							{m.image_editor_image()}
+							{m.common_image()}
 						</h3>
 						<label class="grid gap-1 text-xs">
 							<span>{m.image_editor_fit()}</span>
@@ -823,7 +823,7 @@
 									onclick={() => (editor.activeTool = 'crop')}
 									disabled={!editor.canEdit || layerLocked}
 								>
-									{m.image_editor_edit_crop()}
+									{m.common_edit()}
 								</Button>
 								<Button
 									variant="ghost"
@@ -836,7 +836,7 @@
 											}
 										})}
 								>
-									{m.image_editor_reset()}
+									{m.common_reset()}
 								</Button>
 							</div>
 							<Collapsible.Content class="border-t p-2">
@@ -917,7 +917,7 @@
 											}
 										})}
 								>
-									{m.image_editor_reset_all()}
+									{m.common_reset_all()}
 								</Button>
 							</div>
 							<Collapsible.Content class="space-y-3 border-t p-2">
@@ -957,7 +957,7 @@
 								type="button"
 								class="flex min-h-7 w-full items-center gap-2 rounded-md px-2 text-start text-xs font-semibold hover:bg-muted"
 							>
-								<span class="min-w-0 flex-1">{m.image_editor_transform()}</span>
+								<span class="min-w-0 flex-1">{m.video_editor_canvas_tool_transform()}</span>
 								{#if selectedTransform}
 									<span class="shrink-0 text-[11px] font-normal text-muted-foreground tabular-nums">
 										{Math.round(selectedTransform.width)}×{Math.round(selectedTransform.height)}
@@ -995,12 +995,12 @@
 							onclick={() => (aspectLocked = !aspectLocked)}
 						>
 							{#if aspectLocked}<ThemeIcon role="link" />{:else}<ThemeIcon role="unlink" />{/if}
-							{m.image_editor_lock_aspect_ratio()}
+							{m.common_lock_aspect_ratio()}
 						</Button>
 						<div class="flex items-center gap-1">
 							<div class="min-w-0 flex-1">
 								<SliderRow
-									label={m.image_editor_rotation()}
+									label={m.common_rotation()}
 									value={selectedTransform?.rotation ?? 0}
 									min={-180}
 									max={180}
@@ -1011,7 +1011,7 @@
 									onValueCommit={(rotation) => updateSelectedTransform('rotation', rotation)}
 								/>
 							</div>
-							<IconTooltip label={m.image_editor_reset_rotation()}>
+							<IconTooltip label={m.common_reset_rotation()}>
 								{#snippet trigger(props)}
 									<Button
 										{...props}
@@ -1019,7 +1019,7 @@
 										size="icon-xs"
 										onclick={() => updateSelectedTransform('rotation', 0)}
 										disabled={!editor.canEdit || selectionLocked}
-										aria-label={m.image_editor_reset_rotation()}
+										aria-label={m.common_reset_rotation()}
 									>
 										<ProtectedIcon icon="editor-rotate-left" />
 									</Button>
@@ -1034,7 +1034,7 @@
 									updateSelectedTransform('flip_x', !(selectedTransform?.flip_x ?? false))}
 							>
 								<ProtectedIcon icon="editor-flip-horizontal" />
-								{m.image_editor_flip_x()}
+								{m.common_flip_x()}
 							</Button>
 							<Button
 								variant={selectedTransform?.flip_y ? 'secondary' : 'outline'}
@@ -1043,7 +1043,7 @@
 									updateSelectedTransform('flip_y', !(selectedTransform?.flip_y ?? false))}
 							>
 								<ProtectedIcon icon="editor-flip-vertical" />
-								{m.image_editor_flip_y()}
+								{m.common_flip_y()}
 							</Button>
 						</div>
 						<SliderRow
@@ -1127,14 +1127,14 @@
 									>
 								{/snippet}
 							</IconTooltip>
-							<IconTooltip label={m.image_editor_duplicate()}>
+							<IconTooltip label={m.common_duplicate()}>
 								{#snippet trigger(props)}
 									<Button
 										{...props}
 										variant="outline"
 										size="icon-sm"
 										onclick={() => editor.duplicateSelected()}
-										aria-label={m.image_editor_duplicate()}><ThemeIcon role="copy" /></Button
+										aria-label={m.common_duplicate()}><ThemeIcon role="copy" /></Button
 									>
 								{/snippet}
 							</IconTooltip>

@@ -255,7 +255,7 @@
 					{m.theme_library_heading()}
 				</h2>
 				<p id="theme-library-scope" class="mt-0.5 text-sm text-muted-foreground">
-					{workspaceSelectionLocked ? m.theme_library_selection_locked() : m.theme_library_scope()}
+					{workspaceSelectionLocked ? m.theme_error_assignment_locked() : m.theme_library_scope()}
 				</p>
 			</div>
 
@@ -303,7 +303,7 @@
 				<Button
 					intent="ordinary"
 					disabled={loadingMoreOrganizationThemes}
-					onclick={onLoadMoreOrganizationThemes}>{m.theme_library_load_more()}</Button
+					onclick={onLoadMoreOrganizationThemes}>{m.common_load_more()}</Button
 				>
 			{/if}
 		{/if}
@@ -316,7 +316,7 @@
 				<div class="divide-y divide-border">
 					<div class="flex flex-wrap items-center justify-between gap-4 py-4">
 						<div class="min-w-0">
-							<p class="text-sm font-medium">{m.theme_library_organization_default()}</p>
+							<p class="text-sm font-medium">{m.common_organization_default()}</p>
 							<p class="mt-0.5 text-xs text-muted-foreground">
 								{m.theme_library_new_workspaces_default({ name: defaultName })}
 							</p>

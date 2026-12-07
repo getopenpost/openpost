@@ -148,9 +148,9 @@
 	const useCompactNavigation = $derived(compactNavigation && !desktopNavigation.current);
 	const typeFilters = $derived(
 		[
-			{ value: 'image' as const, label: m.media_images(), allowed: mimeTypeAllowed('image') },
-			{ value: 'video' as const, label: m.media_videos(), allowed: mimeTypeAllowed('video') },
-			{ value: 'audio' as const, label: m.media_audio(), allowed: mimeTypeAllowed('audio') }
+			{ value: 'image' as const, label: m.common_images(), allowed: mimeTypeAllowed('image') },
+			{ value: 'video' as const, label: m.common_videos(), allowed: mimeTypeAllowed('video') },
+			{ value: 'audio' as const, label: m.common_audio(), allowed: mimeTypeAllowed('audio') }
 		].filter((item) => item.allowed)
 	);
 	const emptyTitle = $derived(search.trim() ? m.media_picker_no_match() : m.media_empty_title());
@@ -539,7 +539,7 @@
 						disabled={actionLoading || selectedIDs.length >= maxSelection}
 					>
 						<ThemeIcon role="camera" />
-						{m.media_camera()}
+						{m.common_camera()}
 					</TabsTrigger>
 				{/if}
 				{#if !useCompactNavigation && canUseStock}
@@ -559,7 +559,7 @@
 						disabled={actionLoading || selectedIDs.length >= maxSelection}
 					>
 						<ProtectedIcon icon="editor-emoji" />
-						{m.media_picker_meme()}
+						{m.common_meme()}
 					</TabsTrigger>
 				{/if}
 			</TabsList>
@@ -570,7 +570,7 @@
 				size="sm"
 				class="shrink-0"
 				disabled={actionLoading}
-				onclick={createTemplate}><ThemeIcon role="editors" />{m.templates_title()}</Button
+				onclick={createTemplate}><ThemeIcon role="editors" />{m.common_templates()}</Button
 			>
 		{/if}
 		{#if !useCompactNavigation && showCreate}
@@ -623,7 +623,7 @@
 							onclick={() => selectPickerMode('camera')}
 						>
 							<ThemeIcon role="camera" class="size-4" />
-							{m.media_picker_take_photo()}
+							{m.common_take_photo()}
 						</DropdownMenu.Item>
 					{/if}
 					{#if canUseStock}
@@ -632,7 +632,7 @@
 							onclick={() => selectPickerMode('stock')}
 						>
 							<ThemeIcon role="image" class="size-4" />
-							{m.media_picker_search_stock()}
+							{m.common_search_stock_media()}
 						</DropdownMenu.Item>
 					{/if}
 					{#if canUseMeme}
@@ -641,7 +641,7 @@
 							onclick={() => selectPickerMode('meme')}
 						>
 							<ProtectedIcon icon="editor-emoji" class="size-4" />
-							{m.media_picker_make_meme()}
+							{m.common_make_a_meme()}
 						</DropdownMenu.Item>
 					{/if}
 					{#if (canUseCamera || canUseStock || canUseMeme) && (showCreate || onCreateVideo)}
@@ -652,13 +652,13 @@
 							><ThemeIcon
 								role="editors"
 								class="size-4"
-							/>{m.media_picker_start_template()}</DropdownMenu.Item
+							/>{m.common_start_from_a_template()}</DropdownMenu.Item
 						>
 					{/if}
 					{#if showCreate}
 						<DropdownMenu.Item disabled={actionLoading} onclick={createDesign}>
 							<ThemeIcon role="appearance" class="size-4" />
-							{m.media_picker_design_image()}
+							{m.media_picker_create()}
 						</DropdownMenu.Item>
 					{/if}
 					{#if onCreateVideo}
@@ -709,7 +709,7 @@
 						{#snippet child({ props })}
 							<Button {...props} type="button" variant="outline" class="shrink-0 gap-1.5">
 								<ThemeIcon role="filter" class="size-4" />
-								<span class="hidden sm:inline">{m.media_filters()}</span>
+								<span class="hidden sm:inline">{m.common_filters()}</span>
 								{#if activeLibraryFilterCount > 0}<span
 										class="rounded-full bg-muted px-1.5 text-xs tabular-nums"
 										>{activeLibraryFilterCount}</span
@@ -749,16 +749,16 @@
 							/>
 						</div>
 						<div class="space-y-1.5">
-							<p class="text-sm font-medium">{m.media_sort_label()}</p>
+							<p class="text-sm font-medium">{m.common_sort_by()}</p>
 							<AppSelect
 								value={sort}
-								ariaLabel={m.media_sort_label()}
+								ariaLabel={m.common_sort_by()}
 								onValueChange={(value) => {
 									sort = value as typeof sort;
 									void loadMedia();
 								}}
 								options={[
-									{ value: 'newest', label: m.media_sort_newest() },
+									{ value: 'newest', label: m.common_newest() },
 									{ value: 'oldest', label: m.media_sort_oldest() },
 									{ value: 'name', label: m.media_sort_name() },
 									{ value: 'size', label: m.media_sort_size() },
@@ -791,7 +791,7 @@
 								: ''}"
 							onclick={() => toggleMedia(item.id)}
 							aria-pressed={selectedIDs.includes(item.id)}
-							aria-label={m.media_picker_select_item({ name: item.original_filename })}
+							aria-label={m.media_select_item({ name: item.original_filename })}
 						>
 							{#if item.mime_type.startsWith('video/') || item.mime_type.startsWith('image/')}
 								<MediaThumbnail
@@ -929,7 +929,7 @@
 		>
 			<div class="media-picker-initializer contents" {@attach initializePicker}></div>
 			<Sheet.Header class="border-b px-4 py-3 pe-14 text-start">
-				<Sheet.Title>{pickerMode === 'meme' ? m.meme_generator_title() : title}</Sheet.Title>
+				<Sheet.Title>{pickerMode === 'meme' ? m.common_make_a_meme() : title}</Sheet.Title>
 				<Sheet.Description>
 					{pickerMode === 'meme'
 						? m.meme_generator_description()
@@ -954,7 +954,7 @@
 		>
 			<div class="media-picker-initializer contents" {@attach initializePicker}></div>
 			<Dialog.Header class="border-b px-4 py-3 pe-14">
-				<Dialog.Title>{pickerMode === 'meme' ? m.meme_generator_title() : title}</Dialog.Title>
+				<Dialog.Title>{pickerMode === 'meme' ? m.common_make_a_meme() : title}</Dialog.Title>
 				<Dialog.Description>
 					{pickerMode === 'meme'
 						? m.meme_generator_description()

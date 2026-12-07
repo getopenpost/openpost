@@ -84,7 +84,7 @@
 				key: `template:${design.id}`,
 				href: resolveAppPath(`/templates/${design.id}`),
 				title: design.title,
-				kind: m.templates_title(),
+				kind: m.common_templates(),
 				icon: 'editors' as const,
 				updatedAt: design.updated_at
 			}))
@@ -124,7 +124,7 @@
 		{
 			href: '/templates',
 			icon: 'layout',
-			title: m.templates_title(),
+			title: m.common_templates(),
 			hint: m.studio_hint_templates()
 		},
 		{
@@ -214,7 +214,7 @@
 				</ul>
 			</section>
 		{/if}
-		{@render tools(m.studio_group_create(), createTools)}
+		{@render tools(m.common_create(), createTools)}
 		{@render tools(m.studio_group_library(), libraryTools)}
 	</div>
 </PageContainer>

@@ -63,7 +63,7 @@
 		{ key: 'visibility', label: m.analytics_visibility() },
 		{ key: 'engagement', label: m.analytics_summary_engagement() },
 		{ key: 'followers', label: m.analytics_summary_followers() },
-		{ key: 'posts', label: m.analytics_distinct_posts() }
+		{ key: 'posts', label: m.common_posts() }
 	]);
 
 	function display(item: Performance, key: AccountPerformanceSort) {
@@ -137,7 +137,7 @@
 				<thead class="border-b border-border bg-muted/30 text-xs text-muted-foreground">
 					<tr>
 						<th scope="col" class="w-2/5 px-3 py-2 text-start font-medium">
-							{m.analytics_account_column()}
+							{m.common_account()}
 						</th>
 						{#each columns as column (column.key)}
 							<th

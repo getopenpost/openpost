@@ -31,9 +31,7 @@
 		}).format(choice.due_today_usd)
 	);
 	const period = $derived(
-		choice.billing_period === 'annual'
-			? m.purchase_choice_per_year()
-			: m.purchase_choice_per_month()
+		choice.billing_period === 'annual' ? m.purchase_choice_per_year() : m.settings_price_per_month()
 	);
 
 	function externalHref(href: string) {

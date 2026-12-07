@@ -45,9 +45,9 @@
 							: key.replaceAll('_', ' '),
 					value:
 						value === true
-							? m.compose_setting_yes()
+							? m.common_yes()
 							: value === false
-								? m.compose_setting_no()
+								? m.common_no()
 								: scalar.success
 									? String(scalar.data)
 									: JSON.stringify(parsed.data, null, 2)
@@ -145,7 +145,7 @@
 							<dd class="break-words whitespace-pre-wrap">{title}</dd>
 						</div>{/if}
 					{#if description}<div class="grid min-w-0 gap-1">
-							<dt class="font-medium">{m.compose_description()}</dt>
+							<dt class="font-medium">{m.common_description()}</dt>
 							<dd class="break-words whitespace-pre-wrap">{description}</dd>
 						</div>{/if}
 					{#each settingRows(rendition, values).filter((row) => row.key !== 'first_comment' || index === 0) as row (row.key)}

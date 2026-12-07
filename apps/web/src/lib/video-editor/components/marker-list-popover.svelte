@@ -213,13 +213,13 @@
 								</button>
 							{/snippet}
 						</Tip>
-						<Tip label={m.video_editor_marker_list_remove({ name })} side="right">
+						<Tip label={m.media_upload_remove({ name })} side="right">
 							{#snippet trigger(props)}
 								<button
 									{...props}
 									type="button"
 									class="grid w-8 shrink-0 place-items-center rounded-e-md text-muted-foreground opacity-70 hover:bg-destructive/10 hover:text-destructive focus-visible:z-10 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-destructive [@media(pointer:coarse)]:w-11"
-									aria-label={m.video_editor_marker_list_remove({ name })}
+									aria-label={m.media_upload_remove({ name })}
 									onclick={() => deleteMarker(marker.id)}
 								>
 									<ThemeIcon role="delete" class="size-3.5" />

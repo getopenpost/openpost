@@ -172,7 +172,7 @@
 	title={m.organization_delete_title()}
 	description={m.organization_delete_dialog_description()}
 	confirmInputID="organization-delete-name"
-	confirmLabelFor={(name) => m.organization_delete_name_label({ name: name || organizationName })}
+	confirmLabelFor={(name) => m.common_enter_exactly({ name: name || organizationName })}
 	passwordInputID="organization-delete-password"
 	{hasPassword}
 	reauthAction="organization.delete"

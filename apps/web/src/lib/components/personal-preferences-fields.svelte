@@ -34,7 +34,7 @@
 	onMount(() => subscribeTelemetryPreference((next) => (preference = next)));
 	const modes = $derived([
 		{ value: 'light' as const, label: m.sidebar_appearance_light() },
-		{ value: 'dark' as const, label: m.sidebar_appearance_dark() },
+		{ value: 'dark' as const, label: m.common_dark() },
 		{ value: 'system' as const, label: m.sidebar_appearance_system() }
 	]);
 
@@ -46,7 +46,7 @@
 
 <div class="grid gap-5">
 	<div class="grid gap-2">
-		<span id="preferences-appearance" class="text-sm font-medium">{m.sidebar_appearance()}</span>
+		<span id="preferences-appearance" class="text-sm font-medium">{m.common_appearance()}</span>
 		<div
 			role="group"
 			aria-labelledby="preferences-appearance"
@@ -63,7 +63,7 @@
 		</div>
 	</div>
 	<div class="grid max-w-md gap-2">
-		<Label for="preferences-language">{m.language_label()}</Label>
+		<Label for="preferences-language">{m.common_language()}</Label>
 		<AppSelect
 			id="preferences-language"
 			class="min-h-11 w-full"
@@ -79,8 +79,8 @@
 			class="min-h-11 w-full"
 			value={sidebarPreferences.landing}
 			options={[
-				{ value: 'posts', label: m.sidebar_activity() },
-				{ value: 'compose', label: m.sidebar_new_post() }
+				{ value: 'posts', label: m.common_posts() },
+				{ value: 'compose', label: m.common_new_post() }
 			]}
 			onValueChange={(value) =>
 				changed(() => sidebarPreferences.setLanding(value as LandingPreference))}
@@ -110,7 +110,7 @@
 	</div>
 	<div class="flex min-h-11 max-w-md items-center justify-between gap-3">
 		<Label class="flex min-h-11 flex-1 items-center" for="preferences-sounds"
-			>{m.sidebar_interface_sounds()}</Label
+			>{m.common_interface_sounds()}</Label
 		>
 		<Checkbox
 			id="preferences-sounds"

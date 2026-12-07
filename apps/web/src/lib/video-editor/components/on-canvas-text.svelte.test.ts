@@ -43,7 +43,7 @@ it('edits a styled title one line at a time and commits every line together', as
 		onedit: () => {}
 	});
 
-	await screen.getByRole('button', { name: m.video_editor_canvas_tool_text() }).click();
+	await screen.getByRole('button', { name: m.video_editor_tool_text() }).click();
 	const lines = screen.getByRole('textbox', { name: m.video_editor_direct_text_editor() });
 	await expect.poll(() => lines.elements().length).toBe(3);
 	await expect.element(lines.nth(0)).toHaveFocus();

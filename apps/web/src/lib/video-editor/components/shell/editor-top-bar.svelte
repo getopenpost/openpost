@@ -149,7 +149,7 @@
 {/snippet}
 
 {#snippet helpItems()}
-	{@render item('editor.shortcuts', m.video_editor_menu_keyboard_shortcuts())}
+	{@render item('editor.shortcuts', m.common_keyboard_shortcuts())}
 	{@render item('editor.settings', m.video_editor_settings_title())}
 	{@render item('editor.feedback', m.feedback_open())}
 {/snippet}
@@ -177,7 +177,7 @@
 					{@render item('project.rename', m.common_rename())}
 					{@render item('project.duplicate', m.video_editor_menu_duplicate())}
 					{@render item('project.settings', m.video_editor_menu_project_settings())}
-					{@render item('project.history', m.video_editor_history())}
+					{@render item('project.history', m.common_version_history())}
 					<Menubar.Separator />
 					{@render item('media.import')}
 					{@render item('media.record')}
@@ -192,7 +192,7 @@
 						<Menubar.Separator />
 						<Menubar.Group>
 							<Menubar.GroupHeading class="text-xs font-normal text-[var(--video-editor-muted)]"
-								>{m.video_editor_menu_view()}</Menubar.GroupHeading
+								>{m.image_editor_view()}</Menubar.GroupHeading
 							>
 							{@render viewItems()}
 						</Menubar.Group>
@@ -202,7 +202,7 @@
 				</EditorTitleMenu>
 				{#if wide.current}
 					<Menubar.Menu value="edit">
-						<Menubar.Trigger>{m.video_editor_menu_edit()}</Menubar.Trigger>
+						<Menubar.Trigger>{m.image_editor_edit()}</Menubar.Trigger>
 						<Menubar.Content class="video-editor-theme min-w-56" align="start">
 							{@render item('history.undo')}
 							{@render item('history.redo')}
@@ -212,7 +212,7 @@
 							{@render item('clipboard.paste')}
 							{@render item('clip.duplicate')}
 							<Menubar.Separator />
-							{@render item('clip.delete', m.video_editor_menu_delete())}
+							{@render item('clip.delete', m.common_delete())}
 							{@render item('clip.rippleDelete', m.video_editor_ripple_delete())}
 							<Menubar.Separator />
 							{@render item('clip.copyAttributes')}
@@ -223,7 +223,7 @@
 					<!-- Quick trim edits through its range list; clip and timeline tools wait for the full editor. -->
 					{#if !layout.quickTrim}
 						<Menubar.Menu value="clip">
-							<Menubar.Trigger>{m.video_editor_menu_clip()}</Menubar.Trigger>
+							<Menubar.Trigger>{m.video_editor_clip()}</Menubar.Trigger>
 							<Menubar.Content class="video-editor-theme min-w-56" align="start">
 								{@render item('clip.split')}
 								{@render item('clip.trimToPlayhead')}
@@ -245,7 +245,7 @@
 							</Menubar.Content>
 						</Menubar.Menu>
 						<Menubar.Menu value="timeline">
-							<Menubar.Trigger>{m.video_editor_menu_timeline()}</Menubar.Trigger>
+							<Menubar.Trigger>{m.video_editor_timeline()}</Menubar.Trigger>
 							<Menubar.Content class="video-editor-theme min-w-56" align="start">
 								{@render item('text.add')}
 								{@render item('adjustment.add')}
@@ -264,13 +264,13 @@
 						</Menubar.Menu>
 					{/if}
 					<Menubar.Menu value="view">
-						<Menubar.Trigger>{m.video_editor_menu_view()}</Menubar.Trigger>
+						<Menubar.Trigger>{m.image_editor_view()}</Menubar.Trigger>
 						<Menubar.Content class="video-editor-theme min-w-56" align="start">
 							{@render viewItems()}
 						</Menubar.Content>
 					</Menubar.Menu>
 					<Menubar.Menu value="help">
-						<Menubar.Trigger>{m.video_editor_menu_help()}</Menubar.Trigger>
+						<Menubar.Trigger>{m.common_help()}</Menubar.Trigger>
 						<Menubar.Content class="video-editor-theme min-w-56" align="start">
 							{@render helpItems()}
 						</Menubar.Content>
@@ -291,11 +291,11 @@
 					},
 					{
 						id: 'color',
-						label: m.video_editor_workspace_color(),
+						label: m.image_editor_color(),
 						emblem: { kind: 'theme', role: 'appearance' }
 					}
 				]}
-				ariaLabel={m.editor_workspaces()}
+				ariaLabel={m.common_editor_workspaces()}
 				idPrefix="video-editor-workspace-tab"
 				panelId="editor-workspace-panel"
 				onvaluechange={(page) => shell.run(page === 'color' ? 'workspace.color' : 'workspace.edit')}
@@ -304,14 +304,14 @@
 	{/snippet}
 	{#snippet actions()}
 		{#if project}
-			<Tip label={m.video_editor_rail_assistant()} hint={m.video_editor_assistant_hint()}>
+			<Tip label={m.video_editor_agent_assistant()} hint={m.video_editor_assistant_hint()}>
 				{#snippet trigger(props)}
 					<Button
 						{...props}
 						type="button"
 						variant={layout.leftPanel === 'ai' ? 'secondary' : 'ghost'}
 						size="icon-sm"
-						aria-label={m.video_editor_rail_assistant()}
+						aria-label={m.video_editor_agent_assistant()}
 						aria-pressed={layout.leftPanel === 'ai'}
 						onclick={() => layout.toggleLeftPanel('ai')}
 					>
@@ -323,7 +323,7 @@
 		{#if project || editorSession.saveError}
 			<EditorStatusChip />
 		{/if}
-		<Tip label={m.video_editor_undo()} shortcut={shortcut('UNDO')}>
+		<Tip label={m.common_undo()} shortcut={shortcut('UNDO')}>
 			{#snippet trigger(props)}
 				<Button
 					{...props}
@@ -332,14 +332,14 @@
 					size="icon-sm"
 					class="hidden sm:inline-flex"
 					disabled={!commandHistory.canUndo}
-					aria-label={m.video_editor_undo()}
+					aria-label={m.common_undo()}
 					onclick={() => shell.run('history.undo')}
 				>
 					<ThemeIcon role="undo" />
 				</Button>
 			{/snippet}
 		</Tip>
-		<Tip label={m.video_editor_redo()} shortcut={shortcut('REDO')}>
+		<Tip label={m.common_redo()} shortcut={shortcut('REDO')}>
 			{#snippet trigger(props)}
 				<Button
 					{...props}
@@ -348,7 +348,7 @@
 					size="icon-sm"
 					class="hidden sm:inline-flex"
 					disabled={!commandHistory.canRedo}
-					aria-label={m.video_editor_redo()}
+					aria-label={m.common_redo()}
 					onclick={() => shell.run('history.redo')}
 				>
 					<ThemeIcon role="redo" />

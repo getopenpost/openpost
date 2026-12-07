@@ -1928,7 +1928,7 @@
 		if (pasteUploadIssue) blockers.push(pasteUploadIssue);
 		if (capabilityResolver.capabilityResolveError)
 			blockers.push(capabilityResolver.capabilityResolveError);
-		if (composerMedia.fittingImageId) blockers.push(m.compose_image_preparing());
+		if (composerMedia.fittingImageId) blockers.push(m.common_preparing_image());
 		return uniqueIssueMessages(blockers);
 	}
 
@@ -3785,7 +3785,7 @@
 		lastSavedSnapshot = getSaveSnapshot();
 		draftConflict = null;
 		conflictDialogOpen = false;
-		success = m.compose_draft_saved();
+		success = m.common_draft_saved();
 		error = '';
 	}
 
@@ -3886,7 +3886,7 @@
 			await onDeleted?.();
 			return {
 				ok: true,
-				successMessage: m.compose_delete_success(),
+				successMessage: m.common_post_deleted(),
 				returnFocus: document.getElementById('post-textarea-0')
 			};
 		} catch (cause) {
@@ -5258,7 +5258,7 @@
 			{#key `${post.key}:${activeVariantAccountId ?? 'shared'}`}
 				<PostEditor
 					id="post-textarea-{index}"
-					label={editorTextIsYouTubeDescription ? m.compose_description() : m.compose_post_text()}
+					label={editorTextIsYouTubeDescription ? m.common_description() : m.common_post_text()}
 					value={editorValue(post, true)}
 					onchange={(value) => editorChanged(post, index, value, true)}
 					lookup={mentionLookup(true)}
@@ -5377,7 +5377,7 @@
 			data-testid="composer-connect-account"
 		>
 			<ThemeIcon role="add" class="size-3.5" />
-			{m.compose_connect_account()}
+			{m.common_connect_an_account()}
 		</Button>
 	{:else if selectedWorkspaceId && accounts.length > 0}
 		<SocialSetControl
@@ -5405,7 +5405,7 @@
 			saving={isSaving}
 			saved={savedIndicatorVisible}
 			savingLabel={m.common_saving()}
-			savedLabel={m.compose_saved_state()}
+			savedLabel={m.image_editor_saved()}
 			testId="composer-save-indicator"
 		/>
 	{/if}
@@ -5825,7 +5825,7 @@
 					{/if}
 				{/each}
 				{#if selectedAccounts.length > 0}
-					<section class="mb-3" aria-label={m.compose_destination_tabs()}>
+					<section class="mb-3" aria-label={m.common_destinations()}>
 						<div class="flex items-center border-b">
 							<ComposerDestinationTabs
 								accounts={selectedAccounts}
@@ -5857,7 +5857,7 @@
 									(!joinedDescriptionKey(activeVariantAccount) ||
 										nativeHasCaptionOverride(activeVariantAccount))
 										? joinedDescriptionKey(activeVariantAccount)
-											? m.compose_preview_reset()
+											? m.common_reset()
 											: m.compose_reset_field()
 										: undefined}
 									hasMediaOverride={variantHasMediaOverride(activeVariantAccount.id)}
@@ -5988,7 +5988,7 @@
 						role="status"
 					>
 						{composerMedia.fittingImageId
-							? m.compose_image_preparing()
+							? m.common_preparing_image()
 							: composerMedia.imagePreparationNotice}
 					</p>{/if}
 				{#if activeVariantAccount}
@@ -6134,7 +6134,7 @@
 						<ReorderList
 							items={posts}
 							scope={`${selectedWorkspaceId}:${publicationId}`}
-							label={m.compose_post_text()}
+							label={m.common_post_text()}
 							onReorder={handleReorder}
 						>
 							{#snippet item(post, i, handle)}
@@ -6170,12 +6170,12 @@
 									<div class="relative flex gap-3 {isThread ? 'ps-7' : ''}">
 										{#if isThread}
 											<div class="relative flex flex-col items-center pt-3">
-												<Tip label={m.compose_drag_to_reorder()}>
+												<Tip label={m.common_drag_to_reorder()}>
 													{#snippet trigger(tipProps)}
 														<button
 															type="button"
 															class="drag-handle group/handle relative z-10 -ms-6 flex size-11 cursor-grab items-center justify-center text-xs font-medium text-muted-foreground tabular-nums active:cursor-grabbing md:-ms-4 md:size-6 [@media(pointer:coarse)]:size-11"
-															aria-label={`${m.compose_thread_post_number({ number: i + 1 })}. ${m.compose_drag_to_reorder()}`}
+															aria-label={`${m.compose_thread_post({ number: i + 1 })}. ${m.common_drag_to_reorder()}`}
 															{...mergeProps(tipProps, handle as Parameters<typeof mergeProps>[1])}
 														>
 															<span
@@ -6208,8 +6208,8 @@
 													<PostEditor
 														id="post-textarea-{i}"
 														label={editorTextIsYouTubeDescription
-															? m.compose_description()
-															: m.compose_post_text()}
+															? m.common_description()
+															: m.common_post_text()}
 														value={editorValue(post)}
 														onchange={(value) => editorChanged(post, i, value)}
 														lookup={mentionLookup()}
@@ -6384,7 +6384,7 @@
 														hasText={Boolean(posts[0]?.content.trim())}
 														building={ai.buildingPost}
 														disabled={!canBuildPost}
-														ideateLabel={m.nav_ideas()}
+														ideateLabel={m.common_ideas()}
 														buildLabel={ai.generationUndo
 															? m.compose_ai_build_again()
 															: m.compose_ai_build()}
@@ -6424,7 +6424,7 @@
 																onclick={ai.undoLatestGenerationApply}
 															>
 																<ThemeIcon role="undo" class="size-3.5" />
-																{m.image_editor_undo()}
+																{m.common_undo()}
 															</Button>
 														{/if}
 														<Button
@@ -6757,7 +6757,7 @@
 
 <DestructiveConfirmDialog
 	bind:open={showDeleteConfirm}
-	title={m.sidebar_delete_draft_confirm()}
+	title={m.common_delete_this_draft()}
 	description={m.compose_delete_draft_body()}
 	onConfirm={deleteDraft}
 />

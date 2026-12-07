@@ -166,19 +166,19 @@
 		</div>
 		<Input
 			bind:value={fontFamily}
-			placeholder={m.theme_editor_font_family()}
-			aria-label={m.theme_editor_font_family()}
+			placeholder={m.common_font_family()}
+			aria-label={m.common_font_family()}
 		/>
 		{#if fontFamily.trim() && !fontFamilyValid}
 			<p class="text-xs text-destructive">{m.theme_editor_font_family_error()}</p>
 		{/if}
 		<div class="grid grid-cols-2 gap-2">
 			<label class="grid gap-1.5 text-xs font-medium">
-				{m.theme_editor_weight()}
+				{m.common_weight()}
 				<Input type="number" min="100" max="900" step="100" bind:value={fontWeight} />
 			</label>
 			<label class="grid gap-1.5 text-xs font-medium">
-				{m.theme_editor_style()}
+				{m.brand_font_style()}
 				<Select.Root bind:value={fontStyle}>
 					<Select.Trigger class="w-full">{themeEditorValueLabel(fontStyle, locale)}</Select.Trigger>
 					<Select.Content>
@@ -284,9 +284,7 @@
 						{'family' in resource ? resource.family : resource.alt || resource.id}
 					</p>
 					<p class="text-xs text-muted-foreground">
-						{'format' in resource
-							? m.theme_editor_font()
-							: themeEditorTokenLabel(resource.slot, locale)}
+						{'format' in resource ? m.common_font() : themeEditorTokenLabel(resource.slot, locale)}
 					</p>
 				</div>
 				<Tip
@@ -318,7 +316,7 @@
 									deleteDialogOpen = true;
 								}}
 							>
-								{m.theme_editor_remove()}
+								{m.common_remove()}
 							</Button>
 						</span>
 					{/snippet}
@@ -346,7 +344,7 @@
 				>{m.theme_editor_keep_resource()}</Button
 			>
 			<Button intent="destructive" disabled={busy} onclick={() => void removeResource()}>
-				{busy ? m.theme_editor_removing() : m.theme_editor_remove_resource()}
+				{busy ? m.common_removing() : m.theme_editor_remove_resource()}
 			</Button>
 		</Dialog.Footer>
 	</Dialog.Content>

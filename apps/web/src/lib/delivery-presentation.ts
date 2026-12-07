@@ -17,7 +17,7 @@ export type DeliveryPresentation = {
 };
 
 export function deliveryStateLabel(state: string) {
-	if (state === 'queued') return m.publication_delivery_queued();
+	if (state === 'queued') return m.common_queued();
 	if (state === 'submitted') return m.publication_delivery_submitted();
 	if (state === 'awaiting_user') return m.publication_delivery_awaiting_user();
 	if (state === 'processing') return m.publication_delivery_processing();
@@ -32,7 +32,7 @@ export function deliveryStateLabel(state: string) {
 	if (state === 'scheduled') return m.activity_status_scheduled();
 	if (state === 'draft') return m.activity_status_draft();
 	if (state === 'skipped') return m.activity_destination_skipped();
-	return state || m.activity_destination_pending();
+	return state || m.common_pending();
 }
 
 export function deliveryRecoveryAction(

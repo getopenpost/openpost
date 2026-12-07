@@ -40,7 +40,7 @@
 	let error = $state('');
 
 	function message(reason: Exclude<SetTransformParentResult, { ok: true }>['reason']): string {
-		if (reason === 'locked-child') return m.video_editor_motion_track_locked();
+		if (reason === 'locked-child') return m.video_editor_mixer_track_locked();
 		if (reason === 'cycle') return m.video_editor_motion_parent_cycle();
 		return m.video_editor_motion_parent_failed();
 	}

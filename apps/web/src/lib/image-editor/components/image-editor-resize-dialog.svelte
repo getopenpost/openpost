@@ -68,11 +68,11 @@
 	}> = [
 		{
 			value: 'fit',
-			label: m.image_editor_resize_fit
+			label: m.video_editor_frame_fit
 		},
 		{
 			value: 'fill',
-			label: m.image_editor_resize_fill
+			label: m.video_editor_frame_fill
 		},
 		{
 			value: 'preserve',
@@ -80,7 +80,7 @@
 		},
 		{
 			value: 'stretch',
-			label: m.image_editor_resize_stretch
+			label: m.image_editor_stretch
 		}
 	];
 
@@ -196,7 +196,7 @@
 			m.image_editor_resize_page_added({ width: String(width), height: String(height) }),
 			'success',
 			{
-				actionLabel: m.image_editor_undo(),
+				actionLabel: m.common_undo(),
 				onAction: () => editor.undo()
 			}
 		);
@@ -262,7 +262,7 @@
 		<div class="grid gap-5 md:grid-cols-[minmax(0,1fr)_13rem]">
 			<div class="grid min-w-0 content-start gap-5">
 				<fieldset class="grid gap-2">
-					<legend class="mb-2 text-sm font-medium">{m.image_editor_resize_size()}</legend>
+					<legend class="mb-2 text-sm font-medium">{m.video_editor_property_size()}</legend>
 					<RadioGroup.Root
 						value={format}
 						onValueChange={chooseFormat}
@@ -289,7 +289,7 @@
 								validSize(width, height) ? width : 1,
 								validSize(width, height) ? height : 1
 							)}
-							<span class="block min-w-0 flex-1 font-medium">{m.image_editor_custom_size()}</span>
+							<span class="block min-w-0 flex-1 font-medium">{m.common_custom_size()}</span>
 						</label>
 					</RadioGroup.Root>
 					{#if format === 'custom'}
@@ -299,14 +299,14 @@
 								<Input type="number" min="64" max="4096" bind:value={width} />
 							</label>
 							<label class="grid gap-1.5 text-sm">
-								<span class="font-medium">{m.image_editor_height()}</span>
+								<span class="font-medium">{m.common_height()}</span>
 								<Input type="number" min="64" max="4096" bind:value={height} />
 							</label>
 						</div>
 					{/if}
 				</fieldset>
 				<fieldset class="grid gap-2">
-					<legend class="mb-2 text-sm font-medium">{m.image_editor_resize_layout()}</legend>
+					<legend class="mb-2 text-sm font-medium">{m.image_editor_magic_resize_layout()}</legend>
 					<RadioGroup.Root bind:value={mode} class="grid gap-2">
 						<label class={optionClass}>
 							<RadioGroup.Item value="smart" />
@@ -326,13 +326,13 @@
 				</fieldset>
 			</div>
 			<figure class="grid content-start gap-2">
-				<figcaption class="text-sm font-medium">{m.image_editor_resize_preview()}</figcaption>
+				<figcaption class="text-sm font-medium">{m.compose_preview()}</figcaption>
 				<div class="aspect-square w-full overflow-hidden rounded-lg border">
 					{#if preview}
 						<TemplatePreview
 							document={preview.document}
 							page={preview.page}
-							label={m.image_editor_resize_preview()}
+							label={m.compose_preview()}
 						/>
 					{/if}
 				</div>

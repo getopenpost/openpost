@@ -84,7 +84,7 @@
 	aria-valuemax="100"
 	aria-valuenow={Math.round(current.amount * 100)}
 	aria-valuetext={mixed
-		? m.image_editor_mixed_value()
+		? m.common_mixed()
 		: `${Math.round(current.hue)} degrees, ${Math.round(current.amount * 100)} percent`}
 	onpointerdown={(event) => {
 		if (disabled || event.button !== 0 || pointer !== null) return;
@@ -109,7 +109,7 @@
 >
 	<span class="wheel-cross wheel-cross-x"></span><span class="wheel-cross wheel-cross-y"
 	></span><span class="wheel-puck"></span>
-	{#if mixed}<span class="wheel-mixed">{m.image_editor_mixed_value()}</span>{/if}
+	{#if mixed}<span class="wheel-mixed">{m.common_mixed()}</span>{/if}
 </button>
 
 <style>

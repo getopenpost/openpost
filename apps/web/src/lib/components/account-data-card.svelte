@@ -314,9 +314,7 @@
 									icon="loading"
 									class="size-4 animate-spin motion-reduce:animate-none"
 								/>{/if}
-							{passwordBusy
-								? m.settings_change_password_loading()
-								: m.settings_change_password_submit()}
+							{passwordBusy ? m.settings_change_password_loading() : m.settings_change_password()}
 						</Button>
 					</div>
 				</form>

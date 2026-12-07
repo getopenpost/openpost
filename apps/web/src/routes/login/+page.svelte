@@ -278,7 +278,7 @@
 		? m.auth_login_mfa_heading()
 		: invitation
 			? m.invite_landing_heading({ workspace: invitation.workspace_name })
-			: m.auth_login_heading()}
+			: m.common_sign_in()}
 	description={needsMfa
 		? m.auth_login_mfa_description()
 		: invitation
@@ -350,7 +350,7 @@
 								icon="loading"
 								class="h-4 w-4 animate-spin motion-reduce:animate-none"
 							/>
-							{m.auth_login_verifying()}
+							{m.common_verifying()}
 						{:else}
 							<ThemeIcon role="security" class="h-4 w-4" />
 							{m.auth_login_verify_code()}
@@ -386,7 +386,7 @@
 								icon="loading"
 								class="h-4 w-4 animate-spin motion-reduce:animate-none"
 							/>
-							{m.auth_login_verifying()}
+							{m.common_verifying()}
 						{:else}
 							<ThemeIcon role="security" class="h-4 w-4" />
 							{m.auth_login_verify_recovery_code()}
@@ -473,7 +473,7 @@
 					<ProtectedIcon icon="loading" class="h-4 w-4 animate-spin motion-reduce:animate-none" />
 					{m.auth_login_loading()}
 				{:else}
-					{m.auth_login_submit()}
+					{m.common_sign_in()}
 				{/if}
 			</Button>
 		</form>

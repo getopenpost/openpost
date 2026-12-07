@@ -43,7 +43,7 @@
 			case 'engagement':
 				return m.account_setup_feature_engagement_label();
 			case 'analytics':
-				return m.account_setup_feature_analytics_label();
+				return m.common_analytics();
 			case 'grow':
 				return m.account_setup_feature_grow_label();
 		}
@@ -132,7 +132,7 @@
 			<div class="space-y-3">
 				<div class="space-y-1">
 					<h3 class="text-sm font-semibold tracking-tight">
-						{m.account_setup_inbox_title()}
+						{m.common_inbox()}
 					</h3>
 				</div>
 				<div class="divide-y overflow-hidden rounded-lg border bg-card">

@@ -61,7 +61,7 @@
 		{ id: 'adjustments', label: m.image_editor_color_adjust(), hint: '' },
 		{
 			id: 'curves',
-			label: m['video_editor_gpu_effect_gpu-curves'](),
+			label: m['video_editor_color_tab_curves'](),
 			hint: m.image_editor_color_curves_hint()
 		},
 		{
@@ -77,17 +77,17 @@
 	function adjustmentLabel(
 		key: Exclude<keyof ImageEditorImageAdjustments, 'wheels' | 'curves'>
 	): string {
-		if (key === 'brightness') return m.image_editor_brightness();
-		if (key === 'exposure') return m.image_editor_exposure();
-		if (key === 'contrast') return m.image_editor_contrast();
-		if (key === 'highlights') return m.image_editor_highlights();
-		if (key === 'shadows') return m.image_editor_shadows();
-		if (key === 'temperature') return m.image_editor_temperature();
-		if (key === 'tint') return m.image_editor_tint();
-		if (key === 'vibrance') return m.image_editor_vibrance();
-		if (key === 'saturation') return m.image_editor_saturation();
-		if (key === 'hue') return m.image_editor_hue();
-		return m.image_editor_blur();
+		if (key === 'brightness') return m.common_brightness();
+		if (key === 'exposure') return m.common_exposure();
+		if (key === 'contrast') return m.common_contrast();
+		if (key === 'highlights') return m.common_highlights();
+		if (key === 'shadows') return m.common_shadows();
+		if (key === 'temperature') return m.common_temperature();
+		if (key === 'tint') return m.common_tint();
+		if (key === 'vibrance') return m.common_vibrance();
+		if (key === 'saturation') return m.common_saturation();
+		if (key === 'hue') return m.common_hue();
+		return m.common_blur();
 	}
 	const adjustmentGroups: Array<{
 		label: string;
@@ -109,7 +109,7 @@
 		{
 			label: m.image_editor_detail(),
 			pageSupported: false,
-			controls: [[m.image_editor_blur(), 'blur', 0, 1]]
+			controls: [[m.common_blur(), 'blur', 0, 1]]
 		}
 	];
 
@@ -137,9 +137,9 @@
 	);
 	/** Tonal names people know; the grading term stays available as a tooltip. */
 	const wheelLabels = $derived({
-		lift: m.image_editor_shadows(),
+		lift: m.common_shadows(),
 		gamma: m.image_editor_midtones(),
-		gain: m.image_editor_highlights(),
+		gain: m.common_highlights(),
 		offset: m.image_editor_overall()
 	});
 	const wheelTechnicalLabels = $derived({
@@ -353,7 +353,7 @@
 			<p class="text-xs text-muted-foreground" aria-live="polite">
 				{scope === 'page'
 					? (activePage?.name ?? m.image_editor_page())
-					: m.image_editor_selected_count({ count: targetCount })}
+					: m.common_selected({ count: targetCount })}
 			</p>
 		</div>
 
@@ -395,9 +395,9 @@
 									precision={0}
 									displayScale={100}
 									valueWidth="3rem"
-									placeholder={m.image_editor_mixed_value()}
+									placeholder={m.common_mixed()}
 									resetValue={0}
-									resetLabel={m.image_editor_reset()}
+									resetLabel={m.common_reset()}
 									disabled={!editor.canEdit}
 									onbegin={() => {
 										if (scope === 'page') {
@@ -451,7 +451,7 @@
 										size="xs"
 										variant="ghost"
 										disabled={!editor.canEdit}
-										aria-label={`${m.image_editor_reset()} ${wheelLabels[descriptor.level]}`}
+										aria-label={`${m.common_reset()} ${wheelLabels[descriptor.level]}`}
 										onclick={() => {
 											const defaults = defaultEditorColorWheels();
 											previewTools('wheels', {
@@ -460,7 +460,7 @@
 												[descriptor.level]: defaults[descriptor.level]
 											});
 											finishTools();
-										}}>{m.image_editor_reset()}</Button
+										}}>{m.common_reset()}</Button
 									>
 								</div>
 								<div class="relative mx-auto aspect-square w-full max-w-32">
@@ -496,8 +496,8 @@
 									precision={2}
 									valueWidth="3rem"
 									resetValue={defaultEditorColorWheels()[descriptor.level]}
-									resetLabel={m.image_editor_reset()}
-									placeholder={m.image_editor_mixed_value()}
+									resetLabel={m.common_reset()}
+									placeholder={m.common_mixed()}
 									disabled={!editor.canEdit}
 									onValueChange={(value) => previewTools('wheels', { [descriptor.level]: value })}
 									onValueCommit={(value) => {

@@ -360,7 +360,7 @@
 				<Select.Trigger
 					bind:ref={categoryFilter}
 					class="w-36 shrink-0 sm:w-48"
-					aria-label={m.prompts_category()}
+					aria-label={m.common_category()}
 				>
 					<span class="truncate">
 						{selectedCategory === 'all'
@@ -405,7 +405,7 @@
 					</div>
 				{/if}
 				<Button class="mt-3 gap-2" onclick={() => randomPrompt && usePrompt(randomPrompt)}>
-					<ThemeIcon role="add" class="size-4" />{m.sidebar_new_post()}
+					<ThemeIcon role="add" class="size-4" />{m.common_new_post()}
 				</Button>
 			</section>
 		{/if}
@@ -436,7 +436,7 @@
 			<EmptyState
 				themeIconRole="search"
 				title={m.prompts_no_match()}
-				actionLabel={m.media_clear_search()}
+				actionLabel={m.posts_clear_search()}
 				onAction={() => (search = '')}
 				variant="dashed"
 				size="lg"
@@ -580,8 +580,7 @@
 							<p class="text-xs text-muted-foreground">{m.prompts_example_hint()}</p>
 						</div>
 						<div class="space-y-2">
-							<label class="text-sm font-medium" for="prompt-category">{m.prompts_category()}</label
-							>
+							<label class="text-sm font-medium" for="prompt-category">{m.common_category()}</label>
 							<Select.Root
 								type="single"
 								value={newPromptCategory}

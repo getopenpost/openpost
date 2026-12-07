@@ -1035,7 +1035,7 @@
 			{/snippet}
 		</Tip>
 		{#if canCrop}
-			<Tip label={m.video_editor_canvas_tool_crop()}>
+			<Tip label={m.image_editor_crop()}>
 				{#snippet trigger(props)}
 					<button
 						{...props}
@@ -1043,17 +1043,14 @@
 						class:active={activeTool === 'crop'}
 						tabindex={activeTool === 'crop' ? 0 : -1}
 						class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
-						aria-label={m.video_editor_canvas_tool_crop()}
+						aria-label={m.image_editor_crop()}
 						onclick={() => setTool('crop')}
 						><ProtectedIcon icon="editor-crop" class="size-4" /></button
 					>
 				{/snippet}
 			</Tip>
 		{/if}
-		<Tip
-			label={m.video_editor_canvas_tool_anchor()}
-			hint={m.video_editor_canvas_tool_anchor_hint()}
-		>
+		<Tip label={m.video_editor_property_anchor()} hint={m.video_editor_canvas_tool_anchor_hint()}>
 			{#snippet trigger(props)}
 				<button
 					{...props}
@@ -1061,14 +1058,14 @@
 					class:active={activeTool === 'anchor'}
 					tabindex={activeTool === 'anchor' ? 0 : -1}
 					class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
-					aria-label={m.video_editor_canvas_tool_anchor()}
+					aria-label={m.video_editor_property_anchor()}
 					onclick={() => setTool('anchor')}
 					><ProtectedIcon icon="editor-focus" class="size-4" /></button
 				>
 			{/snippet}
 		</Tip>
 		{#if canEditText}
-			<Tip label={m.video_editor_canvas_tool_text()}>
+			<Tip label={m.video_editor_tool_text()}>
 				{#snippet trigger(props)}
 					<button
 						{...props}
@@ -1076,7 +1073,7 @@
 						class:active={activeTool === 'text'}
 						tabindex={activeTool === 'text' ? 0 : -1}
 						class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
-						aria-label={m.video_editor_canvas_tool_text()}
+						aria-label={m.video_editor_tool_text()}
 						onclick={() => setTool('text')}
 						><ProtectedIcon icon="editor-text" class="size-4" /></button
 					>
@@ -1084,10 +1081,7 @@
 			</Tip>
 		{/if}
 		{#if hasMotion && !isPlaying}
-			<Tip
-				label={m.video_editor_canvas_tool_motion()}
-				hint={m.video_editor_canvas_tool_motion_hint()}
-			>
+			<Tip label={m.common_motion()} hint={m.video_editor_canvas_tool_motion_hint()}>
 				{#snippet trigger(props)}
 					<button
 						{...props}
@@ -1095,7 +1089,7 @@
 						class:active={activeTool === 'motion'}
 						tabindex={activeTool === 'motion' ? 0 : -1}
 						class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
-						aria-label={m.video_editor_canvas_tool_motion()}
+						aria-label={m.common_motion()}
 						onclick={() => setTool('motion')}
 						><ProtectedIcon icon="editor-animation" class="size-4" /></button
 					>
@@ -1134,10 +1128,7 @@
 			</Tip>
 		{/if}
 		{#if canCornerPin && !isPlaying}
-			<Tip
-				label={m.video_editor_canvas_tool_corner_pin()}
-				hint={m.video_editor_canvas_tool_corner_pin_hint()}
-			>
+			<Tip label={m.video_editor_corner_pin()} hint={m.video_editor_canvas_tool_corner_pin_hint()}>
 				{#snippet trigger(props)}
 					<button
 						{...props}
@@ -1145,7 +1136,7 @@
 						class:active={activeTool === 'corner-pin'}
 						tabindex={activeTool === 'corner-pin' ? 0 : -1}
 						class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-pin-edge)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
-						aria-label={m.video_editor_canvas_tool_corner_pin()}
+						aria-label={m.video_editor_corner_pin()}
 						onclick={() => setTool('corner-pin')}
 						><ProtectedIcon icon="editor-corner-pin" class="size-4" /></button
 					>

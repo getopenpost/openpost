@@ -362,7 +362,7 @@ const undoCommand = defineEditorCommand({
 	args: noArgs,
 	run: () => {
 		if (!commandHistory.canUndo)
-			return commandFailure('empty', m.video_editor_command_reason_nothing_to_undo(), {
+			return commandFailure('empty', m.common_nothing_to_undo(), {
 				silent: true
 			});
 		commandHistory.undo();
@@ -380,7 +380,7 @@ const redoCommand = defineEditorCommand({
 	args: noArgs,
 	run: () => {
 		if (!commandHistory.canRedo)
-			return commandFailure('empty', m.video_editor_command_reason_nothing_to_redo(), {
+			return commandFailure('empty', m.common_nothing_to_redo(), {
 				silent: true
 			});
 		commandHistory.redo();
@@ -1023,7 +1023,7 @@ const repeatClipsCommand = defineEditorCommand({
 
 export const duplicateClipsCommand = defineEditorCommand({
 	id: 'clip.duplicate',
-	label: m.video_editor_composition_timeline_duplicate,
+	label: m.common_duplicate,
 	scope: 'timeline',
 	args: z.object({
 		itemIds: ids.min(1),

@@ -476,7 +476,7 @@
 		<div
 			class="pointer-events-none absolute inset-x-0 top-2 text-center text-xs text-[var(--video-editor-ruler-text)]"
 		>
-			{m.video_editor_property_mixed()}
+			{m.common_mixed()}
 		</div>
 	{/if}
 </div>

@@ -22,17 +22,17 @@ const COMMON_BLEND_MODES: ReadonlySet<BlendMode> = new Set([
  */
 export function getBlendModeOptions(inUse: readonly BlendMode[] = []): AppSelectOption[] {
 	const modeLabels = {
-		normal: m.video_editor_blend_normal(),
+		normal: m.image_editor_blend_normal(),
 		dissolve: m.video_editor_blend_dissolve(),
-		darken: m.video_editor_blend_darken(),
-		multiply: m.video_editor_blend_multiply(),
+		darken: m.image_editor_blend_darken(),
+		multiply: m.common_multiply(),
 		'color-burn': m.video_editor_blend_color_burn(),
 		'linear-burn': m.video_editor_blend_linear_burn(),
-		lighten: m.video_editor_blend_lighten(),
-		screen: m.video_editor_blend_screen(),
+		lighten: m.image_editor_blend_lighten(),
+		screen: m.image_editor_blend_screen(),
 		'color-dodge': m.video_editor_blend_color_dodge(),
 		'linear-dodge': m.video_editor_blend_linear_dodge(),
-		overlay: m.video_editor_blend_overlay(),
+		overlay: m.image_editor_blend_overlay(),
 		'soft-light': m.video_editor_blend_soft_light(),
 		'hard-light': m.video_editor_blend_hard_light(),
 		'vivid-light': m.video_editor_blend_vivid_light(),
@@ -43,8 +43,8 @@ export function getBlendModeOptions(inUse: readonly BlendMode[] = []): AppSelect
 		exclusion: m.video_editor_blend_exclusion(),
 		subtract: m.video_editor_blend_subtract(),
 		divide: m.video_editor_blend_divide(),
-		hue: m.video_editor_blend_hue(),
-		saturation: m.video_editor_blend_saturation(),
+		hue: m.common_hue(),
+		saturation: m.common_saturation(),
 		color: m.video_editor_blend_color(),
 		luminosity: m.video_editor_blend_luminosity()
 	} satisfies Record<BlendMode, string>;
@@ -79,7 +79,7 @@ export function getBlendModeOptions(inUse: readonly BlendMode[] = []): AppSelect
 		normal: m.video_editor_blend_group_normal(),
 		darken: m.video_editor_blend_group_darken(),
 		lighten: m.video_editor_blend_group_lighten(),
-		contrast: m.video_editor_blend_group_contrast(),
+		contrast: m.common_contrast(),
 		inversion: m.video_editor_blend_group_inversion(),
 		component: m.video_editor_blend_group_component()
 	} satisfies Record<(typeof BLEND_MODE_GROUPS)[number]['label'], string>;

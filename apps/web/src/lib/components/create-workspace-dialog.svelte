@@ -112,7 +112,7 @@
 	<Dialog.Content aria-busy={pending} showCloseButton={false} class="sm:max-w-md">
 		<form onsubmit={createWorkspace} class="space-y-4">
 			<Dialog.Header>
-				<Dialog.Title>{m.workspace_create_submit()}</Dialog.Title>
+				<Dialog.Title>{m.common_create_workspace()}</Dialog.Title>
 				<Dialog.Description>{m.onboarding_workspace_hint()}</Dialog.Description>
 			</Dialog.Header>
 
@@ -120,7 +120,7 @@
 				<InlineNotice tone="error" message={error} />
 			{/if}
 
-			<FormField id="new-workspace-name" label={m.onboarding_workspace_name()} required>
+			<FormField id="new-workspace-name" label={m.common_workspace_name()} required>
 				{#snippet children({ id, describedBy, invalid })}
 					<Input
 						{id}
@@ -145,7 +145,7 @@
 							icon="loading"
 							class="size-4 animate-spin motion-reduce:animate-none"
 						/>{/if}
-					{m.workspace_create_submit()}
+					{m.common_create_workspace()}
 				</Button>
 			</Dialog.Footer>
 		</form>

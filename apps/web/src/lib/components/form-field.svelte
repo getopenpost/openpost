@@ -45,7 +45,7 @@
 	<Label for={id}>
 		{label}{#if required}
 			<span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">
-				{m.interaction_field_required()}</span
+				{m.common_this_field_is_required()}</span
 			>
 		{/if}
 	</Label>

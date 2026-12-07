@@ -54,25 +54,53 @@ function translationArtifact(message) {
   return null;
 }
 
-const missingSourceMessages = new Map();
+// Type checking rejects calls to missing messages. Unused ones would only grow
+// every locale catalog and the generated message modules.
+const usedKeys = new Set();
 for (const sourcePath of await sourceFiles(path.join(root, "apps/web", "src"))) {
-  const source = await readFile(sourcePath, "utf8");
-  for (const key of referencedMessageKeys(source)) {
-    if (referenceKeys.has(key)) continue;
-    const paths = missingSourceMessages.get(key) ?? [];
-    paths.push(path.relative(root, sourcePath));
-    missingSourceMessages.set(key, paths);
-  }
+  for (const key of referencedMessageKeys(await readFile(sourcePath, "utf8"))) usedKeys.add(key);
+}
+const unusedKeys = [...referenceKeys].filter((key) => !key.startsWith("$") && !usedKeys.has(key));
+if (unusedKeys.length > 0) {
+  failed = true;
+  console.error(
+    `${referenceLocale}.json has messages no frontend source uses; remove them from every locale:`,
+  );
+  console.error(`  ${unusedKeys.sort().join(", ")}`);
 }
 
-if (missingSourceMessages.size > 0) {
+// One English text has one message, so each phrase is translated once. Keys
+// that share English but need different translations (homonyms, grammatical
+// agreement) are listed in config/i18n-distinct-messages.json.
+const distinctMessages = JSON.parse(
+  await readFile(path.join(root, "config", "i18n-distinct-messages.json"), "utf8"),
+);
+const keysByText = new Map();
+for (const key of referenceKeys) {
+  if (key.startsWith("$")) continue;
+  const text = referenceCatalog[key];
+  keysByText.set(text, [...(keysByText.get(text) ?? []), key]);
+}
+const duplicateMessages = [...keysByText].filter(
+  ([text, keys]) => keys.length > 1 && !keys.every((key) => distinctMessages[text]?.includes(key)),
+);
+if (duplicateMessages.length > 0) {
   failed = true;
-  console.error(`${referenceLocale}.json is missing messages used by frontend source:`);
-  for (const [key, paths] of [...missingSourceMessages].sort(([left], [right]) =>
-    left.localeCompare(right),
-  )) {
-    console.error(`  ${key}: ${[...new Set(paths)].join(", ")}`);
-  }
+  console.error(
+    `${referenceLocale}.json repeats English text. Reuse the existing message, or list keys that need different translations in config/i18n-distinct-messages.json:`,
+  );
+  for (const [text, keys] of duplicateMessages)
+    console.error(`  ${JSON.stringify(text)}: ${keys.join(", ")}`);
+}
+const staleDistinct = Object.entries(distinctMessages).flatMap(([text, keys]) =>
+  keys.filter((key) => referenceCatalog[key] !== text || keysByText.get(text).length < 2),
+);
+if (staleDistinct.length > 0) {
+  failed = true;
+  console.error(
+    `config/i18n-distinct-messages.json lists keys that no longer share that English text:`,
+  );
+  console.error(`  ${staleDistinct.join(", ")}`);
 }
 
 for (const locale of locales.filter((locale) => locale !== referenceLocale)) {
@@ -138,9 +166,9 @@ for (const locale of locales.filter((locale) => locale !== referenceLocale)) {
     );
   }
 
-  if (!catalog.language_label || catalog.language_label === referenceCatalog.language_label) {
+  if (!catalog.common_language || catalog.common_language === referenceCatalog.common_language) {
     failed = true;
-    console.error(`${locale}.json must localize language_label for the locale picker.`);
+    console.error(`${locale}.json must localize common_language for the locale picker.`);
   }
 }
 

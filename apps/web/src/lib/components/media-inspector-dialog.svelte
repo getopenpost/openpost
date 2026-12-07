@@ -274,7 +274,7 @@
 							{#if isImage(media.mime_type) && canEdit && editorEnabled}
 								<DropdownMenu.Item onSelect={() => onEditImage(media!, 'remove-background')}>
 									<ThemeIcon role="sparkles" />
-									{m.image_editor_remove_background()}
+									{m.common_remove_background()}
 								</DropdownMenu.Item>
 							{/if}
 							{#if canEdit}
@@ -291,12 +291,12 @@
 								</DropdownMenu.Item>
 								<DropdownMenu.Item onSelect={() => onDuplicate(media!)}>
 									<ThemeIcon role="copy" />
-									{m.image_editor_duplicate()}
+									{m.common_duplicate()}
 								</DropdownMenu.Item>
 							{/if}
 							<DropdownMenu.Item onSelect={() => onDownload(media!)}>
 								<ThemeIcon role="download" />
-								{m.image_editor_download()}
+								{m.common_download()}
 							</DropdownMenu.Item>
 						</DropdownMenu.Content>
 					</DropdownMenu.Root>

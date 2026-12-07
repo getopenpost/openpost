@@ -33,7 +33,7 @@
 	onValueChange={select}
 	class="shrink-0 border-b border-[var(--video-editor-border)]"
 >
-	<TabsList aria-label={m.video_editor_inspector()}>
+	<TabsList aria-label={m.common_properties()}>
 		{#each tabs as tab (tab)}
 			<TabsTrigger value={tab} data-edit-inspector-tab={tab}>{label(tab)}</TabsTrigger>
 		{/each}

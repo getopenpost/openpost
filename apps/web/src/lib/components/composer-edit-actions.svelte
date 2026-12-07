@@ -73,7 +73,7 @@
 				icon="loading"
 				class="size-3.5 animate-spin motion-reduce:animate-none"
 			/>{/if}
-		<span>{saving ? m.compose_saving_changes() : m.compose_save_changes()}</span>
+		<span>{saving ? m.common_saving() : m.common_save_changes()}</span>
 	</Button>
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>

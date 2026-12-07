@@ -63,7 +63,7 @@
 				<dd class="mt-0.5 font-mono tabular-nums">{formatTimecode(range.endFrame, fps)}</dd>
 			</div>
 			<div>
-				<dt class="text-[var(--video-editor-muted)]">{m.video_editor_export_range_duration()}</dt>
+				<dt class="text-[var(--video-editor-muted)]">{m.common_duration()}</dt>
 				<dd class="mt-0.5 font-mono tabular-nums">
 					{formatTimecode(Math.max(0, range.endFrame - range.startFrame), fps)}
 				</dd>

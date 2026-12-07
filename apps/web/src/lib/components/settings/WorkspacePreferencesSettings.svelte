@@ -180,7 +180,7 @@
 							class="text-destructive hover:text-destructive"
 							onclick={() => (workspaceCtx.settings.avatar_url = '')}
 						>
-							<ThemeIcon role="delete" class="size-4" />{m.settings_remove()}
+							<ThemeIcon role="delete" class="size-4" />{m.common_remove()}
 						</Button>
 					{/if}
 				</div>
@@ -188,7 +188,7 @@
 			<div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
 				<FormField
 					id="workspace-name-input"
-					label={m.onboarding_workspace_name()}
+					label={m.common_workspace_name()}
 					required
 					error={nameError}
 					touched={nameTouched}
@@ -220,10 +220,10 @@
 		</section>
 
 		<section id="date-time" class="scroll-mt-24 space-y-4">
-			<SectionHeader title={m.settings_date_time()} />
+			<SectionHeader title={m.common_date_and_time()} />
 			<div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
 				<div class="space-y-2">
-					<Label for="timezone-select">{m.settings_timezone()}</Label>
+					<Label for="timezone-select">{m.common_timezone()}</Label>
 					<TimezoneSelect
 						id="timezone-select"
 						bind:value={workspaceCtx.settings.timezone}
@@ -251,7 +251,7 @@
 
 		{#if isAdmin && (workspaceCtx.currentWorkspace?.client_reviews_enabled || workspaceCtx.savedSettings.require_client_review)}
 			<section id="client-review" class="scroll-mt-24 space-y-4">
-				<SectionHeader title={m.settings_client_review()} />
+				<SectionHeader title={m.common_client_review()} />
 				<div class="flex items-start gap-3">
 					<Checkbox
 						id="require-client-review"

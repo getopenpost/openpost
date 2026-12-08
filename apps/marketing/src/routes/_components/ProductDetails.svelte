@@ -1,38 +1,36 @@
 <script lang="ts">
 	import { ditherSurface } from '@openpost/dither';
+	import { Button } from '@openpost/ui/components/button';
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 	import ThemeImage from './ThemeImage.svelte';
 	import { reveal, STAGGER_MS } from './motion/reveal';
+
 	const editors = [
 		{
+			key: 'image-editor',
 			name: 'Image Editor',
-			icon: 'image-editor',
 			tone: 'lilac',
-			title: 'An image you can keep editing.',
-			description:
-				'Layers, text, background removal, and color tools for one image or a whole carousel.',
+			title: 'Design an image you can keep editing.',
+			description: 'Make one graphic or a whole carousel, then export it or attach it to a post.',
+			chips: ['Layers and carousels', 'Background removal', 'Color grading'],
 			href: '/tools/social-media-image-editor',
-			baseLight: '/assets/screenshots/image-canvas-detail-light.webp',
-			baseDark: '/assets/screenshots/image-canvas-detail-dark.webp',
-			detailLight: '/assets/screenshots/image-controls-detail-light.webp',
-			detailDark: '/assets/screenshots/image-controls-detail-dark.webp',
-			alt: 'An editable OpenPost design with a tram photo',
-			detailAlt: 'The Image Editor tone controls'
+			light: '/assets/screenshots/image-editor-light.webp',
+			dark: '/assets/screenshots/image-editor-dark.webp',
+			alt: 'The OpenPost Image Editor with a tram photo on the canvas and its tone controls',
+			beta: false
 		},
 		{
+			key: 'video-editor',
 			name: 'Video Editor',
-			icon: 'video-editor',
 			tone: 'blue',
-			title: 'A recording, ready to share.',
-			description:
-				'Record your screen, camera, and mic, then cut and caption it on a multitrack timeline.',
+			title: 'Record, cut and caption a video.',
+			description: 'Capture your screen, camera and mic, then edit it on a multitrack timeline.',
+			chips: ['Multitrack timeline', 'Captions', 'Cut by transcript'],
 			href: '/tools/social-media-video-editor',
-			baseLight: '/assets/screenshots/video-preview-detail-light.webp',
-			baseDark: '/assets/screenshots/video-preview-detail-dark.webp',
-			detailLight: '/assets/screenshots/video-timeline-detail-light.webp',
-			detailDark: '/assets/screenshots/video-timeline-detail-dark.webp',
-			alt: 'A video frame in the OpenPost program monitor',
-			detailAlt: 'The video timeline with its tracks, clip, and playhead'
+			light: '/assets/screenshots/video-editor-light.webp',
+			dark: '/assets/screenshots/video-editor-dark.webp',
+			alt: 'The OpenPost Video Editor with a screen recording, a camera overlay and the timeline',
+			beta: true
 		}
 	];
 </script>
@@ -43,52 +41,46 @@
 	aria-labelledby="studio-title"
 >
 	<div class="section-head" use:reveal>
-		<h2 id="studio-title" class="section-heading">Make the media<br />right here.</h2>
-		<p>Free browser editors. No account needed.<br />Export without watermarks.</p>
+		<h2 id="studio-title" class="section-heading">Make the media right here.</h2>
+		<p class="section-lead">
+			Both editors are free in your browser. No account, and no watermark on what you export.
+		</p>
 	</div>
 	<div class="editors">
-		{#each editors as editor, index (editor.icon)}
-			<article class="editor" use:reveal={{ delay: index * STAGGER_MS, kind: 'fade' }}>
-				<div data-dither-panel use:ditherSurface class="composition {editor.tone} {editor.icon}">
+		{#each editors as editor, index (editor.key)}
+			<article
+				data-dither-panel
+				use:ditherSurface
+				class="editor {editor.tone} {editor.key}"
+				aria-labelledby="{editor.key}-title"
+				use:reveal={{ delay: index * STAGGER_MS, kind: 'rise' }}
+			>
+				<div class="capture">
 					<ThemeImage
-						class="base"
-						lightSrc={editor.baseLight}
-						darkSrc={editor.baseDark}
+						lightSrc={editor.light}
+						darkSrc={editor.dark}
 						alt={editor.alt}
 						loading="lazy"
-						width={1200}
-						height={800}
-					/>
-					<ThemeImage
-						class="detail"
-						lightSrc={editor.detailLight}
-						darkSrc={editor.detailDark}
-						alt={editor.detailAlt}
-						loading="lazy"
-						width={600}
-						height={500}
+						width={2880}
+						height={1920}
 					/>
 				</div>
 				<div class="editor-copy">
-					<div class="feature-name">
-						<img
-							src={`/assets/brand/features/${editor.icon}.svg`}
-							alt=""
-							width="44"
-							height="44"
-							loading="lazy"
-						/>
-						<h3>{editor.name}</h3>
-						{#if editor.icon === 'video-editor'}<span class="beta">Beta</span>{/if}
+					<p class="tags">
+						<span class="tag">Free. No account.</span>
+						{#if editor.beta}<span class="tag tag--quiet">Beta</span>{/if}
+					</p>
+					<h3 id="{editor.key}-title">{editor.title}</h3>
+					<p class="description">{editor.description}</p>
+					<ul class="chips" aria-label="{editor.name} highlights">
+						{#each editor.chips as chip (chip)}<li>{chip}</li>{/each}
+					</ul>
+					<div class="actions">
+						{#if editor.beta}<small>Use desktop Chromium for the full editor.</small>{/if}
+						<Button size="lg" class="marketing-cta" href={editor.href}
+							>Open the {editor.name} <ArrowUpRight data-icon="inline-end" /></Button
+						>
 					</div>
-					<h4>{editor.title}</h4>
-					<p>{editor.description}</p>
-					<a class="focus-ring" href={editor.href}
-						>Open the {editor.name} <ArrowUpRight size={17} /></a
-					>
-					{#if editor.icon === 'video-editor'}<small
-							>Use desktop Chromium for the full editor.</small
-						>{/if}
 				</div>
 			</article>
 		{/each}
@@ -96,166 +88,155 @@
 </section>
 
 <style>
-	.product-details {
-		/* The section above already ends with a full band; keep one rhythm, not two. */
-		padding-top: clamp(1.5rem, 3vw, 3rem);
-	}
-	.section-head {
-		display: flex;
-		justify-content: space-between;
-		align-items: end;
-		gap: 24px;
-		margin-bottom: 36px;
-	}
-	p {
-		font-size: 16px;
-		line-height: 1.7;
-		color: var(--muted-foreground);
-		max-width: 52ch;
-	}
 	.editors {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 28px;
+		gap: clamp(1.5rem, 3vw, 2.5rem);
 	}
-	.composition {
-		position: relative;
-		overflow: hidden;
-		border-radius: 14px;
-		aspect-ratio: 1.45;
+	.editor {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		padding: clamp(1rem, 2.2vw, 1.75rem);
+		border-radius: 1.5rem;
 		isolation: isolate;
 	}
 	.lilac {
 		background-color: var(--marketing-lilac);
+		color: var(--marketing-lilac-ink);
 	}
 	.blue {
 		background-color: var(--marketing-blue);
+		color: var(--marketing-blue-ink);
 	}
-	.composition :global(img) {
+
+	/*
+	 * The capture is a full editor window; each card zooms into the region that explains it, so the
+	 * interface text stays readable instead of shrinking a whole window into the card.
+	 * --w: visible share of the image width, --x/--y: offsets as shares of the image, --ar: frame ratio.
+	 */
+	.capture {
+		position: relative;
+		overflow: hidden;
+		aspect-ratio: var(--ar);
+		border-radius: 0.875rem;
+		border: 1px solid color-mix(in oklch, currentColor 14%, transparent);
+		background: var(--card);
+		box-shadow: 0 1.25rem 3rem -1.5rem color-mix(in oklch, var(--foreground) 40%, transparent);
+	}
+	.capture :global(img) {
 		position: absolute;
-		object-fit: contain;
+		top: 0;
+		left: 0;
+		width: calc(100% / var(--w));
+		max-width: none;
 		height: auto;
-		border-radius: 10px;
+		transform: translate(calc(var(--x) * -100%), calc(var(--y) * -100%));
 	}
-	.composition :global(.detail) {
-		box-shadow: 0 18px 40px -18px color-mix(in oklch, var(--foreground) 35%, transparent);
-		transition: transform var(--theme-duration-slow, 240ms) var(--marketing-ease-out);
+	.image-editor .capture {
+		--w: 0.5;
+		--x: 0.5;
+		--y: 0.181;
+		--ar: 1.3;
 	}
-	/* The two layers settle in once: the base first, the detail card a beat later. */
-	.editor:global([data-reveal='pending']) .composition :global(.base) {
-		opacity: 0;
-		transform: translateY(10px);
+	.video-editor .capture {
+		--w: 0.52;
+		--x: 0.23;
+		--y: 0.045;
+		--ar: 1.3;
 	}
-	.editor:global([data-reveal='pending']) .composition :global(.detail) {
-		opacity: 0;
-		transform: translate(10px, 16px);
-	}
-	.editor:global([data-reveal='in']) .composition :global(.base),
-	.editor:global([data-reveal='in']) .composition :global(.detail) {
-		transition:
-			opacity var(--marketing-reveal-duration, 600ms) var(--marketing-ease-out),
-			transform var(--marketing-reveal-duration, 600ms) var(--marketing-ease-out);
-		transition-delay: calc(var(--reveal-delay, 0ms) + 80ms);
-	}
-	.editor:global([data-reveal='in']) .composition :global(.detail) {
-		transition-delay: calc(var(--reveal-delay, 0ms) + 220ms);
-	}
-	@media (hover: hover) and (pointer: fine) {
-		.composition:hover :global(.detail) {
-			transform: translateY(-4px);
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.editor:global([data-reveal='pending']) .composition :global(.base),
-		.editor:global([data-reveal='pending']) .composition :global(.detail) {
-			transform: none;
-		}
-		.editor:global([data-reveal='in']) .composition :global(.base),
-		.editor:global([data-reveal='in']) .composition :global(.detail) {
-			transition: opacity 200ms ease;
-		}
-		.composition :global(.detail) {
-			transition: none;
-		}
-		.composition:hover :global(.detail) {
-			transform: none;
-		}
-	}
-	.composition :global(.base) {
-		width: 84%;
-		top: 12%;
-		left: 8%;
-	}
-	.image-editor :global(.base) {
-		top: 16%;
-	}
-	.image-editor :global(.detail) {
-		width: 42%;
-		right: 8%;
-		bottom: 12%;
-	}
-	.video-editor :global(.base) {
-		width: 80%;
-		left: 10%;
-	}
-	.video-editor :global(.detail) {
-		width: 84%;
-		left: 8%;
-		bottom: 12%;
-	}
+
 	.editor-copy {
-		padding: 24px 4px 0;
-	}
-	.feature-name {
 		display: flex;
-		align-items: center;
-		gap: 12px;
-		margin-bottom: 18px;
+		flex: 1;
+		flex-direction: column;
+		align-items: flex-start;
+		padding: clamp(1.5rem, 2.5vw, 2rem) clamp(0.25rem, 1vw, 0.75rem) 0.25rem;
+	}
+	.tags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin-bottom: 1rem;
+	}
+	.tag {
+		padding: 0.25rem 0.625rem;
+		border-radius: 999px;
+		background: var(--background);
+		color: var(--foreground);
+		font-size: 0.8125rem;
+		font-weight: 550;
+		line-height: 1.4;
+	}
+	.tag--quiet {
+		background: transparent;
+		color: inherit;
+		box-shadow: inset 0 0 0 1px color-mix(in oklch, currentColor 30%, transparent);
 	}
 	h3 {
-		font-size: 18px;
+		font-size: 1.75rem;
+		line-height: 1.2;
+		letter-spacing: -0.03em;
 		font-weight: 550;
+		text-wrap: balance;
 	}
-	h4 {
-		font-size: 26px;
-		line-height: 1.25;
-		letter-spacing: -0.025em;
-		font-weight: 550;
-		margin-bottom: 12px;
+	.description {
+		margin-top: 0.75rem;
+		max-width: 46ch;
+		font-size: 1.0625rem;
+		line-height: 1.6;
 	}
-	a {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		min-height: 44px;
-		margin-top: 14px;
-		border-radius: 4px;
-		font-size: 14px;
-		font-weight: 550;
-		text-decoration: underline;
-		text-underline-offset: 5px;
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin: 1.25rem 0 0;
+		padding: 0;
+		list-style: none;
+	}
+	.chips li {
+		padding: 0.375rem 0.75rem;
+		border-radius: 0.5rem;
+		background: color-mix(in oklch, var(--background) 55%, transparent);
+		font-size: 0.875rem;
+		font-weight: 500;
+	}
+	.actions {
+		display: grid;
+		justify-items: start;
+		gap: 0.625rem;
+		margin-top: auto;
+		padding-top: 1.75rem;
 	}
 	small {
-		display: block;
-		color: var(--muted-foreground);
-		font-size: 12px;
-		margin-top: 4px;
+		font-size: 0.8125rem;
+		opacity: 0.85;
 	}
-	.beta {
-		font-size: 12px;
-		color: var(--muted-foreground);
-	}
-	@media (max-width: 760px) {
-		.section-head {
-			display: grid;
-			gap: 20px;
-		}
+
+	@media (max-width: 860px) {
 		.editors {
 			grid-template-columns: minmax(0, 1fr);
-			gap: 36px;
 		}
-		h4 {
-			font-size: 24px;
+	}
+	/* On a phone the card is narrow: zoom further into one panel so its text stays legible. */
+	@media (max-width: 560px) {
+		.image-editor .capture {
+			--w: 0.3;
+			--x: 0.7;
+			--y: 0.29;
+			--ar: 0.963;
+		}
+		.video-editor .capture {
+			--w: 0.33;
+			--x: 0.39;
+			--y: 0.2;
+			--ar: 1;
+		}
+		h3 {
+			font-size: 1.5rem;
+		}
+		.editor {
+			border-radius: 1.25rem;
 		}
 	}
 </style>

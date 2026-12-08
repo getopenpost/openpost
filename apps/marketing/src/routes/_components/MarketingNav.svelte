@@ -22,11 +22,19 @@
 	import Images from '@lucide/svelte/icons/images';
 	import { mode, toggleMode } from 'mode-watcher';
 	import PlatformGlyph from './PlatformGlyph.svelte';
+	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import * as NavigationMenu from '@openpost/ui/components/navigation-menu';
 	import ThemeImage from './ThemeImage.svelte';
 	import GitHubStarPill from './GitHubStarPill.svelte';
-	import { appUrl, docsUrl, managedSignupUrl, marketingNavigation, platforms } from '../_marketing';
+	import {
+		appUrl,
+		discordCommunityUrl,
+		docsUrl,
+		managedSignupUrl,
+		marketingNavigation,
+		platforms
+	} from '../_marketing';
 
 	type NavigationItem = { label: string; href: string };
 	type ResourceGroup = { label: string; items: readonly NavigationItem[] };
@@ -43,19 +51,49 @@
 		['/security', ShieldCheck]
 	]);
 
+	const resourceDescriptions = new Map([
+		[docsUrl, 'Set up and publish your first post.'],
+		['/guides', 'How-tos for each channel and workflow.'],
+		['/comparisons', 'OpenPost next to other tools.'],
+		['/faq', 'Plans, trials and self-hosting.'],
+		['/changelog', 'What shipped, release by release.'],
+		['/agencies', 'Client workspaces and approvals.'],
+		['/contact', 'Ask a question or get help.'],
+		['/about', 'Who builds OpenPost and why.'],
+		['/security', 'How we protect accounts and data.']
+	]);
+
 	let mobileOpen = $state(false);
 	let mobileTrigger = $state<HTMLButtonElement | null>(null);
+	let header = $state<HTMLElement | null>(null);
 	let hydrated = $state(false);
+	let scrollY = $state(0);
 	onMount(() => {
 		hydrated = true;
+		// The sheet is only for narrow screens; widening the window past it closes it.
+		const wide = matchMedia('(min-width: 1024px)');
+		const closeOnWide = () => {
+			if (wide.matches) mobileOpen = false;
+		};
+		wide.addEventListener('change', closeOnWide);
+		return () => wide.removeEventListener('change', closeOnWide);
 	});
+
+	// Lock the page behind the open sheet.
+	$effect(() => {
+		if (!mobileOpen) return;
+		const root = document.documentElement;
+		const previous = root.style.overflow;
+		root.style.overflow = 'hidden';
+		return () => {
+			root.style.overflow = previous;
+		};
+	});
+
 	const currentPath = $derived(page.url.pathname);
 	const primaryNavItems = marketingNavigation.primary;
 	const resourceGroups: readonly ResourceGroup[] = marketingNavigation.resourceGroups;
 	const navigationResourceItems = resourceGroups.flatMap((group) => group.items);
-	const mobileNavItems = marketingNavigation.mobile.filter(
-		(item) => !primaryNavItems.some((primary) => primary.href === item.href)
-	);
 
 	function isActive(href: string): boolean {
 		if (href.startsWith('http')) return false;
@@ -67,7 +105,31 @@
 		return navigationResourceItems.some((item) => isActive(item.href));
 	}
 
-	/** Opens and closes the mobile menu with a short fade and drop; reduced motion keeps the fade. */
+	function closeMobile(returnFocus = true) {
+		mobileOpen = false;
+		if (returnFocus) mobileTrigger?.focus();
+	}
+
+	/** Keeps Tab inside the bar and the open sheet. */
+	function trapFocus(event: KeyboardEvent) {
+		if (!mobileOpen || event.key !== 'Tab' || !header) return;
+		const focusable = [
+			...header.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')
+		].filter((element) => element.getClientRects().length > 0);
+		const first = focusable[0];
+		const last = focusable.at(-1);
+		if (!first || !last) return;
+		const active = document.activeElement;
+		if (event.shiftKey && (active === first || !header.contains(active))) {
+			event.preventDefault();
+			last.focus();
+		} else if (!event.shiftKey && (active === last || !header.contains(active))) {
+			event.preventDefault();
+			first.focus();
+		}
+	}
+
+	/** Opens and closes the mobile sheet with a short fade and drop; reduced motion keeps the fade. */
 	function menuTransition(_node: Element) {
 		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 		return {
@@ -82,106 +144,104 @@
 		// SAFETY: Navigation links come from maintained marketing route literals or external URLs.
 		return { href: href.startsWith('/') ? resolve(href as '/') : href };
 	}
+
+	const triggerClass =
+		'focus-ring h-10 min-h-10 rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground data-open:bg-muted data-open:text-foreground';
 </script>
 
 <svelte:window
+	bind:scrollY
 	onkeydown={(event) => {
-		if (!mobileOpen || event.key !== 'Escape' || event.defaultPrevented) return;
-		const target = event.target;
-		if (!(target instanceof Element)) return;
-		if (target !== mobileTrigger && !target.closest('#mobile-navigation')) return;
+		if (!mobileOpen || event.defaultPrevented) return;
+		if (event.key === 'Tab') return trapFocus(event);
+		if (event.key !== 'Escape') return;
 		event.preventDefault();
-		mobileOpen = false;
-		mobileTrigger?.focus();
+		closeMobile();
 	}}
 />
 
-<header class="marketing-nav sticky top-0 z-40">
-	<div class="marketing-shell flex min-h-16 items-center justify-between gap-4">
-		<div class="flex min-w-0 items-center gap-3">
-			<a
-				class="focus-ring inline-flex min-h-11 items-center gap-2 rounded-md"
-				href={resolve('/')}
-				aria-label="OpenPost home"
+<header
+	bind:this={header}
+	class="marketing-nav sticky top-0 z-40"
+	data-solid={scrollY > 4 || mobileOpen ? '' : undefined}
+>
+	<div class="marketing-shell flex h-16 items-center gap-2">
+		<a
+			class="focus-ring inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md"
+			href={resolve('/')}
+			aria-label="OpenPost home"
+		>
+			<ThemeImage
+				lightSrc="/assets/brand/logo.svg"
+				darkSrc="/assets/brand/logo-dark.svg"
+				alt=""
+				width={28}
+				height={28}
+				loading="eager"
+				class="shrink-0"
+			/>
+			<span
+				class="hidden font-brand text-[15px] leading-none font-semibold tracking-[-0.02em] min-[360px]:inline"
+				>OpenPost</span
 			>
-				<ThemeImage
-					lightSrc="/assets/brand/logo.svg"
-					darkSrc="/assets/brand/logo-dark.svg"
-					alt=""
-					width={28}
-					height={28}
-					loading="eager"
-					class="shrink-0"
-				/>
-				<span class="font-brand text-sm leading-none font-semibold tracking-[-0.02em]"
-					>OpenPost</span
-				>
-			</a>
-			<GitHubStarPill />
-		</div>
+		</a>
 
 		<NavigationMenu.Root
 			viewport={false}
-			class="absolute left-1/2 hidden -translate-x-1/2 lg:flex"
+			class="ml-6 hidden flex-none lg:flex"
 			aria-label="Primary navigation"
 		>
-			<NavigationMenu.List>
+			<NavigationMenu.List class="gap-0.5">
 				{#each primaryNavItems as item (item.href)}
 					{#if item.href === '/platforms'}
 						<NavigationMenu.Item>
 							<NavigationMenu.Trigger
 								disabled={!hydrated}
 								aria-current={isActive(item.href) ? 'page' : undefined}
-								class="focus-ring h-11 min-h-11 rounded-md px-3 text-sm text-muted-foreground hover:bg-muted/70 hover:text-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground data-open:bg-muted data-open:text-foreground"
+								class={triggerClass}
 							>
 								{item.label}
 							</NavigationMenu.Trigger>
-							<NavigationMenu.Content class="platform-menu left-1/2 -translate-x-1/2 p-0">
-								<div class="flex items-center justify-between gap-5 border-b px-4 py-3.5">
+							<NavigationMenu.Content class="platform-menu p-0">
+								<div class="flex items-center justify-between gap-5 border-b px-5 py-4">
 									<div>
 										<p class="text-sm font-semibold text-foreground">Publishing destinations</p>
-										<p class="mt-0.5 text-xs text-muted-foreground">
+										<p class="mt-0.5 text-[13px] text-muted-foreground">
 											Formats, setup needs, limits, and live-test notes.
 										</p>
 									</div>
-									<div class="flex shrink-0 items-center gap-4">
-										<NavigationMenu.Link
-											href="/platforms"
-											active={isActive('/platforms')}
-											class="focus-ring min-h-9 gap-1.5 rounded-md px-2.5 text-xs font-semibold text-foreground"
-										>
-											View all
-											<ArrowRight class="size-3.5" aria-hidden="true" />
-										</NavigationMenu.Link>
-									</div>
+									<NavigationMenu.Link
+										href="/platforms"
+										active={isActive('/platforms')}
+										class="focus-ring min-h-10 shrink-0 gap-1.5 rounded-md px-3 text-sm font-semibold text-foreground"
+									>
+										View all channels
+										<ArrowRight class="size-3.5" aria-hidden="true" />
+									</NavigationMenu.Link>
 								</div>
 
-								<ul class="grid gap-1 p-2 md:grid-cols-2">
+								<ul class="grid grid-cols-2 gap-x-2 gap-y-0.5 p-2">
 									{#each platforms as platform (platform.slug)}
 										<li>
 											<NavigationMenu.Link
 												href={`/platforms/${platform.slug}`}
 												active={isActive(`/platforms/${platform.slug}`)}
 												aria-current={isActive(`/platforms/${platform.slug}`) ? 'page' : undefined}
-												class="group/platform-link focus-ring min-h-14 w-full gap-3 rounded-lg px-3 py-2.5"
+												class="focus-ring min-h-13 w-full gap-3 rounded-lg px-3 py-2"
 											>
 												<span
-													class="flex h-12 w-14 shrink-0 items-center justify-center rounded-lg border bg-background text-foreground"
+													class="flex size-9 shrink-0 items-center justify-center rounded-md border bg-background text-foreground"
 												>
-													<PlatformGlyph platform={platform.slug} class="size-6" />
+													<PlatformGlyph platform={platform.slug} class="size-[18px]" />
 												</span>
 												<span class="min-w-0 flex-1">
 													<span class="block text-sm font-semibold text-foreground"
 														>{platform.name}</span
 													>
-													<span class="mt-0.5 block truncate text-xs text-muted-foreground"
+													<span class="block truncate text-[13px] text-muted-foreground"
 														>{platform.tag}</span
 													>
 												</span>
-												<ArrowRight
-													class="size-3.5 -translate-x-1 text-muted-foreground opacity-0 transition group-hover/platform-link:translate-x-0 group-hover/platform-link:opacity-100 group-focus-visible/platform-link:translate-x-0 group-focus-visible/platform-link:opacity-100"
-													aria-hidden="true"
-												/>
 											</NavigationMenu.Link>
 										</li>
 									{/each}
@@ -193,73 +253,45 @@
 							<NavigationMenu.Trigger
 								disabled={!hydrated}
 								aria-current={isActive(item.href) ? 'page' : undefined}
-								class="focus-ring h-11 min-h-11 rounded-md px-3 text-sm text-muted-foreground hover:bg-muted/70 hover:text-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground data-open:bg-muted data-open:text-foreground"
+								class={triggerClass}
 							>
 								{item.label}
 							</NavigationMenu.Trigger>
-							<NavigationMenu.Content class="tool-menu left-1/2 -translate-x-1/2 p-3">
+							<NavigationMenu.Content class="tool-menu p-3">
 								<div class="grid grid-cols-2 gap-3">
-									<NavigationMenu.Link
-										href="/tools/social-media-video-editor"
-										active={isActive('/tools/social-media-video-editor')}
-										class="group/tool focus-ring block overflow-hidden rounded-xl border bg-card p-0"
-									>
-										<div class="aspect-[3/2] overflow-hidden bg-black">
-											<ThemeImage
-												lightSrc="/assets/screenshots/video-editor-light.webp"
-												darkSrc="/assets/screenshots/video-editor-dark.webp"
-												alt=""
-												width={1440}
-												height={960}
-												class="tool-preview size-full object-cover object-top transition-transform duration-300 group-hover/tool:scale-[1.03] group-focus-visible/tool:scale-[1.03]"
-											/>
-										</div>
-										<span class="flex items-start gap-3 p-3">
-											<span
-												class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary transition-colors group-hover/tool:bg-primary group-hover/tool:text-primary-foreground group-focus-visible/tool:bg-primary group-focus-visible/tool:text-primary-foreground"
-											>
-												<Clapperboard class="size-4" aria-hidden="true" />
-											</span>
-											<span>
-												<span class="block text-sm font-semibold text-foreground">Video Editor</span
+									{#each [{ href: '/tools/social-media-video-editor', name: 'Video Editor', description: 'Cut, caption, record, and export for social video.', image: 'video-editor', Icon: Clapperboard }, { href: '/tools/social-media-image-editor', name: 'Image Editor', description: 'Create posts, carousels, stories, and thumbnails.', image: 'image-editor', Icon: Images }] as tool (tool.href)}
+										<NavigationMenu.Link
+											href={tool.href}
+											active={isActive(tool.href)}
+											class="group/tool focus-ring block overflow-hidden rounded-xl border bg-card p-0"
+										>
+											<div class="aspect-[3/2] overflow-hidden bg-black">
+												<ThemeImage
+													lightSrc={`/assets/screenshots/${tool.image}-light.webp`}
+													darkSrc={`/assets/screenshots/${tool.image}-dark.webp`}
+													alt=""
+													width={1440}
+													height={960}
+													class="tool-preview size-full object-cover object-top transition-transform duration-300 group-hover/tool:scale-[1.03] group-focus-visible/tool:scale-[1.03]"
+												/>
+											</div>
+											<span class="flex items-start gap-3 p-3">
+												<span
+													class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"
 												>
-												<span class="mt-0.5 block text-xs leading-5 text-muted-foreground"
-													>Cut, caption, record, and export for social video.</span
-												>
+													<tool.Icon class="size-4" aria-hidden="true" />
+												</span>
+												<span>
+													<span class="block text-sm font-semibold text-foreground"
+														>{tool.name}</span
+													>
+													<span class="mt-0.5 block text-[13px] leading-5 text-muted-foreground"
+														>{tool.description}</span
+													>
+												</span>
 											</span>
-										</span>
-									</NavigationMenu.Link>
-
-									<NavigationMenu.Link
-										href="/tools/social-media-image-editor"
-										active={isActive('/tools/social-media-image-editor')}
-										class="group/tool focus-ring block overflow-hidden rounded-xl border bg-card p-0"
-									>
-										<div class="aspect-[3/2] overflow-hidden bg-black">
-											<ThemeImage
-												lightSrc="/assets/screenshots/image-editor-light.webp"
-												darkSrc="/assets/screenshots/image-editor-dark.webp"
-												alt=""
-												width={1440}
-												height={960}
-												class="tool-preview size-full object-cover object-top transition-transform duration-300 group-hover/tool:scale-[1.03] group-focus-visible/tool:scale-[1.03]"
-											/>
-										</div>
-										<span class="flex items-start gap-3 p-3">
-											<span
-												class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary transition-colors group-hover/tool:bg-primary group-hover/tool:text-primary-foreground group-focus-visible/tool:bg-primary group-focus-visible/tool:text-primary-foreground"
-											>
-												<Images class="size-4" aria-hidden="true" />
-											</span>
-											<span>
-												<span class="block text-sm font-semibold text-foreground">Image Editor</span
-												>
-												<span class="mt-0.5 block text-xs leading-5 text-muted-foreground"
-													>Create posts, carousels, stories, and thumbnails.</span
-												>
-											</span>
-										</span>
-									</NavigationMenu.Link>
+										</NavigationMenu.Link>
+									{/each}
 								</div>
 								<div class="mt-3 border-t pt-2">
 									<NavigationMenu.Link
@@ -279,7 +311,7 @@
 								href={item.href}
 								active={isActive(item.href)}
 								aria-current={isActive(item.href) ? 'page' : undefined}
-								class="focus-ring min-h-11 rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground data-active:bg-transparent data-active:hover:bg-muted/70"
+								class="focus-ring min-h-10 rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground data-active:bg-transparent data-active:hover:bg-muted/70"
 							>
 								{item.label}
 							</NavigationMenu.Link>
@@ -291,15 +323,15 @@
 					<NavigationMenu.Trigger
 						disabled={!hydrated}
 						aria-current={resourcesActive() ? 'page' : undefined}
-						class="focus-ring h-11 min-h-11 rounded-md px-3 text-sm text-muted-foreground hover:bg-muted/70 hover:text-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground data-open:bg-muted data-open:text-foreground"
+						class={triggerClass}
 					>
 						Resources
 					</NavigationMenu.Trigger>
 					<NavigationMenu.Content class="resource-menu right-0 left-auto p-2">
-						<div class="grid grid-cols-[1.15fr_1fr] divide-x">
+						<div class="grid grid-cols-2 gap-2">
 							{#each resourceGroups as group (group.label)}
-								<div class="px-2 py-1">
-									<p class="px-3 pt-2 pb-2 text-xs font-medium text-muted-foreground">
+								<div>
+									<p class="px-3 pt-2 pb-1 text-xs font-semibold text-muted-foreground">
 										{group.label}
 									</p>
 									<ul class="grid">
@@ -310,15 +342,22 @@
 													{...navigationHref(item.href)}
 													active={isActive(item.href)}
 													aria-current={isActive(item.href) ? 'page' : undefined}
-													class="focus-ring min-h-11 w-full gap-2.5 rounded-md px-3 text-sm font-medium text-foreground"
+													class="focus-ring w-full items-start gap-3 rounded-lg px-3 py-2.5"
 												>
 													{#if Icon}
 														<Icon
-															class="size-4 shrink-0 text-muted-foreground"
+															class="mt-0.5 size-4 shrink-0 text-muted-foreground"
 															aria-hidden="true"
 														/>
 													{/if}
-													{item.label}
+													<span class="min-w-0">
+														<span class="block text-sm font-semibold text-foreground"
+															>{item.label}</span
+														>
+														<span class="mt-0.5 block text-[13px] leading-5 text-muted-foreground"
+															>{resourceDescriptions.get(item.href)}</span
+														>
+													</span>
 												</NavigationMenu.Link>
 											</li>
 										{/each}
@@ -331,88 +370,130 @@
 			</NavigationMenu.List>
 		</NavigationMenu.Root>
 
-		<div class="hidden items-center gap-1.5 lg:flex">
+		<div class="ml-auto flex items-center gap-1">
+			<div class="hidden items-center gap-1 xl:flex">
+				<GitHubStarPill compact />
+				<a
+					href={discordCommunityUrl}
+					target="_blank"
+					rel="noreferrer"
+					class="focus-ring inline-flex size-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
+					aria-label="OpenPost on Discord"
+					title="OpenPost on Discord"
+				>
+					<PlatformIcon platform="discord" class="size-[18px]" />
+				</a>
+				<span class="mx-1.5 h-5 w-px bg-border" aria-hidden="true"></span>
+			</div>
 			<Button
 				type="button"
 				variant="ghost"
 				size="icon"
-				class="size-11"
+				class="hidden size-10 lg:inline-flex"
 				aria-label={mode.current === 'dark' ? 'Use light theme' : 'Use dark theme'}
 				disabled={!hydrated}
 				onclick={toggleMode}
 			>
 				{#if mode.current === 'dark'}<Sun />{:else}<Moon />{/if}
 			</Button>
-			<Button href={`${appUrl}/login`} variant="ghost" size="sm">Sign in</Button>
-			<Button href={managedSignupUrl} size="sm">
-				Get started
-				<ArrowRight data-icon="inline-end" />
+			<a
+				href={`${appUrl}/login`}
+				class="focus-ring hidden min-h-10 items-center rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground lg:inline-flex"
+				>Sign in</a
+			>
+			<Button href={managedSignupUrl} size="lg" class="nav-cta ml-1">
+				Start free trial
+				<ArrowRight data-icon="inline-end" class="hidden sm:block" />
+			</Button>
+			<Button
+				variant="ghost"
+				size="icon"
+				class="size-11 lg:hidden"
+				aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'}
+				aria-expanded={mobileOpen}
+				disabled={!hydrated}
+				aria-controls="mobile-navigation"
+				bind:ref={mobileTrigger}
+				onclick={() => (mobileOpen = !mobileOpen)}
+			>
+				{#if mobileOpen}<X />{:else}<Menu />{/if}
 			</Button>
 		</div>
-
-		<Button
-			variant="ghost"
-			size="icon"
-			class="size-11 lg:hidden"
-			aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'}
-			aria-expanded={mobileOpen}
-			disabled={!hydrated}
-			aria-controls="mobile-navigation"
-			bind:ref={mobileTrigger}
-			onclick={() => (mobileOpen = !mobileOpen)}
-		>
-			{#if mobileOpen}<X />{:else}<Menu />{/if}
-		</Button>
 	</div>
 
 	{#if mobileOpen}
 		<nav
 			id="mobile-navigation"
-			class="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t bg-background lg:hidden"
+			class="mobile-sheet fixed inset-x-0 top-16 bottom-0 overflow-y-auto overscroll-contain border-t bg-background lg:hidden"
 			aria-label="Mobile navigation"
 			transition:menuTransition
 		>
-			<div class="marketing-shell grid gap-1 py-4">
-				{#each primaryNavItems as item (item.href)}
-					<a
-						href={resolve(item.href as '/')}
-						aria-current={isActive(item.href) ? 'page' : undefined}
-						class={[
-							'focus-ring flex min-h-11 items-center rounded-md px-3 text-sm font-medium',
-							isActive(item.href) ? 'font-semibold text-foreground' : 'text-muted-foreground'
-						]}
-						onclick={() => (mobileOpen = false)}
-					>
-						{item.label}
-					</a>
+			<div class="marketing-shell grid gap-6 pt-4 pb-8">
+				<div>
+					<p class="sheet-heading">Product</p>
+					<ul>
+						{#each primaryNavItems as item (item.href)}
+							<li>
+								<a
+									href={resolve(item.href as '/')}
+									aria-current={isActive(item.href) ? 'page' : undefined}
+									class="sheet-row focus-ring"
+									onclick={() => closeMobile(false)}
+								>
+									{item.label}
+								</a>
+							</li>
+						{/each}
+					</ul>
+				</div>
+
+				{#each resourceGroups as group (group.label)}
+					<div>
+						<p class="sheet-heading">{group.label}</p>
+						<ul>
+							{#each group.items as item (item.href)}
+								<li>
+									<a
+										{...navigationHref(item.href)}
+										aria-current={isActive(item.href) ? 'page' : undefined}
+										class="sheet-row focus-ring"
+										onclick={() => closeMobile(false)}
+									>
+										{item.label}
+									</a>
+								</li>
+							{/each}
+						</ul>
+					</div>
 				{/each}
 
-				<p class="mt-3 px-3 pt-3 text-xs font-semibold text-muted-foreground">Resources</p>
-				<div class="grid grid-cols-2 gap-1">
-					{#each mobileNavItems as item (item.href)}
+				<div class="grid gap-3 border-t pt-5">
+					<div class="flex flex-wrap items-center gap-2">
+						<GitHubStarPill label="Star on GitHub" />
 						<a
-							{...navigationHref(item.href)}
-							aria-current={isActive(item.href) ? 'page' : undefined}
-							class="focus-ring flex min-h-11 items-center rounded-md px-3 text-sm text-muted-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
-							onclick={() => (mobileOpen = false)}
+							href={discordCommunityUrl}
+							target="_blank"
+							rel="noreferrer"
+							class="focus-ring inline-flex min-h-11 items-center gap-2 rounded-md border px-3.5 text-sm font-medium"
 						>
-							{item.label}
+							<PlatformIcon platform="discord" class="size-4" />
+							Discord
 						</a>
-					{/each}
-				</div>
-				<div class="mt-4 grid grid-cols-[auto_1fr] gap-2 border-t pt-4">
-					<Button
-						type="button"
-						variant="ghost"
-						size="icon"
-						class="size-11"
-						aria-label={mode.current === 'dark' ? 'Use light theme' : 'Use dark theme'}
-						disabled={!hydrated}
-						onclick={toggleMode}
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon"
+							class="ml-auto size-11"
+							aria-label={mode.current === 'dark' ? 'Use light theme' : 'Use dark theme'}
+							disabled={!hydrated}
+							onclick={toggleMode}
+						>
+							{#if mode.current === 'dark'}<Sun />{:else}<Moon />{/if}
+						</Button>
+					</div>
+					<Button href={`${appUrl}/login`} variant="outline" class="h-12 w-full text-base"
+						>Sign in</Button
 					>
-						{#if mode.current === 'dark'}<Sun />{:else}<Moon />{/if}
-					</Button>
-					<Button href={managedSignupUrl} size="sm">Get started</Button>
 				</div>
 			</div>
 		</nav>
@@ -420,29 +501,66 @@
 </header>
 
 <style>
+	/* The hairline is always 1px, only its colour changes, so the bar never shifts. */
 	.marketing-nav {
-		border-bottom: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
-		background: color-mix(in oklch, var(--background) 88%, transparent);
-		backdrop-filter: blur(18px) saturate(140%);
+		border-bottom: 1px solid transparent;
+		background: var(--background);
+		transition:
+			background-color var(--theme-duration-slow, 240ms) var(--marketing-ease-out),
+			border-color var(--theme-duration-slow, 240ms) var(--marketing-ease-out);
+	}
+	.marketing-nav[data-solid] {
+		border-bottom-color: color-mix(in oklch, var(--border) 80%, transparent);
+		background: color-mix(in oklch, var(--background) 94%, transparent);
 	}
 
-	/* The shadcn Content ships md:w-auto; the destinations panel needs a real width. */
+	.marketing-nav :global(.nav-cta) {
+		padding-inline: 1rem;
+		font-weight: 600;
+	}
+
+	/* The shadcn Content ships md:w-auto; each panel needs a real width. */
 	:global(.platform-menu.platform-menu) {
-		width: min(46rem, calc(100vw - 2rem));
-		max-height: calc(100dvh - 7rem);
+		width: min(44rem, calc(100vw - 2rem));
+		max-height: calc(100dvh - 6rem);
 		overflow-y: auto;
 	}
 
 	:global(.resource-menu.resource-menu) {
-		width: min(28rem, calc(100vw - 2rem));
+		width: min(40rem, calc(100vw - 2rem));
 	}
 
 	:global(.tool-menu.tool-menu) {
-		width: min(38rem, calc(100vw - 2rem));
+		width: min(36rem, calc(100vw - 2rem));
+	}
+
+	.sheet-heading {
+		padding-inline: 4px;
+		padding-bottom: 4px;
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--muted-foreground);
+	}
+	.sheet-row {
+		display: flex;
+		align-items: center;
+		min-height: 48px;
+		padding-inline: 4px;
+		border-radius: 6px;
+		border-bottom: 1px solid color-mix(in oklch, var(--border) 60%, transparent);
+		font-size: 17px;
+		font-weight: 500;
+		color: var(--foreground);
+	}
+	.sheet-row[aria-current='page'] {
+		font-weight: 650;
+		text-decoration: underline;
+		text-underline-offset: 6px;
+		text-decoration-color: var(--border);
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.tool-preview {
+		.marketing-nav :global(.tool-preview) {
 			transform: none !important;
 			transition: none !important;
 		}

@@ -1,126 +1,206 @@
 <script lang="ts">
-	import { ArrowUpRight, Mail, MessageCircle } from '@lucide/svelte';
+	import { ArrowUpRight, BookOpen, Mail, MessageCircle, ShieldAlert } from '@lucide/svelte';
 	import HeroAccent from '../_components/HeroAccent.svelte';
 	import PageHero from '../_components/PageHero.svelte';
-	import { reveal } from '../_components/motion/reveal';
-	import { supportMailUrl, supportEmail, discordCommunityUrl, docsUrl } from '../_marketing';
+	import { reveal, STAGGER_MS } from '../_components/motion/reveal';
+	import {
+		supportMailUrl,
+		supportEmail,
+		discordCommunityUrl,
+		docsUrl,
+		githubUrl,
+		selfHostingDocsUrl
+	} from '../_marketing';
+
+	const securityEmail = 'openpost+security@rgo.pt';
+	// One card per need, so the best channel is the first thing a visitor sees.
+	const channels = [
+		{
+			id: 'community',
+			need: 'A question, an idea, or a bug',
+			title: 'Ask on Discord.',
+			icon: MessageCircle,
+			tone: 'lilac',
+			detail:
+				'Share what you’re making, swap ideas, and ask the community about using OpenPost. Tell us what you expected and what happened.',
+			link: { label: 'Join us on Discord', href: discordCommunityUrl },
+			note: 'Best for how-to questions and things that look broken.'
+		},
+		{
+			id: 'email',
+			need: 'Your account or billing',
+			title: 'Email us directly.',
+			icon: Mail,
+			tone: 'mint',
+			detail:
+				'For help with your account, your plan, or billing. Tell us what you need and include the email you use for OpenPost.',
+			link: { label: supportEmail, href: supportMailUrl },
+			note: 'Please leave out passwords and payment-card details.'
+		},
+		{
+			id: 'security',
+			need: 'A security issue',
+			title: 'Tell us privately.',
+			icon: ShieldAlert,
+			tone: 'plain',
+			detail:
+				'Email what happened, how to reproduce it, and the version you’re using. Please keep vulnerability reports out of public issues.',
+			link: { label: securityEmail, href: `mailto:${securityEmail}` },
+			secondary: {
+				label: 'Read the security policy',
+				href: `${githubUrl}/blob/main/.github/SECURITY.md`
+			}
+		},
+		{
+			id: 'docs',
+			need: 'Self-hosting or a walkthrough',
+			title: 'Start with the docs.',
+			icon: BookOpen,
+			tone: 'plain',
+			detail:
+				'The self-hosting guide covers installing and running your own server. The help centre covers your first post, editing images and videos, and planning your schedule.',
+			link: { label: 'Self-hosting guide', href: selfHostingDocsUrl },
+			secondary: { label: 'Open the help centre', href: docsUrl }
+		}
+	] as const;
 </script>
 
 <section class="contact marketing-shell">
-	<PageHero align="center">
+	<PageHero
+		align="center"
+		lead="A question, an idea, or something not working? Here’s the best place for each."
+	>
 		{#snippet title()}Let’s <HeroAccent>talk.</HeroAccent>{/snippet}
-		{#snippet lead()}<p>
-				A question, an idea, or something not working?<br />We’d like to hear from you.
-			</p>{/snippet}
 	</PageHero>
-	<div class="contact-options" use:reveal>
-		<section class="email">
-			<Mail size={28} />
-			<h2>Ask us directly.</h2>
-			<p>
-				For product questions, help with your account, or billing. Tell us what you need and include
-				the email you use for OpenPost.
-			</p>
-			<a href={supportMailUrl} class="focus-ring">{supportEmail}<ArrowUpRight size={20} /></a><small
-				>Please leave out passwords and payment-card details.</small
+	<div class="contact-options">
+		{#each channels as channel, index (channel.id)}
+			<section
+				class="channel"
+				data-tone={channel.tone}
+				aria-labelledby={`${channel.id}-title`}
+				use:reveal={{ delay: (index % 2) * STAGGER_MS }}
 			>
-		</section>
-		<section class="community">
-			<MessageCircle size={28} />
-			<h2>Join the conversation.</h2>
-			<p>Share what you’re making, swap ideas, and ask the community about using OpenPost.</p>
-			<a href={discordCommunityUrl} class="focus-ring"
-				>Join us on Discord <ArrowUpRight size={20} /></a
-			>
-		</section>
-	</div>
-	<div class="contact-more" use:reveal>
-		<div>
-			<h2>Looking for a walkthrough?</h2>
-			<p>
-				The help centre covers your first post, editing images and videos, and planning your
-				schedule.
-			</p>
-			<a href={docsUrl} class="focus-ring" data-sveltekit-reload
-				>Open the help centre <ArrowUpRight size={16} /></a
-			>
-		</div>
-		<p class="security-line">
-			Found a security issue? Report it privately to
-			<a href="mailto:openpost+security@rgo.pt" class="focus-ring"
-				>openpost+security@rgo.pt <ArrowUpRight size={14} /></a
-			>
-		</p>
+				<div class="channel-top">
+					<channel.icon size={24} strokeWidth={1.6} aria-hidden="true" />
+					<span class="need">{channel.need}</span>
+				</div>
+				<h2 id={`${channel.id}-title`}>{channel.title}</h2>
+				<p>{channel.detail}</p>
+				<div class="channel-links">
+					<a
+						href={channel.link.href}
+						class="focus-ring primary-link"
+						data-sveltekit-reload={channel.link.href.startsWith('https://openpo.st')
+							? ''
+							: undefined}>{channel.link.label}<ArrowUpRight size={20} aria-hidden="true" /></a
+					>
+					{#if 'secondary' in channel}
+						<a
+							href={channel.secondary.href}
+							class="focus-ring"
+							data-sveltekit-reload={channel.secondary.href.startsWith('https://openpo.st')
+								? ''
+								: undefined}
+							>{channel.secondary.label}<ArrowUpRight size={16} aria-hidden="true" /></a
+						>
+					{/if}
+				</div>
+				{#if 'note' in channel}<small>{channel.note}</small>{/if}
+			</section>
+		{/each}
 	</div>
 </section>
 
 <style>
 	.contact {
-		padding-bottom: 72px;
+		padding-bottom: clamp(4rem, 8vw, 6rem);
 	}
 	.contact-options {
 		display: grid;
-		gap: 24px;
+		gap: 20px;
 	}
-	.contact-options section {
-		border-radius: 16px;
-		padding: clamp(24px, 4vw, 48px);
+	.channel {
+		display: flex;
+		flex-direction: column;
+		border: 1px solid var(--border);
+		border-radius: 20px;
+		padding: clamp(24px, 4vw, 44px);
+		background: var(--card);
 	}
-	.email {
+	.channel[data-tone='mint'] {
+		border-color: transparent;
 		background: var(--marketing-mint);
 		color: var(--marketing-mint-ink);
 	}
-	.community {
+	.channel[data-tone='lilac'] {
+		border-color: transparent;
 		background: var(--marketing-lilac);
 		color: var(--marketing-lilac-ink);
 	}
-	h2 {
-		font-size: 32px;
-		line-height: 1.2;
-		font-weight: 550;
-		letter-spacing: -0.025em;
-		margin-top: 28px;
+	.channel-top {
+		display: flex;
+		align-items: center;
+		gap: 12px;
 	}
-	.contact-options p,
-	.contact-more p {
-		margin-top: 20px;
-		line-height: 1.75;
-		max-width: 58ch;
+	.need {
+		font-size: 14px;
+		font-weight: 600;
+		letter-spacing: 0.01em;
+	}
+	.channel[data-tone='plain'] .channel-top {
+		color: var(--muted-foreground);
+	}
+	.channel[data-tone='plain'] .channel-top > :global(svg) {
+		color: var(--primary);
+	}
+	h2 {
+		font-size: clamp(26px, 2.6vw, 34px);
+		line-height: 1.15;
+		font-weight: 550;
+		letter-spacing: -0.03em;
+		margin-top: 24px;
+	}
+	p {
+		margin-top: 14px;
+		font-size: 17px;
+		line-height: 1.65;
+		max-width: 52ch;
+	}
+	.channel[data-tone='plain'] p {
+		color: var(--muted-foreground);
+	}
+	.channel-links {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 24px;
+		margin-top: auto;
+		padding-top: 20px;
 	}
 	a {
 		display: inline-flex;
 		align-items: center;
-		gap: 10px;
+		gap: 8px;
 		min-height: 44px;
-		margin-top: 20px;
+		font-size: 15px;
 		text-decoration: underline;
 		text-underline-offset: 5px;
 		border-radius: 4px;
 		overflow-wrap: anywhere;
+	}
+	.primary-link {
+		font-size: 18px;
+		font-weight: 600;
 	}
 	a :global(svg) {
 		flex-shrink: 0;
 	}
 	small {
 		display: block;
-		margin-top: 12px;
-		font-size: 13px;
-		line-height: 1.6;
-	}
-	.contact-more {
-		display: grid;
-		gap: 40px;
-		margin-top: 64px;
-	}
-	.contact-more h2 {
-		font-size: 24px;
-		margin-top: 0;
-	}
-	.contact-more p {
-		color: var(--muted-foreground);
-	}
-	.contact-more a {
+		margin-top: 8px;
 		font-size: 14px;
+		line-height: 1.5;
+		opacity: 0.85;
 	}
 	@media (min-width: 800px) {
 		.contact-options {

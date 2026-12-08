@@ -12,6 +12,7 @@
 		height,
 		loading = 'lazy',
 		decoding = 'async',
+		fetchpriority,
 		class: className
 	}: {
 		lightSrc: string;
@@ -24,6 +25,8 @@
 		height: number;
 		loading?: 'eager' | 'lazy';
 		decoding?: 'async' | 'auto' | 'sync';
+		/** Set to 'high' on the one image that is the page's largest paint. */
+		fetchpriority?: 'high' | 'low' | 'auto';
 		class?: string;
 	} = $props();
 
@@ -47,6 +50,7 @@
 		{height}
 		{loading}
 		{decoding}
+		{fetchpriority}
 		class={className}
 	/>
 </picture>

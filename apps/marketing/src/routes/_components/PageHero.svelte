@@ -9,10 +9,12 @@
 		titleId?: string;
 		lead?: Snippet | string;
 		actions?: Snippet;
+		/** Small row under the lead (review date, reading time, counts). */
+		meta?: Snippet;
 		/** Side panel beside a start-aligned hero, stacked under it on narrow screens. */
 		aside?: Snippet;
 	}
-	let { align = 'center', title, titleId, lead, actions, aside }: Props = $props();
+	let { align = 'center', title, titleId, lead, actions, meta, aside }: Props = $props();
 </script>
 
 <!-- The title and lead keep their opacity while they enter: text that starts invisible is
@@ -33,6 +35,9 @@
 				{@render lead()}
 			</div>
 		{/if}
+		{#if meta}
+			<div class="page-hero-meta enter" style="--enter-index: 2">{@render meta()}</div>
+		{/if}
 		{#if actions}
 			<div class="page-hero-actions enter" style="--enter-index: 2">{@render actions()}</div>
 		{/if}
@@ -43,15 +48,39 @@
 </header>
 
 <style>
+	/* One rhythm for every inner page: 56px above and 40px below at 390, 88px and 56px at 1440. */
 	.page-hero {
-		padding-block: clamp(3rem, 5vw, 4.5rem) clamp(2rem, 3.5vw, 3rem);
+		padding-block: clamp(3.5rem, 6vw, 5.5rem) clamp(2.5rem, 4vw, 3.5rem);
 	}
 	h1 {
 		max-width: 20ch;
 	}
+	/* About 55 characters a line at 18px: wide enough not to stack, short enough to read. */
 	.page-hero-lead {
-		max-width: 60ch;
-		margin-top: 1.5rem;
+		max-width: 34rem;
+		margin-top: 1.25rem;
+		font-size: 1.0625rem;
+		line-height: 1.65;
+		text-wrap: pretty;
+	}
+	.page-hero-lead :global(p + p) {
+		margin-top: 0.75rem;
+	}
+	@media (min-width: 640px) {
+		.page-hero-lead {
+			max-width: 36rem;
+			margin-top: 1.5rem;
+			font-size: 1.125rem;
+		}
+	}
+	.page-hero-meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1.25rem;
+		margin-top: 1.25rem;
+		font-size: 0.875rem;
+		color: var(--muted-foreground);
 	}
 	.page-hero-actions {
 		display: flex;
@@ -67,7 +96,11 @@
 	[data-align='center'] .page-hero-lead {
 		margin-inline: auto;
 	}
-	[data-align='center'] .page-hero-actions {
+	[data-align='center'] .page-hero-lead {
+		text-wrap: balance;
+	}
+	[data-align='center'] .page-hero-actions,
+	[data-align='center'] .page-hero-meta {
 		justify-content: center;
 	}
 	.has-aside {

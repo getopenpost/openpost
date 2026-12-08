@@ -14,6 +14,7 @@
 		managedTrialNote,
 		supportMailUrl
 	} from '../../_marketing';
+	import { captures, type CaptureName } from '../../_captures';
 	import { getChannelStory } from '../_stories';
 
 	const platform = $derived.by(() => {
@@ -22,6 +23,21 @@
 		return found;
 	});
 	const story = $derived(getChannelStory(platform.slug));
+	// The hero ring sits on the last two words of the title, as on the other inner pages.
+	const titleWords = $derived(story?.title.split(' ') ?? []);
+	const titleStart = $derived(titleWords.slice(0, -2).join(' '));
+	const titleEnd = $derived(titleWords.slice(-2).join(' '));
+	// The story names a product area; the calendar is shown through its readable detail crop.
+	const visualCapture: Record<string, CaptureName> = {
+		main: 'main',
+		'image-editor': 'image-editor',
+		'video-editor': 'video-editor',
+		calendar: 'calendar-detail'
+	};
+	const capture = $derived(story ? captures[visualCapture[story.visual]] : undefined);
+	// One number format on the page: limits come from data with plain numbers, so group thousands here.
+	const withThousands = (text: string) =>
+		text.replace(/\b\d{4,}\b/g, (digits) => Number(digits).toLocaleString('en-US'));
 </script>
 
 <div class="marketing-shell channel-page">
@@ -29,9 +45,11 @@
 	{#if story}
 		<section class="channel-hero" aria-labelledby="channel-title">
 			<div>
-				<h1 id="channel-title" class="marketing-title">{story.title}</h1>
+				<h1 id="channel-title" class="marketing-title marketing-title--compact">
+					{titleStart}{' '}<HeroAccent>{titleEnd}</HeroAccent>
+				</h1>
 				<p class="marketing-copy">{story.intro}</p>
-				<Button href={managedSignupUrl} size="lg"
+				<Button href={managedSignupUrl} size="lg" class="marketing-cta"
 					>Start your free trial <ArrowRight data-icon="inline-end" /></Button
 				>
 				<p class="trial-note">{managedTrialNote}</p>
@@ -50,6 +68,27 @@
 				<figcaption>Example post. Yours starts with your business.</figcaption>
 			</figure>
 		</section>
+		<section class="spec" aria-labelledby="spec-title">
+			<h2 id="spec-title">{platform.name} formats and limits</h2>
+			<div class="spec-grid">
+				<dl class="spec-formats">
+					{#each platform.formats as format (format.name)}
+						<div>
+							<dt>{format.name}</dt>
+							<dd><span>Text</span>{withThousands(format.text)}</dd>
+							<dd><span>Media</span>{withThousands(format.media)}</dd>
+						</div>
+					{/each}
+				</dl>
+				<div class="spec-limits">
+					<h3>Limits</h3>
+					<ul>
+						{#each platform.limits as limit (limit)}<li>{withThousands(limit)}</li>{/each}
+					</ul>
+					<p class="spec-auth"><span>Connection</span>{platform.auth}</p>
+				</div>
+			</div>
+		</section>
 		<section class="channel-story">
 			<div class="story-copy">
 				{#each story.sections as section (section.title)}
@@ -61,7 +100,11 @@
 			</div>
 			<figure class="story-product">
 				<ProductScreenshot
-					src={`/assets/screenshots/${story.visual}-dark.webp`}
+					lightSrc={capture?.light}
+					darkSrc={capture?.dark}
+					lightSrcset={capture && 'lightSrcset' in capture ? capture.lightSrcset : undefined}
+					darkSrcset={capture && 'darkSrcset' in capture ? capture.darkSrcset : undefined}
+					sizes="(min-width: 960px) 55vw, 100vw"
 					alt={`OpenPost ${story.visual.replaceAll('-', ' ')} for preparing ${platform.name} content`}
 					label={`${platform.name} workflow`}
 				/>
@@ -69,7 +112,7 @@
 			</figure>
 		</section>
 		<section class="ideas-section">
-			<h2>Three ideas for your<br /><HeroAccent>next post.</HeroAccent></h2>
+			<h2>Three ideas for your next post.</h2>
 			<ul>
 				{#each story.ideas as idea (idea)}<li>
 						<ArrowRight size={20} aria-hidden="true" />{idea}
@@ -96,7 +139,7 @@
 					</p>
 					<ul>
 						{#each platform.formats as format (format.name)}<li>
-								<strong>{format.name}</strong>: {format.media}
+								<strong>{format.name}</strong>: {withThousands(format.media)}
 							</li>{/each}
 					</ul>
 				</details>
@@ -150,11 +193,12 @@
 		margin-bottom: 28px;
 	}
 	.trial-note {
-		font-size: 12px;
+		font-size: 14px;
 		color: var(--muted-foreground);
 		margin-top: 12px;
 	}
 	.channel-example {
+		margin: 0;
 		padding: clamp(20px, 4vw, 48px);
 		background: var(--marketing-lilac);
 		color: var(--marketing-lilac-ink);
@@ -178,7 +222,7 @@
 		margin-top: 20px;
 		padding-top: 16px;
 		border-top: 1px solid var(--border);
-		font-size: 13px;
+		font-size: 14px;
 		line-height: 1.7;
 	}
 	.availability p {
@@ -294,9 +338,74 @@
 	.channel-unavailable .text-link {
 		margin-left: 24px;
 	}
+	.spec {
+		padding: clamp(32px, 5vw, 56px);
+		border-radius: 16px;
+		background: var(--marketing-section);
+	}
+	.spec h2 {
+		font-size: clamp(24px, 2.4vw, 32px);
+	}
+	.spec-grid {
+		display: grid;
+		gap: 32px;
+		margin-top: 28px;
+	}
+	.spec-formats {
+		display: grid;
+		gap: 0;
+		margin: 0;
+	}
+	.spec-formats > div {
+		display: grid;
+		gap: 6px;
+		padding-block: 16px;
+		border-top: 1px solid var(--border);
+	}
+	.spec-formats dt,
+	.spec-limits h3 {
+		font-weight: 600;
+		font-size: 17px;
+	}
+	.spec-formats dd {
+		display: grid;
+		grid-template-columns: 4.5rem minmax(0, 1fr);
+		margin: 0;
+		font-size: 16px;
+		line-height: 1.5;
+		overflow-wrap: anywhere;
+	}
+	.spec-formats dd span,
+	.spec-auth span {
+		color: var(--muted-foreground);
+		font-size: 14px;
+	}
+	.spec-limits {
+		padding-top: 16px;
+		border-top: 1px solid var(--border);
+	}
+	.spec-limits ul {
+		display: grid;
+		gap: 10px;
+		margin-top: 12px;
+		padding-left: 1.1em;
+		list-style: disc;
+		font-size: 16px;
+		line-height: 1.55;
+	}
+	.spec-auth {
+		display: grid;
+		gap: 2px;
+		margin-top: 20px;
+		font-size: 16px;
+	}
 	@media (min-width: 960px) {
 		.channel-hero {
-			grid-template-columns: 1fr 1fr;
+			grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+		}
+		.spec-grid {
+			grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+			gap: 56px;
 		}
 		.channel-story {
 			grid-template-columns: 0.85fr 1.15fr;

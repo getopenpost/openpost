@@ -43,13 +43,6 @@ test.describe("landing page", () => {
       });
       expect(resolution.width).toBeGreaterThanOrEqual(resolution.needed);
     }
-    for (const mark of await features.locator('img[src*="/brand/features/"]').all()) {
-      await mark.scrollIntoViewIfNeeded();
-      await expect(mark).toHaveAttribute("alt", "");
-      await expect
-        .poll(() => mark.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
-        .toBe(true);
-    }
     await expect(
       features.getByRole("link", { name: "Connect your tools", exact: true }),
     ).toHaveAttribute("href", "https://openpo.st/docs/automate");
@@ -64,13 +57,12 @@ test.describe("landing page", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("You build the business.");
     await expect(page.getByText("14 days free. $0 today. Card required.").first()).toBeVisible();
-    await expect(page.getByRole("group", { name: "Explore OpenPost" })).toBeVisible();
-    for (const button of await page
-      .getByRole("group", { name: "Explore OpenPost" })
-      .getByRole("button")
-      .all()) {
-      await expect(button).toBeDisabled();
-    }
+    const tour = page.getByRole("tablist", { name: "Explore OpenPost" });
+    await expect(tour).toBeVisible();
+    await expect(tour.getByRole("tab", { name: "Compose" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await expect(page.getByRole("link", { name: "Start your free trial" }).first()).toHaveAttribute(
       "href",
       /app\.openpo\.st\/register\?plan=founder/,
@@ -96,7 +88,7 @@ test.describe("landing page", () => {
       const productScreenshots = page
         .locator('main img[src^="/assets/screenshots/"]')
         .filter({ visible: true });
-      await expect(productScreenshots).toHaveCount(10);
+      await expect(productScreenshots).toHaveCount(8);
       for (const image of await productScreenshots.all()) {
         await image.scrollIntoViewIfNeeded();
         await expect
@@ -106,7 +98,7 @@ test.describe("landing page", () => {
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       ).toBe(true);
-      await expect(page.getByRole("group", { name: "Explore OpenPost" })).toBeVisible();
+      await expect(page.getByRole("tablist", { name: "Explore OpenPost" })).toBeVisible();
       await expect
         .poll(() =>
           page
@@ -120,12 +112,7 @@ test.describe("landing page", () => {
         .toBe(true);
       if (process.env.OPENPOST_CAPTURE_LANDING === "1") {
         await page.evaluate(() => document.fonts.ready);
-        for (const heading of [
-          "studio-title",
-          "features-title",
-          "resources-title",
-          "stories-title",
-        ]) {
+        for (const heading of ["studio-title", "features-title", "stories-title"]) {
           await page.locator(`#${heading}`).scrollIntoViewIfNeeded();
         }
         await page.getByRole("heading", { level: 1 }).scrollIntoViewIfNeeded();

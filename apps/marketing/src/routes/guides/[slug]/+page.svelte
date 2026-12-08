@@ -3,7 +3,7 @@
 	import { marketingGuides } from '@openpost/social-images';
 	import { Button } from '@openpost/ui/components/button';
 	import { ArrowRight, ArrowLeft } from '@lucide/svelte';
-	import GuideVisual from '../GuideVisual.svelte';
+	import GuideVisual, { readingMinutes } from '../GuideVisual.svelte';
 	import type { PageData } from './$types';
 	let { data }: { data: PageData } = $props();
 	const relatedGuides = $derived.by(() => {
@@ -40,6 +40,7 @@
 					By OpenPost · Reviewed <time datetime={data.guide.reviewedAt}
 						>{reviewDateFormat.format(new Date(data.guide.reviewedAt))}</time
 					>
+					· {readingMinutes(data.guide)} min read
 				</p>
 				<p class="marketing-copy mt-6">{data.guide.answer}</p>
 				<p class="mt-6 max-w-3xl text-sm leading-6 text-muted-foreground">
@@ -71,7 +72,7 @@
 						<h2 class="text-2xl font-semibold tracking-tight">
 							{section.title}
 						</h2>
-						<p class="mt-4 leading-7 text-muted-foreground">{section.text}</p>
+						<p class="section-text mt-4 text-muted-foreground">{section.text}</p>
 						{#if section.table}
 							<table class="guide-table mt-6">
 								<caption class="mb-3 text-left text-sm font-medium">{section.table.caption}</caption
@@ -101,7 +102,7 @@
 							</table>
 						{/if}
 						{#if section.items}
-							<ul class="mt-4 list-disc space-y-3 pl-5 leading-7 text-muted-foreground">
+							<ul class="section-text mt-4 list-disc space-y-3 pl-5 text-muted-foreground">
 								{#each section.items as item (item)}<li>{item}</li>{/each}
 							</ul>
 						{/if}
@@ -291,6 +292,17 @@
 	.cell-label {
 		display: none;
 	}
+	.section-text {
+		font-size: 17px;
+		line-height: 1.7;
+	}
+	.guide-table caption {
+		font-size: 15px;
+	}
+	.guide-table tbody th {
+		color: var(--foreground);
+	}
+	/* Each row becomes a card on narrow screens: the plan or tool name leads, every cell keeps its column label. */
 	@media (max-width: 639px) {
 		.guide-table thead {
 			position: absolute;
@@ -306,19 +318,34 @@
 		.guide-table td {
 			display: block;
 		}
-		.guide-table tbody tr {
-			padding-block: 1rem;
-			border-top: 1px solid var(--border);
+		.guide-table tbody {
+			display: grid;
+			gap: 0.75rem;
 		}
-		.guide-table tbody th,
+		.guide-table tbody tr {
+			padding: 0.25rem 1rem 0.75rem;
+			border: 1px solid var(--border);
+			border-radius: 12px;
+			background: var(--card);
+		}
+		.guide-table tbody th {
+			padding: 0.75rem 0 0.5rem;
+			border-bottom: 1px solid var(--border);
+			font-size: 1.0625rem;
+		}
 		.guide-table td {
+			display: grid;
+			grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr);
+			gap: 0.75rem;
 			border: 0;
 			padding: 0.5rem 0;
+			font-size: 0.9375rem;
+			color: var(--foreground);
 		}
 		.cell-label {
 			display: block;
 			font-weight: 500;
-			color: var(--foreground);
+			color: var(--muted-foreground);
 		}
 	}
 </style>

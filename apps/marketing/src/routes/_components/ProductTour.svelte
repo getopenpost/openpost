@@ -1,363 +1,293 @@
 <script lang="ts">
 	import { ditherSurface } from '@openpost/dither';
-	import { onMount } from 'svelte';
-	import ProductScreenshot from './ProductScreenshot.svelte';
-	import Pause from '@lucide/svelte/icons/pause';
-	import Play from '@lucide/svelte/icons/play';
-	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
-	import { demoVideoUrl } from '../_marketing';
+	import ThemeImage from './ThemeImage.svelte';
+	import { captures, captureSrcset, type CaptureName } from '../_captures';
 
-	const views = [
+	/**
+	 * Each capture is cropped to the region that tells its story, so its text stays readable.
+	 * A crop is the top-left corner (x, y) and width (w) as fractions of the source image; the
+	 * frame's aspect ratio sets the height. Desktop frames are 16:9, phone frames 4:5.
+	 */
+	type Crop = { x: number; y: number; w: number };
+	type View = {
+		name: string;
+		file: CaptureName;
+		width: number;
+		height: number;
+		desktop: Crop;
+		mobile: Crop;
+		alt: string;
+		caption: string;
+	};
+
+	const views: View[] = [
 		{
 			name: 'Compose',
-			pan: 0.42,
-			icon: '/assets/brand/features/compose.svg',
-			lightSrc: '/assets/screenshots/main-light.webp',
-			darkSrc: '/assets/screenshots/main-dark.webp',
-			lightSrcset:
-				'/assets/screenshots/main-light-768.webp 768w, /assets/screenshots/main-light-1536.webp 1536w, /assets/screenshots/main-light.webp 2880w',
-			darkSrcset:
-				'/assets/screenshots/main-dark-768.webp 768w, /assets/screenshots/main-dark-1536.webp 1536w, /assets/screenshots/main-dark.webp 2880w',
-			sizes: '(max-width: 600px) calc(240vw - 80px), (max-width: 800px) calc(100vw - 32px), 1248px',
-			alt: 'OpenPost composer with a draft, six social destinations, and scheduling controls',
-			caption: 'Turn your next idea into a post.'
+			file: 'main',
+			width: 2880,
+			height: 1920,
+			desktop: { x: 0.17, y: 0, w: 0.83 },
+			mobile: { x: 0.755, y: 0.08, w: 0.245 },
+			alt: 'OpenPost composer with a draft, its channel versions, and a LinkedIn preview',
+			caption: 'One draft, a version per channel, and a live preview.'
 		},
 		{
 			name: 'Image Editor',
-			pan: 0.45,
-			icon: '/assets/brand/features/image-editor.svg',
-			lightSrc: '/assets/screenshots/image-editor-light.webp',
-			darkSrc: '/assets/screenshots/image-editor-dark.webp',
+			file: 'image-editor',
+			width: 2880,
+			height: 1920,
+			desktop: { x: 0.26, y: 0, w: 0.74 },
+			mobile: { x: 0.78, y: 0.3, w: 0.22 },
 			alt: 'OpenPost Image Editor with a tram photo, editable layers, and color controls',
-			caption: 'Build an image from editable layers.'
+			caption: 'Layers, crop, and color controls for posts, banners, and thumbnails.'
 		},
 		{
 			name: 'Video Editor',
-			pan: 0.5,
-			icon: '/assets/brand/features/video-editor.svg',
-			lightSrc: '/assets/screenshots/video-editor-light.webp',
-			darkSrc: '/assets/screenshots/video-editor-dark.webp',
+			file: 'video-editor',
+			width: 2880,
+			height: 1920,
+			desktop: { x: 0.23, y: 0.04, w: 0.77 },
+			mobile: { x: 0.752, y: 0.05, w: 0.248 },
 			alt: 'OpenPost Video Editor with a video preview and multitrack timeline',
-			caption: 'Cut, caption, and finish your video.'
+			caption: 'A preview, a multitrack timeline, and controls for each clip.'
 		},
 		{
 			name: 'Calendar',
-			pan: 0.35,
-			icon: '/assets/brand/features/calendar.svg',
-			lightSrc: '/assets/screenshots/calendar-light.webp',
-			darkSrc: '/assets/screenshots/calendar-dark.webp',
+			file: 'calendar-detail',
+			width: 2128,
+			height: 1492,
+			desktop: { x: 0, y: 0.1, w: 1 },
+			mobile: { x: 0.29, y: 0.21, w: 0.35 },
 			alt: 'OpenPost monthly calendar with scheduled publications',
-			caption: 'Keep the week in view.'
+			caption: 'Every scheduled post for the month, by day and time.'
 		},
 		{
 			name: 'Analytics',
-			pan: 0.3,
-			icon: '/assets/brand/features/analytics.svg',
-			lightSrc: '/assets/screenshots/analytics-light.webp',
-			darkSrc: '/assets/screenshots/analytics-dark.webp',
+			file: 'analytics',
+			width: 2880,
+			height: 1920,
+			desktop: { x: 0.2, y: 0.04, w: 0.75 },
+			mobile: { x: 0.22, y: 0.02, w: 0.3 },
 			alt: 'OpenPost analytics with account growth and publication results',
-			caption: 'Check the results from your connected accounts.'
+			caption: 'Visibility, engagement, and followers across your connected accounts.'
 		},
 		{
 			name: 'Media',
-			pan: 0.3,
-			icon: '/assets/brand/features/media.svg',
-			lightSrc: '/assets/screenshots/media-light.webp',
-			darkSrc: '/assets/screenshots/media-dark.webp',
+			file: 'media',
+			width: 2880,
+			height: 1920,
+			desktop: { x: 0.2, y: 0.06, w: 0.75 },
+			mobile: { x: 0.22, y: 0.17, w: 0.3 },
 			alt: 'OpenPost media library with saved photos and reusable brand assets',
-			caption: 'Keep your photos, clips, and brand assets together.'
+			caption: 'Photos, clips, and brand assets in one searchable library.'
 		},
 		{
 			name: 'Workflows',
-			pan: 0.3,
-			icon: '/assets/brand/features/workflows.svg',
-			lightSrc: '/assets/screenshots/workflows-light.webp',
-			darkSrc: '/assets/screenshots/workflows-dark.webp',
+			file: 'workflows',
+			width: 2880,
+			height: 1920,
+			desktop: { x: 0.07, y: 0.25, w: 0.7 },
+			mobile: { x: 0.23, y: 0.3, w: 0.24 },
 			alt: 'OpenPost Workflows sends breaking changes through AI writing, approval, and scheduling, while other releases become shortened drafts with tracking links',
-			caption: 'Announce breaking changes. Save smaller updates for later.'
+			caption: 'A GitHub release becomes a reviewed, scheduled announcement.'
 		}
 	];
+
+	const source = (view: View, theme: 'light' | 'dark') => captures[view.file][theme];
+	const sourceSet = (view: View, theme: 'light' | 'dark') =>
+		captureSrcset(view.file, theme, view.width);
+	// Rendered width is the frame width divided by the crop width (phones below 720px).
+	const sizes = (view: View) =>
+		`(max-width: 720px) calc((100vw - 2rem) / ${view.mobile.w}), calc(min(100vw - 3rem, 78rem) / ${view.desktop.w})`;
+	const cropStyle = (view: View) =>
+		`--x: ${view.desktop.x}; --y: ${view.desktop.y}; --w: ${view.desktop.w}; --mx: ${view.mobile.x}; --my: ${view.mobile.y}; --mw: ${view.mobile.w}`;
+
 	let selected = $state(0);
-	const SLIDE_DURATION_MS = 5_000;
-	let ready = $state(false);
-	let paused = $state(false);
-	let reducedMotion = $state(false);
-	let hovered = $state(false);
-	let visible = $state(false);
-	let progress = $state(0);
-	let container: HTMLDivElement;
-	let picker: HTMLDivElement;
-	let pickerStart = $state(true);
-	let pickerEnd = $state(false);
-	const view = $derived(views[selected]);
+	let tablist: HTMLDivElement;
 
-	function updatePickerEdges() {
-		pickerStart = picker.scrollLeft <= 1;
-		pickerEnd = picker.scrollLeft + picker.clientWidth >= picker.scrollWidth - 1;
+	function select(index: number, focus = false) {
+		selected = (index + views.length) % views.length;
+		const tab = tablist.children[selected] as HTMLElement | undefined;
+		if (!tab) return;
+		if (focus) tab.focus({ preventScroll: true });
+		// On phones the tabs scroll sideways: bring the chosen one into view without moving the page.
+		if (tablist.scrollWidth > tablist.clientWidth) {
+			const offset = tab.offsetLeft - tablist.offsetLeft;
+			const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+			tablist.scrollTo({
+				left: offset - (tablist.clientWidth - tab.offsetWidth) / 2,
+				behavior: reduced ? 'auto' : 'smooth'
+			});
+		}
 	}
 
-	// On phones the picker scrolls sideways: keep the selected view in it without
-	// moving the page.
-	$effect(() => {
-		const button = picker.children[selected] as HTMLElement | undefined;
-		if (!button || picker.scrollWidth <= picker.clientWidth) return;
-		const offset = button.getBoundingClientRect().left - picker.getBoundingClientRect().left;
-		const left = picker.scrollLeft + offset - (picker.clientWidth - button.offsetWidth) / 2;
-		picker.scrollTo({ left, behavior: reducedMotion ? 'auto' : 'smooth' });
-	});
-
-	function select(index: number) {
-		selected = index;
-		progress = 0;
+	function onkeydown(event: KeyboardEvent) {
+		const next = {
+			ArrowRight: selected + 1,
+			ArrowLeft: selected - 1,
+			Home: 0,
+			End: views.length - 1
+		}[event.key];
+		if (next === undefined) return;
+		event.preventDefault();
+		select(next, true);
 	}
-
-	onMount(() => {
-		ready = true;
-		const motion = matchMedia('(prefers-reduced-motion: reduce)');
-		const updateMotion = () => {
-			reducedMotion = motion.matches;
-		};
-		updateMotion();
-		motion.addEventListener('change', updateMotion);
-		updatePickerEdges();
-		const observer = new IntersectionObserver(([entry]) => {
-			visible = entry.isIntersecting;
-		});
-		observer.observe(container);
-		let lastTick = performance.now();
-		const timer = window.setInterval(() => {
-			const now = performance.now();
-			const elapsed = now - lastTick;
-			lastTick = now;
-			if (paused || hovered || reducedMotion || !visible || document.hidden) return;
-			progress += elapsed / SLIDE_DURATION_MS;
-			if (progress >= 1) select((selected + 1) % views.length);
-		}, 50);
-		return () => {
-			clearInterval(timer);
-			observer.disconnect();
-			motion.removeEventListener('change', updateMotion);
-		};
-	});
 </script>
 
-<div
-	data-dither-panel
-	use:ditherSurface
-	class="product-tour"
-	role="region"
-	aria-label="OpenPost screenshot tour"
-	aria-roledescription="carousel"
-	bind:this={container}
-	onpointerenter={() => (hovered = true)}
-	onpointerleave={() => (hovered = false)}
-	onfocusin={(event) => {
-		if (!(event.target instanceof Element && event.target.closest('.tour-playback'))) paused = true;
-	}}
->
+<div class="tour" data-dither-panel use:ditherSurface>
 	<div
-		class="view-picker"
-		role="group"
+		class="tabs"
+		role="tablist"
 		aria-label="Explore OpenPost"
-		bind:this={picker}
-		onscroll={updatePickerEdges}
-		data-fade-start={pickerStart ? undefined : ''}
-		data-fade-end={pickerEnd ? undefined : ''}
+		tabindex="-1"
+		bind:this={tablist}
+		{onkeydown}
 	>
-		{#each views as item, index (item.name)}
+		{#each views as view, index (view.name)}
 			<button
 				type="button"
-				disabled={!ready}
+				role="tab"
+				id={`tour-tab-${index}`}
+				aria-controls={`tour-panel-${index}`}
+				aria-selected={selected === index}
+				tabindex={selected === index ? 0 : -1}
 				class="focus-ring"
-				aria-pressed={selected === index}
-				onclick={() => select(index)}
-				><img src={item.icon} alt="" width="24" height="24" /><span>{item.name}</span><span
-					class="progress-track"
-					aria-hidden="true"
-					><span
-						style:transform={`scaleX(${selected === index ? (paused || reducedMotion ? 1 : progress) : 0})`}
-					></span></span
-				></button
+				onclick={() => select(index)}>{view.name}</button
 			>
 		{/each}
 	</div>
-	<!-- Panning or pressing the screenshot is interaction: stop the autoplay. -->
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="preview" onpointerdown={() => (paused = true)}>
-		{#key selected}
-			<ProductScreenshot
-				lightSrc={view.lightSrc}
-				darkSrc={view.darkSrc}
-				lightSrcset={view.lightSrcset}
-				darkSrcset={view.darkSrcset}
-				sizes={view.sizes}
-				alt={view.alt}
-				label={view.name}
-				priority={selected === 0}
-				pan={view.pan}
-			/>
-		{/key}
-	</div>
-	<div class="tour-footer">
-		<p aria-live={paused || reducedMotion ? 'polite' : 'off'} aria-atomic="true">{view.caption}</p>
-		{#if ready && !reducedMotion}
-			<button
-				type="button"
-				class="tour-playback focus-ring"
-				aria-label={paused ? 'Play screenshot tour' : 'Pause screenshot tour'}
-				onclick={() => (paused = !paused)}
-			>
-				{#if paused}<Play size={15} />{:else}<Pause size={15} />{/if}<span
-					>{paused ? 'Play tour' : 'Pause tour'}</span
-				>
-			</button>
-		{/if}
-		<a href={demoVideoUrl} class="focus-ring" target="_blank" rel="noreferrer"
-			><Play size={16} fill="currentColor" /> Watch the product tour <ArrowUpRight size={16} /></a
+	{#each views as view, index (view.name)}
+		<div
+			class="panel"
+			role="tabpanel"
+			id={`tour-panel-${index}`}
+			aria-labelledby={`tour-tab-${index}`}
+			hidden={selected !== index}
 		>
-	</div>
+			<figure>
+				<div class="frame" style={cropStyle(view)}>
+					<ThemeImage
+						class="shot"
+						lightSrc={source(view, 'light')}
+						darkSrc={source(view, 'dark')}
+						lightSrcset={sourceSet(view, 'light')}
+						darkSrcset={sourceSet(view, 'dark')}
+						sizes={sizes(view)}
+						alt={view.alt}
+						width={view.width}
+						height={view.height}
+						loading={index === 0 ? 'eager' : 'lazy'}
+					/>
+				</div>
+				<figcaption>{view.caption}</figcaption>
+			</figure>
+		</div>
+	{/each}
 </div>
 
 <style>
-	.product-tour {
+	.tour {
 		overflow: hidden;
 		border: 1px solid var(--border);
 		border-radius: 16px;
-		background: var(--card);
-	}
-	.view-picker {
-		display: grid;
-		grid-template-columns: repeat(7, minmax(0, 1fr));
-		gap: 0;
-		padding: 0;
-	}
-	.view-picker button {
-		position: relative;
-		flex-direction: column;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 8px;
-		min-height: 44px;
-		padding: 16px 4px;
-		border-radius: 0;
-		font-size: 13px;
-		color: var(--muted-foreground);
-		cursor: pointer;
-	}
-	.view-picker button:hover,
-	.view-picker button[aria-pressed='true'] {
-		background: var(--muted);
+		background: var(--marketing-section);
 		color: var(--foreground);
 	}
-	.preview {
-		aspect-ratio: 3 / 2;
+	.tabs {
+		display: flex;
+		gap: 4px;
+		padding: 8px;
+		overflow-x: auto;
+		overscroll-behavior-x: contain;
+		scroll-snap-type: x proximity;
+		scroll-padding-inline: 8px;
+		scrollbar-width: none;
+	}
+	.tabs::-webkit-scrollbar {
+		display: none;
+	}
+	.tabs button {
+		flex: 1 0 auto;
+		min-height: 44px;
+		padding: 0 16px;
+		border-radius: 10px;
+		font-size: 15px;
+		font-weight: 500;
+		white-space: nowrap;
+		color: var(--muted-foreground);
+		cursor: pointer;
+		scroll-snap-align: start;
+		transition:
+			background-color var(--theme-duration-normal, 160ms) var(--marketing-ease-out),
+			color var(--theme-duration-normal, 160ms) var(--marketing-ease-out);
+	}
+	.tabs button[aria-selected='true'] {
+		background: var(--background);
+		color: var(--foreground);
+		box-shadow: 0 0 0 1px var(--border);
+	}
+	.tabs button:active {
+		transform: scale(0.97);
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.tabs button:hover {
+			color: var(--foreground);
+		}
+	}
+	figure {
 		display: grid;
+	}
+	.frame {
+		position: relative;
+		overflow: hidden;
+		aspect-ratio: 16 / 9;
+		border-block: 1px solid var(--border);
 		background: var(--muted);
 	}
-	.tour-footer {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 8px 24px;
-		padding: 12px 20px;
-	}
-	.tour-footer p {
-		font-size: 14px;
-		color: var(--muted-foreground);
-	}
-	.tour-footer a {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		min-height: 44px;
-		border-radius: 4px;
-		font-size: 14px;
-		font-weight: 550;
-	}
-	.progress-track {
+	.frame :global(.shot) {
 		position: absolute;
-		inset: auto 0 0;
-		height: 3px;
-		background: var(--border);
+		top: 0;
+		left: 0;
+		width: calc(100% / var(--w));
+		max-width: none;
+		height: auto;
+		transform: translate(calc(var(--x) * -100%), calc(var(--y) * -100%));
 	}
-	.progress-track span {
-		display: block;
-		height: 100%;
-		background: var(--primary);
-		transform-origin: left;
+	.panel:not([hidden]) .frame :global(.shot) {
+		animation: tour-in 240ms var(--marketing-ease-out);
 	}
-	.tour-playback {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		min-height: 44px;
-		font-size: 12px;
-		cursor: pointer;
-		border-radius: 5px;
-		padding-inline: 8px;
+	@keyframes tour-in {
+		from {
+			opacity: 0;
+		}
 	}
-	.tour-footer p {
-		flex: 1;
+	figcaption {
+		padding: 14px 20px 16px;
+		font-size: 16px;
+		line-height: 1.5;
 	}
-	@media (max-width: 600px) {
-		/* One sideways row of views; the edges fade where more views wait. */
-		.view-picker {
-			display: flex;
-			gap: 4px;
-			padding: 8px;
-			overflow-x: auto;
-			overscroll-behavior-x: contain;
-			scroll-snap-type: x proximity;
-			scroll-padding-inline: 8px;
-			scrollbar-width: none;
-			--fade-start: 0px;
-			--fade-end: 0px;
-			mask-image: linear-gradient(
-				to right,
-				transparent,
-				#000 var(--fade-start),
-				#000 calc(100% - var(--fade-end)),
-				transparent
-			);
-		}
-		.view-picker::-webkit-scrollbar {
-			display: none;
-		}
-		.view-picker[data-fade-start] {
-			--fade-start: 32px;
-		}
-		.view-picker[data-fade-end] {
-			--fade-end: 32px;
-		}
-		.view-picker button {
+	@media (max-width: 720px) {
+		.tabs button {
 			flex: none;
-			min-width: 84px;
-			padding: 10px 12px 12px;
-			border-radius: 8px;
-			font-size: 12px;
-			white-space: nowrap;
-			scroll-snap-align: start;
+			padding: 0 14px;
 		}
-		.view-picker img {
-			width: 20px;
-			height: 20px;
+		.frame {
+			aspect-ratio: 4 / 5;
 		}
-		.progress-track {
-			inset: auto 12px 4px;
-			height: 2px;
-			border-radius: 2px;
-			overflow: hidden;
+		.frame :global(.shot) {
+			width: calc(100% / var(--mw));
+			transform: translate(calc(var(--mx) * -100%), calc(var(--my) * -100%));
 		}
-		.preview {
-			aspect-ratio: auto;
+		figcaption {
+			padding: 12px 16px 14px;
 		}
-		.tour-footer p {
-			flex-basis: 100%;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.tabs button {
+			transition: none;
 		}
-		.tour-footer {
-			padding: 12px;
+		.panel:not([hidden]) .frame :global(.shot) {
+			animation-duration: 120ms;
 		}
 	}
 </style>

@@ -78,7 +78,8 @@
 			maskContext.textBaseline = 'middle';
 			maskContext.fillText('OpenPost', 0, height * 0.5);
 			const pixels = maskContext.getImageData(0, 0, mask.width, mask.height).data;
-			step = width / (width < 500 ? 110 : 170);
+			// Phones get fewer, larger cells so the letters stay legible at a small size.
+			step = width / (width < 500 ? 84 : 170);
 			cells = [];
 			for (let y = 0, row = 0; y < height - step; y += step, row++) {
 				for (let x = 0, col = 0; x < width - step; x += step, col++) {

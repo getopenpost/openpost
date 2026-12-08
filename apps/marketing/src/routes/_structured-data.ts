@@ -1,5 +1,10 @@
 import brand from '../../../../config/public-brand.json';
-import { browserExtensions, type MarketingRouteEntry } from '@openpost/social-images';
+import { planCatalog, selfHostedDeployment } from '@openpost/plan-catalog';
+import {
+	browserExtensions,
+	marketingRouteManifest,
+	type MarketingRouteEntry
+} from '@openpost/social-images';
 import {
 	agentPublishingDocsUrl,
 	developerDocsUrl,
@@ -23,7 +28,82 @@ function pageType(path: string) {
 	return 'WebPage';
 }
 
-function pageData(entry: MarketingRouteEntry) {
+const sectionNames: Record<string, string> = {
+	'/platforms': 'Platforms',
+	'/tools': 'Free tools',
+	'/guides': 'Guides'
+};
+
+const manifestByPath = new Map(marketingRouteManifest.map((route) => [route.path, route]));
+
+// Nested catalogue pages get Home > Section > Page; top-level pages need no trail.
+function breadcrumbData(entry: MarketingRouteEntry) {
+	const section = `/${entry.path.split('/')[1]}`;
+	const sectionEntry = manifestByPath.get(section);
+	if (section === entry.path || !sectionEntry || !sectionNames[section]) return undefined;
+	const items = [
+		{ name: 'Home', item: siteUrl },
+		{ name: sectionNames[section], item: sectionEntry.canonical },
+		{ name: entry.socialTitle, item: entry.canonical }
+	];
+	return {
+		'@id': `${entry.canonical}#breadcrumb`,
+		'@type': 'BreadcrumbList',
+		itemListElement: items.map((item, index) => ({
+			'@type': 'ListItem',
+			position: index + 1,
+			...item
+		}))
+	};
+}
+
+function articleData(entry: MarketingRouteEntry) {
+	if (!entry.path.startsWith('/guides/')) return undefined;
+	return {
+		'@id': `${entry.canonical}#article`,
+		'@type': 'Article',
+		headline: entry.socialTitle,
+		description: entry.description,
+		url: entry.canonical,
+		image: entry.imageUrl,
+		inLanguage: 'en',
+		...(entry.lastModified ? { dateModified: entry.lastModified } : {}),
+		author: { '@id': organizationId },
+		publisher: { '@id': organizationId },
+		mainEntityOfPage: { '@id': `${entry.canonical}#webpage` },
+		about: { '@id': softwareId }
+	};
+}
+
+// Prices come from the plan catalogue so markup never drifts from checkout.
+function offersData() {
+	const pricingUrl = `${siteUrl}/pricing`;
+	return [
+		...planCatalog.plans.map((plan) => ({
+			'@type': 'Offer',
+			name: `OpenPost Hosted ${plan.name}`,
+			description: plan.description,
+			price: String(plan.monthly_price_usd),
+			priceCurrency: 'USD',
+			url: pricingUrl,
+			priceSpecification: {
+				'@type': 'UnitPriceSpecification',
+				price: String(plan.monthly_price_usd),
+				priceCurrency: 'USD',
+				unitText: 'MONTH'
+			}
+		})),
+		{
+			'@type': 'Offer',
+			name: 'OpenPost self-hosted',
+			price: String(selfHostedDeployment.software_fee_usd),
+			priceCurrency: 'USD',
+			url: selfHostedDeployment.documentation_url
+		}
+	];
+}
+
+function pageData(entry: MarketingRouteEntry, breadcrumb: ReturnType<typeof breadcrumbData>) {
 	const data = {
 		'@id': `${entry.canonical}#webpage`,
 		'@type': pageType(entry.path),
@@ -33,7 +113,9 @@ function pageData(entry: MarketingRouteEntry) {
 		inLanguage: 'en',
 		isPartOf: { '@id': websiteId },
 		about: { '@id': softwareId },
-		publisher: { '@id': organizationId }
+		publisher: { '@id': organizationId },
+		primaryImageOfPage: { '@type': 'ImageObject', url: entry.imageUrl },
+		...(breadcrumb ? { breadcrumb: { '@id': breadcrumb['@id'] } } : {})
 	};
 	if (entry.path === '/faq') {
 		return {
@@ -53,6 +135,9 @@ function pageData(entry: MarketingRouteEntry) {
 
 export function structuredDataForMarketingPage(entry: MarketingRouteEntry) {
 	const extension = browserExtensions.find((item) => `/tools/${item.slug}` === entry.path);
+	const breadcrumb = breadcrumbData(entry);
+	const article = articleData(entry);
+	const withOffers = entry.path === '/' || entry.path === '/pricing';
 	return {
 		'@context': 'https://schema.org',
 		'@graph': [
@@ -113,7 +198,8 @@ export function structuredDataForMarketingPage(entry: MarketingRouteEntry) {
 				subjectOf: [developerDocsUrl, agentPublishingDocsUrl, discordCommunityUrl].map((url) => ({
 					'@type': 'WebPage',
 					url
-				}))
+				})),
+				...(withOffers ? { offers: offersData() } : {})
 			},
 			{
 				'@id': `${siteUrl}/#source`,
@@ -165,7 +251,9 @@ export function structuredDataForMarketingPage(entry: MarketingRouteEntry) {
 					availableLanguage: ['English', 'Portuguese']
 				}
 			},
-			pageData(entry)
+			pageData(entry, breadcrumb),
+			...(breadcrumb ? [breadcrumb] : []),
+			...(article ? [article] : [])
 		]
 	};
 }

@@ -87,25 +87,27 @@ const toolPages = [
     name: "Social media video editor",
     title: "Free social media video editor - OpenPost Video Editor",
     description:
-      "Record or import footage, edit for four social formats, and export without a watermark.",
+      "Record or import footage, edit it for four social formats, and export your video without a watermark. Free in your browser, with no account.",
   },
   {
     slug: "social-media-image-editor",
     name: "Social media image editor",
     title: "Free social media image editor - OpenPost Image Editor",
-    description: "Create posts, carousel pages, Story slides, and thumbnails in your browser.",
+    description:
+      "Create social posts, carousel pages, Story slides, and thumbnails in your browser. Free to use, with no account and no watermark.",
   },
   {
     slug: "multi-platform-character-counter",
     name: "Multi-platform character counter",
     title: "Free social media character counter - OpenPost",
-    description: `Check one draft against the limits and counting rules for ${counterPlatforms.length} social networks.`,
+    description: `Paste one draft and check it against the character limits and counting rules for ${counterPlatforms.length} social networks at once. Free, with no account.`,
   },
   {
     slug: "post-preview-generator",
     name: "Post preview generator",
     title: "Free social post preview generator - OpenPost",
-    description: "Preview text, links, media, and supported formats before you publish.",
+    description:
+      "Preview your social post's text, links, media, and supported formats before you publish. A free post preview generator with no account needed.",
   },
   {
     slug: "thread-splitter",
@@ -118,26 +120,29 @@ const toolPages = [
     slug: "fediverse-handle-checker",
     name: "Fediverse handle checker",
     title: "Fediverse and Bluesky handle checker - OpenPost",
-    description: "Validate a Fediverse or Bluesky handle, then choose whether to run a live check.",
+    description:
+      "Check that a Fediverse or Bluesky handle is written correctly, then choose whether to run a live check. Free in your browser, with no account.",
   },
   {
     slug: "linkedin-text-formatter",
     name: "LinkedIn text formatter",
-    title: "Accessible LinkedIn post formatter - OpenPost",
+    title: "LinkedIn text formatter without fake Unicode - OpenPost",
     description:
-      "Clean up spacing, shorten paragraphs, and check length without using fake Unicode styles.",
+      "Clean up spacing, shorten paragraphs, and check the length of a LinkedIn post without fake Unicode styles that screen readers struggle with.",
   },
   {
     slug: "best-time-to-post-calculator",
     name: "Timezone posting planner",
-    title: "Free social posting schedule planner - OpenPost",
-    description: "Turn your audience hours and timezone into a weekly posting plan you can reuse.",
+    title: "Free timezone posting planner for social media - OpenPost",
+    description:
+      "Turn your audience's active hours and timezone into a weekly social media posting plan you can reuse. Free in your browser, with no account.",
   },
   {
     slug: "utm-link-builder",
     name: "UTM link builder",
     title: "Free UTM link builder - OpenPost",
-    description: "Add campaign tags to a link, then copy a clean URL for your social post.",
+    description:
+      "Add UTM campaign tags to a link, then copy a clean, trackable URL for your social post. Free in your browser, with no account needed.",
   },
 ];
 
@@ -145,10 +150,10 @@ const staticMarketingEntries = [
   {
     path: "/guides",
     key: "guides",
-    title: "Guides and tool comparisons - OpenPost",
+    title: "Social media guides and tool comparisons - OpenPost",
     socialTitle: "Make more of your work. Find a better way.",
     description:
-      "Practical guides to choosing social tools, writing useful posts, and planning your content.",
+      "Practical guides for solo founders: choose social media tools, turn product updates into posts, and schedule content across platforms.",
     label: "Guides & comparisons",
     kind: "document",
     agentRepresentation: "static",
@@ -171,7 +176,9 @@ const staticMarketingEntries = [
   ...marketingGuides.map((guide) => ({
     path: `/guides/${guide.slug}`,
     key: `guide-${guide.slug}`,
-    title: `${guide.question} - OpenPost`,
+    title:
+      guide.pageTitle ??
+      (guide.question.startsWith("OpenPost") ? guide.question : `${guide.question} - OpenPost`),
     socialTitle: guide.question,
     description: guide.socialDescription,
     label: guide.comparison ? "Tool comparison" : "Content guide",
@@ -179,11 +186,12 @@ const staticMarketingEntries = [
     agentRepresentation: "static",
     agentDiscovery: { membership: "primary" },
     priority: "0.7",
+    lastModified: guide.reviewedAt,
   })),
   {
     path: "/",
     key: "home",
-    title: "OpenPost - The all-in-one content team for solo founders",
+    title: "OpenPost - Social media content and scheduling for founders",
     socialTitle: "Your socials, on steroids.",
     description:
       "Create, edit, and schedule social content in OpenPost. Turn GitHub releases and RSS feeds into drafts with visual workflows, AI, and review steps.",
@@ -196,15 +204,28 @@ const staticMarketingEntries = [
   {
     path: "/pricing",
     key: "pricing",
-    title: "OpenPost pricing",
+    title: "Pricing: Hosted plans and free self-hosting - OpenPost",
     socialTitle: "A content system that grows with your company.",
     description:
-      "Compare OpenPost Hosted service plans with clear limits for workspaces, accounts, posts, media, and seats.",
+      "Compare OpenPost Hosted plans for solo founders, teams, and agencies, with clear limits on accounts, posts, media, and seats. Self-hosting is free.",
     label: "Hosted service plans",
     kind: "workflow",
     agentRepresentation: "static",
     agentDiscovery: { membership: "primary" },
     priority: "0.9",
+  },
+  {
+    path: "/agencies",
+    key: "agencies",
+    title: "Social media scheduling for agencies - OpenPost",
+    socialTitle: "One workspace per client.",
+    description:
+      "Give each client a separate OpenPost workspace, let clients approve posts before they are scheduled, and compare what each Hosted plan covers for client work.",
+    label: "OpenPost for agencies",
+    kind: "workflow",
+    agentRepresentation: "static",
+    agentDiscovery: { membership: "primary" },
+    priority: "0.8",
   },
   {
     path: "/platforms",
@@ -222,7 +243,7 @@ const staticMarketingEntries = [
   {
     path: "/tools",
     key: "tools",
-    title: "OpenPost free tools: post previews, threads, image & video editors",
+    title: "Free social media tools, no account needed - OpenPost",
     socialTitle: "Useful social tools. No account required.",
     description:
       "Preview social posts, split threads, format LinkedIn text, edit images and videos, or convert files. Use OpenPost's free browser tools without an account.",
@@ -235,10 +256,10 @@ const staticMarketingEntries = [
   {
     path: "/faq",
     key: "faq",
-    title: "OpenPost FAQ",
+    title: "FAQ: scheduling, free trial and billing - OpenPost",
     socialTitle: "A few answers before you start.",
     description:
-      "Answers about making content, scheduling posts, your free trial, billing, and account security.",
+      "Get quick answers about making content and scheduling posts in OpenPost, plus how your free trial, billing, and account security work.",
     label: "Frequently asked questions",
     kind: "document",
     agentRepresentation: "static",
@@ -251,7 +272,7 @@ const staticMarketingEntries = [
     title: "Security controls and responsibilities - OpenPost",
     socialTitle: "Your accounts. Your control.",
     description:
-      "See how OpenPost encrypts account keys, limits tool access, and protects sign-in sessions.",
+      "See how OpenPost encrypts account keys, limits tool access, and protects sign-in sessions, and which security tasks stay with you.",
     label: "Security",
     kind: "security",
     agentRepresentation: "static",
@@ -261,10 +282,10 @@ const staticMarketingEntries = [
   {
     path: "/trust",
     key: "trust",
-    title: "Your data and privacy - OpenPost",
+    title: "Where OpenPost stores your data and who can access it",
     socialTitle: "Where your data goes.",
     description:
-      "See where OpenPost Cloud stores your data, which services help run it, and who can access it.",
+      "See where OpenPost Cloud stores your data, which services help run it, who can access it, and how to export or delete your data.",
     label: "Your data in OpenPost",
     kind: "security",
     agentRepresentation: "static",
@@ -274,7 +295,7 @@ const staticMarketingEntries = [
   {
     path: "/about",
     key: "about",
-    title: "About OpenPost",
+    title: "About OpenPost: who builds it and why",
     socialTitle: "Why OpenPost exists and who runs it.",
     description:
       "Meet the maker behind OpenPost and the idea behind a simpler way to create and schedule content for your business.",
@@ -287,7 +308,7 @@ const staticMarketingEntries = [
   {
     path: "/contact",
     key: "contact",
-    title: "Contact OpenPost",
+    title: "Contact OpenPost: support, billing and security",
     socialTitle: "Contact OpenPost support or the community.",
     description:
       "Find the right OpenPost contact for product, account, billing, privacy, security, community, and contribution questions.",
@@ -300,9 +321,10 @@ const staticMarketingEntries = [
   {
     path: "/changelog",
     key: "changelog",
-    title: "OpenPost changelog",
+    title: "OpenPost changelog: new features, improvements and fixes",
     socialTitle: "What changed in OpenPost, in plain language.",
-    description: "See the latest tools, improvements, and fixes in OpenPost.",
+    description:
+      "Read what changed in OpenPost in plain language: new tools, improvements, and fixes, with a feed you can follow for future updates.",
     label: "Changelog",
     kind: "document",
     agentRepresentation: "static",
@@ -312,10 +334,10 @@ const staticMarketingEntries = [
   {
     path: "/privacy",
     key: "privacy",
-    title: "Privacy Policy - OpenPost",
+    title: "Privacy Policy: how OpenPost handles your data",
     socialTitle: "OpenPost privacy policy.",
     description:
-      "How OpenPost collects, uses, shares, protects, exports, and deletes hosted-service data.",
+      "Read how OpenPost collects, uses, shares, protects, exports, and deletes your data in the Hosted service, and who to contact about privacy.",
     label: "Legal",
     kind: "document",
     agentRepresentation: "static",
@@ -325,10 +347,10 @@ const staticMarketingEntries = [
   {
     path: "/terms",
     key: "terms",
-    title: "Terms of Service - OpenPost",
+    title: "Terms of Service for OpenPost Hosted accounts",
     socialTitle: "OpenPost terms of service.",
     description:
-      "Terms for hosted accounts, plans, connected networks, publishing, and acceptable use.",
+      "Read the terms for OpenPost Hosted accounts, plans and billing, connected social networks, publishing, and acceptable use of the service.",
     label: "Legal",
     kind: "document",
     agentRepresentation: "static",
@@ -338,10 +360,10 @@ const staticMarketingEntries = [
   {
     path: "/refunds",
     key: "refunds",
-    title: "Refund Policy - OpenPost",
+    title: "Refund Policy: cancellations and refunds - OpenPost",
     socialTitle: "OpenPost refund policy.",
     description:
-      "How to cancel, request a refund, report a billing error, and use mandatory consumer rights.",
+      "Learn how to cancel an OpenPost plan, request a refund, report a billing error, and use the mandatory consumer rights that apply to you.",
     label: "Legal",
     kind: "document",
     agentRepresentation: "static",
@@ -355,7 +377,7 @@ const platformEntries = platformNames.map(([slug, name]) => ({
   key: `platform-${slug}`,
   title: `${name} content and scheduling - OpenPost`,
   socialTitle: name,
-  description: `Explore ideas, editing tools, and posting options for your business on ${name}.`,
+  description: `Explore post ideas, editing tools, and posting options for your business on ${name}, and check what OpenPost supports for ${name} accounts.`,
   label: "Channel guide",
   kind: "platform",
   agentRepresentation: "platform",
@@ -365,12 +387,21 @@ const platformEntries = platformNames.map(([slug, name]) => ({
   priority: "0.7",
 }));
 
+const previewToolSlugs = new Set(previewTools.map((tool) => tool.slug));
+
+// Preview tool copy is short card text; its search description names the free tool too.
+function toolDescription(tool) {
+  if (!previewToolSlugs.has(tool.slug)) return tool.description;
+  const detail = tool.description[0].toLowerCase() + tool.description.slice(1);
+  return `Free ${tool.name}: ${detail} No account needed.`;
+}
+
 const toolEntries = toolPages.map((tool) => ({
   path: `/tools/${tool.slug}`,
   key: `tool-${tool.slug}`,
   title: tool.title,
   socialTitle: tool.name,
-  description: tool.description,
+  description: toolDescription(tool),
   label: "Free browser tool",
   kind: "tool",
   agentRepresentation: "tool",
@@ -385,7 +416,7 @@ export const marketingRouteManifest = Object.freeze(
       ...entry,
       id: `marketing:${entry.key}`,
       canonical: canonicalMarketingUrl(entry.path),
-      imageAlt: `${entry.socialTitle} OpenPost social preview.`,
+      imageAlt: `${/[.?!]$/u.test(entry.socialTitle) ? entry.socialTitle : `${entry.socialTitle}.`} ${entry.label}. OpenPost preview card.`,
     };
     return { ...resolved, imageUrl: socialImageUrl(resolved) };
   }),

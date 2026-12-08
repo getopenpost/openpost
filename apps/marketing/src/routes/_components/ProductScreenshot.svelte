@@ -19,7 +19,8 @@
 		sizes,
 		alt,
 		label,
-		priority = false
+		priority = false,
+		pan
 	}: {
 		src?: string;
 		lightSrc?: string;
@@ -30,6 +31,11 @@
 		alt: string;
 		label: string;
 		priority?: boolean;
+		/**
+		 * On phones, show the screenshot larger inside a horizontal scroller and
+		 * start it at this fraction of the scrollable width (0 = left, 1 = right).
+		 */
+		pan?: number;
 	} = $props();
 	const resolvedLightSrc = $derived(lightSrc ?? src ?? '');
 	const resolvedDarkSrc = $derived(darkSrc ?? src ?? '');
@@ -52,12 +58,17 @@
 	const activeSrc = $derived(mode.current === 'dark' ? resolvedDarkSrc : resolvedLightSrc);
 	let image: HTMLImageElement;
 	let link: HTMLAnchorElement;
+	let scroller: HTMLDivElement;
 	let zoom: Zoom | undefined;
 	let opening: Promise<Zoom> | undefined;
 	let expanded = $state(false);
 	let closeButton: HTMLButtonElement | undefined = $state();
 
 	onMount(() => {
+		if (pan !== undefined) {
+			const overflow = scroller.scrollWidth - scroller.clientWidth;
+			if (overflow > 0) scroller.scrollLeft = Math.round(overflow * pan);
+		}
 		browserZoom ??= mediumZoom([], {
 			background: 'var(--background)',
 			margin: 16,
@@ -124,33 +135,38 @@
 	}}
 />
 
-<a
-	bind:this={link}
-	href={activeSrc}
-	class="screenshot-link focus-ring"
-	onclick={toggle}
-	aria-label={`${expanded ? 'Close' : 'Enlarge'} ${label} screenshot`}
-	aria-expanded={expanded}
-	onkeydown={(event) => {
-		if (expanded && event.key === 'Tab') void close();
-	}}
->
-	<picture>
-		<source media={darkMedia} srcset={resolvedDarkSrcset} {sizes} />
-		<img
-			bind:this={image}
-			src={activeSrc}
-			srcset={activeSrcset}
-			{sizes}
-			{alt}
-			width="2880"
-			height="1920"
-			loading={priority ? 'eager' : 'lazy'}
-			fetchpriority={priority ? 'high' : 'auto'}
-		/>
-	</picture>
-	<span class="zoom-hint"><ZoomIn size={16} aria-hidden="true" /> Enlarge screenshot</span>
-</a>
+<div class="screenshot-frame" class:pannable={pan !== undefined}>
+	<div class="pan" bind:this={scroller}>
+		<a
+			bind:this={link}
+			href={activeSrc}
+			class="screenshot-link focus-ring"
+			onclick={toggle}
+			aria-label={`${expanded ? 'Close' : 'Enlarge'} ${label} screenshot`}
+			aria-expanded={expanded}
+			onkeydown={(event) => {
+				if (expanded && event.key === 'Tab') void close();
+			}}
+		>
+			<picture>
+				<source media={darkMedia} srcset={resolvedDarkSrcset} {sizes} />
+				<img
+					bind:this={image}
+					src={activeSrc}
+					srcset={activeSrcset}
+					{sizes}
+					{alt}
+					width="2880"
+					height="1920"
+					loading={priority ? 'eager' : 'lazy'}
+					fetchpriority={priority ? 'high' : 'auto'}
+				/>
+			</picture>
+		</a>
+	</div>
+	<!-- A label for the link underneath: taps pass through to it. -->
+	<span class="zoom-hint" aria-hidden="true"><ZoomIn size={16} /> Enlarge screenshot</span>
+</div>
 {#if expanded}
 	<button
 		bind:this={closeButton}
@@ -168,6 +184,10 @@
 {/if}
 
 <style>
+	.screenshot-frame {
+		position: relative;
+		min-width: 0;
+	}
 	.screenshot-link {
 		display: block;
 		position: relative;
@@ -191,6 +211,25 @@
 		gap: 6px;
 		min-height: 44px;
 		font-size: 12px;
+		pointer-events: none;
+	}
+	@media (max-width: 600px) {
+		/* Phones: keep the interface at a readable scale and let people pan it. */
+		.pannable .pan {
+			overflow-x: auto;
+			overscroll-behavior-x: contain;
+			scrollbar-width: none;
+		}
+		.pannable .pan::-webkit-scrollbar {
+			display: none;
+		}
+		.pannable .screenshot-link {
+			width: 240%;
+		}
+		.pannable .zoom-hint {
+			bottom: 8px;
+			right: 8px;
+		}
 	}
 	:global(.medium-zoom-overlay) {
 		z-index: 80;

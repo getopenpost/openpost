@@ -1,8 +1,9 @@
 <script lang="ts">
 	import HeroAccent from '../_components/HeroAccent.svelte';
+	import PageHero from '../_components/PageHero.svelte';
+	import { reveal } from '../_components/motion/reveal';
 	import { resolve } from '$app/paths';
 	import { ArrowRight, ExternalLink, Mail, MessageCircle } from '@lucide/svelte';
-	import { Button } from '@openpost/ui/components/button';
 	import {
 		discordCommunityUrl,
 		faqCategories,
@@ -21,28 +22,28 @@
 	}
 </script>
 
-<section class="faq-hero border-b">
-	<div class="marketing-shell grid gap-10 py-16 sm:py-24 lg:grid-cols-[1fr_21rem] lg:items-end">
-		<div class="max-w-4xl">
-			<h1 class="marketing-title">A few <HeroAccent>answers.</HeroAccent></h1>
-			<p class="marketing-copy mt-6">
-				Getting started, making content, and choosing a plan. Here’s what people want to know.
-			</p>
-		</div>
+<div class="marketing-shell">
+	<PageHero align="start">
+		{#snippet title()}A few <HeroAccent>answers.</HeroAccent>{/snippet}
+		{#snippet lead()}
+			<span class="balanced-lead"
+				>Getting started, making content, and choosing a plan. Here’s what people want to know.</span
+			>
+		{/snippet}
+	</PageHero>
+</div>
+
+<section class="faq-body" aria-labelledby="faq-answers-title">
+	<div class="marketing-shell faq-layout">
+		<h2 id="faq-answers-title" class="sr-only">OpenPost questions and answers</h2>
 		<nav class="faq-index" aria-label="FAQ topics">
-			<p class="text-sm font-semibold">Jump to a topic</p>
-			<ul class="mt-3">
+			<p>Jump to a topic</p>
+			<ul>
 				{#each faqCategories as category (category.id)}
 					<li><a class="focus-ring" href={`#${category.id}`}>{category.label}</a></li>
 				{/each}
 			</ul>
 		</nav>
-	</div>
-</section>
-
-<section class="section-pad" aria-labelledby="faq-answers-title">
-	<div class="marketing-shell">
-		<h2 id="faq-answers-title" class="sr-only">OpenPost questions and answers</h2>
 		<div class="faq-groups">
 			{#each faqCategories as category (category.id)}
 				{@const categoryFaqs = faqs.filter((faq) => faq.category === category.id)}
@@ -50,10 +51,11 @@
 					id={category.id}
 					class="faq-group scroll-mt-28"
 					aria-labelledby={`${category.id}-title`}
+					use:reveal
 				>
 					<div class="faq-group-heading">
 						<h3 id={`${category.id}-title`}>{category.label}</h3>
-						<p class="mt-4 text-sm text-muted-foreground">{category.description}</p>
+						<p class="mt-3 text-sm text-muted-foreground">{category.description}</p>
 					</div>
 					<div class="faq-list">
 						{#each categoryFaqs as item (item.id)}
@@ -85,16 +87,13 @@
 	</div>
 </section>
 
-<section class="contact-section border-y" aria-labelledby="faq-contact-title">
-	<div class="marketing-shell grid gap-10 py-14 lg:grid-cols-[0.72fr_1.28fr] lg:items-center">
+<section class="contact-section marketing-shell" aria-labelledby="faq-contact-title" use:reveal>
+	<div class="contact-card grid gap-10 lg:grid-cols-[0.72fr_1.28fr] lg:items-center">
 		<div>
-			<h2
-				id="faq-contact-title"
-				class="mt-4 text-3xl font-semibold tracking-[-0.035em] text-balance"
-			>
+			<h2 id="faq-contact-title" class="text-3xl font-semibold tracking-[-0.035em] text-balance">
 				Still have a question?
 			</h2>
-			<p class="mt-4 max-w-xl leading-7 text-muted-foreground">
+			<p class="mt-4 max-w-xl leading-7">
 				Email us for help with your account or billing. Join the community to swap ideas and ask
 				about using OpenPost.
 			</p>
@@ -125,58 +124,105 @@
 	</div>
 </section>
 
-<section class="section-pad text-center" aria-labelledby="faq-next-title">
-	<div class="marketing-shell">
-		<h2 id="faq-next-title" class="marketing-heading mx-auto mt-4">Take a closer look.</h2>
-		<div class="mt-8 flex flex-wrap justify-center gap-3">
-			<Button href="/#features" size="lg">Explore features</Button>
-			<Button href="/pricing" variant="outline" size="lg">Compare plans</Button>
-		</div>
-	</div>
-</section>
-
 <style>
-	.faq-hero {
-		background: var(--background);
+	.faq-body {
+		padding-block: 1rem clamp(4rem, 8vw, 6rem);
+		border-top: 1px solid var(--border);
+	}
+
+	.faq-layout {
+		display: grid;
+		gap: 2rem;
+		padding-top: 2rem;
 	}
 
 	.faq-index {
-		padding-left: 1.25rem;
-		border-left: 1px solid var(--border);
+		min-width: 0;
+	}
+
+	.faq-index p {
+		font-size: 0.875rem;
+		font-weight: 600;
 	}
 
 	.faq-index ul {
-		display: grid;
-		gap: 0.1rem;
+		display: flex;
+		gap: 0.5rem;
+		margin-top: 0.75rem;
+		/* One scrollable chip row on narrow screens; the padding keeps focus rings inside the scroller. */
+		overflow-x: auto;
+		scrollbar-width: none;
+		padding: 0.25rem;
+		margin-inline: -0.25rem;
+	}
+
+	.faq-index ul::-webkit-scrollbar {
+		display: none;
+	}
+
+	.faq-index li {
+		flex: none;
 	}
 
 	.faq-index a {
 		display: flex;
 		min-height: 2.75rem;
 		align-items: center;
-		border-radius: 0.5rem;
+		padding-inline: 1rem;
+		border: 1px solid var(--border);
+		border-radius: 999px;
 		color: var(--muted-foreground);
-		font-size: 0.82rem;
+		font-size: 0.875rem;
 		font-weight: 550;
+		white-space: nowrap;
 	}
 
 	.faq-index a:hover {
 		color: var(--foreground);
 	}
 
+	@media (min-width: 64rem) {
+		.faq-layout {
+			grid-template-columns: 12rem minmax(0, 1fr);
+			gap: clamp(3rem, 6vw, 6rem);
+			padding-top: 3rem;
+		}
+
+		.faq-index {
+			position: sticky;
+			top: 6rem;
+			align-self: start;
+			padding-left: 1.25rem;
+			border-left: 1px solid var(--border);
+		}
+
+		.faq-index ul {
+			display: grid;
+			gap: 0.1rem;
+			overflow: visible;
+			padding: 0;
+			margin-inline: 0;
+		}
+
+		.faq-index a {
+			padding-inline: 0;
+			border: 0;
+			border-radius: 0.5rem;
+		}
+	}
+
 	.faq-groups {
 		display: grid;
-		gap: clamp(4rem, 8vw, 7rem);
+		gap: clamp(3rem, 5vw, 4.5rem);
 	}
 
 	.faq-group {
 		display: grid;
-		gap: 2rem;
+		gap: 1.5rem;
 	}
 
 	.faq-group-heading h3 {
 		max-width: 28ch;
-		margin-top: 1rem;
 		font-size: clamp(1.55rem, 3vw, 2.25rem);
 		font-weight: 620;
 		line-height: 1.12;
@@ -242,13 +288,26 @@
 		height: 0.85rem;
 	}
 
+	.balanced-lead {
+		display: block;
+		text-wrap: balance;
+	}
+
 	.contact-section {
-		background: color-mix(in oklch, var(--muted) 32%, var(--background));
+		padding-block: 0 clamp(4rem, 8vw, 6rem);
+	}
+
+	.contact-card {
+		--card-rule: color-mix(in oklch, var(--marketing-mint-ink) 20%, transparent);
+		padding: clamp(24px, 4vw, 48px);
+		border-radius: 16px;
+		background: var(--marketing-mint);
+		color: var(--marketing-mint-ink);
 	}
 
 	.contact-actions {
 		display: grid;
-		border-block: 1px solid var(--border);
+		border-block: 1px solid var(--card-rule);
 	}
 
 	.contact-action {
@@ -263,7 +322,7 @@
 	}
 
 	.contact-action + .contact-action {
-		border-top: 1px solid var(--border);
+		border-top: 1px solid var(--card-rule);
 	}
 
 	.contact-action > span:first-child {
@@ -271,10 +330,10 @@
 		width: 2.5rem;
 		height: 2.5rem;
 		place-items: center;
-		border: 1px solid var(--border);
+		border: 1px solid var(--card-rule);
 		border-radius: 0.75rem;
-		background: var(--background);
-		color: var(--primary);
+		background: color-mix(in oklch, var(--marketing-mint-ink) 8%, transparent);
+		color: inherit;
 	}
 
 	.contact-action > span:first-child :global(svg),
@@ -290,16 +349,10 @@
 
 	.contact-action small {
 		margin-top: 0.2rem;
-		color: var(--muted-foreground);
+		color: inherit;
+		opacity: 0.8;
 		font-size: 0.75rem;
 		line-height: 1.4;
-	}
-
-	@media (min-width: 56rem) {
-		.faq-group {
-			grid-template-columns: minmax(15rem, 0.72fr) minmax(0, 1.28fr);
-			gap: clamp(3rem, 7vw, 7rem);
-		}
 	}
 
 	@media (prefers-reduced-motion: reduce) {

@@ -1,15 +1,10 @@
-<script lang="ts">
-	import { onMount } from 'svelte';
-	import Github from '@lucide/svelte/icons/github';
-	import { appUrl, githubUrl } from '../_marketing';
+<script lang="ts" module>
+	import { appUrl } from '../_marketing';
 
-	const starCountURL = `${appUrl}/api/v1/github-stars`;
-	let starCount = $state<number | null>(null);
-
-	onMount(() => {
-		let cancelled = false;
-
-		void fetch(starCountURL, { cache: 'no-store' })
+	// The header and footer both show the count; one request serves every instance on a page.
+	let starCountRequest: Promise<number | null> | undefined;
+	function loadStarCount() {
+		starCountRequest ??= fetch(`${appUrl}/api/v1/github-stars`, { cache: 'no-store' })
 			.then(async (response) => {
 				if (!response.ok) return null;
 				// SAFETY: The value is checked for an integer and non-negative range immediately below.
@@ -18,18 +13,51 @@
 				if (count === undefined || !Number.isSafeInteger(count) || count < 0) return null;
 				return count;
 			})
-			.catch(() => null)
-			.then((count) => {
-				if (!cancelled) starCount = count;
-			});
+			.catch(() => null);
+		return starCountRequest;
+	}
+</script>
 
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import Github from '@lucide/svelte/icons/github';
+	import { githubUrl } from '../_marketing';
+
+	/** With a label the link always renders (as a button) and the count joins it once loaded. */
+	let { label, class: className = '' }: { label?: string; class?: string } = $props();
+
+	let starCount = $state<number | null>(null);
+
+	onMount(() => {
+		let cancelled = false;
+		void loadStarCount().then((count) => {
+			if (!cancelled) starCount = count;
+		});
 		return () => {
 			cancelled = true;
 		};
 	});
 </script>
 
-{#if starCount !== null}
+{#if label}
+	<a
+		href={githubUrl}
+		target="_blank"
+		rel="noreferrer"
+		class={[
+			'focus-ring inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md border px-3.5 text-sm font-medium tabular-nums transition-colors',
+			className
+		]}
+	>
+		<Github class="size-4" aria-hidden="true" />
+		{label}
+		{#if starCount !== null}
+			<span class="star-count rounded-full px-2 py-0.5 text-xs"
+				>{starCount}<span class="sr-only"> stars</span></span
+			>
+		{/if}
+	</a>
+{:else if starCount !== null}
 	<a
 		href={githubUrl}
 		target="_blank"
@@ -43,3 +71,9 @@
 		<span>{starCount}</span>
 	</a>
 {/if}
+
+<style>
+	.star-count {
+		background: color-mix(in oklch, currentColor 10%, transparent);
+	}
+</style>

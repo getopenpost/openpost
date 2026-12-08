@@ -30,15 +30,16 @@ for (const entry of marketingSocialEntries) {
 
 	const image = entry.imageUrl;
 	imageUrls.add(image);
-	const serializedImage = image.replaceAll('&', '&amp;');
+	// Svelte writes attribute values with ampersands escaped, so compare against that form.
+	const serialized = (value) => value.replaceAll('&', '&amp;');
 	const expected = [
-		['property="og:title"', entry.socialTitle],
-		['property="og:description"', entry.description],
+		['property="og:title"', serialized(entry.socialTitle)],
+		['property="og:description"', serialized(entry.description)],
 		['property="og:url"', entry.canonical],
-		['property="og:image"', serializedImage],
-		['property="og:image:alt"', entry.imageAlt],
+		['property="og:image"', serialized(image)],
+		['property="og:image:alt"', serialized(entry.imageAlt)],
 		['name="twitter:card"', 'summary_large_image'],
-		['name="twitter:image"', serializedImage]
+		['name="twitter:image"', serialized(image)]
 	];
 
 	for (const [attribute, value] of expected) {

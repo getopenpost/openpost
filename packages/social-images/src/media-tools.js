@@ -80,7 +80,7 @@ export const mediaConversionTools = [
   {
     slug: "video-codec-converter",
     name: "Video codec converter",
-    title: "Free video codec converter, H.264, H.265, VP9 and AV1 - OpenPost",
+    title: "Video codec converter: H.264, H.265, VP9, AV1 - OpenPost",
     description:
       "Change your video codec with the encoders available on your device. Choose a container, codec and bitrate, then download locally.",
     category: "Video",
@@ -90,7 +90,7 @@ export const mediaConversionTools = [
   {
     slug: "video-compressor",
     name: "Video compressor",
-    title: "Free video compressor, adjust bitrate and resolution - OpenPost",
+    title: "Free video compressor, no watermark - OpenPost",
     description:
       "Reduce video size by choosing a lower bitrate or resolution. Compress locally, compare the output size, and download without a watermark.",
     category: "Video",
@@ -131,7 +131,7 @@ export const mediaConversionTools = [
   {
     slug: "media-info",
     name: "Video and audio file info",
-    title: "Check video and audio codecs, dimensions and duration - OpenPost",
+    title: "Video and audio file info: codecs and duration - OpenPost",
     description:
       "Inspect a media file's container, codecs, dimensions, audio channels and duration without uploading it. Free, private, and no account required.",
     category: "Video",

@@ -33,6 +33,8 @@ export interface SocialEntry {
 
 export interface MarketingRouteEntry extends SocialEntry {
   priority: string;
+  /** ISO date of the last content review, for pages that record one. */
+  lastModified?: string;
   agentRepresentation: "static" | "platform" | "tool";
   agentDiscovery: {
     membership: "primary" | "optional" | "unlisted";

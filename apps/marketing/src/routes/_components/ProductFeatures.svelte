@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { ditherSurface } from '@openpost/dither';
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
@@ -6,49 +7,106 @@
 	import FilePenLine from '@lucide/svelte/icons/file-pen-line';
 	import Check from '@lucide/svelte/icons/check';
 	import ThemeImage from './ThemeImage.svelte';
+	import AnalyticsSample from './landing/AnalyticsSample.svelte';
+	import { reveal, STAGGER_MS } from './motion/reveal';
 	const detailScreenshotSizes = '(max-width: 760px) calc(100vw - 64px), 50vw';
-	const features = [
+	const ideaSteps = [
+		{ title: 'Find your idea', text: 'Start from a brief or a blank page.' },
+		{ title: 'Choose a direction', text: 'Compare five ways to tell the story.' },
+		{ title: 'Make each channel fit', text: 'Review the drafts, then make them yours.' }
+	];
+	const STEP_MS = 2400;
+	let stepList: HTMLOListElement | undefined = $state();
+	let stepsVisible = $state(false);
+	let stepsHovered = $state(false);
+	let activeStep = $state(-1);
+
+	// Explains the order of the steps: the highlight walks through them while the panel is on screen.
+	$effect(() => {
+		if (!stepList || typeof IntersectionObserver === 'undefined') return;
+		const observer = new IntersectionObserver(([entry]) => (stepsVisible = entry.isIntersecting), {
+			threshold: 0.4
+		});
+		observer.observe(stepList);
+		return () => observer.disconnect();
+	});
+	$effect(() => {
+		if (!stepsVisible || stepsHovered) return;
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		untrack(() => {
+			if (activeStep < 0) activeStep = 0;
+		});
+		const timer = window.setInterval(
+			() => (activeStep = (activeStep + 1) % ideaSteps.length),
+			STEP_MS
+		);
+		return () => window.clearInterval(timer);
+	});
+
+	const tileTones = ['mint', 'blue', 'lilac'] as const;
+	type Feature = {
+		title: string;
+		icon: string;
+		text: string;
+		href: string;
+		link: string;
+		/** A real product screenshot, cropped in CSS. Features without one show their artwork. */
+		screenshot?: { light: string; dark: string; alt: string; crop?: string };
+	};
+	const features: Feature[] = [
 		{
 			title: 'Your media library',
 			icon: '/assets/brand/features/media.svg',
-			text: 'Keep templates, brand assets, and fonts ready to reuse. Find files with tags, collections, and favorites. Draft alt text with AI.',
+			text: 'Brand assets, templates, and fonts in one place, with tags, collections, and AI alt text.',
 			href: 'https://openpo.st/docs/guides/media-library',
-			link: 'Organize your media'
+			link: 'Organize your media',
+			screenshot: {
+				light: '/assets/screenshots/media-light.webp',
+				dark: '/assets/screenshots/media-dark.webp',
+				alt: 'OpenPost media library with a grid of saved images'
+			}
 		},
 		{
 			title: 'Grow your network',
 			icon: '/assets/brand/features/grow.svg',
-			text: 'Find people to follow on Bluesky and Mastodon. Review recommendations and mutual connections, then choose who to follow.',
+			text: 'Find people to follow on Bluesky and Mastodon, with mutual connections shown.',
 			href: 'https://openpo.st/docs/guides/find-people',
 			link: 'Explore Grow'
 		},
 		{
 			title: 'Auto repost',
 			icon: '/assets/brand/features/repost.svg',
-			text: 'Give a post another turn. Manage repost rules in Workflows, with delays, engagement gates, and overrides for individual posts.',
+			text: 'Give a post another turn, with delays, engagement gates, and per-post overrides.',
 			href: 'https://openpo.st/docs/workflows/runs#reposts',
 			link: 'Set repost rules'
 		},
 		{
 			title: 'Inbox and DMs',
 			icon: '/assets/brand/features/inbox.svg',
-			text: 'Follow conversations and reply to comments and messages from supported connected accounts.',
+			text: 'Reply to comments and messages from supported connected accounts.',
 			href: 'https://openpo.st/docs/guides/inbox',
 			link: 'See inbox support'
 		},
 		{
 			title: 'Connect your tools',
 			icon: '/assets/brand/features/automation.svg',
-			text: 'Bring OpenPost into the tools you already use. Call the TypeScript SDK, install the CLI from npm, draft with your AI assistant, or connect a workflow in n8n.',
+			text: 'Use the TypeScript SDK, the CLI, your AI assistant, or an n8n workflow.',
 			href: 'https://openpo.st/docs/automate',
 			link: 'Connect your tools'
 		},
 		{
 			title: 'Teams and security',
 			icon: '/assets/brand/features/workspaces.svg',
-			text: 'Separate workspaces and member roles. Sign in with passkeys or two-factor authentication and manage active sessions.',
+			text: 'Separate workspaces and roles, passkeys, two-factor sign-in, and active sessions.',
 			href: 'https://openpo.st/docs/guides/workspaces',
-			link: 'Explore account security'
+			link: 'Explore account security',
+			screenshot: {
+				light: '/assets/screenshots/team-light.webp',
+				dark: '/assets/screenshots/team-dark.webp',
+				alt: 'OpenPost workspace members with Admin, Editor, Client and Viewer roles',
+				// Zoom into the members list: names, emails and role pickers.
+				crop: '--crop-top: -86%; --crop-left: -80%; --crop-width: 200%'
+			}
 		}
 	];
 </script>
@@ -58,13 +116,13 @@
 	class="product-features marketing-shell section-pad"
 	aria-labelledby="features-title"
 >
-	<div class="section-head">
+	<div class="section-head" use:reveal>
 		<h2 id="features-title" class="section-heading">
 			From the first idea<br />to the next conversation.
 		</h2>
 		<p>Write, schedule, publish, and follow up.<br />Keep it all in one workspace.</p>
 	</div>
-	<article class="schedule feature-panel">
+	<article class="schedule feature-panel" use:reveal>
 		<div class="copy">
 			<h3 class="feature-heading">
 				<img
@@ -76,8 +134,8 @@
 				/><span>A posting rhythm<br />you can keep.</span>
 			</h3>
 			<p>
-				Pick a time or use your next free posting slot. Plan the week in your calendar, stagger
-				channels, and get a reminder when the queue runs low.
+				Plan the week in your calendar, use your next free slot, and get a reminder when the queue
+				runs low.
 			</p>
 			<a class="focus-ring" href="https://openpo.st/docs/guides/scheduling" data-sveltekit-reload
 				>Plan your publishing <ArrowUpRight size={17} /></a
@@ -98,7 +156,7 @@
 		</div>
 	</article>
 	<div class="feature-pair">
-		<article data-dither-panel use:ditherSurface class="feature-panel ai">
+		<article data-dither-panel use:ditherSurface use:reveal class="feature-panel ai">
 			<div class="copy">
 				<h3 class="feature-heading">
 					<img
@@ -110,37 +168,37 @@
 					/><span>Start with an idea.<br />Or find one with Ideate.</span>
 				</h3>
 				<p>
-					Explore ideas and compare directions. Use Social Sets to choose an account group, build
-					drafts for each channel, and review every version.
+					Explore ideas, choose an account group with Social Sets, and review a draft for every
+					channel.
 				</p>
 				<a class="focus-ring" href="https://openpo.st/docs/guides/ideas" data-sveltekit-reload
 					>Explore AI writing <ArrowUpRight size={17} /></a
 				>
 			</div>
-			<ol class="idea-steps" aria-label="Build with AI">
-				<li>
-					<span>01</span>
-					<div>
-						<strong>Find your idea</strong><small>Start from a brief or a blank page.</small>
-					</div>
-				</li>
-				<li>
-					<span>02</span>
-					<div>
-						<strong>Choose a direction</strong><small>Compare five ways to tell the story.</small>
-					</div>
-				</li>
-				<li>
-					<span>03</span>
-					<div>
-						<strong>Make each channel fit</strong><small
-							>Review the drafts, then make them yours.</small
-						>
-					</div>
-				</li>
+			<ol
+				class="idea-steps"
+				aria-label="Build with AI"
+				bind:this={stepList}
+				onpointerenter={() => (stepsHovered = true)}
+				onpointerleave={() => (stepsHovered = false)}
+			>
+				{#each ideaSteps as step, index (step.title)}
+					<li
+						class:active={index === activeStep}
+						use:reveal={{ delay: 120 + index * 80, kind: 'fade' }}
+					>
+						<span>0{index + 1}</span>
+						<div><strong>{step.title}</strong><small>{step.text}</small></div>
+					</li>
+				{/each}
 			</ol>
 		</article>
-		<article data-dither-panel use:ditherSurface class="feature-panel memes">
+		<article
+			data-dither-panel
+			use:ditherSurface
+			use:reveal={{ delay: STAGGER_MS }}
+			class="feature-panel memes"
+		>
 			<div class="copy">
 				<h3 class="feature-heading">
 					<img
@@ -152,8 +210,8 @@
 					/><span>Sometimes a meme<br />says it better.</span>
 				</h3>
 				<p>
-					Pick a template, write the captions, and swap in your images. Save the result to Media or
-					attach it to your post.
+					Pick a template, write the captions, swap in your images, then save to Media or attach it
+					to a post.
 				</p>
 				<a
 					class="focus-ring"
@@ -176,7 +234,7 @@
 			</div>
 		</article>
 	</div>
-	<article class="analytics feature-panel">
+	<article class="analytics feature-panel" use:reveal>
 		<div class="copy">
 			<h3 class="feature-heading">
 				<img
@@ -188,28 +246,18 @@
 				/><span>See what people respond to.</span>
 			</h3>
 			<p>
-				Follow views, reach, engagement, and audience changes. Compare posts using the metrics your
-				connected platforms provide, then repurpose a post into a fresh draft.
+				Follow views, reach, and engagement from your connected platforms, then repurpose a post
+				into a fresh draft.
 			</p>
 			<a class="focus-ring" href="https://openpo.st/docs/guides/analytics" data-sveltekit-reload
 				>Explore analytics <ArrowUpRight size={17} /></a
 			>
 		</div>
 		<div class="visual blue">
-			<ThemeImage
-				lightSrc="/assets/screenshots/analytics-detail-light.webp"
-				darkSrc="/assets/screenshots/analytics-detail-dark.webp"
-				lightSrcset="/assets/screenshots/analytics-detail-light-768.webp 768w, /assets/screenshots/analytics-detail-light-1536.webp 1536w, /assets/screenshots/analytics-detail-light.webp 2188w"
-				darkSrcset="/assets/screenshots/analytics-detail-dark-768.webp 768w, /assets/screenshots/analytics-detail-dark-1536.webp 1536w, /assets/screenshots/analytics-detail-dark.webp 2188w"
-				sizes={detailScreenshotSizes}
-				alt="Daily views chart in OpenPost analytics"
-				width={2188}
-				height={656}
-				loading="lazy"
-			/>
+			<AnalyticsSample />
 		</div>
 	</article>
-	<article class="workflows feature-panel">
+	<article class="workflows feature-panel" use:reveal>
 		<div class="copy">
 			<h3 class="feature-heading">
 				<img
@@ -222,8 +270,8 @@
 				<span>Turn updates into posts<br />with Workflows.</span>
 			</h3>
 			<p>
-				Build a workflow from a GitHub release, an RSS feed, or a schedule. Turn updates into
-				drafts, add AI or conditions, and keep a review step before scheduling.
+				Turn a GitHub release, an RSS feed, or a schedule into drafts, with AI, conditions, and a
+				review step.
 			</p>
 			<a class="focus-ring" href="https://openpo.st/docs/workflows" data-sveltekit-reload
 				>Build your first workflow <ArrowUpRight size={17} /></a
@@ -257,13 +305,34 @@
 		</div>
 	</article>
 	<div class="more-features">
-		{#each features as feature (feature.title)}
-			<article>
-				<h3 class="feature-heading">
-					<img src={feature.icon} alt="" width="36" height="36" loading="lazy" /><span
-						>{feature.title}</span
-					>
-				</h3>
+		{#each features as feature, index (feature.title)}
+			<article
+				class="feature-card"
+				data-dither-panel
+				use:ditherSurface={{ interactive: true }}
+				use:reveal={{ delay: (index % 3) * STAGGER_MS }}
+			>
+				<div
+					class={['tile', tileTones[index % tileTones.length]]}
+					data-dither-panel
+					use:ditherSurface
+				>
+					{#if feature.screenshot}
+						<div class="tile-window" style={feature.screenshot.crop}>
+							<ThemeImage
+								lightSrc={feature.screenshot.light}
+								darkSrc={feature.screenshot.dark}
+								alt={feature.screenshot.alt}
+								width={2880}
+								height={1920}
+								loading="lazy"
+							/>
+						</div>
+					{:else}
+						<img class="tile-art" src={feature.icon} alt="" width="96" height="96" loading="lazy" />
+					{/if}
+				</div>
+				<h3>{feature.title}</h3>
 				<p>{feature.text}</p>
 				<a class="focus-ring" href={feature.href} data-sveltekit-reload
 					>{feature.link} <ArrowUpRight size={16} /></a
@@ -411,24 +480,108 @@
 		margin-top: 3px;
 		color: var(--foreground);
 	}
+	.idea-steps li {
+		position: relative;
+	}
+	.idea-steps li::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		box-shadow: inset 0 0 0 1.5px var(--marketing-lilac-ink, var(--foreground));
+		opacity: 0;
+		transition: opacity var(--theme-duration-slow, 240ms) var(--marketing-ease-out);
+		pointer-events: none;
+	}
+	.idea-steps li.active::after {
+		opacity: 1;
+	}
 	.more-features {
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 32px;
+		gap: 16px;
 		margin-top: 48px;
 	}
-	.more-features article {
+	.feature-card {
+		--dither-enabled: 1;
 		display: flex;
 		flex-direction: column;
 		align-items: start;
+		padding: 24px;
+		border: 1px solid var(--border);
+		border-radius: 14px;
+		background: var(--card);
 	}
-	.more-features h3 {
-		font-size: 20px;
-		margin-block: 0 12px;
+	.feature-card::before {
+		opacity: 0;
+		transition: opacity var(--theme-duration-slow, 240ms) var(--marketing-ease-out);
 	}
-	.more-features p {
-		font-size: 14px;
+	@media (hover: hover) and (pointer: fine) {
+		.feature-card:hover::before {
+			opacity: 0.1;
+		}
+	}
+	.feature-card:focus-within::before {
+		opacity: 0.1;
+	}
+	/* A tinted, dithered tile on top of each card: a tight product crop, or the feature's artwork. */
+	.tile {
+		position: relative;
+		width: 100%;
+		aspect-ratio: 16 / 9;
+		overflow: hidden;
+		border-radius: 10px;
+	}
+	.tile.mint {
+		background-color: var(--marketing-mint);
+		color: var(--marketing-mint-ink);
+	}
+	.tile.blue {
+		background-color: var(--marketing-blue);
+		color: var(--marketing-blue-ink);
+	}
+	.tile.lilac {
+		background-color: var(--marketing-lilac);
+		color: var(--marketing-lilac-ink);
+	}
+	.tile-art {
+		position: absolute;
+		inset: 0;
+		width: 96px;
+		height: 96px;
+		margin: auto;
+	}
+	.tile-window {
+		position: absolute;
+		inset: 16px 0 0 16px;
+		overflow: hidden;
+		border: 1px solid color-mix(in oklab, currentColor 18%, transparent);
+		border-right: 0;
+		border-bottom: 0;
+		border-top-left-radius: 8px;
+		background: var(--background);
+	}
+	/* Default crop zooms into the media grid; a screenshot can set its own --crop-* values. */
+	.tile-window :global(img) {
+		position: absolute;
+		top: var(--crop-top, -27%);
+		left: var(--crop-left, -44%);
+		width: var(--crop-width, 190%);
+		max-width: none;
+		height: auto;
+	}
+	.feature-card h3 {
+		margin-top: 20px;
+		font-size: 19px;
+	}
+	.feature-card p {
 		flex: 1;
+		margin-top: 8px;
+		font-size: 14px;
+		line-height: 1.55;
+	}
+	.feature-card a {
+		margin-top: 8px;
 	}
 	@media (max-width: 960px) {
 		.more-features {
@@ -486,7 +639,26 @@
 	@media (max-width: 480px) {
 		.more-features {
 			grid-template-columns: minmax(0, 1fr);
-			gap: 28px;
+			gap: 12px;
+		}
+		.feature-card {
+			padding: 16px;
+		}
+		.tile {
+			aspect-ratio: 2 / 1;
+		}
+		.tile-art {
+			width: 72px;
+			height: 72px;
+		}
+		.feature-card h3 {
+			margin-top: 16px;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.idea-steps li::after,
+		.feature-card::before {
+			transition-duration: 0ms;
 		}
 	}
 </style>

@@ -9,7 +9,7 @@
 	} from '@openpost/social-images';
 	import { ModeWatcher } from 'mode-watcher';
 	import { onMount } from 'svelte';
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, onNavigate } from '$app/navigation';
 	import {
 		captureTelemetryPageView,
 		captureTelemetryEvent,
@@ -29,6 +29,23 @@
 	const agentMarkdown = $derived(marketingAgentMarkdownUrl(social));
 	const structuredData = $derived(structuredDataForMarketingPage(social));
 	const structuredDataJSON = $derived(JSON.stringify(structuredData).replaceAll('<', '\\u003c'));
+
+	onNavigate((navigation) => {
+		// Entrances belong to the first page of a visit, not to every in-site navigation.
+		document.documentElement.classList.remove('landing');
+		if (
+			!document.startViewTransition ||
+			navigation.from?.url.pathname === navigation.to?.url.pathname ||
+			matchMedia('(prefers-reduced-motion: reduce)').matches
+		)
+			return;
+		return new Promise((resolve) => {
+			document.startViewTransition(async () => {
+				resolve();
+				await navigation.complete;
+			});
+		});
+	});
 
 	afterNavigate((navigation) => {
 		if (navigation.shallow && navigation.type === 'goto') return;

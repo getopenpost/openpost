@@ -1077,6 +1077,8 @@ export const productionProjections = {
       ...marketingRouteManifest.map((entry) => entry.canonical),
       ...docsSocialEntries.map((entry) => entry.canonical),
       "https://openpo.st/docs/openapi.json",
+      // The Atom feed is a prerendered endpoint, not a catalogued page; the changelog links to it.
+      "https://openpo.st/changelog.xml",
     ],
     knownArtifactURLs: [
       documentationMarkdownURL("/"),

@@ -3,7 +3,10 @@
 	import { Input } from '@openpost/ui/components/input';
 	import { Button } from '@openpost/ui/components/button';
 	import HeroAccent from '../_components/HeroAccent.svelte';
+	import PageHero from '../_components/PageHero.svelte';
 	import ToolThumbnail from './ToolThumbnail.svelte';
+	import ProductScreenshot from '../_components/ProductScreenshot.svelte';
+	import { reveal } from '../_components/motion/reveal';
 	import { tools, getToolCategory } from '../_marketing';
 
 	const categories = [
@@ -66,19 +69,19 @@
 </script>
 
 <section class="tools-directory marketing-shell" aria-labelledby="tools-title">
-	<header>
-		<h1 id="tools-title" class="marketing-title">
-			Free tools.<br /><HeroAccent>For your next post.</HeroAccent>
-		</h1>
-		<p class="intro">
-			Preview a post, split a thread, format LinkedIn text, or edit your media. Start with a tool,
-			then continue your draft in OpenPost when you are ready to publish.
-		</p>
-		<p class="privacy">
-			<ShieldCheck size={18} aria-hidden="true" /> No account required. Media tools run on your device,
-			with no watermark or paid download.
-		</p>
-	</header>
+	<PageHero align="start" titleId="tools-title">
+		{#snippet title()}Free tools.<br /><HeroAccent>For your next post.</HeroAccent>{/snippet}
+		{#snippet lead()}
+			<p>
+				Preview a post, split a thread, format LinkedIn text, or edit your media. Start with a tool,
+				then continue your draft in OpenPost when you are ready to publish.
+			</p>
+			<p class="privacy">
+				<ShieldCheck size={18} aria-hidden="true" /> No account required. Media tools run on your device,
+				with no watermark or paid download.
+			</p>
+		{/snippet}
+	</PageHero>
 	<div class="directory-controls">
 		<div class="search-field">
 			<Search size={18} aria-hidden="true" /><Input
@@ -149,22 +152,27 @@
 			>
 		</div>
 	{/if}
+	<section class="continue" aria-labelledby="continue-title" use:reveal>
+		<div class="continue-copy">
+			<h2 id="continue-title">Continue in OpenPost.</h2>
+			<p>
+				Edit the image or video, write the post, and schedule it for your channels in one workspace.
+			</p>
+		</div>
+		<div class="continue-shot">
+			<ProductScreenshot
+				lightSrc="/assets/screenshots/image-editor-light.webp"
+				darkSrc="/assets/screenshots/image-editor-dark.webp"
+				alt="The OpenPost image editor with a social post design on the canvas"
+				label="OpenPost image editor"
+			/>
+		</div>
+	</section>
 </section>
 
 <style>
 	.tools-directory {
-		padding-block: 48px 80px;
-	}
-	header {
-		max-width: 800px;
-		padding-bottom: 36px;
-	}
-	.intro {
-		margin-top: 24px;
-		max-width: 62ch;
-		color: var(--muted-foreground);
-		font-size: 18px;
-		line-height: 1.6;
+		padding-bottom: 80px;
 	}
 	.privacy {
 		display: flex;
@@ -200,6 +208,22 @@
 		flex-wrap: wrap;
 		gap: 4px;
 	}
+	@media (max-width: 599px) {
+		/* One swipeable row; the padding keeps focus rings inside the scroller. */
+		.categories {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			scrollbar-width: none;
+			margin-inline: -6px;
+			padding: 6px;
+		}
+		.categories::-webkit-scrollbar {
+			display: none;
+		}
+		.categories :global(button) {
+			flex: none;
+		}
+	}
 	.categories :global(button:focus-visible) {
 		outline: 2px solid var(--ring);
 		outline-offset: 4px;
@@ -218,10 +242,44 @@
 		font-weight: 600;
 		margin-bottom: 20px;
 	}
+	/* Fixed-width tracks keep a lone last card at card width instead of a banner. */
 	.tool-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
 		gap: 16px;
+	}
+	.tool-grid > :global(*) {
+		min-width: 0;
+	}
+	.continue {
+		display: grid;
+		gap: 32px;
+		align-items: center;
+		margin-top: 56px;
+		padding: clamp(24px, 4vw, 48px);
+		border-radius: 16px;
+		background: var(--marketing-blue);
+		color: var(--marketing-blue-ink);
+	}
+	.continue h2 {
+		font-size: clamp(26px, 3vw, 34px);
+		font-weight: 550;
+		line-height: 1.2;
+		letter-spacing: -0.025em;
+	}
+	.continue-copy > p {
+		margin-top: 14px;
+		line-height: 1.7;
+		max-width: 46ch;
+	}
+	.continue-shot {
+		min-width: 0;
+	}
+	@media (min-width: 900px) {
+		.continue {
+			grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+			gap: 48px;
+		}
 	}
 	.tool-card {
 		display: grid;
@@ -282,14 +340,9 @@
 		right: 20px;
 		top: 198px;
 	}
-	@media (min-width: 1000px) {
-		.tool-grid {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-		}
-	}
 	@media (max-width: 599px) {
 		.tool-grid {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 			gap: 12px;
 		}
 		.tool-card,
@@ -316,7 +369,7 @@
 		}
 	}
 	.extension-grid {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
 	}
 	.extension-grid :global(.tool-arrow) {
 		top: 302px;
@@ -325,9 +378,6 @@
 		height: 280px;
 	}
 	@media (max-width: 599px) {
-		.extension-grid {
-			grid-template-columns: 1fr;
-		}
 		.extension-grid .tool-card {
 			display: flex;
 			padding: 0;

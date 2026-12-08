@@ -5,6 +5,7 @@
 	import { Input } from '@openpost/ui/components/input';
 	import { Button } from '@openpost/ui/components/button';
 	import HeroAccent from '../_components/HeroAccent.svelte';
+	import PageHero from '../_components/PageHero.svelte';
 	import GuideVisual from './GuideVisual.svelte';
 	let { collection = 'all' }: { collection?: 'all' | 'comparisons' } = $props();
 	const categories = ['All', 'Publishing', 'Images', 'Video', 'Content guides'] as const;
@@ -29,19 +30,19 @@
 </script>
 
 <section class="guide-directory marketing-shell" aria-labelledby="directory-title">
-	<header>
-		<h1 id="directory-title" class="marketing-title">
-			{collection === 'comparisons' ? 'Compare your tools.' : 'Make more of your work.'}<br
-			/><HeroAccent
+	<PageHero
+		align="start"
+		titleId="directory-title"
+		lead={collection === 'comparisons'
+			? 'Publishing, images, and video. See what each tool costs, where it fits, and when the other option is better.'
+			: 'Practical content guides and tool comparisons. Start with what you need to make, edit, or share.'}
+	>
+		{#snippet title()}{collection === 'comparisons'
+				? 'Compare your tools.'
+				: 'Make more of your work.'}<br /><HeroAccent
 				>{collection === 'comparisons' ? 'Choose for the job.' : 'Find a better way.'}</HeroAccent
-			>
-		</h1>
-		<p class="marketing-copy">
-			{collection === 'comparisons'
-				? 'Publishing, images, and video. See what each tool costs, where it fits, and when the other option is better.'
-				: 'Practical content guides and tool comparisons. Start with what you need to make, edit, or share.'}
-		</p>
-	</header>
+			>{/snippet}
+	</PageHero>
 	<div class="directory-layout">
 		<div class="directory-main">
 			<div class="controls">
@@ -156,14 +157,7 @@
 
 <style>
 	.guide-directory {
-		padding-block: 80px 100px;
-	}
-	header {
-		max-width: 900px;
-		margin-bottom: 48px;
-	}
-	h1 {
-		margin-bottom: 24px;
+		padding-bottom: 100px;
 	}
 	.directory-layout {
 		display: grid;
@@ -193,6 +187,22 @@
 		gap: 4px;
 		margin-top: 16px;
 	}
+	@media (max-width: 639px) {
+		/* One swipeable row; the padding keeps focus rings inside the scroller. */
+		.categories {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			scrollbar-width: none;
+			margin-inline: -6px;
+			padding: 6px;
+		}
+		.categories::-webkit-scrollbar {
+			display: none;
+		}
+		.categories :global(button) {
+			flex: none;
+		}
+	}
 	.categories :global(button) {
 		min-height: 44px;
 	}
@@ -220,10 +230,18 @@
 		font-size: 12px;
 		color: var(--muted-foreground);
 	}
+	/* Fixed-width tracks keep a lone last card at card width instead of a banner. */
 	.resource-grid {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
 		gap: 24px;
+	}
+	.resource-grid > :global(*) {
+		min-width: 0;
+	}
+	/* The card title already names both products; the captions under the logos repeat it. */
+	.visual :global(.comparison-visual .product > span) {
+		display: none;
 	}
 	.resource-card {
 		display: block;
@@ -318,7 +336,6 @@
 		.guide-directory {
 			padding-block: 48px 64px;
 		}
-		.resource-grid,
 		.directory-sidebar {
 			grid-template-columns: 1fr;
 		}

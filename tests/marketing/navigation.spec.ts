@@ -1,13 +1,14 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { parseChangelog } from "../../packages/changelog/src/index.js";
+import { plainText, presentRelease } from "../../apps/marketing/src/routes/changelog/release-items";
 import { dismissTelemetryConsent } from "./helpers";
 
 test.describe("marketing", () => {
   test("marketing index links to the app and documentation", async ({ page }) => {
     await page.goto("/");
 
-    await expect(page).toHaveTitle("OpenPost - The all-in-one content team for solo founders");
+    await expect(page).toHaveTitle("OpenPost - Social media content and scheduling for founders");
     await expect(
       page.getByRole("link", { name: "Get started", exact: true }).first(),
     ).toHaveAttribute("href", "https://app.openpo.st/register?plan=founder&billing_period=monthly");
@@ -101,9 +102,9 @@ test.describe("marketing", () => {
     }
     await expect(table.getByRole("heading", { name: "Starter", exact: true })).toHaveCount(0);
     await expect(table.getByRole("heading", { name: "Pro", exact: true })).toHaveCount(0);
-    await expect(
-      table.getByRole("rowheader", { name: "AI writing & image alt text", exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole("group").filter({ hasText: "Same in every plan" })).toContainText(
+      "AI writing & image alt text",
+    );
     await page.setViewportSize({ width: 320, height: 720 });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
@@ -113,11 +114,10 @@ test.describe("marketing", () => {
   test("public changelog is generated from the canonical release record", async ({ page }) => {
     const canonicalSection = parseChangelog(
       readFileSync(new URL("../../CHANGELOG.md", import.meta.url), "utf8"),
-    ).find((section) => section.groups.some((group) => group.items.length > 0));
-    const canonicalItem = canonicalSection?.groups.find((group) => group.items.length > 0)
-      ?.items[0];
-    if (!canonicalSection || !canonicalItem) {
-      throw new Error("The canonical changelog has no visible entries");
+    ).find((section) => presentRelease(section.groups).userTotal > 0);
+    const leadItem = canonicalSection && presentRelease(canonicalSection.groups).lead[0]?.items[0];
+    if (!canonicalSection || !leadItem) {
+      throw new Error("The canonical changelog has no user-facing entries");
     }
 
     await page.goto("/changelog");
@@ -134,8 +134,14 @@ test.describe("marketing", () => {
     const section = page.locator("article").filter({
       has: page.getByRole("heading", { name: canonicalLabel, exact: true }),
     });
-    await expect(section.getByText(canonicalItem, { exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Full changelog" })).toHaveAttribute(
+    const firstItem = section.getByRole("listitem").first();
+    await expect(firstItem).toHaveText(plainText(leadItem));
+    await expect(firstItem).toBeVisible();
+    await expect(section).not.toContainText("**");
+    await expect(section).not.toContainText("`");
+    const fullChangelog = page.getByRole("link", { name: "Full changelog" });
+    await expect(fullChangelog).toHaveCount(1);
+    await expect(fullChangelog).toHaveAttribute(
       "href",
       "https://github.com/getopenpost/openpost/blob/main/CHANGELOG.md",
     );

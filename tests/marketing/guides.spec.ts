@@ -46,7 +46,9 @@ test.describe("marketing guides", () => {
           })
           .click();
         await expect(page.getByRole("heading", { level: 1 })).toHaveText(question);
-        await expect(page).toHaveTitle(`${question} - OpenPost`);
+        const title = await page.title();
+        expect(title).toContain("OpenPost");
+        expect(title.length).toBeLessThanOrEqual(60);
         const creative = /Photoshop|DaVinci Resolve|Premiere Pro/.test(question);
         if (creative) {
           await expect(

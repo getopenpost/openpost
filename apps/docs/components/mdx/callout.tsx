@@ -1,22 +1,13 @@
 import { Info, Lightbulb, PencilLine, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
+import { calloutAliases, calloutLabels } from "./callout-tones.mjs";
 
-const tones = {
-  note: { icon: Info, label: "Note" },
-  tip: { icon: Lightbulb, label: "Tip" },
-  warning: { icon: TriangleAlert, label: "Warning" },
-  todo: { icon: PencilLine, label: "This page is being written" },
-} as const;
+type Tone = keyof typeof calloutLabels;
 
-// Fumadocs names, so pasted examples keep working.
-const aliases: Record<string, keyof typeof tones> = {
-  info: "note",
-  idea: "tip",
-  warn: "warning",
-  error: "warning",
-};
+const icons = { note: Info, tip: Lightbulb, warning: TriangleAlert, todo: PencilLine } as const;
+const aliases: Partial<Record<string, Tone>> = calloutAliases;
 
-export type CalloutType = keyof typeof tones | keyof typeof aliases;
+export type CalloutType = Tone | keyof typeof calloutAliases;
 
 /**
  * A note, tip or warning beside the step it changes. Keep warnings for data
@@ -31,8 +22,9 @@ export function Callout({
   title?: ReactNode;
   children?: ReactNode;
 }) {
-  const tone = aliases[type] ?? (type as keyof typeof tones);
-  const { icon: Icon, label } = tones[tone] ?? tones.note;
+  const tone = aliases[type] ?? (type as Tone);
+  const Icon = icons[tone] ?? icons.note;
+  const label = calloutLabels[tone] ?? calloutLabels.note;
   return (
     <aside className="op-callout" data-tone={tone}>
       <Icon className="op-callout-icon" aria-hidden="true" />

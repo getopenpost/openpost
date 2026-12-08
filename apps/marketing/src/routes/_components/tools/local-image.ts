@@ -7,8 +7,8 @@ export const LOCAL_IMAGE_MIME = {
 } as const satisfies Record<LocalImageFormat, string>;
 
 export const LOCAL_IMAGE_MAX_BYTES = 50 * 1024 * 1024;
-export const LOCAL_IMAGE_MAX_DIMENSION = 16_384;
-export const LOCAL_IMAGE_MAX_PIXELS = 64_000_000;
+const LOCAL_IMAGE_MAX_DIMENSION = 16_384;
+const LOCAL_IMAGE_MAX_PIXELS = 64_000_000;
 
 export class LocalImageError extends Error {
 	constructor(

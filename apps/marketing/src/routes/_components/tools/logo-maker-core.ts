@@ -156,7 +156,3 @@ export function serializeLogoSvg(svg: SVGSVGElement, size: ExportSize): string {
 	clone.removeAttribute('aria-label');
 	return new XMLSerializer().serializeToString(clone);
 }
-
-export function svgBlob(svg: SVGSVGElement, size: ExportSize): Blob {
-	return new Blob([serializeLogoSvg(svg, size)], { type: 'image/svg+xml;charset=utf-8' });
-}

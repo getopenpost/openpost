@@ -1,4 +1,4 @@
-export const postizSocialLogos = {
+const postizSocialLogos = {
 	bluesky: 'Bluesky.svg',
 	discord: 'Discord.svg',
 	facebook: 'Facebook.svg',

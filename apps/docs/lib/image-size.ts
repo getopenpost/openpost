@@ -5,7 +5,7 @@ import { docsBasePath } from "@openpost/social-images";
 export type ImageSize = { width: number; height: number };
 
 /** Reads intrinsic dimensions from a WebP or PNG header so figures reserve their space. */
-export function parseImageSize(bytes: Uint8Array): ImageSize | undefined {
+function parseImageSize(bytes: Uint8Array): ImageSize | undefined {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const ascii = (start: number, length: number) =>
     String.fromCharCode(...bytes.subarray(start, start + length));

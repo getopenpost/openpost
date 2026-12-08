@@ -5,7 +5,7 @@ const FORBIDDEN_SYMBOL_NAME = "shape";
 const GRAPHIC_SHAPE_SYMBOLS = new Set([
   "addShape",
   "drawShape",
-  "image_editor_shape",
+  "image_editor_shape_kind",
   "ImageEditorShapeValue",
   "insertShape",
   "media_shapes",

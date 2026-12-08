@@ -176,10 +176,10 @@
 			The full details are here when you need them. Each control links to the source code behind it.
 		</p>
 	</div>
-	<div>
+	<div class="faq-list">
 		{#each securityAssurance.control_matrix as control (control.id)}
 			<details>
-				<summary>{control.control}</summary>
+				<summary class="focus-ring">{control.control}</summary>
 				<dl>
 					<div>
 						<dt>In OpenPost</dt>
@@ -387,14 +387,6 @@
 	.security-bottom h2 {
 		font-size: clamp(28px, 3vw, 38px);
 		margin-block: 18px;
-	}
-	details {
-		border-bottom: 1px solid var(--border);
-	}
-	summary {
-		cursor: pointer;
-		padding-block: 22px;
-		font-weight: 550;
 	}
 	dl {
 		display: grid;

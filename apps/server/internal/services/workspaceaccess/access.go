@@ -165,7 +165,7 @@ func (a Authorizer) Authorize(ctx context.Context, workspaceID string, actor Act
 	if err != nil {
 		return Decision{}, err
 	}
-	if !roleMeetsLevel(member.Role, level) || (decision.ReviewOnly && !reviewOnlyKeepsLevel(level)) {
+	if !memberHoldsLevel(member.Role, level, decision.ReviewOnly) {
 		decision.Reason = "workspace role does not allow this action"
 		return decision, nil
 	}
@@ -230,7 +230,7 @@ func (a Authorizer) AuthorizeStored(ctx context.Context, authority StoredAuthori
 		return Decision{}, err
 	}
 	decision.ReviewOnly = reviewOnly
-	if !roleMeetsLevel(member.Role, level) || (reviewOnly && !reviewOnlyKeepsLevel(level)) {
+	if !memberHoldsLevel(member.Role, level, reviewOnly) {
 		decision.Reason = "workspace role does not allow this action"
 		return decision, nil
 	}
@@ -264,6 +264,12 @@ func ConfinedToReview(ctx context.Context, db bun.IDB, workspaceID, userID strin
 		Where("member.workspace_id = ? AND member.user_id = ? AND member.role = ?", workspaceID, userID, models.WorkspaceRoleClient).
 		Where("workspace.client_review_only = ?", true).
 		Exists(ctx)
+}
+
+// memberHoldsLevel reports whether a member may act at the level: the role must
+// grant it, and a review-only client must also keep it.
+func memberHoldsLevel(role string, level Level, reviewOnly bool) bool {
+	return roleMeetsLevel(role, level) && (!reviewOnly || reviewOnlyKeepsLevel(level))
 }
 
 // reviewOnlyKeepsLevel lists the levels a review-only client still holds. It is
@@ -312,12 +318,7 @@ func normalizeLevel(level Level) Level {
 // role is listed explicitly in each branch so adding one is a deliberate act.
 func roleMeetsLevel(role string, level Level) bool {
 	switch normalizeLevel(level) {
-	case LevelRead:
-		return role == models.WorkspaceRoleAdmin ||
-			role == models.WorkspaceRoleEditor ||
-			role == models.WorkspaceRoleClient ||
-			role == models.WorkspaceRoleViewer
-	case LevelReview:
+	case LevelRead, LevelReview:
 		return role == models.WorkspaceRoleAdmin ||
 			role == models.WorkspaceRoleEditor ||
 			role == models.WorkspaceRoleClient ||

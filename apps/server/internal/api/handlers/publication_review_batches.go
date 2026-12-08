@@ -297,7 +297,7 @@ func nameReviewSenders(ctx context.Context, db bun.IDB, reviews ...*PublicationR
 		senderIDs = append(senderIDs, review.RequestedBy)
 	}
 	var senders []models.User
-	if err := db.NewSelect().Model(&senders).Column("id", "display_name", "username").Where("id IN (?)", bun.In(senderIDs)).Scan(ctx); err != nil {
+	if err := db.NewSelect().Model(&senders).Column("id", "display_name", "username").Where("id IN (?)", bun.List(senderIDs)).Scan(ctx); err != nil {
 		return err
 	}
 	names := make(map[string]string, len(senders))

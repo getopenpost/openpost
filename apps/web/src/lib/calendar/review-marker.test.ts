@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { calendarReviewMarker } from './review-marker.ts';
 
+// SAFETY: en.json is the flat message catalogue; every value in it is a string.
 const english = JSON.parse(
 	readFileSync(new URL('../../../messages/en.json', import.meta.url), 'utf8')
 ) as Record<string, string>;

@@ -227,6 +227,8 @@ export function confinedClientRedirect(
 			confinedClientNavigationIds.includes(item.id) && isAppRouteInFamily(pathname, item.family)
 	);
 	if (allowed) return null;
+	// SAFETY: appRouteFamilies is a literal declared in this module, so its own keys are exactly
+	// the AppRouteFamily union.
 	const blocked =
 		confinedClientBlockedRoutes.some(
 			(route) => pathname === route || pathname.startsWith(`${route}/`)

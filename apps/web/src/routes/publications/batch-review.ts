@@ -15,22 +15,19 @@ export function batchReviewSendable(count: number) {
 	return count > 0 && count <= BATCH_REVIEW_LIMIT;
 }
 
+/** The parts of a rejected batch review response that name the post behind the rejection. */
+export type BatchReviewProblem = { detail?: string; conflict?: { aggregate_id?: string } };
+
 /**
  * Returns the selected post that blocked an all-or-nothing batch, read from a
- * revision conflict body or a `post <id>: ...` detail, or '' when unknown.
+ * revision conflict or a `post <id>: ...` detail, or '' when unknown.
  */
-export function batchReviewBlockingPost(body: unknown, ids: readonly string[]) {
-	if (!body || typeof body !== 'object') return '';
-	const { conflict, detail } = body as {
-		conflict?: { aggregate_id?: unknown };
-		detail?: unknown;
-	};
+export function batchReviewBlockingPost(
+	problem: BatchReviewProblem | undefined,
+	ids: readonly string[]
+) {
 	const candidate =
-		typeof conflict?.aggregate_id === 'string'
-			? conflict.aggregate_id
-			: typeof detail === 'string'
-				? (/^post (\S+): /.exec(detail)?.[1] ?? '')
-				: '';
+		problem?.conflict?.aggregate_id ?? /^post (\S+): /.exec(problem?.detail ?? '')?.[1] ?? '';
 	return ids.includes(candidate) ? candidate : '';
 }
 

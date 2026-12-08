@@ -9,19 +9,19 @@ const review = (n: number) => ({
 
 describe('approveReviews', () => {
 	it('removes approved and settled items, keeps changed ones, and reports notices', async () => {
-		const outcomes: Record<string, ApprovalResult['outcome']> = {
-			r1: 'approved',
-			r2: 'changed',
-			r3: 'already_decided',
-			r4: 'unavailable'
-		};
+		const outcomes = new Map<string, ApprovalResult['outcome']>([
+			['r1', 'approved'],
+			['r2', 'changed'],
+			['r3', 'already_decided'],
+			['r4', 'unavailable']
+		]);
 		const sent: ApprovalRequest[][] = [];
 		const result = await approveReviews([1, 2, 3, 4].map(review), async (items) => {
 			sent.push(items);
 			return items.map((item) => ({
 				publication_id: item.publication_id,
 				review_id: item.review_id,
-				outcome: outcomes[item.review_id]!
+				outcome: outcomes.get(item.review_id)!
 			}));
 		});
 		expect(sent[0]).toEqual([

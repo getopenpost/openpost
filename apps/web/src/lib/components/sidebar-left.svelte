@@ -85,10 +85,10 @@
 			.map(withPresentation)
 	);
 	const confined = $derived(isConfinedClient(workspaceCtx.currentWorkspace));
-	const inboxSummary = createQuery(() => ({
-		...inboxUnreadQueryOptions(workspaceCtx.currentWorkspace?.id ?? ''),
-		...(confined ? { enabled: false } : {})
-	}));
+	const inboxSummary = createQuery(() => {
+		const options = inboxUnreadQueryOptions(workspaceCtx.currentWorkspace?.id ?? '');
+		return confined ? { ...options, enabled: false } : options;
+	});
 	const inboxUnread = $derived(inboxUnreadTotal(inboxSummary.data));
 	// Posts waiting for this client, from the same read the Review page shows.
 	const reviewInbox = createQuery(() => ({

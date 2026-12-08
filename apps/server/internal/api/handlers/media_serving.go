@@ -164,6 +164,22 @@ func (h *MediaHandler) optionalMediaAuth() echo.MiddlewareFunc {
 	}
 }
 
+// mediaViewError turns the result of a media view check into the response the
+// caller gets, or nil when the caller may view it. Media outside a review-only
+// client's scope reads as missing rather than forbidden.
+func mediaViewError(allowed bool, err error) error {
+	switch {
+	case errors.Is(err, errMediaOutsideReviewScope):
+		return echo.NewHTTPError(http.StatusNotFound, map[string]string{fieldError: errMediaNotFound})
+	case err != nil:
+		return echo.NewHTTPError(http.StatusInternalServerError, map[string]string{fieldError: errValidateWorkspaceAccess})
+	case !allowed:
+		return echo.NewHTTPError(http.StatusForbidden, map[string]string{fieldError: errWorkspaceAccessDenied})
+	default:
+		return nil
+	}
+}
+
 func (h *MediaHandler) authorizeMediaAccess(c echo.Context, media *models.MediaAttachment) error {
 	if media == nil {
 		return echo.NewHTTPError(http.StatusNotFound, map[string]string{fieldError: errMediaNotFound})
@@ -171,14 +187,8 @@ func (h *MediaHandler) authorizeMediaAccess(c echo.Context, media *models.MediaA
 
 	if userID, _ := c.Get(string(middleware.UserIDKey)).(string); userID != "" {
 		allowed, err := h.userCanViewMedia(c.Request().Context(), media, userID)
-		if errors.Is(err, errMediaOutsideReviewScope) {
-			return echo.NewHTTPError(http.StatusNotFound, map[string]string{fieldError: errMediaNotFound})
-		}
-		if err != nil {
-			return echo.NewHTTPError(http.StatusInternalServerError, map[string]string{fieldError: errValidateWorkspaceAccess})
-		}
-		if !allowed {
-			return echo.NewHTTPError(http.StatusForbidden, map[string]string{fieldError: errWorkspaceAccessDenied})
+		if denied := mediaViewError(allowed, err); denied != nil {
+			return denied
 		}
 		setCredentialMediaCache(c)
 		return nil
@@ -192,17 +202,11 @@ func (h *MediaHandler) authorizeMediaAccess(c echo.Context, media *models.MediaA
 		if err == nil && principal != nil {
 			middleware.AttachPrincipal(c, principal)
 			allowed, accessErr := h.userCanViewMedia(c.Request().Context(), media, principal.UserID)
-			if errors.Is(accessErr, errMediaOutsideReviewScope) {
-				return echo.NewHTTPError(http.StatusNotFound, map[string]string{fieldError: errMediaNotFound})
+			if denied := mediaViewError(allowed, accessErr); denied != nil {
+				return denied
 			}
-			if accessErr != nil {
-				return echo.NewHTTPError(http.StatusInternalServerError, map[string]string{fieldError: errValidateWorkspaceAccess})
-			}
-			if allowed {
-				setCredentialMediaCache(c)
-				return nil
-			}
-			return echo.NewHTTPError(http.StatusForbidden, map[string]string{fieldError: errWorkspaceAccessDenied})
+			setCredentialMediaCache(c)
+			return nil
 		}
 	}
 

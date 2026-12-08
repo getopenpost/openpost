@@ -290,10 +290,12 @@
 		nextCursor: failedJobsInfinite.data?.pages.at(-1)?.nextCursor ?? ''
 	});
 	// A confined client cannot read the workspace's connected accounts.
-	const accountsQuery = createQuery(() => ({
-		...workspaceAccountsQueryOptions(queryAPI, currentWorkspaceID),
-		...(isConfinedClient(workspaceCtx.currentWorkspace) ? { enabled: false } : {})
-	}));
+	const accountsQuery = createQuery(() => {
+		const options = workspaceAccountsQueryOptions(queryAPI, currentWorkspaceID);
+		return isConfinedClient(workspaceCtx.currentWorkspace)
+			? { ...options, enabled: false }
+			: options;
+	});
 	// Derived from isFetching: true during background refetches too. Never pass
 	// this to PageContainer `loading` (use `initialLoading`); it would flash the
 	// skeleton over cached content on every refresh.

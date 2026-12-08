@@ -11,10 +11,6 @@
 	<div class="marketing-shell">
 		<div class="section-head" use:reveal>
 			<h2 id="stories-title" class="section-heading">What people say.</h2>
-			<p class="section-lead">
-				Comments from Reddit, Bluesky, a self-hosting blog and our Discord, quoted word for word and
-				linked to where they were said.
-			</p>
 		</div>
 		<!-- On phones the last quotes hide; the <details> below reveals them through :has(), no JavaScript. -->
 		<div class="wall">

@@ -12,7 +12,8 @@ export interface SocialProofQuote {
 	sourceUrl: string;
 	/** ISO date the quote was last read at its source. */
 	checked: string;
-	tone?: 'mint' | 'blue' | 'lilac';
+	/** The author's profile picture on the source platform. */
+	avatar?: string;
 }
 
 const discordSource = {
@@ -29,6 +30,7 @@ export const socialProofQuotes: readonly SocialProofQuote[] = [
 		author: 'Risa',
 		context: 'in the OpenPost Discord',
 		...discordSource,
+		avatar: '/assets/marketing/people/risa.webp',
 		checked: '2026-12-08'
 	},
 	{
@@ -39,16 +41,8 @@ export const socialProofQuotes: readonly SocialProofQuote[] = [
 		platform: 'blog',
 		sourceLabel: 'Blog',
 		sourceUrl: 'https://mariushosting.com/how-to-install-openpost-on-your-synology-nas/',
+		avatar: '/assets/marketing/people/marius.webp',
 		checked: '2026-12-08'
-	},
-	{
-		quote:
-			"Rodrigo, it's amazing the work you are putting in, it's crazy every few days seeing new features, sections, and everything, you are building such an amazing tool, really in love with openpost, thank you so much for your work!",
-		author: 'Alejandro',
-		context: 'in the OpenPost Discord',
-		...discordSource,
-		checked: '2026-12-08',
-		tone: 'lilac'
 	},
 	{
 		quote: "damn, that's an amazing project, man!",
@@ -57,6 +51,16 @@ export const socialProofQuotes: readonly SocialProofQuote[] = [
 		platform: 'bluesky',
 		sourceLabel: 'Bluesky',
 		sourceUrl: 'https://bsky.app/profile/rob.tempomusic.fan/post/3mv6dlrgy3227',
+		avatar: '/assets/marketing/people/rob-ramos.webp',
+		checked: '2026-12-08'
+	},
+	{
+		quote:
+			"Rodrigo, it's amazing the work you are putting in, it's crazy every few days seeing new features, sections, and everything, you are building such an amazing tool, really in love with openpost, thank you so much for your work!",
+		author: 'Alejandro',
+		context: 'in the OpenPost Discord',
+		...discordSource,
+		avatar: '/assets/marketing/people/alejandro.webp',
 		checked: '2026-12-08'
 	},
 	{
@@ -86,8 +90,7 @@ export const socialProofQuotes: readonly SocialProofQuote[] = [
 		platform: 'reddit',
 		sourceLabel: 'Reddit',
 		sourceUrl: 'https://www.reddit.com/r/DigitalEscapeTools/comments/1wdcb95/comment/pexh440/',
-		checked: '2026-12-08',
-		tone: 'blue'
+		checked: '2026-12-08'
 	},
 	{
 		quote:
@@ -95,9 +98,18 @@ export const socialProofQuotes: readonly SocialProofQuote[] = [
 		author: 'gazuga',
 		context: 'in the OpenPost Discord',
 		...discordSource,
-		checked: '2026-12-08',
-		tone: 'mint'
+		avatar: '/assets/marketing/people/gazuga.webp',
+		checked: '2026-12-08'
 	},
+	{
+		quote: 'Hello, I liked the project 👍 good luck',
+		author: 'Houssam',
+		context: 'in the OpenPost Discord',
+		...discordSource,
+		avatar: '/assets/marketing/people/houssam.webp',
+		checked: '2026-12-08'
+	},
+
 	{
 		quote: 'Really cool concept for content creators👍',
 		author: 'u/Kiruto091',

@@ -4584,7 +4584,15 @@
 
 	function destinationSettingsForAccount(account: SocialAccount): ComposerSettings {
 		const destinationSettings = { ...settingsForAccount(account) };
-		const descriptionKey = nativeDescriptionKey(account);
+		// Chosen by provider alone: nativeDescriptionKey needs the built preview, and the preview
+		// needs these settings, so using it here recurses until the stack overflows.
+		const provider = getPlatformKey(account.platform);
+		const descriptionKey =
+			provider === 'youtube' || provider === 'peertube'
+				? 'description'
+				: provider === 'facebook'
+					? 'video_description'
+					: undefined;
 		const description = descriptionKey
 			? parseComposerSettingOptionalString(destinationSettings[descriptionKey])
 			: undefined;

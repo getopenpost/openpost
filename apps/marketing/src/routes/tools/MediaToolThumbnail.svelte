@@ -26,7 +26,9 @@
 	);
 	const pair = $derived(input && output ? [input, output] : undefined);
 	const imageSample = $derived(
-		input === 'jpeg' ? '/assets/marketing/studio-cup.webp' : '/assets/marketing/paper-plane.webp'
+		input === 'jpeg'
+			? '/assets/marketing/studio-cup-480.webp'
+			: '/assets/marketing/paper-plane-480.webp'
 	);
 	const mode = $derived(slug === 'video-codec-converter' ? 'codec' : (media?.mode ?? 'image'));
 	const waveform = [
@@ -70,14 +72,7 @@
 		</div>
 		{#if family === 'image'}
 			<div class="image-sample" class:alpha={format === 'png'}>
-				<img
-					src={imageSample}
-					alt=""
-					width={input === 'jpeg' ? 1536 : 1000}
-					height={input === 'jpeg' ? 1024 : 667}
-					loading="lazy"
-					decoding="async"
-				/>
+				<img src={imageSample} alt="" width="480" height="320" loading="lazy" decoding="async" />
 			</div>
 			{#if format === 'webp'}<div class="quality"><span>Quality</span><i></i></div>{:else}<div
 					class="image-detail"
@@ -158,10 +153,10 @@
 		<div class="image-converter large">
 			<div class="image-library">
 				<Images size={22} /><img
-					src="/assets/marketing/studio-cup.webp"
+					src="/assets/marketing/studio-cup-480.webp"
 					alt=""
-					width="1536"
-					height="1024"
+					width="480"
+					height="320"
 					loading="lazy"
 					decoding="async"
 				/>

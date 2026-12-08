@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	firstSentence,
+	isHighlight,
 	isOperatorGroup,
 	isOperatorItem,
 	parseInline,
@@ -137,5 +138,28 @@ describe('highlight choice', () => {
 		'The HTTP API returns each post with its variants.'
 	])('keeps %s out of the highlights', (item) => {
 		expect(readsPlain(parseInline(item))).toBe(false);
+	});
+});
+
+describe('product news', () => {
+	it.each([
+		'Every documentation page ends with "Was this page helpful?", a prefilled "Report a problem" link for that page, and "Edit this page".',
+		'The docs now have a search box.',
+		'The help centre explains how to connect Instagram.',
+		'The self-hosting guides include a prompt to hand to a coding agent.',
+		'The changelog page groups notes by month.',
+		'The marketing site lists every channel.',
+		'Developers can preview webhooks locally.'
+	])('keeps %s out of the highlights', (item) => {
+		expect(isHighlight(parseInline(item))).toBe(false);
+	});
+
+	it.each([
+		'Polish is now an interface language.',
+		'The composer guides you through TikTok posting rules.',
+		'Link cards show the linked page title and image.',
+		'Videos in post previews now play.'
+	])('offers %s as a highlight', (item) => {
+		expect(isHighlight(parseInline(item))).toBe(true);
 	});
 });

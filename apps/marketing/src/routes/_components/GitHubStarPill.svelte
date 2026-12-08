@@ -23,10 +23,25 @@
 	import Github from '@lucide/svelte/icons/github';
 	import { githubUrl } from '../_marketing';
 
-	/** With a label the link always renders (as a button) and the count joins it once loaded. */
-	let { label, class: className = '' }: { label?: string; class?: string } = $props();
+	/**
+	 * With a label the link always renders (as a button) and the count joins it once loaded.
+	 * `compact` always renders a small mark-and-number pill whose number slot keeps its width,
+	 * showing "Star" until the count arrives (or if it never does).
+	 */
+	let {
+		label,
+		compact = false,
+		class: className = ''
+	}: { label?: string; compact?: boolean; class?: string } = $props();
 
 	let starCount = $state<number | null>(null);
+	const compactCount = $derived(
+		starCount === null
+			? 'Star'
+			: new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(
+					starCount
+				)
+	);
 
 	onMount(() => {
 		let cancelled = false;
@@ -39,7 +54,25 @@
 	});
 </script>
 
-{#if label}
+{#if compact}
+	<a
+		href={githubUrl}
+		target="_blank"
+		rel="noreferrer"
+		class={[
+			'focus-ring inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium text-muted-foreground tabular-nums transition-colors hover:border-foreground/30 hover:bg-muted/70 hover:text-foreground [@media(pointer:coarse)]:h-11',
+			className
+		]}
+		aria-label={starCount === null
+			? 'Star OpenPost on GitHub'
+			: `OpenPost on GitHub, ${starCount.toLocaleString('en-US')} stars`}
+		title="OpenPost on GitHub"
+		data-testid="github-star-pill"
+	>
+		<Github class="size-4" aria-hidden="true" />
+		<span class="compact-count">{compactCount}</span>
+	</a>
+{:else if label}
 	<a
 		href={githubUrl}
 		target="_blank"
@@ -73,6 +106,12 @@
 {/if}
 
 <style>
+	/* Wide enough for "Star" or "9.9K", so the pill never changes width when the count lands. */
+	.compact-count {
+		display: inline-block;
+		min-width: 4.2ch;
+		text-align: start;
+	}
 	.star-count {
 		background: color-mix(in oklch, currentColor 10%, transparent);
 	}

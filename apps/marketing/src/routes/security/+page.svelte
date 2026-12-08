@@ -5,28 +5,69 @@
 		UserRoundCheck,
 		ShieldCheck,
 		ArrowUpRight,
-		ArrowRight
+		ArrowRight,
+		Database,
+		KeyRound,
+		Code,
+		Bug
 	} from '@lucide/svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { formatLegalDate, securityAssurance } from '@openpost/legal-policy';
 	import { githubUrl, managedSignupUrl, managedTrialNote } from '../_marketing';
 	import HeroAccent from '../_components/HeroAccent.svelte';
 	import PageHero from '../_components/PageHero.svelte';
-	import ProductScreenshot from '../_components/ProductScreenshot.svelte';
-	import { reveal } from '../_components/motion/reveal';
+	import ThemeImage from '../_components/ThemeImage.svelte';
+	import { reveal, STAGGER_MS } from '../_components/motion/reveal';
 
-	const protections = [
+	const securityEmail = 'openpost+security@rgo.pt';
+	// The four things a buyer checks first. Each fact appears once on the page: the cards hold the
+	// summary, and "Controls you have" adds only what the cards do not say.
+	const checks = [
 		{
-			title: 'Protect your sign-in',
-			icon: UserRoundCheck,
+			title: 'Where your data lives',
+			icon: Database,
 			detail:
-				'Add a passkey or two-factor authentication. Review your active sessions and sign out a device you no longer use.'
+				'On OpenPost Cloud, the managed service stores your posts and media. Self-host, and both stay on infrastructure you operate.',
+			link: { label: 'See how we handle your data', href: resolve('trust') }
+		},
+		{
+			title: 'How sign-in is protected',
+			icon: KeyRound,
+			detail:
+				'Passwords are hashed before they are stored. Add a passkey or two-factor authentication, and sign out devices you no longer use.',
+			link: { label: 'See the controls you have', href: '#controls' }
+		},
+		{
+			title: 'Open source, self-hostable',
+			icon: Code,
+			detail:
+				'Every control on this page links to the source code behind it. You can read it, and run OpenPost on your own servers.',
+			link: { label: 'Read the source on GitHub', href: githubUrl }
+		},
+		{
+			title: 'Report a vulnerability',
+			icon: Bug,
+			detail:
+				'Email us privately with the details. Please keep vulnerability reports out of public issues.',
+			link: { label: securityEmail, href: `mailto:${securityEmail}` }
+		}
+	];
+	const protections: {
+		title: string;
+		icon: typeof UserRoundCheck;
+		detail: string;
+		link?: { label: string; href: string };
+	}[] = [
+		{
+			title: 'Review your sessions',
+			icon: UserRoundCheck,
+			detail: 'Check which devices are signed in to your account.',
+			link: { label: 'Protect your account', href: 'https://openpo.st/docs/guides/workspaces' }
 		},
 		{
 			title: 'Keep account keys private',
 			icon: LockKeyhole,
-			detail:
-				'OpenPost encrypts the credentials saved for your connected social accounts. Your password is hashed before it is stored.'
+			detail: 'OpenPost encrypts the credentials saved for your connected social accounts.'
 		},
 		{
 			title: 'Choose who has access',
@@ -35,6 +76,16 @@
 				'Use separate workspaces and member roles. Remove access for people and connected tools when they no longer need it.'
 		}
 	];
+
+	// The Accounts capture (2880x1920) cut to its heading and the first two whole columns of
+	// connected accounts, so the text stays readable beside the controls.
+	const accountsCrop = { x: 0.22, y: 0.03, w: 0.482, h: 0.336, width: 2880, height: 1920 };
+	const accountsCropStyle = [
+		`--ar: ${(accountsCrop.w * accountsCrop.width) / (accountsCrop.h * accountsCrop.height)}`,
+		`--zoom: ${1 / accountsCrop.w}`,
+		`--x: ${accountsCrop.x}`,
+		`--y: ${accountsCrop.y}`
+	].join('; ');
 </script>
 
 <div class="marketing-shell">
@@ -47,9 +98,7 @@
 		{#snippet actions()}
 			<Button href={managedSignupUrl} size="lg"
 				>Start your free trial <ArrowRight data-icon="inline-end" /></Button
-			><a class="focus-ring" href="https://openpo.st/docs/guides/workspaces" data-sveltekit-reload
-				>Protect your account <ArrowUpRight size={16} /></a
-			><a class="focus-ring" href={resolve('trust')}>See how we handle your data</a>
+			>
 			<p class="trial-note">{managedTrialNote}</p>
 		{/snippet}
 		{#snippet aside()}
@@ -62,26 +111,64 @@
 		{/snippet}
 	</PageHero>
 </div>
-<section class="marketing-shell protections" aria-label="Account protections" use:reveal>
-	{#each protections as protection (protection.title)}<article>
-			<protection.icon size={26} strokeWidth={1.5} />
-			<h2>{protection.title}</h2>
-			<p>{protection.detail}</p>
+<section class="marketing-shell checks" aria-label="Security at a glance">
+	{#each checks as check, index (check.title)}<article use:reveal={{ delay: index * STAGGER_MS }}>
+			<check.icon size={24} strokeWidth={1.5} aria-hidden="true" />
+			<h2>{check.title}</h2>
+			<p>{check.detail}</p>
+			<a class="focus-ring" href={check.link.href}
+				>{check.link.label}
+				{#if check.link.href.startsWith('/') || check.link.href.startsWith('#')}<ArrowRight
+						size={15}
+						aria-hidden="true"
+					/>{:else}<ArrowUpRight size={15} aria-hidden="true" />{/if}</a
+			>
 		</article>{/each}
 </section>
-<figure class="marketing-shell accounts-shot" use:reveal>
-	<div class="accounts-frame">
-		<ProductScreenshot
-			lightSrc="/assets/screenshots/accounts-light.webp"
-			darkSrc="/assets/screenshots/accounts-dark.webp"
-			alt="The OpenPost Accounts page listing connected LinkedIn, Threads, X, YouTube, Mastodon and Bluesky accounts"
-			label="Connected accounts"
-		/>
+<section
+	id="controls"
+	class="marketing-shell protections"
+	aria-labelledby="protections-title"
+	use:reveal
+>
+	<div class="protections-list">
+		<h2 id="protections-title" class="protections-title">Controls you have.</h2>
+		{#each protections as protection (protection.title)}<article>
+				<protection.icon size={22} strokeWidth={1.5} aria-hidden="true" />
+				<div>
+					<h3>{protection.title}</h3>
+					<p>{protection.detail}</p>
+					{#if protection.link}<a
+							class="focus-ring"
+							href={protection.link.href}
+							data-sveltekit-reload
+							>{protection.link.label} <ArrowUpRight size={15} aria-hidden="true" /></a
+						>{/if}
+				</div>
+			</article>{/each}
 	</div>
-	<figcaption>
-		Your connected accounts in one list. OpenPost encrypts the credentials saved for each one.
-	</figcaption>
-</figure>
+	<figure class="accounts-shot">
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<div
+			class="accounts-frame focus-ring"
+			role="region"
+			aria-label="Accounts screenshot"
+			tabindex="0"
+		>
+			<div class="crop" style={accountsCropStyle}>
+				<ThemeImage
+					lightSrc="/assets/screenshots/accounts-light.webp"
+					darkSrc="/assets/screenshots/accounts-dark.webp"
+					alt="The OpenPost Accounts page listing connected LinkedIn, Threads, YouTube and Mastodon accounts"
+					width={accountsCrop.width}
+					height={accountsCrop.height}
+					loading="lazy"
+				/>
+			</div>
+		</div>
+		<figcaption>The Accounts page: every connected account in one list.</figcaption>
+	</figure>
+</section>
 <section class="technical-details marketing-shell" use:reveal>
 	<div class="details-heading">
 		<h2>How protection works.</h2>
@@ -137,15 +224,15 @@
 				<p>Status: {incident.remediation_status}</p>
 			</div>{/each}
 	</article>
-	<article class="report">
+	<article class="report" id="report">
 		<h2>Tell us privately.</h2>
 		<p>
 			Email what happened, how to reproduce it, and the version you’re using. Please keep
 			vulnerability reports out of public issues.
 		</p>
 
-		<a class="focus-ring" href="mailto:openpost+security@rgo.pt">
-			openpost+security@rgo.pt
+		<a class="focus-ring" href={`mailto:${securityEmail}`}>
+			{securityEmail}
 			<ArrowUpRight size={17} />
 		</a><a class="focus-ring" href={`${githubUrl}/blob/main/.github/SECURITY.md`}>
 			Read the security policy
@@ -162,7 +249,7 @@
 		min-height: 44px;
 		text-decoration: underline;
 		text-underline-offset: 4px;
-		font-size: 14px;
+		font-size: 15px;
 	}
 	.security-note {
 		background: var(--marketing-mint);
@@ -176,7 +263,7 @@
 	}
 	.security-note p {
 		color: inherit;
-		font-size: 14px;
+		font-size: 16px;
 	}
 	.security-note small {
 		display: block;
@@ -192,15 +279,68 @@
 		color: var(--muted-foreground);
 		line-height: 1.7;
 	}
+	.checks {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 20px;
+		padding-block: 16px 72px;
+	}
+	.checks article {
+		display: flex;
+		flex-direction: column;
+		padding: 28px 24px 20px;
+		border: 1px solid var(--border);
+		border-radius: 16px;
+		background: var(--card);
+	}
+	.checks article > :global(svg) {
+		color: var(--primary);
+	}
+	.checks h2 {
+		font-size: 21px;
+		margin-block: 20px 10px;
+	}
+	.checks p {
+		font-size: 16px;
+		line-height: 1.6;
+	}
+	.checks a {
+		margin-top: auto;
+		padding-top: 12px;
+		font-weight: 550;
+		overflow-wrap: anywhere;
+	}
 	.protections {
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 48px;
-		padding-block: 32px 64px;
+		grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr);
+		align-items: center;
+		gap: 40px 64px;
+		padding-block: 0 64px;
+		scroll-margin-top: 96px;
 	}
-	.protections h2 {
-		font-size: 23px;
-		margin-block: 24px 12px;
+	.protections-list {
+		display: grid;
+		gap: 28px;
+	}
+	.protections-title {
+		font-size: clamp(28px, 3vw, 38px);
+	}
+	.protections article {
+		display: grid;
+		grid-template-columns: 22px minmax(0, 1fr);
+		gap: 16px;
+	}
+	.protections article > :global(svg) {
+		margin-top: 2px;
+		color: var(--primary);
+	}
+	.protections h3 {
+		font-size: 19px;
+		font-weight: 550;
+		margin-bottom: 6px;
+	}
+	.protections p {
+		font-size: 16px;
 	}
 	.trial-note {
 		flex-basis: 100%;
@@ -209,12 +349,25 @@
 		line-height: 1.5;
 	}
 	.accounts-shot {
-		padding-block: 0 64px;
+		min-width: 0;
+		margin: 0;
 	}
 	.accounts-frame {
-		padding: clamp(16px, 3vw, 40px);
-		border-radius: 16px;
-		background: var(--marketing-blue);
+		overflow: hidden;
+		border: 1px solid var(--border);
+		border-radius: 14px;
+		background: var(--card);
+	}
+	.crop {
+		aspect-ratio: var(--ar);
+		overflow: hidden;
+	}
+	.crop :global(img) {
+		display: block;
+		width: calc(var(--zoom) * 100%);
+		max-width: none;
+		height: auto;
+		translate: calc(var(--x) * -100%) calc(var(--y) * -100%);
 	}
 	.accounts-shot figcaption {
 		margin-top: 16px;
@@ -246,7 +399,7 @@
 	dl {
 		display: grid;
 		gap: 16px;
-		font-size: 14px;
+		font-size: 16px;
 		padding-bottom: 20px;
 	}
 	dt {
@@ -289,17 +442,30 @@
 	.incident {
 		padding-block: 20px;
 	}
+	@media (max-width: 1100px) {
+		.checks {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
 	@media (max-width: 900px) {
 		.technical-details {
 			grid-template-columns: minmax(0, 1fr);
 			gap: 36px;
 		}
 		.protections {
-			gap: 28px;
+			grid-template-columns: minmax(0, 1fr);
+		}
+		/* On phones the capture keeps a readable size and scrolls sideways. */
+		.accounts-frame {
+			overflow-x: auto;
+			overscroll-behavior-x: contain;
+		}
+		.crop {
+			width: 560px;
 		}
 	}
 	@media (max-width: 600px) {
-		.protections,
+		.checks,
 		.security-bottom {
 			grid-template-columns: minmax(0, 1fr);
 			gap: 36px;

@@ -131,6 +131,18 @@ export function readsPlain(tokens: Inline[]): boolean {
 	return tokens.every((token) => token.type !== 'code') && !TECHNICAL.test(plainText(tokens));
 }
 
+/**
+ * Notes about OpenPost's own websites (docs, help centre, guides, changelog, marketing site) or
+ * addressed to developers. "Guides" counts only as a noun, so "the composer guides you" stays in.
+ */
+const OFF_PRODUCT =
+	/\b(documentation|docs|help (centre|center)|changelog|marketing (site|page)|website|developers?|coding agents?)\b|\b(the|our|new|every|each|all|setup|self-hosting|how-to)\s+guides?\b/i;
+
+/** A capability a customer would use in the app, said in plain words. Chooses highlights. */
+export function isHighlight(tokens: Inline[]): boolean {
+	return readsPlain(tokens) && !OFF_PRODUCT.test(plainText(tokens));
+}
+
 /** Plain kinds for the change headings the release notes use; anything else keeps its own title. */
 const KIND_BY_TITLE: Record<string, string> = {
 	added: 'New',

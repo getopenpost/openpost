@@ -76,10 +76,10 @@
 	{:else if slug === 'image-color-picker'}
 		<div class="palette">
 			<img
-				src="/assets/marketing/studio-cup.webp"
+				src="/assets/marketing/studio-cup-480.webp"
 				alt=""
-				width="1536"
-				height="1024"
+				width="480"
+				height="320"
 				loading="lazy"
 				decoding="async"
 			/>

@@ -10,7 +10,7 @@ test.describe("marketing", () => {
 
     await expect(page).toHaveTitle("OpenPost - Social media content and scheduling for founders");
     await expect(
-      page.getByRole("link", { name: "Get started", exact: true }).first(),
+      page.getByRole("link", { name: "Start free trial", exact: true }).first(),
     ).toHaveAttribute("href", "https://app.openpo.st/register?plan=founder&billing_period=monthly");
     await expect(
       page.getByRole("link", { name: "Help centre", exact: true }).first(),
@@ -77,17 +77,14 @@ test.describe("marketing", () => {
       "https://app.openpo.st/settings?tab=billing#billing",
     );
     await expect(page.locator('[role="status"][aria-live="polite"]')).toHaveCount(1);
-    const table = page.getByRole("table", { name: "Compare Hosted plans" });
+    const cards = page.locator(".plan-cards");
     for (const billing of ["monthly", "annual"] as const) {
       await page
         .getByRole("button", { name: billing === "monthly" ? "Monthly" : /^Yearly/ })
         .click();
       for (const plan of planCases) {
-        if ((page.viewportSize()?.width ?? 0) < 768)
-          await page.getByRole("button", { name: plan.name, exact: true }).click();
-        const header = table
-          .getByRole("columnheader")
-          .filter({ has: page.getByRole("heading", { name: plan.name, exact: true }) });
+        const header = page.locator(`[data-plan-id="${plan.id}"]`);
+        await expect(header.getByRole("heading", { name: plan.name, exact: true })).toBeVisible();
         await expect(header).toContainText(`Best for ${plan.audience}.`);
         await expect(
           header.getByRole("link", { name: `Start ${plan.name}`, exact: true }),
@@ -100,9 +97,9 @@ test.describe("marketing", () => {
         await expect(price).toContainText(billing === "monthly" ? "/month" : "/year");
       }
     }
-    await expect(table.getByRole("heading", { name: "Starter", exact: true })).toHaveCount(0);
-    await expect(table.getByRole("heading", { name: "Pro", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("group").filter({ hasText: "Same in every plan" })).toContainText(
+    await expect(cards.getByRole("heading", { name: "Starter", exact: true })).toHaveCount(0);
+    await expect(cards.getByRole("heading", { name: "Pro", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Everything in every plan" })).toContainText(
       "AI writing & image alt text",
     );
     await page.setViewportSize({ width: 320, height: 720 });

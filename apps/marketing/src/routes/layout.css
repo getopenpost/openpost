@@ -54,7 +54,7 @@
 
 @layer utilities {
 	.section-pad {
-		padding-block: clamp(5rem, 9vw, 9rem);
+		padding-block: clamp(4rem, 7vw, 6.5rem);
 	}
 
 	.section-label,
@@ -139,6 +139,54 @@
 		line-height: 1.12;
 		letter-spacing: -0.035em;
 		text-wrap: balance;
+	}
+
+	/* Section opener used by every home section: heading, then one lead sentence under it. */
+	.section-head {
+		display: grid;
+		gap: 1rem;
+		max-width: 46rem;
+		margin-bottom: clamp(2rem, 4vw, 3.5rem);
+	}
+
+	.section-head--center {
+		margin-inline: auto;
+		text-align: center;
+		justify-items: center;
+	}
+
+	.section-lead {
+		max-width: 52ch;
+		font-size: clamp(1rem, 1.25vw, 1.125rem);
+		line-height: 1.65;
+		color: var(--muted-foreground);
+	}
+
+	/* The large call to action. Add to a Button with size="lg". */
+	.marketing-cta {
+		height: 3rem;
+		padding-inline: 1.5rem;
+		border-radius: 0.5625rem;
+		font-size: 0.9375rem;
+	}
+
+	/* Underlined text link with an arrow, 44px tall for touch. */
+	.marketing-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-height: 2.75rem;
+		border-radius: 0.3125rem;
+		color: inherit;
+		font-size: 0.9375rem;
+		font-weight: 550;
+		text-decoration: underline;
+		text-decoration-color: var(--border);
+		text-underline-offset: 5px;
+	}
+
+	.marketing-link:hover {
+		text-decoration-color: currentColor;
 	}
 
 	.marketing-frame {

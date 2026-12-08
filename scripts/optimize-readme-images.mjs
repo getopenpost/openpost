@@ -50,6 +50,8 @@ const images = [
     "connect-piefed",
     "connect-discord",
     "connect-telegram",
+    "review-inbox",
+    "team",
   ].flatMap((name) =>
     ["light", "dark"].map((scheme) => ({
       name: `${name}-${scheme}`,

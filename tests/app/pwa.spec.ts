@@ -4,22 +4,24 @@ test("service worker updates wait for every open app window to close", async ({
   page,
   context,
 }) => {
+  // The app deletes the retired cache after it registers the worker. Each window must finish
+  // that before the test seeds the cache, or a late delete removes the seeded entry.
   await context.addInitScript(() => {
-    sessionStorage.removeItem("pwa-registration-complete");
-    const register = navigator.serviceWorker.register.bind(navigator.serviceWorker);
-    navigator.serviceWorker.register = async (...args) => {
-      const registration = await register(...args);
-      sessionStorage.setItem("pwa-registration-complete", "yes");
-      return registration;
+    sessionStorage.removeItem("pwa-cleanup-complete");
+    const remove = caches.delete.bind(caches);
+    caches.delete = async (name) => {
+      const removed = await remove(name);
+      if (name === "openpost-pages-1") sessionStorage.setItem("pwa-cleanup-complete", "yes");
+      return removed;
     };
   });
   await page.goto("/image-editor");
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
-  await page.waitForFunction(() => sessionStorage.getItem("pwa-registration-complete") === "yes");
+  await page.waitForFunction(() => sessionStorage.getItem("pwa-cleanup-complete") === "yes");
   const second = await context.newPage();
   await second.goto("/image-editor");
-  await second.waitForFunction(() => sessionStorage.getItem("pwa-registration-complete") === "yes");
+  await second.waitForFunction(() => sessionStorage.getItem("pwa-cleanup-complete") === "yes");
   const updateWorkerCreated = context.waitForEvent("serviceworker", (worker) =>
     worker.url().endsWith("/sw.js?update-test=1"),
   );

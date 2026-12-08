@@ -107,8 +107,8 @@
 
 	function select(index: number, focus = false) {
 		selected = (index + views.length) % views.length;
-		const tab = tablist.children[selected] as HTMLElement | undefined;
-		if (!tab) return;
+		const tab = tablist.children[selected];
+		if (!(tab instanceof HTMLElement)) return;
 		if (focus) tab.focus({ preventScroll: true });
 		// On phones the tabs scroll sideways: bring the chosen one into view without moving the page.
 		if (tablist.scrollWidth > tablist.clientWidth) {

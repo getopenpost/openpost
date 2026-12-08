@@ -27,17 +27,13 @@
 	<div class="faq-list" use:reveal={{ delay: STAGGER_MS }}>
 		{#each shortFaqs as item (item.question)}
 			<details>
-				<summary class="focus-ring">{item.question}<span aria-hidden="true">+</span></summary>
+				<summary class="focus-ring">{item.question}</summary>
 				<p>{item.answer}</p>
 			</details>
 		{/each}
 	</div>
 	<aside class="ask" aria-labelledby="ask-title" use:reveal={{ delay: 2 * STAGGER_MS }}>
 		<h3 id="ask-title">Still deciding? Ask your AI.</h3>
-		<p>
-			Each button opens a new chat that reads our llms.txt and says whether OpenPost fits you, and
-			where it does not.
-		</p>
 		<div class="ask-links">
 			{#each assistants as assistant (assistant.name)}
 				<a class="focus-ring ask-link" href={assistant.href} target="_blank" rel="noreferrer">
@@ -101,11 +97,6 @@
 		font-weight: 600;
 		letter-spacing: -0.02em;
 	}
-	.ask p {
-		font-size: 16px;
-		line-height: 1.6;
-		color: var(--muted-foreground);
-	}
 	.ask-links {
 		display: flex;
 		flex-wrap: wrap;
@@ -129,57 +120,6 @@
 		.ask-link:hover {
 			background-color: var(--muted);
 		}
-	}
-	.faq-list details {
-		border-bottom: 1px solid var(--border);
-	}
-	.faq-list details:first-child {
-		border-top: 1px solid var(--border);
-	}
-	.faq-list summary {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 20px;
-		min-height: 64px;
-		padding: 16px 12px;
-		margin-inline: -12px;
-		border-radius: 8px;
-		font-size: 16px;
-		font-weight: 550;
-		cursor: pointer;
-		list-style: none;
-		transition: background-color var(--theme-duration-normal, 160ms) var(--marketing-ease-out);
-	}
-	.faq-list summary::-webkit-details-marker {
-		display: none;
-	}
-	.faq-list summary span {
-		flex: none;
-		font-size: 22px;
-		font-weight: 400;
-		line-height: 1;
-		transition: transform 200ms var(--marketing-ease-out);
-	}
-	.faq-list details[open] summary span {
-		transform: rotate(45deg);
-	}
-	@media (hover: hover) and (pointer: fine) {
-		.faq-list summary:hover {
-			background-color: color-mix(in oklch, var(--muted) 70%, transparent);
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.faq-list summary span {
-			transition: none;
-		}
-	}
-	.faq-list p {
-		padding-bottom: 20px;
-		font-size: 15px;
-		line-height: 1.7;
-		color: var(--muted-foreground);
-		max-width: 62ch;
 	}
 	@media (max-width: 760px) {
 		.faq-section {

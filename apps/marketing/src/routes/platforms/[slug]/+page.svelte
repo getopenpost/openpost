@@ -126,13 +126,13 @@
 					>Help with connecting accounts <ArrowRight size={16} /></a
 				>
 			</div>
-			<div>
+			<div class="faq-list">
 				<details open>
-					<summary>{story.question}</summary>
+					<summary class="focus-ring">{story.question}</summary>
 					<p>{story.answer}</p>
 				</details>
 				<details>
-					<summary>What can I prepare for {platform.name}?</summary>
+					<summary class="focus-ring">What can I prepare for {platform.name}?</summary>
 					<p>
 						OpenPost includes these formats. Check the options available to your account before
 						scheduling.
@@ -144,7 +144,7 @@
 					</ul>
 				</details>
 				<details>
-					<summary>Can I prepare posts for other channels too?</summary>
+					<summary class="focus-ring">Can I prepare posts for other channels too?</summary>
 					<p>
 						Yes. Start with one idea, select your accounts, then change the text and media for each
 						channel. Your drafts and planned posts stay together in one calendar.
@@ -152,7 +152,7 @@
 					<a href="/platforms">Explore the other channels</a>
 				</details>
 				<details>
-					<summary>Do I need to install anything?</summary>
+					<summary class="focus-ring">Do I need to install anything?</summary>
 					<p>
 						No. OpenPost Cloud runs in your browser. You can also try the free image and video
 						editors before creating an account. Full video editing works best in desktop Chrome or
@@ -296,30 +296,8 @@
 		gap: 40px;
 		padding-block: 88px;
 	}
-	.channel-faq details {
-		border-bottom: 1px solid var(--border);
-		padding-block: 8px;
-	}
-	summary {
-		padding-block: 16px;
-		min-height: 48px;
-		font-weight: 550;
-		cursor: pointer;
-	}
-	.channel-faq p,
-	.channel-faq ul {
-		margin-bottom: 20px;
-		color: var(--muted-foreground);
-		font-size: 15px;
-		line-height: 1.75;
-	}
 	.channel-faq li {
 		margin-top: 10px;
-	}
-	.channel-faq details a {
-		display: inline-flex;
-		min-height: 44px;
-		align-items: center;
 	}
 	.text-link {
 		display: inline-flex;

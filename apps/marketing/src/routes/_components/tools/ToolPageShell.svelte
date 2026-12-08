@@ -68,10 +68,12 @@
 					</section>{/each}
 				<section>
 					<h2>Common questions</h2>
-					{#each article.questions as item (item.question)}<details>
-							<summary class="focus-ring">{item.question}</summary>
-							<p>{item.answer}</p>
-						</details>{/each}
+					<div class="faq-list">
+						{#each article.questions as item (item.question)}<details>
+								<summary class="focus-ring">{item.question}</summary>
+								<p>{item.answer}</p>
+							</details>{/each}
+					</div>
 				</section>
 				<section>
 					<h2>Keep making</h2>
@@ -204,18 +206,6 @@
 	}
 	.tool-guide li + li {
 		margin-top: 10px;
-	}
-	.tool-guide details {
-		border-bottom: 1px solid var(--border);
-	}
-	.tool-guide summary {
-		cursor: pointer;
-		padding-block: 18px;
-		line-height: 1.5;
-		font-weight: 550;
-	}
-	.tool-guide details p {
-		padding-bottom: 20px;
 	}
 	.tool-promo {
 		min-width: 0;

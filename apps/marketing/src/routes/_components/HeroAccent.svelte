@@ -13,10 +13,9 @@
 			current = direction === 'next' ? current.nextSibling : current.previousSibling
 		) {
 			if (current.nodeType === Node.TEXT_NODE && current.textContent?.trim()) return true;
-			if (current.nodeType !== Node.ELEMENT_NODE) continue;
 			// The sketch itself is an svg placed beside the phrase.
-			if (current instanceof SVGElement) continue;
-			return (current as Element).tagName !== 'BR';
+			if (!(current instanceof Element) || current instanceof SVGElement) continue;
+			return current.tagName !== 'BR';
 		}
 		return false;
 	}

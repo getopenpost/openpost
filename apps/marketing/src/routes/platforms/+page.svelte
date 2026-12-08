@@ -18,7 +18,10 @@
 	import { getChannelStory } from './_stories';
 
 	type Kind = 'text' | 'image' | 'video';
-	const kindLabels: Record<Kind, string> = { text: 'Text', image: 'Images', video: 'Video' };
+	const kindLabels = { text: 'Text', image: 'Images', video: 'Video' } satisfies Record<
+		Kind,
+		string
+	>;
 
 	// What a channel can carry, read from its formats: the format name and the media it accepts.
 	const kindsOf = (platform: (typeof platforms)[number]): Kind[] => {

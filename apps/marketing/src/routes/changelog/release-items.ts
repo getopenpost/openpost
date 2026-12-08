@@ -144,20 +144,20 @@ export function isHighlight(tokens: Inline[]): boolean {
 }
 
 /** Plain kinds for the change headings the release notes use; anything else keeps its own title. */
-const KIND_BY_TITLE: Record<string, string> = {
-	added: 'New',
-	features: 'New',
-	changed: 'Improved',
-	improved: 'Improved',
-	improvements: 'Improved',
-	performance: 'Improved',
-	fixed: 'Fixed',
-	fixes: 'Fixed',
-	security: 'Security',
-	removed: 'Removed',
-	deprecated: 'Removed',
-	breaking: 'Breaking'
-};
+const KIND_BY_TITLE = new Map([
+	['added', 'New'],
+	['features', 'New'],
+	['changed', 'Improved'],
+	['improved', 'Improved'],
+	['improvements', 'Improved'],
+	['performance', 'Improved'],
+	['fixed', 'Fixed'],
+	['fixes', 'Fixed'],
+	['security', 'Security'],
+	['removed', 'Removed'],
+	['deprecated', 'Removed'],
+	['breaking', 'Breaking']
+]);
 const KIND_ORDER = ['New', 'Improved', 'Fixed', 'Security', 'Breaking', 'Removed'];
 
 export type Group = { kind: string; items: Inline[][] };
@@ -170,7 +170,7 @@ export type ReleaseView = {
 };
 
 function kindOf(title: string) {
-	return KIND_BY_TITLE[title.toLowerCase()] ?? title;
+	return KIND_BY_TITLE.get(title.toLowerCase()) ?? title;
 }
 
 function rank(kind: string) {

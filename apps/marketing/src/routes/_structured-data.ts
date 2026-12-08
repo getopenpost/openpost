@@ -28,11 +28,11 @@ function pageType(path: string) {
 	return 'WebPage';
 }
 
-const sectionNames: Record<string, string> = {
-	'/platforms': 'Platforms',
-	'/tools': 'Free tools',
-	'/guides': 'Guides'
-};
+const sectionNames = new Map([
+	['/platforms', 'Platforms'],
+	['/tools', 'Free tools'],
+	['/guides', 'Guides']
+]);
 
 const manifestByPath = new Map(marketingRouteManifest.map((route) => [route.path, route]));
 
@@ -40,10 +40,11 @@ const manifestByPath = new Map(marketingRouteManifest.map((route) => [route.path
 function breadcrumbData(entry: MarketingRouteEntry) {
 	const section = `/${entry.path.split('/')[1]}`;
 	const sectionEntry = manifestByPath.get(section);
-	if (section === entry.path || !sectionEntry || !sectionNames[section]) return undefined;
+	const sectionName = sectionNames.get(section);
+	if (section === entry.path || !sectionEntry || !sectionName) return undefined;
 	const items = [
 		{ name: 'Home', item: siteUrl },
-		{ name: sectionNames[section], item: sectionEntry.canonical },
+		{ name: sectionName, item: sectionEntry.canonical },
 		{ name: entry.socialTitle, item: entry.canonical }
 	];
 	return {
@@ -59,7 +60,7 @@ function breadcrumbData(entry: MarketingRouteEntry) {
 
 function articleData(entry: MarketingRouteEntry) {
 	if (!entry.path.startsWith('/guides/')) return undefined;
-	return {
+	const article = {
 		'@id': `${entry.canonical}#article`,
 		'@type': 'Article',
 		headline: entry.socialTitle,
@@ -67,12 +68,12 @@ function articleData(entry: MarketingRouteEntry) {
 		url: entry.canonical,
 		image: entry.imageUrl,
 		inLanguage: 'en',
-		...(entry.lastModified ? { dateModified: entry.lastModified } : {}),
 		author: { '@id': organizationId },
 		publisher: { '@id': organizationId },
 		mainEntityOfPage: { '@id': `${entry.canonical}#webpage` },
 		about: { '@id': softwareId }
 	};
+	return entry.lastModified ? { ...article, dateModified: entry.lastModified } : article;
 }
 
 // Prices come from the plan catalogue so markup never drifts from checkout.
@@ -104,7 +105,7 @@ function offersData() {
 }
 
 function pageData(entry: MarketingRouteEntry, breadcrumb: ReturnType<typeof breadcrumbData>) {
-	const data = {
+	const page = {
 		'@id': `${entry.canonical}#webpage`,
 		'@type': pageType(entry.path),
 		url: entry.canonical,
@@ -114,9 +115,9 @@ function pageData(entry: MarketingRouteEntry, breadcrumb: ReturnType<typeof brea
 		isPartOf: { '@id': websiteId },
 		about: { '@id': softwareId },
 		publisher: { '@id': organizationId },
-		primaryImageOfPage: { '@type': 'ImageObject', url: entry.imageUrl },
-		...(breadcrumb ? { breadcrumb: { '@id': breadcrumb['@id'] } } : {})
+		primaryImageOfPage: { '@type': 'ImageObject', url: entry.imageUrl }
 	};
+	const data = breadcrumb ? { ...page, breadcrumb: { '@id': breadcrumb['@id'] } } : page;
 	if (entry.path === '/faq') {
 		return {
 			...data,
@@ -138,6 +139,39 @@ export function structuredDataForMarketingPage(entry: MarketingRouteEntry) {
 	const breadcrumb = breadcrumbData(entry);
 	const article = articleData(entry);
 	const withOffers = entry.path === '/' || entry.path === '/pricing';
+	const softwareBase = {
+		'@id': softwareId,
+		'@type': ['SoftwareApplication', 'WebApplication'],
+		name: 'OpenPost',
+		url: siteUrl,
+		applicationCategory: 'BusinessApplication',
+		operatingSystem: 'Web, Android',
+		description:
+			'An all-in-one social publishing workspace with a web app, HTTP API, CLI, MCP server, and self-hosted deployment option.',
+		softwareHelp: {
+			'@type': 'WebPage',
+			url: userDocsUrl
+		},
+		license: `${githubUrl}/blob/main/LICENSE`,
+		author: { '@id': operatorId },
+		featureList: [
+			'Destination-specific social content',
+			'Scheduling and durable publishing jobs',
+			'Visual workflows with GitHub, RSS, AI, and post review',
+			'Media library and editors',
+			'Analytics and supported conversations',
+			'HTTP API, CLI, and MCP automation',
+			'Self-hosted deployment'
+		],
+		sameAs: brand.sameAs,
+		publisher: { '@id': organizationId },
+		image: brand.logo,
+		subjectOf: [developerDocsUrl, agentPublishingDocsUrl, discordCommunityUrl].map((url) => ({
+			'@type': 'WebPage',
+			url
+		}))
+	};
+	const software = withOffers ? { ...softwareBase, offers: offersData() } : softwareBase;
 	return {
 		'@context': 'https://schema.org',
 		'@graph': [
@@ -168,39 +202,7 @@ export function structuredDataForMarketingPage(entry: MarketingRouteEntry) {
 				publisher: { '@id': organizationId },
 				about: { '@id': softwareId }
 			},
-			{
-				'@id': softwareId,
-				'@type': ['SoftwareApplication', 'WebApplication'],
-				name: 'OpenPost',
-				url: siteUrl,
-				applicationCategory: 'BusinessApplication',
-				operatingSystem: 'Web, Android',
-				description:
-					'An all-in-one social publishing workspace with a web app, HTTP API, CLI, MCP server, and self-hosted deployment option.',
-				softwareHelp: {
-					'@type': 'WebPage',
-					url: userDocsUrl
-				},
-				license: `${githubUrl}/blob/main/LICENSE`,
-				author: { '@id': operatorId },
-				featureList: [
-					'Destination-specific social content',
-					'Scheduling and durable publishing jobs',
-					'Visual workflows with GitHub, RSS, AI, and post review',
-					'Media library and editors',
-					'Analytics and supported conversations',
-					'HTTP API, CLI, and MCP automation',
-					'Self-hosted deployment'
-				],
-				sameAs: brand.sameAs,
-				publisher: { '@id': organizationId },
-				image: brand.logo,
-				subjectOf: [developerDocsUrl, agentPublishingDocsUrl, discordCommunityUrl].map((url) => ({
-					'@type': 'WebPage',
-					url
-				})),
-				...(withOffers ? { offers: offersData() } : {})
-			},
+			software,
 			{
 				'@id': `${siteUrl}/#source`,
 				'@type': 'SoftwareSourceCode',

@@ -18,13 +18,13 @@
 	// Some marks are tiles in the canvas colour of one theme. X and Threads are black and
 	// monochrome, so they invert in dark; TikTok keeps its colours and gains an edge in dark;
 	// the white Lemmy and PieFed tiles gain an edge in light.
-	const tileClass: Partial<Record<string, string>> = {
-		x: 'mark-mono',
-		threads: 'mark-mono',
-		tiktok: 'mark-edge-dark',
-		lemmy: 'mark-edge-light',
-		piefed: 'mark-edge-light'
-	};
+	const tileClass = new Map([
+		['x', 'mark-mono'],
+		['threads', 'mark-mono'],
+		['tiktok', 'mark-edge-dark'],
+		['lemmy', 'mark-edge-light'],
+		['piefed', 'mark-edge-light']
+	]);
 </script>
 
 <div class="hero-stage">
@@ -59,7 +59,10 @@
 								aria-label={`${platform.name} publishing guide`}
 								title={platform.name}
 								class="focus-ring"
-								><PostizSocialLogo platform={platform.slug} class={tileClass[platform.slug]} /></a
+								><PostizSocialLogo
+									platform={platform.slug}
+									class={tileClass.get(platform.slug)}
+								/></a
 							>
 						{/each}
 					</div>

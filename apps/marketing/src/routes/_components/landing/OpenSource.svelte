@@ -3,6 +3,7 @@
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 	import Check from '@lucide/svelte/icons/check';
 	import Copy from '@lucide/svelte/icons/copy';
+	import Github from '@lucide/svelte/icons/github';
 	import { Button } from '@openpost/ui/components/button';
 	import {
 		discordCommunityUrl,
@@ -10,7 +11,6 @@
 		selfHostedDeploymentSummary,
 		selfHostingDocsUrl
 	} from '../../_marketing';
-	import GitHubStarPill from '../GitHubStarPill.svelte';
 	import PostizSocialLogo from '../PostizSocialLogo.svelte';
 	import ThemeImage from '../ThemeImage.svelte';
 	import { reveal, STAGGER_MS } from '../motion/reveal';
@@ -26,11 +26,6 @@
 	].join('\n');
 
 	const discordTopics = ['Setup and self-hosting help', 'Bug reports', 'Feature ideas'];
-
-	/** On narrow screens the chart scrolls sideways; start at the latest months. */
-	function scrollToLatest(node: HTMLElement) {
-		node.scrollLeft = node.scrollWidth;
-	}
 
 	let copied = $state(false);
 	let copyTimer: ReturnType<typeof setTimeout> | undefined;
@@ -61,35 +56,22 @@
 			<div class="stars-head">
 				<div>
 					<h3 id="open-source-stars">The code is public</h3>
-					<p>Every line is on GitHub under AGPL-3.0. Star it to follow releases.</p>
+					<p>Every line is on GitHub under AGPL-3.0.</p>
 				</div>
-				<div class="star-control">
-					<GitHubStarPill label="Star on GitHub" />
-				</div>
+				<Button href={githubUrl} target="_blank" rel="noreferrer" variant="outline" size="lg">
+					<Github aria-hidden="true" /> Star on GitHub
+				</Button>
 			</div>
-			<figure class="chart">
-				<!-- Both scroll sideways on narrow screens, so they take focus for keyboard scrolling. -->
-				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-				<div
-					class="chart-scroll focus-ring"
-					role="group"
-					aria-label="Star history chart"
-					tabindex="0"
-					use:scrollToLatest
-				>
-					<ThemeImage
-						lightSrc="/assets/star-history/star-history-light.svg"
-						darkSrc="/assets/star-history/star-history-dark.svg"
-						alt="OpenPost GitHub star history"
-						width={800}
-						height={533}
-					/>
-				</div>
-				<figcaption>GitHub stars over time</figcaption>
+			<figure class="plot">
+				<ThemeImage
+					lightSrc="/assets/star-history/star-history-light.svg"
+					darkSrc="/assets/star-history/star-history-dark.svg"
+					alt="OpenPost GitHub stars climbing since launch"
+					width={800}
+					height={533}
+				/>
+				<figcaption>GitHub stars</figcaption>
 			</figure>
-			<a class="focus-ring marketing-link" href={githubUrl} target="_blank" rel="noreferrer">
-				Read the source on GitHub <ArrowUpRight class="size-4" aria-hidden="true" />
-			</a>
 		</article>
 
 		<div class="side">
@@ -205,83 +187,67 @@
 	}
 
 	.stars {
+		justify-content: space-between;
+		gap: 24px;
 		border: 1px solid var(--border);
 		background: var(--card);
 		color: var(--foreground);
-		gap: 24px;
 	}
 	.stars-head {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: 20px;
+		gap: 16px 20px;
 		width: 100%;
 	}
 	.stars-head p {
 		margin-top: 8px;
 		color: var(--muted-foreground);
 	}
-	/* The pill, oversized into a Star | count control. Its count arrives after the live fetch. */
-	.star-control :global(a) {
-		min-height: 3.5rem;
-		gap: 0.625rem;
-		border-radius: 0.75rem;
-		border-color: color-mix(in oklch, var(--foreground) 22%, transparent);
-		background: var(--background);
-		padding-inline: 1.125rem 0.5rem;
-		font-size: 1rem;
-		font-weight: 600;
-		white-space: nowrap;
+	/*
+	 * The star history image carries its own axes and labels. The card shows only the plot:
+	 * x 70 to 770 and y 54 to 483.33 of the 800 by 533.33 image, anchored to the bottom right
+	 * and bleeding to the card's edges. When the card is taller than the plot, the plot grows
+	 * and the earliest, flat months leave on the left.
+	 */
+	.plot {
+		position: relative;
+		container-type: size;
+		flex: 1 1 auto;
+		align-self: stretch;
+		aspect-ratio: 700 / 429.33;
+		margin: 0 -32px -32px;
+		overflow: hidden;
 	}
-	.star-control :global(a > svg) {
-		width: 1.25rem;
-		height: 1.25rem;
-	}
-	.star-control :global(.star-count) {
-		margin-left: 0.25rem;
-		border-radius: 0.5rem;
-		padding: 0.25rem 0.75rem;
-		font-size: 1.5rem;
-		font-weight: 650;
-		letter-spacing: -0.02em;
-		line-height: 1.2;
-	}
-	@media (hover: hover) and (pointer: fine) {
-		.star-control :global(a) {
-			transition: border-color var(--theme-duration-normal) var(--marketing-ease-out);
-		}
-		.star-control :global(a:hover) {
-			border-color: var(--foreground);
-		}
-	}
-	.star-control :global(a:active) {
-		transform: scale(0.97);
-	}
-	.chart {
-		width: 100%;
-		margin: 0;
-		border: 1px solid var(--border);
-		border-radius: 0.875rem;
-		background: var(--background);
-		padding: 12px 12px 8px;
-	}
-	.chart :global(img) {
-		display: block;
-		width: 100%;
-		height: auto;
+	.plot :global(img) {
+		position: absolute;
+		right: -6.988cqh;
+		bottom: -11.646cqh;
+		width: auto;
+		max-width: none;
+		height: 124.224cqh;
 	}
 	figcaption {
-		padding: 6px 4px 0;
+		position: absolute;
+		top: 0;
+		left: 32px;
 		font-size: 0.8125rem;
 		color: var(--muted-foreground);
 	}
-	.stars {
-		justify-content: space-between;
+	/* The plot draws in from the left as the card arrives: a cover the colour of the card slides off. */
+	.plot::after {
+		position: absolute;
+		inset: 0;
+		background: var(--card);
+		content: '';
+		transform: scaleX(0);
+		transform-origin: right;
+		transition: transform 1100ms var(--marketing-ease-out) 150ms;
 	}
-	.chart-scroll {
-		overflow-x: auto;
-		overscroll-behavior-x: contain;
+	:global(.stars[data-reveal='pending']) .plot::after {
+		transform: scaleX(1);
+		transition: none;
 	}
 
 	.self-host {
@@ -399,16 +365,11 @@
 		.panel {
 			padding: 22px 18px;
 		}
-		.star-control,
-		.star-control :global(a) {
-			width: 100%;
+		.plot {
+			margin: 0 -18px -22px;
 		}
-		.star-control :global(a) {
-			justify-content: center;
-		}
-		.chart-scroll :global(img) {
-			width: 600px;
-			max-width: none;
+		figcaption {
+			left: 18px;
 		}
 		pre {
 			padding: 14px 12px;
@@ -416,13 +377,14 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.copy,
-		.star-control :global(a) {
+		.copy {
 			transition: none;
 		}
-		.copy:active,
-		.star-control :global(a:active) {
+		.copy:active {
 			transform: none;
+		}
+		.plot::after {
+			display: none;
 		}
 	}
 </style>

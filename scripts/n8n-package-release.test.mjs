@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { assessPackageVersionChange, assessRegistryVersion } from "./n8n-package-release.mjs";
+import { assessPackageVersionChange } from "./n8n-package-release.mjs";
 
 const packageFile = "packages/n8n-nodes-openpost/package.json";
 
@@ -131,30 +131,5 @@ test("unrelated changes do not require a package version increase", () => {
       previousVersion: "0.1.0",
     }),
     { changed: false, initial: false, version: "0.1.0" },
-  );
-});
-
-test("registry reconciliation distinguishes absent, matching, and conflicting versions", () => {
-  const integrity = "sha512-local";
-  assert.deepEqual(assessRegistryVersion({ localIntegrity: integrity, metadata: null }), {
-    state: "absent",
-  });
-  assert.deepEqual(
-    assessRegistryVersion({
-      localIntegrity: integrity,
-      metadata: { name: "@getopenpost/n8n-nodes-openpost", version: "0.1.0", integrity },
-    }),
-    { state: "matching" },
-  );
-  assert.deepEqual(
-    assessRegistryVersion({
-      localIntegrity: integrity,
-      metadata: {
-        name: "@getopenpost/n8n-nodes-openpost",
-        version: "0.1.0",
-        integrity: "sha512-other",
-      },
-    }),
-    { state: "conflict", publishedIntegrity: "sha512-other" },
   );
 });

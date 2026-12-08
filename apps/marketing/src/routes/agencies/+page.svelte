@@ -211,10 +211,6 @@
 					Each client gets a workspace with their own accounts, posts, media and people. Nothing in
 					it shows up in another client’s.
 				</p>
-				<p class="step-note">
-					Limits apply to each workspace on its own: {agencyPlan.accounts} social accounts, {agencyPlan.posts}
-					scheduled posts a month and {agencyPlan.storage} of media per client.
-				</p>
 			</div>
 			<figure class="step-visual" use:reveal={{ kind: 'fade' }}>
 				<ul class="workspaces">
@@ -247,10 +243,6 @@
 				<p>
 					Switch to a client and write their posts, with a version for each channel. Plan them on
 					that client’s calendar.
-				</p>
-				<p class="step-note">
-					The calendar marks a scheduled post that still needs a client’s approval before it can
-					publish.
 				</p>
 			</div>
 			<figure class="step-visual" use:reveal={{ kind: 'fade' }}>
@@ -362,8 +354,10 @@
 			</table>
 		</div>
 		<p class="table-note">
-			People include you, your team and each client reviewer. Active members and pending invitations
-			both count.
+			Limits are a fair-use baseline. Need more room? <a
+				class="focus-ring font-medium text-foreground underline underline-offset-4"
+				href="/contact">Tell us</a
+			> and we will raise them.
 		</p>
 
 		<div class="plan-close" use:reveal>
@@ -423,7 +417,7 @@
 		<div class="faq-list">
 			{#each faqs as item (item.question)}
 				<details>
-					<summary class="focus-ring">{item.question}<span aria-hidden="true">+</span></summary>
+					<summary class="focus-ring">{item.question}</summary>
 					<p>{item.answer}</p>
 				</details>
 			{/each}
@@ -504,10 +498,6 @@
 		max-width: 52ch;
 		font-size: 1.0625rem;
 		line-height: 1.65;
-	}
-	.step-copy > .step-note {
-		font-size: 1rem;
-		color: var(--muted-foreground);
 	}
 	.step-points,
 	.role-lists ul {
@@ -725,43 +715,6 @@
 		display: grid;
 		gap: 2rem;
 	}
-	.faq-list {
-		border-top: 1px solid var(--border);
-	}
-	.faq-list details {
-		border-bottom: 1px solid var(--border);
-	}
-	.faq-list summary {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 1rem;
-		min-height: 3.75rem;
-		padding-block: 1rem;
-		cursor: pointer;
-		font-size: 1.0625rem;
-		font-weight: 550;
-		list-style: none;
-	}
-	.faq-list summary span {
-		transition: transform var(--theme-duration-normal, 160ms) var(--marketing-ease-out);
-	}
-	.faq-list details[open] summary span {
-		transform: rotate(45deg);
-	}
-	.faq-list p {
-		max-width: 65ch;
-		padding-bottom: 1.5rem;
-		color: var(--muted-foreground);
-		font-size: 1rem;
-		line-height: 1.7;
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.faq-list summary span {
-			transition: none;
-		}
-	}
-
 	@media (min-width: 48rem) {
 		.role-lists {
 			grid-template-columns: repeat(2, minmax(0, 1fr));

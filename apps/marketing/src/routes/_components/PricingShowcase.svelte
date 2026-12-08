@@ -3,18 +3,23 @@
 	import Check from '@lucide/svelte/icons/check';
 	import { planCatalog } from '@openpost/plan-catalog';
 	import { Button } from '@openpost/ui/components/button';
-	import PlanCards, { everyPlanGroups } from './PlanCards.svelte';
-	import { reveal } from './motion/reveal';
+	import {
+		appUrl,
+		billingSettingsUrl,
+		managedPaymentExpectation,
+		managedTrialNote
+	} from '../_marketing';
+	import AnimatedPrice from './AnimatedPrice.svelte';
 
-	interface Props {
-		billingPeriod?: 'monthly' | 'annual';
-		/** Id for the visually hidden plans heading, so the page section can be labelled by it. */
-		headingId?: string;
-	}
-	let { billingPeriod = $bindable('monthly'), headingId }: Props = $props();
+	let billingPeriod = $state<'monthly' | 'annual'>('monthly');
+	let selectedPlan = $state(planCatalog.plans[0].id);
+	const periodUnit = $derived(billingPeriod === 'annual' ? 'year' : 'month');
+	const pressed = <T extends string>(active: boolean, variant: T) => (active ? variant : 'ghost');
 	const plans = planCatalog.plans;
 	const dollars = (value: number) =>
 		`$${value.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+	const planPrice = (plan: (typeof plans)[number]) =>
+		billingPeriod === 'annual' ? plan.annual_price_usd : plan.monthly_price_usd;
 	const renewalPrice = (plan: (typeof plans)[number]) =>
 		billingPeriod === 'annual'
 			? `${dollars(plan.annual_price_usd)} per year`
@@ -22,150 +27,387 @@
 	const billingAnnouncement = $derived(
 		`${billingPeriod === 'annual' ? 'Yearly' : 'Monthly'} billing selected. ${plans.map((plan) => `${plan.name}: ${renewalPrice(plan)}`).join('. ')}.`
 	);
-	const planName = (id: string) => plans.find((plan) => plan.id === id)?.name ?? id;
+	const groups = [
+		{
+			title: 'Your organization',
+			rows: [
+				{
+					label: 'Included workspaces',
+					value: (p: (typeof plans)[number]) => p.limits.workspaces.toLocaleString('en-US')
+				}
+			]
+		},
+		{
+			title: 'In every workspace',
+			rows: [
+				{
+					label: 'Social accounts',
+					value: (p: (typeof plans)[number]) => p.limits.social_accounts.toLocaleString('en-US')
+				},
+				{
+					label: 'People, including you',
+					value: (p: (typeof plans)[number]) => p.limits.team_members.toLocaleString('en-US')
+				},
+				{
+					label: 'Scheduled posts / month',
+					value: (p: (typeof plans)[number]) =>
+						p.limits.scheduled_posts_monthly.toLocaleString('en-US')
+				},
+				{
+					label: 'Media storage',
+					value: (p: (typeof plans)[number]) => `${p.limits.media_bytes_stored / 1_000_000_000} GB`
+				},
+				{
+					label: 'Media uploads / month',
+					value: (p: (typeof plans)[number]) =>
+						`${p.limits.media_bytes_uploaded_monthly / 1_000_000_000} GB`
+				}
+			]
+		},
+		{
+			title: 'Create & publish',
+			rows: [
+				{ label: 'Composer & channel-specific versions', value: () => 'Included' },
+				{ label: 'Calendar & scheduling', value: () => 'Included' },
+				{ label: 'Image Editor, Video Editor & Recorder', value: () => 'Included' },
+				{ label: 'AI writing & image alt text', value: () => 'Included' },
+				{ label: 'Media library & reusable templates', value: () => 'Included' }
+			]
+		},
+		{
+			title: 'Measure & connect',
+			rows: [
+				{ label: 'Analytics for supported accounts', value: () => 'Included' },
+				{ label: 'Comments, replies & supported inboxes', value: () => 'Included' },
+				{ label: 'HTTP API, CLI & MCP', value: () => 'Included' },
+				{ label: 'Additional usage charges', value: () => 'None' }
+			]
+		}
+	];
 </script>
 
 <div class="pricing-showcase">
-	<h2 id={headingId} class="sr-only">Plans</h2>
-	<div class="billing-toggle" role="group" aria-label="Billing period">
-		<Button
-			variant={billingPeriod === 'monthly' ? 'default' : 'ghost'}
-			aria-pressed={billingPeriod === 'monthly'}
-			onclick={() => (billingPeriod = 'monthly')}>Monthly</Button
-		>
-		<Button
-			variant={billingPeriod === 'annual' ? 'default' : 'ghost'}
-			aria-pressed={billingPeriod === 'annual'}
-			onclick={() => (billingPeriod = 'annual')}>Yearly <span>2 months free</span></Button
-		>
+	<div class="pricing-toolbar">
+		<p>{managedTrialNote}</p>
+		<div class="billing-toggle" aria-label="Billing period">
+			<Button
+				variant={pressed(billingPeriod === 'monthly', 'default')}
+				aria-pressed={billingPeriod === 'monthly'}
+				onclick={() => (billingPeriod = 'monthly')}>Monthly</Button
+			>
+			<Button
+				variant={pressed(billingPeriod === 'annual', 'default')}
+				aria-pressed={billingPeriod === 'annual'}
+				onclick={() => (billingPeriod = 'annual')}>Yearly <span>2 months free</span></Button
+			>
+		</div>
 	</div>
 	<p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{billingAnnouncement}</p>
-
-	<PlanCards {billingPeriod} variant="full" />
-
-	<section class="every-plan" aria-labelledby="every-plan-title" use:reveal>
-		<h3 id="every-plan-title">Everything in every plan</h3>
-		<div class="every-plan-groups">
-			{#each everyPlanGroups as group (group.title)}
-				<div>
-					<h4>{group.title}</h4>
-					<ul>
-						{#each group.items as item (item)}
-							<li><Check aria-hidden="true" />{item}</li>
+	<div class="mobile-plan-picker" aria-label="Plan to compare">
+		{#each plans as plan (plan.id)}
+			<Button
+				variant={pressed(selectedPlan === plan.id, 'secondary')}
+				aria-pressed={selectedPlan === plan.id}
+				onclick={() => (selectedPlan = plan.id)}>{plan.name}</Button
+			>
+		{/each}
+	</div>
+	<table class="pricing-matrix">
+		<caption class="sr-only">Compare Hosted plans</caption>
+		<thead>
+			<tr>
+				<th scope="col" class="matrix-intro"><span>Compare plans</span></th>
+				{#each plans as plan (plan.id)}
+					<th
+						scope="col"
+						data-plan-id={plan.id}
+						data-active={selectedPlan === plan.id}
+						class:featured={plan.featured}
+					>
+						<h3>{plan.name}</h3>
+						<p class="best-for">Best for {plan.best_for}.</p>
+						<p class="price-line">
+							<AnimatedPrice value={planPrice(plan)} /><span>/{periodUnit}</span>
+						</p>
+						<Button
+							href={`${appUrl}/register?plan=${plan.id}&billing_period=${billingPeriod}`}
+							variant={plan.featured ? 'default' : 'outline'}
+							class="plan-button w-full">Start {plan.name}</Button
+						>
+					</th>
+				{/each}
+			</tr>
+		</thead>
+		{#each groups as group (group.title)}
+			<tbody>
+				<tr class="group-heading"><th colspan="4" scope="rowgroup">{group.title}</th></tr>
+				{#each group.rows as row (row.label)}
+					<tr>
+						<th scope="row">{row.label}</th>
+						{#each plans as plan (plan.id)}
+							<td data-active={selectedPlan === plan.id} class:featured={plan.featured}>
+								{#if row.value(plan) === 'Included'}<Check aria-hidden="true" /><span
+										class="sr-only">Included</span
+									>{:else}{row.value(plan)}{/if}
+							</td>
 						{/each}
-					</ul>
-				</div>
-			{/each}
-		</div>
-	</section>
-
-	<p class="plan-helper">
-		<strong>Which plan is mine?</strong>
-		<span>One person, one brand: {planName('founder')}.</span>
-		<span>A few people or a few brands: {planName('team')}.</span>
-		<span
-			>Client work: {planName('agency')}.
-			<a class="focus-ring" href={resolve('/agencies')}>OpenPost for agencies</a></span
-		>
+					</tr>
+				{/each}
+			</tbody>
+		{/each}
+	</table>
+	<p class="limits-note">
+		Limits are a fair-use baseline. Need more room?
+		<a class="focus-ring" href={resolve('/contact')}>Tell us</a> and we will raise them.
 	</p>
+	<div class="faq-list purchase-details">
+		<details>
+			<summary class="focus-ring">How usage is counted</summary>
+			<p>
+				Each workspace has separate limits. One social account is one connected profile or page.
+			</p>
+			<p>
+				A post counts once, including all threads and destinations. Monthly allowances reset by
+				calendar month in UTC, including on yearly plans.
+			</p>
+			<p>
+				AI writing and alt text have no separate charge. Provider limits, including the monthly X
+				budget, appear in Plan &amp; usage. Reaching a limit pauses that action without an overage
+				bill.
+			</p>
+		</details>
+		<details>
+			<summary class="focus-ring">Trial and billing details</summary>
+			<p>
+				{managedPaymentExpectation} OpenPost shows the renewal date and price before you start. Cancel
+				or manage your plan in
+				<a class="focus-ring" href={billingSettingsUrl}>Billing settings</a> before renewal.
+			</p>
+			<p>
+				Prices are in USD before tax. Paddle is the Merchant of Record and calculates tax at
+				checkout.
+				<a class="focus-ring" href={resolve('/refunds')}>Refund policy</a>
+				·
+				<a class="focus-ring" href={resolve('/terms')}>Billing terms</a>
+			</p>
+		</details>
+	</div>
 </div>
 
 <style>
 	.pricing-showcase {
-		display: grid;
 		min-width: 0;
+	}
+	.pricing-toolbar {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 1.5rem;
+		padding-bottom: 1.5rem;
+	}
+	.pricing-toolbar p {
+		color: var(--muted-foreground);
+		font-size: 0.875rem;
+		line-height: 1.7;
 	}
 	.billing-toggle {
 		display: flex;
-		justify-self: center;
+		flex: none;
 		gap: 0.25rem;
-		margin-bottom: 1.75rem;
 		padding: 0.25rem;
 		border: 1px solid var(--border);
 		border-radius: 0.75rem;
-		background: var(--card);
 	}
 	.billing-toggle :global(button) {
 		min-height: 2.75rem;
-		padding-inline: 1rem;
-		font-size: 0.9375rem;
 	}
 	.billing-toggle span {
-		margin-left: 0.25rem;
-		font-size: 0.75rem;
-		opacity: 0.8;
+		font-size: 0.72rem;
 	}
-	.every-plan {
-		margin-top: 1.5rem;
-		padding: 1.5rem;
-		border: 1px solid var(--border);
-		border-radius: 1.25rem;
+	.mobile-plan-picker {
+		display: none;
 	}
-	.every-plan h3 {
-		font-size: 1.125rem;
-		font-weight: 650;
-		letter-spacing: -0.015em;
+	.pricing-matrix {
+		width: 100%;
+		border-collapse: separate;
+		border-spacing: 0;
+		text-align: left;
+		table-layout: fixed;
 	}
-	.every-plan-groups {
-		display: grid;
-		gap: 1.25rem 2rem;
-		margin-top: 1rem;
+	.pricing-matrix th,
+	.pricing-matrix td {
+		padding: 1rem 1.5rem;
+		border-bottom: 1px solid var(--border);
+		font-size: 0.875rem;
+		vertical-align: middle;
 	}
-	.every-plan h4 {
-		margin-bottom: 0.625rem;
-		color: var(--muted-foreground);
-		font-size: 0.8125rem;
+	.pricing-matrix thead th {
+		position: sticky;
+		top: 4rem;
+		z-index: 10;
+		width: 22%;
+		padding-block: 1.25rem;
+		background: var(--background);
+		vertical-align: top;
+	}
+	.pricing-matrix thead .matrix-intro {
+		width: 34%;
+		vertical-align: bottom;
+	}
+	.matrix-intro > span {
+		display: block;
+		font-size: clamp(1.3rem, 2vw, 1.8rem);
 		font-weight: 600;
+		line-height: 1.2;
+		letter-spacing: -0.025em;
 	}
-	.every-plan ul {
-		display: grid;
-		gap: 0.5rem;
+	.pricing-matrix .featured {
+		background: color-mix(in oklch, var(--muted) 50%, var(--background));
 	}
-	.every-plan li {
-		display: flex;
-		gap: 0.5rem;
-		align-items: flex-start;
-		font-size: 1rem;
-		line-height: 1.45;
+	.pricing-matrix thead .featured {
+		border-top: 2px solid var(--primary);
 	}
-	.every-plan :global(svg) {
-		flex: none;
-		width: 1rem;
-		height: 1rem;
-		margin-top: 0.25rem;
-		color: var(--marketing-soft-ink);
+	.pricing-matrix h3 {
+		font-size: 1.5rem;
+		font-weight: 650;
+		letter-spacing: -0.025em;
 	}
-	.plan-helper {
+	.best-for {
+		min-height: 3.4em;
+		margin-top: 0.5rem;
+		color: var(--muted-foreground);
+		font-size: 0.875rem;
+		font-weight: 400;
+		line-height: 1.65;
+		text-wrap: pretty;
+	}
+	.price-line {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.25rem 1.25rem;
-		margin-top: 1.5rem;
-		font-size: 1rem;
-		line-height: 1.6;
+		align-items: baseline;
+		gap: 0.15rem;
+		margin-top: 1rem;
+		font-size: clamp(2rem, 3.3vw, 3.25rem);
+		font-weight: 650;
+		letter-spacing: -0.035em;
+		line-height: 1.1;
 	}
-	.plan-helper span {
+	.price-line > span {
 		color: var(--muted-foreground);
+		font-size: 0.75rem;
+		font-weight: 400;
+		letter-spacing: normal;
 	}
-	.plan-helper a {
+	:global(.plan-button) {
+		min-height: 2.75rem;
+		margin-top: 1rem;
+	}
+	.pricing-matrix tbody th {
+		font-weight: 450;
+	}
+	.pricing-matrix tbody td {
+		font-variant-numeric: tabular-nums;
+	}
+	.pricing-matrix td :global(svg) {
+		width: 1.15rem;
+		height: 1.15rem;
+		color: var(--foreground);
+	}
+	.pricing-matrix .group-heading th {
+		padding-top: 2.5rem;
+		padding-bottom: 0.75rem;
+		font-size: 1rem;
+		font-weight: 650;
+	}
+	.limits-note {
+		margin-top: 1.5rem;
+		color: var(--muted-foreground);
+		font-size: 0.9375rem;
+		line-height: 1.7;
+	}
+	.limits-note a {
 		color: var(--foreground);
 		font-weight: 550;
 		text-decoration: underline;
 		text-underline-offset: 0.2em;
 	}
-	@media (min-width: 48rem) {
-		.every-plan-groups {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
+	.purchase-details {
+		margin-top: 1.5rem;
+	}
+	@media (max-width: 63.99rem) {
+		.pricing-matrix th,
+		.pricing-matrix td {
+			padding-inline: 0.875rem;
 		}
 	}
 	@media (max-width: 47.99rem) {
-		.billing-toggle {
-			justify-self: stretch;
+		.pricing-toolbar {
+			align-items: stretch;
+			flex-direction: column;
+			gap: 1rem;
+			padding-bottom: 1rem;
 		}
 		.billing-toggle :global(button) {
 			flex: 1;
 		}
-		.plan-helper {
-			flex-direction: column;
+		.mobile-plan-picker {
+			display: flex;
+			gap: 0.25rem;
+			margin-bottom: 1rem;
+		}
+		.mobile-plan-picker :global(button) {
+			flex: 1;
+			min-height: 2.75rem;
+		}
+		.pricing-matrix {
+			display: grid;
+			grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+		}
+		.pricing-matrix thead,
+		.pricing-matrix tbody,
+		.pricing-matrix tr {
+			display: contents;
+		}
+		.pricing-matrix [data-active='false'] {
+			display: none;
+		}
+		.pricing-matrix thead th {
+			position: static;
+			width: auto;
+			padding: 1.25rem 0.75rem;
+		}
+		.pricing-matrix thead .matrix-intro {
+			display: none;
+		}
+		.pricing-matrix thead th[data-active='true'] {
+			grid-column: 1 / -1;
+		}
+
+		.matrix-intro > span {
+			font-size: 1.15rem;
+		}
+		.pricing-matrix th,
+		.pricing-matrix td {
+			min-width: 0;
+			padding: 0.875rem 0.75rem;
+			font-size: 0.8125rem;
+			overflow-wrap: anywhere;
+		}
+		.pricing-matrix tbody th {
+			padding-left: 0;
+		}
+		.pricing-matrix .group-heading th {
+			grid-column: 1 / -1;
+		}
+		.pricing-matrix h3 {
+			font-size: 1.35rem;
+		}
+		.best-for {
+			font-size: 0.8125rem;
+			min-height: 0;
+		}
+		.price-line {
+			font-size: 2rem;
 		}
 	}
 </style>

@@ -1,5 +1,5 @@
 import { beforeEach, expect, mock, test } from "bun:test";
-import type { ImagePickerAsset, ImagePickerResult } from "expo-image-picker";
+import type { ImagePickerResult } from "expo-image-picker";
 import "../../tests/fixtures/file-system";
 
 mock.module("expo-secure-store", () => ({
@@ -23,8 +23,8 @@ mock.module("expo-image-picker", () => ({
   launchCameraAsync,
 }));
 
-const { pickMedia, CAMERA_PERMISSION_MESSAGE } = await import("./media-picker");
-const { MAX_MOBILE_ATTACHMENT_COUNT, ORIGINAL_IMAGE_QUALITY } = await import("./media");
+const { pickMedia, normalizePickedAttachments } = await import("./media-picker");
+const { MAX_MOBILE_ATTACHMENT_COUNT } = await import("./media");
 
 beforeEach(() => {
   cameraGranted = true;
@@ -41,29 +41,26 @@ test("library single selection maps images with the original quality default", a
   expect(launchImageLibraryAsync.mock.calls[0][0]).toEqual({
     mediaTypes: ["images"],
     allowsMultipleSelection: false,
-    quality: ORIGINAL_IMAGE_QUALITY,
+    quality: 1,
   });
 });
 
-test("library multiple selection passes the caller limit", async () => {
+test.each([
+  [3, 3],
+  [undefined, MAX_MOBILE_ATTACHMENT_COUNT],
+])("library multiple selection passes limit %s (effective %s)", async (limit, expected) => {
   await pickMedia({
     source: "library",
     mediaTypes: ["images", "videos"],
     multiple: true,
-    limit: 3,
+    limit,
   });
-  expect(launchImageLibraryAsync.mock.calls[0][0]).toEqual({
+  expect(launchImageLibraryAsync).toHaveBeenLastCalledWith({
     mediaTypes: ["images", "videos"],
     allowsMultipleSelection: true,
-    selectionLimit: 3,
-    quality: ORIGINAL_IMAGE_QUALITY,
+    selectionLimit: expected,
+    quality: 1,
   });
-});
-
-test("library multiple selection defaults the limit to the shared attachment cap", async () => {
-  await pickMedia({ source: "library", mediaTypes: ["images", "videos"], multiple: true });
-  const options = launchImageLibraryAsync.mock.calls[0][0] as { selectionLimit: number };
-  expect(options.selectionLimit).toBe(MAX_MOBILE_ATTACHMENT_COUNT);
 });
 
 test("camera capture always sets media types", async () => {
@@ -74,26 +71,62 @@ test("camera capture always sets media types", async () => {
     quality: number;
   };
   expect(options.mediaTypes).toEqual(["images"]);
-  expect(options.quality).toBe(ORIGINAL_IMAGE_QUALITY);
+  expect(options.quality).toBe(1);
 });
 
-test("successful picks return the assets", async () => {
-  const asset = { uri: "file:///photo.jpg" } as ImagePickerAsset;
-  nextCameraResult = { canceled: false, assets: [asset] } as ImagePickerResult;
-  const result = await pickMedia({ source: "camera", mediaTypes: ["images"] });
-  expect(result.canceled).toBe(false);
-  if (!result.canceled) expect(result.assets).toEqual([asset]);
+test("picked attachments preserve supplied formats and identify videos with missing metadata", async () => {
+  nextLibraryResult = {
+    canceled: false,
+    assets: [
+      { uri: "file:///capture.MOV", type: "video", width: 100, height: 100 },
+      { uri: "content://picker/clip", type: "video", width: 100, height: 100 },
+      {
+        uri: "file:///photo.jpg",
+        mimeType: "image/heic",
+        fileName: "photo.heic",
+        fileSize: 345,
+        width: 100,
+        height: 100,
+      },
+      { uri: "content://picker/still", type: "image", width: 100, height: 100 },
+    ],
+  };
+  const result = await pickMedia({
+    source: "library",
+    mediaTypes: ["images", "videos"],
+  });
+  expect(normalizePickedAttachments(result).map(({ localId: _, ...file }) => file)).toEqual([
+    {
+      uri: "file:///capture.MOV",
+      mimeType: "video/quicktime",
+      filename: "attachment-1.mov",
+      size: null,
+    },
+    {
+      uri: "content://picker/clip",
+      mimeType: "video/mp4",
+      filename: "attachment-2.mp4",
+      size: null,
+    },
+    {
+      uri: "file:///photo.jpg",
+      mimeType: "image/heic",
+      filename: "photo.heic",
+      size: 345,
+    },
+    {
+      uri: "content://picker/still",
+      mimeType: "image/jpeg",
+      filename: "attachment-4.jpg",
+      size: null,
+    },
+  ]);
 });
 
 test("denied camera permission rejects with a showable message", async () => {
   cameraGranted = false;
-  let error: unknown;
-  try {
-    await pickMedia({ source: "camera", mediaTypes: ["images"] });
-  } catch (err) {
-    error = err;
-  }
-  expect(error).toBeInstanceOf(Error);
-  expect((error as Error).message).toBe(CAMERA_PERMISSION_MESSAGE);
+  await expect(pickMedia({ source: "camera", mediaTypes: ["images"] })).rejects.toThrow(
+    "Allow camera access in Settings",
+  );
   expect(launchCameraAsync).not.toHaveBeenCalled();
 });

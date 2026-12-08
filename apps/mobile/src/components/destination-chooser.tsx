@@ -1,13 +1,3 @@
-// One destination chooser for the native post composer and Ideate.
-//
-// Both surfaces decide the same thing (which accounts a post goes to, with an
-// optional saved Social Set), so they share this drawer body: the same
-// checkbox rows, the same default-first set chips, the same loading, offline
-// and error states, and a Done action that is disabled with an explanation
-// when nothing is selected. Each screen keeps its own selection state and its
-// own mutation owners; the composer passes its per-account text overrides
-// through the optional row slots.
-
 import { useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 
@@ -52,20 +42,7 @@ type CatalogQuery<T> = {
   refetch: () => unknown;
 };
 
-export function DestinationChooser({
-  accounts,
-  socialSets,
-  selectedIds,
-  activeSetId,
-  renditions,
-  notice,
-  onApplySet,
-  onToggle,
-  onConfirm,
-  rowAction,
-  rowNote,
-  expandedContent,
-}: {
+type ChooserProps = {
   accounts: CatalogQuery<readonly DestinationChooserAccount[]>;
   socialSets: CatalogQuery<readonly DestinationChooserSet[]>;
   /** Full selection in the order the user chose, including members whose account is gone. */
@@ -83,6 +60,65 @@ export function DestinationChooser({
   rowNote?: (accountId: string) => ReactNode;
   /** Optional content below a selected row, e.g. per-account text overrides. */
   expandedContent?: (accountId: string) => ReactNode;
+};
+
+function resolveDestinationCatalogue({
+  accounts,
+  socialSets,
+  selectedIds,
+  renditions,
+}: Pick<ChooserProps, "accounts" | "socialSets" | "selectedIds" | "renditions">) {
+  const hasAccounts = accounts.data !== undefined;
+  const hasSets = socialSets.data !== undefined;
+  const hasCachedData = hasAccounts || hasSets;
+  const paused = accounts.fetchStatus === "paused" || socialSets.fetchStatus === "paused";
+  const failed = accounts.isError || socialSets.isError;
+  return {
+    accounts: accounts.data ?? [],
+    sets: orderedSocialSets(socialSets.data ?? []),
+    hasAccounts,
+    pending: (!hasAccounts && accounts.isPending) || (!hasSets && socialSets.isPending),
+    offline: hasCachedData && paused,
+    offlinePlaceholder: !hasCachedData && paused,
+    error: !failed
+      ? null
+      : hasCachedData
+        ? "Could not refresh every destination. Current destinations remain visible."
+        : "Could not load your Social Sets and accounts.",
+    unavailable: accounts.data
+      ? reconcileDestinationSelection(selectedIds, accounts.data, renditions).unavailable
+      : [],
+    retry: () => {
+      void accounts.refetch();
+      void socialSets.refetch();
+    },
+  };
+}
+
+export function DestinationChooser(props: ChooserProps) {
+  const { accounts, socialSets, renditions, ...layout } = props;
+  const catalog = resolveDestinationCatalogue({
+    accounts,
+    socialSets,
+    renditions,
+    selectedIds: props.selectedIds,
+  });
+  return <DestinationChooserLayout {...layout} catalog={catalog} />;
+}
+
+function DestinationChooserLayout({
+  selectedIds,
+  activeSetId,
+  notice,
+  onApplySet,
+  onToggle,
+  onConfirm,
+  rowAction,
+  rowNote,
+  expandedContent,
+  catalog,
+}: Omit<ChooserProps, "accounts" | "socialSets" | "renditions"> & {
+  catalog: ReturnType<typeof resolveDestinationCatalogue>;
 }) {
   const theme = useNativeTheme();
   const { colors, typography } = theme.manifest;
@@ -91,32 +127,14 @@ export function DestinationChooser({
   const [contentWidth, setContentWidth] = useState(0);
   const { fontScale } = useWindowDimensions();
   const hasSearch = search.trim().length > 0;
-  const visibleAccounts = filterDestinationAccounts(accounts.data ?? [], search).filter(
+  const visibleAccounts = filterDestinationAccounts(catalog.accounts, search).filter(
     (account) => !selectedOnly || selectedIds.includes(account.id),
   );
   // Inline account editors need the full drawer width. Narrow screens and
   // enlarged text always keep a single reading column.
   const columns = contentWidth >= 720 && fontScale <= 1.2 && !expandedContent ? 2 : 1;
-  const catalogFailed = accounts.isError || socialSets.isError;
-  const catalogPending =
-    (accounts.data === undefined && accounts.isPending) ||
-    (socialSets.data === undefined && socialSets.isPending);
-  const catalogOffline =
-    (accounts.data !== undefined || socialSets.data !== undefined) &&
-    (accounts.fetchStatus === "paused" || socialSets.fetchStatus === "paused");
-  const showOfflinePlaceholder =
-    accounts.data === undefined &&
-    socialSets.data === undefined &&
-    (accounts.fetchStatus === "paused" || socialSets.fetchStatus === "paused");
-  const { unavailable } =
-    accounts.data === undefined
-      ? { unavailable: [] as { accountId: string; platform: string }[] }
-      : reconcileDestinationSelection(selectedIds, accounts.data, renditions);
-  const accountsLoadedEmpty = (accounts.data?.length ?? 0) === 0 && accounts.data !== undefined;
-  const retryCatalog = () => {
-    void accounts.refetch();
-    void socialSets.refetch();
-  };
+  const { unavailable } = catalog;
+  const accountsLoadedEmpty = catalog.hasAccounts && !catalog.accounts.length;
 
   return (
     <View style={styles.body} onLayout={(event) => setContentWidth(event.nativeEvent.layout.width)}>
@@ -126,14 +144,14 @@ export function DestinationChooser({
         </BodyText>
         <Button title="Done" onPress={onConfirm} disabled={selectedIds.length === 0} />
       </View>
-      {(socialSets.data?.length ?? 0) > 0 ? (
+      {catalog.sets.length > 0 ? (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator
           contentContainerStyle={styles.chipRow}
           keyboardShouldPersistTaps="handled"
         >
-          {orderedSocialSets(socialSets.data ?? []).map((set) => (
+          {catalog.sets.map((set) => (
             <Pressable
               key={set.id}
               accessibilityRole="button"
@@ -158,7 +176,9 @@ export function DestinationChooser({
               <Text
                 style={[
                   typography.labelMedium,
-                  { color: activeSetId === set.id ? colors.primary : colors.onSurface },
+                  {
+                    color: activeSetId === set.id ? colors.primary : colors.onSurface,
+                  },
                 ]}
               >
                 {set.name ?? "Social Set"}
@@ -168,24 +188,15 @@ export function DestinationChooser({
         </ScrollView>
       ) : null}
       <BodyText>Choose a saved set or fine-tune the accounts below.</BodyText>
-      {catalogPending ? (
-        <DelayedQueryPlaceholder pending shape="list" offline={showOfflinePlaceholder} />
+      {catalog.pending ? (
+        <DelayedQueryPlaceholder pending shape="list" offline={catalog.offlinePlaceholder} />
       ) : null}
-      {catalogFailed ? (
-        <QueryNotice
-          message={
-            accounts.data !== undefined || socialSets.data !== undefined
-              ? "Could not refresh every destination. Current destinations remain visible."
-              : "Could not load your Social Sets and accounts."
-          }
-          retry={retryCatalog}
-        />
-      ) : null}
-      {catalogOffline ? (
+      {catalog.error ? <QueryNotice message={catalog.error} retry={catalog.retry} /> : null}
+      {catalog.offline ? (
         <QueryNotice message="You are offline. Current destinations remain visible." offline />
       ) : null}
       {notice}
-      {(accounts.data?.length ?? 0) > 5 || search || selectedOnly ? (
+      {catalog.accounts.length > 5 || search || selectedOnly ? (
         <View style={styles.body}>
           <TextField
             accessibilityLabel="Search accounts"
@@ -213,13 +224,13 @@ export function DestinationChooser({
           </BodyText>
         </View>
       ) : null}
-      {accountsLoadedEmpty && unavailable.length === 0 && !catalogFailed ? (
+      {accountsLoadedEmpty && unavailable.length === 0 && !catalog.error ? (
         <ContentSection>
           <BodyText>No connected accounts. Connect them in the web app first.</BodyText>
         </ContentSection>
       ) : (
         <View style={styles.body}>
-          {accounts.data !== undefined && visibleAccounts.length === 0 && !accountsLoadedEmpty ? (
+          {catalog.hasAccounts && visibleAccounts.length === 0 && !accountsLoadedEmpty ? (
             <ContentSection>
               <BodyText>
                 {hasSearch ? "No accounts match your search." : "No connected accounts selected."}
@@ -230,67 +241,16 @@ export function DestinationChooser({
             {visibleAccounts.map((account) => {
               const selected = selectedIds.includes(account.id);
               return (
-                <View
+                <DestinationAccountRow
                   key={account.id}
-                  style={columns === 2 ? { width: (contentWidth - 8) / 2 } : undefined}
-                >
-                  <View
-                    style={[
-                      styles.accountRow,
-                      {
-                        backgroundColor: colors.background,
-                        borderColor: selected ? colors.primary : colors.outlineVariant,
-                      },
-                    ]}
-                  >
-                    <Pressable
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: selected }}
-                      onPress={() => onToggle(account.id)}
-                      style={({ pressed }) => [
-                        styles.accountSelection,
-                        pressed && { opacity: 0.65 },
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.checkbox,
-                          {
-                            borderColor: selected ? colors.primary : colors.outlineVariant,
-                            backgroundColor: selected ? colors.primary : "transparent",
-                          },
-                        ]}
-                      >
-                        {selected ? (
-                          <ThemeIcon role="check" size={15} tintColor={colors.onPrimary} />
-                        ) : null}
-                      </View>
-                      <AccountAvatar
-                        name={
-                          account.alias ||
-                          account.account_username ||
-                          platformLabel(account.platform)
-                        }
-                        platform={account.platform}
-                        avatarUrl={account.account_avatar_url}
-                      />
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={[typography.labelLarge, { color: colors.onSurface }]}>
-                          {accountHandle(
-                            account.account_username,
-                            platformLabel(account.platform),
-                            account.platform,
-                            account.alias ?? "",
-                          )}
-                        </Text>
-                        <BodyText>{platformLabel(account.platform)}</BodyText>
-                        {rowNote?.(account.id)}
-                      </View>
-                    </Pressable>
-                    {rowAction?.(account.id, selected)}
-                  </View>
-                  {selected ? expandedContent?.(account.id) : null}
-                </View>
+                  account={account}
+                  selected={selected}
+                  width={columns === 2 ? (contentWidth - 8) / 2 : undefined}
+                  onToggle={() => onToggle(account.id)}
+                  note={rowNote?.(account.id)}
+                  action={rowAction?.(account.id, selected)}
+                  expanded={selected ? expandedContent?.(account.id) : null}
+                />
               );
             })}
           </View>
@@ -347,6 +307,77 @@ export function DestinationChooser({
       {visibleAccounts.length + unavailable.length > 5 ? (
         <Button title="Done" onPress={onConfirm} disabled={selectedIds.length === 0} />
       ) : null}
+    </View>
+  );
+}
+
+function DestinationAccountRow({
+  account,
+  selected,
+  width,
+  onToggle,
+  note,
+  action,
+  expanded,
+}: {
+  account: DestinationChooserAccount;
+  selected: boolean;
+  width?: number;
+  onToggle: () => void;
+  note?: ReactNode;
+  action?: ReactNode;
+  expanded?: ReactNode;
+}) {
+  const { colors, typography } = useNativeTheme().manifest;
+  return (
+    <View style={width === undefined ? undefined : { width }}>
+      <View
+        style={[
+          styles.accountRow,
+          {
+            backgroundColor: colors.background,
+            borderColor: selected ? colors.primary : colors.outlineVariant,
+          },
+        ]}
+      >
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: selected }}
+          onPress={onToggle}
+          style={({ pressed }) => [styles.accountSelection, pressed && { opacity: 0.65 }]}
+        >
+          <View
+            style={[
+              styles.checkbox,
+              {
+                borderColor: selected ? colors.primary : colors.outlineVariant,
+                backgroundColor: selected ? colors.primary : "transparent",
+              },
+            ]}
+          >
+            {selected ? <ThemeIcon role="check" size={15} tintColor={colors.onPrimary} /> : null}
+          </View>
+          <AccountAvatar
+            name={account.alias || account.account_username || platformLabel(account.platform)}
+            platform={account.platform}
+            avatarUrl={account.account_avatar_url}
+          />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[typography.labelLarge, { color: colors.onSurface }]}>
+              {accountHandle(
+                account.account_username,
+                platformLabel(account.platform),
+                account.platform,
+                account.alias ?? "",
+              )}
+            </Text>
+            <BodyText>{platformLabel(account.platform)}</BodyText>
+            {note}
+          </View>
+        </Pressable>
+        {action}
+      </View>
+      {expanded}
     </View>
   );
 }

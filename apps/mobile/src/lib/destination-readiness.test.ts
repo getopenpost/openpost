@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { components } from "@openpost/api-contract";
 import {
+  checkPublishReadiness,
   destinationIssueMessages,
   destinationNeedsAttention,
   destinationNotices,
@@ -64,7 +65,11 @@ test("row issues repeat the server validation wording once, without info notes",
       issues: [
         issue({ message: "Text is too long for X." }),
         issue({ message: "Text is too long for X." }),
-        issue({ severity: "warning", code: "quota_warning", message: "Quota is nearly used." }),
+        issue({
+          severity: "warning",
+          code: "quota_warning",
+          message: "Quota is nearly used.",
+        }),
         issue({ severity: "info", code: "note", message: "FYI only." }),
       ],
     }),
@@ -81,7 +86,11 @@ test("a ready destination needs no attention and blocks nothing", () => {
 test("warnings show on the row but do not block publishing", () => {
   const warned = capability({
     issues: [
-      issue({ severity: "warning", code: "quota_warning", message: "Quota is nearly used." }),
+      issue({
+        severity: "warning",
+        code: "quota_warning",
+        message: "Quota is nearly used.",
+      }),
     ],
   });
   expect(destinationNeedsAttention(warned)).toBe(true);
@@ -138,9 +147,12 @@ test("the request signature ignores account order but tracks text and media", ()
     accountIds: ["account-a", "account-b"],
     segments: [{ content: "Hello", mediaIds: ["media-1"] }],
   };
-  expect(readinessRequestSignature({ ...base, accountIds: ["account-b", "account-a"] })).toBe(
-    readinessRequestSignature(base),
-  );
+  expect(
+    readinessRequestSignature({
+      ...base,
+      accountIds: ["account-b", "account-a"],
+    }),
+  ).toBe(readinessRequestSignature(base));
   expect(
     readinessRequestSignature({
       ...base,
@@ -148,7 +160,10 @@ test("the request signature ignores account order but tracks text and media", ()
     }),
   ).not.toBe(readinessRequestSignature(base));
   expect(
-    readinessRequestSignature({ ...base, segments: [{ content: "Hello", mediaIds: [] }] }),
+    readinessRequestSignature({
+      ...base,
+      segments: [{ content: "Hello", mediaIds: [] }],
+    }),
   ).not.toBe(readinessRequestSignature(base));
 });
 
@@ -171,7 +186,10 @@ test("per-account text joins the edited destination fields", () => {
 test("resolution posts the authored segments and maps capabilities by account", async () => {
   const replies: Capability[] = [
     capability({ account_id: "account-a" }),
-    capability({ account_id: "account-b", issues: [issue({ message: "Too long." })] }),
+    capability({
+      account_id: "account-b",
+      issues: [issue({ message: "Too long." })],
+    }),
   ];
   let receivedBody: unknown;
   const transport = {
@@ -194,16 +212,24 @@ test("resolution posts the authored segments and maps capabilities by account", 
   expect(receivedBody).toMatchObject({
     account_ids: ["account-a", "account-b"],
     segments: [{ id: "composer-0", content: "Hello", media: [{ media_id: "media-1" }] }],
-    account_segments: { "account-b": [{ id: "composer-0", content: "Custom", media: [] }] },
+    account_segments: {
+      "account-b": [{ id: "composer-0", content: "Custom", media: [] }],
+    },
   });
 });
 
 test("resolution failures stay generic so the composer can keep editing", async () => {
   const transport = {
-    POST: (async () => ({ data: undefined, error: { message: "nope" } })) as never,
+    POST: (async () => ({
+      data: undefined,
+      error: { message: "nope" },
+    })) as never,
   };
   await expect(
-    resolveDestinationCapabilities(transport, { accountIds: ["account-a"], segments: [] }),
+    resolveDestinationCapabilities(transport, {
+      accountIds: ["account-a"],
+      segments: [],
+    }),
   ).rejects.toThrow("Could not check destination readiness");
 });
 
@@ -213,8 +239,16 @@ test("destinationNotices applies setting defaults and dependencies", () => {
     text: "Music terms apply",
     placement: "publish" as const,
     dependencies: [
-      { key: "content_posting_method", operator: "equals" as const, value: "DIRECT_POST" },
-      { key: "brand_content_toggle", operator: "not_equals" as const, value: true },
+      {
+        key: "content_posting_method",
+        operator: "equals" as const,
+        value: "DIRECT_POST",
+      },
+      {
+        key: "brand_content_toggle",
+        operator: "not_equals" as const,
+        value: true,
+      },
     ],
   };
   const cap = capability({
@@ -228,4 +262,21 @@ test("destinationNotices applies setting defaults and dependencies", () => {
   expect(destinationNotices(cap, "publish", { brand_content_toggle: true })).toEqual([]);
   expect(destinationNotices(cap, "publish", { content_posting_method: "UPLOAD" })).toEqual([]);
   expect(destinationNotices(cap, "publish", { brand_content_toggle: false })).toHaveLength(1);
+});
+
+test("a failed delivery preflight is unavailable, not ready", async () => {
+  const transport = {
+    POST: (async () => {
+      throw new Error("Network request failed");
+    }) as never,
+  };
+  await expect(
+    checkPublishReadiness(transport, {
+      accountIds: ["account-a"],
+      segments: [{ content: "Draft", mediaIds: [] }],
+    }),
+  ).resolves.toEqual({
+    state: "unavailable",
+    message: "Could not check destination readiness. Try again.",
+  });
 });

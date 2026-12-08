@@ -5,14 +5,19 @@ import {
   contrastRatio,
   type ThemeValidationRgba,
 } from "@openpost/dither/theme-validation";
-import { isReadableOnThemeSurfaces } from "./validation";
+import { isReadableOnThemeSurfaces } from "./color-math";
 
 const channel = (hex: string): ThemeValidationRgba => {
   const value = hex.slice(1);
   const channels = [0, 2, 4].map(
     (offset) => Number.parseInt(value.slice(offset, offset + 2), 16) / 255,
   );
-  return { red: channels[0]!, green: channels[1]!, blue: channels[2]!, alpha: 1 };
+  return {
+    red: channels[0]!,
+    green: channels[1]!,
+    blue: channels[2]!,
+    alpha: 1,
+  };
 };
 
 // The native validator must reach the same verdict as the shared core for the

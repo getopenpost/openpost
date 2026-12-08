@@ -166,6 +166,25 @@ export async function resolveDestinationCapabilities(
   );
 }
 
+export async function checkPublishReadiness(
+  transport: ResolveTransport,
+  input: ReadinessRequestInput,
+): Promise<{ state: "ready" } | { state: "blocked" | "unavailable"; message: string }> {
+  if (!input.accountIds.length) return { state: "ready" };
+  try {
+    const byAccount = await resolveDestinationCapabilities(transport, input);
+    const blocker = firstPublishBlocker(byAccount, input.accountIds);
+    if (blocker) return { state: "blocked", message: blocker };
+    if (input.accountIds.every((id) => Object.hasOwn(byAccount, id))) return { state: "ready" };
+  } catch {
+    // A failed check is not a publishing decision.
+  }
+  return {
+    state: "unavailable",
+    message: "Could not check destination readiness. Try again.",
+  };
+}
+
 type SettingNotice = components["schemas"]["SettingNotice"];
 type SettingCondition = components["schemas"]["SettingCondition"];
 

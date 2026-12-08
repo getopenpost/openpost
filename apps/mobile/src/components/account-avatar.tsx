@@ -13,7 +13,7 @@ import { useState, useSyncExternalStore } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { NativeText } from "@/components/native-text";
-import { PlatformIcon } from "@/components/platform-icon";
+import { PlatformIcon, platformIconSupportsBadge } from "@/components/platform-icon";
 import { getToken, subscribeToken } from "@/lib/api/token-store";
 import { accountInitials, avatarImageSource } from "@/lib/avatar-source";
 import { getServer, subscribeServer } from "@/lib/server";
@@ -78,14 +78,17 @@ export function AccountAvatar({
           <NativeText
             style={[
               typography.labelLarge,
-              { color: colors.onSecondaryContainer, fontSize: Math.round(size * 0.36) },
+              {
+                color: colors.onSecondaryContainer,
+                fontSize: Math.round(size * 0.36),
+              },
             ]}
           >
             {accountInitials(name)}
           </NativeText>
         </View>
       )}
-      {platform.split(":")[0].toLowerCase() !== "youtube" && (
+      {platformIconSupportsBadge(platform) && (
         <View
           style={{
             position: "absolute",
@@ -165,7 +168,10 @@ export function WorkspaceAvatar({
           <NativeText
             style={[
               typography.labelLarge,
-              { color: colors.onSecondaryContainer, fontSize: Math.round(size * 0.36) },
+              {
+                color: colors.onSecondaryContainer,
+                fontSize: Math.round(size * 0.36),
+              },
             ]}
           >
             {accountInitials(name)}

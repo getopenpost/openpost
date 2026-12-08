@@ -36,7 +36,7 @@ targetRules = ["discord-client-secret"]
 condition = "AND"
 regexTarget = "match"
 paths = ['''(?:^|/)(?:frontend|apps/web)/messages/[^/]+\.json$''']
-regexes = ['''(?:Discord(?: bot)?|Discord-Bot)",\s+"accounts_discord_bot_description''']
+regexes = ['''(?:Discord\p{L}*(?: bot)?|Discord-Bot)",\s+"accounts_discord_bot_description''']
 
 [[allowlists]]
 description = "Vendored css-color patch contains adjacent CSS Syntax token names, not credentials"

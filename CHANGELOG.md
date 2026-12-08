@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.5.1] - 2026-12-08
+
+### Fixed
+
+- Stop Instagram own comment replies from reappearing as unread engagement or firing repeated notifications every sync, and deduplicate engagement notifications by provider comment identity.
+- Let single-item Required destination details span the full card width instead of squeezing into half a two-column grid.
+- Highlight Discord mentions as blurple pills, preserve selected mention ranges in read-only and full previews, and auto-link bare domains and Markdown links on networks that support them.
+
 ## [9.5.0] - 2026-12-08
 
 ### Added

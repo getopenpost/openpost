@@ -21,7 +21,8 @@ import {
 } from "./contract";
 import { deepFreeze } from "./freeze";
 import { nativeThemeRuntimeFontFamily } from "./font-family";
-import { readableThemeForeground, validateNativeThemeManifest } from "./validation";
+import { readableThemeForeground } from "./color-math";
+import { validateNativeThemeManifest } from "./validation";
 
 const ICON_PACKS = new Set<NativeIconPackId>([
   "lucide",

@@ -74,8 +74,7 @@ test("attachmentSizeError rejects an over-limit video naming the video limit", (
     { mimeType: "video/mp4", filename: "long.mp4", size: 17 * 1024 * 1024 * 1024 },
     { videoBytes: 16 * 1024 * 1024 * 1024, defaultBytes: 50 * 1024 * 1024 },
   );
-  expect(typeof message).toBe("string");
-  expect(message as string).toMatch(/16\s?GB/);
+  expect(message).toMatch(/16\s?GB/);
 });
 
 test("attachmentSizeError rejects an image above 50 MiB", () => {
@@ -83,8 +82,7 @@ test("attachmentSizeError rejects an image above 50 MiB", () => {
     { mimeType: "image/jpeg", filename: "photo.jpg", size: 51 * 1024 * 1024 },
     { videoBytes: 16 * 1024 * 1024 * 1024, defaultBytes: 50 * 1024 * 1024 },
   );
-  expect(typeof message).toBe("string");
-  expect(message as string).toMatch(/50\s?MB/);
+  expect(message).toMatch(/50\s?MB/);
 });
 
 test("attachmentSizeError treats unknown MIME as non-video", () => {
@@ -92,7 +90,7 @@ test("attachmentSizeError treats unknown MIME as non-video", () => {
     { mimeType: "application/octet-stream", filename: "blob.bin", size: 51 * 1024 * 1024 },
     { videoBytes: 16 * 1024 * 1024 * 1024, defaultBytes: 50 * 1024 * 1024 },
   );
-  expect(typeof message).toBe("string");
+  expect(message).toMatch(/50\s?MB/);
 });
 
 test("attachmentSizeError allows unknown size to defer to the upload path", () => {
@@ -140,8 +138,7 @@ test("attachmentSizeError enforces served limits rather than restated constants"
     { mimeType: "image/jpeg", filename: "photo.jpg", size: 11 * 1024 * 1024 },
     served,
   );
-  expect(typeof message).toBe("string");
-  expect(message as string).toMatch(/10\s?MB/);
+  expect(message).toMatch(/10\s?MB/);
   expect(
     attachmentSizeError(
       { mimeType: "image/jpeg", filename: "photo.jpg", size: 11 * 1024 * 1024 },

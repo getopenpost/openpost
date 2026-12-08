@@ -1,0 +1,184 @@
+import { errorMessage, type Api } from "@/lib/api/client";
+import { publicationContentUpdate } from "@/lib/publication-content";
+import { mobileRenditionInput } from "@/lib/publication-renditions";
+import { resolveDestinationCapabilities } from "@/lib/destination-readiness";
+import type { Publication } from "@/lib/query-cache";
+import { requireCurrentQueryActor } from "@/lib/query-session";
+import { workspaceScopeIsCurrent, type EditorMutationScope } from "./scope";
+import type { ComposerDraft } from "./use-composer-draft";
+import type { ComposerAttachments } from "./attachments";
+import type { ComposerReadiness } from "./use-composer-readiness";
+
+export async function httpError(
+  response: Response | undefined,
+  fallback: string,
+  problem: unknown,
+): Promise<Error> {
+  if (response?.status === 409) {
+    return new Error("This post changed elsewhere. Close and reopen it before trying again.");
+  }
+  return new Error(await errorMessage(response, fallback, problem));
+}
+
+function receivedPublication(data: Publication | undefined, fallback: string): Publication {
+  if (!data || !Number.isSafeInteger(data.revision)) throw new Error(fallback);
+  return data;
+}
+
+export function composerPersistence({
+  draft,
+  destinationIds,
+  activeAccounts,
+  activeSocialSetId,
+  resolveAttachments,
+  readiness,
+}: {
+  draft: ComposerDraft;
+  destinationIds: string[];
+  activeAccounts: ReadonlySet<string>;
+  activeSocialSetId: string;
+  resolveAttachments: ComposerAttachments["resolveAttachments"];
+  readiness: ComposerReadiness;
+}) {
+  const {
+    body,
+    attachments,
+    scheduledAt,
+    canonicalTextEdits,
+    renditionTextEdits,
+    annotatedRenditionEdits,
+    acceptSnapshot,
+    snapshot,
+    markEditorDirty,
+  } = draft;
+
+  async function persist(
+    scope: EditorMutationScope,
+    requestApi: Api,
+    scheduleOverride?: Date,
+  ): Promise<{ publication: Publication; mediaIds: string[] }> {
+    requireCurrentQueryActor(scope);
+    markEditorDirty();
+    let saved = snapshot;
+    const media = await resolveAttachments(scope, requestApi);
+    requireCurrentQueryActor(scope);
+    // Explicit empty descriptions override the previous saved text.
+    const baselineAlt = new Map(
+      (saved.segments?.[0]?.media ?? saved.media ?? []).map((item) => [
+        item.id,
+        item.alt_text ?? "",
+      ]),
+    );
+    const altByLocalId = new Map(attachments.map((item) => [item.localId, item.altText]));
+    const altOverrides = new Map<string, string>();
+    for (const item of media) {
+      const altText = altByLocalId.get(item.localId) ?? "";
+      const previous = baselineAlt.get(item.mediaId);
+      if (previous === undefined ? altText !== "" : altText !== previous) {
+        altOverrides.set(item.mediaId, altText);
+      }
+    }
+    const renditionMedia = media.map((item) => ({
+      mediaId: item.mediaId,
+      mimeType: item.mimeType,
+      altText: altOverrides.get(item.mediaId),
+    }));
+    // Only ids the workspace can still publish to reach the upsert: the
+    // server lists only active accounts, and rejects inactive ids with a
+
+    // Unavailable accounts stay visible, but only active accounts can be upserted.
+    const removed = (saved.renditions ?? []).filter(
+      (rendition) =>
+        rendition.social_account_id && !activeAccounts.has(rendition.social_account_id),
+    );
+    const recordedAccounts = new Set((saved.renditions ?? []).map((r) => r.social_account_id));
+    const addedAccounts = destinationIds.filter((accountId) => !recordedAccounts.has(accountId));
+    const mediaIds = media.map((item) => item.mediaId);
+    const addedCapabilities = addedAccounts.length
+      ? await resolveDestinationCapabilities(
+          requestApi,
+          readiness.computeReadinessInput(mediaIds, addedAccounts, saved),
+        )
+      : {};
+    requireCurrentQueryActor(scope);
+
+    const effectiveDate = scheduleOverride ?? scheduledAt;
+    const previousTime = saved.scheduled_at ? new Date(saved.scheduled_at).getTime() : 0;
+    const scheduleChanged = (effectiveDate?.getTime() ?? 0) !== previousTime;
+    const update = await requestApi.PUT("/publications/{id}", {
+      params: { path: { id: scope.publicationId } },
+      body: {
+        expected_revision: saved.revision,
+        ...publicationContentUpdate(saved, body, mediaIds, altOverrides, canonicalTextEdits),
+        ...(activeSocialSetId ? { social_set_id: activeSocialSetId } : {}),
+        ...(scheduleChanged
+          ? effectiveDate
+            ? { scheduled_at: effectiveDate.toISOString() }
+            : { clear_schedule: true }
+          : {}),
+      },
+    });
+    if (update.error) throw await httpError(update.response, "Could not save", update.error);
+    requireCurrentQueryActor(scope);
+    saved = receivedPublication(update.data, "The server did not return the saved draft.");
+    if (workspaceScopeIsCurrent(scope)) acceptSnapshot(saved);
+
+    if (destinationIds.length) {
+      const upsert = await requestApi.PUT("/publications/{id}/renditions", {
+        params: { path: { id: scope.publicationId } },
+        body: {
+          expected_revision: saved.revision,
+          renditions: destinationIds.map((accountId) =>
+            mobileRenditionInput(
+              saved,
+              accountId,
+              renditionTextEdits[accountId],
+              renditionMedia,
+              annotatedRenditionEdits[accountId],
+              addedCapabilities[accountId]?.segment_strategy,
+              readiness.selectedImageIDs(
+                accountId,
+                addedCapabilities[accountId]?.output_profile,
+                saved,
+              ),
+            ),
+          ),
+        },
+      });
+      if (upsert.error)
+        throw await httpError(upsert.response, "Could not update destinations", upsert.error);
+      requireCurrentQueryActor(scope);
+      saved = receivedPublication(upsert.data, "The server did not return the saved destinations.");
+      if (workspaceScopeIsCurrent(scope)) acceptSnapshot(saved);
+    }
+
+    for (const { social_account_id: accountId } of removed) {
+      if (!accountId) continue;
+      const removal = await requestApi.DELETE("/publications/{id}/renditions/{account_id}", {
+        params: {
+          path: { id: scope.publicationId, account_id: accountId },
+          query: { confirm: true, expected_revision: saved.revision },
+        },
+      });
+      if (removal.error)
+        throw await httpError(removal.response, "Could not remove destination", removal.error);
+      requireCurrentQueryActor(scope);
+      const revision = removal.data?.revision;
+      if (revision === undefined || !Number.isSafeInteger(revision)) {
+        throw new Error("The server did not return the saved destination revision.");
+      }
+      saved = {
+        ...saved,
+        revision,
+        renditions: (saved.renditions ?? []).filter((item) => item.social_account_id !== accountId),
+      };
+      if (workspaceScopeIsCurrent(scope)) acceptSnapshot(saved);
+    }
+
+    return { publication: saved, mediaIds };
+  }
+
+  return persist;
+}
+
+export type PersistComposer = ReturnType<typeof composerPersistence>;

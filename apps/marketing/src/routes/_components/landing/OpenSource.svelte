@@ -68,7 +68,15 @@
 				</div>
 			</div>
 			<figure class="chart">
-				<div class="chart-scroll" use:scrollToLatest>
+				<!-- Both scroll sideways on narrow screens, so they take focus for keyboard scrolling. -->
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<div
+					class="chart-scroll focus-ring"
+					role="group"
+					aria-label="Star history chart"
+					tabindex="0"
+					use:scrollToLatest
+				>
 					<ThemeImage
 						lightSrc="/assets/star-history/star-history-light.svg"
 						darkSrc="/assets/star-history/star-history-dark.svg"
@@ -110,7 +118,10 @@
 							<span class="sr-only"> install command</span>
 						</button>
 					</div>
-					<pre><code>{installCommand}</code></pre>
+					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+					<pre class="focus-ring" aria-label="Install command" tabindex="0"><code
+							>{installCommand}</code
+						></pre>
 					<span class="sr-only" aria-live="polite">{copied ? 'Copied' : ''}</span>
 				</div>
 				<p class="note">Create the <code>.env</code> file first, as the guide shows.</p>

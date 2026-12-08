@@ -1,8 +1,8 @@
 <!-- Completion toast for an export: which path ran, then Download, Use in a post and Open. -->
 <script lang="ts">
+	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
 	import { dismissToast } from '#lib/toast.ts';
 
@@ -36,11 +36,7 @@
 	<div class="flex items-start gap-2">
 		<ProtectedIcon icon="success" class="mt-0.5 size-4 shrink-0 text-success-foreground" />
 		<div class="min-w-0 flex-1">
-			<Tip label={title}>
-				{#snippet trigger(props)}
-					<p {...props} class="truncate text-sm font-medium">{title}</p>
-				{/snippet}
-			</Tip>
+			<TruncatedText text={title} as="p" class="text-sm font-medium" />
 			<p class="text-xs text-muted-foreground">{detail}</p>
 		</div>
 	</div>

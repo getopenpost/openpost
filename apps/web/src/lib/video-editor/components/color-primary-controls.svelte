@@ -520,11 +520,7 @@
 		{#if param}
 			<div class="field" data-color-field={name}>
 				<div class="field-head">
-					<Tip label={gpuParamLabel(param)}>
-						{#snippet trigger(props)}
-							<span {...props} class="field-label">{gpuParamLabel(param)}</span>
-						{/snippet}
-					</Tip>
+					<span class="field-label">{gpuParamLabel(param)}</span>
 					<PropertyKeyControl
 						label={gpuParamLabel(param)}
 						frames={keyFrames([name])}

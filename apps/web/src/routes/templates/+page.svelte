@@ -3,7 +3,6 @@
 	as underline tabs, with your saved template drafts below.
 -->
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -321,21 +320,16 @@
 										</span>
 									</span>
 								</a>
-								{#if canEdit}<Tip label={m.common_delete()}>
-										{#snippet trigger(tipProps)}
-											<Button
-												{...tipProps}
-												variant="ghost"
-												size="icon-sm"
-												class="absolute end-1.5 bottom-2.5"
-												aria-label={m.templates_delete_named({ name: design.title })}
-												onclick={() => {
-													deleteID = design.id;
-													deleteOpen = true;
-												}}><ThemeIcon role="delete" class="size-4" /></Button
-											>
-										{/snippet}
-									</Tip>{/if}
+								{#if canEdit}<Button
+										variant="ghost"
+										size="icon-sm"
+										class="absolute end-1.5 bottom-2.5"
+										aria-label={m.templates_delete_named({ name: design.title })}
+										onclick={() => {
+											deleteID = design.id;
+											deleteOpen = true;
+										}}><ThemeIcon role="delete" class="size-4" /></Button
+									>{/if}
 							</li>
 						{/each}
 					</ul>

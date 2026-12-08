@@ -112,22 +112,17 @@
 
 <div class="relative flex min-w-0 flex-1 items-center" {@attach observeTabs}>
 	{#if overflowStart}
-		<Tip label={m.compose_destination_tabs_previous()}>
-			{#snippet trigger(tipProps)}
-				<Button
-					{...tipProps}
-					type="button"
-					variant="ghost"
-					size="icon-sm"
-					class="absolute start-0 z-10 hidden bg-background/90 text-muted-foreground md:inline-flex"
-					aria-label={m.compose_destination_tabs_previous()}
-					tabindex={-1}
-					onclick={() => scrollTabs('start')}
-				>
-					<ThemeIcon role="chevron-left" class="size-4" />
-				</Button>
-			{/snippet}
-		</Tip>
+		<Button
+			type="button"
+			variant="ghost"
+			size="icon-sm"
+			class="absolute start-0 z-10 hidden bg-background/90 text-muted-foreground md:inline-flex"
+			aria-label={m.compose_destination_tabs_previous()}
+			tabindex={-1}
+			onclick={() => scrollTabs('start')}
+		>
+			<ThemeIcon role="chevron-left" class="size-4" />
+		</Button>
 	{/if}
 	<Tabs value={activeAccountId ?? 'all'} onValueChange={activate} class="flex min-w-0 flex-1">
 		<TabsList
@@ -221,21 +216,16 @@
 		</TabsList>
 	</Tabs>
 	{#if overflowEnd}
-		<Tip label={m.compose_destination_tabs_next()}>
-			{#snippet trigger(tipProps)}
-				<Button
-					{...tipProps}
-					type="button"
-					variant="ghost"
-					size="icon-sm"
-					class="absolute end-0 z-10 hidden bg-background/90 text-muted-foreground md:inline-flex"
-					aria-label={m.compose_destination_tabs_next()}
-					tabindex={-1}
-					onclick={() => scrollTabs('end')}
-				>
-					<ThemeIcon role="chevron-right" class="size-4" />
-				</Button>
-			{/snippet}
-		</Tip>
+		<Button
+			type="button"
+			variant="ghost"
+			size="icon-sm"
+			class="absolute end-0 z-10 hidden bg-background/90 text-muted-foreground md:inline-flex"
+			aria-label={m.compose_destination_tabs_next()}
+			tabindex={-1}
+			onclick={() => scrollTabs('end')}
+		>
+			<ThemeIcon role="chevron-right" class="size-4" />
+		</Button>
 	{/if}
 </div>

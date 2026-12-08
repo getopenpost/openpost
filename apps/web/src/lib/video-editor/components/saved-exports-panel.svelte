@@ -1,4 +1,5 @@
 <script lang="ts">
+	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { downloadBlob } from '@openpost/editor-shared/download-blob';
 	import { exportFolderName } from '../workspace-fs/export-storage';
 	import { Tip } from '#lib/components/ui/tooltip/index.ts';
@@ -209,11 +210,7 @@
 									/>
 								{/if}
 								<div class="min-w-0 flex-1">
-									<Tip label={entry.name}>
-										{#snippet trigger(props)}
-											<p {...props} class="truncate text-sm leading-tight">{entry.name}</p>
-										{/snippet}
-									</Tip>
+									<TruncatedText text={entry.name} as="p" class="text-sm leading-tight" />
 									<p class="text-xs text-[var(--video-editor-muted)] tabular-nums">
 										{entry.kind === 'directory'
 											? m.video_editor_saved_exports_folder()

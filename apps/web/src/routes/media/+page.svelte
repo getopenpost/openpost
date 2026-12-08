@@ -453,19 +453,14 @@
 				<Button variant="ghost" size="sm" onclick={() => library.toggleAll()}>
 					{library.allSelected ? m.media_deselect_all() : m.common_select_all()}
 				</Button>
-				<Tip label={m.media_exit_selection()}>
-					{#snippet trigger(tipProps)}
-						<Button
-							{...tipProps}
-							variant="ghost"
-							size="icon-sm"
-							onclick={() => library.stopSelecting()}
-							aria-label={m.media_exit_selection()}
-						>
-							<ThemeIcon role="close" />
-						</Button>
-					{/snippet}
-				</Tip>
+				<Button
+					variant="ghost"
+					size="icon-sm"
+					onclick={() => library.stopSelecting()}
+					aria-label={m.media_exit_selection()}
+				>
+					<ThemeIcon role="close" />
+				</Button>
 			</div>
 			<div class="no-scrollbar flex gap-1 overflow-x-auto">
 				<Tip

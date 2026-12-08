@@ -154,11 +154,7 @@
 	<section class="text-motion-panel" aria-labelledby="text-motion-title">
 		<header>
 			<div>
-				<Tip label={m.video_editor_text_motion_description()}>
-					{#snippet trigger(props)}
-						<h2 {...props} id="text-motion-title">{m.video_editor_text_motion_title()}</h2>
-					{/snippet}
-				</Tip>
+				<h2 id="text-motion-title">{m.video_editor_text_motion_title()}</h2>
 			</div>
 			<span>{m.common_selected({ count: String(selectedTextItems.length) })}</span>
 		</header>

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import type { components } from '#lib/api/types.js';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
@@ -102,22 +101,17 @@
 				<div class="flex items-center justify-between gap-3">
 					<Label for={`${idPrefix}-stage-${index}`}>{m.repost_stage({ count: index + 1 })}</Label>
 					{#if stages.length > 1}
-						<Tip label={m.repost_remove_stage({ count: index + 1 })}>
-							{#snippet trigger(tipProps)}
-								<Button
-									{...tipProps}
-									type="button"
-									variant="ghost"
-									size="icon"
-									class="size-11 text-muted-foreground hover:text-destructive"
-									{disabled}
-									aria-label={m.repost_remove_stage({ count: index + 1 })}
-									onclick={() => removeStage(index)}
-								>
-									<ThemeIcon role="delete" class="size-4" />
-								</Button>
-							{/snippet}
-						</Tip>
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon"
+							class="size-11 text-muted-foreground hover:text-destructive"
+							{disabled}
+							aria-label={m.repost_remove_stage({ count: index + 1 })}
+							onclick={() => removeStage(index)}
+						>
+							<ThemeIcon role="delete" class="size-4" />
+						</Button>
 					{/if}
 				</div>
 				<Select.Root

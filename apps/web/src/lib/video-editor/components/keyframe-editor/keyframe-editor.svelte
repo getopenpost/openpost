@@ -644,11 +644,7 @@
 >
 	<div class="toolbar" role="toolbar" aria-label={m.video_editor_keyframe_editor()}>
 		{#if title}
-			<Tip label={title}>
-				{#snippet trigger(props)}
-					<span {...props} class="title">{title}</span>
-				{/snippet}
-			</Tip>
+			<span class="title">{title}</span>
 		{/if}
 		<SegmentedControl
 			label={m.video_editor_keyframe_view()}

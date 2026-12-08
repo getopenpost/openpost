@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { ThemeIcon } from '#lib/themes/icons/index.ts';
@@ -79,21 +78,16 @@
 		}}
 	/>
 	{#if onclear && clearShown}
-		<Tip label={clearLabel}>
-			{#snippet trigger(tipProps)}
-				<Button
-					{...tipProps}
-					type="button"
-					variant="ghost"
-					size="icon-sm"
-					class="absolute end-0.5 top-1/2 -translate-y-1/2"
-					aria-label={clearLabel}
-					onclick={() => onclear?.()}
-				>
-					<ThemeIcon role="close" class="size-4" />
-				</Button>
-			{/snippet}
-		</Tip>
+		<Button
+			type="button"
+			variant="ghost"
+			size="icon-sm"
+			class="absolute end-0.5 top-1/2 -translate-y-1/2"
+			aria-label={clearLabel}
+			onclick={() => onclear?.()}
+		>
+			<ThemeIcon role="close" class="size-4" />
+		</Button>
 	{/if}
 {/snippet}
 
@@ -108,13 +102,9 @@
 		<div class={cn('relative min-w-0 flex-1', onclear && 'list-search-field')}>
 			{@render field()}
 		</div>
-		<Tip label={submitLabel}>
-			{#snippet trigger(tipProps)}
-				<Button {...tipProps} type="submit" variant="outline" size="icon" aria-label={submitLabel}>
-					<ThemeIcon role="search" />
-				</Button>
-			{/snippet}
-		</Tip>
+		<Button type="submit" variant="outline" size="icon" aria-label={submitLabel}>
+			<ThemeIcon role="search" />
+		</Button>
 	</form>
 {:else}
 	<div class={cn('relative min-w-0', onclear && 'list-search-field', className)}>

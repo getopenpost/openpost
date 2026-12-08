@@ -4,7 +4,6 @@
 	keyboard. Keyboard focus rings the whole card.
 -->
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import MediaThumbnail from '#lib/components/media-thumbnail.svelte';
@@ -241,31 +240,26 @@
 					{/if}
 
 					{#if canEdit && !selecting && !trash}
-						<Tip label={media.is_favorite ? m.media_unfavorite() : m.media_favorite()}>
-							{#snippet trigger(tipProps)}
-								<Button
-									{...tipProps}
-									variant="ghost"
-									size="icon-sm"
-									class={cn(
-										'absolute end-2 top-2 z-10 rounded-full bg-background/85 hover:bg-background',
-										media.is_favorite
-											? 'opacity-100'
-											: 'opacity-0 group-hover/tile:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100'
-									)}
-									aria-label={media.is_favorite
-										? m.media_unfavorite_named({ name })
-										: m.common_favorite({ name })}
-									aria-pressed={media.is_favorite}
-									onclick={() => onFavorite(media)}
-								>
-									<ThemeIcon
-										role="favorite"
-										class={media.is_favorite ? 'fill-primary text-primary' : ''}
-									/>
-								</Button>
-							{/snippet}
-						</Tip>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							class={cn(
+								'absolute end-2 top-2 z-10 rounded-full bg-background/85 hover:bg-background',
+								media.is_favorite
+									? 'opacity-100'
+									: 'opacity-0 group-hover/tile:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100'
+							)}
+							aria-label={media.is_favorite
+								? m.media_unfavorite_named({ name })
+								: m.common_favorite({ name })}
+							aria-pressed={media.is_favorite}
+							onclick={() => onFavorite(media)}
+						>
+							<ThemeIcon
+								role="favorite"
+								class={media.is_favorite ? 'fill-primary text-primary' : ''}
+							/>
+						</Button>
 					{/if}
 				</div>
 

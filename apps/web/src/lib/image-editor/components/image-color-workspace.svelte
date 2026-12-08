@@ -58,18 +58,10 @@
 		if (editor.colorWorkspaceTool && toolScroller) toolScroller.scrollTop = 0;
 	});
 	const tools = $derived([
-		{ id: 'adjustments', label: m.image_editor_color_adjust(), hint: '' },
-		{
-			id: 'curves',
-			label: m['video_editor_color_tab_curves'](),
-			hint: m.image_editor_color_curves_hint()
-		},
-		{
-			id: 'wheels',
-			label: m.image_editor_color_wheels(),
-			hint: m.image_editor_color_wheels_hint()
-		},
-		{ id: 'scopes', label: m.video_editor_scopes(), hint: m.image_editor_color_scopes_hint() }
+		{ id: 'adjustments', label: m.image_editor_color_adjust() },
+		{ id: 'curves', label: m['video_editor_color_tab_curves']() },
+		{ id: 'wheels', label: m.image_editor_color_wheels() },
+		{ id: 'scopes', label: m.video_editor_scopes() }
 	]);
 	const imageAdjustmentKeys = [...EDITOR_COLOR_ADJUSTMENT_KEYS, 'blur'] satisfies Array<
 		Exclude<keyof ImageEditorImageAdjustments, 'wheels' | 'curves'>
@@ -315,9 +307,7 @@
 	<Tabs.List class="shrink-0 border-b" aria-label={m.image_editor_color()}>
 		{#each tools as tool (tool.id)}
 			<Tabs.Trigger value={tool.id} class="whitespace-nowrap [@media(pointer:coarse)]:min-h-11"
-				><Tip label={tool.hint} side="bottom"
-					>{#snippet trigger(props)}<span {...props}>{tool.label}</span>{/snippet}</Tip
-				></Tabs.Trigger
+				>{tool.label}</Tabs.Trigger
 			>
 		{/each}
 	</Tabs.List>

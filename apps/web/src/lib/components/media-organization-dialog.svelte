@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
@@ -143,32 +142,22 @@
 								{m.media_tag_assets({ count: tag.item_count })}
 							</p>
 						</div>
-						<Tip label={m.common_edit()}>
-							{#snippet trigger(tipProps)}
-								<Button
-									{...tipProps}
-									variant="ghost"
-									size="icon-sm"
-									onclick={() => edit(tag)}
-									aria-label={m.image_editor_image_edit_title({ name: tag.name })}
-								>
-									<ThemeIcon role="edit" />
-								</Button>
-							{/snippet}
-						</Tip>
-						<Tip label={m.common_delete()}>
-							{#snippet trigger(tipProps)}
-								<Button
-									{...tipProps}
-									variant="ghost"
-									size="icon-sm"
-									onclick={() => requestDelete(tag)}
-									aria-label={m.templates_delete_named({ name: tag.name })}
-								>
-									<ThemeIcon role="delete" />
-								</Button>
-							{/snippet}
-						</Tip>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							onclick={() => edit(tag)}
+							aria-label={m.image_editor_image_edit_title({ name: tag.name })}
+						>
+							<ThemeIcon role="edit" />
+						</Button>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							onclick={() => requestDelete(tag)}
+							aria-label={m.templates_delete_named({ name: tag.name })}
+						>
+							<ThemeIcon role="delete" />
+						</Button>
 					</div>
 				{/each}
 				{#if tags.length === 0}

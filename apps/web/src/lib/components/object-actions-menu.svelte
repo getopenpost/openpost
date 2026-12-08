@@ -4,8 +4,6 @@
 	can open it from the object itself; Bits returns focus to this trigger on close.
 -->
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import { mergeProps } from 'bits-ui';
 	import { m } from '#lib/paraglide/messages.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -31,20 +29,16 @@
 <DropdownMenu.Root bind:open>
 	<DropdownMenu.Trigger>
 		{#snippet child({ props })}
-			<Tip label={m.common_more_actions()}>
-				{#snippet trigger(tipProps)}
-					<Button
-						{...mergeProps(tipProps, props)}
-						type="button"
-						variant="ghost"
-						size="icon-sm"
-						aria-label={label}
-						class={className}
-					>
-						<ThemeIcon role="more-horizontal" class="size-4" aria-hidden="true" />
-					</Button>
-				{/snippet}
-			</Tip>
+			<Button
+				{...props}
+				type="button"
+				variant="ghost"
+				size="icon-sm"
+				aria-label={label}
+				class={className}
+			>
+				<ThemeIcon role="more-horizontal" class="size-4" aria-hidden="true" />
+			</Button>
 		{/snippet}
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content align="end" class={contentClass}>

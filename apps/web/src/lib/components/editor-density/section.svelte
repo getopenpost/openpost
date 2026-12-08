@@ -1,4 +1,5 @@
 <script lang="ts">
+	import TruncatedText from '#lib/components/truncated-text.svelte';
 	/**
 	 * Editor panel section: sentence-case header with a chevron, collapsible,
 	 * remembers its open state per `id` on this device, and does not mount its
@@ -7,7 +8,6 @@
 	 * end (an enable switch, an overflow menu) and never toggle the section.
 	 */
 	import { untrack, type Snippet } from 'svelte';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { cn } from '#lib/utils.ts';
 	import { rememberSectionOpen, sectionOpen } from './section-state';
@@ -85,15 +85,12 @@
 				>{label}</span
 			>
 			{#if !effectiveOpen && summary}
-				<Tip label={summary} side="top">
-					{#snippet trigger(props)}
-						<span
-							{...props}
-							class="min-w-0 flex-1 truncate text-end text-xs text-[var(--video-editor-muted)]"
-							>{summary}</span
-						>
-					{/snippet}
-				</Tip>
+				<TruncatedText
+					text={summary}
+					as="span"
+					class="min-w-0 flex-1 text-end text-xs text-[var(--video-editor-muted)]"
+					side="top"
+				/>
 			{/if}
 		</button>
 		{#if actions}

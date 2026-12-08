@@ -232,19 +232,14 @@
 				</Button>
 			{/snippet}
 		</Tip>
-		<Tip label={m.grow_dismiss()}>
-			{#snippet trigger(tipProps)}
-				<Button
-					{...tipProps}
-					variant="ghost"
-					size="icon"
-					class="size-11 shrink-0 md:size-9"
-					onclick={handleDismiss}
-					aria-label={m.grow_dismiss_label({ handle })}
-				>
-					<ThemeIcon role="close" class="size-4" />
-				</Button>
-			{/snippet}
-		</Tip>
+		<Button
+			variant="ghost"
+			size="icon"
+			class="size-11 shrink-0 md:size-9"
+			onclick={handleDismiss}
+			aria-label={m.grow_dismiss_label({ handle })}
+		>
+			<ThemeIcon role="close" class="size-4" />
+		</Button>
 	</div>
 </article>

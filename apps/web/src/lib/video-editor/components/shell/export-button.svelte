@@ -5,6 +5,7 @@
 	and Open. The export dialog loads on first use.
 -->
 <script lang="ts">
+	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { get } from 'svelte/store';
 	import { goto } from '$app/navigation';
@@ -280,11 +281,7 @@
 								<li class="px-3 py-2" data-render-queue-job={job.id}>
 									<div class="flex items-start gap-2">
 										<div class="min-w-0 flex-1">
-											<Tip label={job.name}>
-												{#snippet trigger(props)}
-													<p {...props} class="truncate text-sm font-medium">{job.name}</p>
-												{/snippet}
-											</Tip>
+											<TruncatedText text={job.name} as="p" class="text-sm font-medium" />
 											<p class="text-xs text-[var(--video-editor-muted)] tabular-nums">
 												{job.status === 'rendering'
 													? jobSettingsText(job)
@@ -306,33 +303,23 @@
 														</Button>
 													{/snippet}
 												</Tip>
-												<Tip label={m.video_editor_queue_remove()}>
-													{#snippet trigger(props)}
-														<Button
-															{...props}
-															variant="ghost"
-															size="icon-xs"
-															aria-label={m.video_editor_queue_remove()}
-															onclick={() => renderQueueStore.remove(job.id)}
-														>
-															<ThemeIcon role="close" />
-														</Button>
-													{/snippet}
-												</Tip>
+												<Button
+													variant="ghost"
+													size="icon-xs"
+													aria-label={m.video_editor_queue_remove()}
+													onclick={() => renderQueueStore.remove(job.id)}
+												>
+													<ThemeIcon role="close" />
+												</Button>
 											{:else}
-												<Tip label={m.video_editor_queue_cancel()}>
-													{#snippet trigger(props)}
-														<Button
-															{...props}
-															variant="ghost"
-															size="icon-xs"
-															aria-label={m.video_editor_queue_cancel()}
-															onclick={() => renderQueueRunner.cancel(job.id)}
-														>
-															<ThemeIcon role="close" />
-														</Button>
-													{/snippet}
-												</Tip>
+												<Button
+													variant="ghost"
+													size="icon-xs"
+													aria-label={m.video_editor_queue_cancel()}
+													onclick={() => renderQueueRunner.cancel(job.id)}
+												>
+													<ThemeIcon role="close" />
+												</Button>
 											{/if}
 										</div>
 									</div>

@@ -29,13 +29,13 @@ OpenPost serves solo founders and creators who do not want to waste time. Small 
 - `InlineNotice`: error and warning that need action. Success goes through toast. Info rarely.
 - `EmptyState`: one short title, at most one line of help, and an action when one exists.
 - Rows: one line, title first, status as a quiet badge, metadata in muted text. Hide zero counts.
-- Tooltips carry explanation, so screens stay quiet. Use the shared `Tip` (`#lib/components/ui/tooltip/index.ts`) and never a native `title` for a user-facing hint. One provider in the root layout opens the first tooltip after a short pause and its neighbours at once.
-  - Every icon-only control: its name and shortcut.
-  - Truncated names: the full text.
-  - Status glyphs, such as save state or a connected agent: the state in words.
-  - Disabled controls: why, in a few words. Wrap a disabled button so the tooltip still opens.
-  - Options whose label needs context, such as an export preset, an effect, a setting with a non-obvious effect or a term like ripple delete: one short sentence as `hint`.
-  - Never repeat the visible label, never hold information a task needs (touch users cannot hover; use `HintButton` in editor panels for that), and never put actions in a tooltip.
+- Tooltips are rare. A pointer moving across a page should almost never raise one. Use the shared `Tip` (`#lib/components/ui/tooltip/index.ts`) and never a native `title` for a user-facing hint. One provider in the root layout opens the first tooltip after a 700 ms pause and its neighbours at once.
+  - Icon-only controls whose icon is not self-evident, and any control with a shortcut: its name and shortcut. Editor toolbars and tool rails qualify.
+  - Truncated names: the full text, only when cut off (`TruncatedText`, `TruncatedName`).
+  - Status glyphs with no text, such as an unread dot, a lock or save state: the state in words.
+  - Disabled controls: why, in a few words. Wrap a disabled button so the tooltip still opens. Show nothing while the control is enabled.
+  - Options whose label needs context, such as an export format or a term like ripple delete: one short sentence as `hint`.
+  - No tooltip on self-evident icons (close, dismiss, clear, remove, delete, more actions, back, previous and next, search, password reveal, edit, favorite, drag handles), on anything with a visible label (buttons, rows, cards, tiles, tabs, headings, inputs), on direct-manipulation handles (trim, fade, keyframe, marker and resize handles, empty canvases), or as a second copy of visible text. Never hold information a task needs (touch users cannot hover; use `HintButton` in editor panels for that), and never put actions in a tooltip.
 
 ## Navigation
 

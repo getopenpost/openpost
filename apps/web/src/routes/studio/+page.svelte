@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		imageEditorDesignsQueryOptions,
@@ -31,7 +30,6 @@
 			| '/settings?tab=brand';
 		icon: ThemeIconRole;
 		title: string;
-		hint: string;
 	};
 
 	interface RecentItem {
@@ -98,52 +96,44 @@
 		{
 			href: '/image-editor',
 			icon: 'image',
-			title: m.editor_start_image_title(),
-			hint: m.studio_hint_image()
+			title: m.editor_start_image_title()
 		},
 		{
 			href: '/video-editor',
 			icon: 'video',
-			title: m.editor_start_video_title(),
-			hint: m.studio_hint_video()
+			title: m.editor_start_video_title()
 		},
 		{
 			href: '/video-editor/new?preset=quick-trim',
 			icon: 'editors',
-			title: m.video_editor_quick_trim_title(),
-			hint: m.studio_hint_quick_trim()
+			title: m.video_editor_quick_trim_title()
 		},
 		{
 			href: '/record',
 			icon: 'camera',
-			title: m.record_title(),
-			hint: m.studio_hint_record()
+			title: m.record_title()
 		}
 	]);
 	const libraryTools = $derived<StudioTool[]>([
 		{
 			href: '/templates',
 			icon: 'layout',
-			title: m.common_templates(),
-			hint: m.studio_hint_templates()
+			title: m.common_templates()
 		},
 		{
 			href: '/voice-profiles',
 			icon: 'user',
-			title: m.ideate_voice_profiles(),
-			hint: m.studio_hint_voice()
+			title: m.ideate_voice_profiles()
 		},
 		{
 			href: '/prompts',
 			icon: 'idea',
-			title: m.sidebar_prompts(),
-			hint: m.studio_hint_prompts()
+			title: m.sidebar_prompts()
 		},
 		{
 			href: '/settings?tab=brand',
 			icon: 'appearance',
-			title: m.brand_kit_title(),
-			hint: m.studio_hint_brand()
+			title: m.brand_kit_title()
 		}
 	]);
 </script>
@@ -158,18 +148,13 @@
 		<ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
 			{#each items as tool (tool.href)}
 				<li>
-					<Tip label={tool.hint} side="top">
-						{#snippet trigger(tipProps)}
-							<a
-								{...tipProps}
-								href={resolveAppPath(tool.href)}
-								class="flex h-full min-h-14 items-center gap-3 rounded-lg border bg-card px-3 py-3 transition-colors hover:bg-card-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-							>
-								<ThemeIcon role={tool.icon} class="size-5 shrink-0 text-muted-foreground" />
-								<span class="min-w-0 truncate text-sm font-semibold">{tool.title}</span>
-							</a>
-						{/snippet}
-					</Tip>
+					<a
+						href={resolveAppPath(tool.href)}
+						class="flex h-full min-h-14 items-center gap-3 rounded-lg border bg-card px-3 py-3 transition-colors hover:bg-card-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+					>
+						<ThemeIcon role={tool.icon} class="size-5 shrink-0 text-muted-foreground" />
+						<span class="min-w-0 truncate text-sm font-semibold">{tool.title}</span>
+					</a>
 				</li>
 			{/each}
 		</ul>

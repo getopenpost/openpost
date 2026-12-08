@@ -8,7 +8,6 @@
 	 * live surfaces (the inspector) can apply it immediately.
 	 */
 	import AppSelect from '#lib/components/app-select.svelte';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -105,26 +104,21 @@
 		{#each PROJECT_PRESETS as preset (preset.id)}
 			{@const selected = !custom && matched?.id === preset.id}
 			{@const ratio = formatProjectAspectRatio(preset.width, preset.height)}
-			<Tip label={`${preset.width} × ${preset.height}`}>
-				{#snippet trigger(props)}
-					<button
-						{...props}
-						type="button"
-						aria-pressed={selected}
-						aria-label={`${projectPresetName(preset.id)} ${ratio}`}
-						{disabled}
-						class="format-card"
-						data-selected={selected}
-						onclick={() => choosePreset(preset.width, preset.height)}
-					>
-						<span class="format-frame" aria-hidden="true">
-							<span style={frameStyle(preset.width, preset.height)}></span>
-						</span>
-						<span class="block truncate font-medium">{projectPresetName(preset.id)}</span>
-						<span class="block text-[var(--video-editor-muted)] tabular-nums">{ratio}</span>
-					</button>
-				{/snippet}
-			</Tip>
+			<button
+				type="button"
+				aria-pressed={selected}
+				aria-label={`${projectPresetName(preset.id)} ${ratio}`}
+				{disabled}
+				class="format-card"
+				data-selected={selected}
+				onclick={() => choosePreset(preset.width, preset.height)}
+			>
+				<span class="format-frame" aria-hidden="true">
+					<span style={frameStyle(preset.width, preset.height)}></span>
+				</span>
+				<span class="block truncate font-medium">{projectPresetName(preset.id)}</span>
+				<span class="block text-[var(--video-editor-muted)] tabular-nums">{ratio}</span>
+			</button>
 		{/each}
 		<button
 			type="button"

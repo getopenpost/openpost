@@ -166,34 +166,24 @@
 						<span class="me-1 text-xs text-muted-foreground tabular-nums">
 							{m.media_position({ index: position.index, total: position.total })}
 						</span>
-						<Tip label={m.media_previous_item()}>
-							{#snippet trigger(tipProps)}
-								<Button
-									{...tipProps}
-									variant="ghost"
-									size="icon-sm"
-									aria-label={m.media_previous_item()}
-									disabled={!onPrevious}
-									onclick={() => onPrevious?.()}
-								>
-									<ThemeIcon role="chevron-left" />
-								</Button>
-							{/snippet}
-						</Tip>
-						<Tip label={m.media_next_item()}>
-							{#snippet trigger(tipProps)}
-								<Button
-									{...tipProps}
-									variant="ghost"
-									size="icon-sm"
-									aria-label={m.media_next_item()}
-									disabled={!onNext}
-									onclick={() => onNext?.()}
-								>
-									<ThemeIcon role="chevron-right" />
-								</Button>
-							{/snippet}
-						</Tip>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							aria-label={m.media_previous_item()}
+							disabled={!onPrevious}
+							onclick={() => onPrevious?.()}
+						>
+							<ThemeIcon role="chevron-left" />
+						</Button>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							aria-label={m.media_next_item()}
+							disabled={!onNext}
+							onclick={() => onNext?.()}
+						>
+							<ThemeIcon role="chevron-right" />
+						</Button>
 					</div>
 				{/if}
 			</div>

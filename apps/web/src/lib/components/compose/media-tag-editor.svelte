@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -153,22 +152,17 @@
 					oninput={(event) => updateTag(index, 'y', event.currentTarget.value)}
 				/>
 			</div>
-			<Tip label={m.compose_remove_media_tag({ number: index + 1 })}>
-				{#snippet trigger(tipProps)}
-					<Button
-						{...tipProps}
-						type="button"
-						variant="ghost"
-						size="icon"
-						class="size-11 text-muted-foreground hover:text-destructive"
-						{disabled}
-						aria-label={m.compose_remove_media_tag({ number: index + 1 })}
-						onclick={() => removeTag(index)}
-					>
-						<ThemeIcon role="remove" class="size-4" />
-					</Button>
-				{/snippet}
-			</Tip>
+			<Button
+				type="button"
+				variant="ghost"
+				size="icon"
+				class="size-11 text-muted-foreground hover:text-destructive"
+				{disabled}
+				aria-label={m.compose_remove_media_tag({ number: index + 1 })}
+				onclick={() => removeTag(index)}
+			>
+				<ThemeIcon role="remove" class="size-4" />
+			</Button>
 		</div>
 	{/each}
 

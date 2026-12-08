@@ -21,7 +21,7 @@ export const creativeComparisons = [
     reviewedAt: "2026-10-04",
     question: "OpenPost vs Photoshop: social images or deep photo editing?",
     socialDescription:
-      "Compare a free browser editor for social images with Photoshop's advanced photo and compositing workflow.",
+      "Compare OpenPost's free browser editor for social media images with Photoshop's advanced photo editing, retouching, and compositing workflow.",
     answer:
       "Use OpenPost's free Image Editor for social graphics, carousel pages, and thumbnails in your browser. Choose Photoshop for precise selections, detailed retouching, and complex photo composites. OpenPost is a focused image tool, not a replacement for every Photoshop workflow.",
     sections: [
@@ -74,9 +74,10 @@ export const creativeComparisons = [
       toolLabel: "Try the free Video Editor",
     },
     reviewedAt: "2026-10-04",
+    pageTitle: "OpenPost vs DaVinci Resolve: browser clips or a full studio?",
     question: "OpenPost vs DaVinci Resolve: browser clips or a full post studio?",
     socialDescription:
-      "Compare two free editing options, local browser projects, color grading, effects, and professional audio.",
+      "Compare two free video editors: OpenPost for social clips finished in your browser, or DaVinci Resolve for color grading, effects, and pro audio.",
     answer:
       "Both have a free editing path. Use OpenPost for a product recording or social clip you want to finish in the browser. Choose DaVinci Resolve for a desktop workflow combining editing, advanced color work, Fusion effects, and Fairlight audio. Free does not mean the tools have the same scope.",
     sections: [
@@ -126,9 +127,10 @@ export const creativeComparisons = [
       toolLabel: "Try the free Video Editor",
     },
     reviewedAt: "2026-10-04",
+    pageTitle: "OpenPost vs Premiere Pro: quick edits or pro production?",
     question: "OpenPost vs Premiere Pro: quick social edits or professional production?",
     socialDescription:
-      "Compare free browser editing with Adobe Premiere's desktop production, collaboration, and subscription.",
+      "Compare OpenPost's free browser video editor for social clips with Adobe Premiere's desktop production tools, collaboration, and subscription.",
     answer:
       "Use OpenPost's free Video Editor to record and finish a social video in the browser. Choose Adobe Premiere, often called Premiere Pro, when your work needs its desktop editing tools, production integrations, and existing team workflow. Test the source footage and required handoff, not just the export price.",
     sections: [

@@ -10,6 +10,11 @@ frame, with an approximately 26px painted height, following the audit report's
 20dp minimum. Compact controls use text attribution. The current brand site's
 100px minimum differs from that report and needs clarification from YouTube.
 
+`youtube-glyph.svg` is the monochrome YouTube icon for public pages, where it sits in
+rows of single-colour platform glyphs. `../postiz-socials/YouTube.svg` places the same
+glyph in white on a `#FF0033` tile to match the other coloured tiles in that folder.
+The app keeps `youtube.svg`.
+
 | Asset               | Source                                                                                                                                                                   |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `casaos.svg`        | [CasaOS UI favicon](https://github.com/IceWhaleTech/CasaOS-UI/blob/main/public/favicon.svg)                                                                              |
@@ -23,6 +28,7 @@ frame, with an approximately 26px painted height, following the audit report's
 | `ubuntu.svg`        | [Simple Icons: Ubuntu](https://simpleicons.org/?q=ubuntu) (brand fill `#E95420` added)                                                                                   |
 | `umbrelos.png`      | [Umbrel official website icon](https://umbrel.com/icons/icon-512.png), downloaded unchanged from the website's icon assets                                               |
 | `zimaos.png`        | [ZimaOS logo](https://github.com/IceWhaleTech/ZimaOS/blob/main/assets/zima.png)                                                                                          |
+| `youtube-glyph.svg` | [Simple Icons: YouTube](https://simpleicons.org/?q=youtube) (fill normalized to `currentColor`)                                                                          |
 | `pixelfed.svg`      | [Simple Icons: Pixelfed](https://simpleicons.org/?q=pixelfed) (fill normalized to `currentColor`)                                                                        |
 | `peertube.svg`      | [Simple Icons: PeerTube](https://simpleicons.org/?q=peertube) (fill normalized to `currentColor`)                                                                        |
 | `lemmy.svg`         | [Simple Icons: Lemmy](https://simpleicons.org/?q=lemmy) (fill normalized to `currentColor`)                                                                              |

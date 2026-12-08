@@ -4,15 +4,7 @@
 @import '@fontsource-variable/geist';
 @import '@fontsource-variable/geist-mono';
 @import '@fontsource-variable/manrope/wght.css';
-@import '@fontsource-variable/dm-sans/wght.css';
-@import '@fontsource-variable/space-grotesk/wght.css';
-@import '@fontsource-variable/playfair-display/wght.css';
-@import '@fontsource-variable/source-serif-4/wght.css';
-@import '@fontsource/anton/400.css';
-@import '@fontsource/bebas-neue/400.css';
-@import '@fontsource-variable/inter';
-@import '@fontsource-variable/inter-tight';
-@import '@fontsource-variable/orbitron';
+/* Roboto belongs to the social post previews (packages/social-preview). No other family is used here. */
 @import '@fontsource/roboto/latin-400.css';
 @import '@fontsource/roboto/latin-400-italic.css';
 @import '@fontsource/roboto/latin-500.css';
@@ -21,26 +13,22 @@
 @import '@fontsource/roboto/latin-600-italic.css';
 @import '@fontsource/roboto/latin-700.css';
 @import '@fontsource/roboto/latin-700-italic.css';
-@import '@fontsource/roboto-slab/latin-400.css';
-@import '@fontsource/roboto-slab/latin-500.css';
-@import '@fontsource/roboto-slab/latin-700.css';
 /* Shared base styles and tokens owned by @openpost/ui (see packages/ui). */
 @import '@openpost/ui/tokens.css';
 @import '@openpost/ui/style.css';
 
 @source './**/*.{svelte,ts}';
 /*
- * Marketing still compiles web-owned components (its #lib/* subpath import maps
- * to @openpost/web/lib/*, which is apps/web/src/lib) such as app-select,
- * platform-icon and progress-meter.
- * Their utilities must be scanned until those components move into @openpost/ui.
- * telemetry-consent, color-picker and editor-color-magnifier already live in
- * @openpost/ui and are scanned through its own style.css; the matching web #lib
- * paths are thin forwarding shims. Verified 2026-10-18: removing this line drops
- * utilities (e.g. used by the AppSelect/PlatformIcon/ProgressMeter tool components)
- * rendered on marketing pages. See issue #439.
+ * Marketing compiles a few web-owned components through its #lib/* subpath import
+ * (@openpost/web/lib/*, which is apps/web/src/lib). Scan exactly those files: scanning
+ * the whole web component folder shipped every app utility in each public page.
+ * `src/tailwind-sources.test.ts` fails when marketing imports a web component that is
+ * not listed here, so add its @source line with the import. See issue #439.
  */
-@source '../../../web/src/lib/components';
+@source '../../../web/src/lib/components/app-select.svelte';
+@source '../../../web/src/lib/components/platform-icon.svelte';
+@source '../../../web/src/lib/components/progress-meter.svelte';
+@source '../../../web/src/lib/components/telemetry-consent.svelte';
 @source '../../../../packages/social-preview/src';
 
 @custom-variant dark (&:is(.dark *));
@@ -191,6 +179,138 @@
 @media (prefers-reduced-motion: reduce) {
 	html {
 		scroll-behavior: auto;
+	}
+}
+
+/*
+ * Public motion. One curve and three timings for every marketing page:
+ * - interface feedback (hover, press, disclosure) stays on the theme durations, under 300ms;
+ * - explanatory entrances use --marketing-reveal-duration, once per element;
+ * - groups stagger by --marketing-stagger.
+ * Only transform, opacity and clip-path animate. Reduced motion keeps short fades.
+ */
+:root {
+	--marketing-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+	--marketing-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+	--marketing-reveal-duration: 600ms;
+	--marketing-reveal-distance: 14px;
+	--marketing-stagger: 60ms;
+}
+
+/* Scroll reveal, driven by the `reveal` action. Nothing is hidden without JavaScript. */
+[data-reveal='pending'] {
+	opacity: 0;
+	transform: translateY(var(--marketing-reveal-distance));
+}
+[data-reveal='pending'][data-reveal-kind='fade'] {
+	transform: none;
+}
+[data-reveal='pending'][data-reveal-kind='zoom'] {
+	transform: scale(0.97);
+}
+[data-reveal='in'] {
+	transition:
+		opacity var(--marketing-reveal-duration) var(--marketing-ease-out) var(--reveal-delay, 0ms),
+		transform var(--marketing-reveal-duration) var(--marketing-ease-out) var(--reveal-delay, 0ms);
+}
+
+/*
+ * Page entrance. Plays only on a full page load (`html.landing`, set in app.html and
+ * cleared after the first in-site navigation), item by item through --enter-index.
+ */
+@keyframes marketing-enter {
+	from {
+		opacity: 0;
+		transform: translateY(var(--marketing-reveal-distance));
+	}
+}
+@keyframes marketing-enter-fade {
+	from {
+		opacity: 0;
+	}
+}
+html.landing .enter {
+	animation: marketing-enter var(--marketing-reveal-duration) var(--marketing-ease-out) both;
+	animation-delay: calc(var(--enter-index, 0) * 80ms);
+}
+/* The largest hero visual stays painted from its first frame, so the entrance never delays LCP. */
+@keyframes marketing-enter-solid {
+	from {
+		transform: translateY(var(--marketing-reveal-distance));
+	}
+}
+html.landing .enter.enter-solid {
+	animation-name: marketing-enter-solid;
+}
+
+/* Arrow links answer the pointer with a small nudge in the arrow's own direction. */
+.lucide-arrow-up-right,
+.lucide-arrow-right {
+	transition: transform var(--theme-duration-normal, 160ms) var(--marketing-ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+	:is(a, button):hover > .lucide-arrow-up-right,
+	:is(a, button):hover > * > .lucide-arrow-up-right {
+		transform: translate(2px, -2px);
+	}
+	:is(a, button):hover > .lucide-arrow-right,
+	:is(a, button):hover > * > .lucide-arrow-right {
+		transform: translateX(3px);
+	}
+}
+
+/* Disclosures open with their content instead of snapping. */
+@supports (interpolate-size: allow-keywords) {
+	main details {
+		interpolate-size: allow-keywords;
+	}
+	main details::details-content {
+		block-size: 0;
+		overflow: clip;
+		opacity: 0;
+		transition:
+			block-size 200ms var(--marketing-ease-out),
+			opacity 200ms var(--marketing-ease-out),
+			content-visibility 200ms allow-discrete;
+	}
+	main details[open]::details-content {
+		block-size: auto;
+		opacity: 1;
+	}
+}
+
+/* Pages cross-fade on in-site navigation. */
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation-duration: 180ms;
+	animation-timing-function: var(--marketing-ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-reveal='pending'] {
+		transform: none;
+	}
+	[data-reveal='in'] {
+		transition: opacity 200ms ease;
+	}
+	html.landing .enter {
+		animation: marketing-enter-fade 200ms ease both;
+		animation-delay: 0ms;
+	}
+	html.landing .enter.enter-solid {
+		animation: none;
+	}
+	.lucide-arrow-up-right,
+	.lucide-arrow-right {
+		transition: none;
+	}
+	main details::details-content {
+		transition: none;
+	}
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation: none !important;
 	}
 }
 

@@ -9,6 +9,8 @@
 		<meta name="theme-color" content="#faf9f7" />
 		<script>
 			(() => {
+				// Entrance motion plays on a full page load only; the layout clears this after in-site navigation.
+				document.documentElement.classList.add('landing');
 				try {
 					const mode = localStorage.getItem('mode-watcher-mode');
 					const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;

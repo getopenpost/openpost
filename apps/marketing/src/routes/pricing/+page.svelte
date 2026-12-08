@@ -1,23 +1,40 @@
 <script lang="ts">
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import PricingShowcase from '../_components/PricingShowcase.svelte';
+	import PageHero from '../_components/PageHero.svelte';
+	import HeroAccent from '../_components/HeroAccent.svelte';
+	import { reveal } from '../_components/motion/reveal';
+	import { resolve } from '$app/paths';
+	import { planCatalog } from '@openpost/plan-catalog';
 	import { faqs } from '../_marketing';
+	const agencyPlan = planCatalog.plans.find((plan) => plan.id === 'agency') ?? planCatalog.plans[0];
 	const pricingFaqs = faqs.filter((faq) => faq.category === 'billing');
 </script>
 
-<section class="pricing-hero marketing-shell">
-	<h1 class="marketing-title marketing-title--compact">Simple pricing. Every feature.</h1>
-</section>
+<div class="marketing-shell">
+	<PageHero align="center">
+		{#snippet title()}Simple pricing.<br /><HeroAccent>Every feature.</HeroAccent>{/snippet}
+	</PageHero>
+</div>
 
 <section id="plans" class="plans-section marketing-shell" aria-labelledby="plans-title">
-	<div id="limits" class="scroll-mt-20">
-		<h2 id="plans-title" class="sr-only">Pricing plans</h2>
-	</div>
-	<PricingShowcase />
+	<div id="limits" class="scroll-mt-20"></div>
+	<PricingShowcase headingId="plans-title" />
+	<aside class="agency-note" aria-labelledby="agency-note-title">
+		<h2 id="agency-note-title">Running client accounts?</h2>
+		<p>
+			Plans differ by how many workspaces and people you get. Give each client a workspace on
+			{agencyPlan.name}: accounts, posts and storage limits apply to each workspace, and a client
+			reviewer uses one member seat there.
+		</p>
+		<a class="focus-ring" href={resolve('/agencies')}
+			>See OpenPost for agencies <ArrowRight aria-hidden="true" /></a
+		>
+	</aside>
 </section>
 
 <section class="purchase-faq section-pad border-t" aria-labelledby="purchase-faq-title">
-	<div class="marketing-shell faq-grid">
+	<div class="marketing-shell faq-grid" use:reveal>
 		<h2 id="purchase-faq-title">A few things to know.</h2>
 		<div class="faq-list">
 			{#each pricingFaqs as item (item.id)}
@@ -46,12 +63,40 @@
 </section>
 
 <style>
-	.pricing-hero {
-		padding-block: clamp(2rem, 4vw, 3rem) 1.5rem;
-	}
 	.plans-section {
 		padding-bottom: clamp(3rem, 6vw, 5rem);
 		scroll-margin-top: 5rem;
+	}
+	.agency-note {
+		display: grid;
+		gap: 0.75rem;
+		margin-top: 2.5rem;
+		padding: 1.5rem;
+		border: 1px solid var(--border);
+		border-radius: 1rem;
+	}
+	.agency-note h2 {
+		font-size: 1.125rem;
+		font-weight: 600;
+	}
+	.agency-note p {
+		max-width: 70ch;
+		color: var(--muted-foreground);
+		line-height: 1.7;
+	}
+	.agency-note a {
+		display: inline-flex;
+		min-height: 2.75rem;
+		gap: 0.5rem;
+		align-items: center;
+		justify-self: start;
+		font-weight: 550;
+		text-decoration: underline;
+		text-underline-offset: 0.25em;
+	}
+	.agency-note a :global(svg) {
+		width: 1rem;
+		height: 1rem;
 	}
 	.faq-grid {
 		display: grid;
@@ -119,6 +164,11 @@
 	.self-hosted-grid a :global(svg) {
 		width: 1rem;
 		height: 1rem;
+	}
+	@media (max-width: 47.99rem) {
+		.plans-section {
+			padding-top: 2.5rem;
+		}
 	}
 	@media (min-width: 48rem) {
 		.faq-grid {

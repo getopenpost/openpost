@@ -5,6 +5,7 @@
 	import {
 		ArrowRight,
 		BookOpen,
+		BriefcaseBusiness,
 		CircleHelp,
 		FileText,
 		Scale,
@@ -20,8 +21,7 @@
 	import Clapperboard from '@lucide/svelte/icons/clapperboard';
 	import Images from '@lucide/svelte/icons/images';
 	import { mode, toggleMode } from 'mode-watcher';
-	import PostizSocialLogo from './PostizSocialLogo.svelte';
-	import PlatformIcon from '#lib/components/platform-icon.svelte';
+	import PlatformGlyph from './PlatformGlyph.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import * as NavigationMenu from '@openpost/ui/components/navigation-menu';
 	import ThemeImage from './ThemeImage.svelte';
@@ -37,6 +37,7 @@
 		['/comparisons', Scale],
 		['/faq', CircleHelp],
 		['/changelog', History],
+		['/agencies', BriefcaseBusiness],
 		['/contact', Mail],
 		['/about', Users],
 		['/security', ShieldCheck]
@@ -64,6 +65,17 @@
 
 	function resourcesActive(): boolean {
 		return navigationResourceItems.some((item) => isActive(item.href));
+	}
+
+	/** Opens and closes the mobile menu with a short fade and drop; reduced motion keeps the fade. */
+	function menuTransition(_node: Element) {
+		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		return {
+			duration: 200,
+			easing: (t: number) => 1 - Math.pow(1 - t, 3),
+			css: (t: number) =>
+				still ? `opacity: ${t}` : `opacity: ${t}; transform: translateY(${(1 - t) * -6}px)`
+		};
 	}
 
 	function navigationHref(href: string) {
@@ -120,7 +132,7 @@
 							<NavigationMenu.Trigger
 								disabled={!hydrated}
 								aria-current={isActive(item.href) ? 'page' : undefined}
-								class="focus-ring h-11 min-h-11 rounded-md px-3 text-sm text-muted-foreground hover:bg-muted/70 hover:text-foreground data-open:bg-muted data-open:text-foreground"
+								class="focus-ring h-11 min-h-11 rounded-md px-3 text-sm text-muted-foreground hover:bg-muted/70 hover:text-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground data-open:bg-muted data-open:text-foreground"
 							>
 								{item.label}
 							</NavigationMenu.Trigger>
@@ -154,14 +166,9 @@
 												class="group/platform-link focus-ring min-h-14 w-full gap-3 rounded-lg px-3 py-2.5"
 											>
 												<span
-													class="flex h-12 w-14 shrink-0 items-center justify-center rounded-lg bg-background text-foreground"
-													class:border={platform.slug !== 'youtube'}
+													class="flex h-12 w-14 shrink-0 items-center justify-center rounded-lg border bg-background text-foreground"
 												>
-													{#if platform.slug === 'youtube'}
-														<PostizSocialLogo platform="youtube" />
-													{:else}
-														<PlatformIcon platform={platform.slug} class="size-6" />
-													{/if}
+													<PlatformGlyph platform={platform.slug} class="size-6" />
 												</span>
 												<span class="min-w-0 flex-1">
 													<span class="block text-sm font-semibold text-foreground"
@@ -186,7 +193,7 @@
 							<NavigationMenu.Trigger
 								disabled={!hydrated}
 								aria-current={isActive(item.href) ? 'page' : undefined}
-								class="focus-ring h-11 min-h-11 rounded-md px-3 text-sm text-muted-foreground hover:bg-muted/70 hover:text-foreground data-open:bg-muted data-open:text-foreground"
+								class="focus-ring h-11 min-h-11 rounded-md px-3 text-sm text-muted-foreground hover:bg-muted/70 hover:text-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground data-open:bg-muted data-open:text-foreground"
 							>
 								{item.label}
 							</NavigationMenu.Trigger>
@@ -272,7 +279,7 @@
 								href={item.href}
 								active={isActive(item.href)}
 								aria-current={isActive(item.href) ? 'page' : undefined}
-								class="focus-ring min-h-11 rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground data-[active=true]:text-foreground"
+								class="focus-ring min-h-11 rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground data-active:bg-transparent data-active:hover:bg-muted/70"
 							>
 								{item.label}
 							</NavigationMenu.Link>
@@ -284,7 +291,7 @@
 					<NavigationMenu.Trigger
 						disabled={!hydrated}
 						aria-current={resourcesActive() ? 'page' : undefined}
-						class="focus-ring h-11 min-h-11 rounded-md px-3 text-sm text-muted-foreground hover:bg-muted/70 hover:text-foreground data-open:bg-muted data-open:text-foreground"
+						class="focus-ring h-11 min-h-11 rounded-md px-3 text-sm text-muted-foreground hover:bg-muted/70 hover:text-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground data-open:bg-muted data-open:text-foreground"
 					>
 						Resources
 					</NavigationMenu.Trigger>
@@ -363,6 +370,7 @@
 			id="mobile-navigation"
 			class="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t bg-background lg:hidden"
 			aria-label="Mobile navigation"
+			transition:menuTransition
 		>
 			<div class="marketing-shell grid gap-1 py-4">
 				{#each primaryNavItems as item (item.href)}
@@ -371,7 +379,7 @@
 						aria-current={isActive(item.href) ? 'page' : undefined}
 						class={[
 							'focus-ring flex min-h-11 items-center rounded-md px-3 text-sm font-medium',
-							isActive(item.href) ? 'bg-muted text-foreground' : 'text-muted-foreground'
+							isActive(item.href) ? 'font-semibold text-foreground' : 'text-muted-foreground'
 						]}
 						onclick={() => (mobileOpen = false)}
 					>
@@ -384,7 +392,8 @@
 					{#each mobileNavItems as item (item.href)}
 						<a
 							{...navigationHref(item.href)}
-							class="focus-ring flex min-h-11 items-center rounded-md px-3 text-sm text-muted-foreground"
+							aria-current={isActive(item.href) ? 'page' : undefined}
+							class="focus-ring flex min-h-11 items-center rounded-md px-3 text-sm text-muted-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
 							onclick={() => (mobileOpen = false)}
 						>
 							{item.label}

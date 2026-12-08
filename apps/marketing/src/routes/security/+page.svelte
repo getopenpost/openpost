@@ -1,10 +1,19 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { LockKeyhole, UserRoundCheck, ShieldCheck, ArrowUpRight } from '@lucide/svelte';
+	import {
+		LockKeyhole,
+		UserRoundCheck,
+		ShieldCheck,
+		ArrowUpRight,
+		ArrowRight
+	} from '@lucide/svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { formatLegalDate, securityAssurance } from '@openpost/legal-policy';
-	import { githubUrl } from '../_marketing';
+	import { githubUrl, managedSignupUrl, managedTrialNote } from '../_marketing';
 	import HeroAccent from '../_components/HeroAccent.svelte';
+	import PageHero from '../_components/PageHero.svelte';
+	import ProductScreenshot from '../_components/ProductScreenshot.svelte';
+	import { reveal } from '../_components/motion/reveal';
 
 	const protections = [
 		{
@@ -28,35 +37,52 @@
 	];
 </script>
 
-<section class="security-hero marketing-shell">
-	<div>
-		<h1 class="marketing-title">Your accounts.<br /><HeroAccent>Your control.</HeroAccent></h1>
-		<p class="marketing-copy">
+<div class="marketing-shell">
+	<PageHero align="start">
+		{#snippet title()}Your accounts.<br /><HeroAccent>Your control.</HeroAccent>{/snippet}
+		{#snippet lead()}
 			Your business depends on the accounts you connect. Here’s how OpenPost protects them, and the
 			controls you have.
-		</p>
-		<div class="actions">
-			<Button href="https://openpo.st/docs/guides/workspaces" size="lg" data-sveltekit-reload>
-				Protect your account
-				<ArrowUpRight data-icon="inline-end" />
-			</Button><a class="focus-ring" href={resolve('trust')}>See how we handle your data</a>
-		</div>
-	</div>
-	<aside class="security-note">
-		<ShieldCheck size={40} strokeWidth={1.3} />
-		<h2>A clear account of our practices.</h2>
-		<p>{securityAssurance.assurance_boundary.statement}</p>
-		<small>Reviewed {formatLegalDate(securityAssurance.reviewed_on)}.</small>
-	</aside>
-</section>
-<section class="marketing-shell protections" aria-label="Account protections">
+		{/snippet}
+		{#snippet actions()}
+			<Button href={managedSignupUrl} size="lg"
+				>Start your free trial <ArrowRight data-icon="inline-end" /></Button
+			><a class="focus-ring" href="https://openpo.st/docs/guides/workspaces" data-sveltekit-reload
+				>Protect your account <ArrowUpRight size={16} /></a
+			><a class="focus-ring" href={resolve('trust')}>See how we handle your data</a>
+			<p class="trial-note">{managedTrialNote}</p>
+		{/snippet}
+		{#snippet aside()}
+			<aside class="security-note">
+				<ShieldCheck size={40} strokeWidth={1.3} />
+				<h2>A clear account of our practices.</h2>
+				<p>{securityAssurance.assurance_boundary.statement}</p>
+				<small>Reviewed {formatLegalDate(securityAssurance.reviewed_on)}.</small>
+			</aside>
+		{/snippet}
+	</PageHero>
+</div>
+<section class="marketing-shell protections" aria-label="Account protections" use:reveal>
 	{#each protections as protection (protection.title)}<article>
 			<protection.icon size={26} strokeWidth={1.5} />
 			<h2>{protection.title}</h2>
 			<p>{protection.detail}</p>
 		</article>{/each}
 </section>
-<section class="technical-details marketing-shell">
+<figure class="marketing-shell accounts-shot" use:reveal>
+	<div class="accounts-frame">
+		<ProductScreenshot
+			lightSrc="/assets/screenshots/accounts-light.webp"
+			darkSrc="/assets/screenshots/accounts-dark.webp"
+			alt="The OpenPost Accounts page listing connected LinkedIn, Threads, X, YouTube, Mastodon and Bluesky accounts"
+			label="Connected accounts"
+		/>
+	</div>
+	<figcaption>
+		Your connected accounts in one list. OpenPost encrypts the credentials saved for each one.
+	</figcaption>
+</figure>
+<section class="technical-details marketing-shell" use:reveal>
 	<div class="details-heading">
 		<h2>How protection works.</h2>
 		<p>
@@ -97,7 +123,7 @@
 		{/each}
 	</div>
 </section>
-<section class="security-bottom marketing-shell">
+<section class="security-bottom marketing-shell" use:reveal>
 	<article>
 		<h2>Our public record.</h2>
 		<p>{securityAssurance.incident_history.statement}</p>
@@ -129,23 +155,6 @@
 </section>
 
 <style>
-	.security-hero {
-		display: grid;
-		grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.7fr);
-		align-items: center;
-		gap: 72px;
-		padding-block: 80px 64px;
-	}
-	h1 {
-		margin-block: 20px 28px;
-	}
-	.actions {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 16px 24px;
-		margin-top: 28px;
-	}
 	a {
 		display: inline-flex;
 		align-items: center;
@@ -192,6 +201,27 @@
 	.protections h2 {
 		font-size: 23px;
 		margin-block: 24px 12px;
+	}
+	.trial-note {
+		flex-basis: 100%;
+		font-size: 12px;
+		color: var(--muted-foreground);
+		line-height: 1.5;
+	}
+	.accounts-shot {
+		padding-block: 0 64px;
+	}
+	.accounts-frame {
+		padding: clamp(16px, 3vw, 40px);
+		border-radius: 16px;
+		background: var(--marketing-blue);
+	}
+	.accounts-shot figcaption {
+		margin-top: 16px;
+		font-size: 14px;
+		line-height: 1.6;
+		color: var(--muted-foreground);
+		max-width: 62ch;
 	}
 	.technical-details {
 		display: grid;
@@ -260,7 +290,6 @@
 		padding-block: 20px;
 	}
 	@media (max-width: 900px) {
-		.security-hero,
 		.technical-details {
 			grid-template-columns: minmax(0, 1fr);
 			gap: 36px;
@@ -270,9 +299,6 @@
 		}
 	}
 	@media (max-width: 600px) {
-		.security-hero {
-			padding-top: 44px;
-		}
 		.protections,
 		.security-bottom {
 			grid-template-columns: minmax(0, 1fr);

@@ -68,12 +68,16 @@
 			(resolvedByAccount[account.id]?.issues ?? []).some((issue) => issue.code === 'media_required')
 		)
 	);
+	const totalItems = $derived(
+		formatAccounts.length + requiredFields.length + (mediaAccounts.length > 0 ? 1 : 0)
+	);
+	const singleFormatAccount = $derived(
+		formatAccounts.length === 1 && requiredFields.length === 0 && mediaAccounts.length === 0
+	);
 	const singleRequiredField = $derived(
 		formatAccounts.length === 0 && requiredFields.length === 1 && mediaAccounts.length === 0
 	);
-	const visible = $derived(
-		requiredFields.length > 0 || formatAccounts.length > 0 || mediaAccounts.length > 0
-	);
+	const visible = $derived(totalItems > 0);
 
 	function accountLabel(account: SocialAccount): string {
 		return (
@@ -120,12 +124,21 @@
 			</div>
 		</div>
 
-		<div class="grid gap-4 sm:grid-cols-2">
+		<div class={['grid gap-4', totalItems > 1 ? 'sm:grid-cols-2' : ''].filter(Boolean).join(' ')}>
 			{#each formatAccounts as account (account.id)}
 				{@const capability = resolvedByAccount[account.id]}
-				<div>
+				<div
+					class={singleFormatAccount
+						? 'flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4'
+						: ''}
+				>
 					<label
-						class="flex items-center gap-1.5 text-sm font-medium"
+						class={[
+							'flex items-center gap-2 text-sm font-medium',
+							singleFormatAccount ? 'min-w-0 sm:flex-1' : ''
+						]
+							.filter(Boolean)
+							.join(' ')}
 						for="required-format-{account.id}"
 					>
 						<SocialAccountAvatar
@@ -134,8 +147,10 @@
 							avatarUrl={account.account_avatar_url}
 							size="sm"
 						/>
-						{m.compose_format_for_account({ account: accountContextLabel(account) })}
-						<span class="text-destructive" aria-hidden="true">*</span>
+						<span class="min-w-0">
+							{m.compose_format_for_account({ account: accountContextLabel(account) })}
+							<span class="text-destructive" aria-hidden="true">*</span>
+						</span>
 					</label>
 					<AppSelect
 						value=""
@@ -144,7 +159,9 @@
 							.map((format) => ({ value: format.output_profile, label: format.label }))}
 						placeholder={m.common_choose_a_format()}
 						ariaLabel={m.compose_format_for_account({ account: accountContextLabel(account) })}
-						class="mt-1 h-11"
+						class={singleFormatAccount
+							? 'h-11 w-full sm:w-auto sm:min-w-52 sm:shrink-0'
+							: 'mt-1 h-11'}
 						onValueChange={(value) => onFormatChange(account, value)}
 					/>
 				</div>
@@ -155,11 +172,13 @@
 				{#if account}
 					{@const setting = field.setting}
 					{@const missing = requiredFieldIsMissing(setting, valuesByAccount[account.id] ?? {})}
+					{@const inlineSingleField =
+						singleRequiredField && setting.type !== 'textarea' && setting.type !== 'boolean'}
 					<div
 						class={[
-							setting.type === 'textarea' ? 'sm:col-span-2' : '',
-							singleRequiredField && setting.type !== 'textarea'
-								? 'flex items-center justify-between gap-3'
+							setting.type === 'textarea' && totalItems > 1 ? 'sm:col-span-2' : '',
+							inlineSingleField
+								? 'flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4'
 								: ''
 						]
 							.filter(Boolean)
@@ -189,8 +208,8 @@
 						{:else}
 							<label
 								class={[
-									'flex items-center gap-1.5 text-sm font-medium',
-									singleRequiredField ? 'min-w-0 flex-1' : ''
+									'flex items-center gap-2 text-sm font-medium',
+									inlineSingleField ? 'min-w-0 sm:flex-1' : ''
 								]
 									.filter(Boolean)
 									.join(' ')}
@@ -202,24 +221,28 @@
 									avatarUrl={account.account_avatar_url}
 									size="sm"
 								/>
-								{settingLabel(setting)} · {accountContextLabel(account)}
-								<span class="text-destructive" aria-hidden="true">*</span>
+								<span class="min-w-0">
+									{settingLabel(setting)} · {accountContextLabel(account)}
+									<span class="text-destructive" aria-hidden="true">*</span>
+								</span>
 							</label>
 							{#if setting.control === 'select' || setting.control === 'remote_picker' || setting.type === 'select'}
-								<AppSelect
-									value={valueAsString(account.id, setting.key)}
-									options={optionsFor(account.id, setting)}
-									placeholder={m.compose_choose_value({ field: settingLabel(setting) })}
-									ariaLabel={`${settingLabel(setting)} · ${accountContextLabel(account)}`}
-									class={singleRequiredField ? 'h-11 w-auto shrink-0' : 'mt-1 h-11'}
-									disabled={setting.control === 'remote_picker' &&
-										(optionsLoadingAccountId === account.id ||
-											optionsLoadingAccountIds?.has(account.id))}
-									onValueChange={(value) => onChange(account, setting.key, value)}
-								/>
-								{#if setting.control === 'remote_picker' && optionErrorsByAccount[account.id]}
-									<p class="mt-1 text-xs text-destructive">{optionErrorsByAccount[account.id]}</p>
-								{/if}
+								<div class={inlineSingleField ? 'w-full sm:w-auto sm:min-w-52 sm:shrink-0' : ''}>
+									<AppSelect
+										value={valueAsString(account.id, setting.key)}
+										options={optionsFor(account.id, setting)}
+										placeholder={m.compose_choose_value({ field: settingLabel(setting) })}
+										ariaLabel={`${settingLabel(setting)} · ${accountContextLabel(account)}`}
+										class={inlineSingleField ? 'h-11 w-full sm:w-auto sm:min-w-52' : 'mt-1 h-11'}
+										disabled={setting.control === 'remote_picker' &&
+											(optionsLoadingAccountId === account.id ||
+												optionsLoadingAccountIds?.has(account.id))}
+										onValueChange={(value) => onChange(account, setting.key, value)}
+									/>
+									{#if setting.control === 'remote_picker' && optionErrorsByAccount[account.id]}
+										<p class="mt-1 text-xs text-destructive">{optionErrorsByAccount[account.id]}</p>
+									{/if}
+								</div>
 							{:else if setting.type === 'textarea'}
 								<Textarea
 									id="required-{account.id}-{setting.key}"
@@ -237,7 +260,7 @@
 											? 'url'
 											: 'text'}
 									value={valueAsString(account.id, setting.key)}
-									class={singleRequiredField ? 'h-11 w-auto shrink-0' : 'mt-1 h-11'}
+									class={inlineSingleField ? 'h-11 w-full sm:w-64 sm:shrink-0' : 'mt-1 h-11'}
 									aria-invalid={missing}
 									oninput={(event) => onChange(account, setting.key, event.currentTarget.value)}
 								/>
@@ -249,7 +272,12 @@
 
 			{#if mediaAccounts.length > 0}
 				<div
-					class="flex min-h-11 items-center justify-between gap-3 rounded-md border bg-background px-3 py-2 sm:col-span-2"
+					class={[
+						'flex min-h-11 items-center justify-between gap-3 rounded-md border bg-background px-3 py-2',
+						totalItems > 1 ? 'sm:col-span-2' : ''
+					]
+						.filter(Boolean)
+						.join(' ')}
 				>
 					<div class="min-w-0">
 						<p class="text-sm font-medium">{m.compose_media_required()}</p>

@@ -31,7 +31,7 @@ func TestReviewOnlyAuthorizeMatrix(t *testing.T) {
 		{ID: "ws-on", Name: "On", ClientReviewOnly: true},
 	}).Exec(ctx)
 	require.NoError(t, err)
-	members := []models.WorkspaceMember{}
+	members := make([]models.WorkspaceMember, 0, len(knownRoles)*2)
 	for _, workspaceID := range []string{"ws-off", "ws-on"} {
 		for _, role := range knownRoles {
 			members = append(members, models.WorkspaceMember{WorkspaceID: workspaceID, UserID: role + "-user", Role: role, Status: models.WorkspaceMemberStatusActive})

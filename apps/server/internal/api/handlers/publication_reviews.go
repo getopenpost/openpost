@@ -141,8 +141,8 @@ var (
 	errReviewAccessDenied = errors.New("client approval access required")
 	errReviewNotAssigned  = errors.New("only the assigned client can decide this review")
 	errReviewSuperseded   = errors.New("this post changed; ask the author to send a new review")
-	errReviewDecided      = errors.New("This post already has a review decision. Refresh to see it.")
-	errReviewNotPending   = errors.New("This post changed after it was reviewed. Send it for review again.")
+	errReviewDecided      = errors.New("this post already has a review decision; refresh to see it")
+	errReviewNotPending   = errors.New("this post changed after it was reviewed; send it for review again")
 )
 
 func reviewDecisionHTTPError(err error) error {

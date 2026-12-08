@@ -20,7 +20,7 @@
 		billingPlans as billingPlanDefinitions,
 		type BillingStatus,
 		type ProviderCostSummary
-	} from '../../../routes/settings/settings-data';
+	} from '#lib/settings/settings-data.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';

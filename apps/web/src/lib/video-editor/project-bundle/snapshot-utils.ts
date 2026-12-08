@@ -1,8 +1,8 @@
 import { z } from 'zod';
+import type { JsonValue } from '@openpost/editor-shared/project-bundle';
 import {
 	PROJECT_SNAPSHOT_EXTENSION,
 	PROJECT_SNAPSHOT_VERSION,
-	type JsonValue,
 	type ProjectSnapshot,
 	type SnapshotValidationResult
 } from './snapshot-types';

@@ -117,10 +117,8 @@ describe('client error initialization', () => {
 			setItem: vi.fn(),
 			removeItem: vi.fn()
 		});
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => ({ status: 404 }))
-		);
+		const fetchMock = vi.fn(async () => ({ status: 404 }));
+		vi.stubGlobal('fetch', fetchMock);
 		// SAFETY: the hook only reads documentElement.dataset.unsavedChanges.
 		vi.stubGlobal('document', {
 			documentElement: { dataset: { unsavedChanges: '1' } }
@@ -135,7 +133,8 @@ describe('client error initialization', () => {
 			)
 		} as Parameters<typeof handleError>[0]);
 
-		await new Promise((resolve) => setTimeout(resolve, 20));
+		await Promise.resolve();
+		expect(fetchMock).not.toHaveBeenCalled();
 		expect(runtime.setTimeout).not.toHaveBeenCalled();
 	});
 });

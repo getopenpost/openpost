@@ -1,4 +1,5 @@
 import { captureTelemetryEvent } from '@openpost/telemetry';
+import { downloadBlob } from '@openpost/editor-shared/download-blob';
 import { m } from '#lib/paraglide/messages.js';
 import { toUserMessage } from '#lib/errors.ts';
 import { projectForRenderJob } from './render-queue-job';
@@ -160,16 +161,12 @@ async function executeRenderJob(
 					fileSize: result.blob.size
 				};
 			}
-			// Download-only: trigger download truthfully; surface failures instead of swallowing.
 			if (typeof document === 'undefined') {
-				throw new Error('Download not supported in this environment and workspace save failed');
+				throw new Error('Download not supported in this environment and workspace save failed', {
+					cause: result.workspaceSaveError
+				});
 			}
-			const url = URL.createObjectURL(result.blob);
-			const a = document.createElement('a');
-			a.href = url;
-			a.download = result.fileName;
-			a.click();
-			setTimeout(() => URL.revokeObjectURL(url), 1000);
+			downloadBlob(result.blob, result.fileName);
 			return {
 				kind: 'download',
 				savedPath: null,

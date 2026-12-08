@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { downloadBlob } from '@openpost/editor-shared/download-blob';
 	import { imageEditorErrorMessage } from '#lib/image-editor/animation-error-message.ts';
 	import { onMount, tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -35,11 +36,8 @@
 	let imageAIStudio = $state<{ openFor: (operation: 'generate' | 'edit' | 'fill') => void }>();
 	import ImageEditorVersionsDialogs from './image-editor-versions-dialogs.svelte';
 	import ImageEditorExportDialog from './image-editor-export-dialog.svelte';
-	import {
-		apiErrorStatus,
-		imageEditorImportErrorMessage,
-		isAbortError
-	} from './image-editor-errors';
+	import { apiErrorStatus, imageEditorImportErrorMessage } from './image-editor-errors';
+	import { isAbortError } from '#lib/errors.ts';
 	import ImageEditorResizeDialog from './image-editor-resize-dialog.svelte';
 	import ImageEditorMagicResizeDialog from './image-editor-magic-resize-dialog.svelte';
 	import { ui } from '#lib/stores/ui.svelte.ts';
@@ -67,6 +65,7 @@
 		storeGuestImageEditorProjectMedia
 	} from '../local-persistence';
 	import {
+		isLocalImageEditorMediaID,
 		releaseLocalImageEditorMediaForDesign,
 		retainLocalImageEditorMediaForDesign
 	} from '../local-media-url';
@@ -1299,13 +1298,11 @@
 		mimeType: string;
 		blob: Blob;
 	}> {
-		if (guestMode) {
-			try {
-				const local = await getGuestImageEditorMediaForMigration(id);
-				return { name: local.name, mimeType: local.mimeType, blob: local.blob };
-			} catch {
-				// Built-in templates can retain server-hosted source media in a guest document.
-			}
+		// Built-in templates can retain server-hosted source media in a guest document, so only
+		// device-local media IDs read from local storage, and their failures are real failures.
+		if (guestMode && isLocalImageEditorMediaID(id)) {
+			const local = await getGuestImageEditorMediaForMigration(id);
+			return { name: local.name, mimeType: local.mimeType, blob: local.blob };
 		}
 		const response = await fetch(getAuthenticatedMediaURL(`/media/${id}`), {
 			credentials: 'include'
@@ -1334,12 +1331,7 @@
 		try {
 			const blob = await createImageEditorProjectArchive(editor.document, projectMediaSource);
 			if (!editorMutationViewIsCurrent(view)) return;
-			const url = URL.createObjectURL(blob);
-			const anchor = document.createElement('a');
-			anchor.href = url;
-			anchor.download = safeImageEditorProjectFilename(editor.document.title);
-			anchor.click();
-			setTimeout(() => URL.revokeObjectURL(url), 0);
+			downloadBlob(blob, safeImageEditorProjectFilename(editor.document.title));
 			statusAnnouncement = m.image_editor_project_exported();
 		} catch (cause) {
 			projectError = imageEditorErrorMessage(cause) ?? m.video_editor_project_export_failed();

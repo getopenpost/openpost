@@ -74,7 +74,6 @@ fn radialBlurFragment(input: VertexOutput) -> @location(0) vec4f {
   let strength = blurEnvelope * params.blurStrength * 0.15;
   let spinAmount = blurEnvelope * params.spin * 0.3;
 
-  // Sample both clips with radial blur
   let left = sampleWithRadialBlur(leftTex, uv, strength, spinAmount);
   let right = sampleWithRadialBlur(rightTex, uv, strength, spinAmount);
 

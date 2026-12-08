@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import { firstComposerURL } from '#lib/components/compose/composer-links.ts';
+import {
+	appendsLinkToTextPreview,
+	prefersInlineURLForLinkCard
+} from '#lib/components/compose/links.ts';
 import { pollDurationLabel } from '#lib/components/compose/polls.ts';
 import {
 	createPreviewModel,
@@ -363,7 +367,7 @@ function deliveryPreviewText(
 	settings: ComposerSettings,
 	mediaCount: number
 ): string {
-	if (mediaCount || !['x', 'threads', 'mastodon', 'pixelfed'].includes(platform)) return text;
+	if (mediaCount || !appendsLinkToTextPreview(platform)) return text;
 	const uri = parseSettingText(settings, 'url') || parseSettingText(settings, 'link_url');
 	return uri && !text.includes(uri) ? [text.trim(), uri].filter(Boolean).join('\n') : text;
 }
@@ -383,7 +387,7 @@ function previewCard(
 		};
 	}
 	const url =
-		(['x', 'mastodon', 'pixelfed'].includes(platform) ? fallbackURL : undefined) ||
+		(prefersInlineURLForLinkCard(platform) ? fallbackURL : undefined) ||
 		parseSettingText(settings, 'url') ||
 		parseSettingText(settings, 'link_url') ||
 		parseSettingText(settings, 'destination_link') ||

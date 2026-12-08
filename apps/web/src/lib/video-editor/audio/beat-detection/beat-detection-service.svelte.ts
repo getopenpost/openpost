@@ -34,11 +34,6 @@ class WorkerUnavailableError extends Error {
 	}
 }
 
-function defaultAnalyzeBlob(blob: Blob, signal?: AbortSignal): Promise<BeatAnalysisResult> {
-	const analyzer = new BeatAnalyzer();
-	return analyzer.analyzeBlob(blob, signal);
-}
-
 function resolveClipId(clipId?: string | null): TimelineItem | undefined {
 	if (clipId) return timelineStore.itemById.get(clipId);
 	const frame = timelineStore.currentFrame;

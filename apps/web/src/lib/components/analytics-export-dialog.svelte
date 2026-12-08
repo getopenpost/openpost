@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { downloadBlob } from '@openpost/editor-shared/download-blob';
 	import AsyncActionButton from '#lib/components/async-action-button.svelte';
 	import AccountPickerList from '#lib/components/account-picker/list.svelte';
 	import AccountPickerRow from '#lib/components/account-picker/row.svelte';
@@ -10,6 +11,7 @@
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import TimezoneSelect from '#lib/components/timezone-select.svelte';
 	import { analyticsMetricLabel } from '#lib/analytics-metric-label.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
@@ -64,15 +66,6 @@
 		} catch {
 			return 'UTC';
 		}
-	})();
-	const timezones = (() => {
-		let zones: string[] = [];
-		try {
-			zones = Intl.supportedValuesOf('timeZone');
-		} catch {
-			zones = [];
-		}
-		return [...new Set(['UTC', browserTimezone, ...zones])];
 	})();
 	const groupOptions: GroupBy[] = ['post', 'day', 'week', 'month', 'platform', 'account'];
 	const datasetOptions: Dataset[] = ['report', 'posts', 'daily', 'accounts'];
@@ -179,16 +172,7 @@
 			});
 			if (result.error || !(result.data instanceof Blob))
 				throw new Error('analytics export failed');
-			const href = URL.createObjectURL(result.data);
-			try {
-				const link = document.createElement('a');
-				link.href = href;
-				link.download = filenameFrom(result.response);
-				link.click();
-			} finally {
-				// Firefox and Safari start the download asynchronously.
-				setTimeout(() => URL.revokeObjectURL(href), 60_000);
-			}
+			downloadBlob(result.data, filenameFrom(result.response));
 			open = false;
 			onExported?.();
 		} catch {
@@ -235,16 +219,11 @@
 			<div class="grid gap-4 sm:grid-cols-2">
 				<div class="space-y-2">
 					<Label for="analytics-export-timezone">{m.common_timezone()}</Label>
-					<Select.Root type="single" value={timezone} onValueChange={(value) => (timezone = value)}>
-						<Select.Trigger id="analytics-export-timezone" class="h-11 w-full sm:h-9">
-							{timezone}
-						</Select.Trigger>
-						<Select.Content class="max-h-72">
-							{#each timezones as zone (zone)}
-								<Select.Item value={zone}>{zone}</Select.Item>
-							{/each}
-						</Select.Content>
-					</Select.Root>
+					<TimezoneSelect
+						id="analytics-export-timezone"
+						bind:value={timezone}
+						triggerClass="h-11 w-full sm:h-9"
+					/>
 				</div>
 				<div class="space-y-2">
 					<Label for="analytics-export-group">{m.analytics_export_group_by()}</Label>

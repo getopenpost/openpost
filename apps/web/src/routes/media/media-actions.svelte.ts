@@ -6,6 +6,7 @@
  * When either has changed by the time it settles, it writes nothing and
  * reports nothing: the next actor's library never sees an old actor's result.
  */
+import { downloadBlob } from '@openpost/editor-shared/download-blob';
 import { goto } from '$app/navigation';
 import { client } from '#lib/api/client.ts';
 import { resolveAppPath } from '#lib/app-path.ts';
@@ -70,7 +71,7 @@ function extensionForMime(mimeType: string): string {
 	return MIME_EXTENSIONS.get(mimeType) ?? 'bin';
 }
 
-export function mediaFilename(media: MediaItem): string {
+function mediaFilename(media: MediaItem): string {
 	return media.original_filename || `${media.id}.${extensionForMime(media.mime_type)}`;
 }
 
@@ -353,14 +354,7 @@ export class MediaActions {
 		try {
 			const response = await fetch(getAuthenticatedMediaURL(media.url), { credentials: 'include' });
 			if (!response.ok) throw response;
-			const objectURL = URL.createObjectURL(await response.blob());
-			const link = document.createElement('a');
-			link.href = objectURL;
-			link.download = mediaFilename(media);
-			document.body.appendChild(link);
-			link.click();
-			link.remove();
-			URL.revokeObjectURL(objectURL);
+			downloadBlob(await response.blob(), mediaFilename(media));
 		} catch (cause) {
 			showToast(toUserMessage(cause, m.media_download_failed()), 'error');
 		}

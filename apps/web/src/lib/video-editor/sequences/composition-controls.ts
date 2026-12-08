@@ -7,7 +7,7 @@ import {
 	type CompositionControlSchema,
 	type TimelineItem
 } from '../project/types';
-import type { JsonValue } from '../project-bundle/snapshot-types';
+import type { JsonValue } from '@openpost/editor-shared/project-bundle';
 import { z } from 'zod';
 
 export interface CompositionControlCandidate {

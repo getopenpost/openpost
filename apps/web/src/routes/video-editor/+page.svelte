@@ -25,7 +25,7 @@
 	import ProjectTrashDialog, {
 		type TrashedProject
 	} from '#lib/video-editor/components/project-trash-dialog.svelte';
-	import type { ProjectSettingsTarget } from '#lib/video-editor/components/project-settings-dialog.svelte';
+	import type { ProjectSettingsTarget } from '#lib/video-editor/components/project-settings-form.svelte';
 	import WorkspaceGatePanel from '#lib/video-editor/components/workspace-gate-panel.svelte';
 	import WorkspaceIndicator from '#lib/video-editor/components/workspace-indicator.svelte';
 	import { createWorkspaceGate } from '#lib/video-editor/gate/workspace-gate.svelte.ts';

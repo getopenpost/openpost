@@ -1,4 +1,5 @@
 import type { ProjectSnapshot, SnapshotMediaReference } from '../project-bundle/snapshot-types';
+import { downloadBlob } from '@openpost/editor-shared/download-blob';
 import { PROJECT_SNAPSHOT_VERSION } from '../project-bundle/snapshot-types';
 import { computeSnapshotChecksum } from '../project-bundle/snapshot-utils';
 import {
@@ -123,17 +124,6 @@ export async function saveCloudProjectBundle(
 		}
 	};
 	const result = await exporter.exportProjectBundle(projectId, output, onProgress, signal);
-	const url = URL.createObjectURL(new Blob(chunks, { type: 'application/zip' }));
-	const link = document.createElement('a');
-	link.href = url;
-	link.download = result.fileName;
-	link.style.display = 'none';
-	document.body.append(link);
-	try {
-		link.click();
-	} finally {
-		link.remove();
-		setTimeout(() => URL.revokeObjectURL(url), 10_000);
-	}
+	downloadBlob(new Blob(chunks, { type: 'application/zip' }), result.fileName);
 	return result;
 }

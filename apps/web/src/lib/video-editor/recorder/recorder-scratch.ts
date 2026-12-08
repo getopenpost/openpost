@@ -153,7 +153,6 @@ class OpfsSink implements ScratchSink {
 		await this.queue;
 		if (!this.handle) throw new Error('Missing handle');
 		const file = await this.handle.getFile();
-		// Return as File with correct mime
 		return new File([file], `${this.id}.${this.kind}.${recordingExtension(this.mimeType)}`, {
 			type: this.mimeType || file.type,
 			lastModified: Date.now()
@@ -231,11 +230,7 @@ class MemoryFallbackSink implements ScratchSink {
 	}
 
 	async discard(): Promise<void> {
-		try {
-			await this.queue;
-		} catch {
-			// ignore
-		}
+		await this.queue;
 		this.parts = [];
 		this._bytes = 0;
 		this._chunks = 0;
@@ -490,6 +485,14 @@ export async function discardScratchRecoverySession(
 	}
 }
 
+/**
+ * Best-effort teardown of sinks that will never be finalized. A discard failure must not replace
+ * the error or cancellation that caused the teardown.
+ */
+export async function discardScratchSinks(sinks: Iterable<ScratchSink>): Promise<void> {
+	for (const sink of sinks) await sink.discard().catch(() => undefined);
+}
+
 export async function createScratchSink(
 	kind: ScratchKind,
 	mimeType: string,
@@ -505,7 +508,6 @@ export async function createScratchSink(
 			logger.warn('OPFS sink creation failed, falling back to memory', error);
 		}
 	}
-	// Fallback bounded memory
 	const fallbackId = `${kind}-${sessionId ? `${sessionId}-` : ''}${crypto.randomUUID()}-mem`;
 	return new MemoryFallbackSink(fallbackId, kind, mimeType);
 }

@@ -64,6 +64,8 @@ export interface ImageSequenceZipResult {
 	frameCount: number;
 	totalBytes: number;
 	savedToWorkspace: boolean;
+	/** Why the workspace copy failed; the caller falls back to downloading `blob`. */
+	workspaceSaveError: Error | null;
 }
 
 export interface ImageSequenceDirectoryHandleResult {
@@ -430,41 +432,35 @@ export async function renderImageSequenceZip(
 	throwIfAborted(options.signal);
 	const zipped = zipSync(entries, { level: 0 });
 	const blob = new Blob([zipped.buffer], { type: 'application/zip' });
-	let fileName = `${baseName}.zip`;
-	let savedToWorkspace = false;
-	let relPath: string | null = null;
-	const root = await exportStorageRoot(project.id).catch(() => null);
-	throwIfAborted(options.signal);
-	if (root) {
-		try {
-			const saved = await writeUniqueWorkspaceSequenceZip(
-				root,
-				project.id,
-				baseName,
-				blob,
-				options.signal
-			);
-			fileName = saved.fileName;
-			savedToWorkspace = true;
-			relPath = saved.relPath;
-		} catch {
-			throwIfAborted(options.signal);
-			savedToWorkspace = false;
-			relPath = null;
-		}
-	} else {
-		savedToWorkspace = false;
-		relPath = null;
-	}
-	return {
+	const result: ImageSequenceZipResult = {
 		kind: 'zip',
-		fileName,
-		relPath,
+		fileName: `${baseName}.zip`,
+		relPath: null,
 		blob,
 		frameCount: totalFrames,
 		totalBytes: blob.size,
-		savedToWorkspace
+		savedToWorkspace: false,
+		workspaceSaveError: null
 	};
+	const root = await exportStorageRoot(project.id).catch(() => null);
+	throwIfAborted(options.signal);
+	if (!root) return result;
+	try {
+		const saved = await writeUniqueWorkspaceSequenceZip(
+			root,
+			project.id,
+			baseName,
+			blob,
+			options.signal
+		);
+		return { ...result, fileName: saved.fileName, relPath: saved.relPath, savedToWorkspace: true };
+	} catch (error) {
+		throwIfAborted(options.signal);
+		return {
+			...result,
+			workspaceSaveError: error instanceof Error ? error : new Error(String(error))
+		};
+	}
 }
 
 export function getDirectoryPickerAvailable(): boolean {

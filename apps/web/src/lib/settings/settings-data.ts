@@ -104,8 +104,6 @@ export function apiTokenCustomExpiryMax(now = new Date()) {
 
 type APITokenExpiryRequest = { expires_at: string } | { never_expires: true };
 
-// A token never expires only when the owner picks Never; every other preset
-// sends a date. Returns null while a custom date is still missing.
 export function apiTokenExpiryRequest(
 	preset: APITokenExpiryPreset,
 	customExpiry: string,
@@ -121,7 +119,7 @@ export function apiTokenExpiryRequest(
 	};
 }
 
-export type UsernameProblem = 'length' | 'pattern' | 'reserved';
+type UsernameProblem = 'length' | 'pattern' | 'reserved';
 
 const RESERVED_USERNAMES = new Set([
 	'admin',
@@ -251,7 +249,6 @@ export interface MCPActivityItem {
 }
 
 export type ProviderCostSummary = components['schemas']['ProviderCostSummary'];
-export type UpdateStatus = components['schemas']['UpdateStatusResponse'];
 
 export interface BillingStatus {
 	organization_id: string;

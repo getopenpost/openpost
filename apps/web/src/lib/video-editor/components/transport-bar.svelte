@@ -46,6 +46,7 @@
 		setOutPoint
 	} from '#lib/video-editor/timeline/actions/items.ts';
 	import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
+	import { downloadBlob } from '@openpost/editor-shared/download-blob';
 
 	let {
 		projectId,
@@ -141,17 +142,6 @@
 		} catch {
 			showToast(m.video_editor_fullscreen_failed(), 'error');
 		}
-	}
-
-	function downloadBlob(blob: Blob, fileName: string): void {
-		const url = URL.createObjectURL(blob);
-		const anchor = document.createElement('a');
-		anchor.href = url;
-		anchor.download = fileName;
-		document.body.appendChild(anchor);
-		anchor.click();
-		anchor.remove();
-		setTimeout(() => URL.revokeObjectURL(url), 0);
 	}
 
 	async function saveCurrentFrame(

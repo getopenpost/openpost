@@ -59,7 +59,7 @@ export interface MediaDiscoverySnapshot extends MediaDiscovery {
 	workspaceID: string;
 }
 
-export const MEDIA_PAGE_SIZE = 40;
+const MEDIA_PAGE_SIZE = 40;
 const SEARCH_DEBOUNCE_MS = 200;
 
 export function defaultAdvancedFilters(): MediaAdvancedFilters {
@@ -77,7 +77,7 @@ export function defaultAdvancedFilters(): MediaAdvancedFilters {
 	};
 }
 
-export function defaultMediaDiscovery(): MediaDiscovery {
+function defaultMediaDiscovery(): MediaDiscovery {
 	return {
 		...defaultAdvancedFilters(),
 		lifecycleView: 'library',
@@ -93,7 +93,7 @@ export function defaultMediaDiscovery(): MediaDiscovery {
 }
 
 /** How many More filters values differ from their defaults. */
-export function advancedFilterCount(filters: MediaAdvancedFilters): number {
+function advancedFilterCount(filters: MediaAdvancedFilters): number {
 	const defaults = defaultAdvancedFilters();
 	return [
 		filters.usage !== defaults.usage,

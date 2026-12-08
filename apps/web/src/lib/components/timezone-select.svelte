@@ -5,13 +5,21 @@
 		getTimezoneLabel,
 		timezoneOptions,
 		type TimezoneOption
-	} from '../../routes/settings/settings-data';
+	} from '#lib/settings/settings-data.ts';
 
 	let {
 		id,
 		value = $bindable('UTC'),
-		disabled = false
-	}: { id: string; value?: string; disabled?: boolean } = $props();
+		disabled = false,
+		triggerClass = 'w-full',
+		onchange
+	}: {
+		id: string;
+		value?: string;
+		disabled?: boolean;
+		triggerClass?: string;
+		onchange?: (value: string) => void;
+	} = $props();
 
 	const groupedTimezones = $derived.by(() => {
 		const groups: Record<string, TimezoneOption[]> = {};
@@ -22,8 +30,16 @@
 	});
 </script>
 
-<Select.Root type="single" {value} {disabled} onValueChange={(next) => (value = next)}>
-	<Select.Trigger {id} class="w-full">
+<Select.Root
+	type="single"
+	{value}
+	{disabled}
+	onValueChange={(next) => {
+		value = next;
+		onchange?.(next);
+	}}
+>
+	<Select.Trigger {id} class={triggerClass}>
 		{getTimezoneLabel(value, getLocaleTag())}
 	</Select.Trigger>
 	<Select.Content class="max-h-80 overflow-y-auto">

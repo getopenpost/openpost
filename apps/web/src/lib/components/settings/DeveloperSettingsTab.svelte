@@ -37,7 +37,7 @@
 		type APITokenSummary,
 		type APITokenExpiryPreset,
 		type MCPActivityItem
-	} from '../../../routes/settings/settings-data';
+	} from '#lib/settings/settings-data.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		registerSettingsInitialLoad,

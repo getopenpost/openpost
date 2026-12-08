@@ -4,10 +4,10 @@
 	import { imageEditorErrorMessage } from '#lib/image-editor/animation-error-message.ts';
 	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
 	import { useImageEditor } from '../editor.svelte';
-	import { queryImageEditorBrandKit, queryImageEditorMedia } from '#lib/query/image-editor.ts';
+	import { queryImageEditorBrandKit } from '#lib/query/image-editor.ts';
 	import { mediaQueryKeys } from '@openpost/query-catalog';
 	import { queryClient } from '#lib/query/client.ts';
-	import { queryMediaMetadata } from '#lib/query/media.ts';
+	import { queryLibraryMedia, queryMediaMetadata } from '#lib/query/media.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent
@@ -116,7 +116,7 @@
 				return;
 			}
 			const [nextMedia, nextBrand, tagState] = await Promise.all([
-				queryImageEditorMedia(editor.workspaceID, search, 'image', mediaListOptions()),
+				queryLibraryMedia(editor.workspaceID, search, 'image', mediaListOptions()),
 				queryImageEditorBrandKit(editor.workspaceID),
 				listMediaTags(editor.workspaceID)
 			]);
@@ -139,7 +139,7 @@
 		try {
 			const next = guestMode
 				? await listGuestImageEditorMedia(editor.id, search)
-				: await queryImageEditorMedia(editor.workspaceID, search, 'image', mediaListOptions());
+				: await queryLibraryMedia(editor.workspaceID, search, 'image', mediaListOptions());
 			if (sequence === searchSequence) media = next;
 		} catch (cause) {
 			if (sequence === searchSequence)

@@ -55,6 +55,7 @@
 		scopeCaptureDue,
 		scopeSamples
 	} from '#lib/video-editor/effects/scope-samples.svelte.ts';
+	import { captureScopeSample } from '#lib/video-editor/effects/scope-sample-capture.ts';
 	import { colorPreviewStore } from '#lib/video-editor/effects/color-preview-store.svelte.ts';
 	import { selectCuesAtFrame } from '#lib/video-editor/media/render-plan.ts';
 	import { captionTimelineOffset } from '#lib/video-editor/transcript/caption-source-mapping.ts';
@@ -1392,15 +1393,9 @@
 			scopeSamples.publishBitmap(item.id, source, width, height);
 			return;
 		}
-		const canvas = new OffscreenCanvas(width, height);
-		const context = canvas.getContext('2d');
-		if (!context) return;
-		try {
-			context.drawImage(source, 0, 0, width, height);
-			scopeSamples.publishCanvas(item.id, canvas);
-		} catch {
-			scopeSamples.clear(item.id);
-		}
+		const sample = captureScopeSample(source, width, height);
+		if (sample) scopeSamples.publishCanvas(item.id, sample.canvas);
+		else scopeSamples.clear(item.id);
 	}
 </script>
 

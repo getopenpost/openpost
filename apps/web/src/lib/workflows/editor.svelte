@@ -2,7 +2,7 @@
 	import { z } from 'zod';
 	import { stringify } from 'safe-stable-stringify';
 	import { beforeNavigate, goto } from '$app/navigation';
-	import { onMount, tick, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
@@ -68,6 +68,7 @@
 	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { readCanvasPositions, writeCanvasPositions, type CanvasPositions } from './view-storage';
+	import { DraftSaveSession } from './draft-save-session.svelte.ts';
 	let {
 		initial,
 		accounts,
@@ -84,7 +85,23 @@
 			definition: structuredClone(initial.definition)
 		}))
 	);
-	let saved = $state(untrack(() => JSON.stringify(doc)));
+	const draftSave = new DraftSaveSession<Workflow>({
+		initial: untrack(() => JSON.stringify(doc)),
+		read: () => JSON.stringify(doc),
+		persist: (snapshot) =>
+			saveWorkflow(initial.workspace_id, initial.id, {
+				...JSON.parse(snapshot),
+				expected_revision: record.revision
+			}),
+		onSaved: (next) => {
+			record = next;
+			error = '';
+		},
+		onFailed: (cause) => {
+			error = cause instanceof Error ? cause.message : m.workflows_operation_failed();
+		}
+	});
+	onDestroy(() => draftSave.dispose());
 	let picker = $state(false),
 		inspector = $state(false),
 		addPort = $state<Port>('after');
@@ -92,9 +109,7 @@
 	let selectedID = $state('source'),
 		panel = $state<'configure' | 'test' | 'runs'>('configure');
 	let error = $state(''),
-		saveFailed = $state(false),
-		busy = $state(false),
-		saving = $state(false);
+		busy = $state(false);
 	let positions = $state.raw<CanvasPositions>(
 		untrack(() => readCanvasPositions(initial.workspace_id, initial.id))
 	);
@@ -121,10 +136,10 @@
 	let inspectorOrigin: HTMLElement | null = null;
 	let inspectorElement = $state<HTMLDivElement | null>(null);
 	let runContexts = $state.raw<Record<string, { definition: Definition; data: WorkflowData }>>({});
-	let pendingSave: Promise<void> | undefined;
 	const canEdit = $derived(workspaceCtx.currentWorkspace?.role === 'admin');
 	const canAdmin = $derived(workspaceCtx.currentWorkspace?.role === 'admin');
-	const dirty = $derived(JSON.stringify(doc) !== saved);
+	const dirty = $derived(draftSave.dirty);
+	const saving = $derived(draftSave.saving);
 	// Only a matching published revision identifies the live interval; drafts may differ.
 	const scheduledInterval = $derived(
 		record.revision === record.published_revision && record.definition.source.kind === 'interval'
@@ -392,43 +407,11 @@
 		);
 	}
 	async function save(): Promise<void> {
-		if (!canEdit) return;
-		if (pendingSave) {
-			await pendingSave;
-			if (dirty) return save();
-			return;
-		}
-		if (!dirty) return;
-		const snapshot = JSON.stringify(doc);
-		saving = true;
-		pendingSave = (async () => {
-			const next = await saveWorkflow(initial.workspace_id, initial.id, {
-				...JSON.parse(snapshot),
-				expected_revision: record.revision
-			});
-			record = next;
-			saved = snapshot;
-			error = '';
-			saveFailed = false;
-		})();
-		try {
-			await pendingSave;
-		} catch (cause) {
-			error = cause instanceof Error ? cause.message : m.workflows_operation_failed();
-			saveFailed = true;
-			throw cause;
-		} finally {
-			pendingSave = undefined;
-			saving = false;
-		}
+		if (canEdit) await draftSave.flush();
 	}
 	$effect(() => {
-		if (!canEdit || !dirty || !doc.name.trim() || saveFailed) return;
-		const snapshot = JSON.stringify(doc);
-		const timer = setTimeout(() => {
-			if (snapshot === JSON.stringify(doc)) void save().catch(() => {});
-		}, 900);
-		return () => clearTimeout(timer);
+		if (!canEdit || !doc.name.trim()) return;
+		return draftSave.schedule();
 	});
 	onMount(() =>
 		workspaceCtx.registerWorkspaceSwitchGuard(async () => {
@@ -467,11 +450,10 @@
 				description: latest.description,
 				definition: structuredClone(latest.definition)
 			};
-			saved = JSON.stringify(doc);
+			draftSave.reset(JSON.stringify(doc));
 			history = [];
 			future = [];
 			error = '';
-			saveFailed = false;
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : m.workflows_operation_failed();
 		} finally {
@@ -748,7 +730,7 @@
 		</div>{/if}
 	{#if error && !inspector}<div class="border-b p-2">
 			<InlineNotice tone="error" message={error}
-				>{#snippet actions()}{#if saveFailed}<Button
+				>{#snippet actions()}{#if draftSave.failed}<Button
 							size="sm"
 							variant="outline"
 							onclick={() => void save().catch(() => {})}>{m.workflows_retry_save()}</Button

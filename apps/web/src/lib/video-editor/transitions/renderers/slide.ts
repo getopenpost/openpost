@@ -38,10 +38,6 @@ function getSlideOffset(
 	}
 }
 
-// ============================================================================
-// Slide
-// ============================================================================
-
 const slideRenderer: TransitionRenderer = {
 	gpuTransitionId: 'slide',
 	renderCanvas(ctx, leftCanvas, rightCanvas, progress, direction, canvas) {
@@ -68,10 +64,6 @@ const slideDef: TransitionDefinition = {
 	minDuration: 5,
 	maxDuration: 90
 };
-
-// ============================================================================
-// Registration
-// ============================================================================
 
 export function registerSlideTransitions(registry: TransitionRegistry): void {
 	registry.register('slide', slideDef, slideRenderer);

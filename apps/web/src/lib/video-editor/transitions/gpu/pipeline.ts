@@ -351,7 +351,6 @@ export class TransitionPipeline {
 
 		if (!this.uploadInputs(leftCanvas, rightCanvas, width, height)) return null;
 
-		// Ensure output canvas
 		if (
 			!this.outputCanvas ||
 			this.outputCanvas.width !== width ||

@@ -1859,12 +1859,7 @@
 									? ''
 									: 'opacity-75'}"
 							>
-								<div class="flex w-14 shrink-0 items-center justify-center">
-									{#if provider.platform === 'youtube'}<YouTubeBrand />{:else}<span
-											class={`flex size-10 items-center justify-center rounded-full ${getPlatformColor(provider.platform)}`}
-											><PlatformIcon platform={provider.platform} class="size-4 text-white" /></span
-										>{/if}
-								</div>
+								{@render providerIcon(provider.platform)}
 								<div class="min-w-0 flex-1">
 									<div class="flex flex-wrap items-center gap-2">
 										<h3 class="text-sm font-medium">
@@ -1936,20 +1931,13 @@
 							{#each setupRequiredProviders as provider (providerKey(provider))}
 								<div
 									data-testid={`provider-card-${providerTestID(provider)}`}
-									class={provider.platform === 'youtube'
-										? 'flex h-full min-h-28 flex-col rounded-lg border bg-card p-4'
-										: 'flex h-full min-h-28 flex-col rounded-lg border bg-card p-4 opacity-75'}
+									class="flex h-full min-h-28 flex-col rounded-lg border bg-card p-4 {provider.platform ===
+									'youtube'
+										? ''
+										: 'opacity-75'}"
 								>
 									<div class="flex items-start gap-3">
-										<div class="flex w-14 shrink-0 items-center justify-center">
-											{#if provider.platform === 'youtube'}<YouTubeBrand />{:else}<span
-													class={`flex size-10 items-center justify-center rounded-full ${getPlatformColor(provider.platform)}`}
-													><PlatformIcon
-														platform={provider.platform}
-														class="size-4 text-white"
-													/></span
-												>{/if}
-										</div>
+										{@render providerIcon(provider.platform)}
 										<div class="min-w-0 flex-1">
 											<div class="flex flex-wrap items-center gap-2">
 												<h3 class="text-sm font-medium">
@@ -1986,6 +1974,15 @@
 				</Disclosure>
 			{/if}
 		{/if}
+	</div>
+{/snippet}
+
+{#snippet providerIcon(platform: string)}
+	<div class="flex w-14 shrink-0 items-center justify-center">
+		{#if platform === 'youtube'}<YouTubeBrand />{:else}<span
+				class={`flex size-10 items-center justify-center rounded-full ${getPlatformColor(platform)}`}
+				><PlatformIcon {platform} class="size-4 text-white" /></span
+			>{/if}
 	</div>
 {/snippet}
 

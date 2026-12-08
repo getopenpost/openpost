@@ -123,6 +123,7 @@
 		scopeCaptureDue,
 		scopeSamples
 	} from '#lib/video-editor/effects/scope-samples.svelte.ts';
+	import { captureScopeSample } from '#lib/video-editor/effects/scope-sample-capture.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { hasLinkedAudioCompanion } from '#lib/video-editor/audio/transition-crossfade.ts';
 	import { resumeAudioMixer } from '#lib/video-editor/audio/audio-mixer.ts';
@@ -832,19 +833,13 @@
 			scopeSamples.publishBitmap(sampleItemId, canvas, width, height);
 			return;
 		}
-		const sample = new OffscreenCanvas(width, height);
-		const context = sample.getContext('2d', {
-			willReadFrequently: captureRequested
-		});
-		if (!context) return;
-		try {
-			context.drawImage(canvas, 0, 0, width, height);
-			const image = captureRequested ? context.getImageData(0, 0, width, height) : null;
-			scopeSamples.publishCanvas(sampleItemId, sample, image);
-			if (image) colorPreviewStore.resolveFrameCapture(sampleItemId, image);
-		} catch {
+		const sample = captureScopeSample(canvas, width, height, captureRequested);
+		if (!sample) {
 			scopeSamples.clear(sampleItemId);
+			return;
 		}
+		scopeSamples.publishCanvas(sampleItemId, sample.canvas, sample.image);
+		if (sample.image) colorPreviewStore.resolveFrameCapture(sampleItemId, sample.image);
 	}
 
 	$effect(() => {

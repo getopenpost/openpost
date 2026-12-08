@@ -46,7 +46,7 @@
 		WorkspaceAccessAuditEvent,
 		WorkspaceInvitation,
 		WorkspaceTeam
-	} from '../../routes/settings/settings-data';
+	} from '#lib/settings/settings-data.ts';
 	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	type WorkspaceRole = 'admin' | 'editor' | 'client' | 'viewer';

@@ -41,7 +41,7 @@ const reviewScopePublicationSQL = `EXISTS (
 // scope. publicationID is the SQL expression that names the publication id in
 // that query, for example "publication.id".
 func ScopeToReviewer(query *bun.SelectQuery, publicationID, reviewerID string) *bun.SelectQuery {
-	return query.Where(reviewScopePublicationSQL, bun.Safe(publicationID), bun.In(reviewScopeStatuses), reviewerID)
+	return query.Where(reviewScopePublicationSQL, bun.Safe(publicationID), bun.List(reviewScopeStatuses), reviewerID)
 }
 
 // PublicationInReviewScope reports whether one publication is in the

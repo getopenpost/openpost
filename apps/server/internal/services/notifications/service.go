@@ -415,18 +415,9 @@ func (s *Service) createWithDB(ctx context.Context, db bun.IDB, input createInpu
 		return err
 	}
 	policy, _ := topicPolicyFor(input.Type)
-	if workspaceID := strings.TrimSpace(input.WorkspaceID); workspaceID != "" {
-		if err := organizationguard.LockWorkspace(ctx, db, workspaceID); err != nil {
-			return err
-		}
-		// Producers address every member of a workspace. A review-only
-		// client gets no notification or email about what they cannot read.
-		if !reviewOnlyClientTopics[input.Type] {
-			confined, err := workspaceaccess.ConfinedToReview(ctx, db, workspaceID, input.UserID)
-			if err != nil || confined {
-				return err
-			}
-		}
+	admitted, err := workspaceAdmitsRecipient(ctx, db, input)
+	if err != nil || !admitted {
+		return err
 	}
 	preferences, err := s.getPreferences(ctx, db, input.UserID)
 	if err != nil {
@@ -453,6 +444,28 @@ func (s *Service) createWithDB(ctx context.Context, db bun.IDB, input createInpu
 		return s.enqueueDigestItemWithDB(ctx, db, input)
 	}
 	return s.enqueueEmailWithDB(ctx, db, input)
+}
+
+// workspaceAdmitsRecipient locks the notification's workspace, when it has one,
+// and reports whether the recipient may hear about this topic there. Producers
+// address every member of a workspace. A review-only client gets no
+// notification or email about what they cannot read.
+func workspaceAdmitsRecipient(ctx context.Context, db bun.IDB, input createInput) (bool, error) {
+	workspaceID := strings.TrimSpace(input.WorkspaceID)
+	if workspaceID == "" {
+		return true, nil
+	}
+	if err := organizationguard.LockWorkspace(ctx, db, workspaceID); err != nil {
+		return false, err
+	}
+	if reviewOnlyClientTopics[input.Type] {
+		return true, nil
+	}
+	confined, err := workspaceaccess.ConfinedToReview(ctx, db, workspaceID, input.UserID)
+	if err != nil {
+		return false, err
+	}
+	return !confined, nil
 }
 
 func validateCreateInput(input createInput) error {

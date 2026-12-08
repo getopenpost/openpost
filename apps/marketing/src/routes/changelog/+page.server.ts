@@ -1,11 +1,11 @@
 import { parseChangelog, type ChangelogSection } from '@openpost/changelog';
-import { firstSentence, presentRelease, readsPlain } from './release-items';
+import { firstSentence, isHighlight, presentRelease } from './release-items';
 import { readCanonicalChangelog } from '../../lib/changelog';
 import type { PageServerLoad } from './$types';
 
 export const prerender = true;
 
-const RELEASES_SHOWN = 12;
+const RELEASES_SHOWN = 24;
 const ITEMS_SHOWN = 4;
 const HIGHLIGHTS = 3;
 const PACE_WEEKS = 12;
@@ -52,8 +52,8 @@ export const load = (async () => {
 	});
 
 	// The newest user-facing addition from each shipped release, verbatim, first sentence only.
-	// One per release, so a release with many notes cannot crowd out a newer one, and only notes
-	// in plain words: a release whose additions are all technical is left to the list below.
+	// One per release, so a release with many notes cannot crowd out a newer one, and only plain
+	// notes about the app itself: a release with no such addition is left to the list below.
 	const highlights = sections
 		.filter((section) => section.label !== 'Unreleased' && section.date)
 		.flatMap((section) => {
@@ -61,7 +61,7 @@ export const load = (async () => {
 				.filter((group) => group.kind === 'New')
 				.flatMap((group) => group.items)
 				.map((item) => firstSentence(item))
-				.find(readsPlain);
+				.find(isHighlight);
 			return text ? [{ label: section.label, displayDate: section.displayDate, text }] : [];
 		})
 		.slice(0, HIGHLIGHTS);
@@ -73,7 +73,11 @@ export const load = (async () => {
 	const recent = releases.filter((section) => ageInDays(section) < 90);
 	const weeks = Array.from({ length: PACE_WEEKS }, (_, index) => {
 		const end = latestTime - index * 7 * DAY_MS;
-		return { week: shortDate.format(end - 6 * DAY_MS), releases: 0, changes: 0 };
+		return {
+			week: shortDate.format(end - 6 * DAY_MS),
+			releases: 0,
+			changes: 0
+		};
 	});
 	for (const section of releases) {
 		const index = Math.floor(ageInDays(section) / 7);

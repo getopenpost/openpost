@@ -15,9 +15,7 @@ test.describe("pricing accessibility", () => {
         await page.keyboard.press("Enter");
         await expect(toggle).toBeFocused();
         await expect(toggle).toHaveAttribute("aria-pressed", "true");
-        const solo = page
-          .getByRole("columnheader")
-          .filter({ has: page.getByRole("heading", { name: "Solo", exact: true }) });
+        const solo = page.locator('[data-plan-id="founder"]');
         await expect(solo.locator(".animated-price")).toMatchAriaSnapshot(
           billing === "Monthly" ? "- text: $29" : "- text: $290",
         );

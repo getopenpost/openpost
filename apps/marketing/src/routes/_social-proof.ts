@@ -25,7 +25,7 @@ const discordSource = {
 	sourceUrl: discordCommunityUrl
 } as const;
 
-/** Ordered for reading; the landing wall puts its tinted quotes in the top row. */
+/** Ordered for reading. The home page wall shows every quote in this order; phones show the first five. */
 export const socialProofQuotes: readonly SocialProofQuote[] = [
 	{
 		quote:

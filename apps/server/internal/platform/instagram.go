@@ -793,7 +793,78 @@ func (i *InstagramAdapter) ListComments(ctx context.Context, accessToken, accoun
 			comments = append(comments, instagramCommentFromGraph(reply, accountID, parentID))
 		}
 	}
-	return comments, nil
+	// Merge duplicates first so a reply returned both at top level (with `from`)
+	// and inside `replies` (where Meta sometimes omits `from` and `username`)
+	// retains ownership and author identity instead of splitting into two rows.
+	merged := mergeCollectedComments(comments)
+	i.hydrateAnonymousReplyAuthors(ctx, accessToken, accountID, merged, budget)
+	return merged, nil
+}
+
+// Nested `replies{...}` expansions on Instagram occasionally omit both `from`
+// and `username` even when querying the comment node directly returns them.
+// Perform a bounded, best-effort lookup on those replies so own replies are
+// recognized and real commenters are not shown as anonymous "User" rows.
+func (i *InstagramAdapter) hydrateAnonymousReplyAuthors(
+	ctx context.Context,
+	accessToken, accountID string,
+	comments []Comment,
+	budget *metaGraphBudget,
+) {
+	const maxHydrations = 10
+	hydrated := 0
+	for index := range comments {
+		comment := &comments[index]
+		if !needsAnonymousReplyHydration(*comment) {
+			continue
+		}
+		if hydrated >= maxHydrations || budget.requests >= metaPageWalkMaxRequests {
+			return
+		}
+		hydrated++
+		budget.requests++
+		if stop := i.hydrateReplyAuthor(ctx, accessToken, accountID, comment); stop {
+			return
+		}
+	}
+}
+
+func needsAnonymousReplyHydration(comment Comment) bool {
+	return comment.ParentID != "" && !comment.IsOurs && comment.AuthorID == "" && comment.AuthorName == ""
+}
+
+func (i *InstagramAdapter) hydrateReplyAuthor(ctx context.Context, accessToken, accountID string, comment *Comment) bool {
+	nodeURL := i.graphURL(url.PathEscape(comment.ID)) + "?fields=id,from,username"
+	body, err := doMetaRequest(ctx, http.MethodGet, nodeURL, nil, map[string]string{
+		headerAuthorization: bearerPrefix + accessToken,
+	})
+	if err != nil {
+		return isInstagramHydrationStopError(err)
+	}
+	var detail instagramGraphComment
+	if json.Unmarshal(body, &detail) != nil || (detail.ID != "" && detail.ID != comment.ID) {
+		return false
+	}
+	if authorID := strings.TrimSpace(detail.From.ID); authorID != "" {
+		comment.AuthorID = authorID
+		if accountID != "" && authorID == accountID {
+			comment.IsOurs = true
+		}
+	}
+	if name := textutil.FirstNonEmpty(strings.TrimSpace(detail.Username), strings.TrimSpace(detail.From.Username)); name != "" {
+		comment.AuthorName = name
+	}
+	return false
+}
+
+func isInstagramHydrationStopError(err error) bool {
+	var providerErr *HTTPError
+	if !errors.As(err, &providerErr) {
+		return false
+	}
+	return providerErr.StatusCode == http.StatusUnauthorized ||
+		providerErr.StatusCode == http.StatusForbidden ||
+		providerErr.StatusCode == http.StatusTooManyRequests
 }
 
 func (i *InstagramAdapter) ResolveContentURL(ctx context.Context, accessToken, _ string, externalID string) (string, error) {

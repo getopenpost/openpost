@@ -186,7 +186,7 @@ func (s *Service) notifyAccountActivity(ctx context.Context, tx bun.Tx, account 
 		return err
 	}
 	for _, userID := range recipients {
-		outcome, err := notifications.NewEngagementReceivedOutcome(notifications.EngagementReceivedFacts{Kind: item.Kind, RecipientUserID: userID, WorkspaceID: account.WorkspaceID, EngagementID: item.ID, Provider: account.Platform, AuthorName: textutil.FirstNonEmpty(item.AuthorName, item.AuthorHandle)})
+		outcome, err := notifications.NewEngagementReceivedOutcome(notifications.EngagementReceivedFacts{Kind: item.Kind, RecipientUserID: userID, WorkspaceID: account.WorkspaceID, EngagementID: item.ID, EventID: engagementNotificationEventID(account, item), Provider: account.Platform, AuthorName: textutil.FirstNonEmpty(item.AuthorName, item.AuthorHandle)})
 		if err != nil {
 			return err
 		}

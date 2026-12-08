@@ -101,7 +101,14 @@ func (s *Service) persistWebhookComment(ctx context.Context, account models.Soci
 		if current.Account.OAuthGrantID != authority.Account.OAuthGrantID || !current.GrantConsentedAt.Equal(authority.GrantConsentedAt) || !current.FeatureDecidedAt.Equal(authority.FeatureDecidedAt) || current.Account.GrantedScopes != authority.Account.GrantedScopes {
 			return errActivityChanged
 		}
-		item, isNew, err := persistEngagementComment(ctx, tx, models.Rendition{}, account, comment, s.now())
+		normalized, err := normalizeEngagementBatch(ctx, tx, account, []platform.Comment{comment})
+		if err != nil {
+			return err
+		}
+		if len(normalized) == 0 {
+			return nil
+		}
+		item, isNew, err := persistEngagementComment(ctx, tx, models.Rendition{}, account, normalized[0], s.now())
 		if err != nil {
 			return err
 		}

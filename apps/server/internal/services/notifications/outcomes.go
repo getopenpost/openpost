@@ -179,6 +179,7 @@ type EngagementReceivedFacts struct {
 	RecipientUserID string
 	WorkspaceID     string
 	EngagementID    string
+	EventID         string
 	PublicationID   string
 	RenditionID     string
 	Provider        string
@@ -190,13 +191,17 @@ func NewEngagementReceivedOutcome(facts EngagementReceivedFacts) (Outcome, error
 	if kind == "" {
 		kind = "comment"
 	}
+	eventID := strings.TrimSpace(facts.EventID)
+	if eventID == "" {
+		eventID = facts.EngagementID
+	}
 	payload := map[string]any{"engagement_id": facts.EngagementID, "provider": facts.Provider, "activity_kind": kind}
 	putOptionalFact(payload, "publication_id", facts.PublicationID)
 	putOptionalFact(payload, "rendition_id", facts.RenditionID)
 	putOptionalFact(payload, "author_name", facts.AuthorName)
 	return newOutcome(semanticOutcome{
 		recipientID: facts.RecipientUserID, workspaceID: facts.WorkspaceID,
-		topic: TypeNewEngagement, eventID: facts.EngagementID,
+		topic: TypeNewEngagement, eventID: eventID,
 		payload: payload,
 	})
 }

@@ -66,3 +66,21 @@ func TestAccountCredentialFailureOutcomeIsAccountScopedByGeneration(t *testing.T
 	})
 	require.ErrorIs(t, err, ErrInvalidOutcome, "a recipient is required")
 }
+
+func TestEngagementReceivedOutcomeUsesStableEventIDForDedup(t *testing.T) {
+	outcome, err := NewEngagementReceivedOutcome(EngagementReceivedFacts{
+		RecipientUserID: "user-1",
+		WorkspaceID:     "workspace-1",
+		EngagementID:    "row-uuid-2",
+		EventID:         "account-1:remote-comment-1",
+		Provider:        "instagram",
+		AuthorName:      "fan",
+	})
+	require.NoError(t, err)
+
+	input, err := materializeOutcome(outcome.notificationOutcome())
+	require.NoError(t, err)
+	require.Equal(t, "new_engagement:account-1:remote-comment-1", input.DedupKey)
+	require.Equal(t, "/inbox/engagement?item=row-uuid-2", input.Href)
+	require.Equal(t, "row-uuid-2", input.Payload["engagement_id"])
+}

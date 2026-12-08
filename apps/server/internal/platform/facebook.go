@@ -890,7 +890,7 @@ func (f *FacebookAdapter) ListComments(ctx context.Context, accessToken, pageID 
 	if err = metaCommentReadError(err); err != nil {
 		return nil, err
 	}
-	return comments, nil
+	return mergeCollectedComments(comments), nil
 }
 
 func resolveMetaContentURL(

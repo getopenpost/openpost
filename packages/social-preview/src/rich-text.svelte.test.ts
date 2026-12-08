@@ -53,4 +53,73 @@ describe("richTextTokens", () => {
       ["mention", "@alice@mastodon.social"],
     ]);
   });
+
+  it("highlights Discord mentions, raw tags, markdown links and angle-bracket URLs", () => {
+    const text =
+      "Hey @everyone and @rodrgds (<@12345> <@&999> <#42>) see [docs](https://openpo.st/docs) and <https://openpo.st>";
+    expect(entities(text, "discord")).toEqual([
+      ["mention", "@everyone"],
+      ["mention", "@rodrgds"],
+      ["mention", "<@12345>"],
+      ["mention", "<@&999>"],
+      ["mention", "<#42>"],
+      ["url", "docs"],
+      ["url", "https://openpo.st"],
+    ]);
+    const tokens = richTextTokens(text, "discord");
+    expect(tokens.map((t) => t.text).join("")).toBe(text);
+    const mdLink = tokens.find((t) => t.display === "docs");
+    expect(mdLink?.href).toBe("https://openpo.st/docs");
+  });
+
+  it("highlights explicit selected mention ranges including multi-word names on LinkedIn and Discord", () => {
+    const text = "Shoutout to @OpenPost Labs and @Release Crew!";
+    expect(
+      richTextTokens(text, "linkedin", [{ start: 12, end: 26 }])
+        .filter((token) => token.kind !== "text")
+        .map((token) => [token.kind, token.text]),
+    ).toEqual([["mention", "@OpenPost Labs"]]);
+    expect(
+      richTextTokens(text, "discord", [{ start: 31, end: 44 }])
+        .filter((token) => token.kind !== "text")
+        .map((token) => [token.kind, token.text]),
+    ).toEqual([
+      ["mention", "@OpenPost"],
+      ["mention", "@Release Crew"],
+    ]);
+  });
+
+  it("auto-links bare domains on networks that link them without false positives", () => {
+    const text =
+      "Check openpo.st/docs and www.example.com (not v9.4.0 or index.ts or me@example.com)";
+    expect(entities(text, "x")).toEqual([
+      ["url", "openpo.st/docs"],
+      ["url", "example.com"],
+    ]);
+    const bare = richTextTokens(text, "linkedin").find((t) => t.text === "openpo.st/docs");
+    expect(bare?.href).toBe("https://openpo.st/docs");
+    // Mastodon and Discord do not auto-link bare domains without a scheme.
+    expect(entities(text, "mastodon")).toEqual([]);
+    expect(entities(text, "discord")).toEqual([]);
+  });
+
+  it("highlights Reddit communities/users and Lemmy/PieFed mentions and markdown links", () => {
+    expect(
+      entities("Crosspost from r/selfhosted by u/rodrgds — [guide](https://openpo.st)", "reddit"),
+    ).toEqual([
+      ["mention", "r/selfhosted"],
+      ["mention", "u/rodrgds"],
+      ["url", "guide"],
+    ]);
+    expect(
+      entities(
+        "See !selfhosted@lemmy.world cc @alice@piefed.social [link](https://openpo.st)",
+        "lemmy",
+      ),
+    ).toEqual([
+      ["mention", "!selfhosted@lemmy.world"],
+      ["mention", "@alice@piefed.social"],
+      ["url", "link"],
+    ]);
+  });
 });

@@ -93,7 +93,7 @@
 
     <div class="description">
       {#if platform !== "peertube"}<strong>0 views · {model.createdAtLabel}</strong>{/if}
-      {#if editing()?.text}{@render editing()!.text(primary)}{:else}<p dir="auto"><RichText text={description} platform="youtube" /></p>{/if}
+      {#if editing()?.text}{@render editing()!.text(primary)}{:else}<p dir="auto"><RichText text={description} {platform} mentions={description === primary.text ? primary.mentions : undefined} /></p>{/if}
       {#if platform !== "peertube"}<span class="more" aria-hidden="true">…more</span>{/if}
     </div>
 

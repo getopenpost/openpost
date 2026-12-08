@@ -90,6 +90,7 @@
               text={primary.text}
               author={platform === "pixelfed" ? undefined : handle}
               {platform}
+              mentions={primary.mentions}
               lines={2}
               buttonLabel="more"
             />

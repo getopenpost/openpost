@@ -174,7 +174,7 @@
           <span>{platform === "youtube" ? "Subscribe" : "Follow"}</span>
         {/if}
       </div>
-      {#if platform === "youtube" && editing()?.title}<div class="editable-caption">{@render editing()!.title!(caption ?? "", segment)}</div>{:else if editing()?.text}<div class="editable-caption">{@render editing()!.text(segment)}</div>{:else}<p dir="auto">{#if caption}<RichText text={caption} {platform} />{:else}Your caption will appear here.{/if}</p>{/if}
+      {#if platform === "youtube" && editing()?.title}<div class="editable-caption">{@render editing()!.title!(caption ?? "", segment)}</div>{:else if editing()?.text}<div class="editable-caption">{@render editing()!.text(segment)}</div>{:else}<p dir="auto">{#if caption}<RichText text={caption} {platform} mentions={caption === segment.text ? segment.mentions : undefined} />{:else}Your caption will appear here.{/if}</p>{/if}
       <div class="audio-row">
         <Music2 aria-hidden="true" />
         <span

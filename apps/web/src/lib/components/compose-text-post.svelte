@@ -215,7 +215,11 @@
 		createComposerPublicationClient,
 		publicationDraft
 	} from '#lib/composer/publication-client.ts';
-	import { buildComposerPreview, previewTextHighlighter } from '#lib/compose-preview.ts';
+	import {
+		buildComposerPreview,
+		previewTextHighlighter,
+		utf8MentionsToPreviewRanges
+	} from '#lib/compose-preview.ts';
 	import ComposerPreview from '#lib/components/composer-preview.svelte';
 	import { openPreviewWindow, type PreviewWindowSession } from '#lib/preview-window.ts';
 	import { uploadMediaFile } from '#lib/media-upload-client.ts';
@@ -1555,15 +1559,18 @@
 			posts.length > 1;
 		const segments = posts.map((post) => {
 			const mediaIds = getVariantMediaIds(account.id, post.key) ?? post.mediaIds;
+			const resolvedText = destinationPostText(post, account);
 			const projection = joined
 				? {
-						body: destinationText(post, account),
+						body: resolvedText.body,
 						settings: segmentSettingsByPost[post.key]?.[account.id] ?? {}
 					}
 				: pollProjection(post, account);
+			const mentions = utf8MentionsToPreviewRanges(resolvedText.body, resolvedText.mentions);
 			return {
 				id: post.key,
 				text: projection.body,
+				mentions,
 				settings: resolveLinkPreview(
 					post.link,
 					account.id,
@@ -1583,11 +1590,26 @@
 			};
 		});
 		if (joined) {
+			const joinedParts: string[] = [];
+			const joinedMentions: { start: number; end: number }[] = [];
+			let offset = 0;
+			for (const segment of segments) {
+				const trimmed = segment.text.trim();
+				if (!trimmed) continue;
+				const leadTrim = segment.text.length - segment.text.trimStart().length;
+				if (joinedParts.length > 0) offset += 2;
+				for (const mention of segment.mentions ?? []) {
+					const start = mention.start - leadTrim;
+					const end = mention.end - leadTrim;
+					if (start >= 0 && end > start && end <= trimmed.length) {
+						joinedMentions.push({ start: offset + start, end: offset + end });
+					}
+				}
+				joinedParts.push(trimmed);
+				offset += trimmed.length;
+			}
 			let projection = {
-				body: segments
-					.map((segment) => segment.text.trim())
-					.filter(Boolean)
-					.join('\n\n'),
+				body: joinedParts.join('\n\n'),
 				settings: segments[0].settings
 			};
 			for (const post of posts) {
@@ -1615,6 +1637,7 @@
 			segments.splice(0, segments.length, {
 				...segments[0],
 				text: projection.body,
+				mentions: joinedMentions.length > 0 ? joinedMentions : undefined,
 				media: joinedMedia,
 				url: joinedPreviewLinkURL(account),
 				settings: resolveLinkPreview(
@@ -4708,7 +4731,7 @@
 		)
 			target.complete(savedMentionCandidate(entry));
 	}
-	function destinationText(post: PostItem, account: SocialAccount) {
+	function destinationPostText(post: PostItem, account: SocialAccount) {
 		const variant = variants.get(account.id)?.[post.key];
 		const body = getVariantContent(account.id, post.key) ?? post.content;
 		const metadata = variant && !variant.contentInherited ? variant.mentions : post.mentions;
@@ -4716,7 +4739,10 @@
 			{ body, mentions: metadata?.spans },
 			account.platform,
 			account.instance_url
-		).body;
+		);
+	}
+	function destinationText(post: PostItem, account: SocialAccount) {
+		return destinationPostText(post, account).body;
 	}
 	const textShortening = new ComposerTextShortening(composer);
 

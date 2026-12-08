@@ -16,6 +16,7 @@ export type {
   PreviewIdentity,
   PreviewMedia,
   PreviewMediaKind,
+  PreviewMentionRange,
   PreviewModel,
   PreviewPlatform,
   PreviewPlatformKey,

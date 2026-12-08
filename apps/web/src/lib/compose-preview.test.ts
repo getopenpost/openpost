@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { SocialAccount } from '#lib/api/client.ts';
-import { buildComposerPreview, previewCardURLs, withLinkMetadata } from './compose-preview';
+import {
+	buildComposerPreview,
+	previewCardURLs,
+	utf8MentionsToPreviewRanges,
+	withLinkMetadata
+} from './compose-preview';
 
 const account = {
 	id: 'account-1',
@@ -261,5 +266,42 @@ describe('link card metadata', () => {
 		expect(withLinkMetadata(model, new Map([['https://openpo.st', page]])).card?.imageUrl).toBe(
 			'https://openpo.st/og.png'
 		);
+	});
+});
+
+describe('preview mention ranges', () => {
+	it('converts UTF-8 mention byte spans around emoji and preserves them when joining segments', () => {
+		const body = '🚀 Hey @Release Crew';
+		const startByte = new TextEncoder().encode('🚀 Hey ').length;
+		const endByte = startByte + new TextEncoder().encode('@Release Crew').length;
+		const model = buildComposerPreview({
+			account: { ...account, platform: 'discord' },
+			mode: 'thread',
+			segmentStrategy: 'join',
+			segments: [
+				{ id: 'one', text: '  First part  ' },
+				{
+					id: 'two',
+					text: body,
+					mentions: utf8MentionsToPreviewRanges(body, [
+						{
+							start: startByte,
+							end: endByte,
+							text: '@Release Crew',
+							target: { provider: 'discord', kind: 'role', id: '123' }
+						}
+					])
+				}
+			]
+		});
+		expect(model.segments).toHaveLength(1);
+		const joined = model.segments[0];
+		expect(joined.text).toBe('First part\n\n🚀 Hey @Release Crew');
+		expect(joined.mentions).toEqual([
+			{
+				start: joined.text.indexOf('@Release Crew'),
+				end: joined.text.indexOf('@Release Crew') + '@Release Crew'.length
+			}
+		]);
 	});
 });

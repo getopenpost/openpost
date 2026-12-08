@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import type { PreviewPlatformKey } from "./model";
+  import type { PreviewMentionRange, PreviewPlatformKey } from "./model";
   import RichText from "./RichText.svelte";
 
   interface Props {
@@ -10,6 +10,7 @@
     buttonLabel?: string;
     author?: string;
     platform?: PreviewPlatformKey;
+    mentions?: readonly PreviewMentionRange[];
   }
 
   let {
@@ -19,6 +20,7 @@
     buttonLabel = "See more",
     author,
     platform = "unsupported",
+    mentions,
   }: Props = $props();
   const contentId = $props.id();
   const lineLimit = $derived(Math.max(1, Math.floor(lines)));
@@ -63,7 +65,7 @@
     use:observeOverflow={{ text: `${author ?? ""}${text}`, limit: lineLimit }}
     style:-webkit-line-clamp={expanded ? "unset" : lineLimit}
   >
-    {#if author}<strong><bdi>{author}</bdi></strong>{/if}<RichText {text} {platform} />
+    {#if author}<strong><bdi>{author}</bdi></strong>{/if}<RichText {text} {platform} {mentions} />
   </p>
   {#if truncated}
     <button

@@ -162,12 +162,18 @@
   }
 
   /* Linked entities in post text, coloured as each network renders them. The
-     inline editor's decorations share these classes. Light colours are
-     darkened where the brand colour falls below 4.5:1 on its background. */
-  .social-preview :global(.rt-entity) {
+     inline editor's decorations and selected mention nodes share these styles.
+     Light colours are darkened where the brand colour falls below 4.5:1 on its
+     background. */
+  .social-preview :global(.rt-entity),
+  .social-preview :global([data-mention="true"]) {
     color: var(--native-link, light-dark(var(--openpost-preview-accent-x-link-light), var(--openpost-preview-accent-x)));
     overflow-wrap: anywhere;
     text-decoration: none;
+  }
+  .social-preview :global([data-mention="true"]) {
+    border-radius: 0;
+    background: transparent;
   }
   .social-preview :global(a.rt-entity:hover) {
     text-decoration: underline;
@@ -178,46 +184,73 @@
     border-radius: 2px;
   }
   .social-preview[data-platform="x"] :global(.rt-entity),
-  .social-preview[data-platform="devnull"] :global(.rt-entity) {
+  .social-preview[data-platform="x"] :global([data-mention="true"]),
+  .social-preview[data-platform="devnull"] :global(.rt-entity),
+  .social-preview[data-platform="devnull"] :global([data-mention="true"]) {
     color: light-dark(var(--openpost-preview-accent-x-link-light), var(--openpost-preview-accent-x));
   }
-  .social-preview[data-platform="mastodon"] :global(.rt-entity) {
+  .social-preview[data-platform="mastodon"] :global(.rt-entity),
+  .social-preview[data-platform="mastodon"] :global([data-mention="true"]) {
     color: light-dark(#563acc, #8c8dff);
   }
-  .social-preview[data-platform="pixelfed"] :global(.rt-entity) {
+  .social-preview[data-platform="pixelfed"] :global(.rt-entity),
+  .social-preview[data-platform="pixelfed"] :global([data-mention="true"]) {
     color: light-dark(var(--openpost-preview-accent-pixelfed-link-light), var(--openpost-preview-accent-pixelfed-link-dark));
   }
-  .social-preview[data-platform="bluesky"] :global(.rt-entity) {
+  .social-preview[data-platform="bluesky"] :global(.rt-entity),
+  .social-preview[data-platform="bluesky"] :global([data-mention="true"]) {
     color: light-dark(#0171e9, #208bfe);
   }
-  .social-preview[data-platform="linkedin"] :global(.rt-entity) {
+  .social-preview[data-platform="linkedin"] :global(.rt-entity),
+  .social-preview[data-platform="linkedin"] :global([data-mention="true"]) {
     color: light-dark(var(--openpost-preview-accent-linkedin), #71b7fb);
     font-weight: 600;
   }
-  .social-preview[data-platform="threads"] :global(.rt-entity) {
+  .social-preview[data-platform="threads"] :global(.rt-entity),
+  .social-preview[data-platform="threads"] :global([data-mention="true"]) {
     color: light-dark(#0078c6, #4cb5f9);
   }
-  .social-preview[data-platform="instagram"] :global(.rt-entity) {
+  .social-preview[data-platform="instagram"] :global(.rt-entity),
+  .social-preview[data-platform="instagram"] :global([data-mention="true"]) {
     color: light-dark(#00376b, #e0f1ff);
   }
-  .social-preview[data-platform="facebook"] :global(.rt-entity) {
+  .social-preview[data-platform="facebook"] :global(.rt-entity),
+  .social-preview[data-platform="facebook"] :global([data-mention="true"]) {
     color: light-dark(#0064d1, #4599ff);
   }
-  .social-preview[data-platform="youtube"] :global(.rt-entity) {
+  .social-preview[data-platform="youtube"] :global(.rt-entity),
+  .social-preview[data-platform="youtube"] :global([data-mention="true"]) {
     color: light-dark(#065fd4, #3ea6ff);
   }
-  .social-preview[data-platform="tiktok"] :global(.rt-entity) {
+  .social-preview[data-platform="tiktok"] :global(.rt-entity),
+  .social-preview[data-platform="tiktok"] :global([data-mention="true"]) {
     color: inherit;
     font-weight: 700;
   }
-  .social-preview[data-platform="telegram"] :global(.rt-entity) {
+  .social-preview[data-platform="discord"] :global(.rt-mention),
+  .social-preview[data-platform="discord"] :global([data-mention="true"]) {
+    border-radius: 3px;
+    background: light-dark(rgb(88 101 242 / 15%), rgb(88 101 242 / 30%));
+    color: light-dark(#5865f2, #c9cdfb);
+    padding: 0 2px;
+    font-weight: 500;
+  }
+  .social-preview[data-platform="discord"] :global(.rt-mention:hover),
+  .social-preview[data-platform="discord"] :global([data-mention="true"]:hover) {
+    background: light-dark(rgb(88 101 242 / 25%), rgb(88 101 242 / 45%));
+    color: light-dark(#4752c4, #fff);
+  }
+  .social-preview[data-platform="telegram"] :global(.rt-entity),
+  .social-preview[data-platform="telegram"] :global([data-mention="true"]) {
     color: light-dark(var(--openpost-preview-accent-telegram-link-light), var(--openpost-preview-accent-telegram-dark));
   }
-  .social-preview[data-platform="reddit"] :global(.rt-entity) {
+  .social-preview[data-platform="reddit"] :global(.rt-entity),
+  .social-preview[data-platform="reddit"] :global([data-mention="true"]) {
     color: light-dark(#0045ac, #648efc);
     text-decoration: underline;
   }
-  .social-preview[data-platform="peertube"] :global(.rt-entity) {
+  .social-preview[data-platform="peertube"] :global(.rt-entity),
+  .social-preview[data-platform="peertube"] :global([data-mention="true"]) {
     color: light-dark(var(--openpost-preview-accent-peertube-link-light), var(--openpost-preview-accent-peertube-link-dark));
   }
 

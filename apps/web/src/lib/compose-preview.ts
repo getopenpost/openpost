@@ -14,10 +14,16 @@ import {
 	type PreviewCard,
 	type PreviewFormat,
 	type PreviewMedia,
+	type PreviewMentionRange,
 	type PreviewModel,
 	type PreviewPoll,
 	type PreviewSegment
 } from '@openpost/social-preview';
+import {
+	readMentionMetadata,
+	validTextMentions,
+	type TextMention
+} from '@openpost/platform-text/mentions';
 import type { SocialAccount } from '#lib/api/client.ts';
 import { getAuthenticatedMediaByID } from '#lib/media-url.ts';
 import { getPlatformName } from '#lib/utils.ts';
@@ -40,9 +46,31 @@ export interface ComposerPreviewMedia {
 export interface ComposerPreviewSegment {
 	id: string;
 	text: string;
+	mentions?: PreviewMentionRange[];
 	url?: string;
 	media?: ComposerPreviewMedia[];
 	settings?: ComposerSettings;
+}
+
+const utf8Encoder = new TextEncoder();
+const utf8Decoder = new TextDecoder();
+
+/**
+ * Converts stored UTF-8 byte mention spans into UTF-16 code-unit ranges for
+ * `PreviewSegment.mentions`, keeping offsets accurate around emoji and non-ASCII text.
+ */
+export function utf8MentionsToPreviewRanges(
+	body: string,
+	spans?: readonly TextMention[]
+): PreviewMentionRange[] | undefined {
+	if (!spans || spans.length === 0) return undefined;
+	const valid = validTextMentions(body, spans);
+	if (valid.length === 0) return undefined;
+	const bytes = utf8Encoder.encode(body);
+	return valid.map((span) => {
+		const start = utf8Decoder.decode(bytes.subarray(0, span.start)).length;
+		return { start, end: start + span.text.length };
+	});
 }
 
 export interface ComposerPreviewInput {
@@ -142,20 +170,47 @@ export function buildComposerPreview(input: ComposerPreviewInput): PreviewModel 
 		...destinationSettings,
 		...(firstSegment?.settings ?? {})
 	};
+	const segmentsWithMentions = input.segments.map((segment) => ({
+		...segment,
+		mentions:
+			segment.mentions ??
+			utf8MentionsToPreviewRanges(
+				segment.text,
+				readMentionMetadata(segment.text, segment.settings?.mentions)?.spans
+			)
+	}));
 	const sourceSegments =
-		input.segmentStrategy === 'join' && input.segments.length > 1
+		input.segmentStrategy === 'join' && segmentsWithMentions.length > 1
 			? [
-					{
-						...firstSegment,
-						id: firstSegment.id,
-						text: input.segments
-							.map((segment) => segment.text.trim())
-							.filter(Boolean)
-							.join('\n\n'),
-						media: input.segments.flatMap((segment) => segment.media ?? [])
-					}
+					(() => {
+						const parts: string[] = [];
+						const joinedMentions: PreviewMentionRange[] = [];
+						let offset = 0;
+						for (const segment of segmentsWithMentions) {
+							const trimmed = segment.text.trim();
+							if (!trimmed) continue;
+							const leadTrim = segment.text.length - segment.text.trimStart().length;
+							if (parts.length > 0) offset += 2;
+							for (const mention of segment.mentions ?? []) {
+								const start = mention.start - leadTrim;
+								const end = mention.end - leadTrim;
+								if (start >= 0 && end > start && end <= trimmed.length) {
+									joinedMentions.push({ start: offset + start, end: offset + end });
+								}
+							}
+							parts.push(trimmed);
+							offset += trimmed.length;
+						}
+						return {
+							...firstSegment,
+							id: firstSegment.id,
+							text: parts.join('\n\n'),
+							mentions: joinedMentions.length > 0 ? joinedMentions : undefined,
+							media: segmentsWithMentions.flatMap((segment) => segment.media ?? [])
+						};
+					})()
 				]
-			: input.segments;
+			: segmentsWithMentions;
 	const normalizedSegments = sourceSegments.map((segment) => ({
 		...segment,
 		media: input.segmentStrategy === 'join' ? uniqueMedia(segment.media ?? []) : segment.media
@@ -169,6 +224,7 @@ export function buildComposerPreview(input: ComposerPreviewInput): PreviewModel 
 			{ ...destinationSettings, ...segment.settings },
 			segment.media?.length ?? 0
 		),
+		mentions: segment.mentions,
 		media: segment.media?.map((item) =>
 			previewMedia(item, {
 				...mediaContext,

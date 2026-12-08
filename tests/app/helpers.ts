@@ -196,3 +196,36 @@ export async function renameDocument(page: Page, name: string): Promise<void> {
   await field.press("Enter");
   await expect(editorDocumentMenu(page)).toContainText(name);
 }
+
+/** Registers `email` and adds them to the workspace with `role` through an accepted invitation. */
+export async function addWorkspaceMember(
+  request: APIRequestContext,
+  ownerToken: string,
+  workspaceID: string,
+  email: string,
+  role: "admin" | "editor" | "client" | "viewer",
+) {
+  const member = await registerUser(request, email);
+  const invitation = await request.post(`/api/v1/workspaces/${workspaceID}/invitations`, {
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    data: { email, role },
+  });
+  if (!invitation.ok()) {
+    throw new Error(`invitation failed with ${invitation.status()}: ${await invitation.text()}`);
+  }
+  const token = new URL((await invitation.json()).accept_url).searchParams.get("token");
+  const accepted = await request.post("/api/v1/workspace-invitations/accept", {
+    headers: { Authorization: `Bearer ${member.token}` },
+    data: { token },
+  });
+  if (!accepted.ok()) {
+    throw new Error(`invitation accept failed with ${accepted.status()}: ${await accepted.text()}`);
+  }
+  const team = await request.get(`/api/v1/workspaces/${workspaceID}/team`, {
+    headers: { Authorization: `Bearer ${ownerToken}` },
+  });
+  const members = ((await team.json()).members ?? []) as Array<{ user_id: string; email: string }>;
+  const userID = members.find((item) => item.email === email)?.user_id;
+  if (!userID) throw new Error(`${email} is not on the workspace team`);
+  return { token: member.token, userID };
+}

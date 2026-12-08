@@ -216,7 +216,7 @@ export const selfHostedDeploymentSummary = {
 } as const;
 
 const dueToday = `$${purchaseTerms.due_today_usd.toLocaleString('en-US')}`;
-export const managedCardRequirement = purchaseTerms.card_required
+const managedCardRequirement = purchaseTerms.card_required
 	? 'A card is required'
 	: 'No card is required';
 export const managedPaymentExpectation = purchaseTerms.card_required

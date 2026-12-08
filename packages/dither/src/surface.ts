@@ -100,6 +100,8 @@ export function ditherSurface(node: HTMLElement | SVGElement, initial: SurfaceOp
   window.addEventListener("pointerup", up);
   interaction.addEventListener("keyup", up);
   reduced.addEventListener("change", settle);
+  // The observer's first report measures the surface after layout and before paint.
+  // Measuring here instead would force a synchronous layout for every surface on the page.
   const resizeObserver = new ResizeObserver(resize);
   resizeObserver.observe(node);
   const stateObserver = new MutationObserver(settle);
@@ -107,7 +109,6 @@ export function ditherSurface(node: HTMLElement | SVGElement, initial: SurfaceOp
     attributes: true,
     attributeFilter: ["disabled", "aria-disabled"],
   });
-  resize();
   return {
     update(next: SurfaceOptions) {
       options = next;

@@ -1,26 +1,4 @@
 // Package commands wires the Cobra command tree for the OpenPost CLI.
-//
-// The tree is intentionally flat-and-shallow for the first cut:
-// root
-// ├── auth    (login, status, logout, token list/revoke)
-// ├── instance (add, list, use, remove, health, diagnostics)
-// ├── workspace (list, use, create)
-// ├── account (list, rename, disconnect)
-// ├── provider (list, readiness, capabilities)
-// ├── media   (upload, list, update, usage, storage, delete)
-// ├── schedule (list, create, update, delete, suggest, next)
-// ├── post    (create, list, view, update, delete, versions, schedule, publish-now, ...)
-// ├── publication (hidden, deprecated alias of post)
-// ├── thread  (create)
-// ├── jobs    (list)
-// ├── billing (status, checkout, portal)
-// ├── completion
-// └── doctor  (offline local configuration check)
-//
-// Each subcommand file owns its own RunE and flags. Global flags
-// (--profile, --instance, --workspace, --json, --quiet, --yes,
-// --no-color, --token) live on the root and are propagated through
-// the loaded config rather than re-passed to every subcommand.
 package commands
 
 import (
@@ -30,9 +8,7 @@ import (
 	"github.com/openpost/cli/internal/config"
 )
 
-// NewRoot returns the top-level *cobra.Command with global flags and
-// all subcommands wired. version is shown in `openpost version` and
-// in --help.
+// NewRoot exposes version in `openpost version` and `--help`.
 func NewRoot(version string) *cobra.Command {
 	api.SetVersion(version)
 
@@ -68,8 +44,6 @@ func NewRoot(version string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			// Stash on the command so subcommands can pull it out
-			// via config.FromContext.
 			config.AttachTo(cmd, cfg)
 			return nil
 		},

@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -12,7 +13,12 @@ import (
 	"github.com/openpost/cli/internal/config"
 )
 
-type postActionFlags struct {
+const (
+	defaultTikTokMethod  = "DIRECT_POST"
+	defaultTikTokPrivacy = "SELF_ONLY"
+)
+
+type postFormatFlags struct {
 	profile          string
 	title            string
 	url              string
@@ -23,19 +29,15 @@ type postActionFlags struct {
 	privacy          string
 	tiktokMethod     string
 	tiktokPrivacy    string
-	schedule         string
-	limit            int
-	force            bool
 }
 
-// addPostActionCommands registers the post subcommands beyond create, list, view, update and delete.
 func addPostActionCommands(cmd *cobra.Command) {
 	cmd.AddCommand(newPostVariantsCmd())
 	cmd.AddCommand(newPostReplyCmd())
 	cmd.AddCommand(newPostValidateCmd())
 	cmd.AddCommand(newPostScheduleCmd())
-	cmd.AddCommand(newPostCancelCmd())
-	cmd.AddCommand(newPostPublishNowCmd())
+	cmd.AddCommand(newDirectPostActionCmd("cancel <post-id>", "Cancel a scheduled post", (*api.Client).CancelPublication, false))
+	cmd.AddCommand(newDirectPostActionCmd("publish-now <post-id>", "Queue a post for immediate publishing", (*api.Client).PublishPublicationNow, true))
 	cmd.AddCommand(newPostRetryCmd())
 	cmd.AddCommand(newPostDeleteVariantCmd())
 	cmd.AddCommand(newPostEventsCmd())
@@ -157,20 +159,20 @@ func newPostValidateCmd() *cobra.Command {
 }
 
 func newPostScheduleCmd() *cobra.Command {
-	var flags postActionFlags
+	var at string
 	cmd := &cobra.Command{
 		Use:   "schedule <post-id>",
 		Short: "Schedule an existing post",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if strings.TrimSpace(flags.schedule) == "" {
+			if strings.TrimSpace(at) == "" {
 				return fmt.Errorf("--at is required")
 			}
 			cfg, client, workspaceID, settings, err := postRuntime(cmd)
 			if err != nil {
 				return err
 			}
-			scheduledAt, label, err := parseScheduleFlag(cmd, client, workspaceID, flags.schedule, settings.Timezone)
+			scheduledAt, label, err := parseScheduleFlag(cmd, client, workspaceID, at, settings.Timezone)
 			if err != nil {
 				return err
 			}
@@ -191,6 +193,7 @@ func newPostScheduleCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// Schedule the revision written by the update, not the one read above.
 			result, err := client.SchedulePublication(cmd.Context(), args[0], updated.Revision)
 			if err != nil {
 				return err
@@ -203,14 +206,18 @@ func newPostScheduleCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&flags.schedule, "at", "", "schedule time, natural language, or next-slot")
+	cmd.Flags().StringVar(&at, "at", "", "schedule time, natural language, or next-slot")
 	return cmd
 }
 
-func newPostCancelCmd() *cobra.Command {
+func newDirectPostActionCmd(
+	use, short string,
+	action func(*api.Client, context.Context, string, int) (*api.PublicationActionOutput, error),
+	showJobID bool,
+) *cobra.Command {
 	return &cobra.Command{
-		Use:   "cancel <post-id>",
-		Short: "Cancel a scheduled post",
+		Use:   use,
+		Short: short,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := runtimeFrom(cmd)
@@ -221,51 +228,24 @@ func newPostCancelCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			current, err := client.GetPublication(cmd.Context(), args[0])
+			ctx, id := cmd.Context(), args[0]
+			current, err := client.GetPublication(ctx, id)
 			if err != nil {
 				return err
 			}
-			result, err := client.CancelPublication(cmd.Context(), args[0], current.Revision)
-			if err != nil {
-				return err
-			}
-			p := printerFrom(cfg)
-			if cfg.AsJSON {
-				return p.PrintJSON(result)
-			}
-			p.Printf("%s", result.Message)
-			return nil
-		},
-	}
-}
-
-func newPostPublishNowCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "publish-now <post-id>",
-		Short: "Queue a post for immediate publishing",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
-			if err != nil {
-				return err
-			}
-			current, err := client.GetPublication(cmd.Context(), args[0])
-			if err != nil {
-				return err
-			}
-			result, err := client.PublishPublicationNow(cmd.Context(), args[0], current.Revision)
+			result, err := action(client, ctx, id, current.Revision)
 			if err != nil {
 				return err
 			}
 			p := printerFrom(cfg)
-			if cfg.AsJSON {
+			switch {
+			case cfg.AsJSON:
 				return p.PrintJSON(result)
+			case showJobID:
+				p.Printf("%s\t%s", result.Message, emptyDash(result.JobID))
+			default:
+				p.Printf("%s", result.Message)
 			}
-			p.Printf("%s\t%s", result.Message, emptyDash(result.JobID))
 			return nil
 		},
 	}
@@ -328,7 +308,7 @@ func newPostDeleteVariantCmd() *cobra.Command {
 }
 
 func newPostEventsCmd() *cobra.Command {
-	var flags postActionFlags
+	var limit int
 	cmd := &cobra.Command{
 		Use:   "events <post-id>",
 		Short: "List post lifecycle events",
@@ -342,7 +322,7 @@ func newPostEventsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			events, err := client.ListPublicationEvents(cmd.Context(), args[0], flags.limit)
+			events, err := client.ListPublicationEvents(cmd.Context(), args[0], limit)
 			if err != nil {
 				return err
 			}
@@ -364,7 +344,7 @@ func newPostEventsCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().IntVar(&flags.limit, "limit", 0, "maximum number of events to return")
+	cmd.Flags().IntVar(&limit, "limit", 0, "maximum number of events to return")
 	return cmd
 }
 
@@ -520,7 +500,7 @@ func printPublicationSummary(cfg *config.Runtime, publication *api.Publication) 
 	return nil
 }
 
-func publicationSourceText(profile, content string, flags postActionFlags) string {
+func publicationSourceText(profile, content string, flags postFormatFlags) string {
 	switch profile {
 	case "image_post", "carousel", "story", "short_video", "long_video":
 		return firstNonEmpty(flags.videoDescription, flags.description, flags.caption, content, flags.videoTitle, flags.title)
@@ -529,14 +509,14 @@ func publicationSourceText(profile, content string, flags postActionFlags) strin
 	}
 }
 
-func publicationTitle(profile, sourceText string, flags postActionFlags) string {
+func publicationTitle(profile, sourceText string, flags postFormatFlags) string {
 	if profile == "short_video" || profile == "long_video" {
 		return firstNonEmpty(flags.title, flags.videoTitle, firstLineCLI(sourceText), "Untitled post")
 	}
 	return firstNonEmpty(flags.title, firstLineCLI(sourceText), "Untitled post")
 }
 
-func buildPublicationRenditions(profile, content string, flags postActionFlags, accounts []api.SocialAccount, accountIDs []string, media []api.PublicationMediaInput) []api.RenditionInput {
+func buildPublicationRenditions(profile, content string, flags postFormatFlags, accounts []api.SocialAccount, accountIDs []string, media []api.PublicationMediaInput) []api.RenditionInput {
 	if len(accountIDs) == 0 {
 		return nil
 	}
@@ -564,7 +544,7 @@ func buildPublicationRenditions(profile, content string, flags postActionFlags, 
 	return renditions
 }
 
-func publicationFieldsForAccount(platform, profile, content string, flags postActionFlags) (string, string, string) {
+func publicationFieldsForAccount(platform, profile, content string, flags postFormatFlags) (string, string, string) {
 	if platform == "youtube" && isVideoProfile(profile) {
 		title := firstNonEmpty(flags.videoTitle, flags.title, firstLineCLI(flags.videoDescription), firstLineCLI(flags.description), firstLineCLI(content), "Untitled video")
 		description := firstNonEmpty(flags.videoDescription, flags.description, content, flags.caption)
@@ -581,7 +561,7 @@ func publicationFieldsForAccount(platform, profile, content string, flags postAc
 	}
 }
 
-func publicationSettingsForAccount(platform, profile string, flags postActionFlags, title, description string) map[string]interface{} {
+func publicationSettingsForAccount(platform, profile string, flags postFormatFlags, title, description string) map[string]interface{} {
 	settings := map[string]interface{}{}
 	if profile == "link_share" && flags.url != "" {
 		if platform == "bluesky" {
@@ -608,20 +588,12 @@ func publicationSettingsForAccount(platform, profile string, flags postActionFla
 	}
 
 	if platform == "tiktok" && (profile == "short_video" || profile == "carousel") {
-		settings["content_posting_method"] = defaultString(flags.tiktokMethod, "DIRECT_POST")
-		settings["privacy_level"] = defaultString(flags.tiktokPrivacy, "SELF_ONLY")
+		settings["content_posting_method"] = defaultString(flags.tiktokMethod, defaultTikTokMethod)
+		settings["privacy_level"] = defaultString(flags.tiktokPrivacy, defaultTikTokPrivacy)
 	}
 
-	if platform == "instagram" {
-		if profile == "short_video" {
-			settings["is_reel"] = true
-		}
-	}
-
-	if platform == "facebook" {
-		if profile == "link_share" && flags.url != "" {
-			settings["url"] = flags.url
-		}
+	if platform == "instagram" && profile == "short_video" {
+		settings["is_reel"] = true
 	}
 
 	if len(settings) == 0 {
@@ -691,9 +663,6 @@ func readOptionalPublicationSegments(file string) ([]api.PublicationSegmentInput
 	if file == "" {
 		return nil, nil
 	}
-	return readPublicationSegments(file)
-}
-func readPublicationSegments(file string) ([]api.PublicationSegmentInput, error) {
 	payload, err := contentFromFlags("", file)
 	if err != nil {
 		return nil, err

@@ -8,7 +8,7 @@
 // hand-maintained n8n selection:
 //
 // - packages/sdk/src/types.ts interfaces vs components.schemas entries.
-// - apps/cli/internal/api/client.go structs (json names) vs the same schemas.
+// - apps/cli/internal/api/*.go structs (json names) vs the same schemas.
 // - scripts/generate-selected-automation-contract.mjs desiredActions: every
 //   automation-exposed operation must be selected or explicitly excluded.
 //
@@ -25,7 +25,7 @@
 // Offline, local files only. No runtime dependency is added to any published
 // package: typescript is already used by scripts/check-query-migration.mjs.
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -36,7 +36,7 @@ import { desiredActions } from "./generate-selected-automation-contract.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 export const SDK_TYPES_PATH = "packages/sdk/src/types.ts";
-export const CLI_CLIENT_PATH = "apps/cli/internal/api/client.go";
+export const CLI_CLIENT_PATH = "apps/cli/internal/api";
 export const OPENAPI_PATH = "apps/web/openapi.json";
 
 export const SDK_PAIRS = [
@@ -318,6 +318,17 @@ export function checkN8nSelection({ spec, desired = desiredActions, exclusions =
   return problems;
 }
 
+function readGoSource(targetPath) {
+  if (!statSync(targetPath).isDirectory()) {
+    return readFileSync(targetPath, "utf8");
+  }
+  return readdirSync(targetPath)
+    .filter((name) => name.endsWith(".go") && !name.endsWith("_test.go"))
+    .sort()
+    .map((name) => readFileSync(path.join(targetPath, name), "utf8"))
+    .join("\n");
+}
+
 export function checkHandwrittenContracts({
   directory = root,
   openApi = path.join(directory, OPENAPI_PATH),
@@ -343,7 +354,7 @@ export function checkHandwrittenContracts({
       }),
     );
   }
-  const cliSource = readFileSync(cliClient, "utf8");
+  const cliSource = readGoSource(cliClient);
   for (const { handType, schema } of CLI_PAIRS) {
     const schemaProps = schemas.get(schema);
     if (!schemaProps) throw new Error(`schema ${schema} missing from openapi.json`);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import Globe2 from "@lucide/svelte/icons/globe-2";
   import MoreHorizontal from "@lucide/svelte/icons/ellipsis";
@@ -165,7 +166,7 @@
     margin-right: -0.25rem;
     border: 2px solid var(--native-surface);
     border-radius: 50%;
-    background: #0866ff;
+    background: var(--openpost-preview-accent-facebook);
     color: white;
     font-size: 0.625rem;
     font-style: normal;

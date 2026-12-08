@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "./brand-accents.css";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import type {
@@ -249,7 +250,7 @@
     cursor: default;
   }
   button:focus-visible {
-    outline: 2px solid light-dark(#0a66c2, #70b5f9);
+    outline: 2px solid light-dark(var(--openpost-preview-accent-linkedin), var(--openpost-preview-accent-linkedin-control-dark));
     outline-offset: 2px;
   }
   .document-notice button {

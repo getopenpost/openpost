@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "./brand-accents.css";
   import type { PreviewPlatformKey } from "./model";
 
   interface Props {
@@ -35,16 +36,16 @@
     height: 1rem;
     flex: 0 0 auto;
     place-items: center;
-    color: #1d9bf0;
+    color: var(--openpost-preview-accent-x);
   }
 
   .verified-badge.platform-facebook {
-    color: #0a66c2;
+    color: var(--openpost-preview-accent-linkedin);
   }
 
   .verified-badge.platform-instagram,
   .verified-badge.platform-threads {
-    color: #0095f6;
+    color: var(--openpost-preview-accent-instagram);
   }
 
   svg {

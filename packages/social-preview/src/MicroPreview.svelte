@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import Globe2 from "@lucide/svelte/icons/globe-2";
   import LockKeyhole from "@lucide/svelte/icons/lock-keyhole";
@@ -429,7 +430,7 @@
   }
 
   .platform-x .post-column :global(.preview-actions .action:hover) {
-    color: #1d9bf0;
+    color: var(--openpost-preview-accent-x);
   }
 
   .platform-x .post-column :global(.preview-actions .action:hover .icon) {
@@ -570,12 +571,6 @@
     stroke-width: 2;
   }
 
-  /* Mastodon web UI: Inter body text and the flavor token system with the
-     default indigo flavor: light #fff surfaces on #21212c text with #705dd6
-     accents, dark #15151e surfaces on #eeedf3 text with #d1c7ff accents, and
-     borders/washes as accent-alpha. Feed rows use a 40px avatar, a 48px
-     first column, 12/16/8px padding, 15px/1.46 text, and 20px icons in
-     32px pill buttons whose active group splits left and right. */
   .platform-mastodon {
     --native-bg: light-dark(#fff, #15151e);
     --native-surface: light-dark(#fff, #15151e);
@@ -596,7 +591,6 @@
     padding: 0.75rem 1rem 0.5rem;
   }
 
-  /* Feed rows separate with the 0.5px hairline border. */
   .platform-mastodon .micro-post:not(:last-child) {
     border-bottom: 0.5px solid var(--native-border);
   }
@@ -731,9 +725,6 @@
     }
   }
 
-  /* Threads web (threads.net): the Meta system stack, 15px/1.4 bodies with
-     15px/600 usernames and 13px muted timestamps, the paper-white and
-     #101010 schemes with #e9e9e9/#2d2d2d hairlines, and a 16px feed card. */
   .platform-threads {
     --native-fg: light-dark(#101010, #f2f2f2);
     --native-muted: light-dark(#737373, #999);

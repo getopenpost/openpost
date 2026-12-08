@@ -221,7 +221,7 @@ describe("SocialPreview destination presentations", () => {
     expect(pill?.textContent).toContain("Upvote");
     // The real card lists the comment count before the vote group.
     expect(
-      comments?.compareDocumentPosition(pill as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
+      (comments?.compareDocumentPosition(pill as Node) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 
@@ -386,7 +386,7 @@ describe("SocialPreview destination presentations", () => {
       const caption = host.querySelector(".caption");
       const actions = host.querySelector(".post-actions");
       expect(
-        caption?.compareDocumentPosition(actions as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
+        (caption?.compareDocumentPosition(actions as Node) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
     } finally {
       host.remove();

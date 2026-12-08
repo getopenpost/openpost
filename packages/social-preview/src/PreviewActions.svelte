@@ -1,5 +1,5 @@
-<script lang="ts">
-  import { previewEditing } from "./editing";
+<script module lang="ts">
+  import "./brand-accents.css";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import ArrowDown from "@lucide/svelte/icons/arrow-down";
   import BarChart3 from "@lucide/svelte/icons/chart-no-axes-column-increasing";
@@ -19,28 +19,62 @@
   import Upload from "@lucide/svelte/icons/upload";
   import type { PreviewPlatformKey } from "./model";
 
-  const editing = previewEditing();
-
-  type ActionName =
-    | "reply"
-    | "repost"
-    | "like"
-    | "favorite"
-    | "views"
-    | "bookmark"
-    | "share"
-    | "send"
-    | "comment"
-    | "download"
-    | "dislike"
-    | "support"
-    | "quote"
-    | "more";
-
   interface Action {
-    name: ActionName;
     label: string;
+    icon: typeof Heart;
   }
+
+  type ActionPolicy =
+    | { layout: "icons" | "labels"; items: readonly Action[] }
+    | { layout: "community"; commentFirst: boolean; items: readonly Action[] };
+
+  const action = (label: string, icon: Action["icon"]): Action => ({ label, icon });
+  const upvote = action("Upvote", ArrowUp);
+  const downvote = action("Downvote", ArrowDown);
+  const reply = action("Reply", MessageCircle);
+  const repost = action("Repost", Repeat2);
+  const like = action("Like", Heart);
+  const approval = action("Like", ThumbsUp);
+  const dislike = action("Dislike", ThumbsDown);
+  const bookmark = action("Bookmark", Bookmark);
+  const save = action("Save", Bookmark);
+  const share = action("Share", Share2);
+  const comment = action("Comment", MessageCircle);
+  const download = action("Download", Download);
+  const more = action("More", MoreHorizontal);
+
+  const icons = (...items: Action[]): ActionPolicy => ({ layout: "icons", items });
+  const labels = (...items: Action[]): ActionPolicy => ({ layout: "labels", items });
+  const federatedCommunity: ActionPolicy = {
+    layout: "community",
+    commentFirst: true,
+    items: [more],
+  };
+  const policies: Partial<Record<PreviewPlatformKey, ActionPolicy>> = {
+    x: icons(reply, repost, like, action("Views", BarChart3), bookmark, action("Share", Upload)),
+    mastodon: icons(reply, action("Boost", Repeat2), action("Favorite", Star), bookmark, more),
+    pixelfed: icons(like, comment, action("Share", Repeat2), save),
+    bluesky: icons(reply, repost, like, more),
+    devnull: icons(action("Star", Star), action("Quote", Quote), reply, more),
+    linkedin: icons(approval, comment, repost, action("Send", Send)),
+    threads: icons(like, reply, repost, action("Share", Send)),
+    instagram: icons(like, comment, action("Share", Send), save),
+    facebook: labels(approval, comment, share),
+    youtube: labels(approval, dislike, share, download, save, more),
+    tiktok: icons(like, comment, save, share),
+    peertube: labels(approval, dislike, action("Support", HandHeart), share, download, more),
+    discord: icons(action("Add reaction", Heart), reply, more),
+    reddit: { layout: "community", commentFirst: false, items: [share, save, more] },
+    lemmy: federatedCommunity,
+    piefed: federatedCommunity,
+  };
+  const empty = icons();
+</script>
+
+<script lang="ts">
+  import { previewEditing } from "./editing";
+
+  const editing = previewEditing();
 
   interface Props {
     platform: PreviewPlatformKey;
@@ -50,240 +84,56 @@
 
   let { platform, vertical = false, compact = false }: Props = $props();
 
-  type CommunityPlatform = Extract<
-    PreviewPlatformKey,
-    "reddit" | "lemmy" | "piefed"
-  >;
-  const isCommunity = $derived(
-    platform === "reddit" || platform === "lemmy" || platform === "piefed",
-  );
-  const communityPlatform = $derived(
-    platform === "reddit"
-      ? ("reddit" as CommunityPlatform)
-      : platform === "lemmy"
-        ? ("lemmy" as CommunityPlatform)
-        : ("piefed" as CommunityPlatform),
-  );
-
-  const actions = $derived.by<Action[]>(() => {
-    switch (platform) {
-      case "x":
-        return [
-          { name: "reply", label: "Reply" },
-          { name: "repost", label: "Repost" },
-          { name: "like", label: "Like" },
-          { name: "views", label: "Views" },
-          { name: "bookmark", label: "Bookmark" },
-          { name: "share", label: "Share" },
-        ];
-      case "mastodon":
-        return [
-          { name: "reply", label: "Reply" },
-          { name: "repost", label: "Boost" },
-          { name: "favorite", label: "Favorite" },
-          { name: "bookmark", label: "Bookmark" },
-          { name: "more", label: "More" },
-        ];
-      case "pixelfed":
-        return [
-          { name: "like", label: "Like" },
-          { name: "comment", label: "Comment" },
-          { name: "repost", label: "Share" },
-          { name: "bookmark", label: "Save" },
-        ];
-      case "bluesky":
-        return [
-          { name: "reply", label: "Reply" },
-          { name: "repost", label: "Repost" },
-          { name: "like", label: "Like" },
-          { name: "more", label: "More" },
-        ];
-      case "devnull":
-        return [
-          { name: "favorite", label: "Star" },
-          { name: "quote", label: "Quote" },
-          { name: "reply", label: "Reply" },
-          { name: "more", label: "More" },
-        ];
-      case "linkedin":
-        return [
-          { name: "like", label: "Like" },
-          { name: "comment", label: "Comment" },
-          { name: "repost", label: "Repost" },
-          { name: "send", label: "Send" },
-        ];
-      case "threads":
-        return [
-          { name: "like", label: "Like" },
-          { name: "reply", label: "Reply" },
-          { name: "repost", label: "Repost" },
-          { name: "send", label: "Share" },
-        ];
-      case "instagram":
-        return [
-          { name: "like", label: "Like" },
-          { name: "comment", label: "Comment" },
-          { name: "send", label: "Share" },
-          { name: "bookmark", label: "Save" },
-        ];
-      case "facebook":
-        return [
-          { name: "like", label: "Like" },
-          { name: "comment", label: "Comment" },
-          { name: "share", label: "Share" },
-        ];
-      case "youtube":
-        return [
-          { name: "like", label: "Like" },
-          { name: "dislike", label: "Dislike" },
-          { name: "share", label: "Share" },
-          { name: "download", label: "Download" },
-          { name: "bookmark", label: "Save" },
-          { name: "more", label: "More" },
-        ];
-      case "tiktok":
-        return [
-          { name: "like", label: "Like" },
-          { name: "comment", label: "Comment" },
-          { name: "bookmark", label: "Save" },
-          { name: "share", label: "Share" },
-        ];
-      case "peertube":
-        return [
-          { name: "like", label: "Like" },
-          { name: "dislike", label: "Dislike" },
-          { name: "support", label: "Support" },
-          { name: "share", label: "Share" },
-          { name: "download", label: "Download" },
-          { name: "more", label: "More" },
-        ];
-      case "discord":
-        return [
-          { name: "like", label: "Add reaction" },
-          { name: "reply", label: "Reply" },
-          { name: "more", label: "More" },
-        ];
-      default:
-        return [];
-    }
-  });
-
-  const showText = $derived(
-    !vertical &&
-      (platform === "facebook" ||
-        platform === "youtube" ||
-        platform === "peertube"),
-  );
+  const policy = $derived(policies[platform] ?? empty);
+  const showText = $derived(!vertical && policy.layout === "labels");
 </script>
-
-{#snippet icon(name: ActionName)}
-  {#if name === "reply" || name === "comment"}
-    <MessageCircle />
-  {:else if name === "repost"}
-    <Repeat2 />
-  {:else if name === "like"}
-    {#if platform === "linkedin" || platform === "facebook" || platform === "youtube" || platform === "peertube"}
-      <ThumbsUp />
-    {:else}
-      <Heart />
-    {/if}
-  {:else if name === "favorite"}
-    <Star />
-  {:else if name === "views"}
-    <BarChart3 />
-  {:else if name === "bookmark"}
-    <Bookmark />
-  {:else if name === "send"}
-    <Send />
-  {:else if name === "share"}
-    {#if platform === "x"}
-      <Upload />
-    {:else}
-      <Share2 />
-    {/if}
-  {:else if name === "download"}
-    <Download />
-  {:else if name === "support"}
-    <HandHeart />
-  {:else if name === "quote"}
-    <Quote />
-  {:else if name === "dislike"}
-    <ThumbsDown />
-  {:else}
-    <MoreHorizontal />
-  {/if}
-{/snippet}
-
-{#snippet communityIcon(name: "up" | "down" | "comment" | "share" | "save" | "more")}
-  {#if name === "up"}<ArrowUp />{:else if name === "down"}<ArrowDown
-    />{:else if name === "comment"}<MessageCircle />{:else if name === "share"}<Share2
-    />{:else if name === "save"}<Bookmark />{:else}<MoreHorizontal />{/if}
-{/snippet}
 
 {#snippet communityCommentAction()}
   <span class="action" title="Comments">
-    <span class="icon" aria-hidden="true">{@render communityIcon("comment")}</span>
+    <span class="icon" aria-hidden="true"><MessageCircle /></span>
     <strong class="count">0</strong>
     <span class="sr-only">Comments</span>
   </span>
 {/snippet}
 
-{#if !editing()}
-<div
-  class={[
-    "preview-actions",
-    `platform-${platform}`,
-    isCommunity && "community-actions",
-    vertical && "vertical-actions",
-    showText && "with-labels",
-    compact && "compact",
-  ]}
-  aria-label="Post actions"
->
-  {#if isCommunity}
-    {#if communityPlatform !== "reddit"}{@render communityCommentAction()}{/if}
-    <span class="vote-pill" title="Votes">
-      <span class="action" title="Upvote">
-        <span class="icon" aria-hidden="true">{@render communityIcon("up")}</span>
-        <span class="sr-only">Upvote</span>
-      </span>
-      <strong class="count score">0</strong>
-      <span class="action" title="Downvote">
-        <span class="icon" aria-hidden="true">{@render communityIcon("down")}</span>
-        <span class="sr-only">Downvote</span>
-      </span>
-    </span>
-    {#if communityPlatform === "reddit"}
-      {@render communityCommentAction()}
-      <span class="action" title="Share">
-        <span class="icon" aria-hidden="true">{@render communityIcon("share")}</span>
-        <span class="sr-only">Share</span>
-      </span>
-      <span class="action" title="Save">
-        <span class="icon" aria-hidden="true">{@render communityIcon("save")}</span>
-        <span class="sr-only">Save</span>
-      </span>
+{#snippet actionItem(item: Action, community = false)}
+  <span class="action" title={item.label}>
+    <span class="icon" aria-hidden="true"><item.icon /></span>
+    {#if !community && vertical}
+      <small>{item.label}</small>
+    {:else if !community && showText}
+      <span>{item.label}</span>
+    {:else}
+      <span class="sr-only">{item.label}</span>
     {/if}
-    <span class="action" title="More">
-      <span class="icon" aria-hidden="true">{@render communityIcon("more")}</span>
-      <span class="sr-only">More</span>
-    </span>
-  {:else}
-    {#each actions as action (action.name)}
-      <span class="action" title={action.label}>
-        <span class="icon" aria-hidden="true">{@render icon(action.name)}</span>
-        {#if vertical}
-          <small>{action.label}</small>
-        {:else if showText}
-          <span>{action.label}</span>
-        {:else}
-          <span class="sr-only">{action.label}</span>
-        {/if}
-      </span>
-    {/each}
-  {/if}
-</div>
+  </span>
+{/snippet}
 
+{#if !editing()}
+  <div
+    class={[
+      "preview-actions",
+      `platform-${platform}`,
+      policy.layout === "community" && "community-actions",
+      vertical && "vertical-actions",
+      showText && "with-labels",
+      compact && "compact",
+    ]}
+    aria-label="Post actions"
+  >
+    {#if policy.layout === "community"}
+      {#if policy.commentFirst}{@render communityCommentAction()}{/if}
+      <span class="vote-pill" title="Votes">
+        {@render actionItem(upvote, true)}
+        <strong class="count score">0</strong>
+        {@render actionItem(downvote, true)}
+      </span>
+      {#if !policy.commentFirst}{@render communityCommentAction()}{/if}
+    {/if}
+    {#each policy.items as item (item.label)}
+      {@render actionItem(item, policy.layout === "community")}
+    {/each}
+  </div>
 {/if}
 
 <style>
@@ -479,7 +329,7 @@
     height: 1.5rem;
   }
   .platform-reddit .vote-pill .action:first-child:hover {
-    color: #ff4500;
+    color: var(--openpost-preview-accent-reddit);
   }
   .platform-reddit .vote-pill .action:last-child:hover {
     color: #7193ff;

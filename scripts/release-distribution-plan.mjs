@@ -26,7 +26,7 @@ export function distributionPlan(paths) {
   const changed = (directory) =>
     paths.some((path) => shared.test(path) || path.startsWith(directory));
   const npmTooling = paths.some((path) =>
-    /^scripts\/(?:npm-package-release|check-npm-package-build|verify-published-npm-package)\.mjs$/.test(
+    /^scripts\/(?:npm-package-publication|npm-package-release|check-npm-package-build|verify-published-npm-package)\.mjs$/.test(
       path,
     ),
   );
@@ -35,12 +35,12 @@ export function distributionPlan(paths) {
     n8n:
       changed("packages/n8n-nodes-openpost/") ||
       paths.some((path) =>
-        /^scripts\/(?:generate-selected-automation-contract|n8n-package-release|check-n8n-package-build|verify-published-n8n-package)\.mjs$/.test(
+        /^scripts\/(?:generate-selected-automation-contract|npm-package-publication|n8n-package-release|check-n8n-package-build|verify-published-n8n-package)\.mjs$/.test(
           path,
         ),
       ),
     cli: paths.some((path) =>
-      /^(apps\/cli\/|packages\/cli\/|apps\/web\/openapi\.json$|go\.work(?:\.sum)?$|tsconfig[^/]*$|scripts\/(?:npm-package-release|check-npm-package-build)\.mjs$)/.test(
+      /^(apps\/cli\/|packages\/cli\/|apps\/web\/openapi\.json$|go\.work(?:\.sum)?$|tsconfig[^/]*$|scripts\/(?:npm-package-publication|npm-package-release|check-npm-package-build)\.mjs$)/.test(
         path,
       ),
     ),

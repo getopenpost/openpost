@@ -99,8 +99,6 @@ export function marketingPrerenderEntries(
   section: "/platforms" | "/tools" | "/guides",
 ): { slug: string }[];
 export function docsRouteFromPage(page: string): string;
-export function docsImageKey(page: string): string;
-export function docsSectionForPage(page: string): string;
 export function docsDescriptionForPage(page: string): string;
 export function resolveDocsSocial(input: {
   page: string;

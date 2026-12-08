@@ -1,6 +1,7 @@
 /**
  * File System Access API surface used by the video editor that TypeScript's
- * standard lib.dom does not declare (yet). Kept minimal and local.
+ * standard lib.dom does not declare (yet). `index.ts` references it so every
+ * program importing `@openpost/editor-shared/workspace` sees these globals.
  */
 
 interface FileSystemShowDirectoryPickerOptions {

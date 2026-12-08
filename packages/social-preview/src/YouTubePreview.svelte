@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import Play from "@lucide/svelte/icons/play";
   import Settings from "@lucide/svelte/icons/settings";
@@ -163,7 +164,7 @@
   .empty-player :global(svg) {
     width: 4.25rem;
     height: 4.25rem;
-    color: #ff0033;
+    color: var(--openpost-preview-accent-youtube);
   }
 
   .empty-player span {

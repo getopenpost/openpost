@@ -1,3 +1,5 @@
+/// <reference path="./fs-types.d.ts" />
+
 /**
  * Shared workspace-filesystem group: OPFS primitives, the active workspace
  * root owner, FileSystemHandle persistence, workspace path helpers, the

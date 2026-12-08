@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import type { PreviewSegment } from "./model";
   import type { PreviewPlatformKey, PreviewPoll } from "./model";
@@ -53,7 +54,7 @@
     min-height: 2.25rem;
     align-items: center;
     overflow: hidden;
-    border: 1px solid var(--poll-accent, #1d9bf0);
+    border: 1px solid var(--poll-accent, var(--openpost-preview-accent-x));
     border-radius: 999px;
     padding: 0.45rem 0.75rem;
     color: var(--native-fg, #0f1419);
@@ -73,7 +74,7 @@
   }
 
   .platform-mastodon {
-    --poll-accent: #6364ff;
+    --poll-accent: var(--openpost-preview-accent-mastodon-poll);
   }
 
   .platform-mastodon .poll-option {
@@ -84,15 +85,15 @@
   }
 
   .platform-linkedin {
-    --poll-accent: #0a66c2;
+    --poll-accent: var(--openpost-preview-accent-linkedin);
   }
 
   .platform-linkedin .poll-option {
     border-width: 2px;
-    color: light-dark(#0a66c2, #70b5f9);
+    color: light-dark(var(--openpost-preview-accent-linkedin), var(--openpost-preview-accent-linkedin-control-dark));
   }
 
   .platform-threads {
-    --poll-accent: #d7d7d7;
+    --poll-accent: var(--openpost-preview-accent-threads);
   }
 </style>

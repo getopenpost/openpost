@@ -267,7 +267,9 @@ export const platformNames: Record<PreviewPlatformKey, string> = {
 };
 
 export function normalizePreviewPlatform(value: string): PreviewPlatformKey {
-  const normalized = value.trim().toLowerCase().split(":")[0];
+  const key = value.trim().toLowerCase().split(":")[0];
+  const normalized =
+    key === "twitter" ? "x" : key === "gmb" || key === "google_business" ? "googlebusiness" : key;
   return previewPlatforms.includes(normalized as PreviewPlatform)
     ? (normalized as PreviewPlatform)
     : "unsupported";

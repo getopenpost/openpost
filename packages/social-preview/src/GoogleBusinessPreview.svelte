@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import type { PreviewModel } from "./model";
@@ -123,7 +124,7 @@
     overflow-wrap: anywhere;
   }
   .link-label {
-    color: light-dark(#1a73e8, #8ab4f8);
+    color: light-dark(#1a73e8, var(--openpost-preview-accent-googlebusiness-dark));
     font-family: var(--native-ui-font);
     font-size: 0.875rem;
     font-weight: 500;

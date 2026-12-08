@@ -188,3 +188,22 @@ it("renders the dev/null log page instead of the generic fallback", async () => 
   const hash = host.querySelector(".commit-hash");
   expect(hash?.getAttribute("title")).toContain("Commit");
 });
+
+it("updates the shell when the open preview changes platforms", async () => {
+  await page.viewport(390, 844);
+  const screen = await render(SocialPreviewPage, { model, scheme: "dark" });
+
+  await expect.element(screen.getByLabelText("X page preview")).toBeVisible();
+
+  await screen.rerender({ model: { ...model, platform: "bluesky" } });
+  await expect.element(screen.getByLabelText("Bluesky page preview")).toBeVisible();
+  await expect.element(screen.getByText("Following", { exact: true }).first()).toBeVisible();
+
+  await screen.rerender({ model: { ...model, platform: "threads" } });
+  await expect.element(screen.getByLabelText("Threads page preview")).toBeVisible();
+  await expect.element(screen.getByText(model.segments[0].text)).toBeVisible();
+  await expect.element(screen.getByLabelText("Bluesky page preview")).not.toBeInTheDocument();
+
+  await screen.rerender({ model: { ...model, platform: "unsupported" } });
+  await expect.element(screen.getByRole("status")).toHaveTextContent("Preview unavailable");
+});

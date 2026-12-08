@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import type { PreviewSegment } from "./model";
   import Link2 from "@lucide/svelte/icons/link-2";
@@ -172,7 +173,7 @@
   .platform-discord {
     width: min(100%, 32rem);
     border: 0;
-    border-left: 4px solid #5865f2;
+    border-left: 4px solid var(--openpost-preview-accent-discord);
     border-radius: 0.25rem;
     background: light-dark(#f2f3f5, #2b2d31);
     color: var(--native-fg, #f2f3f5);
@@ -220,7 +221,7 @@
   }
   .platform-telegram {
     border: 0;
-    border-left: 3px solid light-dark(#168acd, #6ab3f3);
+    border-left: 3px solid light-dark(#168acd, var(--openpost-preview-accent-telegram-dark));
     border-radius: 0.25rem;
     background: light-dark(rgb(22 138 205 / 8%), rgb(106 179 243 / 10%));
     color: inherit;
@@ -230,7 +231,7 @@
     padding: 0.35rem 0.6rem;
   }
   .platform-telegram .source {
-    color: light-dark(#0f6a9e, #6ab3f3);
+    color: light-dark(#0f6a9e, var(--openpost-preview-accent-telegram-dark));
     font-weight: 600;
     font-size: 0.85rem;
   }

@@ -6,7 +6,76 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-import { assessRegistryVersion, splitPackageSpec } from "./npm-package-publication.mjs";
+import {
+  assessRegistryVersion,
+  assessVersionChange,
+  splitPackageSpec,
+} from "./npm-package-publication.mjs";
+
+test("version policy allows initial release, requires higher stable versions, and ignores non-publishable changes", () => {
+  const base = {
+    label: "example",
+    directory: "packages/example",
+    isPublishable: (file) => file.startsWith("packages/example/"),
+  };
+  assert.deepEqual(
+    assessVersionChange({
+      ...base,
+      changedFiles: ["packages/example/package.json"],
+      currentVersion: "0.1.0",
+      previousVersion: null,
+    }),
+    { changed: true, initial: true, version: "0.1.0" },
+  );
+  assert.deepEqual(
+    assessVersionChange({
+      ...base,
+      changedFiles: ["packages/example/src/index.ts"],
+      currentVersion: "0.2.0",
+      previousVersion: "0.1.9",
+    }),
+    { changed: true, initial: false, version: "0.2.0" },
+  );
+  assert.deepEqual(
+    assessVersionChange({
+      ...base,
+      changedFiles: ["apps/server/go.mod"],
+      currentVersion: "0.1.0",
+      previousVersion: "0.1.0",
+    }),
+    { changed: false, initial: false, version: "0.1.0" },
+  );
+  assert.throws(
+    () =>
+      assessVersionChange({
+        ...base,
+        changedFiles: ["packages/example/README.md"],
+        currentVersion: "0.1.0",
+        previousVersion: "0.1.0",
+      }),
+    /must increase the package version/u,
+  );
+  assert.throws(
+    () =>
+      assessVersionChange({
+        ...base,
+        changedFiles: ["packages/example/package.json"],
+        currentVersion: "0.1.0-beta.1",
+        previousVersion: null,
+      }),
+    /stable semantic version/u,
+  );
+  assert.throws(
+    () =>
+      assessVersionChange({
+        ...base,
+        changedFiles: ["packages/example/package.json"],
+        currentVersion: "0.1.0",
+        previousVersion: "0.2.0",
+      }),
+    /must be higher/u,
+  );
+});
 
 test("registry reconciliation distinguishes absent, matching, and conflict", () => {
   assert.deepEqual(assessRegistryVersion({ localIntegrity: "sha512-a", metadata: null }), {

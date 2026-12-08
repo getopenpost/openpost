@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { gunzipSync } from "node:zlib";
+import { waitForHydration } from "./helpers";
 
 test.describe("cookie consent", () => {
   for (const [label, preference] of [
@@ -9,6 +10,7 @@ test.describe("cookie consent", () => {
   ] as const) {
     test(`cookie choice ${label} persists and can be changed`, async ({ page, context }) => {
       await page.goto("/");
+      await waitForHydration(page);
       const banner = page.getByTestId("telemetry-consent");
       await expect(banner).toBeVisible();
       if (preference === "cookieless")
@@ -94,6 +96,7 @@ test.describe("telemetry pages", () => {
       );
       // Consent is explicit in this fixture. No production ingestion is reachable.
       await page.goto(`${path}?token=must-not-be-collected#private-fragment`);
+      await waitForHydration(page);
       const banner = page.getByTestId("telemetry-consent");
       await expect(banner).toBeVisible();
       await banner.getByRole("button", { name: "Accept", exact: true }).click();

@@ -7,7 +7,7 @@
 	import { preserveOpeningFocus } from '../opening-focus';
 	import DialogPortal from './dialog-portal.svelte';
 	import type { Snippet } from 'svelte';
-	import * as Dialog from './index.js';
+	import DialogOverlay from './dialog-overlay.svelte';
 	import { cn, type WithoutChildrenOrChild } from '../../utils.js';
 	import type { ComponentProps } from 'svelte';
 	import { Button } from '../button/index.js';
@@ -28,7 +28,7 @@
 		...restProps
 	}: WithoutChildrenOrChild<DialogPrimitive.ContentProps> & {
 		portalProps?: WithoutChildrenOrChild<ComponentProps<typeof DialogPortal>>;
-		overlayProps?: ComponentProps<typeof Dialog.Overlay>;
+		overlayProps?: ComponentProps<typeof DialogOverlay>;
 		children: Snippet;
 		showCloseButton?: boolean;
 		/**
@@ -55,7 +55,7 @@
 </script>
 
 <DialogPortal {...portalProps}>
-	<Dialog.Overlay {...overlayProps} />
+	<DialogOverlay {...overlayProps} />
 	<DialogPrimitive.Content
 		bind:ref
 		{trapFocus}

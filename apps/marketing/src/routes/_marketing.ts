@@ -17,11 +17,6 @@ export const userDocsUrl = 'https://openpo.st/docs/guides/quickstart';
 export const selfHostingDocsUrl = 'https://openpo.st/docs/self-hosting/';
 export const developerDocsUrl =
 	'https://github.com/getopenpost/openpost/blob/main/docs/development/index.md';
-export const apiGuideUrl = 'https://openpo.st/docs/api-reference';
-export const openApiUrl = 'https://openpo.st/docs/openapi.json';
-export const cliDocsUrl = 'https://openpo.st/docs/automate/cli';
-export const mcpDocsUrl = 'https://openpo.st/docs/mcp';
-export const apiTokenDocsUrl = 'https://openpo.st/docs/api-reference';
 export const agentPublishingDocsUrl = 'https://openpo.st/docs/automate';
 export const docsUrl = userDocsUrl;
 export const githubUrl = 'https://github.com/getopenpost/openpost';
@@ -30,8 +25,6 @@ export const discordCommunityUrl = 'https://discord.com/invite/u2QwukmY4W';
 export const supportEmail = 'openpost@rgo.pt';
 export const supportMailUrl = `mailto:${supportEmail}`;
 export const demoVideoUrl = 'https://www.youtube.com/watch?v=eiwOnwxanTQ';
-export const demoVideoEmbedUrl =
-	'https://www.youtube-nocookie.com/embed/eiwOnwxanTQ?autoplay=1&rel=0';
 
 type NavigationSurface = 'primary' | 'resources' | 'mobile' | 'footer';
 type ResourceGroup = 'Learn' | 'OpenPost';
@@ -225,14 +218,6 @@ export const managedPaymentExpectation = purchaseTerms.card_required
 export const managedAccessSummary = `Start with a ${purchaseTerms.trial_days}-day free trial. ${managedCardRequirement}, and you can cancel before the first charge.`;
 export const managedTrialNote = `${purchaseTerms.trial_days} days free. ${dueToday} today. ${purchaseTerms.card_required ? 'Card required.' : 'No card required.'}`;
 
-export const publicProviderCertification = {
-	currentClaimCount: publicClaimManifest.claims.length,
-	summary:
-		publicClaimManifest.claims.length === 0
-			? 'No exact Hosted service provider-format certification claim is current.'
-			: `${publicClaimManifest.claims.length} exact Hosted service provider-format certification claim${publicClaimManifest.claims.length === 1 ? ' is' : 's are'} current.`
-} as const;
-
 const formatUSD = (value: number) => `$${value.toLocaleString('en-US')}`;
 const formatLimit = (count: number, singular: string, plural = `${singular}s`) =>
 	`${count.toLocaleString('en-US')} ${count === 1 ? singular : plural}`;
@@ -268,11 +253,11 @@ export const plans = planCatalog.plans.map((plan) => ({
 // owner and the provider documentation. Reviewed 2026-10-18.
 // Enforced by the LinkedIn thread capability (TextLimit: 1250 in
 // apps/server/internal/capabilities/capabilities.go).
-export const LINKEDIN_COMMENT_LIMIT = 1250;
+const LINKEDIN_COMMENT_LIMIT = 1250;
 // Enforced by the TikTok photo-post capability (TextLimit: 4000 in
 // apps/server/internal/capabilities/capabilities.go); see
 // https://developers.tiktok.com/docs/en/content-posting-api-media-transfer-guide
-export const TIKTOK_PHOTO_CHAR_LIMIT = 4000;
+const TIKTOK_PHOTO_CHAR_LIMIT = 4000;
 // Enforced by the Telegram media/video capabilities (TextLimit: 1024 in
 // apps/server/internal/capabilities/capabilities.go); see
 // https://core.telegram.org/bots/api#sending-files
@@ -280,8 +265,8 @@ export const TELEGRAM_CAPTION_LIMIT = 1024;
 // Enforced by apps/server/internal/providerlimits/x.go for media_category=tweet_video;
 // see https://docs.x.com/x-api/media/introduction and
 // https://docs.x.com/x-api/media/quickstart/best-practices (verified there 2026-09-26).
-export const X_VIDEO_STANDARD = { minutes: 20, gib: 8 } as const;
-export const X_VIDEO_PREMIUM = { minutes: 125, gib: 16 } as const;
+const X_VIDEO_STANDARD = { minutes: 20, gib: 8 } as const;
+const X_VIDEO_PREMIUM = { minutes: 125, gib: 16 } as const;
 // Capability claim sources — end
 
 const platformImplementations = [

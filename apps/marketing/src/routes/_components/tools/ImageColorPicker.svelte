@@ -10,21 +10,21 @@
 	import LocalImageDropZone from './LocalImageDropZone.svelte';
 	import {
 		canvasFromBitmap,
-		decodeLocalImage,
 		extractPalette,
-		localImageMessage,
 		mapRenderedPoint,
 		ObjectURLSlot,
 		rgbaToHex,
 		sampleCanvasPixel,
 		type RGBAColor
 	} from './local-image';
+	import { LocalImageIntake } from './local-image-intake.svelte';
 
-	let bitmap = $state<ImageBitmap | null>(null);
+	const intake = new LocalImageIntake();
+	const bitmap = $derived(intake.bitmap);
+	const width = $derived(intake.width);
+	const height = $derived(intake.height);
 	let canvas = $state<HTMLCanvasElement | null>(null);
 	let preview = $state('');
-	let width = $state(0);
-	let height = $state(0);
 	let x = $state(0);
 	let y = $state(0);
 	let selected = $state<RGBAColor>({ r: 0, g: 0, b: 0, a: 1 });
@@ -40,7 +40,6 @@
 		color: string;
 	} | null>(null);
 	const PREVIEW_RADIUS = 2;
-	let loadVersion = 0;
 	const previewURL = new ObjectURLSlot();
 	const supportsEyeDropper = typeof window !== 'undefined' && 'EyeDropper' in window;
 
@@ -124,54 +123,28 @@
 	}
 
 	async function load(file: File): Promise<void> {
-		const version = ++loadVersion;
 		magnifier = null;
-		let next: ImageBitmap | null = null;
 		busy = true;
 		error = '';
-		try {
-			const decoded = await decodeLocalImage(file);
-			next = decoded;
-			if (version !== loadVersion) {
-				decoded.close();
-				next = null;
-				return;
-			}
+		const result = await intake.load(file, (decoded) => {
 			const nextCanvas = canvasFromBitmap(decoded, decoded.width, decoded.height);
-			const nextPalette = extractPalette(
-				nextCanvas.getContext('2d', { willReadFrequently: true })!
-			);
-			if (version !== loadVersion) {
-				decoded.close();
-				next = null;
-				return;
-			}
-			const nextPreview = previewURL.set(file).url;
-			bitmap?.close();
-			bitmap = decoded;
-			width = decoded.width;
-			height = decoded.height;
+			palette = extractPalette(nextCanvas.getContext('2d', { willReadFrequently: true })!);
 			canvas = nextCanvas;
-			palette = nextPalette;
-			preview = nextPreview;
-			next = null;
-			sample(Math.floor(width / 2), Math.floor(height / 2));
-		} catch (reason) {
-			next?.close();
-			if (version === loadVersion) error = localImageMessage(reason);
-		} finally {
-			if (version === loadVersion) busy = false;
-		}
+			preview = previewURL.set(file).url;
+		});
+		if (result.kind === 'stale') return;
+		busy = false;
+		if (result.kind === 'failed') error = result.message;
+		else sample(Math.floor(width / 2), Math.floor(height / 2));
 	}
 
 	function reset(): void {
 		magnifier = null;
-		loadVersion++;
-		bitmap?.close();
-		bitmap = null;
+		intake.reset();
 		canvas = null;
 		previewURL.clear();
 		preview = '';
+		busy = false;
 		error = '';
 		status = '';
 	}
@@ -206,11 +179,7 @@
 		}
 	}
 
-	onDestroy(() => {
-		loadVersion++;
-		bitmap?.close();
-		previewURL.clear();
-	});
+	onDestroy(() => previewURL.clear());
 </script>
 
 <div class="picker">

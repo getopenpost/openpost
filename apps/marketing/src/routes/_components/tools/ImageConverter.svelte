@@ -9,13 +9,13 @@
 	import LocalImageDropZone from './LocalImageDropZone.svelte';
 	import {
 		canvasFromBitmap,
-		decodeLocalImage,
 		encodeCanvas,
 		localImageMessage,
 		LOCAL_IMAGE_MIME,
 		ObjectURLSlot,
 		type LocalImageFormat
 	} from './local-image';
+	import { LocalImageIntake } from './local-image-intake.svelte';
 
 	let {
 		inputFormat,
@@ -27,10 +27,11 @@
 		autoDownload?: boolean;
 	} = $props();
 
-	let bitmap = $state<ImageBitmap | null>(null);
+	const intake = new LocalImageIntake();
+	const bitmap = $derived(intake.bitmap);
+	const width = $derived(intake.width);
+	const height = $derived(intake.height);
 	let fileName = $state('image');
-	let width = $state(0);
-	let height = $state(0);
 	let quality = $state(90);
 	let matte = $state('#FFFFFF');
 	let busy = $state(false);
@@ -39,7 +40,6 @@
 	let preview = $state('');
 	let outputBlob = $state<Blob | null>(null);
 	const previewURL = new ObjectURLSlot();
-	let loadVersion = 0;
 	let outputVersion = 0;
 	let encodeTail: Promise<void> = Promise.resolve();
 	let automaticDownloadPending = false;
@@ -51,16 +51,12 @@
 	const needsMatte = $derived(outputFormat === 'jpeg');
 
 	function reset(): void {
-		loadVersion++;
+		intake.reset();
 		outputVersion++;
-		bitmap?.close();
-		bitmap = null;
 		previewURL.clear();
 		preview = '';
 		outputBlob = null;
 		automaticDownloadPending = false;
-		width = 0;
-		height = 0;
 		error = '';
 		status = '';
 		busy = false;
@@ -72,27 +68,18 @@
 			status = '';
 			return;
 		}
-		const version = ++loadVersion;
 		busy = true;
 		error = '';
-		try {
-			const next = await decodeLocalImage(file);
-			if (version !== loadVersion) {
-				next.close();
-				return;
-			}
-			bitmap?.close();
-			bitmap = next;
-			width = next.width;
-			height = next.height;
+		// The encode effect takes over `busy` once the new bitmap is current.
+		const result = await intake.load(file, () => {
 			fileName = file.name.replace(/\.[^.]+$/, '') || 'image';
 			automaticDownloadPending = autoDownload;
 			status = `${file.name} loaded. Creating the ${outputFormat.toUpperCase()} preview.`;
-		} catch (reason) {
-			if (version === loadVersion) error = localImageMessage(reason);
-		} finally {
-			if (version === loadVersion) busy = false;
-		}
+			busy = false;
+		});
+		if (result.kind !== 'failed') return;
+		busy = false;
+		error = result.message;
 	}
 
 	async function download(): Promise<void> {
@@ -180,9 +167,7 @@
 	});
 
 	onDestroy(() => {
-		loadVersion++;
 		outputVersion++;
-		bitmap?.close();
 		previewURL.clear();
 	});
 </script>

@@ -104,7 +104,7 @@ const graphemeSegmenter = Intl.Segmenter
 	? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 	: null;
 
-export function graphemes(value: string): string[] {
+function graphemes(value: string): string[] {
 	const normalized = value.normalize('NFC');
 	if (graphemeSegmenter) {
 		return Array.from(graphemeSegmenter.segment(normalized), (part) => part.segment);

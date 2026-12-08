@@ -676,8 +676,6 @@ export function registerAuthQueryAuthorizationBoundary(
 	});
 }
 
-registerAuthQueryAuthorizationBoundary(auth);
-
 function snapshotUser(user: User): User {
 	const snapshot = { ...user };
 	if (Array.isArray(user.public_profile_visible_fields)) {

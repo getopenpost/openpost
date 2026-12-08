@@ -151,8 +151,13 @@ export default defineConfig({
 				test: {
 					name: 'server',
 					environment: 'node',
-					// Node unit tests share module graphs cleanly across workers; disabling
-					// per-file re-isolation cuts the 134-file suite from ~90s to ~12s.
+					// Disabling per-file re-isolation cuts the suite from ~90s to ~12s, so test
+					// files in one worker share module instances, and which files share a
+					// worker changes from run to run. A module that registers global state when
+					// imported, or a vi.mock of a module another file already loaded, therefore
+					// fails some unrelated test at random. Inject dependencies instead of mocking
+					// modules, register app-wide state at startup rather than on import, and
+					// restore whatever a test installs.
 					pool: 'threads',
 					isolate: false,
 					unstubGlobals: true,

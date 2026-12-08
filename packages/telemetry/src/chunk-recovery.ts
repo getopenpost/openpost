@@ -38,6 +38,7 @@ export interface ManualRecoveryInfo {
     | "offline"
     | "manual-policy"
     | "unpersistable"
+    | "reload-failed"
     | "budget-exhausted"
     | "same-build"
     | "probe-failed"
@@ -116,6 +117,31 @@ export function isUnsupportedBrowserError(error: unknown): boolean {
   }
   if (error instanceof Error && /lookbehind/i.test(error.message)) return true;
   return false;
+}
+
+export interface ChunkFailureDiagnostics {
+  chunk_asset?: string;
+  unsupported_browser?: "true";
+}
+
+/**
+ * Exception properties that classify an import failure: the first-party asset
+ * a stale chunk load named, and whether the engine lacks a language feature.
+ * Unrelated errors produce no properties.
+ */
+export function chunkFailureDiagnostics(error: unknown): ChunkFailureDiagnostics {
+  const diagnostics: ChunkFailureDiagnostics = {};
+  if (isChunkLoadError(error)) {
+    const asset = extractFirstPartyAssetPath(errorMessage(error));
+    if (asset) diagnostics.chunk_asset = asset;
+  }
+  if (isUnsupportedBrowserError(error)) diagnostics.unsupported_browser = "true";
+  return diagnostics;
+}
+
+/** The asset path a budget key names; build-change keys name none. */
+function keyAsset(pairKey: string): string | null {
+  return pairKey.startsWith("/") ? pairKey : null;
 }
 
 function errorMessage(error: unknown): string {
@@ -338,11 +364,11 @@ export function createChunkRecovery(options: ChunkRecoveryOptions = {}): ChunkRe
     try {
       budget = runtime.loadBudget() ?? { total: 0, perAsset: {} };
     } catch {
-      return unpersistable(pairKey);
+      return manual(keyAsset(pairKey), "unpersistable", null);
     }
     const perAssetLimit = evidence === "transient" ? maxAutomatic : 1;
     if ((budget.perAsset[pairKey] ?? 0) >= perAssetLimit || budget.total >= maxAutomatic) {
-      return manual(pairKey.startsWith("/") ? pairKey : null, "budget-exhausted", null);
+      return manual(keyAsset(pairKey), "budget-exhausted", null);
     }
     const next: ChunkRecoveryBudget = {
       total: budget.total + 1,
@@ -352,7 +378,7 @@ export function createChunkRecovery(options: ChunkRecoveryOptions = {}): ChunkRe
       runtime.saveBudget(next);
     } catch {
       // Without persisted state a reload could loop across documents.
-      return unpersistable(pairKey);
+      return manual(keyAsset(pairKey), "unpersistable", null);
     }
     reloadScheduled = true;
     const delayMs = RELOAD_DELAYS_MS[Math.min(next.total - 1, RELOAD_DELAYS_MS.length - 1)] ?? 1500;
@@ -360,27 +386,13 @@ export function createChunkRecovery(options: ChunkRecoveryOptions = {}): ChunkRe
       runtime.scheduleReload(delayMs);
     } catch {
       reloadScheduled = false;
-      return unpersistable(pairKey);
+      return manual(keyAsset(pairKey), "reload-failed", null);
     }
     return {
       kind: "reloaded",
-      assetPath: pairKey.startsWith("/") ? pairKey : null,
+      assetPath: keyAsset(pairKey),
       attempt: next.total,
     };
-  }
-
-  function unpersistable(pairKey: string): ChunkRecoveryDecision {
-    const info: ManualRecoveryInfo = {
-      assetPath: pairKey.startsWith("/") ? pairKey : null,
-      reason: "unpersistable",
-      probeStatus: null,
-    };
-    try {
-      runtime.notifyManual?.(info);
-    } catch {
-      // Manual-state listeners must not break error handling.
-    }
-    return { kind: "manual", ...info };
   }
 
   function install(): () => void {

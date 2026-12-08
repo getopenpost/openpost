@@ -1,12 +1,9 @@
-/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof -- SvelteKit delivers untyped errors to this boundary; the helpers below narrow them before use. */
 import { updated } from '$app/state';
 import type { HandleClientError } from '@sveltejs/kit/hooks';
 import {
 	captureClientException,
-	createChunkRecovery,
-	extractFirstPartyAssetPath,
-	isChunkLoadError,
-	isUnsupportedBrowserError
+	chunkFailureDiagnostics,
+	createChunkRecovery
 } from '@openpost/telemetry';
 import { captureIfUnrecovered } from './chunk-error-reporting';
 
@@ -41,26 +38,6 @@ export function init() {
 	uninstallChunkRecovery = chunkRecovery.install();
 }
 
-interface ChunkFailureDiagnostics {
-	chunk_asset?: string;
-	unsupported_browser?: string;
-}
-
-function chunkDiagnostics(error: Error | string): ChunkFailureDiagnostics {
-	if (!isChunkLoadError(error)) return {};
-	const message = typeof error === 'string' ? error : error.message;
-	const diagnostics: ChunkFailureDiagnostics = {};
-	const asset = extractFirstPartyAssetPath(message);
-	if (asset) diagnostics.chunk_asset = asset;
-	if (isUnsupportedBrowserError(error)) diagnostics.unsupported_browser = 'true';
-	return diagnostics;
-}
-
-function diagnosticsFor(error: unknown): ChunkFailureDiagnostics {
-	if (error instanceof Error || typeof error === 'string') return chunkDiagnostics(error);
-	return {};
-}
-
 export const handleError: HandleClientError = ({ kind, error }) => {
 	// SvelteKit 3 also reports expected `error(...)` results here. Only
 	// unexpected failures are captured, and a missing route is not one.
@@ -70,6 +47,10 @@ export const handleError: HandleClientError = ({ kind, error }) => {
 	// The preload listener covers some import failures, but recovery must not
 	// depend on a separate event having fired first.
 	void captureIfUnrecovered(error, chunkRecovery.recover, (cause) =>
-		captureClientException(cause, { error_boundary: 'sveltekit', status, ...diagnosticsFor(cause) })
+		captureClientException(cause, {
+			error_boundary: 'sveltekit',
+			status,
+			...chunkFailureDiagnostics(cause)
+		})
 	);
 };

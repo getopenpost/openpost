@@ -17,7 +17,7 @@ export const telemetryConsentCopy = {
 } as const;
 
 export * from "./chunk-recovery";
-import { extractFirstPartyAssetPath, isChunkLoadError } from "./chunk-recovery";
+import { chunkFailureDiagnostics } from "./chunk-recovery";
 
 export const telemetryPreferenceCookie = "openpost_analytics";
 export const telemetryPreferencesEvent = "openpost:telemetry-preferences";
@@ -674,13 +674,6 @@ export function applyTelemetryRequestHeaders(
     headers.set(name, value);
   }
   return headers;
-}
-
-function chunkFailureDiagnostics(error: unknown): Record<string, string> {
-  if (!isChunkLoadError(error)) return {};
-  const message = error instanceof Error ? error.message : String(error ?? "");
-  const asset = extractFirstPartyAssetPath(message);
-  return asset ? { chunk_asset: asset } : {};
 }
 
 function formatConsoleErrorArg(value: unknown): string {

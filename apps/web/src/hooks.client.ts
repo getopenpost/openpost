@@ -1,6 +1,5 @@
 import type { HandleClientError } from '@sveltejs/kit/hooks';
 
-/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof -- SvelteKit delivers untyped errors to this boundary; the helpers below narrow them before use. */
 import { captureXMessagingCallback } from '#lib/auth/x-messaging.ts';
 
 import { installMaintainerDiagnosticsCapture } from '#lib/diagnostics-report.ts';
@@ -10,11 +9,9 @@ import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
 import { m } from '#lib/paraglide/messages.js';
 import {
 	captureClientException,
+	chunkFailureDiagnostics,
 	createChunkRecovery,
-	extractFirstPartyAssetPath,
-	installGlobalErrorCapture,
-	isChunkLoadError,
-	isUnsupportedBrowserError
+	installGlobalErrorCapture
 } from '@openpost/telemetry';
 
 type ErrorCaptureInstaller = () => () => void;
@@ -131,26 +128,6 @@ export function markHealthyNavigation() {
  * is pending. Service-worker updates wait for open windows to close, so an
  * update cannot interrupt an edit or export.
  */
-interface ChunkFailureDiagnostics {
-	chunk_asset?: string;
-	unsupported_browser?: string;
-}
-
-function chunkDiagnostics(error: Error | string): ChunkFailureDiagnostics {
-	if (!isChunkLoadError(error)) return {};
-	const message = typeof error === 'string' ? error : error.message;
-	const diagnostics: ChunkFailureDiagnostics = {};
-	const asset = extractFirstPartyAssetPath(message);
-	if (asset) diagnostics.chunk_asset = asset;
-	if (isUnsupportedBrowserError(error)) diagnostics.unsupported_browser = 'true';
-	return diagnostics;
-}
-
-function diagnosticsFor(error: unknown): ChunkFailureDiagnostics {
-	if (error instanceof Error || typeof error === 'string') return chunkDiagnostics(error);
-	return {};
-}
-
 async function init() {
 	captureXMessagingCallback();
 	const locale = getLocale();
@@ -180,5 +157,9 @@ export const handleError: HandleClientError = ({ kind, error }) => {
 	// Route boundary-only failures (for example a rejected route import that
 	// never reaches a global listener) through the same bounded recovery.
 	void chunkRecovery.recover(error);
-	captureClientException(error, { error_boundary: 'sveltekit', status, ...diagnosticsFor(error) });
+	captureClientException(error, {
+		error_boundary: 'sveltekit',
+		status,
+		...chunkFailureDiagnostics(error)
+	});
 };

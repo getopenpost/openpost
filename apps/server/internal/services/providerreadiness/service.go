@@ -209,7 +209,7 @@ func (s *Service) CurrentRevision() string {
 
 func (s *Service) DecideConnection(ctx context.Context, provider, instanceURL string, intent ExecutionIntent) Decision {
 	configuration := s.resolveConnectionConfiguration(provider, instanceURL)
-	mandatoryCertification := requiresCertifiedOperation(provider)
+	mandatoryCertification := RequiresMandatoryCertification(provider)
 	contract, _ := ConnectionContract(provider, (s != nil && s.enforceCertification) || mandatoryCertification)
 	if mandatoryCertification && (s == nil || !s.managedProduction) {
 		allowNonProductionCertification(&contract)
@@ -401,19 +401,6 @@ func (s *Service) resolveConnectionConfiguration(provider, instanceURL string) R
 	}
 }
 
-func requiresCertifiedOperation(provider string) bool {
-	provider = strings.ToLower(strings.TrimSpace(provider))
-	switch provider {
-	case capabilities.ProviderPinterest, capabilities.ProviderTelegram, capabilities.ProviderGoogleBusiness:
-		return true
-	default:
-		return false
-	}
-}
-
-// certificationContract derives the contract that ResolveCertificationContext
-// hands to operators, append validation checks, and readiness decisions enforce.
-// Every path binds evidence to the same digest in every deployment mode.
 func (s *Service) certificationContract(
 	provider string,
 	capability capabilities.Capability,
@@ -421,7 +408,7 @@ func (s *Service) certificationContract(
 	accountKind string,
 	policyMode string,
 ) (CertificationContract, error) {
-	mandatoryCertification := requiresCertifiedOperation(provider)
+	mandatoryCertification := RequiresMandatoryCertification(provider)
 	// Production publishing keeps the explicit evidence gate. Account-read
 	// operations only require recorded proof when their provider policy marks
 	// them mandatory, so normal Discord bot analytics is not certification-gated.
@@ -459,20 +446,7 @@ func (s *Service) isImplemented(provider string) bool {
 }
 
 func (s *Service) isAccountOperationImplemented(account models.SocialAccount, operation Operation) bool {
-	if !s.isImplemented(account.Platform) {
-		return false
-	}
-	switch operation {
-	case OperationDiscover:
-		return account.Platform == capabilities.ProviderPinterest
-	case OperationObservation:
-		return account.Platform == capabilities.ProviderTelegram
-	case OperationAnalytics:
-		return account.Platform == capabilities.ProviderPinterest || account.Platform == capabilities.ProviderTelegram ||
-			(account.Platform == capabilities.ProviderDiscord && accountConfigurationRef(account) == platform.ConnectionModeBot)
-	default:
-		return false
-	}
+	return s.isImplemented(account.Platform) && AccountOperationApplies(account, operation)
 }
 
 func (s *Service) isPublicationImplemented(provider, outputProfile string) bool {

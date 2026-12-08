@@ -46,18 +46,25 @@ type State struct {
 }
 
 type Service struct {
-	db        *bun.DB
-	encryptor *servicecrypto.TokenEncryptor
-	fallback  map[string]string
-	runtime   map[string]string
+	db             *bun.DB
+	encryptor      *servicecrypto.TokenEncryptor
+	fallbackConfig *config.Config
+	fallback       map[string]string
+	runtime        map[string]string
 }
 
 func NewService(db *bun.DB, encryptor *servicecrypto.TokenEncryptor, fallback *config.Config) *Service {
+	var baseline *config.Config
+	if fallback != nil {
+		copied := *fallback
+		baseline = &copied
+	}
 	return &Service{
-		db:        db,
-		encryptor: encryptor,
-		fallback:  managedSnapshot(fallback),
-		runtime:   managedSnapshot(fallback),
+		db:             db,
+		encryptor:      encryptor,
+		fallbackConfig: baseline,
+		fallback:       managedSnapshot(fallback),
+		runtime:        managedSnapshot(fallback),
 	}
 }
 
@@ -244,12 +251,16 @@ func (s *Service) validateCandidate(ctx context.Context, updates []Update) error
 	}
 
 	candidate := &config.Config{}
+	if s.fallbackConfig != nil {
+		copied := *s.fallbackConfig
+		candidate = &copied
+	}
 	for _, definition := range config.ManagedSettingDefinitions() {
 		if err := candidate.ApplyManagedValue(definition.Key, candidateValues[definition.Key]); err != nil {
 			return ValidationError{Key: definition.Key, Message: err.Error()}
 		}
 	}
-	if err := candidate.ValidateManagedSettings(); err != nil {
+	if err := candidate.ValidateManagedRuntimeSettings(); err != nil {
 		return ValidationError{Message: err.Error()}
 	}
 	return nil

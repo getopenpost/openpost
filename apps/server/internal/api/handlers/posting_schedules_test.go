@@ -144,7 +144,3 @@ func TestFindNextConfiguredScheduleSlotTime_SkipsSlotTheRandomDelayCouldMoveInto
 	require.NotNil(t, slot)
 	require.Equal(t, "ten", slot.ID, "10:00 with a 5 minute delay runs no earlier than 09:55")
 }
-
-// ---------------------------------------------------------------------------
-// postingScheduleResponseForWorkspace test
-// ---------------------------------------------------------------------------

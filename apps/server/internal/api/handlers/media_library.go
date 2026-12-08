@@ -580,20 +580,53 @@ func (h *MediaHandler) updateMediaFavorite(ctx context.Context, input *UpdateMed
 		return nil, err
 	}
 
-	media.IsFavorite = !media.IsFavorite
-	query := h.db.NewUpdate().Model(&media).Column("is_favorite").Where("id = ?", input.PathID)
-	if media.IsFavorite {
-		media.RetentionClass = medialifecycle.RetentionLibrary
-		query = query.Column("retention_class")
-	}
-	_, err = query.Exec(ctx)
+	favorite := !media.IsFavorite
+	updated, err := applyMediaUpdateWithDB(ctx, h.db, media, &favorite, nil, nil)
 	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to update favorite status")
+		return nil, err
 	}
 
 	return &UpdateMediaFavoriteOutput{Body: struct {
 		IsFavorite bool `json:"is_favorite" doc:"Updated favorite status"`
-	}{IsFavorite: media.IsFavorite}}, nil
+	}{IsFavorite: updated.IsFavorite}}, nil
+}
+
+func applyMediaUpdateWithDB(
+	ctx context.Context,
+	db bun.IDB,
+	media models.MediaAttachment,
+	favorite *bool,
+	altText *string,
+	originalFilename *string,
+) (models.MediaAttachment, error) {
+	columns := make([]string, 0, 4)
+	if favorite != nil {
+		media.IsFavorite = *favorite
+		columns = append(columns, "is_favorite")
+		if media.IsFavorite {
+			media.RetentionClass = medialifecycle.RetentionLibrary
+			columns = append(columns, "retention_class")
+		}
+	}
+	if altText != nil {
+		media.AltText = strings.TrimSpace(*altText)
+		columns = append(columns, "alt_text")
+	}
+	if originalFilename != nil {
+		filename, filenameErr := normalizeMediaFilename(media.OriginalFilename, *originalFilename)
+		if filenameErr != nil {
+			return media, huma.Error400BadRequest(filenameErr.Error())
+		}
+		media.OriginalFilename = filename
+		columns = append(columns, "original_filename")
+	}
+	if len(columns) == 0 {
+		return media, nil
+	}
+	if _, err := db.NewUpdate().Model(&media).Column(columns...).Where("id = ?", media.ID).Exec(ctx); err != nil {
+		return media, huma.Error500InternalServerError("failed to update media")
+	}
+	return media, nil
 }
 
 func (h *MediaHandler) updateMedia(ctx context.Context, input *UpdateMediaInput) (*UpdateMediaOutput, error) {
@@ -612,25 +645,11 @@ func (h *MediaHandler) updateMedia(ctx context.Context, input *UpdateMediaInput)
 		return nil, err
 	}
 
-	columns := make([]string, 0, 2)
-	if input.Body.AltText != nil {
-		media.AltText = strings.TrimSpace(*input.Body.AltText)
-		columns = append(columns, "alt_text")
-	}
-	if input.Body.OriginalFilename != nil {
-		filename, filenameErr := normalizeMediaFilename(media.OriginalFilename, *input.Body.OriginalFilename)
-		if filenameErr != nil {
-			return nil, huma.Error400BadRequest(filenameErr.Error())
-		}
-		media.OriginalFilename = filename
-		columns = append(columns, "original_filename")
-	}
-	if len(columns) == 0 {
+	if input.Body.AltText == nil && input.Body.OriginalFilename == nil {
 		return nil, huma.Error400BadRequest("alt_text or original_filename is required")
 	}
-	_, err = h.db.NewUpdate().Model(&media).Column(columns...).Where("id = ?", input.PathID).Exec(ctx)
-	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to update media")
+	if _, err := applyMediaUpdateWithDB(ctx, h.db, media, nil, input.Body.AltText, input.Body.OriginalFilename); err != nil {
+		return nil, err
 	}
 
 	return &UpdateMediaOutput{Body: struct {

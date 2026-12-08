@@ -382,7 +382,7 @@ func buildCatalog() []Capability {
 	publicMediaCarousel := publicMedia
 	publicMediaCarousel.MinCount = 2
 	instagramCarousel := publicMediaCarousel
-	instagramCarousel.MaxCount = 20
+	instagramCarousel.MaxCount = providerlimits.InstagramCarouselMaxItems
 	threadsThreadMedia := publicMedia
 	threadsThreadMedia.MinCount = 0
 	threadsCarousel := MediaConstraint{
@@ -407,10 +407,10 @@ func buildCatalog() []Capability {
 	}
 	mastodonVideo := MediaConstraint{MinCount: 1, MaxCount: 1, AllowedMIMEs: []string{"video/mp4", "video/quicktime", "video/webm"}, MaxSizeBytes: 99 * 1024 * 1024}
 	linkedinVideo := MediaConstraint{MinCount: 1, MaxCount: 1, AllowedMIMEs: []string{"video/mp4"}, MaxSizeBytes: 500 * 1024 * 1024, MaxDurationSeconds: 30 * 60}
-	tiktokVideo := MediaConstraint{MinCount: 1, MaxCount: 1, AllowedMIMEs: []string{"video/mp4", "video/quicktime", "video/webm"}, MaxSizeBytes: 4 * 1024 * 1024 * 1024, MaxDurationSeconds: 10 * 60, AspectRatios: []string{"9:16", "1:1"}}
+	tiktokVideo := MediaConstraint{MinCount: 1, MaxCount: 1, AllowedMIMEs: []string{"video/mp4", "video/quicktime", "video/webm"}, MaxSizeBytes: providerlimits.TikTokVideoMaxBytes, MaxDurationSeconds: providerlimits.TikTokVideoMaxDurationSeconds, AspectRatios: []string{"9:16", "1:1"}}
 	tiktokVideo.RequiresPublicURL = true
 	tiktokVideo.RequiresHTTPSFetchable = true
-	discordVideo := MediaConstraint{MinCount: 1, MaxCount: 1, AllowedMIMEs: []string{"video/mp4", "video/quicktime", "video/webm"}, MaxSizeBytes: 10 * 1024 * 1024}
+	discordVideo := MediaConstraint{MinCount: 1, MaxCount: 1, AllowedMIMEs: []string{"video/mp4", "video/quicktime", "video/webm"}, MaxSizeBytes: providerlimits.DiscordAttachmentMaxBytes}
 	pinterestImage := MediaConstraint{
 		MinCount: 1, MaxCount: 1, AllowedMIMEs: []string{"image/jpeg", "image/png", "image/webp"},
 		MaxSizeBytes: 20 * 1024 * 1024, RequiresPublicURL: true, RequiresHTTPSFetchable: true,
@@ -429,7 +429,7 @@ func buildCatalog() []Capability {
 	publicShortVideo.RequiresHTTPSFetchable = true
 	tiktokPhotos := MediaConstraint{
 		MinCount:               1,
-		MaxCount:               35,
+		MaxCount:               providerlimits.TikTokPhotoMaxCount,
 		AllowedMIMEs:           []string{"image/jpeg", "image/webp"},
 		MaxSizeBytes:           20 * 1024 * 1024,
 		MaxShortSide:           providerlimits.TikTokPhotoMaxShortSidePixels,
@@ -468,18 +468,18 @@ func buildCatalog() []Capability {
 	}
 
 	return []Capability{
-		defaultQueued(Capability{Provider: ProviderX, Profile: models.ContentProfileShortText, Label: "X post", TextLimit: 25_000, Media: text, Settings: xSettings(), Caveats: []string{"Text limits are reduced unless the connected account reports an active X subscription."}}),
-		defaultQueued(Capability{Provider: ProviderX, Profile: models.ContentProfileThread, Label: "X thread", TextLimit: 25_000, Media: xThreadMedia, Settings: optionalLinkSettings(xSettings()), Caveats: []string{"Text and video limits are reduced unless the connected account reports an active X subscription."}}),
-		defaultQueued(Capability{Provider: ProviderX, Profile: models.ContentProfileLinkShare, Label: "X link", TextLimit: 25_000, Media: text, Settings: append(linkSettings(), xSettings()...), Caveats: []string{"Text limits are reduced unless the connected account reports an active X subscription."}}),
-		defaultQueued(Capability{Provider: ProviderX, Profile: models.ContentProfileImagePost, Label: "X image post", TextLimit: 25_000, Media: MediaConstraint{MinCount: 1, MaxCount: 4, AllowedMIMEs: []string{"image/jpeg", "image/png", "image/webp", "image/gif"}}, Settings: xSettings(), Caveats: []string{"Text limits are reduced unless the connected account reports an active X subscription."}}),
-		defaultQueued(Capability{Provider: ProviderX, Profile: models.ContentProfileShortVideo, Label: "X video", TextLimit: 25_000, Media: xVideo, Settings: xSettings(), Caveats: []string{"Text and video limits are reduced unless the connected account reports an active X subscription."}}),
-		defaultQueued(Capability{Provider: ProviderX, Profile: models.ContentProfileLongVideo, Label: "X video", TextLimit: 25_000, Media: xVideo, Settings: xSettings(), Caveats: []string{"Text and video limits are expanded only when the connected account reports an active X subscription."}}),
+		defaultQueued(Capability{Provider: ProviderX, Profile: models.ContentProfileShortText, Label: "X post", TextLimit: providerlimits.XPremiumTextLimit, Media: text, Settings: xSettings(), Caveats: []string{"Text limits are reduced unless the connected account reports an active X subscription."}}),
+		defaultQueued(Capability{Provider: ProviderX, Profile: models.ContentProfileThread, Label: "X thread", TextLimit: providerlimits.XPremiumTextLimit, Media: xThreadMedia, Settings: optionalLinkSettings(xSettings()), Caveats: []string{"Text and video limits are reduced unless the connected account reports an active X subscription."}}),
+		defaultQueued(Capability{Provider: ProviderX, Profile: models.ContentProfileLinkShare, Label: "X link", TextLimit: providerlimits.XPremiumTextLimit, Media: text, Settings: append(linkSettings(), xSettings()...), Caveats: []string{"Text limits are reduced unless the connected account reports an active X subscription."}}),
+		defaultQueued(Capability{Provider: ProviderX, Profile: models.ContentProfileImagePost, Label: "X image post", TextLimit: providerlimits.XPremiumTextLimit, Media: MediaConstraint{MinCount: 1, MaxCount: 4, AllowedMIMEs: []string{"image/jpeg", "image/png", "image/webp", "image/gif"}}, Settings: xSettings(), Caveats: []string{"Text limits are reduced unless the connected account reports an active X subscription."}}),
+		defaultQueued(Capability{Provider: ProviderX, Profile: models.ContentProfileShortVideo, Label: "X video", TextLimit: providerlimits.XPremiumTextLimit, Media: xVideo, Settings: xSettings(), Caveats: []string{"Text and video limits are reduced unless the connected account reports an active X subscription."}}),
+		defaultQueued(Capability{Provider: ProviderX, Profile: models.ContentProfileLongVideo, Label: "X video", TextLimit: providerlimits.XPremiumTextLimit, Media: xVideo, Settings: xSettings(), Caveats: []string{"Text and video limits are expanded only when the connected account reports an active X subscription."}}),
 
-		defaultQueued(Capability{Provider: ProviderBluesky, Profile: models.ContentProfileShortText, Label: "Bluesky post", TextLimit: 300, Media: text, Settings: blueskySettings()}),
-		defaultQueued(Capability{Provider: ProviderBluesky, Profile: models.ContentProfileThread, Label: "Bluesky thread", TextLimit: 300, Media: MediaConstraint{VideoExclusive: true, MinCount: 0, MaxCount: providerlimits.BlueskyImageMaxCount, AllowedMIMEs: []string{"image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4"}, MaxImageSizeBytes: blueskyImageMaxBytes, MaxSizeBytes: providerlimits.BlueskyVideoMaxBytes, MaxDurationSeconds: providerlimits.BlueskyVideoMaxDurationSeconds}, Settings: blueskySettings()}),
-		defaultQueued(Capability{Provider: ProviderBluesky, Profile: models.ContentProfileLinkShare, Label: "Bluesky link", TextLimit: 300, Media: text, Settings: blueskySettings()}),
-		defaultQueued(Capability{Provider: ProviderBluesky, Profile: models.ContentProfileImagePost, Label: "Bluesky images", TextLimit: 300, Media: MediaConstraint{MinCount: 1, MaxCount: providerlimits.BlueskyImageMaxCount, AllowedMIMEs: []string{"image/jpeg", "image/png", "image/webp", "image/gif"}, MaxImageSizeBytes: blueskyImageMaxBytes, MaxSizeBytes: providerlimits.BlueskyVideoMaxBytes}, Settings: blueskySettings()}),
-		defaultQueued(Capability{Provider: ProviderBluesky, Profile: models.ContentProfileShortVideo, Label: "Bluesky video", TextLimit: 300, Media: blueskyVideo, Settings: blueskySettings()}),
+		defaultQueued(Capability{Provider: ProviderBluesky, Profile: models.ContentProfileShortText, Label: "Bluesky post", TextLimit: providerlimits.BlueskyPostMaxGraphemes, Media: text, Settings: blueskySettings()}),
+		defaultQueued(Capability{Provider: ProviderBluesky, Profile: models.ContentProfileThread, Label: "Bluesky thread", TextLimit: providerlimits.BlueskyPostMaxGraphemes, Media: MediaConstraint{VideoExclusive: true, MinCount: 0, MaxCount: providerlimits.BlueskyImageMaxCount, AllowedMIMEs: []string{"image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4"}, MaxImageSizeBytes: blueskyImageMaxBytes, MaxSizeBytes: providerlimits.BlueskyVideoMaxBytes, MaxDurationSeconds: providerlimits.BlueskyVideoMaxDurationSeconds}, Settings: blueskySettings()}),
+		defaultQueued(Capability{Provider: ProviderBluesky, Profile: models.ContentProfileLinkShare, Label: "Bluesky link", TextLimit: providerlimits.BlueskyPostMaxGraphemes, Media: text, Settings: blueskySettings()}),
+		defaultQueued(Capability{Provider: ProviderBluesky, Profile: models.ContentProfileImagePost, Label: "Bluesky images", TextLimit: providerlimits.BlueskyPostMaxGraphemes, Media: MediaConstraint{MinCount: 1, MaxCount: providerlimits.BlueskyImageMaxCount, AllowedMIMEs: []string{"image/jpeg", "image/png", "image/webp", "image/gif"}, MaxImageSizeBytes: blueskyImageMaxBytes, MaxSizeBytes: providerlimits.BlueskyVideoMaxBytes}, Settings: blueskySettings()}),
+		defaultQueued(Capability{Provider: ProviderBluesky, Profile: models.ContentProfileShortVideo, Label: "Bluesky video", TextLimit: providerlimits.BlueskyPostMaxGraphemes, Media: blueskyVideo, Settings: blueskySettings()}),
 
 		defaultQueued(Capability{Provider: ProviderDevNull, Profile: models.ContentProfileShortText, Label: "dev/null commit", TextLimit: providerlimits.DevNullMaxBodyCharacters, Media: text, Settings: devnullSettings()}),
 		defaultQueued(Capability{Provider: ProviderDevNull, Profile: models.ContentProfileThread, Label: "dev/null thread", TextLimit: providerlimits.DevNullMaxBodyCharacters, Media: text, Settings: devnullSettings()}),
@@ -533,16 +533,16 @@ func buildCatalog() []Capability {
 		defaultQueued(Capability{Provider: ProviderFacebook, Profile: models.ContentProfileShortVideo, Label: "Facebook Reel/video", TextLimit: 63206, Media: publicShortVideo, RequiresPublicMedia: true, Settings: facebookSettings()}),
 		defaultQueued(Capability{Provider: ProviderFacebook, Profile: models.ContentProfileLongVideo, Label: "Facebook video", TextLimit: 63206, Media: longVideo, RequiresPublicMedia: true, Settings: facebookSettings()}),
 
-		defaultQueued(Capability{Provider: ProviderInstagram, Profile: models.ContentProfileImagePost, Label: "Instagram feed", TextLimit: 2200, Media: publicImage, RequiresPublicMedia: true, Settings: instagramSettings(models.ContentProfileImagePost), Content: instagramAltTextConstraint()}),
-		defaultQueued(Capability{Provider: ProviderInstagram, Profile: models.ContentProfileCarousel, Label: "Instagram carousel", TextLimit: 2200, Media: instagramCarousel, RequiresPublicMedia: true, Settings: instagramSettings(models.ContentProfileCarousel), Content: instagramAltTextConstraint()}),
+		defaultQueued(Capability{Provider: ProviderInstagram, Profile: models.ContentProfileImagePost, Label: "Instagram feed", TextLimit: providerlimits.InstagramCaptionMaxCharacters, Media: publicImage, RequiresPublicMedia: true, Settings: instagramSettings(models.ContentProfileImagePost), Content: instagramAltTextConstraint()}),
+		defaultQueued(Capability{Provider: ProviderInstagram, Profile: models.ContentProfileCarousel, Label: "Instagram carousel", TextLimit: providerlimits.InstagramCaptionMaxCharacters, Media: instagramCarousel, RequiresPublicMedia: true, Settings: instagramSettings(models.ContentProfileCarousel), Content: instagramAltTextConstraint()}),
 		defaultQueued(Capability{Provider: ProviderInstagram, Profile: models.ContentProfileStory, Label: "Instagram Story", Media: publicStory, RequiresPublicMedia: true, RequiresAppReview: true, Settings: instagramSettings(models.ContentProfileStory)}),
-		defaultQueued(Capability{Provider: ProviderInstagram, Profile: models.ContentProfileShortVideo, Label: "Instagram Reel", TextLimit: 2200, Media: publicShortVideo, RequiresPublicMedia: true, Settings: instagramSettings(models.ContentProfileShortVideo)}),
+		defaultQueued(Capability{Provider: ProviderInstagram, Profile: models.ContentProfileShortVideo, Label: "Instagram Reel", TextLimit: providerlimits.InstagramCaptionMaxCharacters, Media: publicShortVideo, RequiresPublicMedia: true, Settings: instagramSettings(models.ContentProfileShortVideo)}),
 
 		defaultQueued(Capability{Provider: ProviderYouTube, Profile: models.ContentProfileShortVideo, Label: "YouTube Short", TextLimit: providerlimits.YouTubeDescriptionMaxBytes, TitleRequired: true, DescriptionRequired: false, Media: shortVideo, Settings: youtubeSettings(), Caveats: []string{"Unaudited Google projects can force uploads private."}}),
 		defaultQueued(Capability{Provider: ProviderYouTube, Profile: models.ContentProfileLongVideo, Label: "YouTube video", TextLimit: providerlimits.YouTubeDescriptionMaxBytes, TitleRequired: true, DescriptionRequired: false, Media: longVideo, Settings: youtubeSettings(), Caveats: []string{"Unaudited Google projects can force uploads private."}}),
 
-		defaultQueued(Capability{Provider: ProviderTikTok, Profile: models.ContentProfileShortVideo, Label: "TikTok video", TextLimit: 2200, Media: tiktokVideo, RequiresPublicMedia: true, RequiresAppReview: true, Settings: tiktokSettings(), Notices: tiktokNotices(tiktokVideoNoun)}),
-		defaultQueued(Capability{Provider: ProviderTikTok, Profile: models.ContentProfileCarousel, Label: "TikTok photo post", TextLimit: 4000, Media: tiktokPhotos, RequiresPublicMedia: true, RequiresAppReview: true, Settings: tiktokSettings(), Notices: tiktokNotices(tiktokPhotoNoun)}),
+		defaultQueued(Capability{Provider: ProviderTikTok, Profile: models.ContentProfileShortVideo, Label: "TikTok video", TextLimit: providerlimits.TikTokCaptionMaxUTF16, Media: tiktokVideo, RequiresPublicMedia: true, RequiresAppReview: true, Settings: tiktokSettings(), Notices: tiktokNotices(tiktokVideoNoun)}),
+		defaultQueued(Capability{Provider: ProviderTikTok, Profile: models.ContentProfileCarousel, Label: "TikTok photo post", TextLimit: providerlimits.TikTokPhotoDescriptionMaxUTF16, Media: tiktokPhotos, RequiresPublicMedia: true, RequiresAppReview: true, Settings: tiktokSettings(), Notices: tiktokNotices(tiktokPhotoNoun)}),
 
 		defaultQueued(Capability{Provider: ProviderPinterest, Profile: models.ContentProfileImagePost, Label: "Pinterest Pin", TextLimit: 800, Media: pinterestImage, RequiresPublicMedia: true, Settings: pinterestSettings(), RequiresAppReview: true, UnavailableReason: "Pinterest delivery is not enabled until provider access and certification are complete."}),
 		defaultQueued(Capability{Provider: ProviderPinterest, Profile: models.ContentProfileCarousel, Label: "Pinterest multi-image Pin", TextLimit: 800, Media: pinterestCarousel, RequiresPublicMedia: true, Settings: pinterestSettings(), RequiresAppReview: true, UnavailableReason: "Pinterest delivery is not enabled until provider access and certification are complete."}),
@@ -555,10 +555,10 @@ func buildCatalog() []Capability {
 		defaultQueued(Capability{Provider: ProviderTelegram, Profile: models.ContentProfileImagePost, Label: "Telegram media", TextLimit: 1024, Media: telegramMedia, Settings: telegramSettings()}),
 		defaultQueued(Capability{Provider: ProviderTelegram, Profile: models.ContentProfileShortVideo, Label: "Telegram video", TextLimit: 1024, Media: telegramMedia, Settings: telegramSettings()}),
 
-		defaultQueued(Capability{Provider: ProviderDiscord, Profile: models.ContentProfileShortText, Label: "Discord message", TextLimit: 2000, Media: text, MediaShapes: []string{MediaShapeText, MediaShapeLink}, Settings: discordSettings()}),
-		defaultQueued(Capability{Provider: ProviderDiscord, Profile: models.ContentProfileImagePost, Label: "Discord attachment", TextLimit: 2000, Media: MediaConstraint{MinCount: 1, MaxCount: 10, AllowedMIMEs: []string{"image/jpeg", "image/png", "image/webp", "image/gif"}, MaxSizeBytes: 10 * 1024 * 1024}, Settings: discordSettings()}),
-		defaultQueued(Capability{Provider: ProviderDiscord, Profile: models.ContentProfileShortVideo, Label: "Discord video", TextLimit: 2000, Media: discordVideo, Settings: discordSettings()}),
-		defaultQueued(Capability{Provider: ProviderDiscord, Profile: models.ContentProfileLongVideo, Label: "Discord video", TextLimit: 2000, Media: discordVideo, Settings: discordSettings()}),
+		defaultQueued(Capability{Provider: ProviderDiscord, Profile: models.ContentProfileShortText, Label: "Discord message", TextLimit: providerlimits.DiscordMessageMaxRunes, Media: text, MediaShapes: []string{MediaShapeText, MediaShapeLink}, Settings: discordSettings()}),
+		defaultQueued(Capability{Provider: ProviderDiscord, Profile: models.ContentProfileImagePost, Label: "Discord attachment", TextLimit: providerlimits.DiscordMessageMaxRunes, Media: MediaConstraint{MinCount: 1, MaxCount: providerlimits.DiscordAttachmentMaxCount, AllowedMIMEs: []string{"image/jpeg", "image/png", "image/webp", "image/gif"}, MaxSizeBytes: providerlimits.DiscordAttachmentMaxBytes}, Settings: discordSettings()}),
+		defaultQueued(Capability{Provider: ProviderDiscord, Profile: models.ContentProfileShortVideo, Label: "Discord video", TextLimit: providerlimits.DiscordMessageMaxRunes, Media: discordVideo, Settings: discordSettings()}),
+		defaultQueued(Capability{Provider: ProviderDiscord, Profile: models.ContentProfileLongVideo, Label: "Discord video", TextLimit: providerlimits.DiscordMessageMaxRunes, Media: discordVideo, Settings: discordSettings()}),
 	}
 }
 
@@ -858,7 +858,7 @@ func ResolveCatalog(provider string, catalog []Capability, input ResolveInput) R
 
 	intent := firstCapabilityIntent(*selected)
 	if formatSelectionRequired {
-		message := fmt.Sprintf("Choose how this content should be published on %s", providerDisplayName(provider))
+		message := fmt.Sprintf("Choose how this content should be published on %s", ProviderDisplayName(provider))
 		issues = append(issues, validationIssue("format_selection_required", message, provider, selected.Profile, "output_profile"))
 	}
 	segmentStrategy := destinationSegmentStrategy(*selected, len(input.Segments))
@@ -1026,10 +1026,6 @@ func ProviderDisplayName(provider string) string {
 		return name
 	}
 	return provider
-}
-
-func providerDisplayName(provider string) string {
-	return ProviderDisplayName(provider)
 }
 
 func selectDestinationCapability(catalog []Capability, provider string, input ResolveInput, shape, preset string) *Capability {
@@ -1540,7 +1536,7 @@ func ProviderTextLimit(provider string) (int, bool) {
 	if provider == ProviderX {
 		// Legacy post validation has no connected-account context, so it must
 		// keep X's standard limit. Account-aware publications use the resolver.
-		return 280, true
+		return providerlimits.XStandardTextLimit, true
 	}
 	limit := 0
 	for _, capability := range All() {
@@ -1595,51 +1591,38 @@ func NormalizeMediaTextLinkSettings(provider string, mediaCount int, settings ma
 	if mediaCount == 0 || len(settings) == 0 {
 		return settings
 	}
-	switch strings.ToLower(strings.TrimSpace(provider)) {
-	case ProviderX, ProviderThreads, ProviderMastodon, ProviderPixelfed, ProviderLinkedIn, ProviderFacebook, ProviderInstagram:
-		if _, hasURL := settings["url"]; !hasURL {
-			if _, hasLinkURL := settings["link_url"]; !hasLinkURL {
-				return settings
-			}
-		}
-		normalized := make(map[string]any, len(settings))
-		for key, value := range settings {
-			normalized[key] = value
-		}
-		delete(normalized, "url")
-		delete(normalized, "link_url")
-		return normalized
-	default:
+	if !providerlimits.NativeLinkRuleFor(provider).StripStaleFields {
 		return settings
 	}
+	if _, hasURL := settings["url"]; !hasURL {
+		if _, hasLinkURL := settings["link_url"]; !hasLinkURL {
+			return settings
+		}
+	}
+	normalized := maps.Clone(settings)
+	delete(normalized, "url")
+	delete(normalized, "link_url")
+	return normalized
 }
 
 // NormalizeResolvedSettings keeps stale native link fields from a previous
-// destination format from failing capability resolution. Native link fields
-// are valid for the explicit link-share format only on providers that expose
-// them there.
+// destination format from failing capability resolution.
 func NormalizeResolvedSettings(provider, profile string, settings map[string]any) map[string]any {
-	if len(settings) == 0 || profile == models.ContentProfileLinkShare {
+	if len(settings) == 0 || profile == models.ContentProfileLinkShare || !providerlimits.NativeLinkRuleFor(provider).StripStaleFields {
 		return settings
 	}
-	switch strings.ToLower(strings.TrimSpace(provider)) {
-	case ProviderX, ProviderThreads, ProviderMastodon, ProviderPixelfed, ProviderLinkedIn, ProviderFacebook, ProviderInstagram:
-		var normalized map[string]any
-		for _, key := range []string{"url", "link_url", "link_title", "link_description"} {
-			if _, ok := settings[key]; !ok {
-				continue
-			}
-			if normalized == nil {
-				normalized = make(map[string]any, len(settings))
-				for existingKey, value := range settings {
-					normalized[existingKey] = value
-				}
-			}
-			delete(normalized, key)
+	var normalized map[string]any
+	for _, key := range []string{"url", "link_url", "link_title", "link_description"} {
+		if _, ok := settings[key]; !ok {
+			continue
 		}
-		if normalized != nil {
-			return normalized
+		if normalized == nil {
+			normalized = maps.Clone(settings)
 		}
+		delete(normalized, key)
+	}
+	if normalized != nil {
+		return normalized
 	}
 	return settings
 }
@@ -1923,7 +1906,7 @@ func ValidateTextContent(capability Capability, body, title, description string,
 		if err := providerlimits.ValidateYouTubeDescription(value); err != nil {
 			issues = append(issues, ValidationIssue{Severity: "error", Code: "description_invalid", Message: err.Error(), Provider: provider, Profile: profile, Field: field})
 		}
-	} else if capability.TextLimit > 0 && TextLength(provider, body) > capability.TextLimit {
+	} else if capability.TextLimit > 0 && providerlimits.TextLength(provider, body) > capability.TextLimit {
 		issues = append(issues, ValidationIssue{Severity: "error", Code: "text_too_long", Message: fmt.Sprintf("Text is over the %d character limit", capability.TextLimit), Provider: provider, Profile: profile, Field: "body"})
 	}
 	if capability.TitleRequired && strings.TrimSpace(title) == "" {
@@ -2111,7 +2094,7 @@ func validateSettingDefinition(capability Capability, field SettingDefinition, s
 	if field.Constraints.MinLength > 0 && len([]rune(value)) < field.Constraints.MinLength {
 		issues = append(issues, settingValidationIssue(capability, field, "setting_too_short", fmt.Sprintf("%s is too short", field.Label)))
 	}
-	if field.Constraints.MaxLength > 0 && len([]rune(value)) > field.Constraints.MaxLength {
+	if field.Constraints.MaxLength > 0 && settingValueLength(capability.Provider, field.Key, value) > field.Constraints.MaxLength {
 		issues = append(issues, settingValidationIssue(capability, field, "setting_too_long", fmt.Sprintf("%s is too long", field.Label)))
 	}
 	if field.Constraints.Minimum != nil || field.Constraints.Maximum != nil {
@@ -2155,6 +2138,13 @@ func validateSettingDefinition(capability Capability, field SettingDefinition, s
 		}
 	}
 	return issues
+}
+
+func settingValueLength(provider, key, value string) int {
+	if provider == ProviderTikTok && key == "photo_title" {
+		return providerlimits.UTF16Length(value)
+	}
+	return len([]rune(value))
 }
 
 // ValidateDefaultSettings checks only values supplied for a reusable preset.
@@ -2263,7 +2253,7 @@ func validDefaultSettingType(field SettingDefinition, value any) bool {
 }
 
 func validateTextConstraint(capability Capability, field, value string, constraint TextConstraint) []ValidationIssue {
-	length := TextLength(capability.Provider, value)
+	length := providerlimits.TextLength(capability.Provider, value)
 	if capability.Provider == ProviderYouTube && (field == "title" || field == "alt_text") {
 		length = len([]rune(value))
 	}
@@ -2950,33 +2940,29 @@ func xSettings() []SettingDefinition {
 	}
 }
 
-func mastodonSettings() []SettingDefinition {
+func fediverseStatusSettings(pollUnavailableReason, pollHelp string) []SettingDefinition {
 	return []SettingDefinition{
 		{Key: "visibility", Label: "Visibility", Type: "select", Options: []string{"public", "unlisted", "private", "direct"}},
 		{Key: "spoiler_text", Label: "Content warning", Type: "text"},
 		{Key: "sensitive", Label: "Sensitive media", Type: "boolean"},
 		{Key: "language", Label: "Language", Type: "tags", Control: "language", Help: "BCP 47 language tag."},
-		{Key: "poll_options", Label: "Poll", Type: "textarea", Control: "poll", Scope: SettingScopeSegment, MediaShapes: []string{MediaShapeText}, Constraints: SettingConstraint{MinItems: 2, MaxItems: 4}, Conflicts: []SettingCondition{{Key: "media", Operator: "present"}}, Help: "Poll limits come from the connected Mastodon server."},
+		{Key: "poll_options", Label: "Poll", Type: "textarea", Control: "poll", Scope: SettingScopeSegment, MediaShapes: []string{MediaShapeText}, Constraints: SettingConstraint{MinItems: 2, MaxItems: 4}, Conflicts: []SettingCondition{{Key: "media", Operator: "present"}}, UnavailableReason: pollUnavailableReason, Help: pollHelp},
 		{Key: "poll_expires_in_seconds", Label: "Poll duration", Type: "number", Scope: SettingScopeSegment, Dependencies: []SettingCondition{{Key: "poll_options", Operator: "present"}}},
 		{Key: "poll_multiple", Label: "Allow multiple choices", Type: "boolean", Scope: SettingScopeSegment, Dependencies: []SettingCondition{{Key: "poll_options", Operator: "present"}}},
 		{Key: "poll_hide_totals", Label: "Hide totals until the poll ends", Type: "boolean", Scope: SettingScopeSegment, Dependencies: []SettingCondition{{Key: "poll_options", Operator: "present"}}},
-		{Key: "quote_url", Label: "Quote post", Type: "url", Control: "quote_url", Capability: "quote_policy", UnavailableReason: "The connected instance has not advertised a compatible quote-post API."},
-		{Key: "interaction_policy", Label: "Who can interact", Type: "select", Capability: "interaction_policy", UnavailableReason: "The connected instance has not advertised interaction policies."},
-		{Key: "focal_point", Label: "Focal point", Type: "text", Control: "focal_point", Scope: SettingScopeMediaItem},
 	}
 }
 
+func mastodonSettings() []SettingDefinition {
+	return append(fediverseStatusSettings("", "Poll limits come from the connected Mastodon server."),
+		SettingDefinition{Key: "quote_url", Label: "Quote post", Type: "url", Control: "quote_url", Capability: "quote_policy", UnavailableReason: "The connected instance has not advertised a compatible quote-post API."},
+		SettingDefinition{Key: "interaction_policy", Label: "Who can interact", Type: "select", Capability: "interaction_policy", UnavailableReason: "The connected instance has not advertised interaction policies."},
+		SettingDefinition{Key: "focal_point", Label: "Focal point", Type: "text", Control: "focal_point", Scope: SettingScopeMediaItem},
+	)
+}
+
 func pixelfedSettings() []SettingDefinition {
-	return []SettingDefinition{
-		{Key: "visibility", Label: "Visibility", Type: "select", Options: []string{"public", "unlisted", "private", "direct"}},
-		{Key: "spoiler_text", Label: "Content warning", Type: "text"},
-		{Key: "sensitive", Label: "Sensitive media", Type: "boolean"},
-		{Key: "language", Label: "Language", Type: "tags", Control: "language", Help: "BCP 47 language tag."},
-		{Key: "poll_options", Label: "Poll", Type: "textarea", Control: "poll", Scope: SettingScopeSegment, MediaShapes: []string{MediaShapeText}, Constraints: SettingConstraint{MinItems: 2, MaxItems: 4}, Conflicts: []SettingCondition{{Key: "media", Operator: "present"}}, UnavailableReason: "Poll publishing is not verified for Pixelfed.", Help: "Choose a text version or post without the poll."},
-		{Key: "poll_expires_in_seconds", Label: "Poll duration", Type: "number", Scope: SettingScopeSegment, Dependencies: []SettingCondition{{Key: "poll_options", Operator: "present"}}},
-		{Key: "poll_multiple", Label: "Allow multiple choices", Type: "boolean", Scope: SettingScopeSegment, Dependencies: []SettingCondition{{Key: "poll_options", Operator: "present"}}},
-		{Key: "poll_hide_totals", Label: "Hide totals until the poll ends", Type: "boolean", Scope: SettingScopeSegment, Dependencies: []SettingCondition{{Key: "poll_options", Operator: "present"}}},
-	}
+	return fediverseStatusSettings("Poll publishing is not verified for Pixelfed.", "Choose a text version or post without the poll.")
 }
 
 func peertubeSettings() []SettingDefinition {
@@ -3046,7 +3032,7 @@ func linkedinSettings() []SettingDefinition {
 		{Key: "reshare_disabled", Label: "Disable reshares", Type: "boolean"},
 		{Key: "poll_options", Label: "Poll", Type: "textarea", Control: "poll", Scope: SettingScopeSegment, MediaShapes: []string{MediaShapeText}, Constraints: SettingConstraint{MinItems: 2, MaxItems: 4, MaxLength: 30}, Conflicts: []SettingCondition{{Key: "media", Operator: "present"}}, Capability: "polls"},
 		{Key: "poll_question", Label: "Poll question", Type: "text", Scope: SettingScopeSegment, Constraints: SettingConstraint{MaxLength: 140}, Dependencies: []SettingCondition{{Key: "poll_options", Operator: "present"}}},
-		{Key: "poll_duration", Label: "Poll duration", Type: "select", Scope: SettingScopeSegment, Options: []string{"ONE_DAY", "THREE_DAYS", "SEVEN_DAYS", "FOURTEEN_DAYS", "ONE_WEEK", "TWO_WEEKS"}, Dependencies: []SettingCondition{{Key: "poll_options", Operator: "present"}}},
+		{Key: "poll_duration", Label: "Poll duration", Type: "select", Scope: SettingScopeSegment, Options: providerlimits.LinkedInPollDurationOptions(), Dependencies: []SettingCondition{{Key: "poll_options", Operator: "present"}}},
 		{Key: "article_title", Label: "Article title", Type: "text"},
 		{Key: "article_description", Label: "Article description", Type: "textarea"},
 		{Key: "thumbnail_media_id", Label: "Video thumbnail", Type: "media", Control: "media_picker", MediaShapes: []string{MediaShapeVideo}, UnavailableReason: "LinkedIn does not expose thumbnail upload for this publishing flow."},

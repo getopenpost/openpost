@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf16"
 
 	"github.com/openpost/backend/internal/textutil"
 
@@ -29,7 +28,6 @@ const (
 	tiktokVideoInboxInitURL      = "https://open.tiktokapis.com/v2/post/publish/inbox/video/init/"
 	tiktokContentInitURL         = "https://open.tiktokapis.com/v2/post/publish/content/init/"
 	tiktokPublishStatusURL       = "https://open.tiktokapis.com/v2/post/publish/status/fetch/"
-	tiktokTitleMaxUnits          = 2200
 	tiktokVideoListURL           = "https://open.tiktokapis.com/v2/video/list/?fields=id,create_time,title,video_description,share_url,like_count,comment_count,share_count,view_count"
 	tiktokMaxChunkSize           = 64 * 1024 * 1024
 	tiktokChunkUploadMaxAttempts = 4
@@ -258,7 +256,7 @@ func (t *TikTokAdapter) UploadMedia(_ context.Context, _ string, _ string, _ str
 }
 
 func (t *TikTokAdapter) UploadMediaWithMetadata(ctx context.Context, accessToken, _ string, req UploadMediaRequest) (string, error) {
-	if !isTikTokUploadMode(req.Settings) {
+	if !providerlimits.IsTikTokUploadMode(req.Settings) {
 		return "", fmt.Errorf("tiktok file upload is available for Upload/Inbox mode only")
 	}
 	if reason := t.postingModeUnavailableReason(req.Settings); reason != "" {
@@ -295,7 +293,7 @@ func (t *TikTokAdapter) publish(ctx context.Context, accessToken string, req *Pu
 	if reason := t.postingModeUnavailableReason(req.Settings); reason != "" {
 		return "", fmt.Errorf("tiktok: %s", reason)
 	}
-	if !isTikTokUploadMode(req.Settings) || req.Profile == "carousel" || allTikTokMediaImages(req.Media) {
+	if !providerlimits.IsTikTokUploadMode(req.Settings) || req.Profile == "carousel" || allTikTokMediaImages(req.Media) {
 		if err := validateTikTokPublicMediaURLs(req.PlatformMediaIDs); err != nil {
 			return "", err
 		}
@@ -648,11 +646,11 @@ func validateTikTokPhotoPost(req *PublishRequest) (postingMethod, title, descrip
 	}
 	title = settingString(req.Settings, "photo_title")
 	description = strings.TrimSpace(req.Content)
-	if utf16Length(title) > 90 {
-		return "", "", "", fmt.Errorf("tiktok photo titles support at most 90 UTF-16 code units")
+	if providerlimits.UTF16Length(title) > providerlimits.TikTokPhotoTitleMaxUTF16 {
+		return "", "", "", fmt.Errorf("tiktok photo titles support at most %d UTF-16 code units", providerlimits.TikTokPhotoTitleMaxUTF16)
 	}
-	if utf16Length(description) > 4000 {
-		return "", "", "", fmt.Errorf("tiktok photo descriptions support at most 4000 UTF-16 code units")
+	if providerlimits.UTF16Length(description) > providerlimits.TikTokPhotoDescriptionMaxUTF16 {
+		return "", "", "", fmt.Errorf("tiktok photo descriptions support at most %d UTF-16 code units", providerlimits.TikTokPhotoDescriptionMaxUTF16)
 	}
 	return postingMethod, title, description, nil
 }
@@ -799,7 +797,7 @@ func (t *TikTokAdapter) postingModeUnavailableReason(settings map[string]interfa
 
 func (t *TikTokAdapter) AccountCapabilityKeyInput(input AccountCapabilityInput) string {
 	mode := "direct"
-	if isTikTokUploadMode(input.Settings) {
+	if providerlimits.IsTikTokUploadMode(input.Settings) {
 		mode = "upload"
 	}
 	return mode + "|" + strings.Join(t.postingMethods(), ",")
@@ -814,7 +812,7 @@ func (t *TikTokAdapter) ResolveAccountPublishingCapabilities(ctx context.Context
 			SettingOptions:    settingOptions,
 		}, nil
 	}
-	if isTikTokUploadMode(input.Settings) {
+	if providerlimits.IsTikTokUploadMode(input.Settings) {
 		return AccountCapabilityResult{
 			Revision:       "tiktok-upload-v1",
 			SettingOptions: settingOptions,
@@ -1159,48 +1157,15 @@ func isTikTokScopeDeniedCode(code string) bool {
 }
 
 func tiktokTitle(content string) string {
-	title := strings.TrimSpace(content)
-	return truncateUTF16(title, tiktokTitleMaxUnits)
-}
-
-func utf16Length(value string) int {
-	return len(utf16.Encode([]rune(value)))
-}
-
-func truncateUTF16(value string, limit int) string {
-	if limit <= 0 || value == "" {
-		return ""
-	}
-	units := 0
-	runes := []rune(value)
-	for index, character := range runes {
-		next := utf16.RuneLen(character)
-		if next < 0 {
-			next = 1
-		}
-		if units+next > limit {
-			return string(runes[:index])
-		}
-		units += next
-	}
-	return value
-}
-
-func isTikTokUploadMode(settings map[string]interface{}) bool {
-	mode := strings.ToUpper(strings.TrimSpace(settingString(settings, "content_posting_method")))
-	return mode == "UPLOAD" || mode == "MEDIA_UPLOAD"
+	return providerlimits.TruncateUTF16(strings.TrimSpace(content), providerlimits.TikTokCaptionMaxUTF16)
 }
 
 func tiktokPostingMethod(settings map[string]interface{}) (string, error) {
-	mode := strings.ToUpper(strings.TrimSpace(settingString(settings, "content_posting_method")))
-	switch mode {
-	case "DIRECT_POST":
-		return mode, nil
-	case "UPLOAD", "MEDIA_UPLOAD":
-		return "UPLOAD", nil
-	default:
+	method, ok := providerlimits.TikTokPostingMethod(settings)
+	if !ok {
 		return "", fmt.Errorf("tiktok publishing requires an explicit posting method")
 	}
+	return method, nil
 }
 
 func truncateRunes(value string, max int) string {

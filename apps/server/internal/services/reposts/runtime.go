@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
@@ -17,7 +19,6 @@ import (
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
-	"github.com/openpost/backend/internal/services/publisher"
 	"github.com/uptrace/bun"
 )
 
@@ -159,12 +160,23 @@ func (s *Service) MarkAmbiguousWrite(ctx context.Context, payload string) {
 	var input struct {
 		ExecutionID string `json:"execution_id"`
 	}
-	if json.Unmarshal([]byte(payload), &input) != nil || input.ExecutionID == "" {
+	if err := json.Unmarshal([]byte(payload), &input); err != nil {
+		log.Printf("Cannot reconcile ambiguous repost: invalid job payload: %v", err)
+		return
+	}
+	if input.ExecutionID == "" {
+		log.Print("Cannot reconcile ambiguous repost: missing execution ID")
 		return
 	}
 	execution, _, err := s.loadExecutionRule(ctx, input.ExecutionID, StatusReady)
-	if err == nil && execution != nil {
-		_ = s.failExecution(ctx, execution, "ambiguous_provider_result", "The worker stopped during the provider repost. OpenPost did not retry because the provider result may be ambiguous.")
+	if err != nil {
+		log.Printf("Cannot load ambiguous repost execution %s: %v", input.ExecutionID, err)
+		return
+	}
+	if execution != nil {
+		if err := s.failExecution(ctx, execution, "ambiguous_provider_result", "The worker stopped during the provider repost. OpenPost did not retry because the provider result may be ambiguous."); err != nil {
+			log.Printf("Cannot mark ambiguous repost execution %s failed: %v", execution.ID, err)
+		}
 	}
 }
 
@@ -642,13 +654,13 @@ func (s *Service) persistUnrepostCheckpoint(ctx context.Context, execution *mode
 }
 
 func (s *Service) handleUnrepostFailure(ctx context.Context, execution *models.RepostExecution, unrepostErr error) error {
-	failure := publisher.ClassifyFailure(unrepostErr)
+	failure := deliveryfailure.Classify(unrepostErr)
 	if !failure.Retryable {
 		return s.failExecution(ctx, execution, "provider_unrepost_failed", "The provider refused to remove the preceding repost.")
 	}
 	now := time.Now().UTC()
 	execution.UnrepostAttempts++
-	retryAt := now.Add(publisher.RetryDelay(execution.UnrepostAttempts, failure.RetryAfter, 0))
+	retryAt := now.Add(deliveryfailure.RetryDelay(execution.UnrepostAttempts, failure.RetryAfter, 0))
 	if !retryAt.Before(execution.DeadlineAt) {
 		return s.failExecution(ctx, execution, "provider_unrepost_deadline", "The preceding repost could not be removed before the evaluation window ended.")
 	}
@@ -862,11 +874,13 @@ func (s *Service) enqueue(ctx context.Context, jobType, payload string, runAt ti
 }
 
 func (s *Service) recordEvent(ctx context.Context, execution models.RepostExecution, status, message string, metadata map[string]any) {
-	_, _ = s.lifecycle.Record(ctx, lifecycle.EventInput{
+	if _, err := s.lifecycle.Record(ctx, lifecycle.EventInput{
 		WorkspaceID: execution.WorkspaceID, PublicationID: execution.PublicationID, RenditionID: execution.RenditionID,
 		Type: "repost", Status: status, Message: message, Metadata: metadata,
 		IdempotencyKey: fmt.Sprintf("repost:%s:stage:%d:%s", execution.ID, execution.CurrentStage, execution.Status),
-	})
+	}); err != nil {
+		log.Printf("Cannot record repost execution %s event: %v", execution.ID, err)
+	}
 }
 
 //nolint:gocyclo

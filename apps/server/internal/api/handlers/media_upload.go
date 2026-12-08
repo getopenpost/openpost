@@ -649,10 +649,12 @@ func (h *MediaHandler) processUploadBytes(ctx context.Context, input mediaUpload
 		}
 	}
 	if mediaSourceSupportsDeduplication(source) && assetKind == "library" {
-		err = h.db.NewSelect().Model(&existing).
-			Where("workspace_id = ? AND file_hash = ? AND (asset_kind = ? OR asset_kind = '' OR asset_kind IS NULL)", input.WorkspaceID, fileHash, "library").
-			Scan(ctx)
-		if err == nil {
+		if existing, found, duplicateErr := h.findDuplicateMedia(ctx, input.WorkspaceID, fileHash, ""); duplicateErr != nil {
+			return nil, duplicateErr
+		} else if found {
+			if err := h.repairDimensionlessDirectUploadDuplicate(ctx, &existing, input.Content); err != nil {
+				return nil, errors.New("failed to prepare duplicate image metadata")
+			}
 			if err := h.persistStockMediaProvenance(ctx, existing.ID, input.StockProvenance); err != nil {
 				return nil, err
 			}

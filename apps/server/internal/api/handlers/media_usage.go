@@ -57,8 +57,12 @@ func (h *MediaHandler) mediaTagsByMedia(ctx context.Context, mediaIDs []string) 
 	return tags, nil
 }
 
-//nolint:gocyclo // Usage aggregation intentionally checks every independent reference surface.
 func (h *MediaHandler) mediaUsageSummaries(ctx context.Context, workspaceID string, mediaIDs []string) (map[string]mediaUsageSummary, error) {
+	return mediaUsageSummariesWithDB(ctx, h.db, workspaceID, mediaIDs)
+}
+
+//nolint:gocyclo // Usage aggregation intentionally checks every independent reference surface.
+func mediaUsageSummariesWithDB(ctx context.Context, db bun.IDB, workspaceID string, mediaIDs []string) (map[string]mediaUsageSummary, error) {
 	summaries := make(map[string]mediaUsageSummary, len(mediaIDs))
 	for _, mediaID := range mediaIDs {
 		summaries[mediaID] = mediaUsageSummary{}
@@ -69,7 +73,7 @@ func (h *MediaHandler) mediaUsageSummaries(ctx context.Context, workspaceID stri
 	// Count distinct posts in SQL without transferring every reference. Group by
 	// stored status so the existing Unicode-aware status normalization still applies.
 	var publicationRows []mediaPublicationUsageRow
-	err := h.db.NewRaw(`
+	err := db.NewRaw(`
 		SELECT reference.media_id, publication.status, COUNT(*) AS usage_count
 		FROM (
 			SELECT asset.media_id, asset.publication_id
@@ -134,7 +138,7 @@ func (h *MediaHandler) mediaUsageSummaries(ctx context.Context, workspaceID stri
 			MediaID string `bun:"media_id"`
 			Count   int    `bun:"usage_count"`
 		}
-		if err := h.db.NewRaw(query, bun.List(mediaIDs)).Scan(ctx, &rows); err != nil {
+		if err := db.NewRaw(query, bun.List(mediaIDs)).Scan(ctx, &rows); err != nil {
 			return nil, err
 		}
 		for _, row := range rows {
@@ -162,7 +166,7 @@ func (h *MediaHandler) mediaUsageSummaries(ctx context.Context, workspaceID stri
 			MediaID string `bun:"media_id"`
 			Count   int    `bun:"usage_count"`
 		}
-		if err := h.db.NewRaw(query, bun.List(mediaIDs)).Scan(ctx, &rows); err != nil {
+		if err := db.NewRaw(query, bun.List(mediaIDs)).Scan(ctx, &rows); err != nil {
 			return nil, err
 		}
 		for _, row := range rows {

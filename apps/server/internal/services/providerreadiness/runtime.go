@@ -380,9 +380,7 @@ func publicationOutputDigest(capability capabilities.Capability) (string, error)
 // readiness evidence rather than borrowing connect or publish certification.
 func OperationContract(provider string, operation Operation, enforceCertification bool, accountKind string) (CertificationContract, error) {
 	provider = strings.TrimSpace(provider)
-	if (provider != capabilities.ProviderPinterest || (operation != OperationDiscover && operation != OperationAnalytics)) &&
-		(provider != capabilities.ProviderTelegram || (operation != OperationObservation && operation != OperationAnalytics)) &&
-		(provider != capabilities.ProviderDiscord || operation != OperationAnalytics) {
+	if !AccountOperationSupported(provider, "", operation) {
 		return CertificationContract{}, errors.New("provider readiness operation is not implemented")
 	}
 	accountKind = normalizedPolicyToken(accountKind, "standard")

@@ -15,6 +15,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
+	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/queue"
@@ -140,6 +141,7 @@ func testPublicationAPIThroughWorker(t *testing.T, network string) {
 	service.SetProvider(key, adapter)
 	service.SetProviderReadiness(readiness)
 	worker := queue.NewWorker(db, "golden-publish", 10*time.Millisecond, service, tokens, nil)
+	worker.SetLane(jobregistry.LanePublish)
 	go worker.Start(t.Context())
 	t.Cleanup(func() {
 		worker.Quiesce()

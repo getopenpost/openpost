@@ -64,15 +64,6 @@ func (h *PostingScheduleHandler) ListSchedules(api huma.API) {
 			return nil, err
 		}
 
-		var workspace models.Workspace
-		if err := h.db.NewSelect().Model(&workspace).Where("id = ?", input.WorkspaceID).Scan(ctx); err != nil {
-			return nil, huma.Error500InternalServerError("failed to fetch workspace")
-		}
-		loc, err := time.LoadLocation(workspace.Timezone)
-		if err != nil {
-			loc = time.UTC
-		}
-
 		var schedules []models.PostingSchedule
 		query := h.db.NewSelect().
 			Model(&schedules).
@@ -86,7 +77,7 @@ func (h *PostingScheduleHandler) ListSchedules(api huma.API) {
 
 		resp := make([]PostingScheduleResponse, len(schedules))
 		for i, s := range schedules {
-			resp[i] = postingScheduleResponseForWorkspace(time.Now(), loc, s)
+			resp[i] = postingScheduleResponseFromModel(s)
 		}
 
 		return &ListPostingSchedulesOutput{Body: resp}, nil
@@ -123,7 +114,6 @@ func (h *PostingScheduleHandler) CreateSchedule(api huma.API) {
 	}, func(ctx context.Context, input *CreatePostingScheduleInput) (*CreatePostingScheduleOutput, error) {
 		userID := middleware.GetUserID(ctx)
 
-		// Validate inputs
 		if input.Body.UTCHour < 0 || input.Body.UTCHour > 23 {
 			return nil, huma.Error400BadRequest("utc_hour must be between 0 and 23")
 		}
@@ -138,15 +128,8 @@ func (h *PostingScheduleHandler) CreateSchedule(api huma.API) {
 			return nil, err
 		}
 
-		var workspace models.Workspace
-		if err := h.db.NewSelect().Model(&workspace).Where("id = ?", input.Body.WorkspaceID).Scan(ctx); err != nil {
-			return nil, huma.Error500InternalServerError("failed to fetch workspace")
-		}
-		loc, err := time.LoadLocation(workspace.Timezone)
-		if err != nil {
-			loc = time.UTC
-		}
-
+		// The column names predate wall-clock schedule semantics; local slot
+		// components are stored directly so DST changes keep the same local time.
 		utcDayOfWeek := input.Body.DayOfWeek
 		utcHour := input.Body.UTCHour
 		utcMinute := input.Body.UTCMinute
@@ -163,7 +146,9 @@ func (h *PostingScheduleHandler) CreateSchedule(api huma.API) {
 			if *input.Body.LocalMinute < 0 || *input.Body.LocalMinute > 59 {
 				return nil, huma.Error400BadRequest("local_minute must be between 0 and 59")
 			}
-			utcDayOfWeek, utcHour, utcMinute = encodeLocalScheduleForStorage(loc, *input.Body.LocalDayOfWeek, *input.Body.LocalHour, *input.Body.LocalMinute)
+			utcDayOfWeek = *input.Body.LocalDayOfWeek
+			utcHour = *input.Body.LocalHour
+			utcMinute = *input.Body.LocalMinute
 		}
 
 		schedule := &models.PostingSchedule{
@@ -181,7 +166,7 @@ func (h *PostingScheduleHandler) CreateSchedule(api huma.API) {
 			return nil, huma.Error500InternalServerError("failed to create schedule")
 		}
 
-		return &CreatePostingScheduleOutput{Body: postingScheduleResponseForWorkspace(time.Now(), loc, *schedule)}, nil
+		return &CreatePostingScheduleOutput{Body: postingScheduleResponseFromModel(*schedule)}, nil
 	})
 }
 
@@ -393,52 +378,24 @@ type NextAvailableSlotOutput struct {
 	}
 }
 
-type localizedScheduleSlot struct {
-	Schedule     models.PostingSchedule
-	LocalWeekday int
-	LocalHour    int
-	LocalMinute  int
-}
-
-func localizeScheduleSlot(_ time.Time, _ *time.Location, schedule models.PostingSchedule) localizedScheduleSlot {
-	return localizedScheduleSlot{
-		Schedule:     schedule,
-		LocalWeekday: schedule.DayOfWeek,
-		LocalHour:    schedule.UTCHour,
-		LocalMinute:  schedule.UTCMinute,
-	}
-}
-
 func sameMinute(a, b time.Time) bool {
 	return a.UTC().Truncate(time.Minute).Equal(b.UTC().Truncate(time.Minute))
 }
 
 func postingScheduleResponseFromModel(schedule models.PostingSchedule) PostingScheduleResponse {
 	return PostingScheduleResponse{
-		ID:          schedule.ID,
-		WorkspaceID: schedule.WorkspaceID,
-		UTCHour:     schedule.UTCHour,
-		UTCMinute:   schedule.UTCMinute,
-		DayOfWeek:   schedule.DayOfWeek,
-		Label:       schedule.Label,
-		IsActive:    schedule.IsActive,
-		CreatedAt:   schedule.CreatedAt.Format(time.RFC3339),
+		ID:             schedule.ID,
+		WorkspaceID:    schedule.WorkspaceID,
+		UTCHour:        schedule.UTCHour,
+		UTCMinute:      schedule.UTCMinute,
+		DayOfWeek:      schedule.DayOfWeek,
+		LocalHour:      schedule.UTCHour,
+		LocalMinute:    schedule.UTCMinute,
+		LocalDayOfWeek: schedule.DayOfWeek,
+		Label:          schedule.Label,
+		IsActive:       schedule.IsActive,
+		CreatedAt:      schedule.CreatedAt.Format(time.RFC3339),
 	}
-}
-
-func postingScheduleResponseForWorkspace(reference time.Time, loc *time.Location, schedule models.PostingSchedule) PostingScheduleResponse {
-	resp := postingScheduleResponseFromModel(schedule)
-	localized := localizeScheduleSlot(reference, loc, schedule)
-	resp.LocalHour = localized.LocalHour
-	resp.LocalMinute = localized.LocalMinute
-	resp.LocalDayOfWeek = localized.LocalWeekday
-	return resp
-}
-
-// The column names predate wall-clock schedule semantics. Keep the local values
-// unchanged so a 09:00 slot remains at 09:00 when the workspace enters or leaves DST.
-func encodeLocalScheduleForStorage(_ *time.Location, localDayOfWeek, localHour, localMinute int) (int, int, int) {
-	return localDayOfWeek, localHour, localMinute
 }
 
 type scheduleCandidate struct {
@@ -481,21 +438,16 @@ func findNextConfiguredScheduleSlotTime(
 		return nil, time.Time{}
 	}
 
-	localizedSlots := make([]localizedScheduleSlot, 0, len(schedules))
-	for _, schedule := range schedules {
-		localizedSlots = append(localizedSlots, localizeScheduleSlot(now, loc, schedule))
-	}
-
 	for dayOffset := 0; dayOffset < 30; dayOffset++ {
 		dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc).AddDate(0, 0, dayOffset)
 
 		candidates := make([]scheduleCandidate, 0)
 
-		for _, slot := range localizedSlots {
-			if slot.LocalWeekday != int(dayStart.Weekday()) {
+		for _, schedule := range schedules {
+			if schedule.DayOfWeek != int(dayStart.Weekday()) {
 				continue
 			}
-			slotTime := time.Date(dayStart.Year(), dayStart.Month(), dayStart.Day(), slot.LocalHour, slot.LocalMinute, 0, 0, loc)
+			slotTime := time.Date(dayStart.Year(), dayStart.Month(), dayStart.Day(), schedule.UTCHour, schedule.UTCMinute, 0, 0, loc)
 			// Scheduling rejects a slot whose random delay could run it before now.
 			if !slotTime.Add(-time.Duration(max(workspaceDelayMinutes, 0)) * time.Minute).After(now) {
 				continue
@@ -503,7 +455,7 @@ func findNextConfiguredScheduleSlotTime(
 			if isSlotOccupied(scheduledPublications, slotTime, workspaceDelayMinutes) {
 				continue
 			}
-			candidates = append(candidates, scheduleCandidate{schedule: slot.Schedule, when: slotTime})
+			candidates = append(candidates, scheduleCandidate{schedule: schedule, when: slotTime})
 		}
 
 		sort.Slice(candidates, func(i, j int) bool { return candidates[i].when.Before(candidates[j].when) })
@@ -513,6 +465,47 @@ func findNextConfiguredScheduleSlotTime(
 	}
 
 	return nil, time.Time{}
+}
+
+// loadWorkspaceNextSlot loads a workspace's active posting schedules and
+// upcoming scheduled publications, then computes the next open slot. When no
+// active schedule exists, built-in daily suggestions are used so a first post
+// can still be queued.
+func loadWorkspaceNextSlot(
+	ctx context.Context,
+	db bun.IDB,
+	workspaceID string,
+	now time.Time,
+	loc *time.Location,
+	randomDelayMinutes int,
+) (*models.PostingSchedule, time.Time, bool, error) {
+	var schedules []models.PostingSchedule
+	if err := db.NewSelect().
+		Model(&schedules).
+		Where("workspace_id = ?", workspaceID).
+		Where("is_active = ?", true).
+		Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, time.Time{}, false, errors.New("failed to fetch schedules")
+	}
+
+	suggested := len(schedules) == 0
+	if suggested {
+		schedules = suggestedPostingSchedules(workspaceID)
+	}
+
+	var scheduledPublications []models.Publication
+	if err := db.NewSelect().
+		Model(&scheduledPublications).
+		Where("workspace_id = ?", workspaceID).
+		Where("status = ?", models.PublicationStatusScheduled).
+		Where("scheduled_at >= ?", now.UTC().Add(-24*time.Hour)).
+		Order("scheduled_at ASC").
+		Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, time.Time{}, suggested, errors.New("failed to fetch scheduled publications")
+	}
+
+	nextSlot, nextSlotTime := findNextConfiguredScheduleSlotTime(now, loc, schedules, scheduledPublications, randomDelayMinutes)
+	return nextSlot, nextSlotTime, suggested, nil
 }
 
 func (h *PostingScheduleHandler) SuggestSchedule(api huma.API) {
@@ -540,7 +533,6 @@ func (h *PostingScheduleHandler) SuggestSchedule(api huma.API) {
 			return nil, err
 		}
 
-		// Get workspace timezone
 		var workspace models.Workspace
 		err := h.db.NewSelect().Model(&workspace).Where("id = ?", input.Body.WorkspaceID).Scan(ctx)
 		if err != nil {
@@ -694,14 +686,12 @@ func (h *PostingScheduleHandler) GetNextAvailableSlot(api huma.API) {
 			return nil, err
 		}
 
-		// Get workspace timezone
 		var workspace models.Workspace
 		err := h.db.NewSelect().Model(&workspace).Where("id = ?", input.WorkspaceID).Scan(ctx)
 		if err != nil {
 			return nil, huma.Error500InternalServerError("failed to fetch workspace")
 		}
 
-		// Load timezone
 		loc, err := time.LoadLocation(workspace.Timezone)
 		if err != nil {
 			loc = time.UTC
@@ -709,37 +699,12 @@ func (h *PostingScheduleHandler) GetNextAvailableSlot(api huma.API) {
 
 		now := time.Now().In(loc)
 
-		// Query active schedules
-		var schedules []models.PostingSchedule
-		query := h.db.NewSelect().
-			Model(&schedules).
-			Where("workspace_id = ?", input.WorkspaceID).
-			Where("is_active = ?", true)
-
-		if err := query.Scan(ctx); err != nil {
-			return nil, huma.Error500InternalServerError("failed to fetch schedules")
+		nextSlot, nextSlotTime, suggested, err := loadWorkspaceNextSlot(
+			ctx, h.db, input.WorkspaceID, now, loc, workspace.RandomDelayMinutes,
+		)
+		if err != nil {
+			return nil, huma.Error500InternalServerError(err.Error())
 		}
-
-		// A workspace without a posting schedule still has a next slot: the
-		// suggested daily times, so a first post can be queued before anyone
-		// sets up a schedule.
-		suggested := len(schedules) == 0
-		if suggested {
-			schedules = suggestedPostingSchedules(input.WorkspaceID)
-		}
-
-		var scheduledPublications []models.Publication
-		publicationQuery := h.db.NewSelect().
-			Model(&scheduledPublications).
-			Where("workspace_id = ?", input.WorkspaceID).
-			Where("status = ?", "scheduled").
-			Where("scheduled_at >= ?", now.UTC().Add(-24*time.Hour)).
-			Order("scheduled_at ASC")
-		if err := publicationQuery.Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return nil, huma.Error500InternalServerError("failed to fetch scheduled publications")
-		}
-
-		nextSlot, nextSlotTime := findNextConfiguredScheduleSlotTime(now, loc, schedules, scheduledPublications, workspace.RandomDelayMinutes)
 
 		if nextSlotTime.IsZero() {
 			return &NextAvailableSlotOutput{Body: struct {

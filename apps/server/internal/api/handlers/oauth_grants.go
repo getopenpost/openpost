@@ -245,10 +245,7 @@ func revokeSharedAccountGrant(ctx context.Context, db bun.IDB, account models.So
 }
 
 func (h *OAuthHandler) revokeProviderAuthorization(ctx context.Context, account models.SocialAccount) error {
-	key := account.Platform
-	if account.Platform == mastodonProvider || account.Platform == "bluesky" {
-		key = platform.AccountProviderKey(account.Platform, account.InstanceURL, "")
-	}
+	key := platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState)
 	adapter, _ := h.provider(key)
 	revoker, ok := adapter.(platform.AuthorizationRevoker)
 	if !ok {

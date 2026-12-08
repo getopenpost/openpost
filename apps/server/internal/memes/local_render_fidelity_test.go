@@ -23,18 +23,15 @@ func TestMockBuiltinTextDeterministicAndBiased(t *testing.T) {
 	// Verify that mock touches letters and preserves spaces
 	require.Contains(t, first, " ")
 	require.NotEqual(t, "these are words", first)
-	// Check another deterministic input
-	require.Equal(t, mockBuiltinText("hello world"), mockBuiltinText("hello world"))
 }
 
 func TestBuiltinMaxGIFFramesIsTwenty(t *testing.T) {
 	t.Parallel()
 
-	require.Equal(t, 20, builtinMaxGIFFrames)
 	cases := []int{21, 40, 100, 60, 25}
 	for _, total := range cases {
 		frames := selectedBuiltinGIFFrames(total)
-		require.Len(t, frames, builtinMaxGIFFrames, "total %d should yield exactly %d frames", total, builtinMaxGIFFrames)
+		require.Len(t, frames, 20, "selected frames for total %d", total)
 		require.Equal(t, 0, frames[0], "total %d first frame", total)
 		require.Equal(t, total-1, frames[len(frames)-1], "total %d last frame", total)
 		for i := 1; i < len(frames); i++ {

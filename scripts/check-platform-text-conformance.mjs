@@ -11,7 +11,7 @@
 // and counting rules; account-specific limit resolution stays in the web app.
 // Media limits shared by the capability catalogue and provider validators
 // belong in apps/server/internal/providerlimits/.
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -49,7 +49,13 @@ export function parseTypeScriptTextFacts(source) {
   return { constants, limits };
 }
 
-export function parseGoTextFacts({ capabilities, textLength, youtube, devnull }) {
+export function parseGoTextFacts({
+  capabilities,
+  textLength,
+  youtube,
+  devnull,
+  providerLimitsSources,
+}) {
   const providerSlugs = new Map(
     [...capabilities.matchAll(/^\s*(Provider\w+)\s*=\s*"([^"]+)"/gm)].map((match) => [
       match[1],
@@ -58,13 +64,14 @@ export function parseGoTextFacts({ capabilities, textLength, youtube, devnull })
   );
   if (providerSlugs.size === 0) throw new Error("Go provider constants are missing");
 
-  const providerConstants = {
-    YouTubeDescriptionMaxBytes: undefined,
-    DevNullMaxBodyCharacters: undefined,
-  };
+  const combinedLimitsSource = [
+    textLength,
+    youtube,
+    devnull ?? "",
+    ...(providerLimitsSources ?? []),
+  ].join("\n");
   // Some capability limits reference another provider-limits constant rather
-  // than a literal, so
-  // follow one-level identifier references to the numeric literal.
+  // than a literal, so follow identifier references to the numeric literal.
   const goIntConstant = (source, name, seen = new Set()) => {
     if (seen.has(name)) return undefined;
     seen.add(name);
@@ -73,12 +80,13 @@ export function parseGoTextFacts({ capabilities, textLength, youtube, devnull })
     const raw = match[1];
     return /^[\d_]+$/.test(raw) ? parseIntLiteral(raw) : goIntConstant(source, raw, seen);
   };
-  for (const [source, name] of [
-    [youtube, "YouTubeDescriptionMaxBytes"],
-    [devnull ?? "", "DevNullMaxBodyCharacters"],
-  ]) {
-    providerConstants[name] = goIntConstant(source, name);
-  }
+  const resolveGoLimit = (raw) => {
+    if (/^[\d_]+$/.test(raw)) return parseIntLiteral(raw);
+    if (raw.startsWith("providerlimits.")) {
+      return goIntConstant(combinedLimitsSource, raw.slice("providerlimits.".length));
+    }
+    return undefined;
+  };
 
   const byProvider = new Map();
   const tuplePattern =
@@ -86,17 +94,14 @@ export function parseGoTextFacts({ capabilities, textLength, youtube, devnull })
   for (const match of capabilities.matchAll(tuplePattern)) {
     const slug = providerSlugs.get(match[1]);
     if (!slug) throw new Error(`Go provider constant ${match[1]} has no slug`);
-    const raw = match[3];
-    const limit = raw.startsWith("providerlimits.")
-      ? providerConstants[raw.slice("providerlimits.".length)]
-      : parseIntLiteral(raw);
+    const limit = resolveGoLimit(match[3]);
     if (limit === undefined) continue;
     if (!byProvider.has(slug)) byProvider.set(slug, []);
     byProvider.get(slug).push({ profile: match[2], limit });
   }
 
   const standardMatch = capabilities.match(
-    /if provider == ProviderX \{[^}]*?return\s+([\d_]+),\s*true/s,
+    /if provider == ProviderX \{[^}]*?return\s+([\d_]+|providerlimits\.\w+),\s*true/s,
   );
   if (!standardMatch) throw new Error("Go ProviderTextLimit X branch is missing");
 
@@ -106,7 +111,7 @@ export function parseGoTextFacts({ capabilities, textLength, youtube, devnull })
     return Number.parseInt(match[1], 10);
   };
 
-  const standard = parseIntLiteral(standardMatch[1]);
+  const standard = resolveGoLimit(standardMatch[1]);
   const limits = new Map(
     [...byProvider].map(([slug, entries]) => [
       slug,
@@ -123,7 +128,7 @@ export function parseGoTextFacts({ capabilities, textLength, youtube, devnull })
     constants: {
       xStandard: standard,
       xPremium: byProvider.get("x")?.[0]?.limit,
-      youtubeDescriptionMaxBytes: providerConstants.YouTubeDescriptionMaxBytes,
+      youtubeDescriptionMaxBytes: goIntConstant(combinedLimitsSource, "YouTubeDescriptionMaxBytes"),
       xTransformedURLLength: urlLength(textLength, "XTransformedURLLength"),
       mastodonURLLength: urlLength(textLength, "MastodonCountedURLLength"),
     },
@@ -162,24 +167,19 @@ export function platformTextConformanceProblems(ts, go) {
 }
 
 async function validatePlatformTextConformance(root = repositoryRoot) {
-  const [tsSource, capabilities, textLength, youtube] = await Promise.all(
-    [
-      "packages/platform-text/src/index.ts",
-      "apps/server/internal/capabilities/capabilities.go",
-      "apps/server/internal/providerlimits/text.go",
-      "apps/server/internal/providerlimits/youtube.go",
-    ].map((file) => readFile(path.join(root, file), "utf8")),
+  const limitsDir = path.join(root, "apps/server/internal/providerlimits");
+  const limitFiles = (await readdir(limitsDir)).filter(
+    (f) => f.endsWith(".go") && !f.endsWith("_test.go"),
   );
-  // devnull.go is in-flight work; when absent, devnull entries resolve through
-  // the TypeScript side only and the per-platform comparison still applies
-  // wherever both sides maintain the provider.
-  const devnull = await readFile(
-    path.join(root, "apps/server/internal/providerlimits/devnull.go"),
-    "utf8",
-  ).catch(() => "");
+  const [tsSource, capabilities, textLength, ...providerLimitsSources] = await Promise.all([
+    readFile(path.join(root, "packages/platform-text/src/index.ts"), "utf8"),
+    readFile(path.join(root, "apps/server/internal/capabilities/capabilities.go"), "utf8"),
+    readFile(path.join(limitsDir, "text.go"), "utf8"),
+    ...limitFiles.map((file) => readFile(path.join(limitsDir, file), "utf8")),
+  ]);
   return platformTextConformanceProblems(
     parseTypeScriptTextFacts(tsSource),
-    parseGoTextFacts({ capabilities, textLength, youtube, devnull }),
+    parseGoTextFacts({ capabilities, textLength, providerLimitsSources }),
   );
 }
 

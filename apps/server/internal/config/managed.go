@@ -39,9 +39,13 @@ type ManagedSettingDefinition struct {
 	Kind        ManagedSettingKind
 	Secret      bool
 	Optional    bool
+	MinValue    *int64
+	MaxValue    *int64
 	EnvVars     []string
 	Options     []ManagedSettingOption
 }
+
+func int64Ptr(v int64) *int64 { return &v }
 
 var managedSettingDefinitions = []ManagedSettingDefinition{
 	{Key: "OPENPOST_DISABLE_REGISTRATIONS", Group: "accounts", Label: "Disable new registrations", Description: "Stop new password and identity-provider registrations once the first account exists. Invitations and existing users are not affected.", Kind: ManagedSettingBoolean, EnvVars: []string{"OPENPOST_DISABLE_REGISTRATIONS"}},
@@ -75,7 +79,7 @@ var managedSettingDefinitions = []ManagedSettingDefinition{
 	{Key: "OPENPOST_CLOUDFLARE_EMAIL_API_TOKEN", Group: "email", Label: "Cloudflare API token", Description: "Scoped token used only for transactional email delivery.", Kind: ManagedSettingSecret, Secret: true, Optional: true, EnvVars: []string{"OPENPOST_CLOUDFLARE_EMAIL_API_TOKEN"}},
 	{Key: "OPENPOST_EMAIL_DELIVERY_WEBHOOK_SECRET", Group: "email", Label: "Email delivery webhook secret", Description: "Write-only HMAC secret used to authenticate delivery outcome callbacks.", Kind: ManagedSettingSecret, Secret: true, Optional: true, EnvVars: []string{"OPENPOST_EMAIL_DELIVERY_WEBHOOK_SECRET"}},
 	{Key: "OPENPOST_SMTP_HOST", Group: "email", Label: "SMTP host", Description: "Hostname of the SMTP server.", Kind: ManagedSettingString, Optional: true, EnvVars: []string{"OPENPOST_SMTP_HOST"}},
-	{Key: "OPENPOST_SMTP_PORT", Group: "email", Label: "SMTP port", Description: "Port used to connect to the SMTP server.", Kind: ManagedSettingInteger, EnvVars: []string{"OPENPOST_SMTP_PORT"}},
+	{Key: "OPENPOST_SMTP_PORT", Group: "email", Label: "SMTP port", Description: "Port used to connect to the SMTP server.", Kind: ManagedSettingInteger, MinValue: int64Ptr(1), MaxValue: int64Ptr(65535), EnvVars: []string{"OPENPOST_SMTP_PORT"}},
 	{Key: "OPENPOST_SMTP_USERNAME", Group: "email", Label: "SMTP username", Description: "Optional SMTP authentication username.", Kind: ManagedSettingString, Optional: true, EnvVars: []string{"OPENPOST_SMTP_USERNAME"}},
 	{Key: "OPENPOST_SMTP_PASSWORD", Group: "email", Label: "SMTP password", Description: "Password used when the SMTP server requires authentication.", Kind: ManagedSettingSecret, Secret: true, Optional: true, EnvVars: []string{"OPENPOST_SMTP_PASSWORD"}},
 	{Key: "OPENPOST_SMTP_TLS_MODE", Group: "email", Label: "SMTP TLS mode", Description: "Transport security used for the SMTP connection.", Kind: ManagedSettingEnum, EnvVars: []string{"OPENPOST_SMTP_TLS_MODE"}, Options: []ManagedSettingOption{{Value: "starttls", Label: "STARTTLS"}, {Value: "tls", Label: "TLS"}, {Value: "none", Label: "None"}}},
@@ -325,11 +329,16 @@ var managedSettingValidators = map[ManagedSettingKind]managedSettingValidator{
 		if err != nil {
 			return "", fmt.Errorf("must be an integer")
 		}
-		if parsed < 0 {
+		if definition.MinValue != nil && definition.MaxValue != nil {
+			if parsed < *definition.MinValue || parsed > *definition.MaxValue {
+				return "", fmt.Errorf("must be between %d and %d", *definition.MinValue, *definition.MaxValue)
+			}
+		} else if definition.MinValue != nil {
+			if parsed < *definition.MinValue {
+				return "", fmt.Errorf("must be at least %d", *definition.MinValue)
+			}
+		} else if parsed < 0 {
 			return "", fmt.Errorf("must be zero or greater")
-		}
-		if definition.Key == "OPENPOST_SMTP_PORT" && (parsed < 1 || parsed > 65535) {
-			return "", fmt.Errorf("must be between 1 and 65535")
 		}
 		return strconv.FormatInt(parsed, 10), nil
 	},

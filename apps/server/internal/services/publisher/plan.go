@@ -19,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/services/publicationlink"
 	"github.com/openpost/backend/internal/services/publicationpoll"
 	"github.com/openpost/backend/internal/services/publicationsource"
+	"github.com/openpost/backend/internal/settingx"
 	"github.com/openpost/backend/internal/textutil"
 	"github.com/uptrace/bun"
 )
@@ -171,9 +172,9 @@ func (s *Service) renditionReadiness(
 	if authorization != nil && authorization.PolicyMode == publicationauth.PolicyScheduled {
 		readiness.operation = providerreadiness.OperationPublishScheduled
 	}
-	settings := map[string]any{}
-	if err := json.Unmarshal([]byte(rendition.SettingsJSON), &settings); err != nil {
-		return writeReadiness{}, fmt.Errorf("decode rendition %s settings: %w", settingsKind, err)
+	settings, err := settingx.DecodePersisted[any](rendition.SettingsJSON, settingsKind+" rendition settings")
+	if err != nil {
+		return writeReadiness{}, err
 	}
 	readiness.policyMode = providerreadiness.PublicationPolicyMode(*account, readiness.capability, settings)
 	if authorization != nil && authorization.ProviderPolicyMode != readiness.policyMode {
@@ -244,8 +245,11 @@ func (s *Service) buildDeliveryPlan(
 	if err != nil {
 		return nil, err
 	}
-	plan := &deliveryPlan{deliveryTarget: target, baseSettings: map[string]any{}, legacy: len(rows) == 0}
-	_ = json.Unmarshal([]byte(rendition.SettingsJSON), &plan.baseSettings)
+	settings, err := settingx.DecodePersisted[any](rendition.SettingsJSON, "rendition settings")
+	if err != nil {
+		return nil, err
+	}
+	plan := &deliveryPlan{deliveryTarget: target, baseSettings: settings, legacy: len(rows) == 0}
 	if plan.baseSettings == nil {
 		plan.baseSettings = map[string]any{}
 	}
@@ -309,8 +313,10 @@ func (s *Service) prepareSegments(ctx context.Context, plan *deliveryPlan, rows 
 	sourceSettings := make([]map[string]any, 0, len(canonical))
 	hasPoll := false
 	for _, source := range canonical {
-		var settings map[string]any
-		_ = json.Unmarshal([]byte(source.SettingsJSON), &settings)
+		settings, err := settingx.DecodePersisted[any](source.SettingsJSON, "publication segment settings")
+		if err != nil {
+			return err
+		}
 		hasPoll = hasPoll || settings[publicationpoll.SettingsKey] != nil
 		sources[source.ID] = canonicalSource{PublicationSegment: source, settings: settings}
 		sourceSettings = append(sourceSettings, settings)
@@ -361,8 +367,10 @@ func (s *Service) resolveSegmentText(
 	hasPoll, joinedSingle bool,
 ) error {
 	row, account, rendition := segment.row, plan.account, plan.rendition
-	var settings map[string]any
-	_ = json.Unmarshal([]byte(row.SettingsJSON), &settings)
+	settings, err := settingx.DecodePersisted[any](row.SettingsJSON, "rendition segment settings")
+	if err != nil {
+		return err
+	}
 	source, hasSource := sources[row.PublicationSegmentID]
 	body, settings, err := resolveSegmentPoll(plan, row, canonical, source, hasSource, sourceSettings, hasPoll && joinedSingle, settings)
 	if err != nil {
@@ -387,13 +395,7 @@ func (s *Service) resolveSegmentText(
 	destination := maps.Clone(plan.baseSettings)
 	segmentDescription := posttext.ProjectEquivalentText(row.Description, body, delivered)
 	renditionDescription := posttext.ProjectEquivalentText(rendition.Description, body, delivered)
-	for _, values := range []map[string]any{settings, destination} {
-		for _, key := range []string{"description", "video_description"} {
-			if value, ok := values[key].(string); ok {
-				values[key] = posttext.ProjectEquivalentText(value, body, delivered)
-			}
-		}
-	}
+	projectDescriptionSettings(body, delivered, settings, destination)
 	field, caption, err := publicationsource.DeliveryCaption(settings, rendition.Platform, account.InstanceURL)
 	if err != nil {
 		return fmt.Errorf("caption mention validation: %w", err)
@@ -415,6 +417,16 @@ func (s *Service) resolveSegmentText(
 	segment.description = textutil.FirstNonEmptyRaw(segmentDescription, renditionDescription)
 	segment.settings = merged
 	return nil
+}
+
+func projectDescriptionSettings(body, delivered string, targets ...map[string]any) {
+	for _, values := range targets {
+		for _, key := range []string{"description", "video_description"} {
+			if value, ok := values[key].(string); ok {
+				values[key] = posttext.ProjectEquivalentText(value, body, delivered)
+			}
+		}
+	}
 }
 
 // resolveSegmentPoll applies the segment's poll choice. Joined outputs resolve
@@ -459,9 +471,6 @@ func normalizedSettings(settings map[string]any) (map[string]any, error) {
 	return normalized, nil
 }
 
-// validatePreparedSegment runs every remaining check that can reject an
-// output before the first provider write of the rendition.
-// capabilityMedia lists the attachments still delivered with a segment.
 func capabilityMedia(attachments []models.MediaAttachment) []capabilities.MediaItem {
 	items := make([]capabilities.MediaItem, 0, len(attachments))
 	for _, media := range attachments {
@@ -472,6 +481,8 @@ func capabilityMedia(attachments []models.MediaAttachment) []capabilities.MediaI
 	return items
 }
 
+// validatePreparedSegment runs every remaining check that can reject an
+// output before the first provider write of the rendition.
 func (s *Service) validatePreparedSegment(ctx context.Context, plan *deliveryPlan, segment *preparedSegment) error {
 	account := plan.account
 	if validator, ok := plan.provider.(platform.MentionTargetValidator); ok && !plan.legacy {
@@ -553,8 +564,10 @@ func (s *Service) loadSegmentMedia(ctx context.Context, segmentIDs []string) (ma
 		item := loaded[row.SegmentID]
 		item.attachments = append(item.attachments, row.MediaAttachment)
 		item.altTexts = append(item.altTexts, textutil.FirstNonEmptyRaw(row.AltText, row.MediaAttachment.AltText))
-		itemSettings := map[string]any{}
-		_ = json.Unmarshal([]byte(row.SettingsJSON), &itemSettings)
+		itemSettings, err := settingx.DecodePersisted[any](row.SettingsJSON, "rendition segment media settings")
+		if err != nil {
+			return nil, err
+		}
 		if itemSettings == nil {
 			itemSettings = map[string]any{}
 		}

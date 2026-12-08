@@ -8,7 +8,6 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
-	"github.com/openpost/backend/internal/models"
 	"github.com/uptrace/bun"
 )
 
@@ -473,14 +472,17 @@ func (h *ImageEditorHandler) ensureEnabled() error {
 
 func (h *ImageEditorHandler) requireAccess(ctx context.Context, workspaceID string, edit bool) (bool, error) {
 	userID := middleware.GetUserID(ctx)
-	role, ok, err := workspaceRole(ctx, h.db, workspaceID, userID)
+	readAllowed, err := workspaceReadAllowed(ctx, h.db, workspaceID, userID)
 	if err != nil {
 		return false, huma.Error500InternalServerError(errValidateWorkspaceAccess)
 	}
-	if !ok {
+	if !readAllowed {
 		return false, huma.Error403Forbidden(errWorkspaceAccessDenied)
 	}
-	canEdit := role == models.WorkspaceRoleAdmin || role == models.WorkspaceRoleEditor
+	canEdit, err := workspaceEditAllowed(ctx, h.db, workspaceID, userID)
+	if err != nil {
+		return false, huma.Error500InternalServerError(errValidateWorkspaceAccess)
+	}
 	if edit && !canEdit {
 		return false, huma.Error403Forbidden("workspace is read-only for this user")
 	}

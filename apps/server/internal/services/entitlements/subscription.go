@@ -277,3 +277,11 @@ func CheckWithDB(ctx context.Context, service Service, db bun.IDB, req Request) 
 	}
 	return service.Check(ctx, req)
 }
+
+// RequiresTransactionalAdmission reports whether quota checks for service are
+// backed by mutable stored state and must therefore run inside a locked
+// workspace transaction rather than an unlocked preflight shortcut.
+func RequiresTransactionalAdmission(service Service) bool {
+	_, stored := service.(*SubscriptionService)
+	return stored
+}

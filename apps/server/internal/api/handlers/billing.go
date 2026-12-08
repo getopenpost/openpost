@@ -19,7 +19,6 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/entitlements"
-	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/usage"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/telemetry"
@@ -1026,81 +1025,19 @@ func (h *BillingHandler) checkBillingWorkspaceOrganization(ctx context.Context, 
 }
 
 func (h *BillingHandler) checkOrganizationAccess(ctx context.Context, organizationID, userID string, requireAdmin bool) error {
-	decision, err := identity.EvaluateOrganizationAccess(
-		ctx,
-		h.db,
-		organizationID,
-		userID,
-		middleware.GetSessionID(ctx),
-		middleware.GetTokenID(ctx),
-	)
-	if err != nil {
-		return huma.Error500InternalServerError("failed to check organization SSO access")
-	}
-	if !decision.Allowed {
-		return huma.Error403Forbidden("organization SSO authentication is required")
-	}
-	countQuery := h.db.NewSelect().
-		Model((*models.OrganizationMember)(nil)).
-		Where("organization_id = ? AND user_id = ?", organizationID, userID)
 	if requireAdmin {
-		countQuery = countQuery.Where("role IN (?)", bun.List([]string{models.OrganizationRoleOwner, models.OrganizationRoleAdmin}))
+		return requireOrganizationAdminAccess(ctx, h.db, organizationID, userID)
 	}
-	count, err := countQuery.Count(ctx)
-	if err != nil {
-		return huma.Error500InternalServerError("failed to check organization access")
-	}
-	if count == 0 {
-		if requireAdmin {
-			return huma.Error403Forbidden("organization admin role required")
-		}
-		return huma.Error403Forbidden("organization not accessible")
-	}
-	return nil
+	_, err := organizationMemberRecord(ctx, h.db, organizationID, userID)
+	return err
 }
 
 func (h *BillingHandler) checkOrganizationCredentialAccess(ctx context.Context, organizationID, userID string) error {
-	decision, err := identity.EvaluateOrganizationAccess(
-		ctx,
-		h.db,
-		organizationID,
-		userID,
-		middleware.GetSessionID(ctx),
-		middleware.GetTokenID(ctx),
-	)
-	if err != nil {
-		return huma.Error500InternalServerError("failed to check organization SSO access")
-	}
-	if !decision.Allowed {
-		return huma.Error403Forbidden("organization SSO authentication is required")
-	}
-	return nil
+	return requireOrganizationSSO(ctx, h.db, organizationID, userID)
 }
 
 func (h *BillingHandler) canManageOrganizationBilling(ctx context.Context, organizationID, userID string) (bool, error) {
-	decision, err := identity.EvaluateOrganizationAccess(
-		ctx,
-		h.db,
-		organizationID,
-		userID,
-		middleware.GetSessionID(ctx),
-		middleware.GetTokenID(ctx),
-	)
-	if err != nil {
-		return false, huma.Error500InternalServerError("failed to check organization SSO access")
-	}
-	if !decision.Allowed {
-		return false, nil
-	}
-	count, err := h.db.NewSelect().
-		Model((*models.OrganizationMember)(nil)).
-		Where("organization_id = ? AND user_id = ?", organizationID, userID).
-		Where("role IN (?)", bun.List([]string{models.OrganizationRoleOwner, models.OrganizationRoleAdmin})).
-		Count(ctx)
-	if err != nil {
-		return false, huma.Error500InternalServerError("failed to check organization billing access")
-	}
-	return count > 0, nil
+	return canAdministerOrganization(ctx, h.db, organizationID, userID)
 }
 
 func (h *BillingHandler) userEmail(ctx context.Context, userID string) (string, error) {

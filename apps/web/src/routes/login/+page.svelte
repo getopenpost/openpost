@@ -278,7 +278,7 @@
 		? m.auth_login_mfa_heading()
 		: invitation
 			? m.invite_landing_heading({ workspace: invitation.workspace_name })
-			: m.common_sign_in()}
+			: m.auth_login_heading()}
 	description={needsMfa
 		? m.auth_login_mfa_description()
 		: invitation

@@ -1133,6 +1133,7 @@
 	"public_home_privacy": "隐私政策",
 	"public_home_refunds": "退款政策",
 	"auth_login_title": "登录 - OpenPost",
+	"auth_login_heading": "登录",
 	"auth_login_loading": "正在登录…",
 	"auth_login_failed": "登录失败",
 	"auth_login_no_account": "还没有账号？",

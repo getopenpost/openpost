@@ -106,7 +106,9 @@ export const PLATFORM_COLORS = {
   youtube: "#dc2626",
   tiktok: "#18181b",
   pinterest: "#b91c1c",
+  reddit: "#ea580c",
   telegram: "#0ea5e9",
+  googlebusiness: "#2563eb",
 } as const;
 
 export const PLATFORM_COLOR_FALLBACK = "#6b7280";

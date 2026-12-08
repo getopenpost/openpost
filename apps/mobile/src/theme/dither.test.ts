@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { BUILTIN_THEME_FAMILIES } from "./builtins";
-import { nativeDitherActionMaterial } from "./validation";
+import { nativeDitherActionMaterial } from "./action-material";
 
 // Measure the pixels a user sees, including translucent theme containers.
 const rgb = (color: string) =>

@@ -17,7 +17,7 @@ import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 import { DitherPressable } from "./dither-pressable";
 import { ProtectedIcon } from "./protected-icon";
 import type { NativeProtectedIconRole } from "@/theme/protected-icons";
-import { nativeDitherActionMaterial } from "@/theme/validation";
+import { nativeDitherActionMaterial } from "@/theme/action-material";
 
 import { STATUS_LABEL } from "@/lib/format";
 import { pressHaptic } from "@/lib/haptics";

@@ -1,9 +1,9 @@
+import { RANGES, rangeLabel, useAnalyticsScope } from "@/lib/use-analytics-scope";
 import { NativeText as Text } from "@/components/native-text";
 import {
   analyticsCalendarPresetRange,
   type AnalyticsSort,
   type AnalyticsOverview,
-  type AnalyticsRangeDays,
 } from "@openpost/query-catalog";
 import { gradientSvg } from "@openpost/dither/paint";
 import {
@@ -36,20 +36,11 @@ import { trendBars } from "@/lib/analytics-chart";
 import { DitherPanel } from "@/components/dither-panel";
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
 import { BodyText, Button, ContentTitle, EmptyState, Screen } from "@/components/ui";
-import { analyticsAccountOptions } from "@/lib/analytics-accounts";
 import { DestinationChooser } from "@/components/destination-chooser";
 import { accountHandle, platformLabel } from "@/lib/format";
-import {
-  useAnalytics,
-  useSocialSets,
-  useWorkspaceId,
-  useWorkspaceCapabilities,
-} from "@/lib/queries";
+import { useWorkspaceId, useWorkspaceCapabilities } from "@/lib/queries";
 import { useNativeTheme } from "@/theme";
 
-const RANGES: readonly AnalyticsRangeDays[] = [7, 30, 90, 365, 0];
-const rangeLabel = (days: AnalyticsRangeDays) =>
-  days === 0 ? "All time" : days === 365 ? "Last year" : `${days} days`;
 const number = new Intl.NumberFormat("en", {
   notation: "compact",
   maximumFractionDigits: 1,
@@ -64,84 +55,14 @@ function AnalyticsDashboard() {
   const workspaceId = useWorkspaceId();
   const canRepurpose = useWorkspaceCapabilities()?.can_edit === true;
   const { colors, spacing } = useNativeTheme().manifest;
-  const [days, setDays] = useState<AnalyticsRangeDays>(30);
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [rangeOpen, setRangeOpen] = useState(false);
-  const [custom, setCustom] = useState(false);
-  const [draftFrom, setDraftFrom] = useState(() =>
-    calendarDate(new Date(Date.now() - 30 * 86400000)),
-  );
-  const [draftTo, setDraftTo] = useState(() => calendarDate(new Date()));
-  const [picking, setPicking] = useState<"from" | "to" | null>(null);
-  const validRange = draftFrom <= draftTo && draftTo <= calendarDate(new Date());
   const [trend, setTrend] = useState<"visibility" | "engagement" | "followers">("visibility");
   const [sort, setSort] = useState<AnalyticsSort>("visibility");
   const [coverageOpen, setCoverageOpen] = useState(false);
   const [selectedPost, setSelectedPost] = useState<AnalyticsPost | null>(null);
   const [actionError, setActionError] = useState("");
-  const [accountIds, setAccountIds] = useState<string[]>([]);
-  const [draftAccountIds, setDraftAccountIds] = useState<string[]>([]);
-  const [accountPickerOpen, setAccountPickerOpen] = useState(false);
-  const [historicalAccounts, setHistoricalAccounts] = useState<
-    Pick<
-      NonNullable<AnalyticsOverview["accounts"]>[number],
-      "id" | "platform" | "username" | "avatar_url" | "status"
-    >[]
-  >([]);
-  const selectedRangeLabel = from && to ? `${from} – ${to}` : rangeLabel(days);
-  const query = useAnalytics({ days, from, to, accountIds, sort });
-  const socialSets = useSocialSets(accountPickerOpen);
-  const overview = query.data?.pages[0];
-  // Scoped performance can omit historical accounts. Retain discovered picker
-  // identities for this mounted Workspace without changing the chosen scope.
-  const [observedPerformance, setObservedPerformance] =
-    useState<AnalyticsOverview["performance"]>();
-  if (observedPerformance !== overview?.performance) {
-    setObservedPerformance(overview?.performance);
-    const discovered = (overview?.performance ?? [])
-      .filter((item) => item.status === "inactive")
-      .map((item) => ({
-        id: item.account_id,
-        platform: item.platform,
-        username: item.username,
-        avatar_url: item.avatar_url,
-        status: item.status,
-      }));
-    if (discovered.length) {
-      const merged = new Map(historicalAccounts.map((account) => [account.id, account]));
-      for (const account of discovered) merged.set(account.id, account);
-      setHistoricalAccounts([...merged.values()]);
-    }
-  }
-  const { options: overviewAccounts } = analyticsAccountOptions(
-    overview
-      ? [
-          ...(overview.accounts ?? []),
-          ...historicalAccounts.filter(
-            (item) => !overview.accounts?.some((account) => account.id === item.id),
-          ),
-          ...(overview.performance ?? [])
-            .filter(
-              (item) =>
-                !overview.accounts?.some((account) => account.id === item.account_id) &&
-                !historicalAccounts.some((account) => account.id === item.account_id),
-            )
-            .map((item) => ({
-              id: item.account_id,
-              platform: item.platform,
-              username: item.username,
-              avatar_url: item.avatar_url,
-              status: item.status,
-            })),
-        ]
-      : undefined,
-    "",
-  );
-  const selectedAccount =
-    accountIds.length === 1
-      ? overviewAccounts.find((account) => account.id === accountIds[0])
-      : undefined;
+
+  const scope = useAnalyticsScope(sort);
+  const { query, overview, accountIds, range, selectedAccount } = scope;
   const error = query.error instanceof Error ? query.error.message : "Try again.";
   function openPost(reference: AnalyticsPost["reference"]) {
     if (reference.publication_id)
@@ -167,9 +88,9 @@ function AnalyticsDashboard() {
       repurpose_publication_id: reference.publication_id ?? "",
       repurpose_rendition_id: reference.rendition_id ?? "",
       workspace: workspaceId ?? "",
-      days: String(days),
-      from,
-      to,
+      days: String(range.days),
+      from: range.from,
+      to: range.to,
     });
   return (
     <Screen>
@@ -180,19 +101,19 @@ function AnalyticsDashboard() {
           paddingBottom: spacing.small,
         }}
       >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.small }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: spacing.small,
+          }}
+        >
           <Button
             style={{ flex: 1 }}
-            title={selectedRangeLabel}
+            title={scope.selectedRangeLabel}
             intent="ordinary"
             accessibilityHint="Choose the analytics date range"
-            onPress={() => {
-              setCustom(Boolean(from));
-              setDraftFrom(from || calendarDate(new Date(Date.now() - 30 * 86400000)));
-              setDraftTo(to || calendarDate(new Date()));
-              setPicking(null);
-              setRangeOpen(true);
-            }}
+            onPress={scope.openDateRange}
           />
           <Button
             title="Measurement details"
@@ -211,101 +132,11 @@ function AnalyticsDashboard() {
                 : "All accounts"
           }
           intent="quiet"
-          onPress={() => {
-            setDraftAccountIds(
-              accountIds.length ? accountIds : overviewAccounts.map((account) => account.id),
-            );
-            setAccountPickerOpen(true);
-          }}
+          onPress={scope.openAccountPicker}
           accessibilityHint="Filter analytics by account"
         />
       </View>
-      <BottomDrawer open={rangeOpen} onDismiss={() => setRangeOpen(false)} title="Date range">
-        <View style={{ gap: spacing.medium, padding: spacing.large }}>
-          {!custom
-            ? (["month_to_date", "last_month"] as const).map((preset) => (
-                <Button
-                  key={preset}
-                  title={preset === "month_to_date" ? "Month to date" : "Last month"}
-                  intent="ordinary"
-                  onPress={() => {
-                    const range = analyticsCalendarPresetRange(preset);
-                    setDays(range.days);
-                    setFrom(range.from);
-                    setTo(range.to);
-                    setRangeOpen(false);
-                  }}
-                />
-              ))
-            : null}
-          {!custom &&
-            RANGES.map((range) => (
-              <Button
-                key={range}
-                title={rangeLabel(range)}
-                intent={!from && days === range ? "primary" : "ordinary"}
-                accessibilityState={{ selected: !from && days === range }}
-                onPress={() => {
-                  setDays(range);
-                  setFrom("");
-                  setTo("");
-                  setRangeOpen(false);
-                }}
-              />
-            ))}
-          <Button
-            title={custom ? "Back to presets" : "Custom range"}
-            intent="ordinary"
-            onPress={() => {
-              setCustom(!custom);
-              setPicking(null);
-            }}
-          />
-          {custom ? (
-            <>
-              <BodyText>Choose inclusive dates in UTC.</BodyText>
-              <Button
-                title={`From: ${draftFrom}`}
-                intent="ordinary"
-                onPress={() => setPicking("from")}
-              />
-              <Button title={`To: ${draftTo}`} intent="ordinary" onPress={() => setPicking("to")} />
-              {picking ? (
-                <DateTimePicker
-                  mode="date"
-                  display={Platform.OS === "ios" ? "spinner" : "default"}
-                  value={analyticsPickerDate(picking === "from" ? draftFrom : draftTo)}
-                  timeZoneName="UTC"
-                  maximumDate={new Date(`${calendarDate(new Date())}T23:59:59.999Z`)}
-                  onChange={(event, date) => {
-                    if (Platform.OS !== "ios") setPicking(null);
-                    if (event.type === "set" && date) {
-                      if (picking === "from") setDraftFrom(calendarDate(date));
-                      else setDraftTo(calendarDate(date));
-                    }
-                  }}
-                />
-              ) : null}
-              {!validRange ? (
-                <BodyText>Choose an end date on or after the start date.</BodyText>
-              ) : null}
-              {picking && Platform.OS === "ios" ? (
-                <Button title="Done" intent="ordinary" onPress={() => setPicking(null)} />
-              ) : null}
-              <Button
-                title="Apply"
-                disabled={!validRange}
-                onPress={() => {
-                  setDays(30);
-                  setFrom(draftFrom);
-                  setTo(draftTo);
-                  setRangeOpen(false);
-                }}
-              />
-            </>
-          ) : null}
-        </View>
-      </BottomDrawer>
+      <AnalyticsDateDrawer scope={scope} />
       <ScrollView
         contentContainerStyle={{
           paddingHorizontal: spacing.large,
@@ -403,7 +234,7 @@ function AnalyticsDashboard() {
             </View>
             <AnalyticsAccountPerformance
               overview={overview}
-              onSelect={(id) => setAccountIds([id])}
+              onSelect={(id) => scope.applyAccounts([id])}
             />
             <View style={{ gap: spacing.small }}>
               <ContentTitle>Top posts</ContentTitle>
@@ -536,49 +367,124 @@ function AnalyticsDashboard() {
           </View>
         ) : null}
       </BottomDrawer>
-      {accountPickerOpen ? (
-        <BottomDrawer open title="Accounts" onDismiss={() => setAccountPickerOpen(false)}>
-          <Button
-            title="All accounts"
-            intent={accountIds.length ? "ordinary" : "primary"}
-            accessibilityState={{ selected: accountIds.length === 0 }}
-            onPress={() => {
-              setAccountIds([]);
-              setAccountPickerOpen(false);
-            }}
-          />
-          <DestinationChooser
-            accounts={{
-              data: overview
-                ? overviewAccounts.map((account) => ({
-                    id: account.id,
-                    platform: account.platform,
-                    account_username: account.username,
-                    account_avatar_url: account.avatar_url,
-                  }))
-                : undefined,
-              isPending: query.isPending,
-              isError: query.isError,
-              fetchStatus: query.fetchStatus,
-              refetch: query.refetch,
-            }}
-            socialSets={socialSets}
-            selectedIds={draftAccountIds}
-            activeSetId=""
-            onApplySet={(_id, ids) => setDraftAccountIds(ids)}
-            onToggle={(id) =>
-              setDraftAccountIds((selected) =>
-                selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id],
-              )
-            }
-            onConfirm={() => {
-              setAccountIds(draftAccountIds);
-              setAccountPickerOpen(false);
-            }}
-          />
-        </BottomDrawer>
-      ) : null}
+      <AnalyticsAccountDrawer scope={scope} />
     </Screen>
+  );
+}
+
+type AnalyticsScope = ReturnType<typeof useAnalyticsScope>;
+
+function AnalyticsDateDrawer({ scope }: { scope: AnalyticsScope }) {
+  const { spacing } = useNativeTheme().manifest;
+  const {
+    rangeOpen,
+    custom,
+    setCustom,
+    draftFrom,
+    setDraftFrom,
+    draftTo,
+    setDraftTo,
+    picking,
+    setPicking,
+    validRange,
+  } = scope;
+  return (
+    <BottomDrawer open={rangeOpen} onDismiss={scope.closeDateRange} title="Date range">
+      <View style={{ gap: spacing.medium, padding: spacing.large }}>
+        {!custom
+          ? (["month_to_date", "last_month"] as const).map((preset) => (
+              <Button
+                key={preset}
+                title={preset === "month_to_date" ? "Month to date" : "Last month"}
+                intent="ordinary"
+                onPress={() => scope.applyRange(analyticsCalendarPresetRange(preset))}
+              />
+            ))
+          : null}
+        {!custom &&
+          RANGES.map((range) => (
+            <Button
+              key={range}
+              title={rangeLabel(range)}
+              intent={!scope.range.from && scope.range.days === range ? "primary" : "ordinary"}
+              accessibilityState={{
+                selected: !scope.range.from && scope.range.days === range,
+              }}
+              onPress={() => scope.applyRange({ days: range, from: "", to: "" })}
+            />
+          ))}
+        <Button
+          title={custom ? "Back to presets" : "Custom range"}
+          intent="ordinary"
+          onPress={() => {
+            setCustom(!custom);
+            setPicking(null);
+          }}
+        />
+        {custom ? (
+          <>
+            <BodyText>Choose inclusive dates in UTC.</BodyText>
+            <Button
+              title={`From: ${draftFrom}`}
+              intent="ordinary"
+              onPress={() => setPicking("from")}
+            />
+            <Button title={`To: ${draftTo}`} intent="ordinary" onPress={() => setPicking("to")} />
+            {picking ? (
+              <DateTimePicker
+                mode="date"
+                display={Platform.OS === "ios" ? "spinner" : "default"}
+                value={analyticsPickerDate(picking === "from" ? draftFrom : draftTo)}
+                timeZoneName="UTC"
+                maximumDate={new Date(`${calendarDate(new Date())}T23:59:59.999Z`)}
+                onChange={(event, date) => {
+                  if (Platform.OS !== "ios") setPicking(null);
+                  if (event.type === "set" && date) {
+                    if (picking === "from") setDraftFrom(calendarDate(date));
+                    else setDraftTo(calendarDate(date));
+                  }
+                }}
+              />
+            ) : null}
+            {!validRange ? (
+              <BodyText>Choose an end date on or after the start date.</BodyText>
+            ) : null}
+            {picking && Platform.OS === "ios" ? (
+              <Button title="Done" intent="ordinary" onPress={() => setPicking(null)} />
+            ) : null}
+            <Button
+              title="Apply"
+              disabled={!validRange}
+              onPress={() => scope.applyRange({ days: 30, from: draftFrom, to: draftTo })}
+            />
+          </>
+        ) : null}
+      </View>
+    </BottomDrawer>
+  );
+}
+
+function AnalyticsAccountDrawer({ scope }: { scope: AnalyticsScope }) {
+  const { accountPickerOpen, accountIds, draftAccountIds, socialSets, setDraftAccountIds } = scope;
+  if (!accountPickerOpen) return null;
+  return (
+    <BottomDrawer open title="Accounts" onDismiss={scope.closeAccountPicker}>
+      <Button
+        title="All accounts"
+        intent={accountIds.length ? "ordinary" : "primary"}
+        accessibilityState={{ selected: accountIds.length === 0 }}
+        onPress={() => scope.applyAccounts([])}
+      />
+      <DestinationChooser
+        accounts={scope.accountOptions}
+        socialSets={socialSets}
+        selectedIds={draftAccountIds}
+        activeSetId=""
+        onApplySet={(_id, ids) => setDraftAccountIds(ids)}
+        onToggle={scope.toggleDraftAccount}
+        onConfirm={() => scope.applyAccounts(draftAccountIds)}
+      />
+    </BottomDrawer>
   );
 }
 

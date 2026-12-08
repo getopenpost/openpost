@@ -4,7 +4,6 @@
 	controls. The Animate tab panel loads on first use.
 -->
 <script lang="ts">
-	import { mergeProps } from 'bits-ui';
 	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { LazyPanel } from '#lib/components/editor-density/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -118,18 +117,14 @@
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger>
 						{#snippet child({ props: menuProps })}
-							<Tip label={m.common_more_actions()}>
-								{#snippet trigger(tipProps)}
-									<Button
-										{...mergeProps(menuProps, tipProps)}
-										size="icon-xs"
-										variant="ghost"
-										aria-label={m.common_more_actions()}
-									>
-										<ThemeIcon role="more-horizontal" />
-									</Button>
-								{/snippet}
-							</Tip>
+							<Button
+								{...menuProps}
+								size="icon-xs"
+								variant="ghost"
+								aria-label={m.common_more_actions()}
+							>
+								<ThemeIcon role="more-horizontal" />
+							</Button>
 						{/snippet}
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Content class="video-editor-theme w-56" align="end">

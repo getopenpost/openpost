@@ -280,26 +280,19 @@
 <Sidebar.Root collapsible="icon" class="pt-[env(safe-area-inset-top)]">
 	<Sidebar.Header class="gap-2 p-2" data-testid="app-sidebar">
 		<div class="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
-			<Tip label={m.app_branding_home({ name: appBranding.profile.display_name })} side="right">
-				{#snippet trigger(tipProps)}
-					<a
-						{...tipProps}
-						href={resolve('publications')}
-						class="flex size-9 shrink-0 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none"
-						aria-label={m.app_branding_home({ name: appBranding.profile.display_name })}
-						data-testid="sidebar-home-brand"
-					>
-						<Logo width={24} height={24} showText={false} decorative />
-					</a>
-				{/snippet}
-			</Tip>
+			<a
+				href={resolve('publications')}
+				class="flex size-9 shrink-0 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none"
+				aria-label={m.app_branding_home({ name: appBranding.profile.display_name })}
+				data-testid="sidebar-home-brand"
+			>
+				<Logo width={24} height={24} showText={false} decorative />
+			</a>
 			<DropdownMenu.Root>
 				<Tip
-					label={sidebar.state === 'collapsed'
-						? currentWorkspaceName
-						: m.sidebar_switch_workspace()}
+					label={sidebar.state === 'collapsed' ? currentWorkspaceName : ''}
 					hint={sidebar.state === 'collapsed' ? m.sidebar_switch_workspace() : ''}
-					side={sidebar.state === 'collapsed' ? 'right' : 'bottom'}
+					side="right"
 				>
 					{#snippet trigger(tipProps)}
 						<DropdownMenu.Trigger {...tipProps}>

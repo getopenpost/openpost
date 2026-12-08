@@ -594,15 +594,10 @@
 			class="flex h-[26px] items-center gap-0.5 px-1 [@media(pointer:coarse)]:h-11"
 			data-testid="page-status-row"
 		>
-			<Tip label={activePageLabel} side="top">
-				{#snippet trigger(props)}
-					<span
-						{...props}
-						class="min-w-0 flex-1 truncate text-center font-mono text-[11px] text-muted-foreground tabular-nums"
-						role="status">{activeIndex + 1}/{pages.length}</span
-					>
-				{/snippet}
-			</Tip>
+			<span
+				class="min-w-0 flex-1 truncate text-center font-mono text-[11px] text-muted-foreground tabular-nums"
+				role="status">{activeIndex + 1}/{pages.length}</span
+			>
 			<IconTooltip label={m.image_editor_expand_pages()} side="top">
 				{#snippet trigger(props)}
 					<Button

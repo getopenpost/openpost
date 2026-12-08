@@ -404,18 +404,13 @@
 									class="tabular-nums"
 								/>
 								{#if selectedDate || selectedTime}
-									<Tip label={m.compose_clear_schedule()}>
-										{#snippet trigger(tipProps)}
-											<Button
-												{...tipProps}
-												type="button"
-												variant="ghost"
-												size="icon"
-												aria-label={m.compose_clear_schedule()}
-												onclick={clearSchedule}><ThemeIcon role="close" class="size-4" /></Button
-											>
-										{/snippet}
-									</Tip>
+									<Button
+										type="button"
+										variant="ghost"
+										size="icon"
+										aria-label={m.compose_clear_schedule()}
+										onclick={clearSchedule}><ThemeIcon role="close" class="size-4" /></Button
+									>
 								{/if}
 							</div>
 						</div>

@@ -1707,25 +1707,21 @@
 											</div>
 											{#if canEditWorkspace || (canConnectWorkspace && account.platform === 'x')}<DropdownMenu.Root
 												>
-													<Tip label={m.common_more_actions()}>
-														{#snippet trigger(tipProps)}
-															<DropdownMenu.Trigger {...tipProps}>
-																{#snippet child({ props })}
-																	<Button
-																		{...props}
-																		variant="ghost"
-																		size="icon-sm"
-																		class="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
-																		aria-label={m.accounts_actions_for({
-																			account: accountContextLabel(account, providerEntries)
-																		})}
-																	>
-																		<ThemeIcon role="more-horizontal" class="size-4" />
-																	</Button>
-																{/snippet}
-															</DropdownMenu.Trigger>
+													<DropdownMenu.Trigger>
+														{#snippet child({ props })}
+															<Button
+																{...props}
+																variant="ghost"
+																size="icon-sm"
+																class="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
+																aria-label={m.accounts_actions_for({
+																	account: accountContextLabel(account, providerEntries)
+																})}
+															>
+																<ThemeIcon role="more-horizontal" class="size-4" />
+															</Button>
 														{/snippet}
-													</Tip>
+													</DropdownMenu.Trigger>
 													<DropdownMenu.Content align="end" class="w-64">
 														{#if account.platform === 'x'}
 															<DropdownMenu.Item onclick={() => openEditAccount(account)}

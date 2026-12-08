@@ -237,19 +237,14 @@
 					</Tip>
 					{#if look.saved}
 						{@const preset = look.saved}
-						<Tip label={m.video_editor_color_delete_look({ name: look.name })}>
-							{#snippet trigger(props)}
-								<button
-									{...props}
-									type="button"
-									class="look-delete"
-									aria-label={m.video_editor_color_delete_look({ name: look.name })}
-									onclick={() => remove(preset)}
-								>
-									<ThemeIcon role="close" class="size-3" />
-								</button>
-							{/snippet}
-						</Tip>
+						<button
+							type="button"
+							class="look-delete"
+							aria-label={m.video_editor_color_delete_look({ name: look.name })}
+							onclick={() => remove(preset)}
+						>
+							<ThemeIcon role="close" class="size-3" />
+						</button>
 					{/if}
 				</div>
 			{/each}

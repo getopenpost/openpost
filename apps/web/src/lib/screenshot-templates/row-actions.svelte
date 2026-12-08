@@ -22,31 +22,20 @@
 
 <div class="flex items-center gap-0.5">
 	{#if onmove}
-		<Tip label={m.templates_move_up()}>
-			{#snippet trigger(tipProps)}
-				<Button
-					{...tipProps}
-					variant="ghost"
-					size="icon-sm"
-					disabled={index === 0}
-					onclick={() => onmove?.(-1)}
-					aria-label={m.templates_move_up()}><ThemeIcon role="arrow-up" class="size-3.5" /></Button
-				>
-			{/snippet}
-		</Tip>
-		<Tip label={m.templates_move_down()}>
-			{#snippet trigger(tipProps)}
-				<Button
-					{...tipProps}
-					variant="ghost"
-					size="icon-sm"
-					disabled={index === count - 1}
-					onclick={() => onmove?.(1)}
-					aria-label={m.templates_move_down()}
-					><ThemeIcon role="arrow-down" class="size-3.5" /></Button
-				>
-			{/snippet}
-		</Tip>
+		<Button
+			variant="ghost"
+			size="icon-sm"
+			disabled={index === 0}
+			onclick={() => onmove?.(-1)}
+			aria-label={m.templates_move_up()}><ThemeIcon role="arrow-up" class="size-3.5" /></Button
+		>
+		<Button
+			variant="ghost"
+			size="icon-sm"
+			disabled={index === count - 1}
+			onclick={() => onmove?.(1)}
+			aria-label={m.templates_move_down()}><ThemeIcon role="arrow-down" class="size-3.5" /></Button
+		>
 	{/if}
 	<Tip label={m.common_duplicate()} hint={count >= maximum ? m.tip_list_full() : ''}>
 		{#snippet trigger(tipProps)}

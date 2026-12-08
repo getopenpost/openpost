@@ -391,19 +391,14 @@
 									</button>
 								{/snippet}
 							</Tip>
-							<Tip label={m.video_editor_easing_delete_saved({ name: preset.name })}>
-								{#snippet trigger(props)}
-									<button
-										{...props}
-										type="button"
-										class="grid size-6 place-items-center rounded text-[var(--video-editor-muted)] hover:text-[var(--video-editor-text)]"
-										aria-label={m.video_editor_easing_delete_saved({ name: preset.name })}
-										onclick={() => deleteSaved(preset.name)}
-									>
-										<ThemeIcon role="close" class="size-3" />
-									</button>
-								{/snippet}
-							</Tip>
+							<button
+								type="button"
+								class="grid size-6 place-items-center rounded text-[var(--video-editor-muted)] hover:text-[var(--video-editor-text)]"
+								aria-label={m.video_editor_easing_delete_saved({ name: preset.name })}
+								onclick={() => deleteSaved(preset.name)}
+							>
+								<ThemeIcon role="close" class="size-3" />
+							</button>
 						</div>
 					{/each}
 				</div>

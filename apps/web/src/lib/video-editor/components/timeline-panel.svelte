@@ -3458,42 +3458,34 @@
 								aria-label={m.video_editor_marker_list()}
 							>
 								{#each sortedMarkers as marker (marker.id)}
-									<Tip
-										label={`${markers.markerName(marker)} · ${m.video_editor_marker_frame_value({ frame: marker.frame })}`}
-										hint={m.video_editor_marker_keyboard()}
+									<button
+										type="button"
+										class="pointer-events-auto absolute top-0 flex h-6 w-5 -translate-x-1/2 cursor-grab items-start justify-center pt-0.5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-accent-strong)] active:cursor-grabbing [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+										style="left:{timelineX(marker.frame)}px"
+										aria-label={`${markers.markerName(marker)}, ${m.video_editor_marker_frame_value({ frame: marker.frame })}`}
+										aria-pressed={timelineStore.selectedMarkerId === marker.id}
+										data-timeline-marker={marker.id}
+										data-marquee-ignore
+										onpointerdown={(event) => markers.startMarkerDrag(event, marker)}
+										ondblclick={(event) => {
+											event.stopPropagation();
+											markers.selectMarker(marker);
+											requestAnimationFrame(() => {
+												document
+													.querySelector<HTMLInputElement>('[data-marker-label-input]')
+													?.focus();
+											});
+										}}
+										onkeydown={(event) => markers.onMarkerKeydown(event, marker)}
 									>
-										{#snippet trigger(props)}
-											<button
-												{...props}
-												type="button"
-												class="pointer-events-auto absolute top-0 flex h-6 w-5 -translate-x-1/2 cursor-grab items-start justify-center pt-0.5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-accent-strong)] active:cursor-grabbing [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-												style="left:{timelineX(marker.frame)}px"
-												aria-label={`${markers.markerName(marker)}, ${m.video_editor_marker_frame_value({ frame: marker.frame })}`}
-												aria-pressed={timelineStore.selectedMarkerId === marker.id}
-												data-timeline-marker={marker.id}
-												data-marquee-ignore
-												onpointerdown={(event) => markers.startMarkerDrag(event, marker)}
-												ondblclick={(event) => {
-													event.stopPropagation();
-													markers.selectMarker(marker);
-													requestAnimationFrame(() => {
-														document
-															.querySelector<HTMLInputElement>('[data-marker-label-input]')
-															?.focus();
-													});
-												}}
-												onkeydown={(event) => markers.onMarkerKeydown(event, marker)}
-											>
-												<span
-													class="block h-0 w-0 border-s-[6px] border-e-[6px] border-s-transparent border-e-transparent drop-shadow-sm {timelineStore.selectedMarkerId ===
-													marker.id
-														? 'drop-shadow-[0_0_2px_var(--video-editor-text)]'
-														: ''}"
-													style={`border-top:10px solid ${marker.color}`}
-												></span>
-											</button>
-										{/snippet}
-									</Tip>
+										<span
+											class="block h-0 w-0 border-s-[6px] border-e-[6px] border-s-transparent border-e-transparent drop-shadow-sm {timelineStore.selectedMarkerId ===
+											marker.id
+												? 'drop-shadow-[0_0_2px_var(--video-editor-text)]'
+												: ''}"
+											style={`border-top:10px solid ${marker.color}`}
+										></span>
+									</button>
 								{/each}
 							</div>
 							<TimelineVoiceoverOverlay {timelineX} pixelsPerFrame={pxPerFrame} />
@@ -3698,67 +3690,43 @@
 														)}
 													</span>
 												</button>
-												<Tip
-													label={m.video_editor_transition_resize_start()}
-													hint={m.video_editor_transition_resize_keyboard()}
-												>
-													{#snippet trigger(props)}
-														<button
-															{...props}
-															type="button"
-															class="absolute inset-y-0 -start-3 z-20 w-6 cursor-ew-resize touch-none rounded-s-sm opacity-0 group-hover:opacity-100 hover:bg-[color-mix(in_oklch,var(--video-editor-clip-label)_25%,transparent)] hover:opacity-100 focus-visible:bg-[color-mix(in_oklch,var(--video-editor-clip-label)_25%,transparent)] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--video-editor-clip-label)] [@media(pointer:coarse)]:-start-[22px] [@media(pointer:coarse)]:w-11"
-															aria-label={m.video_editor_transition_resize_start()}
-															onkeydown={(event) =>
-																resizeTransitionWithKeyboard(event, transition, 'left')}
-															onpointerdown={(event) =>
-																startTransitionResize(event, transition, 'left')}
-														></button>
-													{/snippet}
-												</Tip>
-												<Tip
-													label={m.video_editor_transition_resize_end()}
-													hint={m.video_editor_transition_resize_keyboard()}
-												>
-													{#snippet trigger(props)}
-														<button
-															{...props}
-															type="button"
-															class="absolute inset-y-0 -end-3 z-20 w-6 cursor-ew-resize touch-none rounded-e-sm opacity-0 group-hover:opacity-100 hover:bg-[color-mix(in_oklch,var(--video-editor-clip-label)_25%,transparent)] hover:opacity-100 focus-visible:bg-[color-mix(in_oklch,var(--video-editor-clip-label)_25%,transparent)] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--video-editor-clip-label)] [@media(pointer:coarse)]:-end-[22px] [@media(pointer:coarse)]:w-11"
-															aria-label={m.video_editor_transition_resize_end()}
-															onkeydown={(event) =>
-																resizeTransitionWithKeyboard(event, transition, 'right')}
-															onpointerdown={(event) =>
-																startTransitionResize(event, transition, 'right')}
-														></button>
-													{/snippet}
-												</Tip>
+												<button
+													type="button"
+													class="absolute inset-y-0 -start-3 z-20 w-6 cursor-ew-resize touch-none rounded-s-sm opacity-0 group-hover:opacity-100 hover:bg-[color-mix(in_oklch,var(--video-editor-clip-label)_25%,transparent)] hover:opacity-100 focus-visible:bg-[color-mix(in_oklch,var(--video-editor-clip-label)_25%,transparent)] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--video-editor-clip-label)] [@media(pointer:coarse)]:-start-[22px] [@media(pointer:coarse)]:w-11"
+													aria-label={m.video_editor_transition_resize_start()}
+													onkeydown={(event) =>
+														resizeTransitionWithKeyboard(event, transition, 'left')}
+													onpointerdown={(event) =>
+														startTransitionResize(event, transition, 'left')}
+												></button>
+												<button
+													type="button"
+													class="absolute inset-y-0 -end-3 z-20 w-6 cursor-ew-resize touch-none rounded-e-sm opacity-0 group-hover:opacity-100 hover:bg-[color-mix(in_oklch,var(--video-editor-clip-label)_25%,transparent)] hover:opacity-100 focus-visible:bg-[color-mix(in_oklch,var(--video-editor-clip-label)_25%,transparent)] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--video-editor-clip-label)] [@media(pointer:coarse)]:-end-[22px] [@media(pointer:coarse)]:w-11"
+													aria-label={m.video_editor_transition_resize_end()}
+													onkeydown={(event) =>
+														resizeTransitionWithKeyboard(event, transition, 'right')}
+													onpointerdown={(event) =>
+														startTransitionResize(event, transition, 'right')}
+												></button>
 											</div>
 										{/if}
 									{/each}
-									{#if !track.isGroup}<Tip
-											label={m.video_editor_track_resize({ name: track.name })}
-											hint={m.video_editor_track_resize_hint()}
-										>
-											{#snippet trigger(props)}
-												<div
-													{...props}
-													class="absolute inset-x-0 bottom-0 z-50 h-2 cursor-row-resize touch-none bg-transparent focus-visible:bg-[color-mix(in_oklch,var(--video-editor-accent)_25%,transparent)] focus-visible:outline-none [@media(pointer:coarse)]:hidden"
-													role="slider"
-													tabindex="-1"
-													aria-orientation="vertical"
-													aria-label={m.video_editor_track_resize({ name: track.name })}
-													aria-valuemin={MIN_TRACK_HEIGHT}
-													aria-valuemax={MAX_TRACK_HEIGHT}
-													aria-valuenow={track.height}
-													aria-valuetext={formatTrackHeightText(track.height)}
-													data-track-resize={track.id}
-													data-marquee-ignore
-													onpointerdown={(event) => startTrackHeightResize(event, track.id)}
-													ondblclick={(event) => resetTrackHeight(event, track.id)}
-													onkeydown={(event) => resizeTrackHeightFromKeyboard(event, track.id)}
-												></div>
-											{/snippet}
-										</Tip>{/if}
+									{#if !track.isGroup}<div
+											class="absolute inset-x-0 bottom-0 z-50 h-2 cursor-row-resize touch-none bg-transparent focus-visible:bg-[color-mix(in_oklch,var(--video-editor-accent)_25%,transparent)] focus-visible:outline-none [@media(pointer:coarse)]:hidden"
+											role="slider"
+											tabindex="-1"
+											aria-orientation="vertical"
+											aria-label={m.video_editor_track_resize({ name: track.name })}
+											aria-valuemin={MIN_TRACK_HEIGHT}
+											aria-valuemax={MAX_TRACK_HEIGHT}
+											aria-valuenow={track.height}
+											aria-valuetext={formatTrackHeightText(track.height)}
+											data-track-resize={track.id}
+											data-marquee-ignore
+											onpointerdown={(event) => startTrackHeightResize(event, track.id)}
+											ondblclick={(event) => resetTrackHeight(event, track.id)}
+											onkeydown={(event) => resizeTrackHeightFromKeyboard(event, track.id)}
+										></div>{/if}
 								</div>
 							{/each}
 

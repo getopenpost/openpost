@@ -762,11 +762,7 @@
 								}}><ThemeIcon role="undo" class="size-4" />{m.compose_ai_media_use_source()}</Button
 							>
 						{/if}
-						<Tip
-							label={!selectedAccounts.length
-								? m.tip_choose_account_first()
-								: m.ideate_topic_suggestions_description()}
-						>
+						<Tip label={selectedAccounts.length ? '' : m.tip_choose_account_first()}>
 							{#snippet trigger(tipProps)}
 								<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
 								<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -847,22 +843,17 @@
 											{m.ideate_attachment_publishable()}
 										</label>
 									</div>
-									<Tip label={m.common_remove()}>
-										{#snippet trigger(tipProps)}
-											<Button
-												{...tipProps}
-												type="button"
-												variant="ghost"
-												size="icon"
-												class="shrink-0"
-												onclick={() => setAssets(assets.filter((item) => item.id !== asset.id))}
-												disabled={active || using}
-												aria-label={m.media_upload_remove({ name })}
-											>
-												<ThemeIcon role="close" class="size-4" />
-											</Button>
-										{/snippet}
-									</Tip>
+									<Button
+										type="button"
+										variant="ghost"
+										size="icon"
+										class="shrink-0"
+										onclick={() => setAssets(assets.filter((item) => item.id !== asset.id))}
+										disabled={active || using}
+										aria-label={m.media_upload_remove({ name })}
+									>
+										<ThemeIcon role="close" class="size-4" />
+									</Button>
 								</li>
 							{/each}
 						</ul>

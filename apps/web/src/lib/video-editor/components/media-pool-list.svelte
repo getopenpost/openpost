@@ -1,5 +1,6 @@
 <!-- Imported sources, placement, and source health. -->
 <script lang="ts">
+	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { UserFacingError, isAbortError, toUserMessage } from '#lib/errors.ts';
 	import { mergeProps } from 'bits-ui';
 	import { Tip } from '#lib/components/ui/tooltip/index.ts';
@@ -1494,21 +1495,16 @@
 						</Button>
 					{/snippet}
 				</Tip>
-				<Tip label={m.video_editor_media_clear_selection()}>
-					{#snippet trigger(props)}
-						<Button
-							{...props}
-							type="button"
-							variant="ghost"
-							size="icon-xs"
-							class="size-7! shrink-0"
-							aria-label={m.video_editor_media_clear_selection()}
-							onclick={clearAssetSelection}
-						>
-							<ThemeIcon role="close" class="size-3.5" />
-						</Button>
-					{/snippet}
-				</Tip>
+				<Button
+					type="button"
+					variant="ghost"
+					size="icon-xs"
+					class="size-7! shrink-0"
+					aria-label={m.video_editor_media_clear_selection()}
+					onclick={clearAssetSelection}
+				>
+					<ThemeIcon role="close" class="size-3.5" />
+				</Button>
 			</div>
 		{/if}
 	</div>
@@ -1615,13 +1611,12 @@
 											aria-pressed={selectedSequenceIds.has(sequence.id)}
 											onclick={(event) => selectSequence(event, sequence)}
 										>
-											<Tip label={sequence.name} hint={m.video_editor_media_drag_hint()} side="top">
-												{#snippet trigger(props)}
-													<span {...props} class="block truncate text-xs font-medium"
-														>{sequence.name}</span
-													>
-												{/snippet}
-											</Tip>
+											<TruncatedText
+												text={sequence.name}
+												as="span"
+												class="text-xs font-medium"
+												side="top"
+											/>
 											<span class="block text-xs text-muted-foreground tabular-nums">
 												{formatMediaDuration(sequence.durationInFrames / (sequence.fps || 30))} · {sequence.width}
 												× {sequence.height}
@@ -1631,19 +1626,15 @@
 									<DropdownMenu.Root>
 										<DropdownMenu.Trigger>
 											{#snippet child({ props })}
-												<Tip label={m.video_editor_sequence_options()}>
-													{#snippet trigger(tipProps)}
-														<Button
-															{...mergeProps(props, tipProps)}
-															variant="ghost"
-															size="icon-xs"
-															class="size-8! text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-accent hover:text-accent-foreground focus:opacity-100 sm:size-7! [@media(pointer:coarse)]:size-11! [@media(pointer:coarse)]:opacity-100"
-															aria-label={`${m.video_editor_sequence_options()}: ${sequence.name}`}
-														>
-															<ThemeIcon role="more-horizontal" class="size-3.5" />
-														</Button>
-													{/snippet}
-												</Tip>
+												<Button
+													{...props}
+													variant="ghost"
+													size="icon-xs"
+													class="size-8! text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-accent hover:text-accent-foreground focus:opacity-100 sm:size-7! [@media(pointer:coarse)]:size-11! [@media(pointer:coarse)]:opacity-100"
+													aria-label={`${m.video_editor_sequence_options()}: ${sequence.name}`}
+												>
+													<ThemeIcon role="more-horizontal" class="size-3.5" />
+												</Button>
 											{/snippet}
 										</DropdownMenu.Trigger>
 										<DropdownMenu.Content class="video-editor-theme" align="end">
@@ -1808,21 +1799,12 @@
 											{/if}
 										</span>
 										<span class="block min-w-0 flex-1">
-											<Tip
-												label={media.fileName}
-												hint={issue
-													? sourceIssueLabel(issue)
-													: ready
-														? m.video_editor_media_drag_hint()
-														: undefined}
+											<TruncatedText
+												text={media.fileName}
+												as="span"
+												class="text-xs font-medium"
 												side="top"
-											>
-												{#snippet trigger(props)}
-													<span {...props} class="block truncate text-xs font-medium"
-														>{media.fileName}</span
-													>
-												{/snippet}
-											</Tip>
+											/>
 											{#if failed}
 												<span class="block truncate text-xs text-warning-foreground" role="alert">
 													{importFailureLabel(entry?.error)}
@@ -1855,20 +1837,16 @@
 											<DropdownMenu.Root>
 												<DropdownMenu.Trigger>
 													{#snippet child({ props })}
-														<Tip label={m.common_more_actions()}>
-															{#snippet trigger(tipProps)}
-																<button
-																	{...mergeProps(props, tipProps)}
-																	type="button"
-																	class="media-card-action"
-																	aria-label={m.video_editor_media_more_actions({
-																		name: media.fileName
-																	})}
-																>
-																	<ThemeIcon role="more-horizontal" class="size-3.5" />
-																</button>
-															{/snippet}
-														</Tip>
+														<button
+															{...props}
+															type="button"
+															class="media-card-action"
+															aria-label={m.video_editor_media_more_actions({
+																name: media.fileName
+															})}
+														>
+															<ThemeIcon role="more-horizontal" class="size-3.5" />
+														</button>
 													{/snippet}
 												</DropdownMenu.Trigger>
 												<DropdownMenu.Content class="video-editor-theme w-56" align="start">

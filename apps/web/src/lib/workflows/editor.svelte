@@ -625,17 +625,9 @@
 	<header
 		class="grid min-h-14 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b bg-card px-3 py-2 sm:flex sm:flex-wrap"
 	>
-		<Tip label={m.workflows_back()}>
-			{#snippet trigger(tipProps)}
-				<Button
-					{...tipProps}
-					variant="ghost"
-					size="icon-sm"
-					href="/workflows"
-					aria-label={m.workflows_back()}><ThemeIcon role="arrow-left" class="size-4" /></Button
-				>
-			{/snippet}
-		</Tip>
+		<Button variant="ghost" size="icon-sm" href="/workflows" aria-label={m.workflows_back()}
+			><ThemeIcon role="arrow-left" class="size-4" /></Button
+		>
 		<h1 class="sr-only">{doc.name || m.workflows_name()}</h1>
 		<Input
 			id="workflow-name"
@@ -686,7 +678,7 @@
 			</div>
 			<div class="flex items-center gap-2">
 				{#if sourceKind === 'comment_received' || record.has_comment_replies}<Tip
-						label={canAdmin ? m.workflows_comment_stop_help() : m.tip_admins_only()}
+						label={canAdmin ? '' : m.tip_admins_only()}
 					>
 						{#snippet trigger(tipProps)}
 							<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
@@ -1028,10 +1020,7 @@
 									: m.image_editor_saved()}
 						</span>
 					</div>
-					<Tip
-						label={adminOnlyReason ||
-							(step?.kind === 'build_draft' ? m.workflows_build_test_help() : '')}
-					>
+					<Tip label={adminOnlyReason}>
 						{#snippet trigger(tipProps)}
 							<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
 							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -1047,18 +1036,12 @@
 							</span>
 						{/snippet}
 					</Tip>
-					<Tip label={m.workflows_close_node()}>
-						{#snippet trigger(tipProps)}
-							<Button
-								{...tipProps}
-								variant="ghost"
-								size="icon-sm"
-								aria-label={m.workflows_close_node()}
-								onclick={() => (inspector = false)}
-								><ThemeIcon role="close" class="size-4" /></Button
-							>
-						{/snippet}
-					</Tip>
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						aria-label={m.workflows_close_node()}
+						onclick={() => (inspector = false)}><ThemeIcon role="close" class="size-4" /></Button
+					>
 				</header>
 				{#if error}<div id="workflow-inspector-error" class="border-b p-3">
 						<InlineNotice tone="error" message={error} />

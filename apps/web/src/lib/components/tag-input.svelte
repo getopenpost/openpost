@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { flip } from 'svelte/animate';
 	import { scale } from 'svelte/transition';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -113,21 +112,16 @@
 			animate:flip={{ duration: motionDuration(160) }}
 		>
 			<span class="min-w-0 break-words">{tag}</span>
-			<Tip label={m.common_remove()}>
-				{#snippet trigger(tipProps)}
-					<Button
-						{...tipProps}
-						type="button"
-						variant="ghost"
-						size="icon"
-						class="-me-1 size-6 min-h-11 min-w-11 rounded-sm text-muted-foreground hover:text-foreground sm:min-h-7 sm:min-w-7"
-						aria-label={m.compose_remove_tag({ tag })}
-						onclick={() => removeTag(index)}
-					>
-						<ThemeIcon role="remove" class="size-3" />
-					</Button>
-				{/snippet}
-			</Tip>
+			<Button
+				type="button"
+				variant="ghost"
+				size="icon"
+				class="-me-1 size-6 min-h-11 min-w-11 rounded-sm text-muted-foreground hover:text-foreground sm:min-h-7 sm:min-w-7"
+				aria-label={m.compose_remove_tag({ tag })}
+				onclick={() => removeTag(index)}
+			>
+				<ThemeIcon role="remove" class="size-3" />
+			</Button>
 		</span>
 	{/each}
 	<Input

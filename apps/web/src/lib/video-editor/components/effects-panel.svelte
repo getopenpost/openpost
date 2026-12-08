@@ -4,7 +4,6 @@
 -->
 <script lang="ts">
 	import { isAbortError } from '#lib/errors.ts';
-	import { mergeProps } from 'bits-ui';
 	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { onDestroy, onMount } from 'svelte';
 	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
@@ -771,19 +770,14 @@
 			>
 				<ThemeIcon role="save" class="size-3" />{m.common_save()}
 			</button>
-			<Tip label={m.common_cancel()}>
-				{#snippet trigger(props)}
-					<button
-						{...props}
-						type="button"
-						class="rounded p-1.5 hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-						aria-label={m.common_cancel()}
-						onclick={() => (showPresetSave = false)}
-					>
-						<ThemeIcon role="close" class="size-3" />
-					</button>
-				{/snippet}
-			</Tip>
+			<button
+				type="button"
+				class="rounded p-1.5 hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+				aria-label={m.common_cancel()}
+				onclick={() => (showPresetSave = false)}
+			>
+				<ThemeIcon role="close" class="size-3" />
+			</button>
 		</div>
 	{/if}
 	{#if presetStatus}<p class="px-1 text-xs text-[var(--video-editor-muted)]" role="status">
@@ -874,20 +868,16 @@
 											<DropdownMenu.Root>
 												<DropdownMenu.Trigger>
 													{#snippet child({ props })}
-														<Tip label={m.common_more_actions()}>
-															{#snippet trigger(tipProps)}
-																<button
-																	{...mergeProps(props, tipProps)}
-																	type="button"
-																	class="flex size-[22px] items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-																	aria-label={m.video_editor_media_more_actions({
-																		name: effectLabel(effect)
-																	})}
-																>
-																	<ThemeIcon role="more-horizontal" class="size-3.5" />
-																</button>
-															{/snippet}
-														</Tip>
+														<button
+															{...props}
+															type="button"
+															class="flex size-[22px] items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+															aria-label={m.video_editor_media_more_actions({
+																name: effectLabel(effect)
+															})}
+														>
+															<ThemeIcon role="more-horizontal" class="size-3.5" />
+														</button>
 													{/snippet}
 												</DropdownMenu.Trigger>
 												<DropdownMenu.Content class="video-editor-theme w-52" align="end">
@@ -990,20 +980,15 @@
 								{/if}
 								{#if effect.effectId === 'gpu-lut'}
 									<div class="mt-1 flex items-center gap-1">
-										<Tip label={m.video_editor_effects_lut_size_note()}>
-											{#snippet trigger(props)}
-												<button
-													{...props}
-													type="button"
-													class="h-[25px] min-w-0 flex-1 truncate rounded border border-[var(--video-editor-border)] px-2 text-start text-[11px] hover:bg-[var(--video-editor-control-hover)]"
-													onclick={() => importLut(effect)}
-													>{typeof effect.params.lutName === 'string' &&
-													effect.params.lutName.length > 0
-														? effect.params.lutName
-														: m.video_editor_effects_choose_lut()}</button
-												>
-											{/snippet}
-										</Tip>
+										<button
+											type="button"
+											class="h-[25px] min-w-0 flex-1 truncate rounded border border-[var(--video-editor-border)] px-2 text-start text-[11px] hover:bg-[var(--video-editor-control-hover)]"
+											onclick={() => importLut(effect)}
+											>{typeof effect.params.lutName === 'string' &&
+											effect.params.lutName.length > 0
+												? effect.params.lutName
+												: m.video_editor_effects_choose_lut()}</button
+										>
 										{#if typeof effect.params.lutName === 'string' && effect.params.lutName.length > 0}
 											<Tip label={m.video_editor_effects_lut_reset()}>
 												{#snippet trigger(props)}

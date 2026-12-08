@@ -1049,23 +1049,19 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 			</Popover.Root>
 
 			<DropdownMenu.Root>
-				<Tip label={m.common_more_actions()}>
-					{#snippet trigger(tipProps)}
-						<DropdownMenu.Trigger {...tipProps}>
-							{#snippet child({ props })}
-								<Button
-									{...props}
-									variant="outline"
-									size="icon-sm"
-									class="sm:hidden"
-									aria-label={m.common_more_actions()}
-								>
-									<ThemeIcon role="more-horizontal" class="size-4" />
-								</Button>
-							{/snippet}
-						</DropdownMenu.Trigger>
+				<DropdownMenu.Trigger>
+					{#snippet child({ props })}
+						<Button
+							{...props}
+							variant="outline"
+							size="icon-sm"
+							class="sm:hidden"
+							aria-label={m.common_more_actions()}
+						>
+							<ThemeIcon role="more-horizontal" class="size-4" />
+						</Button>
 					{/snippet}
-				</Tip>
+				</DropdownMenu.Trigger>
 				<DropdownMenu.Content align="end" class="w-56">
 					<DropdownMenu.Item
 						class="min-h-11"
@@ -1551,29 +1547,22 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 														: m.analytics_repurpose()}
 												</Button>
 											{/if}
-											<Tip
-												label={expanded ? m.analytics_hide_details() : m.analytics_show_details()}
+											<Button
+												variant="ghost"
+												size="icon-sm"
+												aria-label={expanded
+													? m.analytics_hide_details()
+													: m.analytics_show_details()}
+												aria-expanded={expanded}
+												aria-controls={`analytics-content-${id.replace(':', '-')}`}
+												onclick={() => (expandedContentID = expanded ? '' : id)}
+												data-testid={`analytics-details-${id}`}
 											>
-												{#snippet trigger(tipProps)}
-													<Button
-														{...tipProps}
-														variant="ghost"
-														size="icon-sm"
-														aria-label={expanded
-															? m.analytics_hide_details()
-															: m.analytics_show_details()}
-														aria-expanded={expanded}
-														aria-controls={`analytics-content-${id.replace(':', '-')}`}
-														onclick={() => (expandedContentID = expanded ? '' : id)}
-														data-testid={`analytics-details-${id}`}
-													>
-														<ThemeIcon
-															role="chevron-down"
-															class={`size-4 transition-transform motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`}
-														/>
-													</Button>
-												{/snippet}
-											</Tip>
+												<ThemeIcon
+													role="chevron-down"
+													class={`size-4 transition-transform motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`}
+												/>
+											</Button>
 										</div>
 									</div>
 									{#if expanded}

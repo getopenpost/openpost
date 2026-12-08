@@ -681,27 +681,22 @@
 								aria-labelledby="export-outcome-label"
 							>
 								{#each outcomes as outcome (outcome)}
-									<Tip label={outcomeHint(outcome)} side="top">
-										{#snippet trigger(props)}
-											<button
-												{...props}
-												type="button"
-												role="radio"
-												aria-checked={activeOutcome === outcome}
-												data-export-outcome={outcome}
-												class={[
-													'min-h-10 rounded-lg border px-2.5 py-2 text-start text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)]',
-													outcome === 'source' && 'col-span-2',
-													activeOutcome === outcome
-														? 'border-[var(--video-editor-focus-border)] bg-[var(--video-editor-accent-faint)]'
-														: 'border-[var(--video-editor-border)] hover:bg-[var(--video-editor-control-hover)]'
-												]}
-												onclick={() => chooseOutcome(outcome)}
-											>
-												{outcomeLabel(outcome)}
-											</button>
-										{/snippet}
-									</Tip>
+									<button
+										type="button"
+										role="radio"
+										aria-checked={activeOutcome === outcome}
+										data-export-outcome={outcome}
+										class={[
+											'min-h-10 rounded-lg border px-2.5 py-2 text-start text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)]',
+											outcome === 'source' && 'col-span-2',
+											activeOutcome === outcome
+												? 'border-[var(--video-editor-focus-border)] bg-[var(--video-editor-accent-faint)]'
+												: 'border-[var(--video-editor-border)] hover:bg-[var(--video-editor-control-hover)]'
+										]}
+										onclick={() => chooseOutcome(outcome)}
+									>
+										{outcomeLabel(outcome)}
+									</button>
 								{/each}
 							</div>
 						</section>

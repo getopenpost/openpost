@@ -2598,20 +2598,15 @@
 	/>
 	<EditorHeader>
 		{#snippet identity()}
-			<IconTooltip label={returnToken ? m.editor_back_to_post() : m.common_back()}>
-				{#snippet trigger(props)}
-					<Button
-						{...props}
-						variant="ghost"
-						size="icon-sm"
-						class="size-11 shrink-0 md:size-8 [@media(pointer:coarse)]:size-11"
-						onclick={goBack}
-						aria-label={returnToken ? m.editor_back_to_post() : m.common_back()}
-					>
-						<ThemeIcon role="chevron-left" class="size-5" />
-					</Button>
-				{/snippet}
-			</IconTooltip>
+			<Button
+				variant="ghost"
+				size="icon-sm"
+				class="size-11 shrink-0 md:size-8 [@media(pointer:coarse)]:size-11"
+				onclick={goBack}
+				aria-label={returnToken ? m.editor_back_to_post() : m.common_back()}
+			>
+				<ThemeIcon role="chevron-left" class="size-5" />
+			</Button>
 			<EditorMenubar class="hidden md:flex" ariaLabel={m.image_editor_menus()}>
 				<EditorTitleMenu
 					name={editor.document?.title || m.image_editor_untitled_design()}
@@ -2948,23 +2943,19 @@
 					{/snippet}
 				</IconTooltip>
 				<DropdownMenu.Root onOpenChange={() => (compactMenuSection = null)}>
-					<IconTooltip label={m.common_more_actions()}>
-						{#snippet trigger(tooltipProps)}
-							<DropdownMenu.Trigger {...tooltipProps}>
-								{#snippet child({ props })}
-									<Button
-										{...props}
-										variant="ghost"
-										size="icon-sm"
-										class="size-11 md:size-8 lg:hidden [@media(pointer:coarse)]:size-11"
-										aria-label={m.common_more_actions()}
-									>
-										<ThemeIcon role="more-horizontal" />
-									</Button>
-								{/snippet}
-							</DropdownMenu.Trigger>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<Button
+								{...props}
+								variant="ghost"
+								size="icon-sm"
+								class="size-11 md:size-8 lg:hidden [@media(pointer:coarse)]:size-11"
+								aria-label={m.common_more_actions()}
+							>
+								<ThemeIcon role="more-horizontal" />
+							</Button>
 						{/snippet}
-					</IconTooltip>
+					</DropdownMenu.Trigger>
 					<DropdownMenu.Content
 						align="end"
 						bind:ref={compactMenuContent}

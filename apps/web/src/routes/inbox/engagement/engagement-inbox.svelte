@@ -996,23 +996,19 @@
 				{/snippet}
 			</Tip>
 			<DropdownMenu.Root>
-				<Tip label={m.common_more_actions()}>
-					{#snippet trigger(tipProps)}
-						<DropdownMenu.Trigger {...tipProps}>
-							{#snippet child({ props })}
-								<Button
-									{...props}
-									variant="outline"
-									size="icon-sm"
-									class="sm:hidden"
-									aria-label={m.common_more_actions()}
-								>
-									<ThemeIcon role="more-horizontal" class="size-4" />
-								</Button>
-							{/snippet}
-						</DropdownMenu.Trigger>
+				<DropdownMenu.Trigger>
+					{#snippet child({ props })}
+						<Button
+							{...props}
+							variant="outline"
+							size="icon-sm"
+							class="sm:hidden"
+							aria-label={m.common_more_actions()}
+						>
+							<ThemeIcon role="more-horizontal" class="size-4" />
+						</Button>
 					{/snippet}
-				</Tip>
+				</DropdownMenu.Trigger>
 				<DropdownMenu.Content align="end" class="w-60">
 					{#if matchingTotal > 0}
 						<DropdownMenu.Item
@@ -1059,21 +1055,16 @@
 						data-testid="engagement-search"
 					/>
 					{#if searchInput}
-						<Tip label={m.posts_clear_search()}>
-							{#snippet trigger(tipProps)}
-								<Button
-									{...tipProps}
-									type="button"
-									variant="ghost"
-									size="icon-sm"
-									class="absolute end-1 top-1/2 size-7 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-									aria-label={m.posts_clear_search()}
-									onclick={() => searchInbox('')}
-								>
-									<ThemeIcon role="close" class="size-3.5" />
-								</Button>
-							{/snippet}
-						</Tip>
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon-sm"
+							class="absolute end-1 top-1/2 size-7 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+							aria-label={m.posts_clear_search()}
+							onclick={() => searchInbox('')}
+						>
+							<ThemeIcon role="close" class="size-3.5" />
+						</Button>
 					{/if}
 				</div>
 				<InboxReadSwitch {unreadOnly} onchange={(next) => (unreadOnly = next)} />
@@ -1210,18 +1201,13 @@
 									onRetry={() => void publicationQuery.refetch()}
 								/>
 							</div>
-							<Tip label={m.engagement_archive_help()}>
-								{#snippet trigger(tipProps)}
-									<label
-										{...tipProps}
-										tabindex="-1"
-										class="flex min-h-11 items-center gap-2 border-t pt-2 text-sm sm:min-h-9"
-									>
-										<Checkbox bind:checked={archived} />
-										{m.engagement_archived()}
-									</label>
-								{/snippet}
-							</Tip>
+							<label
+								tabindex="-1"
+								class="flex min-h-11 items-center gap-2 border-t pt-2 text-sm sm:min-h-9"
+							>
+								<Checkbox bind:checked={archived} />
+								{m.engagement_archived()}
+							</label>
 						</div>
 					</Popover.Content>
 				</Popover.Root>
@@ -1509,22 +1495,18 @@
 						</Tip>
 					{/if}
 					<DropdownMenu.Root>
-						<Tip label={m.common_more_actions()}>
-							{#snippet trigger(tipProps)}
-								<DropdownMenu.Trigger {...tipProps}>
-									{#snippet child({ props })}
-										<Button
-											{...props}
-											variant="ghost"
-											size="icon-sm"
-											aria-label={m.engagement_more_item_actions({ author: authorLabel(item) })}
-										>
-											<ThemeIcon role="more-horizontal" class="size-4" />
-										</Button>
-									{/snippet}
-								</DropdownMenu.Trigger>
+						<DropdownMenu.Trigger>
+							{#snippet child({ props })}
+								<Button
+									{...props}
+									variant="ghost"
+									size="icon-sm"
+									aria-label={m.engagement_more_item_actions({ author: authorLabel(item) })}
+								>
+									<ThemeIcon role="more-horizontal" class="size-4" />
+								</Button>
 							{/snippet}
-						</Tip>
+						</DropdownMenu.Trigger>
 						<DropdownMenu.Content align="end" class="w-56">
 							{#if !isRead}
 								<DropdownMenu.Item

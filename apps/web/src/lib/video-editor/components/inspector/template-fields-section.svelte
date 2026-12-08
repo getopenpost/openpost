@@ -8,7 +8,6 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ThemeIcon } from '#lib/themes/icons/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
 	import type { CompositionControlDefinition } from '#lib/video-editor/project/types.ts';
 	import {
@@ -78,19 +77,14 @@
 							})}
 						</button>
 					</div>
-					<Tip label={m.media_upload_remove({ name: field.name })}>
-						{#snippet trigger(props)}
-							<button
-								{...props}
-								type="button"
-								class="grid size-[22px] shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
-								aria-label={m.media_upload_remove({ name: field.name })}
-								onclick={() => remove(field)}
-							>
-								<ThemeIcon role="close" class="size-3.5" />
-							</button>
-						{/snippet}
-					</Tip>
+					<button
+						type="button"
+						class="grid size-[22px] shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
+						aria-label={m.media_upload_remove({ name: field.name })}
+						onclick={() => remove(field)}
+					>
+						<ThemeIcon role="close" class="size-3.5" />
+					</button>
 				</div>
 			{:else}
 				<p class="py-1 text-xs leading-relaxed text-[var(--video-editor-muted)]">

@@ -4,7 +4,6 @@
 	shows the tags to browse by and every active filter, each removable.
 -->
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import ListSearch from '#lib/components/list-search.svelte';
@@ -205,20 +204,15 @@
 				class="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-full bg-secondary ps-3 pe-0.5 text-sm font-medium text-secondary-foreground"
 			>
 				{chip.label}
-				<Tip label={m.media_remove_filter_short()}>
-					{#snippet trigger(tipProps)}
-						<Button
-							{...tipProps}
-							variant="ghost"
-							size="icon-sm"
-							class="size-7 rounded-full"
-							aria-label={m.media_remove_filter({ name: chip.label })}
-							onclick={chip.clear}
-						>
-							<ThemeIcon role="close" class="size-3.5" />
-						</Button>
-					{/snippet}
-				</Tip>
+				<Button
+					variant="ghost"
+					size="icon-sm"
+					class="size-7 rounded-full"
+					aria-label={m.media_remove_filter({ name: chip.label })}
+					onclick={chip.clear}
+				>
+					<ThemeIcon role="close" class="size-3.5" />
+				</Button>
 			</span>
 		{/each}
 		{#if activeChips.length > 0 && library.tags.length > 0}

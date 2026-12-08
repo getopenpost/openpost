@@ -4,7 +4,6 @@
 	save as style, template fields inside a nested sequence, delete).
 -->
 <script lang="ts">
-	import { mergeProps } from 'bits-ui';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
@@ -190,22 +189,14 @@
 		/>
 	{:else}
 		<h2 class="min-w-0 flex-1">
-			<Tip
-				label={primary.label.trim() || m.video_editor_clip()}
-				hint={m.video_editor_inspector_rename()}
+			<button
+				type="button"
+				class="w-full min-w-0 truncate rounded px-1 text-start text-sm font-medium text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:hover:bg-transparent"
+				disabled={locked}
+				onclick={() => (editing = true)}
 			>
-				{#snippet trigger(props)}
-					<button
-						{...props}
-						type="button"
-						class="w-full min-w-0 truncate rounded px-1 text-start text-sm font-medium text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:hover:bg-transparent"
-						disabled={locked}
-						onclick={() => (editing = true)}
-					>
-						{primary.label.trim() || m.video_editor_clip()}
-					</button>
-				{/snippet}
-			</Tip>
+				{primary.label.trim() || m.video_editor_clip()}
+			</button>
 		</h2>
 	{/if}
 	<Tip label={enabled ? m.video_editor_inspector_disable() : m.video_editor_inspector_enable()}>
@@ -228,18 +219,14 @@
 	<DropdownMenu.Root onOpenChange={(open) => open && (copied = hasCopiedItemAttributes())}>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props: menuProps })}
-				<Tip label={m.common_more_actions()}>
-					{#snippet trigger(tipProps)}
-						<button
-							{...mergeProps(menuProps, tipProps)}
-							type="button"
-							class="grid size-6 shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
-							aria-label={m.common_more_actions()}
-						>
-							<ThemeIcon role="more-horizontal" class="size-3.5" />
-						</button>
-					{/snippet}
-				</Tip>
+				<button
+					{...menuProps}
+					type="button"
+					class="grid size-6 shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
+					aria-label={m.common_more_actions()}
+				>
+					<ThemeIcon role="more-horizontal" class="size-3.5" />
+				</button>
 			{/snippet}
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content class="video-editor-theme w-56" align="end">

@@ -78,26 +78,21 @@
 		{#if textStyles.length > 0}
 			<div class="grid gap-1">
 				{#each textStyles as style (style.id)}
-					<Tip label={m.image_editor_add_text_in_style({ name: style.name })}>
-						{#snippet trigger(props)}
-							<Button
-								{...props}
-								variant="outline"
-								size="xs"
-								class="h-auto min-h-8 justify-start truncate px-2 py-1"
-								disabled={!editor.canEdit}
-								aria-label={m.image_editor_add_text_in_style({ name: style.name })}
-								onclick={() => addStyledText(style.id)}
-							>
-								<span
-									class="truncate"
-									style:font-family={style.font_family}
-									style:font-weight={style.font_weight}
-									style:font-style={style.font_style}>{style.name}</span
-								>
-							</Button>
-						{/snippet}
-					</Tip>
+					<Button
+						variant="outline"
+						size="xs"
+						class="h-auto min-h-8 justify-start truncate px-2 py-1"
+						disabled={!editor.canEdit}
+						aria-label={m.image_editor_add_text_in_style({ name: style.name })}
+						onclick={() => addStyledText(style.id)}
+					>
+						<span
+							class="truncate"
+							style:font-family={style.font_family}
+							style:font-weight={style.font_weight}
+							style:font-style={style.font_style}>{style.name}</span
+						>
+					</Button>
 				{/each}
 			</div>
 		{/if}

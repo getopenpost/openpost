@@ -629,19 +629,14 @@
 							</div>
 							<div class="flex items-center">
 								{#if item.status === 'uploading'}
-									<Tip label={m.video_upload_cancel()}>
-										{#snippet trigger(tipProps)}
-											<Button
-												{...tipProps}
-												variant="ghost"
-												size="icon-sm"
-												onclick={cancelCurrent}
-												aria-label={m.video_upload_cancel()}
-											>
-												<ThemeIcon role="close" />
-											</Button>
-										{/snippet}
-									</Tip>
+									<Button
+										variant="ghost"
+										size="icon-sm"
+										onclick={cancelCurrent}
+										aria-label={m.video_upload_cancel()}
+									>
+										<ThemeIcon role="close" />
+									</Button>
 								{:else if item.status === 'success'}
 									<span
 										class="flex size-8 items-center justify-center text-success-foreground"
@@ -666,19 +661,14 @@
 									</Tip>
 								{/if}
 								{#if item.status !== 'uploading'}
-									<Tip label={m.common_remove()}>
-										{#snippet trigger(tipProps)}
-											<Button
-												{...tipProps}
-												variant="ghost"
-												size="icon-sm"
-												onclick={() => removeItem(item.id)}
-												aria-label={m.media_upload_remove({ name: item.file.name })}
-											>
-												<ThemeIcon role="delete" />
-											</Button>
-										{/snippet}
-									</Tip>
+									<Button
+										variant="ghost"
+										size="icon-sm"
+										onclick={() => removeItem(item.id)}
+										aria-label={m.media_upload_remove({ name: item.file.name })}
+									>
+										<ThemeIcon role="delete" />
+									</Button>
 								{/if}
 							</div>
 						</li>

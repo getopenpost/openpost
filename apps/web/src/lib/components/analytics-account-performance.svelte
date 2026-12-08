@@ -3,7 +3,6 @@
 </script>
 
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import type { components } from '#lib/api/types.js';
 	import { networkSwatch } from '#lib/network-colors.ts';
 	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
@@ -167,38 +166,33 @@
 					{#each rows as item (item.account_id)}
 						<tr data-testid="analytics-account-performance" class="align-middle">
 							<td class="max-w-0 px-1 py-1.5">
-								<Tip label={m.analytics_filter_to_account()}>
-									{#snippet trigger(tipProps)}
-										<button
-											{...tipProps}
-											type="button"
-											class="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-start hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-											onclick={() => onselect(item.account_id)}
+								<button
+									type="button"
+									class="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-start hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+									onclick={() => onselect(item.account_id)}
+								>
+									<span
+										class="size-2.5 shrink-0 rounded-sm"
+										style:background={networkSwatch(item.platform)}
+										aria-hidden="true"
+									></span>
+									<SocialAccountIdentity
+										name={item.username +
+											(item.status === 'inactive'
+												? ` · ${m.settings_member_status_inactive()}`
+												: '')}
+										platform={item.platform}
+										avatarUrl={item.avatar_url}
+										size="sm"
+										class="min-w-0 flex-1"
+									/>
+									{#if leaderID === item.account_id}
+										<span
+											class="ms-auto shrink-0 rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary"
+											>{m.analytics_leader_badge()}</span
 										>
-											<span
-												class="size-2.5 shrink-0 rounded-sm"
-												style:background={networkSwatch(item.platform)}
-												aria-hidden="true"
-											></span>
-											<SocialAccountIdentity
-												name={item.username +
-													(item.status === 'inactive'
-														? ` · ${m.settings_member_status_inactive()}`
-														: '')}
-												platform={item.platform}
-												avatarUrl={item.avatar_url}
-												size="sm"
-												class="min-w-0 flex-1"
-											/>
-											{#if leaderID === item.account_id}
-												<span
-													class="ms-auto shrink-0 rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary"
-													>{m.analytics_leader_badge()}</span
-												>
-											{/if}
-										</button>
-									{/snippet}
-								</Tip>
+									{/if}
+								</button>
 							</td>
 							{#each columns as column (column.key)}
 								<td

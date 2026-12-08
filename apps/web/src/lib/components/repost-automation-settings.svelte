@@ -555,20 +555,15 @@
 									<span>{m.repost_enabled()}</span>
 								</label>
 								{#if settings.can_manage}
-									<Tip label={m.common_remove()}>
-										{#snippet trigger(tipProps)}
-											<Button
-												{...tipProps}
-												variant="ghost"
-												size="icon-sm"
-												class="text-destructive hover:text-destructive"
-												onclick={() => removePolicy(index)}
-												aria-label={m.media_upload_remove({ name: policy.name })}
-											>
-												<ThemeIcon role="delete" class="size-4" />
-											</Button>
-										{/snippet}
-									</Tip>
+									<Button
+										variant="ghost"
+										size="icon-sm"
+										class="text-destructive hover:text-destructive"
+										onclick={() => removePolicy(index)}
+										aria-label={m.media_upload_remove({ name: policy.name })}
+									>
+										<ThemeIcon role="delete" class="size-4" />
+									</Button>
 								{/if}
 							</div>
 						</div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { onDestroy, onMount } from 'svelte';
 	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -410,13 +411,7 @@
 			{@const locked = isTrackEffectivelyLocked(track.id, timelineStore.tracks)}
 			<div class="channel-strip" data-mixer-track={track.id}>
 				<div class="flex min-w-0 items-center gap-1">
-					<Tip label={track.name}>
-						{#snippet trigger(props)}
-							<span {...props} class="min-w-0 flex-1 truncate text-xs font-medium"
-								>{track.name}</span
-							>
-						{/snippet}
-					</Tip>
+					<TruncatedText text={track.name} as="span" class="min-w-0 flex-1 text-xs font-medium" />
 					{#if locked}
 						<Tip label={m.video_editor_mixer_track_locked()}>
 							{#snippet trigger(props)}

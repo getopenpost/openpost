@@ -598,19 +598,14 @@
 					{#if keyFilter}
 						<span class="inline-flex items-center gap-1 ps-1">
 							{@render keycaps(keyFilter)}
-							<Tip label={m.video_editor_shortcuts_key_filter_clear()}>
-								{#snippet trigger(props)}
-									<button
-										{...props}
-										type="button"
-										class="inline-flex size-5 items-center justify-center rounded text-[var(--video-editor-muted)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-										aria-label={m.video_editor_shortcuts_key_filter_clear()}
-										onclick={() => (keyFilter = null)}
-									>
-										<ThemeIcon role="close" class="size-3" />
-									</button>
-								{/snippet}
-							</Tip>
+							<button
+								type="button"
+								class="inline-flex size-5 items-center justify-center rounded text-[var(--video-editor-muted)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+								aria-label={m.video_editor_shortcuts_key_filter_clear()}
+								onclick={() => (keyFilter = null)}
+							>
+								<ThemeIcon role="close" class="size-3" />
+							</button>
 						</span>
 					{/if}
 				</div>

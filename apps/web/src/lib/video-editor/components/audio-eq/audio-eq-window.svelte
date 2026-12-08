@@ -5,7 +5,6 @@
 -->
 <script lang="ts">
 	import { Portal } from 'bits-ui';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import type { EqTarget } from '#lib/video-editor/audio/eq-target.ts';
@@ -99,19 +98,14 @@
 			<h2 class="min-w-0 flex-1 truncate text-sm font-medium">
 				{m.video_editor_audio_eq_window_title({ name: owner })}
 			</h2>
-			<Tip label={m.common_close()}>
-				{#snippet trigger(props)}
-					<button
-						{...props}
-						type="button"
-						class="grid size-7 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-						aria-label={m.common_close()}
-						onclick={() => eqWindow.close()}
-					>
-						<ThemeIcon role="close" class="size-4" />
-					</button>
-				{/snippet}
-			</Tip>
+			<button
+				type="button"
+				class="grid size-7 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+				aria-label={m.common_close()}
+				onclick={() => eqWindow.close()}
+			>
+				<ThemeIcon role="close" class="size-4" />
+			</button>
 		</div>
 		<div class="min-h-0 flex-1 overflow-auto p-3">
 			<AudioEqEditor {target} {onedit} curveClass="h-56" />

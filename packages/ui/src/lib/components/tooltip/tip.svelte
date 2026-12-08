@@ -1,8 +1,9 @@
 <!--
 	The one tooltip for a control: its name, an optional short explanation and its
-	shortcut. Use it on icon-only buttons, truncated names, status glyphs, disabled
-	controls (say why) and options whose label needs a sentence of context. The
-	trigger snippet receives the props to spread onto the control.
+	shortcut. Use it sparingly: icon-only buttons whose icon is not self-evident or that
+	have a shortcut, status glyphs, disabled controls (say why) and options whose label
+	needs a sentence of context. docs/specs/calm-ux.md lists where it does not belong.
+	The trigger snippet receives the props to spread onto the control.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';

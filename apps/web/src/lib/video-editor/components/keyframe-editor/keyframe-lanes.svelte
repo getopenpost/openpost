@@ -30,9 +30,7 @@
 	 * dragging empty space draws a marquee, and double-click adds a key.
 	 * Segment bars between keys open the easing picker.
 	 */
-	import { mergeProps } from 'bits-ui';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 	import {
 		keyframeIdentity,
@@ -430,70 +428,47 @@
 					{#if segmentVisible(segment)}
 						{@const left = x(displayFrame(segment.start))}
 						{@const right = x(displayFrame(segment.end))}
-						<Tip
-							label={easingLabel(segment.start.easing)}
-							hint={easingHint(segment.start.easing)}
-							side="top"
-						>
-							{#snippet trigger(props)}
-								<button
-									{...mergeProps(props, {
-										onpointerdown: (event: PointerEvent) => event.stopPropagation(),
-										onclick: (event: MouseEvent) =>
-											onsegment(segment, event.currentTarget as HTMLElement),
-										onkeydown: (event: KeyboardEvent) => onSegmentKey(segment, event)
-									})}
-									type="button"
-									class="segment"
-									data-family={easingFamily(segment.start.easing)}
-									data-open={openSegment?.property === property &&
-										openSegment.frame === segment.start.frame}
-									style:left="{left + 6}px"
-									style:width="{Math.max(2, right - left - 12)}px"
-									aria-label={m.video_editor_keyframe_sheet_segment_easing({
-										property: line.row.label,
-										from: segment.start.frame,
-										to: segment.end.frame,
-										easing: easingLabel(segment.start.easing)
-									})}
-									disabled={locked}
-									data-segment-start={segment.start.frame}
-								></button>
-							{/snippet}
-						</Tip>
+						<button
+							onpointerdown={(event: PointerEvent) => event.stopPropagation()}
+							onclick={(event: MouseEvent) =>
+								onsegment(segment, event.currentTarget as HTMLElement)}
+							onkeydown={(event: KeyboardEvent) => onSegmentKey(segment, event)}
+							type="button"
+							class="segment"
+							data-family={easingFamily(segment.start.easing)}
+							data-open={openSegment?.property === property &&
+								openSegment.frame === segment.start.frame}
+							style:left="{left + 6}px"
+							style:width="{Math.max(2, right - left - 12)}px"
+							aria-label={m.video_editor_keyframe_sheet_segment_easing({
+								property: line.row.label,
+								from: segment.start.frame,
+								to: segment.end.frame,
+								easing: easingLabel(segment.start.easing)
+							})}
+							disabled={locked}
+							data-segment-start={segment.start.frame}
+						></button>
 					{/if}
 				{/each}
 				{#each keyframesByProperty.get(property) ?? [] as key (keyframeIdentity(key))}
 					{@const left = x(displayFrame(key))}
 					{#if left >= -8 && left <= width + 8}
-						<Tip
-							label={m.video_editor_keyframe_sheet_point({
+						<button
+							onpointerdown={(event: PointerEvent) => startKeyDrag(key, event)}
+							onkeydown={(event: KeyboardEvent) => onKeyKey(key, event)}
+							type="button"
+							class="key"
+							data-selected={selectedIds.has(keyframeIdentity(key))}
+							data-key-id={keyframeIdentity(key)}
+							style:left="{left}px"
+							aria-label={m.video_editor_keyframe_sheet_point({
 								property: line.row.label,
 								frame: key.frame
 							})}
-							hint={m.video_editor_keyframe_key_hint()}
-							side="top"
-						>
-							{#snippet trigger(props)}
-								<button
-									{...mergeProps(props, {
-										onpointerdown: (event: PointerEvent) => startKeyDrag(key, event),
-										onkeydown: (event: KeyboardEvent) => onKeyKey(key, event)
-									})}
-									type="button"
-									class="key"
-									data-selected={selectedIds.has(keyframeIdentity(key))}
-									data-key-id={keyframeIdentity(key)}
-									style:left="{left}px"
-									aria-label={m.video_editor_keyframe_sheet_point({
-										property: line.row.label,
-										frame: key.frame
-									})}
-									aria-pressed={selectedIds.has(keyframeIdentity(key))}
-									disabled={locked}
-								></button>
-							{/snippet}
-						</Tip>
+							aria-pressed={selectedIds.has(keyframeIdentity(key))}
+							disabled={locked}
+						></button>
 					{/if}
 				{/each}
 			{/if}

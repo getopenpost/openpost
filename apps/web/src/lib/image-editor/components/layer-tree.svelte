@@ -583,28 +583,23 @@
 											/>
 										</Button>
 									{/if}
-									<Tip label={m.common_drag_to_reorder()} side="top">
-										{#snippet trigger(tipProps)}
-											<button
-												{...tipProps}
-												type="button"
-												tabindex={-1}
-												class="image-editor-layer-grip flex size-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
-												aria-label={m.image_editor_reorder_layer({ name: layer.name })}
-												disabled={!editor.canEdit || effectivelyLocked || renamingID === layer.id}
-												data-testid="image-editor-layer-drag-handle"
-												onclick={(event) => event.stopPropagation()}
-												oncontextmenu={(event) => event.preventDefault()}
-												ondragstart={(event) => event.preventDefault()}
-												onpointerdown={(event) => startPointerReorder(event, layer.id)}
-												onpointerup={finishPointerReorder}
-												onpointercancel={(event) => finishPointerReorder(event, true)}
-												ontouchstart={(event) => startTouchReorder(event, layer.id)}
-											>
-												<ThemeIcon role="drag" class="size-3.5" />
-											</button>
-										{/snippet}
-									</Tip>
+									<button
+										type="button"
+										tabindex={-1}
+										class="image-editor-layer-grip flex size-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+										aria-label={m.image_editor_reorder_layer({ name: layer.name })}
+										disabled={!editor.canEdit || effectivelyLocked || renamingID === layer.id}
+										data-testid="image-editor-layer-drag-handle"
+										onclick={(event) => event.stopPropagation()}
+										oncontextmenu={(event) => event.preventDefault()}
+										ondragstart={(event) => event.preventDefault()}
+										onpointerdown={(event) => startPointerReorder(event, layer.id)}
+										onpointerup={finishPointerReorder}
+										onpointercancel={(event) => finishPointerReorder(event, true)}
+										ontouchstart={(event) => startTouchReorder(event, layer.id)}
+									>
+										<ThemeIcon role="drag" class="size-3.5" />
+									</button>
 									{#if layerGlyphRef.kind === 'theme'}
 										<ThemeIcon role={layerGlyphRef.role} class="size-3.5 shrink-0" />
 									{:else}

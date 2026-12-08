@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import MediaPicker from '#lib/components/media-picker.svelte';
 	import { getAuthenticatedMediaByID } from '#lib/media-url.ts';
@@ -43,17 +42,12 @@
 			>{label}</span
 		>
 	</Button>
-	{#if mediaId}<Tip label={m.common_remove()}>
-			{#snippet trigger(tipProps)}
-				<Button
-					{...tipProps}
-					variant="ghost"
-					size="icon-sm"
-					aria-label={m.templates_remove_photo({ label })}
-					onclick={() => onchange(undefined)}><ThemeIcon role="delete" class="size-4" /></Button
-				>
-			{/snippet}
-		</Tip>{/if}
+	{#if mediaId}<Button
+			variant="ghost"
+			size="icon-sm"
+			aria-label={m.templates_remove_photo({ label })}
+			onclick={() => onchange(undefined)}><ThemeIcon role="delete" class="size-4" /></Button
+		>{/if}
 </div>
 {#if open}<MediaPicker
 		bind:open

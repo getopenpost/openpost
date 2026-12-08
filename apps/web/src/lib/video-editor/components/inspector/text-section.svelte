@@ -15,9 +15,7 @@
 	} from '#lib/components/editor-density/index.ts';
 	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
 	import EditorFontPicker from '#lib/components/editor-font-picker.svelte';
-	import { mergeProps } from 'bits-ui';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
@@ -301,18 +299,14 @@
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props: menuProps })}
-					<Tip label={m.video_editor_text_more_actions()}>
-						{#snippet trigger(tipProps)}
-							<button
-								{...mergeProps(menuProps, tipProps)}
-								type="button"
-								class="grid size-[22px] place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
-								aria-label={m.video_editor_text_more_actions()}
-							>
-								<ThemeIcon role="more-horizontal" class="size-3.5" />
-							</button>
-						{/snippet}
-					</Tip>
+					<button
+						{...menuProps}
+						type="button"
+						class="grid size-[22px] place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
+						aria-label={m.video_editor_text_more_actions()}
+					>
+						<ThemeIcon role="more-horizontal" class="size-3.5" />
+					</button>
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content class="video-editor-theme w-56" align="end">

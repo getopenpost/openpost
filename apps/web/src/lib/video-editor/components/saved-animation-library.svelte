@@ -133,13 +133,9 @@
 <section class="saved-library" aria-labelledby="saved-animation-title">
 	<div class="library-heading">
 		<div>
-			<Tip label={m.video_editor_saved_animation_description()} side="bottom">
-				{#snippet trigger(props)}
-					<h3 {...props} id="saved-animation-title">
-						{m.video_editor_saved_animation_title()}
-					</h3>
-				{/snippet}
-			</Tip>
+			<h3 id="saved-animation-title">
+				{m.video_editor_saved_animation_title()}
+			</h3>
 		</div>
 		<button type="button" class="save-button" disabled={!canSave} onclick={openSave}>
 			{m.video_editor_saved_animation_save()}
@@ -224,7 +220,7 @@
 							>
 								{m.common_delete()}
 							</button>
-							<Tip label={reason ?? m.video_editor_saved_animation_apply_hint()}>
+							<Tip label={reason ?? ''}>
 								{#snippet trigger(props)}
 									<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 									<span {...props} class="inline-flex" tabindex={reason !== null ? 0 : undefined}>

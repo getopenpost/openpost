@@ -6,7 +6,6 @@
 	 */
 	import { untrack } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import PanelResizeHandle from '#lib/components/panel-resize-handle.svelte';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
@@ -119,19 +118,14 @@
 		{onedit}
 	>
 		{#snippet toolbarEnd()}
-			<Tip label={m.video_editor_keyframe_close()}>
-				{#snippet trigger(props)}
-					<button
-						{...props}
-						type="button"
-						class="grid size-6 shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-						aria-label={m.video_editor_keyframe_close()}
-						onclick={() => keyframeSheet.setOpen(false)}
-					>
-						<ThemeIcon role="close" class="size-3.5" />
-					</button>
-				{/snippet}
-			</Tip>
+			<button
+				type="button"
+				class="grid size-6 shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+				aria-label={m.video_editor_keyframe_close()}
+				onclick={() => keyframeSheet.setOpen(false)}
+			>
+				<ThemeIcon role="close" class="size-3.5" />
+			</button>
 		{/snippet}
 	</KeyframeEditor>
 </div>

@@ -1,7 +1,6 @@
 <script lang="ts">
 	/* oxlint-disable anti-slop/no-known-value-widening, anti-slop/require-safety-comment-for-type-assertion -- Typed EQ field descriptors build narrow patches from pointer and keyboard gestures. */
 	import { m } from '#lib/paraglide/messages.js';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import {
 		AUDIO_EQ_HIGH_CUT_FREQUENCY_HZ,
 		AUDIO_EQ_HIGH_CUT_MAX_FREQUENCY_HZ,
@@ -451,26 +450,18 @@
 
 	{#if !disabled}
 		{#each handles.filter(enabled) as handle (handle.id)}
-			<Tip
-				label={`${handle.label}: ${gain(handle) >= 0 ? '+' : ''}${gain(handle).toFixed(1)} dB @ ${formatFrequency(frequency(handle))} Hz`}
-				side="top"
+			<button
+				type="button"
+				data-eq-band={handle.id}
+				class={`absolute flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--video-editor-keyframe-outline)] bg-[var(--video-editor-keyframe)] text-xs font-semibold text-[var(--video-editor-accent-text)] shadow-sm after:absolute after:-inset-3 after:content-[''] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-accent-strong)] ${drag?.handleId === handle.id ? 'scale-110 bg-[var(--video-editor-keyframe-selected)]' : ''}`}
+				style={`left: ${(frequencyToX(frequency(handle)) / WIDTH) * 100}%; top: ${((handle.kind === 'gain' ? gainToY(gain(handle)) : displayDbToY(NEUTRAL_GAIN_DB)) / HEIGHT) * 100}%`}
+				aria-label={`${handle.label} ${m.video_editor_audio_eq_response()}`}
+				onpointerdown={(event) => startDrag(handle, event)}
+				onkeydown={(event) => handleKeydown(handle, event)}
+				ondblclick={() => resetHandle(handle)}
 			>
-				{#snippet trigger(props)}
-					<button
-						{...props}
-						type="button"
-						data-eq-band={handle.id}
-						class={`absolute flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--video-editor-keyframe-outline)] bg-[var(--video-editor-keyframe)] text-xs font-semibold text-[var(--video-editor-accent-text)] shadow-sm after:absolute after:-inset-3 after:content-[''] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-accent-strong)] ${drag?.handleId === handle.id ? 'scale-110 bg-[var(--video-editor-keyframe-selected)]' : ''}`}
-						style={`left: ${(frequencyToX(frequency(handle)) / WIDTH) * 100}%; top: ${((handle.kind === 'gain' ? gainToY(gain(handle)) : displayDbToY(NEUTRAL_GAIN_DB)) / HEIGHT) * 100}%`}
-						aria-label={`${handle.label} ${m.video_editor_audio_eq_response()}`}
-						onpointerdown={(event) => startDrag(handle, event)}
-						onkeydown={(event) => handleKeydown(handle, event)}
-						ondblclick={() => resetHandle(handle)}
-					>
-						{handle.number}
-					</button>
-				{/snippet}
-			</Tip>
+				{handle.number}
+			</button>
 		{/each}
 	{:else}
 		<div

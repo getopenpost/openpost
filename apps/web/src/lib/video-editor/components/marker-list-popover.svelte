@@ -192,40 +192,30 @@
 						class="group flex min-h-9 items-stretch rounded-md"
 						class:bg-selection={timelineStore.selectedMarkerId === marker.id}
 					>
-						<Tip label={name} side="left">
-							{#snippet trigger(props)}
-								<button
-									{...props}
-									type="button"
-									class="flex min-w-0 flex-1 items-center gap-2 rounded-s-md px-2 text-start hover:bg-accent focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-11"
-									aria-pressed={timelineStore.selectedMarkerId === marker.id}
-									onclick={() => chooseMarker(marker)}
-								>
-									<span
-										class="size-2.5 shrink-0 rounded-full border border-[var(--canvas-pasteboard)]/25"
-										style={`background:${marker.color}`}
-										aria-hidden="true"
-									></span>
-									<span class="min-w-0 flex-1 truncate text-xs">{name}</span>
-									<span class="shrink-0 font-mono text-[10px] text-[var(--video-editor-muted)]">
-										{formatTimelinePreviewTimecode(marker.frame, timelineStore.fps)}
-									</span>
-								</button>
-							{/snippet}
-						</Tip>
-						<Tip label={m.media_upload_remove({ name })} side="right">
-							{#snippet trigger(props)}
-								<button
-									{...props}
-									type="button"
-									class="grid w-8 shrink-0 place-items-center rounded-e-md text-muted-foreground opacity-70 hover:bg-destructive/10 hover:text-destructive focus-visible:z-10 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-destructive [@media(pointer:coarse)]:w-11"
-									aria-label={m.media_upload_remove({ name })}
-									onclick={() => deleteMarker(marker.id)}
-								>
-									<ThemeIcon role="delete" class="size-3.5" />
-								</button>
-							{/snippet}
-						</Tip>
+						<button
+							type="button"
+							class="flex min-w-0 flex-1 items-center gap-2 rounded-s-md px-2 text-start hover:bg-accent focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-11"
+							aria-pressed={timelineStore.selectedMarkerId === marker.id}
+							onclick={() => chooseMarker(marker)}
+						>
+							<span
+								class="size-2.5 shrink-0 rounded-full border border-[var(--canvas-pasteboard)]/25"
+								style={`background:${marker.color}`}
+								aria-hidden="true"
+							></span>
+							<span class="min-w-0 flex-1 truncate text-xs">{name}</span>
+							<span class="shrink-0 font-mono text-[10px] text-[var(--video-editor-muted)]">
+								{formatTimelinePreviewTimecode(marker.frame, timelineStore.fps)}
+							</span>
+						</button>
+						<button
+							type="button"
+							class="grid w-8 shrink-0 place-items-center rounded-e-md text-muted-foreground opacity-70 hover:bg-destructive/10 hover:text-destructive focus-visible:z-10 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-destructive [@media(pointer:coarse)]:w-11"
+							aria-label={m.media_upload_remove({ name })}
+							onclick={() => deleteMarker(marker.id)}
+						>
+							<ThemeIcon role="delete" class="size-3.5" />
+						</button>
 					</div>
 				{/each}
 			</div>

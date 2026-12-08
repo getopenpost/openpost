@@ -102,11 +102,7 @@
 			{/snippet}
 		</Tip>
 	{/if}
-	<Tip label={row.label}>
-		{#snippet trigger(props)}
-			<span {...props} class="label">{row.label}</span>
-		{/snippet}
-	</Tip>
+	<span class="label">{row.label}</span>
 	<div class="value">
 		{#if row.color}
 			<Tip label={keyframeValueToHexColor(value)}>

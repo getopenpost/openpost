@@ -47,21 +47,16 @@
 </script>
 
 <div class={['space-y-1.5', className]}>
-	<Tip label={m.image_editor_apply_brand_help()}>
-		{#snippet trigger(props)}
-			<Button
-				{...props}
-				variant="outline"
-				size="sm"
-				class="h-8 w-full [@media(pointer:coarse)]:h-11"
-				disabled={!editor.canEdit}
-				onclick={() => apply()}
-			>
-				<ThemeIcon role="appearance" />
-				{pageCount > 1 ? m.image_editor_apply_brand_all_pages() : m.image_editor_apply_brand()}
-			</Button>
-		{/snippet}
-	</Tip>
+	<Button
+		variant="outline"
+		size="sm"
+		class="h-8 w-full [@media(pointer:coarse)]:h-11"
+		disabled={!editor.canEdit}
+		onclick={() => apply()}
+	>
+		<ThemeIcon role="appearance" />
+		{pageCount > 1 ? m.image_editor_apply_brand_all_pages() : m.image_editor_apply_brand()}
+	</Button>
 	{#if variations.length > 1}
 		<div
 			class="grid gap-1"

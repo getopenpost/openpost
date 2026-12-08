@@ -1,19 +1,18 @@
 <script lang="ts">
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 	import Play from '@lucide/svelte/icons/play';
 	import { Button } from '@openpost/ui/components/button';
-	import GitHubStarPill from '../GitHubStarPill.svelte';
 	import PostizSocialLogo from '../PostizSocialLogo.svelte';
 	import {
 		demoVideoUrl,
 		landingPlatforms,
 		managedSignupUrl,
-		managedTrialNote,
-		availableChannelCount
+		managedTrialNote
 	} from '../../_marketing';
 	import HeroAccent from '../HeroAccent.svelte';
-	import { ditherSurface } from '@openpost/dither';
-	import WriteOnce from './WriteOnce.svelte';
+	import HeroHorizon from '../HeroHorizon.svelte';
+	import ProductTour from '../ProductTour.svelte';
 
 	// Some marks are tiles in the canvas colour of one theme. X and Threads are black and
 	// monochrome, so they invert in dark; TikTok keeps its colours and gains an edge in dark;
@@ -33,8 +32,9 @@
 			<h1 id="hero-title" class="marketing-title enter enter-solid" style="--enter-index: 0">
 				You build the business.<br /><span>We’ll help you <HeroAccent>share it.</HeroAccent></span>
 			</h1>
-			<p class="lead enter enter-solid" style="--enter-index: 1">
-				Write a post once, fit it to each channel, and schedule your whole week from one place.
+			<p class="enter enter-solid" style="--enter-index: 1">
+				Write posts, edit your media, and plan what goes out.<br class="desktop-break" /> One workspace
+				for every channel.
 			</p>
 			<div class="hero-actions enter" style="--enter-index: 2">
 				<Button href={managedSignupUrl} size="lg" class="marketing-cta"
@@ -44,35 +44,28 @@
 					><Play size={16} aria-hidden="true" /> See it in action</a
 				>
 			</div>
-			<div class="proof enter" style="--enter-index: 3">
-				<p class="proof-line">
-					<span>{managedTrialNote}</span>
-					<span class="dot" aria-hidden="true"></span>
-					<span class="open-source"><GitHubStarPill label="Open source on GitHub" /></span>
-				</p>
-				<div class="channels">
-					<a href="/platforms" class="focus-ring channel-count">{availableChannelCount} channels</a>
-					<div class="platform-marks" aria-label="Explore supported platforms">
-						{#each landingPlatforms as platform (platform.slug)}
-							<a
-								href={`/platforms/${platform.slug}`}
-								aria-label={`${platform.name} publishing guide`}
-								title={platform.name}
-								class="focus-ring"
-								><PostizSocialLogo
-									platform={platform.slug}
-									class={tileClass.get(platform.slug)}
-								/></a
-							>
-						{/each}
-					</div>
-				</div>
-			</div>
+			<div class="trial-note enter" style="--enter-index: 3">{managedTrialNote}</div>
 		</div>
-		<!-- Painted from the first frame: text that fades in from nothing is not counted as the largest paint. -->
-		<div class="demo-stage enter enter-solid" style="--enter-index: 4">
-			<div class="stage-band" data-dither-panel use:ditherSurface aria-hidden="true"></div>
-			<WriteOnce />
+		<!-- Painted from the first frame: an image that fades in from nothing delays the largest paint. -->
+		<div class="tour-stage enter enter-solid" style="--enter-index: 4">
+			<HeroHorizon />
+			<ProductTour />
+		</div>
+		<div class="platform-strip">
+			<div class="platform-marks" aria-label="Explore supported platforms">
+				{#each landingPlatforms as platform (platform.slug)}
+					<a
+						href={`/platforms/${platform.slug}`}
+						aria-label={`${platform.name} publishing guide`}
+						title={platform.name}
+						class="focus-ring"
+						><PostizSocialLogo platform={platform.slug} class={tileClass.get(platform.slug)} /></a
+					>
+				{/each}
+			</div>
+			<a href="/platforms" class="focus-ring marketing-link"
+				>See platform support <ArrowUpRight size={16} aria-hidden="true" /></a
+			>
 		</div>
 	</section>
 </div>
@@ -82,15 +75,15 @@
 		overflow-x: clip;
 	}
 	.landing-hero {
-		padding-top: 40px;
-		padding-bottom: 72px;
+		padding-top: 64px;
+	}
+	.tour-stage {
+		position: relative;
+		isolation: isolate;
 	}
 	.hero-intro {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
 		text-align: center;
-		margin-bottom: 48px;
+		margin-bottom: 96px;
 	}
 	.hero-intro h1 {
 		max-width: none;
@@ -98,95 +91,49 @@
 	h1 span {
 		color: var(--marketing-soft-ink);
 	}
-	.lead {
-		max-width: 36rem;
-		margin-top: 20px;
+	.hero-intro > p {
+		margin-top: 24px;
 		font-size: 18px;
-		line-height: 1.6;
+		line-height: 1.65;
 		color: var(--muted-foreground);
-		text-wrap: balance;
 	}
 	.hero-actions {
 		display: flex;
 		justify-content: center;
 		align-items: center;
-		flex-wrap: wrap;
-		gap: 12px 24px;
-		margin-top: 28px;
+		gap: 24px;
+		margin-top: 24px;
 	}
-	.proof {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 6px;
-		margin-top: 16px;
-		font-size: 14px;
+	.trial-note {
+		margin-top: 12px;
+		font-size: 13px;
 		color: var(--muted-foreground);
 	}
-	.proof-line {
+	.platform-strip {
 		display: flex;
+		align-items: center;
+		justify-content: space-between;
 		flex-wrap: wrap;
-		justify-content: center;
-		align-items: center;
-		gap: 6px 12px;
-	}
-	.dot {
-		width: 3px;
-		height: 3px;
-		border-radius: 50%;
-		background: currentColor;
-	}
-	/* The shared pill is a bordered button by default; here it reads as one item of the line. */
-	.open-source :global(a) {
-		min-height: 36px;
-		padding-inline: 0;
-		border: 0;
-		color: var(--foreground);
-		font-weight: 550;
-		text-decoration: underline;
-		text-decoration-color: var(--border);
-		text-underline-offset: 4px;
-	}
-	.open-source :global(a:hover) {
-		text-decoration-color: currentColor;
-	}
-	.channels {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: center;
-		align-items: center;
-		gap: 4px 10px;
-	}
-	.channel-count {
-		display: inline-flex;
-		align-items: center;
-		min-height: 36px;
-		border-radius: 5px;
-		color: var(--foreground);
-		font-weight: 550;
-		text-decoration: underline;
-		text-decoration-color: var(--border);
-		text-underline-offset: 4px;
-	}
-	.channel-count:hover {
-		text-decoration-color: currentColor;
+		gap: 20px;
+		padding-block: 32px 48px;
 	}
 	.platform-marks {
 		display: flex;
+		align-items: center;
 		flex-wrap: wrap;
-		justify-content: center;
+		gap: 12px;
 	}
 	.platform-marks a {
 		display: grid;
 		place-items: center;
-		width: 30px;
-		height: 36px;
+		width: 44px;
+		height: 44px;
 		border-radius: 6px;
-		transition: transform var(--theme-duration-normal, 160ms) var(--marketing-ease-out);
+		transition: transform 160ms var(--marketing-ease-out, ease-out);
 	}
 	.platform-marks :global(img) {
-		width: 18px;
-		height: 18px;
+		width: 27px;
+		height: 27px;
 	}
 	:global(.dark) .platform-marks :global(img.mark-mono) {
 		filter: invert(1);
@@ -199,42 +146,10 @@
 	.platform-marks a:active {
 		transform: scale(0.97);
 	}
-	@media (hover: hover) and (pointer: fine) {
+	@media (hover: hover) {
 		.platform-marks a:hover {
 			transform: translateY(-2px);
 		}
-		.platform-marks a:hover:active {
-			transform: translateY(-2px) scale(0.97);
-		}
-	}
-	@media (pointer: coarse) {
-		.platform-marks {
-			max-width: calc(7 * 44px);
-		}
-		.platform-marks a {
-			width: 44px;
-			height: 44px;
-		}
-		.open-source :global(a),
-		.channel-count {
-			min-height: 44px;
-		}
-	}
-	.demo-stage {
-		position: relative;
-		isolation: isolate;
-	}
-	/* A full-bleed tinted stage that the demo stands on, from its upper third to the hero's end. */
-	.stage-band {
-		position: absolute !important;
-		z-index: -1;
-		top: 160px;
-		bottom: -72px;
-		left: 50%;
-		width: 100vw;
-		transform: translateX(-50%);
-		background: var(--marketing-blue);
-		color: var(--marketing-blue-ink);
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.platform-marks a {
@@ -247,27 +162,28 @@
 	}
 	@media (max-width: 760px) {
 		.landing-hero {
-			padding-top: 32px;
-			padding-bottom: 48px;
-		}
-		.stage-band {
-			top: 120px;
-			bottom: -48px;
+			padding-top: 40px;
 		}
 		.hero-intro {
-			margin-bottom: 40px;
+			margin-bottom: 64px;
 		}
-		.lead {
-			font-size: 17px;
+		.hero-intro > p {
+			font-size: 16px;
 		}
-		.proof {
-			font-size: 13px;
+		.hero-actions {
+			gap: 12px;
+			flex-wrap: wrap;
 		}
-		.proof-line {
-			flex-direction: column;
-			gap: 0;
+		.platform-strip {
+			justify-content: center;
+			gap: 12px;
+			padding-bottom: 32px;
 		}
-		.dot {
+		.platform-marks {
+			justify-content: center;
+			gap: 8px;
+		}
+		.desktop-break {
 			display: none;
 		}
 	}

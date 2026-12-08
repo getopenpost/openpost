@@ -1,9 +1,11 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { mkdir, readFile } from "node:fs/promises";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { authenticatePage, createWorkspace, registerUser, renameDocument } from "../app/helpers";
+import { execute } from "../app/database";
 
 const captureEnabled = process.env.OPENPOST_UPDATE_PRODUCT_SCREENSHOTS === "1";
 const screenshotDirectory =
@@ -723,6 +725,239 @@ test.describe("product screenshot capture", () => {
     });
   }
 });
+
+// A client workspace for the agency captures: one person per role, real
+// invitations, and drafts an editor sends to the client for approval.
+const studioTeam = [
+  { key: "admin", name: "Sofia Almeida", email: "sofia@example.com", role: "admin" },
+  { key: "editor", name: "Inês Moreira", email: "ines@example.com", role: "editor" },
+  { key: "client", name: "Marta Lopes", email: "marta@example.com", role: "client" },
+  { key: "viewer", name: "Tomás Reis", email: "tomas@example.com", role: "viewer" },
+] as const;
+const studioAvatarPath = "/capture-fixtures/tejo-clay-studio.webp";
+const seedFile = fileURLToPath(
+  new URL(
+    `file://${tmpdir()}/openpost-client-workspace-capture-${process.env.OPENPOST_APP_E2E_PORT ?? 18180}.json`,
+  ),
+);
+const studioPhoto = fileURLToPath(
+  new URL("../../assets/marketing/studio-cup.webp", import.meta.url),
+);
+
+test.describe("client workspace capture", () => {
+  test.use({ serviceWorkers: "block" });
+  test.setTimeout(120_000);
+  // Seeded people have fixed addresses, so a retry cannot register them again.
+  test.describe.configure({ retries: 0 });
+
+  const tokens = {} as Record<(typeof studioTeam)[number]["key"], string>;
+  let workspaceID = "";
+
+  test.beforeAll(async ({ request }) => {
+    // A failed capture restarts the worker; reuse this run's workspace instead of registering again.
+    const seeded = await readFile(seedFile, "utf8").then(
+      (text) => JSON.parse(text) as { tokens: typeof tokens; workspaceID: string },
+      () => undefined,
+    );
+    if (seeded) {
+      const workspaces = await request.get("/api/v1/workspaces", {
+        headers: { Authorization: `Bearer ${seeded.tokens.admin}` },
+      });
+      if (workspaces.ok() && (await workspaces.text()).includes(seeded.workspaceID)) {
+        Object.assign(tokens, seeded.tokens);
+        workspaceID = seeded.workspaceID;
+        return;
+      }
+    }
+    for (const person of studioTeam) {
+      tokens[person.key] = (await registerUser(request, person.email)).token;
+      const profile = await request.patch("/api/v1/auth/profile", {
+        headers: { Authorization: `Bearer ${tokens[person.key]}` },
+        data: { display_name: person.name },
+      });
+      expect(profile.ok(), await profile.text()).toBeTruthy();
+    }
+    const admin = { Authorization: `Bearer ${tokens.admin}` };
+    workspaceID = (
+      (await createWorkspace(request, tokens.admin, "Tejo Clay Studio")) as { id: string }
+    ).id;
+    for (const person of studioTeam.filter(({ role }) => role !== "admin")) {
+      const invitation = await request.post(`/api/v1/workspaces/${workspaceID}/invitations`, {
+        headers: admin,
+        data: { email: person.email, role: person.role },
+      });
+      expect(invitation.ok(), await invitation.text()).toBeTruthy();
+      const token = new URL((await invitation.json()).accept_url).searchParams.get("token");
+      const accepted = await request.post("/api/v1/workspace-invitations/accept", {
+        headers: { Authorization: `Bearer ${tokens[person.key]}` },
+        data: { token },
+      });
+      expect(accepted.ok(), await accepted.text()).toBeTruthy();
+    }
+
+    // Connected accounts need provider OAuth, so the fixture inserts them directly.
+    const accounts = [
+      { id: randomUUID(), platform: "instagram", username: "tejoclaystudio" },
+      { id: randomUUID(), platform: "facebook", username: "Tejo Clay Studio" },
+    ];
+    execute(
+      accounts
+        .map(
+          (account) =>
+            `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,account_avatar_url,access_token_encrypted,is_active) VALUES ('${account.id}','${workspaceID}','studio-${account.platform}','${account.platform}','${account.id}','${account.username}','${studioAvatarPath}','\\x00',true);`,
+        )
+        .join(" "),
+    );
+
+    const editor = { Authorization: `Bearer ${tokens.editor}` };
+    const upload = await request.post("/api/v1/media/upload", {
+      headers: editor,
+      multipart: {
+        workspace_id: workspaceID,
+        source: "upload",
+        asset_kind: "library",
+        retention_class: "library",
+        file: {
+          name: "celadon-cups.webp",
+          mimeType: "image/webp",
+          buffer: await readFile(studioPhoto),
+        },
+      },
+    });
+    expect(upload.ok(), await upload.text()).toBeTruthy();
+    const photoID = ((await upload.json()) as { id: string }).id;
+
+    const drafts = [
+      {
+        title: "Celadon cups are out of the kiln",
+        text: "The celadon cups are out of the kiln. Twelve of them, each glaze a little different. On the shop shelf from Friday, or reserve one by message.",
+        accounts: [accounts[0].id],
+        media: [photoID],
+      },
+      {
+        title: "Two seats left in Saturday's wheel class",
+        text: "Two seats left in Saturday's wheel class. Two hours at the wheel, clay and firing included, no experience needed. Book through the link in our profile.",
+        accounts: [accounts[0].id],
+        media: [],
+      },
+      {
+        title: "Closed Monday for a kiln repair",
+        text: "The studio is closed on Monday for a kiln repair. Orders placed over the weekend ship on Tuesday morning. Thank you for your patience.",
+        accounts: [accounts[1].id],
+        media: [],
+      },
+    ];
+    const publications: { id: string; expected_revision: number }[] = [];
+    for (const draft of drafts) {
+      const created = await request.post("/api/v1/publications", {
+        headers: editor,
+        data: {
+          workspace_id: workspaceID,
+          title: draft.title,
+          content_profile: "short_text",
+          source_text: draft.text,
+          social_account_ids: draft.accounts,
+          media: draft.media.map((mediaID) => ({ media_id: mediaID })),
+        },
+      });
+      expect(created.ok(), await created.text()).toBeTruthy();
+      const publication = (await created.json()) as { id: string; revision: number };
+      publications.push({ id: publication.id, expected_revision: publication.revision });
+    }
+    // One request per post keeps the inbox order (oldest first) and gives each its own note.
+    const notes = [
+      "Photo is from Tuesday's firing. Happy to swap it for the close-up if you prefer.",
+      "For Thursday, so the last seats go before the weekend.",
+      "Only if the kiln repair is confirmed for Monday.",
+    ];
+    const reviewerID = await userID(request, tokens.client);
+    for (const [index, publication] of publications.entries()) {
+      const sent = await request.post("/api/v1/publication-reviews", {
+        headers: editor,
+        data: {
+          workspace_id: workspaceID,
+          reviewer_id: reviewerID,
+          note: notes[index],
+          publications: [publication],
+        },
+      });
+      expect(sent.ok(), await sent.text()).toBeTruthy();
+    }
+
+    await writeFile(seedFile, JSON.stringify({ tokens, workspaceID }));
+  });
+
+  test.skip(
+    !captureEnabled,
+    "Run bun run capture:product-screenshots to update canonical product images.",
+  );
+
+  test.use({
+    actionTimeout: 15_000,
+    viewport: captureViewport,
+    deviceScaleFactor: 2,
+    locale: "en-US",
+    timezoneId: "Europe/Lisbon",
+  });
+
+  async function openAs(page: Page, token: string, scheme: "dark" | "light") {
+    await mkdir(screenshotDirectory, { recursive: true });
+    await authenticatePage(page, token);
+    await page.addInitScript((value) => {
+      localStorage.setItem("mode-watcher-mode", value);
+    }, scheme);
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    // Lazy images below the fold never load, and capture() waits for every laid-out image.
+    await page.addInitScript(() => {
+      new MutationObserver(() => {
+        for (const image of document.querySelectorAll<HTMLImageElement>("img[loading=lazy]"))
+          image.loading = "eager";
+      }).observe(document, { childList: true, subtree: true });
+    });
+    const avatar = await readFile(studioPhoto);
+    await page.route(`**${studioAvatarPath}`, (route) =>
+      route.fulfill({ contentType: "image/webp", body: avatar }),
+    );
+  }
+
+  for (const captureScheme of ["dark", "light"] as const) {
+    test(`captures the client review inbox in ${captureScheme} mode`, async ({ page }) => {
+      await openAs(page, tokens.client, captureScheme);
+      await page.goto(`/review?workspace_id=${workspaceID}`);
+      const reviews = page.getByRole("main").getByRole("listitem").filter({
+        hasText: "Sent by Inês Moreira",
+      });
+      await expect(reviews).toHaveCount(3);
+      await expect(reviews.first()).toContainText("celadon cups");
+      await expect(reviews.first().locator("img").first()).toBeVisible();
+      await capture(page, `review-inbox-${captureScheme}.png`, [
+        page.getByRole("heading", { level: 1 }),
+        reviews.first(),
+      ]);
+    });
+
+    test(`captures team members in ${captureScheme} mode`, async ({ page }) => {
+      await openAs(page, tokens.admin, captureScheme);
+      await page.goto(`/settings?tab=members&workspace=${workspaceID}`);
+      const members = page.getByTestId("team-members-list").getByRole("listitem");
+      await expect(members).toHaveCount(4);
+      await expect(members.filter({ hasText: "Marta Lopes" })).toHaveCount(1);
+      await page.mouse.move(0, 0);
+      await capture(page, `team-${captureScheme}.png`, [page.getByTestId("team-members-list")]);
+    });
+  }
+});
+
+async function userID(request: APIRequestContext, token: string): Promise<string> {
+  const me = await request.get("/api/v1/auth/me", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect(me.ok(), await me.text()).toBeTruthy();
+  const body = (await me.json()) as { id?: string; user?: { id: string } };
+  const id = body.id ?? body.user?.id;
+  if (!id) throw new Error("The current user has no ID");
+  return id;
+}
 
 async function captureDetail(element: Locator, filename: string, contextPadding = 20) {
   await element.scrollIntoViewIfNeeded();

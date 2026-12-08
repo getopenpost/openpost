@@ -18,7 +18,7 @@ import (
 )
 
 type postFlags struct {
-	format       postActionFlags
+	format       postFormatFlags
 	segmentsFile string
 	content      string
 	file         string
@@ -31,6 +31,7 @@ type postFlags struct {
 	limit        int
 	offset       int
 	status       string
+	force        bool
 }
 
 func newPostCmd() *cobra.Command {
@@ -74,7 +75,7 @@ func newPostCreateCmd() *cobra.Command {
 			if len(segments) > 0 {
 				content = segments[0].Body
 			}
-			accountIDs, err := resolveAccounts(cmd, client, workspaceID, flags.accounts)
+			accountIDs, accounts, err := resolveAccounts(cmd, client, workspaceID, flags.accounts)
 			if err != nil {
 				return err
 			}
@@ -94,7 +95,7 @@ func newPostCreateCmd() *cobra.Command {
 				formatFirst = formatFirst || cmd.Flags().Changed(name)
 			}
 			if formatFirst {
-				return createFormatFirstPost(cmd, cfg, client, workspaceID, flags, segments, content, accountIDs, scheduledAt, mediaIDs)
+				return createFormatFirstPost(cmd, cfg, client, workspaceID, flags, segments, content, accountIDs, accounts, scheduledAt, mediaIDs)
 			}
 			intent := "post"
 			profile := "short_text"
@@ -241,7 +242,7 @@ func newPostUpdateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			in := api.UpdatePublicationInput{ExpectedRevision: current.Revision, Segments: segments, Force: flags.format.force}
+			in := api.UpdatePublicationInput{ExpectedRevision: current.Revision, Segments: segments, Force: flags.force}
 			changed := len(segments) > 0
 			if cmd.Flags().Changed("content") || cmd.Flags().Changed("file") {
 				text, err := contentFromFlags(flags.content, flags.file)
@@ -266,7 +267,7 @@ func newPostUpdateCmd() *cobra.Command {
 				changed = true
 			}
 			if cmd.Flags().Changed("accounts") {
-				accountIDs, err := resolveAccounts(cmd, client, workspaceID, flags.accounts)
+				accountIDs, _, err := resolveAccounts(cmd, client, workspaceID, flags.accounts)
 				if err != nil {
 					return err
 				}
@@ -328,7 +329,7 @@ func newPostUpdateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&flags.format.title, "title", "", "post title")
 	cmd.Flags().StringVar(&flags.format.profile, "content-profile", "", "content profile")
 	cmd.Flags().StringVar(&flags.format.url, "url", "", "source URL; pass an empty value to clear")
-	cmd.Flags().BoolVar(&flags.format.force, "force", false, "overwrite after reviewing a revision conflict")
+	cmd.Flags().BoolVar(&flags.force, "force", false, "overwrite after reviewing a revision conflict")
 	cmd.Flags().StringVar(&flags.segmentsFile, "segments-file", "", "Ordered segment JSON with settings.mentions and UTF-8 byte ranges; use - for stdin")
 	cmd.Flags().StringVar(&flags.schedule, "schedule", "", "natural-language, RFC3339, next-slot, now, or draft; empty string unschedules")
 	cmd.Flags().StringVar(&flags.accounts, "accounts", "", "comma-separated account selectors")
@@ -505,16 +506,17 @@ func askYesNo(prompt string, def bool) (bool, error) {
 	return line == "y" || line == "yes", nil
 }
 
-func resolveAccounts(cmd *cobra.Command, client *api.Client, workspaceID, csv string) ([]string, error) {
+func resolveAccounts(cmd *cobra.Command, client *api.Client, workspaceID, csv string) ([]string, []api.SocialAccount, error) {
 	selectors := splitCSV(csv)
 	if len(selectors) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	accounts, err := client.ListAccounts(cmd.Context(), workspaceID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return accountpicker.Resolve(workspaceID, selectors, accounts)
+	accountIDs, err := accountpicker.Resolve(workspaceID, selectors, accounts)
+	return accountIDs, accounts, err
 }
 
 func resolveMedia(cmd *cobra.Command, client *api.Client, workspaceID string, mediaValues, altValues []string) ([]string, error) {
@@ -718,7 +720,7 @@ func retainedSegmentBody(segment api.RenditionSegment, rendition api.Rendition, 
 	return nil
 }
 
-func addFormatPostFlags(cmd *cobra.Command, flags *postActionFlags) {
+func addFormatPostFlags(cmd *cobra.Command, flags *postFormatFlags) {
 	cmd.Flags().StringVar(&flags.profile, "content-profile", "", "content profile: short_text, thread, link_share, image_post, carousel, story, short_video, long_video")
 	cmd.Flags().StringVar(&flags.title, "title", "", "post title")
 	cmd.Flags().StringVar(&flags.url, "url", "", "source URL for link shares")
@@ -727,13 +729,11 @@ func addFormatPostFlags(cmd *cobra.Command, flags *postActionFlags) {
 	cmd.Flags().StringVar(&flags.videoTitle, "video-title", "", "YouTube video title")
 	cmd.Flags().StringVar(&flags.videoDescription, "video-description", "", "YouTube video description")
 	cmd.Flags().StringVar(&flags.privacy, "privacy", "", "YouTube privacy status: private, unlisted, or public")
-	cmd.Flags().StringVar(&flags.tiktokMethod, "tiktok-method", "DIRECT_POST", "TikTok content posting method")
-	cmd.Flags().StringVar(&flags.tiktokPrivacy, "tiktok-privacy", "SELF_ONLY", "TikTok privacy level")
+	cmd.Flags().StringVar(&flags.tiktokMethod, "tiktok-method", defaultTikTokMethod, "TikTok content posting method")
+	cmd.Flags().StringVar(&flags.tiktokPrivacy, "tiktok-privacy", defaultTikTokPrivacy, "TikTok privacy level")
 }
 
-// createFormatFirstPost creates a post with one variant per account, shaped by
-// the content profile and its format flags.
-func createFormatFirstPost(cmd *cobra.Command, cfg *config.Runtime, client *api.Client, workspaceID string, flags postFlags, segments []api.PublicationSegmentInput, content string, accountIDs []string, scheduledAt *time.Time, mediaIDs []string) error {
+func createFormatFirstPost(cmd *cobra.Command, cfg *config.Runtime, client *api.Client, workspaceID string, flags postFlags, segments []api.PublicationSegmentInput, content string, accountIDs []string, accounts []api.SocialAccount, scheduledAt *time.Time, mediaIDs []string) error {
 	format := flags.format
 	media := make([]api.PublicationMediaInput, 0, len(mediaIDs))
 	for _, mediaID := range mediaIDs {
@@ -745,14 +745,6 @@ func createFormatFirstPost(cmd *cobra.Command, cfg *config.Runtime, client *api.
 	}
 	sourceText := publicationSourceText(profile, content, format)
 	title := publicationTitle(profile, sourceText, format)
-	accounts := []api.SocialAccount{}
-	var err error
-	if len(accountIDs) > 0 {
-		accounts, err = client.ListAccounts(cmd.Context(), workspaceID)
-		if err != nil {
-			return err
-		}
-	}
 	versionContent := content
 	if len(segments) > 0 {
 		versionContent = ""

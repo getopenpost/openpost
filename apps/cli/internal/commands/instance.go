@@ -495,9 +495,6 @@ func providerMatches(provider api.ProviderInfo, requested string) bool {
 	if needle == "" {
 		return false
 	}
-	if needle == "twitter" && provider.Platform == "x" {
-		return true
-	}
 	for _, value := range []string{provider.Platform, provider.DisplayName, provider.Name, provider.InstanceURL} {
 		if normalizedProviderLookup(value) == needle {
 			return true

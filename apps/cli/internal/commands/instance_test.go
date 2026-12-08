@@ -8,8 +8,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"reflect"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -17,8 +18,11 @@ func TestInstanceHealthChecksLivenessAndReadiness(t *testing.T) {
 	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
 
 	var paths []string
+	var pathsMu sync.Mutex
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pathsMu.Lock()
 		paths = append(paths, r.URL.Path)
+		pathsMu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/api/v1/health":
@@ -50,7 +54,10 @@ func TestInstanceHealthChecksLivenessAndReadiness(t *testing.T) {
 		t.Fatalf("health output = %#v, want ok/ready/ok", got)
 	}
 	wantPaths := []string{"/api/v1/health", "/api/v1/ready"}
-	if !reflect.DeepEqual(paths, wantPaths) {
+	pathsMu.Lock()
+	defer pathsMu.Unlock()
+	slices.Sort(paths)
+	if !slices.Equal(paths, wantPaths) {
 		t.Fatalf("paths = %#v, want %#v", paths, wantPaths)
 	}
 }
@@ -84,8 +91,11 @@ func TestInstanceDiagnosticsWithoutTokenUsesPublicProbes(t *testing.T) {
 	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
 
 	var paths []string
+	var pathsMu sync.Mutex
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pathsMu.Lock()
 		paths = append(paths, r.URL.Path)
+		pathsMu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/api/v1/health":
@@ -114,7 +124,10 @@ func TestInstanceDiagnosticsWithoutTokenUsesPublicProbes(t *testing.T) {
 		t.Fatalf("diagnostics probes = %#v, want ok/ready/ok", got)
 	}
 	wantPaths := []string{"/api/v1/health", "/api/v1/ready"}
-	if !reflect.DeepEqual(paths, wantPaths) {
+	pathsMu.Lock()
+	defer pathsMu.Unlock()
+	slices.Sort(paths)
+	if !slices.Equal(paths, wantPaths) {
 		t.Fatalf("paths = %#v, want %#v", paths, wantPaths)
 	}
 }
@@ -181,6 +194,43 @@ func TestInstanceDiagnosticsIncludesRedactedContextAndLogTail(t *testing.T) {
 	}
 	if !strings.Contains(joinedTail, "[redacted]") {
 		t.Fatalf("redacted log tail = %s, want redaction marker", joinedTail)
+	}
+}
+
+func TestInstanceDiagnosticsResolvesTwitterToCatalogX(t *testing.T) {
+	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/health":
+			_, _ = w.Write([]byte(`{"status":"ok"}`))
+		case "/api/v1/ready":
+			_, _ = w.Write([]byte(`{"status":"ready","database":"ok"}`))
+		case "/api/v1/auth/me":
+			_, _ = w.Write([]byte(`{"id":"user-1"}`))
+		case "/api/v1/workspaces":
+			_, _ = w.Write([]byte(`[]`))
+		case "/api/v1/accounts/providers":
+			_, _ = w.Write([]byte(`[
+				{"platform":"mastodon","display_name":"Mastodon","configured":true,"status":"available"},
+				{"platform":"x","display_name":"X","configured":true,"status":"available"}
+			]`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	out, err := executeRootCaptureStdout(t, "--instance", srv.URL, "--token", "op_cli_test", "--json",
+		"instance", "diagnostics", "--provider", "Twitter")
+	if err != nil {
+		t.Fatalf("instance diagnostics: %v", err)
+	}
+	var got struct {
+		ProviderStatus string `json:"provider_status"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil || got.ProviderStatus != "X: available (configured)" {
+		t.Fatalf("provider status = %q, want X: available (configured), decode error: %v", got.ProviderStatus, err)
 	}
 }
 

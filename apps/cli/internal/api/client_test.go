@@ -81,16 +81,6 @@ func TestPublicationMutationMethods_WireFormat(t *testing.T) {
 	}
 }
 
-// TestListAccounts_WireFormat verifies that ListAccounts decodes a raw
-// JSON array from the server. The server's Huma output type is
-// ListAccountsOutput { Body []AccountResponse } and Huma flattens the
-// Body field on the wire, so the response is `[...]`, not
-// `{body: [...]}`.
-//
-// This is a regression guard. A previous version of this client
-// decoded `{body: [...]}` and failed with "cannot unmarshal array
-// into Go value of type struct { Body []SocialAccount }".
-
 func TestUpdateAccount_WireFormat(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

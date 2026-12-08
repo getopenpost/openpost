@@ -31,6 +31,8 @@
 					item.provider === rendition.platform && item.output_profile === rendition.output_profile
 			)?.settings ?? [];
 		return Object.entries(values).flatMap(([key, value]) => {
+			// The preview above already shows a text card as the image it becomes.
+			if (key.startsWith('text_card')) return [];
 			const parsed = jsonSchema.safeParse(value);
 			if (!parsed.success || parsed.data == null || parsed.data === '') return [];
 			const scalar = scalarSchema.safeParse(parsed.data);
@@ -74,6 +76,21 @@
 		}
 		return Object.fromEntries(entries);
 	}
+	// Members who cannot list the workspace's accounts, such as a review-only client,
+	// still see the destination from the identity stored with the rendition.
+	function identityAccount(
+		identity: components['schemas']['RenditionResponse']['account']
+	):
+		| Pick<SocialAccount, 'platform' | 'account_username' | 'slug' | 'account_avatar_url'>
+		| undefined {
+		if (!identity) return undefined;
+		return {
+			platform: identity.platform,
+			account_username: identity.display_name,
+			slug: '',
+			account_avatar_url: identity.avatar_url ?? ''
+		};
+	}
 	function time(value: string) {
 		return new Intl.DateTimeFormat(getLocaleTag(), {
 			dateStyle: 'medium',
@@ -84,12 +101,14 @@
 
 <div class="grid min-w-0 gap-5">
 	{#each publication.renditions ?? [] as rendition (rendition.id)}
-		{@const account = accounts.find((item) => item.id === rendition.social_account_id)}
+		{@const listed = accounts.find((item) => item.id === rendition.social_account_id)}
+		{@const account = listed ?? identityAccount(rendition.account)}
 		<section class="grid min-w-0 gap-2">
 			<h3 class="text-sm font-semibold">
-				{account?.alias || account?.account_username || rendition.social_account_id} · {getPlatformName(
-					rendition.platform
-				)}
+				{listed?.alias ||
+					listed?.account_username ||
+					rendition.account?.display_name ||
+					rendition.social_account_id} · {getPlatformName(rendition.platform)}
 			</h3>
 			<p class="text-xs text-muted-foreground">
 				{rendition.schedule_override || publication.scheduled_at

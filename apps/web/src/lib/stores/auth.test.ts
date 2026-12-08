@@ -51,6 +51,7 @@ function workspace(id: string): AppBootstrap['workspaces'][number] {
 		can_approve: true,
 		sso_authenticated: false,
 		sso_identity_linked: false,
+		review_only_access: false,
 		sso_required: false
 	};
 }

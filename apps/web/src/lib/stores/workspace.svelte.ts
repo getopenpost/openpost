@@ -54,6 +54,7 @@ interface WorkspaceSettings {
 	slot_end_hour: number;
 	slot_interval_minutes: number;
 	require_client_review: boolean;
+	client_review_only: boolean;
 }
 
 export interface WorkspaceSwitchRequest {
@@ -77,7 +78,8 @@ function defaultWorkspaceSettings(): WorkspaceSettings {
 		slot_start_hour: 5,
 		slot_end_hour: 23,
 		slot_interval_minutes: 15,
-		require_client_review: false
+		require_client_review: false,
+		client_review_only: false
 	};
 }
 
@@ -501,7 +503,10 @@ export class WorkspaceContext {
 						queryKey: adminQueryKeys.usersRoot()
 					}),
 					queryClient.invalidateQueries({ queryKey: developerQueryKeys.all }),
-					queryClient.invalidateQueries({ queryKey: organizationQueryKeys.all(), exact: true }),
+					queryClient.invalidateQueries({
+						queryKey: organizationQueryKeys.all(),
+						exact: true
+					}),
 					...(lostWorkspace?.organization_id
 						? [
 								queryClient.invalidateQueries({
@@ -547,7 +552,8 @@ export class WorkspaceContext {
 			slot_start_hour: data.slot_start_hour ?? 5,
 			slot_end_hour: data.slot_end_hour ?? 23,
 			slot_interval_minutes: data.slot_interval_minutes ?? 15,
-			require_client_review: data.require_client_review ?? false
+			require_client_review: data.require_client_review ?? false,
+			client_review_only: data.client_review_only ?? false
 		};
 		this.settings = loadedSettings;
 		this.savedSettings = structuredClone(loadedSettings);
@@ -674,7 +680,10 @@ export class WorkspaceContext {
 			if (updates.slot_interval_minutes !== undefined)
 				this.settings.slot_interval_minutes = updates.slot_interval_minutes;
 
-			this.savedSettings = { ...this.savedSettings, ...structuredClone(updates) };
+			this.savedSettings = {
+				...this.savedSettings,
+				...structuredClone(updates)
+			};
 			this.workspaces = this.workspaces.map((workspace) =>
 				workspace.id === workspaceID ? (this.currentWorkspace ?? workspace) : workspace
 			);
@@ -709,7 +718,9 @@ export class WorkspaceContext {
 		if (error) {
 			// A 401 here means the password confirmation failed, not missing access.
 			if (errorStatus(error) === 401 && confirmation.currentPassword) {
-				throw new UserFacingError(m.workspace_delete_password_incorrect(), { cause: error });
+				throw new UserFacingError(m.workspace_delete_password_incorrect(), {
+					cause: error
+				});
 			}
 			throw new WorkspaceContextError(
 				'delete-workspace',

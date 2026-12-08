@@ -467,6 +467,11 @@ func (h *PublicationHandler) listPublicationEvents(api huma.API) {
 			if errors.Is(err, errInvalidHistoryCursor) {
 				return nil, huma.Error400BadRequest("The page link has expired. Reload the history and try again.")
 			}
+			// A refusal or a missing post already carries its own status.
+			var refusal huma.StatusError
+			if errors.As(err, &refusal) && refusal.GetStatus() < http.StatusInternalServerError {
+				return nil, err
+			}
 			return nil, huma.Error500InternalServerError("failed to load publication events")
 		}
 		return &PublicationEventsOutput{Body: page.Events, NextCursor: page.NextCursor, HasMore: page.HasMore}, nil

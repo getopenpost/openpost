@@ -20,6 +20,7 @@ function workspace(id: string, name: string): Workspace {
 		organization_name: '',
 		sso_authenticated: true,
 		sso_identity_linked: true,
+		review_only_access: false,
 		sso_required: false
 	};
 }

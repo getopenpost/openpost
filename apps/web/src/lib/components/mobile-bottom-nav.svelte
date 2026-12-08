@@ -5,6 +5,9 @@
 	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import {
+		canReviewInWorkspace,
+		isConfinedClient,
+		isNavigationItemAvailable,
 		isMoreNavigationRoute,
 		isNavigationItemActive,
 		mobileNavigation,
@@ -18,13 +21,22 @@
 	import MobileMoreMenu from './mobile-more-menu.svelte';
 	import { publicationView } from '#lib/stores/publication-view.svelte.ts';
 
+	const confined = $derived(isConfinedClient(workspaceCtx.currentWorkspace));
 	const items = $derived(
-		workspaceCtx.currentWorkspace?.can_edit
-			? mobileNavigation
-			: [
-					...mobileNavigation.filter((item) => item.id !== 'new'),
-					...primaryNavigation.filter((item) => item.id === 'analytics')
-				]
+		confined
+			? primaryNavigation.filter((item) =>
+					isNavigationItemAvailable(item, workspaceCtx.currentWorkspace)
+				)
+			: workspaceCtx.currentWorkspace?.can_edit
+				? mobileNavigation
+				: [
+						...mobileNavigation.filter((item) => item.id !== 'new'),
+						...primaryNavigation.filter(
+							(item) =>
+								item.id ===
+								(canReviewInWorkspace(workspaceCtx.currentWorkspace) ? 'review' : 'analytics')
+						)
+					]
 	);
 	let moreMenuOpen = $state(false);
 	let moreMenuContent = $state<HTMLDivElement | null>(null);
@@ -47,6 +59,8 @@
 				return 'communications';
 			case 'publications':
 				return 'publications';
+			case 'review':
+				return 'check';
 			default:
 				return 'add';
 		}
@@ -62,6 +76,8 @@
 				return m.common_inbox();
 			case 'publications':
 				return m.common_posts();
+			case 'review':
+				return m.nav_review();
 			default:
 				return '';
 		}

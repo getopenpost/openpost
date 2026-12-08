@@ -27,7 +27,8 @@ it('starts Google Business OAuth in the selected workspace', async () => {
 		can_approve: true,
 		sso_required: false,
 		sso_authenticated: true,
-		sso_identity_linked: true
+		sso_identity_linked: true,
+		review_only_access: false
 	} satisfies Workspace;
 	auth.setUser({
 		...userProfileDefaults,

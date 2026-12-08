@@ -73,8 +73,10 @@
 	import {
 		nextPostingSlotQueryOptions,
 		publicationDetailQueryOptions,
+		publicationReviewsQueryOptions,
 		schedulingQueryKeys
 	} from '@openpost/query-catalog';
+	import { publicationReviewQueryAPI } from '#lib/query/publication-reviews.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { queryAPI } from '#lib/query/api.ts';
 	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
@@ -4679,6 +4681,27 @@
 		})}${timeSuffix}`;
 	}
 
+	// A client's requested changes stay in view while the author edits, until the post is
+	// sent for review again or approved (both change reviewState).
+	let clientReviewRequested = $state(false);
+	const clientReviewsQuery = createQuery(() => ({
+		...publicationReviewsQueryOptions(
+			publicationReviewQueryAPI,
+			selectedWorkspaceId,
+			publicationId
+		),
+		enabled: reviewState === 'changes_requested' && Boolean(selectedWorkspaceId && publicationId)
+	}));
+	const requestedChanges = $derived.by(() => {
+		if (reviewState !== 'changes_requested') return undefined;
+		const latest = clientReviewsQuery.data?.[0];
+		return latest?.decision === 'changes_requested' && latest.feedback?.trim() ? latest : undefined;
+	});
+	function openClientReview() {
+		clientReviewRequested = true;
+		composerSettingsOpen = true;
+	}
+
 	// The next free queue slot, shown on the primary action before anyone presses it.
 	// A failed read keeps the generic label; pressing the primary reports the failure.
 	const queueSlotQuery = createQuery(() => ({
@@ -5794,6 +5817,21 @@
 						onDismiss={() => (error = '')}
 					/>
 				{/if}
+				{#if requestedChanges}
+					<InlineNotice tone="warning" class="mb-3">
+						<p class="font-medium">{m.review_changes_requested()}</p>
+						<p class="break-words whitespace-pre-wrap">{requestedChanges.feedback}</p>
+						{#if requestedChanges.decided_at}<time
+								class="text-xs opacity-80"
+								datetime={requestedChanges.decided_at}
+								>{new Date(requestedChanges.decided_at).toLocaleString()}</time
+							>{/if}
+						{#snippet actions()}
+							<Button variant="ghost" size="sm" onclick={openClientReview}>{m.review_send()}</Button
+							>
+						{/snippet}
+					</InlineNotice>
+				{/if}
 				{#each Object.entries(ai.aiAttachmentRequirements).filter(([accountID]) => selectedAccountIds.includes(accountID) && (!activeVariantAccountId || activeVariantAccountId === accountID)) as [accountID, requirement] (accountID)}
 					{@const account = selectedAccounts.find((item) => item.id === accountID)}
 					{@const attached = posts.some((post) =>
@@ -6583,6 +6621,7 @@
 	{reviewState}
 	prepareReview={prepareClientReview}
 	onReviewChanged={applyClientReview}
+	bind:reviewRequested={clientReviewRequested}
 	sourcePlatforms={[
 		...new Set(selectedAccounts.map((account) => getPlatformKey(account.platform)))
 	]}

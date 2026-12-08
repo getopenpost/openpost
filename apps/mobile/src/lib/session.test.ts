@@ -482,6 +482,7 @@ function bootstrap(): AppBootstrap {
     selected_workspace_id: "workspace-1",
     selected_workspace_settings: {
       avatar_url: "",
+      client_review_only: false,
       color: "#000000",
       media_cleanup_days: 14,
       name: "Workspace",
@@ -500,6 +501,7 @@ function bootstrap(): AppBootstrap {
         can_edit: true,
         can_connect: true,
         can_approve: true,
+        review_only_access: false,
         color: "#000000",
         created_at: "2026-09-01T00:00:00Z",
         id: "workspace-1",

@@ -170,7 +170,10 @@ func (h *MediaHandler) authorizeMediaAccess(c echo.Context, media *models.MediaA
 	}
 
 	if userID, _ := c.Get(string(middleware.UserIDKey)).(string); userID != "" {
-		allowed, err := h.userCanAccessWorkspace(c.Request().Context(), media.WorkspaceID, userID)
+		allowed, err := h.userCanViewMedia(c.Request().Context(), media, userID)
+		if errors.Is(err, errMediaOutsideReviewScope) {
+			return echo.NewHTTPError(http.StatusNotFound, map[string]string{fieldError: errMediaNotFound})
+		}
 		if err != nil {
 			return echo.NewHTTPError(http.StatusInternalServerError, map[string]string{fieldError: errValidateWorkspaceAccess})
 		}
@@ -188,7 +191,10 @@ func (h *MediaHandler) authorizeMediaAccess(c echo.Context, media *models.MediaA
 		}
 		if err == nil && principal != nil {
 			middleware.AttachPrincipal(c, principal)
-			allowed, accessErr := h.userCanAccessWorkspace(c.Request().Context(), media.WorkspaceID, principal.UserID)
+			allowed, accessErr := h.userCanViewMedia(c.Request().Context(), media, principal.UserID)
+			if errors.Is(accessErr, errMediaOutsideReviewScope) {
+				return echo.NewHTTPError(http.StatusNotFound, map[string]string{fieldError: errMediaNotFound})
+			}
 			if accessErr != nil {
 				return echo.NewHTTPError(http.StatusInternalServerError, map[string]string{fieldError: errValidateWorkspaceAccess})
 			}

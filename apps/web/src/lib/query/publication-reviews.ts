@@ -15,5 +15,17 @@ export const publicationReviewQueryAPI: PublicationReviewQueryAPI = {
 				})
 		});
 		return data ?? [];
+	},
+	async inbox(workspaceId, signal) {
+		const { data } = await queryGET({
+			signal,
+			fallback: m.review_inbox_load_failed(),
+			request: (requestSignal) =>
+				client.GET('/publication-reviews', {
+					params: { query: { workspace_id: workspaceId } },
+					signal: requestSignal
+				})
+		});
+		return data ?? { items: [], has_more: false };
 	}
 };

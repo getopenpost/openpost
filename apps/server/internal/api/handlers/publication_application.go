@@ -141,10 +141,15 @@ func (commands publicationApplication) List(
 	input ListPublicationsInput,
 ) (result publicationservice.ListPage, err error) {
 	defer categorizePublicationError(&err)
-	if err := requireWorkspaceLevel(ctx, commands.handler.db, input.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
+	reviewOnly, err := requireReviewScope(ctx, commands.handler.db, input.WorkspaceID, userID)
+	if err != nil {
 		return publicationservice.ListPage{}, err
 	}
-	page, err := commands.handler.listPublicationsPage(ctx, &input)
+	reviewerID := ""
+	if reviewOnly {
+		reviewerID = userID
+	}
+	page, err := commands.handler.listPublicationsPage(ctx, &input, reviewerID)
 	if err != nil {
 		return publicationservice.ListPage{}, err
 	}

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"errors"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/imageprepare"
@@ -13,9 +14,11 @@ import (
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/mediasigner"
 	"github.com/openpost/backend/internal/services/mediastore"
+	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/services/publicurl"
 	"github.com/openpost/backend/internal/services/usage"
 	"github.com/openpost/backend/internal/services/videoprocessing"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -574,9 +577,23 @@ func (h *MediaHandler) registerMediaUploadSessionRoutes(api huma.API) {
 	}, h.completeMediaUploadSession)
 }
 
-func (h *MediaHandler) userCanAccessWorkspace(ctx context.Context, workspaceID, userID string) (bool, error) {
-	return workspaceReadAllowed(ctx, h.db, workspaceID, userID)
+// userCanViewMedia decides whether a signed-in caller may fetch one media
+// file. A review-only client may fetch only files in their review scope.
+func (h *MediaHandler) userCanViewMedia(ctx context.Context, media *models.MediaAttachment, userID string) (bool, error) {
+	decision, err := workspaceDecision(ctx, h.db, media.WorkspaceID, userID, workspaceaccess.LevelReview)
+	if err != nil || !decision.Allowed || !decision.ReviewOnly {
+		return decision.Allowed, err
+	}
+	visible, err := publicationauth.MediaInReviewScope(ctx, h.db, media.WorkspaceID, media.ID, userID)
+	if err == nil && !visible {
+		return false, errMediaOutsideReviewScope
+	}
+	return visible, err
 }
+
+// errMediaOutsideReviewScope is answered as a missing file, so a review-only
+// client cannot tell a private file from one that does not exist.
+var errMediaOutsideReviewScope = errors.New("media is outside the caller's review scope")
 
 func (h *MediaHandler) userCanEditWorkspace(ctx context.Context, workspaceID, userID string) (bool, error) {
 	return workspaceEditAllowed(ctx, h.db, workspaceID, userID)

@@ -42,6 +42,7 @@ var workspaceLevelDenials = map[workspaceaccess.Level]string{
 	workspaceaccess.LevelAdminister: "this action needs admin access to this workspace",
 	workspaceaccess.LevelConnect:    "your workspace role cannot connect accounts",
 	workspaceaccess.LevelApprove:    "your workspace role cannot approve posts",
+	workspaceaccess.LevelReview:     errWorkspaceAccessDenied,
 }
 
 // requireWorkspaceLevel is the one REST and MCP workspace access check. It
@@ -50,17 +51,36 @@ var workspaceLevelDenials = map[workspaceaccess.Level]string{
 // workspace_role_required when it can read but lacks the level (403), or
 // workspace_access_unverified when the check itself failed (500).
 func requireWorkspaceLevel(ctx context.Context, db bun.IDB, workspaceID, userID string, level workspaceaccess.Level) error {
+	_, err := requireWorkspaceDecision(ctx, db, workspaceID, userID, level)
+	return err
+}
+
+// requireReviewScope is the workspace check for the few reads a review-only
+// client keeps. It reports whether the caller is confined to review. When it
+// is, the caller's endpoint must return only what publicationauth's review
+// scope allows, or records that belong to the caller. Every use is listed in
+// TestReviewOnlyReachableEndpointsAreListed; a new one has to be added there.
+func requireReviewScope(ctx context.Context, db bun.IDB, workspaceID, userID string) (bool, error) {
+	decision, err := requireWorkspaceDecision(ctx, db, workspaceID, userID, workspaceaccess.LevelReview)
+	return decision.ReviewOnly, err
+}
+
+func requireWorkspaceDecision(ctx context.Context, db bun.IDB, workspaceID, userID string, level workspaceaccess.Level) (workspaceaccess.Decision, error) {
 	workspaceID = strings.TrimSpace(workspaceID)
 	if workspaceID == "" {
-		return newProblem(http.StatusBadRequest, problemWorkspaceIDRequired, errWorkspaceIDRequired)
+		return workspaceaccess.Decision{}, newProblem(http.StatusBadRequest, problemWorkspaceIDRequired, errWorkspaceIDRequired)
 	}
 	decision, err := workspaceDecision(ctx, db, workspaceID, userID, level)
 	if err != nil {
-		return newProblem(http.StatusInternalServerError, problemWorkspaceAccessUnverified, errValidateWorkspaceAccess)
+		return workspaceaccess.Decision{}, newProblem(http.StatusInternalServerError, problemWorkspaceAccessUnverified, errValidateWorkspaceAccess)
 	}
 	if decision.Allowed {
-		return nil
+		return decision, nil
 	}
+	return workspaceaccess.Decision{}, workspaceLevelProblem(ctx, db, workspaceID, userID, level)
+}
+
+func workspaceLevelProblem(ctx context.Context, db bun.IDB, workspaceID, userID string, level workspaceaccess.Level) error {
 	if level != workspaceaccess.LevelRead {
 		readable, readErr := workspaceDecision(ctx, db, workspaceID, userID, workspaceaccess.LevelRead)
 		if readErr != nil {

@@ -948,6 +948,297 @@ test.describe("client workspace capture", () => {
   }
 });
 
+// Ideas and Inbox read stored builds and collected comments, so the fixture
+// writes them directly: no AI provider or social network is involved.
+test.describe("ideas and inbox capture", () => {
+  test.use({ serviceWorkers: "block" });
+  test.setTimeout(120_000);
+
+  let token = "";
+  let workspaceID = "";
+  let buildID = "";
+
+  test.beforeAll(async ({ request }) => {
+    const email = `sofia-${randomUUID().slice(0, 8)}@example.com`;
+    token = (await registerUser(request, email)).token;
+    const headers = { Authorization: `Bearer ${token}` };
+    const profile = await request.patch("/api/v1/auth/profile", {
+      headers,
+      data: { display_name: "Sofia Almeida" },
+    });
+    expect(profile.ok(), await profile.text()).toBeTruthy();
+    workspaceID = ((await createWorkspace(request, token, "Tejo Clay Studio")) as { id: string })
+      .id;
+    const sql = (value: string) => `'${value.replaceAll("'", "''")}'`;
+    const accounts = {
+      instagram: { id: randomUUID(), username: "tejoclaystudio" },
+      facebook: { id: randomUUID(), username: "Tejo Clay Studio" },
+      linkedin: { id: randomUUID(), username: "Tejo Clay Studio" },
+    };
+    execute(
+      Object.entries(accounts)
+        .map(
+          ([platform, account]) =>
+            `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,account_avatar_url,access_token_encrypted,is_active) VALUES (${sql(account.id)},${sql(workspaceID)},${sql(`studio-${platform}`)},${sql(platform)},${sql(account.id)},${sql(account.username)},${sql(studioAvatarPath)},'\\x00',true);
+             INSERT INTO account_features (social_account_id,workspace_id,feature,enabled,decided_at) VALUES (${sql(account.id)},${sql(workspaceID)},'engagement',true,CURRENT_TIMESTAMP);`,
+        )
+        .join("\n"),
+    );
+
+    // A finished build with four alternatives, as Ideas shows it after generation.
+    buildID = randomUUID();
+    const now = new Date().toISOString();
+    const idea =
+      "Our celadon cups came out of the kiln this week. Twelve cups, each glaze a little different, on the shop shelf from Friday.";
+    const destinations = [
+      { platform: "linkedin", profile: "linkedin.post", limit: 3000 },
+      { platform: "facebook", profile: "facebook.page", limit: 63206 },
+    ] as const;
+    const media = { treatment: "none", role: "none", brief: "Text is sufficient." };
+    const direction = {
+      canonical_text: idea,
+      factual_kernel: [idea],
+      thesis: "Small batches make every cup different.",
+      outcome: "visits",
+      audience: "People who buy handmade ceramics",
+      angle: "The kiln opening",
+      route: "thesis_led",
+      claims: [],
+      media,
+      destinations: destinations.map(({ platform }) => ({
+        account_id: accounts[platform].id,
+        include: true,
+        reason: "Selected by the author.",
+      })),
+    };
+    const drafts = [
+      {
+        label: "The kiln opening",
+        linkedin:
+          "We opened the kiln on Tuesday morning and counted twelve celadon cups.\n\nSame clay, same glaze, same firing. Still, no two came out alike: some pooled pale green at the foot, some went almost grey at the rim.\n\nThey go on the shop shelf on Friday.",
+        facebook:
+          "Fresh out of the kiln: twelve celadon cups, each glaze a little different. On the shop shelf from Friday, or message us to reserve one.",
+      },
+      {
+        label: "Why no two match",
+        linkedin:
+          "Celadon is a glaze that refuses to repeat itself. Iron in the glaze, the thickness of each dip and where a cup sits in the kiln all change the colour.\n\nThat is why our new batch of twelve has twelve different greens.",
+        facebook:
+          "Why does every celadon cup look different? Iron, glaze thickness and kiln position. This week's batch has twelve greens. Come and pick yours on Friday.",
+      },
+      {
+        label: "Reserve before Friday",
+        linkedin:
+          "Twelve new celadon cups, one of each. When they are gone, they are gone.\n\nThe shop opens on Friday at 10:00. If you want first pick, send us a message and we will set one aside.",
+        facebook:
+          "Twelve celadon cups, one of each. Message us before Friday to reserve yours, or come to the shop when we open at 10:00.",
+      },
+      {
+        label: "Behind the batch",
+        linkedin:
+          "Three weeks from wet clay to the shop shelf: throwing, trimming, bisque firing, glazing and a final firing at 1,280 °C.\n\nThe result is twelve celadon cups, ready on Friday.",
+        facebook:
+          "Three weeks, two firings and one very patient kiln. Our new celadon cups are ready for the shelf on Friday.",
+      },
+    ];
+    const options = drafts.map((draft, index) => ({
+      id: `option-${index + 1}`,
+      label: draft.label,
+      canonical_text: draft.linkedin,
+      direction,
+      destinations: destinations.map(({ platform, profile }) => ({
+        account_id: accounts[platform].id,
+        platform,
+        objective: "visits",
+        archetype: "principle",
+        output_profile: profile,
+        preview: draft.label,
+        segments: [{ body: draft[platform] }],
+        media,
+        claims: [],
+        warnings: [],
+        follow_up_notes: [],
+      })),
+      skipped: [],
+      review_flags: [],
+    }));
+    const input = {
+      idea,
+      option_count: 4,
+      direction: {},
+      destination_policy: "require_all",
+      destinations: destinations.map(({ platform, profile, limit }) => ({
+        account_id: accounts[platform].id,
+        platform,
+        label: accounts[platform].username,
+        voice: { definition: {} },
+        allowed_output_profiles: [
+          {
+            key: profile,
+            text_limit: limit,
+            max_segments: 1,
+            media_max_count: 4,
+            allowed_mimes: ["image/*"],
+          },
+        ],
+      })),
+    };
+    const result = {
+      canonical_text: "",
+      sources: [],
+      direction,
+      destinations: [],
+      options,
+      skipped: [],
+      review_flags: [],
+    };
+    execute(`
+      INSERT INTO publication_builds (id,workspace_id,created_by_id,state,phase,revision,idempotency_key,request_fingerprint,authority_json,request_json,result_json,created_at,updated_at)
+        VALUES (${sql(buildID)},${sql(workspaceID)},(SELECT id FROM users WHERE email=${sql(email)}),'ready','ready',1,${sql(buildID)},'fixture',
+          jsonb_build_object('UserID',(SELECT id FROM users WHERE email=${sql(email)}),'WorkspaceID',${sql(workspaceID)},'AssuredAt',${sql(now)}),
+          ${sql(JSON.stringify({ input }))},${sql(JSON.stringify(result))},${sql(now)},${sql(now)});
+    `);
+
+    // Published posts with the comments the inbox collected on them.
+    const posts = [
+      {
+        platform: "instagram",
+        text: "The celadon cups are out of the kiln. Twelve of them, each glaze a little different.",
+        comments: [
+          {
+            name: "Clara Nunes",
+            handle: "clara.example.com",
+            body: "The one on the far left is exactly the green I have been looking for. Can I reserve it?",
+            minutes: 6,
+          },
+          {
+            name: "Rui Fonseca",
+            handle: "rui.example.com",
+            body: "Are these dishwasher safe?",
+            minutes: 18,
+          },
+        ],
+      },
+      {
+        platform: "facebook",
+        text: "Two seats left in Saturday's wheel class. Clay and firing included, no experience needed.",
+        comments: [
+          {
+            name: "Beatriz Costa",
+            handle: "beatriz.example.com",
+            body: "Booked both seats for my sister and me. Do we need to bring an apron?",
+            minutes: 42,
+          },
+          {
+            name: "Daniel Pereira",
+            handle: "daniel.example.com",
+            body: "Will there be another class next month? This Saturday does not work for us.",
+            minutes: 95,
+          },
+        ],
+      },
+      {
+        platform: "linkedin",
+        text: "Three weeks from wet clay to the shop shelf: how a small batch of cups is made.",
+        comments: [
+          {
+            name: "Helena Martins",
+            handle: "helena.example.com",
+            body: "Lovely to see the whole process. We would like to talk about a custom order for our restaurant.",
+            minutes: 180,
+          },
+        ],
+      },
+    ] as const;
+    const statements: string[] = [];
+    for (const post of posts) {
+      const account = accounts[post.platform];
+      const created = await request.post("/api/v1/publications", {
+        headers,
+        data: {
+          workspace_id: workspaceID,
+          title: post.text,
+          content_profile: "short_text",
+          source_text: post.text,
+          social_account_ids: [account.id],
+          media: [],
+        },
+      });
+      expect(created.ok(), await created.text()).toBeTruthy();
+      const publicationID = ((await created.json()) as { id: string }).id;
+      const renditionID = randomUUID();
+      const postRemoteID = randomUUID();
+      statements.push(
+        `INSERT INTO renditions (id,publication_id,social_account_id,target_key,platform,profile,status) VALUES (${sql(renditionID)},${sql(publicationID)},${sql(account.id)},'post-capture',${sql(post.platform)},'short_text','published');`,
+      );
+      for (const comment of post.comments) {
+        const commentID = randomUUID();
+        statements.push(
+          `INSERT INTO engagement_items (id,workspace_id,rendition_id,social_account_id,platform,remote_id,conversation_remote_id,kind,subject_json,author_name,author_handle,author_avatar_url,body,is_ours,can_reply,can_like,read_at,remote_created_at,last_seen_at) VALUES (${sql(commentID)},${sql(workspaceID)},${sql(renditionID)},${sql(account.id)},${sql(post.platform)},${sql(commentID)},${sql(postRemoteID)},'comment',${sql(JSON.stringify({ kind: "post", remote_id: postRemoteID }))},${sql(comment.name)},${sql(comment.handle)},'',${sql(comment.body)},false,true,true,NULL,CURRENT_TIMESTAMP - interval '${comment.minutes} minutes',CURRENT_TIMESTAMP);`,
+        );
+      }
+    }
+    execute(statements.join("\n"));
+  });
+
+  test.skip(
+    !captureEnabled,
+    "Run bun run capture:product-screenshots to update canonical product images.",
+  );
+
+  test.use({
+    actionTimeout: 15_000,
+    viewport: captureViewport,
+    deviceScaleFactor: 2,
+    locale: "en-US",
+    timezoneId: "Europe/Lisbon",
+  });
+
+  async function open(page: Page, scheme: "dark" | "light") {
+    await mkdir(screenshotDirectory, { recursive: true });
+    await authenticatePage(page, token);
+    await page.addInitScript((value) => {
+      localStorage.setItem("mode-watcher-mode", value);
+    }, scheme);
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    const avatar = await readFile(studioPhoto);
+    await page.route(`**${studioAvatarPath}`, (route) =>
+      route.fulfill({ contentType: "image/webp", body: avatar }),
+    );
+    // Collection writes reach providers; the capture shows what is already stored.
+    await page.route("**/api/v1/engagement/refresh", (route) =>
+      route.fulfill({ json: { status: "queued", queued: 0, job_ids: [] } }),
+    );
+  }
+
+  for (const captureScheme of ["dark", "light"] as const) {
+    test(`captures ideas in ${captureScheme} mode`, async ({ page }) => {
+      await open(page, captureScheme);
+      await page.goto(`/ideate?build=${buildID}&workspace_id=${workspaceID}`);
+      const choices = page.getByRole("button", { name: "Use this post", exact: true });
+      await expect(choices).toHaveCount(4);
+      await page.mouse.move(0, 0);
+      await capture(page, `ideas-${captureScheme}.png`, [
+        page.getByRole("heading", { level: 1 }),
+        choices.first(),
+      ]);
+    });
+
+    test(`captures the inbox in ${captureScheme} mode`, async ({ page }) => {
+      await open(page, captureScheme);
+      await page.goto(`/inbox/engagement?workspace_id=${workspaceID}`);
+      const threads = page.getByRole("main").locator("section[aria-label]");
+      await expect(threads).toHaveCount(3);
+      await expect(page.getByText("Clara Nunes").first()).toBeVisible();
+      await page.mouse.move(0, 0);
+      await capture(page, `inbox-${captureScheme}.png`, [
+        page.getByRole("heading", { level: 1 }),
+        threads.first(),
+      ]);
+    });
+  }
+});
+
 async function userID(request: APIRequestContext, token: string): Promise<string> {
   const me = await request.get("/api/v1/auth/me", {
     headers: { Authorization: `Bearer ${token}` },

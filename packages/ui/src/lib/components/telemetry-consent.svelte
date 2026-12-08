@@ -70,7 +70,7 @@
 
 {#if visible}
 	<section
-		class="fixed inset-x-3 bottom-3 z-[120] mx-auto max-h-[calc(100dvh-1.5rem)] max-w-[26rem] overflow-y-auto rounded-xl border bg-background p-4 text-foreground sm:inset-x-6 sm:bottom-6"
+		class="consent-notice fixed inset-x-3 bottom-3 z-[120] mx-auto max-h-[calc(100dvh-1.5rem)] max-w-[26rem] overflow-y-auto rounded-xl border bg-background p-4 text-foreground sm:inset-x-6 sm:bottom-6"
 		aria-labelledby="telemetry-consent-title"
 		aria-live={preference === 'undecided' ? 'polite' : 'off'}
 		data-testid="telemetry-consent"
@@ -140,3 +140,18 @@
 		</div>
 	</section>
 {/if}
+
+<style>
+	/*
+	 * The notice appears after hydration. Fading it in from nothing keeps a late notice from
+	 * being measured as the page's largest paint in place of the page's own content.
+	 */
+	.consent-notice {
+		animation: consent-notice-in 200ms ease-out both;
+	}
+	@keyframes consent-notice-in {
+		from {
+			opacity: 0;
+		}
+	}
+</style>

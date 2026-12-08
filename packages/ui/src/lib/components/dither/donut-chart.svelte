@@ -20,6 +20,7 @@
 	import type { Snippet } from 'svelte';
 	import { getUiMessages } from '../../messages.js';
 	import BloomGroup from './bloom-group.svelte';
+	import { boxPoint, ChartSpotlight, FramePointer, wrappingPosition } from './chart-interaction.svelte.js';
 	import { svgId, themeFill } from './dither-context.svelte.js';
 
 	/**
@@ -107,8 +108,7 @@
 	let baseCell = $state(2);
 	let dpr = $state(1);
 	let sweep = $state(TAU);
-	let hovered = $state<number | null>(null);
-	let locked = $state<number | null>(null);
+	const spotlight = new ChartSpotlight(() => interactive);
 
 	$effect(() => {
 		const read = () => {
@@ -244,7 +244,7 @@
 		return () => loop?.destroy();
 	});
 
-	const focus = $derived(interactive ? (hovered ?? locked) : null);
+	const focus = $derived(spotlight.focus);
 	const active = $derived(focus === null ? undefined : geometry.slices[focus]);
 	const drawn = $derived(raster.side * cellSize);
 	const summary = $derived(
@@ -265,9 +265,7 @@
 		};
 	};
 
-	let pointerFrame = 0;
-	let pointer: { x: number; y: number } | null = null;
-	const sliceFor = (x: number, y: number) => {
+	const sliceFor = ({ x, y }: { x: number; y: number }) => {
 		const dx = x / cellSize - raster.side / 2;
 		const dy = y / cellSize - raster.side / 2;
 		const radius = Math.hypot(dx, dy);
@@ -275,48 +273,26 @@
 		const { index } = sliceAt(dx, dy, geometry.slices, 0);
 		return index === -1 ? null : index;
 	};
-	const onpointermove = (event: PointerEvent) => {
-		const box = (event.currentTarget as SVGElement).getBoundingClientRect();
-		pointer = { x: event.clientX - box.left, y: event.clientY - box.top };
-		if (pointerFrame !== 0) return;
-		pointerFrame = requestAnimationFrame(() => {
-			pointerFrame = 0;
-			if (pointer !== null) hovered = sliceFor(pointer.x, pointer.y);
-		});
-	};
-	const onpointerleave = () => {
-		pointer = null;
-		cancelAnimationFrame(pointerFrame);
-		pointerFrame = 0;
-		hovered = null;
-	};
-	const onclick = (event: MouseEvent) => {
-		const box = (event.currentTarget as SVGElement).getBoundingClientRect();
-		const hit = sliceFor(event.clientX - box.left, event.clientY - box.top);
-		locked = hit === locked ? null : hit;
-	};
+	const pointer = new FramePointer(
+		(point) => (spotlight.hovered = sliceFor(point)),
+		() => (spotlight.hovered = null)
+	);
+	const onclick = (event: MouseEvent) => spotlight.toggleLock(sliceFor(boxPoint(event)));
 	const onkeydown = (event: KeyboardEvent) => {
 		if (event.key === 'Escape') {
-			hovered = null;
-			locked = null;
+			spotlight.hovered = null;
+			spotlight.locked = null;
 			return;
 		}
 		const shown = geometry.slices.filter((slice) => slice.share > 0).map((slice) => slice.index);
 		if (shown.length === 0) return;
-		const position = focus === null ? -1 : shown.indexOf(focus);
-		const steps: Record<string, number> = { ArrowDown: 1, ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1 };
-		const step = steps[event.key];
-		let next: number | undefined;
-		if (step !== undefined) next = shown[position === -1 ? 0 : (position + step + shown.length) % shown.length];
-		else if (event.key === 'Home') next = shown[0];
-		else if (event.key === 'End') next = shown.at(-1);
-		else if (event.key === 'Enter' || event.key === ' ') locked = locked === focus ? null : focus;
+		const position = wrappingPosition(event.key, focus === null ? -1 : shown.indexOf(focus), shown.length);
+		if (position !== undefined) spotlight.hovered = shown[position] ?? null;
+		else if (event.key === 'Enter' || event.key === ' ') spotlight.toggleLock(focus);
 		else return;
 		event.preventDefault();
 		event.stopPropagation();
-		if (next !== undefined) hovered = next;
 	};
-	$effect(() => () => cancelAnimationFrame(pointerFrame));
 </script>
 
 <figure bind:this={root} class="donut {className}" data-testid={testId}>
@@ -331,7 +307,7 @@
 		aria-describedby={interactive ? `${uid}-keys` : undefined}
 		tabindex={interactive ? 0 : undefined}
 		onkeydown={interactive ? onkeydown : undefined}
-		onblur={interactive ? () => (hovered = null) : undefined}
+		onblur={interactive ? () => (spotlight.hovered = null) : undefined}
 	>
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 		<svg
@@ -340,8 +316,8 @@
 			height={drawn}
 			viewBox="0 0 {drawn} {drawn}"
 			class:pointer={interactive}
-			onpointermove={interactive ? onpointermove : undefined}
-			onpointerleave={interactive ? onpointerleave : undefined}
+			onpointermove={interactive ? pointer.move : undefined}
+			onpointerleave={interactive ? pointer.leave : undefined}
 			onclick={interactive ? onclick : undefined}
 		>
 			<BloomGroup {bloom} transform="scale({cellSize})">
@@ -421,19 +397,11 @@
 					<button
 						type="button"
 						class="legend-row interactive"
-						class:dim={focus !== null && focus !== slice.index}
-						aria-pressed={locked === slice.index}
-						onpointerenter={() => (hovered = slice.index)}
-						onpointerleave={() => (hovered = null)}
-						onfocus={() => (hovered = slice.index)}
-						onblur={() => (hovered = null)}
-						onclick={() => (locked = locked === slice.index ? null : slice.index)}
-						onkeydown={(event) => {
-							if (event.key === 'Escape') locked = null;
-						}}>{@render row()}</button
+						class:dim={spotlight.dims(slice.index)}
+						{...spotlight.legend(slice.index)}>{@render row()}</button
 					>
 				{:else}
-					<div class="legend-row" class:dim={focus !== null && focus !== slice.index}>{@render row()}</div>
+					<div class="legend-row" class:dim={spotlight.dims(slice.index)}>{@render row()}</div>
 				{/if}
 			{/each}
 		</div>

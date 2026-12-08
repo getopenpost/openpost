@@ -1,56 +1,15 @@
 <script lang="ts">
-	import { cn } from '../../utils.js';
-	import { menuItemClass, menuItemReason } from '../menu-styles.js';
 	import { Menubar as MenubarPrimitive } from 'bits-ui';
+	import { cn } from '../../utils.js';
+	import MenuItemRow, { type MenuItemRowProps } from '../menu-item-row.svelte';
 
-	let {
-		ref = $bindable(null),
-		class: className,
-		inset,
-		variant = 'default',
-		disabled = false,
-		reason,
-		title,
-		onSelect,
-		onclick,
-		child,
-		children,
-		...restProps
-	}: MenubarPrimitive.ItemProps & {
-		inset?: boolean;
-		variant?: 'default' | 'destructive';
-		/** Why the row is disabled. Announced and shown as a hover tooltip, never inline; a disabled row's `title` is used when absent. */
-		reason?: string;
-	} = $props();
-
-	const reasonId = $props.id();
-	const shownReason = $derived(menuItemReason(disabled, reason, title));
-	const blocked = $derived(shownReason !== '');
+	let { ref = $bindable(null), class: className, ...restProps }: MenuItemRowProps = $props();
 </script>
 
-<!-- Bits owns aria-disabled on its own element, so a blocked row renders the element itself. -->
-{#snippet blockedRow({ props }: { props: Record<string, unknown> })}
-	<div {...props} aria-disabled="true" aria-describedby={reasonId} title={shownReason}>
-		{@render children?.()}
-		<span id={reasonId} data-slot="menu-item-reason" hidden>{shownReason}</span>
-	</div>
-{/snippet}
-
-<MenubarPrimitive.Item
+<MenuItemRow
+	item={MenubarPrimitive.Item}
 	bind:ref
 	data-slot="menubar-item"
-	data-inset={inset}
-	data-variant={variant}
-	data-blocked={blocked ? '' : undefined}
-	disabled={disabled && !blocked}
-	title={disabled ? undefined : title}
-	onSelect={(event) => {
-		if (blocked) return event.preventDefault();
-		onSelect?.(event);
-	}}
-	onclick={blocked ? undefined : onclick}
-	class={cn('group/menubar-item', menuItemClass, className)}
-	child={blocked ? blockedRow : child}
-	{children}
+	class={cn('group/menubar-item', className)}
 	{...restProps}
 />

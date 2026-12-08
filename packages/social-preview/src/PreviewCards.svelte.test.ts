@@ -274,3 +274,28 @@ it("restores the selected poster when an authored cover replaces a cover frame",
   await expect.poll(() => video().currentTime).toBe(0);
   expect(video().poster).toBe("");
 });
+
+it("highlights Discord mentions as blurple pills and renders markdown links", async () => {
+  const text = "Hey @everyone and @Release Crew — read [the docs](https://openpo.st/docs)";
+  const roleStart = text.indexOf("@Release Crew");
+  const screen = render(SocialPreview, {
+    scheme: "dark",
+    model: createPreviewModel({
+      platform: "discord",
+      segments: [
+        {
+          id: "one",
+          text,
+          mentions: [{ start: roleStart, end: roleStart + "@Release Crew".length }],
+        },
+      ],
+    }),
+  });
+  const everyone = screen.getByText("@everyone").element();
+  const role = screen.getByText("@Release Crew").element();
+  const link = screen.getByRole("link", { name: "the docs" }).element();
+  expect(everyone.classList.contains("rt-mention")).toBe(true);
+  expect(role.classList.contains("rt-mention")).toBe(true);
+  expect(getComputedStyle(role).backgroundColor).toBe("rgba(88, 101, 242, 0.3)");
+  expect(link.getAttribute("href")).toBe("https://openpo.st/docs");
+});

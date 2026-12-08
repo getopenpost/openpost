@@ -57,9 +57,16 @@ export interface PreviewMedia {
   focalPoint?: { x: number; y: number };
 }
 
+export interface PreviewMentionRange {
+  /** UTF-16 character offsets into the segment text. */
+  start: number;
+  end: number;
+}
+
 export interface PreviewSegment {
   id: string;
   text: string;
+  mentions?: PreviewMentionRange[];
   media?: PreviewMedia[];
   poll?: PreviewPoll;
   card?: PreviewCard;

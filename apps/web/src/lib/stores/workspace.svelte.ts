@@ -1,4 +1,4 @@
-import { browser } from '$app/env';
+import { browser as runningInBrowser } from '$app/env';
 import { client, type Workspace } from '#lib/api/client.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { errorStatus, UserFacingError } from '#lib/errors.ts';
@@ -111,6 +111,9 @@ function safeWeekStart(value: number): WeekStart {
 }
 
 export class WorkspaceContext {
+	/** Whether storage and the server session exist. Tests pass it instead of mocking `$app/env`. */
+	constructor(private readonly browser: boolean = runningInBrowser) {}
+
 	private initializePromise: Promise<void> | null = null;
 	private bootstrapRequestGeneration = 0;
 	private settingsRequestSequence = 0;
@@ -149,7 +152,7 @@ export class WorkspaceContext {
 		preferredWorkspaceID?: string,
 		options: { selectionIsCurrent?: () => boolean } = {}
 	) {
-		if (!browser) return;
+		if (!this.browser) return;
 		if (this.initializePromise) {
 			await this.initializePromise;
 			if (options.selectionIsCurrent && !options.selectionIsCurrent()) return;
@@ -192,7 +195,7 @@ export class WorkspaceContext {
 	}
 
 	private storedWorkspace(): Workspace | null {
-		if (!browser) return null;
+		if (!this.browser) return null;
 		const stored = localStorage.getItem(STORAGE_KEY);
 		if (!stored) return null;
 		try {
@@ -211,7 +214,7 @@ export class WorkspaceContext {
 		this.settingsError = '';
 		this.settingsBackgroundError = '';
 		this.settingsWorkspaceID = '';
-		if (browser) {
+		if (this.browser) {
 			localStorage.removeItem(STORAGE_KEY);
 		}
 	}
@@ -313,7 +316,7 @@ export class WorkspaceContext {
 			);
 			if (refreshedCurrentWorkspace) {
 				this.currentWorkspace = refreshedCurrentWorkspace;
-				if (browser) {
+				if (this.browser) {
 					localStorage.setItem(STORAGE_KEY, JSON.stringify(refreshedCurrentWorkspace));
 				}
 			} else if (currentWorkspace) {
@@ -391,7 +394,7 @@ export class WorkspaceContext {
 		const current = this.currentWorkspace;
 		if (current?.id === workspace.id) {
 			this.currentWorkspace = workspace;
-			if (browser) localStorage.setItem(STORAGE_KEY, JSON.stringify(workspace));
+			if (this.browser) localStorage.setItem(STORAGE_KEY, JSON.stringify(workspace));
 			if (workspace.sso_required && !workspace.sso_authenticated) {
 				this.settings = defaultWorkspaceSettings();
 				this.savedSettings = defaultWorkspaceSettings();
@@ -430,7 +433,7 @@ export class WorkspaceContext {
 		if (requestSequence !== this.workspaceSwitchRequestSequence || !selectionIsCurrent())
 			return false;
 		this.currentWorkspace = workspace;
-		if (browser) {
+		if (this.browser) {
 			localStorage.setItem(STORAGE_KEY, JSON.stringify(workspace));
 		}
 		if (workspace.sso_required && !workspace.sso_authenticated) {
@@ -564,7 +567,7 @@ export class WorkspaceContext {
 			avatar_url: data.avatar_url || '',
 			color: data.color || '#f97316'
 		};
-		if (browser) localStorage.setItem(STORAGE_KEY, JSON.stringify(this.currentWorkspace));
+		if (this.browser) localStorage.setItem(STORAGE_KEY, JSON.stringify(this.currentWorkspace));
 	}
 
 	/** Put the edited settings back to what the server last confirmed. */
@@ -669,7 +672,7 @@ export class WorkspaceContext {
 			}
 			if (updatedWorkspace !== currentWorkspace) {
 				this.currentWorkspace = updatedWorkspace;
-				if (browser) localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedWorkspace));
+				if (this.browser) localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedWorkspace));
 			}
 			if (updates.week_start !== undefined) this.settings.week_start = updates.week_start;
 			if (updates.random_delay_minutes !== undefined)

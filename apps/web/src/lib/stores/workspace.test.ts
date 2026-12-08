@@ -1,9 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { client, type Workspace } from '#lib/api/client.ts';
-
-const envMock = vi.hoisted(() => ({ browser: false }));
-// oxlint-disable-next-line anti-slop/no-module-mocking
-vi.mock('$app/env', () => envMock);
 import {
 	billingQueryKeys,
 	developerQueryKeys,
@@ -97,7 +93,6 @@ const storageData = new Map<string, string>();
 
 describe('workspace settings state', () => {
 	beforeEach(() => {
-		envMock.browser = true;
 		vi.stubGlobal('localStorage', {
 			getItem: (key: string) => storageData.get(key) ?? null,
 			setItem: (key: string, value: string) => void storageData.set(key, String(value)),
@@ -126,7 +121,6 @@ describe('workspace settings state', () => {
 	});
 
 	afterEach(() => {
-		envMock.browser = false;
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
 	});
@@ -141,7 +135,7 @@ describe('workspace settings state', () => {
 			if (path === '/app/bootstrap') return workspaceLoad.promise;
 			throw new Error(`Unexpected GET ${path}`);
 		});
-		const context = new WorkspaceContext();
+		const context = new WorkspaceContext(true);
 
 		const firstInitialization = context.initialize();
 		const secondInitialization = context.initialize();
@@ -179,7 +173,7 @@ describe('workspace settings state', () => {
 			openPostBootstrapQueryKeys.workspaceSettings(workspaceB.id),
 			settings('Europe/Lisbon')
 		);
-		const context = new WorkspaceContext();
+		const context = new WorkspaceContext(true);
 		context.workspaces = [workspaceA, workspaceB];
 		context.currentWorkspace = workspaceA;
 
@@ -242,7 +236,7 @@ describe('workspace settings state', () => {
 			openPostBootstrapQueryKeys.workspaceSettings(workspaceB.id),
 			settings('Europe/Lisbon')
 		);
-		const context = new WorkspaceContext();
+		const context = new WorkspaceContext(true);
 		context.workspaces = [workspaceA, workspaceB];
 		context.currentWorkspace = workspaceA;
 		localStorage.setItem('openpost_current_workspace', JSON.stringify(workspaceA));
@@ -283,7 +277,7 @@ describe('workspace settings state', () => {
 			if (path === '/app/bootstrap') return workspaceLoad.promise;
 			throw new Error(`Unexpected GET ${path}`);
 		});
-		const context = new WorkspaceContext();
+		const context = new WorkspaceContext(true);
 		context.workspaces = [workspaceA, workspaceB];
 		context.currentWorkspace = workspaceA;
 		let routeCurrent = true;
@@ -314,7 +308,7 @@ describe('workspace settings state', () => {
 			error: null,
 			response: new Response(null, { status: 200 })
 		});
-		const context = new WorkspaceContext();
+		const context = new WorkspaceContext(true);
 		context.workspaces = [workspaceA];
 		context.currentWorkspace = workspaceA;
 		queryClient.setQueryData(openPostQueryKeys.accounts(workspaceA.id), [{ id: 'account-a' }]);
@@ -347,7 +341,7 @@ describe('workspace settings state', () => {
 				error: null,
 				response: new Response(null, { status: 200 })
 			});
-		const context = new WorkspaceContext();
+		const context = new WorkspaceContext(true);
 		context.workspaces = [workspaceA, workspaceB];
 		queryClient.setQueryData(openPostQueryKeys.accounts(workspaceB.id), [{ id: 'account-b' }]);
 		queryClient.setQueryData(billingQueryKeys.status(workspaceB.id), {
@@ -385,7 +379,7 @@ describe('workspace settings state', () => {
 				response: new Response(null, { status: 200 })
 			})
 			.mockReturnValueOnce(refresh.promise);
-		const context = new WorkspaceContext();
+		const context = new WorkspaceContext(true);
 		await context.setWorkspace(workspaceA);
 		context.settings.timezone = 'Europe/Paris';
 		await queryClient.invalidateQueries({
@@ -419,7 +413,7 @@ describe('workspace settings state', () => {
 				error: null,
 				response: new Response(null, { status: 200 })
 			});
-		const context = new WorkspaceContext();
+		const context = new WorkspaceContext(true);
 
 		await context.setWorkspace(workspaceA);
 		expect(context.settingsReady).toBe(true);
@@ -445,7 +439,7 @@ describe('workspace settings state', () => {
 			response: Response;
 		}>();
 		mocks.patch.mockReturnValueOnce(save.promise);
-		const context = new WorkspaceContext();
+		const context = new WorkspaceContext(true);
 		context.currentWorkspace = workspaceA;
 		context.workspaces = [workspaceA];
 		context.settingsWorkspaceID = workspaceA.id;
@@ -509,7 +503,7 @@ describe('workspace settings state', () => {
 				error: null,
 				response: new Response(null, { status: 204 })
 			});
-			const context = new WorkspaceContext();
+			const context = new WorkspaceContext(true);
 			context.workspaces = [workspace];
 			queryClient.setQueryData(developerQueryKeys.apiTokens(), [{ id: 'token-1' }]);
 			queryClient.setQueryData(developerQueryKeys.mcpActivity(8), [{ id: 'call-1' }]);
@@ -549,7 +543,7 @@ describe('workspace settings state', () => {
 		mocks.get
 			.mockReturnValueOnce(firstLoad.promise)
 			.mockResolvedValueOnce({ data: settings('Europe/Paris'), error: null });
-		const context = new WorkspaceContext();
+		const context = new WorkspaceContext(true);
 
 		const selectingA = context.setWorkspace(workspaceA);
 		await context.setWorkspace(workspaceB);
@@ -567,7 +561,7 @@ describe('workspace settings state', () => {
 			data: settings('Europe/Lisbon'),
 			error: null
 		});
-		const context = new WorkspaceContext();
+		const context = new WorkspaceContext(true);
 		await context.setWorkspace(workspaceA);
 		const guard = vi.fn(() => false);
 		context.registerWorkspaceSwitchGuard(guard);
@@ -586,7 +580,7 @@ describe('workspace settings state', () => {
 			data: settings('Europe/Lisbon'),
 			error: null
 		});
-		const context = new WorkspaceContext();
+		const context = new WorkspaceContext(true);
 		await context.setWorkspace(workspaceA);
 		context.registerWorkspaceSwitchGuard(() => {
 			throw new Error('guard unavailable');
@@ -615,7 +609,7 @@ describe('workspace settings state', () => {
 				})
 		);
 		mocks.patch.mockReturnValueOnce(save.promise);
-		const context = new WorkspaceContext();
+		const context = new WorkspaceContext(true);
 		await context.setWorkspace(workspaceA);
 
 		const pendingSave = context.saveSettings({ name: 'Late server save' });

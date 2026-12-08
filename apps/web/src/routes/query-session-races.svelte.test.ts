@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userProfileDefaults } from '#lib/test-fixtures/user-profile.ts';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
@@ -15,7 +15,7 @@ import type { components } from '#lib/api/types.js';
 import { queryClient } from '#lib/query/client.ts';
 import { inboxUpdateAPI } from '#lib/query/inbox.ts';
 import { pendingInboxChanges } from '#lib/test-fixtures/inbox.ts';
-import { auth } from '#lib/stores/auth.ts';
+import { auth, registerAuthQueryAuthorizationBoundary } from '#lib/stores/auth.ts';
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 import CalendarPage from './calendar/+page.svelte';
 import EngagementPage from './inbox/engagement/+page.svelte';
@@ -74,7 +74,13 @@ function cachedEngagement(itemID: string) {
 }
 
 describe('route mutation sessions', () => {
+	// The root layout registers the signed-in session as the query boundary; these routes render
+	// without it, so the test registers it the same way.
+	let restoreBoundary: () => void = () => {};
+	afterEach(() => restoreBoundary());
+
 	beforeEach(() => {
+		restoreBoundary = registerAuthQueryAuthorizationBoundary(auth);
 		// These cases control authored mutations, not the realtime transport.
 		updatesMock.mockImplementation((_workspaceId, _cursor, signal) => pendingInboxChanges(signal));
 		activityMock.mockResolvedValue();

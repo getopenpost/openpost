@@ -192,6 +192,8 @@ test.describe("post list and details", () => {
       "true",
     );
     await page.getByRole("tab", { name: "Published", exact: true }).click();
+    // The tab is written to the URL asynchronously and the URL wins on reload.
+    await expect(page).toHaveURL(/[?&]tab=published(?:&|$)/);
     await page.reload();
     await expect(page.getByRole("tab", { name: "Published", exact: true })).toHaveAttribute(
       "aria-selected",

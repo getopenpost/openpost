@@ -350,6 +350,94 @@ func TestInstagramListCommentsCollectsNestedReplies(t *testing.T) {
 	require.Equal(t, "fan", byID["c3"].AuthorName)
 }
 
+func TestInstagramListCommentsMergesDuplicateOwnReplyWithoutLosingOwnership(t *testing.T) {
+	originalClient := httpClient
+	defer func() { httpClient = originalClient }()
+
+	requests := 0
+	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		requests++
+		require.True(t, strings.HasSuffix(req.URL.Path, "/media-1/comments"), req.URL.Path)
+		// Instagram can surface a reply both in top-level `data` (with `from`)
+		// and inside the parent comment's `replies` (without `from` or `username`).
+		return jsonResponse(req, `{
+			"data": [
+				{"id":"r1","text":"Thanks!","timestamp":"2026-09-14T10:05:00+0000","username":"openpost","from":{"id":"ig-1","username":"openpost"}},
+				{
+					"id": "c1",
+					"text": "Love this!",
+					"timestamp": "2026-09-14T10:00:00+0000",
+					"username": "fan",
+					"from": {"id": "fan-1", "username": "fan"},
+					"replies": {
+						"data": [
+							{"id":"r1","text":"Thanks!","timestamp":"2026-09-14T10:05:00+0000","parent_id":"c1"}
+						]
+					}
+				}
+			]
+		}`), nil
+	})}
+
+	comments, err := NewInstagramAdapter("", "", "").ListComments(context.Background(), "ig-token", "ig-1", "media-1")
+	require.NoError(t, err)
+	require.Equal(t, 1, requests, "merged duplicate already has author info and should not trigger extra lookups")
+	require.Len(t, comments, 2)
+
+	byID := map[string]Comment{}
+	for _, comment := range comments {
+		byID[comment.ID] = comment
+	}
+	require.True(t, byID["r1"].IsOurs)
+	require.Equal(t, "c1", byID["r1"].ParentID)
+	require.Equal(t, "ig-1", byID["r1"].AuthorID)
+	require.Equal(t, "openpost", byID["r1"].AuthorName)
+	require.False(t, byID["c1"].IsOurs)
+}
+
+func TestInstagramListCommentsHydratesAnonymousNestedReplyAuthor(t *testing.T) {
+	originalClient := httpClient
+	defer func() { httpClient = originalClient }()
+
+	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case strings.HasSuffix(req.URL.Path, "/media-1/comments"):
+			return jsonResponse(req, `{
+				"data": [{
+					"id": "c1",
+					"text": "Question?",
+					"timestamp": "2026-09-14T10:00:00+0000",
+					"from": {"id": "fan-1", "username": "fan"},
+					"replies": {
+						"data": [
+							{"id":"r-ours","text":"Here is the answer","timestamp":"2026-09-14T10:05:00+0000","parent_id":"c1"},
+							{"id":"r-fan","text":"Got it!","timestamp":"2026-09-14T10:06:00+0000","parent_id":"c1"}
+						]
+					}
+				}]
+			}`), nil
+		case strings.HasSuffix(req.URL.Path, "/r-ours"):
+			return jsonResponse(req, `{"id":"r-ours","username":"openpost","from":{"id":"ig-1","username":"openpost"}}`), nil
+		case strings.HasSuffix(req.URL.Path, "/r-fan"):
+			return jsonResponse(req, `{"id":"r-fan","username":"alice","from":{"id":"fan-2","username":"alice"}}`), nil
+		default:
+			t.Fatalf("unexpected request: %s", req.URL.String())
+			return nil, nil
+		}
+	})}
+
+	comments, err := NewInstagramAdapter("", "", "").ListComments(context.Background(), "ig-token", "ig-1", "media-1")
+	require.NoError(t, err)
+	byID := map[string]Comment{}
+	for _, comment := range comments {
+		byID[comment.ID] = comment
+	}
+	require.True(t, byID["r-ours"].IsOurs)
+	require.Equal(t, "openpost", byID["r-ours"].AuthorName)
+	require.False(t, byID["r-fan"].IsOurs)
+	require.Equal(t, "alice", byID["r-fan"].AuthorName)
+}
+
 func TestInstagramResumeCarouselRateLimitBacksOff(t *testing.T) {
 	t.Setenv("META_GRAPH_API_VERSION", "v25.0")
 	original := httpClient

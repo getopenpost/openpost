@@ -52,6 +52,8 @@ const images = [
     "connect-telegram",
     "review-inbox",
     "team",
+    "ideas",
+    "inbox",
   ].flatMap((name) =>
     ["light", "dark"].map((scheme) => ({
       name: `${name}-${scheme}`,
@@ -66,7 +68,16 @@ const images = [
       width,
     })),
   ),
-  ...["calendar-detail", "meme-creator-detail", "analytics-detail"].flatMap((name) =>
+  ...[
+    "calendar-detail",
+    "meme-creator-detail",
+    "analytics-detail",
+    "image-editor",
+    "video-editor",
+    "ideas",
+    "inbox",
+    "review-inbox",
+  ].flatMap((name) =>
     [768, 1536].flatMap((width) =>
       ["light", "dark"].map((scheme) => ({
         name: `${name}-${scheme}`,

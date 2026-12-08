@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import MoreHorizontal from "@lucide/svelte/icons/ellipsis";
   import type { PreviewModel, PreviewPlatform } from "./model";
@@ -256,7 +257,7 @@
     --native-fg: light-dark(#495057, #dee2e6);
     --native-muted: light-dark(rgba(73, 80, 87, 75%), rgba(222, 226, 230, 75%));
     --native-border: light-dark(rgba(73, 80, 87, 25%), rgba(222, 226, 230, 25%));
-    --native-link: light-dark(#007bff, #879cb2);
+    --native-link: light-dark(var(--openpost-preview-accent-lemmy-link-light), #879cb2);
     --native-control: light-dark(#e9ecef, #444);
     border-radius: light-dark(0.5rem, 0.375rem);
     font-family:
@@ -356,7 +357,7 @@
     --native-fg: light-dark(#212529, #dee2e6);
     --native-muted: light-dark(rgba(33, 37, 41, 75%), rgba(222, 226, 230, 75%));
     --native-border: light-dark(#ddd, #495057);
-    --native-link: light-dark(#0d6efd, #6ea8fe);
+    --native-link: light-dark(var(--openpost-preview-accent-piefed-link-light), #6ea8fe);
     border-radius: 0.375rem;
     font-family:
       system-ui, -apple-system, "Inter", Roboto, "Helvetica Neue", "Noto Sans",

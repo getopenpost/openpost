@@ -9,8 +9,6 @@ import {
   readManifest,
 } from "./npm-package-publication.mjs";
 
-export { assessRegistryVersion } from "./npm-package-publication.mjs";
-
 const packageDirectory = "packages/n8n-nodes-openpost";
 const label = "n8n package";
 

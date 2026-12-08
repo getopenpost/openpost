@@ -11,6 +11,10 @@
 			"types": "./src/abort.ts",
 			"default": "./src/abort.ts"
 		},
+		"./download-blob": {
+			"types": "./src/download-blob.ts",
+			"default": "./src/download-blob.ts"
+		},
 		"./audio": {
 			"types": "./src/audio/index.ts",
 			"default": "./src/audio/index.ts"

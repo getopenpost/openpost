@@ -1,0 +1,172 @@
+/*
+ * Chrome shared by several page shells. Each shell imports this file after its
+ * child components, so these rules still follow post-preview styles and precede
+ * the shell's own overrides. Selectors keep the specificity of the scoped rules
+ * they replace; page-owned element rules skip the nested post preview.
+ */
+
+.preview-page .identity-name {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.preview-page .identity-name > strong {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:where(.preview-page) .identity-name > .verified-badge {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.preview-page .brand-mark {
+  display: grid;
+  width: 3.25rem;
+  height: 3.25rem;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.preview-page .brand-mark svg {
+  width: 1.8rem;
+  height: 1.8rem;
+}
+
+.preview-page .native-footer {
+  color: var(--page-muted);
+  padding-inline: 1rem;
+  font-size: 0.65rem;
+  line-height: 1.6;
+}
+
+.preview-page .top-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.preview-page .top-actions > svg {
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 50%;
+  background: var(--page-soft);
+  padding: 0.65rem;
+}
+
+.preview-page .side-card {
+  overflow: hidden;
+  margin-top: 1rem;
+  border: 1px solid var(--page-border);
+  border-radius: 1rem;
+  background: var(--page-soft, #f7f9f9);
+}
+
+.preview-page .side-card h2 {
+  margin: 0;
+  padding: 0.8rem 1rem;
+  font-size: 1.05rem;
+}
+
+/* Generic native shells (.native-page). */
+
+.preview-page .native-page svg {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+}
+
+.preview-page .native-page h2:not(:where(.social-preview *)) {
+  font-size: 17px;
+}
+
+.preview-page .native-page h3:not(:where(.social-preview *)) {
+  font-size: 14px;
+}
+
+.preview-page .native-page hr:not(:where(.social-preview *)) {
+  margin: 18px 0;
+  border: 0;
+  border-top: 1px solid var(--native-border);
+}
+
+.preview-page .native-page footer:not(:where(.social-preview *)) {
+  margin-top: 28px;
+  color: var(--native-muted);
+  font-size: 12px;
+}
+
+.native-page .topbar {
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 12px 28px;
+  border-bottom: 1px solid var(--native-border);
+  background: var(--native-panel);
+}
+
+.native-page .top-icons {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  margin-left: auto;
+}
+
+.native-page .tabs {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  min-height: 56px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--native-border);
+  color: var(--native-muted);
+}
+
+.native-page .tabs strong {
+  color: var(--native-text);
+}
+
+.native-page .tabs svg {
+  width: 16px;
+}
+
+.native-page .side-row {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 10px;
+}
+
+.native-page .side-row strong {
+  font-weight: 500;
+}
+
+@container social-page (max-width: 52rem) {
+  .native-page .topbar {
+    gap: 16px;
+    padding-inline: 16px;
+  }
+
+  .native-page .top-icons {
+    gap: 18px;
+  }
+}
+
+@container social-page (max-width: 40rem) {
+  .native-page .topbar {
+    min-height: 58px;
+    padding: 10px 12px;
+    gap: 12px;
+  }
+
+  .native-page .tabs {
+    gap: 24px;
+    padding-inline: 14px;
+  }
+}

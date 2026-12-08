@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Heart from "@lucide/svelte/icons/heart";
@@ -78,7 +79,7 @@
   .save {
     margin-left: auto;
     border-radius: 999px;
-    background: #e60023;
+    background: var(--openpost-preview-accent-pinterest);
     color: #fff;
     padding: 0.8rem 1.1rem;
     font-size: 0.9rem;

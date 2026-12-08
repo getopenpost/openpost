@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "./brand-accents.css";
   import PinterestPreview from "./PinterestPreview.svelte";
   import GoogleBusinessPreview from "./GoogleBusinessPreview.svelte";
   import DiscordPreview from "./DiscordPreview.svelte";
@@ -164,7 +165,7 @@
      inline editor's decorations share these classes. Light colours are
      darkened where the brand colour falls below 4.5:1 on its background. */
   .social-preview :global(.rt-entity) {
-    color: var(--native-link, light-dark(#0d78c0, #1d9bf0));
+    color: var(--native-link, light-dark(var(--openpost-preview-accent-x-link-light), var(--openpost-preview-accent-x)));
     overflow-wrap: anywhere;
     text-decoration: none;
   }
@@ -178,19 +179,19 @@
   }
   .social-preview[data-platform="x"] :global(.rt-entity),
   .social-preview[data-platform="devnull"] :global(.rt-entity) {
-    color: light-dark(#0d78c0, #1d9bf0);
+    color: light-dark(var(--openpost-preview-accent-x-link-light), var(--openpost-preview-accent-x));
   }
   .social-preview[data-platform="mastodon"] :global(.rt-entity) {
     color: light-dark(#563acc, #8c8dff);
   }
   .social-preview[data-platform="pixelfed"] :global(.rt-entity) {
-    color: light-dark(#2177bf, #6cb2eb);
+    color: light-dark(var(--openpost-preview-accent-pixelfed-link-light), var(--openpost-preview-accent-pixelfed-link-dark));
   }
   .social-preview[data-platform="bluesky"] :global(.rt-entity) {
     color: light-dark(#0171e9, #208bfe);
   }
   .social-preview[data-platform="linkedin"] :global(.rt-entity) {
-    color: light-dark(#0a66c2, #71b7fb);
+    color: light-dark(var(--openpost-preview-accent-linkedin), #71b7fb);
     font-weight: 600;
   }
   .social-preview[data-platform="threads"] :global(.rt-entity) {
@@ -210,14 +211,14 @@
     font-weight: 700;
   }
   .social-preview[data-platform="telegram"] :global(.rt-entity) {
-    color: light-dark(#147ab6, #6ab3f3);
+    color: light-dark(var(--openpost-preview-accent-telegram-link-light), var(--openpost-preview-accent-telegram-dark));
   }
   .social-preview[data-platform="reddit"] :global(.rt-entity) {
     color: light-dark(#0045ac, #648efc);
     text-decoration: underline;
   }
   .social-preview[data-platform="peertube"] :global(.rt-entity) {
-    color: light-dark(#bf530a, #f2690d);
+    color: light-dark(var(--openpost-preview-accent-peertube-link-light), var(--openpost-preview-accent-peertube-link-dark));
   }
 
   .photo-thread {

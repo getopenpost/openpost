@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import Eye from "@lucide/svelte/icons/eye";
   import FileText from "@lucide/svelte/icons/file-text";
@@ -104,7 +105,7 @@
   .sender {
     display: block;
     overflow: hidden;
-    color: light-dark(#2678a7, #6ab3f3);
+    color: light-dark(#2678a7, var(--openpost-preview-accent-telegram-dark));
     font-size: 0.82rem;
     font-weight: 700;
     text-overflow: ellipsis;

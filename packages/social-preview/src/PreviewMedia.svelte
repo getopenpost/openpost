@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import PreviewDocument from "./PreviewDocument.svelte";
   import PreviewVideo from "./PreviewVideo.svelte";
@@ -327,7 +328,7 @@
 
   .carousel-button:focus-visible,
   .carousel-dots button:focus-visible {
-    outline: 2px solid #0095f6;
+    outline: 2px solid var(--openpost-preview-accent-instagram);
     outline-offset: 2px;
   }
 
@@ -365,7 +366,7 @@
   }
 
   .carousel-dots [aria-current="true"] span {
-    background: #0095f6;
+    background: var(--openpost-preview-accent-instagram);
   }
 
   .media-grid {

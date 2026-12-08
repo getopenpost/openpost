@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import MoreHorizontal from "@lucide/svelte/icons/ellipsis";
   import Pencil from "@lucide/svelte/icons/pencil";
@@ -71,7 +72,7 @@
     --native-muted: light-dark(#5c5e66, #949ba4);
     --native-border: light-dark(#dfe1e5, #4e5058);
     --native-link: light-dark(#006ce7, #00a8fc);
-    --native-accent: #5865f2;
+    --native-accent: var(--openpost-preview-accent-discord);
     --native-floating: light-dark(#fff, #111214);
     width: min(100%, 42rem);
     overflow: hidden;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import Globe2 from "@lucide/svelte/icons/globe-2";
   import MoreHorizontal from "@lucide/svelte/icons/ellipsis";
@@ -261,7 +262,7 @@
     height: 2rem;
     place-items: center;
     border-radius: 50%;
-    background: #0a66c2;
+    background: var(--openpost-preview-accent-linkedin);
     color: #fff;
     font-size: 0.8rem;
     font-weight: 700;

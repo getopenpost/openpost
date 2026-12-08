@@ -1,0 +1,33 @@
+:root {
+  --openpost-preview-accent-x: #1d9bf0;
+  --openpost-preview-accent-x-link-light: #0d78c0;
+  --openpost-preview-accent-mastodon-light: #705dd6;
+  --openpost-preview-accent-mastodon-dark: #d1c7ff;
+  --openpost-preview-accent-mastodon-poll: #6364ff;
+  --openpost-preview-accent-pixelfed-link-light: #2177bf;
+  --openpost-preview-accent-pixelfed-link-dark: #6cb2eb;
+  --openpost-preview-accent-peertube: #e96b00;
+  --openpost-preview-accent-peertube-badge: #f1680d;
+  --openpost-preview-accent-peertube-link-light: #bf530a;
+  --openpost-preview-accent-peertube-link-dark: #f2690d;
+  --openpost-preview-accent-lemmy-link-light: #007bff;
+  --openpost-preview-accent-piefed-link-light: #0d6efd;
+  --openpost-preview-accent-piefed: #298062;
+  --openpost-preview-accent-bluesky: #1185fe;
+  --openpost-preview-accent-devnull-light: #3b6fe0;
+  --openpost-preview-accent-devnull-dark: #7aa2f7;
+  --openpost-preview-accent-linkedin: #0a66c2;
+  --openpost-preview-accent-linkedin-control-dark: #70b5f9;
+  --openpost-preview-accent-threads: #d7d7d7;
+  --openpost-preview-accent-instagram: #0095f6;
+  --openpost-preview-accent-facebook: #0866ff;
+  --openpost-preview-accent-youtube: #ff0033;
+  --openpost-preview-accent-tiktok: #fe2c55;
+  --openpost-preview-accent-discord: #5865f2;
+  --openpost-preview-accent-telegram-link-light: #147ab6;
+  --openpost-preview-accent-telegram-dark: #6ab3f3;
+  --openpost-preview-accent-pinterest: #e60023;
+  --openpost-preview-accent-reddit: #ff4500;
+  --openpost-preview-accent-googlebusiness: #4285f4;
+  --openpost-preview-accent-googlebusiness-dark: #8ab4f8;
+}

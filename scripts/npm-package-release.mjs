@@ -13,8 +13,6 @@ import {
   readManifest,
 } from "./npm-package-publication.mjs";
 
-export { assessRegistryVersion } from "./npm-package-publication.mjs";
-
 const publishablePackages = {
   "packages/sdk": "@getopenpost/sdk",
   "packages/cli": "@getopenpost/cli",

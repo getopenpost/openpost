@@ -1,5 +1,3 @@
-export const VIDEO_PROJECT_DOCUMENT_VERSION = 1;
-
 export type VideoProjectSyncStatus =
   | "pending"
   | "uploading"

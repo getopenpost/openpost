@@ -422,7 +422,7 @@ export const marketingRouteManifest = Object.freeze(
   }),
 );
 
-export const marketingSocialEntries = marketingRouteManifest;
+export { marketingRouteManifest as marketingSocialEntries };
 
 const prerenderSections = new Set(["/platforms", "/tools", "/guides"]);
 
@@ -439,7 +439,7 @@ export function marketingPrerenderEntries(section) {
   });
 }
 
-const marketingByPath = new Map(marketingSocialEntries.map((entry) => [entry.path, entry]));
+const marketingByPath = new Map(marketingRouteManifest.map((entry) => [entry.path, entry]));
 
 export function normalizeMarketingPath(pathname) {
   return `/${trimRoute(pathname ?? "")}`;
@@ -476,12 +476,7 @@ export function resolveMarketingSocial(pathname) {
   return { ...resolved, imageUrl: socialImageUrl(resolved) };
 }
 
-export function docsImageKey(page) {
-  return docsSocialImageKey(docsRouteFromPage(page));
-}
-
-export function docsSectionForPage(page) {
-  const route = docsRouteFromPage(page);
+function docsSectionForRoute(route) {
   if (route === "/") return "OpenPost docs";
   if (route.startsWith("/usage/") || route.startsWith("/guide/what-is")) {
     return "User guide";
@@ -500,36 +495,37 @@ export function docsSectionForPage(page) {
   return "OpenPost docs";
 }
 
+const docsSectionDescriptions = {
+  "OpenPost docs":
+    "Learn how to create, adapt, schedule, publish, and track content with OpenPost.",
+  "User guide":
+    "Use the OpenPost app to manage drafts, destinations, media, schedules, results, and replies.",
+  "Provider guide":
+    "Check provider setup, supported formats, limits, permissions, and live-test requirements.",
+  Installation: "Install OpenPost with the deployment path that fits your server or device.",
+  Configuration:
+    "Configure OpenPost storage, databases, URLs, providers, updates, and production settings.",
+  Operations:
+    "Operate OpenPost with clear health checks, logs, backups, upgrades, and recovery steps.",
+  "Self-hosting":
+    "Run OpenPost as one container with PostgreSQL included and local media by default.",
+  "CLI guide": "Use OpenPost from a terminal, script, scheduled job, or CI workflow.",
+  "MCP guide": "Connect AI tools to OpenPost without sharing social account credentials.",
+  "Developer docs":
+    "Understand the OpenPost architecture, API, tests, adapters, jobs, and release workflow.",
+  Reference: "Look up OpenPost API, CLI, configuration, and deployment details.",
+};
+
 export function docsDescriptionForPage(page) {
-  const section = docsSectionForPage(page);
-  const descriptions = {
-    "OpenPost docs":
-      "Learn how to create, adapt, schedule, publish, and track content with OpenPost.",
-    "User guide":
-      "Use the OpenPost app to manage drafts, destinations, media, schedules, results, and replies.",
-    "Provider guide":
-      "Check provider setup, supported formats, limits, permissions, and live-test requirements.",
-    Installation: "Install OpenPost with the deployment path that fits your server or device.",
-    Configuration:
-      "Configure OpenPost storage, databases, URLs, providers, updates, and production settings.",
-    Operations:
-      "Operate OpenPost with clear health checks, logs, backups, upgrades, and recovery steps.",
-    "Self-hosting":
-      "Run OpenPost as one container with PostgreSQL included and local media by default.",
-    "CLI guide": "Use OpenPost from a terminal, script, scheduled job, or CI workflow.",
-    "MCP guide": "Connect AI tools to OpenPost without sharing social account credentials.",
-    "Developer docs":
-      "Understand the OpenPost architecture, API, tests, adapters, jobs, and release workflow.",
-    Reference: "Look up OpenPost API, CLI, configuration, and deployment details.",
-  };
-  return descriptions[section];
+  return docsSectionDescriptions[docsSectionForRoute(docsRouteFromPage(page))];
 }
 
 export function resolveDocsSocial({ page, title, description }) {
   const route = docsRouteFromPage(page);
   const cleanTitle = title?.trim() || "OpenPost documentation";
-  const cleanDescription = description?.trim() || docsDescriptionForPage(page);
-  const key = docsImageKey(page);
+  const section = docsSectionForRoute(route);
+  const cleanDescription = description?.trim() || docsSectionDescriptions[section];
+  const key = docsSocialImageKey(route);
 
   const resolved = {
     id: `docs:${key}`,
@@ -538,7 +534,7 @@ export function resolveDocsSocial({ page, title, description }) {
     title: `${cleanTitle} | OpenPost Docs`,
     socialTitle: cleanTitle,
     description: cleanDescription,
-    label: docsSectionForPage(page),
+    label: section,
     kind: "docs",
     canonical: route === "/" ? docsSiteUrl : `${docsSiteUrl}${route}`,
     imageAlt: `${cleanTitle}. OpenPost documentation social preview.`,

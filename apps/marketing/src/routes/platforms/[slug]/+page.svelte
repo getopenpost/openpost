@@ -15,7 +15,7 @@
 		supportMailUrl
 	} from '../../_marketing';
 	import { captures, type CaptureName } from '../../_captures';
-	import { getChannelStory } from '../_stories';
+	import { getChannelStory, type ChannelStory } from '../_stories';
 
 	const platform = $derived.by(() => {
 		const found = getPlatform(page.params.slug ?? '');
@@ -28,12 +28,12 @@
 	const titleStart = $derived(titleWords.slice(0, -2).join(' '));
 	const titleEnd = $derived(titleWords.slice(-2).join(' '));
 	// The story names a product area; the calendar is shown through its readable detail crop.
-	const visualCapture: Record<string, CaptureName> = {
+	const visualCapture = {
 		main: 'main',
 		'image-editor': 'image-editor',
 		'video-editor': 'video-editor',
 		calendar: 'calendar-detail'
-	};
+	} satisfies Record<ChannelStory['visual'], CaptureName>;
 	const capture = $derived(story ? captures[visualCapture[story.visual]] : undefined);
 	// One number format on the page: limits come from data with plain numbers, so group thousands here.
 	const withThousands = (text: string) =>

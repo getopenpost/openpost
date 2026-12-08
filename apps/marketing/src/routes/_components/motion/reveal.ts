@@ -22,7 +22,8 @@ function settle(node: HTMLElement) {
 
 function watch(entries: IntersectionObserverEntry[]) {
 	for (const entry of entries) {
-		const node = entry.target as HTMLElement;
+		const node = entry.target;
+		if (!(node instanceof HTMLElement)) continue;
 		if (node.dataset.reveal === undefined) {
 			// First report. Anything already on screen or scrolled past stays as rendered.
 			if (entry.isIntersecting || entry.boundingClientRect.top < window.innerHeight) {

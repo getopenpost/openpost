@@ -27,11 +27,11 @@
 
 	const linkGroups = marketingNavigation.footerGroups;
 	// Community links are the project's own accounts; each gets its mark beside the name.
-	const communityGlyphs: Record<string, string> = {
-		X: 'x',
-		Bluesky: 'bluesky',
-		YouTube: 'youtube'
-	};
+	const communityGlyphs = new Map([
+		['X', 'x'],
+		['Bluesky', 'bluesky'],
+		['YouTube', 'youtube']
+	]);
 	const guides = platforms.filter((platform) => getChannelStory(platform.slug));
 
 	function externalHref(source: string) {
@@ -140,8 +140,8 @@
 												<PlatformIcon platform="discord" class="size-4" />
 											{:else if link.href === githubUrl}
 												<Github class="size-4" aria-hidden="true" />
-											{:else if communityGlyphs[link.label]}
-												<PlatformGlyph platform={communityGlyphs[link.label]!} class="size-4" />
+											{:else if communityGlyphs.has(link.label)}
+												<PlatformGlyph platform={communityGlyphs.get(link.label)!} class="size-4" />
 											{/if}
 											{link.label}
 										</a>

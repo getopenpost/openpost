@@ -90,7 +90,9 @@
 				{/each}
 			</div>
 		</div>
-		<ul class="previews" aria-label="Previews">
+		<!-- The row scrolls sideways when the cards do not fit, so it takes focus for keyboard scrolling. -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<ul class="previews focus-ring" aria-label="Previews" tabindex="0">
 			{#each cards as { channel, summary, model } (channel.key)}
 				<li class="card" data-channel={channel.key}>
 					<div class="meta">

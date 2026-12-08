@@ -491,7 +491,11 @@ func (s *Service) persistXCommentPage(
 	now time.Time,
 ) error {
 	return s.db.RunInTx(ctx, &sql.TxOptions{}, func(ctx context.Context, tx bun.Tx) error {
-		for _, comment := range comments {
+		normalized, err := normalizeEngagementBatch(ctx, tx, account, comments)
+		if err != nil {
+			return err
+		}
+		for _, comment := range normalized {
 			item, isNew, err := persistEngagementComment(ctx, tx, rendition, account, comment, now)
 			if err != nil {
 				return err
@@ -521,7 +525,7 @@ func (s *Service) persistXCommentPage(
 		if status == "ok" {
 			state.LastSuccessAt = now
 		}
-		_, err := tx.NewInsert().Model(state).
+		_, err = tx.NewInsert().Model(state).
 			On("CONFLICT (id) DO UPDATE").
 			Set("status = EXCLUDED.status").
 			Set("error_code = EXCLUDED.error_code").
@@ -550,7 +554,11 @@ func (s *Service) persistEngagementComments(
 		if err := organizationguard.LockWorkspace(ctx, tx, account.WorkspaceID); err != nil {
 			return err
 		}
-		for _, comment := range comments {
+		normalized, err := normalizeEngagementBatch(ctx, tx, account, comments)
+		if err != nil {
+			return err
+		}
+		for _, comment := range normalized {
 			item, isNew, err := persistEngagementComment(ctx, tx, rendition, account, comment, now)
 			if err != nil {
 				return err
@@ -567,6 +575,188 @@ func (s *Service) persistEngagementComments(
 	return err
 }
 
+// normalizeEngagementBatch deduplicates comments sharing a provider identity
+// within one sync so an own-comment occurrence cannot delete a row that a
+// sparser duplicate immediately re-inserts as unread, and resolves ownership
+// from accepted OpenPost reply receipts and unique account handles.
+func normalizeEngagementBatch(
+	ctx context.Context,
+	tx bun.Tx,
+	account models.SocialAccount,
+	comments []platform.Comment,
+) ([]platform.Comment, error) {
+	merged := make([]platform.Comment, 0, len(comments))
+	indexByKey := make(map[string]int, len(comments))
+	for _, comment := range comments {
+		id := strings.TrimSpace(comment.ID)
+		if id == "" {
+			continue
+		}
+		comment.ID = id
+		key := textutil.FirstNonEmpty(inboxactivity.NativeIdentity(account.Platform, id), id)
+		if idx, exists := indexByKey[key]; exists {
+			merged[idx] = mergeEngagementComment(merged[idx], comment)
+			continue
+		}
+		indexByKey[key] = len(merged)
+		merged = append(merged, comment)
+	}
+	ownReplies, err := loadOwnReplyIDs(ctx, tx, account, merged)
+	if err != nil {
+		return nil, err
+	}
+	for index := range merged {
+		if isOwnEngagementComment(account, merged[index], ownReplies) {
+			merged[index].IsOurs = true
+		}
+	}
+	return merged, nil
+}
+
+func mergeEngagementComment(existing, candidate platform.Comment) platform.Comment {
+	existing.ParentID = textutil.FirstNonEmpty(existing.ParentID, candidate.ParentID)
+	existing.ConversationID = textutil.FirstNonEmpty(existing.ConversationID, candidate.ConversationID)
+	existing.AuthorID = textutil.FirstNonEmpty(existing.AuthorID, candidate.AuthorID)
+	existing.AuthorName = textutil.FirstNonEmpty(existing.AuthorName, candidate.AuthorName)
+	existing.AuthorHandle = textutil.FirstNonEmpty(existing.AuthorHandle, candidate.AuthorHandle)
+	existing.AuthorAvatarURL = textutil.FirstNonEmpty(existing.AuthorAvatarURL, candidate.AuthorAvatarURL)
+	existing.Text = textutil.FirstNonEmpty(existing.Text, candidate.Text)
+	existing.CreatedAt = textutil.FirstNonEmpty(existing.CreatedAt, candidate.CreatedAt)
+	existing.UpdatedAt = textutil.FirstNonEmpty(existing.UpdatedAt, candidate.UpdatedAt)
+	existing.IsOurs = existing.IsOurs || candidate.IsOurs
+	existing.Hidden = existing.Hidden || candidate.Hidden
+	existing.Deleted = existing.Deleted || candidate.Deleted
+	existing.CanReply = existing.CanReply || candidate.CanReply
+	existing.CanHide = existing.CanHide || candidate.CanHide
+	existing.CanDelete = existing.CanDelete || candidate.CanDelete
+	existing.CanLike = existing.CanLike || candidate.CanLike
+	existing.CanUnlike = existing.CanUnlike || candidate.CanUnlike
+	if !existing.LikeStateKnown && candidate.LikeStateKnown {
+		existing.LikeStateKnown = true
+		existing.Liked = candidate.Liked
+	}
+	if len(existing.Attachments) == 0 && len(candidate.Attachments) > 0 {
+		existing.Attachments = candidate.Attachments
+	}
+	return existing
+}
+
+func loadOwnReplyIDs(ctx context.Context, tx bun.Tx, account models.SocialAccount, comments []platform.Comment) (map[string]bool, error) {
+	if len(comments) == 0 || account.ID == "" || account.WorkspaceID == "" {
+		return nil, nil
+	}
+	candidates := make([]string, 0, len(comments)*2)
+	seen := make(map[string]bool, len(comments)*2)
+	for _, comment := range comments {
+		if comment.IsOurs {
+			continue
+		}
+		id := strings.TrimSpace(comment.ID)
+		if id == "" {
+			continue
+		}
+		if !seen[id] {
+			seen[id] = true
+			candidates = append(candidates, id)
+		}
+		if nativeID := inboxactivity.NativeIdentity(account.Platform, id); nativeID != "" && !seen[nativeID] {
+			seen[nativeID] = true
+			candidates = append(candidates, nativeID)
+		}
+	}
+	if len(candidates) == 0 {
+		return nil, nil
+	}
+	var externalIDs []string
+	err := tx.NewSelect().
+		Model((*models.ProviderWriteAttempt)(nil)).
+		Column("external_id").
+		Where("workspace_id = ? AND social_account_id = ? AND operation IN ('engagement_reply', 'comment_reply') AND status = 'accepted' AND external_id IN (?)",
+			account.WorkspaceID, account.ID, bun.List(candidates)).
+		Scan(ctx, &externalIDs)
+	if err != nil {
+		return nil, err
+	}
+	own := make(map[string]bool, len(externalIDs)*2)
+	for _, extID := range externalIDs {
+		extID = strings.TrimSpace(extID)
+		if extID == "" {
+			continue
+		}
+		own[extID] = true
+		if nativeID := inboxactivity.NativeIdentity(account.Platform, extID); nativeID != "" {
+			own[nativeID] = true
+		}
+	}
+	return own, nil
+}
+
+func isOwnEngagementComment(account models.SocialAccount, comment platform.Comment, ownReplies map[string]bool) bool {
+	if comment.IsOurs {
+		return true
+	}
+	if id := strings.TrimSpace(comment.ID); id != "" && len(ownReplies) > 0 {
+		if ownReplies[id] || ownReplies[inboxactivity.NativeIdentity(account.Platform, id)] {
+			return true
+		}
+	}
+	if account.AccountID != "" && strings.TrimSpace(comment.AuthorID) == strings.TrimSpace(account.AccountID) {
+		return true
+	}
+	return matchesUniqueAccountHandle(account, comment)
+}
+
+func matchesUniqueAccountHandle(account models.SocialAccount, comment platform.Comment) bool {
+	switch account.Platform {
+	case "instagram", "threads", "x", "bluesky", "tiktok", "telegram", "devnull":
+	default:
+		return false
+	}
+	ownHandle := normalizeAccountHandle(account.AccountUsername)
+	if ownHandle == "" {
+		return false
+	}
+	for _, candidate := range []string{comment.AuthorHandle, comment.AuthorName} {
+		if normalizeAccountHandle(candidate) == ownHandle {
+			return true
+		}
+	}
+	return false
+}
+
+func normalizeAccountHandle(value string) string {
+	return strings.ToLower(strings.TrimPrefix(strings.TrimSpace(value), "@"))
+}
+
+func reconcileOwnEngagementComment(
+	ctx context.Context,
+	tx bun.Tx,
+	account models.SocialAccount,
+	comment platform.Comment,
+	now time.Time,
+) error {
+	if comment.ParentID != "" {
+		if _, err := tx.NewUpdate().Model((*models.EngagementItem)(nil)).Set("automation_stopped_at = ?, replied_at = ?", now, now).Where("social_account_id = ? AND remote_id = ?", account.ID, comment.ParentID).Where("NOT EXISTS (SELECT 1 FROM engagement_automation_replies a WHERE a.item_id = engagement_item.id AND a.state IN ('sending','acknowledging','sent') AND a.body = ?)", strings.TrimSpace(comment.Text)).Exec(ctx); err != nil {
+			return err
+		}
+	}
+	nativeID := inboxactivity.NativeIdentity(account.Platform, comment.ID)
+	var deleted []models.EngagementItem
+	if err := tx.NewDelete().Model((*models.EngagementItem)(nil)).
+		Where("social_account_id = ? AND (remote_id = ? OR (native_remote_id <> '' AND native_remote_id = ?))", account.ID, comment.ID, nativeID).
+		Returning("id, workspace_id").
+		Scan(ctx, &deleted); err != nil {
+		return err
+	}
+	for _, removed := range deleted {
+		removed.DeletedAt = now
+		if err := appendEngagementChange(ctx, tx, removed); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func persistEngagementComment(
 	ctx context.Context,
 	tx bun.Tx,
@@ -579,15 +769,7 @@ func persistEngagementComment(
 		return models.EngagementItem{}, false, nil
 	}
 	if comment.IsOurs {
-		if comment.ParentID != "" {
-			if _, err := tx.NewUpdate().Model((*models.EngagementItem)(nil)).Set("automation_stopped_at = ?, replied_at = ?", now, now).Where("social_account_id = ? AND remote_id = ?", account.ID, comment.ParentID).Where("NOT EXISTS (SELECT 1 FROM engagement_automation_replies a WHERE a.item_id = engagement_item.id AND a.state IN ('sending','acknowledging','sent') AND a.body = ?)", strings.TrimSpace(comment.Text)).Exec(ctx); err != nil {
-				return models.EngagementItem{}, false, err
-			}
-		}
-		_, err := tx.NewDelete().Model((*models.EngagementItem)(nil)).
-			Where("social_account_id = ? AND remote_id = ?", account.ID, comment.ID).
-			Exec(ctx)
-		return models.EngagementItem{}, false, err
+		return models.EngagementItem{}, false, reconcileOwnEngagementComment(ctx, tx, account, comment, now)
 	}
 	if comment.AuthorID != "" && (strings.EqualFold(strings.TrimSpace(comment.Text), "stop") || strings.EqualFold(strings.TrimSpace(comment.Text), "unsubscribe") || strings.EqualFold(strings.TrimSpace(comment.Text), "stop replying")) {
 		if _, err := tx.NewRaw("INSERT INTO engagement_automation_optouts(social_account_id,author_remote_id,created_at) VALUES(?,?,?) ON CONFLICT DO NOTHING", account.ID, comment.AuthorID, now).Exec(ctx); err != nil {
@@ -714,13 +896,22 @@ func (s *Service) notifyNewEngagement(
 	}
 	outcome, err := notifications.NewEngagementReceivedOutcome(notifications.EngagementReceivedFacts{
 		RecipientUserID: publication.CreatedByID, WorkspaceID: account.WorkspaceID,
-		EngagementID: item.ID, PublicationID: publication.ID, RenditionID: rendition.ID,
+		EngagementID: item.ID, EventID: engagementNotificationEventID(account, item),
+		PublicationID: publication.ID, RenditionID: rendition.ID,
 		Provider: account.Platform, AuthorName: textutil.FirstNonEmpty(item.AuthorName, item.AuthorHandle),
 	})
 	if err != nil {
 		return err
 	}
 	return s.notifications.RecordWithDB(ctx, db, outcome)
+}
+
+func engagementNotificationEventID(account models.SocialAccount, item models.EngagementItem) string {
+	identity := textutil.FirstNonEmpty(strings.TrimSpace(item.NativeRemoteID), strings.TrimSpace(item.RemoteID))
+	if account.ID != "" && identity != "" {
+		return account.ID + ":" + identity
+	}
+	return item.ID
 }
 
 func (s *Service) resolveAndStoreContentURL(

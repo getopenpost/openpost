@@ -56,6 +56,7 @@
 	} from '#lib/publications/post-actions.ts';
 	import { publicationDeleteKind, publicationMenuEntries } from '#lib/publications/post-menu.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { publicationStatusLabel, publicationStatusTextClass } from '#lib/publication-status.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { dismissToast, showToast } from '#lib/toast.ts';
@@ -510,23 +511,6 @@
 		}
 	}
 
-	function statusLabel(post: ActivityItem) {
-		switch (post.status) {
-			case 'scheduled':
-				return m.activity_status_scheduled();
-			case 'published':
-				return m.activity_status_published();
-			case 'failed':
-				return m.activity_status_failed();
-			case 'publishing':
-				return m.activity_status_publishing();
-			case 'ready':
-				return m.common_pending();
-			default:
-				return m.activity_status_draft();
-		}
-	}
-
 	function activityBucket(post: ActivityItem): ActivityPublicationBucket {
 		switch (post.status) {
 			case 'published':
@@ -561,22 +545,6 @@
 				return { kind: 'protected', role: 'error' };
 			default:
 				return { kind: 'theme', role: 'file' };
-		}
-	}
-
-	function statusClass(post: ActivityItem) {
-		switch (post.status) {
-			case 'scheduled':
-				return 'text-warning-foreground';
-			case 'publishing':
-			case 'ready':
-				return 'text-info-foreground';
-			case 'published':
-				return 'text-success-foreground';
-			case 'failed':
-				return 'text-destructive';
-			default:
-				return 'text-muted-foreground';
 		}
 	}
 
@@ -616,7 +584,7 @@
 	}
 
 	function statusBadgeLabel(post: ActivityItem): string {
-		const label = statusLabel(post);
+		const label = publicationStatusLabel(post.status);
 		const tabLabels = {
 			scheduled: m.activity_tab_scheduled(),
 			published: m.activity_tab_published(),
@@ -1128,7 +1096,7 @@
 											<span
 												class={[
 													'inline-flex shrink-0 items-center gap-1 font-medium',
-													statusClass(post)
+													publicationStatusTextClass(post.status)
 												]}
 											>
 												{#if statusIconValue.kind === 'protected'}
@@ -1347,7 +1315,7 @@
 										{@render destinationMarks(post, accountDestinations)}
 										{#if statusBadgeLabel(post)}
 											<span
-												class={`shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium ${statusClass(post)}`}
+												class={`shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium ${publicationStatusTextClass(post.status)}`}
 											>
 												{statusBadgeLabel(post)}
 											</span>

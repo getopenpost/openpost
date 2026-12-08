@@ -7,11 +7,14 @@ import type {
 	NormalizedStockMediaSearch
 } from '@openpost/query-catalog';
 import {
+	mediaListQueryOptions,
 	mediaMetadataQueryOptions,
 	mediaStorageQueryOptions,
 	runWithCallerAbort
 } from '@openpost/query-catalog';
 import { applyAPIRequestHeaders, client } from '#lib/api/client.ts';
+import type { components } from '#lib/api/types.js';
+import type { StockMediaProvenance } from '#lib/stock-media.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { queryClient } from './client';
 import { queryGET } from './transport';
@@ -207,6 +210,68 @@ function positive(value: number): number | undefined {
 }
 
 export const mediaQueryAPI = createMediaQueryAPI(client);
+
+export interface LibraryMediaItem {
+	id: string;
+	workspace_id: string;
+	mime_type: string;
+	size: number;
+	original_filename: string;
+	width: number;
+	height: number;
+	alt_text: string;
+	is_favorite: boolean;
+	created_at: string;
+	url: string;
+	thumbnail_url: string;
+	usage_count: number;
+	can_delete: boolean;
+	processing_status: string;
+	processing_progress: number;
+	analysis_status: string;
+	analysis_error?: string;
+	provenance?: StockMediaProvenance;
+	poster_thumbnail_url?: string;
+	duration_ms: number;
+	frame_rate: number;
+	container_format?: string;
+	video_codec?: string;
+	audio_codec?: string;
+	source: string;
+	asset_kind: string;
+	parent_media_id?: string;
+	design_document_id?: string;
+	design_page_id?: string;
+	tags: string[];
+}
+
+export async function queryLibraryMedia(
+	workspaceId: string,
+	search = '',
+	mediaType: 'image' | 'video' | 'audio' | 'all' = 'image',
+	options: {
+		tagIds?: string[];
+		untagged?: boolean;
+		sort?: 'newest' | 'oldest' | 'name' | 'size' | 'recently_used';
+	} = {}
+): Promise<LibraryMediaItem[]> {
+	const result = await queryClient.query(
+		mediaListQueryOptions(mediaQueryAPI, workspaceId, {
+			search,
+			type: mediaType,
+			assetKind: 'library',
+			sort: options.sort ?? 'newest',
+			tagIds: options.tagIds,
+			untagged: options.untagged,
+			limit: 100,
+			offset: 0
+		})
+	);
+	return (result.media ?? []).map((item: components['schemas']['MediaListItem']) => ({
+		...item,
+		tags: item.tags ?? []
+	}));
+}
 
 export function queryMediaStorage(workspaceId: string, signal?: AbortSignal) {
 	const options = mediaStorageQueryOptions(mediaQueryAPI, workspaceId);

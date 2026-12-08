@@ -69,7 +69,7 @@
 	);
 	const canUpload = $derived(canEdit && !trash);
 	const timeZone = $derived(workspaceCtx.settings.timezone || 'UTC');
-	const selectedItems = $derived(library.items.filter((item) => library.selection.has(item.id)));
+	const selectedItems = $derived(library.selectedItems());
 	const selectedTagState = $derived.by(() => {
 		const counts = new Map<string, number>();
 		for (const item of selectedItems) {

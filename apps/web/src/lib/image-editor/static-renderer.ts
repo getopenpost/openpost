@@ -2,6 +2,7 @@ import { encodeImageCanvas } from '#lib/media/image-encode.ts';
 import { abortable } from '#lib/abortable.ts';
 import { startProfileSpan } from '#lib/performance/profiling.ts';
 import { Zip, ZipPassThrough } from 'fflate';
+import { downloadBlob } from '@openpost/editor-shared/download-blob';
 import type { ImageEditorDocument, ImageEditorPage } from './types';
 import { OpenPostFabricAdapter } from './fabric-adapter';
 import { m } from '#lib/paraglide/messages.js';
@@ -302,15 +303,6 @@ async function createRenderedPagesArchive(
 
 export function downloadPdfBlob(blob: Blob, designTitle: string): void {
 	downloadBlob(blob, imageEditorPdfFilename(designTitle));
-}
-
-function downloadBlob(blob: Blob, filename: string): void {
-	const url = URL.createObjectURL(blob);
-	const link = globalThis.document.createElement('a');
-	link.href = url;
-	link.download = filename;
-	link.click();
-	setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function extensionForFormat(format: string): string {

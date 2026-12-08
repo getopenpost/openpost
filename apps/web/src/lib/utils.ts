@@ -168,7 +168,9 @@ export const PLATFORM_COLORS = {
 	youtube: 'bg-red-600',
 	tiktok: 'bg-zinc-900',
 	pinterest: 'bg-red-700',
-	telegram: 'bg-sky-500'
+	reddit: 'bg-orange-600',
+	telegram: 'bg-sky-500',
+	googlebusiness: 'bg-blue-600'
 } as const;
 
 export const PLATFORM_COLOR_FALLBACK = 'bg-gray-500';

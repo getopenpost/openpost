@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { formatWallClockTime } from '#lib/relative-time.ts';
+	import { readLocalStorage, writeLocalStorage } from '#lib/safe-storage.ts';
 	import { mergeProps } from 'bits-ui';
 	import {
 		accountMentionMinimumQueryLength,
@@ -26,6 +27,7 @@
 		linkChoice,
 		linkURL,
 		resolveLinkPreview,
+		shouldSuppressPreviewLink,
 		type LinkDraft,
 		type LinkChoice
 	} from './compose/links';
@@ -57,7 +59,6 @@
 		removeUnsavedDraft,
 		writeUnsavedDraft
 	} from '#lib/composer/unsaved-draft-storage.ts';
-	import { z } from 'zod';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
 	import { page } from '$app/state';
 	import { beforeNavigate, goto } from '$app/navigation';
@@ -174,16 +175,18 @@
 		parseScheduleDateParam
 	} from './compose/schedule-timezone';
 	import {
-		buildPublicationPayload,
 		parseComposerSettingOptionalString,
 		type ComposerModeKey,
 		type ComposerPublicationPayload,
-		type ComposerSettings,
-		type ComposerSettingValue,
-		type PublicationMediaPayload,
-		type PublicationMediaInput,
-		type ResolvedComposerTarget
+		type ComposerSettings
 	} from './compose/modes';
+	import {
+		buildComposerPublicationPayload,
+		hydrateCanonicalPublication,
+		nativeDescriptionKeyForProvider,
+		parseComposerSettingsRecord,
+		parseComposerSettingValue
+	} from './compose/publication-codec';
 	import { soundPreferences } from '#lib/stores/sound-preferences.svelte.ts';
 	import { celebrateSchedule } from '#lib/celebrate-schedule.ts';
 	import { requestDestructiveAction } from '#lib/destructive-action.ts';
@@ -236,17 +239,10 @@
 	import DestinationActionDialog from './compose/destination-action-dialog.svelte';
 	import { ComposerAIBuilder } from './compose/ai-builder.svelte';
 	import AIStrategySummary from './compose/ai-strategy-summary.svelte';
-	import {
-		AI_BUILD_METADATA_KEY,
-		aiBuildMetadataSchema,
-		attachmentRequirementSchema
-	} from './compose/ai-build-metadata';
 	import type {
 		Capability,
 		ComposerHost,
-		ComposerRenditionSegment,
 		DeliveryOutcome,
-		ProviderSettings,
 		ProviderSettingValue,
 		Publication,
 		SettingDefinition,
@@ -273,9 +269,6 @@
 		hideSetupGuideOnDesktop?: boolean;
 	}
 
-	// --------------------------------------------------------------------------
-	// Props & core state
-	// --------------------------------------------------------------------------
 	let {
 		initialToolDraft = null,
 		initialPublication = null,
@@ -567,17 +560,9 @@
 	let composerSettingsOpen = $state(false);
 	let pollEditorPostKey = $state<string | null>(null);
 	const sidePreviewStorageKey = 'openpost-composer-side-preview';
-	let sidePreviewVisible = $state(true);
+	// The side preview is remembered per device; wide containers show it by default.
+	let sidePreviewVisible = $state(readLocalStorage(sidePreviewStorageKey) !== 'off');
 	let wideLayout = $state(false);
-
-	$effect(() => {
-		// The side preview is remembered per device; wide containers show it by default.
-		try {
-			sidePreviewVisible = localStorage.getItem(sidePreviewStorageKey) !== 'off';
-		} catch {
-			sidePreviewVisible = true;
-		}
-	});
 
 	$effect(() => {
 		const query = window.matchMedia('(min-width: 1280px)');
@@ -602,11 +587,7 @@
 
 	function toggleSidePreview() {
 		sidePreviewVisible = !sidePreviewVisible;
-		try {
-			localStorage.setItem(sidePreviewStorageKey, sidePreviewVisible ? 'on' : 'off');
-		} catch {
-			// Storage is optional; the choice still applies to this session.
-		}
+		writeLocalStorage(sidePreviewStorageKey, sidePreviewVisible ? 'on' : 'off');
 	}
 
 	let workspaces = $state.raw<Workspace[]>([]);
@@ -710,6 +691,20 @@
 
 	let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
 	let savedIndicatorTimer: ReturnType<typeof setTimeout> | null = null;
+	const uiTimers = new Set<ReturnType<typeof setTimeout>>();
+
+	function scheduleUiTimeout(callback: () => void, delayMs: number) {
+		const timer = setTimeout(() => {
+			uiTimers.delete(timer);
+			if (!composerDestroyed) callback();
+		}, delayMs);
+		uiTimers.add(timer);
+	}
+
+	function clearUiTimers() {
+		for (const timer of uiTimers) clearTimeout(timer);
+		uiTimers.clear();
+	}
 	let savedIndicatorVisible = $state(false);
 	let lastSavedSnapshot = $state('');
 	let lastSavedScheduleAt = $state('');
@@ -796,12 +791,8 @@
 		return session;
 	}
 
-	// --------------------------------------------------------------------------
-	// Constants & derived values
-	// --------------------------------------------------------------------------
 	const scheduleTimezoneLabel = $derived(workspaceCtx.settings.timezone || 'UTC');
 
-	// Generate time slots dynamically from workspace settings
 	const allTimeSlots = $derived.by(() => {
 		const start = workspaceCtx.settings.slot_start_hour;
 		const end = workspaceCtx.settings.slot_end_hour;
@@ -1169,9 +1160,6 @@
 		return Array.from(options).sort((a, b) => a - b);
 	});
 
-	// --------------------------------------------------------------------------
-	// Helpers
-	// --------------------------------------------------------------------------
 	function applyInitialScheduleDate(dateParam: string | null, timeParam: string | null) {
 		const date = parseScheduleDateParam(dateParam);
 		if (!date) return;
@@ -1387,25 +1375,6 @@
 			account,
 			segmentSettingsByPost[post.key]?.[account.id] ?? {},
 			'segment'
-		);
-	}
-
-	function parseComposerSettingValue(value: ProviderSettingValue): ComposerSettingValue {
-		if (value === null) return null;
-		if (String(value) === value) return String(value);
-		if (Number.isFinite(value)) return Number(value);
-		if (Boolean(value) === value) return Boolean(value);
-		if (Array.isArray(value)) {
-			if (value.every((item) => String(item) === item)) return value.map(String);
-			if (value.every(Number.isFinite)) return value.map(Number);
-			if (value.every((item) => Boolean(item) === item)) return value.map(Boolean);
-		}
-		return '';
-	}
-
-	function parseComposerSettingsRecord(values: ProviderSettings): ComposerSettings {
-		return Object.fromEntries(
-			Object.entries(values).map(([key, value]) => [key, parseComposerSettingValue(value)])
 		);
 	}
 
@@ -2012,24 +1981,27 @@
 	function accountIssueMessages(account: SocialAccount): string[] {
 		const provider = getPlatformKey(account.platform);
 		const sourcePosts = isThread ? posts : activePost ? [activePost] : [];
-		// The server validates generated cards with the complete delivery media.
-		const mediaWarnings = cardRequestForAccount(account)
-			? []
-			: sourcePosts.flatMap((post) => {
-					const mediaIds = getVariantMediaIds(account.id, post.key) ?? post.mediaIds;
-					return providerMediaWarningMessages(
-						provider,
-						mediaCapabilityItemsFromIds(
-							mediaIds,
-							composerMedia.mediaMimeTypes,
-							composerMedia.mediaSizes
-						)
-					);
-				});
+		const resolved = capabilityResolver.resolvedCapabilities[account.id];
+		// Once server capabilities resolve for an account, they are authoritative; only fall
+		// back to client-side media warnings before resolution (and never for generated cards).
+		const mediaWarnings =
+			cardRequestForAccount(account) || resolved
+				? []
+				: sourcePosts.flatMap((post) => {
+						const mediaIds = getVariantMediaIds(account.id, post.key) ?? post.mediaIds;
+						return providerMediaWarningMessages(
+							provider,
+							mediaCapabilityItemsFromIds(
+								mediaIds,
+								composerMedia.mediaMimeTypes,
+								composerMedia.mediaSizes
+							)
+						);
+					});
 		return uniqueIssueMessages([
 			...accountBlockers(account, false),
 			...accountReadinessMessages(account),
-			...(capabilityResolver.resolvedCapabilities[account.id]?.issues ?? [])
+			...(resolved?.issues ?? [])
 				.filter((issue) => isAccountSpecificIssue(issue) && isActionableAccountIssue(issue))
 				.map((issue) => issue.message),
 			...validationIssues
@@ -2129,397 +2101,64 @@
 		return firstValidationIssue();
 	}
 
-	function publicationMedia(mediaIDs: string[]): PublicationMediaInput[] {
-		return mediaIDs.map((id) => ({
-			id,
-			mimeType: composerMedia.mediaMimeTypes.get(id) ?? 'application/octet-stream',
-			altText: composerMedia.mediaAltTexts.get(id),
-			settingsByAccount: Object.fromEntries(
-				selectedAccounts.map((account) => [
-					account.id,
-					{ ...(mediaSettingsByAccount[id]?.[account.id] ?? {}) }
-				])
-			)
-		}));
-	}
-
-	function providerSettingKeys(provider: string): string[] {
-		return capabilities
-			.filter((capability) => capability.provider === provider)
-			.flatMap((capability) => (capability.settings ?? []).map((setting) => setting.key));
-	}
-
 	function publicationPayload(targetPublicationID: string): ComposerPublicationPayload {
-		const payload = buildPublicationPayload({
-			mode: textComposerMode,
-			workspaceId: selectedWorkspaceId,
-			accounts: selectedAccounts.map((account) => ({
-				id: account.id,
-				platform: account.platform,
-				account_username: account.account_username
-			})),
-			fields: {
-				postText: posts[0]?.content ?? '',
-				linkUrl
-			},
-			media: publicationMedia(posts[0]?.mediaIds ?? []),
-			segments: posts.map((post, index) => ({
-				id: `legacy-segment:${targetPublicationID}:${index}`,
-				content: post.content,
-				mentions: post.mentions,
-				poll: post.poll,
-				link: post.link,
-				url: index === 0 ? linkUrl : '',
-				media: publicationMedia(post.mediaIds),
-				settingsByAccount: segmentSettingsByPost[post.key] ?? {}
-			})),
-			scheduledAt: getScheduledAt(),
-			settingsByAccount: Object.fromEntries(
-				selectedAccounts.map((account) => [account.id, settingsForAccount(account)])
-			),
-			socialSetId: selectedSocialSetId,
-			requestedOutputProfiles,
-			formatLockedByAccount,
-			scheduleOverridesByAccount,
-			resolvedByAccount: Object.fromEntries(
-				Object.entries(capabilityResolver.resolvedCapabilities).map(([accountID, capability]) => [
-					accountID,
-					{
-						profile: capability.profile,
-						outputProfile: capability.output_profile,
-						segmentStrategy: capability.segment_strategy,
-						revision: capability.capability_revision,
-						compatible: capability.compatible,
-						settingKeys: (capability.settings ?? []).map((setting) => setting.key),
-						providerSettingKeys: providerSettingKeys(capability.provider)
-					} satisfies ResolvedComposerTarget
-				])
-			)
-		});
-
-		for (const rendition of payload.renditions) {
-			const source = variants.get(rendition.social_account_id);
-			if (!source) continue;
-			rendition.segments = rendition.segments.map((segment, index) => {
-				const joinsSegments =
-					index === 0 &&
-					posts.length > 1 &&
-					capabilityResolver.resolvedCapabilities[rendition.social_account_id]?.segment_strategy ===
-						'join';
-				if (
-					index > 0 &&
-					posts.length > 1 &&
-					capabilityResolver.resolvedCapabilities[rendition.social_account_id]?.segment_strategy ===
-						'join'
-				)
-					return segment;
-				const sourcePosts = joinsSegments ? posts : posts[index] ? [posts[index]] : [];
-				if (sourcePosts.length === 0) return segment;
-				const sourceVariants = sourcePosts.map((post) => source[post.key]).filter(Boolean);
-				if (sourceVariants.length === 0) return segment;
-				const contentInherited = sourceVariants.every((variant) => variant.contentInherited);
-				const mediaInherited = sourceVariants.every((variant) => variant.mediaInherited);
-				const body = sourcePosts
-					.map((post) => getVariantContent(rendition.social_account_id, post.key) ?? post.content)
-					.map((value) => (joinsSegments ? value.trim() : value))
-					.filter(Boolean)
-					.join(joinsSegments ? '\n\n' : '');
-				const mediaIds = sourcePosts.flatMap(
-					(post) => getVariantMediaIds(rendition.social_account_id, post.key) ?? post.mediaIds
-				);
-
-				const media = publicationMedia(mediaIds).map((item) => {
-					const accountSettings = item.settingsByAccount?.[rendition.social_account_id] ?? {};
-					const altText =
-						String(accountSettings.alt_text) === accountSettings.alt_text
-							? String(accountSettings.alt_text).trim()
-							: item.altText;
-					const settings = { ...accountSettings };
-					delete settings.alt_text;
-					const mediaPayload: PublicationMediaPayload = {
-						media_id: item.id,
-						role: item.role || 'attachment'
-					};
-					if (altText !== undefined) mediaPayload.alt_text = altText;
-					if (Object.keys(settings).length > 0) mediaPayload.settings = settings;
-					return mediaPayload;
-				});
-				const renditionSegment: ComposerRenditionSegment = {
-					...segment,
-					body,
-					media_inherited: mediaInherited,
-					media: mediaInherited ? segment.media : media
-				};
-				if (joinsSegments) {
-					renditionSegment.source_overrides = sourcePosts.map((post, sourceIndex) => {
-						const variant = source[post.key];
-						const sourceMedia = publicationMedia(
-							getVariantMediaIds(rendition.social_account_id, post.key) ?? post.mediaIds
-						);
-						const override: NonNullable<ComposerRenditionSegment['source_overrides']>[number] = {
-							publication_segment_id: payload.segments[sourceIndex].id,
-							media_inherited: variant?.mediaInherited ?? true,
-							media: sourceMedia.map(
-								(item) =>
-									media.find((candidate) => candidate.media_id === item.id) ?? {
-										media_id: item.id,
-										role: item.role || 'attachment'
-									}
-							)
-						};
-						if (variant && !variant.contentInherited) {
-							override.body_override = variant.content;
-							override.mentions = variant.mentions;
-						}
-						return override;
-					});
-				}
-				if (!contentInherited) {
-					renditionSegment.body_override = body;
-					if (!joinsSegments && sourcePosts[0]) {
-						const metadata = source[sourcePosts[0].key]?.mentions;
-						renditionSegment.settings = { ...renditionSegment.settings };
-						delete renditionSegment.settings.mentions;
-						if (metadata) renditionSegment.settings.mentions = metadata;
-					}
-				}
-				return renditionSegment;
-			});
-			const first = rendition.segments[0];
-			if (first) {
-				rendition.body = first.body;
-				rendition.media = first.media.map(({ media_id, role }) => ({ media_id, role }));
-			}
-		}
-		for (const rendition of payload.renditions) {
-			const account = selectedAccounts.find((item) => item.id === rendition.social_account_id);
-			if (!account || nativeDescriptionKey(account) !== 'description') continue;
-			const explicit = parseComposerSettingOptionalString(
-				settingsByAccount[account.id]?.description
-			);
-			const body = joinedDescriptionKey(account)
-				? authoredJoinedBody(account)
-				: posts[0]
-					? (getVariantContent(account.id, posts[0].key) ?? posts[0].content)
-					: '';
-			const description =
-				explicit !== undefined && (explicit || captionMentionsByAccount[account.id])
-					? explicit
-					: body;
-			rendition.description = description;
-			if (rendition.segments[0]) rendition.segments[0].description = description;
-		}
-
-		for (const rendition of payload.renditions) {
-			const first = rendition.segments?.[0];
-			if (first)
-				first.settings = {
-					...first.settings,
-					caption_mentions: captionMentionsByAccount[rendition.social_account_id] ?? null
-				};
-			if (!first) continue;
-			const settings = { ...first.settings };
-			delete settings.attachment_requirement;
-			const requirement = ai.aiAttachmentRequirements[rendition.social_account_id];
-			if (requirement) settings.attachment_requirement = requirement;
-			first.settings = settings;
-		}
-		if (ai.aiAppliedStrategies.length > 0) {
-			payload.metadata[AI_BUILD_METADATA_KEY] = {
-				version: 1,
-				strategies: ai.aiAppliedStrategies
-			};
-		}
-		return $state.snapshot(payload);
+		return $state.snapshot(
+			buildComposerPublicationPayload({
+				targetPublicationID,
+				mode: textComposerMode,
+				workspaceId: selectedWorkspaceId,
+				selectedAccounts,
+				posts,
+				linkUrl,
+				scheduledAt: getScheduledAt(),
+				socialSetId: selectedSocialSetId,
+				requestedOutputProfiles,
+				formatLockedByAccount,
+				scheduleOverridesByAccount,
+				settingsByAccount,
+				segmentSettingsByPost,
+				mediaSettingsByAccount,
+				captionMentionsByAccount,
+				variants,
+				capabilities,
+				resolvedCapabilities: capabilityResolver.resolvedCapabilities,
+				mediaMimeTypes: composerMedia.mediaMimeTypes,
+				mediaAltTexts: composerMedia.mediaAltTexts,
+				aiAppliedStrategies: ai.aiAppliedStrategies,
+				aiAttachmentRequirements: ai.aiAttachmentRequirements,
+				settingsForAccount,
+				getVariantContent,
+				getVariantMediaIds,
+				nativeDescriptionKey,
+				joinedDescriptionKey,
+				authoredJoinedBody
+			})
+		);
 	}
 
 	function hydrateCanonicalSettings(publication: Publication) {
-		publicationId = publication.id;
-		revision = publication.revision;
-		reviewState = publication.review_state ?? '';
-		repostOverride = publication.repost_override ?? { mode: 'inherit' };
-		const builderMetadata = aiBuildMetadataSchema.safeParse(
-			publication.metadata?.[AI_BUILD_METADATA_KEY]
-		);
-		ai.aiAppliedStrategies = builderMetadata.success ? builderMetadata.data.strategies : [];
-		ai.aiAttachmentRequirements = Object.fromEntries(
-			(publication.renditions ?? []).flatMap((rendition) => {
-				const requirement = attachmentRequirementSchema.safeParse(
-					rendition.segments?.[0]?.settings?.attachment_requirement
-				);
-				return requirement.success ? [[rendition.social_account_id, requirement.data]] : [];
-			})
-		);
-		selectedSocialSetId = publication.social_set_id ?? '';
-		requestedOutputProfiles = Object.fromEntries(
-			(publication.renditions ?? [])
-				.filter((rendition) => rendition.format_locked)
-				.map((rendition) => [rendition.social_account_id, rendition.output_profile])
-		);
-		formatLockedByAccount = Object.fromEntries(
-			(publication.renditions ?? []).map((rendition) => [
-				rendition.social_account_id,
-				Boolean(rendition.format_locked)
-			])
-		);
-		scheduleOverridesByAccount = Object.fromEntries(
-			(publication.renditions ?? [])
-				.filter((rendition) => Boolean(rendition.schedule_override))
-				.map((rendition) => [rendition.social_account_id, rendition.schedule_override!])
-		);
-		linkUrl = firstComposerURL(posts[0]?.content ?? '') || publication.source_url || '';
-		captionMentionsByAccount = Object.fromEntries(
-			(publication.renditions ?? []).map((rendition) => {
-				const parsed = z
-					.object({
-						field: z.enum(['description', 'video_description']),
-						body: z.string(),
-						mentions: z.unknown()
-					})
-					.safeParse(rendition.segments?.[0]?.settings?.caption_mentions);
-				const caption = parsed.success ? parsed.data : undefined;
-				const metadata = caption ? readMentionMetadata(caption.body, caption.mentions) : undefined;
-				return [
-					rendition.social_account_id,
-					caption && metadata
-						? { field: caption.field, body: caption.body, mentions: metadata }
-						: null
-				];
-			})
-		);
-		settingsByAccount = Object.fromEntries(
-			(publication.renditions ?? []).map((rendition) => {
-				const settings = parseComposerSettingsRecord(rendition.settings ?? {});
-				if (supportsTextCards(rendition.platform) && settings.text_card === undefined) {
-					settings.text_card = 'off';
-				}
-				return [rendition.social_account_id, settings];
-			})
-		);
-
-		const canonicalSegments = [...(publication.segments ?? [])].sort(
-			(left, right) => left.position - right.position
-		);
-		const hydratedVariants = new SvelteMap(variants);
-		for (const rendition of publication.renditions ?? []) {
-			const record: Record<string, VariantPost> = {};
-			let hasOverride = false;
-			for (const [index, post] of posts.entries()) {
-				const canonical = canonicalSegments[index];
-				const renditionSegment = canonical
-					? (rendition.segments ?? []).find(
-							(segment) => segment.publication_segment_id === canonical.id
-						)
-					: undefined;
-				const legacyJoined =
-					posts.length > 1 &&
-					rendition.segments?.length === 1 &&
-					!rendition.segments[0].source_overrides?.length;
-				const joinedSource = (rendition.segments ?? [])
-					.flatMap((segment) => segment.source_overrides ?? [])
-					.find((source) => source.publication_segment_id === canonical?.id);
-				const suppressLegacyContinuation =
-					legacyJoined && index > 0 && rendition.segments?.[0]?.body_override !== undefined;
-				const contentInherited = suppressLegacyContinuation
-					? false
-					: joinedSource
-						? joinedSource.body_override === undefined
-						: renditionSegment?.body_override === undefined;
-				const suppressLegacyMedia =
-					legacyJoined && index > 0 && rendition.segments?.[0]?.media_inherited === false;
-				const mediaInherited = suppressLegacyMedia
-					? false
-					: (joinedSource?.media_inherited ?? renditionSegment?.media_inherited ?? true);
-				if (!contentInherited || !mediaInherited) hasOverride = true;
-				record[post.key] = {
-					content: suppressLegacyContinuation
-						? ''
-						: contentInherited
-							? post.content
-							: (joinedSource?.body_override ??
-								renditionSegment?.body_override ??
-								renditionSegment?.body ??
-								''),
-
-					mediaIds: suppressLegacyMedia
-						? []
-						: mediaInherited
-							? [...post.mediaIds]
-							: joinedSource
-								? (joinedSource.media ?? []).map((item) => item.media_id)
-								: (renditionSegment?.media ?? []).map((item) => item.id),
-					mentions: contentInherited
-						? post.mentions
-						: readMentionMetadata(
-								joinedSource?.body_override ??
-									renditionSegment?.body_override ??
-									renditionSegment?.body ??
-									'',
-								joinedSource?.mentions ?? renditionSegment?.settings?.mentions
-							),
-					contentInherited,
-					mediaInherited
-				};
-			}
-			if (hasOverride) hydratedVariants.set(rendition.social_account_id, record);
-			else hydratedVariants.delete(rendition.social_account_id);
-		}
-		variants = normalizeVariantsMap(hydratedVariants, posts);
-		const nextSegmentSettings: Record<string, Record<string, ComposerSettings>> = {};
-		const nextMediaSettings: Record<string, Record<string, ComposerSettings>> = {};
-		for (const rendition of publication.renditions ?? []) {
-			const hydratedSegmentIDs = new SvelteSet<string>();
-			const renditionSegments = [...(rendition.segments ?? [])].sort(
-				(left, right) => left.position - right.position
-			);
-
-			for (const [index, segment] of renditionSegments.entries()) {
-				const canonicalIndex = canonicalSegments.findIndex(
-					(candidate) => candidate.id === segment.publication_segment_id
-				);
-				const post = posts[canonicalIndex >= 0 ? canonicalIndex : index];
-				if (!post) continue;
-				if (hydratedSegmentIDs.has(segment.publication_segment_id)) {
-					if (segment.body.trim()) {
-						nextSegmentSettings[post.key] = {
-							...(nextSegmentSettings[post.key] ?? {}),
-							[rendition.social_account_id]: {
-								...(nextSegmentSettings[post.key]?.[rendition.social_account_id] ?? {}),
-								first_comment: segment.body
-							}
-						};
-					}
-					continue;
-				}
-				hydratedSegmentIDs.add(segment.publication_segment_id);
-				nextSegmentSettings[post.key] = {
-					...(nextSegmentSettings[post.key] ?? {}),
-					[rendition.social_account_id]: parseComposerSettingsRecord(segment.settings ?? {})
-				};
-				for (const media of segment.media ?? []) {
-					const mediaSettings = parseComposerSettingsRecord(media.settings ?? {});
-					if (
-						posts.some((source) =>
-							getVariantMediaIds(rendition.social_account_id, source.key)?.includes(media.id)
-						) ||
-						(media.alt_text ?? '') !== (composerMedia.mediaAltTexts.get(media.id) ?? '')
-					) {
-						mediaSettings.alt_text = media.alt_text ?? '';
-					}
-					if (media.thumbnail_timestamp_ms) {
-						mediaSettings.thumbnail_timestamp_ms = media.thumbnail_timestamp_ms;
-					}
-					if (Object.keys(mediaSettings).length > 0) {
-						nextMediaSettings[media.id] = {
-							...(nextMediaSettings[media.id] ?? {}),
-							[rendition.social_account_id]: mediaSettings
-						};
-					}
-				}
-			}
-		}
-		segmentSettingsByPost = nextSegmentSettings;
-		mediaSettingsByAccount = nextMediaSettings;
+		const hydrated = hydrateCanonicalPublication({
+			publication,
+			posts,
+			existingVariants: variants,
+			mediaAltTexts: composerMedia.mediaAltTexts
+		});
+		publicationId = hydrated.publicationId;
+		revision = hydrated.revision;
+		reviewState = hydrated.reviewState;
+		repostOverride = hydrated.repostOverride;
+		ai.aiAppliedStrategies = hydrated.aiAppliedStrategies;
+		ai.aiAttachmentRequirements = hydrated.aiAttachmentRequirements;
+		selectedSocialSetId = hydrated.selectedSocialSetId;
+		requestedOutputProfiles = hydrated.requestedOutputProfiles;
+		formatLockedByAccount = hydrated.formatLockedByAccount;
+		scheduleOverridesByAccount = hydrated.scheduleOverridesByAccount;
+		linkUrl = hydrated.linkUrl;
+		captionMentionsByAccount = hydrated.captionMentionsByAccount;
+		settingsByAccount = hydrated.settingsByAccount;
+		variants = normalizeVariantsMap(hydrated.variants, posts);
+		segmentSettingsByPost = hydrated.segmentSettingsByPost;
+		mediaSettingsByAccount = hydrated.mediaSettingsByAccount;
 	}
 
 	function accountNeedsOwnSegmentCopy(accountID: string): boolean {
@@ -2755,9 +2394,6 @@
 		return normalized;
 	}
 
-	// --------------------------------------------------------------------------
-	// Initialization
-	// --------------------------------------------------------------------------
 	async function initializeNewComposer(resolveAfter = true) {
 		composerMedia.pasteMediaUploadQueue.reset();
 		clearAutoSaveTimer();
@@ -3035,6 +2671,7 @@
 		composerMedia.pasteMediaUploadQueue.reset();
 		clearAutoSaveTimer();
 		clearSavedIndicator();
+		clearUiTimers();
 		ai.dispose();
 		capabilityResolver.dispose();
 		composerMedia.dispose();
@@ -3230,9 +2867,6 @@
 		}
 	});
 
-	// --------------------------------------------------------------------------
-	// Data loading
-	// --------------------------------------------------------------------------
 	async function loadAccounts(
 		workspaceId: string,
 		preferredAccountIds: string[] | undefined = undefined,
@@ -3569,9 +3203,6 @@
 		capabilityResolver.scheduleCapabilityResolve();
 	}
 
-	// --------------------------------------------------------------------------
-	// Draft saving
-	// --------------------------------------------------------------------------
 	function scheduleAutoSave() {
 		if (!autoSavesDraft) return;
 		if (autoSaveTimer) clearTimeout(autoSaveTimer);
@@ -3844,11 +3475,25 @@
 
 	async function flushPendingTextDraft(): Promise<boolean> {
 		clearAutoSaveTimer();
-		await composerSession?.flush().catch(() => undefined);
-		if (autoSavesDraft && hasContent && getSaveSnapshot() !== lastSavedSnapshot && !draftConflict) {
+		let flushed = true;
+		if (composerSession) {
+			try {
+				await composerSession.flush();
+			} catch (cause) {
+				flushed = false;
+				error = toUserMessage(cause, m.compose_save_draft_failed());
+			}
+		}
+		if (
+			flushed &&
+			autoSavesDraft &&
+			hasContent &&
+			getSaveSnapshot() !== lastSavedSnapshot &&
+			!draftConflict
+		) {
 			await saveDraft();
 		}
-		return !draftConflict && getSaveSnapshot() === lastSavedSnapshot;
+		return flushed && !draftConflict && getSaveSnapshot() === lastSavedSnapshot;
 	}
 
 	async function deleteDraft(): Promise<DestructiveActionOutcome> {
@@ -3963,7 +3608,7 @@
 				},
 				{ immediate: true }
 			);
-			if (onSuccess) setTimeout(() => onSuccess(), 500);
+			if (onSuccess) scheduleUiTimeout(() => onSuccess(), 500);
 		} catch (cause) {
 			error = toUserMessage(cause, m.compose_move_to_drafts_failed());
 			soundPreferences.play('error');
@@ -4057,7 +3702,7 @@
 			);
 
 			if (navigateOnSuccess && onSuccess) {
-				setTimeout(() => onSuccess(), 500);
+				scheduleUiTimeout(() => onSuccess(), 500);
 			}
 			return true;
 		} catch (cause) {
@@ -4069,9 +3714,6 @@
 		}
 	}
 
-	// --------------------------------------------------------------------------
-	// Publishing
-	// --------------------------------------------------------------------------
 	async function publish(publishNow: boolean = false) {
 		clearAutoSaveTimer();
 		error = '';
@@ -4234,11 +3876,11 @@
 			if (activationPublicationID || deliveryFeedback.length > 0) {
 				// Keep the completion actions available until the author chooses where to go next.
 			} else if (isEditMode && onSuccess) {
-				setTimeout(() => onSuccess(), 800);
+				scheduleUiTimeout(() => onSuccess(), 800);
 			} else {
 				resetAfterSuccessfulPublication();
 				onSuccess?.();
-				setTimeout(() => (success = ''), 3000);
+				scheduleUiTimeout(() => (success = ''), 3000);
 			}
 		} catch (cause) {
 			error = toUserMessage(cause, m.compose_publish_failed());
@@ -4282,9 +3924,6 @@
 		resetAfterSuccessfulPublication();
 	}
 
-	// --------------------------------------------------------------------------
-	// Thread management
-	// --------------------------------------------------------------------------
 	function addPost() {
 		void startFirstComposition('content_mode');
 		const newIndex = activePostIndex + 1;
@@ -4340,9 +3979,6 @@
 		scheduleAutoSave();
 	}
 
-	// --------------------------------------------------------------------------
-	// Variants
-	// --------------------------------------------------------------------------
 	function handleVariantChange(
 		accountId: string,
 		index: number,
@@ -4510,9 +4146,6 @@
 		scheduleAutoSave();
 	}
 
-	// --------------------------------------------------------------------------
-	// Scheduling
-	// --------------------------------------------------------------------------
 	function openScheduleDialog() {
 		if (!selectedWorkspaceSettingsReady) {
 			error = m.compose_load_workspace_settings_failed();
@@ -4727,9 +4360,6 @@
 		return formatScheduleLabel(date, time);
 	});
 
-	// --------------------------------------------------------------------------
-	// Snippets
-	// --------------------------------------------------------------------------
 	function nativePreviewTitle(account: SocialAccount): string | undefined {
 		const provider = getPlatformKey(account.platform);
 		if (!['youtube', 'peertube', 'pinterest', 'lemmy', 'piefed', 'reddit'].includes(provider))
@@ -4745,11 +4375,7 @@
 	}
 
 	function nativeDescriptionKey(account: SocialAccount): string | undefined {
-		const provider = getPlatformKey(account.platform);
-		if (provider === 'youtube' || provider === 'peertube') return 'description';
-		if (provider === 'facebook' && ['video', 'reel'].includes(previewForAccount(account).format))
-			return 'video_description';
-		return undefined;
+		return nativeDescriptionKeyForProvider(account.platform, previewForAccount(account).format);
 	}
 	function joinedDescriptionKey(account: SocialAccount): string | undefined {
 		return posts.length > 1 &&
@@ -4822,14 +4448,14 @@
 			...segmentSettingsByPost[post.key]?.[account.id]
 		};
 		const provider = getPlatformKey(account.platform);
-		if (mediaCount && (provider !== 'bluesky' || linkChoice(post.link, account.id).mode === 'post'))
-			return '';
+		const hasNativeOrCustomPoll = Boolean(
+			post.poll && ['native', 'custom'].includes(post.poll.destinations[account.id]?.mode ?? '')
+		);
 		if (
-			post.poll &&
-			['native', 'custom'].includes(post.poll.destinations[account.id]?.mode ?? '') &&
-			provider !== 'bluesky'
-		)
+			shouldSuppressPreviewLink(provider, mediaCount, post.link, account.id, hasNativeOrCustomPoll)
+		) {
 			return '';
+		}
 		return linkURL(post.link, account.id, body, values);
 	}
 	function joinedPreviewLinkURL(account: SocialAccount): string {
@@ -4959,13 +4585,7 @@
 
 	function destinationSettingsForAccount(account: SocialAccount): ComposerSettings {
 		const destinationSettings = { ...settingsForAccount(account) };
-		const provider = getPlatformKey(account.platform);
-		const descriptionKey =
-			provider === 'youtube' || provider === 'peertube'
-				? 'description'
-				: provider === 'facebook'
-					? 'video_description'
-					: undefined;
+		const descriptionKey = nativeDescriptionKey(account);
 		const description = descriptionKey
 			? parseComposerSettingOptionalString(destinationSettings[descriptionKey])
 			: undefined;
@@ -5384,9 +5004,6 @@
 	{/if}
 {/snippet}
 
-<!-- ====================================================================== -->
-<!-- Top Bar -->
-<!-- ====================================================================== -->
 <!-- Controls shared by the phone and desktop composer toolbars. -->
 {#snippet socialSetControl()}
 	{#if selectedWorkspaceId && accounts.length === 0 && !accountControlLoading && !accountLoadError && canConnectAccounts}
@@ -5604,7 +5221,6 @@
 			<div class="flex flex-wrap items-center gap-2">
 				{@render socialSetControl()}
 
-				<!-- Account selector -->
 				{#if accountControlLoading}
 					<Button
 						type="button"
@@ -5771,9 +5387,6 @@
 	{/if}
 	<p class="sr-only" role="status" aria-live="polite">{composerMedia.pasteMediaAnnouncement}</p>
 
-	<!-- ====================================================================== -->
-	<!-- Main Content Area -->
-	<!-- ====================================================================== -->
 	<div class="flex min-h-0 flex-1 overflow-hidden">
 		<!-- Compose Column -->
 		<div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -6645,7 +6258,7 @@
 	maxSelection={composerMediaLimit}
 	multiple={composerMediaLimit > 1}
 	purpose={isThread ? 'thread_segment' : 'post_media'}
-	enableMeme
+	loadMemeEditor={() => import('./meme-generator.svelte')}
 	compactNavigation
 	autoConfirmUploads
 	initialMode={mediaPickerInitialMode}

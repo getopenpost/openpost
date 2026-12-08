@@ -17,7 +17,6 @@ import {
 	imageEditorRevisionQueryOptions,
 	imageEditorRevisionsQueryOptions,
 	imageEditorTemplatesQueryOptions,
-	mediaListQueryOptions,
 	runWithCallerAbort
 } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
@@ -26,12 +25,10 @@ import type {
 	ImageEditorBrandKit,
 	ImageEditorDesignSummary,
 	ImageEditorDocumentResponse,
-	ImageEditorMediaItem,
 	ImageEditorRevisionResponse,
 	ImageEditorRevisionSummary,
 	ImageEditorTemplate
 } from '#lib/image-editor/types.ts';
-import { mediaQueryAPI } from './media';
 import { queryClient } from './client';
 import { queryGET } from './transport';
 
@@ -39,7 +36,6 @@ type QueryTransport = Pick<typeof client, 'GET'>;
 type ApiImageEditorDocumentResponse = components['schemas']['ImageEditorDocumentResponse'];
 type ApiImageEditorTemplate = components['schemas']['ImageEditorTemplateResponse'];
 type ApiImageEditorBrandKit = components['schemas']['ImageEditorBrandKitResponse'];
-type ApiImageEditorMediaItem = components['schemas']['MediaListItem'];
 type ApiImageEditorRevisionResponse = components['schemas']['ImageEditorRevisionResponse'];
 type ApiImageEditorRevisionSummary = components['schemas']['ImageEditorRevisionSummary'];
 
@@ -75,10 +71,6 @@ function imageEditorBrandKit(data: ApiImageEditorBrandKit): ImageEditorBrandKit 
 		fonts: (data.fonts ?? []).map((font) => ({ ...font, id: font.id ?? font.media_id })),
 		logos: data.logos ?? []
 	};
-}
-
-function imageEditorMediaItem(data: ApiImageEditorMediaItem): ImageEditorMediaItem {
-	return { ...data, tags: data.tags ?? [] };
 }
 
 function imageEditorRevisionResponse(
@@ -329,29 +321,4 @@ export function queryImageEditorRevision(
 		revisionId
 	);
 	return runWithCallerAbort(signal, () => queryClient.query(options));
-}
-
-export async function queryImageEditorMedia(
-	workspaceId: string,
-	search = '',
-	mediaType: 'image' | 'video' | 'audio' | 'all' = 'image',
-	options: {
-		tagIds?: string[];
-		untagged?: boolean;
-		sort?: 'newest' | 'oldest' | 'name' | 'size' | 'recently_used';
-	} = {}
-): Promise<ImageEditorMediaItem[]> {
-	const result = await queryClient.query(
-		mediaListQueryOptions(mediaQueryAPI, workspaceId, {
-			search,
-			type: mediaType,
-			assetKind: 'library',
-			sort: options.sort ?? 'newest',
-			tagIds: options.tagIds,
-			untagged: options.untagged,
-			limit: 100,
-			offset: 0
-		})
-	);
-	return (result.media ?? []).map(imageEditorMediaItem);
 }

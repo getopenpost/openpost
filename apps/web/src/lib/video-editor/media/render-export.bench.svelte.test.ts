@@ -162,6 +162,8 @@ async function run(
 		`render(decode+composite)=${(inst.timing.render / frames).toFixed(1)} ` +
 		`encodeAddWait=${(inst.timing.add / frames).toFixed(1)} out=${(artifact.blob.size / 1e6).toFixed(1)}MB`;
 	console.log(line);
+	expect(artifact.blob.size).toBeGreaterThan(0);
+	expect(artifact.renderPath).toBeTruthy();
 	return artifact;
 }
 
@@ -256,6 +258,5 @@ describe.skipIf(!enabled)('export benchmark (1080p30, 10 s source)', () => {
 			150
 		);
 		URL.revokeObjectURL(url);
-		expect(true).toBe(true);
 	});
 });

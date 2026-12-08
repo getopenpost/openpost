@@ -43,8 +43,12 @@ import {
 	type EditorKeyframe,
 	type KeyframeRef
 } from '../keyframe-editor';
-import { buildDopesheetRetimePreview, type BlockedFrameRange } from '../keyframe-dopesheet';
-import { buildScaleRetimePreview } from '../keyframe-scale-retime';
+import {
+	buildScaleRetimePreview,
+	buildTranslateRetimePreview,
+	type BlockedFrameRange
+} from '../keyframe-retime';
+import type { KeyframeInsert } from '../keyframe-paste';
 import { calculateTransitionPortions } from '../transition-planner';
 import { keyframeValueAt } from '../keyframe-value';
 import { easingConfigFor } from '../easing';
@@ -97,16 +101,6 @@ export interface KeyframeEdit {
 	ref: KeyframeRef;
 	frame: number;
 	value: number;
-}
-
-export interface KeyframeInsert {
-	property: KeyframeProperty;
-	frame: number;
-	value: number;
-	easing?: EasingType;
-	easingConfig?: EasingConfig;
-	vectorGroupId?: string;
-	spatial?: SpatialBezierTangents;
 }
 
 export type KeyframeClearProperty = KeyframeProperty | VectorKeyframeProperty;
@@ -860,7 +854,7 @@ export function moveKeyframes(
 	const item = editableKeyframeItem(itemId);
 	if (!item) return null;
 	const keyframes = itemEditorKeyframes(item);
-	const preview = buildDopesheetRetimePreview({
+	const preview = buildTranslateRetimePreview({
 		keyframes,
 		selectionIds: ids,
 		lockedProperties: options.lockedProperties ?? new Set(),

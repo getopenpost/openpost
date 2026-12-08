@@ -5,7 +5,7 @@
 	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { untrack } from 'svelte';
+	import { untrack, type Component } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
@@ -22,8 +22,7 @@
 	import MediaThumbnail from './media-thumbnail.svelte';
 	import type { MediaUploadResult } from '#lib/media-upload-client.ts';
 	import type { MediaPickerVideoSelection } from '#lib/media-picker.ts';
-	import { queryImageEditorMedia } from '#lib/query/image-editor.ts';
-	import type { ImageEditorMediaItem } from '#lib/image-editor/types.ts';
+	import { queryLibraryMedia, type LibraryMediaItem } from '#lib/query/media.ts';
 	import { mediaQueryKeys } from '@openpost/query-catalog';
 	import { queryClient } from '#lib/query/client.ts';
 	import { listMediaTags, type MediaTag } from '#lib/media-tags.ts';
@@ -51,7 +50,7 @@
 		purpose = 'media_library',
 		showCreate = true,
 		compactNavigation = false,
-		enableMeme = false,
+		loadMemeEditor,
 		desktopSize = 'default',
 		presentation = 'dialog',
 		initialMode = 'library',
@@ -67,7 +66,7 @@
 		onCreateTemplate,
 		onCreateVideo,
 		services = {
-			listMedia: queryImageEditorMedia,
+			listMedia: queryLibraryMedia,
 			listTags: listMediaTags,
 			listTemplates: listMemeTemplates,
 			memeAPI: memeGeneratorAPI
@@ -84,7 +83,22 @@
 		purpose?: string;
 		showCreate?: boolean;
 		compactNavigation?: boolean;
-		enableMeme?: boolean;
+		loadMemeEditor?: () => Promise<{
+			default: Component<
+				{
+					workspaceId: string;
+					api?: MemeGeneratorAPI;
+					language?: string;
+					initialIdea?: string;
+					initialCandidate?: MemeSuggestionCandidate;
+					initialPreview?: string;
+					onAttach: (
+						result: Pick<MemeRenderResult, 'media'>
+					) => void | boolean | Promise<void | boolean>;
+				},
+				{ flush: () => Promise<boolean> }
+			>;
+		}>;
 		desktopSize?: 'default' | 'compact';
 		presentation?: 'dialog' | 'sheet';
 		initialMode?: 'library' | 'upload' | 'camera' | 'stock' | 'meme';
@@ -96,14 +110,14 @@
 		videoConstraints?: VideoConstraint[];
 		onConfirm: (
 			mediaIDs: string[],
-			media: ImageEditorMediaItem[]
+			media: LibraryMediaItem[]
 		) => void | boolean | Promise<void | boolean>;
 		onInitialFilesConsumed?: () => void;
 		onCreate?: () => void | Promise<void>;
 		onCreateTemplate?: () => void | Promise<void>;
 		onCreateVideo?: (media?: MediaPickerVideoSelection) => void | Promise<void>;
 		services?: {
-			listMedia: typeof queryImageEditorMedia;
+			listMedia: typeof queryLibraryMedia;
 			listTags: typeof listMediaTags;
 			listTemplates: typeof listMemeTemplates;
 			memeAPI: MemeGeneratorAPI;
@@ -117,7 +131,7 @@
 		open = next;
 		handleOpenChange(next);
 	}
-	let media = $state<ImageEditorMediaItem[]>([]);
+	let media = $state<LibraryMediaItem[]>([]);
 	let selectedIDs = $state.raw<string[]>([]);
 	let search = $state('');
 	let loading = $state(true);
@@ -140,7 +154,7 @@
 	let sort = $state<'newest' | 'oldest' | 'name' | 'size' | 'recently_used'>('newest');
 	const canUseCamera = $derived(mimeTypeAllowed('image'));
 	const canUseStock = $derived(mimeTypeAllowed('image') || mimeTypeAllowed('video'));
-	const canProbeMeme = $derived(enableMeme && mimeTypeAllowed('image'));
+	const canProbeMeme = $derived(Boolean(loadMemeEditor) && mimeTypeAllowed('image'));
 	const canUseMeme = $derived(
 		canProbeMeme && (memeAvailability === 'available' || memeAvailability === 'degraded')
 	);
@@ -359,7 +373,7 @@
 				selectedIDs,
 				selectedIDs
 					.map((id) => media.find((item) => item.id === id))
-					.filter((item): item is ImageEditorMediaItem => Boolean(item))
+					.filter((item): item is LibraryMediaItem => Boolean(item))
 			);
 			if (confirmed === false) {
 				error = m.media_picker_add_failed();
@@ -387,7 +401,7 @@
 			selectedIDs,
 			selectedIDs
 				.map((id) => media.find((item) => item.id === id))
-				.filter((item): item is ImageEditorMediaItem => Boolean(item))
+				.filter((item): item is LibraryMediaItem => Boolean(item))
 		);
 		if (confirmed === false) {
 			error = m.media_picker_add_failed();
@@ -397,7 +411,7 @@
 		return;
 	}
 
-	function memeMediaItem(result: MemeRenderResult['media']): ImageEditorMediaItem {
+	function memeMediaItem(result: MemeRenderResult['media']): LibraryMediaItem {
 		return {
 			id: result.id,
 			workspace_id: workspaceId,
@@ -440,7 +454,7 @@
 			: [generated.id];
 		const selectedMedia = nextIDs
 			.map((id) => (id === generated.id ? generated : media.find((item) => item.id === id)))
-			.filter((item): item is ImageEditorMediaItem => Boolean(item));
+			.filter((item): item is LibraryMediaItem => Boolean(item));
 		const confirmed = await onConfirm(nextIDs, selectedMedia);
 		if (confirmed === false) return false;
 		selectedIDs = nextIDs;
@@ -850,30 +864,32 @@
 		</div>
 	{:else if pickerMode === 'meme'}
 		<div class="meme-picker-body flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-0">
-			{#await import('./meme-generator.svelte')}
-				<PageLoading label={m.common_loading()} />
-			{:then module}
-				<module.default
-					bind:this={memeEditor}
-					{workspaceId}
-					api={services.memeAPI}
-					language={getLocaleTag()}
-					initialIdea={memeInitialIdea}
-					initialCandidate={memeInitialCandidate}
-					initialPreview={memeInitialPreview}
-					onAttach={handleMemeAttached}
-				/>
-			{:catch}
-				<div class="p-4">
-					<InlineNotice tone="error" message={m.media_picker_load_failed()}>
-						{#snippet actions()}
-							<Button variant="outline" onclick={() => window.location.reload()}
-								>{m.common_refresh()}</Button
-							>
-						{/snippet}
-					</InlineNotice>
-				</div>
-			{/await}
+			{#if loadMemeEditor}
+				{#await loadMemeEditor()}
+					<PageLoading label={m.common_loading()} />
+				{:then module}
+					<module.default
+						bind:this={memeEditor}
+						{workspaceId}
+						api={services.memeAPI}
+						language={getLocaleTag()}
+						initialIdea={memeInitialIdea}
+						initialCandidate={memeInitialCandidate}
+						initialPreview={memeInitialPreview}
+						onAttach={handleMemeAttached}
+					/>
+				{:catch}
+					<div class="p-4">
+						<InlineNotice tone="error" message={m.media_picker_load_failed()}>
+							{#snippet actions()}
+								<Button variant="outline" onclick={() => window.location.reload()}
+									>{m.common_refresh()}</Button
+								>
+							{/snippet}
+						</InlineNotice>
+					</div>
+				{/await}
+			{/if}
 		</div>
 	{:else}
 		<div

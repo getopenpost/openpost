@@ -1,20 +1,3 @@
-<script lang="ts" module>
-	import type { ProjectStorage } from '#lib/video-editor/project/project-list.ts';
-
-	/**
-	 * Which project the dialog edits:
-	 * - `stored`: a saved project by id, from the start page (any storage).
-	 * - `open`: the project open in the editor. Changes go to the live project:
-	 *   the name through `editorSession.renameProject`, the canvas and background
-	 *   of the active sequence through `updateActiveCanvas` (the inspector's
-	 *   code path, one undoable command). The frame rate of an open project
-	 *   stays as it is.
-	 */
-	export type ProjectSettingsTarget =
-		| { kind: 'stored'; projectId: string; storage: ProjectStorage; workspaceId: string }
-		| { kind: 'open' };
-</script>
-
 <script lang="ts">
 	/**
 	 * Project settings for the start page and the editor.
@@ -27,7 +10,7 @@
 	 */
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import ProjectSettingsForm from './project-settings-form.svelte';
+	import ProjectSettingsForm, { type ProjectSettingsTarget } from './project-settings-form.svelte';
 
 	let {
 		open = $bindable(false),

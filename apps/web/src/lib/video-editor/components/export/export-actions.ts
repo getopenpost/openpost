@@ -1,5 +1,6 @@
 /* What a finished export offers: download it, open it in a tab, or upload it for a post. */
 import { readExportFile } from '../../workspace-fs/exports';
+import { downloadBlob } from '@openpost/editor-shared/download-blob';
 import { UserFacingError } from '#lib/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -14,15 +15,7 @@ function fileName(savedPath: string): string {
 }
 
 export async function downloadSavedExport(savedPath: string): Promise<void> {
-	const blob = await readSaved(savedPath);
-	const url = URL.createObjectURL(blob);
-	const anchor = document.createElement('a');
-	anchor.href = url;
-	anchor.download = fileName(savedPath);
-	document.body.appendChild(anchor);
-	anchor.click();
-	anchor.remove();
-	setTimeout(() => URL.revokeObjectURL(url), 1_000);
+	downloadBlob(await readSaved(savedPath), fileName(savedPath));
 }
 
 /**

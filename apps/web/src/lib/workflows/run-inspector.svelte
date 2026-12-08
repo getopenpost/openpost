@@ -41,6 +41,8 @@
 		/** Opens a run this inspector started by retrying. */
 		onrun?: (id: string) => void;
 	} = $props();
+	const terminalRunStates: ReadonlySet<string> = new Set(['succeeded', 'failed', 'cancelled']);
+	const isTerminalRunState = (state: string) => terminalRunStates.has(state);
 	const usageSchema = z.object({ total_tokens: z.number(), cost_usd: z.number().nullish() });
 	const canAdmin = $derived(workspaceCtx.currentWorkspace?.role === 'admin');
 	const canApprove = $derived(workspaceCtx.currentWorkspace?.can_approve ?? false);
@@ -48,9 +50,7 @@
 	const runQuery = createQuery(() => ({
 		...workflowRunQueryOptions(workflowQueryAPI, workspaceID, runID),
 		refetchInterval: (query) =>
-			query.state.data && ['succeeded', 'failed', 'cancelled'].includes(query.state.data.state)
-				? false
-				: 3000
+			query.state.data && isTerminalRunState(query.state.data.state) ? false : 3000
 	}));
 	const run = $derived(runQuery.data);
 	let refreshedRun = '';
@@ -112,9 +112,7 @@
 			refreshing = false;
 		}
 	}
-	const finished = $derived(
-		Boolean(run && ['succeeded', 'failed', 'cancelled'].includes(run.state))
-	);
+	const finished = $derived(Boolean(run && isTerminalRunState(run.state)));
 	// Comment replies hold one claim per comment, so only their original run may answer it.
 	const retryable = $derived(
 		Boolean(

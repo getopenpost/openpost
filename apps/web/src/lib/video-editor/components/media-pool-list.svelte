@@ -98,7 +98,8 @@
 	} from '#lib/video-editor/timeline/commands/snapshot.svelte.ts';
 	import { commandHistory } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
 	import {
-		sourceTranscriptionTaskId,
+		canTranscribeMedia,
+		defaultTranscriptionSelection,
 		transcriptionService
 	} from '#lib/video-editor/transcript/transcription-service.svelte.ts';
 	import { editorSettings } from '#lib/video-editor/settings/editor-settings.svelte.ts';
@@ -530,7 +531,7 @@
 				disabled: recoveryBusyIds.has(id),
 				run: () => void grantSourceAccess(media)
 			});
-		if (onfindclips && canTranscribeSource(media))
+		if (onfindclips && canTranscribeMedia(media))
 			entries.push({
 				kind: 'item',
 				id: 'find-clips',
@@ -550,8 +551,8 @@
 			});
 
 		const enhance: MediaMenuEntry[] = [];
-		if (canTranscribeSource(media)) {
-			const task = sourceTranscriptTask(id);
+		if (canTranscribeMedia(media)) {
+			const task = transcriptionService.sourceTranscriptionTask(id);
 			enhance.push({
 				kind: 'item',
 				id: 'transcribe',
@@ -697,7 +698,7 @@
 			mediaTasks.get(mediaTaskId('frame-interpolation', mediaId)) ||
 			mediaTasks.get(mediaTaskId('scene-analysis', mediaId)) ||
 			mediaTasks.get(mediaTaskId('proxy', mediaId)) ||
-			sourceTranscriptTask(mediaId)
+			transcriptionService.sourceTranscriptionTask(mediaId)
 		);
 	}
 
@@ -756,17 +757,6 @@
 		}
 	}
 
-	function sourceTranscriptTask(mediaId: string) {
-		return mediaTasks.get(sourceTranscriptionTaskId(mediaId));
-	}
-
-	function canTranscribeSource(media: MediaMetadata): boolean {
-		return (
-			(media.mimeType.startsWith('audio/') || media.mimeType.startsWith('video/')) &&
-			media.audioCodecSupported !== false
-		);
-	}
-
 	function otherMediaProcessingForTranscript(mediaId: string): boolean {
 		return Boolean(
 			recoveryBusyIds.has(mediaId) ||
@@ -778,7 +768,7 @@
 	}
 
 	function sourceTranscriptActionLabel(mediaId: string): string {
-		const task = sourceTranscriptTask(mediaId);
+		const task = transcriptionService.sourceTranscriptionTask(mediaId);
 		if (task?.status === 'cancelling') return m.compose_ai_cancelling();
 		if (task) return m.video_editor_transcribe_cancel();
 		const status = transcriptionService.sourceTranscriptStatus(mediaId);
@@ -789,17 +779,13 @@
 	}
 
 	async function runSourceTranscriptAction(media: MediaMetadata): Promise<void> {
-		const task = sourceTranscriptTask(media.id);
+		const task = transcriptionService.sourceTranscriptionTask(media.id);
 		if (task) {
 			transcriptionService.cancelForMedia(media.id);
 			return;
 		}
 		try {
-			await transcriptionService.enqueueMedia(media.id, {
-				model: editorSettings.defaultTranscriptionModel,
-				language: editorSettings.defaultTranscriptionLanguage || undefined,
-				quantization: editorSettings.defaultTranscriptionQuantization
-			});
+			await transcriptionService.enqueueMedia(media.id, defaultTranscriptionSelection());
 			showToast(m.video_editor_source_transcript_ready({ name: media.fileName }), 'success');
 		} catch (error) {
 			processFailure(media, error);
@@ -833,7 +819,7 @@
 			mediaTasks.get(mediaTaskId('upscale', mediaId)) ||
 			mediaTasks.get(mediaTaskId('frame-interpolation', mediaId)) ||
 			mediaTasks.get(mediaTaskId('scene-analysis', mediaId)) ||
-			sourceTranscriptTask(mediaId)
+			transcriptionService.sourceTranscriptionTask(mediaId)
 		);
 	}
 

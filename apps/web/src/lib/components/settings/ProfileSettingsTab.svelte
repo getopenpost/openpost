@@ -19,7 +19,7 @@
 	import SettingsSaveBar from '#lib/components/settings-save-bar.svelte';
 	import ProfileAvatarUploader from '#lib/components/profile-avatar-uploader.svelte';
 	import { runScopedMutation, throwIfProblem } from '#lib/query/run-mutation.ts';
-	import { buildProfileUpdateBody, usernameProblem } from '../../../routes/settings/settings-data';
+	import { buildProfileUpdateBody, usernameProblem } from '#lib/settings/settings-data.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';

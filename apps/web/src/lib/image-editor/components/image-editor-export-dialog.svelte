@@ -8,6 +8,7 @@
 	import { captureTelemetryEvent } from '@openpost/telemetry';
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '#lib/app-path.ts';
+	import { abortable } from '#lib/abortable.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatPercent } from '#lib/i18n.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
@@ -114,6 +115,14 @@
 	let exportPreviewTimer: ReturnType<typeof setTimeout> | undefined;
 	let exportPreviewTask: Promise<void> | null = null;
 	let exportPreviewAbort: AbortController | null = null;
+	/** Resolves when the current preview generation finishes or is superseded. */
+	let exportPreviewSettled: PromiseWithResolvers<void> | null = null;
+	let exportAwaitingPreview = $state(false);
+	let exportStatus = $derived(
+		exportAwaitingPreview
+			? exportPreviewProgress || m.image_editor_export_preview_encoding()
+			: exportProgress
+	);
 	let toastVisible = $state(false);
 	/** Designs whose animated pages already switched the format to GIF once this session. */
 	const gifDefaultApplied = new Set<string>();
@@ -239,6 +248,7 @@
 			if (generation === exportPreviewGeneration) {
 				exportPreviewBusy = false;
 				exportPreviewProgress = '';
+				settleExportPreview();
 			}
 		}
 	}
@@ -250,7 +260,11 @@
 		generation: number
 	): Promise<void> {
 		if (exportPreviewTask) await exportPreviewTask.catch(() => undefined);
-		if (generation !== exportPreviewGeneration || !isViewActive()) return;
+		if (generation !== exportPreviewGeneration) return;
+		if (!isViewActive()) {
+			settleExportPreview();
+			return;
+		}
 		const controller = new AbortController();
 		exportPreviewAbort = controller;
 		const task = prepareEncodedExportPreview(document, pageIDs, pageIDsKey, generation, controller);
@@ -261,6 +275,11 @@
 			if (exportPreviewTask === task) exportPreviewTask = null;
 			if (exportPreviewAbort === controller) exportPreviewAbort = null;
 		}
+	}
+
+	function settleExportPreview(): void {
+		exportPreviewSettled?.resolve();
+		exportPreviewSettled = null;
 	}
 
 	function restartEncodedExportPreview(
@@ -277,9 +296,11 @@
 		exportPreviewError = '';
 		exportPreviewProgress = '';
 		exportPreviewBusy = false;
+		settleExportPreview();
 		if (!open || !document || !allowed || pageIDs.length === 0) return;
 
 		exportPreviewBusy = true;
+		exportPreviewSettled = Promise.withResolvers<void>();
 		exportPreviewProgress = m.image_editor_export_preview_encoding();
 		const pageIDsKey = exportPageIDsKey(pageIDs);
 		exportPreviewTimer = setTimeout(() => {
@@ -316,10 +337,16 @@
 
 	/** Export can start while the preview renders; it waits for the same rendered files. */
 	async function waitForExportPreview(signal: AbortSignal): Promise<void> {
-		while (exportPreviewBusy) {
+		exportAwaitingPreview = true;
+		try {
+			// A restart settles the old generation and opens a new one, so wait until none is pending.
+			while (exportPreviewSettled) {
+				// SAFETY: export cancellation aborts this signal with an Error reason.
+				await abortable(exportPreviewSettled.promise, signal, () => signal.reason as Error);
+			}
 			signal.throwIfAborted();
-			exportProgress = exportPreviewProgress || m.image_editor_export_preview_encoding();
-			await new Promise((resolve) => setTimeout(resolve, 100));
+		} finally {
+			exportAwaitingPreview = false;
 		}
 	}
 
@@ -655,6 +682,7 @@
 		exportPreviewGeneration++;
 		if (exportPreviewTimer) clearTimeout(exportPreviewTimer);
 		exportPreviewAbort?.abort();
+		settleExportPreview();
 		clearEncodedExportPreview();
 	});
 </script>
@@ -965,9 +993,9 @@
 			{/if}
 		</div>
 		<Dialog.Footer class="shrink-0 sm:items-center">
-			{#if exportProgress}
+			{#if exportStatus}
 				<p class="text-sm text-muted-foreground tabular-nums sm:me-auto" aria-live="polite">
-					{exportProgress}
+					{exportStatus}
 				</p>
 			{/if}
 			<Button variant="ghost" onclick={() => (exportBusy ? cancelExport() : (open = false))}>

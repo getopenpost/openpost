@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { downloadBlob } from '@openpost/editor-shared/download-blob';
 	/*
 	 * Keyboard shortcuts dialog: drawn keyboard with modifier layers, the
 	 * selected command, and a dense command list.
@@ -268,14 +269,7 @@
 	function exportPreset(): void {
 		const preset = createShortcutPreset(overrides);
 		const name = `openpost-shortcuts-${preset.exportedAt.slice(0, 10)}.json`;
-		const url = URL.createObjectURL(
-			new Blob([JSON.stringify(preset, null, 2)], { type: 'application/json' })
-		);
-		const anchor = document.createElement('a');
-		anchor.href = url;
-		anchor.download = name;
-		anchor.click();
-		URL.revokeObjectURL(url);
+		downloadBlob(new Blob([JSON.stringify(preset, null, 2)], { type: 'application/json' }), name);
 		feedback = { tone: 'success', text: m.video_editor_shortcuts_exported({ name }) };
 	}
 

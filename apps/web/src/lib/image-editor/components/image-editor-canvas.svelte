@@ -13,6 +13,7 @@
 		SCOPE_CAPTURE_INTERVAL_PAUSED_MS,
 		SCOPE_SAMPLE_SIZE_PAUSED
 	} from '#lib/editor-color-grade/scopes.ts';
+	import { captureScopeSample } from '#lib/video-editor/effects/scope-sample-capture.ts';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
@@ -126,13 +127,11 @@
 		pendingScope = null;
 		if (!pending) return;
 		const { width, height } = SCOPE_SAMPLE_SIZE_PAUSED;
-		const sample = new OffscreenCanvas(width, height);
-		const context = sample.getContext('2d');
-		if (!context) return;
-		context.drawImage(pending.source, 0, 0, width, height);
+		const sample = captureScopeSample(pending.source, width, height);
+		if (!sample) return;
 		lastScopeAt = performance.now();
 		editor.colorScopeSample = {
-			source: sample,
+			source: sample.canvas,
 			itemId: pending.itemId,
 			image: null
 		};

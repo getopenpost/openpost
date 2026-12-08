@@ -1,4 +1,5 @@
 import { browser } from '$app/env';
+import { readLocalStorage, writeLocalStorage } from '#lib/safe-storage.ts';
 
 export type PublicationView = 'list' | 'grid' | 'calendar';
 export type PublicationListTab = 'scheduled' | 'published' | 'failed' | 'drafts';
@@ -11,22 +12,14 @@ export function isPublicationListTab(value: string | null): value is Publication
 
 function savedListTab(): PublicationListTab {
 	if (!browser) return 'scheduled';
-	try {
-		const value = localStorage.getItem(listTabStorageKey);
-		return isPublicationListTab(value) ? value : 'scheduled';
-	} catch {
-		return 'scheduled';
-	}
+	const value = readLocalStorage(listTabStorageKey);
+	return isPublicationListTab(value) ? value : 'scheduled';
 }
 
 function savedView(): PublicationView {
 	if (!browser) return 'list';
-	try {
-		const value = localStorage.getItem(storageKey);
-		return value === 'calendar' || value === 'grid' ? value : 'list';
-	} catch {
-		return 'list';
-	}
+	const value = readLocalStorage(storageKey);
+	return value === 'calendar' || value === 'grid' ? value : 'list';
 }
 
 class PublicationViewPreference {
@@ -47,19 +40,11 @@ class PublicationViewPreference {
 	}
 	rememberListTab(tab: PublicationListTab) {
 		this.listTab = tab;
-		try {
-			localStorage.setItem(listTabStorageKey, tab);
-		} catch {
-			// Keep the current session's selection when storage is blocked.
-		}
+		writeLocalStorage(listTabStorageKey, tab);
 	}
 	remember(view: PublicationView) {
 		this.current = view;
-		try {
-			localStorage.setItem(storageKey, view);
-		} catch {
-			// Navigation remains available when browser storage is blocked.
-		}
+		writeLocalStorage(storageKey, view);
 	}
 }
 

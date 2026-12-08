@@ -1526,7 +1526,6 @@
 	"accounts_connect_peertube": "连接 PeerTube",
 	"accounts_connect_lemmy": "连接 Lemmy",
 	"accounts_connect_piefed": "连接 PieFed",
-	"accounts_provider_pixelfed": "发布照片和相册到 Pixelfed",
 	"accounts_provider_peertube": "发布视频到 PeerTube 频道",
 	"accounts_provider_lemmy": "发布到 Lemmy 社区",
 	"accounts_provider_piefed": "发布到 PieFed 社区",

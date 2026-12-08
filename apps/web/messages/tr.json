@@ -1526,7 +1526,6 @@
 	"accounts_connect_peertube": "PeerTube bağla",
 	"accounts_connect_lemmy": "Lemmy bağla",
 	"accounts_connect_piefed": "PieFed bağla",
-	"accounts_provider_pixelfed": "Pixelfed'de fotoğraf ve albüm paylaş",
 	"accounts_provider_peertube": "Bir PeerTube kanalında video yayımla",
 	"accounts_provider_lemmy": "Lemmy topluluklarında paylaş",
 	"accounts_provider_piefed": "PieFed topluluklarında paylaş",

@@ -1,10 +1,7 @@
+import { downloadBlob } from '@openpost/editor-shared/download-blob';
+
 export function downloadScreenshot(blob: Blob, title: string, extension = 'png'): void {
-	const url = URL.createObjectURL(blob);
-	const anchor = document.createElement('a');
-	anchor.href = url;
-	anchor.download = screenshotFilename(title).replace(/\.png$/, `.${extension}`);
-	anchor.click();
-	setTimeout(() => URL.revokeObjectURL(url), 1000);
+	downloadBlob(blob, screenshotFilename(title).replace(/\.png$/, `.${extension}`));
 }
 export function screenshotFilename(title: string): string {
 	return `${

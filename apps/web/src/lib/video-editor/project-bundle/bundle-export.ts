@@ -1,4 +1,5 @@
 import { Zip, ZipDeflate, ZipPassThrough } from 'fflate';
+import { downloadBlob } from '@openpost/editor-shared/download-blob';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { resolveMediaBlob } from '../media/resolve-media-blob';
 import { readBlob } from '@openpost/editor-shared/workspace';
@@ -339,17 +340,6 @@ export async function saveProjectBundle(
 	}
 
 	const { result, blob } = await createProjectBundleBlob(projectId, onProgress, signal);
-	const url = URL.createObjectURL(blob);
-	const link = document.createElement('a');
-	link.href = url;
-	link.download = result.fileName;
-	link.style.display = 'none';
-	document.body.append(link);
-	try {
-		link.click();
-	} finally {
-		link.remove();
-		setTimeout(() => URL.revokeObjectURL(url), 10_000);
-	}
+	downloadBlob(blob, result.fileName);
 	return result;
 }

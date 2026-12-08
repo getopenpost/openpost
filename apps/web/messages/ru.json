@@ -1539,7 +1539,6 @@
 	"accounts_connect_peertube": "Подключить PeerTube",
 	"accounts_connect_lemmy": "Подключить Lemmy",
 	"accounts_connect_piefed": "Подключить PieFed",
-	"accounts_provider_pixelfed": "Публикация фотографий и альбомов в Pixelfed",
 	"accounts_provider_peertube": "Публикация видео на канале PeerTube",
 	"accounts_provider_lemmy": "Публикация в сообществах Lemmy",
 	"accounts_provider_piefed": "Публикация в сообществах PieFed",

@@ -43,7 +43,7 @@
 	import { editorDeleteModeForEvent, eventMatchesShortcut } from '@openpost/editor-shared/settings';
 	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
-	import { buildKeyframePastePlan } from '#lib/video-editor/timeline/keyframe-dopesheet.ts';
+	import { buildKeyframePastePlan } from '#lib/video-editor/timeline/keyframe-paste.ts';
 	import { keyframeBlockedRanges } from '#lib/video-editor/timeline/actions/keyframes.ts';
 	import KeyframeContextMenuContent from '../keyframe-context-menu-content.svelte';
 	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
@@ -841,20 +841,17 @@
 				return;
 			}
 		}
-		// Select all graph keyframes
 		if (eventMatchesShortcut(event, bindings.GRAPH_SELECT_ALL)) {
 			event.preventDefault();
 			selectAllKeyframes();
 			return;
 		}
 		if (eventMatchesShortcut(event, bindings.GRAPH_CLEAR_SELECTION)) {
-			// If no gesture was active, clear selection
 			event.preventDefault();
 			setSelection([]);
 			onselect(null);
 			return;
 		}
-		// Delete selected keyframes
 		if (editorDeleteModeForEvent(event, bindings) && selectedIds.size > 0) {
 			event.preventDefault();
 			removeSelection();

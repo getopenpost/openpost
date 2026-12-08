@@ -19,6 +19,7 @@ import {
 	type BundleMediaEntry,
 	type BundleMediaWriter,
 	type BundleProgress,
+	type JsonValue,
 	type ProjectBundleManifest
 } from '@openpost/editor-shared/project-bundle';
 import {
@@ -30,7 +31,7 @@ import {
 	validateBundleManifest
 } from '@openpost/editor-shared/project-bundle';
 import { importProjectSnapshot, type SnapshotImportOptions } from './snapshot-service';
-import type { JsonValue, ProjectSnapshot, SnapshotImportResult } from './snapshot-types';
+import type { ProjectSnapshot, SnapshotImportResult } from './snapshot-types';
 import { validateProjectSnapshot } from './snapshot-utils';
 
 const MAX_BUNDLE_BYTES = 1024 * 1024 * 1024 * 1024;

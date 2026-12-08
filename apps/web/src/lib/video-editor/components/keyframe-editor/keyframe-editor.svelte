@@ -41,7 +41,7 @@
 		keyframeIdentity,
 		type EditorKeyframe
 	} from '#lib/video-editor/timeline/keyframe-editor.ts';
-	import { buildKeyframePastePlan } from '#lib/video-editor/timeline/keyframe-dopesheet.ts';
+	import { buildKeyframePastePlan } from '#lib/video-editor/timeline/keyframe-paste.ts';
 	import { keyframeValueAt } from '#lib/video-editor/timeline/keyframe-value.ts';
 	import {
 		canSetKeyframeAt,

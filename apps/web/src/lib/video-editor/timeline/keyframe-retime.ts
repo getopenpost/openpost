@@ -1,16 +1,94 @@
 /**
- * Framework-free proportional (scale) retime planning for keyframe selections.
+ * Framework-free keyframe retime planning shared by drag previews and committed
+ * timeline actions.
  *
- * While `keyframe-dopesheet.ts` moves selections by one shared delta, this module
- * stretches or compresses them around an anchor frame: each movable keyframe maps
- * to `anchor + (frame - anchor) * scale`, preserving easing and values because
- * only frames change. The keyframe editor drives it with Alt-drag on a selected
- * key. Adapted from FreeCut (MIT), keyframe timing-strip scaling math.
+ * Translate moves a selection by one shared delta, stopping at unselected lane
+ * neighbours, clip edges and transition ranges. Scale stretches or compresses
+ * it around an anchor frame: each movable keyframe maps to
+ * `anchor + (frame - anchor) * scale`, preserving values and easing because only
+ * frames change. Adapted from FreeCut (MIT) dope-sheet and timing-strip math.
  */
 
 import type { KeyframeProperty } from '#lib/video-editor/project/types.ts';
-import type { BlockedFrameRange } from './keyframe-dopesheet';
 import { keyframeIdentity, type EditorKeyframe } from './keyframe-editor';
+
+export interface BlockedFrameRange {
+	start: number;
+	end: number;
+}
+
+export interface TranslateRetimePreview {
+	frames: ReadonlyMap<string, number>;
+	appliedDeltaFrames: number;
+}
+
+export function buildTranslateRetimePreview({
+	keyframes,
+	selectionIds,
+	lockedProperties,
+	requestedDeltaFrames,
+	totalFrames,
+	blockedRanges
+}: {
+	keyframes: readonly EditorKeyframe[];
+	selectionIds: ReadonlySet<string>;
+	lockedProperties: ReadonlySet<KeyframeProperty>;
+	requestedDeltaFrames: number;
+	totalFrames: number;
+	blockedRanges: readonly BlockedFrameRange[];
+}): TranslateRetimePreview {
+	const movable = keyframes.filter(
+		(keyframe) =>
+			selectionIds.has(keyframeIdentity(keyframe)) && !lockedProperties.has(keyframe.property)
+	);
+	if (movable.length === 0 || requestedDeltaFrames === 0) {
+		return { frames: new Map(), appliedDeltaFrames: 0 };
+	}
+
+	let minDelta = -Infinity;
+	let maxDelta = Infinity;
+	const maxFrame = Math.max(0, Math.round(totalFrames) - 1);
+	for (const selected of movable) {
+		minDelta = Math.max(minDelta, -selected.frame);
+		maxDelta = Math.min(maxDelta, maxFrame - selected.frame);
+		const lane = keyframes
+			.filter((keyframe) => keyframe.property === selected.property)
+			.toSorted((left, right) => left.frame - right.frame);
+		const index = lane.findIndex(
+			(keyframe) => keyframeIdentity(keyframe) === keyframeIdentity(selected)
+		);
+		for (let previous = index - 1; previous >= 0; previous--) {
+			const candidate = lane[previous];
+			if (!candidate || selectionIds.has(keyframeIdentity(candidate))) continue;
+			minDelta = Math.max(minDelta, candidate.frame + 1 - selected.frame);
+			break;
+		}
+		for (let next = index + 1; next < lane.length; next++) {
+			const candidate = lane[next];
+			if (!candidate || selectionIds.has(keyframeIdentity(candidate))) continue;
+			maxDelta = Math.min(maxDelta, candidate.frame - 1 - selected.frame);
+			break;
+		}
+	}
+
+	const constrained = Math.max(minDelta, Math.min(maxDelta, Math.round(requestedDeltaFrames)));
+	const allowed = movable.map((keyframe) => {
+		const target = clampAwayFromBlockedRanges(
+			keyframe.frame + constrained,
+			keyframe.frame,
+			blockedRanges
+		);
+		return Math.max(0, Math.min(maxFrame, target)) - keyframe.frame;
+	});
+	const commonDelta =
+		constrained > 0 ? Math.min(...allowed) : constrained < 0 ? Math.max(...allowed) : 0;
+	return {
+		frames: new Map(
+			movable.map((keyframe) => [keyframeIdentity(keyframe), keyframe.frame + commonDelta])
+		),
+		appliedDeltaFrames: commonDelta
+	};
+}
 
 export interface ScaleRetimePreview {
 	frames: ReadonlyMap<string, number>;
@@ -151,4 +229,26 @@ function framesValid(
 		}
 	}
 	return true;
+}
+
+function clampAwayFromBlockedRanges(
+	frame: number,
+	initialFrame: number,
+	blockedRanges: readonly BlockedFrameRange[]
+): number {
+	let candidate = frame;
+	let changed = true;
+	while (changed) {
+		changed = false;
+		for (const range of blockedRanges) {
+			if (candidate < range.start || candidate >= range.end) continue;
+			if (initialFrame < range.start) candidate = range.start - 1;
+			else if (initialFrame >= range.end) candidate = range.end;
+			else {
+				candidate = candidate - range.start < range.end - candidate ? range.start - 1 : range.end;
+			}
+			changed = true;
+		}
+	}
+	return candidate;
 }

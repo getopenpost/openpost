@@ -97,8 +97,12 @@ import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
 import { resolveMediaBlob } from '#lib/video-editor/media/import.svelte.ts';
 import { ensureProResDecoderForCodec } from '#lib/video-editor/media/prores-decoder.ts';
 import { addBackgroundItem } from '#lib/video-editor/timeline/actions/backgrounds.ts';
-import { transcriptionService } from '#lib/video-editor/transcript/transcription-service.svelte.ts';
-import { editorSettings } from '#lib/video-editor/settings/editor-settings.svelte.ts';
+import {
+	defaultTranscriptionSelection,
+	sourceTranscriptionBlocker,
+	transcriptionService,
+	type SourceTranscriptionBlocker
+} from '#lib/video-editor/transcript/transcription-service.svelte.ts';
 import {
 	addEffect,
 	updateEffect,
@@ -635,15 +639,22 @@ async function renderSourceStoryboard(
 	}
 }
 
+function transcriptionBlockerReason(blocker: SourceTranscriptionBlocker): string {
+	return blocker === 'unsupported_audio'
+		? 'Source audio codec cannot be decoded in this browser'
+		: 'Source has no audio stream';
+}
+
 async function sourceAnalysisStatus(mediaID: string): Promise<Record<string, unknown>> {
 	const media = mediaPool.get(mediaID);
 	if (!media)
 		throw new EditorAgentOperationError('missing_source', `Media ${mediaID} is unavailable`);
-	if (!media.mimeType.startsWith('audio/') && !media.mimeType.startsWith('video/'))
+	const blocker = sourceTranscriptionBlocker(media);
+	if (blocker)
 		return {
 			media_id: mediaID,
 			status: 'unsupported',
-			reason: 'Source has no audio stream'
+			reason: transcriptionBlockerReason(blocker)
 		};
 	const transcript = await getSourceTranscript(mediaID, transcriptStorage());
 	const current = analysisJobs.get(mediaID);
@@ -2183,35 +2194,27 @@ export async function handleVideoAgentRequest(
 			const media = mediaPool.get(mediaID);
 			if (!media)
 				throw new EditorAgentOperationError('missing_source', `Media ${mediaID} is unavailable`);
-			if (
-				media.hasAudio === false ||
-				(!media.mimeType.startsWith('audio/') && !media.mimeType.startsWith('video/'))
-			)
-				throw new EditorAgentOperationError('unsupported', 'Source has no audio to transcribe');
+			const blocker = sourceTranscriptionBlocker(media);
+			if (blocker)
+				throw new EditorAgentOperationError('unsupported', transcriptionBlockerReason(blocker));
 			const existing = await sourceAnalysisStatus(mediaID);
 			if (existing.status === 'running' || existing.status === 'completed') return existing;
 			const projectID = editorSession.project.id;
 			analysisJobs.set(mediaID, { projectID, status: 'running' });
-			void transcriptionService
-				.enqueueMedia(mediaID, {
-					model: editorSettings.defaultTranscriptionModel,
-					language: editorSettings.defaultTranscriptionLanguage || undefined,
-					quantization: editorSettings.defaultTranscriptionQuantization
-				})
-				.then(
-					() => {
-						const job = analysisJobs.get(mediaID);
-						if (job?.projectID === projectID) job.status = 'completed';
-					},
-					(error: unknown) => {
-						const job = analysisJobs.get(mediaID);
-						if (job?.projectID === projectID) {
-							job.status =
-								error instanceof Error && error.name === 'AbortError' ? 'cancelled' : 'failed';
-							job.error = error instanceof Error ? error.message : String(error);
-						}
+			void transcriptionService.enqueueMedia(mediaID, defaultTranscriptionSelection()).then(
+				() => {
+					const job = analysisJobs.get(mediaID);
+					if (job?.projectID === projectID) job.status = 'completed';
+				},
+				(error: unknown) => {
+					const job = analysisJobs.get(mediaID);
+					if (job?.projectID === projectID) {
+						job.status =
+							error instanceof Error && error.name === 'AbortError' ? 'cancelled' : 'failed';
+						job.error = error instanceof Error ? error.message : String(error);
 					}
-				);
+				}
+			);
 			return {
 				media_id: mediaID,
 				status: 'running',

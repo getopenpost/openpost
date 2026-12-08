@@ -3,9 +3,6 @@ import type { Project } from '../project/types';
 export const PROJECT_SNAPSHOT_VERSION = '1.0';
 export const PROJECT_SNAPSHOT_EXTENSION = '.openpost.json';
 
-export type JsonPrimitive = string | number | boolean | null;
-export type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
-
 export interface SnapshotMediaReference {
 	id: string;
 	fileName: string;

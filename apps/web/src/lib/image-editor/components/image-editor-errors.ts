@@ -2,12 +2,6 @@ import { m } from '#lib/paraglide/messages.js';
 import { imageEditorErrorMessage } from '#lib/image-editor/animation-error-message.ts';
 import { ImageEditorImportError } from '../image-import';
 
-/* Error classification shared by the Image Editor shell and its dialogs. */
-
-export function isAbortError(cause: unknown): boolean {
-	return cause instanceof DOMException && cause.name === 'AbortError';
-}
-
 export function apiErrorStatus(cause: unknown): number | undefined {
 	if (cause === null || !(cause instanceof Object) || !('status' in cause)) {
 		return undefined;

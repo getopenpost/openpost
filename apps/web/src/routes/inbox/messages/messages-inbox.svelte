@@ -3,16 +3,14 @@
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import {
-		accountFeaturesQueryOptions,
 		conversationsQueryOptions,
 		inboxQueryKeys,
 		messagesQueryOptions,
-		workspaceAccountsQueryOptions,
 		type ConversationPage,
 		type MessagePage
 	} from '@openpost/query-catalog';
-	import { createInfiniteQuery, createQuery, type InfiniteData } from '@tanstack/svelte-query';
-	import { onMount, tick } from 'svelte';
+	import { createInfiniteQuery, type InfiniteData } from '@tanstack/svelte-query';
+	import { tick } from 'svelte';
 	import type { Attachment as SvelteAttachment } from 'svelte/attachments';
 	import { resolve } from '$app/paths';
 	import { accountFilterLabel, accountName } from '#lib/account-filter-label.ts';
@@ -21,16 +19,9 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { client } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/types.js';
-	import { queryAPI } from '#lib/query/api.ts';
 	import { queryClient } from '#lib/query/client.ts';
-	import {
-		captureQueryMutationSession,
-		queryMutationSessionIsCurrent,
-		settleQueryMutationSession,
-		type QueryMutationSession
-	} from '#lib/query/authorization-boundary.ts';
+	import { settleQueryMutationSession } from '#lib/query/authorization-boundary.ts';
 	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
-	import { featureQueryAPI } from '#lib/query/features.ts';
 	import { InboxMessageQueryError, inboxQueryAPI } from '#lib/query/inbox.ts';
 	import { mergeInboxMessages } from '#lib/query/inbox-message-cache.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
@@ -48,7 +39,7 @@
 	import InboxCollectionIssues, {
 		type CollectionIssue
 	} from '#lib/components/inbox-collection-issues.svelte';
-	import AppToast from '#lib/components/app-toast.svelte';
+	import { dismissToast, showToast as notify } from '#lib/toast.ts';
 	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
@@ -56,6 +47,20 @@
 	import * as Popover from '#lib/components/ui/popover/index.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
 	import { allFeatureEffectiveDisabled, collectiveDisabledReason } from '#lib/feature-disabled.ts';
+	import {
+		captureScrollAnchor,
+		fetchKeepingScroll,
+		inboxAccounts,
+		inboxViewGuard,
+		knownPlatforms,
+		relativeClock,
+		restoreScrollAnchor,
+		updateInfinitePages,
+		type InboxView,
+		type ScrollAnchor
+	} from '../inbox-shared.svelte.ts';
+	import InboxFeatureDisabled from '../inbox-feature-disabled.svelte';
+	import InboxRetryNotice from '../inbox-retry-notice.svelte';
 
 	type Conversation = components['schemas']['Conversation'];
 	type DirectMessage = components['schemas']['DirectMessage'];
@@ -88,7 +93,7 @@
 	let atLatestMessage = $state(true);
 	let hasNewMessages = $state(false);
 	let appliedLatestMessageId = '';
-	let updateAnchor: { id: string; top: number } | null = null;
+	let updateAnchor: ScrollAnchor | null = null;
 	let refreshing = $state(false);
 	let sending = $state(false);
 	let refreshSequence = 0;
@@ -102,9 +107,8 @@
 	let collectingHistory = $state(false);
 	let platformFilter = $state('');
 	let accountFilter = $state('');
-	let toast = $state('');
-	let toastTone = $state<'success' | 'error'>('success');
-	let nowMs = $state(Date.now());
+	let toastId: string | number | undefined;
+	const clock = relativeClock();
 
 	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 	const querySelectedID = $derived(loadedWorkspace === workspaceId ? selectedId : '');
@@ -119,16 +123,11 @@
 	const conversationsQuery = createInfiniteQuery(() =>
 		conversationsQueryOptions(inboxQueryAPI, workspaceId, conversationFilters)
 	);
-	const accountsQuery = createQuery(() => workspaceAccountsQueryOptions(queryAPI, workspaceId));
-	const accounts = $derived(accountsQuery.data ?? []);
-	const featuresQuery = createQuery(() =>
-		accountFeaturesQueryOptions(
-			featureQueryAPI,
-			workspaceId,
-			accounts.map((account) => account.id)
-		)
-	);
-	const messagingFeatures = $derived(featuresQuery.data ?? []);
+	const inboxAccountState = inboxAccounts(() => workspaceId);
+	const { accountsQuery, featuresQuery } = inboxAccountState;
+	const accounts = $derived(inboxAccountState.accounts);
+	const messagingFeatures = $derived(inboxAccountState.features);
+	const viewGuard = inboxViewGuard(() => workspaceId, conversationViewKey);
 	const messageQuery = createInfiniteQuery(() =>
 		messagesQueryOptions(inboxQueryAPI, workspaceId, querySelectedID, { limit: 200 })
 	);
@@ -142,14 +141,7 @@
 	);
 	const messages = $derived(combineMessagePages(messageQuery.data?.pages ?? []));
 	const syncStates = $derived(conversationsQuery.data?.pages[0]?.sync_states ?? []);
-	const knownPlatforms = $derived(
-		[
-			...new Set([
-				...conversations.map((conversation) => conversation.platform),
-				...accounts.map((account) => account.platform)
-			])
-		].sort()
-	);
+	const platformOptions = $derived(knownPlatforms(conversations, accounts));
 	const nextCursor = $derived(conversationsQuery.data?.pages.at(-1)?.next_cursor ?? '');
 	const loadingMore = $derived(conversationsQuery.isFetchingNextPage);
 	const loading = $derived(
@@ -207,14 +199,14 @@
 	const replyWindowClosed = $derived(
 		Boolean(
 			selected?.messaging_window_expires_at &&
-			new Date(selected.messaging_window_expires_at).getTime() <= nowMs
+			new Date(selected.messaging_window_expires_at).getTime() <= clock.ms
 		)
 	);
 	const collectionIssues = $derived<CollectionIssue[]>(
 		syncStates
 			.filter((state) => state.status === 'permission_required' || state.status === 'failed')
 			.map((state) => {
-				const account = accounts.find((candidate) => candidate.id === state.social_account_id);
+				const account = inboxAccountState.find(state.social_account_id);
 				return {
 					key: state.id,
 					name: account ? accountName(account) : getPlatformName(state.platform),
@@ -254,14 +246,13 @@
 	);
 	const showMessagingDisabledNotice = $derived(messagingAllDisabled && conversations.length > 0);
 
-	onMount(() => {
-		const interval = window.setInterval(() => (nowMs = Date.now()), 30_000);
-		return () => window.clearInterval(interval);
+	$effect(() => () => {
+		if (toastId !== undefined) dismissToast(toastId);
 	});
 
 	$effect.pre(() => {
 		void messageQuery.data;
-		updateAnchor = messageVisibleAnchor();
+		updateAnchor = captureScrollAnchor(messageViewport, 'data-message-id');
 	});
 
 	$effect(() => {
@@ -282,7 +273,8 @@
 			const anchor = updateAnchor;
 			if (anchor)
 				void tick().then(() => {
-					if (`${workspaceId}:${selectedId}` === scope) restoreMessageVisibleAnchor(anchor);
+					if (`${workspaceId}:${selectedId}` === scope)
+						restoreScrollAnchor(messageViewport, 'data-message-id', anchor);
 				});
 		}
 	});
@@ -349,11 +341,11 @@
 
 	async function loadOlderMessages() {
 		if (!selectedId || !messageNextCursor || loadingOlderMessages) return;
-		const anchor = messageVisibleAnchor();
-		const result = await messageQuery.fetchNextPage();
-		if (result.isError || !anchor) return;
-		await tick();
-		restoreMessageVisibleAnchor(anchor);
+		await fetchKeepingScroll(
+			() => messageViewport,
+			'data-message-id',
+			() => messageQuery.fetchNextPage()
+		);
 	}
 
 	async function scrollToLatestMessage(scope: string) {
@@ -370,26 +362,6 @@
 				index === 0 ? (page.items ?? []) : mergeInboxMessages(page.items ?? [], current),
 			[]
 		);
-	}
-
-	function messageVisibleAnchor(): { id: string; top: number } | null {
-		if (!messageViewport) return null;
-		const viewportBounds = messageViewport.getBoundingClientRect();
-		for (const element of messageViewport.querySelectorAll<HTMLElement>('[data-message-id]')) {
-			const bounds = element.getBoundingClientRect();
-			if (bounds.bottom > viewportBounds.top && bounds.top < viewportBounds.bottom) {
-				return { id: element.dataset.messageId ?? '', top: bounds.top };
-			}
-		}
-		return null;
-	}
-
-	function restoreMessageVisibleAnchor(anchor: { id: string; top: number }) {
-		if (!messageViewport || !anchor.id) return;
-		const element = messageViewport.querySelector<HTMLElement>(
-			`[data-message-id="${CSS.escape(anchor.id)}"]`
-		);
-		if (element) messageViewport.scrollTop += element.getBoundingClientRect().top - anchor.top;
 	}
 
 	const observeOlderMessages: SvelteAttachment<HTMLElement> = (element) => {
@@ -433,7 +405,7 @@
 				}
 			]
 		});
-		if (!reconciled || !conversationMutationViewIsCurrent(view)) return;
+		if (!reconciled || !viewGuard.isCurrent(view)) return;
 		if (selectedFallback?.id === view.conversationID) {
 			selectedFallback = { ...selectedFallback, unread_count: 0 };
 		}
@@ -464,7 +436,7 @@
 				}
 			]
 		});
-		if (!reconciled || !conversationMutationViewIsCurrent(view)) return;
+		if (!reconciled || !viewGuard.isCurrent(view)) return;
 		if (selectedId === view.conversationID) {
 			selectedId = '';
 			selectedFallback = undefined;
@@ -629,7 +601,7 @@
 		if (!sessionIsCurrent) return;
 		const failed = apiError || data?.status === 'failed';
 		const unavailable = data?.status === 'unavailable';
-		if (conversationMutationViewIsCurrent(view)) {
+		if (viewGuard.isCurrent(view)) {
 			showToast(
 				unavailable
 					? m.messaging_refresh_unavailable()
@@ -661,12 +633,9 @@
 
 	type ConversationQueryKey = ReturnType<typeof inboxQueryKeys.conversations>;
 
-	interface ConversationMutationView {
-		readonly session: QueryMutationSession;
-		readonly workspaceID: string;
+	interface ConversationMutationView extends InboxView {
 		readonly conversationID: string;
 		readonly queryKey: ConversationQueryKey;
-		readonly viewKey: string;
 	}
 
 	function conversationViewKey() {
@@ -682,24 +651,14 @@
 
 	function captureConversationMutationView(conversationID: string): ConversationMutationView {
 		return {
-			session: captureQueryMutationSession(),
-			workspaceID: workspaceId,
+			...viewGuard.capture(),
 			conversationID,
-			queryKey: inboxQueryKeys.conversations(workspaceId, conversationFilters),
-			viewKey: conversationViewKey()
+			queryKey: inboxQueryKeys.conversations(workspaceId, conversationFilters)
 		};
 	}
 
-	function conversationMutationViewIsCurrent(view: ConversationMutationView) {
-		return (
-			view.workspaceID === workspaceId &&
-			view.viewKey === conversationViewKey() &&
-			queryMutationSessionIsCurrent(view.session)
-		);
-	}
-
 	function conversationMutationTargetIsCurrent(view: ConversationMutationView) {
-		return conversationMutationViewIsCurrent(view) && selectedId === view.conversationID;
+		return viewGuard.isCurrent(view) && selectedId === view.conversationID;
 	}
 
 	async function reconcileSentMessage(
@@ -740,20 +699,13 @@
 	}
 
 	function updateConversations(
-		queryKey: ReturnType<typeof inboxQueryKeys.conversations>,
+		queryKey: ConversationQueryKey,
 		updateItems: (items: Conversation[]) => Conversation[]
 	) {
-		queryClient.setQueryData<InfiniteData<ConversationPage, string>>(queryKey, (data) =>
-			data
-				? {
-						...data,
-						pages: data.pages.map((page) => ({
-							...page,
-							items: updateItems(page.items ?? [])
-						}))
-					}
-				: data
-		);
+		updateInfinitePages<ConversationPage>(queryKey, (page) => ({
+			...page,
+			items: updateItems(page.items ?? [])
+		}));
 	}
 
 	function retryReads() {
@@ -769,9 +721,13 @@
 		return toUserMessage(cause, m.messages_load_failed());
 	}
 
+	/** One toast at a time, replaced by the next; errors stay until dismissed. */
 	function showToast(message: string, tone: 'success' | 'error') {
-		toast = message;
-		toastTone = tone;
+		if (toastId !== undefined) dismissToast(toastId);
+		toastId = notify(message, tone, {
+			closeButton: true,
+			duration: tone === 'error' ? Infinity : undefined
+		});
 	}
 
 	function counterpartLabel(conversation: Conversation) {
@@ -831,15 +787,6 @@
 	<title>{m.common_inbox()} · {appBranding.profile.display_name}</title>
 </svelte:head>
 
-{#if toast}
-	<AppToast
-		message={toast}
-		tone={toastTone}
-		dismissLabel={m.common_dismiss()}
-		onDismiss={() => (toast = '')}
-	/>
-{/if}
-
 {#snippet conversationFilterControls()}
 	<div class="grid gap-4">
 		<Select.Root
@@ -859,7 +806,7 @@
 			</Select.Trigger>
 			<Select.Content>
 				<Select.Item value="all">{m.common_all_networks()}</Select.Item>
-				{#each knownPlatforms as provider (provider)}
+				{#each platformOptions as provider (provider)}
 					<Select.Item value={provider}>{getPlatformName(provider)}</Select.Item>
 				{/each}
 			</Select.Content>
@@ -1044,57 +991,25 @@
 			viewKey={conversationViewKey()}
 		/>
 		{#if backgroundError}
-			<InlineNotice tone="error" message={backgroundError}>
-				{#snippet actions()}
-					<Button variant="outline" size="sm" onclick={retryReads}>{m.common_retry()}</Button>
-				{/snippet}
-			</InlineNotice>
+			<InboxRetryNotice message={backgroundError} onretry={retryReads} />
 		{/if}
 
 		{#if showMessagingDisabledNotice}
-			<div data-testid="messages-disabled-notice">
-				<InlineNotice tone="warning" message={m.messages_feature_disabled_notice()}>
-					{#snippet actions()}
-						<Button
-							href="/settings?tab=accounts"
-							variant="outline"
-							size="sm"
-							data-testid="messages-disabled-recovery">{m.feature_disabled_open_details()}</Button
-						>
-					{/snippet}
-					{#if messagingReason}
-						<p class="mt-1 text-xs leading-5" data-testid="messages-disabled-reason">
-							{messagingReason}
-						</p>
-					{/if}
-				</InlineNotice>
-			</div>
+			<InboxFeatureDisabled
+				testId="messages"
+				reason={messagingReason}
+				notice={m.messages_feature_disabled_notice()}
+			/>
 		{/if}
 
 		{#if error && !messagingAllDisabled}
-			<InlineNotice tone="error" message={error}>
-				{#snippet actions()}
-					<Button variant="outline" size="sm" onclick={() => void conversationsQuery.refetch()}>
-						{m.common_retry()}
-					</Button>
-				{/snippet}
-			</InlineNotice>
+			<InboxRetryNotice message={error} onretry={() => void conversationsQuery.refetch()} />
 		{:else if messagingEmptyIsFeatureDisabled}
-			<EmptyState
-				themeIconRole="inbox"
-				title={m.messages_feature_disabled_title()}
-				actionLabel={m.feature_disabled_open_details()}
-				actionHref="/settings?tab=accounts"
-				variant="muted"
+			<InboxFeatureDisabled
+				testId="messages"
+				reason={messagingReason}
+				empty={{ title: m.messages_feature_disabled_title(), iconRole: 'inbox' }}
 			/>
-			{#if messagingReason}
-				<p
-					class="mt-3 text-xs leading-5 text-muted-foreground"
-					data-testid="messages-disabled-reason"
-				>
-					{messagingReason}
-				</p>
-			{/if}
 		{:else if conversationsQuery.data && conversations.length === 0 && unreadOnly && !platformFilter && !accountFilter && !archived && !search && accounts.length > 0}
 			<EmptyState
 				themeIconRole="inbox"
@@ -1252,26 +1167,15 @@
 								<p class="text-sm text-muted-foreground">{m.common_loading()}</p>
 							{:else}
 								{#if messageBackgroundError}
-									<InlineNotice tone="error" message={messageBackgroundError}>
-										{#snippet actions()}
-											<Button
-												variant="outline"
-												size="sm"
-												onclick={() => void messageQuery.refetch()}>{m.common_retry()}</Button
-											>
-										{/snippet}
-									</InlineNotice>
+									<InboxRetryNotice
+										message={messageBackgroundError}
+										onretry={() => void messageQuery.refetch()}
+									/>
 								{/if}
 								{#if messageNextCursor || olderMessageError}
 									<div class="flex flex-col items-center gap-2" {@attach observeOlderMessages}>
 										{#if olderMessageError}
-											<InlineNotice tone="error" message={olderMessageError}>
-												{#snippet actions()}
-													<Button variant="outline" size="sm" onclick={loadOlderMessages}>
-														{m.common_retry()}
-													</Button>
-												{/snippet}
-											</InlineNotice>
+											<InboxRetryNotice message={olderMessageError} onretry={loadOlderMessages} />
 										{:else}
 											<Button
 												variant="outline"
@@ -1450,17 +1354,10 @@
 				</section>
 			</div>
 			{#if pageError}
-				<InlineNotice tone="error" message={pageError}>
-					{#snippet actions()}
-						<Button
-							variant="outline"
-							size="sm"
-							onclick={() => void conversationsQuery.fetchNextPage()}
-						>
-							{m.common_retry()}
-						</Button>
-					{/snippet}
-				</InlineNotice>
+				<InboxRetryNotice
+					message={pageError}
+					onretry={() => void conversationsQuery.fetchNextPage()}
+				/>
 			{:else if nextCursor}
 				<div class="flex justify-center pt-2">
 					<Button

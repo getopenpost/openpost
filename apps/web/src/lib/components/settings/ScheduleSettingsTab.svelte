@@ -40,7 +40,7 @@
 		getTimezoneLabel,
 		type PostingSchedule,
 		type ScheduleRow
-	} from '../../../routes/settings/settings-data';
+	} from '#lib/settings/settings-data.ts';
 	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	const unsavedChanges = getOptionalUnsavedChanges();

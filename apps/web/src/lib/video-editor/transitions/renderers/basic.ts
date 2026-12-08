@@ -10,10 +10,6 @@
 import type { TransitionRegistry, TransitionRenderer } from '../registry';
 import type { TransitionDefinition } from '../types';
 
-// ============================================================================
-// Fade
-// ============================================================================
-
 function clamp01(value: number): number {
 	return Math.max(0, Math.min(1, value));
 }
@@ -80,10 +76,6 @@ const fadeDef: TransitionDefinition = {
 	minDuration: 5,
 	maxDuration: 90
 };
-
-// ============================================================================
-// Registration
-// ============================================================================
 
 export function registerBasicTransitions(registry: TransitionRegistry): void {
 	registry.register('fade', fadeDef, fadeRenderer);

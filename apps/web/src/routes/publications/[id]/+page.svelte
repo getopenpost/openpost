@@ -38,6 +38,7 @@
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { publicationStatusLabel, publicationStatusTone } from '#lib/publication-status.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { isConfinedClient } from '#lib/app-navigation.ts';
@@ -209,21 +210,6 @@
 		if (!actorIsCurrent(operation)) return false;
 		invalidatePublicationActivity(operation.workspaceId);
 		return true;
-	}
-
-	function statusLabel(status: string) {
-		if (status === 'published') return m.activity_status_published();
-		if (status === 'publishing') return m.activity_status_publishing();
-		if (status === 'failed') return m.activity_status_failed();
-		if (status === 'scheduled') return m.activity_status_scheduled();
-		return m.activity_status_draft();
-	}
-
-	function statusTone(status: string) {
-		if (status === 'published') return 'success' as const;
-		if (status === 'failed') return 'destructive' as const;
-		if (status === 'publishing') return 'info' as const;
-		return 'neutral' as const;
 	}
 
 	function formatDateTime(value: string) {
@@ -516,7 +502,9 @@
 
 				<section class="rounded-xl border bg-card p-4 sm:p-6">
 					<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-						<Badge tone={statusTone(publication.status)}>{statusLabel(publication.status)}</Badge>
+						<Badge tone={publicationStatusTone(publication.status)}
+							>{publicationStatusLabel(publication.status)}</Badge
+						>
 						<span>{formatDateTime(publicationActivityOccurrence(publication))}</span>
 					</div>
 					<div class="mt-4 space-y-4">

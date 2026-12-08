@@ -76,13 +76,11 @@ export function providerTitle(provider: ProviderEntry): string {
 }
 
 export function providerDescription(provider: ProviderEntry): string {
-	if (provider.platform === 'mastodon') {
-		return m.accounts_provider_custom_mastodon();
-	}
-	if (provider.platform === 'pixelfed') {
-		return m.accounts_provider_custom_pixelfed();
-	}
 	switch (provider.platform) {
+		case 'mastodon':
+			return m.accounts_provider_custom_mastodon();
+		case 'pixelfed':
+			return m.accounts_provider_custom_pixelfed();
 		case 'x':
 			return m.accounts_provider_x();
 		case 'threads':
@@ -99,8 +97,6 @@ export function providerDescription(provider: ProviderEntry): string {
 			return m.accounts_provider_facebook();
 		case 'youtube':
 			return m.accounts_provider_youtube();
-		case 'pixelfed':
-			return m.accounts_provider_pixelfed();
 		case 'peertube':
 			return m.accounts_provider_peertube();
 		case 'lemmy':

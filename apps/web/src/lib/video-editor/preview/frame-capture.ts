@@ -52,14 +52,3 @@ export async function copyFrameToClipboard(png: Blob): Promise<void> {
 	}
 	await clipboard.write([new ClipboardItem({ 'image/png': png })]);
 }
-
-export function downloadFile(file: Blob, fileName: string): void {
-	const url = URL.createObjectURL(file);
-	const anchor = document.createElement('a');
-	anchor.href = url;
-	anchor.download = fileName;
-	document.body.appendChild(anchor);
-	anchor.click();
-	anchor.remove();
-	setTimeout(() => URL.revokeObjectURL(url), 1_000);
-}

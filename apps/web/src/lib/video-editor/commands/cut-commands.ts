@@ -5,6 +5,7 @@
  * these, so the instant-export fixes behave the same everywhere.
  */
 import { z } from 'zod';
+import { downloadBlob } from '@openpost/editor-shared/download-blob';
 import { m } from '#lib/paraglide/messages.js';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
@@ -344,12 +345,10 @@ const exportCutListCommand = defineEditorCommand({
 		);
 		if (ctx.source !== 'agent') {
 			const base = (editorSession.project?.name ?? 'cut-list').replace(/[\\/:*?"<>|]+/gu, '-');
-			const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
-			const anchor = document.createElement('a');
-			anchor.href = url;
-			anchor.download = `${base}.${cutListFileExtension(args.format)}`;
-			anchor.click();
-			setTimeout(() => URL.revokeObjectURL(url), 1_000);
+			downloadBlob(
+				new Blob([text], { type: 'text/plain;charset=utf-8' }),
+				`${base}.${cutListFileExtension(args.format)}`
+			);
 		}
 		return { ok: true, text, format: args.format };
 	}
@@ -373,14 +372,14 @@ const saveFrameCommand = defineEditorCommand({
 	run: async (_ctx, args) => {
 		const project = activeSequenceProject();
 		if (!project) return commandFailure('no-project', m.video_editor_frame_save_failed());
-		const { captureTimelineFrame, downloadFile } = await import('../preview/frame-capture');
+		const { captureTimelineFrame } = await import('../preview/frame-capture');
 		const file = await captureTimelineFrame(
 			project,
 			captureFrameNumber(),
 			args.format,
 			sequenceStore.activeDurationInFrames
 		);
-		downloadFile(file, file.name);
+		downloadBlob(file, file.name);
 		return {
 			ok: true,
 			fileName: file.name,

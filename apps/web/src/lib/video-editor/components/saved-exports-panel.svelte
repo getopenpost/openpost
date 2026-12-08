@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { downloadBlob } from '@openpost/editor-shared/download-blob';
 	import { exportFolderName } from '../workspace-fs/export-storage';
 	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
@@ -103,7 +104,6 @@
 		if (busyPath) return;
 		busyPath = key;
 		operationError = '';
-		let url = '';
 		try {
 			const blob = await readFile(entry.path);
 			if (!blob) {
@@ -111,18 +111,11 @@
 				operationError = m.video_editor_saved_exports_missing();
 				return;
 			}
-			url = URL.createObjectURL(blob);
-			const anchor = document.createElement('a');
-			anchor.href = url;
-			anchor.download = entry.name;
-			document.body.appendChild(anchor);
-			anchor.click();
-			anchor.remove();
+			downloadBlob(blob, entry.name);
 		} catch (cause) {
 			logger.error('Failed to download saved export', cause);
 			operationError = m.video_editor_saved_exports_download_failed();
 		} finally {
-			if (url) window.setTimeout(() => URL.revokeObjectURL(url), 0);
 			busyPath = '';
 		}
 	}

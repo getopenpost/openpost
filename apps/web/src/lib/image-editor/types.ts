@@ -1,5 +1,5 @@
 import type { EditorColorGrade } from '#lib/editor-color-grade/model.ts';
-import type { StockMediaProvenance } from '#lib/stock-media.ts';
+import type { LibraryMediaItem } from '#lib/query/media.ts';
 
 export const IMAGE_EDITOR_SCHEMA_VERSION = 2 as const;
 export const IMAGE_EDITOR_LIMITS = {
@@ -444,36 +444,4 @@ export interface ImageEditorBrandKit {
 	updated_at?: string;
 }
 
-export interface ImageEditorMediaItem {
-	id: string;
-	workspace_id: string;
-	mime_type: string;
-	size: number;
-	original_filename: string;
-	width: number;
-	height: number;
-	alt_text: string;
-	is_favorite: boolean;
-	created_at: string;
-	url: string;
-	thumbnail_url: string;
-	usage_count: number;
-	can_delete: boolean;
-	processing_status: string;
-	processing_progress: number;
-	analysis_status: string;
-	analysis_error?: string;
-	provenance?: StockMediaProvenance;
-	poster_thumbnail_url?: string;
-	duration_ms: number;
-	frame_rate: number;
-	container_format?: string;
-	video_codec?: string;
-	audio_codec?: string;
-	source: string;
-	asset_kind: string;
-	parent_media_id?: string;
-	design_document_id?: string;
-	design_page_id?: string;
-	tags: string[];
-}
+export type ImageEditorMediaItem = LibraryMediaItem;

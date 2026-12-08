@@ -546,3 +546,29 @@ describe('editable destination segments', () => {
 		});
 	});
 });
+
+describe('TikTok fallback output profile', () => {
+	it('does not treat zero media items as a TikTok photo carousel', () => {
+		const payload = buildPublicationPayload({
+			mode: 'post',
+			workspaceId: 'ws-1',
+			accounts: [tiktok],
+			fields: { postText: 'Draft without media yet' },
+			media: []
+		});
+
+		expect(payload.renditions[0].output_profile).toBe('tiktok.post');
+	});
+
+	it('selects tiktok.photo when image media is attached', () => {
+		const payload = buildPublicationPayload({
+			mode: 'post',
+			workspaceId: 'ws-1',
+			accounts: [tiktok],
+			fields: { postText: 'Photo carousel' },
+			media: [{ id: 'img-1', mimeType: 'image/jpeg' }]
+		});
+
+		expect(payload.renditions[0].output_profile).toBe('tiktok.photo');
+	});
+});

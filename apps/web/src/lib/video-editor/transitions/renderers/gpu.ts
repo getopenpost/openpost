@@ -367,10 +367,6 @@ function renderSparklesCanvas(
 	ctx.restore();
 }
 
-// ============================================================================
-// Dissolve
-// ============================================================================
-
 const dissolveRenderer: TransitionRenderer = {
 	gpuTransitionId: 'dissolve',
 	renderCanvas(ctx, leftCanvas, rightCanvas, progress, _direction, canvas) {
@@ -541,10 +537,6 @@ const smoothCutDef: TransitionDefinition = {
 	]
 };
 
-// ============================================================================
-// Sparkles
-// ============================================================================
-
 const sparklesRenderer: TransitionRenderer = {
 	gpuTransitionId: 'sparkles',
 	renderCanvas(ctx, leftCanvas, rightCanvas, progress, _direction, canvas, properties) {
@@ -606,10 +598,6 @@ const sparklesDef: TransitionDefinition = {
 		}
 	]
 };
-
-// ============================================================================
-// Glitch
-// ============================================================================
 
 const glitchRenderer: TransitionRenderer = {
 	gpuTransitionId: 'glitch',
@@ -695,10 +683,6 @@ const glitchDef: TransitionDefinition = {
 	]
 };
 
-// ============================================================================
-// Pixelate
-// ============================================================================
-
 let pixelateScratch: OffscreenCanvas | null = null;
 
 function getPixelateScratch(width: number, height: number): OffscreenCanvas {
@@ -769,10 +753,6 @@ const pixelateDef: TransitionDefinition = {
 		}
 	]
 };
-
-// ============================================================================
-// Chromatic
-// ============================================================================
 
 const chromaticRenderer: TransitionRenderer = {
 	gpuTransitionId: 'chromatic',
@@ -852,10 +832,6 @@ const chromaticDef: TransitionDefinition = {
 	]
 };
 
-// ============================================================================
-// Radial Blur
-// ============================================================================
-
 const radialBlurRenderer: TransitionRenderer = {
 	gpuTransitionId: 'radialBlur',
 	renderCanvas(ctx, leftCanvas, rightCanvas, progress) {
@@ -907,10 +883,6 @@ const radialBlurDef: TransitionDefinition = {
 		}
 	]
 };
-
-// ============================================================================
-// Liquid Distort
-// ============================================================================
 
 const liquidDistortRenderer: TransitionRenderer = {
 	gpuTransitionId: 'liquidDistort',
@@ -1034,10 +1006,6 @@ const liquidDistortDef: TransitionDefinition = {
 	]
 };
 
-// ============================================================================
-// Lens Warp Zoom
-// ============================================================================
-
 const lensWarpZoomRenderer: TransitionRenderer = {
 	gpuTransitionId: 'lensWarpZoom',
 	renderCanvas(ctx, leftCanvas, rightCanvas, progress, _direction, canvas) {
@@ -1144,10 +1112,6 @@ const lensWarpZoomDef: TransitionDefinition = {
 		}
 	]
 };
-
-// ============================================================================
-// Light Leak Burn
-// ============================================================================
 
 const lightLeakBurnRenderer: TransitionRenderer = {
 	gpuTransitionId: 'lightLeakBurn',
@@ -1260,10 +1224,6 @@ const lightLeakBurnDef: TransitionDefinition = {
 		}
 	]
 };
-
-// ============================================================================
-// Film Gate Slip
-// ============================================================================
 
 const filmGateSlipRenderer: TransitionRenderer = {
 	gpuTransitionId: 'filmGateSlip',
@@ -1381,10 +1341,6 @@ const filmGateSlipDef: TransitionDefinition = {
 		}
 	]
 };
-
-// ============================================================================
-// Registration
-// ============================================================================
 
 export function registerGpuTransitions(registry: TransitionRegistry): void {
 	registry.register('dissolve', dissolveDef, dissolveRenderer);

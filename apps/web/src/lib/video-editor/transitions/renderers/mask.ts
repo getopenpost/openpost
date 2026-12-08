@@ -16,10 +16,6 @@ function clamp01(value: number): number {
 	return Math.max(0, Math.min(1, value));
 }
 
-// ============================================================================
-// Clock Wipe
-// ============================================================================
-
 export const clockWipeRenderer: TransitionRenderer = {
 	gpuTransitionId: 'clockWipe',
 	renderCanvas(ctx, leftCanvas, rightCanvas, progress, _dir, canvas) {
@@ -75,10 +71,6 @@ export const clockWipeDef: TransitionDefinition = {
 		}
 	]
 };
-
-// ============================================================================
-// Registration
-// ============================================================================
 
 export function registerMaskTransitions(registry: TransitionRegistry): void {
 	if (!registry.has('clockWipe')) {

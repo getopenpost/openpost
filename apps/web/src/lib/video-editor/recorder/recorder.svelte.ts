@@ -28,6 +28,7 @@ import {
 	createScratchSink,
 	discardScratchById,
 	discardScratchRecoverySession,
+	discardScratchSinks,
 	holdScratchRecoveryLock,
 	loadRecoverableScratchSessions,
 	writeScratchRecoveryManifest,
@@ -574,7 +575,7 @@ export class ScreenCaptureRecorder {
 				try {
 					recorder = new MediaRecorder(stream, mediaRecorderOptions(kind, stream, mime, options));
 				} catch (error) {
-					await sink.discard();
+					await discardScratchSinks([sink]);
 					throw error;
 				}
 				const entry: InternalRecorder = {
@@ -623,13 +624,7 @@ export class ScreenCaptureRecorder {
 				newInternal.push(entry);
 			}
 		} catch (error) {
-			for (const e of newInternal) {
-				try {
-					await e.sink.discard();
-				} catch {
-					// ignore
-				}
-			}
+			await discardScratchSinks(newInternal.map((entry) => entry.sink));
 			if (generation !== this.generation) {
 				await discardScratchRecoverySession(
 					recoverySessionId,
@@ -648,7 +643,7 @@ export class ScreenCaptureRecorder {
 			throw error;
 		}
 		if (generation !== this.generation) {
-			for (const entry of newInternal) await entry.sink.discard().catch(() => undefined);
+			await discardScratchSinks(newInternal.map((entry) => entry.sink));
 			await discardScratchRecoverySession(
 				recoverySessionId,
 				newInternal.map((entry) => entry.sink.id)
@@ -660,7 +655,7 @@ export class ScreenCaptureRecorder {
 		try {
 			await this.writeActiveRecoveryManifest('recording');
 		} catch (error) {
-			for (const entry of newInternal) await entry.sink.discard().catch(() => undefined);
+			await discardScratchSinks(newInternal.map((entry) => entry.sink));
 			if (this.activeRecoverySessionId === recoverySessionId) {
 				this.internal = [];
 				cleanupStartStreams();
@@ -677,7 +672,7 @@ export class ScreenCaptureRecorder {
 			throw error;
 		}
 		if (generation !== this.generation) {
-			for (const entry of newInternal) await entry.sink.discard().catch(() => undefined);
+			await discardScratchSinks(newInternal.map((entry) => entry.sink));
 			await discardScratchRecoverySession(
 				recoverySessionId,
 				newInternal.map((entry) => entry.sink.id)
@@ -713,14 +708,7 @@ export class ScreenCaptureRecorder {
 		try {
 			await Promise.all(startPromises);
 		} catch (error) {
-			for (const entry of newInternal) {
-				await this.stopRecorderForDiscard(entry.recorder);
-				try {
-					await entry.sink.discard();
-				} catch {
-					// ignore
-				}
-			}
+			await this.discardStartedRecorders(newInternal);
 			if (this.activeRecoverySessionId === recoverySessionId) {
 				this.internal = [];
 				this.clearPreview();
@@ -741,14 +729,7 @@ export class ScreenCaptureRecorder {
 		}
 
 		if (generation !== this.generation) {
-			for (const entry of newInternal) {
-				await this.stopRecorderForDiscard(entry.recorder);
-				try {
-					await entry.sink.discard();
-				} catch {
-					// ignore
-				}
-			}
+			await this.discardStartedRecorders(newInternal);
 			if (this.activeRecoverySessionId === recoverySessionId) {
 				this.internal = [];
 				this.clearPreview();
@@ -922,6 +903,13 @@ export class ScreenCaptureRecorder {
 		stopMediaStreams(streams);
 	}
 
+	private async discardStartedRecorders(entries: readonly InternalRecorder[]): Promise<void> {
+		for (const entry of entries) {
+			await this.stopRecorderForDiscard(entry.recorder);
+			await discardScratchSinks([entry.sink]);
+		}
+	}
+
 	private stopRecorderForDiscard(recorder: MediaRecorder): Promise<void> {
 		if (recorder.state === 'inactive') return Promise.resolve();
 		return new Promise((resolve) => {
@@ -951,13 +939,7 @@ export class ScreenCaptureRecorder {
 			this.stopCountdownTimer();
 			if (reject) reject(new Error('Cancelled'));
 			this.generation += 1;
-			for (const entry of this.internal) {
-				try {
-					await entry.sink.discard();
-				} catch {
-					// ignore
-				}
-			}
+			await discardScratchSinks(this.internal.map((entry) => entry.sink));
 			this.internal = [];
 			this.cleanupAcquiredStreams();
 			this.clearPreview();
@@ -1154,14 +1136,7 @@ export class ScreenCaptureRecorder {
 		this.captureTruth = null;
 		const toDiscard = [...this.internal];
 		this.internal = [];
-		for (const entry of toDiscard) {
-			await this.stopRecorderForDiscard(entry.recorder);
-			try {
-				await entry.sink.discard();
-			} catch {
-				// ignore
-			}
-		}
+		await this.discardStartedRecorders(toDiscard);
 		await this.discardActiveRecoverySession();
 		this.cleanupAcquiredStreams();
 		this.clearPreview();

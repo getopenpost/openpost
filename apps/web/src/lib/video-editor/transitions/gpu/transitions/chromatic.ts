@@ -63,14 +63,12 @@ fn chromaticFragment(input: VertexOutput) -> @location(0) vec4f {
   let center = uv - vec2f(0.5);
   let radialOffset = center * strength * 0.01;
 
-  // Sample outgoing clip (left) with aberration
   let leftR = textureSample(leftTex, texSampler, clamp(uv + rOffset + radialOffset, vec2f(0.0), vec2f(1.0))).r;
   let leftG = textureSample(leftTex, texSampler, clamp(uv + gOffset, vec2f(0.0), vec2f(1.0))).g;
   let leftB = textureSample(leftTex, texSampler, clamp(uv + bOffset - radialOffset, vec2f(0.0), vec2f(1.0))).b;
   let leftA = textureSample(leftTex, texSampler, uv).a;
   let leftColor = vec4f(leftR, leftG, leftB, leftA);
 
-  // Sample incoming clip (right) with aberration
   let rightR = textureSample(rightTex, texSampler, clamp(uv + rOffset + radialOffset, vec2f(0.0), vec2f(1.0))).r;
   let rightG = textureSample(rightTex, texSampler, clamp(uv + gOffset, vec2f(0.0), vec2f(1.0))).g;
   let rightB = textureSample(rightTex, texSampler, clamp(uv + bOffset - radialOffset, vec2f(0.0), vec2f(1.0))).b;

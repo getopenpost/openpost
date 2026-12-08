@@ -31,6 +31,7 @@
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { relativeClock } from '../inbox-shared.svelte.ts';
 	import * as Tabs from '#lib/components/ui/tabs/index.ts';
 
 	type NotificationAction = NonNullable<Notification['actions']>[number];
@@ -56,7 +57,7 @@
 
 	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 	const workspaceName = $derived(workspaceCtx.currentWorkspace?.name ?? '');
-	let nowMs = $state(Date.now());
+	const clock = relativeClock();
 	const inbox = $derived(notificationInbox.snapshot(workspaceId));
 	const initialLoading = $derived(Boolean(workspaceId) && !inbox.initialized && !inbox.error);
 	const filteredNotifications = $derived.by(() =>
@@ -70,8 +71,6 @@
 
 	onMount(() => {
 		void workspaceCtx.initialize();
-		const interval = window.setInterval(() => (nowMs = Date.now()), 30_000);
-		return () => window.clearInterval(interval);
 	});
 
 	$effect(() => {
@@ -424,7 +423,7 @@
 															datetime={notification.created_at}
 															class="shrink-0 pt-0.5 text-xs text-muted-foreground"
 														>
-															{formatActivityTime(notification.created_at, nowMs)}
+															{formatActivityTime(notification.created_at, clock.ms)}
 														</time>
 													{/snippet}
 												</Tip>

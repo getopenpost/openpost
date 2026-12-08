@@ -7,12 +7,12 @@
  * selection ("clip") or every clip ("timeline", the default).
  */
 import { z } from 'zod';
+import { downloadBlob } from '@openpost/editor-shared/download-blob';
 import { m } from '#lib/paraglide/messages.js';
 import { writeClipboardText } from '#lib/clipboard.ts';
 import { toUserMessage } from '#lib/errors.ts';
 import { editorSettings } from '../settings/editor-settings.svelte';
 import { editorSession } from '../editor.svelte';
-import { downloadFile } from '../preview/frame-capture';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { CAPTION_STYLE_PRESETS } from '../typography/caption-style-presets';
 import { TRANSCRIPTION_MODEL_OPTIONS } from '../transcript/engine/models';
@@ -315,7 +315,7 @@ export const speechCommands = [
 		run: (ctx, args) => {
 			const content = speechCaptionFile(scopeWords(args), args.format);
 			if (ctx.source !== 'agent')
-				downloadFile(
+				downloadBlob(
 					new Blob([content], {
 						type: args.format === 'vtt' ? 'text/vtt' : 'application/x-subrip'
 					}),

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  chunkFailureDiagnostics,
   createChunkRecovery,
   extractFirstPartyAssetPath,
   isChunkLoadError,
@@ -80,6 +81,22 @@ describe("chunk failure classification", () => {
     expect(extractFirstPartyAssetPath("Failed to fetch /_app/immutable/chunk.css")).toBe(
       "/_app/immutable/chunk.css",
     );
+  });
+
+  it("labels failures with the stale asset and missing engine features only", () => {
+    expect(chunkFailureDiagnostics(new TypeError(staleMessage))).toEqual({
+      chunk_asset: "/_app/immutable/chunks/old.js",
+    });
+    expect(chunkFailureDiagnostics(firefoxStaleMessage)).toEqual({
+      chunk_asset: "/_app/immutable/chunks/C_lq0IyJ.js",
+    });
+    expect(
+      chunkFailureDiagnostics(
+        new SyntaxError("Invalid regular expression: invalid group specifier name"),
+      ),
+    ).toEqual({ unsupported_browser: "true" });
+    expect(chunkFailureDiagnostics(new Error("Cannot read properties of undefined"))).toEqual({});
+    expect(chunkFailureDiagnostics({ status: 500 })).toEqual({});
   });
 });
 
@@ -244,6 +261,26 @@ describe("bounded chunk recovery", () => {
     expect(decision).toMatchObject({ reason: "unpersistable" });
     expect(state.reloads).toHaveLength(0);
     expect(state.manuals).toHaveLength(1);
+  });
+
+  it("reports a failed reload separately from unavailable storage", async () => {
+    const { runtime, state } = fakeRuntime({
+      scheduleReload: () => {
+        throw new Error("Navigation blocked");
+      },
+    });
+    state.statusByPath.set("/_app/immutable/chunks/old.js", 404);
+    const controller = createChunkRecovery(runtime);
+
+    const decision = await controller.recover(new TypeError(staleMessage));
+    expect(decision).toMatchObject({
+      kind: "manual",
+      reason: "reload-failed",
+      assetPath: "/_app/immutable/chunks/old.js",
+    });
+    expect(state.manuals).toEqual([
+      { assetPath: "/_app/immutable/chunks/old.js", reason: "reload-failed", probeStatus: null },
+    ]);
   });
 
   it("keeps offline, same-build, and unclassified failures visible without reloading", async () => {

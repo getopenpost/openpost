@@ -122,6 +122,13 @@ const navigationRegistry: readonly MarketingNavigationItem[] = [
 		surfaces: ['resources', 'mobile', 'footer']
 	},
 	{
+		label: 'For agencies',
+		href: '/agencies',
+		group: 'OpenPost',
+		footerGroup: 'Resources',
+		surfaces: ['resources', 'mobile', 'footer']
+	},
+	{
 		label: 'Contact',
 		href: '/contact',
 		group: 'OpenPost',
@@ -181,11 +188,23 @@ export const marketingNavigation = {
 		)
 	})),
 	mobile: navigationFor('mobile'),
-	footerGroups: (['Product', 'Resources', 'More'] as const).map((title) => ({
+	// The footer shows each destination once. Community and social accounts get their own
+	// icon row, and /trust lives in the legal bar, so they leave the "More" text column.
+	footerGroups: (
+		[
+			['Product', 'Product'],
+			['Resources', 'Resources'],
+			['Company', 'More'],
+			['Community', 'More']
+		] as const
+	).map(([title, source]) => ({
 		title,
-		links: navigationRegistry.filter(
-			(item) => item.footerGroup === title && item.surfaces.includes('footer')
-		)
+		links: navigationRegistry.filter((item) => {
+			if (item.footerGroup !== source || !item.surfaces.includes('footer')) return false;
+			if (item.href === '/trust') return false;
+			const community = !item.href.startsWith('/') && item.href !== selfHostingDocsUrl;
+			return title === 'Community' ? community : title !== 'Company' || !community;
+		})
 	}))
 } as const;
 
@@ -1401,6 +1420,22 @@ export const faqs = [
 		answer:
 			'Your plan includes its listed people, workspaces, and AI writing tools. There are no AI credit packs or automatic overage charges. Each workspace has its own usage allowance. Tax is calculated at checkout.',
 		learnMore: { label: 'See what is included', href: '/pricing' }
+	},
+	{
+		id: 'agency-clients',
+		category: 'billing',
+		question: 'Can I keep each client separate?',
+		answer:
+			'Yes. Give each client their own workspace with its own accounts, posts, media and members. Plan limits for accounts, posts and storage apply to each workspace. The Agency plan includes the most workspaces.',
+		learnMore: { label: 'See OpenPost for agencies', href: '/agencies' }
+	},
+	{
+		id: 'client-approval',
+		category: 'publishing',
+		question: 'Can my client approve posts before they go out?',
+		answer:
+			'Yes. Send a post to a member with the Client role. They approve it or request changes, and the post can only be scheduled once its current version is approved. A client reviewer uses one member seat in that workspace.',
+		learnMore: { label: 'See how client approval works', href: '/agencies' }
 	},
 	{
 		id: 'privacy',

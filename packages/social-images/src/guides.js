@@ -6,6 +6,7 @@ export const marketingGuides = [
     slug: "best-social-media-tools-for-solo-founders",
     thumbnail: "post-preview-generator",
     reviewedAt: "2026-10-22",
+    pageTitle: "Best social media tools for solo founders - OpenPost",
     question: "What are the best social media tools for solo founders?",
     socialDescription:
       "Compare Buffer, OpenPost, Postiz, and FeedHive against your publishing workflow, account needs, plan limits, and self-hosting costs.",
@@ -70,6 +71,7 @@ export const marketingGuides = [
     slug: "turn-product-updates-into-social-media-posts",
     thumbnail: "thread-splitter",
     reviewedAt: "2026-09-05",
+    pageTitle: "Turn product updates into social media posts - OpenPost",
     question: "How do I turn product updates into social media posts?",
     socialDescription:
       "Turn one verified product update into destination-specific social posts, with separate text, media, and calls to action.",
@@ -108,6 +110,7 @@ export const marketingGuides = [
     slug: "schedule-social-media-posts-on-multiple-platforms",
     thumbnail: "best-time-to-post-calculator",
     reviewedAt: "2026-09-05",
+    pageTitle: "Schedule social media posts on multiple platforms - OpenPost",
     question: "How do I schedule social media posts on multiple platforms?",
     socialDescription:
       "Schedule one source idea across several platforms while checking account permissions, media rules, timezones, and partial failures.",

@@ -1,5 +1,5 @@
 import type { RequestHandler } from './$types';
-import { marketingRouteManifest, marketingSiteUrl } from '@openpost/social-images';
+import { marketingRouteManifest } from '@openpost/social-images';
 
 export const prerender = true;
 
@@ -18,7 +18,7 @@ export const GET: RequestHandler = () => {
 ${marketingRouteManifest
 	.map(
 		(route) => `  <url>
-    <loc>${escapeXml(`${marketingSiteUrl}${route.path}`)}</loc>
+    <loc>${escapeXml(route.canonical)}</loc>${route.lastModified ? `\n    <lastmod>${route.lastModified}</lastmod>` : ''}
     <priority>${route.priority}</priority>
   </url>`
 	)

@@ -11,7 +11,8 @@ export const postizSocialLogos = {
 	pixelfed: 'Pixelfed.svg',
 	threads: 'Threads.svg',
 	tiktok: 'TikTok.svg',
-	x: 'X.svg'
+	x: 'X.svg',
+	youtube: 'YouTube.svg'
 } as const;
 
 export type PostizSocialLogo = keyof typeof postizSocialLogos;

@@ -1,15 +1,19 @@
 <script lang="ts">
 	import { ArrowUpRight, Mail, MessageCircle } from '@lucide/svelte';
 	import HeroAccent from '../_components/HeroAccent.svelte';
+	import PageHero from '../_components/PageHero.svelte';
+	import { reveal } from '../_components/motion/reveal';
 	import { supportMailUrl, supportEmail, discordCommunityUrl, docsUrl } from '../_marketing';
 </script>
 
 <section class="contact marketing-shell">
-	<header>
-		<h1 class="marketing-title">Let’s <HeroAccent>talk.</HeroAccent></h1>
-		<p>A question, an idea, or something not working?<br />We’d like to hear from you.</p>
-	</header>
-	<div class="contact-options">
+	<PageHero align="center">
+		{#snippet title()}Let’s <HeroAccent>talk.</HeroAccent>{/snippet}
+		{#snippet lead()}<p>
+				A question, an idea, or something not working?<br />We’d like to hear from you.
+			</p>{/snippet}
+	</PageHero>
+	<div class="contact-options" use:reveal>
 		<section class="email">
 			<Mail size={28} />
 			<h2>Ask us directly.</h2>
@@ -30,7 +34,7 @@
 			>
 		</section>
 	</div>
-	<div class="contact-more">
+	<div class="contact-more" use:reveal>
 		<div>
 			<h2>Looking for a walkthrough?</h2>
 			<p>
@@ -41,36 +45,22 @@
 				>Open the help centre <ArrowUpRight size={16} /></a
 			>
 		</div>
-		<div>
-			<h2>Found a security issue?</h2>
-			<p>Send a private report with the affected page and steps to reproduce it.</p>
+		<p class="security-line">
+			Found a security issue? Report it privately to
 			<a href="mailto:openpost+security@rgo.pt" class="focus-ring"
-				>openpost+security@rgo.pt <ArrowUpRight size={16} /></a
+				>openpost+security@rgo.pt <ArrowUpRight size={14} /></a
 			>
-		</div>
+		</p>
 	</div>
 </section>
 
 <style>
 	.contact {
-		padding-block: 72px;
-	}
-	header {
-		text-align: center;
-	}
-	h1 {
-		max-width: none;
-	}
-	header p {
-		font-size: 18px;
-		line-height: 1.7;
-		color: var(--muted-foreground);
-		margin: 28px auto 0;
+		padding-bottom: 72px;
 	}
 	.contact-options {
 		display: grid;
 		gap: 24px;
-		margin-top: 64px;
 	}
 	.contact-options section {
 		border-radius: 16px;
@@ -91,7 +81,8 @@
 		letter-spacing: -0.025em;
 		margin-top: 28px;
 	}
-	p {
+	.contact-options p,
+	.contact-more p {
 		margin-top: 20px;
 		line-height: 1.75;
 		max-width: 58ch;
@@ -132,12 +123,8 @@
 		font-size: 14px;
 	}
 	@media (min-width: 800px) {
-		.contact-options,
-		.contact-more {
+		.contact-options {
 			grid-template-columns: 1fr 1fr;
-		}
-		.contact-more {
-			gap: 80px;
 		}
 	}
 </style>

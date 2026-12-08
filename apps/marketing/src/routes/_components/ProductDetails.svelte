@@ -2,6 +2,7 @@
 	import { ditherSurface } from '@openpost/dither';
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 	import ThemeImage from './ThemeImage.svelte';
+	import { reveal, STAGGER_MS } from './motion/reveal';
 	const editors = [
 		{
 			name: 'Image Editor',
@@ -9,7 +10,7 @@
 			tone: 'lilac',
 			title: 'An image you can keep editing.',
 			description:
-				'Layers, text, background removal, and color tools. Export one image or a whole carousel.',
+				'Layers, text, background removal, and color tools for one image or a whole carousel.',
 			href: '/tools/social-media-image-editor',
 			baseLight: '/assets/screenshots/image-canvas-detail-light.webp',
 			baseDark: '/assets/screenshots/image-canvas-detail-dark.webp',
@@ -24,7 +25,7 @@
 			tone: 'blue',
 			title: 'A recording, ready to share.',
 			description:
-				'Record screen, camera, and mic. Cut clips, add captions, and adjust color and sound on a multitrack timeline.',
+				'Record your screen, camera, and mic, then cut and caption it on a multitrack timeline.',
 			href: '/tools/social-media-video-editor',
 			baseLight: '/assets/screenshots/video-preview-detail-light.webp',
 			baseDark: '/assets/screenshots/video-preview-detail-dark.webp',
@@ -41,13 +42,13 @@
 	class="product-details marketing-shell section-pad"
 	aria-labelledby="studio-title"
 >
-	<div class="section-head">
+	<div class="section-head" use:reveal>
 		<h2 id="studio-title" class="section-heading">Make the media<br />right here.</h2>
 		<p>Free browser editors. No account needed.<br />Export without watermarks.</p>
 	</div>
 	<div class="editors">
-		{#each editors as editor (editor.icon)}
-			<article class="editor">
+		{#each editors as editor, index (editor.icon)}
+			<article class="editor" use:reveal={{ delay: index * STAGGER_MS, kind: 'fade' }}>
 				<div data-dither-panel use:ditherSurface class="composition {editor.tone} {editor.icon}">
 					<ThemeImage
 						class="base"
@@ -95,6 +96,10 @@
 </section>
 
 <style>
+	.product-details {
+		/* The section above already ends with a full band; keep one rhythm, not two. */
+		padding-top: clamp(1.5rem, 3vw, 3rem);
+	}
 	.section-head {
 		display: flex;
 		justify-content: space-between;
@@ -131,6 +136,50 @@
 		object-fit: contain;
 		height: auto;
 		border-radius: 10px;
+	}
+	.composition :global(.detail) {
+		box-shadow: 0 18px 40px -18px color-mix(in oklch, var(--foreground) 35%, transparent);
+		transition: transform var(--theme-duration-slow, 240ms) var(--marketing-ease-out);
+	}
+	/* The two layers settle in once: the base first, the detail card a beat later. */
+	.editor:global([data-reveal='pending']) .composition :global(.base) {
+		opacity: 0;
+		transform: translateY(10px);
+	}
+	.editor:global([data-reveal='pending']) .composition :global(.detail) {
+		opacity: 0;
+		transform: translate(10px, 16px);
+	}
+	.editor:global([data-reveal='in']) .composition :global(.base),
+	.editor:global([data-reveal='in']) .composition :global(.detail) {
+		transition:
+			opacity var(--marketing-reveal-duration, 600ms) var(--marketing-ease-out),
+			transform var(--marketing-reveal-duration, 600ms) var(--marketing-ease-out);
+		transition-delay: calc(var(--reveal-delay, 0ms) + 80ms);
+	}
+	.editor:global([data-reveal='in']) .composition :global(.detail) {
+		transition-delay: calc(var(--reveal-delay, 0ms) + 220ms);
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.composition:hover :global(.detail) {
+			transform: translateY(-4px);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.editor:global([data-reveal='pending']) .composition :global(.base),
+		.editor:global([data-reveal='pending']) .composition :global(.detail) {
+			transform: none;
+		}
+		.editor:global([data-reveal='in']) .composition :global(.base),
+		.editor:global([data-reveal='in']) .composition :global(.detail) {
+			transition: opacity 200ms ease;
+		}
+		.composition :global(.detail) {
+			transition: none;
+		}
+		.composition:hover :global(.detail) {
+			transform: none;
+		}
 	}
 	.composition :global(.base) {
 		width: 84%;

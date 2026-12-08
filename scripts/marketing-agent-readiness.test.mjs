@@ -6,7 +6,11 @@ import test from "node:test";
 import { renderChangelogAtomFeed } from "../apps/marketing/src/lib/changelog-feed.ts";
 import { publicContentSignal, renderPublicRobots } from "../apps/marketing/src/lib/robots.ts";
 import { structuredDataForMarketingPage } from "../apps/marketing/src/routes/_structured-data.ts";
-import { resolveMarketingSocial } from "../packages/social-images/src/index.js";
+import { planCatalog } from "../packages/plan-catalog/src/index.ts";
+import {
+  marketingRouteManifest,
+  resolveMarketingSocial,
+} from "../packages/social-images/src/index.js";
 
 test("public crawler policy explicitly permits search, AI input, and model training", async () => {
   const robots = renderPublicRobots();
@@ -111,6 +115,61 @@ test("structured data joins each page to the product, site, and real operator", 
   assert.equal(faqPage["@type"], "FAQPage");
   assert.ok(faqPage.mainEntity.length >= 7);
   assert.equal(faqPage.mainEntity[0].acceptedAnswer["@type"], "Answer");
+});
+
+test("nested pages, guides and pricing carry breadcrumbs, articles and catalogue prices", () => {
+  const graphFor = (path) => {
+    const data = structuredDataForMarketingPage(resolveMarketingSocial(path));
+    // Emitted markup must survive a JSON round trip unchanged.
+    assert.deepEqual(JSON.parse(JSON.stringify(data)), data);
+    return data["@graph"];
+  };
+  const typeOf = (graph, type) => graph.find((node) => node["@type"] === type);
+
+  const platform = typeOf(graphFor("/platforms/mastodon"), "BreadcrumbList");
+  assert.deepEqual(
+    platform.itemListElement.map(({ position, name, item }) => [position, name, item]),
+    [
+      [1, "Home", "https://openpo.st"],
+      [2, "Platforms", "https://openpo.st/platforms"],
+      [3, "Mastodon", "https://openpo.st/platforms/mastodon"],
+    ],
+  );
+  assert.ok(typeOf(graphFor("/tools/utm-link-builder"), "BreadcrumbList"));
+  assert.equal(typeOf(graphFor("/pricing"), "BreadcrumbList"), undefined);
+
+  const guide = graphFor("/guides/openpost-vs-buffer");
+  const article = typeOf(guide, "Article");
+  assert.equal(article.headline, "OpenPost vs Buffer: which fits your content workflow?");
+  assert.match(article.dateModified, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(typeOf(guide, "BreadcrumbList").itemListElement[1].name, "Guides");
+
+  const software = (path) =>
+    graphFor(path).find((node) => node["@id"] === "https://openpo.st/#software");
+  const prices = software("/pricing").offers.map((offer) => Number(offer.price));
+  assert.deepEqual(prices, [...planCatalog.plans.map((plan) => plan.monthly_price_usd), 0]);
+  assert.ok(software("/").offers.length > 0);
+  assert.equal(software("/faq").offers, undefined);
+});
+
+test("every indexable marketing page has a distinct, search-sized title and description", () => {
+  const titles = new Set();
+  const descriptions = new Set();
+  for (const entry of marketingRouteManifest) {
+    assert.ok(
+      entry.title.length >= 30 && entry.title.length <= 60,
+      `${entry.path} title: ${entry.title}`,
+    );
+    assert.ok(
+      entry.description.length >= 95 && entry.description.length <= 160,
+      `${entry.path} description (${entry.description.length}): ${entry.description}`,
+    );
+    assert.doesNotMatch(`${entry.title} ${entry.description} ${entry.imageAlt}`, /\u2014/u);
+    titles.add(entry.title);
+    descriptions.add(entry.description);
+  }
+  assert.equal(titles.size, marketingRouteManifest.length);
+  assert.equal(descriptions.size, marketingRouteManifest.length);
 });
 
 test("changelog feed contains only dated stable releases and escaped content", () => {

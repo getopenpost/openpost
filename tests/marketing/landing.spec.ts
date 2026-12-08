@@ -96,7 +96,7 @@ test.describe("landing page", () => {
       const productScreenshots = page
         .locator('main img[src^="/assets/screenshots/"]')
         .filter({ visible: true });
-      await expect(productScreenshots).toHaveCount(8);
+      await expect(productScreenshots).toHaveCount(10);
       for (const image of await productScreenshots.all()) {
         await image.scrollIntoViewIfNeeded();
         await expect
@@ -135,6 +135,16 @@ test.describe("landing page", () => {
 
   test("landing content has no automated accessibility violations", async ({ page }) => {
     await page.goto("/");
+    // Hero items fade in on a full page load; measure contrast once they are fully opaque.
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          [...document.querySelectorAll(".enter")].every(
+            (element) => getComputedStyle(element).opacity === "1",
+          ),
+        ),
+      )
+      .toBe(true);
     const results = await new AxeBuilder({ page })
       .include("main")
       .withTags(["wcag2a", "wcag2aa", "wcag21aa"])

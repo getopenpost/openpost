@@ -20,7 +20,10 @@
 	type Plan = (typeof plans)[number];
 	const count = (value: number) => value.toLocaleString('en-US');
 	const gigabytes = (bytes: number) => `${bytes / 1_000_000_000} GB`;
+	// A real table, so the plain-text copy of this page that assistants read keeps one row per limit.
 	const limitRows = [
+		{ label: 'Included workspaces', value: (p: Plan) => count(p.limits.workspaces) },
+		{ label: 'People, including you', value: (p: Plan) => count(p.limits.team_members) },
 		{ label: 'Social accounts', value: (p: Plan) => count(p.limits.social_accounts) },
 		{
 			label: 'Scheduled posts / month',
@@ -76,15 +79,30 @@
 	<div id="limits" class="marketing-shell limits-grid scroll-mt-20">
 		<div use:reveal>
 			<h2 id="limits-title" class="block-title">Limits in each workspace</h2>
-			<p class="block-lead">The same on every plan. More workspaces means more of each.</p>
-			<dl class="limits-list">
-				{#each limitRows as row (row.label)}
-					<div>
-						<dt>{row.label}</dt>
-						<dd>{row.value(plans[0])}</dd>
-					</div>
-				{/each}
-			</dl>
+			<p class="block-lead">
+				Every workspace gets the same room. Bigger plans add workspaces and people.
+			</p>
+			<table class="limits-table">
+				<caption class="sr-only">Limits by plan</caption>
+				<thead>
+					<tr>
+						<th scope="col"><span class="sr-only">Limit</span></th>
+						{#each plans as plan (plan.id)}
+							<th scope="col">{plan.name}</th>
+						{/each}
+					</tr>
+				</thead>
+				<tbody>
+					{#each limitRows as row (row.label)}
+						<tr>
+							<th scope="row">{row.label}</th>
+							{#each plans as plan (plan.id)}
+								<td>{row.value(plan)}</td>
+							{/each}
+						</tr>
+					{/each}
+				</tbody>
+			</table>
 		</div>
 		<div class="purchase-details-list">
 			<details class="purchase-details">
@@ -208,21 +226,34 @@
 		font-size: 1.0625rem;
 		line-height: 1.6;
 	}
-	.limits-list {
+	.limits-table {
+		width: 100%;
 		margin-top: 1.5rem;
-		border-top: 1px solid var(--border);
-	}
-	.limits-list > div {
-		display: flex;
-		justify-content: space-between;
-		gap: 1rem;
-		padding-block: 0.875rem;
-		border-bottom: 1px solid var(--border);
+		border-collapse: collapse;
 		font-size: 1rem;
 	}
-	.limits-list dd {
+	.limits-table th,
+	.limits-table td {
+		padding: 0.875rem 0 0.875rem 1rem;
+		border-bottom: 1px solid var(--border);
+		text-align: end;
+	}
+	.limits-table th:first-child {
+		padding-inline-start: 0;
+		text-align: start;
+	}
+	.limits-table thead th {
+		color: var(--muted-foreground);
+		font-size: 0.875rem;
+		font-weight: 500;
+	}
+	.limits-table tbody th {
+		font-weight: 400;
+	}
+	.limits-table td {
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
 	}
 	.purchase-details-list {
 		align-self: start;

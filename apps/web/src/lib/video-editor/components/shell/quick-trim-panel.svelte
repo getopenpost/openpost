@@ -114,18 +114,13 @@
 						<span class="w-4 shrink-0 text-[var(--video-editor-muted)] tabular-nums"
 							>{index + 1}</span
 						>
-						<Tip label={m.video_editor_quick_trim_go_to()}>
-							{#snippet trigger(props)}
-								<button
-									{...props}
-									type="button"
-									class="min-w-0 flex-1 truncate text-start tabular-nums focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-									onclick={() => onseek(row.start)}
-								>
-									<bdi dir="ltr">{formatRangeTime(row.start)} – {formatRangeTime(row.end)}</bdi>
-								</button>
-							{/snippet}
-						</Tip>
+						<button
+							type="button"
+							class="min-w-0 flex-1 truncate text-start tabular-nums focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+							onclick={() => onseek(row.start)}
+						>
+							<bdi dir="ltr">{formatRangeTime(row.start)} – {formatRangeTime(row.end)}</bdi>
+						</button>
 						<span class="shrink-0 text-[var(--video-editor-muted)] tabular-nums">
 							{m.video_editor_export_seconds({ value: (row.end - row.start).toFixed(1) })}
 						</span>

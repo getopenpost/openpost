@@ -916,24 +916,19 @@
 						class="h-11 sm:h-9 [&::-webkit-search-cancel-button]:hidden {search ? 'pe-9' : ''}"
 					/>
 					{#if search}
-						<Tip label={m.posts_clear_search()}>
-							{#snippet trigger(tipProps)}
-								<Button
-									{...tipProps}
-									type="button"
-									variant="ghost"
-									size="icon-sm"
-									class="absolute end-1 top-1/2 size-7 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-									aria-label={m.posts_clear_search()}
-									onclick={() => {
-										search = '';
-										clearSelectedConversation();
-									}}
-								>
-									<ThemeIcon role="close" class="size-3.5" />
-								</Button>
-							{/snippet}
-						</Tip>
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon-sm"
+							class="absolute end-1 top-1/2 size-7 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+							aria-label={m.posts_clear_search()}
+							onclick={() => {
+								search = '';
+								clearSelectedConversation();
+							}}
+						>
+							<ThemeIcon role="close" class="size-3.5" />
+						</Button>
 					{/if}
 				</div>
 				<InboxReadSwitch
@@ -1109,20 +1104,15 @@
 				>
 					{#if selected}
 						<header class="flex min-h-16 items-center gap-3 border-b px-3 sm:px-4">
-							<Tip label={m.messages_back()}>
-								{#snippet trigger(tipProps)}
-									<Button
-										{...tipProps}
-										variant="ghost"
-										size="icon"
-										class="lg:hidden"
-										aria-label={m.messages_back()}
-										onclick={() => (selectedId = '')}
-									>
-										<ThemeIcon role="arrow-left" class="size-4" />
-									</Button>
-								{/snippet}
-							</Tip>
+							<Button
+								variant="ghost"
+								size="icon"
+								class="lg:hidden"
+								aria-label={m.messages_back()}
+								onclick={() => (selectedId = '')}
+							>
+								<ThemeIcon role="arrow-left" class="size-4" />
+							</Button>
 							<div class="min-w-0 flex-1">
 								<h2 class="truncate text-sm font-semibold">{counterpartLabel(selected)}</h2>
 								<p class="truncate text-xs text-muted-foreground">{selected.counterpart_handle}</p>

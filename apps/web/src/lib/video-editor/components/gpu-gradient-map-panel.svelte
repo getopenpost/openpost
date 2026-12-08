@@ -5,7 +5,7 @@
 	one undoable update; the stop list never drops below two entries.
 -->
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import ColorPicker from '#lib/components/color-picker.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -95,13 +95,11 @@
 
 {#if presetParam}
 	<label class="flex items-center gap-2 text-xs" class:opacity-50={disabled}>
-		<Tip label={gpuParamLabel(presetParam)}>
-			{#snippet trigger(props)}
-				<span {...props} class="w-20 shrink-0 truncate text-[var(--video-editor-muted)]">
-					{gpuParamLabel(presetParam)}
-				</span>
-			{/snippet}
-		</Tip>
+		<TruncatedText
+			text={gpuParamLabel(presetParam)}
+			as="span"
+			class="w-20 shrink-0 text-[var(--video-editor-muted)]"
+		/>
 		<AppSelect
 			class="h-[25px] min-w-0 flex-1 text-[11px]"
 			value={preset}
@@ -134,20 +132,15 @@
 				onChange={(next) => liveStop(index, next)}
 				onCommit={(next) => setStop(index, next)}
 			/>
-			<Tip label={m.video_editor_gradient_remove_stop()}>
-				{#snippet trigger(props)}
-					<button
-						{...props}
-						type="button"
-						class="flex size-6 shrink-0 items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-35"
-						disabled={disabled || stops.length <= 2}
-						aria-label={m.video_editor_gradient_remove_stop()}
-						onclick={() => removeStop(index)}
-					>
-						<ThemeIcon role="delete" class="size-3" />
-					</button>
-				{/snippet}
-			</Tip>
+			<button
+				type="button"
+				class="flex size-6 shrink-0 items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-35"
+				disabled={disabled || stops.length <= 2}
+				aria-label={m.video_editor_gradient_remove_stop()}
+				onclick={() => removeStop(index)}
+			>
+				<ThemeIcon role="delete" class="size-3" />
+			</button>
 		</div>
 	{/each}
 	<div class="flex items-center gap-1 py-1">

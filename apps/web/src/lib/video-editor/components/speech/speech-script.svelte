@@ -708,17 +708,12 @@
 				data-transcript-paragraph={first.id}
 				use:measureParagraph
 			>
-				<Tip label={timelineStore.itemById.get(first.sourceItemId)?.label ?? ''}>
-					{#snippet trigger(props)}
-						<button
-							{...props}
-							type="button"
-							class="h-7 self-start text-start text-xs text-[var(--video-editor-muted)] tabular-nums hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
-							onclick={() => setCurrentFrame(first.timelineStartFrame)}
-							>{formatSpeechTime(first.timelineStartFrame, fps)}</button
-						>
-					{/snippet}
-				</Tip>
+				<button
+					type="button"
+					class="h-7 self-start text-start text-xs text-[var(--video-editor-muted)] tabular-nums hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
+					onclick={() => setCurrentFrame(first.timelineStartFrame)}
+					>{formatSpeechTime(first.timelineStartFrame, fps)}</button
+				>
 				<p class="text-sm leading-6 break-words text-[var(--video-editor-text)]" dir="auto">
 					{#each paragraph as index (words[index]!.id)}
 						{@const word = words[index]!}
@@ -865,17 +860,12 @@
 							>
 						{/snippet}
 					</Tip>
-					<Tip label={m.common_close()}>
-						{#snippet trigger(props)}
-							<Button
-								{...props}
-								size="icon-xs"
-								variant="ghost"
-								aria-label={m.common_close()}
-								onclick={clearSelection}><ThemeIcon role="close" class="size-3.5" /></Button
-							>
-						{/snippet}
-					</Tip>
+					<Button
+						size="icon-xs"
+						variant="ghost"
+						aria-label={m.common_close()}
+						onclick={clearSelection}><ThemeIcon role="close" class="size-3.5" /></Button
+					>
 				{/if}
 			</div>
 		{/if}

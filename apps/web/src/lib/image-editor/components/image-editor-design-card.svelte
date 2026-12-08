@@ -1,7 +1,6 @@
 <!-- One card for a saved design, whether it lives in the workspace or only in this browser. -->
 <script lang="ts">
 	import TruncatedName from './truncated-name.svelte';
-	import IconTooltip from './icon-tooltip.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import ProjectStorageStatus from '#lib/components/project-storage-status.svelte';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
@@ -85,19 +84,14 @@
 		</div>
 	</a>
 	{#if ondelete}
-		<IconTooltip label={deleteLabel ?? ''}>
-			{#snippet trigger(props)}
-				<Button
-					{...props}
-					variant="ghost"
-					size="icon-sm"
-					class="absolute end-2 top-2 bg-background/90 [@media(pointer:coarse)]:size-11"
-					onclick={ondelete}
-					aria-label={deleteLabel}
-				>
-					<ThemeIcon role="delete" />
-				</Button>
-			{/snippet}
-		</IconTooltip>
+		<Button
+			variant="ghost"
+			size="icon-sm"
+			class="absolute end-2 top-2 bg-background/90 [@media(pointer:coarse)]:size-11"
+			onclick={ondelete}
+			aria-label={deleteLabel}
+		>
+			<ThemeIcon role="delete" />
+		</Button>
 	{/if}
 </div>

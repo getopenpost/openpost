@@ -1,4 +1,5 @@
 <script lang="ts">
+	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { isAbortError, toUserMessage } from '#lib/errors.ts';
 	import { formatTimelinePreviewTimecode } from '../preview/timeline-preview-scrub';
 	import { createVideoScrubber } from '../preview/video-scrubber';
@@ -6,7 +7,6 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import { mergeProps } from 'bits-ui';
 	import { showToast } from '#lib/toast.ts';
 	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
@@ -823,27 +823,20 @@
 		<span class="text-xs font-medium text-muted-foreground">
 			{m.video_editor_source_monitor()}
 		</span>
-		<Tip label={media?.fileName ?? m.video_editor_source_missing()}>
-			{#snippet trigger(props)}
-				<span {...props} class="min-w-0 flex-1 truncate text-xs text-foreground">
-					{media?.fileName ?? m.video_editor_source_missing()}
-				</span>
-			{/snippet}
-		</Tip>
+		<TruncatedText
+			text={media?.fileName ?? m.video_editor_source_missing()}
+			as="span"
+			class="min-w-0 flex-1 text-xs text-foreground"
+		/>
 		{#if !rangeAction}
-			<Tip label={m.video_editor_source_close()}>
-				{#snippet trigger(props)}
-					<button
-						{...props}
-						type="button"
-						class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-						aria-label={m.video_editor_source_close()}
-						onclick={onclose}
-					>
-						<ThemeIcon role="close" class="size-3.5" />
-					</button>
-				{/snippet}
-			</Tip>
+			<button
+				type="button"
+				class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+				aria-label={m.video_editor_source_close()}
+				onclick={onclose}
+			>
+				<ThemeIcon role="close" class="size-3.5" />
+			</button>
 		{/if}
 	</header>
 
@@ -960,21 +953,16 @@
 					aria-hidden="true"
 				></div>
 				<!-- The move bar sits below the scrubber so clicks on the track always seek. -->
-				<Tip label={m.video_editor_source_move_range()}>
-					{#snippet trigger(props)}
-						<button
-							{...props}
-							type="button"
-							class="absolute top-[1.1875rem] z-20 h-1.5 cursor-grab touch-none rounded-full bg-[var(--timeline-selection)] opacity-70 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--canvas-handle)] active:cursor-grabbing"
-							style={`left:${selectionLeft}%;width:${selectionWidth}%`}
-							aria-label={m.video_editor_source_move_range()}
-							data-source-range-move
-							onpointerdowncapture={startRangeDrag}
-							onpointermovecapture={dragRange}
-							onkeydown={handleRangeKeydown}
-						></button>
-					{/snippet}
-				</Tip>
+				<button
+					type="button"
+					class="absolute top-[1.1875rem] z-20 h-1.5 cursor-grab touch-none rounded-full bg-[var(--timeline-selection)] opacity-70 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--canvas-handle)] active:cursor-grabbing"
+					style={`left:${selectionLeft}%;width:${selectionWidth}%`}
+					aria-label={m.video_editor_source_move_range()}
+					data-source-range-move
+					onpointerdowncapture={startRangeDrag}
+					onpointermovecapture={dragRange}
+					onkeydown={handleRangeKeydown}
+				></button>
 			{/if}
 			<Slider
 				class="source-scrubber absolute inset-x-0 top-0 z-10 h-5 w-full"
@@ -992,42 +980,31 @@
 			{#if marksActive}
 				{#each ['in', 'out'] as const as edge (edge)}
 					{@const frame = edge === 'in' ? inPoint : outPoint}
-					<Tip
-						label={edge === 'in'
+					<button
+						onpointerdown={(event: PointerEvent) => {
+							event.stopPropagation();
+							pause();
+							if (event.currentTarget instanceof HTMLElement)
+								event.currentTarget.setPointerCapture(event.pointerId);
+						}}
+						onpointermove={(event: PointerEvent) => dragMark(event, edge)}
+						onkeydown={(event: KeyboardEvent) => markKeydown(event, edge)}
+						type="button"
+						role="slider"
+						class="absolute top-0 z-30 h-5 w-2.5 cursor-ew-resize touch-none border-y-2 border-[var(--timeline-selection)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ring)] {edge ===
+						'in'
+							? 'border-s-2'
+							: '-translate-x-full border-e-2'}"
+						style={`left:${(frame / durationFrames) * 100}%`}
+						aria-label={edge === 'in'
 							? m.video_editor_source_in_point()
 							: m.video_editor_source_out_point()}
-						hint={formatTimecode(frame)}
-					>
-						{#snippet trigger(props)}
-							<button
-								{...mergeProps(props, {
-									onpointerdown: (event: PointerEvent) => {
-										event.stopPropagation();
-										pause();
-										if (event.currentTarget instanceof HTMLElement)
-											event.currentTarget.setPointerCapture(event.pointerId);
-									},
-									onpointermove: (event: PointerEvent) => dragMark(event, edge),
-									onkeydown: (event: KeyboardEvent) => markKeydown(event, edge)
-								})}
-								type="button"
-								role="slider"
-								class="absolute top-0 z-30 h-5 w-2.5 cursor-ew-resize touch-none border-y-2 border-[var(--timeline-selection)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ring)] {edge ===
-								'in'
-									? 'border-s-2'
-									: '-translate-x-full border-e-2'}"
-								style={`left:${(frame / durationFrames) * 100}%`}
-								aria-label={edge === 'in'
-									? m.video_editor_source_in_point()
-									: m.video_editor_source_out_point()}
-								aria-valuemin={edge === 'in' ? 0 : inPoint + 1}
-								aria-valuemax={edge === 'in' ? outPoint - 1 : durationFrames}
-								aria-valuenow={frame}
-								aria-valuetext={formatTimecode(frame)}
-								data-source-mark={edge}
-							></button>
-						{/snippet}
-					</Tip>
+						aria-valuemin={edge === 'in' ? 0 : inPoint + 1}
+						aria-valuemax={edge === 'in' ? outPoint - 1 : durationFrames}
+						aria-valuenow={frame}
+						aria-valuetext={formatTimecode(frame)}
+						data-source-mark={edge}
+					></button>
 				{/each}
 			{/if}
 		</div>

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { client } from '#lib/api/client.ts';
 	import type { operations } from '#lib/api/types.js';
@@ -498,34 +497,24 @@
 											class="flex min-h-10 w-full items-center justify-end gap-1 border-t px-2 py-1"
 										>
 											{#if canEditPrompt(prompt)}
-												<Tip label={m.prompts_edit_title()}>
-													{#snippet trigger(tipProps)}
-														<Button
-															{...tipProps}
-															variant="ghost"
-															size="icon-sm"
-															onclick={(event) => openPromptEditor(prompt, event)}
-															aria-label={m.prompts_edit_title()}
-														>
-															<ThemeIcon role="edit" class="size-3.5" />
-														</Button>
-													{/snippet}
-												</Tip>
+												<Button
+													variant="ghost"
+													size="icon-sm"
+													onclick={(event) => openPromptEditor(prompt, event)}
+													aria-label={m.prompts_edit_title()}
+												>
+													<ThemeIcon role="edit" class="size-3.5" />
+												</Button>
 											{/if}
-											<Tip label={m.prompts_delete()}>
-												{#snippet trigger(tipProps)}
-													<Button
-														{...tipProps}
-														variant="ghost"
-														size="icon-sm"
-														class="text-muted-foreground hover:text-destructive"
-														onclick={() => requestDeletePrompt(prompt)}
-														aria-label={m.prompts_delete()}
-													>
-														<ThemeIcon role="delete" class="size-3.5" />
-													</Button>
-												{/snippet}
-											</Tip>
+											<Button
+												variant="ghost"
+												size="icon-sm"
+												class="text-muted-foreground hover:text-destructive"
+												onclick={() => requestDeletePrompt(prompt)}
+												aria-label={m.prompts_delete()}
+											>
+												<ThemeIcon role="delete" class="size-3.5" />
+											</Button>
 										</div>
 									{/if}
 								</article>

@@ -360,20 +360,15 @@
 							<span class="min-w-0 flex-1 text-xs font-medium">
 								{m.image_editor_gradient_stop({ number: index + 1 })}
 							</span>
-							<IconTooltip label={m.image_editor_remove_gradient_stop({ number: index + 1 })}>
-								{#snippet trigger(props)}
-									<Button
-										{...props}
-										variant="ghost"
-										size="icon-xs"
-										disabled={!editor.canEdit || (background.gradient?.stops.length ?? 0) <= 2}
-										aria-label={m.image_editor_remove_gradient_stop({ number: index + 1 })}
-										onclick={() => removeGradientStop(index)}
-									>
-										<ThemeIcon role="delete" />
-									</Button>
-								{/snippet}
-							</IconTooltip>
+							<Button
+								variant="ghost"
+								size="icon-xs"
+								disabled={!editor.canEdit || (background.gradient?.stops.length ?? 0) <= 2}
+								aria-label={m.image_editor_remove_gradient_stop({ number: index + 1 })}
+								onclick={() => removeGradientStop(index)}
+							>
+								<ThemeIcon role="delete" />
+							</Button>
 						</div>
 						<ColorPicker
 							label={m.image_editor_gradient_stop_color({ number: index + 1 })}

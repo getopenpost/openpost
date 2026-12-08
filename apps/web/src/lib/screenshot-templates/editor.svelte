@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import { mergeProps } from 'bits-ui';
 	import { formatShortcut } from '#lib/shortcuts.ts';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -426,24 +425,19 @@
 	aria-busy={busy}
 >
 	<EditorHeader>
-		{#snippet identity()}<Tip label={m.common_back()}>
-				{#snippet trigger(tipProps)}
-					<Button
-						{...tipProps}
-						href={onBack ? undefined : backURL}
-						onclick={onBack
-							? async () => {
-									await save()
-										.then(() => onBack?.())
-										.catch(failure);
-								}
-							: undefined}
-						variant="ghost"
-						size="icon-sm"
-						aria-label={m.common_back()}><ThemeIcon role="arrow-left" class="size-4" /></Button
-					>
-				{/snippet}
-			</Tip><span class="truncate text-sm font-medium">{m.common_templates()}</span>{/snippet}
+		{#snippet identity()}<Button
+				href={onBack ? undefined : backURL}
+				onclick={onBack
+					? async () => {
+							await save()
+								.then(() => onBack?.())
+								.catch(failure);
+						}
+					: undefined}
+				variant="ghost"
+				size="icon-sm"
+				aria-label={m.common_back()}><ThemeIcon role="arrow-left" class="size-4" /></Button
+			><span class="truncate text-sm font-medium">{m.common_templates()}</span>{/snippet}
 		{#snippet workspaces()}<span class="hidden text-xs text-muted-foreground sm:inline"
 				>{templateName(doc.template_id)}</span
 			>{/snippet}
@@ -520,18 +514,14 @@
 					<DropdownMenu.Root bind:open={exportMenuOpen}>
 						<DropdownMenu.Trigger>
 							{#snippet child({ props })}
-								<Tip label={m.common_more_actions()}>
-									{#snippet trigger(tipProps)}
-										<Button
-											{...mergeProps(tipProps, props)}
-											variant="outline"
-											size="icon-sm"
-											aria-label={m.common_more_actions()}
-										>
-											<ThemeIcon role="more-horizontal" class="size-4" />
-										</Button>
-									{/snippet}
-								</Tip>{/snippet}</DropdownMenu.Trigger
+								<Button
+									{...props}
+									variant="outline"
+									size="icon-sm"
+									aria-label={m.common_more_actions()}
+								>
+									<ThemeIcon role="more-horizontal" class="size-4" />
+								</Button>{/snippet}</DropdownMenu.Trigger
 						><DropdownMenu.Content align="end">
 							<DropdownMenu.Item
 								disabled={busy || exportUnavailable || previewRejected}

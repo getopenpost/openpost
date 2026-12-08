@@ -8,7 +8,6 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
 	import type { HTMLButtonAttributes } from 'svelte/elements';
-	import { mergeProps } from 'bits-ui';
 	import { m } from '#lib/paraglide/messages.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { Tip } from '#lib/components/ui/tooltip/index.ts';
@@ -323,29 +322,20 @@
 				}}
 			/>
 		{:else}
-			<Tip
-				label={m.video_editor_track_clip_count({ name: track.name, count: clipCount })}
-				hint={m.video_editor_track_name_tip()}
-				shortcut={renameShortcut}
+			<button
+				type="button"
+				dir="auto"
+				class="min-h-5 min-w-0 flex-1 cursor-grab touch-none truncate rounded-sm px-0.5 text-start text-[11px] font-medium text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] active:cursor-grabbing [@media(pointer:coarse)]:min-h-11"
+				aria-pressed={selected}
+				aria-keyshortcuts={nameAriaKeyShortcuts || undefined}
+				data-track-primary-control
+				onclick={onselect}
+				onpointerdown={onreorderpointerdown}
+				ondblclick={startRename}
+				onkeydown={nameKeydown}
 			>
-				{#snippet trigger(props)}
-					<button
-						{...props}
-						type="button"
-						dir="auto"
-						class="min-h-5 min-w-0 flex-1 cursor-grab touch-none truncate rounded-sm px-0.5 text-start text-[11px] font-medium text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] active:cursor-grabbing [@media(pointer:coarse)]:min-h-11"
-						aria-pressed={selected}
-						aria-keyshortcuts={nameAriaKeyShortcuts || undefined}
-						data-track-primary-control
-						onclick={onselect}
-						onpointerdown={onreorderpointerdown}
-						ondblclick={startRename}
-						onkeydown={nameKeydown}
-					>
-						{#if showName}{track.name}{:else}<span class="sr-only">{track.name}</span>{/if}
-					</button>
-				{/snippet}
-			</Tip>
+				{#if showName}{track.name}{:else}<span class="sr-only">{track.name}</span>{/if}
+			</button>
 		{/if}
 	</div>
 
@@ -399,19 +389,15 @@
 		>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props: menuProps })}
-					<Tip label={m.video_editor_track_more_actions()}>
-						{#snippet trigger(tipProps)}
-							<button
-								{...mergeProps(menuProps, tipProps)}
-								type="button"
-								class="{stateButton} opacity-60"
-								data-track-primary-control
-								aria-label={m.video_editor_track_more_actions()}
-							>
-								<ThemeIcon role="more-horizontal" class="size-3" />
-							</button>
-						{/snippet}
-					</Tip>
+					<button
+						{...menuProps}
+						type="button"
+						class="{stateButton} opacity-60"
+						data-track-primary-control
+						aria-label={m.video_editor_track_more_actions()}
+					>
+						<ThemeIcon role="more-horizontal" class="size-3" />
+					</button>
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content

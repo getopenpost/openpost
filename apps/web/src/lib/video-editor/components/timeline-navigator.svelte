@@ -1,8 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
-	import { mergeProps } from 'bits-ui';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 	import {
 		buildTimelineDensityBuckets,
@@ -326,42 +324,30 @@
 			onkeydown={onThumbKeydown}
 			onclick={(event) => event.stopPropagation()}
 		>
-			<Tip label={m.video_editor_timeline_navigator_zoom_start()}>
-				{#snippet trigger(props)}
-					<button
-						{...mergeProps(props, {
-							onpointerdown: (event: PointerEvent) => startDrag(event, 'left'),
-							onkeydown: (event: KeyboardEvent) => onHandleKeydown(event, 'left'),
-							onclick: (event: MouseEvent) => event.stopPropagation()
-						})}
-						type="button"
-						class="relative z-20 flex h-full w-3 shrink-0 cursor-ew-resize items-center justify-center focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:w-11"
-						aria-label={m.video_editor_timeline_navigator_zoom_start()}
-					>
-						<span class="size-1 rounded-full bg-[var(--video-editor-text)] opacity-85"></span>
-					</button>
-				{/snippet}
-			</Tip>
+			<button
+				onpointerdown={(event: PointerEvent) => startDrag(event, 'left')}
+				onkeydown={(event: KeyboardEvent) => onHandleKeydown(event, 'left')}
+				onclick={(event: MouseEvent) => event.stopPropagation()}
+				type="button"
+				class="relative z-20 flex h-full w-3 shrink-0 cursor-ew-resize items-center justify-center focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:w-11"
+				aria-label={m.video_editor_timeline_navigator_zoom_start()}
+			>
+				<span class="size-1 rounded-full bg-[var(--video-editor-text)] opacity-85"></span>
+			</button>
 			<span
 				class="h-0.5 w-8 max-w-[35%] rounded-full bg-[var(--video-editor-text)] opacity-30"
 				aria-hidden="true"
 			></span>
-			<Tip label={m.video_editor_timeline_navigator_zoom_end()}>
-				{#snippet trigger(props)}
-					<button
-						{...mergeProps(props, {
-							onpointerdown: (event: PointerEvent) => startDrag(event, 'right'),
-							onkeydown: (event: KeyboardEvent) => onHandleKeydown(event, 'right'),
-							onclick: (event: MouseEvent) => event.stopPropagation()
-						})}
-						type="button"
-						class="relative z-20 flex h-full w-3 shrink-0 cursor-ew-resize items-center justify-center focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:w-11"
-						aria-label={m.video_editor_timeline_navigator_zoom_end()}
-					>
-						<span class="size-1 rounded-full bg-[var(--video-editor-text)] opacity-85"></span>
-					</button>
-				{/snippet}
-			</Tip>
+			<button
+				onpointerdown={(event: PointerEvent) => startDrag(event, 'right')}
+				onkeydown={(event: KeyboardEvent) => onHandleKeydown(event, 'right')}
+				onclick={(event: MouseEvent) => event.stopPropagation()}
+				type="button"
+				class="relative z-20 flex h-full w-3 shrink-0 cursor-ew-resize items-center justify-center focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:w-11"
+				aria-label={m.video_editor_timeline_navigator_zoom_end()}
+			>
+				<span class="size-1 rounded-full bg-[var(--video-editor-text)] opacity-85"></span>
+			</button>
 		</div>
 	</div>
 </div>

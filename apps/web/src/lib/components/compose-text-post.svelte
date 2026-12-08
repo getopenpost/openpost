@@ -2,7 +2,6 @@
 	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { formatWallClockTime } from '#lib/relative-time.ts';
 	import { readLocalStorage, writeLocalStorage } from '#lib/safe-storage.ts';
-	import { mergeProps } from 'bits-ui';
 	import {
 		accountMentionMinimumQueryLength,
 		joinPostText,
@@ -5821,29 +5820,25 @@
 									<div class="relative flex gap-3 {isThread ? 'ps-7' : ''}">
 										{#if isThread}
 											<div class="relative flex flex-col items-center pt-3">
-												<Tip label={m.common_drag_to_reorder()}>
-													{#snippet trigger(tipProps)}
-														<button
-															type="button"
-															class="drag-handle group/handle relative z-10 -ms-6 flex size-11 cursor-grab items-center justify-center text-xs font-medium text-muted-foreground tabular-nums active:cursor-grabbing md:-ms-4 md:size-6 [@media(pointer:coarse)]:size-11"
-															aria-label={`${m.compose_thread_post({ number: i + 1 })}. ${m.common_drag_to_reorder()}`}
-															{...mergeProps(tipProps, handle as Parameters<typeof mergeProps>[1])}
+												<button
+													type="button"
+													class="drag-handle group/handle relative z-10 -ms-6 flex size-11 cursor-grab items-center justify-center text-xs font-medium text-muted-foreground tabular-nums active:cursor-grabbing md:-ms-4 md:size-6 [@media(pointer:coarse)]:size-11"
+													aria-label={`${m.compose_thread_post({ number: i + 1 })}. ${m.common_drag_to_reorder()}`}
+													{...handle}
+												>
+													<span
+														class="flex size-6 items-center justify-center rounded-full border bg-background transition-colors group-hover/handle:bg-muted group-hover/handle:text-foreground"
+													>
+														<span
+															class="group-hover/handle:hidden group-focus-visible/handle:hidden"
+															aria-hidden="true">{i + 1}</span
 														>
-															<span
-																class="flex size-6 items-center justify-center rounded-full border bg-background transition-colors group-hover/handle:bg-muted group-hover/handle:text-foreground"
-															>
-																<span
-																	class="group-hover/handle:hidden group-focus-visible/handle:hidden"
-																	aria-hidden="true">{i + 1}</span
-																>
-																<ThemeIcon
-																	role="drag"
-																	class="hidden size-3.5 group-hover/handle:block group-focus-visible/handle:block"
-																/>
-															</span>
-														</button>
-													{/snippet}
-												</Tip>
+														<ThemeIcon
+															role="drag"
+															class="hidden size-3.5 group-hover/handle:block group-focus-visible/handle:block"
+														/>
+													</span>
+												</button>
 											</div>
 										{/if}
 
@@ -5898,19 +5893,14 @@
 															<li>{message}</li>
 														{/each}
 													</ul>
-													<Tip label={m.common_dismiss()}>
-														{#snippet trigger(tipProps)}
-															<button
-																{...tipProps}
-																type="button"
-																class="flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-destructive/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-																onclick={() => (composerMedia.pasteMediaFeedback = null)}
-																aria-label={m.common_dismiss()}
-															>
-																<ThemeIcon role="close" class="size-3.5" />
-															</button>
-														{/snippet}
-													</Tip>
+													<button
+														type="button"
+														class="flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-destructive/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+														onclick={() => (composerMedia.pasteMediaFeedback = null)}
+														aria-label={m.common_dismiss()}
+													>
+														<ThemeIcon role="close" class="size-3.5" />
+													</button>
 												</div>
 											{/if}
 
@@ -6105,19 +6095,14 @@
 												{/if}
 											{/if}
 											{#if isThread}
-												<Tip label={m.compose_remove_post()}>
-													{#snippet trigger(tipProps)}
-														<button
-															{...tipProps}
-															type="button"
-															class="absolute end-0 top-1 z-20 flex size-11 items-center justify-center rounded-md text-muted-foreground opacity-70 transition-opacity hover:bg-muted hover:text-destructive focus-visible:opacity-100 md:top-3 md:size-7 md:opacity-0 md:group-hover/post:opacity-100 [@media(pointer:coarse)]:size-11"
-															onclick={() => removePost(i)}
-															aria-label={m.compose_remove_post()}
-														>
-															<ThemeIcon role="delete" class="h-3.5 w-3.5" />
-														</button>
-													{/snippet}
-												</Tip>
+												<button
+													type="button"
+													class="absolute end-0 top-1 z-20 flex size-11 items-center justify-center rounded-md text-muted-foreground opacity-70 transition-opacity hover:bg-muted hover:text-destructive focus-visible:opacity-100 md:top-3 md:size-7 md:opacity-0 md:group-hover/post:opacity-100 [@media(pointer:coarse)]:size-11"
+													onclick={() => removePost(i)}
+													aria-label={m.compose_remove_post()}
+												>
+													<ThemeIcon role="delete" class="h-3.5 w-3.5" />
+												</button>
 											{/if}
 										</div>
 									</div>

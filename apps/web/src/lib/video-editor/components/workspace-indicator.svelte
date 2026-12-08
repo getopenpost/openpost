@@ -1,4 +1,5 @@
 <script lang="ts">
+	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { mergeProps } from 'bits-ui';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Tip } from '#lib/components/ui/tooltip/index.ts';
@@ -81,13 +82,7 @@
 							role="workspace"
 							class="size-3.5 shrink-0 text-[var(--video-editor-muted)]"
 						/>
-						<Tip label={workspace.name}>
-							{#snippet trigger(props)}
-								<span {...props} class="min-w-0 flex-1 truncate text-xs">
-									{workspace.name}
-								</span>
-							{/snippet}
-						</Tip>
+						<TruncatedText text={workspace.name} as="span" class="min-w-0 flex-1 text-xs" />
 						{#if isActive}
 							<span
 								class="flex shrink-0 items-center gap-1 text-[10px] text-[var(--video-editor-focus)]"
@@ -126,25 +121,20 @@
 								{m.common_remove()}
 							</Button>
 						{:else}
-							<Tip label={m.media_upload_remove({ name: workspace.name })}>
-								{#snippet trigger(props)}
-									<Button
-										{...props}
-										type="button"
-										variant="ghost"
-										size="icon-sm"
-										class="shrink-0 text-[var(--video-editor-muted)] hover:text-destructive"
-										disabled={gate.busy}
-										aria-label={m.media_upload_remove({ name: workspace.name })}
-										onclick={(event) => {
-											event.stopPropagation();
-											confirmRemoveId = workspace.id;
-										}}
-									>
-										<ThemeIcon role="delete" class="size-3.5" />
-									</Button>
-								{/snippet}
-							</Tip>
+							<Button
+								type="button"
+								variant="ghost"
+								size="icon-sm"
+								class="shrink-0 text-[var(--video-editor-muted)] hover:text-destructive"
+								disabled={gate.busy}
+								aria-label={m.media_upload_remove({ name: workspace.name })}
+								onclick={(event) => {
+									event.stopPropagation();
+									confirmRemoveId = workspace.id;
+								}}
+							>
+								<ThemeIcon role="delete" class="size-3.5" />
+							</Button>
 						{/if}
 					{/snippet}
 					<div

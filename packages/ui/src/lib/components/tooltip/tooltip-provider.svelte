@@ -5,7 +5,7 @@
 	// A short pause before the first tooltip keeps passing pointers quiet; once one is
 	// open, neighbours open at once, as in native toolbars.
 	let {
-		delayDuration = 450,
+		delayDuration = 700,
 		skipDelayDuration = 300,
 		...restProps
 	}: TooltipPrimitive.ProviderProps = $props();

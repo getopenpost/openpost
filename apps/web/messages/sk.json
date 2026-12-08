@@ -2774,7 +2774,6 @@
 	"auth_login_invalid_credentials": "E-mail alebo heslo je nesprávne.",
 	"auth_session_check_failed": "Nepodarilo sa pripojiť k OpenPostu a overiť prihlásenie.",
 	"settings_workspace_admin_only": "Tieto nastavenia môžu zmeniť iba správcovia pracovného priestoru.",
-	"media_remove_filter_short": "Odstrániť filter",
 	"theme_library_color_custom_note": "Vlastné témy majú vlastné farby.",
 	"theme_library_use_current_as_default": "Použiť aktuálnu tému"
 }

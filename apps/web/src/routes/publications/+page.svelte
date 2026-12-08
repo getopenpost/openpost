@@ -1115,31 +1115,22 @@
 											{formatDateTime(publicationActivityOccurrence(post))}
 										</time>
 										{#if activeTab !== 'drafts'}
-											<Tip
-												label={post.status === 'published' || post.status === 'publishing'
+											<Button
+												variant="ghost"
+												size="icon-sm"
+												class="ms-auto -me-1.5 shrink-0 text-muted-foreground hover:text-foreground"
+												onclick={() => goto(resolveAppPath(post.href))}
+												aria-label={post.status === 'published' || post.status === 'publishing'
 													? m.activity_view_post({ title: truncate(postText(post), 40) })
 													: m.activity_edit_post({ title: truncate(postText(post), 40) })}
 											>
-												{#snippet trigger(tipProps)}
-													<Button
-														{...tipProps}
-														variant="ghost"
-														size="icon-sm"
-														class="ms-auto -me-1.5 shrink-0 text-muted-foreground hover:text-foreground"
-														onclick={() => goto(resolveAppPath(post.href))}
-														aria-label={post.status === 'published' || post.status === 'publishing'
-															? m.activity_view_post({ title: truncate(postText(post), 40) })
-															: m.activity_edit_post({ title: truncate(postText(post), 40) })}
-													>
-														<ThemeIcon
-															role={post.status === 'published' || post.status === 'publishing'
-																? 'eye'
-																: 'edit'}
-															class="size-4"
-														/>
-													</Button>
-												{/snippet}
-											</Tip>
+												<ThemeIcon
+													role={post.status === 'published' || post.status === 'publishing'
+														? 'eye'
+														: 'edit'}
+													class="size-4"
+												/>
+											</Button>
 										{/if}
 									</div>
 									<a
@@ -1327,30 +1318,21 @@
 											{formatDateTime(publicationActivityOccurrence(post))}
 										</time>
 										{#if activeTab !== 'drafts'}
-											<Tip
-												label={post.status === 'published' || post.status === 'publishing'
+											<Button
+												variant="ghost"
+												size="icon-sm"
+												class="shrink-0"
+												onclick={() => goto(resolveAppPath(post.href))}
+												aria-label={post.status === 'published' || post.status === 'publishing'
 													? m.activity_view_post({ title: truncate(postText(post), 40) })
 													: m.activity_edit_post({ title: truncate(postText(post), 40) })}
 											>
-												{#snippet trigger(tipProps)}
-													<Button
-														{...tipProps}
-														variant="ghost"
-														size="icon-sm"
-														class="shrink-0"
-														onclick={() => goto(resolveAppPath(post.href))}
-														aria-label={post.status === 'published' || post.status === 'publishing'
-															? m.activity_view_post({ title: truncate(postText(post), 40) })
-															: m.activity_edit_post({ title: truncate(postText(post), 40) })}
-													>
-														{#if post.status === 'published' || post.status === 'publishing'}
-															<ThemeIcon role="eye" class="size-4" />
-														{:else}
-															<ThemeIcon role="edit" class="size-4" />
-														{/if}
-													</Button>
-												{/snippet}
-											</Tip>
+												{#if post.status === 'published' || post.status === 'publishing'}
+													<ThemeIcon role="eye" class="size-4" />
+												{:else}
+													<ThemeIcon role="edit" class="size-4" />
+												{/if}
+											</Button>
 										{/if}
 										<ObjectActionsMenu
 											label={m.publication_menu_actions_for({

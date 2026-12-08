@@ -23,8 +23,7 @@
 			tone: 'lilac',
 			detail:
 				'Share what you’re making, swap ideas, and ask the community about using OpenPost. Tell us what you expected and what happened.',
-			link: { label: 'Join us on Discord', href: discordCommunityUrl },
-			note: 'Best for how-to questions and things that look broken.'
+			link: { label: 'Join us on Discord', href: discordCommunityUrl }
 		},
 		{
 			id: 'email',
@@ -34,8 +33,7 @@
 			tone: 'mint',
 			detail:
 				'For help with your account, your plan, or billing. Tell us what you need and include the email you use for OpenPost.',
-			link: { label: supportEmail, href: supportMailUrl },
-			note: 'Please leave out passwords and payment-card details.'
+			link: { label: supportEmail, href: supportMailUrl }
 		},
 		{
 			id: 'security',
@@ -105,7 +103,6 @@
 						>
 					{/if}
 				</div>
-				{#if 'note' in channel}<small>{channel.note}</small>{/if}
 			</section>
 		{/each}
 	</div>
@@ -194,13 +191,6 @@
 	}
 	a :global(svg) {
 		flex-shrink: 0;
-	}
-	small {
-		display: block;
-		margin-top: 8px;
-		font-size: 14px;
-		line-height: 1.5;
-		opacity: 0.85;
 	}
 	@media (min-width: 800px) {
 		.contact-options {

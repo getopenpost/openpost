@@ -25,8 +25,6 @@
 		'  ghcr.io/getopenpost/openpost:latest'
 	].join('\n');
 
-	const discordTopics = ['Setup and self-hosting help', 'Bug reports', 'Feature ideas'];
-
 	let copied = $state(false);
 	let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -106,7 +104,6 @@
 						></pre>
 					<span class="sr-only" aria-live="polite">{copied ? 'Copied' : ''}</span>
 				</div>
-				<p class="note">Create the <code>.env</code> file first, as the guide shows.</p>
 				<a class="focus-ring marketing-link" href={selfHostingDocsUrl} data-sveltekit-reload>
 					Read the self-hosting guide <ArrowUpRight class="size-4" aria-hidden="true" />
 				</a>
@@ -126,11 +123,6 @@
 					<h3 id="open-source-discord">Talk to us on Discord</h3>
 				</div>
 				<p>Rodrigo, who builds OpenPost, answers there himself.</p>
-				<ul class="chips" aria-label="What people do there">
-					{#each discordTopics as topic (topic)}
-						<li>{topic}</li>
-					{/each}
-				</ul>
 				<div>
 					<Button
 						href={discordCommunityUrl}
@@ -309,14 +301,6 @@
 		font-size: 0.8125rem;
 		line-height: 1.7;
 	}
-	.note {
-		font-size: 0.875rem;
-	}
-	.note code {
-		font-family: var(--font-mono, ui-monospace, monospace);
-		font-size: 0.875em;
-	}
-
 	.discord {
 		background-color: var(--marketing-blue);
 		color: var(--marketing-blue-ink);
@@ -339,19 +323,6 @@
 		width: 20px;
 		height: 20px;
 	}
-	.chips {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-	}
-	.chips li {
-		border: 1px solid color-mix(in oklab, currentColor 22%, transparent);
-		border-radius: 999px;
-		padding: 6px 12px;
-		font-size: 0.875rem;
-		font-weight: 550;
-	}
-
 	@media (max-width: 960px) {
 		.grid {
 			grid-template-columns: minmax(0, 1fr);

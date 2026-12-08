@@ -12,7 +12,6 @@
 			tone: 'lilac',
 			title: 'Design an image you can keep editing.',
 			description: 'Make one graphic or a whole carousel, then export it or attach it to a post.',
-			chips: ['Layers and carousels', 'Background removal', 'Color grading'],
 			href: '/tools/social-media-image-editor',
 			light: '/assets/screenshots/image-editor-light.webp',
 			dark: '/assets/screenshots/image-editor-dark.webp',
@@ -25,7 +24,6 @@
 			tone: 'blue',
 			title: 'Record, cut and caption a video.',
 			description: 'Capture your screen, camera and mic, then edit it on a multitrack timeline.',
-			chips: ['Multitrack timeline', 'Captions', 'Cut by transcript'],
 			href: '/tools/social-media-video-editor',
 			light: '/assets/screenshots/video-editor-light.webp',
 			dark: '/assets/screenshots/video-editor-dark.webp',
@@ -42,9 +40,7 @@
 >
 	<div class="section-head" use:reveal>
 		<h2 id="studio-title" class="section-heading">Make the media right here.</h2>
-		<p class="section-lead">
-			Both editors are free in your browser. No account, and no watermark on what you export.
-		</p>
+		<p class="section-lead">Free in your browser. No account, no watermark.</p>
 	</div>
 	<div class="editors">
 		{#each editors as editor, index (editor.key)}
@@ -66,17 +62,11 @@
 					/>
 				</div>
 				<div class="editor-copy">
-					<p class="tags">
-						<span class="tag">Free. No account.</span>
-						{#if editor.beta}<span class="tag tag--quiet">Beta</span>{/if}
-					</p>
-					<h3 id="{editor.key}-title">{editor.title}</h3>
+					<h3 id="{editor.key}-title">
+						{editor.title}{#if editor.beta}<span class="tag">Beta</span>{/if}
+					</h3>
 					<p class="description">{editor.description}</p>
-					<ul class="chips" aria-label="{editor.name} highlights">
-						{#each editor.chips as chip (chip)}<li>{chip}</li>{/each}
-					</ul>
 					<div class="actions">
-						{#if editor.beta}<small>Use desktop Chromium for the full editor.</small>{/if}
 						<Button size="lg" class="marketing-cta" href={editor.href}
 							>Open the {editor.name} <ArrowUpRight data-icon="inline-end" /></Button
 						>
@@ -153,25 +143,17 @@
 		align-items: flex-start;
 		padding: clamp(1.5rem, 2.5vw, 2rem) clamp(0.25rem, 1vw, 0.75rem) 0.25rem;
 	}
-	.tags {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-		margin-bottom: 1rem;
-	}
 	.tag {
-		padding: 0.25rem 0.625rem;
+		display: inline-block;
+		margin-left: 0.625rem;
+		padding: 0.2rem 0.6rem;
 		border-radius: 999px;
-		background: var(--background);
-		color: var(--foreground);
+		box-shadow: inset 0 0 0 1px color-mix(in oklch, currentColor 30%, transparent);
 		font-size: 0.8125rem;
 		font-weight: 550;
 		line-height: 1.4;
-	}
-	.tag--quiet {
-		background: transparent;
-		color: inherit;
-		box-shadow: inset 0 0 0 1px color-mix(in oklch, currentColor 30%, transparent);
+		letter-spacing: normal;
+		vertical-align: middle;
 	}
 	h3 {
 		font-size: 1.75rem;
@@ -186,31 +168,12 @@
 		font-size: 1.0625rem;
 		line-height: 1.6;
 	}
-	.chips {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-		margin: 1.25rem 0 0;
-		padding: 0;
-		list-style: none;
-	}
-	.chips li {
-		padding: 0.375rem 0.75rem;
-		border-radius: 0.5rem;
-		background: color-mix(in oklch, var(--background) 55%, transparent);
-		font-size: 0.875rem;
-		font-weight: 500;
-	}
 	.actions {
 		display: grid;
 		justify-items: start;
 		gap: 0.625rem;
 		margin-top: auto;
 		padding-top: 1.75rem;
-	}
-	small {
-		font-size: 0.8125rem;
-		opacity: 0.85;
 	}
 
 	@media (max-width: 860px) {

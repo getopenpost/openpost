@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { ditherSurface } from '@openpost/dither';
 	import { Button } from '@openpost/ui/components/button';
-	import ArrowRight from '@lucide/svelte/icons/arrow-right';
-	import { managedSignupUrl, managedTrialNote, selfHostingDocsUrl } from '../../_marketing';
+	import { managedSignupUrl, managedTrialNote } from '../../_marketing';
 	import { reveal } from '../motion/reveal';
 </script>
 
@@ -12,9 +11,6 @@
 		<div class="actions">
 			<Button size="lg" class="marketing-cta" href={managedSignupUrl}>Start your free trial</Button>
 			<p class="note">{managedTrialNote}</p>
-			<a class="focus-ring marketing-link" href={selfHostingDocsUrl}
-				>or run it on your own server for $0 <ArrowRight size={16} aria-hidden="true" /></a
-			>
 		</div>
 	</div>
 </section>
@@ -46,10 +42,6 @@
 	}
 	.note {
 		font-size: 0.875rem;
-	}
-	.marketing-link {
-		margin-top: 0.25rem;
-		text-decoration-color: color-mix(in oklch, currentColor 40%, transparent);
 	}
 	@media (max-width: 760px) {
 		.band {

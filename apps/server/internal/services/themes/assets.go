@@ -331,7 +331,12 @@ func (s *Service) OpenAsset(ctx context.Context, actor Actor, assetID string, sc
 		return AssetContent{}, ErrNotFound
 	}
 	if scope.WorkspaceID != "" {
-		decision, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, scope.WorkspaceID, workspaceActor(actor), workspaceaccess.LevelRead)
+		// A review-only client loads the assets of the theme its workspace shows, not previews of other themes.
+		level := workspaceaccess.LevelRead
+		if resolvedScope {
+			level = workspaceaccess.LevelReview
+		}
+		decision, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, scope.WorkspaceID, workspaceActor(actor), level)
 		if err != nil {
 			return AssetContent{}, fmt.Errorf("%w: authorize theme asset", ErrUnavailable)
 		}

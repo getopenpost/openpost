@@ -39,7 +39,7 @@ func TestPublicationListSearchIsWorkspaceScopedAndCursorPaged(t *testing.T) {
 	for {
 		page, err := handler.listPublicationsPage(context.Background(), &ListPublicationsInput{
 			WorkspaceID: "workspace-1", Search: "launch NOTE", Limit: 43, Cursor: cursor,
-		})
+		}, "")
 		require.NoError(t, err)
 		for _, publication := range page.Body {
 			require.NotContains(t, seen, publication.ID)

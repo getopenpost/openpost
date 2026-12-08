@@ -52,7 +52,8 @@ const workspace: Workspace = {
 	can_approve: true,
 	sso_required: false,
 	sso_authenticated: true,
-	sso_identity_linked: true
+	sso_identity_linked: true,
+	review_only_access: false
 };
 let run: Run;
 let post: MockInstance<typeof client.POST>;

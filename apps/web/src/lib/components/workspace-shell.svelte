@@ -14,8 +14,10 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { trackOnScreenKeyboard } from '#lib/on-screen-keyboard.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { isConfinedClient } from '#lib/app-navigation.ts';
 
 	let { children }: { children: Snippet } = $props();
+	const confined = $derived(isConfinedClient(workspaceCtx.currentWorkspace));
 
 	$effect(() => trackOnScreenKeyboard());
 
@@ -53,7 +55,9 @@
 			<MobileWorkspaceSwitcher />
 			<NotificationBell compact />
 		</div>
-		<BillingRecoveryNotice workspaceID={workspaceCtx.currentWorkspace?.id ?? ''} />
+		{#if !confined}
+			<BillingRecoveryNotice workspaceID={workspaceCtx.currentWorkspace?.id ?? ''} />
+		{/if}
 		<div class="flex min-h-0 flex-1 flex-col md:overflow-auto">
 			{@render children()}
 		</div>
@@ -61,6 +65,6 @@
 		<DayPostsModal />
 		<FeedbackDialog />
 		<PersonalPreferencesDialog />
-		<IdeateHost />
+		{#if !confined}<IdeateHost />{/if}
 	</Sidebar.Inset>
 </Sidebar.Provider>

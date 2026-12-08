@@ -33,7 +33,12 @@
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
 	import { setUnsavedChanges, UnsavedChangesContext } from '#lib/unsaved-changes.svelte.ts';
 	import { initializeAppTelemetry } from '#lib/telemetry.ts';
-	import { isEditorRoute, isOrganizationOwnershipSettingsRoute } from '#lib/app-navigation.ts';
+	import {
+		confinedClientRedirect,
+		isConfinedClient,
+		isEditorRoute,
+		isOrganizationOwnershipSettingsRoute
+	} from '#lib/app-navigation.ts';
 	import TelemetryConsent from '#lib/components/telemetry-consent.svelte';
 	import { QueryClientProvider } from '@tanstack/svelte-query';
 	import { queryClient } from '#lib/query/client.ts';
@@ -441,7 +446,11 @@
 			return authenticatedPublicTarget();
 		}
 
-		return null;
+		return confinedClientRedirect(
+			workspaceCtx.currentWorkspace,
+			currentPath,
+			page.url.searchParams.get('tab') || page.url.hash.replace(/^#/, '') || null
+		);
 	});
 	let commandPaletteAvailable = $derived(
 		authState.isAuthenticated &&
@@ -449,6 +458,7 @@
 			!isPreviewRoute &&
 			!isErrorRoute &&
 			!pendingRedirect &&
+			!isConfinedClient(workspaceCtx.currentWorkspace) &&
 			(!isStandaloneRoute || isEditorRoute(currentPath) || isWorkflowEditor)
 	);
 	let showPublicHome = $derived(

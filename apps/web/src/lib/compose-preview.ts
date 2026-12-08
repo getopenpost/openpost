@@ -42,7 +42,7 @@ export interface ComposerPreviewSegment {
 }
 
 export interface ComposerPreviewInput {
-	account: SocialAccount;
+	account: Pick<SocialAccount, 'platform' | 'account_username' | 'slug' | 'account_avatar_url'>;
 	mode: ComposerModeKey;
 	segments: ComposerPreviewSegment[];
 	media?: ComposerPreviewMedia[];

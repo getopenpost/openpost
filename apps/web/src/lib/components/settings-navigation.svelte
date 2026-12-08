@@ -12,6 +12,8 @@
 		type SettingsDestinationID,
 		type SettingsDestinationGroup
 	} from '#lib/settings-navigation.ts';
+	import { isSettingsTabAvailable } from '#lib/app-navigation.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 
 	interface Props {
 		active: SettingsDestinationID;
@@ -21,7 +23,11 @@
 
 	let { active, showInstance = false, showHostedBilling = true }: Props = $props();
 
-	const allDestinations = $derived(getSettingsDestinations(showInstance, {}, showHostedBilling));
+	const allDestinations = $derived(
+		getSettingsDestinations(showInstance, {}, showHostedBilling).filter((destination) =>
+			isSettingsTabAvailable(workspaceCtx.currentWorkspace, destination.id)
+		)
+	);
 	const activeDestination = $derived(
 		allDestinations.find((destination) => destination.id === active) ?? allDestinations[0]
 	);

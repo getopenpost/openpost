@@ -33,13 +33,16 @@
 		publicationId = '',
 		reviewState = '',
 		prepare,
-		onChanged
+		onChanged,
+		openRequest = $bindable(false)
 	}: {
 		workspaceId: string;
 		publicationId?: string;
 		reviewState?: string;
 		prepare?: () => Promise<Publication>;
 		onChanged: (post: Publication) => void | Promise<void>;
+		/** Set to true to open the review dialog; the control resets it once handled. */
+		openRequest?: boolean;
 	} = $props();
 	let open = $state(false),
 		busy = $state(false),
@@ -158,6 +161,11 @@
 			if (current()) busy = false;
 		}
 	}
+	$effect(() => {
+		if (!openRequest) return;
+		openRequest = false;
+		void show();
+	});
 	function stateLabel(state: string) {
 		return state === 'approved'
 			? m.review_approved()

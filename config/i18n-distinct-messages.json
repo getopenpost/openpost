@@ -214,7 +214,11 @@
   ],
   "Rejected": ["engagement_review_rejected", "publication_delivery_rejected"],
   "Reverse": ["image_editor_gradient_reverse", "video_editor_lottie_reverse"],
-  "Review": ["video_editor_media_recovery_folder_conflict", "video_editor_speech_review"],
+  "Review": [
+    "nav_review",
+    "video_editor_media_recovery_folder_conflict",
+    "video_editor_speech_review"
+  ],
   "Revoked": ["settings_invitation_status_revoked", "settings_token_status_revoked"],
   "Right": ["video_editor_align_right", "video_editor_gpu_option_right"],
   "Ripple": ["video_editor_edit_preview_ripple", "video_editor_paper_ripple"],

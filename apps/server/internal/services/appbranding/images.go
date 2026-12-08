@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/services/mediastore"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 	_ "golang.org/x/image/webp" // Accept WebP uploads before normalizing them to PNG.
 )
@@ -194,7 +195,7 @@ func (s *Service) cleanupUncommitted(ctx context.Context, keys []string) {
 }
 
 func (s *Service) OpenImage(ctx context.Context, actor Actor, workspaceID, id string, organizationDefault bool) ([]byte, error) {
-	organizationID, err := authorize(ctx, s.db, actor, workspaceID, "read")
+	organizationID, err := authorize(ctx, s.db, actor, workspaceID, workspaceaccess.LevelReview)
 	if err != nil {
 		return nil, err
 	}

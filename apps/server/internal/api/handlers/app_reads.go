@@ -41,6 +41,7 @@ type workspaceSettingsRead struct {
 	SlotEndHour         int
 	SlotIntervalMinutes int
 	RequireClientReview bool
+	ClientReviewOnly    bool
 }
 
 func (r appReadModel) user(ctx context.Context, userID string) (*models.User, error) {
@@ -131,7 +132,9 @@ func (r appReadModel) workspaces(ctx context.Context, userID string) ([]Workspac
 
 	workspaces := make([]WorkspaceResponse, 0, len(rows))
 	for _, workspace := range rows {
-		decision, err := workspaceDecision(ctx, r.db, workspace.ID, userID, workspaceaccess.LevelRead)
+		// LevelReview is what every member holds, review-only clients
+		// included, so a confined client still sees the workspace it reviews in.
+		decision, err := workspaceDecision(ctx, r.db, workspace.ID, userID, workspaceaccess.LevelReview)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v", errEvaluateWorkspaceReadAccess, err)
 		}
@@ -157,7 +160,8 @@ func (r appReadModel) workspaces(ctx context.Context, userID string) ([]Workspac
 			WorkspaceCreatedAt:   workspace.CreatedAt.Format(time.RFC3339),
 			Role:                 workspace.Role,
 			CanEdit:              decision.Allowed && (workspace.Role == models.WorkspaceRoleAdmin || workspace.Role == models.WorkspaceRoleEditor),
-			CanConnect:           decision.Allowed && workspaceaccess.RoleMeetsLevel(workspace.Role, workspaceaccess.LevelConnect),
+			CanConnect:           decision.Allowed && !decision.ReviewOnly && workspaceaccess.RoleMeetsLevel(workspace.Role, workspaceaccess.LevelConnect),
+			ReviewOnlyAccess:     decision.ReviewOnly,
 			ClientReviewsEnabled: config.ClientReviewsEnabled(),
 			CanApprove:           decision.Allowed && workspaceaccess.RoleMeetsLevel(workspace.Role, workspaceaccess.LevelApprove),
 			SSORequired:          decision.SSORequired,
@@ -175,7 +179,10 @@ func (r appReadModel) workspaceSettings(
 	workspaceID string,
 	userID string,
 ) (workspaceSettingsRead, bool, error) {
-	allowed, err := workspaceReadAllowed(ctx, r.db, workspaceID, userID)
+	// Review-only clients read these too: the name, colour, timezone and
+	// posting hours are what the review screens are drawn with.
+	decision, err := workspaceDecision(ctx, r.db, workspaceID, userID, workspaceaccess.LevelReview)
+	allowed := decision.Allowed
 	if err != nil {
 		return workspaceSettingsRead{}, false, fmt.Errorf("%w: %v", errValidateSettingsReadAccess, err)
 	}
@@ -199,5 +206,6 @@ func (r appReadModel) workspaceSettings(
 		SlotEndHour:         workspace.SlotEndHour,
 		SlotIntervalMinutes: workspace.SlotIntervalMinutes,
 		RequireClientReview: workspace.RequireClientReview,
+		ClientReviewOnly:    workspace.ClientReviewOnly,
 	}, true, nil
 }

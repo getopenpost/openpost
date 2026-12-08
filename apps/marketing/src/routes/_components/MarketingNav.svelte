@@ -185,6 +185,7 @@
 				>OpenPost</span
 			>
 		</a>
+		<GitHubStarPill class="max-sm:hidden" />
 
 		<NavigationMenu.Root
 			viewport={false}
@@ -372,7 +373,6 @@
 
 		<div class="ml-auto flex items-center gap-1">
 			<div class="hidden items-center gap-1 xl:flex">
-				<GitHubStarPill compact />
 				<a
 					href={discordCommunityUrl}
 					target="_blank"

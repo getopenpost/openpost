@@ -307,6 +307,77 @@ html.landing .enter.enter-solid {
 	}
 }
 
+/*
+ * One accordion for every question list and disclosure on public pages. Wrap plain
+ * `<details><summary>` pairs in `.faq-list`; the plus mark comes from here.
+ */
+.faq-list > details {
+	border-bottom: 1px solid var(--border);
+}
+.faq-list > details:first-of-type {
+	border-top: 1px solid var(--border);
+}
+.faq-list > details > summary {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 20px;
+	min-height: 64px;
+	margin-inline: -12px;
+	border-radius: 8px;
+	padding: 16px 12px;
+	font-size: 16px;
+	font-weight: 550;
+	cursor: pointer;
+	list-style: none;
+	transition: background-color var(--theme-duration-normal, 160ms) var(--marketing-ease-out);
+}
+.faq-list > details > summary::-webkit-details-marker {
+	display: none;
+}
+.faq-list > details > summary::after {
+	flex: none;
+	font-size: 22px;
+	font-weight: 400;
+	line-height: 1;
+	content: '+';
+	transition: transform 200ms var(--marketing-ease-out);
+}
+.faq-list > details[open] > summary::after {
+	transform: rotate(45deg);
+}
+@media (hover: hover) and (pointer: fine) {
+	.faq-list > details > summary:hover {
+		background-color: color-mix(in oklch, var(--muted) 70%, transparent);
+	}
+}
+.faq-list > details > :not(summary) {
+	max-width: 62ch;
+	color: var(--muted-foreground);
+	font-size: 15px;
+	line-height: 1.7;
+}
+.faq-list > details > :not(summary) + :not(summary) {
+	margin-top: 12px;
+}
+.faq-list > details > :last-child:not(summary) {
+	margin-bottom: 20px;
+}
+.faq-list > details > a,
+.faq-list > details > p a {
+	color: var(--foreground);
+	font-weight: 550;
+	text-decoration: underline;
+	text-decoration-color: color-mix(in oklab, currentColor 35%, transparent);
+	text-underline-offset: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+	.faq-list > details > summary,
+	.faq-list > details > summary::after {
+		transition: none;
+	}
+}
+
 /* Disclosures open with their content instead of snapping. */
 @supports (interpolate-size: allow-keywords) {
 	main details {

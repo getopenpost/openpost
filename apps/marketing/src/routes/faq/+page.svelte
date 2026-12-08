@@ -96,10 +96,7 @@
 						<div class="faq-list">
 							{#each categoryFaqs as item (item.id)}
 								<details id={item.id} class="group scroll-mt-28" hidden={!matches(item)}>
-									<summary class="focus-ring">
-										<span>{item.question}</span>
-										<span class="summary-mark" aria-hidden="true">+</span>
-									</summary>
+									<summary class="focus-ring">{item.question}</summary>
 									<div class="faq-answer">
 										<p>{item.answer}</p>
 										<a
@@ -346,50 +343,6 @@
 		text-wrap: balance;
 	}
 
-	.faq-list {
-		border-block: 1px solid var(--border);
-	}
-
-	.faq-list details + details {
-		border-top: 1px solid var(--border);
-	}
-
-	.faq-list summary {
-		display: flex;
-		min-height: 4rem;
-		cursor: pointer;
-		list-style: none;
-		align-items: center;
-		justify-content: space-between;
-		gap: 1rem;
-		padding-block: 0.75rem;
-		border-radius: 0.5rem;
-		font-size: 1.0625rem;
-		font-weight: 620;
-		line-height: 1.45;
-	}
-
-	.summary-mark {
-		color: var(--muted-foreground);
-		font-size: 1.35rem;
-		transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
-	}
-
-	details[open] .summary-mark {
-		transform: rotate(45deg);
-	}
-
-	.faq-answer {
-		max-width: 70ch;
-		padding: 0 2rem 1.5rem 0;
-	}
-
-	.faq-answer p {
-		font-size: 1.0625rem;
-		line-height: 1.7;
-		color: var(--muted-foreground);
-	}
-
 	.faq-answer a {
 		display: inline-flex;
 		min-height: 2.75rem;
@@ -400,6 +353,7 @@
 		color: var(--primary);
 		font-size: 0.9375rem;
 		font-weight: 600;
+		text-decoration: none;
 	}
 
 	.faq-answer a :global(svg) {
@@ -467,11 +421,5 @@
 		opacity: 0.85;
 		font-size: 0.875rem;
 		line-height: 1.45;
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.summary-mark {
-			transition: none;
-		}
 	}
 </style>

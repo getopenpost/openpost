@@ -1,6 +1,6 @@
 # Illustrative OpenPost Launch Brief
 
-> **Sample brief — not a record of an actual launch.** Replace every bracketed field and verify every provider claim before use.
+> **Sample brief. Not a record of an actual launch.** Replace every bracketed field and verify every provider claim before use.
 
 ## Campaign
 
@@ -40,7 +40,7 @@ If any destination remains unverified, use a claim that does not imply post:
 - Publishing uses a durable database-backed queue with visible lifecycle and failure state.
 - Hosted service and self-hosted deployments are the same AGPL product.
 - Self-hosting uses one container with PostgreSQL included (or your own PostgreSQL), local media by default, and no required Redis service.
-- Hosted service publishing starts at $15/month and includes a card-required 14-day trial.
+- Hosted service plans start at $29/month and include a card-required 14-day trial.
 - A hosted registration creates one workspace before checkout, but connecting accounts, uploading media, scheduling, publishing, and other provider writes need an active or trialing Paddle subscription.
 
 ## Claims the campaign must not use without evidence

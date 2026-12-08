@@ -1,6 +1,6 @@
 # X Variant
 
-> **Illustrative copy — not a published post.** Include X in a real campaign only after the exact account and format pass the verification log.
+> **Illustrative copy. Not a published post.** Include X in a real campaign only after the exact account and format pass the verification log.
 
 AI can draft posts. It should not publish them blind.
 

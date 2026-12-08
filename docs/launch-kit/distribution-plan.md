@@ -38,9 +38,9 @@ Prepare material for each destination instead of pasting one announcement everyw
 
 Suggested Show HN title:
 
-> Show HN: OpenPost – a self-hosted publishing layer for humans and AI agents
+> Show HN: OpenPost, a self-hosted publishing layer for humans and AI agents
 
-The body should explain why “write once, publish everywhere” hides real provider differences; how canonical content and account-specific variants work; why `mcp:read` and `mcp:full` have different authority; how the durable queue exposes failures; and which paths remain preview or unverified.
+The body should explain why "write once, publish everywhere" hides real provider differences; how canonical content and account-specific variants work; why `mcp:read` and `mcp:full` have different authority; how the durable queue exposes failures; and which paths remain preview or unverified.
 
 ## Wave 2: agent and self-hosted ecosystems
 

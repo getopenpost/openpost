@@ -1,6 +1,6 @@
 # Sample Base Post
 
-> **Illustrative copy — not a published post.** This source message has not been scheduled, sent, or verified against a provider account.
+> **Illustrative copy. Not a published post.** This source message has not been scheduled, sent, or verified against a provider account.
 
 AI can draft social posts. It should not publish them blind.
 

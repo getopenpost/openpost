@@ -1,6 +1,6 @@
 # Campaign Results Template
 
-> **TEMPLATE — NOT ACTUAL PUBLISHED PROOF.** Every field below is empty or marked pending. Do not share this file as a results report until real OpenPost lifecycle events and provider evidence replace the placeholders.
+> **TEMPLATE. NOT ACTUAL PUBLISHED PROOF.** Every field below is empty or marked pending. Do not share this file as a results report until real OpenPost lifecycle events and provider evidence replace the placeholders.
 
 ## Campaign record
 
@@ -25,7 +25,7 @@
 
 | Provider | Account | Format | Scheduled state | Final state | Provider post ID | Published URL | Failure or retry ID | Evidence captured at |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `[PROVIDER]` | `[ACCOUNT]` | `[FORMAT]` | Pending — not proof of post | Pending |  |  |  |  |
+| `[PROVIDER]` | `[ACCOUNT]` | `[FORMAT]` | Pending, not proof of post | Pending |  |  |  |  |
 
 Only mark a destination published when OpenPost records the provider result. Preserve failures and retries as outcomes; do not delete them to make the report look clean.
 

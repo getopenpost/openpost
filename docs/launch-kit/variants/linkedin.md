@@ -1,6 +1,6 @@
 # LinkedIn Variant
 
-> **Illustrative copy — not a published post.** Include LinkedIn in a real campaign only after the exact account and format pass the verification log.
+> **Illustrative copy. Not a published post.** Include LinkedIn in a real campaign only after the exact account and format pass the verification log.
 
 AI can write a plausible social post in seconds. The harder part is deciding which account it belongs to, how it should change for that destination, and whether it is ready to publish.
 

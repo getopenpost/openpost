@@ -1,6 +1,6 @@
 # Bluesky Variant
 
-> **Illustrative copy — not a published thread.** Include Bluesky in a real campaign only after the exact account and thread path pass the verification log.
+> **Illustrative copy. Not a published thread.** Include Bluesky in a real campaign only after the exact account and thread path pass the verification log.
 
 ## Post 1/5
 

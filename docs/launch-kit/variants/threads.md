@@ -1,6 +1,6 @@
 # Threads Variant
 
-> **Illustrative copy — not a published post.** Keep Threads out of a real launch until the exact production account, media, and reply path pass the verification log.
+> **Illustrative copy. Not a published post.** Keep Threads out of a real launch until the exact production account, media, and reply path pass the verification log.
 
 AI can write the post.
 

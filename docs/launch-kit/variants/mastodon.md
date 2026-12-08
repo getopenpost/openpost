@@ -1,6 +1,6 @@
 # Mastodon Variant
 
-> **Illustrative copy — not a published post.** Include Mastodon in a real campaign only after the exact instance, account, and format pass the verification log.
+> **Illustrative copy. Not a published post.** Include Mastodon in a real campaign only after the exact instance, account, and format pass the verification log.
 
 AI can help prepare a release, but it should not flatten every community into the same post or receive social-provider credentials it does not need.
 

@@ -1,6 +1,6 @@
 # OpenPost Launch Kit
 
-This folder is a worked example of an agent-assisted, human-reviewed OpenPost campaign. It is designed to be copied, edited, rehearsed, and audited.
+This folder is a worked example of an agent-assisted, human-reviewed OpenPost campaign.
 
 **Nothing in this folder is evidence that a campaign was published.** The posts are illustrative, the verification log starts empty, and the results file is a template. Add provider URLs or success claims only after OpenPost records the final live outcome.
 
@@ -40,7 +40,7 @@ The five sample variant files are not a recommendation to include five providers
 
 ## Hosted service and self-hosted access
 
-Hosted service publishing starts at $15/month. Every plan includes a card-required 14-day trial. Registration creates one workspace before checkout; connecting accounts, uploading media, scheduling, publishing, and other provider writes require an active or trialing Paddle subscription.
+Hosted service plans start at $29/month and include a card-required 14-day trial. Registration creates one workspace before checkout; connecting accounts, uploading media, scheduling, publishing, and other provider writes require an active or trialing Paddle subscription.
 
 Self-hosted OpenPost has no software subscription. The operator remains responsible for infrastructure, provider applications, secrets, backups, and upgrades.
 

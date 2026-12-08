@@ -1,6 +1,6 @@
 # Fourteen-Day Activation and Guardrail Plan
 
-> **Product-usage measurement template — no automatic launch metrics are implied.** OpenPost's social-provider Analytics page measures connected accounts and posts; it does not include a product-usage analytics vendor or automatic launch KPI dashboard. Assign a human owner and a reproducible evidence source for every value.
+> **Product-usage measurement template. No automatic launch metrics are implied.** OpenPost's social-provider Analytics page measures connected accounts and posts; it does not include a product-usage analytics vendor or automatic launch KPI dashboard. Assign a human owner and a reproducible evidence source for every value.
 
 ## Window and definitions
 

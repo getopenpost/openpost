@@ -1052,8 +1052,7 @@ const (
 
 // validateBlueskyText enforces the post length the relay enforces: 300
 // graphemes and 3000 UTF-8 bytes. Grapheme counting delegates to the shared
-// server counter (providerlimits.TextLength, the implementation behind
-// capabilities.TextLength) so delivery-side validation cannot drift from
+// server counter so delivery-side validation cannot drift from
 // capability validation. The byte ceiling stays here as the explicit provider
 // limit. It fails before any record is built so oversized text never reaches
 // the PDS.

@@ -456,7 +456,7 @@ func finalizeLoadedConfig(cfg *Config, encryptionKeyIDErr error) {
 		if err := json.Unmarshal([]byte(raw), &apps); err != nil {
 			log.Printf("WARNING: failed to parse OPENPOST_PROVIDER_APPS JSON: %v", err)
 		} else {
-			cfg.ProviderApps = mergeProviderApps(cfg.ProviderApps, defaultProviderAppConfig(cfg, apps)...)
+			cfg.ProviderApps = platform.MergeAppConfigs(cfg.ProviderApps, defaultProviderAppConfig(cfg, apps)...)
 		}
 	}
 	warnOnXOAuth1Only(cfg.ProviderApps)
@@ -628,10 +628,6 @@ func providerRedirectURI(cfg *Config, provider string) string {
 	return redirects[provider]
 }
 
-func mergeProviderApps(base []platform.AppConfig, overrides ...platform.AppConfig) []platform.AppConfig {
-	return platform.MergeAppConfigs(base, overrides...)
-}
-
 func buildCORSOrigins(edition, frontendURL, extraRaw string) []string {
 	origins := make([]string, 0, 6)
 	addOrigin := func(origin string) {
@@ -759,17 +755,37 @@ func (c *Config) ValidateRuntime() error {
 		return nil
 	}
 
-	missing := append(c.missingCloudDataPlaneConfig(), c.missingCloudBillingConfig()...)
-	missing = append(missing, c.missingCloudAccountConfig()...)
+	missing := append(c.missingCloudDataPlaneConfig(), c.missingCloudManagedConfig()...)
 	missing = append(missing, c.invalidCloudImageCaptionConfig()...)
-	missing = append(missing, c.invalidCloudContentAIConfig()...)
 	missing = append(missing, c.invalidCloudCORSConfig()...)
-	missing = append(missing, c.missingCloudTelemetryConfig()...)
-	missing = append(missing, c.invalidCloudUsageBudgetConfig()...)
 	if len(missing) > 0 {
 		return fmt.Errorf("OPENPOST_EDITION=cloud requires: %s", strings.Join(missing, ", "))
 	}
 	return nil
+}
+
+// ValidateManagedRuntimeSettings checks both edition-neutral managed rules and
+// cloud-edition constraints governed by managed settings so saving overrides
+// cannot persist a configuration that startup ValidateRuntime would reject.
+func (c *Config) ValidateManagedRuntimeSettings() error {
+	if err := c.ValidateManagedSettings(); err != nil {
+		return err
+	}
+	if c.Edition == EditionCloud {
+		if missing := c.missingCloudManagedConfig(); len(missing) > 0 {
+			return fmt.Errorf("OPENPOST_EDITION=cloud requires: %s", strings.Join(missing, ", "))
+		}
+	}
+	return nil
+}
+
+func (c *Config) missingCloudManagedConfig() []string {
+	missing := append([]string{}, c.missingCloudBillingConfig()...)
+	missing = append(missing, c.missingCloudAccountConfig()...)
+	missing = append(missing, c.invalidCloudContentAIConfig()...)
+	missing = append(missing, c.missingCloudTelemetryConfig()...)
+	missing = append(missing, c.invalidCloudUsageBudgetConfig()...)
+	return missing
 }
 
 // invalidCloudUsageBudgetConfig lists the provider budget and retention

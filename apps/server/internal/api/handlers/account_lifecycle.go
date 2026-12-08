@@ -3,12 +3,10 @@ package handlers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"net/http"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -16,11 +14,10 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
-	"github.com/openpost/backend/internal/services/appbranding"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/mediastore"
-	"github.com/openpost/backend/internal/services/organizationguard"
+	"github.com/openpost/backend/internal/services/organizationdeletion"
 	"github.com/openpost/backend/internal/services/workspacedeletion"
 	"github.com/uptrace/bun"
 )
@@ -33,15 +30,20 @@ const (
 )
 
 type AccountLifecycleHandler struct {
-	db       *bun.DB
-	auth     *auth.Service
-	authn    middleware.Authenticator
-	storage  mediastore.BlobStorage
-	identity *identity.Service
+	db        *bun.DB
+	auth      *auth.Service
+	authn     middleware.Authenticator
+	storage   mediastore.BlobStorage
+	identity  *identity.Service
+	decryptor workspacedeletion.AcceptURLDecryptor
 }
 
 func (h *AccountLifecycleHandler) SetIdentityService(service *identity.Service) {
 	h.identity = service
+}
+
+func (h *AccountLifecycleHandler) SetInvitationDecryptor(decryptor workspacedeletion.AcceptURLDecryptor) {
+	h.decryptor = decryptor
 }
 
 func NewAccountLifecycleHandler(db *bun.DB, authService *auth.Service, authenticator middleware.Authenticator, storage mediastore.BlobStorage) *AccountLifecycleHandler {
@@ -316,20 +318,12 @@ func (h *AccountLifecycleHandler) deleteAccount(ctx context.Context, input *Dele
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to prepare account deletion")
 	}
-	workspaceIDs, err := h.workspaceIDsForOrganizations(ctx, plan.personalOrganizationIDs)
-	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to prepare account deletion")
-	}
-	objectKeys, err := h.storedObjectKeys(ctx, user, workspaceIDs)
-	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to prepare stored account media for deletion")
-	}
 	adminSuccessorID, _, err := h.planInstanceAdminTransfer(ctx, user.ID)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to prepare instance administration transfer")
 	}
-	cleanupJobIDs, err := h.deleteDatabaseRecords(
-		ctx, user.ID, adminSuccessorID, plan.personalOrganizationIDs, workspaceIDs, plan.retainedSuccessors, objectKeys,
+	objectKeys, cleanupJobIDs, err := h.deleteDatabaseRecords(
+		ctx, user, adminSuccessorID, plan.personalOrganizationIDs, plan.retainedSuccessors,
 	)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to delete account records")
@@ -750,42 +744,6 @@ func (h *AccountLifecycleHandler) workspaceIDsForOrganizations(ctx context.Conte
 	return ids, nil
 }
 
-func (h *AccountLifecycleHandler) storedObjectKeys(ctx context.Context, user *models.User, workspaceIDs []string) ([]string, error) {
-	keys := make(map[string]struct{})
-	if user.AvatarObjectKey != "" {
-		keys[user.AvatarObjectKey] = struct{}{}
-	}
-	if len(workspaceIDs) > 0 {
-		var media []models.MediaAttachment
-		if err := h.db.NewSelect().Model(&media).
-			Column("file_path", "thumbnail_object_key", "thumbnails").
-			Where("workspace_id IN (?)", bun.List(workspaceIDs)).Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return nil, err
-		}
-		for _, item := range media {
-			for _, key := range []string{filepath.Base(item.FilePath), item.ThumbnailObjectKey} {
-				if strings.TrimSpace(key) != "" {
-					keys[key] = struct{}{}
-				}
-			}
-			var thumbnails map[string]string
-			if json.Unmarshal([]byte(item.ThumbnailsJSON), &thumbnails) == nil {
-				for _, key := range thumbnails {
-					if strings.TrimSpace(key) != "" {
-						keys[key] = struct{}{}
-					}
-				}
-			}
-		}
-	}
-	ordered := make([]string, 0, len(keys))
-	for key := range keys {
-		ordered = append(ordered, key)
-	}
-	sort.Strings(ordered)
-	return ordered, nil
-}
-
 func (h *AccountLifecycleHandler) deleteStoredObjectKeys(ctx context.Context, keys []string) error {
 	if h.storage == nil {
 		return nil
@@ -800,40 +758,52 @@ func (h *AccountLifecycleHandler) deleteStoredObjectKeys(ctx context.Context, ke
 
 func (h *AccountLifecycleHandler) deleteDatabaseRecords(
 	ctx context.Context,
-	userID string,
+	user *models.User,
 	adminSuccessorID string,
 	personalOrganizationIDs []string,
-	workspaceIDs []string,
 	retainedSuccessors map[string]string,
-	objectKeys []string,
-) ([]string, error) {
+) ([]string, []string, error) {
+	var objectKeys []string
 	var cleanupJobIDs []string
 	err := h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		if err := transferInstanceAdministration(txCtx, tx, userID, adminSuccessorID); err != nil {
+		if err := transferInstanceAdministration(txCtx, tx, user.ID, adminSuccessorID); err != nil {
 			return err
 		}
-		var err error
-		cleanupJobIDs, err = workspacedeletion.EnqueueStorageCleanup(txCtx, tx, objectKeys)
-		if err != nil {
-			return err
-		}
-		if err := transferRetainedOrganizations(txCtx, tx, userID, retainedSuccessors); err != nil {
-			return err
-		}
-		if len(workspaceIDs) > 0 {
-			if err := workspacedeletion.DeleteWorkspaceData(txCtx, tx, workspaceIDs); err != nil {
+		keySet := make(map[string]struct{})
+		if strings.TrimSpace(user.AvatarObjectKey) != "" {
+			keySet[user.AvatarObjectKey] = struct{}{}
+			avatarJobs, err := workspacedeletion.EnqueueStorageCleanup(txCtx, tx, []string{user.AvatarObjectKey})
+			if err != nil {
 				return err
 			}
+			cleanupJobIDs = append(cleanupJobIDs, avatarJobs...)
 		}
-		if err := deletePersonalOrganizations(txCtx, tx, personalOrganizationIDs); err != nil {
+		if err := transferRetainedOrganizations(txCtx, tx, user.ID, retainedSuccessors); err != nil {
 			return err
 		}
-		if err := deleteUserScopedData(txCtx, tx, userID); err != nil {
+		for _, organizationID := range personalOrganizationIDs {
+			orgKeys, orgJobs, err := organizationdeletion.DeleteOrganizationInTx(
+				txCtx, tx, organizationID, h.decryptor,
+			)
+			if err != nil {
+				return err
+			}
+			for _, key := range orgKeys {
+				keySet[key] = struct{}{}
+			}
+			cleanupJobIDs = append(cleanupJobIDs, orgJobs...)
+		}
+		objectKeys = make([]string, 0, len(keySet))
+		for key := range keySet {
+			objectKeys = append(objectKeys, key)
+		}
+		sort.Strings(objectKeys)
+		if err := deleteUserScopedData(txCtx, tx, user.ID); err != nil {
 			return err
 		}
-		return deleteUserRow(txCtx, tx, userID)
+		return deleteUserRow(txCtx, tx, user.ID)
 	})
-	return cleanupJobIDs, err
+	return objectKeys, cleanupJobIDs, err
 }
 
 func transferInstanceAdministration(ctx context.Context, tx bun.Tx, userID, successorID string) error {
@@ -918,31 +888,6 @@ func transferRetainedOrganization(ctx context.Context, tx bun.Tx, userID, organi
 		}
 	}
 	return nil
-}
-
-func deletePersonalOrganizations(ctx context.Context, tx bun.Tx, organizationIDs []string) error {
-	if len(organizationIDs) == 0 {
-		return nil
-	}
-	// Account closure removes sole-owner Organizations without the separate
-	// Organization deletion flow, so it owns their final branding cleanup.
-	for _, organizationID := range organizationIDs {
-		if err := organizationguard.LockOrganization(ctx, tx, organizationID); err != nil {
-			return err
-		}
-		keys, err := appbranding.StoredObjectKeys(ctx, tx, organizationID, "")
-		if err != nil {
-			return err
-		}
-		if _, err = workspacedeletion.EnqueueStorageCleanup(ctx, tx, keys); err != nil {
-			return err
-		}
-	}
-
-	// Foreign keys remove the Organizations' members, invitations, billing
-	// rows and settings.
-	_, err := tx.NewDelete().Model((*models.Organization)(nil)).Where("id IN (?)", bun.List(organizationIDs)).Exec(ctx)
-	return err
 }
 
 // deleteUserScopedData removes the user's rows that the users foreign keys do

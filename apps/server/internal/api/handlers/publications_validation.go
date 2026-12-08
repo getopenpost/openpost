@@ -11,8 +11,10 @@ import (
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/providerlimits"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
+	"github.com/openpost/backend/internal/settingx"
 	"github.com/uptrace/bun"
 )
 
@@ -109,8 +111,10 @@ func (h *PublicationHandler) validateDynamicPublicationCapabilities(ctx context.
 			hasResult = true
 		}
 		provider, ok := adapter.(platform.AccountCapabilityProvider)
-		destinationSettings := map[string]interface{}{}
-		_ = json.Unmarshal([]byte(rendition.SettingsJSON), &destinationSettings)
+		destinationSettings, err := settingx.DecodePersisted[any](rendition.SettingsJSON, "rendition settings")
+		if err != nil {
+			return nil, err
+		}
 		switch {
 		case ok && h.tokenSource != nil:
 			token, tokenErr := h.tokenSource.GetValidAccessToken(ctx, account.ID)
@@ -239,7 +243,7 @@ func validateDynamicConstraints(rendition models.Rendition, segment RenditionSeg
 		issue.Parameters = map[string]any{"segment_position": position}
 		issues = append(issues, issue)
 	}
-	if limit, ok := dynamicInt(constraints["text_limit"]); ok && limit > 0 && capabilities.TextLength(rendition.Platform, segment.Body) > limit {
+	if limit, ok := dynamicInt(constraints["text_limit"]); ok && limit > 0 && providerlimits.TextLength(rendition.Platform, segment.Body) > limit {
 		appendIssue("dynamic_text_limit", fmt.Sprintf("Text is over the current %d character limit.", limit), "body")
 	}
 	outputMedia := deliveredSegmentMedia(segment)
@@ -344,8 +348,10 @@ func (h *PublicationHandler) validatePublicationByIDWithDB(ctx context.Context, 
 	}
 	issues := []capabilities.ValidationIssue{}
 	for _, rendition := range renditions {
-		destinationSettings := map[string]interface{}{}
-		_ = json.Unmarshal([]byte(rendition.SettingsJSON), &destinationSettings)
+		destinationSettings, err := settingx.DecodePersisted[any](rendition.SettingsJSON, "rendition settings")
+		if err != nil {
+			return nil, err
+		}
 		segments, loadErr := h.loadRenditionSegmentResponsesWithDB(ctx, db, rendition)
 		if loadErr != nil {
 			return nil, loadErr

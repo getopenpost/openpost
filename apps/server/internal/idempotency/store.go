@@ -127,9 +127,24 @@ func ExecuteWithIdentity[T any](
 	mutation func(context.Context, bun.Tx) (T, error),
 	identity func(T) (resourceID string, jobID string),
 ) (Result[T], error) {
+	return ExecuteWithTxRunner(ctx, db, request, func(runCtx context.Context, fn func(context.Context, bun.Tx) error) error {
+		return db.RunInTx(runCtx, &sql.TxOptions{}, fn)
+	}, mutation, identity)
+}
+
+// ExecuteWithTxRunner commits the idempotency record and mutation using a
+// caller-supplied transaction runner (for example, a serializable retry loop).
+func ExecuteWithTxRunner[T any](
+	ctx context.Context,
+	db *bun.DB,
+	request Request,
+	runTx func(context.Context, func(context.Context, bun.Tx) error) error,
+	mutation func(context.Context, bun.Tx) (T, error),
+	identity func(T) (resourceID string, jobID string),
+) (Result[T], error) {
 	var zero Result[T]
 	request = normalize(request)
-	if err := validateRequest(request, db); err != nil || mutation == nil {
+	if err := validateRequest(request, db); err != nil || mutation == nil || runTx == nil {
 		if err != nil {
 			return zero, err
 		}
@@ -137,7 +152,7 @@ func ExecuteWithIdentity[T any](
 	}
 
 	var result Result[T]
-	err := db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+	err := runTx(ctx, func(txCtx context.Context, tx bun.Tx) error {
 		transactionResult, err := executeTransaction(txCtx, tx, request, mutation, identity)
 		result = transactionResult
 		return err

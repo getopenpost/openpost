@@ -11,8 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"time"
-
-	"github.com/openpost/backend/internal/capabilities"
 )
 
 const workerArgument = "--openpost-image-prepare-worker"
@@ -33,7 +31,7 @@ type workerResult struct {
 // Prepare runs bounded image processing in a child of the current executable. The
 // caller's deadline terminates decoding, resizing and encoding, including code
 // that cannot observe a Go context. No provider credentials cross the pipe.
-func Prepare(ctx context.Context, input []byte, limits capabilities.MediaConstraint) (*Prepared, error) {
+func Prepare(ctx context.Context, input []byte, limits Limits) (*Prepared, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	if len(input) > maxWorkerInput {
@@ -87,7 +85,7 @@ func RunWorker(args []string, input io.Reader, output io.Writer) (bool, error) {
 	if len(args) != 1 || args[0] != workerArgument {
 		return false, nil
 	}
-	var limits capabilities.MediaConstraint
+	var limits Limits
 	if err := readWorkerHeader(input, &limits); err != nil {
 		return true, err
 	}

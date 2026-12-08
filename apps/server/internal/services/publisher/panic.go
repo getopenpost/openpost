@@ -6,6 +6,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/providerwrite"
@@ -18,6 +19,15 @@ func (e *renditionRecoveryError) Error() string {
 	return "recovering interrupted publication: " + e.cause.Error()
 }
 func (e *renditionRecoveryError) Unwrap() error { return e.cause }
+func (e *renditionRecoveryError) DeliveryFailure() deliveryfailure.Failure {
+	return deliveryfailure.Failure{
+		Kind:      deliveryfailure.KindUnknown,
+		Code:      "publication_recovery_pending",
+		Retryable: true,
+		Action:    deliveryfailure.ActionRetry,
+		Message:   "Publishing was interrupted. OpenPost will check the saved delivery before sending again.",
+	}
+}
 
 func (s *Service) recoverRenditionPanic(ctx context.Context, renditionID string, authorization *models.PublicationAuthorization, failure *diagnostics.PanicError) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)

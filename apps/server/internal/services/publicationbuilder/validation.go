@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/openpost/backend/internal/capabilities"
+	"github.com/openpost/backend/internal/providerlimits"
 )
 
 const (
@@ -253,7 +254,7 @@ func validateDestinationPlan(plan DestinationPlan, destination Destination, poli
 		if strings.TrimSpace(segment.Body) == "" && !allowsEmptyCaption {
 			return fmt.Errorf("adapter segment %d has no body", index+1)
 		}
-		if profile.TextLimit > 0 && capabilities.TextLength(destination.Platform, segment.Body) > profile.TextLimit {
+		if profile.TextLimit > 0 && providerlimits.TextLength(destination.Platform, segment.Body) > profile.TextLimit {
 			return fmt.Errorf("adapter segment %d exceeds %s text limit of %d", index+1, destination.Platform, profile.TextLimit)
 		}
 		if capability, found := capabilities.FindOutput(destination.Platform, plan.OutputProfile); found {

@@ -123,32 +123,38 @@ func uniqueIDs(ids []string) []string {
 }
 
 func (s *Service) TrashManual(ctx context.Context, mediaID, workspaceID string) (bool, error) {
+	trashed := false
+	err := s.runSerializable(ctx, func(txCtx context.Context, tx bun.Tx) error {
+		var err error
+		trashed, err = TrashManualInTx(txCtx, tx, mediaID, workspaceID)
+		return err
+	})
+	return trashed, err
+}
+
+// TrashManualInTx marks mediaID trashed inside an existing transaction when it
+// is not already trashed and has no blocking references.
+func TrashManualInTx(ctx context.Context, tx bun.Tx, mediaID, workspaceID string) (bool, error) {
 	mediaID = strings.TrimSpace(mediaID)
 	workspaceID = strings.TrimSpace(workspaceID)
 	if mediaID == "" || workspaceID == "" {
 		return false, nil
 	}
-	now := time.Now().UTC()
-	trashed := false
-	err := s.runSerializable(ctx, func(txCtx context.Context, tx bun.Tx) error {
-		media, err := loadMediaForUpdate(txCtx, tx, workspaceID, []string{mediaID})
-		if err != nil {
-			return err
-		}
-		if len(media) != 1 || !media[0].TrashedAt.IsZero() {
-			return nil
-		}
-		snapshot, err := loadProtectionSnapshot(txCtx, tx, workspaceID, []string{mediaID})
-		if err != nil {
-			return err
-		}
-		if snapshot.isReferenced(mediaID) {
-			return nil
-		}
-		trashed, err = markTrashed(txCtx, tx, []string{mediaID}, TrashReasonManual, now)
-		return err
-	})
-	return trashed, err
+	media, err := loadMediaForUpdate(ctx, tx, workspaceID, []string{mediaID})
+	if err != nil {
+		return false, err
+	}
+	if len(media) != 1 || !media[0].TrashedAt.IsZero() {
+		return false, nil
+	}
+	snapshot, err := loadProtectionSnapshot(ctx, tx, workspaceID, []string{mediaID})
+	if err != nil {
+		return false, err
+	}
+	if snapshot.isReferenced(mediaID) {
+		return false, nil
+	}
+	return markTrashed(ctx, tx, []string{mediaID}, TrashReasonManual, time.Now().UTC())
 }
 
 func (s *Service) Restore(ctx context.Context, mediaID, workspaceID string) (bool, error) {
@@ -312,9 +318,16 @@ const serializableAttempts = 5
 // reports a serialization failure (40001) or deadlock (40P01). fn must only
 // change the database, so a retry starts from a clean transaction.
 func (s *Service) runSerializable(ctx context.Context, fn func(context.Context, bun.Tx) error) error {
+	return RunSerializable(ctx, s.db, fn)
+}
+
+// RunSerializable executes fn in a serializable transaction and retries when
+// PostgreSQL reports a serialization failure (40001) or deadlock (40P01). fn
+// must only change the database, so a retry starts from a clean transaction.
+func RunSerializable(ctx context.Context, db *bun.DB, fn func(context.Context, bun.Tx) error) error {
 	var err error
 	for attempt := 1; attempt <= serializableAttempts; attempt++ {
-		err = s.db.RunInTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable}, fn)
+		err = db.RunInTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable}, fn)
 		if code := database.ErrorCode(err); code != "40001" && code != "40P01" {
 			return err
 		}

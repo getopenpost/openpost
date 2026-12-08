@@ -1,9 +1,10 @@
 package platform
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/openpost/backend/internal/settingx"
 )
 
 // AppConfig describes one configured provider application. Self-hosted installs
@@ -267,8 +268,7 @@ func AppConfigMergeKey(app AppConfig) string {
 func AccountProviderKey(provider, instanceURL, capabilityStateJSON string) string {
 	provider = strings.ToLower(strings.TrimSpace(provider))
 	if provider == providerInstagram {
-		state := map[string]string{}
-		_ = json.Unmarshal([]byte(capabilityStateJSON), &state)
+		state := settingx.ReadPersistedStrings(capabilityStateJSON, provider+" account capability state")
 		if state["connection_type"] == ConnectionModeInstagramLogin {
 			return provider + ":" + ConnectionModeInstagramLogin
 		}
@@ -289,8 +289,7 @@ func AccountProviderKey(provider, instanceURL, capabilityStateJSON string) strin
 		return providerBluesky
 	}
 	if provider == providerDiscord {
-		state := map[string]string{}
-		_ = json.Unmarshal([]byte(capabilityStateJSON), &state)
+		state := settingx.ReadPersistedStrings(capabilityStateJSON, provider+" account capability state")
 		if state["connection_type"] == ConnectionModeBot {
 			return providerDiscord + ":" + ConnectionModeBot
 		}

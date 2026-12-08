@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/netguard"
 )
@@ -120,7 +119,7 @@ func fetchLinkImage(ctx context.Context, rawURL string) ([]byte, error) {
 // prepareBlueskyLinkThumb decodes the untrusted image in the bounded worker and
 // fits it under the thumb limit, as the Bluesky app compresses card images.
 func prepareBlueskyLinkThumb(ctx context.Context, content []byte) ([]byte, string, error) {
-	prepared, err := imageprepare.Prepare(ctx, content, capabilities.MediaConstraint{
+	prepared, err := imageprepare.Prepare(ctx, content, imageprepare.Limits{
 		AllowedMIMEs: []string{"image/jpeg"},
 		MaxSizeBytes: blueskyExternalThumbMaxBytes,
 		MaxWidth:     2000,

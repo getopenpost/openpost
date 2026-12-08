@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
@@ -35,7 +36,7 @@ func seedRetryingDestinations(t *testing.T, db *bun.DB, shownRetryAt time.Time) 
 }
 
 func retryableProviderError() error {
-	return &publisher.RetryableError{Failure: publisher.ClassifyFailure(platform.NewHTTPError(503, nil, []byte(`{}`)))}
+	return &publisher.RetryableError{Failure: deliveryfailure.Classify(platform.NewHTTPError(503, nil, []byte(`{}`)))}
 }
 
 func shownRetryTimes(t *testing.T, db *bun.DB) map[string]time.Time {

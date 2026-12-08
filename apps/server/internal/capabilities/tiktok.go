@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/providerlimits"
 )
 
 // TikTok's Direct Post audit checks the composer against the "Required UX
@@ -64,7 +65,7 @@ func tiktokSettings() []SettingDefinition {
 		{Key: "duet", Label: "Allow Duet", Type: "boolean", MediaShapes: []string{MediaShapeVideo}, Dependencies: directPost},
 		{Key: "stitch", Label: "Allow Stitch", Type: "boolean", MediaShapes: []string{MediaShapeVideo}, Dependencies: directPost},
 		{Key: "comment", Label: "Allow comments", Type: "boolean", Dependencies: directPost},
-		{Key: "photo_title", Label: "Photo post title", Type: "text", MediaShapes: []string{MediaShapeSingleImage, MediaShapeMultipleImage}, Constraints: SettingConstraint{MaxLength: 90}},
+		{Key: "photo_title", Label: "Photo post title", Type: "text", MediaShapes: []string{MediaShapeSingleImage, MediaShapeMultipleImage}, Constraints: SettingConstraint{MaxLength: providerlimits.TikTokPhotoTitleMaxUTF16}},
 		{Key: "cover_index", Label: "Cover image", Type: "number", Control: "cover_index", MediaShapes: []string{MediaShapeSingleImage, MediaShapeMultipleImage}},
 		{Key: "auto_add_music", Label: "Auto-add music", Type: "boolean", MediaShapes: []string{MediaShapeSingleImage, MediaShapeMultipleImage}, Dependencies: directPost},
 		{

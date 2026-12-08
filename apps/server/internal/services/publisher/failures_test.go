@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/stretchr/testify/require"
 )
@@ -46,7 +47,7 @@ func TestClassifyFailureUsesStableTaxonomyAndRetryPolicy(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			failure := ClassifyFailure(test.err)
+			failure := deliveryfailure.Classify(test.err)
 			require.Equal(t, test.kind, failure.Kind)
 			require.Equal(t, test.retryable, failure.Retryable)
 			require.Equal(t, test.action, failure.Action)
@@ -56,12 +57,12 @@ func TestClassifyFailureUsesStableTaxonomyAndRetryPolicy(t *testing.T) {
 			}
 		})
 	}
-	require.Equal(t, http.StatusTooManyRequests, ClassifyFailure(&platform.HTTPError{StatusCode: 429}).HTTPStatus)
+	require.Equal(t, http.StatusTooManyRequests, deliveryfailure.Classify(&platform.HTTPError{StatusCode: 429}).HTTPStatus)
 }
 
 func TestClassifyMetaFailuresPreserveBoundedDiagnostics(t *testing.T) {
 	t.Parallel()
-	failure := ClassifyFailure(&platform.HTTPError{
+	failure := deliveryfailure.Classify(&platform.HTTPError{
 		StatusCode: 401,
 		Code:       "meta:checkpoint:190:459",
 		Subcode:    "459",
@@ -73,7 +74,7 @@ func TestClassifyMetaFailuresPreserveBoundedDiagnostics(t *testing.T) {
 
 func TestDiscordAttachmentPermissionFailureExplainsHowToPublish(t *testing.T) {
 	t.Parallel()
-	failure := ClassifyFailure(&platform.HTTPError{
+	failure := deliveryfailure.Classify(&platform.HTTPError{
 		StatusCode: http.StatusForbidden,
 		Code:       "discord_attach_files_permission_lost",
 	})
@@ -86,7 +87,7 @@ func TestDiscordAttachmentPermissionFailureExplainsHowToPublish(t *testing.T) {
 
 func TestDiscordMentionPermissionFailureExplainsHowToFix(t *testing.T) {
 	t.Parallel()
-	failure := ClassifyFailure(&platform.HTTPError{
+	failure := deliveryfailure.Classify(&platform.HTTPError{
 		StatusCode: http.StatusForbidden,
 		Code:       "discord_mention_permission_lost",
 	})
@@ -103,7 +104,7 @@ func TestProviderPrerequisiteFailuresGiveProviderGuidance(t *testing.T) {
 		status  int
 		message string
 	}{{"x:credits_depleted", 402, "X developer account"}, {"bluesky:unconfirmed_email", 403, "Verify your email"}, {"google:invalid_rapt", 401, "Workspace administrator"}, {"devnull:signature_rejected", 401, "SSH key on your GitHub account"}, {"devnull:commit_rejected", 422, "exceed 4000 characters"}} {
-		failure := ClassifyFailure(&platform.HTTPError{StatusCode: test.status, Code: test.code})
+		failure := deliveryfailure.Classify(&platform.HTTPError{StatusCode: test.status, Code: test.code})
 		require.Contains(t, failure.Message, test.message)
 		require.False(t, failure.Retryable)
 		require.NotEqual(t, FailureActionBilling, failure.Action)
@@ -127,7 +128,7 @@ func TestCredentialFailuresRequireReconnectOnlyWhenNotTransient(t *testing.T) {
 		{"missing refresh support", errors.New("token expired for account a and provider does not support refresh"), FailureReconnectRequired, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			failure := ClassifyFailure(fmt.Errorf("media upload failed for m: %w", &credentialError{operation: "auth error", cause: test.cause}))
+			failure := deliveryfailure.Classify(fmt.Errorf("media upload failed for m: %w", &credentialError{operation: "auth error", cause: test.cause}))
 			require.Equal(t, test.kind, failure.Kind)
 			require.Equal(t, test.retryable, failure.Retryable)
 			require.Equal(t, !test.retryable, failure.Action == FailureActionReconnect)
@@ -143,12 +144,12 @@ func (*timeoutError) Temporary() bool { return true }
 
 func TestTypedProviderRejectionOutranksProcessingWording(t *testing.T) {
 	t.Parallel()
-	rejected := ClassifyFailure(fmt.Errorf("video processing failed: %w", &platform.HTTPError{StatusCode: 400, Code: "invalid_video"}))
+	rejected := deliveryfailure.Classify(fmt.Errorf("video processing failed: %w", &platform.HTTPError{StatusCode: 400, Code: "invalid_video"}))
 	require.Equal(t, FailureValidation, rejected.Kind)
 	require.False(t, rejected.Retryable)
 	require.Equal(t, "invalid_video", rejected.Code)
 
-	untyped := ClassifyFailure(errors.New("video processing failed"))
+	untyped := deliveryfailure.Classify(errors.New("video processing failed"))
 	require.Equal(t, FailureProviderProcessing, untyped.Kind)
 	require.True(t, untyped.Retryable)
 }

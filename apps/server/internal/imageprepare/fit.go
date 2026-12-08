@@ -16,18 +16,30 @@ import (
 
 	"github.com/HugoSmits86/nativewebp"
 	"github.com/disintegration/imaging"
-	"github.com/openpost/backend/internal/capabilities"
 
 	// Register the bounded WebP decoder used after DecodeConfig admission.
 	_ "golang.org/x/image/webp"
 )
+
+type Limits struct {
+	AllowedMIMEs      []string `json:"allowed_mimes,omitempty"`
+	MaxSizeBytes      int64    `json:"max_size_bytes,omitempty"`
+	MaxImageSizeBytes int64    `json:"max_image_size_bytes,omitempty"`
+	MinWidth          int      `json:"min_width,omitempty"`
+	MinHeight         int      `json:"min_height,omitempty"`
+	MaxWidth          int      `json:"max_width,omitempty"`
+	MaxHeight         int      `json:"max_height,omitempty"`
+	MaxPixels         int64    `json:"max_pixels,omitempty"`
+	MaxShortSide      int      `json:"max_short_side,omitempty"`
+	AspectRatios      []string `json:"aspect_ratios,omitempty"`
+}
 
 var ErrCannotFit = errors.New("image cannot be fitted within the destination limits")
 var ErrAnimated = errors.New("animated images cannot be fitted without losing frames")
 
 // fit creates a padded, downscaled derivative. It never crops or modifies the
 // source. Decoding and canvas allocations are bounded before they occur.
-func fit(ctx context.Context, input []byte, limits capabilities.MediaConstraint) ([]byte, string, error) {
+func fit(ctx context.Context, input []byte, limits Limits) ([]byte, string, error) {
 	source, err := decodeFitImage(ctx, input)
 	if err != nil {
 		return nil, "", err
@@ -128,7 +140,7 @@ func fitDimensionsSafe(w, h int) bool {
 	return w > 0 && h > 0 && int64(w)*int64(h) <= 32*1024*1024
 }
 
-func fitCanvas(w, h int, limits capabilities.MediaConstraint) (int, int) {
+func fitCanvas(w, h int, limits Limits) (int, int) {
 	best := nearestFitRatio(w, h, limits.AspectRatios)
 	width := math.Max(float64(w), float64(h)*best)
 	width = math.Max(width, math.Max(float64(limits.MinWidth), float64(limits.MinHeight)*best))

@@ -22,6 +22,7 @@ import (
 	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/netguard"
+	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/sessions"
 	"github.com/uptrace/bun"
 )
@@ -130,13 +131,17 @@ func (h *MCPHandler) listMedia(ctx context.Context, userID string, args map[stri
 	if hasMore {
 		rows = rows[:limit]
 	}
-	mediaHandler := &MediaHandler{db: h.db}
+	mediaIDs := make([]string, 0, len(rows))
+	for _, row := range rows {
+		mediaIDs = append(mediaIDs, row.ID)
+	}
+	summaries, err := mediaUsageSummariesWithDB(ctx, h.db, input.WorkspaceID, mediaIDs)
+	if err != nil {
+		return nil, &mcpError{Code: -32603, Message: "failed to check media usage"}
+	}
 	media := make([]mcpMedia, 0, len(rows))
 	for _, row := range rows {
-		usage, err := mediaHandler.mediaUsageSummary(ctx, row.WorkspaceID, row.ID)
-		if err != nil {
-			return nil, &mcpError{Code: -32603, Message: "failed to check media usage"}
-		}
+		usage := summaries[row.ID]
 		media = append(media, mcpMediaFromAttachment(row, usage.Total, usage.Blocking == 0))
 	}
 	nextCursor := ""
@@ -243,41 +248,24 @@ func (h *MCPHandler) updateMedia(ctx context.Context, userID string, args map[st
 	if rpcErr := h.ensureWorkspaceEditAccess(ctx, userID, media.WorkspaceID); rpcErr != nil {
 		return nil, rpcErr
 	}
-	apply := func() (models.MediaAttachment, *mcpError) {
-		updated := media
-		if input.Favorite != nil && updated.IsFavorite != *input.Favorite {
-			handler := &MediaHandler{db: h.db}
-			// The favorite toggle endpoint flips state; loop until it holds
-			// the requested value (at most two transitions).
-			for i := 0; i < 2; i++ {
-				out, err := handler.updateMediaFavorite(ctx, &UpdateMediaFavoriteInput{PathID: updated.ID})
-				if err != nil {
-					return updated, &mcpError{Code: -32603, Message: "failed to update media"}
-				}
-				updated.IsFavorite = out.Body.IsFavorite
-				if updated.IsFavorite == *input.Favorite {
-					break
-				}
+	applyWithDB := func(opCtx context.Context, db bun.IDB) (mcpMedia, *mcpError) {
+		updated, err := applyMediaUpdateWithDB(opCtx, db, media, input.Favorite, input.AltText, nil)
+		if err != nil {
+			var statusErr huma.StatusError
+			if errors.As(err, &statusErr) && statusErr.GetStatus() < http.StatusInternalServerError {
+				return mcpMedia{}, &mcpError{Code: -32602, Message: err.Error()}
 			}
-			if updated.IsFavorite != *input.Favorite {
-				return updated, &mcpError{Code: -32603, Message: "failed to update media"}
-			}
+			return mcpMedia{}, &mcpError{Code: -32603, Message: "failed to update media"}
 		}
-		if input.AltText != nil {
-			altText := strings.TrimSpace(*input.AltText)
-			handler := &MediaHandler{db: h.db}
-			var updateInput UpdateMediaInput
-			updateInput.PathID = updated.ID
-			updateInput.Body.AltText = &altText
-			if _, err := handler.updateMedia(ctx, &updateInput); err != nil {
-				return updated, &mcpError{Code: -32602, Message: err.Error()}
-			}
-			updated.AltText = altText
+		if err := db.NewSelect().Model(&updated).Where("id = ?", updated.ID).Scan(opCtx); err != nil {
+			return mcpMedia{}, &mcpError{Code: -32603, Message: "failed to load updated media"}
 		}
-		if err := h.db.NewSelect().Model(&updated).Where("id = ?", updated.ID).Scan(ctx); err != nil {
-			return updated, &mcpError{Code: -32603, Message: "failed to load updated media"}
+		summaries, err := mediaUsageSummariesWithDB(opCtx, db, updated.WorkspaceID, []string{updated.ID})
+		if err != nil {
+			return mcpMedia{}, &mcpError{Code: -32603, Message: "failed to check media usage"}
 		}
-		return updated, nil
+		usage := summaries[updated.ID]
+		return mcpMediaFromAttachment(updated, usage.Total, usage.Blocking == 0), nil
 	}
 	if strings.TrimSpace(input.IdempotencyKey) != "" {
 		request, ok, rpcErr := mcpBuildIdempotencyRequest(ctx, media.WorkspaceID, "update-media", args)
@@ -291,48 +279,38 @@ func (h *MCPHandler) updateMedia(ctx context.Context, userID string, args map[st
 				Favorite *bool   `json:"favorite"`
 				AltText  *string `json:"alt_text"`
 			}{media.ID, input.Favorite, input.AltText})
-			if replay, found, err := idempotency.Replay[mcpMedia](ctx, h.db, request); found || err != nil {
-				if err != nil {
-					return nil, mcpIdempotencyError(err, "failed to update media")
+			var opErr *mcpError
+			stored, err := idempotency.Execute(ctx, h.db, request, func(txCtx context.Context, tx bun.Tx) (mcpMedia, error) {
+				out, rpcErr := applyWithDB(txCtx, tx)
+				if rpcErr != nil {
+					opErr = rpcErr
+					return mcpMedia{}, errors.New(rpcErr.Message)
 				}
-				return map[string]any{
-					"content":           []mcpContent{{Type: "text", Text: "Media updated: " + media.ID}},
-					"structuredContent": map[string]any{"media": replay.Value},
-				}, nil
-			}
-			updated, rpcErr := apply()
-			if rpcErr != nil {
-				return nil, rpcErr
-			}
-			mediaHandler := &MediaHandler{db: h.db}
-			usage, err := mediaHandler.mediaUsageSummary(ctx, updated.WorkspaceID, updated.ID)
-			if err != nil {
-				return nil, &mcpError{Code: -32603, Message: "failed to check media usage"}
-			}
-			out := mcpMediaFromAttachment(updated, usage.Total, usage.Blocking == 0)
-			if stored, err := idempotency.Execute(ctx, h.db, request, func(txCtx context.Context, tx bun.Tx) (mcpMedia, error) {
-				_ = txCtx
-				_ = tx
 				return out, nil
-			}); err != nil {
+			})
+			if err != nil {
 				if errors.Is(err, idempotency.ErrConflict) {
 					return nil, mcpIdempotencyError(err, "failed to update media")
 				}
-				return nil, &mcpError{Code: -32603, Message: "media updated but the replay record failed"}
-			} else if stored.Replayed {
-				out = stored.Value
+				if opErr != nil {
+					return nil, opErr
+				}
+				return nil, &mcpError{Code: -32603, Message: "failed to update media"}
 			}
 			return map[string]any{
-				"content":           []mcpContent{{Type: "text", Text: "Media updated: " + updated.ID}},
-				"structuredContent": map[string]any{"media": out},
+				"content":           []mcpContent{{Type: "text", Text: "Media updated: " + stored.Value.ID}},
+				"structuredContent": map[string]any{"media": stored.Value},
 			}, nil
 		}
 	}
-	updated, rpcErr := apply()
+	out, rpcErr := applyWithDB(ctx, h.db)
 	if rpcErr != nil {
 		return nil, rpcErr
 	}
-	return h.mcpMediaResult(ctx, updated, "Media updated: "+updated.ID)
+	return map[string]any{
+		"content":           []mcpContent{{Type: "text", Text: "Media updated: " + out.ID}},
+		"structuredContent": map[string]any{"media": out},
+	}, nil
 }
 
 //nolint:gocyclo // Authorization, confirmation, provider errors, and replay have distinct outcomes.
@@ -357,15 +335,20 @@ func (h *MCPHandler) deleteMedia(ctx context.Context, userID string, args map[st
 	if rpcErr := mcpRequireConfirm(args, "delete_media"); rpcErr != nil {
 		return nil, rpcErr
 	}
-	remove := func() *mcpError {
-		handler := &MediaHandler{db: h.db}
-		_, err := handler.deleteMedia(ctx, &DeleteMediaInput{PathID: media.ID})
+	removeInTx := func(txCtx context.Context, tx bun.Tx) *mcpError {
+		summaries, err := mediaUsageSummariesWithDB(txCtx, tx, media.WorkspaceID, []string{media.ID})
 		if err != nil {
-			var statusErr huma.StatusError
-			if errors.As(err, &statusErr) && statusErr.GetStatus() < http.StatusInternalServerError {
-				return &mcpError{Code: -32602, Message: err.Error()}
-			}
-			return &mcpError{Code: -32603, Message: "failed to delete media"}
+			return &mcpError{Code: -32603, Message: "failed to check usage"}
+		}
+		if summaries[media.ID].Blocking > 0 {
+			return &mcpError{Code: -32602, Message: "cannot delete media while it is used by a draft, design, template, or brand kit"}
+		}
+		trashed, err := medialifecycle.TrashManualInTx(txCtx, tx, media.ID, media.WorkspaceID)
+		if err != nil {
+			return &mcpError{Code: -32603, Message: "failed to move media to Trash"}
+		}
+		if !trashed {
+			return &mcpError{Code: -32602, Message: "This media is used by a scheduled or in-progress post. Remove it from those posts, then delete it."}
 		}
 		return nil
 	}
@@ -380,15 +363,17 @@ func (h *MCPHandler) deleteMedia(ctx context.Context, userID string, args map[st
 				MediaID string `json:"media_id"`
 			}{media.ID})
 			var opErr *mcpError
-			result, err := idempotency.Execute(ctx, h.db, request, func(txCtx context.Context, tx bun.Tx) (string, error) {
-				_ = tx
-				_ = txCtx
-				if rpcErr := remove(); rpcErr != nil {
+			runSerializable := func(runCtx context.Context, fn func(context.Context, bun.Tx) error) error {
+				return medialifecycle.RunSerializable(runCtx, h.db, fn)
+			}
+			result, err := idempotency.ExecuteWithTxRunner(ctx, h.db, request, runSerializable, func(txCtx context.Context, tx bun.Tx) (string, error) {
+				opErr = nil
+				if rpcErr := removeInTx(txCtx, tx); rpcErr != nil {
 					opErr = rpcErr
 					return "", errors.New(rpcErr.Message)
 				}
 				return media.ID, nil
-			})
+			}, nil)
 			if err != nil {
 				if errors.Is(err, idempotency.ErrConflict) {
 					return nil, mcpIdempotencyError(err, "failed to delete media")
@@ -404,8 +389,19 @@ func (h *MCPHandler) deleteMedia(ctx context.Context, userID string, args map[st
 			}, nil
 		}
 	}
-	if rpcErr := remove(); rpcErr != nil {
-		return nil, rpcErr
+	var opErr *mcpError
+	if err := medialifecycle.RunSerializable(ctx, h.db, func(txCtx context.Context, tx bun.Tx) error {
+		opErr = nil
+		if rpcErr := removeInTx(txCtx, tx); rpcErr != nil {
+			opErr = rpcErr
+			return errors.New(rpcErr.Message)
+		}
+		return nil
+	}); err != nil {
+		if opErr != nil {
+			return nil, opErr
+		}
+		return nil, &mcpError{Code: -32603, Message: "failed to delete media"}
 	}
 	return map[string]any{
 		"content":           []mcpContent{{Type: "text", Text: "Media deleted: " + media.ID}},

@@ -5,12 +5,13 @@
 package providerpolicy
 
 import (
-	"encoding/json"
 	"regexp"
 	"strings"
 
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/providerlimits"
+	"github.com/openpost/backend/internal/settingx"
 )
 
 var tokenPattern = regexp.MustCompile(`^[a-z0-9]+(?:[._-][a-z0-9]+)*$`)
@@ -22,11 +23,14 @@ func Mode(account models.SocialAccount, capability capabilities.Capability, sett
 	}
 	switch provider {
 	case capabilities.ProviderTikTok:
-		method := strings.ToUpper(strings.TrimSpace(stringSetting(settings, "content_posting_method")))
+		method, ok := providerlimits.TikTokPostingMethod(settings)
+		if !ok {
+			return "tiktok.unspecified"
+		}
 		switch method {
-		case "UPLOAD", "MEDIA_UPLOAD":
+		case providerlimits.TikTokPostingMethodUpload:
 			return "tiktok.upload"
-		case "DIRECT_POST":
+		case providerlimits.TikTokPostingMethodDirectPost:
 			privacy := NormalizeToken(strings.ToLower(stringSetting(settings, "privacy_level")), "unspecified")
 			return "tiktok.direct_post." + privacy
 		default:
@@ -43,8 +47,7 @@ func Mode(account models.SocialAccount, capability capabilities.Capability, sett
 	case capabilities.ProviderLinkedIn:
 		return "linkedin." + NormalizeToken(AccountKind(account), "standard")
 	case capabilities.ProviderInstagram:
-		var state map[string]string
-		_ = json.Unmarshal([]byte(account.CapabilityState), &state)
+		state := settingx.ReadPersistedStrings(account.CapabilityState, "account capability state")
 		if state["connection_type"] == "instagram_login" {
 			return "instagram.instagram_login." + NormalizeToken(AccountKind(account), "standard")
 		}
@@ -57,8 +60,7 @@ func Mode(account models.SocialAccount, capability capabilities.Capability, sett
 }
 
 func AccountKind(account models.SocialAccount) string {
-	state := map[string]string{}
-	_ = json.Unmarshal([]byte(account.CapabilityState), &state)
+	state := settingx.ReadPersistedStrings(account.CapabilityState, "account capability state")
 	for _, key := range []string{"linkedin_account_type", "instagram_account_type", "connection_type"} {
 		if value := NormalizeToken(state[key], ""); value != "" {
 			return value

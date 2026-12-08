@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/openpost/backend/internal/capabilities"
+	"github.com/openpost/backend/internal/providerlimits"
 )
 
 const SettingsKey = "poll"
@@ -183,7 +184,7 @@ func resolveDuration(seconds int, fields map[string]capabilities.SettingDefiniti
 		values["poll_expires_in_seconds"] = seconds
 	}
 	if _, ok := fields["poll_duration"]; ok {
-		duration := map[int]string{86400: "ONE_DAY", 259200: "THREE_DAYS", 604800: "SEVEN_DAYS", 1209600: "FOURTEEN_DAYS"}[seconds]
+		duration := providerlimits.LinkedInPollDurationForSeconds(seconds)
 		if duration == "" {
 			return fmt.Errorf("choose 1, 3, 7 or 14 days for this poll")
 		}

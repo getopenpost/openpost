@@ -6,7 +6,11 @@ import (
 	"unicode/utf8"
 )
 
-const InstagramMaxCollaborators = 3
+const (
+	InstagramMaxCollaborators     = 3
+	InstagramCarouselMaxItems     = 20
+	InstagramCaptionMaxCharacters = 2200
+)
 
 // InstagramAltTextMaxCharacters is the alt_text maximum Meta documents for
 // image containers. Verified 2026-10-31 against Meta's IG User Media

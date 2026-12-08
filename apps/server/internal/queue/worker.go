@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
@@ -93,6 +94,7 @@ type BackgroundWorker struct {
 	interval              time.Duration
 	publisher             *publisher.Service
 	terminalPublishMarker terminalPublishFailureMarker
+	onIdle                func()
 	tokens                *tokenmanager.TokenManager
 	storage               mediastore.BlobStorage
 	feedback              *feedback.Service
@@ -133,29 +135,39 @@ type jobExecutor func(context.Context, *models.Job) error
 
 func (w *BackgroundWorker) SetFeedbackService(service *feedback.Service) {
 	w.feedback = service
+	if service == nil {
+		delete(w.executors, jobregistry.ExecuteFeedback)
+		return
+	}
 	w.executors[jobregistry.ExecuteFeedback] = func(ctx context.Context, job *models.Job) error {
-		if w.feedback == nil {
-			return fmt.Errorf("feedback delivery is not configured")
-		}
 		return w.feedback.HandleDeliveryJob(ctx, job.Payload)
 	}
 }
 
 func (w *BackgroundWorker) SetYouTubeProfileService(service *youtubeprofile.Service) {
+	if service == nil {
+		delete(w.executors, jobregistry.ExecuteYouTubeProfile)
+		return
+	}
 	w.executors[jobregistry.ExecuteYouTubeProfile] = func(ctx context.Context, job *models.Job) error { return service.HandleJob(ctx, job.Type, job.Payload) }
 }
 
 func (w *BackgroundWorker) SetAnalyticsService(service *analyticsservice.Service) {
 	w.analytics = service
+	if service == nil {
+		delete(w.executors, jobregistry.ExecuteAnalytics)
+		return
+	}
 	w.executors[jobregistry.ExecuteAnalytics] = func(ctx context.Context, job *models.Job) error {
-		if w.analytics == nil {
-			return fmt.Errorf("analytics collection is not configured")
-		}
 		return w.analytics.HandleJob(ctx, job.Type, job.Payload)
 	}
 }
 
 func (w *BackgroundWorker) SetWaitlistService(service *waitlist.Service) {
+	if service == nil {
+		delete(w.executors, jobregistry.ExecuteWaitlist)
+		return
+	}
 	w.executors[jobregistry.ExecuteWaitlist] = func(ctx context.Context, job *models.Job) error {
 		return service.HandleNotification(ctx, job.Payload)
 	}
@@ -163,90 +175,99 @@ func (w *BackgroundWorker) SetWaitlistService(service *waitlist.Service) {
 
 func (w *BackgroundWorker) SetBillingService(service *billingservice.Service) {
 	w.billing = service
+	if service == nil {
+		delete(w.executors, jobregistry.ExecuteBilling)
+		return
+	}
 	w.executors[jobregistry.ExecuteBilling] = func(ctx context.Context, job *models.Job) error {
-		if w.billing == nil {
-			return fmt.Errorf("billing reconciliation is not configured")
-		}
 		return w.billing.HandleJob(ctx, job.Type, job.Payload)
 	}
 }
 
 func (w *BackgroundWorker) SetBotIngressService(service *botingressservice.Service) {
 	w.botIngress = service
+	if service == nil {
+		delete(w.executors, jobregistry.ExecuteBotIngress)
+		return
+	}
 	w.executors[jobregistry.ExecuteBotIngress] = func(ctx context.Context, job *models.Job) error {
-		if w.botIngress == nil {
-			return botingressservice.ErrProcessorMissing
-		}
 		return w.botIngress.HandleJob(ctx, job.Type, job.Payload)
 	}
 }
 
 func (w *BackgroundWorker) SetEngagementService(service *engagementservice.Service) {
 	w.engagement = service
+	if service == nil {
+		delete(w.executors, jobregistry.ExecuteEngagement)
+		return
+	}
 	w.executors[jobregistry.ExecuteEngagement] = func(ctx context.Context, job *models.Job) error {
-		if w.engagement == nil {
-			return fmt.Errorf("engagement collection is not configured")
-		}
 		return w.engagement.HandleJob(ctx, job.Type, job.Payload)
 	}
 }
 
 func (w *BackgroundWorker) SetMessagingService(service *messagingservice.Service) {
 	w.messaging = service
+	if service == nil {
+		delete(w.executors, jobregistry.ExecuteMessaging)
+		return
+	}
 	w.executors[jobregistry.ExecuteMessaging] = func(ctx context.Context, job *models.Job) error {
-		if w.messaging == nil {
-			return fmt.Errorf("messaging collection is not configured")
-		}
 		return w.messaging.HandleJob(ctx, job.Type, job.Payload)
 	}
 }
 
 func (w *BackgroundWorker) SetNotificationService(service *notifications.Service) {
 	w.notifications = service
+	if service == nil {
+		delete(w.executors, jobregistry.ExecuteNotification)
+		return
+	}
 	w.executors[jobregistry.ExecuteNotification] = func(ctx context.Context, job *models.Job) error {
-		if w.notifications == nil {
-			return fmt.Errorf("notification delivery is not configured")
-		}
 		return w.notifications.HandleJob(ctx, job.Type, job.Payload)
 	}
 }
 
 func (w *BackgroundWorker) SetOrganizationOwnershipService(service *organizationownership.Service) {
 	w.organizationOwnership = service
+	if service == nil {
+		delete(w.executors, jobregistry.ExecuteOrganizationOwnership)
+		return
+	}
 	w.executors[jobregistry.ExecuteOrganizationOwnership] = func(ctx context.Context, job *models.Job) error {
-		if w.organizationOwnership == nil {
-			return fmt.Errorf("organization ownership is not configured")
-		}
 		return w.organizationOwnership.HandleJob(ctx, job.Type, job.Payload)
 	}
 }
 
 func (w *BackgroundWorker) SetRepostService(service *repostservice.Service) {
 	w.reposts = service
+	if service == nil {
+		delete(w.executors, jobregistry.ExecuteRepost)
+		return
+	}
 	w.executors[jobregistry.ExecuteRepost] = func(ctx context.Context, job *models.Job) error {
-		if w.reposts == nil {
-			return fmt.Errorf("repost automation is not configured")
-		}
 		return w.reposts.HandleJob(ctx, job.Type, job.Payload)
 	}
 }
 
 func (w *BackgroundWorker) SetVideoProcessingService(service *videoprocessing.Service) {
 	w.video = service
+	if service == nil {
+		delete(w.executors, jobregistry.ExecuteVideo)
+		return
+	}
 	w.executors[jobregistry.ExecuteVideo] = func(ctx context.Context, job *models.Job) error {
-		if w.video == nil {
-			return fmt.Errorf("video processing is not configured")
-		}
 		return w.video.HandleJob(ctx, job.Type, job.Payload)
 	}
 }
 
 func (w *BackgroundWorker) SetGrowthService(service *growthservice.Service) {
 	w.growth = service
+	if service == nil {
+		delete(w.executors, jobregistry.ExecuteGrowth)
+		return
+	}
 	w.executors[jobregistry.ExecuteGrowth] = func(ctx context.Context, job *models.Job) error {
-		if w.growth == nil {
-			return fmt.Errorf("growth is not configured")
-		}
 		return w.growth.HandleJob(ctx, job.Type, job.Payload)
 	}
 }
@@ -263,6 +284,10 @@ func (w *BackgroundWorker) SetPublicationBuilderService(service *publicationbuil
 
 func (w *BackgroundWorker) SetImageGenerationService(service *imagegeneration.Service) {
 	w.imageGeneration = service
+	if service == nil {
+		delete(w.executors, jobregistry.ExecuteImageGeneration)
+		return
+	}
 	w.executors[jobregistry.ExecuteImageGeneration] = func(ctx context.Context, job *models.Job) error { return service.HandleJob(ctx, job.Payload) }
 }
 
@@ -278,10 +303,11 @@ func (w *BackgroundWorker) SetRepurposeSuggestionsService(service *repurpose.Ser
 
 func (w *BackgroundWorker) SetPostImportService(service *postimportservice.Service) {
 	w.postImports = service
+	if service == nil {
+		delete(w.executors, jobregistry.ExecutePostImport)
+		return
+	}
 	w.executors[jobregistry.ExecutePostImport] = func(ctx context.Context, job *models.Job) error {
-		if w.postImports == nil {
-			return fmt.Errorf("post imports are not configured")
-		}
 		return w.postImports.HandleJob(ctx, job.Type, job.Payload)
 	}
 }
@@ -359,7 +385,7 @@ func classifyWorkerDiagnostic(processErr error, jobType string) (string, bool) {
 			return code, expected
 		}
 	}
-	if code, expected, handled := diagnosticForFailure(publisher.ClassifyFailure(processErr)); handled {
+	if code, expected, handled := diagnosticForFailure(deliveryfailure.Classify(processErr)); handled {
 		return code, expected
 	}
 	lower := strings.ToLower(processErr.Error())
@@ -371,18 +397,18 @@ func classifyWorkerDiagnostic(processErr error, jobType string) (string, bool) {
 	return workerCodeForJobType(jobType), false
 }
 
-func diagnosticForFailure(failure publisher.Failure) (string, bool, bool) {
+func diagnosticForFailure(failure deliveryfailure.Failure) (string, bool, bool) {
 	switch failure.Kind {
-	case publisher.FailureAuthExpired, publisher.FailureReconnectRequired:
+	case deliveryfailure.KindAuthExpired, deliveryfailure.KindReconnectRequired:
 		return diagnostics.CodeProviderAuthExpired, true, true
-	case publisher.FailureRateLimited:
+	case deliveryfailure.KindRateLimited:
 		return diagnostics.CodeProviderRateLimited, true, true
-	case publisher.FailureNetwork, publisher.FailureProviderServer:
+	case deliveryfailure.KindNetwork, deliveryfailure.KindProviderServer:
 		return diagnostics.CodeProviderOutage, true, true
-	case publisher.FailureValidation, publisher.FailurePermission,
-		publisher.FailureBillingRequired, publisher.FailureDuplicateContent:
+	case deliveryfailure.KindValidation, deliveryfailure.KindPermission,
+		deliveryfailure.KindBillingRequired, deliveryfailure.KindDuplicateContent:
 		return "", false, true
-	case publisher.FailureProviderProcessing:
+	case deliveryfailure.KindProviderProcessing:
 		if failure.Retryable {
 			return "", false, true
 		}
@@ -425,20 +451,22 @@ func normalizeWorkerOperation(jobType string) string {
 
 func (w *BackgroundWorker) SetAccountPreflightService(service *accountpreflightservice.Service) {
 	w.accountPreflight = service
+	if service == nil {
+		delete(w.executors, jobregistry.ExecuteScheduledAccountCheck)
+		return
+	}
 	w.executors[jobregistry.ExecuteScheduledAccountCheck] = func(ctx context.Context, job *models.Job) error {
-		if w.accountPreflight == nil {
-			return fmt.Errorf("scheduled account preflight is not configured")
-		}
 		return w.accountPreflight.HandleJob(ctx, job.Type)
 	}
 }
 
 func (w *BackgroundWorker) SetExternalWebhookService(service *externalwebhooks.Service) {
 	w.externalWebhooks = service
+	if service == nil {
+		delete(w.executors, jobregistry.ExecuteExternalWebhook)
+		return
+	}
 	w.executors[jobregistry.ExecuteExternalWebhook] = func(ctx context.Context, job *models.Job) error {
-		if w.externalWebhooks == nil {
-			return fmt.Errorf("external webhook delivery is not configured")
-		}
 		return w.externalWebhooks.HandleJob(ctx, job.Payload)
 	}
 }
@@ -459,29 +487,53 @@ func NewWorker(db *bun.DB, id string, interval time.Duration, pub *publisher.Ser
 	}
 	if pub != nil {
 		w.terminalPublishMarker = pub
-	}
-	w.executors[jobregistry.ExecutePublishPublication] = func(ctx context.Context, job *models.Job) error {
-		if w.publisher == nil {
-			return fmt.Errorf("publishing is not configured")
+		w.executors[jobregistry.ExecutePublishPublication] = func(ctx context.Context, job *models.Job) error {
+			return pub.HandlePublishPublicationJob(ctx, job.Payload)
 		}
-		return w.publisher.HandlePublishPublicationJob(ctx, job.Payload)
 	}
-	w.executors[jobregistry.ExecuteRefreshToken] = func(ctx context.Context, job *models.Job) error {
-		return w.handleRefreshTokenJob(ctx, job.Payload)
+	if tokens != nil {
+		w.executors[jobregistry.ExecuteRefreshToken] = func(ctx context.Context, job *models.Job) error {
+			return w.handleRefreshTokenJob(ctx, job.Payload)
+		}
 	}
-	w.executors[jobregistry.ExecuteMediaCleanup] = func(ctx context.Context, job *models.Job) error {
-		return w.handleMediaCleanup(ctx, job.Payload)
-	}
-	w.executors[jobregistry.ExecuteStorageDelete] = func(ctx context.Context, job *models.Job) error {
-		return w.handleStorageDelete(ctx, job.Payload)
+	if storage != nil {
+		w.executors[jobregistry.ExecuteMediaCleanup] = func(ctx context.Context, job *models.Job) error {
+			return w.handleMediaCleanup(ctx, job.Payload)
+		}
+		w.executors[jobregistry.ExecuteStorageDelete] = func(ctx context.Context, job *models.Job) error {
+			return w.handleStorageDelete(ctx, job.Payload)
+		}
 	}
 	return w
 }
 
+// ValidateExecutors checks the claim scope before the worker touches the queue.
+func (w *BackgroundWorker) ValidateExecutors() error {
+	var missing []string
+	for _, kind := range w.jobTypes {
+		if _, ok := jobregistry.Lookup(kind); !ok {
+			return fmt.Errorf("worker %s: unknown job type %q", w.workerID, kind)
+		}
+	}
+	for _, definition := range jobregistry.Definitions() {
+		if w.inLane(definition.Type) && w.executors[definition.Execution] == nil {
+			missing = append(missing, definition.Type)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("worker %s: missing executors for %s", w.workerID, strings.Join(missing, ", "))
+	}
+	return nil
+}
+
 func (w *BackgroundWorker) Start(ctx context.Context) {
+	defer close(w.done)
+	if err := w.ValidateExecutors(); err != nil {
+		log.Printf("Cannot start worker: %v", err)
+		return
+	}
 	importTicker := time.NewTicker(postImportSweepInterval)
 	defer importTicker.Stop()
-	defer close(w.done)
 	// Subscribe before the first claim so a job committed in between wakes us.
 	jobs := pgnotify.Of(w.db).Subscribe(pgnotify.ChannelJobs, w.inLane)
 	defer jobs.Close()
@@ -509,6 +561,9 @@ func (w *BackgroundWorker) Start(ctx context.Context) {
 
 	for {
 		idle := time.NewTimer(w.idleWait(ctx))
+		if w.onIdle != nil {
+			w.onIdle()
+		}
 		select {
 		case <-ctx.Done():
 			idle.Stop()
@@ -969,7 +1024,7 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 	default:
 		job.Status = jobStatusPending
 		jitter := float64((time.Now().UnixNano()%401)-200) / 1000
-		backoff := publisher.RetryDelay(job.Attempts, failure.retryAfter, jitter)
+		backoff := deliveryfailure.RetryDelay(job.Attempts, failure.retryAfter, jitter)
 		job.RunAt = time.Now().Add(backoff).UTC()
 	}
 	job.LastError = failure.message
@@ -1060,7 +1115,7 @@ func (w *BackgroundWorker) recordTerminalFailure(ctx context.Context, job *model
 		"job_id": job.ID, "job_type": job.Type, "attempts": job.Attempts, "max_attempts": job.MaxAttempts,
 		"error_type": telemetry.ErrorType(processErr), "error_boundary": "background_job", "retryable": failure.retryable,
 	}
-	providerFailure := publisher.ClassifyFailure(processErr)
+	providerFailure := deliveryfailure.Classify(processErr)
 	var directed *publisher.RetryableError
 	if errors.As(processErr, &directed) {
 		providerFailure = directed.Failure
@@ -1203,7 +1258,7 @@ func (w *BackgroundWorker) classifyJobFailure(ctx context.Context, job *models.J
 	}
 	switch definition.Failure {
 	case jobregistry.FailurePublish:
-		failure := publisher.ClassifyFailure(processErr)
+		failure := deliveryfailure.Classify(processErr)
 		result.retryable = failure.Retryable
 		result.retryAfter = failure.RetryAfter
 		result.message = failure.Message
@@ -1214,8 +1269,8 @@ func (w *BackgroundWorker) classifyJobFailure(ctx context.Context, job *models.J
 			result.message = directed.Failure.Message
 		}
 	case jobregistry.FailureProviderRead:
-		failure := publisher.ClassifyFailure(processErr)
-		result.retryable = failure.Retryable || failure.Kind == publisher.FailureUnknown
+		failure := deliveryfailure.Classify(processErr)
+		result.retryable = failure.Retryable || failure.Kind == deliveryfailure.KindUnknown
 		result.retryAfter = failure.RetryAfter
 		result.message = definition.FailureMessage
 		if definition.Recovery == jobregistry.RecoverySupersedeSweep && w.hasPendingSuccessor(ctx, job.Type, job.ID) {
@@ -1446,10 +1501,11 @@ func (w *BackgroundWorker) ensureQueueReminderSweepJob(ctx context.Context) {
 }
 
 func (w *BackgroundWorker) SetWorkflowService(service *workflows.Service) {
+	if service == nil {
+		delete(w.executors, jobregistry.ExecuteWorkflow)
+		return
+	}
 	w.executors[jobregistry.ExecuteWorkflow] = func(ctx context.Context, job *models.Job) error {
-		if service == nil {
-			return fmt.Errorf("workflows are unavailable")
-		}
 		return service.HandleJob(ctx, job.Type, job.Payload)
 	}
 }
@@ -1467,7 +1523,11 @@ func (w *BackgroundWorker) SetLane(lane jobregistry.Lane) {
 		w.ExcludeJobTypes(jobregistry.TypesOutsideLane(lane)...)
 		return
 	}
-	w.SetJobTypes(jobregistry.TypesByLane(lane)...)
+	types := jobregistry.TypesByLane(lane)
+	if len(types) == 0 {
+		types = []string{string(lane)}
+	}
+	w.SetJobTypes(types...)
 	w.excludedJobTypes = nil
 }
 

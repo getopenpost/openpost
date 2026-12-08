@@ -133,7 +133,7 @@ func (h *ProviderReadinessHandler) buildProviderReadiness(
 	item.BlockingIssues = append(item.BlockingIssues, readinessBlockerCodes(connection.Blockers)...)
 	for _, account := range accounts {
 		accountReadiness := ProviderReadinessAccount{SocialAccountID: account.ID}
-		if provider == capabilities.ProviderPinterest || provider == capabilities.ProviderTelegram {
+		if providerreadiness.AccountOperationApplies(account, providerreadiness.OperationAnalytics) {
 			analytics := h.readiness.DecideAccountOperation(ctx, account, providerreadiness.OperationAnalytics, providerreadiness.ExecutionIntentProduction)
 			accountReadiness.Analytics = &analytics
 			decisions = append(decisions, analytics)
@@ -217,32 +217,26 @@ func activeAccountCount(accounts []models.SocialAccount) int {
 }
 
 func readinessProviders() []string {
-	return []string{
-		capabilities.ProviderFacebook,
-		capabilities.ProviderInstagram,
-		capabilities.ProviderYouTube,
-		capabilities.ProviderTikTok,
-		capabilities.ProviderX,
-		capabilities.ProviderBluesky,
-		capabilities.ProviderMastodon,
-		capabilities.ProviderThreads,
-		capabilities.ProviderLinkedIn,
-		capabilities.ProviderDiscord,
-		capabilities.ProviderPinterest,
-		capabilities.ProviderTelegram,
+	seen := make(map[string]struct{})
+	providers := make([]string, 0)
+	for _, capability := range capabilities.All() {
+		if _, ok := seen[capability.Provider]; ok {
+			continue
+		}
+		seen[capability.Provider] = struct{}{}
+		providers = append(providers, capability.Provider)
 	}
+	return providers
 }
 
 func configuredState(provider string, configured bool) string {
-	switch provider {
-	case capabilities.ProviderBluesky:
+	if contract, ok := platform.ApplicationContract(provider, ""); ok && contract.BuiltIn {
 		return "built_in"
-	default:
-		if configured {
-			return "configured"
-		}
-		return "missing"
 	}
+	if configured {
+		return "configured"
+	}
+	return "missing"
 }
 
 func missingScopes(required, granted []string) []string {

@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -293,7 +292,6 @@ func TestReviewOnlyReachableEndpointsAreListed(t *testing.T) {
 	sort.Strings(found)
 	sort.Strings(listed)
 	require.Equal(t, listed, found, "a file started or stopped using the review-only scoped read; decide what a review-only client may see there and update reviewOnlyReachable")
-	require.True(t, slices.IsSorted(found))
 }
 
 // The workspace list is how the web app learns that the caller is confined.

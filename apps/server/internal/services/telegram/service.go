@@ -59,12 +59,6 @@ func (service *Service) SetProviderReadiness(readiness ReadinessGate) {
 	service.readiness = readiness
 }
 
-func (service *Service) SetNowForTest(now func() time.Time) {
-	if now != nil {
-		service.now = now
-	}
-}
-
 func (service *Service) BotUsername() string {
 	if service == nil {
 		return ""

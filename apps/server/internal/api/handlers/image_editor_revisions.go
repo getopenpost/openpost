@@ -495,12 +495,14 @@ func (h *ImageEditorHandler) maybeStoreRecoveryRevision(
 	payload ImageEditorDocumentPayload,
 	force bool,
 ) error {
-	var latest time.Time
-	_ = tx.NewSelect().Model((*models.DesignRevision)(nil)).
+	var latest sql.NullTime
+	if err := tx.NewSelect().Model((*models.DesignRevision)(nil)).
 		ColumnExpr("MAX(created_at)").
 		Where("design_document_id = ? AND kind = ?", document.ID, "autosave").
-		Scan(ctx, &latest)
-	if !force && !latest.IsZero() && time.Since(latest) < 5*time.Minute {
+		Scan(ctx, &latest); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if !force && latest.Valid && time.Since(latest.Time) < 5*time.Minute {
 		return nil
 	}
 	snapshot, err := compressImageEditorSnapshot(imageEditorRevisionSnapshot{

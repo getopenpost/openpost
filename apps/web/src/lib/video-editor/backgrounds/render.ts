@@ -392,7 +392,6 @@ export function createBackgroundGpuRenderer(): BackgroundGpuAdapter | null {
 		return null;
 	}
 
-	// Cache locations once
 	meshLocs = {
 		c0: gl.getUniformLocation(meshProgram, 'u_c0'),
 		c1: gl.getUniformLocation(meshProgram, 'u_c1'),

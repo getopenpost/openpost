@@ -1,6 +1,6 @@
 import type { MentionMetadata } from '@openpost/platform-text/mentions';
 import type { components } from '@openpost/api-contract';
-import { linkDraftSchema, type LinkDraft } from './links';
+import { linkDraftSchema, stripsLegacyMediaTextLink, type LinkDraft } from './links';
 import { sharedPollSchema, type SharedPoll } from './polls';
 import { getPlatformKey } from '#lib/utils.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -8,15 +8,6 @@ import { m } from '#lib/paraglide/messages.js';
 export const COMPOSER_MODE_KEYS = ['post', 'thread'] as const;
 
 const VIDEO_METADATA_PLATFORMS = new Set(['youtube', 'peertube']);
-
-const MEDIA_TEXT_LINK_PLATFORMS = new Set([
-	'x',
-	'threads',
-	'mastodon',
-	'linkedin',
-	'facebook',
-	'instagram'
-]);
 
 // The composer fills these from the shared post link, and the settings dialog
 // hides them while that link exists, so a format that rejects them must not
@@ -251,11 +242,7 @@ export function buildPublicationPayload(
 			const settings = cloneComposerSettings(input.settingsByAccount?.[account.id]);
 			const destinationTitle = parseComposerSettingString(settings.title).trim();
 			const destinationDescription = parseComposerSettingString(settings.description).trim();
-			if (
-				!firstSegment?.link &&
-				MEDIA_TEXT_LINK_PLATFORMS.has(platform) &&
-				profile !== 'link_share'
-			) {
+			if (!firstSegment?.link && stripsLegacyMediaTextLink(platform) && profile !== 'link_share') {
 				delete settings.url;
 				delete settings.link_url;
 			} else if (!firstSegment?.link && input.fields.linkUrl?.trim()) {
@@ -279,7 +266,7 @@ export function buildPublicationPayload(
 				const body =
 					overrides && Object.hasOwn(overrides, 'body') ? (overrides.body ?? '') : segment.content;
 				const segmentSettings = cloneComposerSettings(segment.settingsByAccount?.[account.id]);
-				if (!segment.link && MEDIA_TEXT_LINK_PLATFORMS.has(platform) && profile !== 'link_share') {
+				if (!segment.link && stripsLegacyMediaTextLink(platform) && profile !== 'link_share') {
 					delete segmentSettings.url;
 					delete segmentSettings.link_url;
 				}
@@ -466,7 +453,11 @@ function fallbackOutputProfile(
 	if (platform === 'linkedin' && media.some((item) => item.mimeType.startsWith('application/'))) {
 		return 'linkedin.document';
 	}
-	if (platform === 'tiktok' && media.every((item) => item.mimeType.startsWith('image/'))) {
+	if (
+		platform === 'tiktok' &&
+		media.length > 0 &&
+		media.every((item) => item.mimeType.startsWith('image/'))
+	) {
 		return 'tiktok.photo';
 	}
 	if (platform === 'devnull') return 'devnull.post';

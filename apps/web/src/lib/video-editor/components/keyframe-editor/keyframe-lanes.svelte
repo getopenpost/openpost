@@ -39,10 +39,10 @@
 		marqueeSelection
 	} from '#lib/video-editor/timeline/keyframe-editor.ts';
 	import {
-		buildDopesheetRetimePreview,
+		buildScaleRetimePreview,
+		buildTranslateRetimePreview,
 		type BlockedFrameRange
-	} from '#lib/video-editor/timeline/keyframe-dopesheet.ts';
-	import { buildScaleRetimePreview } from '#lib/video-editor/timeline/keyframe-scale-retime.ts';
+	} from '#lib/video-editor/timeline/keyframe-retime.ts';
 	import { easingFamily } from '#lib/video-editor/timeline/easing.ts';
 	import { moveKeyframes, scaleKeyframes } from '#lib/video-editor/timeline/actions/keyframes.ts';
 	import { easingHint, easingLabel } from './easing-labels';
@@ -262,7 +262,7 @@
 			deltaFrames += nearestSnap(candidate, targets, SNAP_PX / pxPerFrame) - candidate;
 		}
 		if (active.kind === 'move') {
-			const preview = buildDopesheetRetimePreview({
+			const preview = buildTranslateRetimePreview({
 				keyframes: allKeyframes,
 				selectionIds: selectedIds,
 				lockedProperties,

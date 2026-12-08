@@ -1,6 +1,6 @@
 import { UserFacingError, abortError, isAbortError, toUserMessage } from '#lib/errors.ts';
 import { mediaPool } from '../media/pool.svelte';
-import { mediaTaskId, mediaTasks } from '../media/media-tasks.svelte';
+import { mediaTaskId, mediaTasks, type MediaTask } from '../media/media-tasks.svelte';
 import { resolveMediaBlob } from '../media/resolve-media-blob';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { TimelineItem } from '../project/types';
@@ -52,6 +52,7 @@ import {
 } from './speech-coverage';
 import { editorSession } from '../editor.svelte';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
+import { editorSettings } from '../settings/editor-settings.svelte';
 
 export type TranscriptionJobStatus = 'queued' | 'running' | 'cancelling';
 
@@ -186,6 +187,43 @@ export type SourceTranscriptStatus = 'loading' | 'idle' | 'ready';
 
 export function sourceTranscriptionTaskId(mediaId: string): string {
 	return mediaTaskId('transcription', `source:${mediaId}`);
+}
+
+export type SourceTranscriptionBlocker = 'not_audio_or_video' | 'no_audio' | 'unsupported_audio';
+
+type TranscriptionEligibilityInput = Pick<
+	MediaMetadata,
+	'mimeType' | 'hasAudio' | 'audioCodecSupported'
+>;
+
+/** Why a media file cannot be transcribed, or null when it can. Unknown audio facts do not block. */
+export function sourceTranscriptionBlocker(
+	media: TranscriptionEligibilityInput
+): SourceTranscriptionBlocker | null {
+	if (!media.mimeType.startsWith('audio/') && !media.mimeType.startsWith('video/'))
+		return 'not_audio_or_video';
+	if (media.hasAudio === false) return 'no_audio';
+	if (media.audioCodecSupported === false) return 'unsupported_audio';
+	return null;
+}
+
+export function canTranscribeMedia(media: TranscriptionEligibilityInput): boolean {
+	return sourceTranscriptionBlocker(media) === null;
+}
+
+/** The model, language and quantization chosen in editor settings. */
+export function defaultTranscriptionSelection(): TranscriptionSelection {
+	return {
+		model: editorSettings.defaultTranscriptionModel,
+		language: editorSettings.defaultTranscriptionLanguage || undefined,
+		quantization: editorSettings.defaultTranscriptionQuantization
+	};
+}
+
+function sourceTranscriptionBlockerMessage(blocker: SourceTranscriptionBlocker): string {
+	if (blocker === 'not_audio_or_video') return m.video_editor_transcribe_media_only();
+	if (blocker === 'no_audio') return m.video_editor_transcribe_no_audio();
+	return m.video_editor_transcribe_unsupported_audio();
 }
 
 export class TranscriptionService {
@@ -370,14 +408,9 @@ export class TranscriptionService {
 		const media = mediaPool.get(mediaId);
 		if (!media)
 			return Promise.reject(new UserFacingError(m.video_editor_transcribe_select_media()));
-		if (!media.mimeType.startsWith('audio/') && !media.mimeType.startsWith('video/')) {
-			return Promise.reject(new UserFacingError(m.video_editor_transcribe_media_only()));
-		}
-		if (media.hasAudio === false)
-			return Promise.reject(new UserFacingError(m.video_editor_transcribe_no_audio()));
-		if (media.audioCodecSupported === false) {
-			return Promise.reject(new UserFacingError(m.video_editor_transcribe_unsupported_audio()));
-		}
+		const blocker = sourceTranscriptionBlocker(media);
+		if (blocker)
+			return Promise.reject(new UserFacingError(sourceTranscriptionBlockerMessage(blocker)));
 		this.captureStorage();
 		const sourceStartSeconds = 0;
 		const sourceEndSeconds = Math.max(0, media.duration);
@@ -401,6 +434,11 @@ export class TranscriptionService {
 			void this.drain();
 		}
 		return target.promise;
+	}
+
+	/** The running, queued or cancelling whole-file transcription of a media file. */
+	sourceTranscriptionTask(mediaId: string): MediaTask | undefined {
+		return mediaTasks.get(sourceTranscriptionTaskId(mediaId));
 	}
 
 	cancelForMedia(mediaId: string): boolean {

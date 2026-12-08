@@ -1526,7 +1526,6 @@
 	"accounts_connect_peertube": "PeerTube 연결",
 	"accounts_connect_lemmy": "Lemmy 연결",
 	"accounts_connect_piefed": "PieFed 연결",
-	"accounts_provider_pixelfed": "Pixelfed에 사진과 앨범 게시하기",
 	"accounts_provider_peertube": "PeerTube 채널에 동영상 발행하기",
 	"accounts_provider_lemmy": "Lemmy 커뮤니티에 게시하기",
 	"accounts_provider_piefed": "PieFed 커뮤니티에 게시하기",

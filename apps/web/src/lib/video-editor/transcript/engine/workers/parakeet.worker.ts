@@ -14,6 +14,7 @@ import type {
 
 import { getChunkStartProgress, transcribingProgressEvent } from '../lib/chunk-progress';
 import { fetchOnnxModelBytes, fetchOnnxModelText } from '../../../local-ai/model-files';
+import { PcmTranscriptionQueue, RecentWordFilter } from '../pcm-transcription-queue';
 
 // Parakeet TDT 0.6B v3 (NVIDIA, CC-BY-4.0) on-device ASR. Clean-room ORT-web pipeline
 // (nemo128 log-mel preprocessor -> FastConformer encoder -> token-and-duration greedy
@@ -39,9 +40,6 @@ const SEC_PER_FRAME = 0.01 * SUBSAMPLING; // 80ms per encoder frame
 const MAX_TOKENS_PER_STEP = 10;
 const STATE_SHAPE = [2, 1, 640] as const; // [pred_rnn_layers, batch, pred_hidden]
 
-const RECENT_WORD_RETENTION_SECONDS = 8;
-const DUPLICATE_WORD_START_TOLERANCE_SECONDS = 0.5;
-
 const ESTIMATED_BYTES = {
 	webgpu: transcriptionDownloadBytes('parakeet-tdt-v3', 'hybrid', 'webgpu'),
 	wasm: transcriptionDownloadBytes('parakeet-tdt-v3', 'hybrid', 'wasm')
@@ -62,12 +60,15 @@ let activeBackend: 'webgpu' | 'wasm' = 'wasm';
 
 let port: MessagePort | null = null;
 let pipelineReady = false;
-let paused = false;
-let processing = false;
 // Serializes init so a pre-warm init and the real job's init can't compile concurrently.
 let initChain: Promise<void> = Promise.resolve();
-const queue: PCMChunk[] = [];
-const recentWords: EngineTranscriptWord[] = [];
+const recentWords = new RecentWordFilter();
+const queue = new PcmTranscriptionQueue({
+	isReady: () => pipelineReady,
+	transcribe: transcribeChunk,
+	reportDepth: (depth) => port?.postMessage(depth),
+	reportError: (message) => postMain({ type: 'error', message })
+});
 
 function isString(value: unknown): value is string {
 	return typeof value === 'string';
@@ -104,34 +105,26 @@ self.onmessage = async (event: MessageEvent) => {
 	if (message.type === 'port') {
 		port = message.port;
 		port.onmessage = (portEvent: MessageEvent<PCMChunk>) => {
-			enqueue(portEvent.data);
+			queue.enqueue(portEvent.data);
 		};
 		return;
 	}
 
 	if (message.type === 'init') {
 		// Reset per-job state. The worker and its compiled sessions are reused across jobs.
-		recentWords.length = 0;
-		queue.length = 0;
-		processing = false;
-		paused = false;
+		recentWords.reset();
+		queue.reset();
 		initChain = initChain.then(() => initPipeline()).catch(() => {});
 		await initChain;
 		return;
 	}
 
 	if (message.type === 'pause') {
-		paused = true;
+		queue.pause();
 		return;
 	}
 
-	if (message.type === 'resume') {
-		if (!paused) return;
-		paused = false;
-		if (pipelineReady && !processing && queue.length > 0) {
-			void processNext();
-		}
-	}
+	if (message.type === 'resume') queue.resume();
 };
 
 function getOrt(): Promise<OrtModule> {
@@ -231,9 +224,7 @@ async function initPipeline(): Promise<void> {
 		});
 		postMain({ type: 'progress', event: { stage: 'preparing', progress: 1 } });
 		postMain({ type: 'ready' });
-		if (queue.length > 0 && !processing && !paused) {
-			void processNext();
-		}
+		queue.start();
 		return;
 	}
 
@@ -323,53 +314,13 @@ async function initPipeline(): Promise<void> {
 		pipelineReady = true;
 		postMain({ type: 'progress', event: { stage: 'preparing', progress: 1 } });
 		postMain({ type: 'ready' });
-
-		if (queue.length > 0 && !processing && !paused) {
-			void processNext();
-		}
+		queue.start();
 	} catch (error) {
 		pipelineReady = false;
 		postMain({
 			type: 'error',
 			message: `Failed to initialize Parakeet model: ${error instanceof Error ? error.message : String(error)}`
 		});
-	}
-}
-
-function enqueue(chunk: PCMChunk): void {
-	queue.push(chunk);
-	port?.postMessage(queue.length);
-	if (pipelineReady && !processing && !paused) {
-		void processNext();
-	}
-}
-
-async function processNext(): Promise<void> {
-	if (!pipelineReady || paused) {
-		processing = false;
-		return;
-	}
-
-	const chunk = queue.shift();
-	if (!chunk) {
-		processing = false;
-		return;
-	}
-
-	processing = true;
-	port?.postMessage(queue.length);
-
-	try {
-		await transcribeChunk(chunk);
-	} catch (error) {
-		postMain({ type: 'error', message: error instanceof Error ? error.message : String(error) });
-		processing = false;
-		return;
-	}
-
-	processing = false;
-	if (queue.length > 0 && !paused) {
-		void processNext();
 	}
 }
 
@@ -513,18 +464,9 @@ async function transcribeChunk(chunk: PCMChunk): Promise<void> {
 	}
 	if (current) words.push(current);
 
-	const deduped = dedupeOverlappingWords(words.filter((w) => w.text.length > 0));
+	const deduped = recentWords.accept(words.filter((w) => w.text.length > 0));
 
 	if (deduped.length > 0) {
-		const newestEnd = deduped.at(-1)?.end ?? chunk.timestamp;
-		recentWords.push(...deduped);
-		while (
-			recentWords.length > 0 &&
-			(recentWords[0]?.end ?? 0) < newestEnd - RECENT_WORD_RETENTION_SECONDS
-		) {
-			recentWords.shift();
-		}
-
 		postMain({
 			type: 'segment',
 			segment: {
@@ -542,24 +484,6 @@ async function transcribeChunk(chunk: PCMChunk): Promise<void> {
 	postMain({ type: 'progress', event: transcribingProgressEvent(chunk) });
 
 	if (chunk.final) postMain({ type: 'done' });
-}
-
-function dedupeOverlappingWords(words: EngineTranscriptWord[]): EngineTranscriptWord[] {
-	return words.filter((word) => {
-		const normalized = normalizeWordText(word.text);
-		if (!normalized) return true;
-		return !recentWords.some((recent) => {
-			if (normalizeWordText(recent.text) !== normalized) return false;
-			const startsClose =
-				Math.abs(recent.start - word.start) <= DUPLICATE_WORD_START_TOLERANCE_SECONDS;
-			const overlaps = recent.start < word.end && word.start < recent.end;
-			return startsClose || overlaps;
-		});
-	});
-}
-
-function normalizeWordText(text: string): string {
-	return text.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
 }
 
 function postMain(message: MainThreadMessage): void {

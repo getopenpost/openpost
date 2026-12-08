@@ -2,7 +2,6 @@ import type {
 	MainThreadMessage,
 	PCMChunk,
 	TranscriptionQuantization,
-	EngineTranscriptWord,
 	TranscriptionWorkerMessage
 } from '@openpost/editor-shared/transcript';
 
@@ -14,6 +13,7 @@ import {
 import { joinTranscriptWords } from '../transcript-text';
 import { resolveWhisperWordTimings, type RawWhisperWord } from '../lib/whisper-word-timings';
 import { getWhisperWebGpuBatchSize } from '../lib/whisper-runtime-options';
+import { PcmTranscriptionQueue, RecentWordFilter } from '../pcm-transcription-queue';
 import { env, pipeline } from '@huggingface/transformers';
 
 const logger = console;
@@ -21,8 +21,6 @@ const logger = console;
 const WHISPER_CHUNK_SECONDS = 30;
 const WHISPER_STRIDE_SECONDS = 5;
 const WHISPER_TASK = 'transcribe';
-const RECENT_WORD_RETENTION_SECONDS = 8;
-const DUPLICATE_WORD_START_TOLERANCE_SECONDS = 0.5;
 
 type WhisperPipelineOptions = {
 	sampling_rate: number;
@@ -85,12 +83,15 @@ let activeDevice: 'webgpu' | 'wasm' = 'wasm';
 let port: MessagePort | null = null;
 let language: string | undefined;
 let pipelineReady = false;
-let paused = false;
 // Serializes init so a pre-warm init and the real job's init can't load concurrently.
 let initChain: Promise<void> = Promise.resolve();
-const queue: PCMChunk[] = [];
-const recentWords: EngineTranscriptWord[] = [];
-let processing = false;
+const recentWords = new RecentWordFilter();
+const queue = new PcmTranscriptionQueue({
+	isReady: () => pipelineReady && asrPipeline !== null,
+	transcribe: transcribeChunk,
+	reportDepth: (depth) => port?.postMessage(depth),
+	reportError: (message) => postMain({ type: 'error', message })
+});
 let reportedEstimatedBytes = 0;
 
 function isString(value: unknown): value is string {
@@ -128,7 +129,7 @@ self.onmessage = async (event: MessageEvent) => {
 	if (message.type === 'port') {
 		port = message.port;
 		port.onmessage = (portEvent: MessageEvent<PCMChunk>) => {
-			enqueue(portEvent.data);
+			queue.enqueue(portEvent.data);
 		};
 		return;
 	}
@@ -136,10 +137,8 @@ self.onmessage = async (event: MessageEvent) => {
 	if (message.type === 'init') {
 		// Reset per-job state. The worker and its compiled pipeline are reused across jobs.
 		language = message.language;
-		recentWords.length = 0;
-		queue.length = 0;
-		processing = false;
-		paused = false;
+		recentWords.reset();
+		queue.reset();
 		initChain = initChain
 			.then(() => initPipeline(message.modelId, message.quantization ?? 'hybrid'))
 			.catch(() => {});
@@ -148,26 +147,12 @@ self.onmessage = async (event: MessageEvent) => {
 	}
 
 	if (message.type === 'pause') {
-		paused = true;
+		queue.pause();
 		return;
 	}
 
-	if (message.type === 'resume') {
-		if (!paused) return;
-		paused = false;
-		if (pipelineReady && !processing && queue.length > 0) {
-			void processNext();
-		}
-	}
+	if (message.type === 'resume') queue.resume();
 };
-
-function enqueue(chunk: PCMChunk): void {
-	queue.push(chunk);
-	port?.postMessage(queue.length);
-	if (pipelineReady && !processing && !paused) {
-		void processNext();
-	}
-}
 
 async function initPipeline(
 	modelId: string,
@@ -282,10 +267,7 @@ async function initPipeline(
 		pipelineReady = true;
 		postMain({ type: 'progress', event: { stage: 'preparing', progress: 1 } });
 		postMain({ type: 'ready' });
-
-		if (queue.length > 0 && !processing) {
-			void processNext();
-		}
+		queue.start();
 	} catch (error) {
 		currentModelId = null;
 		asrPipeline = null;
@@ -296,38 +278,6 @@ async function initPipeline(
 				error instanceof Error ? error.message : String(error)
 			}`
 		});
-	}
-}
-
-async function processNext(): Promise<void> {
-	if (!pipelineReady || !asrPipeline || paused) {
-		processing = false;
-		return;
-	}
-
-	const chunk = queue.shift();
-	if (!chunk) {
-		processing = false;
-		return;
-	}
-
-	processing = true;
-	port?.postMessage(queue.length);
-
-	try {
-		await transcribeChunk(chunk);
-	} catch (error) {
-		postMain({
-			type: 'error',
-			message: error instanceof Error ? error.message : String(error)
-		});
-		processing = false;
-		return;
-	}
-
-	processing = false;
-	if (queue.length > 0 && !paused) {
-		void processNext();
 	}
 }
 
@@ -365,20 +315,9 @@ async function transcribeChunk(chunk: PCMChunk): Promise<void> {
 	}
 	const result = await asrPipeline(chunk.samples, pipelineOptions);
 
-	const words = dedupeOverlappingWords(
+	const words = recentWords.accept(
 		resolveWhisperWordTimings(result.chunks ?? [], chunk.timestamp, chunk.samples.length / 16_000)
 	);
-
-	if (words.length > 0) {
-		const newestEnd = words.at(-1)?.end ?? chunk.timestamp;
-		recentWords.push(...words);
-		while (
-			recentWords.length > 0 &&
-			(recentWords[0]?.end ?? 0) < newestEnd - RECENT_WORD_RETENTION_SECONDS
-		) {
-			recentWords.shift();
-		}
-	}
 
 	if (words.length > 0) {
 		postMain({
@@ -397,30 +336,6 @@ async function transcribeChunk(chunk: PCMChunk): Promise<void> {
 	if (chunk.final) {
 		postMain({ type: 'done' });
 	}
-}
-
-function dedupeOverlappingWords(words: EngineTranscriptWord[]): EngineTranscriptWord[] {
-	return words.filter((word) => {
-		const normalizedText = normalizeWordText(word.text);
-		if (!normalizedText) {
-			return true;
-		}
-
-		return !recentWords.some((recentWord) => {
-			if (normalizeWordText(recentWord.text) !== normalizedText) {
-				return false;
-			}
-
-			const startsClose =
-				Math.abs(recentWord.start - word.start) <= DUPLICATE_WORD_START_TOLERANCE_SECONDS;
-			const overlaps = recentWord.start < word.end && word.start < recentWord.end;
-			return startsClose || overlaps;
-		});
-	});
-}
-
-function normalizeWordText(text: string): string {
-	return text.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
 }
 
 function postMain(message: MainThreadMessage): void {

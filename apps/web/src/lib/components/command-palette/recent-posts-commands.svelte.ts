@@ -13,6 +13,7 @@ import {
 	type ActivityPublicationBucket
 } from '@openpost/query-catalog';
 import { resolveAppPath } from '#lib/app-path.ts';
+import { publicationStatusLabel } from '#lib/publication-status.ts';
 import { getLocaleTag } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { queryAPI } from '#lib/query/api.ts';
@@ -41,22 +42,7 @@ const draftLimit = 5;
 // The Posts list does not promise an order, so read a few extra drafts and sort them here.
 const draftFetchLimit = 10;
 
-function statusLabel(status: string): string {
-	switch (status) {
-		case 'scheduled':
-			return m.activity_status_scheduled();
-		case 'published':
-			return m.activity_status_published();
-		case 'failed':
-			return m.activity_status_failed();
-		case 'publishing':
-			return m.activity_status_publishing();
-		case 'ready':
-			return m.common_pending();
-		default:
-			return m.activity_status_draft();
-	}
-}
+const statusLabel = publicationStatusLabel;
 
 function formatDate(value: string): string {
 	return new Date(value).toLocaleString(getLocaleTag(), {

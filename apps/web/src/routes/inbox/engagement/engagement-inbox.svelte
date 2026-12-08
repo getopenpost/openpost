@@ -20,31 +20,22 @@
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import {
-		accountFeaturesQueryOptions,
 		engagementQueryOptions,
 		inboxPublicationsQueryOptions,
 		inboxQueryKeys,
-		workspaceAccountsQueryOptions,
 		type EngagementPage
 	} from '@openpost/query-catalog';
-	import { createInfiniteQuery, createQuery, type InfiniteData } from '@tanstack/svelte-query';
-	import { onDestroy, onMount, tick } from 'svelte';
+	import { createInfiniteQuery } from '@tanstack/svelte-query';
+	import { onDestroy, tick } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { accountFilterLabel, accountName } from '#lib/account-filter-label.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { inboxSendOperation } from '#lib/inbox-send-operation.ts';
 	import { client } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/types.js';
-	import { queryAPI } from '#lib/query/api.ts';
 	import { queryClient } from '#lib/query/client.ts';
-	import { featureQueryAPI } from '#lib/query/features.ts';
 	import { inboxQueryAPI } from '#lib/query/inbox.ts';
-	import {
-		captureQueryMutationSession,
-		queryMutationSessionIsCurrent,
-		settleQueryMutationSession,
-		type QueryMutationSession
-	} from '#lib/query/authorization-boundary.ts';
+	import { settleQueryMutationSession } from '#lib/query/authorization-boundary.ts';
 	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -65,7 +56,6 @@
 	import PageContainer from '#lib/components/page-container.svelte';
 	import CommunicationsNavigation from '#lib/components/communications-navigation.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
-	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { showToast as notify } from '#lib/toast.ts';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
@@ -80,6 +70,17 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import DestinationOptionCombobox from '#lib/components/destination-option-combobox.svelte';
 	import { allFeatureEffectiveDisabled, collectiveDisabledReason } from '#lib/feature-disabled.ts';
+	import {
+		fetchKeepingScroll,
+		inboxAccounts,
+		inboxViewGuard,
+		knownPlatforms,
+		relativeClock,
+		updateInfinitePages,
+		type InboxView
+	} from '../inbox-shared.svelte.ts';
+	import InboxFeatureDisabled from '../inbox-feature-disabled.svelte';
+	import InboxRetryNotice from '../inbox-retry-notice.svelte';
 
 	type EngagementItem = components['schemas']['EngagementItem'];
 	type EngagementSyncState = components['schemas']['EngagementSyncState'];
@@ -87,13 +88,10 @@
 	type SocialAccount = components['schemas']['AccountResponse'];
 	type EngagementQueryKey = ReturnType<typeof inboxQueryKeys.engagement>;
 	type ProviderAction = 'reply' | 'delete_reply' | 'hide' | 'delete' | 'like' | 'unlike';
-	type EngagementMutationScope = {
-		session: QueryMutationSession;
-		workspaceID: string;
+	type EngagementMutationScope = InboxView & {
 		itemID: string;
 		queryKey: EngagementQueryKey;
 		unreadOnly: boolean;
-		viewKey: string;
 	};
 
 	/** The Workspace this instance belongs to; the page remounts it on a switch. */
@@ -123,11 +121,10 @@
 	let confirmScope = $state.raw<EngagementMutationScope | null>(null);
 	let confirmAction = $state<'hide' | 'delete' | 'delete_reply'>('delete');
 	let confirmDialogOpen = $state(false);
-	let nowMs = $state(Date.now());
+	const clock = relativeClock();
 	/** Replies sent from this view, shown under their comment until the provider confirms them. */
 	const sentReplies = new SvelteMap<string, string>();
 
-	const liveWorkspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 	const engagementFilters = $derived({
 		kind: kindFilter || undefined,
 		platform: platformFilter,
@@ -141,16 +138,11 @@
 	const engagementQuery = createInfiniteQuery(() =>
 		engagementQueryOptions(inboxQueryAPI, workspaceId, engagementFilters)
 	);
-	const accountsQuery = createQuery(() => workspaceAccountsQueryOptions(queryAPI, workspaceId));
-	const accounts = $derived(accountsQuery.data ?? []);
-	const featuresQuery = createQuery(() =>
-		accountFeaturesQueryOptions(
-			featureQueryAPI,
-			workspaceId,
-			accounts.map((account) => account.id)
-		)
-	);
-	const engagementFeatures = $derived(featuresQuery.data ?? []);
+	const inboxAccountState = inboxAccounts(() => workspaceId);
+	const { accountsQuery, featuresQuery } = inboxAccountState;
+	const accounts = $derived(inboxAccountState.accounts);
+	const engagementFeatures = $derived(inboxAccountState.features);
+	const viewGuard = inboxViewGuard(() => workspaceId, engagementViewKey);
 	const publicationQuery = createInfiniteQuery(() =>
 		inboxPublicationsQueryOptions(inboxQueryAPI, workspaceId, {
 			search: publicationQuerySearch,
@@ -223,14 +215,7 @@
 		engagementAllDisabled && items.length === 0 && !initialLoading && !error
 	);
 	const showEngagementDisabledNotice = $derived(engagementAllDisabled && items.length > 0);
-	const knownPlatforms = $derived(
-		[
-			...new Set([
-				...items.map((item) => item.platform),
-				...accounts.map((account) => account.platform)
-			])
-		].sort()
-	);
+	const platformOptions = $derived(knownPlatforms(items, accounts));
 	const activeFilterCount = $derived(
 		[platformFilter, accountFilter, publicationFilter, archived].filter(Boolean).length
 	);
@@ -270,7 +255,7 @@
 			const group = groups.get(key) ?? {
 				key,
 				kind,
-				account: syncStateAccount(state),
+				account: inboxAccountState.find(state.social_account_id),
 				platform: state.platform,
 				states: []
 			};
@@ -364,10 +349,6 @@
 		return [{ value: '', label: m.common_all_posts() }, ...options];
 	});
 
-	onMount(() => {
-		const interval = window.setInterval(() => (nowMs = Date.now()), 30_000);
-		return () => window.clearInterval(interval);
-	});
 	onDestroy(() => {
 		if (publicationSearchTimer) clearTimeout(publicationSearchTimer);
 		if (searchTimer) clearTimeout(searchTimer);
@@ -413,32 +394,16 @@
 		return [...new Map([...current, ...incoming].map((item) => [item.id, item])).values()];
 	}
 
-	function engagementVisibleAnchor(): { id: string; top: number } | null {
-		for (const element of document.querySelectorAll<HTMLElement>('[data-engagement-id]')) {
-			const bounds = element.getBoundingClientRect();
-			if (bounds.bottom > 0 && bounds.top < window.innerHeight) {
-				return { id: element.dataset.engagementId ?? '', top: bounds.top };
-			}
-		}
-		return null;
-	}
-
-	function restoreEngagementVisibleAnchor(anchor: { id: string; top: number }) {
-		if (!anchor.id) return;
-		const element = rowElement(anchor.id);
-		if (element) window.scrollBy({ top: element.getBoundingClientRect().top - anchor.top });
-	}
-
 	function rowElement(id: string) {
 		return document.querySelector<HTMLElement>(`[data-engagement-id="${CSS.escape(id)}"]`);
 	}
 
-	async function loadMoreEngagement() {
-		const visibleAnchor = engagementVisibleAnchor();
-		const result = await engagementQuery.fetchNextPage();
-		if (result.isError || !visibleAnchor) return;
-		await tick();
-		restoreEngagementVisibleAnchor(visibleAnchor);
+	function loadMoreEngagement() {
+		return fetchKeepingScroll(
+			() => window,
+			'data-engagement-id',
+			() => engagementQuery.fetchNextPage()
+		);
 	}
 
 	async function refresh() {
@@ -458,7 +423,7 @@
 		if (!sessionIsCurrent) return;
 		const failed = apiError || data?.status === 'failed';
 		const unavailable = data?.status === 'unavailable';
-		if (engagementMutationViewIsCurrent(view)) {
+		if (viewGuard.isCurrent(view)) {
 			showToast(
 				unavailable
 					? m.engagement_refresh_unavailable()
@@ -506,7 +471,7 @@
 				cancel: [{ queryKey: inboxQueryKeys.engagementRoot(view.workspaceID) }],
 				invalidate: [{ queryKey: inboxQueryKeys.engagementRoot(view.workspaceID) }]
 			});
-			if (engagementMutationViewIsCurrent(view))
+			if (viewGuard.isCurrent(view))
 				showToast(
 					data.updated_count === 1
 						? m.engagement_mark_all_read_success_one()
@@ -514,7 +479,7 @@
 					'success'
 				);
 		} catch {
-			if (engagementMutationViewIsCurrent(view)) showToast(m.engagement_action_failed(), 'error');
+			if (viewGuard.isCurrent(view)) showToast(m.engagement_action_failed(), 'error');
 		} finally {
 			if (sequence === actionRequestSequence) actionInFlight = '';
 		}
@@ -530,14 +495,14 @@
 		if (!view.workspaceID || (!scope && engagementAllDisabled)) return false;
 		const managesBusyState = scope === undefined;
 		const requestSequence = managesBusyState ? ++actionRequestSequence : 0;
-		if (managesBusyState && engagementMutationViewIsCurrent(view)) actionInFlight = item.id;
+		if (managesBusyState && viewGuard.isCurrent(view)) actionInFlight = item.id;
 		if (state.archived !== undefined && announce) moveActiveAwayFrom(item.id);
 		try {
 			const { error: apiError, response } = await client.POST('/engagement/state', {
 				body: { workspace_id: view.workspaceID, ids: [item.id], ...state }
 			});
 			if (!settleQueryMutationSession(view.session, response)) return false;
-			const scopeIsCurrent = engagementMutationViewIsCurrent(view);
+			const scopeIsCurrent = viewGuard.isCurrent(view);
 			if (apiError) {
 				if (announce && scopeIsCurrent) showToast(m.engagement_action_failed(), 'error');
 				return false;
@@ -547,13 +512,13 @@
 				reconcile: () => {
 					// Replying or liking marks an item read without pulling it out from under the person.
 					if (state.archived !== undefined || (state.read && view.unreadOnly && announce)) {
-						updateEngagementData(view.queryKey, (page) => ({
+						updateInfinitePages<EngagementPage>(view.queryKey, (page) => ({
 							...page,
 							items: (page.items ?? []).filter((candidate) => candidate.id !== item.id),
 							total: Math.max(0, page.total - 1)
 						}));
 					} else if (state.read !== undefined) {
-						updateEngagementData(view.queryKey, (page) => ({
+						updateInfinitePages<EngagementPage>(view.queryKey, (page) => ({
 							...page,
 							items: (page.items ?? []).map((candidate) =>
 								candidate.id === item.id
@@ -574,7 +539,7 @@
 				]
 			});
 			if (!reconciled) return false;
-			if (announce && engagementMutationViewIsCurrent(view)) {
+			if (announce && viewGuard.isCurrent(view)) {
 				const archivedState = state.archived;
 				showToast(
 					archivedState === true
@@ -618,7 +583,7 @@
 				`engagement:${item.id}:${action}`,
 				submittedReply.trim()
 			);
-			if (!engagementMutationViewIsCurrent(scope)) return false;
+			if (!viewGuard.isCurrent(scope)) return false;
 			const {
 				data,
 				error: apiError,
@@ -634,7 +599,7 @@
 			});
 			if (!settleQueryMutationSession(scope.session, response)) return false;
 			if (apiError) {
-				if (announce && engagementMutationViewIsCurrent(scope)) {
+				if (announce && viewGuard.isCurrent(scope)) {
 					showToast(
 						toUserMessage(
 							{ ...apiError, status: response.status },
@@ -647,7 +612,7 @@
 			}
 			operation.complete();
 			if (item.kind === 'review' && data?.job_id) {
-				updateEngagementData(scope.queryKey, (page) => ({
+				updateInfinitePages<EngagementPage>(scope.queryKey, (page) => ({
 					...page,
 					items: (page.items ?? []).map((candidate) =>
 						candidate.id === item.id
@@ -660,7 +625,7 @@
 				sentReplies.set(item.id, submittedReply.trim());
 			if (
 				action === 'reply' &&
-				engagementMutationViewIsCurrent(scope) &&
+				viewGuard.isCurrent(scope) &&
 				replyItemId === item.id &&
 				replyBody === submittedReply
 			) {
@@ -673,7 +638,7 @@
 				const reconciled = await reconcileQueryMutation(queryClient, scope.session, {
 					cancel: [{ queryKey: inboxQueryKeys.engagementRoot(scope.workspaceID) }],
 					reconcile: () =>
-						updateEngagementData(scope.queryKey, (page) => ({
+						updateInfinitePages<EngagementPage>(scope.queryKey, (page) => ({
 							...page,
 							items: (page.items ?? []).map((candidate) =>
 								candidate.id === item.id
@@ -687,12 +652,12 @@
 			const stateUpdated = await setState(item, { read: true }, false, scope);
 			if (!stateUpdated) return false;
 			const message = actionQueuedMessage(action, item.platform);
-			if (announce && message && engagementMutationViewIsCurrent(scope)) {
+			if (announce && message && viewGuard.isCurrent(scope)) {
 				showToast(message, 'success');
 			}
-			return engagementMutationViewIsCurrent(scope);
+			return viewGuard.isCurrent(scope);
 		} catch {
-			if (announce && engagementMutationViewIsCurrent(scope)) {
+			if (announce && viewGuard.isCurrent(scope)) {
 				showToast(m.engagement_action_failed(), 'error');
 			}
 			return false;
@@ -736,30 +701,11 @@
 		requestedUnreadOnly: boolean
 	): EngagementMutationScope {
 		return {
-			session: captureQueryMutationSession(),
-			workspaceID: workspaceId,
+			...viewGuard.capture(),
 			itemID,
 			queryKey: inboxQueryKeys.engagement(workspaceId, engagementFilters),
-			unreadOnly: requestedUnreadOnly,
-			viewKey: engagementViewKey()
+			unreadOnly: requestedUnreadOnly
 		};
-	}
-
-	function engagementMutationViewIsCurrent(view: EngagementMutationScope) {
-		return (
-			view.workspaceID === liveWorkspaceId &&
-			view.viewKey === engagementViewKey() &&
-			queryMutationSessionIsCurrent(view.session)
-		);
-	}
-
-	function updateEngagementData(
-		queryKey: ReturnType<typeof inboxQueryKeys.engagement>,
-		updatePage: (page: EngagementPage) => EngagementPage
-	) {
-		queryClient.setQueryData<InfiniteData<EngagementPage, string>>(queryKey, (data) =>
-			data ? { ...data, pages: data.pages.map(updatePage) } : data
-		);
 	}
 
 	function retryReads() {
@@ -783,15 +729,11 @@
 		const item = confirmItem;
 		const scope = confirmScope;
 		const action = confirmAction;
-		if (!item || !scope || scope.itemID !== item.id || !engagementMutationViewIsCurrent(scope)) {
+		if (!item || !scope || scope.itemID !== item.id || !viewGuard.isCurrent(scope)) {
 			return { ok: false };
 		}
 		const completed = await queueAction(item, action, false);
-		if (
-			confirmItem?.id !== item.id ||
-			confirmScope !== scope ||
-			!engagementMutationViewIsCurrent(scope)
-		) {
+		if (confirmItem?.id !== item.id || confirmScope !== scope || !viewGuard.isCurrent(scope)) {
 			return { ok: false };
 		}
 		if (completed) {
@@ -880,7 +822,7 @@
 
 	function replyLimit(item: EngagementItem) {
 		if (item.kind === 'review') return undefined;
-		const account = accounts.find((candidate) => candidate.id === item.social_account_id);
+		const account = accountFor(item);
 		return replyCharacterLimit(
 			getPlatformKey(item.platform),
 			account?.limit_profile,
@@ -906,7 +848,7 @@
 	}
 
 	function accountFor(item: EngagementItem) {
-		return accounts.find((candidate) => candidate.id === item.social_account_id);
+		return inboxAccountState.find(item.social_account_id);
 	}
 
 	function replyingAs(item: EngagementItem) {
@@ -946,10 +888,6 @@
 						? m.engagement_comment_count({ count })
 						: '';
 		return [name, getPlatformName(firstItem.platform), activity].filter(Boolean).join(' · ');
-	}
-
-	function syncStateAccount(state: EngagementSyncState) {
-		return accounts.find((account) => account.id === state.social_account_id);
 	}
 
 	function syncStateMessage(state: EngagementSyncState) {
@@ -1193,7 +1131,7 @@
 									</Select.Trigger>
 									<Select.Content>
 										<Select.Item value="all">{m.common_all_networks()}</Select.Item>
-										{#each knownPlatforms as provider (provider)}
+										{#each platformOptions as provider (provider)}
 											<Select.Item value={provider}>{getPlatformName(provider)}</Select.Item>
 										{/each}
 									</Select.Content>
@@ -1315,60 +1253,24 @@
 			])}
 		/>
 		{#if backgroundError}
-			<InlineNotice tone="error" message={backgroundError}>
-				{#snippet actions()}
-					<Button variant="outline" size="sm" onclick={retryReads}>{m.common_retry()}</Button>
-				{/snippet}
-			</InlineNotice>
+			<InboxRetryNotice message={backgroundError} onretry={retryReads} />
 		{/if}
 
 		{#if showEngagementDisabledNotice}
-			<div data-testid="engagement-disabled-notice">
-				<InlineNotice
-					tone="warning"
-					message={m.engagement_feature_disabled_notice()}
-					class="flex-col items-stretch sm:flex-row sm:items-center"
-				>
-					{#snippet actions()}
-						<Button
-							href="/settings?tab=accounts"
-							variant="outline"
-							size="sm"
-							data-testid="engagement-disabled-recovery">{m.feature_disabled_open_details()}</Button
-						>
-					{/snippet}
-					{#if engagementReason}
-						<p class="mt-1 text-xs leading-5" data-testid="engagement-disabled-reason">
-							{engagementReason}
-						</p>
-					{/if}
-				</InlineNotice>
-			</div>
+			<InboxFeatureDisabled
+				testId="engagement"
+				reason={engagementReason}
+				notice={m.engagement_feature_disabled_notice()}
+			/>
 		{/if}
 		{#if error && !engagementAllDisabled}
-			<InlineNotice tone="error" message={error}>
-				{#snippet actions()}
-					<Button variant="outline" size="sm" onclick={() => void engagementQuery.refetch()}>
-						{m.common_retry()}
-					</Button>
-				{/snippet}
-			</InlineNotice>
+			<InboxRetryNotice message={error} onretry={() => void engagementQuery.refetch()} />
 		{:else if engagementEmptyIsFeatureDisabled}
-			<EmptyState
-				themeIconRole="communications"
-				title={m.engagement_feature_disabled_title()}
-				actionLabel={m.feature_disabled_open_details()}
-				actionHref="/settings?tab=accounts"
-				variant="muted"
+			<InboxFeatureDisabled
+				testId="engagement"
+				reason={engagementReason}
+				empty={{ title: m.engagement_feature_disabled_title(), iconRole: 'communications' }}
 			/>
-			{#if engagementReason}
-				<p
-					class="mt-3 text-xs leading-5 text-muted-foreground"
-					data-testid="engagement-disabled-reason"
-				>
-					{engagementReason}
-				</p>
-			{/if}
 		{:else if engagementQuery.data && items.length === 0 && !error}
 			{#if accounts.length === 0}
 				<EmptyState
@@ -1470,13 +1372,7 @@
 				{/each}
 			</div>
 			{#if pageError}
-				<InlineNotice tone="error" message={pageError}>
-					{#snippet actions()}
-						<Button variant="outline" size="sm" onclick={() => void loadMoreEngagement()}>
-							{m.common_retry()}
-						</Button>
-					{/snippet}
-				</InlineNotice>
+				<InboxRetryNotice message={pageError} onretry={() => void loadMoreEngagement()} />
 			{:else if nextCursor}
 				<div class="flex justify-center pt-2">
 					<Button
@@ -1559,7 +1455,7 @@
 							datetime={time}
 							class="hidden shrink-0 text-xs text-muted-foreground sm:inline"
 						>
-							{formatActivityTime(time, nowMs)}
+							{formatActivityTime(time, clock.ms)}
 						</time>
 					{/snippet}
 				</Tip>
@@ -1742,7 +1638,7 @@
 						class="mt-1 block text-xs text-muted-foreground sm:hidden"
 						aria-hidden="true"
 					>
-						{formatActivityTime(time, nowMs)}
+						{formatActivityTime(time, clock.ms)}
 					</time>
 				{/snippet}
 			</Tip>
@@ -1755,7 +1651,7 @@
 							<Tip label={formatFullTimestamp(item.replied_at)}>
 								{#snippet trigger(tipProps)}
 									<time {...tipProps} tabindex="-1" datetime={item.replied_at}
-										>{formatActivityTime(item.replied_at, nowMs)}</time
+										>{formatActivityTime(item.replied_at, clock.ms)}</time
 									>
 								{/snippet}
 							</Tip>

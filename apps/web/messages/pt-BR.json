@@ -1557,7 +1557,6 @@
 	"accounts_connect_peertube": "Conectar PeerTube",
 	"accounts_connect_lemmy": "Conectar Lemmy",
 	"accounts_connect_piefed": "Conectar PieFed",
-	"accounts_provider_pixelfed": "Publicar fotos e álbuns no Pixelfed",
 	"accounts_provider_peertube": "Publicar vídeos em um canal PeerTube",
 	"accounts_provider_lemmy": "Publicar em comunidades do Lemmy",
 	"accounts_provider_piefed": "Publicar em comunidades do PieFed",

@@ -460,19 +460,6 @@ export function hasActiveAudioEffects(effects: AudioEffect[] | undefined): boole
 	return effects.some(isAudioEffectActive);
 }
 
-export function reorderAudioEffects(
-	effects: AudioEffect[],
-	fromIndex: number,
-	toIndex: number
-): AudioEffect[] {
-	if (fromIndex < 0 || fromIndex >= effects.length || toIndex < 0 || toIndex >= effects.length)
-		return [...effects];
-	const next = [...effects];
-	const [moved] = next.splice(fromIndex, 1);
-	next.splice(toIndex, 0, moved!);
-	return next;
-}
-
 function dbToGain(db: number): number {
 	return Math.pow(10, db / 20);
 }

@@ -45,7 +45,7 @@
 		type OIDCIdentitySummary,
 		type OIDCProviderSummary,
 		type SecurityStatus
-	} from '../../../routes/settings/settings-data';
+	} from '#lib/settings/settings-data.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		registerSettingsInitialLoad,

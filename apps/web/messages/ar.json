@@ -1557,7 +1557,6 @@
 	"accounts_connect_peertube": "ربط PeerTube",
 	"accounts_connect_lemmy": "ربط Lemmy",
 	"accounts_connect_piefed": "ربط PieFed",
-	"accounts_provider_pixelfed": "نشر الصور والألبومات على Pixelfed",
 	"accounts_provider_peertube": "نشر مقاطع الفيديو على قناة PeerTube",
 	"accounts_provider_lemmy": "النشر في مجتمعات Lemmy",
 	"accounts_provider_piefed": "النشر في مجتمعات PieFed",

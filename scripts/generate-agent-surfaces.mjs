@@ -12,6 +12,7 @@ import {
   marketingRouteManifest,
   marketingSiteUrl,
 } from "../packages/social-images/src/index.js";
+import { calloutAliases, calloutLabels } from "../apps/docs/components/mdx/callout-tones.mjs";
 import { generateMarketingDiscoveryArtifacts } from "./public-agent-discovery.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -499,17 +500,6 @@ function componentAttributes(tag) {
   );
 }
 
-const calloutLabels = {
-  note: "Note",
-  info: "Note",
-  tip: "Tip",
-  idea: "Tip",
-  warning: "Warning",
-  warn: "Warning",
-  error: "Warning",
-  todo: "This page is being written",
-};
-
 // Documentation MDX components (apps/docs/components/mdx) rendered as plain
 // Markdown. Tags are handled one at a time because fenced code may sit
 // between an opening and a closing tag.
@@ -541,7 +531,7 @@ function renderDocsComponents(source, sourcePath, state) {
       .replace(/<Kbd>([^<]*)<\/Kbd>/gu, "`$1`")
       .replace(/<Callout\b[^>]*>/gu, (tag) => {
         const { type = "note", title } = componentAttributes(tag);
-        return `**${title ?? calloutLabels[type] ?? "Note"}:** `;
+        return `**${title ?? calloutLabels[calloutAliases[type] ?? type] ?? calloutLabels.note}:** `;
       })
       .replace(/<Steps>/gu, () => {
         state.step = 0;

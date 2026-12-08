@@ -44,7 +44,7 @@ export interface MediaInfo {
 	tracks: { type: string; codec: string; detail: string }[];
 }
 
-export function mediaOutputFormat(format: MediaOutputFormat): OutputFormat {
+function mediaOutputFormat(format: MediaOutputFormat): OutputFormat {
 	switch (format) {
 		case 'mp4':
 			return new Mp4OutputFormat({ fastStart: false });

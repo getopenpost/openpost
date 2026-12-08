@@ -7,11 +7,23 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/stretchr/testify/require"
 )
+
+func TestMediaDeliveryRejectsMalformedPersistedSettingsBeforeProviderAccess(t *testing.T) {
+	service := &Service{}
+	target := &mediaUploadTarget{
+		account:   &models.SocialAccount{Platform: "tiktok"},
+		rendition: &models.Rendition{Profile: models.ContentProfileCarousel, SettingsJSON: "[]"},
+	}
+	mediaID, err := service.platformMediaID(t.Context(), target, models.MediaAttachment{MimeType: "image/png"})
+	require.ErrorContains(t, err, "rendition upload settings")
+	require.Empty(t, mediaID)
+}
 
 func TestMediaAttachedOnlyToASegmentBelongsToItsRendition(t *testing.T) {
 	t.Parallel()
@@ -232,7 +244,7 @@ func TestStaleWorkerCannotOverwriteDeliveryState(t *testing.T) {
 	require.NoError(t, err)
 
 	// A late failure from the current worker never replaces a published outcome.
-	require.NoError(t, srv.service.persistRenditionOutcome(ctx, "rendition-1", failureForKind(FailureNetwork, "", 0, 0)))
+	require.NoError(t, srv.service.persistRenditionOutcome(ctx, "rendition-1", deliveryfailure.Classify(context.DeadlineExceeded)))
 	var rendition models.Rendition
 	require.NoError(t, srv.db.NewSelect().Model(&rendition).Where("id = ?", "rendition-1").Scan(ctx))
 	require.Equal(t, models.RenditionStatusPublished, rendition.Status)
@@ -257,7 +269,7 @@ func TestRedactResumableMediaErrorPreservesDeadlineRetryability(t *testing.T) {
 	redacted := redactResumableMediaStateFromError(raw, secretURL)
 	require.NotContains(t, redacted.Error(), "secret-token-123")
 	require.ErrorIs(t, redacted, context.DeadlineExceeded)
-	classified := ClassifyFailure(redacted)
+	classified := deliveryfailure.Classify(redacted)
 	require.Equal(t, FailureNetwork, classified.Kind)
 	require.True(t, classified.Retryable)
 }

@@ -229,53 +229,14 @@ func validateProviderAppConfig(app platform.AppConfig) error {
 	if app.Provider == "" {
 		return ValidationError{Message: "provider is required"}
 	}
-	if !isManagedProviderApp(app.Provider) || (app.Provider == "discord" && app.ConnectionMode != platform.ConnectionModeBot) {
+	if !platform.IsManagedProviderApp(app.Provider, app.ConnectionMode) {
 		return ValidationError{Message: fmt.Sprintf("unsupported provider app: %s", app.Provider)}
 	}
-	if !isFederatedProviderApp(app.Provider) && app.InstanceURL != "" {
+	if !platform.IsInstanceScopedProvider(app.Provider) && app.InstanceURL != "" {
 		return ValidationError{Message: "instance_url is only supported for federated provider apps"}
 	}
-	if providerUsesSharedAppValidation(app.Provider) {
-		if err := platform.ValidateAppConfig(app); err != nil {
-			return ValidationError{Message: err.Error()}
-		}
-		return nil
-	}
-	if app.ClientID == "" {
-		return ValidationError{Message: "client_id is required"}
-	}
-	if app.Provider == "mastodon" && app.InstanceURL == "" {
-		return ValidationError{Message: "instance_url is required for mastodon provider apps"}
+	if err := platform.ValidateAppConfig(app); err != nil {
+		return ValidationError{Message: err.Error()}
 	}
 	return nil
-}
-
-func isFederatedProviderApp(provider string) bool {
-	switch provider {
-	case "mastodon", "pixelfed", "peertube", "lemmy", "piefed":
-		return true
-	default:
-		return false
-	}
-}
-
-func providerUsesSharedAppValidation(provider string) bool {
-	switch provider {
-	case "pinterest", "telegram", "discord", "pixelfed", "peertube", "lemmy", "piefed", "googlebusiness", "instagram":
-		return true
-	default:
-		return false
-	}
-}
-
-// isManagedProviderApp excludes user-owned Bluesky credentials and Discord
-// incoming webhooks. Discord bot, Pinterest, and Telegram applications are
-// instance-owned and may be stored in encrypted provider app rows.
-func isManagedProviderApp(provider string) bool {
-	switch provider {
-	case "x", "mastodon", "pixelfed", "peertube", "lemmy", "piefed", "linkedin", "threads", "facebook", "instagram", "tiktok", "youtube", "pinterest", "telegram", "discord", "googlebusiness":
-		return true
-	default:
-		return false
-	}
 }

@@ -167,7 +167,7 @@ func (s *Service) deleteInTx(ctx context.Context, tx bun.Tx, organizationID, act
 		return &UseCaseError{Kind: ErrorConflict, Message: preview.Blockers[0].Message}
 	}
 	workspaceIDs := workspaceIDs(preview.Workspaces)
-	if err := prepareBoundaryDeletion(ctx, tx, current.ID, workspaceIDs); err != nil {
+	if _, _, err := PrepareBoundaryDeletion(ctx, tx, current.ID, workspaceIDs); err != nil {
 		return err
 	}
 	event := &models.OrganizationLifecycleAuditEvent{ID: uuid.NewString(), OrganizationID: current.ID, OrganizationName: current.Name, WorkspaceCount: len(workspaceIDs), BillingState: preview.BillingState, ActorUserID: actorUserID, Action: "organization.deleted", CreatedAt: s.now()}
@@ -177,7 +177,7 @@ func (s *Service) deleteInTx(ctx context.Context, tx bun.Tx, organizationID, act
 	if err := workspacedeletion.DeleteWorkspaceData(ctx, tx, workspaceIDs, s.decryptor); err != nil {
 		return err
 	}
-	if err := deleteOrganizationData(ctx, tx, current.ID); err != nil {
+	if err := DeleteOrganizationData(ctx, tx, current.ID); err != nil {
 		return err
 	}
 	result, err := tx.NewDelete().Model((*models.Organization)(nil)).Where("id = ?", current.ID).Exec(ctx)
@@ -198,14 +198,57 @@ func workspaceIDs(workspaces []Workspace) []string {
 	return ids
 }
 
-func prepareBoundaryDeletion(ctx context.Context, tx bun.Tx, organizationID string, workspaceIDs []string) error {
+// DeleteOrganizationInTx locks organizationID, inventories its current
+// Workspaces under the lock, and removes the Organization and its Workspaces
+// inside an existing transaction. It returns the collected object keys and
+// enqueued storage-cleanup job IDs so callers can attempt immediate blob
+// deletion after commit.
+func DeleteOrganizationInTx(
+	ctx context.Context,
+	tx bun.Tx,
+	organizationID string,
+	decryptors ...workspacedeletion.AcceptURLDecryptor,
+) ([]string, []string, error) {
+	if err := organizationguard.LockOrganization(ctx, tx, organizationID); err != nil {
+		return nil, nil, err
+	}
+	var workspaces []models.Workspace
+	if err := tx.NewSelect().Model(&workspaces).Column("id").Where("organization_id = ?", organizationID).Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, nil, err
+	}
+	ids := make([]string, 0, len(workspaces))
+	for _, workspace := range workspaces {
+		ids = append(ids, workspace.ID)
+	}
+	keys, jobIDs, err := PrepareBoundaryDeletion(ctx, tx, organizationID, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(ids) > 0 {
+		if err := workspacedeletion.DeleteWorkspaceData(ctx, tx, ids, decryptors...); err != nil {
+			return nil, nil, err
+		}
+	}
+	if err := DeleteOrganizationData(ctx, tx, organizationID); err != nil {
+		return nil, nil, err
+	}
+	if _, err := tx.NewDelete().Model((*models.Organization)(nil)).Where("id = ?", organizationID).Exec(ctx); err != nil {
+		return nil, nil, err
+	}
+	return keys, jobIDs, nil
+}
+
+// PrepareBoundaryDeletion inventories workspace media, branding, and theme
+// asset object keys for organizationID and enqueues durable storage cleanup
+// jobs inside tx.
+func PrepareBoundaryDeletion(ctx context.Context, tx bun.Tx, organizationID string, workspaceIDs []string) ([]string, []string, error) {
 	keys, err := workspacedeletion.StoredObjectKeys(ctx, tx, workspaceIDs)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	brandingKeys, err := appbranding.StoredObjectKeys(ctx, tx, organizationID, "")
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	keys = append(keys, brandingKeys...)
 	var themeAssets []struct {
@@ -216,7 +259,7 @@ func prepareBoundaryDeletion(ctx context.Context, tx bun.Tx, organizationID stri
 		Column("object_key", "native_object_key").
 		Where("organization_id = ?", organizationID).
 		Scan(ctx, &themeAssets); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
+		return nil, nil, err
 	}
 	for _, asset := range themeAssets {
 		for _, key := range []string{asset.ObjectKey, asset.NativeObjectKey} {
@@ -225,8 +268,11 @@ func prepareBoundaryDeletion(ctx context.Context, tx bun.Tx, organizationID stri
 			}
 		}
 	}
-	_, err = workspacedeletion.EnqueueStorageCleanup(ctx, tx, keys)
-	return err
+	jobIDs, err := workspacedeletion.EnqueueStorageCleanup(ctx, tx, keys)
+	if err != nil {
+		return nil, nil, err
+	}
+	return keys, jobIDs, nil
 }
 
 func validThemeCleanupObjectKey(organizationID, objectKey string) bool {
@@ -235,11 +281,11 @@ func validThemeCleanupObjectKey(organizationID, objectKey string) bool {
 	return len(objectKey) > len(prefix) && path.Clean(objectKey) == objectKey && strings.HasPrefix(objectKey, prefix)
 }
 
-// deleteOrganizationData removes what the Organization's foreign keys do not:
+// DeleteOrganizationData removes what the Organization's foreign keys do not:
 // jobs that name it, ownership transfer notifications, and theme asset links
 // that protect their assets (ON DELETE RESTRICT). Credentials and CLI sessions
 // scoped to its Workspaces cascade with them.
-func deleteOrganizationData(ctx context.Context, tx bun.Tx, organizationID string) error {
+func DeleteOrganizationData(ctx context.Context, tx bun.Tx, organizationID string) error {
 	var transferIDs []string
 	if err := tx.NewSelect().Model((*models.OrganizationOwnershipTransfer)(nil)).Column("id").Where("organization_id = ?", organizationID).Scan(ctx, &transferIDs); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err

@@ -2,13 +2,16 @@ package handlers
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 	"strings"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/externalapps"
+	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
@@ -154,10 +157,74 @@ func workspaceAdminAllowed(ctx context.Context, db bun.IDB, workspaceID, userID 
 	return decision.Allowed, err
 }
 
-func workspaceRole(ctx context.Context, db bun.IDB, workspaceID, userID string) (string, bool, error) {
-	decision, err := workspaceDecision(ctx, db, workspaceID, userID, workspaceaccess.LevelRead)
-	if err != nil || !decision.Allowed {
-		return "", false, err
+func organizationSSOAllowed(ctx context.Context, db bun.IDB, organizationID, userID string) (bool, error) {
+	decision, err := identity.EvaluateOrganizationAccess(
+		ctx, db, organizationID, userID, middleware.GetSessionID(ctx), middleware.GetTokenID(ctx),
+	)
+	if err != nil {
+		return false, huma.Error500InternalServerError("failed to validate organization SSO access")
 	}
-	return decision.Role, true, nil
+	return decision.Allowed, nil
+}
+
+func requireOrganizationSSO(ctx context.Context, db bun.IDB, organizationID, userID string) error {
+	allowed, err := organizationSSOAllowed(ctx, db, organizationID, userID)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return huma.Error403Forbidden("organization SSO authentication is required")
+	}
+	return nil
+}
+
+func organizationMemberRecord(ctx context.Context, db bun.IDB, organizationID, userID string) (*models.OrganizationMember, error) {
+	if err := requireOrganizationSSO(ctx, db, organizationID, userID); err != nil {
+		return nil, err
+	}
+	var member models.OrganizationMember
+	err := db.NewSelect().Model(&member).
+		Where("organization_id = ? AND user_id = ?", organizationID, userID).
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, huma.Error403Forbidden("organization not accessible")
+	}
+	if err != nil {
+		return nil, huma.Error500InternalServerError("failed to validate organization access")
+	}
+	return &member, nil
+}
+
+func isOrganizationAdminRole(role string) bool {
+	return role == models.OrganizationRoleOwner || role == models.OrganizationRoleAdmin
+}
+
+func requireOrganizationAdminAccess(ctx context.Context, db bun.IDB, organizationID, userID string) error {
+	member, err := organizationMemberRecord(ctx, db, organizationID, userID)
+	if err != nil {
+		return err
+	}
+	if !isOrganizationAdminRole(member.Role) {
+		return huma.Error403Forbidden("organization admin role required")
+	}
+	return nil
+}
+
+func canAdministerOrganization(ctx context.Context, db bun.IDB, organizationID, userID string) (bool, error) {
+	allowed, err := organizationSSOAllowed(ctx, db, organizationID, userID)
+	if err != nil || !allowed {
+		return false, err
+	}
+	var member models.OrganizationMember
+	err = db.NewSelect().Model(&member).
+		Column("role").
+		Where("organization_id = ? AND user_id = ?", organizationID, userID).
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, huma.Error500InternalServerError("failed to validate organization access")
+	}
+	return isOrganizationAdminRole(member.Role), nil
 }

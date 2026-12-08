@@ -44,6 +44,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/queue"
 	"github.com/openpost/backend/internal/services/accountavatar"
+	"github.com/openpost/backend/internal/services/accountfeatures"
 	accountpreflightservice "github.com/openpost/backend/internal/services/accountpreflight"
 	"github.com/openpost/backend/internal/services/aiprompts"
 	analyticsservice "github.com/openpost/backend/internal/services/analytics"
@@ -124,14 +125,6 @@ const (
 
 func newWorkerID() string {
 	return "worker-" + uuid.NewString()
-}
-
-type mcpToolModeSetter interface {
-	SetToolMode(string)
-}
-
-func configureMCPToolMode(handler mcpToolModeSetter, cfg *config.Config) {
-	handler.SetToolMode(cfg.MCPMode)
 }
 
 //nolint:gocyclo
@@ -645,13 +638,10 @@ func main() {
 		return err
 	}
 	messagingService.SetReceiptDrainer(drainInbox)
-	for _, adapter := range providers {
+	registerRuntimeProvider := func(name string, adapter platform.Adapter) {
 		if x, ok := adapter.(*platform.XAdapter); ok {
 			x.SetMessagingQuotaGate(xMessagingService)
 		}
-	}
-
-	for name, adapter := range providers {
 		tokenManager.SetProvider(name, adapter)
 		publishSvc.SetProvider(name, adapter)
 		youtubeProfileService.SetProvider(name, adapter)
@@ -669,6 +659,9 @@ func main() {
 		repostService.SetProvider(name, adapter)
 		growthService.SetProvider(name, adapter)
 		accountPreflightService.SetProvider(name, adapter)
+	}
+	for name, adapter := range providers {
+		registerRuntimeProvider(name, adapter)
 	}
 	mediaSnapshotMu := &sync.RWMutex{}
 	storage, err := mediastore.New(context.Background(), mediastore.Config{
@@ -838,6 +831,27 @@ func main() {
 	workflowService.SetAI(contentGenerator, cfg.TextGenerationModel)
 	workflowService.SetAILimits(cfg.WorkflowsAIEnabled, cfg.WorkflowsAIMonthlyCalls)
 	workflowService.SetDecisionAI(decisionGenerator, cfg.WorkflowDecisionModel)
+	features := accountfeatures.NewService(db, providers, &accountfeatures.EntitlementPlanPolicy{Entitlements: entitlementService})
+	if telegramConnectionService != nil {
+		features.SetAnalyticsSource(capabilities.ProviderTelegram, telegramConnectionService)
+	}
+	analyticsService.SetFeatureGate(features)
+	messagingService.SetFeatureGate(features)
+	engagementService.SetFeatureGate(features)
+	growthService.SetFeatureGate(features)
+
+	publicationDeps := apiroutes.RouteDeps{
+		DB: db, Authenticator: authenticator, Entitlement: entitlementService,
+		MediaStorage: storage, Providers: providers, TokenSource: tokenManager,
+		PublicMediaVerifier: publicMediaVerifier, ConnectorRegistry: connectorRegistry, ConnectorStore: connectorStore,
+		RepostService: repostService, ProviderReadinessService: providerReadinessService,
+		Telemetry: telemetryRecorder, NotificationService: notificationService,
+		PublicationBuilder: publicationBuilderApplication, PublicationPlanner: publicationBuilderService,
+		WorkflowService: workflowService, AnalyticsService: analyticsService, EngagementService: engagementService,
+	}
+	publicationHandlers := apiroutes.NewPublicationHandlers(publicationDeps)
+	publicationHandlers.WireWorkflowActions(publicationDeps)
+
 	var worker *queue.BackgroundWorker
 	var laneWorkers inboxWorkers
 	var discordPresenceService *discordpresence.Service
@@ -894,6 +908,11 @@ func main() {
 		worker.SetExternalWebhookService(externalWebhookService)
 		worker.SetTelemetry(telemetryRecorder)
 		worker.SetDiagnosticsReporter(diagnosticsReporter)
+		for _, laneWorker := range append(inboxWorkers{worker}, laneWorkers...) {
+			if err := laneWorker.ValidateExecutors(); err != nil {
+				fatalWithDiagnostics(diagnosticsReporter, err)
+			}
+		}
 		if err := workflowService.ScheduleSweep(context.Background(), time.Now().UTC()); err != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to schedule workflows: %v", err)
 		}
@@ -920,213 +939,196 @@ func main() {
 		}
 	}
 
-	apiGroup := e.Group("/api/v1")
-	apiroutes.InstallProblemDetails()
-	humaConfig := apiroutes.OpenAPIConfig("1.0.0")
-	api := humaecho.NewV4WithGroup(e, apiGroup, humaConfig)
-	registerMetaInbox(e, inboxIngress, providerAppConfigs)
-	handlers.NewXMessagingHandler(authenticator, xMessagingService).RegisterWebhook(e)
-	if telegramConnectionService != nil {
-		telegramConnectionService.RegisterWebhook(e, botIngressService)
-	}
-
-	mediaHandler.RegisterLegacyRoutes(e)
-	handlers.NewInstanceBackupHandler(db, authenticator, handlers.InstanceBackupConfig{
-		Paths:           instanceBackupPaths,
-		MediaSnapshotMu: mediaSnapshotMu,
-		AppVersion:      version,
-		StorageDriver:   cfg.StorageDriver,
-		EncryptionKey:   cfg.EncryptionKey,
-		ProcessRole:     string(command.role),
-		Restart: func() {
-			if process, err := os.FindProcess(os.Getpid()); err == nil {
-				_ = process.Signal(syscall.SIGTERM)
-			}
-		},
-	}).RegisterRoutes(e)
-	profileHandler.RegisterLegacyRoutes(e)
-	billingHandler := handlers.NewBillingHandler(billingService, db, authenticator)
-	billingHandler.SetUsage(usageService)
-	billingHandler.SetTelemetry(telemetryRecorder)
-	billingHandler.RegisterRoutes(e)
-	invitationDeliveryService := workspaceteam.NewService(db, entitlementService, notificationService)
-	handlers.NewEmailDeliveryWebhookHandler(invitationDeliveryService, cfg.EmailDeliveryWebhookSecret).RegisterRoutes(e)
-	if err := registerE2EDeliveryProjection(e, db, authenticator, cfg.AppE2EDeliveryProjection); err != nil {
-		fatalfWithDiagnostics(diagnosticsReporter, "failed to configure E2E delivery projection: %v", err)
-	}
 	defer closeDatabase()
 	defer startNotificationListener(cfg.DatabaseURL, string(command.role), db)()
-
-	e.GET("/openapi.json", func(c echo.Context) error {
-		spec := api.OpenAPI()
-		data, err := json.Marshal(spec)
-		if err != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to marshal spec"})
+	apiroutes.InstallProblemDetails()
+	if command.role.runsWeb() {
+		apiGroup := e.Group("/api/v1")
+		humaConfig := apiroutes.OpenAPIConfig("1.0.0")
+		api := humaecho.NewV4WithGroup(e, apiGroup, humaConfig)
+		registerMetaInbox(e, inboxIngress, providerAppConfigs)
+		handlers.NewXMessagingHandler(authenticator, xMessagingService).RegisterWebhook(e)
+		if telegramConnectionService != nil {
+			telegramConnectionService.RegisterWebhook(e, botIngressService)
 		}
-		return c.Blob(http.StatusOK, "application/json", data)
-	})
 
-	handlers.NewPublicDiscoveryHandler(cfg.PublicURL, version).RegisterRoutes(e)
-
-	mcpHandler := handlers.NewMCPHandler(db, authenticator, entitlementService)
-	mcpHandler.SetRateLimiter(ratelimit.NewShared(db), 0, 0)
-	configureMCPToolMode(mcpHandler, cfg)
-	mcpHandler.SetServerVersion(version)
-	mcpHandler.SetMediaStorage(storage)
-	mcpHandler.SetMediaHandler(mediaHandler)
-	mcpHandler.SetPublicMediaVerifier(publicMediaVerifier)
-	mcpHandler.SetPublicURL(cfg.PublicURL)
-	mcpHandler.SetAllowedOrigins(cfg.CORSOrigins)
-	mcpHandler.SetProviderCatalog(providers, mastodonAppService != nil)
-	mcpHandler.SetProviderReadiness(providerReadinessService)
-	mcpHandler.SetTokenEncryptor(tokenEncryptor)
-	mcpHandler.SetTokenSource(tokenManager)
-	mcpHandler.SetEngagementService(engagementService)
-	mcpHandler.RegisterRoutes(e)
-	mcpOAuthHandler := handlers.NewMCPOAuthHandler(mcpOAuthService, authenticator, cfg.PublicURL)
-	mcpOAuthHandler.SetIdentityService(identityService)
-	mcpOAuthHandler.SetExternalApplicationService(externalApplicationService)
-	mcpOAuthHandler.RegisterEchoRoutes(e)
-	updateChecksEnabled := cfg.Edition == config.EditionSelfHost && cfg.UpdateCheckEnabled
-	updateChecksDisabledReason := ""
-	if cfg.Edition != config.EditionSelfHost {
-		updateChecksDisabledReason = "managed_edition"
-	} else if !cfg.UpdateCheckEnabled {
-		updateChecksDisabledReason = "configuration"
-	}
-	updateStatusService := updatestatus.NewService(updatestatus.Options{
-		Enabled:        updateChecksEnabled,
-		DisabledReason: updateChecksDisabledReason,
-		RunningVersion: version,
-		RunningBuild:   runningBuildRevision(),
-	})
-	githubStarsService := githubstars.NewService(githubstars.Options{})
-	var registrationWaitlist *waitlist.Service
-	if cfg.HostedWaitlistEnabled {
-		registrationWaitlist = waitlistService
-	}
-	apiroutes.RegisterHumaRoutes(api, apiroutes.RouteDeps{
-		WaitlistService:           registrationWaitlist,
-		DB:                        db,
-		WorkflowService:           workflowService,
-		Readiness:                 readiness,
-		AuthService:               authService,
-		Authenticator:             authenticator,
-		SessionService:            sessionService,
-		APITokenService:           apiTokenService,
-		CLIAuthService:            cliAuthService,
-		MCPOAuthService:           mcpOAuthService,
-		ExternalApps:              externalApplicationService,
-		ExternalWebhooks:          externalWebhookService,
-		BillingService:            billingService,
-		BotIngressService:         botIngressService,
-		TelegramService:           telegramConnectionService,
-		MediaStorage:              storage,
-		MediaSigner:               mediaSigner,
-		ImageCaptioner:            imageCaptioner,
-		MemeProvider:              memeProvider,
-		MemeSuggester:             memeSuggester,
-		PostBuilder:               postBuilder,
-		EditorAgentGenerator:      contentGenerator,
-		EditorAgentModel:          cfg.EditorAgentModel,
-		ContentBuilderEnabled:     publicationBuilderApplication != nil,
-		ContentDiscoveryEnabled:   publicationDiscoveryService != nil,
-		PublicationBuilder:        publicationBuilderApplication,
-		RepurposeSuggestions:      repurposeSuggestions,
-		ImageGeneration:           imageGeneration,
-		PublicationPlanner:        publicationBuilderService,
-		PublicationDiscovery:      publicationDiscoveryService,
-		Entitlement:               entitlementService,
-		TokenEncryptor:            tokenEncryptor,
-		TokenSource:               tokenManager,
-		MFAService:                mfaService,
-		PasswordResetSender:       authMailSender,
-		EmailVerificationSender:   authMailSender,
-		IdentityEmailSender:       authMailSender,
-		EmailVerificationService:  emailVerificationService,
-		EmailChangeService:        emailChangeService,
-		EmailVerificationRequired: cfg.EmailVerificationRequired,
-		PurchaseChoiceRequired:    cfg.Edition == config.EditionCloud || cfg.AppE2EHostedSignup,
-		PublicProfilesEnabled:     cfg.PublicProfilesEnabled,
-		AccountPolicy: handlers.AccountPolicy{
-			Required:       cfg.LegalAcceptanceRequired,
-			TermsURL:       cfg.TermsURL,
-			PrivacyURL:     cfg.PrivacyURL,
-			TermsVersion:   cfg.TermsVersion,
-			PrivacyVersion: cfg.PrivacyVersion,
-			SupportEmail:   cfg.SupportEmail,
-		},
-		Providers:                providers,
-		ProviderApps:             cfg.ProviderApps,
-		ProviderReadinessService: providerReadinessService,
-		ConnectorRegistry:        connectorRegistry,
-		ConnectorStore:           connectorStore,
-		ProviderRegistrars: []func(string, platform.Adapter){
-			tokenManager.SetProvider,
-			func(name string, adapter platform.Adapter) { publishSvc.SetProvider(name, adapter) },
-			analyticsService.SetProvider,
-			youtubeProfileService.SetProvider,
-			postImportService.SetProvider,
-			func(name string, adapter platform.Adapter) {
-				if engagementAdapter, ok := adapter.(platform.EngagementAdapter); ok {
-					engagementService.SetProvider(name, engagementAdapter)
+		mediaHandler.RegisterLegacyRoutes(e)
+		handlers.NewInstanceBackupHandler(db, authenticator, handlers.InstanceBackupConfig{
+			Paths:           instanceBackupPaths,
+			MediaSnapshotMu: mediaSnapshotMu,
+			AppVersion:      version,
+			StorageDriver:   cfg.StorageDriver,
+			EncryptionKey:   cfg.EncryptionKey,
+			ProcessRole:     string(command.role),
+			Restart: func() {
+				if process, err := os.FindProcess(os.Getpid()); err == nil {
+					_ = process.Signal(syscall.SIGTERM)
 				}
 			},
-			func(name string, adapter platform.Adapter) {
-				if x, ok := adapter.(*platform.XAdapter); ok {
-					x.SetMessagingQuotaGate(xMessagingService)
-				}
-				if messagingAdapter, ok := adapter.(platform.MessagingAdapter); ok {
-					messagingService.SetProvider(name, messagingAdapter)
-				}
-			},
-			repostService.SetProvider,
-			growthService.SetProvider,
-			accountPreflightService.SetProvider,
-		},
-		MastodonAppService:           mastodonAppService,
-		FrontendURL:                  cfg.FrontendURL,
-		PublicURL:                    cfg.PublicURL,
-		DisableRegistrations:         cfg.DisableRegistrations,
-		DisableLinkedInThreadReplies: cfg.DisableLinkedInThreadReplies,
-		ImageEditorEnabled:           cfg.ImageEditorEnabled,
-		ImageEditorModelBaseURL:      cfg.ImageEditorModelBaseURL,
-		StockMediaEnabled:            cfg.StockMediaEnabled,
-		PexelsAPIKey:                 cfg.PexelsAPIKey,
-		UnsplashAccessKey:            cfg.UnsplashAccessKey,
-		PixabayAPIKey:                cfg.PixabayAPIKey,
-		FeedbackService:              feedbackService,
-		IdentityService:              identityService,
-		InstanceSettingsService:      instanceSettingsService,
-		AIPromptService:              aiPromptService,
-		AnalyticsService:             analyticsService,
-		PostImportService:            postImportService,
-		MessagingService:             messagingService,
-		XMessagingService:            xMessagingService,
-		EngagementService:            engagementService,
-		RepostService:                repostService,
-		GrowthService:                growthService,
-		NotificationService:          notificationService,
-		OrganizationOwnershipService: organizationOwnershipService,
-		UpdateStatusService:          updateStatusService,
-		GitHubStarsService:           githubStarsService,
-		AppVersion:                   version,
-		AppRevision:                  runningBuildRevision(),
-		Edition:                      cfg.Edition,
-		Telemetry:                    telemetryRecorder,
-		DiagnosticsReporter:          diagnosticsReporter,
-		DiagnosticsIngester:          newDiagnosticsIngester(cfg),
-		MediaHandler:                 mediaHandler,
-		TemplateRenderer:             templateRenderer,
-		PublicMediaVerifier:          publicMediaVerifier,
-		ProfileHandler:               profileHandler,
-		BillingHandler:               billingHandler,
-		MCPOAuthHandler:              mcpOAuthHandler,
-		MCPHandler:                   mcpHandler,
-	})
-	apiroutes.FinalizeOpenAPIContract(api)
+		}).RegisterRoutes(e)
+		profileHandler.RegisterLegacyRoutes(e)
+		billingHandler := handlers.NewBillingHandler(billingService, db, authenticator)
+		billingHandler.SetUsage(usageService)
+		billingHandler.SetTelemetry(telemetryRecorder)
+		billingHandler.RegisterRoutes(e)
+		invitationDeliveryService := workspaceteam.NewService(db, entitlementService, notificationService)
+		handlers.NewEmailDeliveryWebhookHandler(invitationDeliveryService, cfg.EmailDeliveryWebhookSecret).RegisterRoutes(e)
+		if err := registerE2EDeliveryProjection(e, db, authenticator, cfg.AppE2EDeliveryProjection); err != nil {
+			fatalfWithDiagnostics(diagnosticsReporter, "failed to configure E2E delivery projection: %v", err)
+		}
 
-	RegisterSpaRoutes(e, db, cfg.PublicURL, cfg.Edition == config.EditionCloud, cfg.PublicProfilesEnabled)
+		e.GET("/openapi.json", func(c echo.Context) error {
+			spec := api.OpenAPI()
+			data, err := json.Marshal(spec)
+			if err != nil {
+				return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to marshal spec"})
+			}
+			return c.Blob(http.StatusOK, "application/json", data)
+		})
+
+		handlers.NewPublicDiscoveryHandler(cfg.PublicURL, version).RegisterRoutes(e)
+
+		mcpHandler := handlers.NewMCPHandler(db, authenticator, entitlementService)
+		mcpHandler.SetRateLimiter(ratelimit.NewShared(db), 0, 0)
+		mcpHandler.SetToolMode(cfg.MCPMode)
+		mcpHandler.SetServerVersion(version)
+		mcpHandler.SetMediaStorage(storage)
+		mcpHandler.SetMediaHandler(mediaHandler)
+		mcpHandler.SetPublicMediaVerifier(publicMediaVerifier)
+		mcpHandler.SetPublicURL(cfg.PublicURL)
+		mcpHandler.SetAllowedOrigins(cfg.CORSOrigins)
+		mcpHandler.SetProviderCatalog(providers, mastodonAppService != nil)
+		mcpHandler.SetProviderReadiness(providerReadinessService)
+		mcpHandler.SetTokenEncryptor(tokenEncryptor)
+		mcpHandler.SetTokenSource(tokenManager)
+		mcpHandler.SetEngagementService(engagementService)
+		mcpHandler.SetFeatureGate(features)
+		mcpHandler.RegisterRoutes(e)
+		mcpOAuthHandler := handlers.NewMCPOAuthHandler(mcpOAuthService, authenticator, cfg.PublicURL)
+		mcpOAuthHandler.SetIdentityService(identityService)
+		mcpOAuthHandler.SetExternalApplicationService(externalApplicationService)
+		mcpOAuthHandler.RegisterEchoRoutes(e)
+		updateChecksEnabled := cfg.Edition == config.EditionSelfHost && cfg.UpdateCheckEnabled
+		updateChecksDisabledReason := ""
+		if cfg.Edition != config.EditionSelfHost {
+			updateChecksDisabledReason = "managed_edition"
+		} else if !cfg.UpdateCheckEnabled {
+			updateChecksDisabledReason = "configuration"
+		}
+		updateStatusService := updatestatus.NewService(updatestatus.Options{
+			Enabled:        updateChecksEnabled,
+			DisabledReason: updateChecksDisabledReason,
+			RunningVersion: version,
+			RunningBuild:   runningBuildRevision(),
+		})
+		githubStarsService := githubstars.NewService(githubstars.Options{})
+		var registrationWaitlist *waitlist.Service
+		if cfg.HostedWaitlistEnabled {
+			registrationWaitlist = waitlistService
+		}
+		apiroutes.RegisterHumaRoutes(api, apiroutes.RouteDeps{
+			PublicationHandlers:       publicationHandlers,
+			AccountFeatures:           features,
+			WaitlistService:           registrationWaitlist,
+			DB:                        db,
+			WorkflowService:           workflowService,
+			Readiness:                 readiness,
+			AuthService:               authService,
+			Authenticator:             authenticator,
+			SessionService:            sessionService,
+			APITokenService:           apiTokenService,
+			CLIAuthService:            cliAuthService,
+			MCPOAuthService:           mcpOAuthService,
+			ExternalApps:              externalApplicationService,
+			ExternalWebhooks:          externalWebhookService,
+			BillingService:            billingService,
+			BotIngressService:         botIngressService,
+			TelegramService:           telegramConnectionService,
+			MediaStorage:              storage,
+			MediaSigner:               mediaSigner,
+			ImageCaptioner:            imageCaptioner,
+			MemeProvider:              memeProvider,
+			MemeSuggester:             memeSuggester,
+			PostBuilder:               postBuilder,
+			EditorAgentGenerator:      contentGenerator,
+			EditorAgentModel:          cfg.EditorAgentModel,
+			ContentBuilderEnabled:     publicationBuilderApplication != nil,
+			ContentDiscoveryEnabled:   publicationDiscoveryService != nil,
+			PublicationBuilder:        publicationBuilderApplication,
+			RepurposeSuggestions:      repurposeSuggestions,
+			ImageGeneration:           imageGeneration,
+			PublicationPlanner:        publicationBuilderService,
+			PublicationDiscovery:      publicationDiscoveryService,
+			Entitlement:               entitlementService,
+			TokenEncryptor:            tokenEncryptor,
+			TokenSource:               tokenManager,
+			MFAService:                mfaService,
+			PasswordResetSender:       authMailSender,
+			EmailVerificationSender:   authMailSender,
+			IdentityEmailSender:       authMailSender,
+			EmailVerificationService:  emailVerificationService,
+			EmailChangeService:        emailChangeService,
+			EmailVerificationRequired: cfg.EmailVerificationRequired,
+			PurchaseChoiceRequired:    cfg.Edition == config.EditionCloud || cfg.AppE2EHostedSignup,
+			PublicProfilesEnabled:     cfg.PublicProfilesEnabled,
+			AccountPolicy: handlers.AccountPolicy{
+				Required:       cfg.LegalAcceptanceRequired,
+				TermsURL:       cfg.TermsURL,
+				PrivacyURL:     cfg.PrivacyURL,
+				TermsVersion:   cfg.TermsVersion,
+				PrivacyVersion: cfg.PrivacyVersion,
+				SupportEmail:   cfg.SupportEmail,
+			},
+			Providers:                    providers,
+			ProviderApps:                 cfg.ProviderApps,
+			ProviderReadinessService:     providerReadinessService,
+			ConnectorRegistry:            connectorRegistry,
+			ConnectorStore:               connectorStore,
+			ProviderRegistrars:           []func(string, platform.Adapter){registerRuntimeProvider},
+			MastodonAppService:           mastodonAppService,
+			FrontendURL:                  cfg.FrontendURL,
+			PublicURL:                    cfg.PublicURL,
+			DisableRegistrations:         cfg.DisableRegistrations,
+			DisableLinkedInThreadReplies: cfg.DisableLinkedInThreadReplies,
+			ImageEditorEnabled:           cfg.ImageEditorEnabled,
+			ImageEditorModelBaseURL:      cfg.ImageEditorModelBaseURL,
+			StockMediaEnabled:            cfg.StockMediaEnabled,
+			PexelsAPIKey:                 cfg.PexelsAPIKey,
+			UnsplashAccessKey:            cfg.UnsplashAccessKey,
+			PixabayAPIKey:                cfg.PixabayAPIKey,
+			FeedbackService:              feedbackService,
+			IdentityService:              identityService,
+			InstanceSettingsService:      instanceSettingsService,
+			AIPromptService:              aiPromptService,
+			AnalyticsService:             analyticsService,
+			PostImportService:            postImportService,
+			MessagingService:             messagingService,
+			XMessagingService:            xMessagingService,
+			EngagementService:            engagementService,
+			RepostService:                repostService,
+			GrowthService:                growthService,
+			NotificationService:          notificationService,
+			OrganizationOwnershipService: organizationOwnershipService,
+			UpdateStatusService:          updateStatusService,
+			GitHubStarsService:           githubStarsService,
+			AppVersion:                   version,
+			AppRevision:                  runningBuildRevision(),
+			Edition:                      cfg.Edition,
+			Telemetry:                    telemetryRecorder,
+			DiagnosticsReporter:          diagnosticsReporter,
+			DiagnosticsIngester:          newDiagnosticsIngester(cfg),
+			MediaHandler:                 mediaHandler,
+			TemplateRenderer:             templateRenderer,
+			PublicMediaVerifier:          publicMediaVerifier,
+			ProfileHandler:               profileHandler,
+			BillingHandler:               billingHandler,
+			MCPOAuthHandler:              mcpOAuthHandler,
+			MCPHandler:                   mcpHandler,
+		})
+		apiroutes.FinalizeOpenAPIContract(api)
+
+		RegisterSpaRoutes(e, db, cfg.PublicURL, cfg.Edition == config.EditionCloud, cfg.PublicProfilesEnabled)
+	}
 
 	workerCtx, cancelWorker := context.WithCancel(context.Background())
 	defer cancelWorker()

@@ -3,18 +3,16 @@ package providerlimits
 // Server text counting and text limits shared by capability validation and
 // delivery-side publishing validators.
 //
-// capabilities.TextLength is the canonical server counter API and delegates
-// to TextLength here, while platform adapters call TextLength directly, so
-// the publisher cannot drift from capability validation. The numbers below
-// describe provider behavior, not OpenPost policy: do not change them without
-// re-verifying against the provider. The cross-language guard is
-// packages/platform-text/conformance/fixtures.json, asserted by the
+// The numbers below describe provider behavior, not OpenPost policy: do not
+// change them without re-verifying against the provider. The cross-language
+// guard is packages/platform-text/conformance/fixtures.json, asserted by the
 // capabilities conformance test and scripts/check-platform-text-conformance.mjs.
 
 import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/rivo/uniseg"
@@ -35,6 +33,12 @@ const (
 	XTransformedURLLength = 23
 	// MastodonCountedURLLength is the length Mastodon counts every link as.
 	MastodonCountedURLLength = 23
+	// DiscordMessageMaxRunes is Discord's standard message character ceiling.
+	DiscordMessageMaxRunes = 2000
+	// DiscordAttachmentMaxBytes is the safe per-file limit across unboosted Discord servers.
+	DiscordAttachmentMaxBytes = 10 * 1024 * 1024
+	// DiscordAttachmentMaxCount is Discord's maximum attachments per message.
+	DiscordAttachmentMaxCount = 10
 )
 
 var (
@@ -55,6 +59,7 @@ var (
 // as its username. Threads counts each grapheme as one character, except a
 // grapheme that is an emoji (see isThreadsEmoji), which
 // counts as its UTF-8 byte length. YouTube descriptions count UTF-8 bytes.
+// TikTok trims surrounding whitespace and counts UTF-16 code units.
 func TextLength(provider, text string) int {
 	switch strings.ToLower(strings.TrimSpace(provider)) {
 	case "x":
@@ -67,8 +72,54 @@ func TextLength(provider, text string) int {
 		return len(strings.TrimSpace(text))
 	case "threads":
 		return threadsTextLength(text)
+	case "tiktok":
+		return UTF16Length(strings.TrimSpace(text))
 	}
 	return utf8.RuneCountInString(text)
+}
+
+// UsesNonCodePointTextLength reports whether TextLength for provider can differ
+// from a plain Unicode code-point count (such as JSON Schema maxLength).
+func UsesNonCodePointTextLength(provider string) bool {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "x", "bluesky", "mastodon", "youtube", "threads", "tiktok":
+		return true
+	default:
+		return false
+	}
+}
+
+// UTF16Length returns the number of UTF-16 code units required to encode value.
+func UTF16Length(value string) int {
+	units := 0
+	for _, r := range value {
+		n := utf16.RuneLen(r)
+		if n < 0 {
+			n = 1
+		}
+		units += n
+	}
+	return units
+}
+
+// TruncateUTF16 returns the longest prefix of value whose UTF-16 encoding fits
+// within limit code units without splitting a rune.
+func TruncateUTF16(value string, limit int) string {
+	if limit <= 0 || value == "" {
+		return ""
+	}
+	units := 0
+	for idx, r := range value {
+		n := utf16.RuneLen(r)
+		if n < 0 {
+			n = 1
+		}
+		if units+n > limit {
+			return value[:idx]
+		}
+		units += n
+	}
+	return value
 }
 
 // threadsTextLength follows Meta's rule that text posts are limited to 500

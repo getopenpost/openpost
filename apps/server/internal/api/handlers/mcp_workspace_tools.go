@@ -236,36 +236,13 @@ func (h *MCPHandler) suggestNextSlot(ctx context.Context, userID string, args ma
 		now = after.In(loc)
 	}
 
-	var schedules []models.PostingSchedule
-	query := h.db.NewSelect().
-		Model(&schedules).
-		Where("workspace_id = ?", input.WorkspaceID).
-		Where("is_active = ?", true)
-	if err := query.Scan(ctx); err != nil && err != sql.ErrNoRows {
-		return nil, &mcpError{Code: -32603, Message: "failed to load posting schedules"}
+	nextSlot, nextSlotTime, suggested, err := loadWorkspaceNextSlot(
+		ctx, h.db, input.WorkspaceID, now, loc, workspace.RandomDelayMinutes,
+	)
+	if err != nil {
+		return nil, &mcpError{Code: -32603, Message: err.Error()}
 	}
 
-	if len(schedules) == 0 {
-		suggestion := mcpSlotSuggestion{
-			WorkspaceID: input.WorkspaceID,
-			Timezone:    workspace.Timezone,
-			Message:     "No posting schedules configured for this workspace.",
-		}
-		return mcpSlotToolResult(suggestion), nil
-	}
-
-	var scheduledPublications []models.Publication
-	publicationQuery := h.db.NewSelect().
-		Model(&scheduledPublications).
-		Where("workspace_id = ?", input.WorkspaceID).
-		Where("status = ?", models.PublicationStatusScheduled).
-		Where("scheduled_at >= ?", now.UTC().Add(-24*time.Hour)).
-		Order("scheduled_at ASC")
-	if err := publicationQuery.Scan(ctx); err != nil && err != sql.ErrNoRows {
-		return nil, &mcpError{Code: -32603, Message: "failed to load scheduled posts"}
-	}
-
-	nextSlot, nextSlotTime := findNextConfiguredScheduleSlotTime(now, loc, schedules, scheduledPublications, workspace.RandomDelayMinutes)
 	suggestion := mcpSlotSuggestion{
 		WorkspaceID: input.WorkspaceID,
 		Timezone:    workspace.Timezone,
@@ -274,10 +251,14 @@ func (h *MCPHandler) suggestNextSlot(ctx context.Context, userID string, args ma
 	if !nextSlotTime.IsZero() {
 		suggestion.SlotTime = nextSlotTime.Format(time.RFC3339)
 		suggestion.SlotTimeUTC = nextSlotTime.UTC().Format(time.RFC3339)
-		suggestion.Message = "Next available slot found."
-		if nextSlot != nil {
-			slot := postingScheduleResponseForWorkspace(nextSlotTime, loc, *nextSlot)
-			suggestion.Slot = &slot
+		if suggested {
+			suggestion.Message = "Next suggested slot found."
+		} else {
+			suggestion.Message = "Next available slot found."
+			if nextSlot != nil {
+				slot := postingScheduleResponseFromModel(*nextSlot)
+				suggestion.Slot = &slot
+			}
 		}
 	}
 	return mcpSlotToolResult(suggestion), nil

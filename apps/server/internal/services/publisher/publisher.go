@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/connectors"
+	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
@@ -127,7 +128,6 @@ func (s *Service) SetConnectorRegistry(registry *connectors.Registry, store *con
 	s.connectorStore = store
 }
 
-// publishJobTargets are the destinations a publish job owns.
 type publishJobTargets struct {
 	PublicationID        string `json:"publication_id"`
 	RenditionID          string `json:"rendition_id"`
@@ -307,7 +307,6 @@ func (s *Service) loadAuthorizedRenditions(ctx context.Context, publicationID, r
 	return renditions, receiptByRendition, nil
 }
 
-// publishOutcome collects the destination results of one publish job.
 type publishOutcome struct {
 	retry, pending               *RetryableError
 	terminalWrite, panics, state error
@@ -356,7 +355,7 @@ func (s *Service) recordRenditionFailure(ctx context.Context, publication *model
 	if providerwrite.IsAmbiguous(err) {
 		outcome.terminalWrite = err
 	}
-	failure := ClassifyFailure(err).named(rendition.Platform)
+	failure := deliveryfailure.Classify(err).Named(rendition.Platform)
 	if failure.Retryable && (outcome.retry == nil || failure.RetryAfter > outcome.retry.Failure.RetryAfter) {
 		outcome.retry = &RetryableError{Failure: failure, Provider: rendition.Platform, RenditionID: rendition.ID}
 	}
@@ -388,7 +387,7 @@ func (s *Service) recordRenditionFailure(ctx context.Context, publication *model
 // fails transiently, the returned error stays retryable so a later worker
 // attempt can finish recording the failure instead of stranding the post.
 func (s *Service) handlePreflightError(ctx context.Context, publicationID, renditionID string, err error) error {
-	if failure := ClassifyFailure(err); !failure.Retryable {
+	if failure := deliveryfailure.Classify(err); !failure.Retryable {
 		if stateErr := s.persistTerminalPreflightFailure(ctx, publicationID, renditionID, failure); stateErr != nil {
 			log.Printf("[Publisher] Failed to persist terminal preflight failure: %v", stateErr)
 			return errors.Join(err, &RetryableError{Failure: Failure{
@@ -552,7 +551,7 @@ func (s *Service) scheduleReposts(ctx context.Context, renditionID string) {
 
 func (s *Service) recordPublishedPost(ctx context.Context, workspaceID, operationID string) {
 	if s.quota != nil {
-		if _, stored := s.quota.(*entitlements.SubscriptionService); stored {
+		if entitlements.RequiresTransactionalAdmission(s.quota) {
 			// A plan can change while the provider is processing the original write.
 			exists, err := s.db.NewSelect().Model((*models.MonthlyUsageReservation)(nil)).Where("operation_key = ? AND workspace_id = ? AND state <> ?", operationID, workspaceID, "released").Exists(ctx)
 			if err != nil {

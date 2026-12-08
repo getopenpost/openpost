@@ -18,6 +18,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/openpost/backend/internal/providerlimits"
 	"github.com/openpost/backend/internal/textutil"
 )
 
@@ -868,13 +869,7 @@ func (l *LinkedInAdapter) createPost(ctx context.Context, accessToken, authorURN
 		for _, option := range pollOptions {
 			options = append(options, map[string]string{"text": option})
 		}
-		duration := textutil.FirstNonEmpty(settingString(req.Settings, "poll_duration"), "ONE_DAY")
-		switch duration {
-		case "ONE_WEEK":
-			duration = "SEVEN_DAYS"
-		case "TWO_WEEKS":
-			duration = "FOURTEEN_DAYS"
-		}
+		duration := providerlimits.NormalizeLinkedInPollDuration(settingString(req.Settings, "poll_duration"))
 		payload["content"] = map[string]interface{}{
 			"poll": map[string]interface{}{
 				"question": textutil.FirstNonEmpty(strings.TrimSpace(settingString(req.Settings, "poll_question")), strings.TrimSpace(req.Content)),

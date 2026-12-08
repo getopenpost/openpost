@@ -551,7 +551,7 @@ func instagramMediaTags(raw, valueKey string, maximum int, coordinatesRequired b
 	return string(encoded), nil
 }
 
-const instagramCarouselMaxItems = 20
+const instagramCarouselMaxItems = providerlimits.InstagramCarouselMaxItems
 
 func (i *InstagramAdapter) publishCarousel(ctx context.Context, accessToken, instagramUserID string, req *PublishRequest) (string, error) {
 	if len(req.PlatformMediaIDs) < 2 || len(req.PlatformMediaIDs) > instagramCarouselMaxItems {

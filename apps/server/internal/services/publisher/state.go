@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/capabilities"
+	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/medialifecycle"
@@ -57,7 +58,7 @@ func setDeliveryFailure(query *bun.UpdateQuery, failure Failure, now time.Time) 
 	}
 	delay := failure.RetryAfter
 	if delay <= 0 {
-		delay = RetryDelay(1, 0, 0)
+		delay = deliveryfailure.RetryDelay(1, 0, 0)
 	}
 	return query.Set("error_retry_at = ?", now.Add(delay))
 }
@@ -89,7 +90,6 @@ func (s *Service) markPublicationPublishing(ctx context.Context, publication *mo
 	})
 }
 
-// markDeliveryPublishing marks a rendition or rendition segment as in flight.
 func (s *Service) markDeliveryPublishing(ctx context.Context, model any, id string) error {
 	return s.fencedTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		_, err := clearDeliveryError(tx.NewUpdate().Model(model).Set("status = ?", models.RenditionStatusPublishing)).
@@ -124,7 +124,7 @@ func (s *Service) persistRenditionSegmentOutcome(ctx context.Context, segment *m
 	if failure == nil || segment == nil {
 		return failure
 	}
-	if err := s.persistDeliveryFailure(ctx, (*models.RenditionSegment)(nil), segment.ID, ClassifyFailure(failure)); err != nil {
+	if err := s.persistDeliveryFailure(ctx, (*models.RenditionSegment)(nil), segment.ID, deliveryfailure.Classify(failure)); err != nil {
 		log.Printf("[Publisher] Failed to mark rendition segment %s failed: %v", segment.ID, err)
 	}
 	return failure

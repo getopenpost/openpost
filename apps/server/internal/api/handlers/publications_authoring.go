@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -26,6 +25,7 @@ import (
 	publicationservice "github.com/openpost/backend/internal/services/publications"
 	"github.com/openpost/backend/internal/services/publicationsource"
 	renditionservice "github.com/openpost/backend/internal/services/renditions"
+	"github.com/openpost/backend/internal/settingx"
 	"github.com/uptrace/bun"
 )
 
@@ -539,8 +539,10 @@ func syncPublicationFirstSegmentBodyTx(
 		return err
 	}
 	previous := segment
-	var oldSettings map[string]any
-	_ = json.Unmarshal([]byte(segment.SettingsJSON), &oldSettings)
+	oldSettings, err := settingx.DecodePersisted[any](segment.SettingsJSON, "publication segment settings")
+	if err != nil {
+		return err
+	}
 	nextSettings := maps.Clone(oldSettings)
 	delete(nextSettings, posttext.SettingsKey)
 	nextSettings, mentionErr := posttext.PreserveSettings(segment.Body, body, oldSettings, nextSettings)
@@ -550,7 +552,7 @@ func syncPublicationFirstSegmentBodyTx(
 	segment.SettingsJSON = mustJSON(nextSettings)
 	segment.Body = body
 	segment.UpdatedAt = updatedAt
-	_, err := tx.NewUpdate().
+	_, err = tx.NewUpdate().
 		Model(&segment).
 		Column("body", "settings_json", "updated_at").
 		Where("id = ?", segment.ID).
@@ -760,8 +762,10 @@ func (h *PublicationHandler) insertRenditionSegments(
 		titleOverride, effectiveTitle := renditionTextOverride(input.TitleOverride, input.Title, canonical.Title)
 		descriptionOverride, effectiveDescription := renditionTextOverride(input.DescriptionOverride, input.Description, canonical.Description)
 		urlOverride, effectiveURL := renditionTextOverride(input.URLOverride, input.URL, canonical.URL)
-		sourceSettings := map[string]any{}
-		_ = json.Unmarshal([]byte(canonical.SettingsJSON), &sourceSettings)
+		sourceSettings, err := settingx.DecodePersisted[any](canonical.SettingsJSON, "publication segment settings")
+		if err != nil {
+			return err
+		}
 		// Drafts keep incomplete poll choices. Validation and delivery reject them.
 		effectiveBody, effectiveSettings, _ := publicationpoll.Resolve(sourceSettings, rendition.SocialAccountID, rendition.Platform, rendition.OutputProfile, effectiveBody, input.Settings)
 		if (len(inputs) == 1 || len(input.SourceOverrides) > 0) && len(canonicalSegments) > 1 {
@@ -793,8 +797,10 @@ func (h *PublicationHandler) insertRenditionSegments(
 		if input.MediaInherited != nil && *input.MediaInherited && position < len(canonicalInputs) {
 			linkMediaCount = len(canonicalInputs[position].Media)
 		}
-		var linkDestinationSettings map[string]any
-		_ = json.Unmarshal([]byte(rendition.SettingsJSON), &linkDestinationSettings)
+		linkDestinationSettings, err := settingx.DecodePersisted[any](rendition.SettingsJSON, "rendition settings")
+		if err != nil {
+			return err
+		}
 		if caption, err := publicationsource.ReadCaptionMentions(input.Settings); err != nil {
 			return huma.Error400BadRequest(err.Error())
 		} else if caption != nil {

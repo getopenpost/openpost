@@ -156,6 +156,7 @@ export function countUTF8Bytes(text: string): number {
 export function countPlatformText(platformKey: string, text: string): number {
   if (platformKey === "youtube") return countUTF8Bytes(text.trim());
   if (platformKey === "threads") return countThreadsText(text);
+  if (platformKey === "tiktok") return text.trim().length;
   if (platformKey === "bluesky") return graphemeSegments(text).length;
   if (platformKey === "mastodon") return Array.from(mastodonCountableText(text)).length;
   if (platformKey !== "x") return Array.from(text).length;

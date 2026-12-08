@@ -11,7 +11,6 @@ import (
 	"os"
 	"testing"
 
-	"github.com/openpost/backend/internal/capabilities"
 	"github.com/stretchr/testify/require"
 )
 
@@ -37,15 +36,15 @@ func TestFitRejectsAnimationUnsafeDimensionsAndImpossibleLimits(t *testing.T) {
 	binary.BigEndian.PutUint32(chunk[16:], crc32.ChecksumIEEE(chunk[4:16]))
 	animatedPNG := append(bytes.Clone(source[:33]), chunk...)
 	animatedPNG = append(animatedPNG, source[33:]...)
-	_, err := Prepare(t.Context(), animatedPNG, capabilities.MediaConstraint{})
+	_, err := Prepare(t.Context(), animatedPNG, Limits{})
 	require.ErrorIs(t, err, ErrAnimated)
 	huge := bytes.Clone(source)
 	binary.BigEndian.PutUint32(huge[16:], 100000)
 	binary.BigEndian.PutUint32(huge[20:], 100000)
 	binary.BigEndian.PutUint32(huge[29:], crc32.ChecksumIEEE(huge[12:29]))
-	_, err = Prepare(t.Context(), huge, capabilities.MediaConstraint{})
+	_, err = Prepare(t.Context(), huge, Limits{})
 	require.ErrorIs(t, err, ErrCannotFit)
-	for _, limits := range []capabilities.MediaConstraint{
+	for _, limits := range []Limits{
 		{AllowedMIMEs: []string{"video/mp4"}}, {MinWidth: 200, MaxWidth: 100}, {MaxImageSizeBytes: 1},
 	} {
 		_, err = Prepare(t.Context(), source, limits)
@@ -53,14 +52,14 @@ func TestFitRejectsAnimationUnsafeDimensionsAndImpossibleLimits(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	_, err = Prepare(ctx, source, capabilities.MediaConstraint{})
+	_, err = Prepare(ctx, source, Limits{})
 	require.ErrorIs(t, err, context.Canceled)
 }
 
 func TestFitNarrowImageRespectsPixelBudget(t *testing.T) {
 	var input bytes.Buffer
 	require.NoError(t, png.Encode(&input, image.NewNRGBA(image.Rect(0, 0, 10000, 1))))
-	prepared, err := Prepare(t.Context(), input.Bytes(), capabilities.MediaConstraint{MaxPixels: 1000})
+	prepared, err := Prepare(t.Context(), input.Bytes(), Limits{MaxPixels: 1000})
 	require.NoError(t, err)
 	config, _, err := image.DecodeConfig(bytes.NewReader(prepared.Content))
 	require.NoError(t, err)

@@ -15,13 +15,16 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/capabilities"
+	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/posttext"
+	"github.com/openpost/backend/internal/providerlimits"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/services/publicurl"
+	"github.com/openpost/backend/internal/settingx"
 	"github.com/openpost/backend/internal/textutil"
 	"github.com/uptrace/bun"
 )
@@ -44,14 +47,20 @@ type mediaUploadTarget struct {
 }
 
 func (s *Service) platformMediaID(ctx context.Context, target *mediaUploadTarget, media models.MediaAttachment) (string, error) {
-	if usesPublicMediaURLForRendition(target.account.Platform, target.rendition, media.MimeType) {
-		return s.uploadRenditionMediaToPlatform(ctx, target, media)
+	settings, err := settingx.DecodePersisted[any](target.rendition.SettingsJSON, "rendition upload settings")
+	if err != nil {
+		return "", err
+	}
+	// The authored mention projection is never sent with media uploads.
+	delete(settings, posttext.NativeSettingsKey)
+	if requiresPublicMedia(target.account.Platform, target.rendition.Profile) && !usesTikTokFileUpload(target.account.Platform, settings, media.MimeType) {
+		return s.getPublicMediaURL(media), nil
 	}
 	if err := s.validateRenditionMediaDeliveryOwner(ctx, target.publication, target.rendition, target.account, media); err != nil {
 		return "", err
 	}
 	if target.relations == nil {
-		relations, err := s.renditionMediaRelations(ctx, target.publication.WorkspaceID, target.rendition.SettingsJSON)
+		relations, err := s.renditionMediaRelations(ctx, target.publication.WorkspaceID, settings)
 		if err != nil {
 			return "", err
 		}
@@ -59,7 +68,7 @@ func (s *Service) platformMediaID(ctx context.Context, target *mediaUploadTarget
 	}
 	relations := *target.relations
 	if uploader, ok := target.provider.(platform.ResumableMetadataMediaUploader); ok {
-		return s.resumablePlatformMediaID(ctx, target, uploader, media, relations)
+		return s.resumablePlatformMediaID(ctx, target, uploader, media, relations, settings)
 	}
 	publication, rendition, account := target.publication, target.rendition, target.account
 	return cachedPlatformMediaID(media.ID,
@@ -67,7 +76,7 @@ func (s *Service) platformMediaID(ctx context.Context, target *mediaUploadTarget
 			return s.loadReadyRenditionMediaDelivery(ctx, publication, rendition, account, media.ID, relations)
 		},
 		func() (string, error) {
-			return s.uploadRenditionMediaToPlatform(ctx, target, media)
+			return s.uploadRenditionMediaToPlatform(ctx, target, media, settings)
 		},
 		func(platformMediaID, status string, retryClassification platform.MediaRetryClassification, errorMessage string) error {
 			state := platform.ResumableMediaUploadState{
@@ -140,9 +149,7 @@ type renditionMediaRelations struct {
 	captionID   string
 }
 
-func (s *Service) renditionMediaRelations(ctx context.Context, workspaceID, settingsJSON string) (renditionMediaRelations, error) {
-	settings := map[string]interface{}{}
-	_ = json.Unmarshal([]byte(settingsJSON), &settings)
+func (s *Service) renditionMediaRelations(ctx context.Context, workspaceID string, settings map[string]any) (renditionMediaRelations, error) {
 	relations := renditionMediaRelations{
 		coverID:     localSettingMediaID(settings, "cover_media_id"),
 		thumbnailID: localSettingMediaID(settings, "thumbnail_media_id"),
@@ -180,6 +187,7 @@ func (s *Service) resumablePlatformMediaID(
 	uploader platform.ResumableMetadataMediaUploader,
 	media models.MediaAttachment,
 	relations renditionMediaRelations,
+	settings map[string]any,
 ) (string, error) {
 	publication, rendition, account := target.publication, target.rendition, target.account
 	state, storedRelations, err := s.loadRenditionMediaDeliveryState(ctx, publication, rendition, account, media.ID)
@@ -206,7 +214,7 @@ func (s *Service) resumablePlatformMediaID(
 		state = next
 		return s.saveRenditionMediaDelivery(ctx, publication, rendition, account, media.ID, relations, next, "")
 	}
-	req, closeReaders, err := s.renditionUploadRequest(ctx, publication.WorkspaceID, rendition, media, uploadSettings(rendition), false)
+	req, closeReaders, err := s.renditionUploadRequest(ctx, publication.WorkspaceID, rendition, media, settings, false)
 	if err != nil {
 		return "", err
 	}
@@ -251,7 +259,7 @@ func (s *Service) recordRenditionMediaUploadFailure(
 		state.RetryClassification = platform.MediaRetryReconcile
 	case state.OpaqueState != "":
 		state.RetryClassification = platform.MediaRetrySafeResume
-	case isExpiredTokenError(uploadErr), ClassifyFailure(uploadErr).Code == "youtube:daily_upload_quota_exceeded":
+	case isExpiredTokenError(uploadErr), deliveryfailure.Classify(uploadErr).Code == "youtube:daily_upload_quota_exceeded":
 		// The provider rejected the request before accepting media: an expired
 		// credential is refreshed and retried, and a quota rejection keeps a later
 		// explicit attempt possible while the publication policy stops retries.
@@ -509,21 +517,8 @@ func (s *Service) saveRenditionMediaDelivery(
 	})
 }
 
-// uploadSettings returns the rendition's provider settings without the
-// authored mention projection, which is never sent with media uploads.
-func uploadSettings(rendition *models.Rendition) map[string]interface{} {
-	settings := map[string]interface{}{}
-	_ = json.Unmarshal([]byte(rendition.SettingsJSON), &settings)
-	delete(settings, posttext.NativeSettingsKey)
-	return settings
-}
-
-func (s *Service) uploadRenditionMediaToPlatform(ctx context.Context, target *mediaUploadTarget, media models.MediaAttachment) (string, error) {
+func (s *Service) uploadRenditionMediaToPlatform(ctx context.Context, target *mediaUploadTarget, media models.MediaAttachment, settings map[string]any) (string, error) {
 	account, rendition := target.account, target.rendition
-	settings := uploadSettings(rendition)
-	if requiresPublicMedia(account.Platform, rendition.Profile) && !usesTikTokFileUpload(account.Platform, settings, media.MimeType) {
-		return s.getPublicMediaURL(media), nil
-	}
 	if err := publicationauth.RequireReview(ctx, s.db, rendition.PublicationID); err != nil {
 		return "", err
 	}
@@ -709,13 +704,6 @@ func requiresPublicMedia(platformName, profile string) bool {
 	return false
 }
 
-func usesPublicMediaURLForRendition(platformName string, rendition *models.Rendition, mimeType string) bool {
-	if rendition == nil || !requiresPublicMedia(platformName, rendition.Profile) {
-		return false
-	}
-	return !usesTikTokFileUpload(platformName, uploadSettings(rendition), mimeType)
-}
-
 func usesTikTokFileUpload(platformName string, settings map[string]interface{}, mimeType string) bool {
 	if platformName != "tiktok" {
 		return false
@@ -723,8 +711,7 @@ func usesTikTokFileUpload(platformName string, settings map[string]interface{}, 
 	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(mimeType)), "video/") {
 		return false
 	}
-	mode := strings.ToUpper(strings.TrimSpace(settingStringPublisher(settings, "content_posting_method")))
-	return mode == "UPLOAD" || mode == "MEDIA_UPLOAD"
+	return providerlimits.IsTikTokUploadMode(settings)
 }
 
 func (s *Service) getPublicMediaURL(media models.MediaAttachment) string {

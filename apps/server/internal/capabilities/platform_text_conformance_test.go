@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/openpost/backend/internal/providerlimits"
 	"github.com/stretchr/testify/require"
 )
 
@@ -48,7 +49,7 @@ func TestPlatformTextCountsMatchSharedFixture(t *testing.T) {
 	t.Parallel()
 	fixture := loadPlatformTextFixture(t)
 	for _, count := range fixture.Counts {
-		require.Equal(t, count.Expected, TextLength(count.Platform, count.Text),
+		require.Equal(t, count.Expected, providerlimits.TextLength(count.Platform, count.Text),
 			"platform %q text %q", count.Platform, count.Text)
 	}
 }

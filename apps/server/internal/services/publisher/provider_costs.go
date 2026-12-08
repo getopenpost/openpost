@@ -126,7 +126,9 @@ func (s *Service) settleProviderCost(ctx context.Context, reservation providerCo
 		// startup reconciliation keeps it visible as unresolved exposure.
 		log.Printf("[Publisher] hosted provider cost settlement failed: %v", err)
 		if providerErr == nil {
-			_ = s.usage.MarkProviderCostUnknown(settleCtx, reservation.operationKey)
+			if markErr := s.usage.MarkProviderCostUnknown(settleCtx, reservation.operationKey); markErr != nil {
+				log.Printf("[Publisher] failed to mark hosted provider cost unknown: %v", markErr)
+			}
 		}
 	}
 }

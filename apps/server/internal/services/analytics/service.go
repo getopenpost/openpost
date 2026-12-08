@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
@@ -112,9 +111,7 @@ func (s *Service) SetProviderReadiness(readiness *providerreadiness.Service) {
 }
 
 func (s *Service) isProviderOperationEnabled(ctx context.Context, account models.SocialAccount) bool {
-	requiresReadiness := account.Platform == capabilities.ProviderPinterest || account.Platform == capabilities.ProviderTelegram ||
-		(account.Platform == capabilities.ProviderDiscord && platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState) == capabilities.ProviderDiscord+":"+platform.ConnectionModeBot)
-	if !requiresReadiness {
+	if !providerreadiness.AccountOperationApplies(account, providerreadiness.OperationAnalytics) {
 		return true
 	}
 	if s.readiness == nil {

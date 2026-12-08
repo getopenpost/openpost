@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/openpost/backend/internal/ai"
-	"github.com/openpost/backend/internal/capabilities"
+	"github.com/openpost/backend/internal/providerlimits"
 )
 
 const shortenSystemPrompt = `You tighten social post copy so it fits a character limit.
@@ -43,7 +43,7 @@ func (s *Service) Shorten(ctx context.Context, input ShortenInput) (ShortenResul
 	if text == "" || len(text) > maxGeneratedLength || platform == "" || input.MaxCharacters <= 0 {
 		return ShortenResult{}, ErrInvalidInput
 	}
-	if capabilities.TextLength(platform, text) <= input.MaxCharacters {
+	if providerlimits.TextLength(platform, text) <= input.MaxCharacters {
 		return ShortenResult{Text: text, Model: s.model}, nil
 	}
 
@@ -53,7 +53,7 @@ func (s *Service) Shorten(ctx context.Context, input ShortenInput) (ShortenResul
 			Text:          text,
 			Platform:      platform,
 			MaxCharacters: input.MaxCharacters,
-			CurrentLength: capabilities.TextLength(platform, text),
+			CurrentLength: providerlimits.TextLength(platform, text),
 			Previous:      previous,
 		})
 		if err != nil {
@@ -85,7 +85,7 @@ func (s *Service) Shorten(ctx context.Context, input ShortenInput) (ShortenResul
 		if m := strings.TrimSpace(generated.Model); m != "" {
 			model = m
 		}
-		if capabilities.TextLength(platform, candidate) <= input.MaxCharacters {
+		if providerlimits.TextLength(platform, candidate) <= input.MaxCharacters {
 			return ShortenResult{Text: candidate, Model: model}, nil
 		}
 		previous = candidate

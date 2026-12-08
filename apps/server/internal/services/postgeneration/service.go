@@ -13,6 +13,7 @@ import (
 
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/capabilities"
+	"github.com/openpost/backend/internal/providerlimits"
 	"github.com/openpost/backend/internal/services/aiprompts"
 	"github.com/rivo/uniseg"
 )
@@ -271,7 +272,7 @@ func normalizeInput(input Input) (generationPrompt, map[string]normalizedTarget,
 
 func fitTextToLimit(platform, text string, limit int) string {
 	text = strings.TrimSpace(text)
-	if limit <= 0 || capabilities.TextLength(platform, text) <= limit {
+	if limit <= 0 || providerlimits.TextLength(platform, text) <= limit {
 		return text
 	}
 
@@ -286,7 +287,7 @@ func fitTextToLimit(platform, text string, limit int) string {
 	for left <= right {
 		middle := left + (right-left)/2
 		candidate := strings.TrimSpace(text[:boundaries[middle]])
-		if capabilities.TextLength(platform, candidate) <= limit {
+		if providerlimits.TextLength(platform, candidate) <= limit {
 			best = middle
 			left = middle + 1
 			continue

@@ -1069,43 +1069,11 @@ func requireUnscopedOrganizationCredential(ctx context.Context) error {
 }
 
 func (h *WorkspaceHandler) requireOrganizationAdmin(ctx context.Context, organizationID, userID string) error {
-	member, err := h.requireOrganizationMember(ctx, organizationID, userID)
-	if err != nil {
-		return err
-	}
-	if member.Role != models.OrganizationRoleOwner && member.Role != models.OrganizationRoleAdmin {
-		return huma.Error403Forbidden("organization admin role required")
-	}
-	return nil
+	return requireOrganizationAdminAccess(ctx, h.db, organizationID, userID)
 }
 
 func (h *WorkspaceHandler) requireOrganizationMember(ctx context.Context, organizationID, userID string) (*models.OrganizationMember, error) {
-	decision, err := identity.EvaluateOrganizationAccess(
-		ctx,
-		h.db,
-		organizationID,
-		userID,
-		middleware.GetSessionID(ctx),
-		middleware.GetTokenID(ctx),
-	)
-	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to validate organization SSO access")
-	}
-	if !decision.Allowed {
-		return nil, huma.Error403Forbidden("organization SSO authentication is required")
-	}
-	var member models.OrganizationMember
-	err = h.db.NewSelect().
-		Model(&member).
-		Where("organization_id = ? AND user_id = ?", organizationID, userID).
-		Scan(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, huma.Error403Forbidden("organization not accessible")
-	}
-	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to validate organization access")
-	}
-	return &member, nil
+	return organizationMemberRecord(ctx, h.db, organizationID, userID)
 }
 
 func (h *WorkspaceHandler) listOrganizationMembers(ctx context.Context, organizationID string) ([]OrganizationMemberResponse, error) {

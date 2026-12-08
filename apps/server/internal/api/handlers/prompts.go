@@ -481,9 +481,7 @@ func (h *PromptHandler) DeletePrompt(api huma.API) {
 			}
 		}
 
-		// Verify ownership
 		if prompt.UserID != userID {
-			// Check if workspace admin
 			if prompt.WorkspaceID != "" {
 				allowed, err := workspaceAdminAllowed(ctx, h.db, prompt.WorkspaceID, userID)
 				if err != nil || !allowed {

@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/openpost/backend/internal/ai"
-	"github.com/openpost/backend/internal/capabilities"
+	"github.com/openpost/backend/internal/providerlimits"
 )
 
 func directorResponseSchema(destinations []Destination, input BuildInput) *ai.JSONSchema {
@@ -160,10 +160,10 @@ func segmentSchema(maxTextLength int) map[string]any {
 }
 
 func schemaTextLength(platform string, nativeLimit int) int {
-	// JSON Schema counts code points. Graphemes, shortened links and trimmed
-	// descriptions can legally contain more; native validation owns their limits.
-	switch strings.ToLower(platform) {
-	case capabilities.ProviderBluesky, capabilities.ProviderX, capabilities.ProviderMastodon, capabilities.ProviderYouTube:
+	// JSON Schema counts code points. Providers with custom counting rules
+	// (graphemes, UTF-16, UTF-8 bytes, shortened links, trimmed captions) can
+	// legally diverge; native validation owns their limits.
+	if providerlimits.UsesNonCodePointTextLength(platform) {
 		return maxCanonicalCharacters
 	}
 	if nativeLimit <= 0 {

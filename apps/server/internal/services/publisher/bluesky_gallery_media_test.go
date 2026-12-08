@@ -14,6 +14,7 @@ import (
 	"testing"
 	"testing/iotest"
 
+	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/imageorient/imageorienttest"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/providerlimits"
@@ -234,13 +235,13 @@ func TestBlueskyGalleryPreflightKeepsTransientStorageFailuresRetryable(t *testin
 			err := checkBlueskyGalleryMedia(t.Context(), blueskyGalleryStoredMedia(5), test.open)
 			require.ErrorContains(t, err, test.message)
 			require.NotContains(t, err.Error(), "dial tcp")
-			require.Equal(t, FailureNetwork, ClassifyFailure(err).Kind)
+			require.Equal(t, FailureNetwork, deliveryfailure.Classify(err).Kind)
 		})
 	}
 
 	missing := func(context.Context, string) (io.ReadCloser, error) { return nil, os.ErrNotExist }
 	err := checkBlueskyGalleryMedia(t.Context(), blueskyGalleryStoredMedia(5), missing)
-	require.NotEqual(t, FailureNetwork, ClassifyFailure(err).Kind)
+	require.NotEqual(t, FailureNetwork, deliveryfailure.Classify(err).Kind)
 }
 
 func TestBlueskyGalleryPreflightFailsWithoutStorage(t *testing.T) {

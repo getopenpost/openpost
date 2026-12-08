@@ -15,6 +15,7 @@ import (
 	_ "image/gif" // Decode connected-account avatars.
 	_ "image/png"
 	"io"
+	"log"
 	"path"
 	"runtime"
 	"strings"
@@ -91,7 +92,9 @@ func (s *Service) Mutation(ctx context.Context) (context.Context, func()) {
 		for _, asset := range pending {
 			exists, err := s.db.NewSelect().Model((*models.MediaAttachment)(nil)).Where("id = ?", asset.id).Exists(cleanupCtx)
 			if err == nil && !exists {
-				_ = s.storage.Delete(cleanupCtx, asset.key)
+				if err := s.storage.Delete(cleanupCtx, asset.key); err != nil {
+					log.Printf("Cannot remove rolled-back text card %s: %v", asset.id, err)
+				}
 			}
 		}
 	}
@@ -223,7 +226,10 @@ func (s *Service) RefreshSegment(ctx context.Context, db bun.IDB, account models
 		return err
 	}
 	applies := style.Applies(account.Platform, rendition.OutputProfile, segment.Body, attachments)
-	source := textCardSource(account, rendition, segment.Body, style, attachments)
+	source, err := textCardSource(account, rendition, segment.Body, style, attachments)
+	if err != nil {
+		return err
+	}
 	previousSource, previousAvatar := parseReceipt(previous)
 	if applies && len(previous) > 0 && previousSource == source && previousAvatar != avatarFailed {
 		return nil
@@ -248,8 +254,15 @@ func (s *Service) RefreshSegment(ctx context.Context, db bun.IDB, account models
 	if err := clearGeneratedCards(ctx, db, segment.ID); err != nil {
 		return err
 	}
-	receipt := string(mustJSON(map[string]string{"text_card_source": source, "text_card_avatar": outcome}))
-	return s.persistGeneratedCards(ctx, db, account, segment, images, receipt)
+	return s.persistGeneratedCardsWithReceipt(ctx, db, account, segment, images, source, outcome)
+}
+
+func (s *Service) persistGeneratedCardsWithReceipt(ctx context.Context, db bun.IDB, account models.SocialAccount, segment models.RenditionSegment, images []textcards.Image, source, outcome string) error {
+	receipt, err := json.Marshal(map[string]string{"text_card_source": source, "text_card_avatar": outcome})
+	if err != nil {
+		return fmt.Errorf("encode text card render receipt: %w", err)
+	}
+	return s.persistGeneratedCards(ctx, db, account, segment, images, string(receipt))
 }
 
 // renderSegmentCards refuses to render when the service has no storage, then
@@ -272,8 +285,8 @@ func clearGeneratedCards(ctx context.Context, db bun.IDB, segmentID string) erro
 
 // textCardSource hashes everything the renderer reads, so an unchanged hash
 // allows a saved card to be reused without rendering or fetching.
-func textCardSource(account models.SocialAccount, rendition models.Rendition, body string, style textcards.Style, attachments int) string {
-	fingerprint, _ := json.Marshal(struct {
+func textCardSource(account models.SocialAccount, rendition models.Rendition, body string, style textcards.Style, attachments int) (string, error) {
+	fingerprint, err := json.Marshal(struct {
 		Version              int
 		Body, Output, Avatar string
 		Style                textcards.Style
@@ -283,8 +296,11 @@ func textCardSource(account models.SocialAccount, rendition models.Rendition, bo
 		// identity names and handles instead of dropping wrapped lines
 		// silently, so existing cards pick up the fix on the next save.
 	}{2, body, rendition.OutputProfile, account.AccountAvatarURL, style, Identity(account), attachments})
+	if err != nil {
+		return "", fmt.Errorf("encode text card fingerprint: %w", err)
+	}
 	hash := sha256.Sum256(fingerprint)
-	return hex.EncodeToString(hash[:])
+	return hex.EncodeToString(hash[:]), nil
 }
 
 func (s *Service) persistGeneratedCards(ctx context.Context, db bun.IDB, account models.SocialAccount, segment models.RenditionSegment, images []textcards.Image, receipt string) error {
@@ -331,13 +347,17 @@ func (s *Service) persist(ctx context.Context, db bun.IDB, workspaceID, body str
 	key := id + ".jpg"
 	storedPath, err := mediastore.SaveWithContentType(ctx, s.storage, key, bytes.NewReader(img.JPEG), "image/jpeg")
 	if err != nil {
-		_ = mediastore.DeleteForCleanup(ctx, s.storage, key)
+		if cleanupErr := mediastore.DeleteForCleanup(ctx, s.storage, key); cleanupErr != nil {
+			log.Printf("Cannot remove untracked text card %s: %v", id, cleanupErr)
+		}
 		return existing, err
 	}
 	if pending, ok := ctx.Value(cleanupKey{}).(*[]pendingAsset); ok {
 		*pending = append(*pending, pendingAsset{id: id, key: key, workspaceID: workspaceID})
 	} else {
-		_ = mediastore.DeleteForCleanup(ctx, s.storage, key)
+		if cleanupErr := mediastore.DeleteForCleanup(ctx, s.storage, key); cleanupErr != nil {
+			log.Printf("Cannot remove untracked text card %s: %v", id, cleanupErr)
+		}
 		return existing, errors.New("text card mutation scope is missing")
 	}
 	media := models.MediaAttachment{ID: id, WorkspaceID: workspaceID, FilePath: storedPath, StorageType: s.storage.Driver(), MimeType: "image/jpeg", Size: int64(len(img.JPEG)), Width: img.Width, Height: img.Height, OriginalFilename: "text-card.jpg", FileHash: fileHash, Source: "text_card", AssetKind: "library", RetentionClass: "temporary", AltText: body, ProcessingStatus: "ready", ProcessingProgress: 100, AnalysisStatus: "ready", DominantType: "image", AspectRatio: fmt.Sprintf("%d:%d", img.Width, img.Height), ThumbnailsJSON: "{}", LastUsedAt: time.Now().UTC(), CreatedAt: time.Now().UTC()}
@@ -385,8 +405,6 @@ func (s *Service) Finalize(ctx context.Context, tx bun.Tx, workspaceID string, p
 	}
 	return nil
 }
-
-func mustJSON(value any) []byte { data, _ := json.Marshal(value); return data }
 
 func segmentAttachments(rows []models.RenditionSegmentMedia) (int, []models.RenditionSegmentMedia) {
 	attachments := 0

@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 func conversation(template string, texts ...string) ScreenshotTemplateDocument {
@@ -263,19 +262,6 @@ func TestWriteRenders(t *testing.T) {
 			}
 		}
 	}
-}
-
-func TestConversationSpeed(t *testing.T) {
-	doc := sixMessages()
-	render(t, doc, nil)
-	start := time.Now()
-	out := render(t, doc, nil)
-	renderTime := time.Since(start)
-	start = time.Now()
-	if _, err := EncodeJPEG(out.Image); err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("render %v jpeg %v", renderTime, time.Since(start))
 }
 
 func BenchmarkRenderConversation(b *testing.B) {

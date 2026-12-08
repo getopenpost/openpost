@@ -729,37 +729,35 @@ func (h *OIDCHandler) completeLoginCallback(
 		completion.Request.ReturnPath = returnPath
 		h.auth.captureSignupCompleted(ctx, completion.User.ID, telemetryID)
 	}
-	authResponse, err := h.auth.issueAuthResponse(ctx, completion.User)
+	issued, err := h.auth.issueAuthSession(ctx, completion.User)
 	if err != nil {
 		return nil, err
 	}
-	sessionToken := cookieFromString(authResponse.SetCookie).Value
-	claims, err := h.auth.auth.ValidateToken(sessionToken)
-	if err != nil || claims.SessionID == "" {
+	if issued.sessionID == "" {
 		return nil, huma.Error500InternalServerError("failed to create OIDC session")
 	}
-	if err := h.recordCompletionAssurance(ctx, completion, claims.SessionID, completion.User.ID); err != nil {
+	if err := h.recordCompletionAssurance(ctx, completion, issued.sessionID, completion.User.ID); err != nil {
 		if h.auth.sessions != nil {
-			_ = h.auth.sessions.RevokeSession(ctx, completion.User.ID, claims.SessionID)
+			_ = h.auth.sessions.RevokeSession(ctx, completion.User.ID, issued.sessionID)
 		}
 		return nil, huma.Error500InternalServerError("failed to record OIDC session assurance")
 	}
 	location := absoluteOpenPostURL(h.identity.PublicURL(), completion.Request.ReturnPath)
 	if !completion.Request.Native {
-		if authResponse.Body.User != nil && authResponse.Body.User.LegalAcceptanceRequired {
+		if issued.response.Body.User != nil && issued.response.Body.User.LegalAcceptanceRequired {
 			location = legalAcceptanceURL(h.identity.PublicURL(), completion.Request.ReturnPath)
 		}
 		return oidcRedirectWithCookies(
 			location,
 			expiredBinding,
-			cookieFromString(authResponse.SetCookie),
+			issued.cookie,
 		), nil
 	}
 	handoff, err := h.identity.CreateNativeLoginHandoff(
 		ctx,
 		completion.User.ID,
-		claims.SessionID,
-		sessionToken,
+		issued.sessionID,
+		issued.token,
 	)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to create native OIDC handoff")
@@ -771,7 +769,7 @@ func (h *OIDCHandler) completeLoginCallback(
 	return oidcRedirectWithCookies(
 		location,
 		expiredBinding,
-		cookieFromString(authResponse.SetCookie),
+		issued.cookie,
 	), nil
 }
 
@@ -916,18 +914,6 @@ func oidcBindingCookieValue(cookieHeader string) string {
 		return ""
 	}
 	return strings.TrimSpace(cookie.Value)
-}
-
-func cookieFromString(raw string) *http.Cookie {
-	if strings.TrimSpace(raw) == "" {
-		return nil
-	}
-	response := &http.Response{Header: http.Header{"Set-Cookie": []string{raw}}}
-	cookies := response.Cookies()
-	if len(cookies) == 0 {
-		return nil
-	}
-	return cookies[0]
 }
 
 func absoluteOpenPostURL(publicURL, returnPath string) string {

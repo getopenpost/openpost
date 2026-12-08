@@ -15,22 +15,33 @@ import (
 
 // startIdleWorker runs a worker whose safety poll never fires during the test,
 // so only notifications and the next scheduled job can wake it.
-func startIdleWorker(t *testing.T, lane jobregistry.Lane) (<-chan time.Time, string) {
+func startIdleWorker(t *testing.T, jobType string) (<-chan time.Time, string) {
 	t.Helper()
 	url := testdb.NewURL(t)
 	db := testdb.Open(t, url)
 	pgnotifytest.Attach(t, db, url)
-	worker := NewWorker(db, "wake-"+string(lane), time.Hour, nil, nil, stubStorage{})
-	worker.SetLane(lane)
+	worker := NewWorker(db, "wake-"+jobType, time.Hour, nil, nil, stubStorage{})
+	worker.SetJobTypes(jobType)
 	claimed := make(chan time.Time, 4)
 	worker.executors[jobregistry.ExecuteRefreshToken] = func(context.Context, *models.Job) error {
 		claimed <- time.Now()
 		return nil
 	}
+	idle := make(chan struct{}, 1)
+	worker.onIdle = func() {
+		select {
+		case idle <- struct{}{}:
+		default:
+		}
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(func() { cancel(); _ = worker.Wait(context.Background()) })
 	go worker.Start(ctx)
-	time.Sleep(300 * time.Millisecond) // let the first drain finish and the lane go idle
+	select {
+	case <-idle:
+	case <-time.After(5 * time.Second):
+		t.Fatal("worker did not reach idle state")
+	}
 	return claimed, url
 }
 
@@ -49,9 +60,7 @@ func enqueueRefresh(t *testing.T, writer *bun.DB, runAt time.Time) {
 }
 
 func TestIdleWorkerClaimsCommittedJobWithoutWaitingForPoll(t *testing.T) {
-	definition, ok := jobregistry.Lookup(jobregistry.TypeRefreshToken)
-	require.True(t, ok)
-	claimed, url := startIdleWorker(t, definition.Lane)
+	claimed, url := startIdleWorker(t, jobregistry.TypeRefreshToken)
 	writer := openWriter(t, url)
 
 	// Time from the insert, not from opening the writer's connection.
@@ -59,17 +68,16 @@ func TestIdleWorkerClaimsCommittedJobWithoutWaitingForPoll(t *testing.T) {
 	enqueueRefresh(t, writer, enqueued)
 	select {
 	case at := <-claimed:
-		// The old lanes polled once a second.
-		require.Less(t, at.Sub(enqueued), 300*time.Millisecond)
+		// The safety poll is 1 hour, so claiming well under 2 seconds proves
+		// the committed-job notification woke the idle lane.
+		require.Less(t, at.Sub(enqueued), 2*time.Second)
 	case <-time.After(5 * time.Second):
 		t.Fatal("idle worker did not wake for a committed job")
 	}
 }
 
 func TestIdleWorkerWakesAtTheNextScheduledJob(t *testing.T) {
-	definition, ok := jobregistry.Lookup(jobregistry.TypeRefreshToken)
-	require.True(t, ok)
-	claimed, url := startIdleWorker(t, definition.Lane)
+	claimed, url := startIdleWorker(t, jobregistry.TypeRefreshToken)
 	writer := openWriter(t, url)
 
 	runAt := time.Now().Add(800 * time.Millisecond)

@@ -73,7 +73,7 @@ func (h *MediaHandler) prepareImage(ctx context.Context, userID, mediaID string,
 	if err != nil {
 		return nil, err
 	}
-	prepared, err := imageprepare.Prepare(ctx, content, resolved.Media)
+	prepared, err := imageprepare.Prepare(ctx, content, imagePrepareLimits(resolved.Media))
 	if err != nil {
 		if errors.Is(err, imageprepare.ErrAnimated) {
 			return nil, huma.Error422UnprocessableEntity("Animated images cannot be fitted without losing frames")
@@ -110,6 +110,21 @@ func (h *MediaHandler) saveFittedImage(ctx context.Context, original models.Medi
 		return models.MediaAttachment{}, huma.Error500InternalServerError("Could not save fitted copy")
 	}
 	return derivative, nil
+}
+
+func imagePrepareLimits(media capabilities.MediaConstraint) imageprepare.Limits {
+	return imageprepare.Limits{
+		AllowedMIMEs:      media.AllowedMIMEs,
+		MaxSizeBytes:      media.MaxSizeBytes,
+		MaxImageSizeBytes: media.MaxImageSizeBytes,
+		MinWidth:          media.MinWidth,
+		MinHeight:         media.MinHeight,
+		MaxWidth:          media.MaxWidth,
+		MaxHeight:         media.MaxHeight,
+		MaxPixels:         media.MaxPixels,
+		MaxShortSide:      media.MaxShortSide,
+		AspectRatios:      media.AspectRatios,
+	}
 }
 
 func validatePrepareImageOptions(input PrepareMediaImageBody) error {

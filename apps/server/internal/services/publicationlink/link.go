@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/providerlimits"
 )
 
 const SettingsKey = "link"
@@ -91,40 +92,46 @@ func nativeURL(provider string, mode Mode, targetURL string, values map[string]a
 		return "", "", nil
 	}
 	provider = strings.ToLower(strings.SplitN(provider, ":", 2)[0])
+	if blocked, err := linkCardBlocked(provider, mode, values, mediaCount); blocked || err != nil {
+		return "", "", err
+	}
+	key := providerlimits.NativeLinkRuleFor(provider).URLSetting
+	// Polls keep URLs in text without implying a second native card.
+	if options, _ := values["poll_options"].(string); key == "url" && mode == ModePost && options != "" {
+		return "", "", nil
+	}
+	if key == "" {
+		return "", "", nil
+	}
+	return key, targetURL, nil
+}
+
+func linkCardBlocked(provider string, mode Mode, values map[string]any, mediaCount int) (bool, error) {
 	if mediaCount > 0 {
 		if provider == "bluesky" && mode == ModeCustom {
-			return "", "", fmt.Errorf("bluesky link cards cannot be combined with media")
+			return true, fmt.Errorf("bluesky link cards cannot be combined with media")
 		}
-		return "", "", nil
+		return true, nil
 	}
 	if provider == "threads" {
 		textAttachment, _ := values["text_attachment_plaintext"].(string)
 		gifID, _ := values["gif_id"].(string)
 		if strings.TrimSpace(textAttachment) != "" || strings.TrimSpace(gifID) != "" {
 			if mode == ModeCustom {
-				return "", "", fmt.Errorf("threads link cards cannot be combined with a text attachment or GIF")
+				return true, fmt.Errorf("threads link cards cannot be combined with a text attachment or GIF")
 			}
-			return "", "", nil
+			return true, nil
 		}
 	}
-	switch provider {
-	case "bluesky":
+	if provider == "bluesky" {
 		if quote, _ := values["quote_url"].(string); quote != "" {
 			if mode == ModeCustom {
-				return "", "", fmt.Errorf("bluesky link cards cannot be combined with a quote")
+				return true, fmt.Errorf("bluesky link cards cannot be combined with a quote")
 			}
-			return "", "", nil
+			return true, nil
 		}
-		return "link_url", targetURL, nil
-	case "linkedin", "facebook", "threads", "x", "mastodon", "pixelfed", "lemmy", "piefed":
-		// Polls keep URLs in text without implying a second native card.
-		if options, _ := values["poll_options"].(string); mode == ModePost && options != "" {
-			return "", "", nil
-		}
-		return "url", targetURL, nil
-	default:
-		return "", "", nil
 	}
+	return false, nil
 }
 
 // ResolveEffective checks provider rules against merged settings while storing only

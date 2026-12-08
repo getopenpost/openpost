@@ -2039,7 +2039,22 @@ func (h *AuthHandler) getUserByID(ctx context.Context, userID string) (*models.U
 	return h.appReadModel().user(ctx, userID)
 }
 
+type issuedAuthSession struct {
+	response  *AuthOutput
+	sessionID string
+	token     string
+	cookie    *http.Cookie
+}
+
 func (h *AuthHandler) issueAuthResponse(ctx context.Context, user *models.User) (*AuthOutput, error) {
+	issued, err := h.issueAuthSession(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	return issued.response, nil
+}
+
+func (h *AuthHandler) issueAuthSession(ctx context.Context, user *models.User) (issuedAuthSession, error) {
 	expiresAt := time.Now().UTC().Add(auth.TokenTTL)
 	sessionID := ""
 	if h.sessions != nil {
@@ -2050,23 +2065,29 @@ func (h *AuthHandler) issueAuthResponse(ctx context.Context, user *models.User) 
 			ExpiresAt: expiresAt,
 		})
 		if err != nil {
-			return nil, huma.Error500InternalServerError("failed to create session")
+			return issuedAuthSession{}, huma.Error500InternalServerError("failed to create session")
 		}
 		sessionID = session.ID
 	}
 
 	token, err := h.auth.GenerateTokenWithSession(user.ID, user.Email, sessionID, expiresAt)
 	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to generate token")
+		return issuedAuthSession{}, huma.Error500InternalServerError("failed to generate token")
 	}
 
+	cookie := sessionCookie(token, expiresAt, middleware.IsSecureRequest(ctx))
 	resp := &AuthOutput{}
 	if !middleware.HasBrowserOrigin(ctx) {
 		resp.Body.Token = token
 	}
 	resp.Body.User = h.profileForUser(ctx, user)
-	resp.SetCookie = sessionCookie(token, expiresAt, middleware.IsSecureRequest(ctx)).String()
-	return resp, nil
+	resp.SetCookie = cookie.String()
+	return issuedAuthSession{
+		response:  resp,
+		sessionID: sessionID,
+		token:     token,
+		cookie:    cookie,
+	}, nil
 }
 
 func sessionCookie(token string, expiresAt time.Time, secure bool) *http.Cookie {

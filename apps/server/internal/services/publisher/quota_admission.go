@@ -23,7 +23,7 @@ func (s *Service) admitProviderUsage(ctx context.Context, workspaceID string, sc
 	}
 	// Stored subscriptions always admit inside the locked transaction below, so
 	// only the self-hosted shortcut evaluates the policies up front.
-	if _, stored := s.quota.(*entitlements.SubscriptionService); !stored {
+	if !entitlements.RequiresTransactionalAdmission(s.quota) {
 		calls, err := s.providerUsagePolicy(ctx, s.db, workspaceID, entitlements.LimitProviderWriteCallsMonthly)
 		if err != nil {
 			return err
@@ -77,7 +77,7 @@ func (s *Service) settleProviderUsage(ctx context.Context, workspaceID string, s
 	if s.quota == nil || s.usage == nil || scope.operation != "publish" {
 		return nil
 	}
-	if _, stored := s.quota.(*entitlements.SubscriptionService); !stored {
+	if !entitlements.RequiresTransactionalAdmission(s.quota) {
 		policy, err := s.providerUsagePolicy(ctx, s.db, workspaceID, entitlements.LimitPublishedPostsMonthly)
 		if err != nil {
 			return err

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/providerlimits"
 	"github.com/openpost/backend/internal/textutil"
 )
 
@@ -341,7 +342,7 @@ func (d *DiscordBotAdapter) ResolveAccountPublishingCapabilities(ctx context.Con
 	)
 	result := AccountCapabilityResult{
 		Revision: "discord-bot-v5", Options: groups, CompleteOptionSources: []string{"discord_channels"},
-		Constraints: map[string]interface{}{"text_limit": 2000, "media_max_count": 10},
+		Constraints: map[string]interface{}{"text_limit": providerlimits.DiscordMessageMaxRunes, "media_max_count": providerlimits.DiscordAttachmentMaxCount},
 		AvailableFeatures: map[string]bool{
 			"channel_id":       len(groups["discord_channels"]) > 0,
 			"mention_policy":   len(allowedMentionPolicies) > 1,

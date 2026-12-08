@@ -341,6 +341,21 @@
       "platform": "threads",
       "text": "🏽",
       "expected": 4
+    },
+    {
+      "platform": "tiktok",
+      "text": "  hello  ",
+      "expected": 5
+    },
+    {
+      "platform": "tiktok",
+      "text": "Hello 👋",
+      "expected": 8
+    },
+    {
+      "platform": "tiktok",
+      "text": "👨‍👩‍👧‍👦",
+      "expected": 11
     }
   ]
 }

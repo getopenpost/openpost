@@ -1,5 +1,6 @@
 import { execute } from "./database";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import {
   authenticatePage,
@@ -79,6 +80,71 @@ test.describe("calendar date selection", () => {
     await page.getByRole("button", { name: "Create post", exact: true }).click();
     await expect(page).toHaveURL(/date=2026-10-01/);
     expect(errors).toEqual([]);
+  });
+
+  test("Calendar marks a scheduled post that needs approval after review becomes required", async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(90_000);
+    const english = JSON.parse(
+      readFileSync(new URL("../../apps/web/messages/en.json", import.meta.url), "utf8"),
+    ) as Record<string, string>;
+    const needsApproval = english.workflows_awaiting_approval;
+    await page.clock.setFixedTime(new Date("2026-09-30T12:00:00Z"));
+    const auth = await registerUser(request, `calendar-review-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Calendar review");
+    const settings = (data: Record<string, unknown>) =>
+      request.patch(`/api/v1/workspaces/${workspace.id}/settings`, {
+        headers: { Authorization: `Bearer ${auth.token}` },
+        data,
+      });
+    expect((await settings({ timezone: "UTC", week_start: 0 })).ok()).toBe(true);
+    const publication = await createPublication(
+      request,
+      auth.token,
+      workspace.id,
+      "Scheduled before review was required",
+    );
+    // Read fixture: no jobs or destinations, so nothing can be delivered.
+    execute(
+      `UPDATE publications SET status='scheduled', scheduled_at='2026-10-02 15:00:00+00:00' WHERE id='${publication.id}';`,
+    );
+    const ordinary = await createPublication(
+      request,
+      auth.token,
+      workspace.id,
+      "Published already",
+    );
+    execute(
+      `UPDATE publications SET status='published', actual_run_at='2026-10-02 09:00:00+00:00' WHERE id='${ordinary.id}';`,
+    );
+    const enable = await settings({ require_client_review: true });
+    expect(enable.ok(), await enable.text()).toBe(true);
+
+    await authenticatePage(page, auth.token);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/calendar");
+    const chip = page
+      .locator("[data-calendar-item]")
+      .filter({ hasText: "Scheduled before review" });
+    await expect(chip).toHaveAccessibleName(
+      `Scheduled before review was required · ${needsApproval}`,
+    );
+    await expect(
+      page.locator("[data-calendar-item]").filter({ hasText: "Published already" }),
+    ).toHaveAccessibleName("Published already");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page
+      .getByTestId("calendar-date-picker")
+      .getByRole("button", { name: /Oct 2$/ })
+      .click();
+    const row = page.getByRole("button").filter({ hasText: "Scheduled before review" });
+    await expect(row).toContainText(needsApproval);
+    await expect(
+      page.getByRole("button").filter({ hasText: "Published already" }),
+    ).not.toContainText(needsApproval);
   });
 });
 

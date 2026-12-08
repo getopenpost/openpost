@@ -27,6 +27,7 @@
 	import { loadWorkspaceAccounts } from '#lib/api/performance-cache.ts';
 	import type { components } from '#lib/api/types.js';
 	import { publicationCalendarOccurrence } from '#lib/publication-calendar.ts';
+	import { calendarReviewMarker, type CalendarReviewMarker } from '#lib/calendar/review-marker.ts';
 	import CalendarDragOverlay from '#lib/calendar/calendar-drag-overlay.svelte';
 	import { createCalendarTimeIndex } from '#lib/calendar/calendar-time-index.ts';
 	import { accountCountLabel } from '#lib/calendar/account-count.ts';
@@ -100,6 +101,7 @@
 		workspaceName: string;
 		accounts: AccountBadge[];
 		platforms: string[];
+		review: CalendarReviewMarker | null;
 		publication?: Publication;
 	};
 
@@ -559,8 +561,34 @@
 			workspaceName: workspaceName(publication.workspace_id),
 			accounts,
 			platforms: unique(accounts.map((account) => account.platform)),
+			review: calendarReviewMarker(publication, workspaceRequiresReview(publication.workspace_id)),
 			publication
 		};
+	}
+
+	// Only the open workspace's settings are loaded; other workspaces show stored review states.
+	function workspaceRequiresReview(workspaceId: string) {
+		return (
+			workspaceId === viewerWorkspaceId &&
+			workspaceCtx.settingsWorkspaceID === workspaceId &&
+			workspaceCtx.savedSettings.require_client_review
+		);
+	}
+
+	function itemStatusLabel(item: CalendarItem) {
+		return item.status === 'published'
+			? m.calendar_status_published()
+			: m.calendar_status_scheduled();
+	}
+
+	function itemCardLabel(item: CalendarItem) {
+		return [
+			m.calendar_publication_card({ title: item.title }),
+			item.review?.prominent ? item.review.label : '',
+			item.accounts.length > 0 ? accountCountLabel(item.accounts.length) : ''
+		]
+			.filter(Boolean)
+			.join(' · ');
 	}
 
 	function accountsForRenditions(workspaceId: string, renditions: Rendition[]) {
@@ -1258,6 +1286,9 @@
 			{:else}
 				<span class="sr-only">{m.calendar_status_scheduled()}</span>
 			{/if}
+			{#if item.review?.prominent}
+				<ProtectedIcon icon="pending" class="size-3" />
+			{/if}
 			{#if reschedulingKey === item.key}
 				<ProtectedIcon icon="loading" class="size-3 animate-spin motion-reduce:animate-none" />
 			{/if}
@@ -1802,11 +1833,10 @@
 											<span
 												class="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
 											>
-												<Badge
-													>{item.status === 'published'
-														? m.calendar_status_published()
-														: m.calendar_status_scheduled()}</Badge
-												>
+												<Badge>{itemStatusLabel(item)}</Badge>
+												{#if item.review?.prominent}<span class="font-medium text-foreground"
+														>{item.review.label}</span
+													>{/if}
 												<span>{item.workspaceName}</span>
 												{#each item.accounts.slice(0, 3) as account (account.id)}<span
 														class="inline-flex max-w-28 items-center gap-1"
@@ -1888,7 +1918,14 @@
 													: undefined}
 											<Tip
 												label={item.title}
-												hint={`${formatTime(item.occursAt)} · ${item.status === 'published' ? m.calendar_status_published() : m.calendar_status_scheduled()} · ${item.workspaceName}`}
+												hint={[
+													formatTime(item.occursAt),
+													itemStatusLabel(item),
+													item.review?.label,
+													item.workspaceName
+												]
+													.filter(Boolean)
+													.join(' · ')}
 											>
 												{#snippet trigger(tipProps)}
 													<button
@@ -1903,9 +1940,7 @@
 															draggingKey === item.key && 'opacity-50',
 															reschedulingKey === item.key && 'pointer-events-none opacity-60'
 														)}
-														aria-label={item.accounts.length > 0
-															? `${m.calendar_publication_card({ title: item.title })} · ${accountCountLabel(item.accounts.length)}`
-															: m.calendar_publication_card({ title: item.title })}
+														aria-label={itemCardLabel(item)}
 														ondragstart={(event) => onDragStart(event, item)}
 														ondragend={onDragEnd}
 														onclick={() => openItem(item)}
@@ -2075,11 +2110,7 @@
 															reschedulingKey === item.key && 'pointer-events-none opacity-60'
 														)}
 														style={`top: calc(${(timeParts(item.occursAt).minute / 60) * 100}% + 0.125rem);`}
-														aria-label={item.accounts.length > 0
-															? `${m.calendar_publication_card({ title: item.title })} · ${accountCountLabel(item.accounts.length)}`
-															: m.calendar_publication_card({
-																	title: item.title
-																})}
+														aria-label={itemCardLabel(item)}
 														onpointerdown={(event) => onWeekPointerDown(event, item)}
 														onpointermove={onWeekPointerMove}
 														onpointerup={onWeekPointerUp}
@@ -2094,6 +2125,10 @@
 																	class="size-3 shrink-0"
 																/>{/if}
 															<time class="shrink-0 tabular-nums">{formatTime(item.occursAt)}</time>
+															{#if item.review?.prominent}<ProtectedIcon
+																	icon="pending"
+																	class="size-3 shrink-0"
+																/>{/if}
 															<span class="min-w-0 flex-1 truncate">{item.title}</span>
 															{#if item.accounts.length > 0}
 																<!-- Decorative avatar stack: the button label already announces the account count. -->
@@ -2179,11 +2214,11 @@
 									></span>
 									<span>{item.workspaceName}</span>
 								</span>
-								<span>
-									{item.status === 'published'
-										? m.calendar_status_published()
-										: m.calendar_status_scheduled()}
-								</span>
+								<span>{itemStatusLabel(item)}</span>
+								{#if item.review}<span
+										class={item.review.prominent ? 'font-medium text-foreground' : ''}
+										>{item.review.label}</span
+									>{/if}
 								{#if item.accounts.length > 0}
 									<!-- Decorative avatar stack: the sr-only label announces the account count. -->
 									<span class="sr-only">{accountCountLabel(item.accounts.length)}</span>

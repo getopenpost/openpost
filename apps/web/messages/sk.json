@@ -421,6 +421,7 @@
 	"common_language": "Jazyk",
 	"common_sign_in": "Prihlásiť sa",
 	"auth_login_title": "Prihlásenie | OpenPost",
+	"auth_login_heading": "Prihlásenie",
 	"auth_login_loading": "Prihlasovanie…",
 	"auth_login_failed": "Nepodarilo sa vás prihlásiť.",
 	"auth_login_no_account": "Nemáte účet?",

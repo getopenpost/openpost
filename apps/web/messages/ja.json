@@ -1133,6 +1133,7 @@
 	"public_home_privacy": "プライバシーポリシー",
 	"public_home_refunds": "返金ポリシー",
 	"auth_login_title": "ログイン - OpenPost",
+	"auth_login_heading": "サインイン",
 	"auth_login_loading": "サインインしています…",
 	"auth_login_failed": "ログインに失敗しました",
 	"auth_login_no_account": "アカウントをお持ちではありませんか？",

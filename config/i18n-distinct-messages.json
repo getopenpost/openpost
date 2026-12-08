@@ -244,6 +244,7 @@
   ],
   "Shortcut": ["accounts_shortcut", "video_editor_shortcuts_slot"],
   "Show": ["grow_view_label", "image_editor_show"],
+  "Sign in": ["auth_login_heading", "common_sign_in"],
   "Size": [
     "media_sort_size",
     "theme_editor_size",

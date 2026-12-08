@@ -1133,6 +1133,7 @@
 	"public_home_privacy": "Política de privacidad",
 	"public_home_refunds": "Política de reembolsos",
 	"auth_login_title": "Iniciar sesión - OpenPost",
+	"auth_login_heading": "Iniciar sesión",
 	"auth_login_loading": "Iniciando sesión…",
 	"auth_login_failed": "Error al iniciar sesión",
 	"auth_login_no_account": "¿No tienes cuenta?",

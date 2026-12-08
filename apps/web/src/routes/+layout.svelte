@@ -8,7 +8,7 @@
 	import { ModeWatcher } from 'mode-watcher';
 	import { onMount, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { auth } from '#lib/stores/auth.ts';
+	import { auth, registerAuthQueryAuthorizationBoundary } from '#lib/stores/auth.ts';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { markHealthyNavigation } from '../hooks.client';
 	import { captureClientException, captureTelemetryPageView } from '@openpost/telemetry';
@@ -47,6 +47,10 @@
 	import { ui } from '#lib/stores/ui.svelte.ts';
 
 	let { children } = $props();
+	// Every API 401 settles through the signed-in session. The root layout registers it before any
+	// page renders or queries, instead of the store doing it when imported, so importing the store
+	// elsewhere never takes over the process-wide boundary.
+	registerAuthQueryAuthorizationBoundary(auth);
 	provideUiMessages({
 		editor_add_mention: m.editor_add_mention,
 		editor_search_characters: m.editor_search_characters,

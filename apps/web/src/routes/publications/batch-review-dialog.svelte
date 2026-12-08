@@ -1,0 +1,228 @@
+<script lang="ts">
+	import { onDestroy } from 'svelte';
+	import { createQuery } from '@tanstack/svelte-query';
+	import { publicationReviewKeys, workspaceTeamQueryOptions } from '@openpost/query-catalog';
+	import { workspaceSettingsQueryAPI } from '#lib/query/workspace-settings.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import {
+		captureQueryMutationSession,
+		queryMutationSessionIsCurrent
+	} from '#lib/query/authorization-boundary.ts';
+	import { client } from '#lib/api/client.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { showToast } from '#lib/toast.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import {
+		BATCH_REVIEW_LIMIT,
+		batchReviewBlockingPost,
+		batchReviewSendable,
+		type BatchReviewPost
+	} from './batch-review';
+
+	let {
+		workspaceId,
+		posts,
+		skipped = false,
+		onRemove,
+		onSent
+	}: {
+		workspaceId: string;
+		/** Selected posts that can be sent for review, in selection order. */
+		posts: BatchReviewPost[];
+		/** True when the selection also held posts that cannot be sent. */
+		skipped?: boolean;
+		onRemove: (id: string) => void;
+		onSent: () => void;
+	} = $props();
+	let open = $state(false),
+		busy = $state(false),
+		error = $state(''),
+		blockedId = $state(''),
+		reviewerId = $state(''),
+		note = $state('');
+	const team = createQuery(() => workspaceTeamQueryOptions(workspaceSettingsQueryAPI, workspaceId));
+	const clients = $derived(
+		(team.data?.members ?? []).filter(
+			(member) => member.role === 'client' && member.status === 'active'
+		)
+	);
+	const reviewer = $derived(clients.find((member) => member.user_id === reviewerId));
+	const overLimit = $derived(Math.max(0, posts.length - BATCH_REVIEW_LIMIT));
+	const blockedPost = $derived(posts.find((post) => post.id === blockedId));
+	$effect(() => {
+		if (open && !reviewerId && clients.length === 1) reviewerId = clients[0].user_id;
+	});
+	let destroyed = false;
+	onDestroy(() => {
+		destroyed = true;
+	});
+	function scope() {
+		const session = captureQueryMutationSession(),
+			workspace = workspaceId;
+		return () => !destroyed && workspace === workspaceId && queryMutationSessionIsCurrent(session);
+	}
+	function show() {
+		error = '';
+		blockedId = '';
+		open = true;
+	}
+	async function send() {
+		if (busy || !reviewer || !batchReviewSendable(posts.length)) return;
+		const batch = posts.map(({ id, revision }) => ({ id, expected_revision: revision })),
+			ids = batch.map((post) => post.id),
+			name = reviewer.display_name || reviewer.email,
+			current = scope();
+		busy = true;
+		error = '';
+		blockedId = '';
+		try {
+			const result = await client.POST('/publication-reviews', {
+				body: {
+					workspace_id: workspaceId,
+					reviewer_id: reviewer.user_id,
+					note,
+					publications: batch
+				}
+			});
+			if (!current()) return;
+			if (result.error) {
+				const status = result.response.status,
+					detail = result.error.detail ?? '';
+				if (status === 409) blockedId = batchReviewBlockingPost(result.error, ids);
+				if (status === 503) error = m.review_inbox_disabled();
+				else if (blockedId) {
+					const title = posts.find((post) => post.id === blockedId)?.label || blockedId;
+					error = m.review_batch_blocked({
+						title,
+						reason: detail.replace(/^post \S+: /, '')
+					});
+				} else error = detail || m.review_failed();
+				return;
+			}
+			ui.invalidatePublications(
+				{ workspaceId, scopes: ['activity', 'calendar', 'drafts'] },
+				{ immediate: true }
+			);
+			for (const id of ids)
+				void queryClient.invalidateQueries({
+					queryKey: publicationReviewKeys.list(workspaceId, id)
+				});
+			open = false;
+			note = '';
+			onSent();
+			showToast(
+				ids.length === 1
+					? m.review_batch_sent_one({ client: name })
+					: m.review_batch_sent({ count: ids.length, client: name }),
+				'success'
+			);
+		} catch (cause) {
+			if (current()) error = cause instanceof Error ? cause.message : m.review_failed();
+		} finally {
+			if (current()) busy = false;
+		}
+	}
+	function removeBlocked() {
+		const id = blockedId;
+		blockedId = '';
+		error = '';
+		onRemove(id);
+	}
+</script>
+
+<Button variant="outline" size="sm" onclick={show} disabled={!posts.length}
+	>{m.review_send()}</Button
+>
+<Dialog.Root bind:open>
+	<Dialog.Content class="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-w-xl">
+		<Dialog.Header
+			><Dialog.Title>{m.review_send()}</Dialog.Title><Dialog.Description
+				>{m.review_batch_description()}</Dialog.Description
+			></Dialog.Header
+		>
+		<form
+			class="grid min-h-0 gap-4 overflow-y-auto"
+			onsubmit={(event) => {
+				event.preventDefault();
+				void send();
+			}}
+		>
+			{#if error}<InlineNotice tone="error" message={error} />{/if}
+			{#if blockedPost}<Button
+					type="button"
+					variant="outline"
+					class="justify-self-start"
+					onclick={removeBlocked}
+					disabled={busy}>{m.review_batch_remove_retry()}</Button
+				>{/if}
+			{#if skipped}<p class="text-sm text-muted-foreground">{m.review_batch_skipped()}</p>{/if}
+			{#if overLimit}<InlineNotice
+					tone="warning"
+					message={m.review_batch_limit({ limit: BATCH_REVIEW_LIMIT, count: overLimit })}
+				/>{/if}
+			<ul class="divide-y rounded-md border">
+				{#each posts as post (post.id)}
+					<li
+						class={[
+							'flex min-w-0 items-center gap-2 ps-3',
+							post.id === blockedId && 'bg-destructive/5'
+						]}
+					>
+						<span class="min-w-0 flex-1 truncate text-sm">{post.label || post.id}</span>
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon"
+							class="size-11 shrink-0"
+							aria-label={m.media_upload_remove({ name: post.label || post.id })}
+							onclick={() => {
+								if (post.id === blockedId) removeBlocked();
+								else onRemove(post.id);
+							}}
+							disabled={busy}><ThemeIcon role="close" class="size-4" /></Button
+						>
+					</li>
+				{/each}
+			</ul>
+			{#if team.isPending}<p role="status" class="text-sm">{m.common_loading()}</p>
+			{:else if team.error}<InlineNotice tone="error" message={m.review_failed()} />
+			{:else if !clients.length}
+				<p class="text-sm">{m.review_batch_no_clients()}</p>
+				<Button
+					variant="outline"
+					class="justify-self-start"
+					href={resolveAppPath('/settings?tab=members')}>{m.review_batch_invite()}</Button
+				>
+			{:else}
+				<AppSelect
+					value={reviewerId}
+					options={clients.map((member) => ({ value: member.user_id, label: member.email }))}
+					onValueChange={(value) => (reviewerId = value)}
+					ariaLabel={m.review_client()}
+					placeholder={m.review_client()}
+					disabled={busy}
+				/>
+				<label class="grid gap-2 text-sm"
+					>{m.review_note()}<Textarea bind:value={note} maxlength={4000} disabled={busy} /></label
+				>
+				<Button
+					type="submit"
+					class="justify-self-start"
+					disabled={busy || !reviewer || !batchReviewSendable(posts.length)}
+					>{busy
+						? m.common_loading()
+						: posts.length === 1
+							? m.review_batch_send_one()
+							: m.review_batch_send({ count: posts.length })}</Button
+				>
+			{/if}
+		</form>
+	</Dialog.Content>
+</Dialog.Root>

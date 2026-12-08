@@ -159,7 +159,8 @@ func (s *Service) Resolve(ctx context.Context, actor Actor, input ResolveInput) 
 	if s == nil || s.db == nil {
 		return ResolvedTheme{}, ErrUnavailable
 	}
-	decision, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, input.WorkspaceID, workspaceActor(actor), workspaceaccess.LevelRead)
+	// A review-only client still works inside the workspace, so it keeps its look.
+	decision, err := workspaceaccess.NewAuthorizer(s.db).Authorize(ctx, input.WorkspaceID, workspaceActor(actor), workspaceaccess.LevelReview)
 	if err != nil {
 		return ResolvedTheme{}, fmt.Errorf("%w: authorize Workspace", ErrUnavailable)
 	}

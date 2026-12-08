@@ -7,6 +7,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/textsearch"
 	"github.com/uptrace/bun"
 )
@@ -24,19 +25,21 @@ type publicationListRange struct {
 	calendarBefore time.Time
 }
 
-func (h *PublicationHandler) listPublicationsPage(ctx context.Context, input *ListPublicationsInput) (*PublicationListOutput, error) {
+// listPublicationsPage lists a workspace's posts. A non-empty reviewerID
+// confines the page and its counts to that review-only client's review scope.
+func (h *PublicationHandler) listPublicationsPage(ctx context.Context, input *ListPublicationsInput, reviewerID string) (*PublicationListOutput, error) {
 	limit, pageCursor, ranges, err := validatePublicationListInput(input)
 	if err != nil {
 		return nil, err
 	}
 
-	total, err := publicationListQuery(h.db, (*models.Publication)(nil), input, ranges).Count(ctx)
+	total, err := publicationListQuery(h.db, (*models.Publication)(nil), input, ranges, reviewerID).Count(ctx)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to count publications")
 	}
 
 	var publications []models.Publication
-	query := publicationListQuery(h.db, &publications, input, ranges)
+	query := publicationListQuery(h.db, &publications, input, ranges, reviewerID)
 	calendarRange := !ranges.calendarFrom.IsZero()
 	if calendarRange {
 		query = query.OrderExpr(publicationCalendarOccurrenceSQL + " ASC").Order("publication.id ASC")
@@ -177,11 +180,15 @@ func publicationListQuery(
 	model interface{},
 	input *ListPublicationsInput,
 	ranges publicationListRange,
+	reviewerID string,
 ) *bun.SelectQuery {
 	query := db.NewSelect().
 		Model(model).
 		ModelTableExpr("publications AS publication").
 		Where("publication.workspace_id = ?", input.WorkspaceID)
+	if reviewerID != "" {
+		query = publicationauth.ScopeToReviewer(query, "publication.id", reviewerID)
+	}
 	if input.ActivityBucket != "" {
 		query = publicationActivityBucketQuery(query, input.ActivityBucket)
 	} else if input.Status != "" {

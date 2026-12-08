@@ -17,6 +17,8 @@
 		/** Saves the draft so the review link points at current content. */
 		prepareReview: () => Promise<Publication>;
 		onReviewChanged: (publication: Publication) => void | Promise<void>;
+		/** Set to true with `open` to go straight to the client review dialog. */
+		reviewRequested?: boolean;
 		sourcePlatforms: string[];
 		repostOverride: components['schemas']['Override'];
 		/** Disables repost edits while the composer saves or submits. */
@@ -35,6 +37,7 @@
 		reviewState,
 		prepareReview,
 		onReviewChanged,
+		reviewRequested = $bindable(false),
 		sourcePlatforms,
 		repostOverride = $bindable(),
 		busy,
@@ -102,6 +105,7 @@
 				{reviewState}
 				prepare={prepareReview}
 				onChanged={onReviewChanged}
+				bind:openRequest={reviewRequested}
 			/>
 		</div>
 		<div class="p-5">

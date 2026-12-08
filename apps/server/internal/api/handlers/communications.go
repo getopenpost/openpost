@@ -549,6 +549,9 @@ func (h *EngagementMessagingHandler) listConversationMessages(ctx context.Contex
 		if errors.Is(err, messaging.ErrNotFound) {
 			return nil, huma.Error404NotFound("conversation not found")
 		}
+		if errors.Is(err, messaging.ErrAccessDenied) {
+			return nil, huma.Error403Forbidden("workspace access denied")
+		}
 		log.Printf("failed to load conversation %s in workspace %s: %v", input.ConversationID, input.WorkspaceID, err)
 		return nil, huma.Error500InternalServerError("failed to load conversation")
 	}

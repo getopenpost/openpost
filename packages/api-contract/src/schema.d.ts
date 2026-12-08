@@ -5027,6 +5027,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/publication-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the posts waiting for your approval */
+        get: operations["list-assigned-publication-reviews"];
+        put?: never;
+        /** Send several posts to a client for required approval */
+        post: operations["request-publication-reviews"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/publication-reviews/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve several submitted versions at once */
+        post: operations["approve-publication-reviews"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/publications": {
         parameters: {
             query?: never;
@@ -7632,6 +7667,8 @@ export interface components {
         } | null;
         AppBootstrapWorkspaceSettings: {
             avatar_url: string;
+            /** @description Whether members with the client role are limited to posts sent to them for review plus scheduled and published posts */
+            client_review_only: boolean;
             color: string;
             /**
              * Format: int64
@@ -10999,6 +11036,8 @@ export interface components {
              */
             readonly $schema?: string;
             avatar_url: string;
+            /** @description Whether members with the client role are limited to posts sent to them for review plus scheduled and published posts */
+            client_review_only: boolean;
             color: string;
             /**
              * Format: int64
@@ -14428,6 +14467,70 @@ export interface components {
             updated_at: string;
             workspace_id: string;
         };
+        PublicationReviewApprovalItem: {
+            /** Format: int64 */
+            expected_epoch: number;
+            publication_id: string;
+            review_id: string;
+        };
+        PublicationReviewApprovalResult: {
+            /**
+             * @description changed: the post was edited after it was sent and stays blocked. unavailable: not found or not assigned to the caller.
+             * @enum {string}
+             */
+            outcome: "approved" | "changed" | "already_decided" | "unavailable";
+            publication_id: string;
+            /** @description Present when approved or already_decided */
+            review?: components["schemas"]["PublicationReviewResponse"];
+            review_id: string;
+        };
+        PublicationReviewApprovalsBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/PublicationReviewApprovalsBody.json
+             */
+            readonly $schema?: string;
+            /** @description One result per requested item, in request order */
+            results: components["schemas"]["PublicationReviewApprovalResult"][] | null;
+        };
+        PublicationReviewApprovalsInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/PublicationReviewApprovalsInputBody.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["PublicationReviewApprovalItem"][] | null;
+            workspace_id: string;
+        };
+        PublicationReviewBatchBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/PublicationReviewBatchBody.json
+             */
+            readonly $schema?: string;
+            /** @description One review per requested post, in request order */
+            reviews: components["schemas"]["PublicationReviewResponse"][] | null;
+        };
+        PublicationReviewBatchInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/PublicationReviewBatchInputBody.json
+             */
+            readonly $schema?: string;
+            note: string;
+            publications: components["schemas"]["PublicationReviewBatchItem"][] | null;
+            reviewer_id: string;
+            workspace_id: string;
+        };
+        PublicationReviewBatchItem: {
+            /** Format: int64 */
+            expected_revision: number;
+            id: string;
+        };
         PublicationReviewDecisionInputBody: {
             /**
              * Format: uri
@@ -14440,6 +14543,18 @@ export interface components {
             /** Format: int64 */
             expected_epoch: number;
             feedback: string;
+        };
+        PublicationReviewInboxBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/PublicationReviewInboxBody.json
+             */
+            readonly $schema?: string;
+            /** @description More pending reviews exist beyond this page of 100 */
+            has_more: boolean;
+            /** @description Reviews assigned to the caller that still await a decision, oldest first */
+            items: components["schemas"]["PublicationReviewResponse"][] | null;
         };
         PublicationReviewInputBody: {
             /**
@@ -14474,6 +14589,8 @@ export interface components {
             note: string;
             publication_id: string;
             requested_by: string;
+            /** @description Display name of the team member who sent this version, or their username. Empty when they have set neither. */
+            requested_by_name: string;
             reviewer_id: string;
             snapshot: components["schemas"]["PublicationResponse"];
             workspace_id: string;
@@ -17746,6 +17863,8 @@ export interface components {
              */
             readonly $schema?: string;
             avatar_url?: string;
+            /** @description Limit members with the client role to posts sent to them for review plus scheduled and published posts. They can no longer read other drafts or the media library, or connect accounts. */
+            client_review_only?: boolean;
             /** @description Workspace accent color as a six-digit hex value */
             color?: string;
             /**
@@ -17778,6 +17897,8 @@ export interface components {
              */
             readonly $schema?: string;
             avatar_url: string;
+            /** @description Whether members with the client role are limited to posts sent to them for review plus scheduled and published posts */
+            client_review_only: boolean;
             color: string;
             /**
              * Format: int64
@@ -18624,6 +18745,8 @@ export interface components {
             name: string;
             organization_id: string;
             organization_name: string;
+            /** @description Whether the current user is a client limited to posts sent to them for review plus scheduled and published posts. Everything else in the workspace is refused. */
+            review_only_access: boolean;
             /**
              * @description Current user's workspace role
              * @enum {string}
@@ -38149,6 +38272,220 @@ export interface operations {
             };
             /** @description Gateway Timeout */
             504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-assigned-publication-reviews": {
+        parameters: {
+            query: {
+                workspace_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationReviewInboxBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "request-publication-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicationReviewBatchInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationReviewBatchBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "approve-publication-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicationReviewApprovalsInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationReviewApprovalsBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

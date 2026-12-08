@@ -1592,6 +1592,10 @@
 					"avatar_url": {
 						"type": "string"
 					},
+					"client_review_only": {
+						"description": "Whether members with the client role are limited to posts sent to them for review plus scheduled and published posts",
+						"type": "boolean"
+					},
 					"color": {
 						"type": "string"
 					},
@@ -1645,7 +1649,8 @@
 					"slot_start_hour",
 					"slot_end_hour",
 					"slot_interval_minutes",
-					"require_client_review"
+					"require_client_review",
+					"client_review_only"
 				],
 				"type": ["object", "null"]
 			},
@@ -9397,6 +9402,10 @@
 					"avatar_url": {
 						"type": "string"
 					},
+					"client_review_only": {
+						"description": "Whether members with the client role are limited to posts sent to them for review plus scheduled and published posts",
+						"type": "boolean"
+					},
 					"color": {
 						"type": "string"
 					},
@@ -9450,7 +9459,8 @@
 					"slot_start_hour",
 					"slot_end_hour",
 					"slot_interval_minutes",
-					"require_client_review"
+					"require_client_review",
+					"client_review_only"
 				],
 				"type": "object"
 			},
@@ -17743,6 +17753,168 @@
 				],
 				"type": "object"
 			},
+			"PublicationReviewApprovalItem": {
+				"additionalProperties": false,
+				"properties": {
+					"expected_epoch": {
+						"format": "int64",
+						"minimum": 1,
+						"type": "integer"
+					},
+					"publication_id": {
+						"minLength": 1,
+						"type": "string"
+					},
+					"review_id": {
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["publication_id", "review_id", "expected_epoch"],
+				"type": "object"
+			},
+			"PublicationReviewApprovalResult": {
+				"additionalProperties": false,
+				"properties": {
+					"outcome": {
+						"description": "changed: the post was edited after it was sent and stays blocked. unavailable: not found or not assigned to the caller.",
+						"enum": ["approved", "changed", "already_decided", "unavailable"],
+						"type": "string"
+					},
+					"publication_id": {
+						"type": "string"
+					},
+					"review": {
+						"$ref": "#/components/schemas/PublicationReviewResponse",
+						"description": "Present when approved or already_decided"
+					},
+					"review_id": {
+						"type": "string"
+					}
+				},
+				"required": ["publication_id", "review_id", "outcome"],
+				"type": "object"
+			},
+			"PublicationReviewApprovalsBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/PublicationReviewApprovalsBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"results": {
+						"description": "One result per requested item, in request order",
+						"items": {
+							"$ref": "#/components/schemas/PublicationReviewApprovalResult"
+						},
+						"type": ["array", "null"]
+					}
+				},
+				"required": ["results"],
+				"type": "object"
+			},
+			"PublicationReviewApprovalsInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": [
+							"https://example.com/api/v1/schemas/PublicationReviewApprovalsInputBody.json"
+						],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"items": {
+						"items": {
+							"$ref": "#/components/schemas/PublicationReviewApprovalItem"
+						},
+						"maxItems": 50,
+						"minItems": 1,
+						"type": ["array", "null"]
+					},
+					"workspace_id": {
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id", "items"],
+				"type": "object"
+			},
+			"PublicationReviewBatchBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/PublicationReviewBatchBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"reviews": {
+						"description": "One review per requested post, in request order",
+						"items": {
+							"$ref": "#/components/schemas/PublicationReviewResponse"
+						},
+						"type": ["array", "null"]
+					}
+				},
+				"required": ["reviews"],
+				"type": "object"
+			},
+			"PublicationReviewBatchInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/PublicationReviewBatchInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"note": {
+						"maxLength": 4000,
+						"type": "string"
+					},
+					"publications": {
+						"items": {
+							"$ref": "#/components/schemas/PublicationReviewBatchItem"
+						},
+						"maxItems": 20,
+						"minItems": 1,
+						"type": ["array", "null"]
+					},
+					"reviewer_id": {
+						"minLength": 1,
+						"type": "string"
+					},
+					"workspace_id": {
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id", "reviewer_id", "note", "publications"],
+				"type": "object"
+			},
+			"PublicationReviewBatchItem": {
+				"additionalProperties": false,
+				"properties": {
+					"expected_revision": {
+						"format": "int64",
+						"minimum": 1,
+						"type": "integer"
+					},
+					"id": {
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["id", "expected_revision"],
+				"type": "object"
+			},
 			"PublicationReviewDecisionInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -17770,6 +17942,31 @@
 					}
 				},
 				"required": ["expected_epoch", "decision", "feedback"],
+				"type": "object"
+			},
+			"PublicationReviewInboxBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/PublicationReviewInboxBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"has_more": {
+						"description": "More pending reviews exist beyond this page of 100",
+						"type": "boolean"
+					},
+					"items": {
+						"description": "Reviews assigned to the caller that still await a decision, oldest first",
+						"items": {
+							"$ref": "#/components/schemas/PublicationReviewResponse"
+						},
+						"type": ["array", "null"]
+					}
+				},
+				"required": ["items", "has_more"],
 				"type": "object"
 			},
 			"PublicationReviewInputBody": {
@@ -17845,6 +18042,10 @@
 					"requested_by": {
 						"type": "string"
 					},
+					"requested_by_name": {
+						"description": "Display name of the team member who sent this version, or their username. Empty when they have set neither.",
+						"type": "string"
+					},
 					"reviewer_id": {
 						"type": "string"
 					},
@@ -17856,6 +18057,7 @@
 					}
 				},
 				"required": [
+					"requested_by_name",
 					"snapshot",
 					"current",
 					"id",
@@ -26106,6 +26308,10 @@
 					"avatar_url": {
 						"type": "string"
 					},
+					"client_review_only": {
+						"description": "Limit members with the client role to posts sent to them for review plus scheduled and published posts. They can no longer read other drafts or the media library, or connect accounts.",
+						"type": "boolean"
+					},
 					"color": {
 						"description": "Workspace accent color as a six-digit hex value",
 						"pattern": "^#[0-9A-Fa-f]{6}$",
@@ -26168,6 +26374,10 @@
 					"avatar_url": {
 						"type": "string"
 					},
+					"client_review_only": {
+						"description": "Whether members with the client role are limited to posts sent to them for review plus scheduled and published posts",
+						"type": "boolean"
+					},
 					"color": {
 						"type": "string"
 					},
@@ -26221,7 +26431,8 @@
 					"slot_start_hour",
 					"slot_end_hour",
 					"slot_interval_minutes",
-					"require_client_review"
+					"require_client_review",
+					"client_review_only"
 				],
 				"type": "object"
 			},
@@ -28305,6 +28516,10 @@
 					"organization_name": {
 						"type": "string"
 					},
+					"review_only_access": {
+						"description": "Whether the current user is a client limited to posts sent to them for review plus scheduled and published posts. Everything else in the workspace is refused.",
+						"type": "boolean"
+					},
 					"role": {
 						"description": "Current user's workspace role",
 						"enum": ["admin", "editor", "client", "viewer"],
@@ -28343,6 +28558,7 @@
 					"can_edit",
 					"can_connect",
 					"can_approve",
+					"review_only_access",
 					"sso_required",
 					"sso_authenticated",
 					"sso_identity_linked"
@@ -54198,6 +54414,253 @@
 				},
 				"summary": "Discover current content opportunities",
 				"tags": ["Publication Discovery"]
+			}
+		},
+		"/publication-reviews": {
+			"get": {
+				"operationId": "list-assigned-publication-reviews",
+				"parameters": [
+					{
+						"explode": false,
+						"in": "query",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"minLength": 1,
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PublicationReviewInboxBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "List the posts waiting for your approval",
+				"tags": ["Publications"]
+			},
+			"post": {
+				"operationId": "request-publication-reviews",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PublicationReviewBatchInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PublicationReviewBatchBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Send several posts to a client for required approval",
+				"tags": ["Publications"]
+			}
+		},
+		"/publication-reviews/approvals": {
+			"post": {
+				"operationId": "approve-publication-reviews",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PublicationReviewApprovalsInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PublicationReviewApprovalsBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Approve several submitted versions at once",
+				"tags": ["Publications"]
 			}
 		},
 		"/publications": {

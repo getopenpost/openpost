@@ -9,6 +9,8 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import BatchScheduleDialog from '#lib/components/batch-schedule-dialog.svelte';
+	import BatchReviewDialog from './batch-review-dialog.svelte';
+	import { canSendForReview, reviewPostLabel } from './batch-review';
 	import PublicationDraftGallery from '#lib/components/publication-draft-gallery.svelte';
 	import PublicationViewSwitch from '#lib/components/publication-view-switch.svelte';
 	import CopyButton from '#lib/components/copy-button.svelte';
@@ -24,6 +26,7 @@
 	import { client, type SocialAccount } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/types.js';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { isConfinedClient } from '#lib/app-navigation.ts';
 	import { auth, type AuthIdentityToken } from '#lib/stores/auth.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { publicationActivityOccurrence } from '#lib/publication-calendar.ts';
@@ -254,6 +257,18 @@
 			.filter((post) => activityBucket(post) === 'draft')
 			.toSorted((a, b) => timestamp(b.created_at) - timestamp(a.created_at))
 	);
+	const selectedDrafts = $derived(
+		selectedIds.flatMap((id) => drafts.find((post) => post.id === id) ?? [])
+	);
+	const reviewPosts = $derived(
+		selectedDrafts
+			.filter((post) => canSendForReview(post.publication))
+			.map((post) => ({
+				id: post.id,
+				revision: post.publication.revision,
+				label: reviewPostLabel(post.publication.title, post.content)
+			}))
+	);
 	const activePosts = $derived(
 		activeTab === 'scheduled'
 			? scheduledPosts
@@ -274,9 +289,11 @@
 		total: failedJobsInfinite.data?.pages[0]?.total ?? 0,
 		nextCursor: failedJobsInfinite.data?.pages.at(-1)?.nextCursor ?? ''
 	});
-	const accountsQuery = createQuery(() =>
-		workspaceAccountsQueryOptions(queryAPI, currentWorkspaceID)
-	);
+	// A confined client cannot read the workspace's connected accounts.
+	const accountsQuery = createQuery(() => ({
+		...workspaceAccountsQueryOptions(queryAPI, currentWorkspaceID),
+		...(isConfinedClient(workspaceCtx.currentWorkspace) ? { enabled: false } : {})
+	}));
 	// Derived from isFetching: true during background refetches too. Never pass
 	// this to PageContainer `loading` (use `initialLoading`); it would flash the
 	// skeleton over cached content on every refresh.
@@ -1443,7 +1460,16 @@
 					{#if selecting}<BatchScheduleDialog
 							workspaceId={currentWorkspaceID}
 							publicationIds={selectedIds}
-						/>{/if}
+						/>{#if workspaceCtx.currentWorkspace.client_reviews_enabled}<BatchReviewDialog
+								workspaceId={currentWorkspaceID}
+								posts={reviewPosts}
+								skipped={reviewPosts.length < selectedDrafts.length}
+								onRemove={(id) => (selectedIds = selectedIds.filter((selected) => selected !== id))}
+								onSent={() => {
+									selectedIds = [];
+									selecting = false;
+								}}
+							/>{/if}{/if}
 				{/if}
 			{/if}
 		{/snippet}

@@ -24,7 +24,7 @@ import (
 )
 
 func (h *PublicationHandler) loadPublicationResponse(ctx context.Context, publicationID, userID string) (PublicationResponse, error) {
-	publication, err := h.loadPublication(ctx, publicationID, userID)
+	publication, err := h.loadPublicationInReviewScope(ctx, publicationID, userID)
 	if err != nil {
 		return PublicationResponse{}, err
 	}
@@ -230,6 +230,32 @@ func (h *PublicationHandler) loadPublication(ctx context.Context, publicationID,
 	}
 	if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
 		return nil, err
+	}
+	return &publication, nil
+}
+
+// loadPublicationInReviewScope is loadPublication for the reads a review-only
+// client keeps: one post and its reviews. A post outside that client's review
+// scope is reported as missing, exactly like a post that does not exist, so
+// its existence is not disclosed.
+func (h *PublicationHandler) loadPublicationInReviewScope(ctx context.Context, publicationID, userID string) (*models.Publication, error) {
+	publicationID = publicationPathID(publicationID)
+	var publication models.Publication
+	if err := h.db.NewSelect().Model(&publication).Where("id = ?", publicationID).Scan(ctx); err != nil {
+		return nil, huma.Error404NotFound("publication not found")
+	}
+	reviewOnly, err := requireReviewScope(ctx, h.db, publication.WorkspaceID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if reviewOnly {
+		visible, err := publicationauth.PublicationInReviewScope(ctx, h.db, publication.ID, userID)
+		if err != nil {
+			return nil, huma.Error500InternalServerError("failed to load publication")
+		}
+		if !visible {
+			return nil, huma.Error404NotFound("publication not found")
+		}
 	}
 	return &publication, nil
 }

@@ -160,7 +160,8 @@ func organizationAdmin(ctx context.Context, db bun.IDB, actor Actor, organizatio
 }
 
 func (s *Service) Settings(ctx context.Context, actor Actor, workspaceID string) (Settings, error) {
-	organizationID, err := authorize(ctx, s.db, actor, workspaceID, workspaceaccess.LevelRead)
+	// A review-only client still works inside the workspace, so it keeps its look.
+	organizationID, err := authorize(ctx, s.db, actor, workspaceID, workspaceaccess.LevelReview)
 	if err != nil {
 		return Settings{}, err
 	}

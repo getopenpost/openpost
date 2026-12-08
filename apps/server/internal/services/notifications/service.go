@@ -395,6 +395,19 @@ func (s *Service) muteView(ctx context.Context, db bun.IDB, row models.UserNotif
 	return view, err
 }
 
+// reviewOnlyClientTopics are the workspace topics a review-only client still
+// receives: reviews, published posts (both inside their review scope) and
+// notices about their own access and account. It is an allowlist, so a topic
+// added later stays private until it is listed here.
+var reviewOnlyClientTopics = map[string]bool{
+	TypePostReview:        true,
+	TypePostPublished:     true,
+	TypeWorkspaceInvite:   true,
+	TypeOwnershipTransfer: true,
+	TypeSecurityAction:    true,
+	TypeAccessChanged:     true,
+}
+
 // createWithDB is reachable only after notification-owned outcome
 // materialization has selected policy and presentation.
 func (s *Service) createWithDB(ctx context.Context, db bun.IDB, input createInput) error {
@@ -405,6 +418,14 @@ func (s *Service) createWithDB(ctx context.Context, db bun.IDB, input createInpu
 	if workspaceID := strings.TrimSpace(input.WorkspaceID); workspaceID != "" {
 		if err := organizationguard.LockWorkspace(ctx, db, workspaceID); err != nil {
 			return err
+		}
+		// Producers address every member of a workspace. A review-only
+		// client gets no notification or email about what they cannot read.
+		if !reviewOnlyClientTopics[input.Type] {
+			confined, err := workspaceaccess.ConfinedToReview(ctx, db, workspaceID, input.UserID)
+			if err != nil || confined {
+				return err
+			}
 		}
 	}
 	preferences, err := s.getPreferences(ctx, db, input.UserID)
@@ -879,7 +900,7 @@ func (s *Service) handleDailyDigestEmail(ctx context.Context, job emailDeliveryJ
 	} else if err != nil {
 		return fmt.Errorf("load notification digest recipient: %w", err)
 	}
-	body := renderDailyDigestBody(items, total)
+	body := renderDailyDigestBody(items, total, s.publicURL)
 	preferencesURL := ""
 	if s.publicURL != "" {
 		preferencesURL = s.publicURL + "/settings?tab=notifications"
@@ -981,13 +1002,17 @@ func (s *Service) discardMutedDigestItems(ctx context.Context, userID, deliveryI
 	return err
 }
 
-func renderDailyDigestBody(items []models.UserNotificationDigestItem, total int) string {
+func renderDailyDigestBody(items []models.UserNotificationDigestItem, total int, publicURL string) string {
 	const maxBodyRunes = 1900
 	var builder strings.Builder
 	for index, item := range items {
 		line := fmt.Sprintf("%d. %s", index+1, truncateRunes(strings.Join(strings.Fields(item.Title), " "), 120))
 		if body := strings.TrimSpace(item.Body); body != "" {
 			line += " — " + truncateRunes(strings.Join(strings.Fields(body), " "), 240)
+		}
+		// Stored hrefs are validated local paths; keep each link on its item's line.
+		if href := strings.TrimSpace(item.Href); href != "" && publicURL != "" && isSafeLocalNotificationHref(href) {
+			line += " " + publicURL + href
 		}
 		if index > 0 {
 			line = "\n" + line

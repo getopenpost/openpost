@@ -35,7 +35,8 @@ const acceptedWorkspace = {
 	role: 'editor',
 	sso_required: false,
 	sso_authenticated: true,
-	sso_identity_linked: true
+	sso_identity_linked: true,
+	review_only_access: false
 } satisfies Workspace;
 
 describe('invitation acceptance refresh recovery', () => {

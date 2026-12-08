@@ -562,6 +562,7 @@ export interface Workspace {
   can_edit?: boolean;
   can_connect?: boolean;
   can_approve?: boolean;
+  review_only_access?: boolean;
   client_reviews_enabled?: boolean;
   sso_required?: boolean;
   sso_authenticated?: boolean;

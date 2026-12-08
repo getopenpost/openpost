@@ -14,6 +14,9 @@
 	import {
 		isBrowserHandledClick,
 		isNavigationItemActive,
+		canReviewInWorkspace,
+		isConfinedClient,
+		isNavigationItemAvailable,
 		makeNavigation,
 		overviewNavigation,
 		primaryNavigation,
@@ -42,6 +45,8 @@
 		inboxUnreadQueryOptions,
 		inboxUnreadTotal
 	} from '#lib/query/inbox.ts';
+	import { publicationReviewInboxQueryOptions } from '@openpost/query-catalog';
+	import { publicationReviewQueryAPI } from '#lib/query/publication-reviews.ts';
 
 	let authState = $derived($auth);
 	let createWorkspaceOpen = $state(false);
@@ -70,21 +75,37 @@
 	const workspaceItems = $derived(
 		[...overviewNavigation, ...makeNavigation]
 			.filter((item) => item.id !== 'ideate' || workspaceCtx.currentWorkspace?.can_edit)
+			.filter((item) => isNavigationItemAvailable(item, workspaceCtx.currentWorkspace))
 			.map(withPresentation)
 	);
 	const footerItems = $derived(
 		primaryNavigation
 			.filter((item) => item.id === 'accounts' || item.id === 'settings')
+			.filter((item) => isNavigationItemAvailable(item, workspaceCtx.currentWorkspace))
 			.map(withPresentation)
 	);
-	const inboxSummary = createQuery(() =>
-		inboxUnreadQueryOptions(workspaceCtx.currentWorkspace?.id ?? '')
-	);
+	const confined = $derived(isConfinedClient(workspaceCtx.currentWorkspace));
+	const inboxSummary = createQuery(() => ({
+		...inboxUnreadQueryOptions(workspaceCtx.currentWorkspace?.id ?? ''),
+		...(confined ? { enabled: false } : {})
+	}));
 	const inboxUnread = $derived(inboxUnreadTotal(inboxSummary.data));
+	// Posts waiting for this client, from the same read the Review page shows.
+	const reviewInbox = createQuery(() => ({
+		...publicationReviewInboxQueryOptions(
+			publicationReviewQueryAPI,
+			workspaceCtx.currentWorkspace?.id ?? ''
+		),
+		enabled:
+			Boolean(workspaceCtx.currentWorkspace?.client_reviews_enabled) &&
+			canReviewInWorkspace(workspaceCtx.currentWorkspace)
+	}));
+	const reviewsWaiting = $derived(reviewInbox.data?.items.length ?? 0);
 	function navigationBadge(id: PrimaryNavigationItem['id']) {
+		if (id === 'review') return reviewsWaiting;
 		return id === 'communications' ? inboxUnread : 0;
 	}
-	const showPlanner = $derived(!sidebar.isMobile && sidebar.state === 'expanded');
+	const showPlanner = $derived(!confined && !sidebar.isMobile && sidebar.state === 'expanded');
 	const showDrafts = $derived(sidebarPreferences.draftsVisible && showPlanner);
 
 	function navigationIcon(id: PrimaryNavigationItem['id']): ThemeIconRole {
@@ -93,6 +114,8 @@
 				return 'compose';
 			case 'publications':
 				return 'publications';
+			case 'review':
+				return 'check';
 			case 'analytics':
 				return 'analytics';
 			case 'ideate':
@@ -118,6 +141,8 @@
 				return m.common_new_post();
 			case 'publications':
 				return m.common_posts();
+			case 'review':
+				return m.nav_review();
 			case 'analytics':
 				return m.common_analytics();
 			case 'ideate':
@@ -208,7 +233,11 @@
 						{@const active = isSidebarNavigationItemActive(item)}
 						{@const badge = navigationBadge(item.id)}
 						{@const label =
-							badge > 0 ? m.nav_unread_label({ label: item.label, count: badge }) : item.label}
+							badge === 0
+								? item.label
+								: item.id === 'review'
+									? m.nav_waiting_label({ label: item.label, count: badge })
+									: m.nav_unread_label({ label: item.label, count: badge })}
 						<Sidebar.MenuButton
 							isActive={active}
 							class="h-9 text-sm [@media(pointer:coarse)]:h-11"
@@ -339,25 +368,25 @@
 				{/snippet}
 			</Tip>
 		{/if}
-		<Sidebar.Menu>
-			<Sidebar.MenuItem>
-				<Sidebar.MenuButton
-					class="h-9 text-sm text-sidebar-foreground/70 [@media(pointer:coarse)]:h-11"
-					tooltipContent={commandPaletteTooltip}
-					aria-keyshortcuts={isApplePlatform() ? 'Meta+K' : 'Control+K'}
-					data-testid="sidebar-command-palette"
-					onclick={openCommandPalette}
-				>
-					<ThemeIcon role="search" class="size-4" />
-					<span class="min-w-0 flex-1 truncate">{m.command_palette_open()}</span>
-					<kbd
-						dir="ltr"
-						class="ms-auto shrink-0 font-sans text-xs text-sidebar-foreground/55 group-data-[collapsible=icon]:hidden"
-						>{commandPaletteShortcut}</kbd
+		{#if !confined}<Sidebar.Menu>
+				<Sidebar.MenuItem>
+					<Sidebar.MenuButton
+						class="h-9 text-sm text-sidebar-foreground/70 [@media(pointer:coarse)]:h-11"
+						tooltipContent={commandPaletteTooltip}
+						aria-keyshortcuts={isApplePlatform() ? 'Meta+K' : 'Control+K'}
+						data-testid="sidebar-command-palette"
+						onclick={openCommandPalette}
 					>
-				</Sidebar.MenuButton>
-			</Sidebar.MenuItem>
-		</Sidebar.Menu>
+						<ThemeIcon role="search" class="size-4" />
+						<span class="min-w-0 flex-1 truncate">{m.command_palette_open()}</span>
+						<kbd
+							dir="ltr"
+							class="ms-auto shrink-0 font-sans text-xs text-sidebar-foreground/55 group-data-[collapsible=icon]:hidden"
+							>{commandPaletteShortcut}</kbd
+						>
+					</Sidebar.MenuButton>
+				</Sidebar.MenuItem>
+			</Sidebar.Menu>{/if}
 	</Sidebar.Header>
 
 	<Sidebar.Content class="gap-4 overflow-y-auto px-2 py-2">

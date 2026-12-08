@@ -9,7 +9,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/services/notifications"
-	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -285,6 +284,10 @@ func notificationMuteActor(ctx context.Context) notifications.MuteActor {
 	return workspaceActor(ctx, middleware.GetUserID(ctx))
 }
 
+// requireWorkspaceAccess guards the caller's own notifications in a workspace.
+// A review-only client keeps them: they are how a review request arrives, and
+// the rows are selected by recipient, never by workspace alone.
 func (h *NotificationHandler) requireWorkspaceAccess(ctx context.Context, workspaceID string) error {
-	return requireWorkspaceLevel(ctx, h.db, workspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead)
+	_, err := requireReviewScope(ctx, h.db, workspaceID, middleware.GetUserID(ctx))
+	return err
 }

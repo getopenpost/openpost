@@ -33,7 +33,7 @@ func TestPublicationListSearchFoldsAccentsAndMatchesWordPrefixes(t *testing.T) {
 	handler := &PublicationHandler{db: db}
 	search := func(term string) []string {
 		t.Helper()
-		page, err := handler.listPublicationsPage(context.Background(), &ListPublicationsInput{WorkspaceID: "workspace-1", Search: term, Limit: 50})
+		page, err := handler.listPublicationsPage(context.Background(), &ListPublicationsInput{WorkspaceID: "workspace-1", Search: term, Limit: 50}, "")
 		require.NoError(t, err)
 		ids := make([]string, 0, len(page.Body))
 		for _, publication := range page.Body {

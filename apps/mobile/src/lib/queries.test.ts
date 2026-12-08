@@ -67,6 +67,7 @@ describe("mobile identity projections", () => {
 
   const workspaceFixture: Workspace = {
     id: "workspace-1",
+    review_only_access: false,
     name: "Studio",
     avatar_url: "https://cdn.example.com/workspace.png",
     color: "#123456",

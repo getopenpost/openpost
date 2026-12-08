@@ -8,12 +8,10 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { sidebarPreferences } from '#lib/stores/sidebar-preferences.svelte.ts';
+	import { appEntryPath } from '#lib/app-navigation.ts';
 
 	const openComposer = sidebarPreferences.shouldOpenComposer(page.url.search !== '');
 	if (openComposer) sidebarPreferences.requestComposer();
-	$effect(() => {
-		if (!openComposer) void goto(resolveAppPath('/publications'), { replaceState: true });
-	});
 
 	onNavigate(({ to, shallow, type }) => {
 		if (shallow && type === 'goto') return;
@@ -22,8 +20,9 @@
 
 	let handoffSelected = $state(false);
 	$effect(() => {
-		if (workspaceCtx.currentWorkspace && !workspaceCtx.currentWorkspace.can_edit)
-			void goto(resolveAppPath('/publications'), { replaceState: true });
+		const workspace = workspaceCtx.currentWorkspace;
+		if (!openComposer || (workspace && !workspace.can_edit))
+			void goto(resolveAppPath(appEntryPath(workspace)), { replaceState: true });
 	});
 </script>
 

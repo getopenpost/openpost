@@ -19,6 +19,7 @@
 	import { getUiMessages } from '../../messages.js';
 	import BloomGroup from './bloom-group.svelte';
 	import { listLabels, snapToDevice } from './cartesian.js';
+	import { ChartSpotlight, FramePointer, wrappingPosition } from './chart-interaction.svelte.js';
 	import { svgId, themeFill } from './dither-context.svelte.js';
 
 	/**
@@ -97,8 +98,7 @@
 	let host: HTMLDivElement;
 	let box = $state({ baseCell: 2, dpr: 1, width: 0 });
 	let scale = $state(1);
-	let hovered = $state<number | null>(null);
-	let locked = $state<number | null>(null);
+	const spotlight = new ChartSpotlight(() => interactive);
 	let scrub = $state<{ axis: number; glide: boolean; visible: boolean } | null>(null);
 	let readoutEl = $state<HTMLDivElement>();
 
@@ -246,8 +246,7 @@
 		return result;
 	});
 
-	const focus = $derived(interactive ? (hovered ?? locked) : null);
-	const opacityOf = (index: number) => (focus === null || focus === index ? 1 : DIMMED);
+	const opacityOf = (index: number) => (spotlight.dims(index) ? DIMMED : 1);
 	const scrubbing = $derived(interactive && scrub?.visible === true);
 	const axis = $derived(scrub?.axis ?? 0);
 	const activeAxis = $derived(scrubbing ? axis : null);
@@ -283,8 +282,6 @@
 		el.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(topPx)}px, 0)`;
 	});
 
-	let pointerFrame = 0;
-	let pointer: Vec | null = null;
 	const hide = () => {
 		if (scrub) scrub = { ...scrub, glide: false, visible: false };
 	};
@@ -298,35 +295,14 @@
 		if (scrub?.axis === next && scrub.visible) return;
 		scrub = { axis: next, glide: scrub?.visible === true, visible: true };
 	};
-	const onpointermove = (event: PointerEvent) => {
-		const rect = (event.currentTarget as SVGElement).getBoundingClientRect();
-		pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-		if (pointerFrame !== 0) return;
-		pointerFrame = requestAnimationFrame(() => {
-			pointerFrame = 0;
-			if (pointer !== null) update(pointer);
-		});
-	};
-	const onpointerleave = () => {
-		pointer = null;
-		cancelAnimationFrame(pointerFrame);
-		pointerFrame = 0;
-		hide();
-	};
+	const pointer = new FramePointer(update, hide);
 	const onkeydown = (event: KeyboardEvent) => {
 		if (event.key === 'Escape') {
 			hide();
-			locked = null;
+			spotlight.locked = null;
 			return;
 		}
-		const count = axes.length;
-		const current = scrub?.visible === true ? scrub.axis : -1;
-		const steps: Record<string, number> = { ArrowDown: 1, ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1 };
-		const step = steps[event.key];
-		let next: number | undefined;
-		if (step !== undefined) next = current === -1 ? 0 : (current + step + count) % count;
-		else if (event.key === 'Home') next = 0;
-		else if (event.key === 'End') next = count - 1;
+		const next = wrappingPosition(event.key, scrub?.visible === true ? scrub.axis : -1, axes.length);
 		if (next === undefined) return;
 		event.preventDefault();
 		event.stopPropagation();
@@ -336,7 +312,6 @@
 		if (scrub?.visible) return;
 		scrub = { axis: scrub?.axis ?? 0, glide: false, visible: true };
 	};
-	$effect(() => () => cancelAnimationFrame(pointerFrame));
 </script>
 
 <div class="radar {className}" data-testid={testId}>
@@ -361,8 +336,8 @@
 					width={side}
 					height={plotHeight}
 					viewBox="0 0 {side} {plotHeight}"
-					onpointermove={interactive ? onpointermove : undefined}
-					onpointerleave={interactive ? onpointerleave : undefined}
+					onpointermove={interactive ? pointer.move : undefined}
+					onpointerleave={interactive ? pointer.leave : undefined}
 				>
 					<g transform="translate({side / 2} {plotHeight / 2})" fill="none" class="grid">
 						{#each { length: ringCount } as _, ring (ring)}
@@ -435,7 +410,7 @@
 					<div class="dither-readout-label">{axes[axis] ?? ''}</div>
 					<div class="dither-readout-rows">
 						{#each rows as row, index (row.label)}
-							<div class="dither-readout-row" class:dim={focus !== null && focus !== index}>
+							<div class="dither-readout-row" class:dim={spotlight.dims(index)}>
 								<span class="dither-swatch" style:background={cssColor(row.color)}></span>
 								<span class="dither-readout-name">{row.label}</span>
 								<span class="dither-readout-value">{row.value}</span>
@@ -458,21 +433,13 @@
 					<button
 						type="button"
 						class="dither-legend-item interactive"
-						class:dim={focus !== null && focus !== shape.index}
-						aria-pressed={locked === shape.index}
+						class:dim={spotlight.dims(shape.index)}
 						aria-label={messages.chart_spotlight(shape.label)}
-						onpointerenter={() => (hovered = shape.index)}
-						onpointerleave={() => (hovered = null)}
-						onfocus={() => (hovered = shape.index)}
-						onblur={() => (hovered = null)}
-						onclick={() => (locked = locked === shape.index ? null : shape.index)}
-						onkeydown={(event) => {
-							if (event.key === 'Escape') locked = null;
-						}}
+						{...spotlight.legend(shape.index)}
 						><span class="dither-swatch" style:background={cssColor(shape.color)}></span>{shape.label}</button
 					>
 				{:else}
-					<span class="dither-legend-item" class:dim={focus !== null && focus !== shape.index}
+					<span class="dither-legend-item" class:dim={spotlight.dims(shape.index)}
 						><span class="dither-swatch" style:background={cssColor(shape.color)}></span>{shape.label}</span
 					>
 				{/if}

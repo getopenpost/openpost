@@ -1,6 +1,19 @@
 <script lang="ts">
 	import { Calendar as CalendarPrimitive } from 'bits-ui';
-	import * as CalendarParts from './index.js';
+	import CalendarCaption from './calendar-caption.svelte';
+	import CalendarCell from './calendar-cell.svelte';
+	import CalendarDay from './calendar-day.svelte';
+	import CalendarGrid from './calendar-grid.svelte';
+	import CalendarGridBody from './calendar-grid-body.svelte';
+	import CalendarGridHead from './calendar-grid-head.svelte';
+	import CalendarGridRow from './calendar-grid-row.svelte';
+	import CalendarHeadCell from './calendar-head-cell.svelte';
+	import CalendarHeader from './calendar-header.svelte';
+	import CalendarMonth from './calendar-month.svelte';
+	import CalendarMonths from './calendar-months.svelte';
+	import CalendarNav from './calendar-nav.svelte';
+	import CalendarNextButton from './calendar-next-button.svelte';
+	import CalendarPrevButton from './calendar-prev-button.svelte';
 	import { cn, type WithoutChildrenOrChild } from '../../utils.js';
 	import type { ButtonVariant } from '../button/button.svelte';
 	import { isEqualMonth, type DateValue } from '@internationalized/date';
@@ -67,15 +80,15 @@ get along, so we shut typescript up by casting `value` to `never`.
 	{...restProps}
 >
 	{#snippet children({ months, weekdays })}
-		<CalendarParts.Months>
-			<CalendarParts.Nav>
-				<CalendarParts.PrevButton variant={buttonVariant} />
-				<CalendarParts.NextButton variant={buttonVariant} />
-			</CalendarParts.Nav>
+		<CalendarMonths>
+			<CalendarNav>
+				<CalendarPrevButton variant={buttonVariant} />
+				<CalendarNextButton variant={buttonVariant} />
+			</CalendarNav>
 			{#each months as month, monthIndex (month)}
-				<CalendarParts.Month>
-					<CalendarParts.Header>
-						<CalendarParts.Caption
+				<CalendarMonth>
+					<CalendarHeader>
+						<CalendarCaption
 							{captionLayout}
 							months={monthsProp}
 							{monthFormat}
@@ -89,38 +102,38 @@ get along, so we shut typescript up by casting `value` to `never`.
 						{#if captionAction && monthIndex === 0}
 							{@render captionAction()}
 						{/if}
-					</CalendarParts.Header>
-					<CalendarParts.Grid>
-						<CalendarParts.GridHead>
-							<CalendarParts.GridRow class="select-none">
+					</CalendarHeader>
+					<CalendarGrid>
+						<CalendarGridHead>
+							<CalendarGridRow class="select-none">
 								{#each weekdays as weekday (weekday)}
-									<CalendarParts.HeadCell>
+									<CalendarHeadCell>
 										{isArabicLocale || weekdayFormat === 'narrow' ? weekday : weekday.slice(0, 2)}
-									</CalendarParts.HeadCell>
+									</CalendarHeadCell>
 								{/each}
-							</CalendarParts.GridRow>
-						</CalendarParts.GridHead>
-						<CalendarParts.GridBody>
+							</CalendarGridRow>
+						</CalendarGridHead>
+						<CalendarGridBody>
 							{#each month.weeks as weekDates (weekDates)}
-								<CalendarParts.GridRow class="mt-2 w-full">
+								<CalendarGridRow class="mt-2 w-full">
 									{#each weekDates as date (date)}
-										<CalendarParts.Cell {date} month={month.value}>
+										<CalendarCell {date} month={month.value}>
 											{#if day}
 												{@render day({
 													day: date,
 													outsideMonth: !isEqualMonth(date, month.value)
 												})}
 											{:else}
-												<CalendarParts.Day />
+												<CalendarDay />
 											{/if}
-										</CalendarParts.Cell>
+										</CalendarCell>
 									{/each}
-								</CalendarParts.GridRow>
+								</CalendarGridRow>
 							{/each}
-						</CalendarParts.GridBody>
-					</CalendarParts.Grid>
-				</CalendarParts.Month>
+						</CalendarGridBody>
+					</CalendarGrid>
+				</CalendarMonth>
 			{/each}
-		</CalendarParts.Months>
+		</CalendarMonths>
 	{/snippet}
 </CalendarPrimitive.Root>

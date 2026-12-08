@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -143,73 +145,137 @@ func TestPostScheduleCommandUpdatesAndEnqueues(t *testing.T) {
 	}
 }
 
-func TestPostRenditionsMapYouTubeVideoFields(t *testing.T) {
-	flags := postActionFlags{
-		title:            "Internal draft",
-		videoTitle:       "Launch walkthrough",
-		videoDescription: "Full product demo.",
-		privacy:          "unlisted",
-	}
-	renditions := buildPublicationRenditions(
-		"long_video",
-		"fallback body",
-		flags,
-		[]api.SocialAccount{{ID: "acc_youtube", Platform: "youtube"}},
-		[]string{"acc_youtube"},
-		[]api.PublicationMediaInput{{MediaID: "med_video", Role: "attachment"}},
-	)
+func TestPostCreateMapsFormatsToDestinationPayloads(t *testing.T) {
+	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
 
-	if len(renditions) != 1 {
-		t.Fatalf("renditions = %+v", renditions)
-	}
-	got := renditions[0]
-	if got.Title != "Launch walkthrough" {
-		t.Fatalf("title = %q", got.Title)
-	}
-	if got.Description != "Full product demo." || got.Body != "Full product demo." {
-		t.Fatalf("description/body = %q/%q", got.Description, got.Body)
-	}
-	if got.Settings["privacy"] != "unlisted" || got.Settings["title"] != "Launch walkthrough" || got.Settings["description"] != "Full product demo." {
-		t.Fatalf("settings = %+v", got.Settings)
-	}
-	if len(got.Media) != 1 || got.Media[0].MediaID != "med_video" {
-		t.Fatalf("media = %+v", got.Media)
+	const linkURL = "https://example.com/launch"
+	for _, tc := range []struct {
+		name, profile, accounts string
+		flags                   []string
+		want                    []api.RenditionInput
+	}{
+		{
+			name: "link share", profile: "link_share", accounts: "facebook,bluesky",
+			flags: []string{"--url", linkURL, "--title", "Launch", "--description", "Release notes"},
+			want: []api.RenditionInput{
+				{SocialAccountID: "acc_fb", Profile: "link_share", Body: "Release notes", Title: "Launch", Description: "Release notes",
+					Settings: map[string]any{"url": linkURL}},
+				{SocialAccountID: "acc_bsky", Profile: "link_share", Body: "Release notes", Title: "Launch", Description: "Release notes",
+					Settings: map[string]any{"link_url": linkURL, "link_title": "Launch", "link_description": "Release notes"}},
+			},
+		},
+		{
+			name: "short video", profile: "short_video", accounts: "youtube,tiktok",
+			flags: []string{"--video-title", "Walkthrough", "--video-description", "Full demo.", "--caption", "Social caption", "--media", "med_video"},
+			want: []api.RenditionInput{
+				{SocialAccountID: "acc_yt", Profile: "short_video", Body: "Full demo.", Title: "Walkthrough", Description: "Full demo.",
+					Settings: map[string]any{"privacy": "private", "title": "Walkthrough", "description": "Full demo."},
+					Media:    []api.PublicationMediaInput{{MediaID: "med_video", Role: "attachment"}}},
+				{SocialAccountID: "acc_tt", Profile: "short_video", Body: "Social caption",
+					Settings: map[string]any{"content_posting_method": "DIRECT_POST", "privacy_level": "SELF_ONLY"},
+					Media:    []api.PublicationMediaInput{{MediaID: "med_video", Role: "attachment"}}},
+			},
+		},
+		{
+			name: "unlisted long video", profile: "long_video", accounts: "youtube",
+			flags: []string{"--title", "Internal draft", "--video-title", "Launch walkthrough", "--video-description", "Full product demo.", "--privacy", "unlisted", "--media", "med_video"},
+			want: []api.RenditionInput{
+				{SocialAccountID: "acc_yt", Profile: "long_video", Body: "Full product demo.", Title: "Launch walkthrough", Description: "Full product demo.",
+					Settings: map[string]any{"privacy": "unlisted", "title": "Launch walkthrough", "description": "Full product demo."},
+					Media:    []api.PublicationMediaInput{{MediaID: "med_video", Role: "attachment"}}},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var accountLists atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.Method + " " + r.URL.Path {
+				case "GET /api/v1/workspaces":
+					_, _ = w.Write([]byte(`[{"id":"ws-1","name":"Production"}]`))
+				case "GET /api/v1/workspaces/ws-1/settings":
+					_, _ = w.Write([]byte(`{"timezone":"UTC"}`))
+				case "GET /api/v1/accounts":
+					if accountLists.Add(1) > 1 {
+						http.Error(w, "account catalog unavailable after initial selection", http.StatusServiceUnavailable)
+						return
+					}
+					_, _ = w.Write([]byte(`[
+						{"id":"acc_fb","platform":"facebook","is_active":true},
+						{"id":"acc_bsky","platform":"bluesky","is_active":true},
+						{"id":"acc_yt","platform":"youtube","is_active":true},
+						{"id":"acc_tt","platform":"tiktok","is_active":true}
+					]`))
+				case "GET /api/v1/media":
+					_, _ = w.Write([]byte(`{"media":[]}`))
+				case "POST /api/v1/publications":
+					var got struct {
+						Renditions []api.RenditionInput `json:"renditions"`
+					}
+					if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+						t.Errorf("decode create body: %v", err)
+						w.WriteHeader(http.StatusBadRequest)
+						return
+					}
+					if !reflect.DeepEqual(got.Renditions, tc.want) {
+						t.Errorf("renditions = %+v, want %+v", got.Renditions, tc.want)
+					}
+					_, _ = w.Write([]byte(`{"id":"pub_1"}`))
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer srv.Close()
+
+			args := []string{"--instance", srv.URL, "--token", "op_cli_test", "--workspace", "Production",
+				"post", "create", "--content-profile", tc.profile, "--accounts", tc.accounts}
+			out, err := executeRootCaptureStdout(t, append(args, tc.flags...)...)
+			if err != nil || !strings.Contains(out, "pub_1") {
+				t.Fatalf("post create output = %q, err = %v", out, err)
+			}
+		})
 	}
 }
 
-func TestPostRenditionsMapMixedShortVideoTargets(t *testing.T) {
-	flags := postActionFlags{
-		videoTitle:       "YouTube Short title",
-		videoDescription: "YouTube Short description.",
-		caption:          "Social caption",
-		tiktokMethod:     "DIRECT_POST",
-		tiktokPrivacy:    "SELF_ONLY",
-	}
-	renditions := buildPublicationRenditions(
-		"short_video",
-		"",
-		flags,
-		[]api.SocialAccount{
-			{ID: "acc_youtube", Platform: "youtube"},
-			{ID: "acc_tiktok", Platform: "tiktok"},
-		},
-		[]string{"acc_youtube", "acc_tiktok"},
-		nil,
-	)
+func TestDirectPostActionsUseCurrentRevision(t *testing.T) {
+	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
+	for _, action := range []string{"cancel", "publish-now"} {
+		t.Run(action, func(t *testing.T) {
+			const postPath = "/api/v1/publications/pub_1"
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.Method + " " + r.URL.Path {
+				case "GET " + postPath:
+					_, _ = w.Write([]byte(`{"id":"pub_1","revision":19}`))
+				case "POST " + postPath + "/" + action:
+					var got struct {
+						ExpectedRevision int `json:"expected_revision"`
+					}
+					if err := json.NewDecoder(r.Body).Decode(&got); err != nil || got.ExpectedRevision != 19 {
+						t.Errorf("mutation revision = %d, want 19 (decode error: %v)", got.ExpectedRevision, err)
+						w.WriteHeader(http.StatusConflict)
+						return
+					}
+					_, _ = w.Write([]byte(`{"message":"accepted","job_id":"job_1","revision":20}`))
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer srv.Close()
 
-	if len(renditions) != 2 {
-		t.Fatalf("renditions = %+v", renditions)
-	}
-	youtube := renditions[0]
-	tiktok := renditions[1]
-	if youtube.Title != "YouTube Short title" || youtube.Description != "YouTube Short description." || youtube.Body != "YouTube Short description." {
-		t.Fatalf("youtube rendition = %+v", youtube)
-	}
-	if tiktok.Body != "Social caption" || tiktok.Title != "" || tiktok.Description != "" {
-		t.Fatalf("tiktok rendition = %+v", tiktok)
-	}
-	if tiktok.Settings["content_posting_method"] != "DIRECT_POST" || tiktok.Settings["privacy_level"] != "SELF_ONLY" {
-		t.Fatalf("tiktok settings = %+v", tiktok.Settings)
+			out, err := executeRootCaptureStdout(t, "--instance", srv.URL, "--token", "op_cli_test", "--json", "post", action, "pub_1")
+			if err != nil {
+				t.Fatalf("post %s: %v", action, err)
+			}
+			var got struct {
+				Message  string `json:"message"`
+				JobID    string `json:"job_id"`
+				Revision int    `json:"revision"`
+			}
+			if err := json.Unmarshal([]byte(out), &got); err != nil || got.Message != "accepted" || got.JobID != "job_1" || got.Revision != 20 {
+				t.Fatalf("post %s receipt = %s (decode error: %v)", action, out, err)
+			}
+		})
 	}
 }
 
@@ -217,7 +283,7 @@ func TestPostStoryRenditionsOnlyWriteAcceptedSettings(t *testing.T) {
 	renditions := buildPublicationRenditions(
 		"story",
 		"Story caption",
-		postActionFlags{},
+		postFormatFlags{},
 		[]api.SocialAccount{
 			{ID: "acc_instagram", Platform: "instagram"},
 			{ID: "acc_facebook", Platform: "facebook"},

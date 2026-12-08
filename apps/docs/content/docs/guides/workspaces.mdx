@@ -51,6 +51,8 @@ A workspace always needs at least one active admin, so make someone else admin b
 
 If you post on behalf of clients, they can approve each post before it goes out. Invite them with the **Client** role first.
 
+On your own server, client review is off until you set `OPENPOST_CLIENT_REVIEWS_ENABLED=true`. See [configuration](/self-hosting/configuration#other-deployment-variables).
+
 <Steps>
   <Step title="Finish the post.">Text, accounts, media, and any per-account changes.</Step>
   <Step title="Open Post settings and choose Send to client.">
@@ -68,7 +70,23 @@ If you post on behalf of clients, they can approve each post before it goes out.
   </Step>
 </Steps>
 
-Editing the post after you send it needs a new approval. If it was already queued, the edit takes it out of the queue and back to a draft. The post keeps a history of every version sent and every decision.
+Editing the post after you send it needs a new approval. If it was already queued, the edit takes it out of the queue and back to a draft. The post keeps a history of every version sent and every decision. When a client asks for changes, their feedback shows in the composer the next time you open the post.
+
+### Send several posts at once
+
+On **Posts**, choose **Select drafts**, tick the drafts for one client, and choose **Send to client**. Pick the client, add a note if it helps, and send. The client gets one notification and one email for the whole batch instead of one per post. Drafts that are already waiting on a client are left out.
+
+### What the client sees
+
+Clients open **Review** in the sidebar. It lists every post waiting for them, each shown as it was sent, with **Approve this version** and **Request changes**. **Approve all** approves everything in the list in one step.
+
+A post you edited after sending it is never approved by mistake. It is skipped and stays blocked until you send it again.
+
+### Limit clients to review
+
+By default a client can read the workspace's drafts and media library and connect accounts. To keep them to review only, an admin opens **Settings → General** and turns on **Review-only client access** under **Client review**.
+
+Clients then see only the posts sent to them for review plus scheduled and published posts. They cannot open other drafts, open the media library, or connect accounts, and they stop getting notifications about the inbox, accounts, and failed posts. The server enforces this for the web app, API, CLI, and MCP alike. API and CLI tokens can turn the setting on but never off; turning it off needs an admin signed in to OpenPost.
 
 ### Require client review for every post
 

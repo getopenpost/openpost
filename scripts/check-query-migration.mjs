@@ -86,9 +86,9 @@ const imperativeReadAllowlist = [
     reason: "one-shot privacy gate for uncaught-error reporting, not render-path server state",
   },
   {
-    file: "apps/mobile/src/app/publications/[id]/edit.tsx",
+    file: "apps/mobile/src/lib/composer/use-composer-delivery.ts",
     endpoint: "/posting-schedules/next-slot",
-    count: 2,
+    count: 1,
     reason: "user-triggered current-slot lookup consumed immediately by the editor mutation",
   },
   {

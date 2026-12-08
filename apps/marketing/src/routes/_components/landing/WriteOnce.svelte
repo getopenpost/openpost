@@ -3,6 +3,7 @@
 	import { fly } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { SocialPreview, createPreviewModel } from '@openpost/social-preview';
+	import { Textarea } from '@openpost/ui/components/textarea';
 	import PostizSocialLogo from '../PostizSocialLogo.svelte';
 	import DraftNextAction from '../tools/DraftNextAction.svelte';
 	import {
@@ -57,14 +58,16 @@
 <div class="write-once">
 	<div class="composer">
 		<label for="write-once-text" class="composer-label">Write it once</label>
-		<textarea
+		<Textarea
 			id="write-once-text"
+			unstyled
 			class="focus-ring"
 			bind:value={text}
 			readonly={!ready}
-			rows="8"
+			rows={8}
 			spellcheck="false"
-			maxlength="3000"></textarea>
+			maxlength={3000}
+		/>
 	</div>
 
 	<div class="previews-wrap">
@@ -147,7 +150,7 @@
 		font-size: 14px;
 		font-weight: 600;
 	}
-	textarea {
+	.composer :global(textarea) {
 		flex: 1;
 		width: 100%;
 		min-height: 14rem;
@@ -328,7 +331,7 @@
 		.composer {
 			padding: 16px;
 		}
-		textarea {
+		.composer :global(textarea) {
 			flex: none;
 			height: 11rem;
 			min-height: 0;

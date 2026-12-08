@@ -3,6 +3,7 @@
 	import PageHero from '../_components/PageHero.svelte';
 	import { reveal } from '../_components/motion/reveal';
 	import { resolve } from '$app/paths';
+	import { Input } from '@openpost/ui/components/input';
 	import { onMount } from 'svelte';
 	import { ArrowRight, ExternalLink, Mail, MessageCircle, Search } from '@lucide/svelte';
 	import {
@@ -65,8 +66,8 @@
 			<!-- Filtering needs JavaScript; without it the field stays hidden and every answer shows. -->
 			<div class="faq-search" hidden={!ready}>
 				<Search aria-hidden="true" />
-				<input
-					class="focus-ring"
+				<Input
+					class="h-12 rounded-xl bg-card ps-11 pe-4 text-base md:text-base"
 					type="search"
 					aria-label="Search questions"
 					placeholder="Search questions, for example “trial” or “Instagram”"
@@ -281,16 +282,6 @@
 		height: 1.125rem;
 		color: var(--muted-foreground);
 		pointer-events: none;
-	}
-
-	.faq-search input {
-		width: 100%;
-		min-height: 3rem;
-		padding: 0 1rem 0 2.75rem;
-		border: 1px solid var(--border);
-		border-radius: 0.75rem;
-		background: var(--card);
-		font-size: 1rem;
 	}
 
 	.search-status {

@@ -77,14 +77,17 @@ test.describe("marketing", () => {
       "https://app.openpo.st/settings?tab=billing#billing",
     );
     await expect(page.locator('[role="status"][aria-live="polite"]')).toHaveCount(1);
-    const cards = page.locator(".plan-cards");
+    const table = page.getByRole("table", { name: "Compare Hosted plans" });
     for (const billing of ["monthly", "annual"] as const) {
       await page
         .getByRole("button", { name: billing === "monthly" ? "Monthly" : /^Yearly/ })
         .click();
       for (const plan of planCases) {
-        const header = page.locator(`[data-plan-id="${plan.id}"]`);
-        await expect(header.getByRole("heading", { name: plan.name, exact: true })).toBeVisible();
+        if ((page.viewportSize()?.width ?? 0) < 768)
+          await page.getByRole("button", { name: plan.name, exact: true }).click();
+        const header = table
+          .getByRole("columnheader")
+          .filter({ has: page.getByRole("heading", { name: plan.name, exact: true }) });
         await expect(header).toContainText(`Best for ${plan.audience}.`);
         await expect(
           header.getByRole("link", { name: `Start ${plan.name}`, exact: true }),
@@ -97,11 +100,11 @@ test.describe("marketing", () => {
         await expect(price).toContainText(billing === "monthly" ? "/month" : "/year");
       }
     }
-    await expect(cards.getByRole("heading", { name: "Starter", exact: true })).toHaveCount(0);
-    await expect(cards.getByRole("heading", { name: "Pro", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("region", { name: "Everything in every plan" })).toContainText(
-      "AI writing & image alt text",
-    );
+    await expect(table.getByRole("heading", { name: "Starter", exact: true })).toHaveCount(0);
+    await expect(table.getByRole("heading", { name: "Pro", exact: true })).toHaveCount(0);
+    await expect(
+      table.getByRole("rowheader", { name: "AI writing & image alt text", exact: true }),
+    ).toBeVisible();
     await page.setViewportSize({ width: 320, height: 720 });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

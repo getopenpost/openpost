@@ -215,7 +215,7 @@ const managedCardRequirement = purchaseTerms.card_required
 export const managedPaymentExpectation = purchaseTerms.card_required
 	? `${dueToday} is due today. A card is required at checkout.`
 	: `${dueToday} is due today. No card is required at checkout.`;
-export const managedAccessSummary = `Start with a ${purchaseTerms.trial_days}-day free trial. ${managedCardRequirement}, and you can cancel before the first charge.`;
+const managedAccessSummary = `Start with a ${purchaseTerms.trial_days}-day free trial. ${managedCardRequirement}, and you can cancel before the first charge.`;
 export const managedTrialNote = `${purchaseTerms.trial_days} days free. ${dueToday} today. ${purchaseTerms.card_required ? 'Card required.' : 'No card required.'}`;
 
 const formatUSD = (value: number) => `$${value.toLocaleString('en-US')}`;

@@ -1,49 +1,9 @@
-<script module lang="ts">
-	/** What every plan includes, grouped. The home page shows the first items as one row. */
-	export const everyPlanGroups = [
-		{
-			title: 'Create',
-			items: [
-				'Composer & channel-specific versions',
-				'Image Editor, Video Editor & Recorder',
-				'AI writing & image alt text',
-				'Media library & reusable templates'
-			]
-		},
-		{
-			title: 'Publish and follow up',
-			items: [
-				'Calendar & scheduling',
-				'Comments, replies & supported inboxes',
-				'Analytics for supported accounts'
-			]
-		},
-		{
-			title: 'Connect',
-			items: ['HTTP API, CLI & MCP', 'No additional usage charges']
-		}
-	] as const;
-	export const everyPlanFeatures: readonly string[] = everyPlanGroups.flatMap((group) => [
-		...group.items
-	]);
-</script>
-
 <script lang="ts">
-	import { resolve } from '$app/paths';
 	import { planCatalog } from '@openpost/plan-catalog';
 	import { Button } from '@openpost/ui/components/button';
 	import { appUrl } from '../_marketing';
 	import AnimatedPrice from './AnimatedPrice.svelte';
 	import { reveal, STAGGER_MS } from './motion/reveal';
-
-	interface Props {
-		billingPeriod?: 'monthly' | 'annual';
-		/** `compact` for the home page; `full` adds the billing note and puts the button under the price. */
-		variant?: 'compact' | 'full';
-		/** Adds the agencies link to the Agency card. */
-		agencyLink?: boolean;
-	}
-	let { billingPeriod = 'monthly', variant = 'full', agencyLink = false }: Props = $props();
 
 	type Plan = (typeof planCatalog.plans)[number];
 	const count = (value: number, singular: string, plural = `${singular}s`) =>
@@ -53,11 +13,9 @@
 		plan.limits.team_members === 1
 			? 'Just you'
 			: `${count(plan.limits.team_members, 'person', 'people')} each`;
-	const price = (plan: Plan) =>
-		billingPeriod === 'annual' ? plan.annual_price_usd : plan.monthly_price_usd;
 </script>
 
-<ul class="plan-cards" data-variant={variant}>
+<ul class="plan-cards">
 	{#each planCatalog.plans as plan, index (plan.id)}
 		<li
 			class="plan-card"
@@ -65,48 +23,24 @@
 			data-plan-id={plan.id}
 			use:reveal={{ delay: index * STAGGER_MS }}
 		>
-			<article aria-labelledby={`plan-${variant}-${plan.id}`}>
+			<article aria-labelledby={`plan-${plan.id}`}>
 				<div class="plan-top">
-					<h3 id={`plan-${variant}-${plan.id}`}>{plan.name}</h3>
+					<h3 id={`plan-${plan.id}`}>{plan.name}</h3>
 					{#if plan.featured}<span class="plan-pill">Recommended</span>{/if}
 				</div>
-				{#if variant === 'compact'}
-					<p class="best-for">Best for {plan.best_for}.</p>
-				{/if}
 				<p class="price-line">
-					<AnimatedPrice value={price(plan)} /><span
-						>/{billingPeriod === 'annual' ? 'year' : 'month'}</span
-					>
+					<AnimatedPrice value={plan.monthly_price_usd} /><span>/month</span>
 				</p>
-				{#if variant === 'full'}
-					<p class="billing-note">
-						{billingPeriod === 'annual' ? 'Billed yearly. 2 months free.' : 'Billed monthly.'}
-					</p>
-					<Button
-						href={`${appUrl}/register?plan=${plan.id}&billing_period=${billingPeriod}`}
-						variant={plan.featured ? 'default' : 'outline'}
-						size="lg"
-						class="marketing-cta plan-button">Start {plan.name}</Button
-					>
-					<p class="best-for">Best for {plan.best_for}.</p>
-				{/if}
 				<p class="plan-chip">
 					<span>{workspaces(plan)}</span><span aria-hidden="true">·</span><span>{people(plan)}</span
 					>
 				</p>
-				{#if agencyLink && plan.id === 'agency'}
-					<a class="focus-ring marketing-link agency-link" href={resolve('/agencies')}
-						>See OpenPost for agencies</a
-					>
-				{/if}
-				{#if variant === 'compact'}
-					<Button
-						href={`${appUrl}/register?plan=${plan.id}&billing_period=${billingPeriod}`}
-						variant={plan.featured ? 'default' : 'outline'}
-						size="lg"
-						class="marketing-cta plan-button plan-button--end">Start {plan.name}</Button
-					>
-				{/if}
+				<Button
+					href={`${appUrl}/register?plan=${plan.id}&billing_period=monthly`}
+					variant={plan.featured ? 'default' : 'outline'}
+					size="lg"
+					class="marketing-cta plan-button">Start {plan.name}</Button
+				>
 			</article>
 		</li>
 	{/each}
@@ -152,18 +86,6 @@
 		font-weight: 600;
 		line-height: 1.3;
 	}
-	.best-for {
-		margin-top: 0.375rem;
-		color: var(--muted-foreground);
-		font-size: 1rem;
-		line-height: 1.5;
-		text-wrap: pretty;
-	}
-	.featured .best-for,
-	.featured .price-line > span,
-	.featured .billing-note {
-		color: color-mix(in oklch, var(--marketing-mint-ink) 82%, transparent);
-	}
 	.price-line {
 		display: flex;
 		align-items: baseline;
@@ -180,22 +102,18 @@
 		font-weight: 450;
 		letter-spacing: normal;
 	}
-	.billing-note {
-		margin-top: 0.5rem;
-		color: var(--muted-foreground);
-		font-size: 0.875rem;
+	.featured .price-line > span {
+		color: color-mix(in oklch, var(--marketing-mint-ink) 82%, transparent);
 	}
+	/* Cards end on the button. */
 	.plan-card :global(.plan-button) {
 		width: 100%;
-		margin-top: 1.25rem;
+		margin-top: auto;
 	}
 	/* Outline buttons keep a visible edge and readable text on the dark canvas. */
 	:global(.dark) .plan-card:not(.featured) :global(.plan-button) {
 		border-color: var(--foreground);
 		color: var(--foreground);
-	}
-	[data-variant='full'] .best-for {
-		margin-top: 1.25rem;
 	}
 	/* The one thing that differs between plans. */
 	.plan-chip {
@@ -203,7 +121,7 @@
 		flex-wrap: wrap;
 		gap: 0.25rem 0.5rem;
 		align-self: flex-start;
-		margin-top: 1rem;
+		margin-block: 1rem 1.5rem;
 		padding: 0.5rem 0.75rem;
 		border-radius: 0.625rem;
 		background: var(--marketing-blue);
@@ -215,19 +133,6 @@
 	.featured .plan-chip {
 		background: color-mix(in oklch, var(--marketing-mint-ink) 10%, transparent);
 		color: var(--marketing-mint-ink);
-	}
-	/* Compact cards end on the button, aligned across cards of different lengths. */
-	.plan-card :global(.plan-button--end) {
-		margin-top: auto;
-	}
-	[data-variant='compact'] .plan-chip {
-		margin-bottom: 1.25rem;
-	}
-	.agency-link {
-		align-self: flex-start;
-		margin-top: -0.75rem;
-		margin-bottom: 0.75rem;
-		font-size: 0.875rem;
 	}
 	@media (min-width: 56rem) {
 		.plan-cards {

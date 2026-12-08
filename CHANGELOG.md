@@ -4,6 +4,38 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.5.0] - 2026-12-08
+
+### Added
+
+- Clients can see every post waiting for their approval in one review inbox and approve them all at once. A post edited after it was sent is skipped and stays blocked until it is sent again.
+- Authors can send several posts to a client for review in one step. The client gets one notification and one email for the whole batch, and the author gets one notification when the client approves them.
+- Workspace admins can turn on review-only client access. Clients then see only the posts sent to them for review plus scheduled and published posts, and can no longer open other drafts or the media library, or connect accounts. It is off by default.
+- When a client requests changes, the author sees their feedback in the composer.
+- A review shows the name of the team member who sent it, and the sidebar shows clients how many posts are waiting for them.
+- Review-only clients keep the workspace's theme and branding, and see each post's channel and account in the preview.
+- Review-only clients no longer get notifications or emails about the inbox, accounts or failed posts. Turning review-only client access off needs a signed-in browser session, so an API or CLI credential cannot release clients.
+- The calendar marks a scheduled post that needs a client's approval before it can publish, such as one scheduled before the workspace started requiring client review. The day's details also show when a client approved a post.
+- Mention Discord roles, people, `@everyone` and `@here` by typing `@` in a post's Discord tab. OpenPost publishes the real mention tags and pings exactly the mentions you pick.
+- Choose Slovenčina in the web app to use Slovak for sign-in, client review, posts and other translated controls. Untranslated messages use English.
+
+### Fixed
+
+- Daily digest emails now link each item to its post.
+- Reading a post's history or a conversation without access now answers with an access error instead of a server error.
+- Ideate now suggests topics when you use a custom OpenAI-compatible gateway. The default OpenRouter connection still researches recent sources.
+- A destination format specified through the API now stays selected when you open the post in the composer. API clients can still request automatic selection explicitly.
+- Google Business now opens the Google consent flow when you choose Connect on the accounts page.
+- Mastodon mentions now sync when the instance grants the standard read permission. Reconnect once if your existing grant was saved without scopes.
+- A Discord picker selection now pings only the selected text, even when the same message contains a typed mention of the same role or another broadcast. New broadcast selections stay bound to the Discord server where you chose them.
+- Explain what a Discord bot needs when a mention option is unavailable, and document enabling Server Members Intent and the @everyone permission.
+
+### Changed
+
+- Tooltips appear far less often. They stay on unclear icon buttons, shortcuts, status icons, disabled controls and cut-off names, and open after a slightly longer pause.
+- The Discord Mentions settings now appear only on posts that already use them. The `mention_policy` API setting keeps working.
+- Discord permission changes reach OpenPost within a minute instead of 15 minutes.
+
 ## [9.4.0] - 2026-12-07
 
 ### Added

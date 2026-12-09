@@ -4,6 +4,30 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.6.0] - 2026-12-09
+
+### Added
+
+- Instance administrators can create a ready-to-use account, optionally with a complimentary plan and workspace, from Settings > Instance > Users or with `openpost create-account`, even when registration is closed.
+- Theme Studio at `/themes`: a full-screen place to build brand themes from a style, brand colour, background, fonts, corners and spacing, with a live preview, readability checks, undo, and keyboard save. Fine-tune, fonts, code and revisions stay one tab away.
+- Theme Studio sets the organization default and each workspace's theme in one list, so every client workspace can carry its own brand.
+- Built-in styles with a tinted background now offer a tone: Warm, Gray or Slate.
+
+### Fixed
+
+- People invited to a workspace can now create their account on Hosted while the waitlist is on, without choosing a plan, and land on the invitation after verifying their email.
+- Tabs and segmented controls now show a clearly selected segment (fill, border and heavier label), a visible hover, and comfortable label padding in every built-in style and both colour schemes.
+- Media tag filters render as proper chips with a visible fill and border, a clear hover and selected state, and a labelled "Manage tags" action.
+- Settings now uses the section rail from 1280px wide and the section picker below that, so settings panels keep a usable width on laptops and tablets.
+- Timezone names in settings show today's offset name, such as Western European Time for Lisbon, instead of the historical one from 1970.
+
+### Changed
+
+- App branding is now organization branding: one name and square logo that organization owners and admins can show instead of OpenPost in every workspace, client workspaces included. Turning it off keeps the name and logo for later. Workspace overrides, dark logos and wordmarks are removed; each workspace keeps its own avatar.
+- `PUT /api/v1/app-branding/{workspace_id}` replaces the separate organization and workspace branding writes and takes `enabled` with a `profile` of `display_name` and an optional `logo`.
+- Inviting someone or changing a member's role now explains each role: Admin, Editor, Client and Viewer each show one line on what they can and cannot do.
+- A brand kit that you cannot edit now says that only workspace admins and editors can change it.
+
 ## [9.5.2] - 2026-12-09
 
 ### Fixed

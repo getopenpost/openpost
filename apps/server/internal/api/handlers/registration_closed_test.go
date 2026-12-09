@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/sessions"
+	"github.com/openpost/backend/internal/services/waitlist"
 	"github.com/openpost/backend/internal/services/workspaceteam"
 	"github.com/stretchr/testify/require"
 )
@@ -71,4 +72,39 @@ func TestClosedRegistrationAdmitsTheFirstAccountAndInvitees(t *testing.T) {
 	users, err := db.NewSelect().Model((*models.User)(nil)).Count(t.Context())
 	require.NoError(t, err)
 	require.EqualValues(t, 2, users)
+}
+
+func TestHostedWaitlistAdmitsInviteesWithoutAPurchaseChoice(t *testing.T) {
+	t.Parallel()
+
+	db := createHandlerTestDB(t)
+	handler := NewAuthHandler(db, auth.NewService("hosted-invitee-handler-secret"), nil, nil, nil, false)
+	handler.SetSessionService(sessions.NewService(db))
+	handler.SetWaitlist(waitlist.NewService(db, ""))
+	handler.SetPurchaseChoices(nil, true)
+	e := echo.New()
+	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
+	handler.Register(api)
+
+	const owner = "owner-1"
+	seedFKWorkspace(t, db, "workspace-1", "", owner)
+	const token = "hosted-invitation-token"
+	_, err := db.NewInsert().Model(&models.WorkspaceInvitation{
+		ID: "invitation-1", WorkspaceID: "workspace-1", Email: "invitee@example.com", Role: "editor",
+		InvitedByUserID: owner, TokenHash: workspaceteam.HashInvitationToken(token), ExpiresAt: time.Now().Add(time.Hour),
+	}).Exec(t.Context())
+	require.NoError(t, err)
+
+	register := func(email, invitationToken string) int {
+		t.Helper()
+		body := map[string]any{"email": email, "password": "password-1234"}
+		if invitationToken != "" {
+			body["invitation_token"] = invitationToken
+		}
+		return jsonRequest(t, e, http.MethodPost, "/api/v1/auth/register", body, "").Code
+	}
+
+	require.Equal(t, http.StatusForbidden, register("invitee@example.com", ""))
+	require.Equal(t, http.StatusForbidden, register("stranger@example.com", token))
+	require.Equal(t, http.StatusOK, register("invitee@example.com", token))
 }

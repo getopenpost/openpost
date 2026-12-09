@@ -2239,6 +2239,7 @@
 	"settings_save_profile": "Save profile",
 	"settings_workspace_image_url": "Workspace image",
 	"settings_change_workspace_image": "Change image",
+	"settings_workspace_image_hint": "Replaces the OpenPost mark in the sidebar. Leave empty to keep the mark.",
 	"settings_workspace_color": "Workspace color",
 	"settings_team_load_failed": "Could not load workspace members.",
 	"settings_invite_email": "Invite email",

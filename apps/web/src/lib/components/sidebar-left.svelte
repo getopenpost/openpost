@@ -286,7 +286,16 @@
 				aria-label={m.app_branding_home({ name: appBranding.profile.display_name })}
 				data-testid="sidebar-home-brand"
 			>
-				<Logo width={24} height={24} showText={false} decorative />
+				{#if currentWorkspaceAvatarURL}
+					<Avatar.Root class="size-7 rounded-md">
+						<Avatar.Image src={currentWorkspaceAvatarURL} alt="" class="object-cover" />
+						<Avatar.Fallback class="rounded-md bg-transparent">
+							<Logo width={24} height={24} showText={false} decorative />
+						</Avatar.Fallback>
+					</Avatar.Root>
+				{:else}
+					<Logo width={24} height={24} showText={false} decorative />
+				{/if}
 			</a>
 			<DropdownMenu.Root>
 				<Tip
@@ -304,11 +313,11 @@
 									aria-label={`${m.sidebar_switch_workspace()}: ${currentWorkspaceName}`}
 									data-testid="workspace-menu-trigger"
 								>
-									{#if sidebar.state === 'collapsed'}
+									{#if sidebar.state === 'collapsed' && currentWorkspaceAvatarURL}
+										<!-- The home mark already shows the workspace image. -->
+										<ThemeIcon role="chevron-down" class="size-4 text-sidebar-foreground/60" />
+									{:else if sidebar.state === 'collapsed'}
 										<Avatar.Root class="size-7 rounded-md">
-											{#if currentWorkspaceAvatarURL}
-												<Avatar.Image src={currentWorkspaceAvatarURL} alt={currentWorkspaceName} />
-											{/if}
 											<Avatar.Fallback
 												class="rounded-md bg-sidebar-accent text-xs font-semibold text-sidebar-foreground"
 											>

@@ -1,33 +1,29 @@
 # App branding
 
-App branding changes the name and artwork inside an authenticated OpenPost workspace. It is independent of the theme library, organization/workspace names and avatars, and the content-creation Brand kit.
+App branding lets an organization show its own name and logo instead of OpenPost inside the authenticated app. It is independent of themes, workspace names and avatars, and the content-creation Brand kit.
 
 ## Configure branding
 
-Organization owners and admins use **Settings → Organization → Appearance → App branding** to set an app display name and images. Workspace admins use **Settings → Workspace → App branding** when the organization permits overrides. The same workspace controls are available in Appearance.
+Organization owners and admins use **Settings → Appearance → Organization branding**. There is one profile per organization: a name (it starts as the organization name) and an optional square logo. A checkbox switches it on or off for every workspace in the organization, client workspaces included. Switching it off keeps the name and logo for later. Workspace admins, members and clients do not see or change it; each workspace still has its own avatar.
 
-The organization default applies immediately to inheriting workspaces. An explicit workspace profile owns a complete snapshot, including copies of inherited image bytes. Changing or resetting an organization logo cannot break an existing workspace override. Disabling overrides removes their content; re-enabling the policy does not restore old branding.
-
-Each profile supports a display name, square logo, optional dark logo, optional horizontal wordmark, and optional dark wordmark. A wordmark replaces the logo-and-text pair in expanded navigation; compact navigation uses the square logo. Missing dark variants use their default image. Failed artwork falls back to another available mark and finally Converge with the display name. Uploaded colors and proportions remain intact.
-
-Names contain 1–60 characters without control characters. Each image accepts PNG, JPEG or WebP up to 1 MiB and 2048 pixels per side. Square logos require equal dimensions. The server fully decodes and normalizes images to PNG, strips embedded metadata, and rejects output larger than 1 MiB. Dark variants require their corresponding default image.
+Names contain 1 to 60 characters without control characters. Logos are square PNG, JPEG or WebP up to 1 MiB and 2048 pixels per side. The server decodes and normalizes them to PNG, strips embedded metadata, and rejects output larger than 1 MiB.
 
 ## Runtime boundary
 
-The web app applies branding to navigation, contextual logos/loading screens, document titles and the browser favicon. Native workspace headers and contextual loading screens resolve the same profile and appearance. Native images receive credentials only for same-origin branding endpoints and stay out of the disk cache.
+The web app applies branding to navigation, contextual logos and loading screens, document titles and the browser favicon. The native app shows the same name and logo in workspace headers. A logo that fails to load falls back to the OpenPost mark with the brand name.
 
-Sign-in and other public entry screens, public profiles, emails, installed PWA/native icons, store listings, documentation, provider authorization, billing/operator identity and technical identifiers retain OpenPost or their existing identity. Branding is not a global string replacement. Custom domains and public entry branding require a separate product boundary.
+Sign-in and other public entry screens, public profiles, emails, installed PWA and native icons, store listings, documentation, provider authorization, billing and operator identity, and technical identifiers keep OpenPost. Branding is not a global string replacement. Custom domains and public entry branding need a separate product boundary.
 
-Web runtime identity is memory-only and bound to the current user and workspace. Workspace changes, sign-out and public routes must never retain another workspace's identity. Missing branding resolves to OpenPost. Theme selection and scheme changes do not mutate branding.
+Web runtime identity is memory-only and bound to the current user and workspace. Workspace changes, sign-out and public routes never keep another workspace's identity. Theme selection and scheme changes do not change branding.
 
 ## Persistence and authorization
 
-`apps/server/internal/services/appbranding` owns validation, resolution, writes, image access and storage cleanup. `app_branding_profiles` stores one organization default and optional workspace snapshots. Organization policy changes and workspace writes take the shared organization fence and recheck authority inside it. Writes compare the expected profile revision; reset profiles retain revision tombstones so a stale editor cannot overwrite a reset.
+`apps/server/internal/services/appbranding` owns validation, writes, image access and storage cleanup. `app_branding_profiles` holds one row per organization with the profile, an `enabled` flag and a revision. Writes take the shared organization fence, recheck that the caller is an organization owner or admin, and compare the expected revision.
 
-Images are saved through `BlobStorage`. An image ID may only retain a current profile image or copy a current organization image into a workspace snapshot. Reads authorize workspace access and current profile reachability; organization-default previews require organization or workspace administration. Responses are private and non-cacheable. Failed writes clean uncommitted objects; replacement, reset, policy removal, workspace deletion, organization deletion and account closure enqueue durable storage cleanup.
+Logos are saved through `BlobStorage`. A save can keep the current logo by id or upload a new one. Anyone who can review in a workspace can read the logo while branding is on; while it is off, only organization owners and admins can. Responses are private and non-cacheable. Failed writes clean uncommitted objects; replacing or removing a logo and deleting the organization enqueue durable storage cleanup.
 
-Huma owns `/app-branding/{workspace_id}` and its organization/workspace writes and image reads. Generated OpenAPI and `@openpost/api-contract` own the transport schema. `@openpost/query-catalog` owns the shared read key and policy. Organization mutations invalidate the branding reads of every loaded workspace in that organization. Desktop web owns editing; native consumes the effective profile.
+Huma owns `GET` and `PUT /app-branding/{workspace_id}` and the logo read. Generated OpenAPI and `@openpost/api-contract` own the transport schema. `@openpost/query-catalog` owns the shared read key and policy. A save invalidates the branding reads of every loaded workspace in the organization.
 
 ## Verify changes
 
-HTTP tests in `apps/server/internal/api/handlers/app_branding_test.go` cover default resolution, organization/workspace permissions, inheritance/reset, revision conflicts, locked overrides, image normalization/access and independent image copies. Migration checks must pass from an empty database. Browser verification covers actual save, reload, workspace inheritance/override, theme changes, failed images, public-entry reset and responsive previews in both schemes. Native verification uses a simulator or device, including a long name and both schemes.
+HTTP tests in `apps/server/internal/api/handlers/app_branding_test.go` cover the default, permissions, switching on and off, revision conflicts, logo validation, privacy while off, and cleanup. `apps/server/internal/database/app_branding_migration_test.go` covers the move from the earlier organization and workspace profiles. `tests/app/settings.spec.ts` covers saving, the sidebar, document title, reload, switching off, and public entry pages.

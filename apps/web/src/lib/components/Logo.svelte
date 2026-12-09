@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { appBrandingImage, type AppBrandingProfile } from '@openpost/query-catalog';
+	import type { AppBrandingProfile } from '@openpost/query-catalog';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	interface Props {
 		class?: string;
@@ -8,7 +8,6 @@
 		showText?: boolean;
 		decorative?: boolean;
 		branding?: AppBrandingProfile;
-		dark?: boolean;
 	}
 
 	let {
@@ -17,25 +16,13 @@
 		height = 28,
 		showText = false,
 		decorative = false,
-		branding,
-		dark
+		branding
 	}: Props = $props();
 	const size = $derived(Math.min(width, height));
 	const profile = $derived(branding ?? appBranding.profile);
-	const isDark = $derived(dark ?? appBranding.dark);
 	let failed = $state<string[]>([]);
-	const wordmark = $derived(showText ? appBrandingImage(profile, isDark, true) : undefined);
-	const logo = $derived(appBrandingImage(profile, isDark));
 	const imageURL = $derived(
-		[
-			wordmark?.url,
-			showText ? profile.wordmark?.url : undefined,
-			logo?.url,
-			profile.logo?.url
-		].find((url) => url && !failed.includes(url))
-	);
-	const showingWordmark = $derived(
-		Boolean(imageURL && showText && [wordmark?.url, profile.wordmark?.url].includes(imageURL))
+		profile.logo?.url && !failed.includes(profile.logo.url) ? profile.logo.url : undefined
 	);
 </script>
 
@@ -43,12 +30,12 @@
 	{#if imageURL}
 		<img
 			src={imageURL}
-			alt={decorative || (showText && !showingWordmark) ? '' : profile.display_name}
+			alt={decorative || showText ? '' : profile.display_name}
 			aria-hidden={decorative ? 'true' : undefined}
-			width={showingWordmark ? 160 : size}
+			width={size}
 			height={size}
 			style:height={`${size}px`}
-			style:max-width={showingWordmark ? '160px' : `${size}px`}
+			style:max-width={`${size}px`}
 			class="min-w-0 shrink-0 object-contain"
 			onerror={() => {
 				if (imageURL) failed = [...failed, imageURL];
@@ -73,7 +60,7 @@
 			</g>
 		</svg>
 	{/if}
-	{#if showText && !showingWordmark}
+	{#if showText}
 		<span
 			class="truncate font-brand leading-none font-semibold tracking-[-0.02em] text-sidebar-foreground"
 			>{profile.display_name}</span

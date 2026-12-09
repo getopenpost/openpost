@@ -26,14 +26,3 @@ export function appBrandingQueryOptions(api: AppBrandingQueryAPI, workspaceId: s
 }
 
 export const defaultAppBranding: AppBrandingProfile = { display_name: "OpenPost" };
-
-// Dark-specific artwork is optional. Uploaded colors are never tinted by themes.
-export function appBrandingImage(profile: AppBrandingProfile, dark: boolean, wordmark = false) {
-  return wordmark
-    ? dark
-      ? (profile.dark_wordmark ?? profile.wordmark)
-      : profile.wordmark
-    : dark
-      ? (profile.dark_logo ?? profile.logo)
-      : profile.logo;
-}

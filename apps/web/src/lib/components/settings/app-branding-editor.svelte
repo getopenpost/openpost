@@ -1,296 +1,213 @@
+<script lang="ts" module>
+	import type { AppBrandingImageInput } from '@openpost/query-catalog';
+
+	export type AppBrandingSave = {
+		enabled: boolean;
+		profile: { display_name: string; logo?: AppBrandingImageInput };
+	};
+</script>
+
 <script lang="ts">
-	import {
-		type AppBrandingProfile,
-		type AppBrandingProfileInput,
-		type AppBrandingSettings,
-		type AppBrandingImageInput
-	} from '@openpost/query-catalog';
+	import { untrack } from 'svelte';
+	import type { AppBrandingProfile, AppBrandingSettings } from '@openpost/query-catalog';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
 	import FileUploadButton from '#lib/components/file-upload-button.svelte';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
-	import { showToast } from '#lib/toast.ts';
-	import { toUserMessage } from '#lib/errors.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { untrack } from 'svelte';
-	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
-	import Logo from '#lib/components/Logo.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import SectionHeader from '#lib/components/section-header.svelte';
 	import SettingsSaveBar from '#lib/components/settings-save-bar.svelte';
-	import { m } from '#lib/paraglide/messages.js';
+	import Logo from '#lib/components/Logo.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 
-	type Slot = 'logo' | 'dark_logo' | 'wordmark' | 'dark_wordmark';
 	let {
 		settings,
-		organization,
 		onSave
 	}: {
 		settings: AppBrandingSettings;
-		organization: boolean;
-		onSave: (
-			profile: AppBrandingProfileInput | null,
-			allow: boolean,
-			expectedRevision: number
-		) => Promise<void>;
+		onSave: (body: AppBrandingSave) => Promise<void>;
 	} = $props();
-	const initialRevision = untrack(() =>
-		organization ? settings.organization_revision : settings.workspace_revision
-	);
-	const initial = untrack(() =>
-		organization
-			? settings.organization_default
-			: (settings.workspace_override ?? settings.organization_default)
-	);
-	const initialAllow = untrack(() => settings.allow_workspace_override);
+
+	const initial = untrack(() => settings.organization);
+	const initialEnabled = untrack(() => settings.enabled);
 	const unsavedChanges = getOptionalUnsavedChanges();
+
+	let enabled = $state(initialEnabled);
 	let name = $state(initial.display_name);
-	let allow = $state(initialAllow);
-	let slots = $state<Partial<Record<Slot, AppBrandingImageInput>>>({});
-	let previews = $state<Partial<Record<Slot, string>>>({});
-	for (const slot of ['logo', 'dark_logo', 'wordmark', 'dark_wordmark'] as const) {
-		if (initial[slot]) {
-			slots[slot] = { id: initial[slot].id };
-			previews[slot] = initial[slot].url;
-		}
-	}
-	let busy = $state(false);
+	let logo = $state<AppBrandingImageInput | undefined>(
+		initial.logo ? { id: initial.logo.id } : undefined
+	);
+	let logoPreview = $state(initial.logo?.url);
+	let reading = $state(false);
+	let saving = $state(false);
 	let error = $state('');
-	let pendingReads = $state(0);
-	let generation = 0;
-	const versions = { logo: 0, dark_logo: 0, wordmark: 0, dark_wordmark: 0 } satisfies Record<
-		Slot,
-		number
-	>;
-	const canEdit = $derived(
-		organization
-			? settings.can_manage_organization
-			: settings.can_manage_workspace && settings.allow_workspace_override
-	);
-	const preview = $derived.by<AppBrandingProfile>(() => {
-		const p: AppBrandingProfile = { display_name: name.trim() || initial.display_name };
-		for (const slot of ['logo', 'dark_logo', 'wordmark', 'dark_wordmark'] as const)
-			if (previews[slot]) p[slot] = { id: slots[slot]?.id ?? slot, url: previews[slot] };
-		return p;
-	});
-	const profile = $derived<AppBrandingProfileInput>({ display_name: name.trim(), ...slots });
+	let upload = 0;
+
 	const dirty = $derived(
-		name !== initial.display_name ||
-			allow !== initialAllow ||
-			(['logo', 'dark_logo', 'wordmark', 'dark_wordmark'] as const).some(
-				(slot) =>
-					(slots[slot]?.id ?? '') !== (initial[slot]?.id ?? '') ||
-					Boolean(slots[slot]?.content_base64)
-			)
+		enabled !== initialEnabled ||
+			name !== initial.display_name ||
+			(logo?.id ?? '') !== (initial.logo?.id ?? '') ||
+			Boolean(logo?.content_base64)
 	);
+	const preview = $derived<AppBrandingProfile>({
+		display_name: name.trim() || initial.display_name,
+		...(logoPreview ? { logo: { id: logo?.id ?? 'preview', url: logoPreview } } : {})
+	});
+
 	$effect(() => {
-		unsavedChanges?.set('app-branding', dirty || pendingReads > 0, m.settings_unsaved_changes());
+		unsavedChanges?.set('app-branding', dirty || reading, m.settings_unsaved_changes());
 		return () => unsavedChanges?.clear('app-branding');
 	});
-	function remove(slot: Slot) {
-		versions[slot]++;
-		delete slots[slot];
-		delete previews[slot];
-		if (slot === 'logo') remove('dark_logo');
-		if (slot === 'wordmark') remove('dark_wordmark');
+
+	function readImage(file: File) {
+		return new Promise<string>((resolve, reject) => {
+			const reader = new FileReader();
+			reader.onload = () => resolve(String(reader.result));
+			reader.onerror = () => reject(new Error(m.app_branding_image_error()));
+			reader.readAsDataURL(file);
+		});
 	}
-	async function upload(slot: Slot, file: File) {
-		const version = ++versions[slot];
-		const currentGeneration = generation;
-		pendingReads++;
+
+	function imageSize(source: string) {
+		return new Promise<{ width: number; height: number }>((resolve, reject) => {
+			const image = new Image();
+			image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight });
+			image.onerror = () => reject(new Error(m.app_branding_image_error()));
+			image.src = source;
+		});
+	}
+
+	async function chooseLogo(file: File) {
+		const current = ++upload;
+		reading = true;
 		error = '';
 		try {
 			if (file.size > 1024 * 1024 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type))
 				throw new Error(m.app_branding_image_help());
-			const data = await new Promise<string>((resolve, reject) => {
-				const reader = new FileReader();
-				reader.onload = () => resolve(String(reader.result));
-				reader.onerror = () => reject(new Error(m.app_branding_image_error()));
-				reader.readAsDataURL(file);
-			});
-			const dimensions = await new Promise<{ width: number; height: number }>((resolve, reject) => {
-				const image = new Image();
-				image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight });
-				image.onerror = () => reject(new Error(m.app_branding_image_error()));
-				image.src = data;
-			});
-			if (
-				dimensions.width > 2048 ||
-				dimensions.height > 2048 ||
-				((slot === 'logo' || slot === 'dark_logo') && dimensions.width !== dimensions.height)
-			)
-				throw new Error(m.app_branding_dimensions());
-			if (version !== versions[slot] || generation !== currentGeneration) return;
-			slots[slot] = { content_base64: data.slice(data.indexOf(',') + 1) };
-			previews[slot] = data;
+			const data = await readImage(file);
+			const { width, height } = await imageSize(data);
+			if (width !== height || width > 2048) throw new Error(m.app_branding_image_help());
+			if (current !== upload) return;
+			logo = { content_base64: data.slice(data.indexOf(',') + 1) };
+			logoPreview = data;
 		} catch (cause) {
-			if (version === versions[slot] && generation === currentGeneration)
+			if (current === upload)
 				error = cause instanceof Error ? cause.message : m.app_branding_image_error();
 		} finally {
-			pendingReads--;
+			if (current === upload) reading = false;
 		}
 	}
-	async function save(reset = false) {
-		busy = true;
+
+	function removeLogo() {
+		upload++;
+		reading = false;
+		logo = undefined;
+		logoPreview = undefined;
+	}
+
+	async function submit() {
+		saving = true;
 		error = '';
 		try {
-			await onSave(reset ? null : profile, allow, initialRevision);
-			showToast(m.app_branding_saved());
+			await onSave({ enabled, profile: { display_name: name.trim(), logo } });
 		} catch (cause) {
 			error = toUserMessage(cause, m.app_branding_save_error());
 		} finally {
-			busy = false;
+			saving = false;
 		}
 	}
-	$effect(() => () => {
-		generation++;
-	});
-	const fields = $derived([
-		{ slot: 'logo' as const, label: m.app_branding_logo() },
-		{ slot: 'dark_logo' as const, label: m.app_branding_dark_logo() },
-		{ slot: 'wordmark' as const, label: m.app_branding_wordmark() },
-		{ slot: 'dark_wordmark' as const, label: m.app_branding_dark_wordmark() }
-	]);
 </script>
 
-<div class="space-y-6" data-testid="app-branding-editor">
+<section
+	class="space-y-5 border-t pt-10"
+	aria-label={m.app_branding_title()}
+	data-testid="app-branding"
+>
+	<SectionHeader title={m.app_branding_title()} description={m.app_branding_description()} />
 	{#if error}<InlineNotice tone="error" message={error} />{/if}
-	{#if !organization && !settings.allow_workspace_override}
-		<p class="text-sm text-muted-foreground">
-			{m.app_branding_locked({ scope: m.common_organization_default() })}
-		</p>
-	{:else if !organization && !settings.workspace_override}
-		<p class="text-sm text-muted-foreground">{m.app_branding_inheriting()}</p>
-	{/if}
 	<form
 		class="space-y-6"
 		onsubmit={(event) => {
 			event.preventDefault();
-			void save();
+			void submit();
 		}}
 	>
-		<fieldset disabled={!canEdit || busy} class="min-w-0 space-y-6">
-			<div class="max-w-md space-y-2">
-				<Label for="app-branding-name">{m.app_branding_display_name()}</Label>
-				<Input
-					id="app-branding-name"
-					bind:value={name}
-					maxlength={60}
-					required
-					aria-describedby="app-branding-name-help"
+		<fieldset disabled={saving} class="min-w-0 space-y-6">
+			<div class="flex items-start gap-3">
+				<Checkbox
+					id="app-branding-enabled"
+					class="mt-0.5"
+					bind:checked={enabled}
+					aria-describedby="app-branding-enabled-help"
 				/>
+				<div class="min-w-0 space-y-1">
+					<Label for="app-branding-enabled">{m.app_branding_enable()}</Label>
+					<p id="app-branding-enabled-help" class="text-sm text-muted-foreground">
+						{m.app_branding_enable_help()}
+					</p>
+				</div>
 			</div>
-			<div class="space-y-3">
-				<p id="app-branding-image-help" class="text-sm text-muted-foreground">
-					{m.app_branding_image_help()}
-					{m.app_branding_dimensions()}
-				</p>
-				<div class="grid gap-x-8 gap-y-6 lg:grid-cols-2">
-					{#each fields as field (field.slot)}
-						{@const disabled =
-							(field.slot === 'dark_logo' && !slots.logo) ||
-							(field.slot === 'dark_wordmark' && !slots.wordmark)}
-						<div class="min-w-0 space-y-2">
-							<p class="text-sm font-medium">{field.label}</p>
-							<div class="flex flex-wrap items-center gap-3">
-								<div
-									class="flex h-14 w-24 shrink-0 items-center justify-center rounded-md border bg-muted/30 p-1"
-								>
-									{#if previews[field.slot]}
-										<img
-											src={previews[field.slot]}
-											alt={field.label}
-											class="max-h-full max-w-full object-contain"
-										/>
-									{:else}
-										<ThemeIcon role="image" class="size-5 text-muted-foreground" />
-									{/if}
-								</div>
-								<FileUploadButton
-									id={`app-branding-${field.slot}`}
-									label={previews[field.slot] ? m.common_replace() : m.common_upload()}
-									accept="image/png,image/jpeg,image/webp"
-									ariaLabel={field.label}
-									ariaDescribedBy="app-branding-image-help"
-									disabled={disabled || !canEdit || busy}
-									onfile={(file) => void upload(field.slot, file)}
-								/>
-								{#if previews[field.slot]}
-									<Button
-										variant="ghost"
-										aria-label={m.media_upload_remove({ name: field.label })}
-										onclick={() => remove(field.slot)}>{m.common_remove()}</Button
-									>
-								{/if}
-							</div>
-							{#if disabled}
-								<p class="text-xs text-muted-foreground">
-									{field.slot === 'dark_logo'
-										? m.app_branding_dark_logo_needs_logo()
-										: m.app_branding_dark_wordmark_needs_wordmark()}
-								</p>
+
+			<div class="grid gap-6 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-start">
+				<div class="space-y-2">
+					<p class="text-sm font-medium">{m.brand_logo()}</p>
+					<div class="flex items-center gap-3">
+						<div
+							class="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted/30"
+						>
+							{#if logoPreview}
+								<img src={logoPreview} alt={m.brand_logo()} class="size-full object-contain" />
+							{:else}
+								<ThemeIcon role="image" class="size-5 text-muted-foreground" />
 							{/if}
 						</div>
-					{/each}
-				</div>
-			</div>
-			{#if organization}
-				<div class="flex items-start justify-between gap-6 border-t pt-5">
-					<div class="space-y-1">
-						<Label for="app-branding-allow">{m.app_branding_allow_overrides()}</Label>
-						<p id="app-branding-allow-help" class="max-w-xl text-sm text-muted-foreground">
-							{m.app_branding_override_help()}
-						</p>
-					</div>
-					<Checkbox
-						id="app-branding-allow"
-						class="after:-inset-x-3.5 after:-inset-y-3.5"
-						bind:checked={allow}
-						aria-describedby="app-branding-allow-help"
-					/>
-				</div>
-			{/if}
-		</fieldset>
-		<section class="space-y-3" aria-label={m.compose_preview()}>
-			<h3 class="text-sm font-medium">{m.compose_preview()}</h3>
-			<div class="grid gap-3 sm:grid-cols-2">
-				{#each [false, true] as dark}
-					<div
-						class="min-w-0 space-y-4 rounded-lg border p-4"
-						style:background={dark ? '#251f1c' : '#faf9f7'}
-						style:color={dark ? '#f4f2ee' : '#302b28'}
-						style:--sidebar-foreground={dark ? '#f4f2ee' : '#302b28'}
-					>
-						<p class="text-xs">{dark ? m.common_dark() : m.sidebar_appearance_light()}</p>
-						<Logo branding={preview} {dark} showText width={28} height={28} />
-						<div class="flex items-center gap-3">
-							<Logo branding={preview} {dark} width={24} height={24} /><span class="text-xs"
-								>{m.app_branding_compact()}</span
-							>
+						<div class="flex flex-wrap gap-2">
+							<FileUploadButton
+								id="app-branding-logo"
+								label={logoPreview ? m.common_replace() : m.common_upload()}
+								accept="image/png,image/jpeg,image/webp"
+								ariaLabel={m.brand_logo()}
+								ariaDescribedBy="app-branding-logo-help"
+								disabled={saving}
+								onfile={(file) => void chooseLogo(file)}
+							/>
+							{#if logoPreview}
+								<Button variant="ghost" onclick={removeLogo}>{m.common_remove()}</Button>
+							{/if}
 						</div>
 					</div>
-				{/each}
+					<p id="app-branding-logo-help" class="text-xs text-muted-foreground">
+						{m.app_branding_image_help()}
+					</p>
+				</div>
+				<div class="max-w-sm min-w-0 space-y-2">
+					<Label for="app-branding-name">{m.app_branding_name()}</Label>
+					<Input id="app-branding-name" bind:value={name} maxlength={60} required />
+				</div>
 			</div>
-		</section>
-		{#if canEdit}
-			<div>
-				<Button
-					variant="outline"
-					disabled={busy || pendingReads > 0}
-					onclick={() => void save(true)}
-					>{organization ? m.app_branding_reset() : m.app_branding_restore()}</Button
+
+			<div class="space-y-2">
+				<p class="text-sm font-medium">{m.compose_preview()}</p>
+				<div
+					class="flex max-w-xs items-center rounded-md border bg-sidebar px-3 py-2.5 text-sidebar-foreground"
 				>
+					<Logo branding={preview} showText width={24} height={24} />
+				</div>
 			</div>
-			<SettingsSaveBar
-				type="submit"
-				dirty={dirty || pendingReads > 0}
-				saving={busy}
-				invalidReason={pendingReads > 0
-					? m.common_loading()
-					: !name.trim()
-						? m.app_branding_name_required()
-						: ''}
-			/>
-		{/if}
+		</fieldset>
+		<SettingsSaveBar
+			type="submit"
+			dirty={dirty || reading}
+			{saving}
+			invalidReason={reading
+				? m.common_loading()
+				: !name.trim()
+					? m.app_branding_name_required()
+					: ''}
+		/>
 	</form>
-</div>
+</section>

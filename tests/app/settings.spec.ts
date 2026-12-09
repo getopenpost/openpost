@@ -195,7 +195,7 @@ test.describe("workspace settings", () => {
 test.describe("app branding", () => {
   const expect = baseExpect.configure({ timeout: 20000 });
 
-  test("organization branding saves, previews, reloads and stays separate from public entry identity", async ({
+  test("organization branding replaces OpenPost when switched on and stays off public entry pages", async ({
     page,
     request,
   }) => {
@@ -204,56 +204,53 @@ test.describe("app branding", () => {
     const workspace = await createWorkspace(request, token, "Branding studio");
     await authenticatePage(page, token);
     await page.goto("/settings?tab=appearance");
-    await expect(page.getByLabel("App display name", { exact: true })).toHaveValue("OpenPost");
-    await page.getByLabel("App display name", { exact: true }).fill("Studio Social");
-    await page.getByLabel("Square logo", { exact: true }).setInputFiles({
+    const name = page.getByLabel("Name shown in the app", { exact: true });
+    await expect(name).not.toHaveValue("");
+    await name.fill("Studio Social");
+    await page.getByLabel("Logo", { exact: true }).setInputFiles({
       name: "studio.png",
       mimeType: "image/png",
       buffer: await readFile("assets/brand/apple-touch-icon.png"),
     });
-    await page.getByLabel("Allow workspace branding overrides", { exact: true }).check();
+    await page.getByLabel("Use organization branding instead of OpenPost", { exact: true }).check();
     await page.getByRole("button", { name: "Save changes", exact: true }).click();
-    await expect(page.getByText("App branding saved.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Branding saved.", { exact: true })).toBeVisible();
     await expect(page.getByTestId("sidebar-home-brand")).toHaveAccessibleName(
       "Studio Social home",
-      {
-        timeout: 20000,
-      },
+      { timeout: 20000 },
     );
     // The calm sidebar shows the logo only; the brand name lives in the
     // accessible name and the document title.
     await expect(page).toHaveTitle("Appearance · Settings - Studio Social");
     const logo = page.getByTestId("sidebar-home-brand").locator("img");
     await expect(logo).toBeVisible();
-    const logoURL = await logo.getAttribute("src");
-    expect(logoURL).toContain("/app-branding/");
+    expect(await logo.getAttribute("src")).toContain("/app-branding/");
     await assignBuiltInTheme(request, token, workspace.id, "dither-orange");
     await page.reload();
     await expect(page.getByTestId("sidebar-home-brand")).toHaveAccessibleName(
       "Studio Social home",
-      {
-        timeout: 20000,
-      },
+      { timeout: 20000 },
     );
-    await page.goto("/settings?tab=app-branding");
-    await page.getByRole("button", { name: "This workspace", exact: true }).click();
-    await expect(page.getByText("Using organization branding.", { exact: false })).toBeVisible();
-    await page.getByLabel("App display name", { exact: true }).fill("Client Social");
-    await page.getByRole("button", { name: "Save changes", exact: true }).click();
-    await expect(page.getByTestId("sidebar-home-brand")).toHaveAccessibleName("Client Social home");
-    await page.getByRole("button", { name: "Use organization branding", exact: true }).click();
-    await expect(page.getByTestId("sidebar-home-brand")).toHaveAccessibleName(
-      "Studio Social home",
-      {
-        timeout: 20000,
-      },
-    );
+
     await page.goto("/draft-import");
     await expect(page.locator('head link[rel="icon"]')).toHaveAttribute(
       "href",
       /\/assets\/brand\/icon\.svg$/,
     );
     await expect(page).not.toHaveTitle(/Studio Social/);
+
+    await page.goto("/settings?tab=appearance");
+    await page
+      .getByLabel("Use organization branding instead of OpenPost", { exact: true })
+      .uncheck();
+    await page.getByRole("button", { name: "Save changes", exact: true }).click();
+    await expect(page.getByTestId("sidebar-home-brand")).toHaveAccessibleName("OpenPost home", {
+      timeout: 20000,
+    });
+    await expect(page.getByLabel("Name shown in the app", { exact: true })).toHaveValue(
+      "Studio Social",
+    );
+
     await page.context().clearCookies();
     await page.goto("/login");
     await expect(page.locator('head link[rel="icon"]')).toHaveAttribute(

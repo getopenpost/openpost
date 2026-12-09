@@ -990,9 +990,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get effective app branding and inheritance */
+        /** Get the organization branding shown in a workspace */
         get: operations["get-app-branding"];
-        put?: never;
+        /**
+         * Set the organization's name and logo and whether they replace OpenPost
+         * @description Requires an Organization owner or admin. Applies to every workspace in the organization.
+         */
+        put: operations["update-app-branding"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1010,40 +1014,6 @@ export interface paths {
         /** Read an authorized app branding image */
         get: operations["get-app-branding-image"];
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/app-branding/{workspace_id}/organization": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Set organization app branding and workspace policy */
-        put: operations["update-organization-app-branding"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/app-branding/{workspace_id}/workspace": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Set workspace app branding or restore inheritance */
-        put: operations["update-workspace-app-branding"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7702,24 +7672,19 @@ export interface components {
             url?: string;
         };
         AppBrandingImageInput: {
-            /** @description PNG, JPEG or WebP, at most 1 MiB; normalized to PNG */
+            /** @description Square PNG, JPEG or WebP, at most 1 MiB; normalized to PNG */
             content_base64?: string;
-            /** @description Retain an image from this profile or copy the current organization image */
+            /** @description Keep the current logo */
             id?: string;
         };
         AppBrandingProfile: {
-            dark_logo?: components["schemas"]["AppBrandingImage"];
-            dark_wordmark?: components["schemas"]["AppBrandingImage"];
             display_name: string;
             logo?: components["schemas"]["AppBrandingImage"];
-            wordmark?: components["schemas"]["AppBrandingImage"];
         };
         AppBrandingProfileInput: {
-            dark_logo?: components["schemas"]["AppBrandingImageInput"];
-            dark_wordmark?: components["schemas"]["AppBrandingImageInput"];
             display_name: string;
+            /** @description Omit to remove the logo */
             logo?: components["schemas"]["AppBrandingImageInput"];
-            wordmark?: components["schemas"]["AppBrandingImageInput"];
         };
         AppBrandingSettings: {
             /**
@@ -7728,18 +7693,18 @@ export interface components {
              * @example https://example.com/api/v1/schemas/AppBrandingSettings.json
              */
             readonly $schema?: string;
-            allow_workspace_override: boolean;
-            can_manage_organization: boolean;
-            can_manage_workspace: boolean;
+            /** @description Whether the caller can change the organization's branding */
+            can_manage: boolean;
+            /** @description What the app shows in this workspace */
             effective: components["schemas"]["AppBrandingProfile"];
-            organization_default: components["schemas"]["AppBrandingProfile"];
+            /** @description Whether the organization's name and logo replace OpenPost in the app */
+            enabled: boolean;
+            /** @description The organization's branding; its name defaults to the organization name */
+            organization: components["schemas"]["AppBrandingProfile"];
             organization_id: string;
             /** Format: int64 */
-            organization_revision: number;
+            revision: number;
             workspace_id: string;
-            workspace_override?: components["schemas"]["AppBrandingProfile"];
-            /** Format: int64 */
-            workspace_revision: number;
         };
         AppBrandingUpdate: {
             /**
@@ -7748,11 +7713,11 @@ export interface components {
              * @example https://example.com/api/v1/schemas/AppBrandingUpdate.json
              */
             readonly $schema?: string;
-            allow_workspace_override?: boolean;
+            /** @description Show the organization's name and logo instead of OpenPost */
+            enabled: boolean;
             /** Format: int64 */
             expected_revision: number;
-            /** @description Null restores OpenPost for an organization or inheritance for a workspace */
-            profile?: components["schemas"]["AppBrandingProfileInput"];
+            profile: components["schemas"]["AppBrandingProfileInput"];
         };
         AppendProviderApprovalReviewInputBody: {
             /**
@@ -22731,11 +22696,90 @@ export interface operations {
             };
         };
     };
+    "update-app-branding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppBrandingUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppBrandingSettings"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "get-app-branding-image": {
         parameters: {
-            query?: {
-                organization_default?: boolean;
-            };
+            query?: never;
             header?: never;
             path: {
                 workspace_id: string;
@@ -22759,168 +22803,6 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    "update-organization-app-branding": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspace_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AppBrandingUpdate"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    "Cache-Control"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AppBrandingSettings"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    "update-workspace-app-branding": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspace_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AppBrandingUpdate"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    "Cache-Control"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AppBrandingSettings"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Conflict */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -21,6 +21,7 @@ Developer docs are separate from user-facing docs and self-hosting docs. They ca
 - [Backend](backend.md) covers Go backend conventions.
 - [API Reference](api-reference.md) renders the generated OpenAPI spec.
 - [API Tokens](api-tokens.md) documents one-time secrets, expiry, scopes, workspace boundaries, and revocation.
+- [Roles and Permissions](roles-and-permissions.md) is the capability matrix for organization and workspace roles and where each is enforced.
 - [External Applications](external-applications.md) documents delegated OAuth, workspace and account consent, rotating credentials, and signed webhooks.
 - [Background Jobs](background-jobs.md) covers durable job behavior.
 - [Platform Adapters](platform-adapters.md) covers provider integration rules.

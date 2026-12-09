@@ -1,11 +1,6 @@
 <script lang="ts">
-	import {
-		registerSettingsInitialLoad,
-		SETTINGS_INITIAL_LOAD_PARTICIPANT
-	} from '#lib/settings-initial-load.svelte.ts';
-	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { appBrandingQueryKey, type AppBrandingProfileInput } from '@openpost/query-catalog';
+	import { appBrandingQueryKey, type AppBrandingSettings } from '@openpost/query-catalog';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { workspaceAppBrandingOptions } from '#lib/query/app-branding.ts';
 	import {
@@ -13,68 +8,46 @@
 		queryMutationSessionIsCurrent
 	} from '#lib/query/authorization-boundary.ts';
 	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
+	import { throwIfProblem } from '#lib/query/run-mutation.ts';
 	import { client } from '#lib/api/client.ts';
 	import { queryClient } from '#lib/query/client.ts';
+	import { showToast } from '#lib/toast.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import SectionHeader from '#lib/components/section-header.svelte';
-	import { throwIfProblem } from '#lib/query/run-mutation.ts';
-	import PageLoading from '#lib/components/page-loading.svelte';
-	import Editor from './app-branding-editor.svelte';
-	let { workspaceOnly = false }: { workspaceOnly?: boolean } = $props();
+	import Editor, { type AppBrandingSave } from './app-branding-editor.svelte';
+
+	/**
+	 * Organization branding: one name and one square logo that replace OpenPost
+	 * in every workspace of the organization when switched on. Only
+	 * organization owners and admins see or change it.
+	 */
 	const workspaceID = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 	const query = createQuery(() => workspaceAppBrandingOptions(workspaceID));
-	const reportInitialLoad = registerSettingsInitialLoad(
-		SETTINGS_INITIAL_LOAD_PARTICIPANT.appBranding
-	);
-	$effect(() => reportInitialLoad(workspaceOnly && query.isPending && !query.data));
-	const unsavedChanges = getOptionalUnsavedChanges();
-	async function selectScope(scope: 'organization' | 'workspace') {
-		if (scope === selected || !unsavedChanges || (await unsavedChanges.confirmDiscard()))
-			selected = scope;
-	}
-	let savedCount = $state(0);
-	let selected = $state<'organization' | 'workspace'>('organization');
-	const organization = $derived(
-		!workspaceOnly && selected === 'organization' && Boolean(query.data?.can_manage_organization)
-	);
-	async function save(
-		profile: AppBrandingProfileInput | null,
-		allow: boolean,
-		expectedRevision: number
-	) {
+
+	// The form restarts from the server after every save or workspace switch.
+	let version = $state(0);
+
+	async function save(settings: AppBrandingSettings, body: AppBrandingSave) {
 		const session = captureQueryMutationSession();
 		const target = workspaceID;
-		const settings = query.data;
-		if (!settings) return;
-		const org = organization;
-		const result = await client.PUT(
-			org ? '/app-branding/{workspace_id}/organization' : '/app-branding/{workspace_id}/workspace',
-			{
-				params: { path: { workspace_id: target } },
-				body: {
-					expected_revision: expectedRevision,
-					profile: profile ?? undefined,
-					allow_workspace_override: allow
-				}
-			}
-		);
+		const result = await client.PUT('/app-branding/{workspace_id}', {
+			params: { path: { workspace_id: target } },
+			body: { expected_revision: settings.revision, ...body }
+		});
 		throwIfProblem(result, m.app_branding_save_error());
 		const data = result.data;
 		if (!data) throw new Error(m.app_branding_save_error());
 		if (!queryMutationSessionIsCurrent(session)) return;
-		// Invalidate every cached workspace affected by an organization default/policy.
-		const affected = org
-			? [
-					...new Set([
-						target,
-						...workspaceCtx.workspaces
-							.filter((w) => w.organization_id === settings.organization_id)
-							.map((w) => w.id)
-					])
-				]
-			: [target];
+		// Every workspace in the organization shows the same branding.
+		const affected = [
+			...new Set([
+				target,
+				...workspaceCtx.workspaces
+					.filter((w) => w.organization_id === settings.organization_id)
+					.map((w) => w.id)
+			])
+		];
 		const current = await reconcileQueryMutation(queryClient, session, {
 			cancel: affected.map((id) => ({ queryKey: appBrandingQueryKey(id) })),
 			reconcile: () => queryClient.setQueryData(appBrandingQueryKey(target), data),
@@ -83,45 +56,22 @@
 				.map((id) => ({ queryKey: appBrandingQueryKey(id), refetchType: 'none' as const }))
 		});
 		if (!current) return;
-		if (workspaceID === target && organization === org) savedCount++;
-		for (const id of affected)
-			if (id !== target)
-				void queryClient.refetchQueries({ queryKey: appBrandingQueryKey(id), type: 'active' });
+		version++;
+		showToast(m.app_branding_saved());
 	}
 </script>
 
-<section class="space-y-5" aria-labelledby="app-branding-heading">
-	<div hidden={workspaceOnly}>
-		<SectionHeader title={m.app_branding_title()} />
-	</div>
-	{#if query.isError}<InlineNotice tone="error" message={m.app_branding_load_error()}
-			><Button variant="outline" onclick={() => void query.refetch()}>{m.common_retry()}</Button
-			></InlineNotice
-		>{/if}
-	{#if query.isPending && !query.data}<PageLoading
-			layout="sections"
-			label={m.common_loading()}
-		/>{:else if query.data}
-		{#if !workspaceOnly && query.data.can_manage_organization}
-			<div
-				role="group"
-				class="flex w-fit gap-1 rounded-md bg-muted p-1"
-				aria-label={m.app_branding_scope()}
+{#if query.isError}
+	<InlineNotice tone="error" message={m.app_branding_load_error()}>
+		{#snippet actions()}
+			<Button variant="outline" size="sm" onclick={() => void query.refetch()}
+				>{m.common_retry()}</Button
 			>
-				<Button
-					variant={organization ? 'secondary' : 'ghost'}
-					aria-pressed={organization}
-					onclick={() => selectScope('organization')}>{m.common_organization_default()}</Button
-				>
-				<Button
-					variant={!organization ? 'secondary' : 'ghost'}
-					aria-pressed={!organization}
-					onclick={() => selectScope('workspace')}>{m.app_branding_workspace()}</Button
-				>
-			</div>
-		{/if}
-		{#key `${workspaceID}:${organization}:${savedCount}`}
-			<Editor settings={query.data} {organization} onSave={save} />
-		{/key}
-	{/if}
-</section>
+		{/snippet}
+	</InlineNotice>
+{:else if query.data?.can_manage}
+	{@const settings = query.data}
+	{#key `${workspaceID}:${version}`}
+		<Editor {settings} onSave={(body) => save(settings, body)} />
+	{/key}
+{/if}

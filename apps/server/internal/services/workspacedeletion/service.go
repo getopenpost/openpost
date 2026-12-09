@@ -16,7 +16,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
-	"github.com/openpost/backend/internal/services/appbranding"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/organizationguard"
@@ -535,8 +534,8 @@ func EnqueueStorageCleanup(ctx context.Context, tx bun.Tx, objectKeys []string) 
 }
 
 // DeleteWorkspaceData deletes the Workspaces and, through their foreign keys,
-// everything they own. Jobs, stored branding objects and media that designs
-// still protect have no cascading key and are handled here.
+// everything they own. Jobs and media that designs still protect have no
+// cascading key and are handled here.
 func DeleteWorkspaceData(ctx context.Context, tx bun.Tx, workspaceIDs []string, decryptors ...AcceptURLDecryptor) error {
 	if len(workspaceIDs) == 0 {
 		return nil
@@ -547,24 +546,6 @@ func DeleteWorkspaceData(ctx context.Context, tx bun.Tx, workspaceIDs []string, 
 	}
 	if err := DeleteJobsReferencing(ctx, tx, references); err != nil {
 		return err
-	}
-	// Collect branding under the same Organization fence as profile writes.
-	// A preflight inventory can predate a save that commits before deletion.
-	var workspaces []models.Workspace
-	if err := tx.NewSelect().Model(&workspaces).Column("id", "organization_id").Where("id IN (?)", bun.List(workspaceIDs)).Order("organization_id", "id").Scan(ctx); err != nil {
-		return err
-	}
-	for _, workspace := range workspaces {
-		if err := organizationguard.LockOrganization(ctx, tx, workspace.OrganizationID); err != nil {
-			return err
-		}
-		keys, err := appbranding.StoredObjectKeys(ctx, tx, workspace.OrganizationID, workspace.ID)
-		if err != nil {
-			return err
-		}
-		if _, err = EnqueueStorageCleanup(ctx, tx, keys); err != nil {
-			return err
-		}
 	}
 	workspaceList := pgdialect.Array(workspaceIDs)
 	for _, statement := range []string{

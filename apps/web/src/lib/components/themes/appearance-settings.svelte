@@ -36,7 +36,7 @@
 {:else if Themes && Branding}
 	<div class="space-y-12">
 		<Themes />
-		<div class="border-t pt-10"><Branding /></div>
+		<Branding />
 	</div>
 {:else}
 	<PageLoading layout="sections" label={m.common_loading()} />

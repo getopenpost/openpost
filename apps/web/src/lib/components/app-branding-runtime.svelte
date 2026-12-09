@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
-	import { mode } from 'mode-watcher';
-	import { appBrandingImage, defaultAppBranding } from '@openpost/query-catalog';
+	import { defaultAppBranding } from '@openpost/query-catalog';
 	import { auth } from '#lib/stores/auth.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { workspaceAppBrandingOptions } from '#lib/query/app-branding.ts';
@@ -13,22 +12,13 @@
 		...workspaceAppBrandingOptions(workspaceID),
 		enabled: active
 	}));
-	let systemDark = $state(false);
-	$effect(() => {
-		const media = window.matchMedia('(prefers-color-scheme: dark)');
-		systemDark = media.matches;
-		const changed = () => (systemDark = media.matches);
-		media.addEventListener('change', changed);
-		return () => media.removeEventListener('change', changed);
-	});
-	const dark = $derived(mode.current === 'dark' || (!mode.current && systemDark));
 	const profile = $derived(
 		active ? (query.data?.effective ?? defaultAppBranding) : defaultAppBranding
 	);
-	$effect(() => appBranding.apply(`${$auth.user?.id ?? ''}:${workspaceID}`, active, profile, dark));
+	$effect(() => appBranding.apply(`${$auth.user?.id ?? ''}:${workspaceID}`, active, profile));
 	let failedFavicons = $state<string[]>([]);
 	const favicon = $derived(
-		[appBrandingImage(profile, dark)?.url, profile.logo?.url, '/assets/brand/icon.svg'].find(
+		[profile.logo?.url, '/assets/brand/icon.svg'].find(
 			(url) => url && !failedFavicons.includes(url)
 		) ?? '/assets/brand/icon.svg'
 	);

@@ -1,4 +1,10 @@
-import type { ThemeScheme, ThemeSchemeManifest, ThemeStyleId } from "../contracts.js";
+import type {
+  ThemeColorTokens,
+  ThemeScheme,
+  ThemeSchemeManifest,
+  ThemeStyleId,
+  ThemeToneId,
+} from "../contracts.js";
 import { BUILT_IN_COLORS, DEFAULT_THEME_COLOR } from "./colors.js";
 import {
   colors,
@@ -18,14 +24,41 @@ export interface BuiltInStyle {
   id: ThemeStyleId;
   name: string;
   description: string;
+  /** The style's own background tone, when its background is tinted. */
+  tone?: ThemeToneId;
   schemes: Record<ThemeScheme, ThemeSchemeManifest>;
+  /** The other tones it can wear, as the colour tokens that differ from its own. */
+  tones: BuiltInStyleTone[];
 }
 
-interface Neutrals {
+export interface BuiltInStyleTone {
+  id: ThemeToneId;
+  name: string;
+  schemes: Record<ThemeScheme, Partial<ThemeColorTokens>>;
+}
+
+/**
+ * Background tones for tinted styles. A tone swaps the hue and chroma of the
+ * style's neutrals and keeps its lightness, so paper, surfaces, and borders
+ * keep their contrast.
+ */
+export const BUILT_IN_TONES: readonly {
+  id: ThemeToneId;
+  name: string;
+  hue: number;
+  chroma: number;
+}[] = [
+  { id: "warm", name: "Warm", hue: 70, chroma: 0.006 },
+  { id: "gray", name: "Gray", hue: 0, chroma: 0 },
+  { id: "slate", name: "Slate", hue: 255, chroma: 0.008 },
+];
+
+export interface ThemeNeutrals {
   hue: number;
   chroma: number;
   /** Light canvas lightness. Cards sit on white unless `surface` says otherwise. */
   canvas: number;
+  /** Light card and field lightness. Below the canvas, hover fills step down from it. */
   surface?: number;
   /** Lightness of hairlines and field borders in light and dark schemes. */
   border?: { light: [number, number]; dark: [number, number] };
@@ -42,11 +75,12 @@ function ok(lightness: number, chroma: number, hue: number) {
   return `oklch(${round(lightness)} ${round(chroma)} ${hue})`;
 }
 
-function styleScheme(
-  neutrals: Neutrals,
-  structure: Structure,
-  appearance: ThemeScheme,
-): ThemeSchemeManifest {
+/**
+ * Every colour token a style derives from its neutrals, with the default
+ * colour's accent laid over them. Custom themes recompute these when their
+ * background changes and then lay their own accent on top.
+ */
+export function neutralColors(neutrals: ThemeNeutrals, appearance: ThemeScheme): ThemeColorTokens {
   const dark = appearance === "dark";
   const { hue: nh } = neutrals;
   // Dark neutrals amplify chroma, so warm papers stay near-neutral after dark.
@@ -65,7 +99,7 @@ function styleScheme(
   // Sunken fills and hover tints step down from the canvas so they read on every paper.
   const sunken = dark
     ? ok(darkCanvas - 0.025, nc * 2.5, nh)
-    : ok(neutrals.canvas - 0.03, nc * 1.5, nh);
+    : ok(Math.min(neutrals.canvas, neutrals.surface ?? 1) - 0.03, nc * 1.5, nh);
   const ink = dark ? ok(0.94, nc, nh) : ok(0.2, nc * 4, nh);
   const mutedInk = dark ? ok(0.72, nc * 2.5, nh) : ok(0.5, nc * 5, nh);
   const border = dark ? ok(borderDark, nc * 3.5, nh) : ok(borderLight, nc * 2, nh);
@@ -76,73 +110,111 @@ function styleScheme(
     appearance
   ];
 
-  return scheme(
-    {
-      ...structure,
-      colors: colors({
-        ...accent,
-        canvas,
-        ink,
-        surface,
-        surfaceRaised: raised,
-        surfaceSunken: sunken,
-        mutedInk,
-        border,
-        input: fieldBorder,
-        fieldBorder,
-        // The ring stays charcoal so it never blends into the focal fill it surrounds.
-        focus: accent.focus ?? ink,
-        selectionInk: ink,
-        workspaceInk: ink,
-        actionPrimary: primary,
-        actionPrimaryInk: dark ? ok(0.16, nc * 3, nh) : ok(0.985, nc, nh),
-        actionPrimaryHover: dark ? ok(0.94, nc, nh) : ok(0.2, nc * 4, nh),
-        actionPrimaryActive: dark ? ok(0.97, nc, nh) : ok(0.16, nc * 4, nh),
-        actionOrdinary: surface,
-        actionOrdinaryInk: ink,
-        actionOrdinaryBorder: fieldBorder,
-        actionOrdinaryHover: dark ? raised : sunken,
-        actionOrdinaryActive: dark
-          ? ok(darkCanvas + 0.1, nc * 3, nh)
-          : ok(neutrals.canvas - 0.065, nc * 2, nh),
-        danger: dark ? "oklch(0.66 0.19 25)" : "oklch(0.53 0.19 25)",
-        dangerInk: dark ? "oklch(0.12 0.01 50)" : "oklch(0.99 0 0)",
-        actionDestructive: `color-mix(in oklch, ${dangerFill} 12%, transparent)`,
-        actionDestructiveHover: `color-mix(in oklch, ${dangerFill} 20%, transparent)`,
-        actionDestructiveActive: `color-mix(in oklch, ${dangerFill} 28%, transparent)`,
-        actionDestructiveInk: dark ? "oklch(0.83 0.12 25)" : "oklch(0.43 0.18 25)",
-        success: dark ? "oklch(0.27 0.05 155)" : "oklch(0.95 0.03 155)",
-        successInk: dark ? "oklch(0.82 0.11 155)" : "oklch(0.37 0.09 155)",
-        warning: dark ? "oklch(0.28 0.05 85)" : "oklch(0.96 0.04 85)",
-        warningInk: dark ? "oklch(0.86 0.11 85)" : "oklch(0.42 0.09 75)",
-        info: dark ? "oklch(0.27 0.05 255)" : "oklch(0.95 0.025 255)",
-        infoInk: dark ? "oklch(0.83 0.1 255)" : "oklch(0.42 0.13 255)",
-        sidebar: dark ? sunken : ok(Math.min(neutrals.canvas, 0.975), nc * 1.5, nh),
-        sidebarInk: ink,
-        navigationHover: dark
-          ? ok(darkCanvas + 0.06, nc * 3, nh)
-          : ok(Math.min(neutrals.canvas, 0.975) - 0.035, nc * 2, nh),
-      }),
-    },
-    appearance,
-  );
+  return colors({
+    ...accent,
+    canvas,
+    ink,
+    surface,
+    surfaceRaised: raised,
+    surfaceSunken: sunken,
+    mutedInk,
+    border,
+    input: fieldBorder,
+    fieldBorder,
+    // The ring stays charcoal so it never blends into the focal fill it surrounds.
+    focus: accent.focus ?? ink,
+    selectionInk: ink,
+    workspaceInk: ink,
+    actionPrimary: primary,
+    actionPrimaryInk: dark ? ok(0.16, nc * 3, nh) : ok(0.985, nc, nh),
+    actionPrimaryHover: dark ? ok(0.94, nc, nh) : ok(0.2, nc * 4, nh),
+    actionPrimaryActive: dark ? ok(0.97, nc, nh) : ok(0.16, nc * 4, nh),
+    actionOrdinary: surface,
+    actionOrdinaryInk: ink,
+    actionOrdinaryBorder: fieldBorder,
+    actionOrdinaryHover: dark ? raised : sunken,
+    actionOrdinaryActive: dark
+      ? ok(darkCanvas + 0.1, nc * 3, nh)
+      : ok(Math.min(neutrals.canvas, neutrals.surface ?? 1) - 0.065, nc * 2, nh),
+    danger: dark ? "oklch(0.66 0.19 25)" : "oklch(0.53 0.19 25)",
+    dangerInk: dark ? "oklch(0.12 0.01 50)" : "oklch(0.99 0 0)",
+    actionDestructive: `color-mix(in oklch, ${dangerFill} 12%, transparent)`,
+    actionDestructiveHover: `color-mix(in oklch, ${dangerFill} 20%, transparent)`,
+    actionDestructiveActive: `color-mix(in oklch, ${dangerFill} 28%, transparent)`,
+    actionDestructiveInk: dark ? "oklch(0.83 0.12 25)" : "oklch(0.43 0.18 25)",
+    success: dark ? "oklch(0.27 0.05 155)" : "oklch(0.95 0.03 155)",
+    successInk: dark ? "oklch(0.82 0.11 155)" : "oklch(0.37 0.09 155)",
+    warning: dark ? "oklch(0.28 0.05 85)" : "oklch(0.96 0.04 85)",
+    warningInk: dark ? "oklch(0.86 0.11 85)" : "oklch(0.42 0.09 75)",
+    info: dark ? "oklch(0.27 0.05 255)" : "oklch(0.95 0.025 255)",
+    infoInk: dark ? "oklch(0.83 0.1 255)" : "oklch(0.42 0.13 255)",
+    sidebar: dark ? sunken : ok(Math.min(neutrals.canvas, 0.975), nc * 1.5, nh),
+    sidebarInk: ink,
+    navigationHover: dark
+      ? ok(darkCanvas + 0.06, nc * 3, nh)
+      : ok(Math.min(neutrals.canvas, 0.975) - 0.035, nc * 2, nh),
+  });
+}
+
+function styleScheme(
+  neutrals: ThemeNeutrals,
+  structure: Structure,
+  appearance: ThemeScheme,
+): ThemeSchemeManifest {
+  return scheme({ ...structure, colors: neutralColors(neutrals, appearance) }, appearance);
+}
+
+const styleNeutrals = new Map<ThemeStyleId, ThemeNeutrals>();
+
+/** The neutrals a built-in style derives its canvas, surfaces, and ink from. */
+export function builtInStyleNeutrals(id: ThemeStyleId): ThemeNeutrals | undefined {
+  const neutrals = styleNeutrals.get(id);
+  return neutrals ? { ...neutrals } : undefined;
+}
+
+function styleTones(
+  neutrals: ThemeNeutrals,
+  own: ThemeToneId,
+  schemes: Record<ThemeScheme, ThemeSchemeManifest>,
+): BuiltInStyleTone[] {
+  const differing = (tone: ThemeNeutrals, appearance: ThemeScheme) => {
+    const base = schemes[appearance].colors;
+    return Object.fromEntries(
+      Object.entries(neutralColors(tone, appearance)).filter(
+        ([key, value]) => base[key as keyof ThemeColorTokens] !== value,
+      ),
+    ) as Partial<ThemeColorTokens>;
+  };
+  return BUILT_IN_TONES.filter((tone) => tone.id !== own).map(({ id, name, hue, chroma }) => {
+    const tone = { ...neutrals, hue, chroma };
+    return {
+      id,
+      name,
+      schemes: { light: differing(tone, "light"), dark: differing(tone, "dark") },
+    };
+  });
 }
 
 function style(
   id: ThemeStyleId,
   name: string,
   description: string,
-  neutrals: Neutrals,
+  neutrals: ThemeNeutrals,
   structure: (appearance: ThemeScheme) => Structure,
+  tone?: ThemeToneId,
 ): BuiltInStyle {
+  styleNeutrals.set(id, neutrals);
+  const schemes = {
+    light: styleScheme(neutrals, structure("light"), "light"),
+    dark: styleScheme(neutrals, structure("dark"), "dark"),
+  };
   return {
     id,
     name,
     description,
-    schemes: {
-      light: styleScheme(neutrals, structure("light"), "light"),
-      dark: styleScheme(neutrals, structure("dark"), "dark"),
-    },
+    ...(tone ? { tone } : {}),
+    schemes,
+    tones: tone ? styleTones(neutrals, tone, schemes) : [],
   };
 }
 
@@ -202,6 +274,7 @@ export const BUILT_IN_STYLES: readonly BuiltInStyle[] = [
         decoration: "dither",
       },
     }),
+    "warm",
   ),
   style(
     "flat",
@@ -235,6 +308,7 @@ export const BUILT_IN_STYLES: readonly BuiltInStyle[] = [
         decoration: "none",
       },
     }),
+    "slate",
   ),
   style(
     "soft",
@@ -280,6 +354,7 @@ export const BUILT_IN_STYLES: readonly BuiltInStyle[] = [
         },
       };
     },
+    "warm",
   ),
   style(
     "sharp",
@@ -347,6 +422,7 @@ export const BUILT_IN_STYLES: readonly BuiltInStyle[] = [
         decoration: "editorial",
       },
     }),
+    "warm",
   ),
 ];
 

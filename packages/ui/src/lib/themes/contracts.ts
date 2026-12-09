@@ -9,7 +9,12 @@ export const THEME_STYLE_IDS = ["dither", "flat", "soft", "sharp", "editorial"] 
 export type ThemeStyleId = (typeof THEME_STYLE_IDS)[number];
 export const THEME_COLOR_IDS = ["orange", "green", "blue", "violet", "rose", "graphite"] as const;
 export type ThemeColorId = (typeof THEME_COLOR_IDS)[number];
-export type ThemeFamilyId = `${ThemeStyleId}-${ThemeColorId}`;
+/** Background tones a tinted style can wear. Each style's own tone keeps the plain id. */
+export const THEME_TONE_IDS = ["warm", "gray", "slate"] as const;
+export type ThemeToneId = (typeof THEME_TONE_IDS)[number];
+export type ThemeFamilyId =
+  | `${ThemeStyleId}-${ThemeColorId}`
+  | `${ThemeStyleId}-${ThemeColorId}-${ThemeToneId}`;
 
 export const THEME_ICON_PACK_IDS = [
   "lucide",

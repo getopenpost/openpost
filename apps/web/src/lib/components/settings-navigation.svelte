@@ -80,7 +80,7 @@
 {/snippet}
 
 <div class="min-w-0" data-testid="settings-navigation">
-	<div class="lg:hidden">
+	<div class="xl:hidden">
 		<Select.Root
 			type="single"
 			value={active}
@@ -103,7 +103,7 @@
 		</Select.Root>
 	</div>
 
-	<nav class="hidden lg:block" aria-label={m.settings_groups_label()}>
+	<nav class="hidden xl:block" aria-label={m.settings_groups_label()}>
 		<p class="mt-3.5 mb-4 px-2.5 text-sm font-semibold">{m.common_settings()}</p>
 		{#each visibleGroups as group, index (group.id)}
 			<div class={index > 0 ? 'mt-4 border-t pt-4' : ''}>

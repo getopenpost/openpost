@@ -37,7 +37,7 @@
 		developer: () => import('#lib/components/settings/DeveloperSettingsTab.svelte'),
 		general: () => import('#lib/components/settings/WorkspacePreferencesSettings.svelte'),
 		brand: () => import('#lib/components/settings/BrandSettingsTab.svelte'),
-		'app-branding': () => import('#lib/components/settings/AppBrandingSettings.svelte'),
+		'app-branding': () => import('#lib/components/themes/appearance-settings.svelte'),
 		appearance: () => import('#lib/components/themes/appearance-settings.svelte'),
 		accounts: () => import('#lib/components/account-management.svelte'),
 		reposts: () => import('#lib/components/repost-automation-settings.svelte'),
@@ -390,7 +390,7 @@
 	   content loading boundary, so it remains usable while a panel loads. The
 	   breakpoint matches the navigation's rail switch: below it the app sidebar
 	   plus a rail would leave the panel too narrow. */
-	@media (min-width: 64rem) {
+	@media (min-width: 80rem) {
 		.settings-page :global([data-slot='page-container']) {
 			display: grid;
 			grid-template-columns: 14rem minmax(0, 1fr);

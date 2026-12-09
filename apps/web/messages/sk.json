@@ -1708,7 +1708,6 @@
 	"settings_schedule_load_failed": "Nepodarilo sa načítať harmonogram publikovania.",
 	"batch_time": "Čas",
 	"settings_no_posting_times": "Zatiaľ nie sú nastavené žiadne časy publikovania",
-	"settings_advanced_scheduling": "Časový posun",
 	"settings_time_variation": "Posunúť čas každého príspevku najviac o",
 	"settings_no_delay": "Bez posunu (presný čas)",
 	"settings_time_picker_range": "Výber času v editore príspevku",
@@ -2762,6 +2761,5 @@
 	"compose_unsaved_restored": "Neuložený text bol obnovený.",
 	"auth_login_invalid_credentials": "E-mail alebo heslo je nesprávne.",
 	"auth_session_check_failed": "Nepodarilo sa pripojiť k OpenPostu a overiť prihlásenie.",
-	"settings_workspace_admin_only": "Tieto nastavenia môžu zmeniť iba správcovia pracovného priestoru.",
-	"theme_library_color_custom_note": "Vlastné témy majú vlastné farby."
+	"settings_workspace_admin_only": "Tieto nastavenia môžu zmeniť iba správcovia pracovného priestoru."
 }

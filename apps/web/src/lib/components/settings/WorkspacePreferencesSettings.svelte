@@ -11,6 +11,7 @@
 	import SectionHeader from '#lib/components/section-header.svelte';
 	import SettingsSaveBar from '#lib/components/settings-save-bar.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { workspaceDeletionPreviewQueryOptions } from '@openpost/query-catalog';
 	import { toUserMessage } from '#lib/errors.ts';
@@ -173,21 +174,36 @@
 						{(workspaceCtx.settings.name.trim()[0] ?? 'W').toUpperCase()}
 					</Avatar.Fallback>
 				</Avatar.Root>
-				<div class="flex flex-wrap gap-2">
-					<Button type="button" variant="outline" onclick={() => (imagePickerOpen = true)}>
-						<ThemeIcon role="image" class="size-4" />
-						{m.settings_change_workspace_image()}
-					</Button>
-					{#if workspaceCtx.settings.avatar_url}
-						<Button
-							type="button"
-							variant="ghost"
-							class="text-destructive hover:text-destructive"
-							onclick={() => (workspaceCtx.settings.avatar_url = '')}
-						>
-							<ThemeIcon role="delete" class="size-4" />{m.common_remove()}
-						</Button>
-					{/if}
+				<div class="flex flex-col gap-2">
+					<p class="text-sm font-medium">
+						{m.settings_workspace_image_url()}
+						<span class="font-normal text-muted-foreground">({m.common_optional()})</span>
+					</p>
+					<div class="flex flex-wrap gap-2">
+						<Tip label={m.settings_workspace_image_hint()}>
+							{#snippet trigger(tipProps)}
+								<Button
+									{...tipProps}
+									type="button"
+									variant="outline"
+									onclick={() => (imagePickerOpen = true)}
+								>
+									<ThemeIcon role="image" class="size-4" />
+									{m.settings_change_workspace_image()}
+								</Button>
+							{/snippet}
+						</Tip>
+						{#if workspaceCtx.settings.avatar_url}
+							<Button
+								type="button"
+								variant="ghost"
+								class="text-destructive hover:text-destructive"
+								onclick={() => (workspaceCtx.settings.avatar_url = '')}
+							>
+								<ThemeIcon role="delete" class="size-4" />{m.common_remove()}
+							</Button>
+						{/if}
+					</div>
 				</div>
 			</div>
 			<div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">

@@ -14,7 +14,9 @@ import (
 // builtins.v1.json is the code-owned contract shared with the web runtime. It
 // holds each built-in style and each built-in colour; a built-in theme is a
 // style with one colour's accent tokens laid over it, identified as
-// "<style>-<color>". Composing at load keeps the fixture small while every
+// "<style>-<color>". A tinted style also lists its other background tones;
+// each one is laid under the colour and identified as "<style>-<color>-<tone>",
+// so the style's own tone keeps the plain id. Composing at load keeps the fixture small while every
 // combination is validated before it can be served.
 //
 //go:embed builtins.v1.json
@@ -24,19 +26,30 @@ var builtInFixture []byte
 const DefaultBuiltInID = "dither-orange"
 
 type builtInStyle struct {
-	ID          string       `json:"id"`
-	Name        string       `json:"name"`
-	Description string       `json:"description"`
-	Schemes     ThemeSchemes `json:"schemes"`
+	ID          string        `json:"id"`
+	Name        string        `json:"name"`
+	Description string        `json:"description"`
+	Tone        string        `json:"tone,omitempty"`
+	Schemes     ThemeSchemes  `json:"schemes"`
+	Tones       []builtInTone `json:"tones"`
+}
+
+// builtInColorOverlay holds colour tokens laid over a style's own, per scheme.
+type builtInColorOverlay struct {
+	Light json.RawMessage `json:"light"`
+	Dark  json.RawMessage `json:"dark"`
 }
 
 type builtInColor struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Schemes struct {
-		Light json.RawMessage `json:"light"`
-		Dark  json.RawMessage `json:"dark"`
-	} `json:"schemes"`
+	ID      string              `json:"id"`
+	Name    string              `json:"name"`
+	Schemes builtInColorOverlay `json:"schemes"`
+}
+
+type builtInTone struct {
+	ID      string              `json:"id"`
+	Name    string              `json:"name"`
+	Schemes builtInColorOverlay `json:"schemes"`
 }
 
 type builtInCatalogFixture struct {
@@ -82,25 +95,35 @@ func loadBuiltInCatalog() builtInCatalogData {
 	}
 	catalog := builtInCatalogData{families: make(map[string]json.RawMessage, len(fixture.Styles)*len(fixture.Colors))}
 	for _, style := range fixture.Styles {
+		// nil is the style's own tone, which keeps the plain "<style>-<color>" id.
+		tones := []*builtInTone{nil}
+		for index, tone := range style.Tones {
+			if style.Tone == "" || tone.ID == "" || tone.ID == style.Tone {
+				panic(fmt.Sprintf("decode built-in theme fixture: style %q has invalid tone %q", style.ID, tone.ID))
+			}
+			tones = append(tones, &style.Tones[index])
+		}
 		for _, color := range fixture.Colors {
-			candidate, err := composeBuiltIn(fixture.Revision, style, color)
-			if err != nil {
-				panic(fmt.Sprintf("compose built-in theme %s-%s: %v", style.ID, color.ID, err))
+			for _, tone := range tones {
+				candidate, err := composeBuiltIn(fixture.Revision, style, color, tone)
+				if err != nil {
+					panic(fmt.Sprintf("compose built-in theme %s-%s: %v", style.ID, color.ID, err))
+				}
+				normalized, err := NormalizeManifest(candidate)
+				if err != nil {
+					panic(fmt.Sprintf("validate built-in theme %q: %v", candidate.ID, err))
+				}
+				builtInVersion(normalized)
+				if _, exists := catalog.families[normalized.ID]; exists {
+					panic(fmt.Sprintf("decode built-in theme fixture: duplicate id %q", normalized.ID))
+				}
+				encoded, err := json.Marshal(normalized)
+				if err != nil {
+					panic(fmt.Sprintf("encode built-in theme %q: %v", normalized.ID, err))
+				}
+				catalog.order = append(catalog.order, normalized.ID)
+				catalog.families[normalized.ID] = encoded
 			}
-			normalized, err := NormalizeManifest(candidate)
-			if err != nil {
-				panic(fmt.Sprintf("validate built-in theme %q: %v", candidate.ID, err))
-			}
-			builtInVersion(normalized)
-			if _, exists := catalog.families[normalized.ID]; exists {
-				panic(fmt.Sprintf("decode built-in theme fixture: duplicate id %q", normalized.ID))
-			}
-			encoded, err := json.Marshal(normalized)
-			if err != nil {
-				panic(fmt.Sprintf("encode built-in theme %q: %v", normalized.ID, err))
-			}
-			catalog.order = append(catalog.order, normalized.ID)
-			catalog.families[normalized.ID] = encoded
 		}
 	}
 	if _, ok := catalog.families[DefaultBuiltInID]; !ok {
@@ -109,24 +132,40 @@ func loadBuiltInCatalog() builtInCatalogData {
 	return catalog
 }
 
-// composeBuiltIn mirrors composeBuiltInTheme in packages/ui: the colour's
-// tokens replace the style's, and every other token stays the style's own.
-func composeBuiltIn(revision string, style builtInStyle, color builtInColor) (ThemeManifest, error) {
+func (overlay builtInColorOverlay) For(scheme ColorScheme) json.RawMessage {
+	if scheme == SchemeDark {
+		return overlay.Dark
+	}
+	return overlay.Light
+}
+
+// composeBuiltIn mirrors composeBuiltInTheme in packages/ui: a tone's tokens
+// replace the style's, the colour's tokens replace those, and every other
+// token stays the style's own. A nil tone is the style's own tone.
+func composeBuiltIn(revision string, style builtInStyle, color builtInColor, tone *builtInTone) (ThemeManifest, error) {
+	id, name := style.ID+"-"+color.ID, style.Name+" · "+color.Name
+	overlays := []builtInColorOverlay{color.Schemes}
+	if tone != nil {
+		id, name = id+"-"+tone.ID, name+" · "+tone.Name
+		overlays = []builtInColorOverlay{tone.Schemes, color.Schemes}
+	}
 	schemes := ThemeSchemes{}
 	for _, scheme := range []ColorScheme{SchemeLight, SchemeDark} {
 		base := style.Schemes.For(scheme)
-		overlay := color.Schemes.Light
-		if scheme == SchemeDark {
-			overlay = color.Schemes.Dark
-		}
-		if base == nil || len(overlay) == 0 {
+		if base == nil {
 			return ThemeManifest{}, fmt.Errorf("missing %s scheme", scheme)
 		}
 		composed := *base
-		decoder := json.NewDecoder(bytes.NewReader(overlay))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&composed.Colors); err != nil {
-			return ThemeManifest{}, fmt.Errorf("decode %s colour overlay: %w", scheme, err)
+		for _, overlay := range overlays {
+			tokens := overlay.For(scheme)
+			if len(tokens) == 0 {
+				return ThemeManifest{}, fmt.Errorf("missing %s scheme", scheme)
+			}
+			decoder := json.NewDecoder(bytes.NewReader(tokens))
+			decoder.DisallowUnknownFields()
+			if err := decoder.Decode(&composed.Colors); err != nil {
+				return ThemeManifest{}, fmt.Errorf("decode %s colour overlay: %w", scheme, err)
+			}
 		}
 		if scheme == SchemeDark {
 			schemes.Dark = &composed
@@ -136,9 +175,9 @@ func composeBuiltIn(revision string, style builtInStyle, color builtInColor) (Th
 	}
 	return ThemeManifest{
 		SchemaVersion:    ManifestSchemaVersion,
-		ID:               style.ID + "-" + color.ID,
+		ID:               id,
 		Revision:         revision,
-		Name:             style.Name + " · " + color.Name,
+		Name:             name,
 		Description:      style.Description,
 		IconPack:         "lucide",
 		SupportedSchemes: []ColorScheme{SchemeLight, SchemeDark},

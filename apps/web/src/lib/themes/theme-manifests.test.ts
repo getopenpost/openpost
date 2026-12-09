@@ -73,8 +73,21 @@ describe('built-in themes', () => {
 		);
 	});
 
-	it('offers every style in every colour', () => {
-		expect(BUILT_IN_THEMES).toHaveLength(BUILT_IN_STYLES.length * BUILT_IN_COLORS.length);
+	it('offers every style in every colour and every tone it can wear', () => {
+		expect(BUILT_IN_THEMES).toHaveLength(
+			BUILT_IN_STYLES.reduce((total, style) => total + 1 + style.tones.length, 0) *
+				BUILT_IN_COLORS.length
+		);
+		for (const scheme of ['light', 'dark'] as const) {
+			const own = resolveBuiltInTheme('editorial-rose', scheme);
+			const gray = resolveBuiltInTheme('editorial-rose-gray', scheme);
+			expect(gray.source).toBe('builtin');
+			expect(gray.manifest.colors.canvas).not.toBe(own.manifest.colors.canvas);
+			expect(gray.manifest.colors.canvas).toMatch(/^oklch\([\d.]+ 0 0\)$/);
+			expect(gray.manifest.colors.actionFocal).toBe(own.manifest.colors.actionFocal);
+			expect(gray.manifest.typography).toEqual(own.manifest.typography);
+		}
+		expect(resolveBuiltInTheme('flat-blue-slate', 'light').source).toBe('fallback');
 		const flatBlue = resolveBuiltInTheme('flat-blue', 'light');
 		expect(flatBlue.source).toBe('builtin');
 		expect(flatBlue.name).toBe('Flat · Blue');

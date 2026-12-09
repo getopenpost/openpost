@@ -28,6 +28,8 @@
 		interactive?: boolean;
 		runtime?: WebThemeRuntime;
 		locale?: Locale;
+		/** Grow the frame to its container's height instead of a fixed 30rem. */
+		fill?: boolean;
 		class?: string;
 	}
 
@@ -39,6 +41,7 @@
 		interactive = false,
 		runtime,
 		locale: requestedLocale,
+		fill = false,
 		class: className = ''
 	}: Props = $props();
 
@@ -148,7 +151,10 @@
 		bind:this={frame}
 		title={label}
 		style:width={viewportWidth}
-		class="mx-auto block h-[30rem] max-w-none overflow-hidden rounded-[var(--theme-radius-lg,var(--radius))] border border-border bg-background shadow-[var(--theme-shadow-card,none)] transition-[width,opacity] duration-200"
+		class={[
+			'mx-auto block max-w-none overflow-hidden rounded-[var(--theme-radius-lg,var(--radius))] border border-border bg-background shadow-[var(--theme-shadow-card,none)] transition-[width,opacity] duration-200',
+			fill ? 'h-full' : 'h-[30rem]'
+		]}
 		class:opacity-70={!ready}
 		aria-busy={!ready}
 		data-testid="theme-preview"

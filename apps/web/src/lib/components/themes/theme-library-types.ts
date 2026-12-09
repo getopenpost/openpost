@@ -9,8 +9,3 @@ export interface ThemeLibraryItem {
 	hasDraftChanges?: boolean;
 	assignedWorkspaces?: number;
 }
-
-export interface CreateThemeInput {
-	name: string;
-	source: ThemeReference;
-}

@@ -7,7 +7,7 @@ import type { ThemeColorId, ThemeColorTokens, ThemeScheme } from "../contracts.j
  * colour must pass validation on every style, so overlays never depend on the
  * style they land on.
  */
-const THEME_COLOR_OVERLAY_KEYS = [
+export const THEME_COLOR_OVERLAY_KEYS = [
   "caret",
   "link",
   "actionLink",

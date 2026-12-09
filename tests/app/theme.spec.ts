@@ -10,7 +10,7 @@ test.describe("theme management", () => {
       .click();
   }
 
-  test("create a theme, reopen its draft, publish, apply, and return to Appearance", async ({
+  test("build a theme in Theme Studio, publish, restore, assign it, and return to Appearance", async ({
     page,
     request,
   }) => {
@@ -18,25 +18,33 @@ test.describe("theme management", () => {
     await createWorkspace(request, token, "Theme management");
     await authenticatePage(page, token);
     await page.goto("/settings?tab=appearance");
-    await expect(page.getByRole("button", { name: "Create theme", exact: true })).toBeEnabled();
-    await page.getByRole("button", { name: "Create theme", exact: true }).click();
-    await page.getByRole("textbox", { name: /Theme name/ }).fill("My theme");
-    await page.getByRole("button", { name: "Create draft", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeEnabled();
-    await page.getByRole("button", { name: "Close", exact: true }).click();
-    await page.reload();
-    await expect(page.getByText("My theme", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Edit My theme", exact: true }).click();
+    await page.getByRole("link", { name: "Open Theme Studio", exact: true }).click();
+    await expect(page).toHaveURL(/\/themes$/);
+
+    await page.getByRole("button", { name: "New theme", exact: true }).click();
+    await page.getByRole("textbox", { name: "Theme name", exact: true }).fill("Client brand");
+    await page.getByRole("radio", { name: "Flat", exact: true }).check();
+    await page.getByRole("textbox", { name: "Brand color", exact: true }).fill("#2563eb");
+    await page.getByRole("button", { name: "Create and edit", exact: true }).click();
+    await expect(page).toHaveURL(/\/themes\/[0-9a-f-]+$/);
+    const themeID = new URL(page.url()).pathname.split("/").pop();
+
+    // Essentials rewrite every token they own and keep the theme readable.
+    await page.getByRole("radio", { name: "White", exact: true }).click();
+    await expect(page.getByTestId("theme-editor-status")).toHaveText(/Unsaved changes/);
+    await expect(page.getByText("Text and controls are readable in every scheme.")).toBeVisible();
     await page.getByRole("button", { name: "Publish", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Close", exact: true })).toBeEnabled();
+    await expect(page.getByTestId("theme-editor-status")).toHaveText(/Published · revision 1/);
     const republish = page.waitForResponse(
       (response) => response.url().endsWith("/publish") && response.request().method() === "POST",
     );
     await page.getByRole("button", { name: "Publish", exact: true }).click();
     expect((await republish).ok()).toBe(true);
-    await page.getByRole("button", { name: "Revisions", exact: true }).click();
+
+    await page.getByRole("tab", { name: "Revisions", exact: true }).click();
     await expect(page.getByRole("button", { name: "Restore", exact: true }).first()).toBeVisible();
-    const themePath = `/api/v1/themes/${new URL(page.url()).searchParams.get("theme")}`;
+    // Restoring succeeds even when the follow-up theme read fails.
+    const themePath = `/api/v1/themes/${themeID}`;
     await page.route(
       (url) => url.pathname === themePath,
       (route) =>
@@ -52,23 +60,24 @@ test.describe("theme management", () => {
     await page.getByRole("button", { name: "Restore", exact: true }).first().click();
     await page.getByRole("button", { name: "Restore revision", exact: true }).click();
     expect((await restoration).ok()).toBe(true);
-    const publishRestored = page.waitForResponse(
-      (response) => response.url().endsWith("/publish") && response.request().method() === "POST",
-    );
-    await page.getByRole("button", { name: "Publish", exact: true }).click();
-    expect((await publishRestored).ok()).toBe(true);
     await page.unrouteAll({ behavior: "wait" });
 
-    await page.getByRole("button", { name: "Close", exact: true }).click();
-    // Choosing a published theme applies it to the workspace at once.
-    await page.getByRole("radio", { name: "My theme", exact: true }).click();
-    await expect(page.getByRole("radio", { name: "My theme", exact: true })).toBeChecked();
+    // Assign the theme to the workspace from the studio's workspace list.
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(page).toHaveURL(/\/themes$/);
+    await page.getByRole("button", { name: "Theme for Theme management", exact: true }).click();
+    await page.getByRole("option", { name: "Client brand", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Theme for Theme management", exact: true }),
+    ).toHaveText("Client brand");
+
+    await page.goto("/settings?tab=appearance");
+    await expect(page.getByRole("radio", { name: "Client brand", exact: true })).toBeChecked();
     await openPostsFromSidebar(page);
     await expect(page).toHaveURL(/\/publications(?:\?|$)/);
     await page.goBack();
     // A custom theme owns its colours; choosing a style starts from the default colour.
     await expect(page.getByRole("radio", { name: "Green", exact: true })).toBeDisabled();
-    await expect(page.getByRole("radio", { name: "Flat", exact: true })).toBeEnabled();
     await page.getByRole("radio", { name: "Flat", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme-id", "flat-orange");
     await expect(page.getByRole("radio", { name: "Flat", exact: true })).toBeChecked();
@@ -77,10 +86,6 @@ test.describe("theme management", () => {
     await expect(page.locator("html")).toHaveAttribute("data-theme-id", "flat-green");
     await expect(page.getByRole("radio", { name: "Flat", exact: true })).toBeChecked();
     await expect(page.getByRole("radio", { name: "Green", exact: true })).toBeChecked();
-    await openPostsFromSidebar(page);
-    await expect(page).toHaveURL(/\/publications(?:\?|$)/);
-    await page.goBack();
-    await expect(page.getByRole("button", { name: "Create theme", exact: true })).toBeEnabled();
   });
 
   test.use({ hasTouch: true });

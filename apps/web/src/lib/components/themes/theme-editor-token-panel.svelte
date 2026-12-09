@@ -171,7 +171,6 @@
 				boxed
 				class="rounded-[var(--theme-radius-md,var(--radius))] border-border bg-card"
 				summaryClass="px-3 py-2"
-				data-theme-disclosure
 				open={group.id === 'foundation'}
 			>
 				<div class="px-3 pb-3">
@@ -222,7 +221,6 @@
 				boxed
 				class="rounded-[var(--theme-radius-md,var(--radius))] border-border bg-card"
 				summaryClass="px-3 py-2"
-				data-theme-disclosure
 				open={role === 'body'}
 			>
 				<div class="px-3 pb-3">
@@ -378,7 +376,6 @@
 				boxed
 				class="rounded-[var(--theme-radius-md,var(--radius))] border-border bg-card"
 				summaryClass="px-3 py-2"
-				data-theme-disclosure
 				open={recipe === 'press'}
 			>
 				<div class="px-3 pb-3">
@@ -453,7 +450,6 @@
 				boxed
 				class="rounded-[var(--theme-radius-md,var(--radius))] border-border bg-card"
 				summaryClass="px-3 py-2"
-				data-theme-disclosure
 				open={group.id === 'actions-navigation'}
 			>
 				<div class="px-3 pb-3">

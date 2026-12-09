@@ -263,18 +263,6 @@ svg[data-mirror-rtl]:dir(rtl) {
     min-height: calc(var(--mobile-bottom-nav-height) + env(safe-area-inset-bottom));
   }
 
-  [data-theme-disclosure] {
-    display: flex;
-    min-height: var(--theme-touch-target);
-    align-items: center;
-    border-radius: var(--theme-radius-sm);
-  }
-
-  [data-theme-disclosure]:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-  }
-
   [data-theme-canvas="plain"] {
     --theme-canvas-treatment: none;
     --theme-canvas-size: auto;

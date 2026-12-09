@@ -209,8 +209,10 @@
 	];
 
 	const isWorkflowEditor = $derived(/^\/workflows\/[0-9a-f-]+$/.test(currentPath));
+	const isThemeStudio = $derived(currentPath === '/themes' || currentPath.startsWith('/themes/'));
 	let isStandaloneRoute = $derived(
 		isWorkflowEditor ||
+			isThemeStudio ||
 			standaloneRoutes.includes(currentPath) ||
 			isErrorRoute ||
 			isPublicProfileRoute ||
@@ -463,7 +465,7 @@
 			!isErrorRoute &&
 			!pendingRedirect &&
 			!isConfinedClient(workspaceCtx.currentWorkspace) &&
-			(!isStandaloneRoute || isEditorRoute(currentPath) || isWorkflowEditor)
+			(!isStandaloneRoute || isEditorRoute(currentPath) || isWorkflowEditor || isThemeStudio)
 	);
 	let showPublicHome = $derived(
 		currentPath === '/' && isManagedEdition && !authState.isLoading && !authState.isAuthenticated
@@ -795,7 +797,7 @@
 					{@render children()}
 				{/if}
 			{:else if isStandaloneRoute}
-				{#if !isWorkflowEditor && !isPublicProfileRoute && currentPath !== '/image-editor' && !currentPath.startsWith('/image-editor/') && !isPublicLocalEditorRoute}
+				{#if !isWorkflowEditor && !isThemeStudio && !isPublicProfileRoute && currentPath !== '/image-editor' && !currentPath.startsWith('/image-editor/') && !isPublicLocalEditorRoute}
 					<div class="fixed end-4 top-4 z-20">
 						<LanguageSwitcher compact />
 					</div>

@@ -32,6 +32,10 @@ const (
 	EventCommentActionSucceeded = "comment_action_succeeded"
 	EventModerationActionFailed = "moderation_action_failed"
 
+	// MediaDeliveryProviderFetch marks an upload_started event whose media
+	// the provider downloads from a public URL; OpenPost uploads nothing.
+	MediaDeliveryProviderFetch = "provider_fetch"
+
 	StatusInfo      = "info"
 	StatusStarted   = "started"
 	StatusSucceeded = "succeeded"

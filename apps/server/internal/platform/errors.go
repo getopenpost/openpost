@@ -15,6 +15,9 @@ var safeProviderCode = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,96}$`)
 
 const metaUnavailableTargetCode = "meta:nonexistent:100:33"
 
+// MetaMediaDownloadFailedCode is Threads failing to download a media URL.
+const MetaMediaDownloadFailedCode = "meta:media_download_failed:1:2207052"
+
 // HTTPError preserves bounded provider diagnostics without retaining response
 // bodies, post text, tokens, or request URLs.
 type HTTPError struct {
@@ -88,12 +91,46 @@ func providerErrorMetadata(body []byte) (string, string, string) {
 		firstSafeProviderCode(traceCandidates)
 }
 
+// MediaItemError records which media item of a multi-item post failed and
+// which provider operation failed for it. Index is one-based.
+type MediaItemError struct {
+	Index     int
+	Operation string
+	Err       error
+}
+
+// Provider operations that can fail for one media item.
+const (
+	MediaItemCreateContainer = "create_container"
+	MediaItemContainerStatus = "container_status"
+)
+
+func (e *MediaItemError) Error() string {
+	return fmt.Sprintf("carousel item %d (%s): %v", e.Index, e.Operation, e.Err)
+}
+
+func (e *MediaItemError) Unwrap() error { return e.Err }
+
+// FailedMediaItem returns the one-based media item a publish failed on, or
+// zero when the failure is not tied to one item.
+func FailedMediaItem(err error) int {
+	var itemErr *MediaItemError
+	if errors.As(err, &itemErr) {
+		return itemErr.Index
+	}
+	return 0
+}
+
 func ProviderErrorDiagnostic(err error) string {
 	var providerErr *HTTPError
 	if !errors.As(err, &providerErr) {
 		return ""
 	}
-	parts := make([]string, 0, 3)
+	parts := make([]string, 0, 4)
+	var itemErr *MediaItemError
+	if errors.As(err, &itemErr) {
+		parts = append(parts, fmt.Sprintf("media_item=%d", itemErr.Index), "operation="+itemErr.Operation)
+	}
 	if providerErr.Subcode != "" {
 		parts = append(parts, "subcode="+providerErr.Subcode)
 	}
@@ -220,6 +257,9 @@ var metaExactMappings = map[metaCodeKey]metaMapping{
 	// Meta timed out fetching the media URL during container creation; retrying
 	// container creation is safe and transient.
 	{code: "-2", subcode: "2207003"}: {status: http.StatusServiceUnavailable, code: "meta:media_download_timeout:2207003"},
+	// Threads could not download a media URL. The adapter already retried
+	// the container creation; the post content is not at fault.
+	{code: "1", subcode: "2207052"}: {status: http.StatusBadRequest, code: MetaMediaDownloadFailedCode, serverErrorCode: "meta:transient:1"},
 }
 
 var metaSubcodeMappings = map[string]metaMapping{
@@ -272,6 +312,19 @@ func isMetaTerminalMediaCode(code string) bool {
 // their generic message. Messages are fixed strings: provider response text
 // never flows into them.
 func MetaFailureMessage(code string) string {
+	return MetaFailureMessageForItem(code, 0)
+}
+
+// MetaFailureMessageForItem is MetaFailureMessage naming the one-based media
+// item that failed, when the code concerns one item.
+func MetaFailureMessageForItem(code string, item int) string {
+	if code == MetaMediaDownloadFailedCode {
+		subject := "the media"
+		if item > 0 {
+			subject = fmt.Sprintf("carousel item %d", item)
+		}
+		return "Threads could not download " + subject + " from its public URL, so nothing was published. Check that your media URL is reachable from the internet, then try again. The post itself does not need to change."
+	}
 	if message, ok := metaFailureMessages[code]; ok {
 		return message
 	}

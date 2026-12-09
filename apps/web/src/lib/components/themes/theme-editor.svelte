@@ -3,6 +3,8 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -46,6 +48,7 @@
 	import ThemeEditorResourcesPanel from './theme-editor-resources-panel.svelte';
 	import ThemeEditorRevisionsPanel from './theme-editor-revisions-panel.svelte';
 	import ThemeEditorTokenPanel from './theme-editor-token-panel.svelte';
+	import ThemeEditorEssentials from './theme-editor-essentials.svelte';
 	import { updateDitherAccent } from './theme-editor-accent';
 	import {
 		parseThemeEditorValidationMessage,
@@ -74,6 +77,8 @@
 		onRollback?: (revision: number) => ThemeManifest | Promise<ThemeManifest>;
 		onReload?: () => ThemeManifest | Promise<ThemeManifest>;
 		onClose?: () => void;
+		/** Publication state shown under the name, such as "Published" or "Draft". */
+		status?: string;
 		onUploadFont?: (
 			file: File,
 			input: ThemeFontUploadInput,
@@ -107,6 +112,7 @@
 		onRollback,
 		onReload,
 		onClose,
+		status = '',
 		onUploadFont,
 		onUploadAsset,
 		onRemoveResource,
@@ -116,11 +122,11 @@
 	let draft = $state(untrack(() => cloneTheme(initialTheme)));
 	let savedFingerprint = $state(untrack(() => themeEditorFingerprint(initialTheme)));
 	let loadedIdentity = $state('');
-	let editorMode = $state<'guided' | 'manifest'>('guided');
+	type StudioTab = 'essentials' | 'fine-tune' | 'resources' | 'code' | 'history';
+	let tab = $state<StudioTab>('essentials');
+	const editorMode = $derived(tab === 'code' ? 'manifest' : 'guided');
 	let panel: ThemeEditorPanel = $state('colors');
 	let scheme: ThemeScheme = $state(untrack(() => initialTheme.supportedSchemes[0] ?? 'light'));
-	let previewScheme = $state<ThemeScheme | 'editing' | 'system' | 'fallback'>('editing');
-	let systemScheme: ThemeScheme = $state('light');
 	let scene: ThemePreviewScene = $state('dashboard');
 	let viewport: ThemePreviewViewport = $state('desktop');
 	let manifestSource = $state(untrack(() => serializeThemeManifest(initialTheme)));
@@ -161,20 +167,12 @@
 		return history.canRedo;
 	});
 	const schemeManifest = $derived(draft.schemes[scheme]);
-	const effectivePreviewScheme = $derived(
-		previewScheme === 'editing'
-			? scheme
-			: previewScheme === 'light' || previewScheme === 'dark'
-				? previewScheme
-				: systemScheme
-	);
+	const effectivePreviewScheme = $derived(scheme);
 	const schemeLabel = $derived(themeSchemeLabel(scheme, activeLocale));
 	const effectivePreviewSchemeLabel = $derived(
 		themeSchemeLabel(effectivePreviewScheme, activeLocale)
 	);
-	const previewTheme = $derived(
-		resolvePreview(draft, effectivePreviewScheme, previewScheme === 'fallback')
-	);
+	const previewTheme = $derived(resolvePreview(draft, effectivePreviewScheme));
 	const previewFallbackMessage = $derived.by(() => {
 		const options = { locale: activeLocale } as const;
 		return previewTheme.fallbackReason === 'unsupported-scheme'
@@ -202,7 +200,6 @@
 		validationIssues.length + (manifestError ? 1 : 0) + (localValidationError ? 1 : 0)
 	);
 	const editorBusy = $derived(busy || pendingOperation !== null);
-	const randomSeedValid = $derived(Number.isSafeInteger(randomSeed));
 
 	const panelLabels: Record<ThemeEditorPanel, string> = $derived.by(() => {
 		const options = { locale: activeLocale } as const;
@@ -220,12 +217,17 @@
 			revisions: m.theme_editor_panel_revisions({}, options)
 		};
 	});
-	const guidedPanels: ThemeEditorPanel[] = [
-		...THEME_EDITOR_SECTIONS,
-		'icons',
-		'assets',
-		'revisions'
-	];
+	const guidedPanels: ThemeEditorPanel[] = [...THEME_EDITOR_SECTIONS, 'icons'];
+	const studioTabs: { id: StudioTab; label: string }[] = $derived.by(() => {
+		const options = { locale: activeLocale } as const;
+		return [
+			{ id: 'essentials', label: m.theme_studio_tab_essentials({}, options) },
+			{ id: 'fine-tune', label: m.theme_studio_tab_fine_tune({}, options) },
+			{ id: 'resources', label: m.theme_editor_panel_assets({}, options) },
+			{ id: 'code', label: m.theme_token_type_code({}, options) },
+			{ id: 'history', label: m.theme_editor_panel_revisions({}, options) }
+		];
+	});
 	onMount(() => onLocaleChange((locale) => (activeLocale = locale)));
 	$effect(() => {
 		const identity = `${initialTheme.id}:${initialTheme.revision}`;
@@ -252,13 +254,11 @@
 		return () => unsavedChanges?.clear('theme-editor');
 	});
 
-	$effect(() => {
-		if (typeof window === 'undefined') return;
-		const media = window.matchMedia('(prefers-color-scheme: dark)');
-		const update = () => (systemScheme = media.matches ? 'dark' : 'light');
-		update();
-		media.addEventListener('change', update);
-		return () => media.removeEventListener('change', update);
+	onMount(() => {
+		const system: ThemeScheme = window.matchMedia('(prefers-color-scheme: dark)').matches
+			? 'dark'
+			: 'light';
+		if (draft.schemes[system]) scheme = system;
 	});
 
 	function resolvePreview(
@@ -454,17 +454,6 @@
 		applyDraft(m.theme_editor_reset_theme(), cloneTheme(baseline));
 	}
 
-	function randomize() {
-		const section = isThemeEditorSection(panel) ? panel : undefined;
-		applyDraft(
-			section
-				? m.theme_editor_section_randomized({ section: panelLabels[section].toLowerCase() })
-				: m.theme_editor_theme_randomized(),
-			randomizeThemeManifest(cloneTheme(draft), scheme, randomSeed, section)
-		);
-		randomSeed += 1;
-	}
-
 	function randomizeAll() {
 		applyDraft(
 			m.theme_editor_theme_randomized(),
@@ -512,11 +501,33 @@
 		}
 	}
 
-	function selectEditorMode(nextMode: 'guided' | 'manifest') {
-		if (nextMode === editorMode) return;
-		if (nextMode === 'guided' && manifestSourceDirty && !applyManifestSource()) return;
-		editorMode = nextMode;
-		if (nextMode === 'manifest') manifestSource = serializeThemeManifest(draft);
+	function selectTab(next: StudioTab) {
+		if (next === tab) return;
+		if (tab === 'code' && manifestSourceDirty && !applyManifestSource()) return;
+		tab = next;
+		if (next === 'code') manifestSource = serializeThemeManifest(draft);
+	}
+
+	function onKeydown(event: KeyboardEvent) {
+		if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+		const key = event.key.toLowerCase();
+		if (key === 's') {
+			event.preventDefault();
+			if (onSave && dirty && !manifestSourceDirty && !editorBusy) void save();
+			return;
+		}
+		if (key !== 'z' && key !== 'y') return;
+		const target = event.target;
+		if (
+			target instanceof HTMLElement &&
+			(target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+		)
+			return;
+		event.preventDefault();
+		if (editorBusy) return;
+		if (key === 'y' || event.shiftKey) {
+			if (canRedo) redo();
+		} else if (canUndo) undo();
 	}
 
 	async function copyManifest() {
@@ -640,21 +651,6 @@
 		if (await reload()) reloadDialogOpen = false;
 	}
 
-	function previewSchemeLabel(value: typeof previewScheme): string {
-		switch (value) {
-			case 'editing':
-				return m.theme_editor_editing_scheme();
-			case 'system':
-				return m.sidebar_appearance_system();
-			case 'light':
-				return m.sidebar_appearance_light();
-			case 'dark':
-				return m.common_dark();
-			case 'fallback':
-				return m.theme_editor_fallback();
-		}
-	}
-
 	function previewSceneLabel(value: ThemePreviewScene): string {
 		return {
 			shell: m.theme_preview_scene_shell(),
@@ -683,58 +679,145 @@
 	}
 </script>
 
+<svelte:window onkeydown={onKeydown} />
+
 {#key activeLocale}
 	<div
-		class="theme-editor min-w-0 space-y-4"
+		class="theme-editor flex min-h-dvh flex-col bg-background lg:h-dvh lg:min-h-0"
 		data-testid="theme-editor"
 		aria-busy={editorBusy}
 		inert={pendingOperation ? true : undefined}
 	>
 		<header
-			class="sticky top-0 z-20 -mx-1 flex flex-wrap items-center gap-3 border-b border-border bg-background/96 px-1 pb-3 backdrop-blur-sm"
+			class="sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-background/96 px-3 py-2 backdrop-blur-sm sm:px-4"
 		>
-			<div class="min-w-[12rem] flex-1">
+			{#if onClose}
+				<Button
+					size="icon"
+					intent="quiet"
+					onclick={onClose}
+					aria-label={m.common_back()}
+					disabled={editorBusy}><ThemeIcon role="arrow-left" class="size-4" /></Button
+				>
+			{/if}
+			<div class="min-w-[10rem] flex-1">
 				<Input
 					value={draft.name}
 					oninput={(event) => updateMetadata('name', event.currentTarget.value)}
 					aria-label={m.theme_library_theme_name()}
-					class="border-transparent bg-transparent px-0 text-lg font-semibold shadow-none focus-visible:px-2"
+					class="h-8 border-transparent bg-transparent px-1 text-base font-semibold shadow-none hover:border-border focus-visible:px-2"
 				/>
-				<p class="mt-0.5 text-xs text-muted-foreground">
+				<p class="truncate px-1 text-xs text-muted-foreground" data-testid="theme-editor-status">
 					{hasUnsavedWork
 						? m.common_unsaved_changes()
-						: m.common_revision({ revision: draft.revision })}
+						: status || m.common_revision({ revision: draft.revision })}
 					{#if issueCount > 0}
-						· {m.common_issues({ count: issueCount })}{/if}
+						<span class="text-destructive">· {m.common_issues({ count: issueCount })}</span>{/if}
 				</p>
 			</div>
 
-			<div
-				class="flex min-h-11 items-center rounded-[var(--theme-radius-md,var(--radius))] bg-muted p-1"
-				role="group"
-				aria-label={m.theme_editor_mode()}
-			>
-				<button
-					type="button"
-					class="min-h-11 rounded-[var(--theme-radius-sm,var(--radius))] px-3 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-background aria-pressed:shadow-sm"
-					aria-pressed={editorMode === 'guided'}
-					onclick={() => selectEditorMode('guided')}>{m.theme_editor_guided()}</button
+			<div class="order-last flex w-full flex-wrap items-center gap-2 lg:order-none lg:w-auto">
+				<div
+					class="flex items-center rounded-[var(--theme-radius-md,var(--radius))] bg-muted p-0.5"
+					role="radiogroup"
+					aria-label={m.theme_editor_preview_scheme()}
 				>
-				<button
-					type="button"
-					class="min-h-11 rounded-[var(--theme-radius-sm,var(--radius))] px-3 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-background aria-pressed:shadow-sm"
-					aria-pressed={editorMode === 'manifest'}
-					onclick={() => selectEditorMode('manifest')}>{m.theme_editor_manifest()}</button
+					{#each ['light', 'dark'] as const as candidate (candidate)}
+						<button
+							type="button"
+							role="radio"
+							aria-checked={scheme === candidate}
+							class="min-h-8 rounded-[var(--theme-radius-sm,var(--radius))] px-3 text-xs font-medium text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm"
+							onclick={() => (scheme = candidate)}
+						>
+							{candidate === 'light' ? m.sidebar_appearance_light() : m.common_dark()}
+						</button>
+					{/each}
+				</div>
+				<Select.Root
+					type="single"
+					value={scene}
+					onValueChange={(value) => value && (scene = value as ThemePreviewScene)}
+					><Select.Trigger size="sm" class="min-w-32" aria-label={m.theme_editor_preview_scene()}
+						>{previewSceneLabel(scene)}</Select.Trigger
+					><Select.Content
+						>{#each THEME_PREVIEW_SCENES as value (value)}<Select.Item {value}
+								>{previewSceneLabel(value)}</Select.Item
+							>{/each}</Select.Content
+					></Select.Root
 				>
+				<div
+					class="flex items-center rounded-[var(--theme-radius-md,var(--radius))] bg-muted p-0.5"
+					role="radiogroup"
+					aria-label={m.theme_editor_preview_viewport()}
+				>
+					{#each ['desktop', 'phone', 'phone-small'] as const as candidate (candidate)}
+						<button
+							type="button"
+							role="radio"
+							aria-checked={viewport === candidate}
+							aria-label={previewViewportLabel(candidate)}
+							title={previewViewportLabel(candidate)}
+							class="min-h-8 rounded-[var(--theme-radius-sm,var(--radius))] px-2.5 text-xs font-medium text-muted-foreground tabular-nums focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm"
+							onclick={() => (viewport = candidate)}
+						>
+							{candidate === 'desktop'
+								? m.theme_editor_desktop()
+								: candidate === 'phone'
+									? '390'
+									: '320'}
+						</button>
+					{/each}
+				</div>
 			</div>
 
-			<div class="flex flex-wrap items-center gap-2">
-				<Button size="sm" intent="quiet" onclick={undo} disabled={!canUndo || editorBusy}
-					>{m.common_undo()}</Button
+			<div class="flex items-center gap-1.5">
+				<Button
+					size="icon"
+					intent="quiet"
+					onclick={undo}
+					disabled={!canUndo || editorBusy}
+					aria-label={m.common_undo()}
+					title={m.common_undo()}><ThemeIcon role="undo" class="size-4" /></Button
 				>
-				<Button size="sm" intent="quiet" onclick={redo} disabled={!canRedo || editorBusy}
-					>{m.common_redo()}</Button
+				<Button
+					size="icon"
+					intent="quiet"
+					onclick={redo}
+					disabled={!canRedo || editorBusy}
+					aria-label={m.common_redo()}
+					title={m.common_redo()}><ThemeIcon role="redo" class="size-4" /></Button
 				>
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<Button
+								{...props}
+								size="icon"
+								intent="quiet"
+								aria-label={m.common_more_actions()}
+								disabled={editorBusy}><ThemeIcon role="more-horizontal" class="size-4" /></Button
+							>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content class="w-56" align="end">
+						<DropdownMenu.Item onclick={randomizeAll} disabled={!schemeManifest}>
+							<ThemeIcon role="sparkles" class="size-4" />{m.theme_editor_randomize_theme()}
+						</DropdownMenu.Item>
+						<DropdownMenu.Item onclick={() => void copyManifest()}>
+							<ThemeIcon role="copy" class="size-4" />{m.theme_editor_copy_manifest()}
+						</DropdownMenu.Item>
+						<DropdownMenu.Separator />
+						<DropdownMenu.Item onclick={resetTheme}>
+							<ThemeIcon role="history" class="size-4" />{m.theme_editor_reset_theme()}
+						</DropdownMenu.Item>
+						{#if onReload}
+							<DropdownMenu.Item onclick={() => (reloadDialogOpen = true)}>
+								<ThemeIcon role="refresh" class="size-4" />{m.theme_editor_reload_latest()}
+							</DropdownMenu.Item>
+						{/if}
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
 				<Button
 					size="sm"
 					intent="ordinary"
@@ -755,136 +838,152 @@
 						? m.theme_editor_publishing()
 						: m.theme_editor_publish()}</Button
 				>
-				{#if onClose}
-					<Button size="sm" intent="quiet" onclick={onClose} disabled={editorBusy}
-						>{m.common_close()}</Button
-					>
-				{/if}
 			</div>
 		</header>
 
-		{#if operationError}
-			<InlineNotice tone="error" message={operationError}>
-				{#snippet actions()}
-					{#if onReload}
-						<Button
-							size="sm"
-							intent="quiet"
-							onclick={() => void copyManifest()}
-							disabled={editorBusy}>{m.theme_editor_copy_manifest()}</Button
-						>
-						<Button
-							size="sm"
-							intent="ordinary"
-							onclick={() => (reloadDialogOpen = true)}
-							disabled={editorBusy}>{m.theme_editor_reload_latest()}</Button
-						>
-					{/if}
-				{/snippet}
-			</InlineNotice>
-		{/if}
-
-		<section
-			class="grid gap-2 rounded-[var(--theme-radius-md,var(--radius))] border border-border bg-card p-3"
-			aria-labelledby="theme-description-label"
-		>
-			<div class="flex items-center justify-between gap-3">
-				<label id="theme-description-label" for="theme-description" class="text-xs font-medium"
-					>{m.theme_editor_description()}</label
-				>
-				<span class="text-xs text-muted-foreground tabular-nums"
-					>{themeCodePointLength(draft.description)}/240</span
-				>
-			</div>
-			<Textarea
-				id="theme-description"
-				value={draft.description}
-				rows={2}
-				oninput={(event) => updateMetadata('description', event.currentTarget.value)}
-				placeholder={m.theme_editor_description_placeholder()}
-				class="min-h-16 resize-y"
-			/>
-		</section>
-
-		<div class="grid min-w-0 gap-4 xl:grid-cols-[10.5rem_minmax(17rem,21rem)_minmax(24rem,1fr)]">
-			{#if editorMode === 'guided'}
-				<nav
-					class="flex gap-1 overflow-x-auto border-b border-border pb-2 xl:block xl:space-y-1 xl:overflow-visible xl:border-e xl:border-b-0 xl:pe-3 xl:pb-0"
+		<div class="grid min-h-0 flex-1 lg:grid-cols-[minmax(22rem,26rem)_minmax(0,1fr)]">
+			<aside
+				class="flex min-h-0 flex-col border-border lg:border-e"
+				aria-label={m.theme_editor_sections()}
+			>
+				<div
+					class="flex gap-0.5 overflow-x-auto border-b border-border px-3 py-2"
+					role="tablist"
 					aria-label={m.theme_editor_sections()}
 				>
-					{#each guidedPanels as candidate (candidate)}
+					{#each studioTabs as candidate (candidate.id)}
 						<button
 							type="button"
-							class="min-h-11 shrink-0 rounded-[var(--theme-radius-sm,var(--radius))] px-3 text-start text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-accent aria-pressed:text-accent-foreground xl:w-full"
-							aria-pressed={panel === candidate}
-							onclick={() => (panel = candidate)}
+							role="tab"
+							id={`theme-tab-${candidate.id}`}
+							aria-selected={tab === candidate.id}
+							aria-controls="theme-tab-panel"
+							class="min-h-9 shrink-0 rounded-[var(--theme-radius-sm,var(--radius))] px-2 text-[0.8125rem] font-medium whitespace-nowrap text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-selected:bg-muted aria-selected:text-foreground"
+							onclick={() => selectTab(candidate.id)}
 						>
-							{panelLabels[candidate]}
+							{candidate.label}
 						</button>
 					{/each}
-				</nav>
+				</div>
 
-				<section class="min-w-0 space-y-5" aria-labelledby="theme-panel-heading">
-					<div class="flex flex-wrap items-start justify-between gap-3">
-						<div>
-							<h2 id="theme-panel-heading" class="font-semibold">{panelLabels[panel]}</h2>
-							<p class="mt-1 text-xs leading-relaxed text-muted-foreground">
-								{m.theme_editor_changes_preview()}
-							</p>
-						</div>
-						{#if THEME_EDITOR_SECTIONS.includes(panel as ThemeEditorSection) && schemeManifest}
-							<Button size="sm" intent="quiet" onclick={resetSection} disabled={editorBusy}
-								>{m.video_editor_settings_reset_section()}</Button
-							>
-						{/if}
-					</div>
-
-					<div
-						class="grid grid-cols-2 gap-2"
-						role="group"
-						aria-label={m.theme_editor_scheme_to_edit()}
-					>
-						{#each ['light', 'dark'] as candidate (candidate)}
-							<button
-								type="button"
-								class="min-h-11 rounded-[var(--theme-radius-md,var(--radius))] border border-border px-3 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:border-ring aria-pressed:bg-accent aria-pressed:text-accent-foreground"
-								aria-pressed={scheme === candidate}
-								onclick={() => (scheme = candidate as ThemeScheme)}
-							>
-								{candidate === 'light' ? m.sidebar_appearance_light() : m.common_dark()}
-								{#if !draft.schemes[candidate as ThemeScheme]}<span
-										class="ms-1 text-xs font-normal opacity-65">{m.theme_editor_fallback()}</span
-									>{/if}
-							</button>
-						{/each}
-					</div>
-					{#if schemeManifest && draft.supportedSchemes.length > 1}
-						<div class="flex justify-end">
-							<Button
-								size="sm"
-								intent="destructive"
-								onclick={() => (removeSchemeDialogOpen = true)}
-							>
-								{m.theme_editor_remove_scheme({ scheme: schemeLabel })}
-							</Button>
-						</div>
+				<div
+					id="theme-tab-panel"
+					role="tabpanel"
+					aria-labelledby={`theme-tab-${tab}`}
+					class="min-h-0 flex-1 space-y-5 overflow-y-auto p-4"
+				>
+					{#if operationError}
+						<InlineNotice tone="error" size="compact" message={operationError}>
+							{#snippet actions()}
+								{#if onReload}
+									<Button
+										size="sm"
+										intent="ordinary"
+										onclick={() => (reloadDialogOpen = true)}
+										disabled={editorBusy}>{m.theme_editor_reload_latest()}</Button
+									>
+								{/if}
+							{/snippet}
+						</InlineNotice>
 					{/if}
 
-					{#if !schemeManifest}
-						<div
-							class="rounded-[var(--theme-radius-lg,var(--radius))] border border-border bg-muted/55 p-4"
-						>
-							<p class="text-sm font-medium">
-								{m.theme_editor_scheme_unsupported({ scheme: schemeLabel })}
+					{#if tab === 'essentials'}
+						<ThemeEditorEssentials
+							theme={draft}
+							disabled={editorBusy}
+							onApply={applyDraft}
+							onUploadFont={onUploadFont ? () => selectTab('resources') : undefined}
+						/>
+						<section class="grid gap-1.5 border-t border-border pt-5">
+							<div class="flex items-center justify-between gap-3">
+								<label for="theme-description" class="text-sm font-semibold"
+									>{m.theme_editor_description()}</label
+								>
+								<span class="text-xs text-muted-foreground tabular-nums"
+									>{themeCodePointLength(draft.description)}/240</span
+								>
+							</div>
+							<Textarea
+								id="theme-description"
+								value={draft.description}
+								rows={2}
+								oninput={(event) => updateMetadata('description', event.currentTarget.value)}
+								placeholder={m.theme_editor_description_placeholder()}
+								class="min-h-16 resize-y"
+							/>
+						</section>
+					{:else if tab === 'fine-tune'}
+						<div class="space-y-3">
+							<p class="text-xs leading-relaxed text-muted-foreground">
+								{m.theme_studio_fine_tune_description({ scheme: schemeLabel })}
 							</p>
-							<p class="mt-1 text-sm leading-relaxed text-muted-foreground">
-								{m.theme_editor_scheme_unsupported_description({ scheme: schemeLabel })}
-							</p>
-							<Button class="mt-3" size="sm" intent="primary" onclick={addScheme}
-								>{m.theme_editor_add_scheme({ scheme: schemeLabel })}</Button
-							>
+							<div class="flex items-center gap-2">
+								<Select.Root
+									type="single"
+									value={panel}
+									onValueChange={(value) => value && (panel = value as ThemeEditorPanel)}
+								>
+									<Select.Trigger class="flex-1" aria-label={m.theme_editor_sections()}
+										>{panelLabels[panel]}</Select.Trigger
+									>
+									<Select.Content>
+										{#each guidedPanels as candidate (candidate)}
+											<Select.Item value={candidate}>{panelLabels[candidate]}</Select.Item>
+										{/each}
+									</Select.Content>
+								</Select.Root>
+								{#if isThemeEditorSection(panel) && schemeManifest}
+									<Button size="sm" intent="quiet" onclick={resetSection} disabled={editorBusy}
+										>{m.video_editor_settings_reset_section()}</Button
+									>
+								{/if}
+							</div>
 						</div>
-					{:else if panel === 'assets'}
+						{#if !schemeManifest}
+							<div
+								class="rounded-[var(--theme-radius-lg,var(--radius))] border border-border bg-muted/55 p-4"
+							>
+								<p class="text-sm font-medium">
+									{m.theme_editor_scheme_unsupported({ scheme: schemeLabel })}
+								</p>
+								<p class="mt-1 text-sm leading-relaxed text-muted-foreground">
+									{m.theme_editor_scheme_unsupported_description({ scheme: schemeLabel })}
+								</p>
+								<Button class="mt-3" size="sm" intent="primary" onclick={addScheme}
+									>{m.theme_editor_add_scheme({ scheme: schemeLabel })}</Button
+								>
+							</div>
+						{:else}
+							<ThemeEditorTokenPanel
+								panel={panel as ThemeEditorSection | 'icons'}
+								theme={draft}
+								manifest={schemeManifest}
+								onUpdateValue={updateValue}
+								onUpdateAccent={(hue) =>
+									applyDraft(
+										m.theme_editor_section_updated({ section: panelLabels.colors.toLowerCase() }),
+										updateDitherAccent(cloneTheme(draft), hue),
+										'dither-accent'
+									)}
+								onUpdateTypography={updateTypographyRole}
+								onUpdateFontFamily={updateFontFamily}
+								onUpdateMotion={updateMotionRecipe}
+								onUpdateIconPack={updateIconPack}
+								locale={activeLocale}
+							/>
+							{#if draft.supportedSchemes.length > 1}
+								<div class="border-t border-border pt-4">
+									<Button
+										size="sm"
+										intent="destructive"
+										onclick={() => (removeSchemeDialogOpen = true)}
+									>
+										{m.theme_editor_remove_scheme({ scheme: schemeLabel })}
+									</Button>
+								</div>
+							{/if}
+						{/if}
+					{:else if tab === 'resources'}
 						<ThemeEditorResourcesPanel
 							theme={draft}
 							busy={editorBusy}
@@ -898,7 +997,43 @@
 							onPendingChange={(operation) => (pendingOperation = operation)}
 							locale={activeLocale}
 						/>
-					{:else if panel === 'revisions'}
+					{:else if tab === 'code'}
+						<section class="space-y-3" aria-labelledby="manifest-heading">
+							<div>
+								<h2 id="manifest-heading" class="text-sm font-semibold">
+									{m.theme_editor_full_manifest()}
+								</h2>
+								<p class="mt-1 text-xs leading-relaxed text-muted-foreground">
+									{m.theme_editor_full_manifest_description()}
+								</p>
+							</div>
+							<div class="flex gap-2">
+								<Button size="sm" intent="quiet" onclick={() => void copyManifest()}
+									>{m.common_copy()}</Button
+								><Button
+									size="sm"
+									intent="primary"
+									onclick={applyManifestSource}
+									disabled={!manifestSourceDirty}>{m.theme_editor_apply_manifest()}</Button
+								>
+							</div>
+							<Textarea
+								bind:value={manifestSource}
+								class="min-h-[60vh] resize-y font-mono text-xs"
+								aria-label={m.theme_editor_manifest_json()}
+								aria-invalid={Boolean(manifestError)}
+								spellcheck={false}
+							/>
+							{#if manifestSourceDirty && !manifestError}
+								<p class="text-xs text-muted-foreground" role="status">
+									{m.theme_editor_apply_before_save()}
+								</p>
+							{/if}
+							{#if manifestError}<p class="text-sm text-destructive" role="alert">
+									{manifestError}
+								</p>{/if}
+						</section>
+					{:else}
 						<ThemeEditorRevisionsPanel
 							{revisions}
 							onRestore={(revision) => {
@@ -906,178 +1041,27 @@
 								rollbackDialogOpen = true;
 							}}
 						/>
-					{:else}
-						<ThemeEditorTokenPanel
-							panel={panel as ThemeEditorSection | 'icons'}
-							theme={draft}
-							manifest={schemeManifest}
-							onUpdateValue={updateValue}
-							onUpdateAccent={(hue) =>
-								applyDraft(
-									m.theme_editor_section_updated({ section: panelLabels.colors.toLowerCase() }),
-									updateDitherAccent(cloneTheme(draft), hue),
-									'dither-accent'
-								)}
-							onUpdateTypography={updateTypographyRole}
-							onUpdateFontFamily={updateFontFamily}
-							onUpdateMotion={updateMotionRecipe}
-							onUpdateIconPack={updateIconPack}
-							locale={activeLocale}
-						/>
 					{/if}
-
-					<div class="space-y-3 border-t border-border pt-4">
-						{#if THEME_EDITOR_SECTIONS.includes(panel as ThemeEditorSection)}
-							<label class="grid gap-1.5 text-xs font-medium"
-								>{m.theme_editor_random_seed()}<Input
-									type="number"
-									bind:value={randomSeed}
-								/></label
-							>
-							{#if !randomSeedValid}<p class="text-xs text-destructive">
-									{m.theme_editor_random_seed_error()}
-								</p>{/if}
-						{/if}
-						<div class="flex flex-wrap gap-2">
-							{#if THEME_EDITOR_SECTIONS.includes(panel as ThemeEditorSection)}
-								<Button
-									size="sm"
-									intent="ordinary"
-									onclick={randomize}
-									disabled={!schemeManifest || !randomSeedValid || editorBusy}
-									>{m.theme_editor_randomize_section({
-										section: panelLabels[panel].toLowerCase()
-									})}</Button
-								>
-								<Button
-									size="sm"
-									intent="quiet"
-									onclick={randomizeAll}
-									disabled={!schemeManifest || !randomSeedValid || editorBusy}
-									>{m.theme_editor_randomize_theme()}</Button
-								>
-								<Button size="sm" intent="quiet" onclick={resetTheme} disabled={editorBusy}
-									>{m.theme_editor_reset_theme()}</Button
-								>
-							{/if}
-							<Button size="sm" intent="quiet" onclick={() => void copyManifest()}
-								>{m.theme_editor_copy_manifest()}</Button
-							>
-						</div>
-					</div>
-				</section>
-			{:else}
-				<section class="min-w-0 space-y-3 xl:col-span-2" aria-labelledby="manifest-heading">
-					<div class="flex flex-wrap items-start justify-between gap-3">
-						<div>
-							<h2 id="manifest-heading" class="font-semibold">{m.theme_editor_full_manifest()}</h2>
-							<p class="mt-1 text-xs leading-relaxed text-muted-foreground">
-								{m.theme_editor_full_manifest_description()}
-							</p>
-						</div>
-						<div class="flex gap-2">
-							<Button size="sm" intent="quiet" onclick={() => void copyManifest()}
-								>{m.common_copy()}</Button
-							><Button size="sm" intent="primary" onclick={applyManifestSource}
-								>{m.theme_editor_apply_manifest()}</Button
-							>
-						</div>
-					</div>
-					<Textarea
-						bind:value={manifestSource}
-						class="min-h-[42rem] resize-y font-mono text-xs"
-						aria-label={m.theme_editor_manifest_json()}
-						aria-invalid={Boolean(manifestError)}
-					/>
-					{#if manifestSourceDirty && !manifestError}
-						<p class="text-xs text-muted-foreground" role="status">
-							{m.theme_editor_apply_before_save()}
-						</p>
-					{/if}
-					{#if manifestError}<p class="text-sm text-destructive" role="alert">
-							{manifestError}
-						</p>{/if}
-				</section>
-			{/if}
+				</div>
+			</aside>
 
 			<section
-				class="min-w-0 space-y-3 xl:sticky xl:top-20 xl:self-start"
-				aria-labelledby="preview-heading"
+				class="flex min-h-[34rem] min-w-0 flex-col gap-2 bg-muted/40 p-3 sm:p-4 lg:min-h-0"
+				aria-label={m.theme_editor_product_preview()}
 			>
-				<div class="flex flex-wrap items-start justify-between gap-3">
-					<div>
-						<h2 id="preview-heading" class="font-semibold">{m.theme_editor_product_preview()}</h2>
-						<p class="mt-1 text-xs text-muted-foreground">
-							{previewTheme.fallbackReason
-								? m.theme_editor_workshop_fallback({ scheme: effectivePreviewSchemeLabel })
-								: m.theme_editor_preview_name({
-										name: draft.name,
-										scheme: effectivePreviewSchemeLabel
-									})}
-						</p>
-					</div>
-					<div class="flex flex-wrap gap-2">
-						<Select.Root
-							type="single"
-							value={previewScheme}
-							onValueChange={(value) =>
-								value && (previewScheme = value as ThemeScheme | 'editing' | 'system' | 'fallback')}
-						>
-							<Select.Trigger size="sm" aria-label={m.theme_editor_preview_scheme()}
-								>{previewSchemeLabel(previewScheme)}</Select.Trigger
-							>
-							<Select.Content>
-								<Select.Item value="editing">{m.theme_editor_editing_scheme()}</Select.Item>
-								<Select.Item value="system">{m.sidebar_appearance_system()}</Select.Item>
-								<Select.Item value="light">{m.sidebar_appearance_light()}</Select.Item>
-								<Select.Item value="dark">{m.common_dark()}</Select.Item>
-								<Select.Item value="fallback">{m.theme_editor_fallback()}</Select.Item>
-							</Select.Content>
-						</Select.Root>
-						<Select.Root
-							type="single"
-							value={scene}
-							onValueChange={(value) => value && (scene = value as ThemePreviewScene)}
-							><Select.Trigger size="sm" aria-label={m.theme_editor_preview_scene()}
-								>{previewSceneLabel(scene)}</Select.Trigger
-							><Select.Content
-								>{#each THEME_PREVIEW_SCENES as value (value)}<Select.Item {value}
-										>{previewSceneLabel(value)}</Select.Item
-									>{/each}</Select.Content
-							></Select.Root
-						>
-						<Select.Root
-							type="single"
-							value={viewport}
-							onValueChange={(value) => value && (viewport = value as ThemePreviewViewport)}
-							><Select.Trigger size="sm" aria-label={m.theme_editor_preview_viewport()}
-								>{previewViewportLabel(viewport)}</Select.Trigger
-							><Select.Content
-								><Select.Item value="desktop">{m.theme_editor_desktop()}</Select.Item><Select.Item
-									value="phone">390px</Select.Item
-								><Select.Item value="phone-small">320px</Select.Item></Select.Content
-							></Select.Root
-						>
-					</div>
-				</div>
-				<ThemePreview
-					theme={previewTheme}
-					{scene}
-					{viewport}
-					label={m.theme_editor_preview_label({
-						name: draft.name,
-						scheme: effectivePreviewSchemeLabel,
-						scene: previewSceneLabel(scene)
-					})}
-					locale={activeLocale}
-					interactive
-					{runtime}
-				/>
 				{#if previewTheme.fallbackReason}<InlineNotice
 						tone="warning"
 						size="compact"
 						message={previewFallbackMessage}
-					/>{/if}
+					>
+						{#snippet actions()}
+							{#if previewTheme.fallbackReason === 'unsupported-scheme'}
+								<Button size="sm" intent="ordinary" onclick={addScheme}
+									>{m.theme_editor_add_scheme({ scheme: schemeLabel })}</Button
+								>
+							{/if}
+						{/snippet}
+					</InlineNotice>{/if}
 				{#if validationIssues.length > 0}<InlineNotice
 						tone="error"
 						size="compact"
@@ -1097,6 +1081,23 @@
 						size="compact"
 						message={m.theme_editor_draft_incomplete({ error: localValidationError })}
 					/>{/if}
+				<div class="min-h-0 flex-1">
+					<ThemePreview
+						theme={previewTheme}
+						{scene}
+						{viewport}
+						fill
+						class="h-full bg-transparent p-0 sm:p-0"
+						label={m.theme_editor_preview_label({
+							name: draft.name,
+							scheme: effectivePreviewSchemeLabel,
+							scene: previewSceneLabel(scene)
+						})}
+						locale={activeLocale}
+						interactive
+						{runtime}
+					/>
+				</div>
 			</section>
 		</div>
 

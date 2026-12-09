@@ -8,3 +8,4 @@ export * from "./runtime.js";
 export * from "./validation.js";
 export * from "./icons/index.js";
 export * from "./resolve.js";
+export * from "./builder.js";

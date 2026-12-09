@@ -7,6 +7,9 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestThreadsAuthorizationRequestsReplyReadAccess(t *testing.T) {
@@ -110,6 +113,84 @@ func TestThreadsPublishMixedMediaCarousel(t *testing.T) {
 	if id.ExternalID != "thread-1" {
 		t.Fatalf("expected thread-1, got %q", id)
 	}
+}
+
+// threadsCarouselWithFailingDownloads serves a three-image Threads carousel
+// whose second image Threads cannot download for the first failures attempts.
+func threadsCarouselWithFailingDownloads(t *testing.T, failures int) (secondItemAttempts *int, published *bool) {
+	t.Helper()
+	originalClient, originalBackoff := httpClient, metaPropagationBackoff
+	t.Cleanup(func() { httpClient, metaPropagationBackoff = originalClient, originalBackoff })
+	metaPropagationBackoff = time.Millisecond
+
+	attempts, publishedCarousel := 0, false
+	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodPost && req.URL.Path == "/v1.0/user-1/threads":
+			body, _ := io.ReadAll(req.Body)
+			form, _ := url.ParseQuery(string(body))
+			switch form.Get("image_url") {
+			case "https://media.example/1.jpg":
+				return jsonResponse(req, `{"id":"child-1"}`), nil
+			case "https://media.example/2.jpg":
+				attempts++
+				if attempts <= failures {
+					// Captured from Meta for a media URL it could not fetch.
+					return jsonResponseWithStatus(req, http.StatusBadRequest, `{"error":{"message":"Media download has failed.","type":"OAuthException","code":1,"error_subcode":2207052,"is_transient":false,"error_user_title":"Media download failed","fbtrace_id":"trace-2"}}`), nil
+				}
+				return jsonResponse(req, `{"id":"child-2"}`), nil
+			case "https://media.example/3.jpg":
+				return jsonResponse(req, `{"id":"child-3"}`), nil
+			}
+			if form.Get("media_type") == "CAROUSEL" && form.Get("children") == "child-1,child-2,child-3" {
+				return jsonResponse(req, `{"id":"carousel-1"}`), nil
+			}
+		case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1.0/"):
+			return jsonResponse(req, `{"status":"FINISHED"}`), nil
+		case req.Method == http.MethodPost && req.URL.Path == "/v1.0/user-1/threads_publish":
+			publishedCarousel = true
+			return jsonResponse(req, `{"id":"thread-1"}`), nil
+		}
+		t.Fatalf("unexpected request %s %s", req.Method, req.URL.Path)
+		return nil, nil
+	})}
+	return &attempts, &publishedCarousel
+}
+
+func threadsThreeImageCarousel() *PublishRequest {
+	return &PublishRequest{
+		Content:          "Launch",
+		PlatformMediaIDs: []string{"https://media.example/1.jpg", "https://media.example/2.jpg", "https://media.example/3.jpg"},
+		Media:            []MediaItem{{MimeType: "image/jpeg"}, {MimeType: "image/jpeg"}, {MimeType: "image/jpeg"}},
+	}
+}
+
+// Issue #590: Threads fails to download one carousel image with code 1 and
+// subcode 2207052, and the same post succeeds when tried again.
+func TestThreadsCarouselRetriesItemThatThreadsFailedToDownload(t *testing.T) {
+	attempts, published := threadsCarouselWithFailingDownloads(t, 1)
+
+	result, err := NewThreadsAdapter("", "", "").Publish(context.Background(), "threads-token", "user-1", threadsThreeImageCarousel())
+
+	require.NoError(t, err)
+	require.Equal(t, "thread-1", result.ExternalID)
+	require.Equal(t, 2, *attempts)
+	require.True(t, *published)
+}
+
+func TestThreadsCarouselDownloadFailureIdentifiesItemAndOperation(t *testing.T) {
+	attempts, published := threadsCarouselWithFailingDownloads(t, 100)
+
+	_, err := NewThreadsAdapter("", "", "").Publish(context.Background(), "threads-token", "user-1", threadsThreeImageCarousel())
+
+	var providerErr *HTTPError
+	require.ErrorAs(t, err, &providerErr)
+	require.Equal(t, http.StatusBadRequest, providerErr.StatusCode)
+	require.Equal(t, "meta:media_download_failed:1:2207052", providerErr.Code)
+	require.Equal(t, 2, FailedMediaItem(err))
+	require.Equal(t, "media_item=2 operation=create_container subcode=2207052 trace_id=trace-2", ProviderErrorDiagnostic(err))
+	require.Equal(t, 5, *attempts, "creating the item container is retried a bounded number of times")
+	require.False(t, *published)
 }
 
 // Issue #553: a rendition-wide spoiler marks media only, so a text-only

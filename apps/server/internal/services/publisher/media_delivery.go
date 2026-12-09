@@ -53,7 +53,7 @@ func (s *Service) platformMediaID(ctx context.Context, target *mediaUploadTarget
 	}
 	// The authored mention projection is never sent with media uploads.
 	delete(settings, posttext.NativeSettingsKey)
-	if requiresPublicMedia(target.account.Platform, target.rendition.Profile) && !usesTikTokFileUpload(target.account.Platform, settings, media.MimeType) {
+	if providerFetchesMedia(target.account.Platform, target.rendition.Profile, settings, media.MimeType) {
 		return s.getPublicMediaURL(media), nil
 	}
 	if err := s.validateRenditionMediaDeliveryOwner(ctx, target.publication, target.rendition, target.account, media); err != nil {
@@ -688,6 +688,12 @@ func (s *Service) hydratePublicSettingMediaURLs(ctx context.Context, workspaceID
 	}
 	settings["cover_media_id"] = s.getPublicMediaURL(media)
 	return nil
+}
+
+// providerFetchesMedia reports whether the provider downloads this media from
+// its public URL instead of receiving an upload from OpenPost.
+func providerFetchesMedia(platformName, profile string, settings map[string]interface{}, mimeType string) bool {
+	return requiresPublicMedia(platformName, profile) && !usesTikTokFileUpload(platformName, settings, mimeType)
 }
 
 func requiresPublicMedia(platformName, profile string) bool {

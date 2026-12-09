@@ -282,10 +282,10 @@ func (t *ThreadsAdapter) createCarouselContainer(ctx context.Context, accessToke
 		}
 		childID, err := t.postContainer(ctx, userID, payload)
 		if err != nil {
-			return "", fmt.Errorf("threads carousel item %d: %w", index+1, err)
+			return "", fmt.Errorf("threads %w", &MediaItemError{Index: index + 1, Operation: MediaItemCreateContainer, Err: err})
 		}
 		if err := t.waitForContainerReady(ctx, accessToken, childID); err != nil {
-			return "", fmt.Errorf("threads carousel item %d: %w", index+1, err)
+			return "", fmt.Errorf("threads %w", &MediaItemError{Index: index + 1, Operation: MediaItemContainerStatus, Err: err})
 		}
 		childIDs = append(childIDs, childID)
 	}
@@ -732,9 +732,15 @@ func (t *ThreadsAdapter) postContainer(ctx context.Context, userID string, paylo
 	containerURL := "https://graph.threads.net/v1.0/" + userID + "/threads"
 	var respBody []byte
 	var err error
-	if payload["media_type"] == "CAROUSEL" {
+	switch {
+	case payload["media_type"] == "CAROUSEL":
 		respBody, err = doMetaPropagationForm(ctx, containerURL, payload, metaCodeKey{code: "100", subcode: "4279004"})
-	} else {
+	case payload["image_url"] != "" || payload["video_url"] != "":
+		// Threads fetches the media URL while creating the container and can
+		// fail that download transiently. An unpublished media container has
+		// no visible effect, so creating it again is safe.
+		respBody, err = doMetaPropagationForm(ctx, containerURL, payload, metaCodeKey{code: "1", subcode: "2207052"})
+	default:
 		respBody, err = DoFormURLEncoded(ctx, http.MethodPost, containerURL, payload, nil)
 	}
 	if err != nil {

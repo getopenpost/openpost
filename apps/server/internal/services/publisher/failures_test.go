@@ -42,6 +42,7 @@ func TestClassifyFailureUsesStableTaxonomyAndRetryPolicy(t *testing.T) {
 		{"Pinterest temporary refusal", &platform.HTTPError{StatusCode: 400, Code: "pinterest:temporarily_refused:1"}, FailureProviderServer, true, FailureActionRetry, ""},
 		{"LinkedIn duplicate", &platform.HTTPError{StatusCode: 422, Code: "linkedin:duplicate_content"}, FailureDuplicateContent, false, FailureActionEdit, "Check LinkedIn"},
 		{"Threads invalid attachment", &platform.HTTPError{StatusCode: 400, Code: "meta:invalid_link_attachment:4279047", Subcode: "4279047"}, FailureValidation, false, FailureActionEdit, "invalid link attachment"},
+		{"Threads carousel media download", fmt.Errorf("threads %w", &platform.MediaItemError{Index: 7, Operation: platform.MediaItemCreateContainer, Err: &platform.HTTPError{StatusCode: 400, Code: "meta:media_download_failed:1:2207052", Subcode: "2207052"}}), FailureProviderProcessing, false, FailureActionRetry, "could not download carousel item 7"},
 		{"Facebook blocked media crawler", &platform.HTTPError{StatusCode: 400, Code: "meta:media_url_blocked_by_robots"}, FailureValidation, false, FailureActionEdit, "meta-externalfetcher"},
 		{"unknown", errors.New("unexpected adapter failure"), FailureUnknown, false, FailureActionEdit, ""},
 	}

@@ -123,8 +123,13 @@ func (s *Service) publishPreparedSegment(
 	mediaItems := make([]platform.MediaItem, 0, len(segment.media))
 	for _, media := range segment.media {
 		message, metadata := "media upload started", map[string]any{"platform": rendition.Platform, "media_id": media.ID}
+		if !publishesMediaDirectly && providerFetchesMedia(account.Platform, rendition.Profile, settings, media.MimeType) {
+			// Only a URL is prepared here; the provider downloads the file
+			// later, and its failure is reported by the provider delivery.
+			message, metadata["media_delivery"] = "media link prepared", lifecycle.MediaDeliveryProviderFetch
+		}
 		if !plan.legacy {
-			message, metadata["segment_id"] = "segment media upload started", segment.id
+			message, metadata["segment_id"] = "segment "+message, segment.id
 		}
 		s.recordPublicationLifecycleEvent(ctx, publication.WorkspaceID, publication.ID, rendition.ID, lifecycle.EventUploadStarted, lifecycle.StatusStarted, message, metadata)
 		if !publishesMediaDirectly {

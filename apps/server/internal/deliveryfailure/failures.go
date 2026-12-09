@@ -166,7 +166,7 @@ func classifyProviderHTTPFailure(err error) (Failure, bool) {
 	if !errors.As(err, &providerErr) {
 		return Failure{}, false
 	}
-	if failure, ok := classifyProviderSpecificFailure(providerErr); ok {
+	if failure, ok := classifyProviderSpecificFailure(err, providerErr); ok {
 		return failure, true
 	}
 	code := strings.ToLower(providerErr.Code)
@@ -242,7 +242,7 @@ var providerFailureOverrides = map[string]providerFailureOverride{
 	},
 }
 
-func classifyProviderSpecificFailure(providerErr *platform.HTTPError) (Failure, bool) {
+func classifyProviderSpecificFailure(err error, providerErr *platform.HTTPError) (Failure, bool) {
 	if providerErr.Code == "youtube:daily_upload_quota_exceeded" {
 		failure := failureForKind(KindRateLimited, providerErr.Code, providerErr.StatusCode, 0)
 		failure.Message = "YouTube's daily upload quota for this application is exhausted. Reschedule this post after the daily quota resets."
@@ -282,7 +282,7 @@ func classifyProviderSpecificFailure(providerErr *platform.HTTPError) (Failure, 
 		failure.Message = "LinkedIn reported this post as a duplicate of an existing post. Check LinkedIn before editing or republishing."
 		return failure, true
 	}
-	return classifyMetaFailure(providerErr)
+	return classifyMetaFailure(err, providerErr)
 }
 
 func providerFailureKindByStatus(status int, code string) string {
@@ -327,13 +327,17 @@ var metaFailureSpecs = map[string]metaFailureSpec{
 	"meta:invalid_link_attachment:4279047":   {kind: KindValidation},
 	"meta:media_url_blocked_by_robots":       {kind: KindValidation},
 	"meta:media_format:2207085":              {kind: KindValidation},
+	// The adapter already retried the download within the publish. Offer a
+	// retry without editing, but do not repeat it unattended: a URL Threads
+	// cannot reach usually needs the operator to fix the media host.
+	platform.MetaMediaDownloadFailedCode: {kind: KindProviderProcessing},
 }
 
 // classifyMetaFailure maps normalized Meta error codes to failure kinds with
 // distinct recovery actions: checkpoint and expired credentials reconnect,
 // a lost Page role reconnects after an admin grants it back, terminal media
 // or missing objects ask for an edit, and transient outages retry.
-func classifyMetaFailure(providerErr *platform.HTTPError) (Failure, bool) {
+func classifyMetaFailure(err error, providerErr *platform.HTTPError) (Failure, bool) {
 	spec, ok := metaFailureSpecs[providerErr.Code]
 	if !ok && strings.HasPrefix(providerErr.Code, "meta:media_rejected:") {
 		spec = metaFailureSpec{kind: KindValidation}
@@ -344,7 +348,7 @@ func classifyMetaFailure(providerErr *platform.HTTPError) (Failure, bool) {
 	}
 	failure := failureForKind(spec.kind, providerErr.Code, providerErr.StatusCode, providerErr.RetryAfter)
 	failure.Retryable = spec.retryable
-	if message := platform.MetaFailureMessage(providerErr.Code); message != "" {
+	if message := platform.MetaFailureMessageForItem(providerErr.Code, platform.FailedMediaItem(err)); message != "" {
 		failure.Message = message
 	}
 	if providerErr.Code == "meta:missing_page_role:190:492" {

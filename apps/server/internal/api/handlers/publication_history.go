@@ -289,7 +289,7 @@ func sanitizedLifecycleEvent(
 		RenditionID:   event.RenditionID,
 		Type:          eventType,
 		Status:        status,
-		Summary:       lifecycleSummary(eventType, authorization.PolicyMode),
+		Summary:       historyEventSummary(eventType, authorization.PolicyMode, metadata),
 		Actor:         actor,
 		Platform: publicationFirstNonEmpty(
 			historyMetadataString(metadata, "platform"),
@@ -347,6 +347,15 @@ func historyDestinationLabel(account models.SocialAccount, rendition models.Rend
 		return "@" + strings.TrimPrefix(value, "@")
 	}
 	return publicationFirstNonEmpty(rendition.Platform, rendition.TargetKey)
+}
+
+// historyEventSummary separates media the provider downloads itself from
+// media OpenPost uploads, which share the upload_started event type.
+func historyEventSummary(eventType, policyMode string, metadata map[string]any) string {
+	if eventType == lifecycle.EventUploadStarted && historyMetadataString(metadata, "media_delivery") == lifecycle.MediaDeliveryProviderFetch {
+		return "Media link prepared"
+	}
+	return lifecycleSummary(eventType, policyMode)
 }
 
 func lifecycleSummary(eventType, policyMode string) string {

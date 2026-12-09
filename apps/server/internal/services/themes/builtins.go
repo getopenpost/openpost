@@ -81,6 +81,28 @@ func builtInReference(family BuiltInFamily) ThemeReference {
 var builtInCatalog = sync.OnceValue(loadBuiltInCatalog)
 
 func loadBuiltInCatalog() builtInCatalogData {
+	fixture := decodeBuiltInFixture()
+	catalog := builtInCatalogData{families: make(map[string]json.RawMessage, len(fixture.Styles)*len(fixture.Colors))}
+	for _, style := range fixture.Styles {
+		tones := builtInStyleTones(style)
+		for _, color := range fixture.Colors {
+			for _, tone := range tones {
+				id, encoded := encodeBuiltIn(fixture.Revision, style, color, tone)
+				if _, exists := catalog.families[id]; exists {
+					panic(fmt.Sprintf("decode built-in theme fixture: duplicate id %q", id))
+				}
+				catalog.order = append(catalog.order, id)
+				catalog.families[id] = encoded
+			}
+		}
+	}
+	if _, ok := catalog.families[DefaultBuiltInID]; !ok {
+		panic(fmt.Sprintf("decode built-in theme fixture: missing default %q", DefaultBuiltInID))
+	}
+	return catalog
+}
+
+func decodeBuiltInFixture() builtInCatalogFixture {
 	decoder := json.NewDecoder(bytes.NewReader(builtInFixture))
 	decoder.DisallowUnknownFields()
 	var fixture builtInCatalogFixture
@@ -93,43 +115,37 @@ func loadBuiltInCatalog() builtInCatalogData {
 	if len(fixture.Styles) == 0 || len(fixture.Colors) == 0 {
 		panic("decode built-in theme fixture: expected styles and colors")
 	}
-	catalog := builtInCatalogData{families: make(map[string]json.RawMessage, len(fixture.Styles)*len(fixture.Colors))}
-	for _, style := range fixture.Styles {
-		// nil is the style's own tone, which keeps the plain "<style>-<color>" id.
-		tones := []*builtInTone{nil}
-		for index, tone := range style.Tones {
-			if style.Tone == "" || tone.ID == "" || tone.ID == style.Tone {
-				panic(fmt.Sprintf("decode built-in theme fixture: style %q has invalid tone %q", style.ID, tone.ID))
-			}
-			tones = append(tones, &style.Tones[index])
+	return fixture
+}
+
+// builtInStyleTones lists a style's tones. nil is the style's own tone, which
+// keeps the plain "<style>-<color>" id.
+func builtInStyleTones(style builtInStyle) []*builtInTone {
+	tones := make([]*builtInTone, 1, 1+len(style.Tones))
+	for index, tone := range style.Tones {
+		if style.Tone == "" || tone.ID == "" || tone.ID == style.Tone {
+			panic(fmt.Sprintf("decode built-in theme fixture: style %q has invalid tone %q", style.ID, tone.ID))
 		}
-		for _, color := range fixture.Colors {
-			for _, tone := range tones {
-				candidate, err := composeBuiltIn(fixture.Revision, style, color, tone)
-				if err != nil {
-					panic(fmt.Sprintf("compose built-in theme %s-%s: %v", style.ID, color.ID, err))
-				}
-				normalized, err := NormalizeManifest(candidate)
-				if err != nil {
-					panic(fmt.Sprintf("validate built-in theme %q: %v", candidate.ID, err))
-				}
-				builtInVersion(normalized)
-				if _, exists := catalog.families[normalized.ID]; exists {
-					panic(fmt.Sprintf("decode built-in theme fixture: duplicate id %q", normalized.ID))
-				}
-				encoded, err := json.Marshal(normalized)
-				if err != nil {
-					panic(fmt.Sprintf("encode built-in theme %q: %v", normalized.ID, err))
-				}
-				catalog.order = append(catalog.order, normalized.ID)
-				catalog.families[normalized.ID] = encoded
-			}
-		}
+		tones = append(tones, &style.Tones[index])
 	}
-	if _, ok := catalog.families[DefaultBuiltInID]; !ok {
-		panic(fmt.Sprintf("decode built-in theme fixture: missing default %q", DefaultBuiltInID))
+	return tones
+}
+
+func encodeBuiltIn(revision string, style builtInStyle, color builtInColor, tone *builtInTone) (string, json.RawMessage) {
+	candidate, err := composeBuiltIn(revision, style, color, tone)
+	if err != nil {
+		panic(fmt.Sprintf("compose built-in theme %s-%s: %v", style.ID, color.ID, err))
 	}
-	return catalog
+	normalized, err := NormalizeManifest(candidate)
+	if err != nil {
+		panic(fmt.Sprintf("validate built-in theme %q: %v", candidate.ID, err))
+	}
+	builtInVersion(normalized)
+	encoded, err := json.Marshal(normalized)
+	if err != nil {
+		panic(fmt.Sprintf("encode built-in theme %q: %v", normalized.ID, err))
+	}
+	return normalized.ID, encoded
 }
 
 func (overlay builtInColorOverlay) For(scheme ColorScheme) json.RawMessage {

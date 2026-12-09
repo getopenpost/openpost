@@ -64,34 +64,12 @@ type Result struct {
 // transaction. Legal acceptance stays unset so the person accepts the Terms on
 // first sign-in.
 func Provision(ctx context.Context, db *bun.DB, hasher *auth.Service, input Input, now time.Time) (Result, error) {
-	email := strings.ToLower(strings.TrimSpace(input.Email))
-	if email == "" {
-		return Result{}, InputError{ErrEmailRequired}
+	normalized, err := normalizeInput(input)
+	if err != nil {
+		return Result{}, err
 	}
-	if err := auth.ValidateNewPassword(input.Password); err != nil {
-		return Result{}, InputError{err}
-	}
-	planID := strings.ToLower(strings.TrimSpace(input.PlanID))
-	if planID != "" {
-		if _, ok := billing.GetPlanConfig(planID); !ok {
-			return Result{}, InputError{ErrUnknownPlan}
-		}
-	}
-	timezone := strings.TrimSpace(input.Timezone)
-	if timezone == "" {
-		timezone = "UTC"
-	}
-	if _, err := time.LoadLocation(timezone); err != nil {
-		return Result{}, InputError{ErrInvalidTimezone}
-	}
-	displayName := strings.TrimSpace(input.DisplayName)
-	workspaceName := strings.TrimSpace(input.WorkspaceName)
-	if workspaceName == "" {
-		workspaceName = defaultWorkspaceName(displayName, email)
-	}
-	if len([]rune(workspaceName)) > maxWorkspaceNameLength {
-		return Result{}, InputError{errWorkspaceNameLimit}
-	}
+	email, planID, timezone := normalized.Email, normalized.PlanID, normalized.Timezone
+	displayName, workspaceName := normalized.DisplayName, normalized.WorkspaceName
 	passwordHash, err := hasher.HashPassword(input.Password)
 	if err != nil {
 		return Result{}, err
@@ -150,6 +128,40 @@ func Provision(ctx context.Context, db *bun.DB, hasher *auth.Service, input Inpu
 		return Result{}, err
 	}
 	return result, nil
+}
+
+// normalizeInput trims and checks the input before anything is written. Its
+// errors are InputErrors, which callers report as the person's mistake.
+func normalizeInput(input Input) (Input, error) {
+	email := strings.ToLower(strings.TrimSpace(input.Email))
+	if email == "" {
+		return Input{}, InputError{ErrEmailRequired}
+	}
+	if err := auth.ValidateNewPassword(input.Password); err != nil {
+		return Input{}, InputError{err}
+	}
+	planID := strings.ToLower(strings.TrimSpace(input.PlanID))
+	if planID != "" {
+		if _, ok := billing.GetPlanConfig(planID); !ok {
+			return Input{}, InputError{ErrUnknownPlan}
+		}
+	}
+	timezone := strings.TrimSpace(input.Timezone)
+	if timezone == "" {
+		timezone = "UTC"
+	}
+	if _, err := time.LoadLocation(timezone); err != nil {
+		return Input{}, InputError{ErrInvalidTimezone}
+	}
+	displayName := strings.TrimSpace(input.DisplayName)
+	workspaceName := strings.TrimSpace(input.WorkspaceName)
+	if workspaceName == "" {
+		workspaceName = defaultWorkspaceName(displayName, email)
+	}
+	if len([]rune(workspaceName)) > maxWorkspaceNameLength {
+		return Input{}, InputError{errWorkspaceNameLimit}
+	}
+	return Input{Email: email, Password: input.Password, PlanID: planID, Timezone: timezone, DisplayName: displayName, WorkspaceName: workspaceName}, nil
 }
 
 func defaultWorkspaceName(displayName, email string) string {

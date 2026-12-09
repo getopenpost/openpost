@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { usernameProblem } from './settings-data';
+import { getTimezoneLabel, usernameProblem } from './settings-data';
 
 describe('usernameProblem', () => {
 	it('accepts what the server accepts after normalizing case and a leading @', () => {
@@ -13,5 +13,12 @@ describe('usernameProblem', () => {
 		expect(usernameProblem('bad name!!')).toBe('pattern');
 		expect(usernameProblem('-edge')).toBe('pattern');
 		expect(usernameProblem('Settings')).toBe('reserved');
+	});
+});
+
+describe('getTimezoneLabel', () => {
+	it("names a zone by today's rules, not those of 1970", () => {
+		// Portugal used Central European Time from 1966 to 1976.
+		expect(getTimezoneLabel('Europe/Lisbon', 'en')).toBe('Lisbon (Western European Time)');
 	});
 });

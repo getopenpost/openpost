@@ -311,7 +311,7 @@
 					disabled={locked}
 					options={[
 						{ value: 'butt', label: m.video_editor_shape_line_cap_butt() },
-						{ value: 'round', label: m.video_editor_shape_line_cap_round() },
+						{ value: 'round', label: m.common_round() },
 						{ value: 'square', label: m.video_editor_shape_line_cap_square() }
 					]}
 					onchange={(next) => commit({ strokeLineCap: next })}
@@ -322,7 +322,7 @@
 					disabled={locked}
 					options={[
 						{ value: 'miter', label: m.video_editor_shape_line_join_miter() },
-						{ value: 'round', label: m.video_editor_shape_line_cap_round() },
+						{ value: 'round', label: m.common_round() },
 						{ value: 'bevel', label: m.video_editor_shape_line_join_bevel() }
 					]}
 					onchange={(next) => commit({ strokeLineJoin: next })}

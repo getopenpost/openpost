@@ -3809,7 +3809,7 @@
 	"video_editor_shape_inner_radius": "Rayon intérieur",
 	"video_editor_shape_line_cap": "Extrémité de ligne",
 	"video_editor_shape_line_cap_butt": "Plate",
-	"video_editor_shape_line_cap_round": "Arrondie",
+	"common_round": "Arrondie",
 	"video_editor_shape_line_cap_square": "Carrée",
 	"video_editor_shape_line_join": "Jonction de ligne",
 	"video_editor_shape_line_join_miter": "Pointue",

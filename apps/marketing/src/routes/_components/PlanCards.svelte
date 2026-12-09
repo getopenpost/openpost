@@ -5,6 +5,12 @@
 	import AnimatedPrice from './AnimatedPrice.svelte';
 	import { reveal, STAGGER_MS } from './motion/reveal';
 
+	let {
+		billingPeriod = 'monthly',
+		showBestFor = false
+	}: { billingPeriod?: 'monthly' | 'annual'; showBestFor?: boolean } = $props();
+	const periodUnit = $derived(billingPeriod === 'annual' ? 'year' : 'month');
+
 	type Plan = (typeof planCatalog.plans)[number];
 	const count = (value: number, singular: string, plural = `${singular}s`) =>
 		`${value.toLocaleString('en-US')} ${value === 1 ? singular : plural}`;
@@ -28,15 +34,18 @@
 					<h3 id={`plan-${plan.id}`}>{plan.name}</h3>
 					{#if plan.featured}<span class="plan-pill">Recommended</span>{/if}
 				</div>
+				{#if showBestFor}<p class="best-for">Best for {plan.best_for}.</p>{/if}
 				<p class="price-line">
-					<AnimatedPrice value={plan.monthly_price_usd} /><span>/month</span>
+					<AnimatedPrice
+						value={billingPeriod === 'annual' ? plan.annual_price_usd : plan.monthly_price_usd}
+					/><span>/{periodUnit}</span>
 				</p>
 				<p class="plan-chip">
 					<span>{workspaces(plan)}</span><span aria-hidden="true">·</span><span>{people(plan)}</span
 					>
 				</p>
 				<Button
-					href={`${appUrl}/register?plan=${plan.id}&billing_period=monthly`}
+					href={`${appUrl}/register?plan=${plan.id}&billing_period=${billingPeriod}`}
 					variant={plan.featured ? 'default' : 'outline'}
 					size="lg"
 					class="marketing-cta plan-button">Start {plan.name}</Button
@@ -85,6 +94,14 @@
 		font-size: 0.8125rem;
 		font-weight: 600;
 		line-height: 1.3;
+	}
+	.best-for {
+		margin-top: 0.5rem;
+		color: var(--muted-foreground);
+		font-size: 0.9375rem;
+	}
+	.featured .best-for {
+		color: color-mix(in oklch, var(--marketing-mint-ink) 82%, transparent);
 	}
 	.price-line {
 		display: flex;

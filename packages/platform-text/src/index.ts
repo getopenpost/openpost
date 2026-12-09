@@ -131,7 +131,14 @@ export const PLATFORM_LIMITS = {
     name: "Pinterest",
     charLimit: 800,
     media: "One image, up to 5 images, or one MP4 video",
-    note: "Pin descriptions use this limit; public use remains gated on Standard access and live certification.",
+    note: "Pin descriptions use this limit.",
+  },
+  googlebusiness: {
+    key: "googlebusiness",
+    name: "Google Business",
+    charLimit: 1500,
+    media: "One optional JPEG or PNG image",
+    note: "Google reviews every post before it appears on the Business Profile.",
   },
   telegram: {
     key: "telegram",

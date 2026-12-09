@@ -961,92 +961,110 @@ const platformImplementations = [
 		slug: 'pinterest',
 		name: 'Pinterest',
 		short: 'pinterest',
-		tag: 'Unavailable pending certification',
+		tag: 'Image and video Pins',
 		requiresProviderApproval: true,
-		implementationDetail: 'Adapter code exists; public connections are intentionally unavailable',
+		implementationDetail: 'Publishing is implemented',
 		description:
-			'Pinterest is not publicly available in OpenPost. Standard API access and current live certification are required before connection or publishing can be claimed.',
-		heroTitle: 'Pinterest remains behind the provider readiness gate.',
+			'Schedule image, multi-image, and video Pins to a board on a connected Pinterest account.',
+		heroTitle: 'Pin to the right board on schedule.',
 		preview: {
-			label: 'No public connection',
-			headline: 'Certification required',
-			body: 'Mocked tests and adapter code do not make Pinterest available to public Hosted accounts.',
-			detail: 'Standard access plus live evidence',
-			chips: ['Unavailable', 'Provider approval', 'Live certification']
+			label: 'Pin',
+			headline: 'One image Pin on a chosen board',
+			body: 'Pick a board owned by the account, then add a title, description, and destination link.',
+			detail: 'Image, up to 5 images, or one video',
+			chips: ['Image', 'Video', 'Board']
 		},
-		accountRequirement:
-			'A Pinterest app with Standard access, exact scopes, runtime controls, and current live certification.',
-		auth: 'OAuth 2.0; publicly unavailable',
+		accountRequirement: 'A Pinterest app with Standard access and the board and Pin scopes.',
+		auth: 'Pinterest OAuth 2.0',
 		setup: [
-			'Operators may configure a Pinterest app only for controlled development or certification work.',
-			'Keep public connection, publishing, discovery, and analytics operations disabled without current evidence.',
-			'Use the provider readiness ledger before changing any public availability statement.'
+			'Create a Pinterest app and register the exact OAuth redirect URI.',
+			'Request Standard access before serving accounts other than your own.',
+			'Connect the account, choose a board, and publish one small image Pin.'
 		],
 		formats: [
 			{
-				name: 'Public availability',
-				text: 'Unavailable',
-				media: 'Unavailable'
+				name: 'Image Pin',
+				text: `${PLATFORM_LIMITS.pinterest.charLimit} characters`,
+				media: 'One image'
+			},
+			{
+				name: 'Multi-image Pin',
+				text: `${PLATFORM_LIMITS.pinterest.charLimit} characters`,
+				media: 'Up to 5 images'
+			},
+			{
+				name: 'Video Pin',
+				text: `${PLATFORM_LIMITS.pinterest.charLimit} characters`,
+				media: 'One MP4 video'
 			}
 		],
 		limits: [
-			'Standard API access is required for production use',
-			'Public Hosted availability requires current exact-subject live evidence',
-			'No Pinterest operation is advertised as available today'
+			`${PLATFORM_LIMITS.pinterest.charLimit}-character descriptions`,
+			PLATFORM_LIMITS.pinterest.media,
+			'Every Pin needs a board owned by the connected account'
 		],
 		limitations: [
-			'Trial access is for development and certification, not public production use.',
-			'An adapter, configured credential, or mocked test is not a readiness claim.',
-			'OpenPost exposes no public Pinterest claim without a current certification projection.'
+			'Trial access only creates Pins and boards visible to their creator.',
+			'Pinterest can still reject media that does not meet its current requirements.'
 		],
 		verification:
-			'Do not connect or publish for public accounts until Standard access and every readiness gate pass with current live evidence.',
+			'Check the OpenPost result and the Pin on the chosen board after the first publish.',
 		docsUrl: 'https://openpo.st/docs/guides/accounts'
 	},
 	{
 		slug: 'googlebusiness',
 		name: 'Google Business',
 		short: 'googlebusiness',
-		tag: 'Unavailable pending certification',
+		tag: 'Updates, events, offers, reviews',
 		requiresProviderApproval: true,
-		implementationDetail: 'Adapter code exists; public connections are intentionally unavailable',
+		implementationDetail: 'Publishing and review replies are implemented',
 		description:
-			'Google Business Profile is not publicly available in OpenPost. Google API access and current live certification are required before connection or publishing can be claimed.',
-		heroTitle: 'Google Business Profile remains behind the provider readiness gate.',
+			'Schedule updates, events, and offers to a Business Profile location, and answer its reviews from Inbox.',
+		heroTitle: 'Keep a Business Profile current without opening Google.',
 		preview: {
-			label: 'No public connection',
-			headline: 'Certification required',
-			body: 'Mocked tests and adapter code do not make Google Business Profile available to public Hosted accounts.',
-			detail: 'Google API access plus live evidence',
-			chips: ['Unavailable', 'Provider approval', 'Live certification']
+			label: 'Offer',
+			headline: 'An offer with a coupon code and terms',
+			body: 'Google reviews each post after you send it, so it stays pending until Google decides.',
+			detail: "What's New, Event, or Offer",
+			chips: ['Update', 'Event', 'Offer', 'Reviews']
 		},
 		accountRequirement:
-			'A Google Cloud project with approved Business Profile API access, exact scopes, runtime controls, and current live certification.',
-		auth: 'Google OAuth 2.0 with location selection; publicly unavailable',
+			'A Google Cloud project with Business Profile API access and a verified location.',
+		auth: 'Google OAuth 2.0 with location selection',
 		setup: [
-			'Operators may configure a Google Business app only for controlled development or certification work.',
-			'Keep public connection, publishing, and analytics operations disabled without current evidence.',
-			'Use the provider readiness ledger before changing any public availability statement.'
+			'Enable the Business Profile APIs Google approved for your project.',
+			'Create a web OAuth client with the exact redirect URI.',
+			'Connect, pick a verified location, and publish a small update.'
 		],
 		formats: [
 			{
-				name: 'Public availability',
-				text: 'Unavailable',
-				media: 'Unavailable'
+				name: "What's New",
+				text: `${PLATFORM_LIMITS.googlebusiness.charLimit.toLocaleString('en-US')} characters`,
+				media: 'Optional JPEG or PNG image'
+			},
+			{
+				name: 'Event',
+				text: `${PLATFORM_LIMITS.googlebusiness.charLimit.toLocaleString('en-US')} characters plus a title and dates`,
+				media: 'Optional JPEG or PNG image'
+			},
+			{
+				name: 'Offer',
+				text: `${PLATFORM_LIMITS.googlebusiness.charLimit.toLocaleString('en-US')} characters plus coupon, link, and terms`,
+				media: 'Optional JPEG or PNG image'
 			}
 		],
 		limits: [
-			'Google API access approval is required for production use',
-			'Public Hosted availability requires current exact-subject live evidence',
-			'No Google Business operation is advertised as available today'
+			`${PLATFORM_LIMITS.googlebusiness.charLimit.toLocaleString('en-US')} characters per post`,
+			PLATFORM_LIMITS.googlebusiness.media,
+			'Book, Order, Shop, Learn more, Sign up, or Call buttons',
+			'Review replies from Inbox'
 		],
 		limitations: [
-			'Google enables the Local Posts surface only after an access request is approved.',
-			'An adapter, configured credential, or mocked test is not a readiness claim.',
-			'OpenPost exposes no public Google Business claim without a current certification projection.'
+			'Google reviews every post, so it stays pending until Google decides.',
+			'Google offers no per-post insights, so post analytics are unavailable.'
 		],
 		verification:
-			'Do not connect or publish for public accounts until Google API access and every readiness gate pass with current live evidence.',
+			'Wait for Google to accept the first post, then check it on the Business Profile.',
 		docsUrl: 'https://openpo.st/docs/guides/accounts'
 	},
 	{

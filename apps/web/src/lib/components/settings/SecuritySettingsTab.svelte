@@ -1744,7 +1744,7 @@
 			<div class="divide-y">
 				<div class="space-y-4 py-5" data-testid="authenticator-security-card">
 					<div class="min-w-0">
-						<h3 class="text-sm font-medium">{m.settings_authenticator()}</h3>
+						<h4 class="text-sm font-medium">{m.settings_authenticator()}</h4>
 						{#if securityStatus?.totp_enabled}
 							<p class="mt-0.5 text-sm text-muted-foreground">
 								{m.settings_authenticator_enabled()}
@@ -1972,9 +1972,9 @@
 				<div class="space-y-4 pt-5">
 					<div class="flex items-start justify-between gap-4">
 						<div class="min-w-0">
-							<h3 id="security-passkeys-title" class="text-sm font-medium">
+							<h4 id="security-passkeys-title" class="text-sm font-medium">
 								{m.settings_passkeys()}
-							</h3>
+							</h4>
 							{#if passkeyCount === 0}
 								<p class="mt-0.5 text-sm text-muted-foreground">{m.settings_no_passkeys()}</p>
 							{/if}

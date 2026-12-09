@@ -37,7 +37,7 @@
 	use:ditherSurface={{ kind: 'button', interactive: true }}
 	class={[
 		buttonVariants({ variant: 'outline' }),
-		'min-h-11 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
+		'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
 		disabled || busy ? 'pointer-events-none cursor-not-allowed opacity-50' : 'cursor-pointer',
 		className
 	]}

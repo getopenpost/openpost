@@ -47,12 +47,7 @@
   "Created": ["media_created", "settings_invitation_status_created"],
   "Crisp": ["image_editor_look_crisp", "video_editor_settings_sound_theme_crisp"],
   "Crop": ["image_editor_crop", "video_editor_keyframe_sheet_group_crop"],
-  "Current": [
-    "settings_current",
-    "theme_editor_current",
-    "theme_library_current",
-    "video_editor_shortcuts_current"
-  ],
+  "Current": ["settings_current", "theme_editor_current", "video_editor_shortcuts_current"],
   "Custom": [
     "composer_repost_custom",
     "repost_custom_delay",
@@ -101,7 +96,6 @@
   "Event": ["notifications_event", "video_editor_text_preset_event"],
   "Expired": ["settings_invitation_status_expired", "settings_token_status_expired"],
   "Failed": ["activity_status_failed", "activity_tab_failed", "workflows_run_filter_failed"],
-  "Fallback": ["theme_editor_fallback", "theme_value_fallback"],
   "Featured": ["video_editor_lottiefiles_featured", "video_editor_text_sample_featured"],
   "Feedback": [
     "review_feedback",

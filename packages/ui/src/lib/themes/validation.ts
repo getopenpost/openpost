@@ -546,6 +546,86 @@ function hasBalancedDitherActions(manifest: ThemeSchemeManifest): boolean {
   return true;
 }
 
+export type ThemeColorIssueCheck =
+  | "invalid-color"
+  | "text-contrast"
+  | "action-contrast"
+  | "dither-texture"
+  | "focus"
+  | "action-states"
+  | "destructive"
+  | "status";
+
+/** One failed colour check, naming the tokens involved where a pair failed. */
+export interface ThemeColorIssue {
+  check: ThemeColorIssueCheck;
+  foreground?: keyof ThemeColorTokens;
+  background?: keyof ThemeColorTokens;
+  ratio?: number;
+  minimum?: number;
+}
+
+/**
+ * Explains why a scheme's colours fail validation, so editors can say which
+ * text is hard to read instead of refusing the theme as a whole. An empty list
+ * means the colour checks in `isSafeThemeSchemeManifestValues` pass.
+ */
+export function themeColorIssues(manifest: ThemeSchemeManifest): ThemeColorIssue[] {
+  const colors = manifest.colors;
+  const issues: ThemeColorIssue[] = [];
+  for (const key of THEME_COLOR_TOKEN_KEYS) {
+    if (!isSafeThemeColor(colors[key])) issues.push({ check: "invalid-color", foreground: key });
+  }
+  if (issues.length > 0) return issues;
+  for (const [foreground, background, base, minimum] of readableColorPairs) {
+    const ratio = themeColorContrastRatio(colors[foreground], colors[background], colors[base]);
+    if (ratio === undefined || ratio < minimum)
+      issues.push({ check: "text-contrast", foreground, background, ratio, minimum });
+  }
+  for (const [foreground, backgrounds] of ACTION_COLOR_SETS) {
+    for (const background of backgrounds) {
+      const ratio = Math.min(
+        ...(["canvas", "surface"] as const).map(
+          (underlay) =>
+            themeColorContrastRatio(colors[foreground], colors[background], colors[underlay]) ?? 0,
+        ),
+      );
+      if (ratio < MINIMUM_TEXT_CONTRAST)
+        issues.push({
+          check: "action-contrast",
+          foreground,
+          background,
+          ratio,
+          minimum: MINIMUM_TEXT_CONTRAST,
+        });
+    }
+  }
+  for (const foreground of ["actionLink", "actionLinkHover"] as const) {
+    for (const background of ["canvas", "surface"] as const) {
+      const ratio = themeColorContrastRatio(
+        colors[foreground],
+        colors[background],
+        colors[background],
+      );
+      if (ratio === undefined || ratio < MINIMUM_TEXT_CONTRAST)
+        issues.push({
+          check: "action-contrast",
+          foreground,
+          background,
+          ratio,
+          minimum: MINIMUM_TEXT_CONTRAST,
+        });
+    }
+  }
+  if (!hasBalancedDitherActions(manifest)) issues.push({ check: "dither-texture" });
+  if (!hasVisibleFocus(colors)) issues.push({ check: "focus", foreground: "focus" });
+  if (!hasDistinctActionStates(colors)) issues.push({ check: "action-states" });
+  if (!hasDistinctDestructiveAction(colors))
+    issues.push({ check: "destructive", foreground: "actionDestructive" });
+  if (!hasDistinctStatusColors(colors)) issues.push({ check: "status" });
+  return issues;
+}
+
 export function isSafeThemeSchemeManifestValues(manifest: ThemeSchemeManifest): boolean {
   const spacing = manifest.spacing;
   const shape = manifest.shape;

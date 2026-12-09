@@ -489,20 +489,27 @@ func (h *AuthHandler) captureSignupCompleted(ctx context.Context, userID string,
 	}
 }
 
-func (h *AuthHandler) validateRegistrationRequest(ctx context.Context, input *RegisterInput) (bool, error) {
-	// An invitee joins someone else's workspace, so the waitlist and the
-	// purchase choice do not apply. The transaction re-checks admission.
+// checkRegistrationAdmission lets an invitee through and holds everyone else to
+// the waitlist and the purchase choice. An invitee joins someone else's
+// workspace, so neither applies. The transaction re-checks admission.
+func (h *AuthHandler) checkRegistrationAdmission(ctx context.Context, input *RegisterInput) error {
 	invited, err := workspaceteam.InvitationAdmitsRegistration(ctx, h.db, strings.ToLower(input.Body.Email), input.Body.InvitationToken, time.Now().UTC())
 	if err != nil {
-		return false, huma.Error500InternalServerError("failed to create user")
+		return huma.Error500InternalServerError("failed to create user")
 	}
-	if !invited || strings.TrimSpace(input.Body.InvitationToken) == "" {
-		if h.waitlist != nil {
-			return false, huma.Error403Forbidden("Hosted registration is not open yet; join the waitlist")
-		}
-		if _, err := h.resolvePurchaseChoice(input.Body.PurchaseChoiceToken, "", ""); err != nil {
-			return false, err
-		}
+	if invited && strings.TrimSpace(input.Body.InvitationToken) != "" {
+		return nil
+	}
+	if h.waitlist != nil {
+		return huma.Error403Forbidden("Hosted registration is not open yet; join the waitlist")
+	}
+	_, err = h.resolvePurchaseChoice(input.Body.PurchaseChoiceToken, "", "")
+	return err
+}
+
+func (h *AuthHandler) validateRegistrationRequest(ctx context.Context, input *RegisterInput) (bool, error) {
+	if err := h.checkRegistrationAdmission(ctx, input); err != nil {
+		return false, err
 	}
 	if h.emailVerificationRequired && (h.emailVerification == nil || h.emailSender == nil) {
 		return false, huma.Error503ServiceUnavailable("email verification is not configured for this instance")

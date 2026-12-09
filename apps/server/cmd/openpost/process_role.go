@@ -17,13 +17,14 @@ const (
 	processRoleMaintenance processRole = "maintenance"
 )
 
-const processUsage = "usage: openpost [all|web|worker|migrate|check-config|grant-admin --email <address>|rotate-encryption-key|db import-sqlite --from <file> --to <url> [--dry-run]]"
+const processUsage = "usage: openpost [all|web|worker|migrate|check-config|grant-admin --email <address>|create-account --email <address> --password-file <path> [--plan founder|team|agency] [--workspace <name>] [--timezone <tz>] [--name <display name>]|rotate-encryption-key|db import-sqlite --from <file> --to <url> [--dry-run]]"
 
 type processCommand struct {
 	role                processRole
 	checkConfig         bool
 	rotateEncryptionKey bool
 	grantAdminEmail     string
+	createAccount       *createAccountCommand
 	showHelp            bool
 	importSQLite        *importSQLiteCommand
 }
@@ -37,6 +38,13 @@ func parseProcessCommand(args []string) (processCommand, error) {
 			return processCommand{}, fmt.Errorf("grant-admin requires --email <address>\n%s", processUsage)
 		}
 		return processCommand{role: processRoleMaintenance, grantAdminEmail: strings.TrimSpace(args[2])}, nil
+	}
+	if args[0] == "create-account" {
+		command, err := parseCreateAccountCommand(args[1:])
+		if err != nil {
+			return processCommand{}, fmt.Errorf("%w\n%s", err, processUsage)
+		}
+		return processCommand{role: processRoleMaintenance, createAccount: command}, nil
 	}
 	if args[0] == "db" {
 		command, err := parseImportSQLiteCommand(args[1:])

@@ -56,3 +56,17 @@ func TestProcessCommandRejectsUnknownOrAmbiguousArguments(t *testing.T) {
 		require.ErrorContains(t, err, "usage: openpost")
 	}
 }
+
+func TestParseCreateAccountCommand(t *testing.T) {
+	t.Parallel()
+
+	command, err := parseProcessCommand([]string{"create-account", "--email", "a@example.test", "--password-file", "/tmp/pw", "--plan", "agency", "--workspace", "Acme", "--timezone", "UTC", "--name", "Ada"})
+	require.NoError(t, err)
+	require.Equal(t, processRoleMaintenance, command.role)
+	require.Equal(t, createAccountCommand{email: "a@example.test", passwordFile: "/tmp/pw", plan: "agency", workspace: "Acme", timezone: "UTC", displayName: "Ada"}, *command.createAccount)
+
+	for _, args := range [][]string{{"create-account"}, {"create-account", "--email", "a@example.test"}, {"create-account", "--password-file", "/tmp/pw"}, {"create-account", "--email", "a@example.test", "--password-file", "/tmp/pw", "--password", "x"}} {
+		_, err := parseProcessCommand(args)
+		require.ErrorContains(t, err, "usage: openpost")
+	}
+}

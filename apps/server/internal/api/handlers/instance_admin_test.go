@@ -399,3 +399,36 @@ func TestInstanceAdminUserPlanOverride(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, denied.Allowed)
 }
+
+func TestInstanceAdminCreateUser(t *testing.T) {
+	t.Parallel()
+
+	body := map[string]any{"email": "Agency@Example.test", "password": "a-long-enough-password", "plan_id": "agency", "workspace_name": "Agency Co"}
+
+	nonAdmin := newInstanceAdminTestServer(t, false, browserSessionTestAuthenticator())
+	denied := nonAdmin.post(t, "/api/v1/admin/users", body, "web-token")
+	require.Equal(t, http.StatusForbidden, denied.Code, denied.Body.String())
+
+	srv := newInstanceAdminTestServer(t, true, browserSessionTestAuthenticator())
+	created := srv.post(t, "/api/v1/admin/users", body, "web-token")
+	require.Equal(t, http.StatusOK, created.Code, created.Body.String())
+	var out struct {
+		UserID, Email, OrganizationID, WorkspaceID, PlanID string
+	}
+	require.NoError(t, json.Unmarshal(created.Body.Bytes(), &struct {
+		UserID         *string `json:"user_id"`
+		Email          *string `json:"email"`
+		OrganizationID *string `json:"organization_id"`
+		WorkspaceID    *string `json:"workspace_id"`
+		PlanID         *string `json:"plan_id"`
+	}{&out.UserID, &out.Email, &out.OrganizationID, &out.WorkspaceID, &out.PlanID}))
+	require.Equal(t, "agency@example.test", out.Email)
+	require.Equal(t, "agency", out.PlanID)
+	require.NotEmpty(t, out.WorkspaceID)
+
+	duplicate := srv.post(t, "/api/v1/admin/users", body, "web-token")
+	require.Equal(t, http.StatusConflict, duplicate.Code, duplicate.Body.String())
+
+	weak := srv.post(t, "/api/v1/admin/users", map[string]any{"email": "weak@example.test", "password": "short"}, "web-token")
+	require.Equal(t, http.StatusBadRequest, weak.Code, weak.Body.String())
+}

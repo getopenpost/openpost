@@ -182,7 +182,9 @@
 		{ value: 'client', label: roleLabel('client') },
 		{ value: 'viewer', label: roleLabel('viewer') }
 	]);
-	const editableRoleOptions = $derived(roleOptions.slice(1));
+	const editableRoleOptions = $derived(
+		roleOptions.slice(1).map((option) => ({ ...option, hint: roleDescription(option.value) }))
+	);
 	const invitationStatusOptions = $derived([
 		{ value: 'created', label: m.settings_invitation_status_created() },
 		{ value: 'queued', label: m.common_queued() },

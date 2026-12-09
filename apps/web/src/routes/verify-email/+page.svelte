@@ -121,7 +121,9 @@
 		isCurrentRequest: () => boolean
 	) {
 		if (!isCurrentRequest()) return;
-		purchaseChoiceRequired = configuration.purchase_choice_required ?? false;
+		// Accepting an invitation joins an existing workspace, so no plan is chosen.
+		const invitedSignup = safeSameOriginRedirect(page.url, '').startsWith('/invite?');
+		purchaseChoiceRequired = (configuration.purchase_choice_required ?? false) && !invitedSignup;
 		const hasPurchaseParams = ['plan', 'billing_period', 'purchase_choice'].some((key) =>
 			page.url.searchParams.has(key)
 		);

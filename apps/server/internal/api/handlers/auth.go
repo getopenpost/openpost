@@ -490,16 +490,24 @@ func (h *AuthHandler) captureSignupCompleted(ctx context.Context, userID string,
 }
 
 func (h *AuthHandler) validateRegistrationRequest(ctx context.Context, input *RegisterInput) (bool, error) {
-	if h.waitlist != nil {
-		return false, huma.Error403Forbidden("Hosted registration is not open yet; join the waitlist")
+	// An invitee joins someone else's workspace, so the waitlist and the
+	// purchase choice do not apply. The transaction re-checks admission.
+	invited, err := workspaceteam.InvitationAdmitsRegistration(ctx, h.db, strings.ToLower(input.Body.Email), input.Body.InvitationToken, time.Now().UTC())
+	if err != nil {
+		return false, huma.Error500InternalServerError("failed to create user")
 	}
-	if _, err := h.resolvePurchaseChoice(input.Body.PurchaseChoiceToken, "", ""); err != nil {
-		return false, err
+	if !invited || strings.TrimSpace(input.Body.InvitationToken) == "" {
+		if h.waitlist != nil {
+			return false, huma.Error403Forbidden("Hosted registration is not open yet; join the waitlist")
+		}
+		if _, err := h.resolvePurchaseChoice(input.Body.PurchaseChoiceToken, "", ""); err != nil {
+			return false, err
+		}
 	}
 	if h.emailVerificationRequired && (h.emailVerification == nil || h.emailSender == nil) {
 		return false, huma.Error503ServiceUnavailable("email verification is not configured for this instance")
 	}
-	if err := validateNewPassword(input.Body.Password); err != nil {
+	if err := auth.ValidateNewPassword(input.Body.Password); err != nil {
 		return false, huma.Error400BadRequest(err.Error())
 	}
 	if username := usernames.Normalize(input.Body.Username); username != "" {
@@ -591,7 +599,14 @@ func (h *AuthHandler) registerUserWithPolicy(ctx context.Context, email, usernam
 }
 
 func (h *AuthHandler) insertRegistrationUser(ctx context.Context, tx bun.Tx, user *models.User, invitationToken string) error {
-	if h.waitlist != nil {
+	invited := false
+	if strings.TrimSpace(invitationToken) != "" {
+		var err error
+		if invited, err = workspaceteam.InvitationAdmitsRegistration(ctx, tx, user.Email, invitationToken, user.CreatedAt); err != nil {
+			return err
+		}
+	}
+	if h.waitlist != nil && !invited {
 		return errRegistrationsDisabled
 	}
 	if err := credentialguard.LockFirstUserBootstrap(ctx, tx); err != nil {
@@ -601,16 +616,8 @@ func (h *AuthHandler) insertRegistrationUser(ctx context.Context, tx bun.Tx, use
 	if err != nil {
 		return err
 	}
-	if h.registrationsDisabled && userCount > 0 {
-		invited := false
-		if strings.TrimSpace(invitationToken) != "" {
-			if invited, err = workspaceteam.InvitationAdmitsRegistration(ctx, tx, user.Email, invitationToken, user.CreatedAt); err != nil {
-				return err
-			}
-		}
-		if !invited {
-			return errRegistrationsDisabled
-		}
+	if h.registrationsDisabled && userCount > 0 && !invited {
+		return errRegistrationsDisabled
 	}
 	if err := ensureRegistrationIdentityAvailable(ctx, tx, user.Email, user.Username); err != nil {
 		return err

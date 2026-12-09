@@ -55,6 +55,7 @@
 	const passwordRegistrationAllowed = (configuration: AuthConfiguration | null) =>
 		Boolean(
 			configuration?.registration_enabled ||
+			(invitation && configuration) ||
 			(invitationToken && configuration && !configuration.waitlist_enabled)
 		);
 	let password = $state('');
@@ -64,6 +65,8 @@
 	let acceptedLegal = $state(false);
 	let authConfiguration = $state<AuthConfiguration | null>(null);
 	let configurationLoading = $state(true);
+	let invitationLoading = $state(Boolean(invitationToken));
+	let invitationLoad: Promise<void> = Promise.resolve();
 	let providerLoadError = $state(false);
 	let configurationLoadError = $state(false);
 	let oidcProviders = $state.raw<OIDCProvider[]>([]);
@@ -74,6 +77,14 @@
 	let registrationRequestSequence = 0;
 	let active = true;
 	const signupProviders = $derived(oidcProviders.filter((provider) => provider.kind === 'oauth'));
+	// An invitee joins an existing workspace, so no plan is chosen and the waitlist does not apply.
+	const purchaseChoiceNeeded = $derived(
+		Boolean(authConfiguration?.purchase_choice_required) && !invitation
+	);
+	// Hosted OIDC sign-up still needs a plan, so invitees use the password form.
+	const purchaseChoiceNeededForOidc = $derived(
+		Boolean(invitation) && Boolean(authConfiguration?.purchase_choice_required)
+	);
 	const hostedSignup = $derived(authConfiguration?.purchase_choice_required !== false);
 	const passwordLength = $derived(passwordCharacterCount(password));
 	const passwordHasMinimum = $derived(passwordLength >= PASSWORD_MIN_CHARACTERS);
@@ -95,6 +106,7 @@
 		if (
 			cachedConfiguration?.registration_enabled &&
 			cachedConfiguration.purchase_choice_required &&
+			!invitationToken &&
 			!purchaseChoiceLoading
 		) {
 			void loadPurchaseChoice();
@@ -121,7 +133,8 @@
 					configurationResult.registration_enabled &&
 					configurationResult.purchase_choice_required
 				) {
-					if (!purchaseChoiceLoading && !purchaseChoice && !purchaseChoiceError) {
+					await invitationLoad;
+					if (!invitation && !purchaseChoiceLoading && !purchaseChoice && !purchaseChoiceError) {
 						await loadPurchaseChoice();
 					}
 				}
@@ -181,14 +194,15 @@
 	}
 
 	onMount(() => {
+		invitationLoad = loadInvitation();
 		void loadConfiguration();
-		void loadInvitation();
 	});
 
 	// An invitee signs up with the invited address and joins without creating a workspace.
 	async function loadInvitation() {
 		if (!invitationToken) return;
 		const preview = await loadInvitationPreview(invitationToken).catch(() => null);
+		if (active) invitationLoading = false;
 		if (!active || !preview || preview.status !== 'pending') return;
 		invitation = preview;
 		email = preview.email;
@@ -241,7 +255,7 @@
 			error = m.auth_registration_disabled();
 			return;
 		}
-		if (authConfiguration?.purchase_choice_required && !purchaseChoice) {
+		if (purchaseChoiceNeeded && !purchaseChoice) {
 			purchaseChoiceError ||= 'missing';
 			return;
 		}
@@ -326,9 +340,9 @@
 	>
 </svelte:head>
 
-{#if configurationLoading && !authConfiguration}
+{#if (configurationLoading && !authConfiguration) || invitationLoading}
 	<StandaloneShell title="OpenPost" logoHref="/" loading loadingLabel={m.common_loading()} />
-{:else if authConfiguration?.waitlist_enabled}
+{:else if authConfiguration?.waitlist_enabled && !invitation}
 	<HostedWaitlist privacyURL={authConfiguration.privacy_url} loginHref={loginTarget()} />
 {:else}
 	<StandaloneShell
@@ -344,7 +358,9 @@
 				: undefined}
 		logoHref="/"
 	>
-		{#if purchaseChoiceLoading}
+		{#if invitation}
+			<!-- The inviter's workspace plan applies; the invitee picks none. -->
+		{:else if purchaseChoiceLoading}
 			<div
 				class="mb-4 flex items-center justify-center gap-2 rounded-lg border p-4 text-sm text-muted-foreground"
 				role="status"
@@ -371,13 +387,11 @@
 			</InlineNotice>
 		{/if}
 
-		{#if authConfiguration?.registration_enabled && signupProviders.length}
+		{#if authConfiguration?.registration_enabled && signupProviders.length && !purchaseChoiceNeededForOidc}
 			<AuthProviderButtons
 				providers={signupProviders}
 				returnPath={oidcReturnTarget()}
-				disabled={isLoading ||
-					purchaseChoiceLoading ||
-					(authConfiguration.purchase_choice_required && !purchaseChoice)}
+				disabled={isLoading || purchaseChoiceLoading || (purchaseChoiceNeeded && !purchaseChoice)}
 				signup={true}
 				{purchaseChoice}
 				onstart={() => captureTelemetryEvent('signup started')}
@@ -474,7 +488,7 @@
 					!authConfiguration ||
 					!passwordRegistrationAllowed(authConfiguration) ||
 					purchaseChoiceLoading ||
-					(Boolean(authConfiguration?.purchase_choice_required) && !purchaseChoice) ||
+					(purchaseChoiceNeeded && !purchaseChoice) ||
 					(Boolean(authConfiguration?.legal_acceptance_required) && !acceptedLegal)}
 				class="w-full gap-2"
 			>

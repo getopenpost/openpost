@@ -1468,7 +1468,7 @@
 			</InlineNotice>
 		{/if}
 
-		<section aria-labelledby="security-sign-in-title">
+		<section class="space-y-3" aria-labelledby="security-sign-in-title">
 			<h3 id="security-sign-in-title" class="text-base font-semibold">
 				{m.settings_security_sign_in()}
 			</h3>

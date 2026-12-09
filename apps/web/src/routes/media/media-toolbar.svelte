@@ -4,6 +4,7 @@
 	shows the tags to browse by and every active filter, each removable.
 -->
 <script lang="ts">
+	import { filterChip } from '#lib/components/filter-chip.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import ListSearch from '#lib/components/list-search.svelte';
@@ -201,7 +202,7 @@
 	>
 		{#each activeChips as chip (chip.id)}
 			<span
-				class="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-full bg-secondary ps-3 pe-0.5 text-sm font-medium text-secondary-foreground"
+				class="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-full border border-primary bg-navigation-active ps-3 pe-0.5 text-sm font-semibold text-navigation-active-foreground"
 			>
 				{chip.label}
 				<Button
@@ -220,10 +221,9 @@
 		{/if}
 		{#each library.tags as tag (tag.id)}
 			{@const active = d.tagIDs.includes(tag.id)}
-			<Button
-				variant={active ? 'secondary' : 'ghost'}
-				size="sm"
-				class={cn('h-8 max-w-56 shrink-0 rounded-full px-3', active && 'pe-2')}
+			<button
+				type="button"
+				class={cn(filterChip(active), 'max-w-56', active && 'pe-2')}
 				aria-pressed={active}
 				onclick={() => library.toggleTag(tag.id)}
 			>
@@ -233,24 +233,23 @@
 					<span class="text-xs text-muted-foreground tabular-nums">{tag.item_count}</span>
 				{/if}
 				{#if active}<ThemeIcon role="close" class="size-3.5" />{/if}
-			</Button>
+			</button>
 		{/each}
 		{#if library.tags.length > 0}
-			<Button
-				variant={d.untagged ? 'secondary' : 'ghost'}
-				size="sm"
-				class="h-8 shrink-0 rounded-full px-3"
+			<button
+				type="button"
+				class={filterChip(d.untagged)}
 				aria-pressed={d.untagged}
 				onclick={() => library.setTagFilter([], !d.untagged)}
 			>
 				{m.media_untagged()}
-			</Button>
+			</button>
 		{/if}
 		{#if canEdit}
 			<Button
 				variant="ghost"
 				size="sm"
-				class="h-8 shrink-0 rounded-full px-3 text-muted-foreground"
+				class="h-8 shrink-0 px-3 text-muted-foreground hover:text-foreground"
 				onclick={onManageTags}
 			>
 				<ThemeIcon role={library.tags.length > 0 ? 'settings' : 'add'} class="size-3.5" />

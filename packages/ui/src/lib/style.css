@@ -1149,7 +1149,18 @@ textarea[data-fabric="textarea"] {
 
   [data-theme-tabs="underline"] [data-slot="tabs-trigger"][data-state="active"] {
     background: transparent;
+    box-shadow: none;
     color: var(--foreground);
+    font-weight: 600;
+  }
+
+  [data-theme-tabs="underline"] [data-slot="tabs-trigger"]:hover:not([data-state="active"]) {
+    background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  }
+
+  [data-theme-tabs="underline"] [data-slot="tabs-trigger"]:hover:not([data-state="active"])::after {
+    background: var(--muted-foreground);
+    opacity: 0.5;
   }
 
   [data-theme-tabs="underline"] [data-slot="tabs-trigger"]::after {

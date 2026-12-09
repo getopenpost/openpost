@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { filterChip } from '#lib/components/filter-chip.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import type { MediaTag } from '#lib/media-tags.ts';
 	import { ThemeIcon } from '#lib/themes/icons/index.ts';
@@ -36,49 +36,39 @@
 	role="group"
 	aria-label={m.media_filter_by_tag()}
 >
-	<Button
-		variant={selectedIds.length === 0 && !untagged ? 'secondary' : 'ghost'}
-		size="sm"
-		class="min-h-11 rounded-full px-3 sm:min-h-8"
+	<button
+		type="button"
+		class={['min-h-11 sm:min-h-8', filterChip(selectedIds.length === 0 && !untagged)]}
+		aria-pressed={selectedIds.length === 0 && !untagged}
 		onclick={() => onChange([], false)}
 	>
 		{m.media_all_tags()}
-	</Button>
-	<Button
-		variant={untagged ? 'secondary' : 'ghost'}
-		size="sm"
-		class="min-h-11 rounded-full px-3 sm:min-h-8"
+	</button>
+	<button
+		type="button"
+		class={['min-h-11 sm:min-h-8', filterChip(untagged)]}
+		aria-pressed={untagged}
 		onclick={() => onChange([], true)}
 	>
 		{m.media_untagged()}
-	</Button>
+	</button>
 	{#each tags as tag (tag.id)}
-		<Button
-			variant={selectedIds.includes(tag.id) ? 'secondary' : 'ghost'}
-			size="sm"
-			class="min-h-11 max-w-48 rounded-full px-2.5 sm:min-h-8"
+		<button
+			type="button"
+			class={['min-h-11 max-w-48 sm:min-h-8', filterChip(selectedIds.includes(tag.id))]}
 			aria-pressed={selectedIds.includes(tag.id)}
 			onclick={() => toggle(tag.id)}
 		>
-			<ThemeIcon role="tag" class="size-3.5" />
+			<ThemeIcon role="tag" class="size-3.5 shrink-0" />
 			<span class="truncate">{tag.name}</span>
 			<span class="text-xs text-muted-foreground tabular-nums">{tag.item_count}</span>
-		</Button>
+		</button>
 	{/each}
 	{#if canEdit && onManage}
-		<Tip label={m.media_manage_tags()}>
-			{#snippet trigger(tipProps)}
-				<Button
-					{...tipProps}
-					variant="ghost"
-					size="icon-sm"
-					class="min-h-11 min-w-11 rounded-full sm:min-h-8 sm:min-w-8"
-					onclick={onManage}
-					aria-label={m.media_manage_tags()}
-				>
-					<ThemeIcon role="settings" />
-				</Button>
-			{/snippet}
-		</Tip>
+		<span class="mx-1 hidden h-5 w-px bg-border sm:block" aria-hidden="true"></span>
+		<Button variant="ghost" size="sm" class="min-h-11 sm:min-h-8" onclick={onManage}>
+			<ThemeIcon role="settings" />
+			{m.media_manage_tags()}
+		</Button>
 	{/if}
 </div>

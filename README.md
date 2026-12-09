@@ -150,17 +150,27 @@ A multitrack timeline with beat-synced cuts, captions, animations, transitions, 
   <img src="./assets/postiz-socials/PieFed.svg" alt="PieFed" title="PieFed" width="32" height="32" align="middle">
   <img src="./assets/postiz-socials/Discord.svg" alt="Discord" title="Discord" width="32" height="32" align="middle">
   <img src="./assets/postiz-socials/Telegram.svg" alt="Telegram" title="Telegram" width="32" height="32" align="middle">
+  <img src="./assets/postiz-socials/Pinterest.svg" alt="Pinterest" title="Pinterest" width="32" height="32" align="middle">
+  <img src="./assets/postiz-socials/Gmb.svg" alt="Google Business" title="Google Business" width="32" height="32" align="middle">
 </p>
 
-| Platform                                                         | How it connects                   |
-| ---------------------------------------------------------------- | --------------------------------- |
-| Instagram, Facebook Pages, LinkedIn, X, TikTok, YouTube, Threads | OAuth                             |
-| Bluesky                                                          | Handle and app password           |
-| Mastodon, Pixelfed                                               | OAuth on your instance            |
-| PeerTube, Lemmy, PieFed                                          | Instance credentials              |
-| Discord                                                          | Incoming webhook or bot           |
-| Telegram                                                         | Bot                               |
-| Pinterest, Google Business                                       | Unavailable pending certification |
+- Instagram
+- Facebook Pages
+- LinkedIn
+- X
+- TikTok
+- YouTube
+- Threads
+- Bluesky
+- Mastodon
+- Pixelfed
+- PeerTube
+- Lemmy
+- PieFed
+- Discord
+- Telegram
+- Pinterest
+- Google Business
 
 Posting formats, inbox features, and analytics vary by platform. Some integrations need provider app approval or publicly reachable media URLs.
 [Connect accounts](https://openpo.st/docs/guides/accounts) · [Integration requirements](https://openpo.st/docs/self-hosting/integrations)

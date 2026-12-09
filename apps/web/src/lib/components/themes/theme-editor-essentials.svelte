@@ -67,6 +67,7 @@
 
 	// The builder clones its input; Svelte state proxies cannot be structured-cloned.
 	function plain(): ThemeManifest {
+		// SAFETY: the manifest is plain JSON data, so its snapshot has the same shape.
 		return $state.snapshot(theme) as ThemeManifest;
 	}
 
@@ -111,31 +112,31 @@
 		})
 	);
 
-	const backgroundLabels: Record<ThemeBackgroundId, () => string> = {
+	const backgroundLabels = {
 		white: m.theme_studio_background_white,
 		'soft-white': m.theme_studio_background_soft_white,
 		grey: m.theme_studio_background_grey,
 		warm: m.common_warm,
 		cream: m.theme_studio_background_cream,
 		cool: m.image_editor_look_cool
-	};
-	const cornerLabels: Record<ThemeCornerId, () => string> = {
+	} satisfies Record<ThemeBackgroundId, () => string>;
+	const cornerLabels = {
 		square: m.media_square,
 		subtle: m.theme_value_subtle,
 		rounded: m.image_editor_mask_rounded,
-		round: m.video_editor_shape_line_cap_round
-	};
-	const cornerRadius: Record<ThemeCornerId, string> = {
+		round: m.common_round
+	} satisfies Record<ThemeCornerId, () => string>;
+	const cornerRadius = {
 		square: '1px',
 		subtle: '3px',
 		rounded: '6px',
 		round: '10px'
-	};
-	const densityLabels: Record<ThemeDensity, () => string> = {
+	} satisfies Record<ThemeCornerId, string>;
+	const densityLabels = {
 		compact: m.theme_value_compact,
 		comfortable: m.theme_value_comfortable,
 		spacious: m.theme_value_spacious
-	};
+	} satisfies Record<ThemeDensity, () => string>;
 
 	function schemeName(scheme: ThemeScheme) {
 		return scheme === 'light' ? m.sidebar_appearance_light() : m.common_dark();

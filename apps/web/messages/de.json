@@ -3804,7 +3804,7 @@
 	"video_editor_shape_inner_radius": "Innenradius",
 	"video_editor_shape_line_cap": "Linienabschluss",
 	"video_editor_shape_line_cap_butt": "Stumpf",
-	"video_editor_shape_line_cap_round": "Rund",
+	"common_round": "Rund",
 	"video_editor_shape_line_cap_square": "Quadratisch",
 	"video_editor_shape_line_join": "Linienverbindung",
 	"video_editor_shape_line_join_miter": "Gehrung",

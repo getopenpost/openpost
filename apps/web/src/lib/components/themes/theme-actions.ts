@@ -1,3 +1,4 @@
+import stableJSON from 'safe-stable-stringify';
 import { themeMutationCachePlan } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
 import type { components } from '#lib/api/types.js';
@@ -395,16 +396,6 @@ export function removeThemeResource(
 /** The organization-scoped URL the editor preview stages uploaded fonts and images from. */
 export function themeResourcePreviewURL(organizationID: string, resourceID: string): string {
 	return `/api/v1/theme-assets/${encodeURIComponent(resourceID)}/content?organization_id=${encodeURIComponent(organizationID)}`;
-}
-
-function stableJSON(value: unknown): string {
-	if (Array.isArray(value)) return `[${value.map(stableJSON).join(',')}]`;
-	if (value && typeof value === 'object')
-		return `{${Object.keys(value)
-			.sort()
-			.map((key) => `${JSON.stringify(key)}:${stableJSON((value as Record<string, unknown>)[key])}`)
-			.join(',')}}`;
-	return JSON.stringify(value);
 }
 
 /**

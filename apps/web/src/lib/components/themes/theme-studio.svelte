@@ -125,8 +125,7 @@
 		};
 		for (const theme of themes) add(theme.published);
 		add(organizationDefault);
-		for (const query of workspaceSettings)
-			add((query.data as ThemeSettings | undefined)?.workspace_selection ?? undefined);
+		for (const query of workspaceSettings) add(query.data?.workspace_selection ?? undefined);
 		add(DEFAULT_THEME_REFERENCE);
 		return options;
 	});
@@ -138,7 +137,7 @@
 	let deleteOpen = $state(false);
 	let lockOpen = $state(false);
 
-	async function run(action: () => Promise<unknown>, fallback: string) {
+	async function run<T>(action: () => Promise<T>, fallback: string) {
 		if (busy) return;
 		busy = true;
 		actionError = '';
@@ -497,7 +496,7 @@
 					</div>
 
 					{#each organizationWorkspaces as workspace, index (workspace.id)}
-						{@const workspaceSetting = workspaceSettings[index]?.data as ThemeSettings | undefined}
+						{@const workspaceSetting = workspaceSettings[index]?.data}
 						{@const selection = workspaceSetting?.workspace_selection ?? undefined}
 						{@const canAssign = Boolean(workspaceSetting?.can_manage_workspace) && !locked}
 						{@const imageURL = getAuthenticatedMediaURL(workspace.avatar_url.trim())}

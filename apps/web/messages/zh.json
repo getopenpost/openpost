@@ -3809,7 +3809,7 @@
 	"video_editor_shape_inner_radius": "内半径",
 	"video_editor_shape_line_cap": "线帽样式",
 	"video_editor_shape_line_cap_butt": "平头",
-	"video_editor_shape_line_cap_round": "圆角",
+	"common_round": "圆角",
 	"video_editor_shape_line_cap_square": "正方形",
 	"video_editor_shape_line_join": "拐角样式",
 	"video_editor_shape_line_join_miter": "尖角",

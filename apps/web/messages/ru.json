@@ -3900,7 +3900,7 @@
 	"video_editor_shape_inner_radius": "Внутренний радиус",
 	"video_editor_shape_line_cap": "Концы линии",
 	"video_editor_shape_line_cap_butt": "Плоские",
-	"video_editor_shape_line_cap_round": "Круглые",
+	"common_round": "Круглые",
 	"video_editor_shape_line_cap_square": "Квадратные",
 	"video_editor_shape_line_join": "Стыки линии",
 	"video_editor_shape_line_join_miter": "Острые",

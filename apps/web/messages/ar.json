@@ -3921,7 +3921,7 @@
 	"video_editor_shape_inner_radius": "نصف القطر الداخلي",
 	"video_editor_shape_line_cap": "نهاية الخط",
 	"video_editor_shape_line_cap_butt": "مسطّحة",
-	"video_editor_shape_line_cap_round": "مستديرة",
+	"common_round": "مستديرة",
 	"video_editor_shape_line_cap_square": "مربعة",
 	"video_editor_shape_line_join": "وصلة الخط",
 	"video_editor_shape_line_join_miter": "حادّة",

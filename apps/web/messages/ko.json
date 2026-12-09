@@ -3809,7 +3809,7 @@
 	"video_editor_shape_inner_radius": "안쪽 반경",
 	"video_editor_shape_line_cap": "선 끝 모양",
 	"video_editor_shape_line_cap_butt": "평면",
-	"video_editor_shape_line_cap_round": "둥글게",
+	"common_round": "둥글게",
 	"video_editor_shape_line_cap_square": "사각형",
 	"video_editor_shape_line_join": "선 연결 모양",
 	"video_editor_shape_line_join_miter": "마이터",

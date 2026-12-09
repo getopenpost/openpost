@@ -3974,7 +3974,7 @@
 	"video_editor_shape_inner_radius": "Promień wewnętrzny",
 	"video_editor_shape_line_cap": "Zakończenie linii",
 	"video_editor_shape_line_cap_butt": "Płaskie",
-	"video_editor_shape_line_cap_round": "Zaokrąglone",
+	"common_round": "Zaokrąglone",
 	"video_editor_shape_line_cap_square": "Kwadratowe",
 	"video_editor_shape_line_join": "Łączenie linii",
 	"video_editor_shape_line_join_miter": "Ostre",

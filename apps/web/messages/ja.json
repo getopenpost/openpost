@@ -3809,7 +3809,7 @@
 	"video_editor_shape_inner_radius": "内側の半径",
 	"video_editor_shape_line_cap": "線端の形",
 	"video_editor_shape_line_cap_butt": "バット",
-	"video_editor_shape_line_cap_round": "ラウンド",
+	"common_round": "ラウンド",
 	"video_editor_shape_line_cap_square": "スクエア",
 	"video_editor_shape_line_join": "角の接合",
 	"video_editor_shape_line_join_miter": "マイター",

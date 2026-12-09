@@ -1,11 +1,12 @@
 import type { components } from '#lib/api/types.js';
 import {
 	BUILT_IN_REVISION,
+	BUILT_IN_STYLES,
 	DEFAULT_BUILT_IN_THEME,
 	THEME_COLOR_IDS,
-	THEME_STYLE_IDS,
 	type ThemeColorId,
-	type ThemeStyleId
+	type ThemeStyleId,
+	type ThemeToneId
 } from '#lib/themes/index.ts';
 
 export type ThemeReference = components['schemas']['ThemeReference'];
@@ -16,18 +17,33 @@ export const DEFAULT_THEME_REFERENCE: ThemeReference = {
 	version: Number(BUILT_IN_REVISION.replace('builtin-v', ''))
 };
 
-/** Split a built-in theme ID ("<style>-<color>") into its style and colour. */
+/**
+ * Split a built-in theme ID ("<style>-<color>" or "<style>-<color>-<tone>")
+ * into its parts. `tone` is the background tone worn, the style's own when the
+ * ID names none, and undefined for a style with no tones.
+ */
 export function builtInThemeParts(
 	reference: ThemeReference | undefined
-): { style: ThemeStyleId; color: ThemeColorId } | undefined {
+): { style: ThemeStyleId; color: ThemeColorId; tone: ThemeToneId | undefined } | undefined {
 	if (reference?.kind !== 'built_in') return undefined;
-	const separator = reference.id.indexOf('-');
-	// SAFETY: the style part is checked against THEME_STYLE_IDS before it is returned.
-	const style = reference.id.slice(0, separator) as ThemeStyleId;
+	const [styleId, colorId = '', toneId, ...rest] = reference.id.split('-');
+	const style = BUILT_IN_STYLES.find((item) => item.id === styleId);
 	// SAFETY: the colour part is checked against THEME_COLOR_IDS before it is returned.
-	const color = reference.id.slice(separator + 1) as ThemeColorId;
-	if (!THEME_STYLE_IDS.includes(style) || !THEME_COLOR_IDS.includes(color)) return undefined;
-	return { style, color };
+	const color = colorId as ThemeColorId;
+	if (!style || !THEME_COLOR_IDS.includes(color) || rest.length > 0) return undefined;
+	if (toneId === undefined) return { style: style.id, color, tone: style.tone };
+	const tone = style.tones.find((item) => item.id === toneId);
+	return tone ? { style: style.id, color, tone: tone.id } : undefined;
+}
+
+/** The built-in theme ID for a style, colour, and tone. The style's own tone keeps the plain ID. */
+export function builtInThemeId(
+	style: ThemeStyleId,
+	color: ThemeColorId,
+	tone: ThemeToneId | undefined
+): string {
+	const own = BUILT_IN_STYLES.find((item) => item.id === style)?.tone;
+	return tone && tone !== own ? `${style}-${color}-${tone}` : `${style}-${color}`;
 }
 
 function builtInThemeReference(id: string, version = 1): ThemeReference {

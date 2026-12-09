@@ -53,9 +53,10 @@
 			(logo?.id ?? '') !== (initial.logo?.id ?? '') ||
 			Boolean(logo?.content_base64)
 	);
-	const preview = $derived<AppBrandingProfile>({
-		display_name: name.trim() || initial.display_name,
-		...(logoPreview ? { logo: { id: logo?.id ?? 'preview', url: logoPreview } } : {})
+	const preview = $derived.by(() => {
+		const profile: AppBrandingProfile = { display_name: name.trim() || initial.display_name };
+		if (logoPreview) profile.logo = { id: logo?.id ?? 'preview', url: logoPreview };
+		return profile;
 	});
 
 	$effect(() => {

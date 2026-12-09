@@ -3993,7 +3993,7 @@
 	"video_editor_shape_inner_radius": "Inner radius",
 	"video_editor_shape_line_cap": "Line cap",
 	"video_editor_shape_line_cap_butt": "Butt",
-	"video_editor_shape_line_cap_round": "Round",
+	"common_round": "Round",
 	"video_editor_shape_line_cap_square": "Square",
 	"video_editor_shape_line_join": "Line join",
 	"video_editor_shape_line_join_miter": "Miter",

@@ -3809,7 +3809,7 @@
 	"video_editor_shape_inner_radius": "Raio interior",
 	"video_editor_shape_line_cap": "Extremidade da linha",
 	"video_editor_shape_line_cap_butt": "Reta",
-	"video_editor_shape_line_cap_round": "Redonda",
+	"common_round": "Redonda",
 	"video_editor_shape_line_cap_square": "Quadrada",
 	"video_editor_shape_line_join": "União da linha",
 	"video_editor_shape_line_join_miter": "Esquadria",

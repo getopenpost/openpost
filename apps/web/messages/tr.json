@@ -3809,7 +3809,7 @@
 	"video_editor_shape_inner_radius": "İç yarıçap",
 	"video_editor_shape_line_cap": "Çizgi ucu",
 	"video_editor_shape_line_cap_butt": "Düz",
-	"video_editor_shape_line_cap_round": "Yuvarlak",
+	"common_round": "Yuvarlak",
 	"video_editor_shape_line_cap_square": "Kare",
 	"video_editor_shape_line_join": "Çizgi birleşimi",
 	"video_editor_shape_line_join_miter": "Gönye",

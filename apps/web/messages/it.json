@@ -3914,7 +3914,7 @@
 	"video_editor_shape_inner_radius": "Raggio interno",
 	"video_editor_shape_line_cap": "Estremità del tratto",
 	"video_editor_shape_line_cap_butt": "Piatta",
-	"video_editor_shape_line_cap_round": "Rotondo",
+	"common_round": "Rotondo",
 	"video_editor_shape_line_cap_square": "Quadrato",
 	"video_editor_shape_line_join": "Unione di linee",
 	"video_editor_shape_line_join_miter": "Spigolo",

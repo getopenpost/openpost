@@ -8,18 +8,17 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/passwordmail"
 	"github.com/uptrace/bun"
 )
@@ -278,7 +277,7 @@ func (h *AuthHandler) ResetPassword(api huma.API) {
 		if !h.allowAuthAttempt(clientIP(ctx), "password-reset-confirm:ip", 10, time.Hour) {
 			return nil, huma.Error429TooManyRequests("too many password reset attempts")
 		}
-		if err := validateNewPassword(input.Body.NewPassword); err != nil {
+		if err := auth.ValidateNewPassword(input.Body.NewPassword); err != nil {
 			return nil, huma.Error400BadRequest(err.Error())
 		}
 		newHash, err := h.auth.HashPassword(input.Body.NewPassword)
@@ -375,7 +374,7 @@ func (h *AuthHandler) ChangePassword(api huma.API) {
 		if !h.allowAuthAttempt(userID, "password-change:user", 5, time.Hour) {
 			return nil, huma.Error429TooManyRequests("too many password change attempts")
 		}
-		if err := validateNewPassword(input.Body.NewPassword); err != nil {
+		if err := auth.ValidateNewPassword(input.Body.NewPassword); err != nil {
 			return nil, huma.Error400BadRequest(err.Error())
 		}
 		user, err := h.getUserByID(ctx, userID)
@@ -433,17 +432,6 @@ func (h *AuthHandler) ChangePassword(api huma.API) {
 		out.Body.RevokedSessions = revoked
 		return out, nil
 	})
-}
-
-func validateNewPassword(password string) error {
-	characters := utf8.RuneCountInString(password)
-	if characters < 12 {
-		return fmt.Errorf("password must be at least 12 characters")
-	}
-	if characters > 1024 {
-		return fmt.Errorf("password is too long")
-	}
-	return nil
 }
 
 func generatePasswordResetToken() (string, string, error) {

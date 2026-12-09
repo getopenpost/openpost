@@ -823,7 +823,11 @@ export interface paths {
          */
         get: operations["list-instance-users"];
         put?: never;
-        post?: never;
+        /**
+         * Create a user account
+         * @description Creates a verified, ready-to-use account without registration policy such as the waitlist. With a plan_id it also creates the personal organization and workspace with an administrator-managed plan. The person accepts the Terms on first sign-in.
+         */
+        post: operations["create-instance-user"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9146,6 +9150,44 @@ export interface components {
             document: components["schemas"]["ImageEditorDocumentPayload"];
             name: string;
             preview_media_id?: string;
+            workspace_id: string;
+        };
+        CreateInstanceUserInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/CreateInstanceUserInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Optional display name */
+            display_name?: string;
+            /** @description Email address for the new account */
+            email: string;
+            /** @description Initial password; at least 12 characters */
+            password: string;
+            /** @description Optional plan override: founder (Solo), team, or agency. Omit to create only the user. */
+            plan_id?: string;
+            /** @description Optional IANA timezone for the workspace; defaults to UTC */
+            timezone?: string;
+            /** @description Optional workspace name; defaults to the display name or email domain */
+            workspace_name?: string;
+        };
+        CreateInstanceUserOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/CreateInstanceUserOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description New user email */
+            email: string;
+            /** @description Organization ID, empty when no plan was given */
+            organization_id: string;
+            /** @description Assigned plan ID, empty when no plan was given */
+            plan_id: string;
+            /** @description New user ID */
+            user_id: string;
+            /** @description Workspace ID, empty when no plan was given */
             workspace_id: string;
         };
         CreateMCPOAuthAuthorizationInputBody: {
@@ -21930,6 +21972,84 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "create-instance-user": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInstanceUserInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateInstanceUserOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

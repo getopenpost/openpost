@@ -5185,6 +5185,83 @@
 				"required": ["workspace_id", "name", "category", "document"],
 				"type": "object"
 			},
+			"CreateInstanceUserInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/CreateInstanceUserInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"display_name": {
+						"description": "Optional display name",
+						"maxLength": 200,
+						"type": "string"
+					},
+					"email": {
+						"description": "Email address for the new account",
+						"maxLength": 320,
+						"type": "string"
+					},
+					"password": {
+						"description": "Initial password; at least 12 characters",
+						"maxLength": 1024,
+						"type": "string"
+					},
+					"plan_id": {
+						"description": "Optional plan override: founder (Solo), team, or agency. Omit to create only the user.",
+						"type": "string"
+					},
+					"timezone": {
+						"description": "Optional IANA timezone for the workspace; defaults to UTC",
+						"maxLength": 100,
+						"type": "string"
+					},
+					"workspace_name": {
+						"description": "Optional workspace name; defaults to the display name or email domain",
+						"maxLength": 100,
+						"type": "string"
+					}
+				},
+				"required": ["email", "password"],
+				"type": "object"
+			},
+			"CreateInstanceUserOutputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/CreateInstanceUserOutputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"email": {
+						"description": "New user email",
+						"type": "string"
+					},
+					"organization_id": {
+						"description": "Organization ID, empty when no plan was given",
+						"type": "string"
+					},
+					"plan_id": {
+						"description": "Assigned plan ID, empty when no plan was given",
+						"type": "string"
+					},
+					"user_id": {
+						"description": "New user ID",
+						"type": "string"
+					},
+					"workspace_id": {
+						"description": "Workspace ID, empty when no plan was given",
+						"type": "string"
+					}
+				},
+				"required": ["user_id", "email", "organization_id", "workspace_id", "plan_id"],
+				"type": "object"
+			},
 			"CreateMCPOAuthAuthorizationInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -33062,6 +33139,94 @@
 					}
 				},
 				"summary": "List instance users",
+				"tags": ["Admin"]
+			},
+			"post": {
+				"description": "Creates a verified, ready-to-use account without registration policy such as the waitlist. With a plan_id it also creates the personal organization and workspace with an administrator-managed plan. The person accepts the Terms on first sign-in.",
+				"operationId": "create-instance-user",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateInstanceUserInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CreateInstanceUserOutputBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"401": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Create a user account",
 				"tags": ["Admin"]
 			}
 		},

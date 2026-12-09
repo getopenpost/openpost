@@ -23,6 +23,7 @@
 	import InstanceUserRoleCell from '#lib/components/instance-user-role-cell.svelte';
 	import InstanceUserSortHeader from '#lib/components/instance-user-sort-header.svelte';
 	import InstanceUserPlanDialog from '#lib/components/instance-user-plan-dialog.svelte';
+	import InstanceUserCreateDialog from '#lib/components/instance-user-create-dialog.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import {
@@ -84,6 +85,7 @@
 
 	let userPage = $state(1);
 	let searchInput = $state('');
+	let createDialogOpen = $state(false);
 	let appliedSearch = $state('');
 	let sorting = $state.raw<SortingState>([{ id: 'created_at', desc: true }]);
 	let columnVisibility = $state.raw<VisibilityState>({});
@@ -484,6 +486,10 @@
 			{/if}
 		</div>
 
+		<Button type="button" onclick={() => (createDialogOpen = true)}>
+			{m.common_create_account()}
+		</Button>
+
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
@@ -708,4 +714,9 @@
 	open={planDialogOpen}
 	user={planDialogUser}
 	onOpenChange={handlePlanDialogOpenChange}
+/>
+
+<InstanceUserCreateDialog
+	open={createDialogOpen}
+	onOpenChange={(isOpen) => (createDialogOpen = isOpen)}
 />

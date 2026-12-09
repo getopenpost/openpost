@@ -4,8 +4,10 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
@@ -113,4 +115,17 @@ func (s *Service) ValidateToken(tokenString string) (*Claims, error) {
 	}
 
 	return nil, jwt.ErrSignatureInvalid
+}
+
+// ValidateNewPassword enforces the password rules shared by registration,
+// password changes, resets, and operator account provisioning.
+func ValidateNewPassword(password string) error {
+	characters := utf8.RuneCountInString(password)
+	if characters < 12 {
+		return fmt.Errorf("password must be at least 12 characters")
+	}
+	if characters > 1024 {
+		return fmt.Errorf("password is too long")
+	}
+	return nil
 }

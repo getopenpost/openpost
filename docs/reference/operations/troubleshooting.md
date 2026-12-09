@@ -139,3 +139,13 @@ openpost grant-admin --email you@example.test
 ```
 
 The command prints the promoted account and the resulting administrator count. If it reports that no account exists for that address, check the exact email under the sign-in page's registered accounts or run it again with the address each person signs in with.
+
+## Create an account while registration is closed
+
+To give someone an account when registration is disabled or the waitlist is on, create it from the host. Write the password to a file so it stays out of shell history, then run:
+
+```sh
+openpost create-account --email person@example.test --password-file ./password.txt --plan agency --workspace "Acme" --name "Ada Lovelace"
+```
+
+The account is verified and the person accepts the Terms when they first sign in. `--plan` (`founder`, `team`, or `agency`), `--workspace`, `--timezone`, and `--name` are optional; without a plan only the user is created. Instance administrators can do the same from Settings > Instance > Users.

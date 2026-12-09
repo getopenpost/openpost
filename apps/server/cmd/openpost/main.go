@@ -46,6 +46,7 @@ import (
 	"github.com/openpost/backend/internal/services/accountavatar"
 	"github.com/openpost/backend/internal/services/accountfeatures"
 	accountpreflightservice "github.com/openpost/backend/internal/services/accountpreflight"
+	"github.com/openpost/backend/internal/services/accountprovisioning"
 	"github.com/openpost/backend/internal/services/aiprompts"
 	analyticsservice "github.com/openpost/backend/internal/services/analytics"
 	"github.com/openpost/backend/internal/services/apitokens"
@@ -206,6 +207,12 @@ func main() {
 
 	if command.grantAdminEmail != "" {
 		runGrantAdminCommand(db, command.grantAdminEmail, closeDatabase, diagnosticsReporter)
+		closeDatabase()
+		return
+	}
+
+	if command.createAccount != nil {
+		runCreateAccountCommand(db, cfg.JWTSecret, command.createAccount, closeDatabase, diagnosticsReporter)
 		closeDatabase()
 		return
 	}
@@ -1361,6 +1368,21 @@ func runGrantAdminCommand(db *bun.DB, email string, closeDatabase func(), diagno
 		Status string `json:"status"`
 		grantAdminResult
 	}{Status: "granted", grantAdminResult: result}); err != nil {
+		closeDatabase()
+		fatalWithDiagnostics(diagnosticsReporter, err)
+	}
+}
+
+func runCreateAccountCommand(db *bun.DB, jwtSecret string, command *createAccountCommand, closeDatabase func(), diagnosticsReporter *diagnostics.Reporter) {
+	result, err := createAccount(context.Background(), db, auth.NewService(jwtSecret), command)
+	if err != nil {
+		closeDatabase()
+		fatalWithDiagnostics(diagnosticsReporter, err)
+	}
+	if err := json.NewEncoder(os.Stdout).Encode(struct {
+		Status string `json:"status"`
+		accountprovisioning.Result
+	}{Status: "created", Result: result}); err != nil {
 		closeDatabase()
 		fatalWithDiagnostics(diagnosticsReporter, err)
 	}

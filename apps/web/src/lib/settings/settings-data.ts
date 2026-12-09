@@ -28,7 +28,7 @@ function formatTimezoneLabel(value: string, locale?: string): string {
 		: value;
 	try {
 		const name = new Intl.DateTimeFormat(locale, { timeZone: value, timeZoneName: 'longGeneric' })
-			.formatToParts(0)
+			.formatToParts(Date.now())
 			.find((part) => part.type === 'timeZoneName')?.value;
 		return name && name !== place ? `${place} (${name})` : place;
 	} catch {

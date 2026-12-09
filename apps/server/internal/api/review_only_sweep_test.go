@@ -448,7 +448,7 @@ create-repurpose-suggestions delete-account delete-comment delete-image-editor-e
 delete-notifications disable-totp discover-publication-opportunities
 enable-totp-after-recovery-code-acknowledgement exchange-native-oidc-handoff export-account-data
 finish-login-passkey finish-passkey-reauthentication finish-passkey-registration
-generate-series-post get-app-branding-image get-billing-checkout-config get-billing-status
+generate-series-post get-billing-checkout-config get-billing-status
 get-external-authorization-request get-image-generation get-link-preview
 get-organization-billing-status get-repurpose-suggestions get-theme-asset-content
 get-theme-revision get-totp-recovery-code-status get-x-messaging-readiness hide-comment

@@ -123,8 +123,7 @@ func TestWorkspaceSettingsEndpointsFollowTheRoleMatrix(t *testing.T) {
 			{name: "delete posting slots", method: http.MethodPost, path: "/posting-schedules/batch-delete", body: map[string]any{"workspace_id": workspaceID, "ids": []string{scheduleID}}},
 			{name: "brand kit", method: http.MethodPut, path: "/image-editor/brand-kit", body: map[string]any{"workspace_id": workspaceID, "name": "Brand", "colors": []any{}, "text_styles": []any{}, "backgrounds": []any{}, "fonts": []any{}}, editorAllowed: true},
 			{name: "theme assignment", method: http.MethodPut, path: "/theme-assignments/" + workspaceID, body: map[string]any{}},
-			{name: "workspace app branding", method: http.MethodPut, path: "/app-branding/" + workspaceID + "/workspace", body: map[string]any{"expected_revision": 0}},
-			{name: "organization app branding", method: http.MethodPut, path: "/app-branding/" + workspaceID + "/organization", body: map[string]any{"expected_revision": 0}},
+			{name: "organization branding", method: http.MethodPut, path: "/app-branding/" + workspaceID, body: brandingBody(0)},
 			{name: "invite member", method: http.MethodPost, path: "/workspaces/" + workspaceID + "/invitations", body: map[string]any{"email": "new@example.test", "role": "client"}},
 			{name: "change member role", method: http.MethodPatch, path: "/workspaces/" + workspaceID + "/members/target-1", body: map[string]any{"role": "viewer"}},
 			{name: "remove member", method: http.MethodDelete, path: "/workspaces/" + workspaceID + "/members/target-1"},
@@ -164,12 +163,9 @@ func TestWorkspaceSettingsEndpointsFollowTheRoleMatrix(t *testing.T) {
 
 	// The workspace admin passes every workspace check. Organization branding
 	// belongs to the organization's owners and admins, so a workspace admin
-	// who holds no organization role is refused it. A lock that applies after
-	// authorization (workspace branding needs the organization to allow
-	// overrides) answers with its own status.
+	// who holds no organization role is refused it.
 	admin := map[string]int{
-		"workspace app branding":    http.StatusConflict,
-		"organization app branding": http.StatusForbidden,
+		"organization branding": http.StatusForbidden,
 	}
 	for _, ep := range endpoints("ws-1", "schedule-1") {
 		status := call("admin-1", ep.method, ep.path, ep.body)
@@ -180,11 +176,17 @@ func TestWorkspaceSettingsEndpointsFollowTheRoleMatrix(t *testing.T) {
 		require.Less(t, status, 300, "admin should reach %s, got %d", ep.name, status)
 	}
 
-	// Once the admin also owns the organization, organization branding opens,
-	// and with overrides allowed so does the workspace branding override.
+	// Once the admin also owns the organization, organization branding opens.
 	insert(&models.OrganizationMember{OrganizationID: "organization-1", UserID: "admin-1", Role: models.OrganizationRoleOwner})
-	require.Less(t, call("admin-1", http.MethodPut, "/app-branding/ws-1/organization", map[string]any{"expected_revision": 0, "allow_workspace_override": true}), 300)
-	require.Less(t, call("admin-1", http.MethodPut, "/app-branding/ws-1/workspace", map[string]any{"expected_revision": 0}), 300)
-	// The editor still cannot set the workspace override once it is allowed.
-	require.True(t, refused(call("editor-1", http.MethodPut, "/app-branding/ws-1/workspace", map[string]any{"expected_revision": 1})))
+	require.Less(t, call("admin-1", http.MethodPut, "/app-branding/ws-1", brandingBody(0)), 300)
+	// The editor still cannot change it once it exists.
+	require.True(t, refused(call("editor-1", http.MethodPut, "/app-branding/ws-1", brandingBody(1))))
+}
+
+func brandingBody(revision int64) map[string]any {
+	return map[string]any{
+		"expected_revision": revision,
+		"enabled":           true,
+		"profile":           map[string]any{"display_name": "Agency"},
+	}
 }

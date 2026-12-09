@@ -1253,7 +1253,7 @@ export const platforms = platformImplementations.map((platform) => {
 });
 
 /** The certification tag a channel carries while Hosted cannot offer it yet. */
-export const pendingCertificationTag = 'Unavailable pending certification';
+export const pendingCertificationTag: string = 'Unavailable pending certification';
 
 /** Channels a visitor can use today. Every channel count on the site comes from here. */
 export const availablePlatforms = platforms.filter(

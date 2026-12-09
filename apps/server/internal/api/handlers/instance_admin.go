@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -18,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/accountprovisioning"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/sessions"
@@ -120,6 +120,27 @@ type SetUserPlanOutput struct {
 	}
 }
 
+type CreateInstanceUserInput struct {
+	Body struct {
+		Email         string `json:"email" maxLength:"320" doc:"Email address for the new account"`
+		Password      string `json:"password" maxLength:"1024" doc:"Initial password; at least 12 characters"`
+		DisplayName   string `json:"display_name,omitempty" maxLength:"200" doc:"Optional display name"`
+		PlanID        string `json:"plan_id,omitempty" doc:"Optional plan override: founder (Solo), team, or agency. Omit to create only the user."`
+		WorkspaceName string `json:"workspace_name,omitempty" maxLength:"100" doc:"Optional workspace name; defaults to the display name or email domain"`
+		Timezone      string `json:"timezone,omitempty" maxLength:"100" doc:"Optional IANA timezone for the workspace; defaults to UTC"`
+	}
+}
+
+type CreateInstanceUserOutput struct {
+	Body struct {
+		UserID         string `json:"user_id" doc:"New user ID"`
+		Email          string `json:"email" doc:"New user email"`
+		OrganizationID string `json:"organization_id" doc:"Organization ID, empty when no plan was given"`
+		WorkspaceID    string `json:"workspace_id" doc:"Workspace ID, empty when no plan was given"`
+		PlanID         string `json:"plan_id" doc:"Assigned plan ID, empty when no plan was given"`
+	}
+}
+
 type CreateUserImpersonationLinkInput struct {
 	UserID string `path:"user_id" doc:"Target user ID"`
 }
@@ -184,6 +205,17 @@ func (h *InstanceAdminHandler) RegisterRoutes(api huma.API) {
 		Middlewares: huma.Middlewares{authMiddleware},
 		Errors:      []int{401, 403},
 	}, h.listUsers)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "create-instance-user",
+		Method:      http.MethodPost,
+		Path:        "/admin/users",
+		Summary:     "Create a user account",
+		Description: "Creates a verified, ready-to-use account without registration policy such as the waitlist. With a plan_id it also creates the personal organization and workspace with an administrator-managed plan. The person accepts the Terms on first sign-in.",
+		Tags:        []string{"Admin"},
+		Middlewares: huma.Middlewares{authMiddleware},
+		Errors:      []int{400, 401, 403, 409},
+	}, h.createUser)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "set-user-plan",
@@ -449,7 +481,35 @@ func instanceUserOrder(field, direction string) (string, string) {
 	return expression, normalizedDirection
 }
 
-const adminOverrideProvider = "admin"
+func (h *InstanceAdminHandler) createUser(ctx context.Context, input *CreateInstanceUserInput) (*CreateInstanceUserOutput, error) {
+	if err := requireBrowserSessionInstanceAdmin(ctx, h.db); err != nil {
+		return nil, err
+	}
+	result, err := accountprovisioning.Provision(ctx, h.db, h.authService, accountprovisioning.Input{
+		Email:         input.Body.Email,
+		Password:      input.Body.Password,
+		DisplayName:   input.Body.DisplayName,
+		PlanID:        input.Body.PlanID,
+		WorkspaceName: input.Body.WorkspaceName,
+		Timezone:      input.Body.Timezone,
+	}, h.now())
+	switch {
+	case err == nil:
+	case errors.Is(err, accountprovisioning.ErrEmailExists), errors.Is(err, accountprovisioning.ErrUsernameExists):
+		return nil, huma.Error409Conflict(err.Error())
+	case accountprovisioning.IsInputError(err):
+		return nil, huma.Error400BadRequest(err.Error())
+	default:
+		return nil, huma.Error500InternalServerError("failed to create user")
+	}
+	out := &CreateInstanceUserOutput{}
+	out.Body.UserID = result.UserID
+	out.Body.Email = result.Email
+	out.Body.OrganizationID = result.OrganizationID
+	out.Body.WorkspaceID = result.WorkspaceID
+	out.Body.PlanID = result.PlanID
+	return out, nil
+}
 
 func (h *InstanceAdminHandler) setUserPlan(ctx context.Context, input *SetUserPlanInput) (*SetUserPlanOutput, error) {
 	if err := requireBrowserSessionInstanceAdmin(ctx, h.db); err != nil {
@@ -475,8 +535,7 @@ func (h *InstanceAdminHandler) setUserPlan(ctx context.Context, input *SetUserPl
 		return h.removeUserPlanOverride(ctx, userID)
 	}
 
-	planConfig, ok := billing.GetPlanConfig(planID)
-	if !ok {
+	if _, ok := billing.GetPlanConfig(planID); !ok {
 		return nil, huma.Error400BadRequest(fmt.Sprintf("unknown plan %q; valid plans: founder (Solo), team, agency", planID))
 	}
 
@@ -485,41 +544,7 @@ func (h *InstanceAdminHandler) setUserPlan(ctx context.Context, input *SetUserPl
 		return nil, err
 	}
 
-	now := h.now().UTC()
-	snapshot, _ := json.Marshal(map[string]any{
-		"provider": adminOverrideProvider,
-		"plan_id":  planID,
-		"status":   "active",
-		"limits":   planConfig.Limits,
-	})
-
-	subscription := &models.BillingSubscription{
-		OrganizationID:         organizationID,
-		Provider:               adminOverrideProvider,
-		ProviderCustomerID:     "admin_override",
-		ProviderSubscriptionID: "admin_override_" + organizationID,
-		Status:                 "active",
-		PlanID:                 planID,
-		EntitlementSnapshot:    string(snapshot),
-		CurrentPeriodEnd:       now.AddDate(10, 0, 0),
-		ProviderUpdatedAt:      now,
-		CreatedAt:              now,
-		UpdatedAt:              now,
-	}
-
-	_, err = h.db.NewInsert().Model(subscription).
-		On("CONFLICT (organization_id) DO UPDATE").
-		Set("provider = EXCLUDED.provider").
-		Set("provider_customer_id = EXCLUDED.provider_customer_id").
-		Set("provider_subscription_id = EXCLUDED.provider_subscription_id").
-		Set("status = EXCLUDED.status").
-		Set("plan_id = EXCLUDED.plan_id").
-		Set("entitlement_snapshot = EXCLUDED.entitlement_snapshot").
-		Set("current_period_end = EXCLUDED.current_period_end").
-		Set("provider_updated_at = EXCLUDED.provider_updated_at").
-		Set("updated_at = EXCLUDED.updated_at").
-		Exec(ctx)
-	if err != nil {
+	if err := billing.UpsertAdminSubscription(ctx, h.db, organizationID, planID, h.now()); err != nil {
 		return nil, huma.Error500InternalServerError("failed to set user plan")
 	}
 
@@ -538,7 +563,7 @@ func (h *InstanceAdminHandler) removeUserPlanOverride(ctx context.Context, userI
 	result, err := h.db.NewDelete().
 		Model((*models.BillingSubscription)(nil)).
 		Where("organization_id = ?", organizationID).
-		Where("provider_subscription_id = ?", "admin_override_"+organizationID).
+		Where("provider_subscription_id = ?", billing.AdminOverrideSubscriptionID(organizationID)).
 		Exec(ctx)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to remove user plan override")

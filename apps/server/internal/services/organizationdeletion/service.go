@@ -246,7 +246,7 @@ func PrepareBoundaryDeletion(ctx context.Context, tx bun.Tx, organizationID stri
 	if err != nil {
 		return nil, nil, err
 	}
-	brandingKeys, err := appbranding.StoredObjectKeys(ctx, tx, organizationID, "")
+	brandingKeys, err := appbranding.StoredObjectKeys(ctx, tx, organizationID)
 	if err != nil {
 		return nil, nil, err
 	}

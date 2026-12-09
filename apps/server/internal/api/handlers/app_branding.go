@@ -33,9 +33,8 @@ type AppBrandingOutput struct {
 	Body         appbranding.Settings
 }
 type AppBrandingImageInput struct {
-	WorkspaceID         string `path:"workspace_id"`
-	ID                  string `path:"id"`
-	OrganizationDefault bool   `query:"organization_default"`
+	WorkspaceID string `path:"workspace_id"`
+	ID          string `path:"id"`
 }
 type AppBrandingImageOutput struct {
 	ContentType         string `header:"Content-Type"`
@@ -47,9 +46,8 @@ type AppBrandingImageOutput struct {
 func (h *AppBrandingHandler) RegisterRoutes(api huma.API) {
 	auth := huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}
 	path := "/app-branding/{workspace_id}"
-	huma.Register(api, huma.Operation{OperationID: "get-app-branding", Method: http.MethodGet, Path: path, Summary: "Get effective app branding and inheritance", Tags: []string{"App Branding"}, Middlewares: auth, Errors: []int{403, 503}}, h.get)
-	huma.Register(api, huma.Operation{OperationID: "update-organization-app-branding", Method: http.MethodPut, Path: path + "/organization", Summary: "Set organization app branding and workspace policy", Tags: []string{"App Branding"}, Middlewares: auth, MaxBodyBytes: 6 * 1024 * 1024, Errors: []int{400, 403, 409, 503}}, h.saveOrganization)
-	huma.Register(api, huma.Operation{OperationID: "update-workspace-app-branding", Method: http.MethodPut, Path: path + "/workspace", Summary: "Set workspace app branding or restore inheritance", Tags: []string{"App Branding"}, Middlewares: auth, MaxBodyBytes: 6 * 1024 * 1024, Errors: []int{400, 403, 409, 503}}, h.saveWorkspace)
+	huma.Register(api, huma.Operation{OperationID: "get-app-branding", Method: http.MethodGet, Path: path, Summary: "Get the organization branding shown in a workspace", Tags: []string{"App Branding"}, Middlewares: auth, Errors: []int{403, 503}}, h.get)
+	huma.Register(api, huma.Operation{OperationID: "update-app-branding", Method: http.MethodPut, Path: path, Summary: "Set the organization's name and logo and whether they replace OpenPost", Description: "Requires an Organization owner or admin. Applies to every workspace in the organization.", Tags: []string{"App Branding"}, Middlewares: auth, MaxBodyBytes: 2 * 1024 * 1024, Errors: []int{400, 403, 409, 503}}, h.save)
 	huma.Register(api, huma.Operation{OperationID: "get-app-branding-image", Method: http.MethodGet, Path: path + "/images/{id}", Summary: "Read an authorized app branding image", Responses: map[string]*huma.Response{"200": {Description: "PNG branding image", Content: map[string]*huma.MediaType{"image/png": {Schema: &huma.Schema{Type: "string", Format: "binary"}}}}}, Tags: []string{"App Branding"}, Middlewares: auth, Errors: []int{403, 503}}, h.image)
 }
 func brandingActor(ctx context.Context) appbranding.Actor {
@@ -61,7 +59,7 @@ func brandingError(err error) error {
 		return huma.Error403Forbidden("App branding access denied")
 	case errors.Is(err, appbranding.ErrInvalid):
 		return huma.Error400BadRequest(err.Error())
-	case errors.Is(err, appbranding.ErrConflict), errors.Is(err, appbranding.ErrLocked):
+	case errors.Is(err, appbranding.ErrConflict):
 		return huma.Error409Conflict(err.Error())
 	default:
 		return huma.Error503ServiceUnavailable("App branding unavailable")
@@ -74,21 +72,15 @@ func (h *AppBrandingHandler) get(ctx context.Context, input *AppBrandingInput) (
 	}
 	return &AppBrandingOutput{CacheControl: "private, no-store", Body: settings}, nil
 }
-func (h *AppBrandingHandler) save(ctx context.Context, input *UpdateAppBrandingInput, organization bool) (*AppBrandingOutput, error) {
-	settings, err := h.service.Save(ctx, brandingActor(ctx), input.WorkspaceID, organization, input.Body)
+func (h *AppBrandingHandler) save(ctx context.Context, input *UpdateAppBrandingInput) (*AppBrandingOutput, error) {
+	settings, err := h.service.Save(ctx, brandingActor(ctx), input.WorkspaceID, input.Body)
 	if err != nil {
 		return nil, brandingError(err)
 	}
 	return &AppBrandingOutput{CacheControl: "private, no-store", Body: settings}, nil
 }
-func (h *AppBrandingHandler) saveOrganization(ctx context.Context, input *UpdateAppBrandingInput) (*AppBrandingOutput, error) {
-	return h.save(ctx, input, true)
-}
-func (h *AppBrandingHandler) saveWorkspace(ctx context.Context, input *UpdateAppBrandingInput) (*AppBrandingOutput, error) {
-	return h.save(ctx, input, false)
-}
 func (h *AppBrandingHandler) image(ctx context.Context, input *AppBrandingImageInput) (*AppBrandingImageOutput, error) {
-	content, err := h.service.OpenImage(ctx, brandingActor(ctx), input.WorkspaceID, input.ID, input.OrganizationDefault)
+	content, err := h.service.OpenImage(ctx, brandingActor(ctx), input.WorkspaceID, input.ID)
 	if err != nil {
 		return nil, brandingError(err)
 	}

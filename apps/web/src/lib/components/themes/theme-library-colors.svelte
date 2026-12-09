@@ -6,7 +6,7 @@
 
 	/**
 	 * The accent colour for the selected built-in style. Custom themes carry
-	 * their own colours, so the row is disabled while one is selected.
+	 * their own colours, so the row is hidden while one is selected.
 	 */
 	interface Props {
 		options: { color: BuiltInColor; reference: ThemeReference }[];
@@ -36,55 +36,49 @@
 	}
 </script>
 
-<div class="space-y-3">
-	<div>
+{#if selected}
+	<div class="space-y-3">
 		<h3 id="theme-library-color-heading" class="text-sm font-medium">
 			{m.theme_editor_panel_color()}
 		</h3>
-		{#if !selected}
-			<p id="theme-library-color-note" class="mt-0.5 text-sm text-muted-foreground">
-				{m.theme_library_color_custom_note()}
-			</p>
-		{/if}
-	</div>
-	<div
-		class="flex flex-wrap gap-2"
-		role="radiogroup"
-		aria-labelledby="theme-library-color-heading"
-		aria-describedby={selected ? undefined : 'theme-library-color-note'}
-	>
-		{#each options as { color, reference }, index (color.id)}
-			{@const current = color.id === selected}
-			<button
-				type="button"
-				role="radio"
-				aria-checked={current}
-				tabindex={current || (index === 0 && !selected) ? 0 : -1}
-				data-theme-color={color.id}
-				{disabled}
-				onclick={() => {
-					if (!current) onApply(reference);
-				}}
-				onkeydown={(event) => moveFocus(event, index)}
-				class={[
-					'flex min-h-11 items-center gap-2 rounded-full border bg-card ps-1.5 pe-3.5 text-sm transition-[border-color,box-shadow] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
-					current
-						? 'border-foreground/70 ring-1 ring-foreground/70'
-						: 'border-border enabled:hover:border-foreground/30'
-				]}
-			>
-				<span
-					class="grid size-7 shrink-0 place-items-center rounded-full"
-					style:background={color.schemes[scheme].actionFocal}
-					style:color={color.schemes[scheme].actionFocalInk}
-					aria-hidden="true"
+		<div
+			class="flex flex-wrap gap-2"
+			role="radiogroup"
+			aria-labelledby="theme-library-color-heading"
+		>
+			{#each options as { color, reference }, index (color.id)}
+				{@const current = color.id === selected}
+				<button
+					type="button"
+					role="radio"
+					aria-checked={current}
+					tabindex={current ? 0 : -1}
+					data-theme-color={color.id}
+					{disabled}
+					onclick={() => {
+						if (!current) onApply(reference);
+					}}
+					onkeydown={(event) => moveFocus(event, index)}
+					class={[
+						'flex min-h-11 items-center gap-2 rounded-full border bg-card ps-1.5 pe-3.5 text-sm transition-[border-color,box-shadow] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+						current
+							? 'border-foreground/70 ring-1 ring-foreground/70'
+							: 'border-border enabled:hover:border-foreground/30'
+					]}
 				>
-					{#if current}
-						<ThemeIcon role="check" class="size-3.5" />
-					{/if}
-				</span>
-				{color.name}
-			</button>
-		{/each}
+					<span
+						class="grid size-7 shrink-0 place-items-center rounded-full"
+						style:background={color.schemes[scheme].actionFocal}
+						style:color={color.schemes[scheme].actionFocalInk}
+						aria-hidden="true"
+					>
+						{#if current}
+							<ThemeIcon role="check" class="size-3.5" />
+						{/if}
+					</span>
+					{color.name}
+				</button>
+			{/each}
+		</div>
 	</div>
-</div>
+{/if}

@@ -3,6 +3,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as Collapsible from '#lib/components/ui/collapsible/index.ts';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import FieldFeedback from '#lib/components/field-feedback.svelte';
@@ -746,9 +747,22 @@ the parent's section rhythm because display: contents would drop it. -->
 		{/if}
 	</section>
 
-	<section id="natural-posting" class="scroll-mt-24 space-y-4">
-		<SectionHeader title={m.settings_advanced_scheduling()} class="mb-4" />
-		<div class="space-y-4">
+	<Collapsible.Root class="rounded-lg border">
+		<Collapsible.Trigger
+			class="group flex min-h-14 w-full items-center gap-3 rounded-lg px-4 py-3 text-start transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+		>
+			<span class="min-w-0 flex-1">
+				<span class="block text-sm font-medium">{m.common_more_options()}</span>
+				<span class="block text-sm text-muted-foreground">
+					{m.settings_schedule_more_options_help()}
+				</span>
+			</span>
+			<ThemeIcon
+				role="chevron-down"
+				class="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
+			/>
+		</Collapsible.Trigger>
+		<Collapsible.Content class="space-y-6 border-t p-4">
 			<div class="space-y-2">
 				<label class="text-sm font-medium" for="random-delay">{m.settings_time_variation()}</label>
 				<Select.Root
@@ -779,92 +793,94 @@ the parent's section rhythm because display: contents would drop it. -->
 					</Select.Content>
 				</Select.Root>
 			</div>
-		</div>
-	</section>
 
-	<section id="slot-defaults" class="scroll-mt-24 space-y-4">
-		<SectionHeader title={m.settings_time_picker_range()} class="mb-4" />
-		<div class="space-y-4">
-			<div class="grid gap-4 sm:grid-cols-3">
-				<div class="space-y-2">
-					<label class="text-sm font-medium" for="start-time">{m.settings_start_time()}</label>
-					<Select.Root
-						type="single"
-						value={String(workspaceCtx.settings.slot_start_hour)}
-						onValueChange={(v) => {
-							workspaceCtx.settings.slot_start_hour = Number(v);
-							scheduleSave();
-						}}
-					>
-						<Select.Trigger
-							id="start-time"
-							class="w-full"
-							aria-invalid={timeRangeInvalid}
-							aria-describedby="time-range-error"
+			<div class="space-y-3">
+				<h3 class="text-sm font-medium">{m.settings_time_picker_range()}</h3>
+				<div class="grid gap-4 sm:grid-cols-3">
+					<div class="space-y-2">
+						<label class="text-sm font-medium" for="start-time">{m.settings_start_time()}</label>
+						<Select.Root
+							type="single"
+							value={String(workspaceCtx.settings.slot_start_hour)}
+							onValueChange={(v) => {
+								workspaceCtx.settings.slot_start_hour = Number(v);
+								scheduleSave();
+							}}
 						>
-							{workspaceCtx.settings.slot_start_hour.toString().padStart(2, '0')}:00
-						</Select.Trigger>
-						<Select.Content class="max-h-60 overflow-y-auto">
-							{#each Array.from({ length: 24 }, (_, i) => i) as hour (hour)}
-								<Select.Item value={String(hour)}>{hour.toString().padStart(2, '0')}:00</Select.Item
-								>
-							{/each}
-						</Select.Content>
-					</Select.Root>
-				</div>
-				<div class="space-y-2">
-					<label class="text-sm font-medium" for="end-time">{m.settings_end_time()}</label>
-					<Select.Root
-						type="single"
-						value={String(workspaceCtx.settings.slot_end_hour)}
-						onValueChange={(v) => {
-							workspaceCtx.settings.slot_end_hour = Number(v);
-							scheduleSave();
-						}}
-					>
-						<Select.Trigger
-							id="end-time"
-							class="w-full"
-							aria-invalid={timeRangeInvalid}
-							aria-describedby="time-range-error"
+							<Select.Trigger
+								id="start-time"
+								class="w-full"
+								aria-invalid={timeRangeInvalid}
+								aria-describedby="time-range-error"
+							>
+								{workspaceCtx.settings.slot_start_hour.toString().padStart(2, '0')}:00
+							</Select.Trigger>
+							<Select.Content class="max-h-60 overflow-y-auto">
+								{#each Array.from({ length: 24 }, (_, i) => i) as hour (hour)}
+									<Select.Item value={String(hour)}
+										>{hour.toString().padStart(2, '0')}:00</Select.Item
+									>
+								{/each}
+							</Select.Content>
+						</Select.Root>
+					</div>
+					<div class="space-y-2">
+						<label class="text-sm font-medium" for="end-time">{m.settings_end_time()}</label>
+						<Select.Root
+							type="single"
+							value={String(workspaceCtx.settings.slot_end_hour)}
+							onValueChange={(v) => {
+								workspaceCtx.settings.slot_end_hour = Number(v);
+								scheduleSave();
+							}}
 						>
-							{workspaceCtx.settings.slot_end_hour.toString().padStart(2, '0')}:00
-						</Select.Trigger>
-						<Select.Content class="max-h-60 overflow-y-auto">
-							{#each Array.from({ length: 24 }, (_, i) => i) as hour (hour)}
-								<Select.Item value={String(hour)}>{hour.toString().padStart(2, '0')}:00</Select.Item
-								>
-							{/each}
-						</Select.Content>
-					</Select.Root>
+							<Select.Trigger
+								id="end-time"
+								class="w-full"
+								aria-invalid={timeRangeInvalid}
+								aria-describedby="time-range-error"
+							>
+								{workspaceCtx.settings.slot_end_hour.toString().padStart(2, '0')}:00
+							</Select.Trigger>
+							<Select.Content class="max-h-60 overflow-y-auto">
+								{#each Array.from({ length: 24 }, (_, i) => i) as hour (hour)}
+									<Select.Item value={String(hour)}
+										>{hour.toString().padStart(2, '0')}:00</Select.Item
+									>
+								{/each}
+							</Select.Content>
+						</Select.Root>
+					</div>
+					<div class="space-y-2">
+						<label class="text-sm font-medium" for="interval">{m.settings_interval()}</label>
+						<Input
+							id="interval"
+							type="text"
+							value={intervalInput}
+							oninput={(e) => handleIntervalChange((e.target as HTMLInputElement).value)}
+							placeholder={m.settings_interval_placeholder()}
+							class={intervalError ? 'border-destructive' : ''}
+							onblur={() => (intervalTouched = true)}
+							aria-invalid={Boolean(intervalError)}
+							aria-describedby="interval-error"
+						/>
+						<FieldFeedback id="interval-error" error={intervalError} touched={intervalTouched} />
+					</div>
 				</div>
-				<div class="space-y-2">
-					<label class="text-sm font-medium" for="interval">{m.settings_interval()}</label>
-					<Input
-						id="interval"
-						type="text"
-						value={intervalInput}
-						oninput={(e) => handleIntervalChange((e.target as HTMLInputElement).value)}
-						placeholder={m.settings_interval_placeholder()}
-						class={intervalError ? 'border-destructive' : ''}
-						onblur={() => (intervalTouched = true)}
-						aria-invalid={Boolean(intervalError)}
-						aria-describedby="interval-error"
-					/>
-					<FieldFeedback id="interval-error" error={intervalError} touched={intervalTouched} />
-				</div>
+				<FieldFeedback
+					id="time-range-error"
+					error={timeRangeInvalid ? m.settings_time_range_invalid() : ''}
+					touched={true}
+				/>
 			</div>
-			<FieldFeedback
-				id="time-range-error"
-				error={timeRangeInvalid ? m.settings_time_range_invalid() : ''}
-				touched={true}
-			/>
-		</div>
-	</section>
+		</Collapsible.Content>
+	</Collapsible.Root>
 </fieldset>
 
 {#if workspaceCtx.currentWorkspace?.can_edit}
-	<QueueReminderSettings workspaceID={workspaceCtx.currentWorkspace.id} />
+	<div class="mt-10">
+		<QueueReminderSettings workspaceID={workspaceCtx.currentWorkspace.id} />
+	</div>
 {/if}
 
 <DestructiveConfirmDialog

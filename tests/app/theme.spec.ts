@@ -76,8 +76,8 @@ test.describe("theme management", () => {
     await openPostsFromSidebar(page);
     await expect(page).toHaveURL(/\/publications(?:\?|$)/);
     await page.goBack();
-    // A custom theme owns its colours; choosing a style starts from the default colour.
-    await expect(page.getByRole("radio", { name: "Green", exact: true })).toBeDisabled();
+    // A custom theme owns its colours, so the colour choice appears only once a style is chosen.
+    await expect(page.getByRole("radiogroup", { name: "Color" })).toHaveCount(0);
     await page.getByRole("radio", { name: "Flat", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme-id", "flat-orange");
     await expect(page.getByRole("radio", { name: "Flat", exact: true })).toBeChecked();

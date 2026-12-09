@@ -77,34 +77,32 @@ test.describe("marketing", () => {
       "https://app.openpo.st/settings?tab=billing#billing",
     );
     await expect(page.locator('[role="status"][aria-live="polite"]')).toHaveCount(1);
-    const table = page.getByRole("table", { name: "Compare Hosted plans" });
     for (const billing of ["monthly", "annual"] as const) {
       await page
         .getByRole("button", { name: billing === "monthly" ? "Monthly" : /^Yearly/ })
         .click();
       for (const plan of planCases) {
-        if ((page.viewportSize()?.width ?? 0) < 768)
-          await page.getByRole("button", { name: plan.name, exact: true }).click();
-        const header = table
-          .getByRole("columnheader")
-          .filter({ has: page.getByRole("heading", { name: plan.name, exact: true }) });
-        await expect(header).toContainText(`Best for ${plan.audience}.`);
+        const card = page.locator(`[data-plan-id="${plan.id}"]`);
+        await expect(card.getByRole("heading", { name: plan.name, exact: true })).toBeVisible();
+        await expect(card).toContainText(`Best for ${plan.audience}.`);
         await expect(
-          header.getByRole("link", { name: `Start ${plan.name}`, exact: true }),
+          card.getByRole("link", { name: `Start ${plan.name}`, exact: true }),
         ).toHaveAttribute(
           "href",
           `https://app.openpo.st/register?plan=${plan.id}&billing_period=${billing}`,
         );
-        const price = header.locator(".price-line");
+        const price = card.locator(".price-line");
         await expect(price).toContainText(billing === "monthly" ? plan.monthly : plan.annual);
         await expect(price).toContainText(billing === "monthly" ? "/month" : "/year");
       }
     }
-    await expect(table.getByRole("heading", { name: "Starter", exact: true })).toHaveCount(0);
-    await expect(table.getByRole("heading", { name: "Pro", exact: true })).toHaveCount(0);
-    await expect(
-      table.getByRole("rowheader", { name: "AI writing & image alt text", exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Starter", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Pro", exact: true })).toHaveCount(0);
+    await expect(page.getByText("AI writing and image alt text", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "message us" })).toHaveAttribute(
+      "href",
+      "/contact",
+    );
     await page.setViewportSize({ width: 320, height: 720 });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

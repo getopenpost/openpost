@@ -905,19 +905,25 @@ describe('auth recovery-code verification', () => {
 });
 
 describe('auth query authorization boundary', () => {
-	it('leaves the query authorization boundary alone when the store is imported', async () => {
-		vi.resetModules();
-		const queryBoundary = await import('#lib/query/authorization-boundary.ts');
-		const owner = { userID: 'existing-owner', epoch: 1 };
-		const restore = queryBoundary.registerQueryAuthorizationBoundary({
-			captureIdentity: () => owner,
-			settleUnauthorized: () => {}
-		});
-		try {
-			await import('./auth');
-			expect(queryBoundary.captureQueryAuthorizationIdentity()).toEqual(owner);
-		} finally {
-			restore();
+	// resetModules makes the import below load the store's whole module graph
+	// again, which takes several seconds alone and longer in a full parallel run.
+	it(
+		'leaves the query authorization boundary alone when the store is imported',
+		{ timeout: 30_000 },
+		async () => {
+			vi.resetModules();
+			const queryBoundary = await import('#lib/query/authorization-boundary.ts');
+			const owner = { userID: 'existing-owner', epoch: 1 };
+			const restore = queryBoundary.registerQueryAuthorizationBoundary({
+				captureIdentity: () => owner,
+				settleUnauthorized: () => {}
+			});
+			try {
+				await import('./auth');
+				expect(queryBoundary.captureQueryAuthorizationIdentity()).toEqual(owner);
+			} finally {
+				restore();
+			}
 		}
-	});
+	);
 });

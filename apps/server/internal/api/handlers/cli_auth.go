@@ -62,7 +62,7 @@ type PollCLIAuthInput struct {
 }
 
 type PollCLIAuthOutput struct {
-	RetryAfter int `header:"Retry-After,omitempty"`
+	RetryAfter int `header:"Retry-After" doc:"Seconds to wait before polling again"`
 	Body       struct {
 		Status     string `json:"status"`
 		Token      string `json:"token,omitempty"`

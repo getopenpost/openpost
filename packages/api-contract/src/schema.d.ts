@@ -27072,7 +27072,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
-                    "Retry-After,omitempty"?: number;
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

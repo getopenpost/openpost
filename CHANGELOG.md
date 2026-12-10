@@ -4,6 +4,45 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.7.0] - 2026-12-10
+
+### Changed
+
+- Post directions and idea discovery now run in the background and keep working when they take longer than a minute or two. Leaving the screen cancels them.
+- The editor assistant shows each completed step while it works instead of waiting for the whole turn.
+- `POST /publication-builds/angles` and `POST /publication-opportunities/discover` now return `202` with a run to poll at `GET /publication-builds/angles/{id}` and `GET /publication-opportunities/discover/{id}`, and accept an optional `Idempotency-Key`. Each run can be cancelled with `POST .../{id}/cancel`.
+- `POST /editor-agent/assistant` now streams `application/x-ndjson` events (`started`, `heartbeat`, `step`, then `done` or `error`).
+- The Client workspace role is now called Approver, and the Review-only client access setting is now Review-only approver access. Rights are unchanged. Existing members, invitations and settings carry over; API and CLI callers must send `approver` instead of `client` for the role and `approver_review_only` instead of `client_review_only`.
+- Pages that load many panels at once respond faster: database connections opened for a burst of requests now stay open for the next one instead of being closed and reopened.
+- Connected accounts load faster in workspaces with many accounts: their feature settings are read in one query instead of several per account.
+- API responses of 1 KiB or more are gzip-compressed for clients that accept it, so post lists and calendars download several times faster on slow or distant connections.
+- Signed-in requests no longer write to the database on every call; session activity is recorded at five-minute resolution.
+- The Video Editor's local AI features (transcription, voice, music, upscaling) download their WebAssembly runtimes Brotli-compressed, about six times smaller than before.
+- With S3-compatible storage, browsers play audio and video and open media files directly from the bucket through short-lived presigned links, after OpenPost checks access, instead of streaming them through the OpenPost server. Images, thumbnails, posters, downloads, mobile and CLI requests, and links fetched by social networks still stream from OpenPost. Local storage is unchanged.
+- Large media uploads to S3-compatible storage, including Cloudflare R2, now go straight to the bucket in 16 MiB parts from the web app, mobile app, CLI and SDK. Each part retries on its own, so a dropped connection no longer restarts a large video, and files above 5 GB no longer pass through the OpenPost server. Cancelling an upload releases the stored parts.
+- Self-hosting: the bucket CORS rule no longer needs to expose the `ETag` header. Add a lifecycle rule that aborts incomplete multipart uploads (Cloudflare R2 does this after seven days by default). The upload-session API adds `accept_multipart`, a part-signing operation and an abort operation; see the media storage reference.
+- Posting schedule settings keep time variation and the composer's time range under More options, so the weekly times come first.
+- Appearance hides the colour choice while a custom theme is selected, since custom themes set their own colours.
+- Settings are grouped by who they affect: You, the current workspace, Organization, and Instance. Tabs you cannot use are hidden, so only the owner sees Ownership and the organization audit log, and only owners and admins see the other organization tabs.
+- Organization branding and the Theme Studio entry moved to Organization > Branding. Workspace Appearance now only picks the workspace theme.
+- Queue reminder emails moved from Posting schedule to Notifications, since each person chooses them for themselves.
+
+### Fixed
+
+- AI meme suggestions now stop after 80 seconds with a clear timeout, instead of failing at the proxy.
+- Upload buttons in settings match the height of the buttons beside them on desktop.
+- The Send invite button lines up with the email field.
+- The invite form no longer repeats the role description under the Role picker; each option's hint explains it.
+- Notifications no longer stays on a loading placeholder when your preferences fail to load.
+- Owners see Audit log and Ownership even while working in another organization's workspace.
+- Links to settings you cannot open (posting schedule, billing) are hidden, and a workspace settings link opens Members when General is not yours.
+
+### Added
+
+- Organization owners can make any organization member an Admin, or turn an Admin back into a member, from Settings > People. Admins manage billing, branding, themes, single sign-on and workspaces. Each change asks the owner to confirm their identity and is recorded in the organization audit log.
+- The SDK `Workspace` type and `openpost workspaces` JSON output include `organization_role`, the caller's role in the workspace's Organization.
+- Self-hosted operators can set `OPENPOST_UPLOAD_URL` to send MCP file-picker uploads to a separate origin, so large files can bypass a CDN's request-body limit.
+
 ## [9.6.0] - 2026-12-09
 
 ### Added

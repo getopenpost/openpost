@@ -85,6 +85,9 @@
 		const cached = queryClient.getQueryData<{ members?: Member[] | null }>(teamOptions.queryKey);
 		members = cached?.members ?? [];
 		pending = null;
+		// A change still in flight belongs to the previous Organization; its
+		// completion is ignored, so release the controls here.
+		busy = false;
 		loadError = '';
 		actionError = '';
 		loading = cached === undefined;

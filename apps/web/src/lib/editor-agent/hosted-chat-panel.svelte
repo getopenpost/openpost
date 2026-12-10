@@ -24,6 +24,7 @@
 	import { editorPreferencesQueryKeys } from '@openpost/query-catalog';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import { auth } from '#lib/stores/auth.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 
 	let {
 		workspaceId,
@@ -62,6 +63,11 @@
 	// Instance admins can fix a missing model themselves; everyone else is told who can.
 	const adminCanConfigure = $derived(
 		assistantStatus.data?.reason === 'not_configured' && Boolean($auth.user?.is_admin)
+	);
+	// Only Organization owners and admins can open Plan & usage.
+	const canOpenPlan = $derived(
+		workspaceCtx.currentWorkspace?.organization_role === 'owner' ||
+			workspaceCtx.currentWorkspace?.organization_role === 'admin'
 	);
 	let messages = $state<ChatMessage[]>([]);
 	let input = $state('');
@@ -265,14 +271,14 @@
 			description={adminCanConfigure ? m.editor_agent_not_configured_admin() : unavailable.message}
 			actionLabel={adminCanConfigure
 				? m.editor_agent_open_configuration()
-				: unavailable.action === 'plan'
+				: unavailable.action === 'plan' && canOpenPlan
 					? m.editor_agent_view_plans()
 					: unavailable.action === 'retry'
 						? m.common_retry()
 						: undefined}
 			actionHref={adminCanConfigure
 				? resolveAppPath('/settings?tab=configuration')
-				: unavailable.action === 'plan'
+				: unavailable.action === 'plan' && canOpenPlan
 					? resolveAppPath('/settings?tab=plan')
 					: undefined}
 			onAction={unavailable.action === 'retry' ? () => void assistantStatus.refetch() : undefined}

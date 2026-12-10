@@ -13,7 +13,9 @@ export type SettingsLoadingVariant = 'profile' | 'cards' | 'list' | 'form';
  * - workspace-admin: Workspace admins.
  * - workspace-theme: Workspace admins and Organization owners and admins.
  * - organization-admin: Organization owners and admins.
- * - organization-owner: the Organization owner.
+ * - organization-owner: owners of any Organization. Audit and Ownership list
+ *   every Organization the person owns, so the current workspace's
+ *   Organization does not decide.
  * - instance-admin: instance admins.
  */
 export type SettingsDestinationAccess =
@@ -30,6 +32,10 @@ export interface SettingsAccess {
 	instanceAdmin: boolean;
 	/** Hosted (Paddle) billing only exists on the cloud edition. */
 	hostedBilling: boolean;
+	/** True while the workspace list is still loading. */
+	workspaceLoading: boolean;
+	/** Whether the person owns any Organization, in any workspace they belong to. */
+	ownsAnyOrganization: boolean;
 	/** The current workspace, or null while it loads. */
 	workspace:
 		| {
@@ -249,10 +255,12 @@ export interface SettingsDestination {
 function meetsAccess(access: SettingsDestinationAccess, context: SettingsAccess): boolean {
 	if (access === 'everyone') return true;
 	if (access === 'instance-admin') return context.instanceAdmin;
+	if (access === 'organization-owner')
+		return context.ownsAnyOrganization || context.workspaceLoading;
 	const workspace = context.workspace;
 	// Until the workspace loads, keep the requested destination so a deep link
-	// does not bounce away; the server still answers for itself.
-	if (!workspace) return true;
+	// does not bounce away. With no workspace at all, nothing scoped to one shows.
+	if (!workspace) return context.workspaceLoading;
 	const organizationAdmin =
 		workspace.organization_role === 'owner' || workspace.organization_role === 'admin';
 	switch (access) {
@@ -264,14 +272,14 @@ function meetsAccess(access: SettingsDestinationAccess, context: SettingsAccess)
 			return workspace.role === 'admin' || organizationAdmin;
 		case 'organization-admin':
 			return organizationAdmin;
-		case 'organization-owner':
-			return workspace.organization_role === 'owner';
 	}
 }
 
 function isVisible(destination: DeclaredSettingsDestination, context: SettingsAccess): boolean {
 	if ('moved' in destination && destination.moved) return false;
 	if ('hostedOnly' in destination && destination.hostedOnly && !context.hostedBilling) return false;
+	if (destination.group === 'workspace' && !context.workspace && !context.workspaceLoading)
+		return false;
 	return (
 		meetsAccess(destination.access, context) &&
 		isSettingsTabAvailable(context.workspace, destination.id)
@@ -292,8 +300,10 @@ export function getSettingsDestination(id: SettingsDestinationID): SettingsDesti
 }
 
 /**
- * The destination a `?tab=` value opens. Unknown values and destinations this
- * person cannot use open General, or Profile when General is not theirs.
+ * The destination a `?tab=` value opens. A destination this person cannot use
+ * opens the first one they can use in the same group, so a workspace link
+ * lands on Members rather than leaving the workspace. Otherwise General,
+ * Members, then Profile.
  */
 export function normalizeSettingsTab(value: string | null, context: SettingsAccess): SettingsTabID {
 	const destination = value
@@ -307,8 +317,37 @@ export function normalizeSettingsTab(value: string | null, context: SettingsAcce
 		(('moved' in destination && destination.moved) || isVisible(destination, context))
 	)
 		return destination.id;
-	const general = settingsDestinationDefinitions.find((candidate) => candidate.id === 'general');
-	return general && isVisible(general, context) ? 'general' : 'profile';
+	const sameGroup = destination
+		? settingsDestinationDefinitions.find(
+				(candidate) => candidate.group === destination.group && isVisible(candidate, context)
+			)
+		: undefined;
+	if (sameGroup) return sameGroup.id;
+	const fallback = settingsDestinationDefinitions.find(
+		(candidate) =>
+			(candidate.id === 'general' || candidate.id === 'members') && isVisible(candidate, context)
+	);
+	return fallback ? fallback.id : 'profile';
+}
+
+/**
+ * Whether any workspace this person belongs to sits in an Organization they own.
+ * An empty list means it is unknown (the Ownership route skips the workspace
+ * bootstrap), so Audit and Ownership stay reachable and their panels decide.
+ */
+export function ownsAnyOrganization(
+	workspaces: readonly { organization_role: 'owner' | 'admin' | 'member' }[]
+): boolean {
+	return (
+		workspaces.length === 0 ||
+		workspaces.some((workspace) => workspace.organization_role === 'owner')
+	);
+}
+
+/** Whether this person can open a Settings destination; hide links to ones they cannot. */
+export function canOpenSettingsTab(id: SettingsTabID, context: SettingsAccess): boolean {
+	const destination = settingsDestinationDefinitions.find((candidate) => candidate.id === id);
+	return Boolean(destination && isVisible(destination, context));
 }
 
 /**

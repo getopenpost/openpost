@@ -6,7 +6,11 @@ import { m } from '#lib/paraglide/messages.js';
 import { ui } from '#lib/stores/ui.svelte.ts';
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 import { publicationView } from '#lib/stores/publication-view.svelte.ts';
-import { getSettingsDestinations, settingsDestinationIcons } from '#lib/settings-navigation.ts';
+import {
+	getSettingsDestinations,
+	ownsAnyOrganization,
+	settingsDestinationIcons
+} from '#lib/settings-navigation.ts';
 import { saveWorkflow } from '#lib/workflows/api.ts';
 import type { Workspace } from '#lib/api/client.ts';
 import type { UnsavedChangesContext } from '#lib/unsaved-changes.svelte.ts';
@@ -178,7 +182,9 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 			...getSettingsDestinations({
 				instanceAdmin: context.isInstanceAdmin(),
 				hostedBilling: context.showHostedBilling,
-				workspace
+				workspace,
+				workspaceLoading: workspaceCtx.loading,
+				ownsAnyOrganization: ownsAnyOrganization(workspaceCtx.workspaces)
 			}).map(
 				(destination): CommandPaletteItem => ({
 					id: `nav:settings:${destination.id}`,

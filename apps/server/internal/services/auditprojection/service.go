@@ -821,7 +821,7 @@ func safeEnum(value string, allowed ...string) string {
 }
 
 func safeRole(value string) string {
-	return safeEnum(value, "owner", "admin", "member", "editor", "viewer")
+	return safeEnum(value, "owner", "admin", "member", "editor", "approver", "viewer")
 }
 func safeStatus(value string) string {
 	return safeEnum(value, "active", "inactive", "removed", "pending", "accepted", "revoked", "expired")

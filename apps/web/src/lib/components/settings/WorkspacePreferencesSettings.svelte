@@ -89,9 +89,10 @@
 				settings.require_client_review = workspaceCtx.settings.require_client_review;
 			}
 			if (
-				workspaceCtx.settings.client_review_only !== workspaceCtx.savedSettings.client_review_only
+				workspaceCtx.settings.approver_review_only !==
+				workspaceCtx.savedSettings.approver_review_only
 			) {
-				settings.client_review_only = workspaceCtx.settings.client_review_only;
+				settings.approver_review_only = workspaceCtx.settings.approver_review_only;
 			}
 			await workspaceCtx.saveSettings(settings);
 			nameTouched = false;
@@ -270,7 +271,7 @@
 			</div>
 		</section>
 
-		{#if isAdmin && (workspaceCtx.currentWorkspace?.client_reviews_enabled || workspaceCtx.savedSettings.require_client_review || workspaceCtx.savedSettings.client_review_only)}
+		{#if isAdmin && (workspaceCtx.currentWorkspace?.client_reviews_enabled || workspaceCtx.savedSettings.require_client_review || workspaceCtx.savedSettings.approver_review_only)}
 			<section id="client-review" class="scroll-mt-24 space-y-4">
 				<SectionHeader title={m.common_client_review()} />
 				<div class="flex items-start gap-3">
@@ -290,16 +291,16 @@
 				</div>
 				<div class="flex items-start gap-3">
 					<Checkbox
-						id="client-review-only"
-						bind:checked={workspaceCtx.settings.client_review_only}
-						aria-describedby="client-review-only-description"
+						id="approver-review-only"
+						bind:checked={workspaceCtx.settings.approver_review_only}
+						aria-describedby="approver-review-only-description"
 					/>
 					<div class="min-w-0 flex-1">
-						<Label for="client-review-only" class="font-medium"
-							>{m.settings_client_review_only()}</Label
+						<Label for="approver-review-only" class="font-medium"
+							>{m.settings_approver_review_only()}</Label
 						>
-						<p id="client-review-only-description" class="mt-1 text-sm text-muted-foreground">
-							{m.settings_client_review_only_description()}
+						<p id="approver-review-only-description" class="mt-1 text-sm text-muted-foreground">
+							{m.settings_approver_review_only_description()}
 						</p>
 					</div>
 				</div>

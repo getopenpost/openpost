@@ -2,7 +2,7 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { tick } from 'svelte';
 	import {
-		isConfinedClient,
+		isConfinedApprover,
 		isNavigationItemAvailable,
 		primaryNavigation,
 		type PrimaryNavigationItem
@@ -24,7 +24,7 @@
 				) && isNavigationItemAvailable(item, workspaceCtx.currentWorkspace)
 		)
 	);
-	const confined = $derived(isConfinedClient(workspaceCtx.currentWorkspace));
+	const confined = $derived(isConfinedApprover(workspaceCtx.currentWorkspace));
 	let { onNavigate }: { onNavigate: () => void } = $props();
 
 	function itemIcon(id: PrimaryNavigationItem['id']): ThemeIconRole {

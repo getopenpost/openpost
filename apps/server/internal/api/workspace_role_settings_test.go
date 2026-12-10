@@ -29,7 +29,7 @@ type roleSettingsAuthenticator struct{}
 
 func (roleSettingsAuthenticator) AuthenticateBearer(_ context.Context, token string) (*middleware.Principal, error) {
 	switch token {
-	case "admin-1", "editor-1", "client-1", "viewer-1", "confined-1":
+	case "admin-1", "editor-1", "approver-1", "viewer-1", "confined-1":
 		return &middleware.Principal{UserID: token, Email: token + "@example.test", SessionID: "session-" + token}, nil
 	}
 	return nil, apitokens.ErrInvalidToken
@@ -40,7 +40,7 @@ func (roleSettingsAuthenticator) AuthenticateBearer(_ context.Context, token str
 // come from docs/development/roles-and-permissions.md, not from the handlers:
 // only an admin changes how the workspace is set up and who is in it, an
 // editor additionally keeps the brand kit and account disconnects because
-// they serve content work, and a client or viewer changes none of it.
+// they serve content work, and an approver or viewer changes none of it.
 func TestWorkspaceSettingsEndpointsFollowTheRoleMatrix(t *testing.T) {
 	db := testdb.New(t)
 	ctx := t.Context()
@@ -52,7 +52,7 @@ func TestWorkspaceSettingsEndpointsFollowTheRoleMatrix(t *testing.T) {
 	insert(&[]models.User{
 		{ID: "admin-1", Email: "admin-1@example.test"},
 		{ID: "editor-1", Email: "editor-1@example.test"},
-		{ID: "client-1", Email: "client-1@example.test"},
+		{ID: "approver-1", Email: "approver-1@example.test"},
 		{ID: "viewer-1", Email: "viewer-1@example.test"},
 		{ID: "confined-1", Email: "confined-1@example.test"},
 		{ID: "target-1", Email: "target-1@example.test"},
@@ -60,7 +60,7 @@ func TestWorkspaceSettingsEndpointsFollowTheRoleMatrix(t *testing.T) {
 	insert(&models.Organization{ID: "organization-1", Name: "Agency", CreatedByID: "admin-1"})
 	insert(&[]models.Workspace{
 		{ID: "ws-1", OrganizationID: "organization-1", Name: "Brand"},
-		{ID: "ws-2", OrganizationID: "organization-1", Name: "Confined", ClientReviewOnly: true},
+		{ID: "ws-2", OrganizationID: "organization-1", Name: "Confined", ApproverReviewOnly: true},
 	})
 	member := func(workspaceID, userID, role string) models.WorkspaceMember {
 		return models.WorkspaceMember{WorkspaceID: workspaceID, UserID: userID, Role: role, Status: models.WorkspaceMemberStatusActive}
@@ -68,11 +68,11 @@ func TestWorkspaceSettingsEndpointsFollowTheRoleMatrix(t *testing.T) {
 	insert(&[]models.WorkspaceMember{
 		member("ws-1", "admin-1", models.WorkspaceRoleAdmin),
 		member("ws-1", "editor-1", models.WorkspaceRoleEditor),
-		member("ws-1", "client-1", models.WorkspaceRoleClient),
+		member("ws-1", "approver-1", models.WorkspaceRoleApprover),
 		member("ws-1", "viewer-1", models.WorkspaceRoleViewer),
 		member("ws-1", "target-1", models.WorkspaceRoleEditor),
 		member("ws-2", "admin-1", models.WorkspaceRoleAdmin),
-		member("ws-2", "confined-1", models.WorkspaceRoleClient),
+		member("ws-2", "confined-1", models.WorkspaceRoleApprover),
 		member("ws-2", "target-1", models.WorkspaceRoleEditor),
 	})
 	insert(&models.PostingSchedule{ID: "schedule-1", WorkspaceID: "ws-1", UTCHour: 9, DayOfWeek: 1})
@@ -117,21 +117,21 @@ func TestWorkspaceSettingsEndpointsFollowTheRoleMatrix(t *testing.T) {
 	endpoints := func(workspaceID, scheduleID string) []endpoint {
 		return []endpoint{
 			{name: "workspace settings", method: http.MethodPatch, path: "/workspaces/" + workspaceID + "/settings", body: map[string]any{"name": "Renamed", "timezone": "Europe/Lisbon"}},
-			{name: "client review setting", method: http.MethodPatch, path: "/workspaces/" + workspaceID + "/settings", body: map[string]any{"client_review_only": true}},
+			{name: "client review setting", method: http.MethodPatch, path: "/workspaces/" + workspaceID + "/settings", body: map[string]any{"approver_review_only": true}},
 			{name: "create posting slot", method: http.MethodPost, path: "/posting-schedules", body: map[string]any{"workspace_id": workspaceID, "day_of_week": 2, "utc_hour": 10, "utc_minute": 0}},
 			{name: "update posting slot", method: http.MethodPatch, path: "/posting-schedules/" + scheduleID, body: map[string]any{"day_of_week": 3, "utc_hour": 11}},
 			{name: "delete posting slots", method: http.MethodPost, path: "/posting-schedules/batch-delete", body: map[string]any{"workspace_id": workspaceID, "ids": []string{scheduleID}}},
 			{name: "brand kit", method: http.MethodPut, path: "/image-editor/brand-kit", body: map[string]any{"workspace_id": workspaceID, "name": "Brand", "colors": []any{}, "text_styles": []any{}, "backgrounds": []any{}, "fonts": []any{}}, editorAllowed: true},
 			{name: "theme assignment", method: http.MethodPut, path: "/theme-assignments/" + workspaceID, body: map[string]any{}},
 			{name: "organization branding", method: http.MethodPut, path: "/app-branding/" + workspaceID, body: brandingBody(0)},
-			{name: "invite member", method: http.MethodPost, path: "/workspaces/" + workspaceID + "/invitations", body: map[string]any{"email": "new@example.test", "role": "client"}},
+			{name: "invite member", method: http.MethodPost, path: "/workspaces/" + workspaceID + "/invitations", body: map[string]any{"email": "new@example.test", "role": "approver"}},
 			{name: "change member role", method: http.MethodPatch, path: "/workspaces/" + workspaceID + "/members/target-1", body: map[string]any{"role": "viewer"}},
 			{name: "remove member", method: http.MethodDelete, path: "/workspaces/" + workspaceID + "/members/target-1"},
 		}
 	}
 	refused := func(status int) bool { return status == http.StatusForbidden || status == http.StatusNotFound }
 
-	for _, role := range []string{"editor-1", "client-1", "viewer-1"} {
+	for _, role := range []string{"editor-1", "approver-1", "viewer-1"} {
 		for _, ep := range endpoints("ws-1", "schedule-1") {
 			status := call(role, ep.method, ep.path, ep.body)
 			if role == "editor-1" && ep.editorAllowed {
@@ -141,17 +141,17 @@ func TestWorkspaceSettingsEndpointsFollowTheRoleMatrix(t *testing.T) {
 			require.True(t, refused(status), "%s must be refused %s, got %d", role, ep.name, status)
 		}
 	}
-	// A client confined to review is refused everything a client is, in its
+	// An approver confined to review is refused everything an approver is, in its
 	// own workspace, even the brand kit an editor keeps.
 	for _, ep := range endpoints("ws-2", "schedule-2") {
 		status := call("confined-1", ep.method, ep.path, ep.body)
-		require.True(t, refused(status), "a review-only client must be refused %s, got %d", ep.name, status)
+		require.True(t, refused(status), "a review-only approver must be refused %s, got %d", ep.name, status)
 	}
 
 	// Disconnecting an account is content work for an editor, never for a
-	// client or viewer. The client may connect and reconnect, not disconnect.
+	// approver or viewer. The approver may connect and reconnect, not disconnect.
 	insert(&models.SocialAccount{ID: "account-1", WorkspaceID: "ws-1", Platform: "x", AccountID: "x-1", AccountUsername: "agency", Slug: "x-agency", AccessTokenEnc: []byte("token"), IsActive: true})
-	for _, role := range []string{"client-1", "viewer-1"} {
+	for _, role := range []string{"approver-1", "viewer-1"} {
 		status := call(role, http.MethodDelete, "/accounts/account-1", nil)
 		require.True(t, refused(status), "%s must be refused account disconnect, got %d", role, status)
 		status = call(role, http.MethodDelete, "/accounts/account-1/grant", nil)

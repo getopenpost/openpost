@@ -203,7 +203,7 @@ test.describe("app branding", () => {
     const { token } = await registerUser(request, `branding-${randomUUID()}@example.com`);
     const workspace = await createWorkspace(request, token, "Branding studio");
     await authenticatePage(page, token);
-    await page.goto("/settings?tab=appearance");
+    await page.goto("/settings?tab=branding");
     const name = page.getByLabel("Name shown in the app", { exact: true });
     await expect(name).not.toHaveValue("");
     await name.fill("Studio Social");
@@ -221,7 +221,7 @@ test.describe("app branding", () => {
     );
     // The calm sidebar shows the logo only; the brand name lives in the
     // accessible name and the document title.
-    await expect(page).toHaveTitle("Appearance · Settings - Studio Social");
+    await expect(page).toHaveTitle("Branding · Settings - Studio Social");
     const logo = page.getByTestId("sidebar-home-brand").locator("img");
     await expect(logo).toBeVisible();
     expect(await logo.getAttribute("src")).toContain("/app-branding/");
@@ -239,7 +239,7 @@ test.describe("app branding", () => {
     );
     await expect(page).not.toHaveTitle(/Studio Social/);
 
-    await page.goto("/settings?tab=appearance");
+    await page.goto("/settings?tab=branding");
     await page
       .getByLabel("Use organization branding instead of OpenPost", { exact: true })
       .uncheck();

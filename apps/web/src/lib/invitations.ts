@@ -30,8 +30,8 @@ export function invitationRoleLabel(role: string): string {
 			return m.settings_role_admin();
 		case 'viewer':
 			return m.settings_role_viewer();
-		case 'client':
-			return m.settings_role_client();
+		case 'approver':
+			return m.settings_role_approver();
 		default:
 			return m.settings_role_editor();
 	}

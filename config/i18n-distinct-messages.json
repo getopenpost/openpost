@@ -35,7 +35,6 @@
   "Checks": ["video_editor_export_preflight_label", "video_editor_paper_checks"],
   "Clear": ["compose_clear", "video_editor_settings_clear"],
   "Clear search": ["posts_clear_search", "video_editor_gallery_clear_filters"],
-  "Client": ["settings_mcp_client", "settings_role_client"],
   "Code": ["accounts_code", "theme_token_type_code"],
   "Color": [
     "image_editor_color",

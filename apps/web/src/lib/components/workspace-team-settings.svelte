@@ -48,7 +48,7 @@
 	} from '#lib/settings/settings-data.ts';
 	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 
-	type WorkspaceRole = 'admin' | 'editor' | 'client' | 'viewer';
+	type WorkspaceRole = 'admin' | 'editor' | 'approver' | 'viewer';
 	type InvitationStatus = WorkspaceInvitation['status'];
 	type TeamStatus = 'all' | 'active' | 'inactive' | 'pending' | InvitationStatus;
 	type DestructiveActionTarget =
@@ -179,7 +179,7 @@
 		{ value: 'all', label: m.settings_team_all_roles() },
 		{ value: 'admin', label: roleLabel('admin') },
 		{ value: 'editor', label: roleLabel('editor') },
-		{ value: 'client', label: roleLabel('client') },
+		{ value: 'approver', label: roleLabel('approver') },
 		{ value: 'viewer', label: roleLabel('viewer') }
 	]);
 	const editableRoleOptions = $derived(
@@ -659,14 +659,14 @@
 
 	function roleLabel(role: string) {
 		if (role === 'admin') return m.settings_role_admin();
-		if (role === 'client') return m.settings_role_client();
+		if (role === 'approver') return m.settings_role_approver();
 		if (role === 'viewer') return m.settings_role_viewer();
 		return m.settings_role_editor();
 	}
 
 	function roleDescription(role: string) {
 		if (role === 'admin') return m.settings_role_admin_description();
-		if (role === 'client') return m.settings_role_client_description();
+		if (role === 'approver') return m.settings_role_approver_description();
 		if (role === 'viewer') return m.settings_role_viewer_description();
 		return m.settings_role_editor_description();
 	}
@@ -852,7 +852,7 @@
 					/>
 				{/snippet}
 			</FormField>
-			<div class="lg:pt-7">
+			<div class="lg:pt-[21px]">
 				<Button
 					type="submit"
 					class="w-full lg:w-auto"
@@ -960,7 +960,7 @@
 												if (
 													role === 'admin' ||
 													role === 'editor' ||
-													role === 'client' ||
+													role === 'approver' ||
 													role === 'viewer'
 												) {
 													void updateMember(member, { role });

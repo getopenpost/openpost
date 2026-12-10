@@ -58,8 +58,8 @@ func newReviewInboxFixture(t *testing.T) *reviewInboxFixture {
 	_, err := srv.db.NewUpdate().Model((*models.User)(nil)).Set("display_name = ?", "Acme Client").Where("id = ?", "client-1").Exec(t.Context())
 	require.NoError(t, err)
 	_, err = srv.db.NewInsert().Model(&[]models.WorkspaceMember{
-		{WorkspaceID: "ws-1", UserID: "client-1", Role: models.WorkspaceRoleClient, Status: models.WorkspaceMemberStatusActive},
-		{WorkspaceID: "ws-1", UserID: "client-2", Role: models.WorkspaceRoleClient, Status: models.WorkspaceMemberStatusActive},
+		{WorkspaceID: "ws-1", UserID: "client-1", Role: models.WorkspaceRoleApprover, Status: models.WorkspaceMemberStatusActive},
+		{WorkspaceID: "ws-1", UserID: "client-2", Role: models.WorkspaceRoleApprover, Status: models.WorkspaceMemberStatusActive},
 	}).Exec(t.Context())
 	require.NoError(t, err)
 	return &reviewInboxFixture{

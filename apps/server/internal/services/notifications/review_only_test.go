@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Producers address every active member of a workspace. A review-only client
+// Producers address every active member of a workspace. A review-only approver
 // must not learn about the inbox, the accounts or failed posts that way, by
 // notification or by email, and still hears about reviews and published posts.
 func TestReviewOnlyClientReceivesOnlyNotificationsInsideTheirScope(t *testing.T) {
@@ -16,12 +16,12 @@ func TestReviewOnlyClientReceivesOnlyNotificationsInsideTheirScope(t *testing.T)
 	_, err := db.NewInsert().Model(&[]models.User{{ID: "client-1", Email: "client@example.com", PasswordHash: "hash"}, {ID: "client-2", Email: "free@example.com", PasswordHash: "hash"}}).Exec(ctx)
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&[]models.WorkspaceMember{
-		{WorkspaceID: "workspace-1", UserID: "client-1", Role: models.WorkspaceRoleClient, Status: models.WorkspaceMemberStatusActive},
-		{WorkspaceID: "workspace-2", UserID: "client-1", Role: models.WorkspaceRoleClient, Status: models.WorkspaceMemberStatusActive},
-		{WorkspaceID: "workspace-2", UserID: "client-2", Role: models.WorkspaceRoleClient, Status: models.WorkspaceMemberStatusActive},
+		{WorkspaceID: "workspace-1", UserID: "client-1", Role: models.WorkspaceRoleApprover, Status: models.WorkspaceMemberStatusActive},
+		{WorkspaceID: "workspace-2", UserID: "client-1", Role: models.WorkspaceRoleApprover, Status: models.WorkspaceMemberStatusActive},
+		{WorkspaceID: "workspace-2", UserID: "client-2", Role: models.WorkspaceRoleApprover, Status: models.WorkspaceMemberStatusActive},
 	}).Exec(ctx)
 	require.NoError(t, err)
-	_, err = db.NewUpdate().Model((*models.Workspace)(nil)).Set("client_review_only = ?", true).Where("id = ?", "workspace-1").Exec(ctx)
+	_, err = db.NewUpdate().Model((*models.Workspace)(nil)).Set("approver_review_only = ?", true).Where("id = ?", "workspace-1").Exec(ctx)
 	require.NoError(t, err)
 	sender := &recordingNotificationSender{}
 	service := NewService(db, Options{EmailDelivery: sender, PublicURL: "https://app.example.com"})

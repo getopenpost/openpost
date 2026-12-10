@@ -668,7 +668,7 @@ const analyticsCapture =
 if (analyticsCapture) {
   require("./analytics-harness");
 } else if (require("react-native").Platform.OS === "web") {
-  workspace.role = "client";
+  workspace.role = "approver";
   workspace.can_edit = false;
   require("./review-harness");
 } else require("expo-router/entry");

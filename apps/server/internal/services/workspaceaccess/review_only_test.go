@@ -14,13 +14,13 @@ import (
 var allLevels = []Level{LevelRead, LevelReview, LevelConnect, LevelApprove, LevelEdit, LevelAdminister}
 
 // accessBeforeReviewOnly is the role table as it stood before review-only
-// client access existed, written out from the code at that time. It must stay
+// approver access existed, written out from the code at that time. It must stay
 // true for every workspace that leaves the setting off.
 var accessBeforeReviewOnly = map[string]map[Level]bool{
-	models.WorkspaceRoleAdmin:  {LevelRead: true, LevelConnect: true, LevelApprove: true, LevelEdit: true, LevelAdminister: true},
-	models.WorkspaceRoleEditor: {LevelRead: true, LevelConnect: true, LevelApprove: false, LevelEdit: true, LevelAdminister: false},
-	models.WorkspaceRoleClient: {LevelRead: true, LevelConnect: true, LevelApprove: true, LevelEdit: false, LevelAdminister: false},
-	models.WorkspaceRoleViewer: {LevelRead: true, LevelConnect: false, LevelApprove: false, LevelEdit: false, LevelAdminister: false},
+	models.WorkspaceRoleAdmin:    {LevelRead: true, LevelConnect: true, LevelApprove: true, LevelEdit: true, LevelAdminister: true},
+	models.WorkspaceRoleEditor:   {LevelRead: true, LevelConnect: true, LevelApprove: false, LevelEdit: true, LevelAdminister: false},
+	models.WorkspaceRoleApprover: {LevelRead: true, LevelConnect: true, LevelApprove: true, LevelEdit: false, LevelAdminister: false},
+	models.WorkspaceRoleViewer:   {LevelRead: true, LevelConnect: false, LevelApprove: false, LevelEdit: false, LevelAdminister: false},
 }
 
 func TestReviewOnlyAuthorizeMatrix(t *testing.T) {
@@ -28,7 +28,7 @@ func TestReviewOnlyAuthorizeMatrix(t *testing.T) {
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&[]models.Workspace{
 		{ID: "ws-off", Name: "Off"},
-		{ID: "ws-on", Name: "On", ClientReviewOnly: true},
+		{ID: "ws-on", Name: "On", ApproverReviewOnly: true},
 	}).Exec(ctx)
 	require.NoError(t, err)
 	members := make([]models.WorkspaceMember, 0, len(knownRoles)*2)
@@ -45,8 +45,8 @@ func TestReviewOnlyAuthorizeMatrix(t *testing.T) {
 			// The scoped read is held by exactly the roles that read today.
 			return accessBeforeReviewOnly[role][LevelRead]
 		}
-		if workspaceID == "ws-on" && role == models.WorkspaceRoleClient {
-			// A review-only client keeps deciding reviews and nothing else.
+		if workspaceID == "ws-on" && role == models.WorkspaceRoleApprover {
+			// A review-only approver keeps deciding reviews and nothing else.
 			return level == LevelApprove
 		}
 		return accessBeforeReviewOnly[role][level]
@@ -58,7 +58,7 @@ func TestReviewOnlyAuthorizeMatrix(t *testing.T) {
 			for _, level := range allLevels {
 				t.Run(workspaceID+"_"+role+"_"+string(level), func(t *testing.T) {
 					want := expected(workspaceID, role, level)
-					wantReviewOnly := workspaceID == "ws-on" && role == models.WorkspaceRoleClient
+					wantReviewOnly := workspaceID == "ws-on" && role == models.WorkspaceRoleApprover
 
 					decision, err := authorizer.Authorize(ctx, workspaceID, ActorFacts{UserID: role + "-user"}, level)
 					require.NoError(t, err)
@@ -88,23 +88,23 @@ func TestReviewOnlyAuthorizeMatrix(t *testing.T) {
 	}
 }
 
-// An external application acts as its sponsor at administer level. A client can
-// never administer, so an installation a client sponsors reaches nothing, with
+// An external application acts as its sponsor at administer level. An approver can
+// never administer, so an installation an approver sponsors reaches nothing, with
 // the setting on or off, and cannot be used to step around review-only access.
-func TestReviewOnlyClientCannotActThroughAnExternalApplication(t *testing.T) {
+func TestReviewOnlyApproverCannotActThroughAnExternalApplication(t *testing.T) {
 	db := testdb.NewNoFK(t)
 	ctx := context.Background()
-	_, err := db.NewInsert().Model(&models.Workspace{ID: "ws-on", Name: "On", ClientReviewOnly: true}).Exec(ctx)
+	_, err := db.NewInsert().Model(&models.Workspace{ID: "ws-on", Name: "On", ApproverReviewOnly: true}).Exec(ctx)
 	require.NoError(t, err)
-	_, err = db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws-on", UserID: "client-1", Role: models.WorkspaceRoleClient, Status: models.WorkspaceMemberStatusActive}).Exec(ctx)
+	_, err = db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws-on", UserID: "approver-1", Role: models.WorkspaceRoleApprover, Status: models.WorkspaceMemberStatusActive}).Exec(ctx)
 	require.NoError(t, err)
-	_, err = db.NewInsert().Model(&models.ExternalAppInstallation{ID: "install-1", ApplicationID: "app-1", SponsorUserID: "client-1", Scopes: "publications:read", TokenFamilyID: "family-1"}).Exec(ctx)
+	_, err = db.NewInsert().Model(&models.ExternalAppInstallation{ID: "install-1", ApplicationID: "app-1", SponsorUserID: "approver-1", Scopes: "publications:read", TokenFamilyID: "family-1"}).Exec(ctx)
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.ExternalAppWorkspaceGrant{InstallationID: "install-1", WorkspaceID: "ws-on"}).Exec(ctx)
 	require.NoError(t, err)
 
 	for _, level := range allLevels {
-		decision, err := NewAuthorizer(db).Authorize(ctx, "ws-on", ActorFacts{UserID: "client-1", ExternalInstallationID: "install-1"}, level)
+		decision, err := NewAuthorizer(db).Authorize(ctx, "ws-on", ActorFacts{UserID: "approver-1", ExternalInstallationID: "install-1"}, level)
 		require.NoError(t, err)
 		require.False(t, decision.Allowed, "level %s", level)
 	}

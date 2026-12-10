@@ -32,6 +32,8 @@
 	import { toUserMessage } from '#lib/errors.ts';
 	import { getSettingsAutosave } from '#lib/settings-autosave.svelte.ts';
 	import NotificationMutes from '#lib/components/notification-mutes.svelte';
+	import QueueReminderSettings from '#lib/components/queue-reminder-settings.svelte';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
@@ -461,5 +463,9 @@
 		{/if}
 
 		<NotificationMutes {workspaceID} {workspaceName} {notify} queryStatus="parent" />
+
+		{#if workspaceID && workspaceCtx.currentWorkspace?.can_edit}
+			<QueueReminderSettings {workspaceID} {workspaceName} {notify} />
+		{/if}
 	</div>
 {/if}

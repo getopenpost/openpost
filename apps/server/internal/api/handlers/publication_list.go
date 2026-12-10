@@ -26,7 +26,7 @@ type publicationListRange struct {
 }
 
 // listPublicationsPage lists a workspace's posts. A non-empty reviewerID
-// confines the page and its counts to that review-only client's review scope.
+// confines the page and its counts to that review-only approver's review scope.
 func (h *PublicationHandler) listPublicationsPage(ctx context.Context, input *ListPublicationsInput, reviewerID string) (*PublicationListOutput, error) {
 	limit, pageCursor, ranges, err := validatePublicationListInput(input)
 	if err != nil {

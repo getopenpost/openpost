@@ -193,10 +193,10 @@ func runReviewOnlySweep(t *testing.T) map[string]sweepResult {
 	}
 	insert(&[]models.User{{ID: "user-1", Email: "admin@example.test"}, {ID: "client-1", Email: "client-1@example.test"}})
 	insert(&models.Organization{ID: "organization-1", Name: "Agency", CreatedByID: "user-1"})
-	insert(&models.Workspace{ID: "ws-1", OrganizationID: "organization-1", Name: "Confined", ClientReviewOnly: true})
+	insert(&models.Workspace{ID: "ws-1", OrganizationID: "organization-1", Name: "Confined", ApproverReviewOnly: true})
 	insert(&[]models.WorkspaceMember{
 		{WorkspaceID: "ws-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin, Status: models.WorkspaceMemberStatusActive},
-		{WorkspaceID: "ws-1", UserID: "client-1", Role: models.WorkspaceRoleClient, Status: models.WorkspaceMemberStatusActive},
+		{WorkspaceID: "ws-1", UserID: "client-1", Role: models.WorkspaceRoleApprover, Status: models.WorkspaceMemberStatusActive},
 	})
 	insert(&models.SocialAccount{ID: "account-1", WorkspaceID: "ws-1", Platform: "x", AccountID: "x-1", AccountUsername: "agency", Slug: "x-agency", AccessTokenEnc: []byte("token"), IsActive: true})
 	insert(&models.Publication{ID: "draft-1", WorkspaceID: "ws-1", CreatedByID: "user-1", Title: "Secret", SourceText: "Secret draft", SourceContent: "Secret draft", Status: models.PublicationStatusDraft})
@@ -350,13 +350,13 @@ func TestReviewOnlyClientIsRefusedEveryUnlistedOperation(t *testing.T) {
 		}
 		switch {
 		case refused:
-			require.False(t, reachable, "%s is listed as reachable but a review-only client is refused: %s", id, result.line)
-			require.False(t, notExercised[id], "%s is listed as not exercised but a review-only client is refused; remove it from the list: %s", id, result.line)
+			require.False(t, reachable, "%s is listed as reachable but a review-only approver is refused: %s", id, result.line)
+			require.False(t, notExercised[id], "%s is listed as not exercised but a review-only approver is refused; remove it from the list: %s", id, result.line)
 		case reachable:
 		case notExercised[id]:
-			require.NotEqual(t, http.StatusOK, result.status, "%s is listed as not exercised but answered a review-only client: %s", id, result.line)
+			require.NotEqual(t, http.StatusOK, result.status, "%s is listed as not exercised but answered a review-only approver: %s", id, result.line)
 		default:
-			t.Errorf("%s answered a review-only client with %s. Refuse it through workspaceaccess, or decide what a confined client gets and list it in reviewOnlySweepReachable.", id, result.line)
+			t.Errorf("%s answered a review-only approver with %s. Refuse it through workspaceaccess, or decide what a confined client gets and list it in reviewOnlySweepReachable.", id, result.line)
 		}
 	}
 	for id := range reviewOnlySweepReachable {
@@ -409,7 +409,7 @@ var reviewOnlySweepReachable = map[string]string{
 	"list-image-editor-presets":           "instance configuration or a public catalogue; the same for every signed-in user",
 	"list-linked-oidc-identities":         "the caller's own account, sessions or credentials; no workspace content",
 	"list-mastodon-servers":               "instance configuration or a public catalogue; the same for every signed-in user",
-	"list-notifications":                  "the caller's own notifications; producers skip out-of-scope topics for a review-only client",
+	"list-notifications":                  "the caller's own notifications; producers skip out-of-scope topics for a review-only approver",
 	"list-organizations":                  "the caller's own organization memberships; a client has none here",
 	"list-pixelfed-servers":               "instance configuration or a public catalogue; the same for every signed-in user",
 	"list-public-image-editor-templates":  "instance configuration or a public catalogue; the same for every signed-in user",

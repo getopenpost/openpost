@@ -702,6 +702,7 @@ const workspace = {
 	created_at: '2026-09-01T10:00:00Z',
 	organization_id: '',
 	organization_name: '',
+	organization_role: 'owner',
 	role: 'admin',
 	can_edit: true,
 	can_connect: true,

@@ -358,7 +358,7 @@ func (h *PublicationHandler) preparePublicationReviewTx(ctx context.Context, tx 
 		return models.PublicationReview{}, huma.Error409Conflict("cancel the schedule before sending this post for review")
 	}
 	reviewer := strings.TrimSpace(input.Body.ReviewerID)
-	valid, err := tx.NewSelect().Model((*models.WorkspaceMember)(nil)).Where("workspace_id = ? AND user_id = ? AND role = ? AND status = ?", post.WorkspaceID, reviewer, models.WorkspaceRoleClient, models.WorkspaceMemberStatusActive).Exists(ctx)
+	valid, err := tx.NewSelect().Model((*models.WorkspaceMember)(nil)).Where("workspace_id = ? AND user_id = ? AND role = ? AND status = ?", post.WorkspaceID, reviewer, models.WorkspaceRoleApprover, models.WorkspaceMemberStatusActive).Exists(ctx)
 	if err != nil {
 		return models.PublicationReview{}, err
 	}
@@ -413,7 +413,7 @@ func (h *PublicationHandler) loadAssignedPublicationReviewTx(ctx context.Context
 		}
 		return nil, models.PublicationReview{}, err
 	}
-	if review.ReviewerID != userID || decision.Role != models.WorkspaceRoleClient {
+	if review.ReviewerID != userID || decision.Role != models.WorkspaceRoleApprover {
 		return nil, models.PublicationReview{}, errReviewNotAssigned
 	}
 	if post.ReviewID != input.ReviewID || post.ReviewEpoch != input.ExpectedEpoch {

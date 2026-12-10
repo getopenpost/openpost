@@ -19,7 +19,7 @@ import (
 )
 
 // The post history stays with the team, and the refusal is a clean one: a
-// review-only client and a stranger get the standard access-denied problem.
+// review-only approver and a stranger get the standard access-denied problem.
 func TestReviewOnlyClientIsRefusedPostHistoryCleanly(t *testing.T) {
 	f := newReviewOnlyFixture(t, true)
 	for _, postID := range []string{f.published.ID, f.sentToClient.ID, f.privateDraft.ID} {
@@ -90,13 +90,13 @@ func TestReviewOnlyMediaScopeFollowsEveryAttachmentPath(t *testing.T) {
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.PublicationAsset{PublicationID: f.published.ID, MediaID: "media-elsewhere"}).Exec(ctx)
 	require.NoError(t, err)
-	_, err = db.NewUpdate().Model((*models.Workspace)(nil)).Set("client_review_only = ?", true).Where("id = ?", "ws-2").Exec(ctx)
+	_, err = db.NewUpdate().Model((*models.Workspace)(nil)).Set("approver_review_only = ?", true).Where("id = ?", "ws-2").Exec(ctx)
 	require.NoError(t, err)
 	_, err = f.mediaHandler.userCanViewMedia(ctx, &models.MediaAttachment{ID: "media-elsewhere", WorkspaceID: "ws-2"}, "client-1")
 	require.ErrorIs(t, err, errMediaOutsideReviewScope)
 }
 
-// Turning the setting on, or changing a member to the client role, confines
+// Turning the setting on, or changing a member to the approver role, confines
 // the very next request of a session that was already open.
 func TestReviewOnlyConfinementAppliesToOpenSessionsImmediately(t *testing.T) {
 	f := newReviewOnlyFixture(t, false)
@@ -104,7 +104,7 @@ func TestReviewOnlyConfinementAppliesToOpenSessionsImmediately(t *testing.T) {
 	draft := "/api/v1/publications/" + f.privateDraft.ID
 	require.Equal(t, http.StatusOK, f.get(t, f.client, draft).Code)
 
-	_, err := db.NewUpdate().Model((*models.Workspace)(nil)).Set("client_review_only = ?", true).Where("id = ?", "ws-1").Exec(t.Context())
+	_, err := db.NewUpdate().Model((*models.Workspace)(nil)).Set("approver_review_only = ?", true).Where("id = ?", "ws-1").Exec(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, http.StatusNotFound, f.get(t, f.client, draft).Code)
 	require.Equal(t, http.StatusForbidden, f.get(t, f.media, "/api/v1/media?workspace_id=ws-1").Code)
@@ -116,8 +116,8 @@ func TestReviewOnlyConfinementAppliesToOpenSessionsImmediately(t *testing.T) {
 	setRole(models.WorkspaceRoleEditor)
 	require.Equal(t, http.StatusOK, f.get(t, f.client, draft).Code)
 	setRole(models.WorkspaceRoleViewer)
-	require.Equal(t, http.StatusOK, f.get(t, f.client, draft).Code, "only the client role is confined")
-	setRole(models.WorkspaceRoleClient)
+	require.Equal(t, http.StatusOK, f.get(t, f.client, draft).Code, "only the approver role is confined")
+	setRole(models.WorkspaceRoleApprover)
 	require.Equal(t, http.StatusNotFound, f.get(t, f.client, draft).Code)
 }
 
@@ -145,7 +145,7 @@ func TestOnlyABrowserSessionTurnsReviewOnlyClientAccessOff(t *testing.T) {
 	enabled := func() bool {
 		var workspace models.Workspace
 		require.NoError(t, f.srv.db.NewSelect().Model(&workspace).Where("id = ?", "ws-1").Scan(t.Context()))
-		return workspace.ClientReviewOnly
+		return workspace.ApproverReviewOnly
 	}
 	patch := func(token string, body map[string]any) int {
 		payload, err := json.Marshal(body)
@@ -158,19 +158,19 @@ func TestOnlyABrowserSessionTurnsReviewOnlyClientAccessOff(t *testing.T) {
 		return response.Code
 	}
 
-	require.Equal(t, http.StatusOK, patch("admin-cli-token", map[string]any{"client_review_only": true}))
+	require.Equal(t, http.StatusOK, patch("admin-cli-token", map[string]any{"approver_review_only": true}))
 	require.True(t, enabled())
-	require.Equal(t, http.StatusForbidden, patch("admin-cli-token", map[string]any{"client_review_only": false}))
+	require.Equal(t, http.StatusForbidden, patch("admin-cli-token", map[string]any{"approver_review_only": false}))
 	require.True(t, enabled())
 	// Repeating the current value, or changing something else, is not a release.
-	require.Equal(t, http.StatusOK, patch("admin-cli-token", map[string]any{"client_review_only": true, "name": "Renamed"}))
+	require.Equal(t, http.StatusOK, patch("admin-cli-token", map[string]any{"approver_review_only": true, "name": "Renamed"}))
 	require.True(t, enabled())
-	require.Equal(t, http.StatusOK, patch("admin-session", map[string]any{"client_review_only": false}))
+	require.Equal(t, http.StatusOK, patch("admin-session", map[string]any{"approver_review_only": false}))
 	require.False(t, enabled())
 }
 
 // The review names who sent it, so the client's review page does not need the
-// team list, which a review-only client cannot read.
+// team list, which a review-only approver cannot read.
 func TestReviewResponsesNameTheSender(t *testing.T) {
 	f := newReviewOnlyFixture(t, true)
 	_, err := f.srv.db.NewUpdate().Model((*models.User)(nil)).Set("display_name = ?", "Dana Editor").Where("id = ?", "user-1").Exec(t.Context())
@@ -193,7 +193,7 @@ func TestReviewResponsesNameTheSender(t *testing.T) {
 	require.Equal(t, "Dana Editor", approved.Results[0].Review.RequestedByName)
 }
 
-// A review-only client cannot tell a post in a workspace they do not belong
+// A review-only approver cannot tell a post in a workspace they do not belong
 // to, or one sent to another client, from a post that does not exist, and
 // cannot approve either.
 func TestReviewOnlyApproveAllDisclosesNothingAboutOtherPosts(t *testing.T) {
@@ -234,7 +234,7 @@ func TestReviewOnlyApproveAllDisclosesNothingAboutOtherPosts(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, request.Code, request.Body.String())
 }
 
-// What a review-only client reads on a visible post: their own reviews only,
+// What a review-only approver reads on a visible post: their own reviews only,
 // and nothing that identifies the team by email address.
 func TestReviewOnlyVisiblePostKeepsOtherReviewsAndTeamEmailsPrivate(t *testing.T) {
 	f := newReviewOnlyFixture(t, true)

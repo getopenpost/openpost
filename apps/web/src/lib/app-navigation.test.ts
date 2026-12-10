@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-	confinedClientRedirect,
-	isConfinedClient,
+	confinedApproverRedirect,
+	isConfinedApprover,
 	isNavigationItemAvailable,
 	primaryNavigation
 } from './app-navigation.ts';
@@ -24,13 +24,13 @@ const viewer = {
 	can_edit: false,
 	review_only_access: false
 };
-const client = {
-	role: 'client',
+const approver = {
+	role: 'approver',
 	can_approve: true,
 	can_edit: false,
 	review_only_access: false
 };
-const confinedClient = { ...client, review_only_access: true };
+const confinedApprover = { ...approver, review_only_access: true };
 
 function availableIDs(workspace: typeof admin) {
 	return primaryNavigation
@@ -51,23 +51,23 @@ const everythingButReview = [
 	'settings'
 ];
 
-describe('review-only client access', () => {
-	it('confines only a client whose workspace turned it on', () => {
-		expect(isConfinedClient(confinedClient)).toBe(true);
-		for (const workspace of [admin, editor, viewer, client, null, undefined]) {
-			expect(isConfinedClient(workspace)).toBe(false);
+describe('review-only approver access', () => {
+	it('confines only an approver whose workspace turned it on', () => {
+		expect(isConfinedApprover(confinedApprover)).toBe(true);
+		for (const workspace of [admin, editor, viewer, approver, null, undefined]) {
+			expect(isConfinedApprover(workspace)).toBe(false);
 		}
 	});
 
-	it('shows a confined client only Posts and Review', () => {
-		expect(availableIDs(confinedClient)).toEqual(['publications', 'review']);
+	it('shows a confined approver only Posts and Review', () => {
+		expect(availableIDs(confinedApprover)).toEqual(['publications', 'review']);
 	});
 
 	it('leaves navigation unchanged for everyone else', () => {
 		expect(availableIDs(admin)).toEqual(everythingButReview);
 		expect(availableIDs(editor)).toEqual(everythingButReview);
 		expect(availableIDs(viewer)).toEqual(everythingButReview);
-		expect(availableIDs(client)).toEqual([
+		expect(availableIDs(approver)).toEqual([
 			'new',
 			'publications',
 			'review',
@@ -75,7 +75,7 @@ describe('review-only client access', () => {
 		]);
 	});
 
-	it('keeps a confined client on review, posts, notifications and personal settings', () => {
+	it('keeps a confined approver on review, posts, notifications and personal settings', () => {
 		for (const [path, tab] of [
 			['/review', null],
 			['/publications', null],
@@ -91,11 +91,11 @@ describe('review-only client access', () => {
 			['/legal-acceptance', null],
 			['/u/someone', null]
 		] as const) {
-			expect(confinedClientRedirect(confinedClient, path, tab), path).toBeNull();
+			expect(confinedApproverRedirect(confinedApprover, path, tab), path).toBeNull();
 		}
 	});
 
-	it('sends a confined client from every other workspace route to review', () => {
+	it('sends a confined approver from every other workspace route to review', () => {
 		for (const [path, tab] of [
 			['/', null],
 			['/calendar', null],
@@ -119,14 +119,16 @@ describe('review-only client access', () => {
 			['/settings', 'developer'],
 			['/settings', 'plan']
 		] as const) {
-			expect(confinedClientRedirect(confinedClient, path, tab), `${path} ${tab}`).toBe('/review');
+			expect(confinedApproverRedirect(confinedApprover, path, tab), `${path} ${tab}`).toBe(
+				'/review'
+			);
 		}
 	});
 
 	it('never redirects anyone else', () => {
-		for (const workspace of [admin, editor, viewer, client]) {
-			expect(confinedClientRedirect(workspace, '/media', null)).toBeNull();
-			expect(confinedClientRedirect(workspace, '/settings', 'general')).toBeNull();
+		for (const workspace of [admin, editor, viewer, approver]) {
+			expect(confinedApproverRedirect(workspace, '/media', null)).toBeNull();
+			expect(confinedApproverRedirect(workspace, '/settings', 'general')).toBeNull();
 		}
 	});
 });

@@ -395,11 +395,11 @@ func (s *Service) muteView(ctx context.Context, db bun.IDB, row models.UserNotif
 	return view, err
 }
 
-// reviewOnlyClientTopics are the workspace topics a review-only client still
+// reviewOnlyApproverTopics are the workspace topics a review-only approver still
 // receives: reviews, published posts (both inside their review scope) and
 // notices about their own access and account. It is an allowlist, so a topic
 // added later stays private until it is listed here.
-var reviewOnlyClientTopics = map[string]bool{
+var reviewOnlyApproverTopics = map[string]bool{
 	TypePostReview:        true,
 	TypePostPublished:     true,
 	TypeWorkspaceInvite:   true,
@@ -448,7 +448,7 @@ func (s *Service) createWithDB(ctx context.Context, db bun.IDB, input createInpu
 
 // workspaceAdmitsRecipient locks the notification's workspace, when it has one,
 // and reports whether the recipient may hear about this topic there. Producers
-// address every member of a workspace. A review-only client gets no
+// address every member of a workspace. A review-only approver gets no
 // notification or email about what they cannot read.
 func workspaceAdmitsRecipient(ctx context.Context, db bun.IDB, input createInput) (bool, error) {
 	workspaceID := strings.TrimSpace(input.WorkspaceID)
@@ -458,7 +458,7 @@ func workspaceAdmitsRecipient(ctx context.Context, db bun.IDB, input createInput
 	if err := organizationguard.LockWorkspace(ctx, db, workspaceID); err != nil {
 		return false, err
 	}
-	if reviewOnlyClientTopics[input.Type] {
+	if reviewOnlyApproverTopics[input.Type] {
 		return true, nil
 	}
 	confined, err := workspaceaccess.ConfinedToReview(ctx, db, workspaceID, input.UserID)

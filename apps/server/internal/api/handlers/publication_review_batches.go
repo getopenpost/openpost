@@ -287,7 +287,7 @@ func (h *PublicationHandler) requestPublicationReviews(ctx context.Context, inpu
 // nameReviewSenders fills requested_by_name, so the reviewer can see who sent
 // a post without reading the team list. It uses the name notifications use for
 // a person: the display name, else the username. It never falls back to the
-// email address, which the client role is not otherwise shown.
+// email address, which the approver role is not otherwise shown.
 func nameReviewSenders(ctx context.Context, db bun.IDB, reviews ...*PublicationReviewResponse) error {
 	if len(reviews) == 0 {
 		return nil

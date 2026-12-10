@@ -14,10 +14,10 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { trackOnScreenKeyboard } from '#lib/on-screen-keyboard.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { isConfinedClient } from '#lib/app-navigation.ts';
+	import { isConfinedApprover } from '#lib/app-navigation.ts';
 
 	let { children }: { children: Snippet } = $props();
-	const confined = $derived(isConfinedClient(workspaceCtx.currentWorkspace));
+	const confined = $derived(isConfinedApprover(workspaceCtx.currentWorkspace));
 
 	$effect(() => trackOnScreenKeyboard());
 

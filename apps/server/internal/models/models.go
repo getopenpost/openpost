@@ -53,11 +53,11 @@ const (
 const (
 	WorkspaceRoleAdmin  = "admin"
 	WorkspaceRoleEditor = "editor"
-	// WorkspaceRoleClient may connect accounts and decide approvals, but may
+	// WorkspaceRoleApprover may connect accounts and decide approvals, but may
 	// not author or change content. It is the role for the person who owns the
 	// accounts and the reputation without working in the product.
-	WorkspaceRoleClient = "client"
-	WorkspaceRoleViewer = "viewer"
+	WorkspaceRoleApprover = "approver"
+	WorkspaceRoleViewer   = "viewer"
 
 	WorkspaceMemberStatusActive   = "active"
 	WorkspaceMemberStatusInactive = "inactive"
@@ -187,11 +187,11 @@ type Workspace struct {
 	SlotIntervalMinutes       int `bun:",default:15" json:"slot_interval_minutes"` // 1-180
 	// RequireClientReview blocks every provider write until an assigned Client approves the current version.
 	RequireClientReview bool `bun:"require_client_review,notnull,default:false" json:"require_client_review"`
-	// ClientReviewOnly confines members with the client role to posts sent to
+	// ApproverReviewOnly confines members with the approver role to posts sent to
 	// them for review plus scheduled and published posts. The rule itself lives
 	// in workspaceaccess (levels) and publicationauth (which posts and media).
-	ClientReviewOnly bool      `bun:"client_review_only,notnull,default:false" json:"client_review_only"`
-	CreatedAt        time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
+	ApproverReviewOnly bool      `bun:"approver_review_only,notnull,default:false" json:"approver_review_only"`
+	CreatedAt          time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
 }
 
 type SavedMention struct {

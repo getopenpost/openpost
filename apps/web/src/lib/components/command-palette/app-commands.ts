@@ -175,7 +175,11 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 				run: open('/accounts')
 			},
 			{ id: 'nav:settings', label: settingsLabel, icon: 'settings', run: open('/settings') },
-			...getSettingsDestinations(context.isInstanceAdmin(), {}, context.showHostedBilling).map(
+			...getSettingsDestinations({
+				instanceAdmin: context.isInstanceAdmin(),
+				hostedBilling: context.showHostedBilling,
+				workspace
+			}).map(
 				(destination): CommandPaletteItem => ({
 					id: `nav:settings:${destination.id}`,
 					label: destination.label,

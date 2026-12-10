@@ -18,6 +18,7 @@ function workspace(id: string, name: string): Workspace {
 		created_at: '2026-01-01T00:00:00Z',
 		organization_id: '',
 		organization_name: '',
+		organization_role: 'owner',
 		sso_authenticated: true,
 		sso_identity_linked: true,
 		review_only_access: false,

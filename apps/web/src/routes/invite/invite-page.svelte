@@ -87,9 +87,9 @@
 	let preview = $state.raw<InvitationPreview | null>(null);
 	let previewToken = $state('');
 	let previewLoaded = $state(false);
-	// A client joins to connect the accounts they own, not to browse the
+	// An approver joins to connect the accounts they own, not to browse the
 	// workspace, so the acceptance screen offers that directly.
-	let isClientRole = $derived(accepted?.role === 'client');
+	let isApproverRole = $derived(accepted?.role === 'approver');
 	let workspaceRefreshError = $state('');
 	let workspaceRefreshPending = $state(false);
 	let acceptedWorkspaceRefreshContext = $state.raw<AcceptedWorkspaceRefreshContext | null>(null);
@@ -420,8 +420,8 @@
 				<p class="text-sm text-muted-foreground" role="status">
 					{m.invite_refreshing_workspaces()}
 				</p>
-			{:else if isClientRole}
-				<!-- The point of a client is to connect the accounts they own and
+			{:else if isApproverRole}
+				<!-- The point of an approver is to connect the accounts they own and
 				     decide what goes out. Land them where that happens. -->
 
 				<Button class="w-full" href={resolve('settings?tab=accounts')}

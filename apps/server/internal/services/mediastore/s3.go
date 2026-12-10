@@ -58,6 +58,10 @@ type s3PresignClient interface {
 	PresignPutObject(context.Context, *s3.PutObjectInput, ...func(*s3.PresignOptions)) (*v4.PresignedHTTPRequest, error)
 }
 
+type s3ReadPresignClient interface {
+	PresignGetObject(context.Context, *s3.GetObjectInput, ...func(*s3.PresignOptions)) (*v4.PresignedHTTPRequest, error)
+}
+
 type s3MultipartClient interface {
 	CreateMultipartUpload(context.Context, *s3.CreateMultipartUploadInput, ...func(*s3.Options)) (*s3.CreateMultipartUploadOutput, error)
 	UploadPart(context.Context, *s3.UploadPartInput, ...func(*s3.Options)) (*s3.UploadPartOutput, error)
@@ -68,6 +72,8 @@ type s3MultipartClient interface {
 type S3Storage struct {
 	client             s3ObjectClient
 	presignClient      s3PresignClient
+	readPresignClient  s3ReadPresignClient
+	readPresignNow     func() time.Time
 	multipartClient    s3MultipartClient
 	bucket             string
 	publicBaseURL      string
@@ -107,6 +113,7 @@ func NewS3Storage(ctx context.Context, cfg S3Config) (*S3Storage, error) {
 	})
 
 	storage := newS3StorageWithClients(client, s3.NewPresignClient(client), cfg)
+	storage.readPresignClient = newS3ReadPresignClient(client, storage.presignedReadNow)
 	if err := storage.CheckReady(ctx); err != nil {
 		return nil, fmt.Errorf("verify S3 bucket capabilities: %w", err)
 	}
@@ -123,6 +130,7 @@ func newS3StorageWithClients(client s3ObjectClient, presignClient s3PresignClien
 		requestTimeout:    cfg.RequestTimeout,
 		readinessTimeout:  cfg.ReadinessTimeout,
 		readinessCacheTTL: cfg.ReadinessCacheTTL,
+		readPresignNow:    time.Now,
 	}
 	if storage.requestTimeout <= 0 {
 		storage.requestTimeout = defaultS3CallTimeout

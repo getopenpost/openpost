@@ -20,6 +20,7 @@
 	import { editorAssistantStatusOptions } from '#lib/query/editor-agent.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { assistantUnavailable } from './assistant-availability';
+	import { readAssistantStream } from './assistant-stream';
 	import { queryClient } from '#lib/query/client.ts';
 	import { editorPreferencesQueryKeys } from '@openpost/query-catalog';
 	import EmptyState from '#lib/components/empty-state.svelte';
@@ -210,7 +211,8 @@
 		requestAbort = controller;
 		try {
 			const selectedStyle = pinnedStyle;
-			const { data: result, error } = await client.POST('/editor-agent/assistant', {
+			const { data: stream, error } = await client.POST('/editor-agent/assistant', {
+				parseAs: 'stream',
 				body: {
 					workspace_id: workspace,
 					project_id: project,
@@ -223,7 +225,13 @@
 				signal: controller.signal
 			});
 			if (requestAbort !== controller) return;
-			if (error || !result) throw new Error(error?.detail || m.editor_agent_unavailable());
+			if (error || !stream) throw new Error(error?.detail || m.editor_agent_unavailable());
+			const result = await readAssistantStream(stream, {
+				onStep: (_step, count) => {
+					if (requestAbort === controller) status = m.editor_agent_steps_completed({ count });
+				}
+			});
+			if (requestAbort !== controller) return;
 			messages = [
 				...messages,
 				{ role: 'assistant', content: result.reply, preferences: savedRules(result.steps ?? []) }

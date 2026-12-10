@@ -99,15 +99,7 @@ func TestHostedEditorAssistantHTTPUsesPaidToolLoopAndAccountsUsage(t *testing.T)
 	if response.Code != http.StatusOK {
 		t.Fatalf("assistant status = %d: %s", response.Code, response.Body.String())
 	}
-	var result struct {
-		Reply        string                `json:"reply"`
-		Steps        []editorAssistantStep `json:"steps"`
-		InputTokens  int64                 `json:"input_tokens"`
-		OutputTokens int64                 `json:"output_tokens"`
-	}
-	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
-		t.Fatal(err)
-	}
+	result := lastEditorAssistantEvent(t, response.Body.Bytes(), "done")
 	if !generator.audioSeen || generator.calls != 2 || result.Reply != "The editor is at revision current." || len(result.Steps) != 1 || string(result.Steps[0].Result) != `{"revision":"current"}` || result.InputTokens != 20 || result.OutputTokens != 10 {
 		t.Fatalf("assistant did not inspect the real receipt and account for both model calls: %#v, calls=%d", result, generator.calls)
 	}

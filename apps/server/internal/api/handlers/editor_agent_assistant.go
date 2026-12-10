@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -75,16 +77,24 @@ type editorAssistantStep struct {
 	Result    json.RawMessage `json:"result"`
 }
 
-type editorAssistantOutput struct {
-	Body struct {
-		Reply            string                `json:"reply"`
-		Steps            []editorAssistantStep `json:"steps"`
-		PendingRequestID string                `json:"pending_request_id,omitempty"`
-		Model            string                `json:"model"`
-		InputTokens      int64                 `json:"input_tokens"`
-		OutputTokens     int64                 `json:"output_tokens"`
-	}
+// editorAssistantEvent is one NDJSON line of the assistant stream. The stream
+// starts with "started", may interleave "step" and "heartbeat" lines, and ends
+// with exactly one "done" or "error" line. Heartbeats keep proxies with an
+// origin response timeout from closing a turn that is waiting on AI or the browser.
+type editorAssistantEvent struct {
+	Type             string                `json:"type" enum:"started,heartbeat,step,done,error" doc:"Event kind"`
+	Step             *editorAssistantStep  `json:"step,omitempty" doc:"Completed tool step, on step events"`
+	Reply            string                `json:"reply,omitempty" doc:"Final assistant reply, on done events"`
+	Steps            []editorAssistantStep `json:"steps,omitempty" doc:"All completed tool steps, on done events"`
+	PendingRequestID string                `json:"pending_request_id,omitempty" doc:"Editor request still pending, on done events"`
+	Model            string                `json:"model,omitempty" doc:"Model used, on done events"`
+	InputTokens      int64                 `json:"input_tokens,omitempty" doc:"Total input tokens, on done events"`
+	OutputTokens     int64                 `json:"output_tokens,omitempty" doc:"Total output tokens, on done events"`
+	Status           int                   `json:"status,omitempty" doc:"HTTP-equivalent status, on error events"`
+	Detail           string                `json:"detail,omitempty" doc:"Error detail, on error events"`
 }
+
+const editorAssistantHeartbeatInterval = 15 * time.Second
 
 type editorAssistantDecision struct {
 	Kind          string `json:"kind"`
@@ -100,9 +110,15 @@ func (h *EditorAgentAssistantHandler) RegisterRoutes(api huma.API) {
 		Summary: "Check editor assistant availability", Tags: []string{"Editor Agent"},
 		Middlewares: auth, Errors: []int{401, 403},
 	}, h.status)
+	eventSchema := huma.SchemaFromType(api.OpenAPI().Components.Schemas, reflect.TypeFor[editorAssistantEvent]())
 	huma.Register(api, huma.Operation{
 		OperationID: "run-editor-agent-assistant", Method: http.MethodPost, Path: "/editor-agent/assistant",
-		Summary: "Run a bounded editing assistant turn", Tags: []string{"Editor Agent"},
+		Summary:     "Run a bounded editing assistant turn",
+		Description: "Streams newline-delimited JSON events while the turn runs. Checks such as session, availability and history fail as ordinary HTTP errors before streaming starts. Once streaming starts the status is 200 and failures arrive as a terminal error event.",
+		Responses: map[string]*huma.Response{
+			"200": {Description: "NDJSON stream of assistant events, one JSON object per line", Content: map[string]*huma.MediaType{"application/x-ndjson": {Schema: eventSchema}}},
+		},
+		Tags:        []string{"Editor Agent"},
 		Middlewares: auth, MaxBodyBytes: 32 * 1024, Errors: []int{400, 401, 403, 429, 502, 503},
 	}, h.run)
 }
@@ -368,9 +384,8 @@ func (h *EditorAgentAssistantHandler) assistantSession(ctx context.Context, inpu
 	return session, nil
 }
 
-func (h *EditorAgentAssistantHandler) run(ctx context.Context, input *editorAssistantInput) (*editorAssistantOutput, error) {
+func (h *EditorAgentAssistantHandler) run(ctx context.Context, input *editorAssistantInput) (*huma.StreamResponse, error) {
 	userID := middleware.GetUserID(ctx)
-	workspaceID, sessionID, projectID := input.Body.WorkspaceID, input.Body.SessionID, input.Body.ProjectID
 	session, err := h.assistantSession(ctx, input, userID)
 	if err != nil {
 		return nil, err
@@ -379,13 +394,66 @@ func (h *EditorAgentAssistantHandler) run(ctx context.Context, input *editorAssi
 	if err != nil {
 		return nil, err
 	}
+	observations, err := h.styleObservations(ctx, input, userID, session.EditorKind)
+	if err != nil {
+		return nil, err
+	}
+	return &huma.StreamResponse{Body: func(hctx huma.Context) {
+		hctx.SetHeader("Content-Type", "application/x-ndjson")
+		hctx.SetHeader("Cache-Control", "no-cache")
+		hctx.SetHeader("X-Accel-Buffering", "no")
+		hctx.SetStatus(http.StatusOK)
+		writer := hctx.BodyWriter()
+		flusher, _ := writer.(http.Flusher)
+		var mu sync.Mutex
+		emit := func(event editorAssistantEvent) {
+			line, err := json.Marshal(event)
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			// A failed write means the client is gone; the request context cancels the turn.
+			_, _ = writer.Write(append(line, '\n'))
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+		emit(editorAssistantEvent{Type: "started"})
+		stop := make(chan struct{})
+		stopped := make(chan struct{})
+		go func() {
+			defer close(stopped)
+			ticker := time.NewTicker(editorAssistantHeartbeatInterval)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-stop:
+					return
+				case <-ticker.C:
+					emit(editorAssistantEvent{Type: "heartbeat"})
+				}
+			}
+		}()
+		defer func() {
+			close(stop)
+			<-stopped
+		}()
+		h.runLoop(hctx.Context(), input, session, userID, conversation, observations, emit)
+	}}, nil
+}
+
+func (h *EditorAgentAssistantHandler) runLoop(ctx context.Context, input *editorAssistantInput, session *editoragent.Session, userID string, conversation, observations []string, emit func(editorAssistantEvent)) {
+	workspaceID, sessionID, projectID := input.Body.WorkspaceID, input.Body.SessionID, input.Body.ProjectID
 	parts := []ai.MultimodalPart{}
 	steps := make([]editorAssistantStep, 0, editorAssistantMaxSteps)
 	runID := uuid.NewString()
 	inputTokens, outputTokens := int64(0), int64(0)
-	observations, err := h.styleObservations(ctx, input, userID, session.EditorKind)
-	if err != nil {
-		return nil, err
+	fail := func(detail string) {
+		emit(editorAssistantEvent{Type: "error", Status: http.StatusBadGateway, Detail: detail})
+	}
+	done := func(reply, pendingRequestID string) {
+		emit(editorAssistantEvent{Type: "done", Reply: reply, Steps: steps, PendingRequestID: pendingRequestID, Model: h.model, InputTokens: inputTokens, OutputTokens: outputTokens})
 	}
 	toolGuide := editorAssistantToolGuide(session.EditorKind)
 	for index := range editorAssistantMaxSteps {
@@ -398,46 +466,40 @@ func (h *EditorAgentAssistantHandler) run(ctx context.Context, input *editorAssi
 		})
 		if err != nil {
 			log.Printf("editor assistant generation failed (%T)", err)
-			return nil, huma.Error502BadGateway("Hosted editor assistant failed")
+			fail("Hosted editor assistant failed")
+			return
 		}
 		inputTokens += generated.Usage.InputTokens
 		outputTokens += generated.Usage.OutputTokens
 		var decision editorAssistantDecision
 		if err := json.Unmarshal([]byte(generated.Text), &decision); err != nil {
 			_ = aiusage.NewService(h.db).Invalid(ctx, runID, index)
-			return nil, huma.Error502BadGateway("Editor assistant returned an invalid step")
+			fail("Editor assistant returned an invalid step")
+			return
 		}
 		if decision.Kind == "final" {
-			output := new(editorAssistantOutput)
-			output.Body.Reply = strings.TrimSpace(decision.Message)
-			output.Body.Steps = steps
-			output.Body.Model = h.model
-			output.Body.InputTokens = inputTokens
-			output.Body.OutputTokens = outputTokens
-			return output, nil
+			done(strings.TrimSpace(decision.Message), "")
+			return
 		}
 		if decision.Kind != "tool" || !editorAssistantAllowedOperation(session.EditorKind, decision.Operation) {
 			_ = aiusage.NewService(h.db).Invalid(ctx, runID, index)
-			return nil, huma.Error502BadGateway("Hosted editor assistant requested an unsupported operation")
+			fail("Hosted editor assistant requested an unsupported operation")
+			return
 		}
 		requestKey := fmt.Sprintf("assistant:%s:%d", runID, index)
 		result, preview, err := h.execute(ctx, userID, workspaceID, sessionID, projectID, decision.Operation, decision.ArgumentsJSON, requestKey)
 		if err != nil {
 			var pending editorAssistantPending
 			if errors.As(err, &pending) {
-				output := new(editorAssistantOutput)
-				output.Body.Reply = "The editor step is " + pending.Status + " (request " + pending.RequestID + "). Ask me to check it before another edit."
-				output.Body.PendingRequestID = pending.RequestID
-				output.Body.Steps = steps
-				output.Body.Model = h.model
-				output.Body.InputTokens = inputTokens
-				output.Body.OutputTokens = outputTokens
-				return output, nil
+				done("The editor step is "+pending.Status+" (request "+pending.RequestID+"). Ask me to check it before another edit.", pending.RequestID)
+				return
 			}
 			observations = append(observations, decision.Operation+" error: "+err.Error())
 			continue
 		}
-		steps = append(steps, editorAssistantStep{Operation: decision.Operation, Result: result})
+		step := editorAssistantStep{Operation: decision.Operation, Result: result}
+		steps = append(steps, step)
+		emit(editorAssistantEvent{Type: "step", Step: &step})
 		if preview != nil {
 			parts = append(parts, *preview)
 			if len(parts) > 2 {
@@ -450,11 +512,5 @@ func (h *EditorAgentAssistantHandler) run(ctx context.Context, input *editorAssi
 		}
 		observations = append(observations, decision.Operation+" result: "+text)
 	}
-	output := new(editorAssistantOutput)
-	output.Body.Reply = "I reached the step limit. The completed edits are visible in the editor. Review them before continuing."
-	output.Body.Steps = steps
-	output.Body.Model = h.model
-	output.Body.InputTokens = inputTokens
-	output.Body.OutputTokens = outputTokens
-	return output, nil
+	done("I reached the step limit. The completed edits are visible in the editor. Review them before continuing.", "")
 }

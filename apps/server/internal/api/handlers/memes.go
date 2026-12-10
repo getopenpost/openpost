@@ -76,7 +76,10 @@ const (
 	maxMemeRequestBytes                  = 32 * 1024
 	memeThumbnailTTL                     = 12 * time.Hour
 	memeCleanupTimeout                   = 10 * time.Second
-	memeRecipeSchemaVersion              = 1
+	// memeSuggestionDeadline bounds the whole suggestion request, including
+	// catalog ranking, so it answers before Hosted's 100-second proxy timeout.
+	memeSuggestionDeadline  = 80 * time.Second
+	memeRecipeSchemaVersion = 1
 )
 
 // Keep the no-match fallback useful and visually varied. The built-in catalog is
@@ -240,6 +243,8 @@ type MemeHandler struct {
 	thumbnailCache map[string]memeThumbnailCacheEntry
 	thumbnailBytes int64
 	now            func() time.Time
+	// suggestionDeadline is memeSuggestionDeadline outside tests.
+	suggestionDeadline time.Duration
 }
 
 func NewMemeHandler(
@@ -262,8 +267,9 @@ func NewMemeHandler(
 			memeThumbnailGlobalConcurrency,
 			memeThumbnailPerUserConcurrency,
 		),
-		thumbnailCache: make(map[string]memeThumbnailCacheEntry),
-		now:            func() time.Time { return time.Now().UTC() },
+		thumbnailCache:     make(map[string]memeThumbnailCacheEntry),
+		now:                func() time.Time { return time.Now().UTC() },
+		suggestionDeadline: memeSuggestionDeadline,
 	}
 	if mediaHandler != nil {
 		handler.importer = mediaHandlerMemeImporter{handler: mediaHandler}
@@ -614,6 +620,8 @@ func (h *MemeHandler) generateSuggestions(ctx context.Context, input *GenerateMe
 		return nil, huma.Error429TooManyRequests("another AI meme request is still running; try again shortly")
 	}
 	defer release()
+	ctx, cancel := context.WithTimeout(ctx, h.suggestionDeadline)
+	defer cancel()
 	if h.provider == nil || !h.provider.Available() {
 		return nil, huma.Error503ServiceUnavailable("meme generation is not configured")
 	}

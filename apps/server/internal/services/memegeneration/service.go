@@ -42,9 +42,11 @@ const (
 	MaxRationaleCharacters   = 300
 	MaxAltTextCharacters     = 500
 
-	maxResponseCharacters  = 20_000
-	maxOutputTokens        = 1200
-	defaultRequestTimeout  = 100 * time.Second
+	maxResponseCharacters = 20_000
+	maxOutputTokens       = 1200
+	// Suggestions answer a synchronous request behind a proxy that closes
+	// silent responses at 100 seconds. Stop well inside that window.
+	defaultRequestTimeout  = 75 * time.Second
 	memeResponseSchemaName = "meme_suggestions"
 )
 

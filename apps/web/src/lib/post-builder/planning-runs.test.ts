@@ -33,8 +33,10 @@ function stubBrowserNetwork(): void {
 	vi.stubGlobal('Request', PageRequest);
 	vi.stubGlobal('fetch', fakeFetch);
 }
-// The API client captures fetch when its module loads, so stub it first.
+// The API client captures fetch when its module loads, so stub it first. Server
+// test files share module instances, so load a fresh copy after the stub.
 stubBrowserNetwork();
+vi.resetModules();
 const { planPublicationAngles, PLANNING_RUN_POLL_MS } = await import('./client.ts');
 
 const buildRequest = { workspace_id: 'ws-1', idea: 'Launch', account_ids: ['account-1'] };

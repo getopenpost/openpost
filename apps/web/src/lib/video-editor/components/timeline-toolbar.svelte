@@ -397,19 +397,14 @@
 		</Tip>
 
 		<span class={separator} aria-hidden="true"></span>
-		<Tip label={m.common_zoom_out()} shortcut={shortcut('ZOOM_OUT')}>
-			{#snippet trigger(props)}
-				<button
-					{...props}
-					type="button"
-					class={iconButton}
-					aria-label={m.common_zoom_out()}
-					onclick={() => run('timeline.zoomOut')}
-				>
-					<ProtectedIcon icon="editor-zoom-out" class="size-3.5" />
-				</button>
-			{/snippet}
-		</Tip>
+		<button
+			type="button"
+			class={iconButton}
+			aria-label={m.common_zoom_out()}
+			onclick={() => run('timeline.zoomOut')}
+		>
+			<ProtectedIcon icon="editor-zoom-out" class="size-3.5" />
+		</button>
 		<EditorSlider
 			tip
 			class="w-24 shrink-0"
@@ -422,53 +417,35 @@
 			oninput={onzoomslider}
 			oncommit={onzoomslider}
 		/>
-		<Tip label={m.common_zoom_in()} shortcut={shortcut('ZOOM_IN')}>
-			{#snippet trigger(props)}
-				<button
-					{...props}
-					type="button"
-					class={iconButton}
-					aria-label={m.common_zoom_in()}
-					onclick={() => run('timeline.zoomIn')}
-				>
-					<ProtectedIcon icon="editor-zoom-in" class="size-3.5" />
-				</button>
-			{/snippet}
-		</Tip>
-		<Tip
-			label={m.video_editor_zoom_fit()}
-			shortcut={shortcut('ZOOM_TO_FIT')}
-			hint={m.video_editor_zoom_fit_tip({ percent: zoomPercent })}
+		<button
+			type="button"
+			class={iconButton}
+			aria-label={m.common_zoom_in()}
+			onclick={() => run('timeline.zoomIn')}
 		>
-			{#snippet trigger(props)}
-				<button
-					{...props}
-					type="button"
-					class="h-7 shrink-0 rounded px-1.5 text-xs font-medium text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
-					aria-label={m.video_editor_zoom_fit()}
-					onclick={onfit}
-				>
-					{m.video_editor_preview_zoom_fit()}
-				</button>
-			{/snippet}
-		</Tip>
+			<ProtectedIcon icon="editor-zoom-in" class="size-3.5" />
+		</button>
+		<button
+			type="button"
+			class="h-7 shrink-0 rounded px-1.5 text-xs font-medium text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
+			aria-label={m.video_editor_zoom_fit()}
+			onclick={onfit}
+		>
+			{m.video_editor_preview_zoom_fit()}
+		</button>
 
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props: menuProps })}
-					<Tip label={m.video_editor_timeline_options()}>
-						{#snippet trigger(tipProps)}
-							<button
-								{...mergeProps(menuProps, tipProps)}
-								type="button"
-								class={iconButton}
-								aria-label={m.video_editor_timeline_options()}
-								data-timeline-menu
-							>
-								<ThemeIcon role="more-horizontal" class="size-3.5" />
-							</button>
-						{/snippet}
-					</Tip>
+					<button
+						{...menuProps}
+						type="button"
+						class={iconButton}
+						aria-label={m.video_editor_timeline_options()}
+						data-timeline-menu
+					>
+						<ThemeIcon role="more-horizontal" class="size-3.5" />
+					</button>
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content

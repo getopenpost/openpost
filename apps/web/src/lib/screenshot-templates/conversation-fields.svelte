@@ -91,8 +91,7 @@
 							/>
 						</div>
 						<Tip
-							label={m.common_delete()}
-							hint={person.id === value.self_id
+							label={person.id === value.self_id
 								? m.tip_conversation_owner_stays()
 								: people.length <= 2
 									? m.tip_conversation_two_people()

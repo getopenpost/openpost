@@ -1,8 +1,8 @@
 <!--
 	The one tooltip for a control: its name, an optional short explanation and its
-	shortcut. Use it sparingly: icon-only buttons whose icon is not self-evident or that
-	have a shortcut, status glyphs, disabled controls (say why) and options whose label
-	needs a sentence of context. docs/specs/calm-ux.md lists where it does not belong.
+	shortcut. Use it rarely: specialist editor tools, glyphs that are the only place a fact
+	appears and disabled controls (say why). Never on frequent or familiar controls;
+	docs/specs/calm-ux.md has the rules.
 	The trigger snippet receives the props to spread onto the control.
 -->
 <script lang="ts">

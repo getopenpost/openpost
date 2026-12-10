@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { cn } from '#lib/utils.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
@@ -125,21 +124,16 @@
 		{onValueCancel}
 	/>
 	{#if resetLabel !== undefined && resetValue !== undefined}
-		<Tip label={`${resetLabel}: ${label}`}>
-			{#snippet trigger(props)}
-				<Button
-					{...props}
-					type="button"
-					variant="ghost"
-					size="icon-xs"
-					class="shrink-0 [@media(pointer:coarse)]:size-11"
-					disabled={disabled || value === resetValue}
-					aria-label={`${resetLabel}: ${label}`}
-					onclick={reset}
-				>
-					<ThemeIcon role="undo" />
-				</Button>
-			{/snippet}
-		</Tip>
+		<Button
+			type="button"
+			variant="ghost"
+			size="icon-xs"
+			class="shrink-0 [@media(pointer:coarse)]:size-11"
+			disabled={disabled || value === resetValue}
+			aria-label={`${resetLabel}: ${label}`}
+			onclick={reset}
+		>
+			<ThemeIcon role="undo" />
+		</Button>
 	{/if}
 </div>

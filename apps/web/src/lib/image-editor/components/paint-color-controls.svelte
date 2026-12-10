@@ -1,5 +1,4 @@
 <script lang="ts">
-	import IconTooltip from './icon-tooltip.svelte';
 	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -39,23 +38,18 @@
 		/>
 	</div>
 	{#if gradient}
-		<IconTooltip label={m.image_editor_swap_gradient_colors()}>
-			{#snippet trigger(props)}
-				<Button
-					{...props}
-					variant="ghost"
-					size="icon-xs"
-					class="shrink-0 text-[var(--editor-text)] hover:text-[var(--editor-text)]"
-					aria-label={m.image_editor_swap_gradient_colors()}
-					onclick={() => {
-						onPrimaryChange(secondary);
-						onSecondaryChange(primary);
-					}}
-				>
-					<ThemeIcon role="swap" />
-				</Button>
-			{/snippet}
-		</IconTooltip>
+		<Button
+			variant="ghost"
+			size="icon-xs"
+			class="shrink-0 text-[var(--editor-text)] hover:text-[var(--editor-text)]"
+			aria-label={m.image_editor_swap_gradient_colors()}
+			onclick={() => {
+				onPrimaryChange(secondary);
+				onSecondaryChange(primary);
+			}}
+		>
+			<ThemeIcon role="swap" />
+		</Button>
 		<div class="w-24 min-w-0 flex-1 sm:w-32 sm:flex-none">
 			<ColorPicker
 				label={m.common_end_color()}

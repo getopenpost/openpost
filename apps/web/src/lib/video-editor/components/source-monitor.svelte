@@ -1041,89 +1041,49 @@
 					{/if}
 				{/snippet}
 			</Tip>
-			<Tip
-				label={m.video_editor_go_to_start()}
-				shortcut={formatShortcutBinding(keyboardShortcuts.bindings.GO_TO_START)}
+			<button
+				class="transport-button"
+				type="button"
+				aria-label={m.video_editor_go_to_start()}
+				onclick={() => seek(0)}
 			>
-				{#snippet trigger(props)}
-					<button
-						{...props}
-						class="transport-button"
-						type="button"
-						aria-label={m.video_editor_go_to_start()}
-						onclick={() => seek(0)}
-					>
-						<ProtectedIcon icon="editor-skip-back" class="size-3.5" />
-					</button>
-				{/snippet}
-			</Tip>
-			<Tip
-				label={m.video_editor_step_back()}
-				shortcut={formatShortcutBinding(keyboardShortcuts.bindings.PREVIOUS_FRAME)}
+				<ProtectedIcon icon="editor-skip-back" class="size-3.5" />
+			</button>
+			<button
+				class="transport-button"
+				type="button"
+				aria-label={m.video_editor_step_back()}
+				onclick={() => seek(currentFrame - 1)}
 			>
-				{#snippet trigger(props)}
-					<button
-						{...props}
-						class="transport-button"
-						type="button"
-						aria-label={m.video_editor_step_back()}
-						onclick={() => seek(currentFrame - 1)}
-					>
-						<ThemeIcon role="chevron-left" class="size-3.5" />
-					</button>
-				{/snippet}
-			</Tip>
-			<Tip
-				label={playing ? m.video_editor_pause() : m.video_editor_play()}
-				shortcut={formatShortcutBinding(keyboardShortcuts.bindings.PLAY_PAUSE)}
+				<ThemeIcon role="chevron-left" class="size-3.5" />
+			</button>
+			<button
+				class="transport-button primary"
+				type="button"
+				aria-label={playing ? m.video_editor_pause() : m.video_editor_play()}
+				onclick={() => void togglePlayback()}
 			>
-				{#snippet trigger(props)}
-					<button
-						{...props}
-						class="transport-button primary"
-						type="button"
-						aria-label={playing ? m.video_editor_pause() : m.video_editor_play()}
-						onclick={() => void togglePlayback()}
-					>
-						{#if playing}<ProtectedIcon icon="pause" class="size-3.5" />{:else}<ProtectedIcon
-								icon="play"
-								class="size-3.5"
-							/>{/if}
-					</button>
-				{/snippet}
-			</Tip>
-			<Tip
-				label={m.video_editor_step_forward()}
-				shortcut={formatShortcutBinding(keyboardShortcuts.bindings.NEXT_FRAME)}
+				{#if playing}<ProtectedIcon icon="pause" class="size-3.5" />{:else}<ProtectedIcon
+						icon="play"
+						class="size-3.5"
+					/>{/if}
+			</button>
+			<button
+				class="transport-button"
+				type="button"
+				aria-label={m.video_editor_step_forward()}
+				onclick={() => seek(currentFrame + 1)}
 			>
-				{#snippet trigger(props)}
-					<button
-						{...props}
-						class="transport-button"
-						type="button"
-						aria-label={m.video_editor_step_forward()}
-						onclick={() => seek(currentFrame + 1)}
-					>
-						<ThemeIcon role="chevron-right" class="size-3.5" />
-					</button>
-				{/snippet}
-			</Tip>
-			<Tip
-				label={m.video_editor_shortcuts_command_go_to_end()}
-				shortcut={formatShortcutBinding(keyboardShortcuts.bindings.GO_TO_END)}
+				<ThemeIcon role="chevron-right" class="size-3.5" />
+			</button>
+			<button
+				class="transport-button"
+				type="button"
+				aria-label={m.video_editor_shortcuts_command_go_to_end()}
+				onclick={() => seek(durationFrames - 1)}
 			>
-				{#snippet trigger(props)}
-					<button
-						{...props}
-						class="transport-button"
-						type="button"
-						aria-label={m.video_editor_shortcuts_command_go_to_end()}
-						onclick={() => seek(durationFrames - 1)}
-					>
-						<ProtectedIcon icon="editor-skip-forward" class="size-3.5" />
-					</button>
-				{/snippet}
-			</Tip>
+				<ProtectedIcon icon="editor-skip-forward" class="size-3.5" />
+			</button>
 			<Tip
 				label={m.video_editor_mark_in()}
 				shortcut={formatShortcutBinding(keyboardShortcuts.bindings.MARK_IN)}

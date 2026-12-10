@@ -191,7 +191,6 @@
 	import { requestDestructiveAction } from '#lib/destructive-action.ts';
 	import AppToast from './app-toast.svelte';
 	import AppSelect from './app-select.svelte';
-	import { formatShortcut } from '#lib/shortcuts.ts';
 	import { toUserMessage, UserFacingError } from '#lib/errors.ts';
 	import { destinationMediaRequirement } from './compose/destination-media';
 	import DestructiveConfirmDialog from './destructive-confirm-dialog.svelte';
@@ -5142,7 +5141,6 @@
 		onPublish={() => publish(true)}
 		onDelete={publicationId ? requestDraftDelete : undefined}
 		blockedReasons={primaryBlockedReasons}
-		shortcutHint={formatShortcut('mod+shift+enter')}
 		onBlocked={focusFirstBlocker}
 	/>
 {/snippet}
@@ -5212,38 +5210,28 @@
 				{@render saveIndicator()}
 				{@render validationMenu()}
 				{#if sidePreviewAccount}
-					<Tip label={m.compose_show_preview()}>
-						{#snippet trigger(tipProps)}
-							<Button
-								{...tipProps}
-								type="button"
-								variant="ghost"
-								size="icon"
-								class="size-11 shrink-0 text-muted-foreground"
-								onclick={() => showPreview()}
-								aria-label={m.compose_show_preview()}
-								data-testid="composer-phone-preview"
-							>
-								<ThemeIcon role="eye" class="size-4" />
-							</Button>
-						{/snippet}
-					</Tip>
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon"
+						class="size-11 shrink-0 text-muted-foreground"
+						onclick={() => showPreview()}
+						aria-label={m.compose_show_preview()}
+						data-testid="composer-phone-preview"
+					>
+						<ThemeIcon role="eye" class="size-4" />
+					</Button>
 				{/if}
-				<Tip label={m.compose_post_settings()}>
-					{#snippet trigger(tipProps)}
-						<Button
-							{...tipProps}
-							type="button"
-							variant="ghost"
-							size="icon"
-							class="size-11 shrink-0 text-muted-foreground"
-							onclick={() => (composerSettingsOpen = true)}
-							aria-label={m.compose_post_settings()}
-						>
-							<ThemeIcon role="settings" class="size-4" />
-						</Button>
-					{/snippet}
-				</Tip>
+				<Button
+					type="button"
+					variant="ghost"
+					size="icon"
+					class="size-11 shrink-0 text-muted-foreground"
+					onclick={() => (composerSettingsOpen = true)}
+					aria-label={m.compose_post_settings()}
+				>
+					<ThemeIcon role="settings" class="size-4" />
+				</Button>
 			</div>
 		</div>
 	{:else}
@@ -5275,43 +5263,29 @@
 
 			<div class="flex flex-wrap items-center gap-1.5 md:gap-2">
 				{@render validationMenu()}
-				<Tip label={m.compose_post_settings()}>
-					{#snippet trigger(tipProps)}
-						<Button
-							{...tipProps}
-							variant="ghost"
-							size="icon"
-							class="text-muted-foreground"
-							onclick={() => (composerSettingsOpen = true)}
-							aria-label={m.compose_post_settings()}
-						>
-							<ThemeIcon role="settings" class="size-4" />
-						</Button>
-					{/snippet}
-				</Tip>
+				<Button
+					variant="ghost"
+					size="icon"
+					class="text-muted-foreground"
+					onclick={() => (composerSettingsOpen = true)}
+					aria-label={m.compose_post_settings()}
+				>
+					<ThemeIcon role="settings" class="size-4" />
+				</Button>
 
-				<Tip
-					label={wideLayout && sidePreviewVisible
+				<Button
+					variant="ghost"
+					size="icon"
+					class={['text-muted-foreground', !wideLayout && !sidePreviewAccount && 'hidden']}
+					onclick={() => showPreview()}
+					aria-label={wideLayout && sidePreviewVisible
 						? m.compose_hide_preview()
 						: m.compose_show_preview()}
+					aria-pressed={wideLayout ? sidePreviewVisible : undefined}
+					data-testid="composer-side-preview-toggle"
 				>
-					{#snippet trigger(tipProps)}
-						<Button
-							{...tipProps}
-							variant="ghost"
-							size="icon"
-							class={['text-muted-foreground', !wideLayout && !sidePreviewAccount && 'hidden']}
-							onclick={() => showPreview()}
-							aria-label={wideLayout && sidePreviewVisible
-								? m.compose_hide_preview()
-								: m.compose_show_preview()}
-							aria-pressed={wideLayout ? sidePreviewVisible : undefined}
-							data-testid="composer-side-preview-toggle"
-						>
-							<ThemeIcon role="eye" class="size-4" />
-						</Button>
-					{/snippet}
-				</Tip>
+					<ThemeIcon role="eye" class="size-4" />
+				</Button>
 
 				{#if isEditMode && !autoSavesDraft}
 					{@render editActions()}
@@ -5700,7 +5674,7 @@
 											? m.tip_media_limit_reached({ count: composerMediaLimit })
 											: ''}
 								<div class="flex flex-wrap items-center gap-2 py-2">
-									<Tip label={m.media_picker_add_media()} hint={mediaBlockedReason}>
+									<Tip label={mediaBlockedReason}>
 										{#snippet trigger(tipProps)}
 											<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
 											<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -5731,22 +5705,17 @@
 										>
 									{/if}
 									{#if !post.poll && !accountPreview.poll && supportsNativePoll(visibleSettings(activeVariantAccount))}
-										<Tip label={m.compose_add_poll()}>
-											{#snippet trigger(tipProps)}
-												<Button
-													{...tipProps}
-													variant="ghost"
-													size="icon"
-													aria-label={m.compose_add_poll()}
-													disabled={accountControlLoading}
-													aria-busy={accountControlLoading}
-													onclick={() => {
-														pollCreationAccountID = activeVariantAccount!.id;
-														pollEditorPostKey = post.key;
-													}}><ThemeIcon role="poll" class="size-4" /></Button
-												>
-											{/snippet}
-										</Tip>
+										<Button
+											variant="ghost"
+											size="icon"
+											aria-label={m.compose_add_poll()}
+											disabled={accountControlLoading}
+											aria-busy={accountControlLoading}
+											onclick={() => {
+												pollCreationAccountID = activeVariantAccount!.id;
+												pollEditorPostKey = post.key;
+											}}><ThemeIcon role="poll" class="size-4" /></Button
+										>
 									{/if}
 									<ComposerCharCounter
 										content={accountPreview.segments[0]?.text ?? ''}
@@ -5963,7 +5932,7 @@
 													? 'opacity-100'
 													: 'pointer-events-none opacity-0'}"
 											>
-												<Tip label={m.media_picker_add_media()} hint={addMediaBlockedReason}>
+												<Tip label={addMediaBlockedReason}>
 													{#snippet trigger(tipProps)}
 														<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
 														<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -5994,8 +5963,7 @@
 													{@const pollDisabled =
 														accountControlLoading || !anyDestinationSupportsPolls}
 													<Tip
-														label={m.compose_add_poll()}
-														hint={!accountControlLoading && !anyDestinationSupportsPolls
+														label={!accountControlLoading && !anyDestinationSupportsPolls
 															? m.compose_poll_unavailable()
 															: ''}
 													>
@@ -6031,19 +5999,14 @@
 													onShorten={(limit) => textShortening.shortenFromCounter(i, limit)}
 												/>
 
-												<Tip label={m.compose_add_post()} shortcut={formatShortcut('mod+enter')}>
-													{#snippet trigger(tipProps)}
-														<button
-															{...tipProps}
-															type="button"
-															class="-mx-2 flex min-h-11 items-center gap-1.5 px-2 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground md:mx-0 md:min-h-7 md:px-0"
-															onclick={addPost}
-															aria-keyshortcuts="Control+Enter Meta+Enter"
-														>
-															<ThemeIcon role="add" class="h-3 w-3" />{m.compose_add_post()}
-														</button>
-													{/snippet}
-												</Tip>
+												<button
+													type="button"
+													class="-mx-2 flex min-h-11 items-center gap-1.5 px-2 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground md:mx-0 md:min-h-7 md:px-0"
+													onclick={addPost}
+													aria-keyshortcuts="Control+Enter Meta+Enter"
+												>
+													<ThemeIcon role="add" class="h-3 w-3" />{m.compose_add_post()}
+												</button>
 
 												{#if i === 0 && !activeVariantAccountId && !isThread}
 													<ComposerVoiceChip
@@ -6158,21 +6121,16 @@
 					class="flex shrink-0 items-center justify-between gap-2 border-b bg-background/60 px-4 py-3"
 				>
 					{@render previewHeading(sidePreviewAccount)}
-					<Tip label={m.compose_hide_preview()}>
-						{#snippet trigger(tipProps)}
-							<Button
-								{...tipProps}
-								variant="ghost"
-								size="icon-sm"
-								class="shrink-0 text-muted-foreground"
-								onclick={toggleSidePreview}
-								aria-label={m.compose_hide_preview()}
-								data-testid="composer-side-preview-hide"
-							>
-								<ThemeIcon role="close" class="size-4" />
-							</Button>
-						{/snippet}
-					</Tip>
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						class="shrink-0 text-muted-foreground"
+						onclick={toggleSidePreview}
+						aria-label={m.compose_hide_preview()}
+						data-testid="composer-side-preview-hide"
+					>
+						<ThemeIcon role="close" class="size-4" />
+					</Button>
 				</div>
 				<div class="min-h-0 flex-1 overflow-y-auto p-4">
 					<ComposerPreview model={sidePreviewModel} />

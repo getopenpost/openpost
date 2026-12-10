@@ -257,26 +257,17 @@
 	oncontextmenu={openMenuFromContext}
 >
 	{#if track.isGroup}
-		<Tip
-			label={track.isCollapsed
+		<button
+			type="button"
+			class="inline-flex size-5 shrink-0 items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+			data-track-primary-control
+			aria-label={track.isCollapsed
 				? m.video_editor_track_group_expand()
 				: m.video_editor_track_group_collapse()}
+			onclick={oncollapse}
 		>
-			{#snippet trigger(props)}
-				<button
-					{...props}
-					type="button"
-					class="inline-flex size-5 shrink-0 items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-					data-track-primary-control
-					aria-label={track.isCollapsed
-						? m.video_editor_track_group_expand()
-						: m.video_editor_track_group_collapse()}
-					onclick={oncollapse}
-				>
-					<ThemeIcon role={track.isCollapsed ? 'chevron-right' : 'chevron-down'} class="size-3.5" />
-				</button>
-			{/snippet}
-		</Tip>
+			<ThemeIcon role={track.isCollapsed ? 'chevron-right' : 'chevron-down'} class="size-3.5" />
+		</button>
 	{:else if badge}
 		<Tip
 			label={targeted

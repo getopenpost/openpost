@@ -2880,68 +2880,50 @@
 			</IconTooltip>
 
 			<div class="flex items-center gap-2">
-				<IconTooltip
-					label={commandMenuLabel('undo')}
-					shortcut={commandShortcut('undo')}
-					hint={!editor.canUndo ? m.common_nothing_to_undo() : ''}
-				>
-					{#snippet trigger(props)}
-						{#if !editor.canUndo}
-							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-							<span {...props} class="hidden xl:inline-flex" tabindex="0">
-								<Button
-									variant="ghost"
-									size="icon-sm"
-									class="size-8 [@media(pointer:coarse)]:size-11"
-									disabled
-									aria-label={m.common_undo()}><ThemeIcon role="undo" /></Button
-								>
-							</span>
-						{:else}
-							<Button
-								{...props}
-								variant="ghost"
-								size="icon-sm"
-								class="hidden size-8 xl:inline-flex [@media(pointer:coarse)]:size-11"
-								onclick={undoEditor}
-								aria-label={editor.undoLabel
-									? m.image_editor_undo_named({ name: editor.undoLabel })
-									: m.common_undo()}><ThemeIcon role="undo" /></Button
-							>
-						{/if}
-					{/snippet}
-				</IconTooltip>
-				<IconTooltip
-					label={commandMenuLabel('redo')}
-					shortcut={commandShortcut('redo')}
-					hint={!editor.canRedo ? m.common_nothing_to_redo() : ''}
-				>
-					{#snippet trigger(props)}
-						{#if !editor.canRedo}
-							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-							<span {...props} class="hidden xl:inline-flex" tabindex="0">
-								<Button
-									variant="ghost"
-									size="icon-sm"
-									class="size-8 [@media(pointer:coarse)]:size-11"
-									disabled
-									aria-label={m.common_redo()}><ThemeIcon role="redo" /></Button
-								>
-							</span>
-						{:else}
-							<Button
-								{...props}
-								variant="ghost"
-								size="icon-sm"
-								class="hidden size-8 xl:inline-flex [@media(pointer:coarse)]:size-11"
-								onclick={redoEditor}
-								aria-label={editor.redoLabel
-									? m.image_editor_redo_named({ name: editor.redoLabel })
-									: m.common_redo()}><ThemeIcon role="redo" /></Button
-							>
-						{/if}
-					{/snippet}
-				</IconTooltip>
+				{#if !editor.canUndo}
+					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+					<span class="hidden xl:inline-flex" tabindex="0">
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							class="size-8 [@media(pointer:coarse)]:size-11"
+							disabled
+							aria-label={m.common_undo()}><ThemeIcon role="undo" /></Button
+						>
+					</span>
+				{:else}
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						class="hidden size-8 xl:inline-flex [@media(pointer:coarse)]:size-11"
+						onclick={undoEditor}
+						aria-label={editor.undoLabel
+							? m.image_editor_undo_named({ name: editor.undoLabel })
+							: m.common_undo()}><ThemeIcon role="undo" /></Button
+					>
+				{/if}
+				{#if !editor.canRedo}
+					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+					<span class="hidden xl:inline-flex" tabindex="0">
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							class="size-8 [@media(pointer:coarse)]:size-11"
+							disabled
+							aria-label={m.common_redo()}><ThemeIcon role="redo" /></Button
+						>
+					</span>
+				{:else}
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						class="hidden size-8 xl:inline-flex [@media(pointer:coarse)]:size-11"
+						onclick={redoEditor}
+						aria-label={editor.redoLabel
+							? m.image_editor_redo_named({ name: editor.redoLabel })
+							: m.common_redo()}><ThemeIcon role="redo" /></Button
+					>
+				{/if}
 				<DropdownMenu.Root onOpenChange={() => (compactMenuSection = null)}>
 					<DropdownMenu.Trigger>
 						{#snippet child({ props })}
@@ -3262,24 +3244,19 @@
 			class="no-scrollbar hidden min-h-0 flex-col items-center gap-1 overflow-y-auto border-e bg-card py-2 lg:flex"
 			aria-label={m.image_editor_tools()}
 		>
-			<IconTooltip label={m.common_add()} side="right">
-				{#snippet trigger(props)}
-					<Button
-						{...props}
-						bind:ref={assetOverlayTrigger}
-						variant={assetOverlayOpen ? 'secondary' : 'ghost'}
-						size="icon-sm"
-						onclick={() => {
-							if (assetOverlayOpen) closeAssetOverlay();
-							else assetOverlayOpen = true;
-						}}
-						aria-label={m.common_add()}
-						aria-pressed={assetOverlayOpen}
-					>
-						<ThemeIcon role="add" class="size-4" />
-					</Button>
-				{/snippet}
-			</IconTooltip>
+			<Button
+				bind:ref={assetOverlayTrigger}
+				variant={assetOverlayOpen ? 'secondary' : 'ghost'}
+				size="icon-sm"
+				onclick={() => {
+					if (assetOverlayOpen) closeAssetOverlay();
+					else assetOverlayOpen = true;
+				}}
+				aria-label={m.common_add()}
+				aria-pressed={assetOverlayOpen}
+			>
+				<ThemeIcon role="add" class="size-4" />
+			</Button>
 			{#each railSlots as railSlot (railSlot.slot)}
 				{#if railSlot.slot === 'select' || railSlot.slot === 'draw' || railSlot.slot === 'view'}
 					{@render railSlotFamily(railSlot.slot, 'rail')}
@@ -3397,48 +3374,29 @@
 						? 'bottom-[9.5rem] lg:bottom-[calc(var(--image-editor-pages-height)_+_0.75rem)]'
 						: 'bottom-14 lg:bottom-12'} z-10 flex items-center gap-1 rounded-lg bg-background/90 p-1 shadow ring-1 ring-black/10"
 			>
-				<IconTooltip label={m.common_zoom_out()} side="top">
-					{#snippet trigger(props)}
-						<Button
-							{...props}
-							variant="ghost"
-							size="icon-xs"
-							class="size-8 md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11"
-							onclick={() => (editor.zoom = Math.max(0.1, editor.zoom - 0.1))}
-							aria-label={m.common_zoom_out()}><ThemeIcon role="remove" /></Button
-						>
-					{/snippet}
-				</IconTooltip>
-				<IconTooltip
-					label={commandMenuLabel('fit_canvas')}
-					shortcut={commandShortcut('fit_canvas')}
-					side="top"
+				<Button
+					variant="ghost"
+					size="icon-xs"
+					class="size-8 md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11"
+					onclick={() => (editor.zoom = Math.max(0.1, editor.zoom - 0.1))}
+					aria-label={m.common_zoom_out()}><ThemeIcon role="remove" /></Button
 				>
-					{#snippet trigger(props)}
-						<Button
-							{...props}
-							variant="ghost"
-							size="icon-xs"
-							class="size-8 min-w-12 px-2 text-xs md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:min-w-11"
-							onclick={() => editor.fitZoom()}
-							aria-label={`${m.common_zoom()} ${Math.round(editor.zoom * 100)}%`}
-						>
-							{Math.round(editor.zoom * 100)}%
-						</Button>
-					{/snippet}
-				</IconTooltip>
-				<IconTooltip label={m.common_zoom_in()} side="top">
-					{#snippet trigger(props)}
-						<Button
-							{...props}
-							variant="ghost"
-							size="icon-xs"
-							class="size-8 md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11"
-							onclick={() => (editor.zoom = Math.min(4, editor.zoom + 0.1))}
-							aria-label={m.common_zoom_in()}><ThemeIcon role="add" /></Button
-						>
-					{/snippet}
-				</IconTooltip>
+				<Button
+					variant="ghost"
+					size="icon-xs"
+					class="size-8 min-w-12 px-2 text-xs md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:min-w-11"
+					onclick={() => editor.fitZoom()}
+					aria-label={`${m.common_zoom()} ${Math.round(editor.zoom * 100)}%`}
+				>
+					{Math.round(editor.zoom * 100)}%
+				</Button>
+				<Button
+					variant="ghost"
+					size="icon-xs"
+					class="size-8 md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11"
+					onclick={() => (editor.zoom = Math.min(4, editor.zoom + 0.1))}
+					aria-label={m.common_zoom_in()}><ThemeIcon role="add" /></Button
+				>
 			</div>
 			{#if !focusedCanvas}
 				<div

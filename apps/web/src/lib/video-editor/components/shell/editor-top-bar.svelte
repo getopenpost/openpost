@@ -323,38 +323,28 @@
 		{#if project || editorSession.saveError}
 			<EditorStatusChip />
 		{/if}
-		<Tip label={m.common_undo()} shortcut={shortcut('UNDO')}>
-			{#snippet trigger(props)}
-				<Button
-					{...props}
-					type="button"
-					variant="ghost"
-					size="icon-sm"
-					class="hidden sm:inline-flex"
-					disabled={!commandHistory.canUndo}
-					aria-label={m.common_undo()}
-					onclick={() => shell.run('history.undo')}
-				>
-					<ThemeIcon role="undo" />
-				</Button>
-			{/snippet}
-		</Tip>
-		<Tip label={m.common_redo()} shortcut={shortcut('REDO')}>
-			{#snippet trigger(props)}
-				<Button
-					{...props}
-					type="button"
-					variant="ghost"
-					size="icon-sm"
-					class="hidden sm:inline-flex"
-					disabled={!commandHistory.canRedo}
-					aria-label={m.common_redo()}
-					onclick={() => shell.run('history.redo')}
-				>
-					<ThemeIcon role="redo" />
-				</Button>
-			{/snippet}
-		</Tip>
+		<Button
+			type="button"
+			variant="ghost"
+			size="icon-sm"
+			class="hidden sm:inline-flex"
+			disabled={!commandHistory.canUndo}
+			aria-label={m.common_undo()}
+			onclick={() => shell.run('history.undo')}
+		>
+			<ThemeIcon role="undo" />
+		</Button>
+		<Button
+			type="button"
+			variant="ghost"
+			size="icon-sm"
+			class="hidden sm:inline-flex"
+			disabled={!commandHistory.canRedo}
+			aria-label={m.common_redo()}
+			onclick={() => shell.run('history.redo')}
+		>
+			<ThemeIcon role="redo" />
+		</Button>
 		<!--
 			Export slot: the one filled header action, with the running-export pill
 			and the queue and previous exports popover.

@@ -37,7 +37,7 @@
 			aria-label={m.templates_move_down()}><ThemeIcon role="arrow-down" class="size-3.5" /></Button
 		>
 	{/if}
-	<Tip label={m.common_duplicate()} hint={count >= maximum ? m.tip_list_full() : ''}>
+	<Tip label={count >= maximum ? m.tip_list_full() : ''}>
 		{#snippet trigger(tipProps)}
 			<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -52,7 +52,7 @@
 			</span>
 		{/snippet}
 	</Tip>
-	<Tip label={m.common_delete()} hint={count <= 1 ? m.tip_keep_one() : ''}>
+	<Tip label={count <= 1 ? m.tip_keep_one() : ''}>
 		{#snippet trigger(tipProps)}
 			<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->

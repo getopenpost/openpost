@@ -50,10 +50,7 @@
 </script>
 
 <div class="flex shrink-0 items-center gap-1" data-testid="composer-variant-toolbar">
-	<Tip
-		label={contentSynced ? m.compose_unsync() : m.compose_sync_back()}
-		hint={uploadsPending ? m.tip_wait_for_uploads() : contentSynced ? m.compose_all_synced() : ''}
-	>
+	<Tip label={uploadsPending ? m.tip_wait_for_uploads() : ''}>
 		{#snippet trigger(tipProps)}
 			<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -78,21 +75,16 @@
 	<span id={syncDescriptionId} class="sr-only">
 		{contentSynced ? m.compose_unsync() : m.compose_sync_back()}
 	</span>
-	<Tip label={m.compose_full_preview()}>
-		{#snippet trigger(tipProps)}
-			<Button
-				{...tipProps}
-				type="button"
-				variant="ghost"
-				size="sm"
-				class="size-11 shrink-0 p-0 md:size-9"
-				aria-label={m.compose_full_preview()}
-				onclick={() => onPreview()}
-			>
-				<ThemeIcon role="eye" class="size-4" />
-			</Button>
-		{/snippet}
-	</Tip>
+	<Button
+		type="button"
+		variant="ghost"
+		size="sm"
+		class="size-11 shrink-0 p-0 md:size-9"
+		aria-label={m.compose_full_preview()}
+		onclick={() => onPreview()}
+	>
+		<ThemeIcon role="eye" class="size-4" />
+	</Button>
 	{#if hasExtraActions}
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
@@ -155,20 +147,15 @@
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 	{:else}
-		<Tip label={m.compose_platform_settings()}>
-			{#snippet trigger(tipProps)}
-				<Button
-					{...tipProps}
-					type="button"
-					variant="ghost"
-					size="icon"
-					class="size-11 md:size-9"
-					aria-label={m.compose_platform_settings()}
-					onclick={onSettings}
-				>
-					<ThemeIcon role="settings" class="size-4" />
-				</Button>
-			{/snippet}
-		</Tip>
+		<Button
+			type="button"
+			variant="ghost"
+			size="icon"
+			class="size-11 md:size-9"
+			aria-label={m.compose_platform_settings()}
+			onclick={onSettings}
+		>
+			<ThemeIcon role="settings" class="size-4" />
+		</Button>
 	{/if}
 </div>

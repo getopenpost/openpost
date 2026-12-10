@@ -2,7 +2,6 @@
 <script lang="ts">
 	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { UserFacingError, isAbortError, toUserMessage } from '#lib/errors.ts';
-	import { mergeProps } from 'bits-ui';
 	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -1213,38 +1212,29 @@
 			</label>
 			{#if onimport}
 				<div class="flex shrink-0">
-					<Tip label={m.video_editor_import_media()}>
-						{#snippet trigger(props)}
-							<Button
-								{...props}
-								type="button"
-								variant="outline"
-								size="icon-xs"
-								class="rounded-e-none border-e-0"
-								aria-label={m.video_editor_import_media()}
-								onclick={onimport}
-							>
-								<ThemeIcon role="upload" class="size-3.5" />
-							</Button>
-						{/snippet}
-					</Tip>
+					<Button
+						type="button"
+						variant="outline"
+						size="icon-xs"
+						class="rounded-e-none border-e-0"
+						aria-label={m.video_editor_import_media()}
+						onclick={onimport}
+					>
+						<ThemeIcon role="upload" class="size-3.5" />
+					</Button>
 					<DropdownMenu.Root>
 						<DropdownMenu.Trigger>
 							{#snippet child({ props })}
-								<Tip label={m.video_editor_media_add_menu()}>
-									{#snippet trigger(tipProps)}
-										<Button
-											{...mergeProps(props, tipProps)}
-											type="button"
-											variant="outline"
-											size="icon-xs"
-											class="rounded-s-none px-1"
-											aria-label={m.video_editor_media_add_menu()}
-										>
-											<ThemeIcon role="chevron-down" class="size-3.5" />
-										</Button>
-									{/snippet}
-								</Tip>
+								<Button
+									{...props}
+									type="button"
+									variant="outline"
+									size="icon-xs"
+									class="rounded-s-none px-1"
+									aria-label={m.video_editor_media_add_menu()}
+								>
+									<ThemeIcon role="chevron-down" class="size-3.5" />
+								</Button>
 							{/snippet}
 						</DropdownMenu.Trigger>
 						<DropdownMenu.Content class="video-editor-theme w-48" align="end">
@@ -1272,38 +1262,29 @@
 					</DropdownMenu.Root>
 				</div>
 			{:else}
-				<Tip label={m.video_editor_media_import_url()}>
-					{#snippet trigger(props)}
+				<Button
+					type="button"
+					variant="outline"
+					size="icon-xs"
+					aria-label={m.video_editor_media_import_url()}
+					onclick={() => (urlImportOpen = true)}
+				>
+					<ThemeIcon role="link" class="size-3.5" />
+				</Button>
+			{/if}
+			<Popover.Root>
+				<Popover.Trigger>
+					{#snippet child({ props })}
 						<Button
 							{...props}
 							type="button"
 							variant="outline"
 							size="icon-xs"
-							aria-label={m.video_editor_media_import_url()}
-							onclick={() => (urlImportOpen = true)}
+							aria-label={m.video_editor_media_view()}
+							data-media-view-options
 						>
-							<ThemeIcon role="link" class="size-3.5" />
+							<ThemeIcon role="settings" class="size-3.5" />
 						</Button>
-					{/snippet}
-				</Tip>
-			{/if}
-			<Popover.Root>
-				<Popover.Trigger>
-					{#snippet child({ props })}
-						<Tip label={m.video_editor_media_view()}>
-							{#snippet trigger(tipProps)}
-								<Button
-									{...mergeProps(props, tipProps)}
-									type="button"
-									variant="outline"
-									size="icon-xs"
-									aria-label={m.video_editor_media_view()}
-									data-media-view-options
-								>
-									<ThemeIcon role="settings" class="size-3.5" />
-								</Button>
-							{/snippet}
-						</Tip>
 					{/snippet}
 				</Popover.Trigger>
 				<Popover.Content align="end" class="video-editor-theme w-56 space-y-2">
@@ -1371,42 +1352,32 @@
 							role="group"
 							aria-label={m.video_editor_media_view()}
 						>
-							<Tip label={m.media_grid_view()}>
-								{#snippet trigger(props)}
-									<Button
-										{...props}
-										type="button"
-										variant="ghost"
-										size="icon-xs"
-										class="size-7! rounded-none! {assetViewMode === 'grid'
-											? 'bg-selection text-selection-foreground'
-											: ''}"
-										aria-label={m.media_grid_view()}
-										aria-pressed={assetViewMode === 'grid'}
-										onclick={() => editorSettings.set('mediaLibraryViewMode', 'grid')}
-									>
-										<ThemeIcon role="layout" class="size-3.5" />
-									</Button>
-								{/snippet}
-							</Tip>
-							<Tip label={m.media_compact_view()}>
-								{#snippet trigger(props)}
-									<Button
-										{...props}
-										type="button"
-										variant="ghost"
-										size="icon-xs"
-										class="size-7! rounded-none! {assetViewMode === 'list'
-											? 'bg-selection text-selection-foreground'
-											: ''}"
-										aria-label={m.media_compact_view()}
-										aria-pressed={assetViewMode === 'list'}
-										onclick={() => editorSettings.set('mediaLibraryViewMode', 'list')}
-									>
-										<ThemeIcon role="layout" class="size-3.5" />
-									</Button>
-								{/snippet}
-							</Tip>
+							<Button
+								type="button"
+								variant="ghost"
+								size="icon-xs"
+								class="size-7! rounded-none! {assetViewMode === 'grid'
+									? 'bg-selection text-selection-foreground'
+									: ''}"
+								aria-label={m.media_grid_view()}
+								aria-pressed={assetViewMode === 'grid'}
+								onclick={() => editorSettings.set('mediaLibraryViewMode', 'grid')}
+							>
+								<ThemeIcon role="layout" class="size-3.5" />
+							</Button>
+							<Button
+								type="button"
+								variant="ghost"
+								size="icon-xs"
+								class="size-7! rounded-none! {assetViewMode === 'list'
+									? 'bg-selection text-selection-foreground'
+									: ''}"
+								aria-label={m.media_compact_view()}
+								aria-pressed={assetViewMode === 'list'}
+								onclick={() => editorSettings.set('mediaLibraryViewMode', 'list')}
+							>
+								<ThemeIcon role="layout" class="size-3.5" />
+							</Button>
 						</div>
 					</div>
 				</Popover.Content>
@@ -1480,21 +1451,16 @@
 						{/snippet}
 					</Tip>
 				{/if}
-				<Tip label={m.video_editor_assets_delete_selected({ count: selectedAssetCount })}>
-					{#snippet trigger(props)}
-						<Button
-							{...props}
-							type="button"
-							variant="ghost"
-							size="icon-xs"
-							class="size-7! shrink-0 text-destructive hover:text-destructive"
-							aria-label={m.video_editor_assets_delete_selected({ count: selectedAssetCount })}
-							onclick={confirmSelectedAssetDelete}
-						>
-							<ThemeIcon role="delete" class="size-3.5" />
-						</Button>
-					{/snippet}
-				</Tip>
+				<Button
+					type="button"
+					variant="ghost"
+					size="icon-xs"
+					class="size-7! shrink-0 text-destructive hover:text-destructive"
+					aria-label={m.video_editor_assets_delete_selected({ count: selectedAssetCount })}
+					onclick={confirmSelectedAssetDelete}
+				>
+					<ThemeIcon role="delete" class="size-3.5" />
+				</Button>
 				<Button
 					type="button"
 					variant="ghost"

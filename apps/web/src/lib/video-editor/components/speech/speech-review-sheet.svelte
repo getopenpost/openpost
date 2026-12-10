@@ -253,19 +253,14 @@
 									<span class="shrink-0 text-xs text-[var(--video-editor-muted)] tabular-nums"
 										>{formatSpeechTime(candidate.timelineFrame)}</span
 									>
-									<Tip label={m.video_editor_speech_preview({ label: rowLabel(candidate) })}>
-										{#snippet trigger(props)}
-											<Button
-												{...props}
-												size="icon-xs"
-												variant="ghost"
-												aria-label={m.video_editor_speech_preview({ label: rowLabel(candidate) })}
-												onclick={() => preview(candidate)}
-											>
-												<ProtectedIcon icon="play" class="size-3.5" />
-											</Button>
-										{/snippet}
-									</Tip>
+									<Button
+										size="icon-xs"
+										variant="ghost"
+										aria-label={m.video_editor_speech_preview({ label: rowLabel(candidate) })}
+										onclick={() => preview(candidate)}
+									>
+										<ProtectedIcon icon="play" class="size-3.5" />
+									</Button>
 								</li>
 							{/each}
 						</ul>

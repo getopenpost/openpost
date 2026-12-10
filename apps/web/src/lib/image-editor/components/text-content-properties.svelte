@@ -3,7 +3,6 @@
 	import AppSelect from '#lib/components/app-select.svelte';
 	import ImageEditorFontPicker from '#lib/components/editor-font-picker.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import IconTooltip from './icon-tooltip.svelte';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -282,28 +281,23 @@
 			aria-label={m.common_alignment()}
 		>
 			{#each [['left', 'editor-align-left'], ['center', 'editor-align-center-horizontal'], ['right', 'editor-align-right']] as [alignment, icon] (alignment)}
-				<IconTooltip label={alignmentLabel(alignment)}>
-					{#snippet trigger(props)}
-						<Button
-							{...props}
-							variant={layer.text?.align === alignment ? 'secondary' : 'ghost'}
-							size="icon-xs"
-							class="size-6 rounded-sm"
-							aria-pressed={layer.text?.align === alignment}
-							aria-label={alignmentLabel(alignment)}
-							disabled={!editor.canEdit || layerLocked}
-							onclick={() =>
-								editor.updateLayer(layer.id, {
-									text: {
-										...layer.text!,
-										align: alignment as 'left' | 'center' | 'right'
-									}
-								})}
-						>
-							<ProtectedIcon icon={icon as ProtectedIconRole} class="size-3.5" />
-						</Button>
-					{/snippet}
-				</IconTooltip>
+				<Button
+					variant={layer.text?.align === alignment ? 'secondary' : 'ghost'}
+					size="icon-xs"
+					class="size-6 rounded-sm"
+					aria-pressed={layer.text?.align === alignment}
+					aria-label={alignmentLabel(alignment)}
+					disabled={!editor.canEdit || layerLocked}
+					onclick={() =>
+						editor.updateLayer(layer.id, {
+							text: {
+								...layer.text!,
+								align: alignment as 'left' | 'center' | 'right'
+							}
+						})}
+				>
+					<ProtectedIcon icon={icon as ProtectedIconRole} class="size-3.5" />
+				</Button>
 			{/each}
 		</div>
 		{@render children?.()}

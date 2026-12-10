@@ -898,43 +898,34 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 				onClearAll={() => selectAccounts([])}
 			/>
 			<AnalyticsDateRange days={rangeDays} from={rangeFrom} to={rangeTo} onchange={setDateRange} />
-			<Tip label={m.common_export()}>
-				{#snippet trigger(tipProps)}
-					<Button
-						{...tipProps}
-						variant="outline"
-						size="icon-sm"
-						class="hidden sm:inline-flex"
-						aria-label={m.common_export()}
-						disabled={!overview || filterAccounts.length === 0}
-						onclick={() => (exportOpen = true)}
-						data-testid="analytics-export"
-					>
-						<ThemeIcon role="download" class="size-4" />
-					</Button>
-				{/snippet}
-			</Tip>
+			<Button
+				variant="outline"
+				size="icon-sm"
+				class="hidden sm:inline-flex"
+				aria-label={m.common_export()}
+				disabled={!overview || filterAccounts.length === 0}
+				onclick={() => (exportOpen = true)}
+				data-testid="analytics-export"
+			>
+				<ThemeIcon role="download" class="size-4" />
+			</Button>
 			<Popover.Root bind:open={warningsOpen}>
-				<Tip label={warningCount ? m.analytics_warnings() : m.analytics_data_notes()}>
-					{#snippet trigger(tipProps)}
-						<Popover.Trigger {...tipProps}>
-							{#snippet child({ props })}
-								<Button
-									{...props}
-									variant="outline"
-									size="icon-sm"
-									aria-label={warningCount
-										? `${m.analytics_warnings()}: ${warningCount}`
-										: m.analytics_data_notes()}
-									disabled={!overview || filterAccounts.length === 0}
-									data-testid="analytics-warnings"
-								>
-									<ProtectedIcon icon={warningCount ? 'warning' : 'info'} class="size-4" />
-								</Button>
-							{/snippet}
-						</Popover.Trigger>
+				<Popover.Trigger>
+					{#snippet child({ props })}
+						<Button
+							{...props}
+							variant="outline"
+							size="icon-sm"
+							aria-label={warningCount
+								? `${m.analytics_warnings()}: ${warningCount}`
+								: m.analytics_data_notes()}
+							disabled={!overview || filterAccounts.length === 0}
+							data-testid="analytics-warnings"
+						>
+							<ProtectedIcon icon={warningCount ? 'warning' : 'info'} class="size-4" />
+						</Button>
 					{/snippet}
-				</Tip>
+				</Popover.Trigger>
 				<Popover.Content
 					align="end"
 					collisionPadding={8}
@@ -1080,27 +1071,22 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>
 
-			<Tip label={refreshing ? m.analytics_refreshing() : m.analytics_refresh()}>
-				{#snippet trigger(tipProps)}
-					<Button
-						{...tipProps}
-						variant="outline"
-						size="icon-sm"
-						class="hidden sm:inline-flex"
-						onclick={refreshAnalytics}
-						disabled={!overview || accounts.length === 0 || analyticsAllDisabled}
-						aria-busy={refreshing}
-						aria-disabled={refreshing || undefined}
-						aria-label={refreshing ? m.analytics_refreshing() : m.analytics_refresh()}
-						data-testid="analytics-refresh"
-					>
-						<ThemeIcon
-							role="refresh"
-							class={refreshing ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
-						/>
-					</Button>
-				{/snippet}
-			</Tip>
+			<Button
+				variant="outline"
+				size="icon-sm"
+				class="hidden sm:inline-flex"
+				onclick={refreshAnalytics}
+				disabled={!overview || accounts.length === 0 || analyticsAllDisabled}
+				aria-busy={refreshing}
+				aria-disabled={refreshing || undefined}
+				aria-label={refreshing ? m.analytics_refreshing() : m.analytics_refresh()}
+				data-testid="analytics-refresh"
+			>
+				<ThemeIcon
+					role="refresh"
+					class={refreshing ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
+				/>
+			</Button>
 		</div>
 	{/if}
 {/snippet}

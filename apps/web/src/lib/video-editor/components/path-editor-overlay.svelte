@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { mergeProps } from 'bits-ui';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import type { ShapePathVertex, TimelineItem } from '#lib/video-editor/project/types.ts';
@@ -756,23 +755,13 @@
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props: menuProps })}
-						<Tip
-							label={m.common_more_actions()}
-							hint={toolbarContext === 'mask'
-								? `${m.video_editor_path_edit_hint()} ${m.video_editor_path_selection_hint()}`
-								: ''}
-							side="top"
+						<button
+							{...menuProps}
+							type="button"
+							class="flex size-7 items-center justify-center rounded hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
+							aria-label={m.common_more_actions()}
+							><ThemeIcon role="more-horizontal" class="size-3.5" /></button
 						>
-							{#snippet trigger(tipProps)}
-								<button
-									{...mergeProps(menuProps, tipProps)}
-									type="button"
-									class="flex size-7 items-center justify-center rounded hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
-									aria-label={m.common_more_actions()}
-									><ThemeIcon role="more-horizontal" class="size-3.5" /></button
-								>
-							{/snippet}
-						</Tip>
 					{/snippet}
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content

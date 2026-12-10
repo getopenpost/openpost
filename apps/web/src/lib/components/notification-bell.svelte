@@ -125,24 +125,14 @@
 
 <Popover.Root bind:open>
 	{#if compact}
-		<Tip
-			label={unreadCount > 0
-				? m.notifications_bell_label({ count: unreadCount })
-				: m.common_notifications()}
-			side={tipSide}
+		<Popover.Trigger
+			class="inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:h-8 md:min-w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
+			aria-label={m.notifications_bell_label({ count: unreadCount })}
+			data-testid="sidebar-notifications"
 		>
-			{#snippet trigger(tipProps)}
-				<Popover.Trigger
-					{...tipProps}
-					class="inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:h-8 md:min-w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
-					aria-label={m.notifications_bell_label({ count: unreadCount })}
-					data-testid="sidebar-notifications"
-				>
-					<ThemeIcon role="notification" class="size-4" />
-					{@render badge()}
-				</Popover.Trigger>
-			{/snippet}
-		</Tip>
+			<ThemeIcon role="notification" class="size-4" />
+			{@render badge()}
+		</Popover.Trigger>
 	{:else}
 		<Sidebar.MenuItem>
 			<Popover.Trigger>

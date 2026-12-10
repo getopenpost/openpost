@@ -210,20 +210,15 @@
 		<div class="flex items-center justify-between gap-2">
 			<p class="text-sm font-medium">{label}</p>
 			{#if supportsEyeDropper}
-				<Tip label={m.color_picker_pick_from_screen()}>
-					{#snippet trigger(tipProps)}
-						<Button
-							{...tipProps}
-							variant="ghost"
-							size="icon-xs"
-							class="[@media(pointer:coarse)]:size-11"
-							onclick={pickFromScreen}
-							aria-label={m.color_picker_pick_from_screen()}
-						>
-							<ProtectedIcon icon="editor-eyedropper" />
-						</Button>
-					{/snippet}
-				</Tip>
+				<Button
+					variant="ghost"
+					size="icon-xs"
+					class="[@media(pointer:coarse)]:size-11"
+					onclick={pickFromScreen}
+					aria-label={m.color_picker_pick_from_screen()}
+				>
+					<ProtectedIcon icon="editor-eyedropper" />
+				</Button>
 			{/if}
 		</div>
 

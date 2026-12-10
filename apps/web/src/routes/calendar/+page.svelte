@@ -1275,13 +1275,9 @@
 	{#snippet chipStatus(item: CalendarItem)}
 		<span class="ms-auto flex shrink-0 items-center gap-1">
 			{#if item.status === 'published'}
-				<Tip label={m.calendar_published_locked()}>
-					{#snippet trigger(tipProps)}
-						<span {...tipProps} class="inline-flex items-center">
-							<ThemeIcon role="lock" class="size-3" />
-						</span>
-					{/snippet}
-				</Tip>
+				<span class="inline-flex items-center">
+					<ThemeIcon role="lock" class="size-3" />
+				</span>
 				<span class="sr-only">{m.calendar_status_published()}</span>
 			{:else}
 				<span class="sr-only">{m.calendar_status_scheduled()}</span>
@@ -1521,24 +1517,19 @@
 								<ThemeIcon role="calendar" class="size-4" />{m.settings_posting_schedule()}
 							</Button>
 						{/if}
-						<Tip label={m.common_refresh()}>
-							{#snippet trigger(tipProps)}
-								<Button
-									{...tipProps}
-									variant="ghost"
-									size="icon-sm"
-									class="hidden sm:inline-flex"
-									aria-label={m.common_refresh()}
-									disabled={loading || Boolean(reschedulingKey)}
-									onclick={() => loadCalendarData(loadKey, true)}
-								>
-									<ThemeIcon
-										role="refresh"
-										class={cn('size-4', loading && 'animate-spin motion-reduce:animate-none')}
-									/>
-								</Button>
-							{/snippet}
-						</Tip>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							class="hidden sm:inline-flex"
+							aria-label={m.common_refresh()}
+							disabled={loading || Boolean(reschedulingKey)}
+							onclick={() => loadCalendarData(loadKey, true)}
+						>
+							<ThemeIcon
+								role="refresh"
+								class={cn('size-4', loading && 'animate-spin motion-reduce:animate-none')}
+							/>
+						</Button>
 					</div>
 				</div>
 				{#if hasSelectedFilters}

@@ -258,29 +258,24 @@
 												{/snippet}
 											</Tip>
 										{/if}
-										<Tip label={m.common_download()}>
-											{#snippet trigger(props)}
-												<Button
-													{...props}
-													variant="ghost"
-													size="icon-xs"
-													disabled={Boolean(busyPath)}
-													onclick={() => void download(entry)}
-													aria-label={m.video_editor_saved_exports_download_named({
-														name: entry.name
-													})}
-												>
-													{#if busyPath === pathKey(entry)}
-														<ProtectedIcon
-															icon="loading"
-															class="animate-spin motion-reduce:animate-none"
-														/>
-													{:else}
-														<ThemeIcon role="download" />
-													{/if}
-												</Button>
-											{/snippet}
-										</Tip>
+										<Button
+											variant="ghost"
+											size="icon-xs"
+											disabled={Boolean(busyPath)}
+											onclick={() => void download(entry)}
+											aria-label={m.video_editor_saved_exports_download_named({
+												name: entry.name
+											})}
+										>
+											{#if busyPath === pathKey(entry)}
+												<ProtectedIcon
+													icon="loading"
+													class="animate-spin motion-reduce:animate-none"
+												/>
+											{:else}
+												<ThemeIcon role="download" />
+											{/if}
+										</Button>
 									</div>
 								{/if}
 							</div>

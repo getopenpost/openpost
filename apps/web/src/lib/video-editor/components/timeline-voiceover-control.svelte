@@ -1,9 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { mergeProps } from 'bits-ui';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
 	import * as Popover from '#lib/components/ui/popover/index.ts';
 	import AppSelect from '#lib/components/app-select.svelte';
@@ -90,43 +88,31 @@
 				: 'flex'}"
 			data-voiceover-control
 		>
-			<Tip label={m.video_editor_voiceover_record()} hint={m.video_editor_voiceover_record_hint()}>
-				{#snippet trigger(props)}
-					<Button
-						{...props}
-						size="icon-xs"
-						variant="ghost"
-						disabled={voiceoverRecorder.status === 'requesting'}
-						aria-label={m.video_editor_voiceover_record()}
-						onclick={start}
-					>
-						{#if voiceoverRecorder.status === 'requesting'}
-							<ProtectedIcon
-								icon="loading"
-								class="size-3.5 animate-spin motion-reduce:animate-none"
-							/>
-						{:else}
-							<ProtectedIcon icon="editor-voiceover" class="size-3.5" />
-						{/if}
-					</Button>
-				{/snippet}
-			</Tip>
+			<Button
+				size="icon-xs"
+				variant="ghost"
+				disabled={voiceoverRecorder.status === 'requesting'}
+				aria-label={m.video_editor_voiceover_record()}
+				onclick={start}
+			>
+				{#if voiceoverRecorder.status === 'requesting'}
+					<ProtectedIcon icon="loading" class="size-3.5 animate-spin motion-reduce:animate-none" />
+				{:else}
+					<ProtectedIcon icon="editor-voiceover" class="size-3.5" />
+				{/if}
+			</Button>
 			<Popover.Root bind:open={settingsOpen}>
 				<Popover.Trigger>
 					{#snippet child({ props: popoverProps })}
-						<Tip label={m.video_editor_voiceover_settings()}>
-							{#snippet trigger(tipProps)}
-								<Button
-									{...mergeProps(popoverProps, tipProps)}
-									size="icon-xs"
-									variant="ghost"
-									disabled={voiceoverRecorder.status === 'requesting'}
-									aria-label={m.video_editor_voiceover_settings()}
-								>
-									<ThemeIcon role="chevron-down" class="size-3" />
-								</Button>
-							{/snippet}
-						</Tip>
+						<Button
+							{...popoverProps}
+							size="icon-xs"
+							variant="ghost"
+							disabled={voiceoverRecorder.status === 'requesting'}
+							aria-label={m.video_editor_voiceover_settings()}
+						>
+							<ThemeIcon role="chevron-down" class="size-3" />
+						</Button>
 					{/snippet}
 				</Popover.Trigger>
 				<Popover.Content side="top" align="start" class="video-editor-theme w-72 space-y-3 p-3">

@@ -5,7 +5,6 @@
 -->
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import { mergeProps } from 'bits-ui';
 	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
@@ -263,19 +262,15 @@
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
-					<Tip label={m.video_editor_speech_menu()}>
-						{#snippet trigger(tipProps)}
-							<Button
-								{...mergeProps(props, tipProps)}
-								bind:ref={menuButton}
-								size="icon-xs"
-								variant="ghost"
-								aria-label={m.video_editor_speech_menu()}
-							>
-								<ThemeIcon role="more-horizontal" class="size-4" />
-							</Button>
-						{/snippet}
-					</Tip>
+					<Button
+						{...props}
+						bind:ref={menuButton}
+						size="icon-xs"
+						variant="ghost"
+						aria-label={m.video_editor_speech_menu()}
+					>
+						<ThemeIcon role="more-horizontal" class="size-4" />
+					</Button>
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content class="video-editor-theme w-56" align="end">

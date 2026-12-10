@@ -848,18 +848,12 @@
 							>
 						{/snippet}
 					</Tip>
-					<Tip label={m.common_copy()}>
-						{#snippet trigger(props)}
-							<Button
-								{...props}
-								size="icon-xs"
-								variant="ghost"
-								aria-label={m.common_copy()}
-								onclick={() => void copyWords(false)}
-								><ThemeIcon role="copy" class="size-3.5" /></Button
-							>
-						{/snippet}
-					</Tip>
+					<Button
+						size="icon-xs"
+						variant="ghost"
+						aria-label={m.common_copy()}
+						onclick={() => void copyWords(false)}><ThemeIcon role="copy" class="size-3.5" /></Button
+					>
 					<Button
 						size="icon-xs"
 						variant="ghost"

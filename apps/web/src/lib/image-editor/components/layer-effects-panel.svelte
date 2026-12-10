@@ -345,22 +345,15 @@
 			<div class="rounded-md border" data-testid="image-editor-layer-border">
 				<div class="flex min-h-8 items-center gap-2 px-2">
 					<span class="min-w-0 flex-1 text-xs font-medium">{m.common_border()}</span>
-					<IconTooltip
-						label={stroke ? m.image_editor_remove_border() : m.image_editor_add_border()}
+					<Button
+						variant={stroke ? 'secondary' : 'ghost'}
+						size="icon-xs"
+						disabled={!editor.canEdit || layerLocked}
+						onclick={toggleStroke}
+						aria-label={stroke ? m.image_editor_remove_border() : m.image_editor_add_border()}
 					>
-						{#snippet trigger(props)}
-							<Button
-								{...props}
-								variant={stroke ? 'secondary' : 'ghost'}
-								size="icon-xs"
-								disabled={!editor.canEdit || layerLocked}
-								onclick={toggleStroke}
-								aria-label={stroke ? m.image_editor_remove_border() : m.image_editor_add_border()}
-							>
-								<ThemeIcon role={stroke ? 'remove' : 'add'} />
-							</Button>
-						{/snippet}
-					</IconTooltip>
+						<ThemeIcon role={stroke ? 'remove' : 'add'} />
+					</Button>
 				</div>
 				{#if stroke}
 					<div class="space-y-3 border-t p-2">

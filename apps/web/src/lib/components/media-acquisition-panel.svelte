@@ -1,6 +1,5 @@
 <script lang="ts">
 	import TruncatedText from '#lib/components/truncated-text.svelte';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { untrack } from 'svelte';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -646,19 +645,14 @@
 										<ProtectedIcon icon="success" class="size-4" />
 									</span>
 								{:else if item.status === 'error' && !validateFile(item.file)}
-									<Tip label={m.common_retry()}>
-										{#snippet trigger(tipProps)}
-											<Button
-												{...tipProps}
-												variant="ghost"
-												size="icon-sm"
-												onclick={() => retryItem(item.id)}
-												aria-label={m.common_retry()}
-											>
-												<ThemeIcon role="refresh" />
-											</Button>
-										{/snippet}
-									</Tip>
+									<Button
+										variant="ghost"
+										size="icon-sm"
+										onclick={() => retryItem(item.id)}
+										aria-label={m.common_retry()}
+									>
+										<ThemeIcon role="refresh" />
+									</Button>
 								{/if}
 								{#if item.status !== 'uploading'}
 									<Button

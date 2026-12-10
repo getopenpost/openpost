@@ -78,29 +78,20 @@
 	onclick={onactivate}
 >
 	{#if !compact}
-		<Tip
-			label={locked
+		<button
+			type="button"
+			class="lock"
+			aria-pressed={locked}
+			aria-label={locked
 				? m.video_editor_keyframe_sheet_unlock({ property: row.label })
 				: m.video_editor_keyframe_sheet_lock({ property: row.label })}
+			onclick={(event) => {
+				event.stopPropagation();
+				ontogglelock();
+			}}
 		>
-			{#snippet trigger(props)}
-				<button
-					{...props}
-					type="button"
-					class="lock"
-					aria-pressed={locked}
-					aria-label={locked
-						? m.video_editor_keyframe_sheet_unlock({ property: row.label })
-						: m.video_editor_keyframe_sheet_lock({ property: row.label })}
-					onclick={(event) => {
-						event.stopPropagation();
-						ontogglelock();
-					}}
-				>
-					<ThemeIcon role="lock" class="size-3" />
-				</button>
-			{/snippet}
-		</Tip>
+			<ThemeIcon role="lock" class="size-3" />
+		</button>
 	{/if}
 	<span class="label">{row.label}</span>
 	<div class="value">

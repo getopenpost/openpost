@@ -531,22 +531,17 @@
 						onseek={seekKey}
 					/>
 					{#if parameterIsMixed(name) || !Object.is(parameterValue(name), Number(defaults[name] ?? 0))}
-						<Tip label={m.video_editor_color_reset_parameter({ parameter: gpuParamLabel(param) })}>
-							{#snippet trigger(props)}
-								<button
-									{...props}
-									type="button"
-									class="reset"
-									disabled={!controlsEnabled}
-									aria-label={m.video_editor_color_reset_parameter({
-										parameter: gpuParamLabel(param)
-									})}
-									onclick={() => resetParameter(name)}
-								>
-									<ThemeIcon role="undo" class="size-3" />
-								</button>
-							{/snippet}
-						</Tip>
+						<button
+							type="button"
+							class="reset"
+							disabled={!controlsEnabled}
+							aria-label={m.video_editor_color_reset_parameter({
+								parameter: gpuParamLabel(param)
+							})}
+							onclick={() => resetParameter(name)}
+						>
+							<ThemeIcon role="undo" class="size-3" />
+						</button>
 					{/if}
 				</div>
 				<ScrubField
@@ -690,24 +685,17 @@
 							onseek={seekKey}
 						/>
 						{#if wheelNames(descriptor).some((name) => !Object.is(parameterValue(name), Number(defaults[name] ?? 0)))}
-							<Tip
-								label={m.video_editor_color_reset_parameter({ parameter: label(descriptor.level) })}
+							<button
+								type="button"
+								class="reset"
+								disabled={!controlsEnabled}
+								aria-label={m.video_editor_color_reset_parameter({
+									parameter: label(descriptor.level)
+								})}
+								onclick={() => resetWheel(descriptor)}
 							>
-								{#snippet trigger(props)}
-									<button
-										{...props}
-										type="button"
-										class="reset"
-										disabled={!controlsEnabled}
-										aria-label={m.video_editor_color_reset_parameter({
-											parameter: label(descriptor.level)
-										})}
-										onclick={() => resetWheel(descriptor)}
-									>
-										<ThemeIcon role="undo" class="size-3" />
-									</button>
-								{/snippet}
-							</Tip>
+								<ThemeIcon role="undo" class="size-3" />
+							</button>
 						{/if}
 					</div>
 					<div class="relative shrink-0" style:width="{wheelSize}px" style:height="{wheelSize}px">

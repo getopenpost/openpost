@@ -60,7 +60,6 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import { formatShortcut } from '#lib/shortcuts.ts';
 	import * as Tabs from '#lib/components/ui/tabs/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
@@ -584,37 +583,18 @@
 	}
 </script>
 
-{#snippet historyButton(
-	label: string,
-	shortcut: string,
-	disabledReason: string,
-	run: () => void,
-	icon: 'undo' | 'redo'
-)}
-	<Tip label={disabledReason || label} shortcut={disabledReason ? '' : shortcut}>
-		{#snippet trigger(tipProps)}
-			<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
-			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<span
-				{...tipProps}
-				tabindex={disabledReason ? 0 : undefined}
-				aria-label={disabledReason ? `${label}: ${disabledReason}` : undefined}
-				class="inline-flex"
-			>
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					class="[@media(pointer:coarse)]:size-11"
-					disabled={disabledReason !== ''}
-					onclick={run}
-					aria-keyshortcuts={icon === 'undo'
-						? 'Control+Z Meta+Z'
-						: 'Control+Shift+Z Meta+Shift+Z Control+Y'}
-					aria-label={label}><ThemeIcon role={icon} class="size-4" /></Button
-				>
-			</span>
-		{/snippet}
-	</Tip>
+{#snippet historyButton(label: string, disabled: boolean, run: () => void, icon: 'undo' | 'redo')}
+	<Button
+		variant="ghost"
+		size="icon-sm"
+		class="[@media(pointer:coarse)]:size-11"
+		{disabled}
+		onclick={run}
+		aria-keyshortcuts={icon === 'undo'
+			? 'Control+Z Meta+Z'
+			: 'Control+Shift+Z Meta+Shift+Z Control+Y'}
+		aria-label={label}><ThemeIcon role={icon} class="size-4" /></Button
+	>
 {/snippet}
 
 <svelte:window onkeydown={shortcut} />
@@ -661,20 +641,8 @@
 						<Tabs.Trigger value="runs">{m.workflows_runs()}</Tabs.Trigger>
 					</Tabs.List>
 				</Tabs.Root>
-				{@render historyButton(
-					m.common_undo(),
-					formatShortcut('mod+z'),
-					!history.length ? m.common_nothing_to_undo() : '',
-					undo,
-					'undo'
-				)}
-				{@render historyButton(
-					m.common_redo(),
-					formatShortcut('mod+shift+z'),
-					!future.length ? m.common_nothing_to_redo() : '',
-					redo,
-					'redo'
-				)}
+				{@render historyButton(m.common_undo(), !history.length, undo, 'undo')}
+				{@render historyButton(m.common_redo(), !future.length, redo, 'redo')}
 			</div>
 			<div class="flex items-center gap-2">
 				{#if sourceKind === 'comment_received' || record.has_comment_replies}<Tip
@@ -888,7 +856,7 @@
 							><ProtectedIcon icon="warning" class="size-4" />{m.common_needs_attention()} · {canvasIssues.length}</Button
 						>{/if}
 				</div>
-				<Tip label={m.workflows_add_step()} hint={adminOnlyReason}>
+				<Tip label={adminOnlyReason}>
 					{#snippet trigger(tipProps)}
 						<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->

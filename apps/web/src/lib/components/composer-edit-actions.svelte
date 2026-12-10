@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import { mergeProps } from 'bits-ui';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
@@ -78,22 +76,18 @@
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
-				<Tip label={m.compose_other_ways_to_publish()}>
-					{#snippet trigger(tipProps)}
-						<Button
-							{...mergeProps(tipProps, props)}
-							type="button"
-							variant="outline"
-							size="icon"
-							class="size-11 shrink-0 md:size-8"
-							disabled={busy || deleting}
-							aria-label={m.compose_other_ways_to_publish()}
-							data-testid="composer-edit-menu"
-						>
-							<ThemeIcon role="chevron-down" class="size-3.5" />
-						</Button>
-					{/snippet}
-				</Tip>
+				<Button
+					{...props}
+					type="button"
+					variant="outline"
+					size="icon"
+					class="size-11 shrink-0 md:size-8"
+					disabled={busy || deleting}
+					aria-label={m.compose_other_ways_to_publish()}
+					data-testid="composer-edit-menu"
+				>
+					<ThemeIcon role="chevron-down" class="size-3.5" />
+				</Button>
 			{/snippet}
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content class="w-60" align="end">

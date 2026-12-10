@@ -7,7 +7,6 @@
 	 * Fill frame or Keep whole video.
 	 */
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import ColorPicker from '#lib/components/color-picker.svelte';
 	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
@@ -134,21 +133,16 @@
 						}
 					}}
 				/>
-				<Tip label={m.video_editor_project_canvas_background_reset()}>
-					{#snippet trigger(props)}
-						<Button
-							{...props}
-							type="button"
-							variant="ghost"
-							size="icon"
-							class="shrink-0"
-							aria-label={m.video_editor_project_canvas_background_reset()}
-							onclick={() => commitBackground(defaultBackground)}
-						>
-							<ThemeIcon role="undo" class="size-3.5" />
-						</Button>
-					{/snippet}
-				</Tip>
+				<Button
+					type="button"
+					variant="ghost"
+					size="icon"
+					class="shrink-0"
+					aria-label={m.video_editor_project_canvas_background_reset()}
+					onclick={() => commitBackground(defaultBackground)}
+				>
+					<ThemeIcon role="undo" class="size-3.5" />
+				</Button>
 			</div>
 		</div>
 	</section>

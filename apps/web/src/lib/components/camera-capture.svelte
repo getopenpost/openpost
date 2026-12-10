@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { onMount } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import AppSelect from '#lib/components/app-select.svelte';
@@ -259,21 +258,16 @@
 					class="h-11 w-full"
 				/>
 			</label>
-			<Tip label={m.camera_switch()}>
-				{#snippet trigger(tipProps)}
-					<Button
-						{...tipProps}
-						variant="outline"
-						size="icon"
-						class="self-end"
-						onclick={switchFacingMode}
-						aria-label={m.camera_switch()}
-						disabled={loading}
-					>
-						<ThemeIcon role="camera-switch" />
-					</Button>
-				{/snippet}
-			</Tip>
+			<Button
+				variant="outline"
+				size="icon"
+				class="self-end"
+				onclick={switchFacingMode}
+				aria-label={m.camera_switch()}
+				disabled={loading}
+			>
+				<ThemeIcon role="camera-switch" />
+			</Button>
 		</div>
 		<label class="grid gap-1 text-xs text-muted-foreground">
 			<span>{m.common_countdown()}</span>

@@ -239,7 +239,6 @@
 	import { clearActiveMediaDrag } from '#lib/video-editor/media/media-drag.ts';
 	import { mediaPlacement } from '#lib/video-editor/media/media-placement.svelte.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
 	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
 	import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
@@ -3305,23 +3304,15 @@
 								</Button>
 							</DropdownMenu.Content>
 						</DropdownMenu.Root>
-						<Tip
-							label={m.video_editor_delete_marker()}
-							shortcut={formatShortcutBinding(keyboardShortcuts.bindings.REMOVE_MARKER)}
+						<Button
+							variant="ghost"
+							size="icon"
+							class="ms-auto size-7 rounded text-red-300 hover:bg-red-500/15 hover:text-red-200"
+							aria-label={m.video_editor_delete_marker()}
+							onclick={() => markers.deleteTimelineMarker(selectedMarker.id)}
 						>
-							{#snippet trigger(props)}
-								<Button
-									{...props}
-									variant="ghost"
-									size="icon"
-									class="ms-auto size-7 rounded text-red-300 hover:bg-red-500/15 hover:text-red-200"
-									aria-label={m.video_editor_delete_marker()}
-									onclick={() => markers.deleteTimelineMarker(selectedMarker.id)}
-								>
-									<ThemeIcon role="delete" class="size-3.5" />
-								</Button>
-							{/snippet}
-						</Tip>
+							<ThemeIcon role="delete" class="size-3.5" />
+						</Button>
 					</div>
 				{/if}
 

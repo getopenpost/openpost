@@ -9,8 +9,6 @@
 -->
 <script lang="ts" generics="T extends GalleryItem">
 	import { tick, type Snippet } from 'svelte';
-	import { mergeProps } from 'bits-ui';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -432,18 +430,14 @@
 				<Popover.Root>
 					<Popover.Trigger>
 						{#snippet child({ props })}
-							<Tip label={m.video_editor_gallery_filter()}>
-								{#snippet trigger(tipProps)}
-									<Button
-										{...mergeProps(props, tipProps)}
-										size="icon-sm"
-										variant={filterActive ? 'secondary' : 'ghost'}
-										aria-label={m.video_editor_gallery_filter()}
-									>
-										<ThemeIcon role="filter" />
-									</Button>
-								{/snippet}
-							</Tip>
+							<Button
+								{...props}
+								size="icon-sm"
+								variant={filterActive ? 'secondary' : 'ghost'}
+								aria-label={m.video_editor_gallery_filter()}
+							>
+								<ThemeIcon role="filter" />
+							</Button>
 						{/snippet}
 					</Popover.Trigger>
 					<Popover.Content align="end" class="w-60 p-2">
@@ -459,20 +453,15 @@
 				aria-label={m.video_editor_gallery_sections()}
 			>
 				{#if supportsFavorites}
-					<Tip label={m.common_favorites()}>
-						{#snippet trigger(props)}
-							<button
-								{...props}
-								type="button"
-								class="gallery-chip"
-								aria-pressed={favoritesOnly}
-								aria-label={m.common_favorites()}
-								onclick={() => (favoritesOnly = !favoritesOnly)}
-							>
-								<ThemeIcon role="favorite" class="size-3" />
-							</button>
-						{/snippet}
-					</Tip>
+					<button
+						type="button"
+						class="gallery-chip"
+						aria-pressed={favoritesOnly}
+						aria-label={m.common_favorites()}
+						onclick={() => (favoritesOnly = !favoritesOnly)}
+					>
+						<ThemeIcon role="favorite" class="size-3" />
+					</button>
 				{/if}
 				{#if showSectionChips}
 					<button

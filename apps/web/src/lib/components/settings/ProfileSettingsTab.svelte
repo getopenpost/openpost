@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
@@ -394,20 +393,15 @@
 					{profileInitials}
 				</Avatar.Fallback>
 			</Avatar.Root>
-			<Tip label={m.settings_change_profile_picture()}>
-				{#snippet trigger(tipProps)}
-					<button
-						{...tipProps}
-						type="button"
-						data-cuelume-toggle="tap"
-						onclick={openAvatarUploader}
-						class="absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:inset-auto [@media(pointer:coarse)]:end-0 [@media(pointer:coarse)]:bottom-0 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:border-2 [@media(pointer:coarse)]:border-background [@media(pointer:coarse)]:opacity-100"
-						aria-label={m.settings_change_profile_picture()}
-					>
-						<ThemeIcon role="camera" class="size-6" />
-					</button>
-				{/snippet}
-			</Tip>
+			<button
+				type="button"
+				data-cuelume-toggle="tap"
+				onclick={openAvatarUploader}
+				class="absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:inset-auto [@media(pointer:coarse)]:end-0 [@media(pointer:coarse)]:bottom-0 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:border-2 [@media(pointer:coarse)]:border-background [@media(pointer:coarse)]:opacity-100"
+				aria-label={m.settings_change_profile_picture()}
+			>
+				<ThemeIcon role="camera" class="size-6" />
+			</button>
 		</div>
 		<div class="min-w-0 flex-1 space-y-5">
 			<div class="flex flex-wrap gap-2">

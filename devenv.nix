@@ -29,6 +29,8 @@ in
     pkgs.jq
     pkgs.ripgrep
     pkgs.uv
+    # Records CLI demos (tests/capture/cli).
+    pkgs.vhs
   ];
 
   # go.mod pins the patched Go release; fetch it when nixpkgs trails.

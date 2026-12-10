@@ -162,17 +162,17 @@ func (c *Client) completeUpload(ctx context.Context, completeURL, workspaceID st
 	body := map[string]any{"workspace_id": workspaceID, "accept_pending": true}
 	for {
 		var media Media
-		resp, err := c.send(ctx, http.MethodPost, completeURL, body, &media)
+		meta, err := c.send(ctx, http.MethodPost, completeURL, body, &media)
 		if err != nil {
 			return nil, err
 		}
-		if resp.StatusCode != http.StatusAccepted {
+		if meta.StatusCode != http.StatusAccepted {
 			return &media, nil
 		}
 		if !time.Now().Before(deadline) {
 			return nil, errors.New("the upload is still being verified; try again in a few minutes")
 		}
-		timer := time.NewTimer(completePendingDelay(resp.Header.Get("Retry-After")))
+		timer := time.NewTimer(completePendingDelay(meta.Header.Get("Retry-After")))
 		select {
 		case <-ctx.Done():
 			timer.Stop()

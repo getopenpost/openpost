@@ -180,6 +180,21 @@ func TestLoadAndValidateAllowedPrivateNetworks(t *testing.T) {
 	require.EqualError(t, cfg.validateSecurityRuntime(), "OPENPOST_ALLOWED_PRIVATE_CIDRS contains an invalid CIDR")
 }
 
+func TestUploadURLDefaultsToThePublicURLAndMustBeAnOrigin(t *testing.T) {
+	t.Setenv("OPENPOST_PUBLIC_URL", "https://app.openpost.test")
+	require.Equal(t, "https://app.openpost.test", Load().UploadURL)
+
+	t.Setenv("OPENPOST_UPLOAD_URL", "https://upload.openpost.test/")
+	cfg := Load()
+	require.Equal(t, "https://upload.openpost.test", cfg.UploadURL)
+	require.NoError(t, cfg.validateSecurityRuntime())
+
+	for _, invalid := range []string{"upload.openpost.test", "ftp://upload.openpost.test", "https://upload.openpost.test/files"} {
+		cfg.UploadURL = invalid
+		require.EqualError(t, cfg.validateSecurityRuntime(), "OPENPOST_UPLOAD_URL must be an absolute http(s) origin", invalid)
+	}
+}
+
 func TestManagedEditionRejectsAllowedPrivateNetworks(t *testing.T) {
 	cfg := &Config{Edition: EditionCloud, AllowedPrivateCIDRs: []string{"10.7.7.0/24"}}
 

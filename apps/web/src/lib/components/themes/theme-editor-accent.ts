@@ -1,45 +1,20 @@
 import { convert } from '@asamuzakjp/css-color';
-import type {
-	ThemeColorTokens,
-	ThemeManifest,
-	ThemeSchemeManifest
-} from '#lib/themes/contracts.ts';
-
-const ACCENT_COLORS = [
-	'brand',
-	'brandInk',
-	'workspace',
-	'actionLink',
-	'actionLinkHover',
-	'navigationActive',
-	'actionFocal',
-	'actionFocalInk',
-	'actionFocalHover',
-	'actionFocalActive',
-	'caret',
-	'link',
-	'selection',
-	'sidebarActive',
-	'actionOrdinaryHover'
-] as const satisfies readonly (keyof ThemeColorTokens)[];
+import type { ThemeManifest, ThemeSchemeManifest } from '#lib/themes/contracts.ts';
+import { applyThemeBrandColor } from '#lib/themes/index.ts';
 
 export function themeAccentHue(scheme: ThemeSchemeManifest): number {
 	const hue = convert.colorToOklch(scheme.colors.actionFocal)[2];
 	return Number.isFinite(hue) ? Math.round(hue) % 360 : 0;
 }
 
+/**
+ * Turns the brand colour to `hue`, keeping its lightness and chroma. The brand
+ * builder then nudges lightness until every scheme passes its contrast and
+ * texture checks, since a plain hue rotation can leave a fill unreadable.
+ */
 export function updateDitherAccent(theme: ThemeManifest, hue: number): ThemeManifest {
-	const next = structuredClone(theme);
-	for (const scheme of Object.values(next.schemes)) {
-		if (!scheme || scheme.components.decoration !== 'dither') continue;
-		const previousHue = convert.colorToOklch(scheme.colors.actionFocal)[2];
-		for (const key of [...ACCENT_COLORS, 'focus'] as const) {
-			const [lightness, chroma, currentHue, alpha] = convert.colorToOklch(scheme.colors[key]);
-			// Neutral ink stays neutral. Focus keeps its separation from the accent.
-			if (!Number.isFinite(chroma) || chroma < 0.025) continue;
-			const nextHue = key === 'focus' ? (currentHue + hue - previousHue + 360) % 360 : hue;
-			scheme.colors[key] = `oklch(${lightness} ${chroma} ${nextHue} / ${alpha})`;
-		}
-	}
-	return next;
+	const scheme = theme.schemes.light ?? theme.schemes.dark;
+	if (!scheme) return structuredClone(theme);
+	const [lightness, chroma] = convert.colorToOklch(scheme.colors.actionFocal);
+	return applyThemeBrandColor(theme, `oklch(${lightness} ${chroma} ${hue})`);
 }

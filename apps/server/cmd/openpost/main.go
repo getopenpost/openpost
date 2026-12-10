@@ -294,6 +294,7 @@ func main() {
 	e.Use(capturePanics(telemetryRecorder, diagnosticsReporter))
 	e.Use(observeHTTPFailures(telemetryRecorder, diagnosticsReporter))
 	e.Use(middleware.Secure())
+	e.Use(apimiddleware.PrivateResponsesByDefault())
 	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
 		AllowOrigins:     cfg.CORSOrigins,
 		AllowMethods:     []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions},

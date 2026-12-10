@@ -10,7 +10,6 @@
 	import { EditorTabs, LazyPanel } from '#lib/components/editor-density/index.ts';
 	import { List as TabsList, Trigger as TabsTrigger } from '#lib/components/ui/tabs/index.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import PanelResizeHandle from '#lib/components/panel-resize-handle.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '#lib/themes/icons/index.ts';
@@ -243,27 +242,18 @@
 				<div
 					class="flex shrink-0 flex-col items-center gap-1 border-t border-[var(--video-editor-border)] py-2"
 				>
-					<Tip
-						label={m.video_editor_expand_assets_panel()}
-						shortcut={sidebarShortcut}
-						side={tooltipSide}
+					<Button
+						size="icon-sm"
+						variant="ghost"
+						class="shrink-0 text-[var(--video-editor-muted)]"
+						aria-label={m.video_editor_expand_assets_panel()}
+						aria-expanded={!layout.leftSidebarCollapsed}
+						aria-controls="video-editor-assets-panel"
+						data-layout-toggle="expand-left"
+						onclick={() => layout.expandLeftSidebar()}
 					>
-						{#snippet trigger(props)}
-							<Button
-								{...props}
-								size="icon-sm"
-								variant="ghost"
-								class="shrink-0 text-[var(--video-editor-muted)]"
-								aria-label={m.video_editor_expand_assets_panel()}
-								aria-expanded={!layout.leftSidebarCollapsed}
-								aria-controls="video-editor-assets-panel"
-								data-layout-toggle="expand-left"
-								onclick={() => layout.expandLeftSidebar()}
-							>
-								<ThemeIcon role="chevron-right" />
-							</Button>
-						{/snippet}
-					</Tip>
+						<ThemeIcon role="chevron-right" />
+					</Button>
 				</div>
 			{/if}
 		</nav>
@@ -275,22 +265,17 @@
 					{heading}
 				</h2>
 				<div class="hidden shrink-0 items-center gap-1 lg:flex">
-					<Tip label={m.video_editor_collapse_assets_panel()} shortcut={sidebarShortcut}>
-						{#snippet trigger(props)}
-							<Button
-								{...props}
-								size="icon-xs"
-								variant="ghost"
-								aria-label={m.video_editor_collapse_assets_panel()}
-								aria-expanded={!layout.leftSidebarCollapsed}
-								aria-controls="video-editor-assets-panel"
-								data-layout-toggle="collapse-left"
-								onclick={() => layout.toggleLeftSidebar()}
-							>
-								<ThemeIcon role="chevron-left" />
-							</Button>
-						{/snippet}
-					</Tip>
+					<Button
+						size="icon-xs"
+						variant="ghost"
+						aria-label={m.video_editor_collapse_assets_panel()}
+						aria-expanded={!layout.leftSidebarCollapsed}
+						aria-controls="video-editor-assets-panel"
+						data-layout-toggle="collapse-left"
+						onclick={() => layout.toggleLeftSidebar()}
+					>
+						<ThemeIcon role="chevron-left" />
+					</Button>
 				</div>
 			</div>
 			<div

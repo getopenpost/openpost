@@ -976,25 +976,20 @@
 					{m.common_mark_all_read()}
 				</Button>
 			{/if}
-			<Tip label={m.engagement_refresh()}>
-				{#snippet trigger(tipProps)}
-					<Button
-						{...tipProps}
-						variant="outline"
-						size="icon-sm"
-						class="hidden sm:inline-flex"
-						aria-label={m.engagement_refresh()}
-						onclick={refresh}
-						disabled={refreshing || !workspaceId || engagementAllDisabled}
-						data-testid="engagement-refresh"
-					>
-						<ThemeIcon
-							role="refresh"
-							class={refreshing ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
-						/>
-					</Button>
-				{/snippet}
-			</Tip>
+			<Button
+				variant="outline"
+				size="icon-sm"
+				class="hidden sm:inline-flex"
+				aria-label={m.engagement_refresh()}
+				onclick={refresh}
+				disabled={refreshing || !workspaceId || engagementAllDisabled}
+				data-testid="engagement-refresh"
+			>
+				<ThemeIcon
+					role="refresh"
+					class={refreshing ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
+				/>
+			</Button>
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props })}
@@ -1326,27 +1321,18 @@
 								</p>
 							</div>
 							{#if firstItem.provider_post_url}
-								<Tip
-									label={m.engagement_open_provider({
+								<Button
+									href={firstItem.provider_post_url}
+									target="_blank"
+									rel="noreferrer"
+									variant="ghost"
+									size="icon-sm"
+									aria-label={m.engagement_open_provider({
 										platform: getPlatformName(firstItem.platform)
 									})}
 								>
-									{#snippet trigger(tipProps)}
-										<Button
-											{...tipProps}
-											href={firstItem.provider_post_url}
-											target="_blank"
-											rel="noreferrer"
-											variant="ghost"
-											size="icon-sm"
-											aria-label={m.engagement_open_provider({
-												platform: getPlatformName(firstItem.platform)
-											})}
-										>
-											<ThemeIcon role="external-link" class="size-4" />
-										</Button>
-									{/snippet}
-								</Tip>
+									<ThemeIcon role="external-link" class="size-4" />
+								</Button>
 							{/if}
 						</header>
 						<div class="divide-y">
@@ -1410,16 +1396,10 @@
 				{/if}
 			</div>
 			{#if !isRead}
-				<Tip label={m.inbox_read_filter_unread()}>
-					{#snippet trigger(tipProps)}
-						<span
-							{...tipProps}
-							tabindex="-1"
-							class="absolute -start-0.5 -top-0.5 size-2.5 rounded-full border-2 border-card bg-primary"
-							aria-hidden="true"
-						></span>
-					{/snippet}
-				</Tip>
+				<span
+					class="absolute -start-0.5 -top-0.5 size-2.5 rounded-full border-2 border-card bg-primary"
+					aria-hidden="true"
+				></span>
 			{/if}
 		</div>
 		<div class="min-w-0 flex-1">
@@ -1456,43 +1436,33 @@
 					]}
 				>
 					{#if item.can_reply && !isDeleted}
-						<Tip label={m.engagement_reply()} shortcut={formatShortcut('r')}>
-							{#snippet trigger(tipProps)}
-								<Button
-									{...tipProps}
-									variant="ghost"
-									size="sm"
-									aria-keyshortcuts="r"
-									aria-label={m.engagement_reply()}
-									aria-expanded={replyItemId === item.id}
-									onclick={() => openReply(item)}
-								>
-									<ThemeIcon role="reply" class="size-4" /><span class="hidden sm:inline"
-										>{m.engagement_reply()}</span
-									>
-								</Button>
-							{/snippet}
-						</Tip>
+						<Button
+							variant="ghost"
+							size="sm"
+							aria-keyshortcuts="r"
+							aria-label={m.engagement_reply()}
+							aria-expanded={replyItemId === item.id}
+							onclick={() => openReply(item)}
+						>
+							<ThemeIcon role="reply" class="size-4" /><span class="hidden sm:inline"
+								>{m.engagement_reply()}</span
+							>
+						</Button>
 					{/if}
 					{#if (item.can_like && !item.liked) || (item.can_unlike && item.liked)}
-						<Tip label={item.liked ? m.engagement_unlike() : m.engagement_like()}>
-							{#snippet trigger(tipProps)}
-								<Button
-									{...tipProps}
-									variant="ghost"
-									size="icon-sm"
-									aria-pressed={item.liked}
-									aria-label={item.liked ? m.engagement_unlike() : m.engagement_like()}
-									disabled={actionInFlight === item.id}
-									onclick={() => void queueAction(item, item.liked ? 'unlike' : 'like')}
-								>
-									<ThemeIcon
-										role="favorite"
-										class={item.liked ? 'size-4 fill-current text-primary' : 'size-4'}
-									/>
-								</Button>
-							{/snippet}
-						</Tip>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							aria-pressed={item.liked}
+							aria-label={item.liked ? m.engagement_unlike() : m.engagement_like()}
+							disabled={actionInFlight === item.id}
+							onclick={() => void queueAction(item, item.liked ? 'unlike' : 'like')}
+						>
+							<ThemeIcon
+								role="favorite"
+								class={item.liked ? 'size-4 fill-current text-primary' : 'size-4'}
+							/>
+						</Button>
 					{/if}
 					<DropdownMenu.Root>
 						<DropdownMenu.Trigger>
@@ -1697,19 +1667,14 @@
 									focusRow(item.id);
 								}}>{m.common_cancel()}</Button
 							>
-							<Tip label={m.engagement_send_reply()} shortcut={formatShortcut('mod+enter')}>
-								{#snippet trigger(tipProps)}
-									<Button
-										{...tipProps}
-										type="submit"
-										size="sm"
-										aria-keyshortcuts="Meta+Enter Control+Enter"
-										disabled={!replyCanSend(item)}
-									>
-										{m.engagement_send_reply()}
-									</Button>
-								{/snippet}
-							</Tip>
+							<Button
+								type="submit"
+								size="sm"
+								aria-keyshortcuts="Meta+Enter Control+Enter"
+								disabled={!replyCanSend(item)}
+							>
+								{m.engagement_send_reply()}
+							</Button>
 						</div>
 					</div>
 				</form>

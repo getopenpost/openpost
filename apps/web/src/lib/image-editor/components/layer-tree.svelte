@@ -10,7 +10,6 @@
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { useImageEditor } from '../editor.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	import type { ThemeIconRole } from '#lib/themes/contracts.js';
@@ -449,20 +448,15 @@
 					{m.common_selected({ count: editor.selectedLayerIDs.length })}
 				</span>
 			{/if}
-			<Tip label={m.image_editor_add_layer()}>
-				{#snippet trigger(tipProps)}
-					<Button
-						{...tipProps}
-						variant="ghost"
-						size="icon-xs"
-						onclick={() => editor.addEmptyLayer()}
-						disabled={!editor.canEdit}
-						aria-label={m.image_editor_add_layer()}
-					>
-						<ThemeIcon role="add" />
-					</Button>
-				{/snippet}
-			</Tip>
+			<Button
+				variant="ghost"
+				size="icon-xs"
+				onclick={() => editor.addEmptyLayer()}
+				disabled={!editor.canEdit}
+				aria-label={m.image_editor_add_layer()}
+			>
+				<ThemeIcon role="add" />
+			</Button>
 		</div>
 	</div>
 	<div
@@ -631,46 +625,36 @@
 									{:else}
 										<TruncatedName text={layer.name} class="flex-1" />
 									{/if}
-									<Tip label={visibilityLabel(layer)}>
-										{#snippet trigger(tipProps)}
-											<Button
-												{...tipProps}
-												tabindex={-1}
-												variant="ghost"
-												size="icon-xs"
-												class="image-editor-layer-action [@media(pointer:coarse)]:size-11"
-												data-state-active={!layer.visible || undefined}
-												aria-label={visibilityLabel(layer)}
-												onclick={(event) => {
-													event.stopPropagation();
-													editor.updateLayer(layer.id, { visible: !layer.visible });
-												}}
-												disabled={!editor.canEdit}
-											>
-												<ThemeIcon role={layer.visible ? 'eye' : 'eye-off'} />
-											</Button>
-										{/snippet}
-									</Tip>
-									<Tip label={lockLabel(layer)}>
-										{#snippet trigger(tipProps)}
-											<Button
-												{...tipProps}
-												tabindex={-1}
-												variant="ghost"
-												size="icon-xs"
-												class="image-editor-layer-action [@media(pointer:coarse)]:size-11"
-												data-state-active={layer.locked || undefined}
-												aria-label={lockLabel(layer)}
-												onclick={(event) => {
-													event.stopPropagation();
-													editor.updateLayer(layer.id, { locked: !layer.locked });
-												}}
-												disabled={!editor.canEdit}
-											>
-												<ThemeIcon role={layer.locked ? 'lock' : 'lock-open'} />
-											</Button>
-										{/snippet}
-									</Tip>
+									<Button
+										tabindex={-1}
+										variant="ghost"
+										size="icon-xs"
+										class="image-editor-layer-action [@media(pointer:coarse)]:size-11"
+										data-state-active={!layer.visible || undefined}
+										aria-label={visibilityLabel(layer)}
+										onclick={(event) => {
+											event.stopPropagation();
+											editor.updateLayer(layer.id, { visible: !layer.visible });
+										}}
+										disabled={!editor.canEdit}
+									>
+										<ThemeIcon role={layer.visible ? 'eye' : 'eye-off'} />
+									</Button>
+									<Button
+										tabindex={-1}
+										variant="ghost"
+										size="icon-xs"
+										class="image-editor-layer-action [@media(pointer:coarse)]:size-11"
+										data-state-active={layer.locked || undefined}
+										aria-label={lockLabel(layer)}
+										onclick={(event) => {
+											event.stopPropagation();
+											editor.updateLayer(layer.id, { locked: !layer.locked });
+										}}
+										disabled={!editor.canEdit}
+									>
+										<ThemeIcon role={layer.locked ? 'lock' : 'lock-open'} />
+									</Button>
 								</div>
 							{/snippet}
 						</ContextMenu.Trigger>

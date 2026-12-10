@@ -262,19 +262,14 @@
 					>{m.common_mark_all_read()}</span
 				><span class="sr-only sm:hidden">{m.common_mark_all_read()}</span>
 			</Button>
-			<Tip label={m.notifications_open_settings()}>
-				{#snippet trigger(tipProps)}
-					<Button
-						{...tipProps}
-						variant="outline"
-						size="icon"
-						aria-label={m.notifications_open_settings()}
-						onclick={() => void goto(resolve('/settings?tab=notifications' as '/'))}
-					>
-						<ThemeIcon role="settings" class="size-4" />
-					</Button>
-				{/snippet}
-			</Tip>
+			<Button
+				variant="outline"
+				size="icon"
+				aria-label={m.notifications_open_settings()}
+				onclick={() => void goto(resolve('/settings?tab=notifications' as '/'))}
+			>
+				<ThemeIcon role="settings" class="size-4" />
+			</Button>
 		</div>
 	{/snippet}
 
@@ -368,29 +363,23 @@
 										data-notification-id={notification.id}
 										data-unread={unread}
 									>
-										<Tip label={typeLabel}>
-											{#snippet trigger(tipProps)}
-												<span
-													{...tipProps}
-													tabindex="-1"
-													class={[
-														'relative mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md',
-														tone === 'error'
-															? 'bg-destructive/10 text-destructive'
-															: tone === 'warning'
-																? 'bg-amber-500/10 text-amber-700 dark:text-amber-400'
-																: 'bg-muted text-muted-foreground'
-													]}
-													aria-hidden="true"
-												>
-													{#if typeIcon.kind === 'protected'}
-														<ProtectedIcon icon={typeIcon.role} class="size-4" />
-													{:else}
-														<ThemeIcon role={typeIcon.role} class="size-4" />
-													{/if}
-												</span>
-											{/snippet}
-										</Tip>
+										<span
+											class={[
+												'relative mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md',
+												tone === 'error'
+													? 'bg-destructive/10 text-destructive'
+													: tone === 'warning'
+														? 'bg-amber-500/10 text-amber-700 dark:text-amber-400'
+														: 'bg-muted text-muted-foreground'
+											]}
+											aria-hidden="true"
+										>
+											{#if typeIcon.kind === 'protected'}
+												<ProtectedIcon icon={typeIcon.role} class="size-4" />
+											{:else}
+												<ThemeIcon role={typeIcon.role} class="size-4" />
+											{/if}
+										</span>
 										<div class="min-w-0 flex-1">
 											<div class="flex min-w-0 items-start gap-2">
 												{#if canOpen}
@@ -428,16 +417,10 @@
 													{/snippet}
 												</Tip>
 												{#if unread}
-													<Tip label={m.notifications_status_unread()}>
-														{#snippet trigger(tipProps)}
-															<span
-																{...tipProps}
-																tabindex="-1"
-																class="mt-1.5 size-2 shrink-0 rounded-full bg-primary"
-																aria-hidden="true"
-															></span>
-														{/snippet}
-													</Tip>
+													<span
+														class="mt-1.5 size-2 shrink-0 rounded-full bg-primary"
+														aria-hidden="true"
+													></span>
 												{/if}
 											</div>
 											{#if presentation.body}

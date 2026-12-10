@@ -5,7 +5,6 @@
 -->
 <script lang="ts">
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '#lib/themes/icons/index.ts';
@@ -199,23 +198,16 @@
 			</button>
 		</h2>
 	{/if}
-	<Tip label={enabled ? m.video_editor_inspector_disable() : m.video_editor_inspector_enable()}>
-		{#snippet trigger(props)}
-			<button
-				{...props}
-				type="button"
-				class="grid size-6 shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-45 [@media(pointer:coarse)]:size-11"
-				aria-pressed={!enabled}
-				aria-label={enabled
-					? m.video_editor_inspector_disable()
-					: m.video_editor_inspector_enable()}
-				disabled={locked}
-				onclick={() => run('clip.setEnabled', { itemIds: ids, enabled: !enabled })}
-			>
-				<ThemeIcon role={enabled ? 'eye' : 'eye-off'} class="size-3.5" />
-			</button>
-		{/snippet}
-	</Tip>
+	<button
+		type="button"
+		class="grid size-6 shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-45 [@media(pointer:coarse)]:size-11"
+		aria-pressed={!enabled}
+		aria-label={enabled ? m.video_editor_inspector_disable() : m.video_editor_inspector_enable()}
+		disabled={locked}
+		onclick={() => run('clip.setEnabled', { itemIds: ids, enabled: !enabled })}
+	>
+		<ThemeIcon role={enabled ? 'eye' : 'eye-off'} class="size-3.5" />
+	</button>
 	<DropdownMenu.Root onOpenChange={(open) => open && (copied = hasCopiedItemAttributes())}>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props: menuProps })}

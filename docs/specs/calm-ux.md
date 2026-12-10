@@ -30,12 +30,12 @@ OpenPost serves solo founders and creators who do not want to waste time. Small 
 - `EmptyState`: one short title, at most one line of help, and an action when one exists.
 - Rows: one line, title first, status as a quiet badge, metadata in muted text. Hide zero counts.
 - Tooltips are rare. A pointer moving across a page should almost never raise one. Use the shared `Tip` (`#lib/components/ui/tooltip/index.ts`) and never a native `title` for a user-facing hint. One provider in the root layout opens the first tooltip after a 700 ms pause and its neighbours at once.
-  - Icon-only controls whose icon is not self-evident, and any control with a shortcut: its name and shortcut. Editor toolbars and tool rails qualify.
+  - Judge each one as a user would: a control someone clicks often, or whose icon they already know, never gets one. Having a shortcut is not a reason; shortcuts live in the shortcuts dialog.
+  - Editor tools whose icon names a specialist idea (ripple trim, linked selection, mark in and out, corner pin, white point): its name, shortcut and one short sentence as `hint`.
   - Truncated names: the full text, only when cut off (`TruncatedText`, `TruncatedName`).
-  - Status glyphs with no text, such as an unread dot, a lock or save state: the state in words.
-  - Disabled controls: why, in a few words. Wrap a disabled button so the tooltip still opens. Show nothing while the control is enabled.
-  - Options whose label needs context, such as an export format or a term like ripple delete: one short sentence as `hint`.
-  - No tooltip on self-evident icons (close, dismiss, clear, remove, delete, more actions, back, previous and next, search, password reveal, edit, favorite, drag handles), on anything with a visible label (buttons, rows, cards, tiles, tabs, headings, inputs), on direct-manipulation handles (trim, fade, keyframe, marker and resize handles, empty canvases), or as a second copy of visible text. Never hold information a task needs (touch users cannot hover; use `HintButton` in editor panels for that), and never put actions in a tooltip.
+  - Glyphs that are the only place a fact appears: an account avatar with no name beside it, a relative time's full date, a warning or caveat icon.
+  - Disabled controls: why, in a few words. Wrap a disabled button so the tooltip still opens. Show nothing while the control is enabled, and nothing that only says there is nothing to undo.
+  - No tooltip on common icons (settings, preview, refresh, undo and redo, play and transport, zoom, fullscreen, mute, add, upload, download, copy, duplicate, delete, archive, reset, visibility, lock, alignment, shapes, panel collapse, close, more actions, search, edit, favorite, drag handles), on anything with a visible label (buttons, rows, cards, tiles, tabs, headings, inputs), on unread dots and other states a list already shows, on direct-manipulation handles, or as a second copy of visible text. Never hold information a task needs (touch users cannot hover; use `HintButton` in editor panels for that), and never put actions in a tooltip.
 
 ## Navigation
 

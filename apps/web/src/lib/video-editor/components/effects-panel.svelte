@@ -723,29 +723,20 @@
 						</button>
 					{/snippet}
 				</Tip>
-				<Tip
-					label={allEffectsEnabled
+				<button
+					type="button"
+					class="flex size-7 shrink-0 items-center justify-center rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
+					disabled={selectedEffectItemIds.length === 0}
+					aria-label={allEffectsEnabled
 						? m.video_editor_effects_disable_all()
 						: m.video_editor_effects_enable_all()}
+					onclick={toggleAllEffects}
 				>
-					{#snippet trigger(props)}
-						<button
-							{...props}
-							type="button"
-							class="flex size-7 shrink-0 items-center justify-center rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
-							disabled={selectedEffectItemIds.length === 0}
-							aria-label={allEffectsEnabled
-								? m.video_editor_effects_disable_all()
-								: m.video_editor_effects_enable_all()}
-							onclick={toggleAllEffects}
-						>
-							{#if allEffectsEnabled}<ThemeIcon role="eye-off" class="size-3.5" />{:else}<ThemeIcon
-									role="eye"
-									class="size-3.5"
-								/>{/if}
-						</button>
-					{/snippet}
-				</Tip>
+					{#if allEffectsEnabled}<ThemeIcon role="eye-off" class="size-3.5" />{:else}<ThemeIcon
+							role="eye"
+							class="size-3.5"
+						/>{/if}
+				</button>
 			{/if}
 		</div>
 	{/if}
@@ -842,29 +833,20 @@
 										</span>
 									{:else}
 										<div class="flex shrink-0 items-center">
-											<Tip
-												label={effect.enabled
+											<button
+												type="button"
+												class="flex size-[22px] items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+												aria-label={effect.enabled
 													? m.video_editor_effects_disable()
 													: m.video_editor_effects_enable()}
+												onclick={() => toggleStackEffect(effect)}
 											>
-												{#snippet trigger(props)}
-													<button
-														{...props}
-														type="button"
-														class="flex size-[22px] items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-														aria-label={effect.enabled
-															? m.video_editor_effects_disable()
-															: m.video_editor_effects_enable()}
-														onclick={() => toggleStackEffect(effect)}
-													>
-														{#if effect.enabled}
-															<ThemeIcon role="eye" class="size-3.5" />
-														{:else}
-															<ThemeIcon role="eye-off" class="size-3.5" />
-														{/if}
-													</button>
-												{/snippet}
-											</Tip>
+												{#if effect.enabled}
+													<ThemeIcon role="eye" class="size-3.5" />
+												{:else}
+													<ThemeIcon role="eye-off" class="size-3.5" />
+												{/if}
+											</button>
 											<DropdownMenu.Root>
 												<DropdownMenu.Trigger>
 													{#snippet child({ props })}
@@ -990,18 +972,13 @@
 												: m.video_editor_effects_choose_lut()}</button
 										>
 										{#if typeof effect.params.lutName === 'string' && effect.params.lutName.length > 0}
-											<Tip label={m.video_editor_effects_lut_reset()}>
-												{#snippet trigger(props)}
-													<button
-														{...props}
-														type="button"
-														class="flex size-[22px] shrink-0 items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)]"
-														aria-label={m.video_editor_effects_lut_reset()}
-														onclick={() => resetLut(effect)}
-														><ThemeIcon role="undo" class="size-3" /></button
-													>
-												{/snippet}
-											</Tip>
+											<button
+												type="button"
+												class="flex size-[22px] shrink-0 items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)]"
+												aria-label={m.video_editor_effects_lut_reset()}
+												onclick={() => resetLut(effect)}
+												><ThemeIcon role="undo" class="size-3" /></button
+											>
 										{/if}
 									</div>
 									{#if lutStatusEffectId === effect.id && lutStatus}

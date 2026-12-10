@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import { mergeProps } from 'bits-ui';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import AsyncActionButton from './async-action-button.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
@@ -25,8 +24,6 @@
 		publishDisabledReason?: string;
 		/** Why the primary action cannot run yet. The blocked primary stays focusable and lists them. */
 		blockedReasons?: string[];
-		/** Keyboard shortcut for the primary action, shown in its tooltip. */
-		shortcutHint?: string;
 		class?: string;
 		onSchedule: () => void;
 		onQuickSchedule: () => void | Promise<void>;
@@ -52,7 +49,6 @@
 		scheduleDisabledReason = '',
 		publishDisabledReason = '',
 		blockedReasons = [],
-		shortcutHint = '',
 		class: className = '',
 		onSchedule,
 		onQuickSchedule,
@@ -103,11 +99,7 @@
 		</Tooltip.Root>
 		<span id={blockedDescriptionId} class="sr-only">{reasons.join(' ')}</span>
 	{:else}
-		<Tip
-			label={quickScheduleLabel}
-			hint={canQuickSchedule ? '' : quickScheduleDisabledReason}
-			shortcut={canQuickSchedule ? shortcutHint : ''}
-		>
+		<Tip label={canQuickSchedule ? '' : quickScheduleDisabledReason}>
 			{#snippet trigger(tipProps)}
 				<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -135,22 +127,18 @@
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
-				<Tip label={moreLabel}>
-					{#snippet trigger(tipProps)}
-						<Button
-							{...mergeProps(tipProps, props)}
-							type="button"
-							variant="outline"
-							size="icon"
-							class="size-11 shrink-0 md:size-8"
-							disabled={busy || deleting}
-							aria-label={moreLabel}
-							data-testid="composer-delivery-menu"
-						>
-							<ThemeIcon role="chevron-down" class="size-3.5" />
-						</Button>
-					{/snippet}
-				</Tip>
+				<Button
+					{...props}
+					type="button"
+					variant="outline"
+					size="icon"
+					class="size-11 shrink-0 md:size-8"
+					disabled={busy || deleting}
+					aria-label={moreLabel}
+					data-testid="composer-delivery-menu"
+				>
+					<ThemeIcon role="chevron-down" class="size-3.5" />
+				</Button>
 			{/snippet}
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content class="w-64" align="end">

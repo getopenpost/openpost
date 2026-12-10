@@ -290,19 +290,14 @@
 										</div>
 										<div class="flex shrink-0 gap-0.5">
 											{#if job.status === 'failed' || job.status === 'cancelled'}
-												<Tip label={m.video_editor_queue_retry()}>
-													{#snippet trigger(props)}
-														<Button
-															{...props}
-															variant="ghost"
-															size="icon-xs"
-															aria-label={m.video_editor_queue_retry()}
-															onclick={() => renderQueueStore.retry(job.id)}
-														>
-															<ThemeIcon role="refresh" />
-														</Button>
-													{/snippet}
-												</Tip>
+												<Button
+													variant="ghost"
+													size="icon-xs"
+													aria-label={m.video_editor_queue_retry()}
+													onclick={() => renderQueueStore.retry(job.id)}
+												>
+													<ThemeIcon role="refresh" />
+												</Button>
 												<Button
 													variant="ghost"
 													size="icon-xs"

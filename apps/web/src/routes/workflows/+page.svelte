@@ -302,8 +302,7 @@
 								><ThemeIcon role="chevron-right" class="size-4 shrink-0" /></a
 							>
 							{#if workspaceCtx.currentWorkspace?.role === 'admin'}<Tip
-									label={m.common_delete()}
-									hint={workflow.enabled ? m.workflows_pause_to_delete() : ''}
+									label={workflow.enabled ? m.workflows_pause_to_delete() : ''}
 								>
 									{#snippet trigger(tipProps)}
 										<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->

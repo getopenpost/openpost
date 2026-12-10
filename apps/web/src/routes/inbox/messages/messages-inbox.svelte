@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import {
@@ -879,24 +878,19 @@
 			issues={collectionIssues}
 			description={m.messages_collection_issues_description()}
 		/>
-		<Tip label={m.messaging_refresh()}>
-			{#snippet trigger(tipProps)}
-				<Button
-					{...tipProps}
-					variant="outline"
-					size="icon-sm"
-					aria-label={m.messaging_refresh()}
-					onclick={refresh}
-					disabled={refreshing || !workspaceId || messagingAllDisabled}
-					data-testid="messages-refresh"
-				>
-					<ThemeIcon
-						role="refresh"
-						class={refreshing ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
-					/>
-				</Button>
-			{/snippet}
-		</Tip>
+		<Button
+			variant="outline"
+			size="icon-sm"
+			aria-label={m.messaging_refresh()}
+			onclick={refresh}
+			disabled={refreshing || !workspaceId || messagingAllDisabled}
+			data-testid="messages-refresh"
+		>
+			<ThemeIcon
+				role="refresh"
+				class={refreshing ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
+			/>
+		</Button>
 	{/snippet}
 
 	{#snippet navigation()}
@@ -1076,16 +1070,10 @@
 											>{counterpartLabel(conversation)}</span
 										>
 										{#if conversation.unread_count > 0}
-											<Tip label={m.inbox_read_filter_unread()}>
-												{#snippet trigger(tipProps)}
-													<span
-														{...tipProps}
-														tabindex="-1"
-														class="ms-auto size-2 shrink-0 rounded-full bg-primary"
-														aria-hidden="true"
-													></span>
-												{/snippet}
-											</Tip>
+											<span
+												class="ms-auto size-2 shrink-0 rounded-full bg-primary"
+												aria-hidden="true"
+											></span>
 										{/if}
 									</span>
 									<span class="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">
@@ -1117,19 +1105,14 @@
 								<h2 class="truncate text-sm font-semibold">{counterpartLabel(selected)}</h2>
 								<p class="truncate text-xs text-muted-foreground">{selected.counterpart_handle}</p>
 							</div>
-							<Tip label={selected.archived_at ? m.messages_restore() : m.messages_archive()}>
-								{#snippet trigger(tipProps)}
-									<Button
-										{...tipProps}
-										variant="ghost"
-										size="icon"
-										aria-label={selected.archived_at ? m.messages_restore() : m.messages_archive()}
-										onclick={() => void setArchived(selected)}
-									>
-										<ThemeIcon role="archive" class="size-4" />
-									</Button>
-								{/snippet}
-							</Tip>
+							<Button
+								variant="ghost"
+								size="icon"
+								aria-label={selected.archived_at ? m.messages_restore() : m.messages_archive()}
+								onclick={() => void setArchived(selected)}
+							>
+								<ThemeIcon role="archive" class="size-4" />
+							</Button>
 						</header>
 
 						<div
@@ -1320,20 +1303,15 @@
 												}
 											}}
 										/>
-										<Tip label={sendUncertain ? m.common_retry() : m.messages_send()} shortcut="↵">
-											{#snippet trigger(tipProps)}
-												<Button
-													{...tipProps}
-													type="submit"
-													size="icon"
-													class="mb-0.5 shrink-0"
-													disabled={sending || !replyBody.trim() || messagingAllDisabled}
-													aria-label={sendUncertain ? m.common_retry() : m.messages_send()}
-												>
-													<ThemeIcon role="send" class="size-4" />
-												</Button>
-											{/snippet}
-										</Tip>
+										<Button
+											type="submit"
+											size="icon"
+											class="mb-0.5 shrink-0"
+											disabled={sending || !replyBody.trim() || messagingAllDisabled}
+											aria-label={sendUncertain ? m.common_retry() : m.messages_send()}
+										>
+											<ThemeIcon role="send" class="size-4" />
+										</Button>
 									</form>
 								{/if}
 							</div>

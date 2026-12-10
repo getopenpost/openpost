@@ -56,7 +56,17 @@ export function getSettingsInitialLoadPlan(
 ): SettingsInitialLoadPlan {
 	switch (tab) {
 		case 'notifications':
-			return scopedPlan(tab, scope.userID, [SETTINGS_INITIAL_LOAD_PARTICIPANT.notifications]);
+			return scopedPlan(
+				tab,
+				`${scope.userID}:${scope.workspaceID}:${scope.canEditQueue ? 'queue' : ''}`,
+				[
+					SETTINGS_INITIAL_LOAD_PARTICIPANT.notifications,
+					...(scope.canEditQueue && scope.workspaceID
+						? [SETTINGS_INITIAL_LOAD_PARTICIPANT.queueReminders]
+						: [])
+				],
+				Boolean(scope.userID)
+			);
 		case 'security':
 			return scopedPlan(tab, scope.userID, [
 				SETTINGS_INITIAL_LOAD_PARTICIPANT.security,
@@ -77,15 +87,7 @@ export function getSettingsInitialLoadPlan(
 		case 'reposts':
 			return scopedPlan(tab, scope.workspaceID, [SETTINGS_INITIAL_LOAD_PARTICIPANT.reposts]);
 		case 'schedule':
-			return scopedPlan(
-				tab,
-				`${scope.workspaceID}:${scope.canEditQueue ? 'queue' : ''}`,
-				[
-					SETTINGS_INITIAL_LOAD_PARTICIPANT.schedule,
-					...(scope.canEditQueue ? [SETTINGS_INITIAL_LOAD_PARTICIPANT.queueReminders] : [])
-				],
-				Boolean(scope.workspaceID)
-			);
+			return scopedPlan(tab, scope.workspaceID, [SETTINGS_INITIAL_LOAD_PARTICIPANT.schedule]);
 		case 'members':
 			return scopedPlan(tab, scope.workspaceID, [SETTINGS_INITIAL_LOAD_PARTICIPANT.members]);
 		case 'plan':

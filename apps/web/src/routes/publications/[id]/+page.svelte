@@ -41,7 +41,7 @@
 	import { publicationStatusLabel, publicationStatusTone } from '#lib/publication-status.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-	import { isConfinedClient } from '#lib/app-navigation.ts';
+	import { isConfinedApprover } from '#lib/app-navigation.ts';
 	import { auth, type AuthIdentityToken } from '#lib/stores/auth.ts';
 	import { openPostQueryKeys, seedPublicationDetail } from '@openpost/query-catalog';
 	import { publicationActivityOccurrence } from '#lib/publication-calendar.ts';
@@ -91,7 +91,7 @@
 	const accountsQuery = createQuery(() => ({
 		...workspaceAccountsQueryOptions(queryAPI, publicationWorkspaceId),
 		// A confined client cannot read the workspace's connected accounts.
-		enabled: Boolean(publicationWorkspaceId) && !isConfinedClient(workspaceCtx.currentWorkspace)
+		enabled: Boolean(publicationWorkspaceId) && !isConfinedApprover(workspaceCtx.currentWorkspace)
 	}));
 	const canEdit = $derived(Boolean(workspaceCtx.currentWorkspace?.can_edit));
 	type Rendition = NonNullable<Publication['renditions']>[number];

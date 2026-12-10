@@ -29,7 +29,7 @@ const (
 	// LevelAdminister so a role can be trusted with a decision without being
 	// trusted with the workspace.
 	LevelApprove Level = "approve"
-	// LevelReview is the scoped read a review-only client keeps. Every role
+	// LevelReview is the scoped read a review-only approver keeps. Every role
 	// that reads the workspace satisfies it, so asking for it instead of
 	// LevelRead never widens access. An endpoint that asks for it accepts a
 	// duty: when Decision.ReviewOnly is set it must confine what it returns to
@@ -64,8 +64,8 @@ type Decision struct {
 	Level   Level
 	Role    string
 	Reason  string
-	// ReviewOnly reports that the member is a client in a workspace that
-	// confines clients to review. It is set whenever membership resolves,
+	// ReviewOnly reports that the member is an approver in a workspace that
+	// confines approvers to review. It is set whenever membership resolves,
 	// whether or not the requested level was allowed.
 	ReviewOnly     bool
 	SSORequired    bool
@@ -161,7 +161,7 @@ func (a Authorizer) Authorize(ctx context.Context, workspaceID string, actor Act
 		return Decision{}, err
 	}
 	decision.Role = member.Role
-	decision.ReviewOnly, err = a.clientReviewOnly(ctx, workspaceID, member.Role)
+	decision.ReviewOnly, err = a.approverReviewOnly(ctx, workspaceID, member.Role)
 	if err != nil {
 		return Decision{}, err
 	}
@@ -225,7 +225,7 @@ func (a Authorizer) AuthorizeStored(ctx context.Context, authority StoredAuthori
 		return Decision{}, err
 	}
 	decision.Role = member.Role
-	reviewOnly, err := a.clientReviewOnly(ctx, authority.WorkspaceID, member.Role)
+	reviewOnly, err := a.approverReviewOnly(ctx, authority.WorkspaceID, member.Role)
 	if err != nil {
 		return Decision{}, err
 	}
@@ -240,41 +240,41 @@ func (a Authorizer) AuthorizeStored(ctx context.Context, authority StoredAuthori
 	return decision, nil
 }
 
-// clientReviewOnly reports whether this member is a client in a workspace that
-// confines clients to review. Only the client role is ever confined, so other
+// approverReviewOnly reports whether this member is an approver in a workspace that
+// confines approvers to review. Only the approver role is ever confined, so other
 // roles skip the lookup. A missing workspace row confines nobody: membership
 // was already required, and a member of no workspace reaches no content.
-func (a Authorizer) clientReviewOnly(ctx context.Context, workspaceID, role string) (bool, error) {
-	if role != models.WorkspaceRoleClient {
+func (a Authorizer) approverReviewOnly(ctx context.Context, workspaceID, role string) (bool, error) {
+	if role != models.WorkspaceRoleApprover {
 		return false, nil
 	}
 	return a.db.NewSelect().Model((*models.Workspace)(nil)).
-		Where("id = ? AND client_review_only = ?", workspaceID, true).
+		Where("id = ? AND approver_review_only = ?", workspaceID, true).
 		Exists(ctx)
 }
 
-// ConfinedToReview reports whether the user holds the client role in a
-// workspace that confines clients to review. Code that addresses members
+// ConfinedToReview reports whether the user holds the approver role in a
+// workspace that confines approvers to review. Code that addresses members
 // without a request, such as notification producers, asks it before handing a
 // member something from outside the review scope. It ignores membership
-// status on purpose, so a suspended client is treated as confined too.
+// status on purpose, so a suspended approver is treated as confined too.
 func ConfinedToReview(ctx context.Context, db bun.IDB, workspaceID, userID string) (bool, error) {
 	return db.NewSelect().TableExpr("workspace_members AS member").
 		Join("JOIN workspaces AS workspace ON workspace.id = member.workspace_id").
-		Where("member.workspace_id = ? AND member.user_id = ? AND member.role = ?", workspaceID, userID, models.WorkspaceRoleClient).
-		Where("workspace.client_review_only = ?", true).
+		Where("member.workspace_id = ? AND member.user_id = ? AND member.role = ?", workspaceID, userID, models.WorkspaceRoleApprover).
+		Where("workspace.approver_review_only = ?", true).
 		Exists(ctx)
 }
 
 // memberHoldsLevel reports whether a member may act at the level: the role must
-// grant it, and a review-only client must also keep it.
+// grant it, and a review-only approver must also keep it.
 func memberHoldsLevel(role string, level Level, reviewOnly bool) bool {
 	return roleMeetsLevel(role, level) && (!reviewOnly || reviewOnlyKeepsLevel(level))
 }
 
-// reviewOnlyKeepsLevel lists the levels a review-only client still holds. It is
+// reviewOnlyKeepsLevel lists the levels a review-only approver still holds. It is
 // an allowlist on purpose: a level added to this package later is denied to
-// review-only clients until someone decides otherwise here.
+// review-only approvers until someone decides otherwise here.
 func reviewOnlyKeepsLevel(level Level) bool {
 	switch normalizeLevel(level) {
 	case LevelReview, LevelApprove:
@@ -321,15 +321,15 @@ func roleMeetsLevel(role string, level Level) bool {
 	case LevelRead, LevelReview:
 		return role == models.WorkspaceRoleAdmin ||
 			role == models.WorkspaceRoleEditor ||
-			role == models.WorkspaceRoleClient ||
+			role == models.WorkspaceRoleApprover ||
 			role == models.WorkspaceRoleViewer
 	case LevelConnect:
 		return role == models.WorkspaceRoleAdmin ||
 			role == models.WorkspaceRoleEditor ||
-			role == models.WorkspaceRoleClient
+			role == models.WorkspaceRoleApprover
 	case LevelApprove:
 		return role == models.WorkspaceRoleAdmin ||
-			role == models.WorkspaceRoleClient
+			role == models.WorkspaceRoleApprover
 	case LevelEdit:
 		return role == models.WorkspaceRoleAdmin || role == models.WorkspaceRoleEditor
 	case LevelAdminister:
@@ -355,7 +355,7 @@ func RoleMeetsLevel(role string, level Level) bool {
 var knownRoles = []string{
 	models.WorkspaceRoleAdmin,
 	models.WorkspaceRoleEditor,
-	models.WorkspaceRoleClient,
+	models.WorkspaceRoleApprover,
 	models.WorkspaceRoleViewer,
 }
 

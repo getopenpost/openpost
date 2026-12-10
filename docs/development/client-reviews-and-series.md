@@ -24,7 +24,7 @@ Same-series posts cannot share a workspace-local date, including posts already s
 
 ## Required client approval is explicit
 
-The client role can read workspace content, connect or reconnect accounts, and decide assigned reviews. It cannot author posts, disconnect accounts, administer the workspace or publish. An editor or admin explicitly sends a saved draft to one active client. Ordinary posts have no review requirement.
+The approver role can read workspace content, connect or reconnect accounts, and decide assigned reviews. It cannot author posts, disconnect accounts, administer the workspace or publish. An editor or admin explicitly sends a saved draft to one active client. Ordinary posts have no review requirement.
 
 The submitted snapshot is immutable. The record also pins effective destination text, media, settings, account identity and provider policy fingerprints. This catches changes to inherited library media text even when no Publication edit occurs. The assigned active client can approve or request changes. Identical lost-response retries return the same submission or decision. Neither action creates delivery jobs.
 
@@ -34,27 +34,27 @@ Queue admission and fresh provider send/resume paths require the current approva
 
 Automatic native reposts of reviewed posts are blocked because a new placement is outside the submitted version. Create a separate post and submit it instead. Explicit Inbox replies are separately authored conversation actions, not client-approved variants of the parent post. Delegated external-app credentials cannot call review operations; the existing operation allowlist fails closed. Human session and personal API-token callers remain subject to the same membership and reviewer checks.
 
-## Review-only client access
+## Review-only approver access
 
-`workspaces.client_review_only` (migration 0072, default false) confines members with the client role. An admin changes it with `client_review_only` on `PATCH /workspaces/{id}/settings`; every member reads it on the settings read and on app bootstrap. Each workspace in the workspace list also carries `review_only_access`, true when the caller is a confined client there. The setting applies per workspace, so the same person can be confined in one workspace and an ordinary client in another.
+`workspaces.approver_review_only` (migration 0072, renamed in 0074, default false) confines members with the approver role. An admin changes it with `approver_review_only` on `PATCH /workspaces/{id}/settings`; every member reads it on the settings read and on app bootstrap. Each workspace in the workspace list also carries `review_only_access`, true when the caller is a confined approver there. The setting applies per workspace, so the same person can be confined in one workspace and an ordinary client in another.
 
-The rule is enforced by `workspaceaccess.Authorize` and `AuthorizeStored`, not by individual handlers. A confined client holds two levels only: `LevelApprove` and `LevelReview`. Every other level is refused, including `LevelRead` and `LevelConnect`, so an endpoint that was never considered for confined clients is closed to them. `reviewOnlyKeepsLevel` is an allowlist; a level added later is refused until it is listed there. Personal API tokens resolve to the same member and get the same answer. An external application acts at administer level, which a client never holds.
+The rule is enforced by `workspaceaccess.Authorize` and `AuthorizeStored`, not by individual handlers. A confined approver holds two levels only: `LevelApprove` and `LevelReview`. Every other level is refused, including `LevelRead` and `LevelConnect`, so an endpoint that was never considered for confined approvers is closed to them. `reviewOnlyKeepsLevel` is an allowlist; a level added later is refused until it is listed there. Personal API tokens resolve to the same member and get the same answer. An external application acts at administer level, which a client never holds.
 
-`LevelReview` is the scoped read. Every role that reads the workspace holds it. An endpoint that asks for it, through `requireReviewScope`, must confine a confined client to the review scope or to the caller's own records. The scope lives in `publicationauth/review_scope.go`:
+`LevelReview` is the scoped read. Every role that reads the workspace holds it. An endpoint that asks for it, through `requireReviewScope`, must confine a confined approver to the review scope or to the caller's own records. The scope lives in `publicationauth/review_scope.go`:
 
-- A post is in scope when the client is the assigned reviewer of any review of it, pending or decided, or when its status is `scheduled`, `publishing` or `published`. Draft, ready and failed posts are out of scope unless assigned.
-- A media file is in scope when it is attached to a post in scope, or appears in a version submitted to that client.
+- A post is in scope when the approver is the assigned reviewer of any review of it, pending or decided, or when its status is `scheduled`, `publishing` or `published`. Draft, ready and failed posts are out of scope unless assigned.
+- A media file is in scope when it is attached to a post in scope, or appears in a version submitted to that approver.
 - A post or file out of scope is answered as not found, the same as one that does not exist. Lists are filtered and their counts cover the visible rows only.
 
-Endpoints a confined client reaches: the workspace list, app bootstrap and workspace settings read; their own notifications; the post list and single post read; the reviews of a visible post, limited to those assigned to them; media file, thumbnail and poster reads; the review inbox, approve-all and the single decision. `TestReviewOnlyReachableEndpointsAreListed` fails when another file starts using the scoped read.
+Endpoints a confined approver reaches: the workspace list, app bootstrap and workspace settings read; their own notifications; the post list and single post read; the reviews of a visible post, limited to those assigned to them; media file, thumbnail and poster reads; the review inbox, approve-all and the single decision. `TestReviewOnlyReachableEndpointsAreListed` fails when another file starts using the scoped read.
 
 Every review response carries `requested_by_name`, the sender's display name or username, so the review page never needs the team list. It is empty when the sender has set neither; the email address is never used.
 
 Only a signed-in browser session can turn the setting off, the same rule as `require_client_review`. An API or CLI credential can turn it on.
 
-Notification producers address every active member of a workspace without a request, so `workspaceaccess.Authorize` never sees them. `notifications.createWithDB` asks `workspaceaccess.ConfinedToReview` and drops every workspace topic outside `reviewOnlyClientTopics` for a confined client, in-app and by email. A new topic stays private until it is listed there.
+Notification producers address every active member of a workspace without a request, so `workspaceaccess.Authorize` never sees them. `notifications.createWithDB` asks `workspaceaccess.ConfinedToReview` and drops every workspace topic outside `reviewOnlyApproverTopics` for a confined approver, in-app and by email. A new topic stays private until it is listed there.
 
-`internal/api/review_only_sweep_test.go` registers the whole router and calls every operation as a confined client against a private draft, its media file, the workspace account and the admin. An operation must answer 403 or 404, or be listed in `reviewOnlySweepReachable` with the decision taken, or in `reviewOnlySweepNotExercised` when the generated request cannot get past validation, a fresh-password check or an unwired service. The second list is not proof of safety. The sweep does not cover the legacy Echo routes, MCP tools, or records whose fixture id is of another kind (prompts, social sets, media tags, workflows), which answer 404 either way.
+`internal/api/review_only_sweep_test.go` registers the whole router and calls every operation as a confined approver against a private draft, its media file, the workspace account and the admin. An operation must answer 403 or 404, or be listed in `reviewOnlySweepReachable` with the decision taken, or in `reviewOnlySweepNotExercised` when the generated request cannot get past validation, a fresh-password check or an unwired service. The second list is not proof of safety. The sweep does not cover the legacy Echo routes, MCP tools, or records whose fixture id is of another kind (prompts, social sets, media tags, workflows), which answer 404 either way.
 
 Turning the setting on does not revoke anything already issued. Signed media URLs that were handed out earlier stay valid until they expire, and notifications delivered before the setting was turned on stay in the client's list.
 

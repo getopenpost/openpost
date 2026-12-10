@@ -110,12 +110,13 @@ type WorkspaceResponse struct {
 	AvatarURL            string `json:"avatar_url"`
 	Color                string `json:"color"`
 	WorkspaceCreatedAt   string `json:"created_at"`
-	Role                 string `json:"role" enum:"admin,editor,client,viewer" doc:"Current user's workspace role"`
+	Role                 string `json:"role" enum:"admin,editor,approver,viewer" doc:"Current user's workspace role"`
+	OrganizationRole     string `json:"organization_role" enum:"owner,admin,member" doc:"Current user's role in the workspace's Organization"`
 	CanEdit              bool   `json:"can_edit" doc:"Whether the current user can change workspace content"`
 	CanConnect           bool   `json:"can_connect" doc:"Whether the current user can connect or reconnect social accounts"`
 	ClientReviewsEnabled bool   `json:"client_reviews_enabled,omitempty" doc:"Whether this deployment accepts new client review requests"`
 	CanApprove           bool   `json:"can_approve" doc:"Whether the current user can decide an assigned publication review"`
-	ReviewOnlyAccess     bool   `json:"review_only_access" doc:"Whether the current user is a client limited to posts sent to them for review plus scheduled and published posts. Everything else in the workspace is refused."`
+	ReviewOnlyAccess     bool   `json:"review_only_access" doc:"Whether the current user is an approver limited to posts sent to them for review plus scheduled and published posts. Everything else in the workspace is refused."`
 	SSORequired          bool   `json:"sso_required" doc:"Whether this workspace requires organization SSO"`
 	SSOAuthenticated     bool   `json:"sso_authenticated" doc:"Whether the current credential satisfies organization SSO"`
 	SSOProviderID        string `json:"sso_provider_id,omitempty" doc:"Identity provider required for this workspace"`
@@ -268,9 +269,10 @@ type OrganizationTeamInput struct {
 }
 
 type OrganizationMemberResponse struct {
-	UserID string `json:"user_id" doc:"User ID"`
-	Email  string `json:"email" doc:"User email"`
-	Role   string `json:"role" doc:"Organization role"`
+	UserID      string `json:"user_id" doc:"User ID"`
+	Email       string `json:"email" doc:"User email"`
+	DisplayName string `json:"display_name" doc:"User display name; empty when the user has not set one"`
+	Role        string `json:"role" enum:"owner,admin,member" doc:"Organization role"`
 }
 
 type OrganizationTeamOutput struct {
@@ -285,7 +287,7 @@ type WorkspaceMemberResponse struct {
 	Email         string  `json:"email" doc:"User email"`
 	DisplayName   string  `json:"display_name" doc:"User display name; empty when the user has not set one"`
 	AvatarURL     string  `json:"avatar_url" doc:"Profile avatar URL; empty when the user has none"`
-	Role          string  `json:"role" enum:"admin,editor,client,viewer" doc:"Workspace role"`
+	Role          string  `json:"role" enum:"admin,editor,approver,viewer" doc:"Workspace role"`
 	Status        string  `json:"status" enum:"active,inactive" doc:"Workspace access state"`
 	CreatedAt     string  `json:"created_at" doc:"When access was first granted"`
 	UpdatedAt     string  `json:"updated_at" doc:"When access last changed"`
@@ -322,7 +324,7 @@ type WorkspaceTeamOutput struct {
 type WorkspaceTeamInput struct {
 	PathID string `path:"id" doc:"Workspace ID"`
 	Query  string `query:"q" maxLength:"200" doc:"Case-insensitive member or invitation email search"`
-	Role   string `query:"role" enum:"all,admin,editor,client,viewer" default:"all" doc:"Filter by role"`
+	Role   string `query:"role" enum:"all,admin,editor,approver,viewer" default:"all" doc:"Filter by role"`
 	Status string `query:"status" enum:"all,active,inactive,pending,created,queued,sent,delivered,delivery_failed,delivery_unavailable,expired,revoked,accepted" default:"all" doc:"Filter by member access or exact invitation lifecycle state"`
 }
 
@@ -330,7 +332,7 @@ type CreateWorkspaceInvitationInput struct {
 	PathID string `path:"id" doc:"Workspace ID"`
 	Body   struct {
 		Email string `json:"email" format:"email" doc:"Email address to invite"`
-		Role  string `json:"role" enum:"admin,editor,client,viewer" doc:"Workspace role to grant"`
+		Role  string `json:"role" enum:"admin,editor,approver,viewer" doc:"Workspace role to grant"`
 	}
 }
 
@@ -362,7 +364,7 @@ type UpdateWorkspaceMemberInput struct {
 	PathID string `path:"id" doc:"Workspace ID"`
 	UserID string `path:"user_id" doc:"Workspace member user ID"`
 	Body   struct {
-		Role   string `json:"role,omitempty" enum:"admin,editor,client,viewer" doc:"Replacement workspace role"`
+		Role   string `json:"role,omitempty" enum:"admin,editor,approver,viewer" doc:"Replacement workspace role"`
 		Status string `json:"status,omitempty" enum:"active,inactive" doc:"Replacement workspace access state"`
 	}
 }
@@ -1080,7 +1082,7 @@ func (h *WorkspaceHandler) listOrganizationMembers(ctx context.Context, organiza
 	var rows []OrganizationMemberResponse
 	err := h.db.NewSelect().
 		TableExpr("organization_members AS om").
-		ColumnExpr("om.user_id, u.email, om.role").
+		ColumnExpr("om.user_id, u.email, u.display_name, om.role").
 		Join("JOIN users AS u ON u.id = om.user_id").
 		Where("om.organization_id = ?", organizationID).
 		Order("u.email ASC").
@@ -1542,7 +1544,7 @@ type GetWorkspaceSettingsOutput struct {
 		SlotEndHour         int    `json:"slot_end_hour"`
 		SlotIntervalMinutes int    `json:"slot_interval_minutes"`
 		RequireClientReview bool   `json:"require_client_review" doc:"Whether every post needs an assigned client's approval of its current version before it can be scheduled or published"`
-		ClientReviewOnly    bool   `json:"client_review_only" doc:"Whether members with the client role are limited to posts sent to them for review plus scheduled and published posts"`
+		ApproverReviewOnly  bool   `json:"approver_review_only" doc:"Whether members with the approver role are limited to posts sent to them for review plus scheduled and published posts"`
 	}
 }
 
@@ -1560,7 +1562,7 @@ type UpdateWorkspaceSettingsInput struct {
 		SlotEndHour         *int    `json:"slot_end_hour,omitempty"`
 		SlotIntervalMinutes *int    `json:"slot_interval_minutes,omitempty"`
 		RequireClientReview *bool   `json:"require_client_review,omitempty" doc:"Require an assigned client's approval for every post. Enabling needs client reviews on this deployment; disabling needs a signed-in browser session."`
-		ClientReviewOnly    *bool   `json:"client_review_only,omitempty" doc:"Limit members with the client role to posts sent to them for review plus scheduled and published posts. They can no longer read other drafts or the media library, or connect accounts."`
+		ApproverReviewOnly  *bool   `json:"approver_review_only,omitempty" doc:"Limit members with the approver role to posts sent to them for review plus scheduled and published posts. They can no longer read other drafts or the media library, or connect accounts."`
 	}
 }
 
@@ -1577,7 +1579,7 @@ type UpdateWorkspaceSettingsOutput struct {
 		SlotEndHour         int    `json:"slot_end_hour"`
 		SlotIntervalMinutes int    `json:"slot_interval_minutes"`
 		RequireClientReview bool   `json:"require_client_review" doc:"Whether every post needs an assigned client's approval of its current version before it can be scheduled or published"`
-		ClientReviewOnly    bool   `json:"client_review_only" doc:"Whether members with the client role are limited to posts sent to them for review plus scheduled and published posts"`
+		ApproverReviewOnly  bool   `json:"approver_review_only" doc:"Whether members with the approver role are limited to posts sent to them for review plus scheduled and published posts"`
 	}
 }
 
@@ -1619,7 +1621,7 @@ func (h *WorkspaceHandler) GetWorkspaceSettings(api huma.API) {
 			SlotEndHour         int    `json:"slot_end_hour"`
 			SlotIntervalMinutes int    `json:"slot_interval_minutes"`
 			RequireClientReview bool   `json:"require_client_review" doc:"Whether every post needs an assigned client's approval of its current version before it can be scheduled or published"`
-			ClientReviewOnly    bool   `json:"client_review_only" doc:"Whether members with the client role are limited to posts sent to them for review plus scheduled and published posts"`
+			ApproverReviewOnly  bool   `json:"approver_review_only" doc:"Whether members with the approver role are limited to posts sent to them for review plus scheduled and published posts"`
 		}{
 			Name:                settings.Name,
 			AvatarURL:           settings.AvatarURL,
@@ -1632,7 +1634,7 @@ func (h *WorkspaceHandler) GetWorkspaceSettings(api huma.API) {
 			SlotEndHour:         settings.SlotEndHour,
 			SlotIntervalMinutes: settings.SlotIntervalMinutes,
 			RequireClientReview: settings.RequireClientReview,
-			ClientReviewOnly:    settings.ClientReviewOnly,
+			ApproverReviewOnly:  settings.ApproverReviewOnly,
 		}}, nil
 	})
 }
@@ -1731,17 +1733,17 @@ func (h *WorkspaceHandler) UpdateWorkspaceSettings(api huma.API) {
 			workspace.RequireClientReview = *input.Body.RequireClientReview
 		}
 
-		if input.Body.ClientReviewOnly != nil && *input.Body.ClientReviewOnly != workspace.ClientReviewOnly {
-			// Releasing clients opens every draft to them, so a leaked
+		if input.Body.ApproverReviewOnly != nil && *input.Body.ApproverReviewOnly != workspace.ApproverReviewOnly {
+			// Releasing approvers opens every draft to them, so a leaked
 			// automation credential must not be able to do it.
-			if !*input.Body.ClientReviewOnly && strings.TrimSpace(middleware.GetSessionID(ctx)) == "" {
-				return nil, huma.Error403Forbidden("a signed-in browser session is required to stop limiting clients to review")
+			if !*input.Body.ApproverReviewOnly && strings.TrimSpace(middleware.GetSessionID(ctx)) == "" {
+				return nil, huma.Error403Forbidden("a signed-in browser session is required to stop limiting approvers to review")
 			}
-			workspace.ClientReviewOnly = *input.Body.ClientReviewOnly
+			workspace.ApproverReviewOnly = *input.Body.ApproverReviewOnly
 		}
 
 		_, err = h.db.NewUpdate().Model(&workspace).
-			Column("name", "avatar_url", "color", "timezone", "week_start", "random_delay_minutes", "slot_start_hour", "slot_end_hour", "slot_interval_minutes", "require_client_review", "client_review_only").
+			Column("name", "avatar_url", "color", "timezone", "week_start", "random_delay_minutes", "slot_start_hour", "slot_end_hour", "slot_interval_minutes", "require_client_review", "approver_review_only").
 			Where("id = ?", input.PathID).
 			Exec(ctx)
 		if err != nil {
@@ -1760,7 +1762,7 @@ func (h *WorkspaceHandler) UpdateWorkspaceSettings(api huma.API) {
 			SlotEndHour         int    `json:"slot_end_hour"`
 			SlotIntervalMinutes int    `json:"slot_interval_minutes"`
 			RequireClientReview bool   `json:"require_client_review" doc:"Whether every post needs an assigned client's approval of its current version before it can be scheduled or published"`
-			ClientReviewOnly    bool   `json:"client_review_only" doc:"Whether members with the client role are limited to posts sent to them for review plus scheduled and published posts"`
+			ApproverReviewOnly  bool   `json:"approver_review_only" doc:"Whether members with the approver role are limited to posts sent to them for review plus scheduled and published posts"`
 		}{
 			Name:                workspace.Name,
 			AvatarURL:           workspace.AvatarURL,
@@ -1773,7 +1775,7 @@ func (h *WorkspaceHandler) UpdateWorkspaceSettings(api huma.API) {
 			SlotEndHour:         workspace.SlotEndHour,
 			SlotIntervalMinutes: workspace.SlotIntervalMinutes,
 			RequireClientReview: workspace.RequireClientReview,
-			ClientReviewOnly:    workspace.ClientReviewOnly,
+			ApproverReviewOnly:  workspace.ApproverReviewOnly,
 		}}, nil
 	})
 }

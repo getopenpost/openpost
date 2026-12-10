@@ -17,7 +17,7 @@ test.describe("theme management", () => {
     const { token } = await registerUser(request, `theme-management-${randomUUID()}@example.com`);
     await createWorkspace(request, token, "Theme management");
     await authenticatePage(page, token);
-    await page.goto("/settings?tab=appearance");
+    await page.goto("/settings?tab=branding");
     await page.getByRole("link", { name: "Open Theme Studio", exact: true }).click();
     await expect(page).toHaveURL(/\/themes$/);
 

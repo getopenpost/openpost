@@ -731,7 +731,7 @@ test.describe("product screenshot capture", () => {
 const studioTeam = [
   { key: "admin", name: "Sofia Almeida", email: "sofia@example.com", role: "admin" },
   { key: "editor", name: "Inês Moreira", email: "ines@example.com", role: "editor" },
-  { key: "client", name: "Marta Lopes", email: "marta@example.com", role: "client" },
+  { key: "client", name: "Marta Lopes", email: "marta@example.com", role: "approver" },
   { key: "viewer", name: "Tomás Reis", email: "tomas@example.com", role: "viewer" },
 ] as const;
 const studioAvatarPath = "/capture-fixtures/tejo-clay-studio.webp";

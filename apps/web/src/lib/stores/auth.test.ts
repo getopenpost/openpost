@@ -45,6 +45,7 @@ function workspace(id: string): AppBootstrap['workspaces'][number] {
 		created_at: '2026-08-09T00:00:00Z',
 		organization_id: '',
 		organization_name: '',
+		organization_role: 'owner',
 		role: 'admin',
 		can_edit: true,
 		can_connect: true,

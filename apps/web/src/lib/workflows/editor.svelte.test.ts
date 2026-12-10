@@ -46,6 +46,7 @@ const workspace: Workspace = {
 	created_at: initial.created_at,
 	organization_id: '',
 	organization_name: '',
+	organization_role: 'owner',
 	role: 'admin',
 	can_edit: true,
 	can_connect: true,

@@ -1323,7 +1323,7 @@ func NormalizeEmail(email string) string { return strings.ToLower(strings.TrimSp
 
 func ValidRole(role string) bool {
 	switch role {
-	case models.WorkspaceRoleAdmin, models.WorkspaceRoleEditor, models.WorkspaceRoleClient, models.WorkspaceRoleViewer:
+	case models.WorkspaceRoleAdmin, models.WorkspaceRoleEditor, models.WorkspaceRoleApprover, models.WorkspaceRoleViewer:
 		return true
 	default:
 		return false

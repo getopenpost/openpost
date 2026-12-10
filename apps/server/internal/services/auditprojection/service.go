@@ -48,6 +48,7 @@ const (
 	ResourceImpersonation                 ResourceType = "impersonation"
 	ResourceMCPToolCall                   ResourceType = "mcp_tool_call"
 	ResourceOrganization                  ResourceType = "organization"
+	ResourceOrganizationMember            ResourceType = "organization_member"
 	ResourceOrganizationOwnershipTransfer ResourceType = "organization_ownership_transfer"
 	ResourcePolicy                        ResourceType = "policy"
 	ResourceProvider                      ResourceType = "provider"
@@ -62,17 +63,18 @@ const (
 )
 
 var identityResourcePrefixes = map[ResourceType]string{
-	ResourceProvider:         "provider",
-	ResourcePolicy:           "policy",
-	ResourceDomain:           "domain",
-	ResourceSession:          "session",
-	ResourceIdentity:         "identity",
-	ResourceReauthentication: "reauth",
+	ResourceProvider:           "provider",
+	ResourcePolicy:             "policy",
+	ResourceDomain:             "domain",
+	ResourceSession:            "session",
+	ResourceIdentity:           "identity",
+	ResourceReauthentication:   "reauth",
+	ResourceOrganizationMember: "organization",
 }
 
 var sourceResourceTypes = map[Source]map[ResourceType]struct{}{
 	SourceBilling:                  {ResourceBilling: {}},
-	SourceIdentity:                 {ResourceProvider: {}, ResourcePolicy: {}, ResourceDomain: {}, ResourceSession: {}, ResourceIdentity: {}, ResourceReauthentication: {}, ResourceIdentityConfiguration: {}},
+	SourceIdentity:                 {ResourceProvider: {}, ResourcePolicy: {}, ResourceDomain: {}, ResourceSession: {}, ResourceIdentity: {}, ResourceReauthentication: {}, ResourceIdentityConfiguration: {}, ResourceOrganizationMember: {}},
 	SourceImpersonation:            {ResourceImpersonation: {}},
 	SourceMCP:                      {ResourceMCPToolCall: {}},
 	SourceOrganizationLifecycle:    {ResourceOrganization: {}},
@@ -637,7 +639,7 @@ func applySourceCursor(query *bun.SelectQuery, createdColumn, idColumn string, s
 func projectIdentity(row models.IdentityAuditEvent) AuditEvent {
 	resourceType := identityResourceType(row.Action)
 	resourceID := row.ProviderID
-	if resourceID == "" && (resourceType == ResourceIdentity || resourceType == ResourceSession || resourceType == ResourceReauthentication) {
+	if resourceID == "" && (resourceType == ResourceIdentity || resourceType == ResourceSession || resourceType == ResourceReauthentication || resourceType == ResourceOrganizationMember) {
 		resourceID = row.SubjectUserID
 	}
 	changed := []AuditChangedField{}
@@ -650,6 +652,9 @@ func projectIdentity(row models.IdentityAuditEvent) AuditEvent {
 		if domain := safeDomain(row.Detail); domain != "" {
 			changed = append(changed, AuditChangedField{Field: "domain", Current: domain})
 		}
+	case "organization.member_role_changed":
+		previous, current, _ := strings.Cut(row.Detail, ":")
+		changed = compactChangedFields([]AuditChangedField{{Field: "role", Previous: safeRole(previous), Current: safeRole(current)}})
 	}
 	event := newEvent(row.ID, SourceIdentity, row.ActorUserID, "", row.Action, resourceType, resourceID, "", ResultSucceeded, changed, row.CreatedAt)
 	event.Resource.OrganizationID = row.OrganizationID

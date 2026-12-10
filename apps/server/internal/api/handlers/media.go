@@ -578,7 +578,7 @@ func (h *MediaHandler) registerMediaUploadSessionRoutes(api huma.API) {
 }
 
 // userCanViewMedia decides whether a signed-in caller may fetch one media
-// file. A review-only client may fetch only files in their review scope.
+// file. A review-only approver may fetch only files in their review scope.
 func (h *MediaHandler) userCanViewMedia(ctx context.Context, media *models.MediaAttachment, userID string) (bool, error) {
 	decision, err := workspaceDecision(ctx, h.db, media.WorkspaceID, userID, workspaceaccess.LevelReview)
 	if err != nil || !decision.Allowed || !decision.ReviewOnly {

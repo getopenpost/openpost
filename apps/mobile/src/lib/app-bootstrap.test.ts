@@ -186,7 +186,7 @@ function bootstrap(): AppBootstrap {
     selected_workspace_id: "workspace-1",
     selected_workspace_settings: {
       avatar_url: "",
-      client_review_only: false,
+      approver_review_only: false,
       color: "#000000",
       media_cleanup_days: 14,
       name: "Workspace",
@@ -228,6 +228,7 @@ function bootstrap(): AppBootstrap {
         name: "Workspace",
         organization_id: "organization-1",
         organization_name: "Organization",
+        organization_role: "owner",
         role: "admin",
         sso_authenticated: true,
         sso_identity_linked: true,

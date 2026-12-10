@@ -331,7 +331,7 @@ func (s *Service) OpenAsset(ctx context.Context, actor Actor, assetID string, sc
 		return AssetContent{}, ErrNotFound
 	}
 	if scope.WorkspaceID != "" {
-		// A review-only client loads the assets of the theme its workspace shows, not previews of other themes.
+		// A review-only approver loads the assets of the theme its workspace shows, not previews of other themes.
 		level := workspaceaccess.LevelRead
 		if resolvedScope {
 			level = workspaceaccess.LevelReview

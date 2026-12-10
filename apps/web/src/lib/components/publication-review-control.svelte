@@ -66,7 +66,7 @@
 	}));
 	const clients = $derived(
 		(team.data?.members ?? []).filter(
-			(member) => member.role === 'client' && member.status === 'active'
+			(member) => member.role === 'approver' && member.status === 'active'
 		)
 	);
 	const canEdit = $derived(

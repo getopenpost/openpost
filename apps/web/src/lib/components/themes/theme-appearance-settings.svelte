@@ -51,7 +51,6 @@
 
 	// SAFETY: the settings query is typed by themeSettingsOptions against the generated contract.
 	let settingsData = $derived(settings.data as ThemeSettings | undefined);
-	let canManageOrganization = $derived(settingsData?.can_manage_organization ?? false);
 	let canManageWorkspace = $derived(settingsData?.can_manage_workspace ?? false);
 
 	const publishedThemes = $derived(
@@ -135,7 +134,6 @@
 			organizationDefaultReference={settingsData.organization_default ?? undefined}
 			workspaceSelectionLocked={settingsData.assignments_locked ?? false}
 			{scheme}
-			{canManageOrganization}
 			{canManageWorkspace}
 			{busy}
 			onSelect={canManageWorkspace ? (reference) => assign(reference) : undefined}

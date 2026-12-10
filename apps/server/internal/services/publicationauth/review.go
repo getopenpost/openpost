@@ -46,7 +46,7 @@ func RequireReview(ctx context.Context, db bun.IDB, publicationID string) error 
 		return errors.Join(ErrReviewRequired, err)
 	}
 	// Removing or demoting the assigned client invalidates their publishing grant.
-	active, err := db.NewSelect().Model((*models.WorkspaceMember)(nil)).Where("workspace_id = ? AND user_id = ? AND status = ? AND role = ?", post.WorkspaceID, review.ReviewerID, models.WorkspaceMemberStatusActive, models.WorkspaceRoleClient).Exists(ctx)
+	active, err := db.NewSelect().Model((*models.WorkspaceMember)(nil)).Where("workspace_id = ? AND user_id = ? AND status = ? AND role = ?", post.WorkspaceID, review.ReviewerID, models.WorkspaceMemberStatusActive, models.WorkspaceRoleApprover).Exists(ctx)
 	if err != nil {
 		return err
 	}

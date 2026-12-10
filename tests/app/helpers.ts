@@ -203,7 +203,7 @@ export async function addWorkspaceMember(
   ownerToken: string,
   workspaceID: string,
   email: string,
-  role: "admin" | "editor" | "client" | "viewer",
+  role: "admin" | "editor" | "approver" | "viewer",
 ) {
   const member = await registerUser(request, email);
   const invitation = await request.post(`/api/v1/workspaces/${workspaceID}/invitations`, {

@@ -26,7 +26,7 @@
 	import { client, type SocialAccount } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/types.js';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-	import { isConfinedClient } from '#lib/app-navigation.ts';
+	import { isConfinedApprover } from '#lib/app-navigation.ts';
 	import { auth, type AuthIdentityToken } from '#lib/stores/auth.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { publicationActivityOccurrence } from '#lib/publication-calendar.ts';
@@ -293,7 +293,7 @@
 	// A confined client cannot read the workspace's connected accounts.
 	const accountsQuery = createQuery(() => {
 		const options = workspaceAccountsQueryOptions(queryAPI, currentWorkspaceID);
-		return isConfinedClient(workspaceCtx.currentWorkspace)
+		return isConfinedApprover(workspaceCtx.currentWorkspace)
 			? { ...options, enabled: false }
 			: options;
 	});

@@ -32,6 +32,7 @@ const acceptedWorkspace = {
 	avatar_url: '',
 	color: '',
 	organization_name: 'Accepted Organization',
+	organization_role: 'owner',
 	role: 'editor',
 	sso_required: false,
 	sso_authenticated: true,

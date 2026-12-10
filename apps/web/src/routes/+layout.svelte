@@ -34,8 +34,8 @@
 	import { setUnsavedChanges, UnsavedChangesContext } from '#lib/unsaved-changes.svelte.ts';
 	import { initializeAppTelemetry } from '#lib/telemetry.ts';
 	import {
-		confinedClientRedirect,
-		isConfinedClient,
+		confinedApproverRedirect,
+		isConfinedApprover,
 		isEditorRoute,
 		isOrganizationOwnershipSettingsRoute
 	} from '#lib/app-navigation.ts';
@@ -452,7 +452,7 @@
 			return authenticatedPublicTarget();
 		}
 
-		return confinedClientRedirect(
+		return confinedApproverRedirect(
 			workspaceCtx.currentWorkspace,
 			currentPath,
 			page.url.searchParams.get('tab') || page.url.hash.replace(/^#/, '') || null
@@ -464,7 +464,7 @@
 			!isPreviewRoute &&
 			!isErrorRoute &&
 			!pendingRedirect &&
-			!isConfinedClient(workspaceCtx.currentWorkspace) &&
+			!isConfinedApprover(workspaceCtx.currentWorkspace) &&
 			(!isStandaloneRoute || isEditorRoute(currentPath) || isWorkflowEditor || isThemeStudio)
 	);
 	let showPublicHome = $derived(

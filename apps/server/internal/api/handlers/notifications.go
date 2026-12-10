@@ -285,7 +285,7 @@ func notificationMuteActor(ctx context.Context) notifications.MuteActor {
 }
 
 // requireWorkspaceAccess guards the caller's own notifications in a workspace.
-// A review-only client keeps them: they are how a review request arrives, and
+// A review-only approver keeps them: they are how a review request arrives, and
 // the rows are selected by recipient, never by workspace alone.
 func (h *NotificationHandler) requireWorkspaceAccess(ctx context.Context, workspaceID string) error {
 	_, err := requireReviewScope(ctx, h.db, workspaceID, middleware.GetUserID(ctx))

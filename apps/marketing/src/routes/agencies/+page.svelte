@@ -141,7 +141,7 @@
 			.map(({ question, answer }) => ({ question, answer })),
 		{
 			question: 'Does my client need a paid account?',
-			answer: `No separate subscription. Your client signs in as a member of their workspace with the Client role, and takes one of the ${agencyPlan.seats} member seats in that workspace on the ${agencyPlan.name} plan. A pending invitation also holds a seat.`
+			answer: `No separate subscription. Your client signs in as a member of their workspace with the Approver role, and takes one of the ${agencyPlan.seats} member seats in that workspace on the ${agencyPlan.name} plan. A pending invitation also holds a seat.`
 		},
 		{
 			question: `What if I have more than ${agencyPlan.workspaces} clients?`,
@@ -285,7 +285,7 @@
 				<p class="step-number">Step 4</p>
 				<h3 id="step-4-title">Clients see only what they need.</h3>
 				<p>
-					Invite your client with the Client role. Turn on review-only access to keep them to the
+					Invite your client with the Approver role. Turn on review-only access to keep them to the
 					posts you send, plus what is scheduled and published.
 				</p>
 				<div class="role-lists">

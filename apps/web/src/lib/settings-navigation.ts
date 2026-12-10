@@ -1,12 +1,46 @@
 import type { ReadonlyURL } from '$app/state';
 import { m } from '#lib/paraglide/messages.js';
 import type { ThemeIconRole } from '#lib/themes/index.ts';
+import { isSettingsTabAvailable } from '#lib/app-navigation.ts';
 
-export type SettingsDestinationGroup = 'you' | 'workspace' | 'plan' | 'advanced';
+export type SettingsDestinationGroup = 'you' | 'workspace' | 'organization' | 'instance';
 export type SettingsLoadingVariant = 'profile' | 'cards' | 'list' | 'form';
 
-interface SettingsDestinationContext {
-	workspaceName?: string;
+/**
+ * Who can use a destination, matching what the server refuses:
+ * - everyone: any signed-in member.
+ * - workspace-editor: Workspace admins and editors (`can_edit`).
+ * - workspace-admin: Workspace admins.
+ * - workspace-theme: Workspace admins and Organization owners and admins.
+ * - organization-admin: Organization owners and admins.
+ * - organization-owner: the Organization owner.
+ * - instance-admin: instance admins.
+ */
+export type SettingsDestinationAccess =
+	| 'everyone'
+	| 'workspace-editor'
+	| 'workspace-admin'
+	| 'workspace-theme'
+	| 'organization-admin'
+	| 'organization-owner'
+	| 'instance-admin';
+
+/** The signed-in person's standing, as Settings needs it to pick destinations. */
+export interface SettingsAccess {
+	instanceAdmin: boolean;
+	/** Hosted (Paddle) billing only exists on the cloud edition. */
+	hostedBilling: boolean;
+	/** The current workspace, or null while it loads. */
+	workspace:
+		| {
+				role: string;
+				can_edit: boolean;
+				can_approve: boolean;
+				review_only_access?: boolean;
+				organization_role: 'owner' | 'admin' | 'member';
+		  }
+		| null
+		| undefined;
 }
 
 interface SettingsDestinationDefinition {
@@ -14,9 +48,10 @@ interface SettingsDestinationDefinition {
 	group: SettingsDestinationGroup;
 	label: () => string;
 	loadingVariant: SettingsLoadingVariant;
+	access: SettingsDestinationAccess;
 	aliases?: readonly string[];
-	/** Only instance admins can reach this destination. */
-	instanceAdminOnly?: boolean;
+	/** Only the hosted edition offers this destination. */
+	hostedOnly?: boolean;
 	/**
 	 * The destination lives elsewhere now. It never renders inside Settings;
 	 * `settingsTabRedirect` sends visitors to its current home.
@@ -30,31 +65,36 @@ const settingsDestinationDefinitions = [
 		group: 'you',
 		label: m.common_profile,
 		loadingVariant: 'profile',
+		access: 'everyone',
 		aliases: ['account']
 	},
 	{
 		id: 'preferences',
 		group: 'you',
 		label: m.common_preferences,
-		loadingVariant: 'form'
+		loadingVariant: 'form',
+		access: 'everyone'
 	},
 	{
 		id: 'notifications',
 		group: 'you',
 		label: m.common_notifications,
-		loadingVariant: 'cards'
+		loadingVariant: 'cards',
+		access: 'everyone'
 	},
 	{
 		id: 'security',
 		group: 'you',
 		label: m.settings_security,
-		loadingVariant: 'cards'
+		loadingVariant: 'cards',
+		access: 'everyone'
 	},
 	{
 		id: 'developer',
 		group: 'you',
 		label: m.settings_developer,
 		loadingVariant: 'list',
+		access: 'everyone',
 		aliases: ['tokens']
 	},
 	{
@@ -62,107 +102,126 @@ const settingsDestinationDefinitions = [
 		group: 'workspace',
 		label: m.common_general,
 		loadingVariant: 'form',
+		access: 'workspace-admin',
 		aliases: ['workspace', 'media']
 	},
 	{
 		id: 'appearance',
 		group: 'workspace',
 		label: m.common_appearance,
-		loadingVariant: 'cards'
+		loadingVariant: 'cards',
+		access: 'workspace-theme'
 	},
 	{
 		id: 'brand',
 		group: 'workspace',
 		label: m.image_editor_brand,
-		loadingVariant: 'form'
+		loadingVariant: 'form',
+		access: 'workspace-editor'
 	},
 	{
 		id: 'schedule',
 		group: 'workspace',
 		label: m.settings_posting_schedule,
-		loadingVariant: 'list'
+		loadingVariant: 'list',
+		access: 'workspace-admin'
 	},
 	{
 		id: 'members',
 		group: 'workspace',
 		label: m.settings_members,
 		loadingVariant: 'cards',
+		access: 'everyone',
 		aliases: ['team']
 	},
 	{
+		id: 'people',
+		group: 'organization',
+		label: m.settings_people,
+		loadingVariant: 'cards',
+		access: 'organization-admin'
+	},
+	{
+		id: 'branding',
+		group: 'organization',
+		label: m.settings_branding,
+		loadingVariant: 'form',
+		access: 'organization-admin',
+		aliases: ['app-branding']
+	},
+	{
 		id: 'plan',
-		group: 'plan',
+		group: 'organization',
 		label: m.settings_plan,
 		loadingVariant: 'cards',
-		aliases: ['billing', 'organization']
+		access: 'organization-admin',
+		aliases: ['billing', 'organization'],
+		hostedOnly: true
 	},
 	{
 		id: 'sso',
-		group: 'advanced',
+		group: 'organization',
 		label: m.settings_sso,
-		loadingVariant: 'cards'
+		loadingVariant: 'cards',
+		access: 'organization-admin'
 	},
 	{
 		id: 'audit',
-		group: 'advanced',
+		group: 'organization',
 		label: m.settings_audit_title,
-		loadingVariant: 'cards'
+		loadingVariant: 'cards',
+		access: 'organization-owner'
 	},
 	{
 		id: 'ownership',
-		group: 'advanced',
+		group: 'organization',
 		label: m.settings_ownership_heading,
-		loadingVariant: 'form'
+		loadingVariant: 'form',
+		access: 'organization-owner'
 	},
 	{
 		id: 'instance',
-		group: 'advanced',
+		group: 'instance',
 		label: m.settings_instance,
 		loadingVariant: 'list',
-		instanceAdminOnly: true
+		access: 'instance-admin'
 	},
 	{
 		id: 'configuration',
-		group: 'advanced',
+		group: 'instance',
 		label: m.settings_configuration,
 		loadingVariant: 'list',
-		instanceAdminOnly: true
+		access: 'instance-admin'
 	},
 	{
 		id: 'ai-prompts',
-		group: 'advanced',
+		group: 'instance',
 		label: m.settings_ai_prompts,
 		loadingVariant: 'form',
-		instanceAdminOnly: true
+		access: 'instance-admin'
 	},
 	{
 		id: 'users',
-		group: 'advanced',
+		group: 'instance',
 		label: m.settings_instance_users,
 		loadingVariant: 'list',
-		instanceAdminOnly: true
+		access: 'instance-admin'
 	},
 	{
 		id: 'instance-audit',
-		group: 'advanced',
+		group: 'instance',
 		label: m.settings_instance_audit_title,
 		loadingVariant: 'form',
-		instanceAdminOnly: true
+		access: 'instance-admin'
 	},
 	// Destinations that moved out of Settings. They stay addressable so old
 	// `?tab=` URLs and aliases keep resolving, then redirect.
-	{
-		id: 'app-branding',
-		group: 'workspace',
-		label: m.app_branding_title,
-		loadingVariant: 'form',
-		moved: true
-	},
 	{
 		id: 'accounts',
 		group: 'workspace',
 		label: m.accounts_heading,
 		loadingVariant: 'list',
+		access: 'everyone',
 		aliases: ['social-accounts'],
 		moved: true
 	},
@@ -171,6 +230,7 @@ const settingsDestinationDefinitions = [
 		group: 'workspace',
 		label: m.common_reposts,
 		loadingVariant: 'list',
+		access: 'everyone',
 		moved: true
 	}
 ] as const satisfies readonly SettingsDestinationDefinition[];
@@ -186,19 +246,42 @@ export interface SettingsDestination {
 	loadingVariant: SettingsLoadingVariant;
 }
 
-export function getSettingsDestinations(
-	includeInstance: boolean,
-	_context: SettingsDestinationContext = {},
-	includeHostedBilling = true
-): SettingsDestination[] {
+function meetsAccess(access: SettingsDestinationAccess, context: SettingsAccess): boolean {
+	if (access === 'everyone') return true;
+	if (access === 'instance-admin') return context.instanceAdmin;
+	const workspace = context.workspace;
+	// Until the workspace loads, keep the requested destination so a deep link
+	// does not bounce away; the server still answers for itself.
+	if (!workspace) return true;
+	const organizationAdmin =
+		workspace.organization_role === 'owner' || workspace.organization_role === 'admin';
+	switch (access) {
+		case 'workspace-editor':
+			return workspace.can_edit;
+		case 'workspace-admin':
+			return workspace.role === 'admin';
+		case 'workspace-theme':
+			return workspace.role === 'admin' || organizationAdmin;
+		case 'organization-admin':
+			return organizationAdmin;
+		case 'organization-owner':
+			return workspace.organization_role === 'owner';
+	}
+}
+
+function isVisible(destination: DeclaredSettingsDestination, context: SettingsAccess): boolean {
+	if ('moved' in destination && destination.moved) return false;
+	if ('hostedOnly' in destination && destination.hostedOnly && !context.hostedBilling) return false;
+	return (
+		meetsAccess(destination.access, context) &&
+		isSettingsTabAvailable(context.workspace, destination.id)
+	);
+}
+
+/** The destinations this person can use, in rail order. */
+export function getSettingsDestinations(context: SettingsAccess): SettingsDestination[] {
 	return settingsDestinationDefinitions
-		.filter(
-			(destination) =>
-				!('moved' in destination && destination.moved) &&
-				(includeInstance ||
-					!('instanceAdminOnly' in destination && destination.instanceAdminOnly)) &&
-				(includeHostedBilling || destination.id !== 'plan')
-		)
+		.filter((destination) => isVisible(destination, context))
 		.map((destination) => resolveSettingsDestination(destination));
 }
 
@@ -208,23 +291,24 @@ export function getSettingsDestination(id: SettingsDestinationID): SettingsDesti
 	return resolveSettingsDestination(destination);
 }
 
-export function normalizeSettingsTab(
-	value: string | null,
-	includeInstance: boolean,
-	includeHostedBilling = true
-): SettingsTabID {
-	if (!value) return 'general';
-	const destination = settingsDestinationDefinitions.find((candidate) => {
-		const aliases: readonly string[] = 'aliases' in candidate ? candidate.aliases : [];
-		return candidate.id === value || aliases.includes(value);
-	});
+/**
+ * The destination a `?tab=` value opens. Unknown values and destinations this
+ * person cannot use open General, or Profile when General is not theirs.
+ */
+export function normalizeSettingsTab(value: string | null, context: SettingsAccess): SettingsTabID {
+	const destination = value
+		? settingsDestinationDefinitions.find((candidate) => {
+				const aliases: readonly string[] = 'aliases' in candidate ? candidate.aliases : [];
+				return candidate.id === value || aliases.includes(value);
+			})
+		: undefined;
 	if (
-		!destination ||
-		(!includeInstance && 'instanceAdminOnly' in destination && destination.instanceAdminOnly)
+		destination &&
+		(('moved' in destination && destination.moved) || isVisible(destination, context))
 	)
-		return 'general';
-	if (!includeHostedBilling && destination.id === 'plan') return 'general';
-	return destination.id;
+		return destination.id;
+	const general = settingsDestinationDefinitions.find((candidate) => candidate.id === 'general');
+	return general && isVisible(general, context) ? 'general' : 'profile';
 }
 
 /**
@@ -240,7 +324,6 @@ export function settingsTabRedirect(id: SettingsDestinationID, url: ReadonlyURL)
 		return `/accounts${search ? `?${search}` : ''}${url.hash}`;
 	}
 	if (id === 'reposts') return '/workflows/reposts';
-	if (id === 'app-branding') return '/settings?tab=appearance';
 	return null;
 }
 
@@ -270,12 +353,13 @@ export const settingsDestinationIcons = {
 	sso: 'key',
 	audit: 'history',
 	ownership: 'organization',
+	people: 'users',
+	branding: 'appearance',
 	instance: 'storage',
 	configuration: 'settings',
 	'ai-prompts': 'sparkles',
 	users: 'users',
 	'instance-audit': 'history',
-	'app-branding': 'settings',
 	accounts: 'settings',
 	reposts: 'settings'
 } satisfies Record<SettingsDestinationID, ThemeIconRole>;

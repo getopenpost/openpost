@@ -15,7 +15,7 @@
 		isBrowserHandledClick,
 		isNavigationItemActive,
 		canReviewInWorkspace,
-		isConfinedClient,
+		isConfinedApprover,
 		isNavigationItemAvailable,
 		makeNavigation,
 		overviewNavigation,
@@ -84,7 +84,7 @@
 			.filter((item) => isNavigationItemAvailable(item, workspaceCtx.currentWorkspace))
 			.map(withPresentation)
 	);
-	const confined = $derived(isConfinedClient(workspaceCtx.currentWorkspace));
+	const confined = $derived(isConfinedApprover(workspaceCtx.currentWorkspace));
 	const inboxSummary = createQuery(() => {
 		const options = inboxUnreadQueryOptions(workspaceCtx.currentWorkspace?.id ?? '');
 		return confined ? { ...options, enabled: false } : options;

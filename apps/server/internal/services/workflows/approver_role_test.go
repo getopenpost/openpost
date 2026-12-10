@@ -8,16 +8,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestClientRoleDecidesApprovalWithoutAuthoring proves both halves of the client
+// TestApproverRoleDecidesApprovalWithoutAuthoring proves both halves of the approver
 // role at the workflow boundary, which is where the role earns its keep: a
-// client must be able to decide a parked approval, and must not be able to
+// approver must be able to decide a parked approval, and must not be able to
 // author or change the workflow that produced it.
 //
 // The workflow is saved and started while the member is still an administrator,
-// because starting a live run is an edit. The role is then dropped to client,
+// because starting a live run is an edit. The role is then dropped to approver,
 // with nothing else changed, so the only difference between the two halves is
 // the role itself.
-func TestClientRoleDecidesApprovalWithoutAuthoring(t *testing.T) {
+func TestApproverRoleDecidesApprovalWithoutAuthoring(t *testing.T) {
 	t.Parallel()
 	s, actor := workflowTestService(t, actionFunc(func(_ context.Context, input EffectRequest) (EffectResult, error) {
 		if input.Kind == KindApproval {
@@ -37,26 +37,26 @@ func TestClientRoleDecidesApprovalWithoutAuthoring(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, StateApproval, awaiting.State)
 
-	// Drop the member to client. Nothing else changes.
+	// Drop the member to approver. Nothing else changes.
 	_, err = s.db.NewUpdate().Model((*models.WorkspaceMember)(nil)).
-		Set("role = ?", models.WorkspaceRoleClient).
+		Set("role = ?", models.WorkspaceRoleApprover).
 		Where("workspace_id = ? AND user_id = ?", "ws", actor.UserID).
 		Exec(t.Context())
 	require.NoError(t, err)
 
-	// A client may decide the parked approval.
+	// An approver may decide the parked approval.
 	approved, err := s.Approve(t.Context(), actor, "ws", run.ID, awaiting.Revision, 3)
 	require.NoError(t, err)
 	require.NotEqual(t, StateApproval, approved.State)
 
-	// A client may not author or change the workflow.
+	// An approver may not author or change the workflow.
 	_, err = s.Save(t.Context(), actor, "ws", workflow.ID, SaveRequest{
-		Name:       "Renamed by a client",
+		Name:       "Renamed by an approver",
 		Definition: workflow.Definition,
 	})
 	require.ErrorIs(t, err, ErrAccess)
 
-	// A client may not start a live run either, since that is an edit.
+	// An approver may not start a live run either, since that is an edit.
 	_, err = s.Start(t.Context(), actor, "ws", workflow.ID, ModeLive, map[string]any{}, workflow.Revision)
 	require.ErrorIs(t, err, ErrAccess)
 }

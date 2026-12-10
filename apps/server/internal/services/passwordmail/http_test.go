@@ -42,10 +42,10 @@ func TestResendSenderUsesBearerAuthAndIdempotency(t *testing.T) {
 	require.Contains(t, received["text"], "123456")
 }
 
-func TestClientInvitationIncludesRoleAndAcceptanceLink(t *testing.T) {
-	content, err := workspaceInvitationContent(transactionalmail.WorkspaceInvitationMessage{WorkspaceName: "Agency client", InviterName: "Agency", Role: "client", ExpiresAt: time.Now().Add(time.Hour), AcceptURL: "https://openpost.test/invite/example"})
+func TestApproverInvitationIncludesRoleAndAcceptanceLink(t *testing.T) {
+	content, err := workspaceInvitationContent(transactionalmail.WorkspaceInvitationMessage{WorkspaceName: "Agency client", InviterName: "Agency", Role: "approver", ExpiresAt: time.Now().Add(time.Hour), AcceptURL: "https://openpost.test/invite/example"})
 	require.NoError(t, err)
-	require.Contains(t, content.Text, "Role: Client")
+	require.Contains(t, content.Text, "Role: Approver")
 	require.Contains(t, content.HTML, "https://openpost.test/invite/example")
 }
 

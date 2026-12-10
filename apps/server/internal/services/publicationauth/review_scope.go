@@ -7,11 +7,11 @@ import (
 	"github.com/uptrace/bun"
 )
 
-// Review scope is what a review-only client may read in a workspace: the posts
+// Review scope is what a review-only approver may read in a workspace: the posts
 // sent to them for review, whether still waiting or already decided, plus posts
 // that are scheduled, being published or published. Drafts, ready and failed
 // posts stay private unless they were sent to that client. Every read a
-// review-only client can reach goes through the functions in this file, so the
+// review-only approver can reach goes through the functions in this file, so the
 // rule is stated once.
 
 // reviewScopeStatuses are the statuses anyone confined to review may read.

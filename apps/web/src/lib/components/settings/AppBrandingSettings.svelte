@@ -15,6 +15,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
 	import Editor, { type AppBrandingSave } from './app-branding-editor.svelte';
 
 	/**
@@ -69,6 +70,8 @@
 			>
 		{/snippet}
 	</InlineNotice>
+{:else if query.isPending}
+	<PageLoading layout="sections" label={m.common_loading()} />
 {:else if query.data?.can_manage}
 	{@const settings = query.data}
 	{#key `${workspaceID}:${version}`}

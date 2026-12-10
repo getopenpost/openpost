@@ -16,7 +16,6 @@
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import PageContainer from '#lib/components/page-container.svelte';
-	import SettingsNavigation from '#lib/components/settings-navigation.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import SectionHeader from '#lib/components/section-header.svelte';
@@ -1605,9 +1604,6 @@
 		{embedded}
 	>
 		<div class={embedded ? 'min-w-0' : 'grid min-w-0 gap-8 lg:grid-cols-[13rem_minmax(0,1fr)]'}>
-			{#if !embedded}
-				<SettingsNavigation active="accounts" showInstance={showInstanceSettings} />
-			{/if}
 			<div class:min-w-0={!embedded} class="min-w-0">
 				{#if !workspaces || workspaces.length === 0}
 					<EmptyState

@@ -53,6 +53,21 @@ type InitiateOwnershipTransferInput struct {
 type OwnershipTransferIDInput struct {
 	ID string `query:"id" minLength:"1" doc:"Ownership transfer ID"`
 }
+type UpdateOrganizationMemberRoleInput struct {
+	PathID string `path:"id" doc:"Organization ID"`
+	UserID string `path:"user_id" doc:"Organization member user ID"`
+	Body   struct {
+		Role        string `json:"role" enum:"admin,member" doc:"New Organization role"`
+		ReauthGrant string `json:"reauth_grant" minLength:"1" doc:"One-time grant for organization.member.role.change"`
+	}
+}
+type OrganizationMemberRoleOutput struct {
+	Body struct {
+		UserID  string `json:"user_id" doc:"Organization member user ID"`
+		Role    string `json:"role" enum:"admin,member" doc:"Organization role after the request"`
+		Changed bool   `json:"changed" doc:"False when the member already held the requested role"`
+	}
+}
 type CompleteOwnershipTransferInput struct {
 	Body struct {
 		ID string `json:"id" minLength:"1" doc:"Ownership transfer ID"`
@@ -67,6 +82,7 @@ func (h *OrganizationOwnershipHandler) RegisterRoutes(api huma.API) {
 	huma.Register(api, huma.Operation{OperationID: "resolve-organization-ownership-transfer", Method: http.MethodGet, Path: "/organization-ownership-transfers/resolve", Summary: "Review an Organization ownership nomination", Tags: []string{tagWorkspaces}, Middlewares: huma.Middlewares{auth}, Errors: []int{400, 403, 404, 409}}, h.resolve)
 	huma.Register(api, huma.Operation{OperationID: "accept-organization-ownership-transfer", Method: http.MethodPost, Path: "/organization-ownership-transfers/accept", Summary: "Accept an Organization ownership nomination", Tags: []string{tagWorkspaces}, Middlewares: huma.Middlewares{auth}, Errors: []int{400, 403, 404, 409}}, h.accept)
 	huma.Register(api, huma.Operation{OperationID: "decline-organization-ownership-transfer", Method: http.MethodPost, Path: "/organization-ownership-transfers/decline", Summary: "Decline an Organization ownership nomination", Tags: []string{tagWorkspaces}, Middlewares: huma.Middlewares{auth}, Errors: []int{400, 403, 404, 409}}, h.decline)
+	huma.Register(api, huma.Operation{OperationID: "update-organization-member-role", Method: http.MethodPatch, Path: "/organizations/{id}/members/{user_id}", Summary: "Change an Organization member's role", Description: "Promotes a member to Organization Admin or demotes an Admin to member. Requires the current Owner, an unscoped browser session, and recent reauthentication. The Owner role changes only through ownership transfer.", Tags: []string{tagWorkspaces}, Middlewares: huma.Middlewares{auth}, Errors: []int{400, 401, 403, 404, 503}}, h.updateMemberRole)
 }
 
 func ownershipCredential(ctx context.Context) organizationownership.Credential {
@@ -136,6 +152,36 @@ func (h *OrganizationOwnershipHandler) decline(ctx context.Context, input *Compl
 		return nil, ownershipTransferHTTPError(err)
 	}
 	return ownershipTransferOutput(transfer), nil
+}
+
+func (h *OrganizationOwnershipHandler) updateMemberRole(ctx context.Context, input *UpdateOrganizationMemberRoleInput) (*OrganizationMemberRoleOutput, error) {
+	change, err := h.service.ChangeMemberRole(ctx, organizationownership.ChangeMemberRoleInput{
+		OrganizationID: input.PathID, SubjectUserID: input.UserID, Role: input.Body.Role,
+		ReauthGrant: input.Body.ReauthGrant, Credential: ownershipCredential(ctx),
+	})
+	if err != nil {
+		return nil, memberRoleHTTPError(err)
+	}
+	out := &OrganizationMemberRoleOutput{}
+	out.Body.UserID, out.Body.Role, out.Body.Changed = change.UserID, change.Role, change.Changed
+	return out, nil
+}
+
+func memberRoleHTTPError(err error) error {
+	switch {
+	case errors.Is(err, organizationownership.ErrMemberNotFound):
+		return huma.Error404NotFound(err.Error())
+	case errors.Is(err, organizationownership.ErrMemberRoleInvalid), errors.Is(err, organizationownership.ErrOwnerRoleLocked):
+		return huma.Error400BadRequest(err.Error())
+	case errors.Is(err, organizationownership.ErrOwnerRequired), errors.Is(err, organizationownership.ErrIdentityAssurance), errors.Is(err, organizationownership.ErrBrowserRequired):
+		return huma.Error403Forbidden(err.Error())
+	case errors.Is(err, organizationownership.ErrReauthRequired):
+		return huma.Error401Unauthorized(err.Error())
+	case errors.Is(err, organizationownership.ErrReauthUnavailable):
+		return huma.Error503ServiceUnavailable(err.Error())
+	default:
+		return huma.Error500InternalServerError("organization role could not be changed")
+	}
 }
 
 func ownershipTransferOutput(transfer organizationownership.Transfer) *OwnershipTransferOutput {

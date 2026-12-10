@@ -42,7 +42,7 @@ func TestClientApprovalRejectsChangedInheritedMediaText(t *testing.T) {
 	hashes, err := publicationauth.ReviewFingerprints(ctx, srv.db, post.ID)
 	require.NoError(t, err)
 	seedHandlerUsers(t, srv.db, "client-1")
-	_, err = srv.db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws-1", UserID: "client-1", Role: models.WorkspaceRoleClient, Status: models.WorkspaceMemberStatusActive}).Exec(ctx)
+	_, err = srv.db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws-1", UserID: "client-1", Role: models.WorkspaceRoleApprover, Status: models.WorkspaceMemberStatusActive}).Exec(ctx)
 	require.NoError(t, err)
 	_, err = srv.db.NewInsert().Model(&models.PublicationReview{ID: "media-review", PublicationID: post.ID, WorkspaceID: "ws-1", ReviewerID: "client-1", Epoch: 1, Decision: "approved", FingerprintsJSON: hashes, SnapshotJSON: "{}", CreatedAt: time.Now()}).Exec(ctx)
 	require.NoError(t, err)
@@ -86,7 +86,7 @@ func TestWorkspaceClientReviewRequirementBlocksUnsubmittedPosts(t *testing.T) {
 	require.Error(t, publicationauth.RequireUnreviewedRepost(ctx, srv.db, post.ID), "reposts are placements outside any approval")
 
 	seedHandlerUsers(t, srv.db, "client-1")
-	_, err = srv.db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws-1", UserID: "client-1", Role: models.WorkspaceRoleClient, Status: models.WorkspaceMemberStatusActive}).Exec(ctx)
+	_, err = srv.db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws-1", UserID: "client-1", Role: models.WorkspaceRoleApprover, Status: models.WorkspaceMemberStatusActive}).Exec(ctx)
 	require.NoError(t, err)
 	draft, err := h.publicationApplication().Get(ctx, "user-1", post.ID)
 	require.NoError(t, err)
@@ -116,7 +116,7 @@ func TestReviewEndpointsDoNotRevealStatusOutsideTheWorkspace(t *testing.T) {
 	require.NoError(t, err)
 	// A removed client keeps an account and may remember the publication ID.
 	seedHandlerUsers(t, srv.db, "client-1")
-	_, err = srv.db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws-1", UserID: "client-1", Role: models.WorkspaceRoleClient, Status: models.WorkspaceMemberStatusInactive}).Exec(ctx)
+	_, err = srv.db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws-1", UserID: "client-1", Role: models.WorkspaceRoleApprover, Status: models.WorkspaceMemberStatusInactive}).Exec(ctx)
 	require.NoError(t, err)
 	outsider := echo.New()
 	outsiderAPI := humaecho.NewV4WithGroup(outsider, outsider.Group("/api/v1"), huma.DefaultConfig("Outsider", "1"))

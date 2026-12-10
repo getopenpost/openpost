@@ -103,7 +103,7 @@ func TestClientConnectionPersistsGrantAndRejectsRevokedMembership(t *testing.T) 
 	db := createTestDB(t)
 	saver := NewAccountSaver(db, crypto.NewTokenEncryptor("test-secret-key-for-testing-only"))
 	seedWorkspaceMember(t, db, "workspace-client", "client")
-	_, err := db.NewUpdate().Model((*models.WorkspaceMember)(nil)).Set("role = ?", models.WorkspaceRoleClient).Where("workspace_id = ? AND user_id = ?", "workspace-client", "client").Exec(t.Context())
+	_, err := db.NewUpdate().Model((*models.WorkspaceMember)(nil)).Set("role = ?", models.WorkspaceRoleApprover).Where("workspace_id = ? AND user_id = ?", "workspace-client", "client").Exec(t.Context())
 	require.NoError(t, err)
 	input := SaveAccountInput{Actor: accountSaverActor("client"), UserID: "client", WorkspaceID: "workspace-client", PlatformName: "linkedin", AccountID: "urn:li:person:client", AccountUsername: "Client", Token: &platform.TokenResult{AccessToken: "client-token", Extra: map[string]string{"user_id": "client", "scope": "w_member_social"}}}
 	account, err := saver.SaveAccountFromInput(t.Context(), input)

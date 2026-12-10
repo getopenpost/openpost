@@ -50,7 +50,7 @@
 	const team = createQuery(() => workspaceTeamQueryOptions(workspaceSettingsQueryAPI, workspaceId));
 	const clients = $derived(
 		(team.data?.members ?? []).filter(
-			(member) => member.role === 'client' && member.status === 'active'
+			(member) => member.role === 'approver' && member.status === 'active'
 		)
 	);
 	const reviewer = $derived(clients.find((member) => member.user_id === reviewerId));

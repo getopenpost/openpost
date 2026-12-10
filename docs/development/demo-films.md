@@ -28,6 +28,7 @@ the real clock; nothing is recorded. `play` drives the recording:
 | `film.finishLine()`                    | Holds the picture until the line and a short breath end        |
 | `film.click(locator)`                  | Glides the drawn cursor there, presses and ripples             |
 | `film.move(locator)`                   | Glides without clicking                                        |
+| `film.drag(from, to)`                  | Presses, glides in a straight line, releases (sliders)         |
 | `film.type(text)` / `film.paste(text)` | Types at a human pace, or all at once                          |
 | `film.zoom(level, { target })`         | Eases the camera; it centres `target`, then follows the cursor |
 | `film.wait(ms)` / `film.until(check)`  | Advances frames for a time or until the app reaches a state    |
@@ -38,8 +39,8 @@ the clock and the animations by exactly 1/60 s before Chrome renders it, so
 playback is smooth no matter how slow the machine is. The camera re-renders at
 its zoom level, so zoomed text stays sharp. Stay at or below 1.5x zoom.
 
-Keep a film at 12 to 20 seconds: one feature, three or four lines of about ten
-words each, each line saying what the viewer gains. Show the result on screen
+Keep a launch clip at 12 to 20 seconds and a walkthrough under 30: one feature,
+lines of about ten words each, each line saying what the viewer gains. Show the result on screen
 when the line names it. Start where the feature starts, with no title cards,
 and end on the finished result. Use sample names, never real customers.
 
@@ -49,7 +50,15 @@ Lines are spoken by [Kokoro](https://github.com/thewh1teagle/kokoro-onnx), a
 local open model run through `uv`; the first run downloads about 350 MB into
 `tmp/films/models/`. Each line is cached by voice and text, so changing one line
 re-synthesizes only that line. The default voice is `kokoro:af_heart`. Change it per
-film with `voice`, or for one run with `OPENPOST_FILM_VOICE`. For ElevenLabs, set
+film with `voice`, or for one run with `OPENPOST_FILM_VOICE`, which writes
+`<film>-<voice>.mp4` beside the default take so voices can be compared:
+
+```sh
+OPENPOST_FILM_VOICE=kokoro:am_michael bun run capture:film
+```
+
+Good Kokoro voices to compare: `af_heart`, `af_bella`, `am_michael`, `am_fenrir`,
+`bf_emma`, `bm_george`. For ElevenLabs, set
 `ELEVENLABS_API_KEY` and use `elevenlabs:<voice id>`.
 
 Write numbers and names the way they sound. Check difficult lines with a transcript.

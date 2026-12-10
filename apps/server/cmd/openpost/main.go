@@ -1161,7 +1161,7 @@ func main() {
 		serverErrors := make(chan error, 1)
 		serverErrCh = serverErrors
 		go func() {
-			serverErrors <- e.Start(":" + cfg.Port)
+			serverErrors <- serveHTTP(e, ":"+cfg.Port)
 		}()
 	}
 

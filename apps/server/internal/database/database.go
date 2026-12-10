@@ -30,21 +30,22 @@ type poolConfig struct {
 func poolConfigForRole(role string) poolConfig {
 	config := poolConfig{
 		MaxOpenConnections:    20,
-		MaxIdleConnections:    5,
 		ConnectionMaxLifetime: 30 * time.Minute,
-		ConnectionMaxIdleTime: 5 * time.Minute,
+		ConnectionMaxIdleTime: 30 * time.Minute,
 	}
 	switch normalizeRole(role) {
 	case "web":
 		config.MaxOpenConnections = 16
-		config.MaxIdleConnections = 4
 	case "worker":
 		config.MaxOpenConnections = 8
-		config.MaxIdleConnections = 2
 	case "migrate", "maintenance":
 		config.MaxOpenConnections = 2
-		config.MaxIdleConnections = 1
 	}
+	// Keep every connection a burst opened. A page load fires about a dozen
+	// requests at once; an idle cap below the open cap closes the extra
+	// connections as each request ends, so the next page load pays a fresh
+	// backend, authentication and cold catalog caches on every connection.
+	config.MaxIdleConnections = config.MaxOpenConnections
 	return config
 }
 

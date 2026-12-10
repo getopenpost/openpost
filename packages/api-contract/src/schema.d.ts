@@ -3668,6 +3668,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/media/upload-session/{id}/abort": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a pending media upload session */
+        post: operations["abort-media-upload-session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/media/upload-session/{id}/complete": {
         parameters: {
             query?: never;
@@ -3679,6 +3696,23 @@ export interface paths {
         put?: never;
         /** Complete a streaming media upload session */
         post: operations["complete-media-upload-session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media/upload-session/{id}/parts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign part upload URLs for a multipart media upload session */
+        post: operations["sign-media-upload-session-parts"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7092,6 +7126,16 @@ export interface components {
             /** @description Optional workspace ID this token is limited to */
             workspace_id?: string;
         };
+        AbortMediaUploadSessionInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/AbortMediaUploadSessionInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Workspace ID */
+            workspace_id: string;
+        };
         AcceptAccountPolicyInputBody: {
             /**
              * Format: uri
@@ -9230,6 +9274,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/CreateMediaUploadSessionInputBody.json
              */
             readonly $schema?: string;
+            /** @description The client can upload parts when the session returns upload.mode multipart */
+            accept_multipart?: boolean;
             /** @description Alt text for accessibility */
             alt_text?: string;
             /**
@@ -9988,11 +10034,18 @@ export interface components {
             headers: {
                 [key: string]: string;
             };
-            /** @description HTTP method to use for the upload */
+            /** @description HTTP method to use for the upload, or for signing parts in multipart mode */
             method: string;
+            /**
+             * @description single sends the whole file with one request; multipart uploads parts signed through upload.multipart.parts_url
+             * @enum {string}
+             */
+            mode: "single" | "multipart";
+            /** @description Part layout for multipart mode */
+            multipart?: components["schemas"]["MultipartMediaUploadPlan"];
             /** @description Storage object key reserved for the upload */
             object_key: string;
-            /** @description Presigned or authenticated upload target URL */
+            /** @description Presigned or authenticated upload target URL, or the part-signing API path in multipart mode */
             url: string;
         };
         DirectMessage: {
@@ -13030,6 +13083,27 @@ export interface components {
             measured: number;
             /** Format: int64 */
             value: number;
+        };
+        MultipartMediaUploadPlan: {
+            /** @description API path that cancels the upload and releases its storage */
+            abort_url: string;
+            /**
+             * Format: int64
+             * @description Largest number of part numbers one signing request accepts
+             */
+            max_parts_per_request: number;
+            /**
+             * Format: int64
+             * @description Number of parts, numbered from 1
+             */
+            part_count: number;
+            /**
+             * Format: int64
+             * @description Size in bytes of every part except the last, which holds the remainder
+             */
+            part_size: number;
+            /** @description API path that signs part upload URLs */
+            parts_url: string;
         };
         Mute: {
             /** Format: date-time */
@@ -16657,6 +16731,50 @@ export interface components {
             model: string;
             text: string;
             truncated: boolean;
+        };
+        SignMediaUploadPartsInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/SignMediaUploadPartsInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Part numbers to sign, from 1 to part_count */
+            part_numbers: number[] | null;
+            /** @description Workspace ID */
+            workspace_id: string;
+        };
+        SignMediaUploadPartsOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/SignMediaUploadPartsOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Signed part upload requests */
+            parts: components["schemas"]["SignedMediaUploadPart"][] | null;
+        };
+        SignedMediaUploadPart: {
+            /** @description Part URL expiration time */
+            expires_at: string;
+            /** @description Headers that must be sent with the part upload */
+            headers: {
+                [key: string]: string;
+            };
+            /** @description HTTP method for the part upload */
+            method: string;
+            /**
+             * Format: int32
+             * @description Part number
+             */
+            part_number: number;
+            /**
+             * Format: int64
+             * @description Exact part size in bytes
+             */
+            size: number;
+            /** @description Presigned part upload URL */
+            url: string;
         };
         SkippedDestination: {
             account_id: string;
@@ -32809,6 +32927,76 @@ export interface operations {
             };
         };
     };
+    "abort-media-upload-session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Pending media ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AbortMediaUploadSessionInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "complete-media-upload-session": {
         parameters: {
             query?: never;
@@ -32854,6 +33042,87 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "sign-media-upload-session-parts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Pending media ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignMediaUploadPartsInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignMediaUploadPartsOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Gone */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/engagement"
+	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationbuilder"
 	"github.com/openpost/backend/internal/services/publisher"
@@ -301,6 +302,41 @@ func TestStorageDeletionRejectsTraversal(t *testing.T) {
 	worker := NewWorker(nil, "worker-test", time.Second, nil, nil, &recordingStorage{})
 	err := worker.handleStorageDelete(t.Context(), `{"keys":["../outside"]}`)
 	require.ErrorContains(t, err, "invalid key")
+}
+
+type recordingMultipartStorage struct {
+	recordingStorage
+	aborted []string
+}
+
+func (*recordingMultipartStorage) CreateMultipartUpload(context.Context, string, string) (string, error) {
+	return "", nil
+}
+
+func (*recordingMultipartStorage) PresignUploadPart(context.Context, mediastore.PresignUploadPartInput) (*mediastore.DirectUploadSession, error) {
+	return nil, nil
+}
+
+func (*recordingMultipartStorage) CompleteMultipartUpload(context.Context, string, string, mediastore.MultipartLayout) error {
+	return nil
+}
+
+func (s *recordingMultipartStorage) AbortMultipartUpload(_ context.Context, key, uploadID string) error {
+	s.aborted = append(s.aborted, key+"#"+uploadID)
+	return nil
+}
+
+func TestStorageDeletionAbortsIncompleteMultipartUploads(t *testing.T) {
+	t.Parallel()
+
+	storage := &recordingMultipartStorage{}
+	worker := NewWorker(nil, "worker-test", time.Second, nil, nil, storage)
+	require.NoError(t, worker.handleStorageDelete(t.Context(), `{"keys":["clip.mp4","poster.jpg"],"multipart_uploads":[{"key":"clip.mp4","upload_id":"upload-7"}]}`))
+	require.Equal(t, []string{"clip.mp4#upload-7"}, storage.aborted)
+	require.Equal(t, []string{"clip.mp4", "poster.jpg"}, storage.deleted)
+
+	err := worker.handleStorageDelete(t.Context(), `{"keys":["clip.mp4"],"multipart_uploads":[{"key":"../clip.mp4","upload_id":"upload-7"}]}`)
+	require.ErrorContains(t, err, "invalid multipart upload")
 }
 
 func TestProviderFailureTelemetryWaitsForTerminalAttempt(t *testing.T) {

@@ -56,6 +56,19 @@ type s3ObjectReader interface {
 
 type s3PresignClient interface {
 	PresignPutObject(context.Context, *s3.PutObjectInput, ...func(*s3.PresignOptions)) (*v4.PresignedHTTPRequest, error)
+	PresignUploadPart(context.Context, *s3.UploadPartInput, ...func(*s3.PresignOptions)) (*v4.PresignedHTTPRequest, error)
+}
+
+type s3MultipartLifecycleClient interface {
+	CreateMultipartUpload(context.Context, *s3.CreateMultipartUploadInput, ...func(*s3.Options)) (*s3.CreateMultipartUploadOutput, error)
+	CompleteMultipartUpload(context.Context, *s3.CompleteMultipartUploadInput, ...func(*s3.Options)) (*s3.CompleteMultipartUploadOutput, error)
+	AbortMultipartUpload(context.Context, *s3.AbortMultipartUploadInput, ...func(*s3.Options)) (*s3.AbortMultipartUploadOutput, error)
+}
+
+// s3DirectMultipartClient is the subset used for client-uploaded parts.
+type s3DirectMultipartClient interface {
+	s3MultipartLifecycleClient
+	ListParts(context.Context, *s3.ListPartsInput, ...func(*s3.Options)) (*s3.ListPartsOutput, error)
 }
 
 type s3ReadPresignClient interface {
@@ -63,10 +76,8 @@ type s3ReadPresignClient interface {
 }
 
 type s3MultipartClient interface {
-	CreateMultipartUpload(context.Context, *s3.CreateMultipartUploadInput, ...func(*s3.Options)) (*s3.CreateMultipartUploadOutput, error)
+	s3MultipartLifecycleClient
 	UploadPart(context.Context, *s3.UploadPartInput, ...func(*s3.Options)) (*s3.UploadPartOutput, error)
-	CompleteMultipartUpload(context.Context, *s3.CompleteMultipartUploadInput, ...func(*s3.Options)) (*s3.CompleteMultipartUploadOutput, error)
-	AbortMultipartUpload(context.Context, *s3.AbortMultipartUploadInput, ...func(*s3.Options)) (*s3.AbortMultipartUploadOutput, error)
 }
 
 type S3Storage struct {
@@ -75,6 +86,7 @@ type S3Storage struct {
 	readPresignClient  s3ReadPresignClient
 	readPresignNow     func() time.Time
 	multipartClient    s3MultipartClient
+	directMultipart    s3DirectMultipartClient
 	bucket             string
 	publicBaseURL      string
 	requestTimeout     time.Duration
@@ -143,6 +155,9 @@ func newS3StorageWithClients(client s3ObjectClient, presignClient s3PresignClien
 	}
 	if multipartClient, ok := client.(s3MultipartClient); ok {
 		storage.multipartClient = multipartClient
+	}
+	if directMultipart, ok := client.(s3DirectMultipartClient); ok {
+		storage.directMultipart = directMultipart
 	}
 	return storage
 }

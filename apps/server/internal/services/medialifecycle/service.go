@@ -405,7 +405,7 @@ func sweepLifecycleBatch(
 	if len(toPurge) == 0 {
 		return result, nil
 	}
-	if _, err := jobregistry.EnqueueStorageDeletes(ctx, tx, purgedObjectKeys(toPurge)); err != nil {
+	if _, err := jobregistry.EnqueueStorageCleanup(ctx, tx, purgedObjectKeys(toPurge), purgedMultipartUploads(toPurge)); err != nil {
 		return lifecycleBatchResult{}, fmt.Errorf("enqueue purged media storage deletion: %w", err)
 	}
 	if err := purgeMediaBatch(ctx, tx, snapshot, toPurge); err != nil {
@@ -1103,6 +1103,20 @@ func applyJSONUpdates(
 		}
 	}
 	return nil
+}
+
+// purgedMultipartUploads names the incomplete direct uploads of abandoned
+// reservations. Their parts are not objects, so deleting the key leaves them.
+func purgedMultipartUploads(media []models.MediaAttachment) []jobregistry.StorageMultipartUpload {
+	var uploads []jobregistry.StorageMultipartUpload
+	for _, item := range media {
+		key := filepath.Base(strings.TrimSpace(item.FilePath))
+		if item.MultipartUploadID == "" || key == "." || key == "" {
+			continue
+		}
+		uploads = append(uploads, jobregistry.StorageMultipartUpload{Key: key, UploadID: item.MultipartUploadID})
+	}
+	return uploads
 }
 
 func purgedObjectKeys(media []models.MediaAttachment) []string {

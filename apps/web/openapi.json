@@ -122,6 +122,26 @@
 				"required": ["id", "name", "token_prefix", "scope", "created_at", "status"],
 				"type": "object"
 			},
+			"AbortMediaUploadSessionInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": [
+							"https://example.com/api/v1/schemas/AbortMediaUploadSessionInputBody.json"
+						],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"workspace_id": {
+						"description": "Workspace ID",
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id"],
+				"type": "object"
+			},
 			"AcceptAccountPolicyInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -5347,6 +5367,10 @@
 						"readOnly": true,
 						"type": "string"
 					},
+					"accept_multipart": {
+						"description": "The client can upload parts when the session returns upload.mode multipart",
+						"type": "boolean"
+					},
 					"alt_text": {
 						"description": "Alt text for accessibility",
 						"type": "string"
@@ -6980,19 +7004,28 @@
 						"type": "object"
 					},
 					"method": {
-						"description": "HTTP method to use for the upload",
+						"description": "HTTP method to use for the upload, or for signing parts in multipart mode",
 						"type": "string"
+					},
+					"mode": {
+						"description": "single sends the whole file with one request; multipart uploads parts signed through upload.multipart.parts_url",
+						"enum": ["single", "multipart"],
+						"type": "string"
+					},
+					"multipart": {
+						"$ref": "#/components/schemas/MultipartMediaUploadPlan",
+						"description": "Part layout for multipart mode"
 					},
 					"object_key": {
 						"description": "Storage object key reserved for the upload",
 						"type": "string"
 					},
 					"url": {
-						"description": "Presigned or authenticated upload target URL",
+						"description": "Presigned or authenticated upload target URL, or the part-signing API path in multipart mode",
 						"type": "string"
 					}
 				},
-				"required": ["method", "url", "headers", "expires_at", "object_key"],
+				"required": ["mode", "method", "url", "headers", "expires_at", "object_key"],
 				"type": "object"
 			},
 			"DirectMessage": {
@@ -14242,6 +14275,38 @@
 					}
 				},
 				"required": ["value", "measured"],
+				"type": "object"
+			},
+			"MultipartMediaUploadPlan": {
+				"additionalProperties": false,
+				"properties": {
+					"abort_url": {
+						"description": "API path that cancels the upload and releases its storage",
+						"type": "string"
+					},
+					"max_parts_per_request": {
+						"description": "Largest number of part numbers one signing request accepts",
+						"format": "int64",
+						"type": "integer"
+					},
+					"part_count": {
+						"description": "Number of parts, numbered from 1",
+						"format": "int64",
+						"maximum": 10000,
+						"minimum": 1,
+						"type": "integer"
+					},
+					"part_size": {
+						"description": "Size in bytes of every part except the last, which holds the remainder",
+						"format": "int64",
+						"type": "integer"
+					},
+					"parts_url": {
+						"description": "API path that signs part upload URLs",
+						"type": "string"
+					}
+				},
+				"required": ["part_size", "part_count", "parts_url", "abort_url", "max_parts_per_request"],
 				"type": "object"
 			},
 			"Mute": {
@@ -23017,6 +23082,91 @@
 					}
 				},
 				"required": ["text", "truncated", "model"],
+				"type": "object"
+			},
+			"SignMediaUploadPartsInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/SignMediaUploadPartsInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"part_numbers": {
+						"description": "Part numbers to sign, from 1 to part_count",
+						"items": {
+							"format": "int32",
+							"type": "integer"
+						},
+						"maxItems": 100,
+						"minItems": 1,
+						"type": ["array", "null"]
+					},
+					"workspace_id": {
+						"description": "Workspace ID",
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id", "part_numbers"],
+				"type": "object"
+			},
+			"SignMediaUploadPartsOutputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/SignMediaUploadPartsOutputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"parts": {
+						"description": "Signed part upload requests",
+						"items": {
+							"$ref": "#/components/schemas/SignedMediaUploadPart"
+						},
+						"type": ["array", "null"]
+					}
+				},
+				"required": ["parts"],
+				"type": "object"
+			},
+			"SignedMediaUploadPart": {
+				"additionalProperties": false,
+				"properties": {
+					"expires_at": {
+						"description": "Part URL expiration time",
+						"type": "string"
+					},
+					"headers": {
+						"additionalProperties": {
+							"type": "string"
+						},
+						"description": "Headers that must be sent with the part upload",
+						"type": "object"
+					},
+					"method": {
+						"description": "HTTP method for the part upload",
+						"type": "string"
+					},
+					"part_number": {
+						"description": "Part number",
+						"format": "int32",
+						"type": "integer"
+					},
+					"size": {
+						"description": "Exact part size in bytes",
+						"format": "int64",
+						"type": "integer"
+					},
+					"url": {
+						"description": "Presigned part upload URL",
+						"type": "string"
+					}
+				},
+				"required": ["part_number", "method", "url", "headers", "size", "expires_at"],
 				"type": "object"
 			},
 			"SkippedDestination": {
@@ -47052,6 +47202,97 @@
 				}
 			}
 		},
+		"/media/upload-session/{id}/abort": {
+			"post": {
+				"operationId": "abort-media-upload-session",
+				"parameters": [
+					{
+						"description": "Pending media ID",
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"description": "Pending media ID",
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AbortMediaUploadSessionInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"204": {
+						"description": "No Content"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Cancel a pending media upload session",
+				"tags": ["Media"],
+				"x-openpost-automation": {
+					"access": "write",
+					"effect": "local-mutation",
+					"exposure": "disabled",
+					"idempotency": "natural",
+					"retry": "transient"
+				}
+			}
+		},
 		"/media/upload-session/{id}/complete": {
 			"post": {
 				"operationId": "complete-media-upload-session",
@@ -47145,6 +47386,114 @@
 					"access": "write",
 					"effect": "local-mutation",
 					"exposure": "alpha",
+					"idempotency": "natural",
+					"retry": "transient"
+				}
+			}
+		},
+		"/media/upload-session/{id}/parts": {
+			"post": {
+				"operationId": "sign-media-upload-session-parts",
+				"parameters": [
+					{
+						"description": "Pending media ID",
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"description": "Pending media ID",
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SignMediaUploadPartsInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SignMediaUploadPartsOutputBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"410": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Gone"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Sign part upload URLs for a multipart media upload session",
+				"tags": ["Media"],
+				"x-openpost-automation": {
+					"access": "write",
+					"effect": "local-mutation",
+					"exposure": "disabled",
 					"idempotency": "natural",
 					"retry": "transient"
 				}

@@ -49,6 +49,25 @@ export interface UploadMediaInput {
   projectAssetId?: string;
   /** SHA-256 of the file, if known. */
   clientSha256?: string;
+  /** Cancels the upload. Large uploads abort their storage session before rejecting. */
+  signal?: AbortSignal;
+  /** Called with the fraction (0 to 1) of bytes uploaded. Reported per completed part of a multipart upload. */
+  onProgress?: (fraction: number) => void;
+}
+
+interface MultipartTarget {
+  part_size: number;
+  part_count: number;
+  parts_url: string;
+  abort_url: string;
+  max_parts_per_request: number;
+}
+
+interface SignedPart {
+  part_number: number;
+  method: string;
+  url: string;
+  headers: Record<string, string>;
 }
 
 interface UploadSession {
@@ -59,6 +78,8 @@ interface UploadSession {
     method: string;
     url: string;
     headers: Record<string, string>;
+    mode: "single" | "multipart";
+    multipart?: MultipartTarget;
   };
 }
 
@@ -83,6 +104,30 @@ function parseUploadSession(payload: unknown): UploadSession {
     typeof upload["url"] === "string";
   if (!valid) throw new OpenPostError(problem, { code: "validation", details: payload });
   const headers = isRecord(upload["headers"]) ? upload["headers"] : {};
+  const mode = upload["mode"] === "multipart" ? "multipart" : "single";
+  let multipart: MultipartTarget | undefined;
+  if (mode === "multipart") {
+    const mp = upload["multipart"];
+    const positive = (value: unknown): value is number =>
+      typeof value === "number" && Number.isInteger(value) && value > 0;
+    if (
+      !isRecord(mp) ||
+      !positive(mp["part_size"]) ||
+      !positive(mp["part_count"]) ||
+      !positive(mp["max_parts_per_request"]) ||
+      typeof mp["parts_url"] !== "string" ||
+      typeof mp["abort_url"] !== "string"
+    ) {
+      throw new OpenPostError(problem, { code: "validation", details: payload });
+    }
+    multipart = {
+      part_size: mp["part_size"],
+      part_count: mp["part_count"],
+      parts_url: mp["parts_url"],
+      abort_url: mp["abort_url"],
+      max_parts_per_request: mp["max_parts_per_request"],
+    };
+  }
   return {
     media_id: payload["media_id"] as string,
     deduped: payload["deduped"] as boolean,
@@ -95,8 +140,48 @@ function parseUploadSession(payload: unknown): UploadSession {
           (entry): entry is [string, string] => typeof entry[1] === "string",
         ),
       ),
+      mode,
+      ...(multipart ? { multipart } : {}),
     },
   };
+}
+
+const PART_CONCURRENCY = 4;
+const PART_RETRIES = 3;
+
+/** First retry delay for a failed part; doubles per retry. */
+const PART_RETRY_DELAY_MS = 500;
+
+function sliceBody(
+  file: Uint8Array | ArrayBuffer | Blob,
+  start: number,
+  end: number,
+): Uint8Array | ArrayBuffer | Blob {
+  if (file instanceof Blob) return file.slice(start, end);
+  if (file instanceof Uint8Array) return file.subarray(start, end);
+  return file.slice(start, end);
+}
+
+function retryablePartError(error: unknown): boolean {
+  if (!(error instanceof OpenPostError)) return false;
+  if (error.code === "network" || error.code === "timeout") return true;
+  const status = error.status;
+  return status === 408 || status === 429 || (status !== undefined && status >= 500);
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 /**
@@ -161,6 +246,7 @@ export class Media {
       ...(input.designPageId ? { design_page_id: input.designPageId } : {}),
       ...(input.projectAssetId ? { project_asset_id: input.projectAssetId } : {}),
       ...(input.clientSha256 ? { client_sha256: input.clientSha256 } : {}),
+      accept_multipart: true,
     });
     const session = parseUploadSession(sessionPayload);
 
@@ -176,6 +262,14 @@ export class Media {
       };
     }
 
+    if (session.upload.mode === "multipart" && session.upload.multipart) {
+      await this.uploadMultipart(input, session.upload.multipart, size);
+      return (await this.http.post(session.complete_url, {
+        workspace_id: input.workspaceId,
+      })) as MediaUploadResult;
+    }
+
+    input.signal?.throwIfAborted();
     const target = session.upload.url;
     const external = target.startsWith("http");
     await this.http.putBytes(external ? target : this.http.buildUrl(target), input.file, {
@@ -185,6 +279,7 @@ export class Media {
       // Relative targets are OpenPost API routes behind bearer auth;
       // absolute targets are presigned storage URLs that must not see it.
       auth: !external,
+      ...(input.signal ? { signal: input.signal } : {}),
     });
 
     // complete_url arrives as an API path; post() prefixes the base URL and
@@ -192,6 +287,116 @@ export class Media {
     return (await this.http.post(session.complete_url, {
       workspace_id: input.workspaceId,
     })) as MediaUploadResult;
+  }
+
+  // Uploads every part with bounded concurrency. Any failure or cancellation
+  // aborts in-flight parts, then best-effort aborts the storage session.
+  private async uploadMultipart(
+    input: UploadMediaInput,
+    mp: MultipartTarget,
+    size: number,
+  ): Promise<void> {
+    const internal = new AbortController();
+    const onOuter = () => internal.abort(input.signal?.reason);
+    if (input.signal?.aborted) internal.abort(input.signal.reason);
+    else input.signal?.addEventListener("abort", onOuter, { once: true });
+    const signal = internal.signal;
+
+    const signed = new Map<number, Promise<SignedPart>>();
+    const signBatch = (numbers: number[]): void => {
+      const request = (async () => {
+        const response = (await this.http.post(mp.parts_url, {
+          workspace_id: input.workspaceId,
+          part_numbers: numbers,
+        })) as { parts?: SignedPart[] };
+        return new Map((response.parts ?? []).map((part) => [part.part_number, part]));
+      })();
+      for (const n of numbers) {
+        const promise = request.then((parts) => {
+          const part = parts.get(n);
+          if (!part) {
+            throw new OpenPostError(`Media upload part ${n} was not signed.`, {
+              code: "validation",
+            });
+          }
+          return part;
+        });
+        // A failed signing is forgotten so the next attempt signs again; this
+        // also marks the promise handled for parts nobody awaits.
+        promise.catch(() => {
+          if (signed.get(n) === promise) signed.delete(n);
+        });
+        signed.set(n, promise);
+      }
+    };
+    const signPart = (n: number, refresh: boolean): Promise<SignedPart> => {
+      if (refresh) signBatch([n]);
+      else if (!signed.has(n)) {
+        const numbers: number[] = [];
+        for (let i = n; i < n + mp.max_parts_per_request && i <= mp.part_count; i++) {
+          if (!signed.has(i)) numbers.push(i);
+        }
+        signBatch(numbers);
+      }
+      return signed.get(n) as Promise<SignedPart>;
+    };
+
+    let sent = 0;
+    const uploadPart = async (n: number): Promise<void> => {
+      const start = (n - 1) * mp.part_size;
+      const end = Math.min(start + mp.part_size, size);
+      let refresh = false;
+      for (let attempt = 0; ; attempt++) {
+        signal.throwIfAborted();
+        try {
+          const part = await signPart(n, refresh);
+          refresh = false;
+          await this.http.putBytes(part.url, sliceBody(input.file, start, end), {
+            method: part.method || "PUT",
+            headers: part.headers ?? {},
+            auth: false,
+            signal,
+          });
+          sent += end - start;
+          input.onProgress?.(size === 0 ? 1 : sent / size);
+          return;
+        } catch (error) {
+          signal.throwIfAborted();
+          const expired = error instanceof OpenPostError && error.status === 403;
+          if (attempt >= PART_RETRIES || !(expired || retryablePartError(error))) throw error;
+          if (expired) refresh = true;
+          else await sleep(PART_RETRY_DELAY_MS * 2 ** attempt, signal);
+        }
+      }
+    };
+
+    try {
+      let next = 1;
+      const worker = async (): Promise<void> => {
+        while (next <= mp.part_count) {
+          signal.throwIfAborted();
+          await uploadPart(next++);
+        }
+      };
+      await Promise.all(
+        Array.from({ length: Math.min(PART_CONCURRENCY, mp.part_count) }, () =>
+          worker().catch((error: unknown) => {
+            internal.abort(error);
+            throw error;
+          }),
+        ),
+      );
+    } catch (error) {
+      // Report the first failure, not the abort it caused in sibling parts.
+      try {
+        await this.http.post(mp.abort_url, { workspace_id: input.workspaceId });
+      } catch {
+        // Best effort: the server also expires unfinished sessions.
+      }
+      throw input.signal?.aborted ? input.signal.reason : error;
+    } finally {
+      input.signal?.removeEventListener("abort", onOuter);
+    }
   }
 
   /** Returns where a media item is used. */

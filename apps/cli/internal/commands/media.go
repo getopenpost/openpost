@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 
@@ -178,6 +179,14 @@ func newMediaUploadCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if !cfg.AsJSON && !cfg.Quiet && stderrIsTerminal() {
+				client.UploadProgress = func(sent, total int64) {
+					fmt.Fprintf(os.Stderr, "\rUploading %d%%", sent*100/max(total, 1))
+					if sent >= total {
+						fmt.Fprintln(os.Stderr)
+					}
+				}
+			}
 			media, err := client.UploadMedia(cmd.Context(), workspaceID, args[0], altText)
 			if err != nil {
 				return err
@@ -293,4 +302,10 @@ func newMediaPrepareCmd() *cobra.Command {
 	_ = cmd.MarkFlagRequired("account")
 	_ = cmd.MarkFlagRequired("output-profile")
 	return cmd
+}
+
+// stderrIsTerminal keeps progress lines out of redirected and scripted output.
+func stderrIsTerminal() bool {
+	info, err := os.Stderr.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }

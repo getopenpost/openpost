@@ -841,15 +841,10 @@
 					/>
 				{/snippet}
 			</FormField>
-			<FormField
-				id="team-invite-role"
-				label={m.settings_role()}
-				description={roleDescription(inviteRole)}
-			>
-				{#snippet children({ id, describedBy, invalid })}
+			<FormField id="team-invite-role" label={m.settings_role()}>
+				{#snippet children({ id, invalid })}
 					<AppSelect
 						{id}
-						ariaDescribedBy={describedBy}
 						ariaInvalid={invalid}
 						bind:value={inviteRole}
 						options={editableRoleOptions}

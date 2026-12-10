@@ -12,6 +12,11 @@ import (
 	"github.com/uptrace/bun"
 )
 
+// lastUsedResolution is how stale a session's last_used_at may become before a
+// request records new activity. Writing it on every authenticated request
+// turned each read into a committed write.
+const lastUsedResolution = 5 * time.Minute
+
 var (
 	ErrInvalidSession = errors.New("invalid session")
 	ErrExpiredSession = errors.New("expired session")
@@ -70,6 +75,9 @@ func (s *Service) ValidateSession(ctx context.Context, userID, sessionID string)
 		return nil, ErrExpiredSession
 	}
 
+	if now.Sub(session.LastUsedAt) < lastUsedResolution {
+		return session, nil
+	}
 	if err := s.TouchLastUsedAt(ctx, session.ID, now); err != nil {
 		return nil, err
 	}

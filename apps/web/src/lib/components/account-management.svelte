@@ -6,6 +6,7 @@
 	import { onDestroy } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { auth, type AuthIdentityToken } from '#lib/stores/auth.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { client, type SocialAccount, type ProviderInfo } from '#lib/api/client.ts';
 	import type { AccountManagementProps } from '#lib/account-management.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
@@ -335,11 +336,16 @@
 		const message = connectErrorMessage(error, fallback);
 		const lower = message.toLowerCase();
 		const needsBilling = lower.includes('subscription') || lower.includes('social account limit');
+		// Only Organization owners and admins can open Plan & usage.
+		const organizationRole = workspaceCtx.currentWorkspace?.organization_role;
+		const canOpenPlan = organizationRole === 'owner' || organizationRole === 'admin';
 		lastFailedProvider = provider ?? lastFailedProvider;
 		lastFailedMessage = message;
 		showToast(
 			message,
-			needsBilling ? { href: links.billingHref, label: m.common_open_billing() } : undefined
+			needsBilling && canOpenPlan
+				? { href: links.billingHref, label: m.common_open_billing() }
+				: undefined
 		);
 	}
 

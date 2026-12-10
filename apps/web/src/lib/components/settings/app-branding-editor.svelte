@@ -124,7 +124,7 @@
 </script>
 
 <section class="space-y-5" aria-label={m.app_branding_title()} data-testid="app-branding">
-	<SectionHeader title={m.app_branding_title()} description={m.app_branding_description()} />
+	<SectionHeader title={m.app_branding_title()} />
 	{#if error}<InlineNotice tone="error" message={error} />{/if}
 	<form
 		class="space-y-6"

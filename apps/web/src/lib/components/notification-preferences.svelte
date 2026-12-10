@@ -463,9 +463,13 @@
 		{/if}
 
 		<NotificationMutes {workspaceID} {workspaceName} {notify} queryStatus="parent" />
+	</div>
+{/if}
 
-		{#if workspaceID && workspaceCtx.currentWorkspace?.can_edit}
-			<QueueReminderSettings {workspaceID} {workspaceName} {notify} />
-		{/if}
+<!-- Queue reminders load on their own, so a preferences failure never hides them or holds the
+	settings page skeleton open. -->
+{#if workspaceID && workspaceCtx.currentWorkspace?.can_edit}
+	<div class="mt-6" hidden={loading}>
+		<QueueReminderSettings {workspaceID} {workspaceName} {notify} />
 	</div>
 {/if}

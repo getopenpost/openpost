@@ -23,7 +23,14 @@ function member(
 }
 
 function access(workspace: Workspace, extra: Partial<SettingsAccess> = {}): SettingsAccess {
-	return { instanceAdmin: false, hostedBilling: true, workspace, ...extra };
+	return {
+		instanceAdmin: false,
+		hostedBilling: true,
+		workspace,
+		workspaceLoading: false,
+		ownsAnyOrganization: workspace.organization_role === 'owner',
+		...extra
+	};
 }
 
 function visible(context: SettingsAccess) {
@@ -100,14 +107,40 @@ describe('normalizeSettingsTab', () => {
 
 	it('falls back to a destination the person can see', () => {
 		expect(normalizeSettingsTab(null, access(member('admin', 'owner')))).toBe('general');
-		expect(normalizeSettingsTab('ownership', access(member('admin', 'admin')))).toBe('general');
-		expect(normalizeSettingsTab(null, access(member('viewer', 'member')))).toBe('profile');
-		expect(normalizeSettingsTab('audit', access(member('editor', 'member')))).toBe('profile');
-		expect(normalizeSettingsTab('nonsense', access(member('viewer', 'member')))).toBe('profile');
+		expect(normalizeSettingsTab('ownership', access(member('admin', 'admin')))).toBe('people');
+		expect(normalizeSettingsTab(null, access(member('viewer', 'member')))).toBe('members');
+		expect(normalizeSettingsTab('schedule', access(member('editor', 'member')))).toBe('brand');
+		expect(normalizeSettingsTab('general', access(member('viewer', 'member')))).toBe('members');
+		expect(normalizeSettingsTab('audit', access(member('editor', 'member')))).toBe('members');
+		expect(normalizeSettingsTab('nonsense', access(member('viewer', 'member')))).toBe('members');
+	});
+
+	it('keeps Audit log and Ownership for owners of another Organization', () => {
+		const ids = visible(access(member('editor', 'member'), { ownsAnyOrganization: true }));
+		expect(ids).toEqual(expect.arrayContaining(['audit', 'ownership']));
+		expect(ids).not.toContain('people');
+	});
+
+	it('hides workspace and Organization destinations when there is no workspace', () => {
+		const none: SettingsAccess = {
+			instanceAdmin: false,
+			hostedBilling: true,
+			workspace: null,
+			workspaceLoading: false,
+			ownsAnyOrganization: false
+		};
+		expect(visible(none)).toEqual(personal);
+		expect(normalizeSettingsTab('general', none)).toBe('profile');
 	});
 
 	it('keeps the requested destination while the workspace loads', () => {
-		const loading: SettingsAccess = { instanceAdmin: false, hostedBilling: true, workspace: null };
+		const loading: SettingsAccess = {
+			instanceAdmin: false,
+			hostedBilling: true,
+			workspace: null,
+			workspaceLoading: true,
+			ownsAnyOrganization: false
+		};
 		expect(normalizeSettingsTab('schedule', loading)).toBe('schedule');
 		expect(normalizeSettingsTab('instance', loading)).toBe('general');
 	});

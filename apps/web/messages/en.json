@@ -7366,7 +7366,6 @@
 	"editor_searching": "Searching…",
 	"editor_lookup_failed": "Could not search mentions. Try again.",
 	"app_branding_title": "Organization branding",
-	"app_branding_description": "Your organization's name and logo, shown instead of OpenPost in every workspace, including the ones your clients use.",
 	"app_branding_enable": "Use organization branding instead of OpenPost",
 	"app_branding_enable_help": "Applies to everyone in your workspaces. Sign-in pages and emails keep OpenPost.",
 	"app_branding_name": "Name shown in the app",

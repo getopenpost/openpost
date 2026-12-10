@@ -15,6 +15,7 @@
 	import {
 		getSettingsDestination,
 		normalizeSettingsTab,
+		ownsAnyOrganization,
 		settingsDestinationIcons,
 		settingsTabRedirect,
 		type SettingsAccess,
@@ -75,7 +76,9 @@
 	const settingsAccess: SettingsAccess = $derived({
 		instanceAdmin: Boolean(authState.user?.is_admin),
 		hostedBilling: showHostedBilling,
-		workspace: workspaceCtx.currentWorkspace
+		workspace: workspaceCtx.currentWorkspace,
+		workspaceLoading: workspaceCtx.loading,
+		ownsAnyOrganization: ownsAnyOrganization(workspaceCtx.workspaces)
 	});
 	const activeSettingsTab = $derived(
 		normalizeSettingsTab(

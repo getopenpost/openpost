@@ -1511,14 +1511,16 @@
 								{/if}
 							</Popover.Content>
 						</Popover.Root>
-						<Button
-							variant="ghost"
-							size="sm"
-							class="hidden gap-1.5 sm:inline-flex"
-							href={resolve('settings') + '?tab=schedule#posting-schedule'}
-						>
-							<ThemeIcon role="calendar" class="size-4" />{m.settings_posting_schedule()}
-						</Button>
+						{#if workspaceCtx.currentWorkspace?.role === 'admin'}
+							<Button
+								variant="ghost"
+								size="sm"
+								class="hidden gap-1.5 sm:inline-flex"
+								href={resolve('settings') + '?tab=schedule#posting-schedule'}
+							>
+								<ThemeIcon role="calendar" class="size-4" />{m.settings_posting_schedule()}
+							</Button>
+						{/if}
 						<Tip label={m.common_refresh()}>
 							{#snippet trigger(tipProps)}
 								<Button

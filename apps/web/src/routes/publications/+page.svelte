@@ -1388,7 +1388,7 @@
 			</div>
 		{/snippet}
 		{#snippet actions()}
-			{#if activeTab === 'scheduled'}<Button
+			{#if activeTab === 'scheduled' && workspaceCtx.currentWorkspace?.role === 'admin'}<Button
 					variant="ghost"
 					size="sm"
 					class="gap-1.5"

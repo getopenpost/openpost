@@ -49,6 +49,8 @@ export interface UploadMediaFileOptions {
 type CreateMediaUploadSessionInputBody = components['schemas']['CreateMediaUploadSessionInputBody'];
 type CreateMediaUploadSessionResponse = components['schemas']['CreateMediaUploadSessionResponse'];
 type DirectMediaUploadTarget = components['schemas']['DirectMediaUploadTarget'];
+type MultipartMediaUploadPlan = components['schemas']['MultipartMediaUploadPlan'];
+type SignedMediaUploadPart = components['schemas']['SignedMediaUploadPart'];
 
 type UploadMetadata = {
 	source: NonNullable<UploadMediaFileOptions['source']>;
@@ -92,6 +94,9 @@ interface MediaMetadataResponse {
 const TRANSIENT_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 const MAX_UPLOAD_RETRIES = 2;
 const RETRY_BASE_DELAY_MS = 800;
+const MULTIPART_CONCURRENCY = 4;
+const MULTIPART_PART_RETRIES = 3;
+const MULTIPART_RETRY_BASE_DELAY_MS = 500;
 
 export class UploadRequestError extends Error {
 	status: number;
@@ -148,7 +153,7 @@ export async function uploadMediaFile({
 		stockProvenance
 	};
 	if (!(await mediaStorageSupportsDirectUploads(workspaceId, signal))) {
-		return uploadViaMultipart(workspaceId, uploadFile, altText, metadata, onProgress, signal);
+		return uploadViaFormPost(workspaceId, uploadFile, altText, metadata, onProgress, signal);
 	}
 	try {
 		return await uploadViaDirectSession(
@@ -163,7 +168,7 @@ export async function uploadMediaFile({
 		if (!(error instanceof Error) || !shouldUseMultipartFallback(error)) {
 			throw error;
 		}
-		return uploadViaMultipart(workspaceId, uploadFile, altText, metadata, onProgress, signal);
+		return uploadViaFormPost(workspaceId, uploadFile, altText, metadata, onProgress, signal);
 	}
 }
 
@@ -288,7 +293,10 @@ async function uploadViaDirectSession(
 			credentials: 'include',
 			headers: apiHeaders(true),
 			signal,
-			body: JSON.stringify(createUploadSessionBody(workspaceId, file, altText, metadata))
+			body: JSON.stringify({
+				...createUploadSessionBody(workspaceId, file, altText, metadata),
+				accept_multipart: true
+			})
 		})
 	);
 	if (!sessionResp.ok) {
@@ -297,7 +305,11 @@ async function uploadViaDirectSession(
 
 	const session = parseUploadSessionResponse(await sessionResp.json());
 	if (session.deduped) {
-		onProgress?.({ stage: 'finalizing', fraction: 1, message: 'Existing media reused' });
+		onProgress?.({
+			stage: 'finalizing',
+			fraction: 1,
+			message: 'Existing media reused'
+		});
 		const dedupedResult: MediaUploadResult = {
 			id: session.media_id,
 			mime_type: file.type || 'application/octet-stream',
@@ -315,26 +327,35 @@ async function uploadViaDirectSession(
 		};
 		return dedupedResult;
 	}
-	const uploadRequest = directUploadRequestPolicy(
-		session.upload.url,
-		session.upload.headers ?? {},
-		apiHeaders(false)
-	);
-	const uploadHeaders = uploadRequest.headers;
-	if (!uploadHeaders.has('Content-Type') && file.type) {
-		uploadHeaders.set('Content-Type', file.type);
+	if (session.upload.mode === 'multipart' && session.upload.multipart) {
+		await uploadMultipartParts(workspaceId, file, session.upload.multipart, onProgress, signal);
+	} else {
+		const uploadRequest = directUploadRequestPolicy(
+			session.upload.url,
+			session.upload.headers ?? {},
+			apiHeaders(false)
+		);
+		const uploadHeaders = uploadRequest.headers;
+		if (!uploadHeaders.has('Content-Type') && file.type) {
+			uploadHeaders.set('Content-Type', file.type);
+		}
+		await withUploadRetry(() =>
+			putBlobWithProgress(
+				uploadRequest.isExternal ? session.upload.url : apiURL(session.upload.url),
+				session.upload.method || 'PUT',
+				uploadHeaders,
+				file,
+				uploadRequest.withCredentials,
+				(fraction) =>
+					onProgress?.({
+						stage: 'uploading',
+						fraction,
+						message: 'Uploading video'
+					}),
+				signal
+			)
+		);
 	}
-	await withUploadRetry(() =>
-		putBlobWithProgress(
-			uploadRequest.isExternal ? session.upload.url : apiURL(session.upload.url),
-			session.upload.method || 'PUT',
-			uploadHeaders,
-			file,
-			uploadRequest.withCredentials,
-			(fraction) => onProgress?.({ stage: 'uploading', fraction, message: 'Uploading video' }),
-			signal
-		)
-	);
 
 	onProgress?.({
 		stage: 'finalizing',
@@ -358,7 +379,161 @@ async function uploadViaDirectSession(
 	return waitForVideoProcessing(workspaceId, result, onProgress, signal);
 }
 
-async function uploadViaMultipart(
+async function uploadMultipartParts(
+	workspaceId: string,
+	file: File,
+	plan: MultipartMediaUploadPlan,
+	onProgress?: (progress: VideoPreparationProgress) => void,
+	signal?: AbortSignal
+): Promise<void> {
+	// Internal controller so one fatal part failure cancels its siblings.
+	const controller = new AbortController();
+	const forwardAbort = () => controller.abort();
+	if (signal?.aborted) controller.abort();
+	signal?.addEventListener('abort', forwardAbort, { once: true });
+	const innerSignal = controller.signal;
+
+	const signedParts = new Map<number, Promise<SignedMediaUploadPart>>();
+	const loadedBytes = new Array<number>(plan.part_count).fill(0);
+	const partRange = (partNumber: number) => {
+		const start = (partNumber - 1) * plan.part_size;
+		return { start, end: Math.min(start + plan.part_size, file.size) };
+	};
+	const reportProgress = () => {
+		let loaded = 0;
+		for (const bytes of loadedBytes) loaded += bytes;
+		const fraction = file.size > 0 ? Math.min(1, loaded / file.size) : 1;
+		onProgress?.({ stage: 'uploading', fraction, message: 'Uploading video' });
+	};
+	const requestSigning = (partNumbers: number[]): Promise<SignedMediaUploadPart[]> =>
+		withUploadRetry(async () => {
+			const response = await fetch(apiURL(plan.parts_url), {
+				method: 'POST',
+				credentials: 'include',
+				headers: apiHeaders(true),
+				signal: innerSignal,
+				body: JSON.stringify({
+					workspace_id: workspaceId,
+					part_numbers: partNumbers
+				})
+			});
+			if (!response.ok)
+				throw await uploadErrorFromResponse(response, 'Failed to sign upload parts');
+			return parseSignedParts(await response.json());
+		}, innerSignal);
+	// Signs the requested part together with the next unsigned parts, in one batch.
+	const signPart = (partNumber: number, force: boolean): Promise<SignedMediaUploadPart> => {
+		const existing = signedParts.get(partNumber);
+		if (existing && !force) return existing;
+		const batch = [partNumber];
+		if (!force) {
+			for (
+				let next = partNumber + 1;
+				next <= plan.part_count && batch.length < plan.max_parts_per_request;
+				next++
+			) {
+				if (!signedParts.has(next)) batch.push(next);
+			}
+		}
+		const request = requestSigning(batch);
+		for (const number of batch) {
+			const signed = request.then((parts) => {
+				const part = parts.find((candidate) => candidate.part_number === number);
+				if (!part) throw new UploadRequestError('The part signing response was incomplete', 0);
+				return part;
+			});
+			signed.catch(() => signedParts.delete(number));
+			signedParts.set(number, signed);
+		}
+		return signedParts.get(partNumber)!;
+	};
+	const putPart = async (partNumber: number, part: SignedMediaUploadPart) => {
+		const { start, end } = partRange(partNumber);
+		const request = directUploadRequestPolicy(part.url, part.headers ?? {}, apiHeaders(false));
+		try {
+			await putBlobWithProgress(
+				request.isExternal ? part.url : apiURL(part.url),
+				part.method || 'PUT',
+				request.headers,
+				file.slice(start, end),
+				request.withCredentials,
+				(fraction) => {
+					loadedBytes[partNumber - 1] = fraction * (end - start);
+					reportProgress();
+				},
+				innerSignal
+			);
+		} catch (error) {
+			loadedBytes[partNumber - 1] = 0;
+			throw error;
+		}
+		loadedBytes[partNumber - 1] = end - start;
+		reportProgress();
+	};
+	const uploadPart = async (partNumber: number) => {
+		let retries = 0;
+		let resigned = false;
+		let part = await signPart(partNumber, false);
+		for (;;) {
+			assertUploadNotAborted(innerSignal);
+			try {
+				await putPart(partNumber, part);
+				return;
+			} catch (error) {
+				if (innerSignal.aborted || !(error instanceof UploadRequestError)) throw error;
+				if (error.status === 403 && !resigned) {
+					resigned = true;
+					part = await signPart(partNumber, true);
+					continue;
+				}
+				const transient = error.status === 0 || TRANSIENT_STATUSES.has(error.status);
+				if (!transient || retries >= MULTIPART_PART_RETRIES) throw error;
+				await abortableDelay(MULTIPART_RETRY_BASE_DELAY_MS * Math.pow(2, retries), innerSignal);
+				retries++;
+			}
+		}
+	};
+
+	let nextPart = 1;
+	const worker = async () => {
+		while (nextPart <= plan.part_count && !innerSignal.aborted) {
+			await uploadPart(nextPart++);
+		}
+	};
+	const workers = Array.from({ length: Math.min(MULTIPART_CONCURRENCY, plan.part_count) }, () =>
+		worker().catch((error) => {
+			controller.abort();
+			throw error;
+		})
+	);
+	try {
+		await Promise.all(workers);
+		assertUploadNotAborted(signal);
+	} catch (error) {
+		controller.abort();
+		await Promise.allSettled(workers);
+		await abortMultipartUpload(workspaceId, plan.abort_url);
+		throw error;
+	} finally {
+		signal?.removeEventListener('abort', forwardAbort);
+	}
+}
+
+// Best effort: a failed abort call must never mask the original upload error.
+async function abortMultipartUpload(workspaceId: string, abortURL: string): Promise<void> {
+	try {
+		await fetch(apiURL(abortURL), {
+			method: 'POST',
+			credentials: 'include',
+			headers: apiHeaders(true),
+			body: JSON.stringify({ workspace_id: workspaceId })
+		});
+	} catch {
+		// The server expires abandoned sessions on its own.
+	}
+}
+
+async function uploadViaFormPost(
 	workspaceId: string,
 	file: File,
 	altText: string,
@@ -389,7 +564,12 @@ async function uploadViaMultipart(
 	const response = await uploadFormWithProgress(
 		apiURL('/media/upload'),
 		formData,
-		(fraction) => onProgress?.({ stage: 'uploading', fraction, message: 'Uploading video' }),
+		(fraction) =>
+			onProgress?.({
+				stage: 'uploading',
+				fraction,
+				message: 'Uploading video'
+			}),
 		signal
 	);
 	return waitForVideoProcessing(workspaceId, response, onProgress, signal);
@@ -443,13 +623,56 @@ function parseUploadSessionResponse(value: unknown): CreateMediaUploadSessionRes
 function parseDirectMediaUploadTarget(value: unknown): DirectMediaUploadTarget {
 	if (!isUploadRecord(value))
 		throw new UploadRequestError('The upload target response was invalid', 0);
-	return {
+	const mode = value.mode === 'multipart' ? 'multipart' : 'single';
+	const target: DirectMediaUploadTarget = {
 		expires_at: parseRequiredString(value.expires_at, 'upload.expires_at'),
 		headers: parseStringHeaders(value.headers),
 		method: parseRequiredString(value.method, 'upload.method'),
+		mode,
 		object_key: parseRequiredString(value.object_key, 'upload.object_key'),
 		url: parseRequiredString(value.url, 'upload.url')
 	};
+	if (mode === 'multipart') target.multipart = parseMultipartPlan(value.multipart);
+	return target;
+}
+
+function parseMultipartPlan(value: unknown): MultipartMediaUploadPlan {
+	if (!isUploadRecord(value))
+		throw new UploadRequestError('The multipart upload plan response was invalid', 0);
+	const plan: MultipartMediaUploadPlan = {
+		abort_url: parseRequiredString(value.abort_url, 'upload.multipart.abort_url'),
+		max_parts_per_request: parsePositiveInteger(
+			value.max_parts_per_request,
+			'upload.multipart.max_parts_per_request'
+		),
+		part_count: parsePositiveInteger(value.part_count, 'upload.multipart.part_count'),
+		part_size: parsePositiveInteger(value.part_size, 'upload.multipart.part_size'),
+		parts_url: parseRequiredString(value.parts_url, 'upload.multipart.parts_url')
+	};
+	return plan;
+}
+
+function parsePositiveInteger(value: unknown, field: string): number {
+	const number = parseRequiredNumber(value, field);
+	if (Number.isInteger(number) && number > 0) return number;
+	throw new UploadRequestError(`The upload response field ${field} was invalid`, 0);
+}
+
+function parseSignedParts(value: unknown): SignedMediaUploadPart[] {
+	if (!isUploadRecord(value) || !Array.isArray(value.parts))
+		throw new UploadRequestError('The part signing response was invalid', 0);
+	return value.parts.map((part) => {
+		if (!isUploadRecord(part))
+			throw new UploadRequestError('The part signing response was invalid', 0);
+		return {
+			expires_at: parseOptionalString(part.expires_at) ?? '',
+			headers: parseStringHeaders(part.headers),
+			method: parseOptionalString(part.method) ?? 'PUT',
+			part_number: parsePositiveInteger(part.part_number, 'parts.part_number'),
+			size: parseRequiredNumber(part.size, 'parts.size'),
+			url: parseRequiredString(part.url, 'parts.url')
+		};
+	});
 }
 
 function parseStringHeaders(value: unknown): DirectMediaUploadTarget['headers'] {
@@ -604,7 +827,11 @@ async function waitForVideoProcessing(
 		if (!metadata) throw new UploadRequestError('Uploaded video could not be found', 404);
 		current = { ...current, ...metadata };
 		if (metadata.processing_status === 'ready' && metadata.analysis_status === 'ready') {
-			onProgress?.({ stage: 'processing', fraction: 1, message: 'Video is ready' });
+			onProgress?.({
+				stage: 'processing',
+				fraction: 1,
+				message: 'Video is ready'
+			});
 			return current;
 		}
 		if (metadata.processing_status === 'failed' || metadata.analysis_status === 'failed') {

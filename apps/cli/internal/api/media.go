@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -12,6 +13,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/openpost/cli/internal/transport"
 )
@@ -118,11 +121,12 @@ func (c *Client) UploadMedia(ctx context.Context, workspaceID, filePath, altText
 	}
 	var session mediaUploadSession
 	if err := c.PostJSON(ctx, "/api/v1/media/upload-session", map[string]any{
-		"workspace_id": workspaceID,
-		"filename":     filepath.Base(filePath),
-		"mime_type":    mimeType,
-		"size":         info.Size(),
-		"alt_text":     altText,
+		"workspace_id":     workspaceID,
+		"filename":         filepath.Base(filePath),
+		"mime_type":        mimeType,
+		"size":             info.Size(),
+		"alt_text":         altText,
+		"accept_multipart": true,
 	}, &session); err != nil {
 		return nil, err
 	}
@@ -133,7 +137,11 @@ func (c *Client) UploadMedia(ctx context.Context, workspaceID, filePath, altText
 			Deduped: true, AltText: altText, OriginalFilename: filepath.Base(filePath),
 		}, nil
 	}
-	if err := c.putFile(ctx, session.Upload, f, info.Size()); err != nil {
+	if session.Upload.Mode == "multipart" {
+		if err := c.uploadMultipart(ctx, workspaceID, session.Upload, f, info.Size()); err != nil {
+			return nil, err
+		}
+	} else if err := c.putFile(ctx, session.Upload, f, info.Size()); err != nil {
 		return nil, err
 	}
 	return doJSON[Media](ctx, c, http.MethodPost, session.CompleteURL, map[string]string{"workspace_id": workspaceID})
@@ -150,13 +158,30 @@ type mediaUploadSessionTarget struct {
 	Method  string            `json:"method"`
 	URL     string            `json:"url"`
 	Headers map[string]string `json:"headers"`
+	// Mode is "single" or "multipart"; empty means "single" (older servers).
+	Mode      string                `json:"mode"`
+	Multipart *mediaMultipartTarget `json:"multipart"`
+}
+
+type mediaMultipartTarget struct {
+	PartSize           int64  `json:"part_size"`
+	PartCount          int    `json:"part_count"`
+	PartsURL           string `json:"parts_url"`
+	AbortURL           string `json:"abort_url"`
+	MaxPartsPerRequest int    `json:"max_parts_per_request"`
 }
 
 func (c *Client) putFile(ctx context.Context, target mediaUploadSessionTarget, file *os.File, size int64) error {
 	if target.URL == "" {
 		return fmt.Errorf("media upload session did not include an upload URL")
 	}
-	u, err := url.Parse(target.URL)
+	return c.putBody(ctx, target.Method, target.URL, target.Headers, file, size)
+}
+
+// putBody sends exactly size bytes from body. Relative URLs and URLs on the
+// API origin carry the bearer token; presigned storage URLs never do.
+func (c *Client) putBody(ctx context.Context, method, rawURL string, headers map[string]string, body io.Reader, size int64) error {
+	u, err := url.Parse(rawURL)
 	if err != nil {
 		return fmt.Errorf("invalid media upload URL: %w", err)
 	}
@@ -170,16 +195,18 @@ func (c *Client) putFile(ctx context.Context, target mediaUploadSessionTarget, f
 	if err := transport.ValidateURL(u); err != nil {
 		return err
 	}
-	method := target.Method
 	if method == "" {
 		method = http.MethodPut
 	}
-	req, err := http.NewRequestWithContext(ctx, method, u.String(), file)
+	req, err := http.NewRequestWithContext(ctx, method, u.String(), body)
 	if err != nil {
 		return fmt.Errorf("create media upload request: %w", err)
 	}
 	req.ContentLength = size
-	for key, value := range target.Headers {
+	for key, value := range headers {
+		if strings.EqualFold(key, "Host") || strings.EqualFold(key, "Content-Length") {
+			continue
+		}
 		req.Header.Set(key, value)
 	}
 	req.Header.Set("Accept", "application/json")
@@ -200,14 +227,14 @@ func (c *Client) putFile(ctx context.Context, target mediaUploadSessionTarget, f
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= http.StatusMultipleChoices {
-		body, readErr := io.ReadAll(resp.Body)
+		respBody, readErr := io.ReadAll(resp.Body)
 		if readErr != nil {
 			return fmt.Errorf("media upload failed: HTTP %d (read response: %w)", resp.StatusCode, readErr)
 		}
 		apiErr := &Error{StatusCode: resp.StatusCode}
-		_ = json.Unmarshal(body, apiErr)
+		_ = json.Unmarshal(respBody, apiErr)
 		if apiErr.Message == "" && apiErr.Detail == "" {
-			apiErr.Message = strings.TrimSpace(string(body))
+			apiErr.Message = strings.TrimSpace(string(respBody))
 		}
 		return apiErr
 	}
@@ -216,6 +243,191 @@ func (c *Client) putFile(ctx context.Context, target mediaUploadSessionTarget, f
 		return fmt.Errorf("read media upload response: %w", err)
 	}
 	return nil
+}
+
+const (
+	multipartConcurrency = 4
+	multipartRetries     = 3
+)
+
+// multipartBackoff is the first retry delay; it doubles per retry.
+var multipartBackoff = 500 * time.Millisecond
+
+type signedPart struct {
+	PartNumber int               `json:"part_number"`
+	Method     string            `json:"method"`
+	URL        string            `json:"url"`
+	Headers    map[string]string `json:"headers"`
+}
+
+// partSigner signs part URLs lazily in batches and caches them.
+type partSigner struct {
+	c           *Client
+	workspaceID string
+	mp          *mediaMultipartTarget
+	mu          sync.Mutex
+	cache       map[int]signedPart
+}
+
+func (s *partSigner) get(ctx context.Context, n int, refresh bool) (signedPart, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !refresh {
+		if p, ok := s.cache[n]; ok {
+			return p, nil
+		}
+	}
+	numbers := []int{n}
+	if !refresh {
+		for i := n + 1; i < n+s.mp.MaxPartsPerRequest && i <= s.mp.PartCount; i++ {
+			if _, ok := s.cache[i]; !ok {
+				numbers = append(numbers, i)
+			}
+		}
+	}
+	var out struct {
+		Parts []signedPart `json:"parts"`
+	}
+	if err := s.c.PostJSON(ctx, s.mp.PartsURL, map[string]any{
+		"workspace_id": s.workspaceID,
+		"part_numbers": numbers,
+	}, &out); err != nil {
+		return signedPart{}, err
+	}
+	for _, p := range out.Parts {
+		s.cache[p.PartNumber] = p
+	}
+	p, ok := s.cache[n]
+	if !ok {
+		return signedPart{}, fmt.Errorf("media upload part %d was not signed", n)
+	}
+	return p, nil
+}
+
+func (c *Client) uploadMultipart(ctx context.Context, workspaceID string, target mediaUploadSessionTarget, file *os.File, size int64) error {
+	mp := target.Multipart
+	if mp == nil || mp.PartSize <= 0 || mp.PartCount <= 0 || mp.PartsURL == "" || mp.AbortURL == "" || mp.MaxPartsPerRequest <= 0 {
+		return fmt.Errorf("media upload session returned an invalid multipart target")
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	signer := &partSigner{c: c, workspaceID: workspaceID, mp: mp, cache: map[int]signedPart{}}
+
+	var (
+		errMu    sync.Mutex
+		firstErr error
+		sent     int64
+	)
+	fail := func(err error) {
+		errMu.Lock()
+		if firstErr == nil {
+			firstErr = err
+			cancel()
+		}
+		errMu.Unlock()
+	}
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	for range multipartConcurrency {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for n := range jobs {
+				offset := int64(n-1) * mp.PartSize
+				length := min(mp.PartSize, size-offset)
+				if err := c.uploadPart(runCtx, signer, n, file, offset, length); err != nil {
+					fail(err)
+					continue
+				}
+				if c.UploadProgress != nil {
+					errMu.Lock()
+					sent += length
+					done := sent
+					errMu.Unlock()
+					c.UploadProgress(done, size)
+				}
+			}
+		}()
+	}
+feed:
+	for n := 1; n <= mp.PartCount; n++ {
+		select {
+		case jobs <- n:
+		case <-runCtx.Done():
+			break feed
+		}
+	}
+	close(jobs)
+	wg.Wait()
+
+	if firstErr == nil {
+		firstErr = ctx.Err()
+	}
+	if firstErr != nil {
+		abortCtx, abortCancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer abortCancel()
+		_ = c.PostJSON(abortCtx, mp.AbortURL, map[string]string{"workspace_id": workspaceID}, nil)
+		return firstErr
+	}
+	return nil
+}
+
+func (c *Client) uploadPart(ctx context.Context, signer *partSigner, n int, file *os.File, offset, length int64) error {
+	refresh := false
+	var lastErr error
+	for attempt := 0; attempt <= multipartRetries; attempt++ {
+		if attempt > 0 && !refresh {
+			delay := multipartBackoff << (attempt - 1)
+			select {
+			case <-time.After(delay):
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		part, err := signer.get(ctx, n, refresh)
+		refresh = false
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if !retryablePartError(err) {
+				return err
+			}
+			lastErr = err
+			continue
+		}
+		err = c.putBody(ctx, part.Method, part.URL, part.Headers, io.NewSectionReader(file, offset, length), length)
+		if err == nil {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		var apiErr *Error
+		if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusForbidden {
+			refresh = true
+			lastErr = err
+			continue
+		}
+		if !retryablePartError(err) {
+			return err
+		}
+		lastErr = err
+	}
+	return lastErr
+}
+
+// retryablePartError reports network failures, 408, 429 and 5xx.
+func retryablePartError(err error) bool {
+	var apiErr *Error
+	if errors.As(err, &apiErr) {
+		return apiErr.StatusCode == http.StatusRequestTimeout || apiErr.StatusCode == http.StatusTooManyRequests || apiErr.StatusCode >= 500
+	}
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return true
+	}
+	return strings.Contains(err.Error(), "request failed") || strings.Contains(err.Error(), "media upload failed")
 }
 
 func (c *Client) DeleteMedia(ctx context.Context, mediaID string) error {

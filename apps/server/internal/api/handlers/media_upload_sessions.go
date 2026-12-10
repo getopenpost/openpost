@@ -210,32 +210,10 @@ func (h *MediaHandler) reserveNewMediaUploadSession(ctx context.Context, actor w
 	mediaID := uuid.New().String()
 	objectKey := mediaID + filepath.Ext(params.filename)
 	sessionTTL := mediaUploadSessionTTL(input.Body.Size)
-	var session *mediastore.DirectUploadSession
-	var err error
-	if directStorage, ok := h.storage.(mediastore.DirectUploadStorage); ok && input.Body.Size <= MaxDirectMediaUploadBytes {
-		session, err = directStorage.CreateDirectUploadSession(ctx, mediastore.DirectUploadInput{
-			Key:         objectKey,
-			ContentType: params.mimeType,
-			Size:        input.Body.Size,
-			ExpiresIn:   sessionTTL,
-		})
-		if err != nil {
-			return nil, huma.Error500InternalServerError("failed to create media upload session")
-		}
-	} else if h.storage != nil {
-		session = &mediastore.DirectUploadSession{
-			Method: http.MethodPut,
-			URL:    "/api/v1/media/upload-session/" + mediaID + "/content",
-			Headers: map[string]string{
-				"Content-Type": params.mimeType,
-			},
-			Key:       objectKey,
-			ExpiresAt: time.Now().UTC().Add(sessionTTL),
-		}
-	} else {
-		return nil, huma.Error400BadRequest("streaming media upload sessions are unavailable")
+	session, multipartPlan, multipartUploadID, err := h.createMediaUploadTarget(ctx, input, params, mediaID, objectKey, sessionTTL)
+	if err != nil {
+		return nil, err
 	}
-
 	now := time.Now().UTC()
 	media := &models.MediaAttachment{
 		ID:                 mediaID,
@@ -248,6 +226,7 @@ func (h *MediaHandler) reserveNewMediaUploadSession(ctx context.Context, actor w
 		Size:               input.Body.Size,
 		OriginalFilename:   params.filename,
 		FileHash:           "pending:" + mediaID,
+		MultipartUploadID:  multipartUploadID,
 		Source:             params.source,
 		AssetKind:          params.assetKind,
 		RetentionClass:     params.retentionClass,
@@ -262,6 +241,8 @@ func (h *MediaHandler) reserveNewMediaUploadSession(ctx context.Context, actor w
 	response := CreateMediaUploadSessionResponse{
 		MediaID: mediaID, ProjectAssetID: params.projectAssetID,
 		Upload: DirectMediaUploadTarget{
+			Mode:      uploadModeSingle,
+			Multipart: multipartPlan,
 			Method:    session.Method,
 			URL:       session.URL,
 			Headers:   session.Headers,
@@ -291,11 +272,18 @@ func (h *MediaHandler) reserveNewMediaUploadSession(ctx context.Context, actor w
 		}
 		return nil
 	}
+	if multipartPlan != nil {
+		response.Upload.Mode = uploadModeMultipart
+	}
 	if params.idempotencyRequest != nil {
 		params.idempotencyRequest.ResourceID = media.ID
 		result, executeErr := idempotency.Execute(ctx, h.db, *params.idempotencyRequest, func(txCtx context.Context, tx bun.Tx) (CreateMediaUploadSessionResponse, error) {
 			return response, persist(txCtx, tx)
 		})
+		if executeErr != nil || result.Value.MediaID != media.ID {
+			// A failed or replayed reservation never records this upload ID.
+			h.abortMultipartUploadBestEffort(ctx, objectKey, multipartUploadID)
+		}
 		if executeErr != nil {
 			return nil, publicationMutationHTTPError(executeErr, "failed to reserve media upload")
 		}
@@ -304,6 +292,7 @@ func (h *MediaHandler) reserveNewMediaUploadSession(ctx context.Context, actor w
 	if err := h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		return persist(txCtx, tx)
 	}); err != nil {
+		h.abortMultipartUploadBestEffort(ctx, objectKey, multipartUploadID)
 		var statusError huma.StatusError
 		if errors.As(err, &statusError) {
 			return nil, err
@@ -311,6 +300,38 @@ func (h *MediaHandler) reserveNewMediaUploadSession(ctx context.Context, actor w
 		return nil, mediaAdmissionHTTPError(err, "failed to reserve media upload")
 	}
 	return &CreateMediaUploadSessionOutput{Body: response}, nil
+}
+
+// createMediaUploadTarget picks where the client sends the bytes: storage
+// parts, one presigned storage PUT, or the instance-hosted content route.
+func (h *MediaHandler) createMediaUploadTarget(ctx context.Context, input *CreateMediaUploadSessionInput, params *createMediaUploadParams, mediaID, objectKey string, sessionTTL time.Duration) (*mediastore.DirectUploadSession, *MultipartMediaUploadPlan, string, error) {
+	if multipartStorage, ok := h.multipartUploadStorage(input); ok {
+		return createMultipartUploadSession(ctx, multipartStorage, mediaID, objectKey, params.mimeType, input.Body.Size, sessionTTL)
+	}
+	if directStorage, ok := h.storage.(mediastore.DirectUploadStorage); ok && input.Body.Size <= MaxDirectMediaUploadBytes {
+		session, err := directStorage.CreateDirectUploadSession(ctx, mediastore.DirectUploadInput{
+			Key:         objectKey,
+			ContentType: params.mimeType,
+			Size:        input.Body.Size,
+			ExpiresIn:   sessionTTL,
+		})
+		if err != nil {
+			return nil, nil, "", huma.Error500InternalServerError("failed to create media upload session")
+		}
+		return session, nil, "", nil
+	}
+	if h.storage == nil {
+		return nil, nil, "", huma.Error400BadRequest("streaming media upload sessions are unavailable")
+	}
+	return &mediastore.DirectUploadSession{
+		Method: http.MethodPut,
+		URL:    "/api/v1/media/upload-session/" + mediaID + "/content",
+		Headers: map[string]string{
+			"Content-Type": params.mimeType,
+		},
+		Key:       objectKey,
+		ExpiresAt: time.Now().UTC().Add(sessionTTL),
+	}, nil, "", nil
 }
 
 func (h *MediaHandler) completeMediaUploadSession(ctx context.Context, input *CompleteMediaUploadSessionInput) (*CompleteMediaUploadSessionOutput, error) {
@@ -361,12 +382,8 @@ func (h *MediaHandler) completeDirectMediaUpload(ctx context.Context, userID, wo
 		return mediaUploadResultFromAttachment(media, false), nil
 	}
 
-	inspection, err := h.inspectDirectMediaUpload(ctx, media)
+	inspection, err := h.inspectStoredDirectUpload(ctx, &media)
 	if err != nil {
-		var validation huma.StatusError
-		if errors.As(err, &validation) && validation.GetStatus() == http.StatusBadRequest {
-			h.discardInvalidDirectUpload(ctx, &media)
-		}
 		return result, err
 	}
 
@@ -400,6 +417,24 @@ func (h *MediaHandler) completeDirectMediaUpload(ctx context.Context, userID, wo
 		return h.recoverDirectUploadFinalization(ctx, workspaceID, fileHash, media, inspection.Content, err)
 	}
 	return h.completeProjectAssetUpload(ctx, workspaceID, media, fileHash)
+}
+
+// inspectStoredDirectUpload assembles a multipart upload when needed, then
+// reads the stored object. Invalid content retires the reservation.
+func (h *MediaHandler) inspectStoredDirectUpload(ctx context.Context, media *models.MediaAttachment) (mediaUploadInspection, error) {
+	if media.MultipartUploadID != "" {
+		if err := h.completeMultipartStorageUpload(ctx, media); err != nil {
+			return mediaUploadInspection{}, err
+		}
+	}
+	inspection, err := h.inspectDirectMediaUpload(ctx, *media)
+	if err != nil {
+		var validation huma.StatusError
+		if errors.As(err, &validation) && validation.GetStatus() == http.StatusBadRequest {
+			h.discardInvalidDirectUpload(ctx, media)
+		}
+	}
+	return inspection, err
 }
 
 // errDirectUploadImageDimensions marks an image whose bytes decode without
@@ -444,6 +479,9 @@ func (h *MediaHandler) retirePendingDirectUpload(ctx context.Context, media *mod
 	changed, err := result.RowsAffected()
 	if err != nil {
 		return err
+	}
+	if media.MultipartUploadID != "" && strings.HasPrefix(media.FileHash, "pending:") {
+		h.abortMultipartUploadBestEffort(cleanupCtx, filepath.Base(media.FilePath), media.MultipartUploadID)
 	}
 	if changed != 1 {
 		return nil
@@ -790,6 +828,9 @@ func (h *MediaHandler) uploadMediaSessionContent(c echo.Context) error {
 	}
 	if media.ProcessingStatus != mediaProcessingStatus {
 		return writeProblem(c, http.StatusBadRequest, "", "This upload already finished or expired. Start the upload again.")
+	}
+	if media.MultipartUploadID != "" {
+		return writeProblem(c, http.StatusBadRequest, "", "This upload sends its parts directly to storage.")
 	}
 	if media.CreatedAt.IsZero() || time.Since(media.CreatedAt) > mediaUploadSessionTTL(media.Size) {
 		h.markMediaUploadFailed(c.Request().Context(), media.ID)

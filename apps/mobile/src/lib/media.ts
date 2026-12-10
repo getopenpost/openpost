@@ -1,6 +1,7 @@
 import { getServer } from "./server";
 import { serverHeadersForUrl } from "./server-headers";
 import { nativeTelemetry } from "./telemetry";
+import { uploadMultipartFile } from "./media-multipart-upload";
 import * as FileSystem from "expo-file-system/legacy";
 
 import {
@@ -157,6 +158,7 @@ export async function uploadAttachment(
       size,
       mime_type: file.mimeType,
       asset_kind: "library",
+      accept_multipart: true,
       source: source ?? (file.localId.startsWith("camera:") ? "camera" : "upload"),
       ...(altText ? { alt_text: altText } : {}),
     },
@@ -164,7 +166,16 @@ export async function uploadAttachment(
   if (error || !session)
     throw new Error(await errorMessage(response, "Upload failed to start", error));
 
-  if (!session.deduped) {
+  if (!session.deduped && session.upload.mode === "multipart" && session.upload.multipart) {
+    await uploadMultipartFile({
+      client,
+      workspaceId,
+      sessionId: session.media_id,
+      fileUri: file.uri,
+      size,
+      plan: session.upload.multipart,
+    });
+  } else if (!session.deduped) {
     const server = getServer();
     const proxyHeaders = serverHeadersForUrl(
       session.upload.url,

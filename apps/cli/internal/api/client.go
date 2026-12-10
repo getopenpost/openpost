@@ -46,6 +46,9 @@ type Client struct {
 	Token     string
 	HTTP      *http.Client
 	UserAgent string
+	// UploadProgress, when set, receives bytes acknowledged and total bytes
+	// during multipart media uploads.
+	UploadProgress func(sent, total int64)
 }
 
 // New returns a client targeting baseURL with the given bearer token.

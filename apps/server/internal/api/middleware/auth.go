@@ -133,6 +133,8 @@ func delegatedOperationAllowed(scopeSet, operationID string) bool {
 		"create-media-upload-session":          "media:write",
 		RESTOperationUploadMediaSessionContent: "media:write",
 		"complete-media-upload-session":        "media:write",
+		"sign-media-upload-session-parts":      "media:write",
+		"abort-media-upload-session":           "media:write",
 		"prepare-media-image":                  "media:write",
 		"optimize-media-image":                 "media:write",
 		"schedule-publication":                 "publications:schedule",

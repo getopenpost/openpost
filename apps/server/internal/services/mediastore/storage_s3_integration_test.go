@@ -116,7 +116,37 @@ func TestS3CompatibleStorageIntegration(t *testing.T) {
 	require.NoError(t, largeTail.Close())
 	require.Equal(t, bytes.Repeat([]byte("m"), 17), tail)
 
-	for _, key := range []string{smallKey, directKey, largeKey} {
+	const partsKey = "integration/direct-multipart.bin"
+	layout := MultipartLayout{Size: MultipartMinPartSize + 3, PartSize: MultipartMinPartSize}
+	partsContent := bytes.Repeat([]byte("p"), int(layout.Size))
+	uploadID, err := storage.CreateMultipartUpload(t.Context(), partsKey, "application/octet-stream")
+	require.NoError(t, err)
+	for partNumber := int32(1); partNumber <= int32(layout.PartCount()); partNumber++ {
+		length, _ := layout.PartLength(partNumber)
+		start := int64(partNumber-1) * layout.PartSize
+		part, err := storage.PresignUploadPart(t.Context(), PresignUploadPartInput{
+			Key: partsKey, UploadID: uploadID, PartNumber: partNumber, Size: length, ExpiresIn: time.Minute,
+		})
+		require.NoError(t, err)
+		request, err := http.NewRequestWithContext(t.Context(), part.Method, part.URL, bytes.NewReader(partsContent[start:start+length]))
+		require.NoError(t, err)
+		response, err := (&http.Client{Timeout: 10 * time.Second}).Do(request)
+		require.NoError(t, err)
+		require.NoError(t, response.Body.Close())
+		require.Less(t, response.StatusCode, http.StatusMultipleChoices)
+	}
+	require.NoError(t, storage.CompleteMultipartUpload(t.Context(), partsKey, uploadID, layout))
+	partsTail, err := storage.OpenRange(t.Context(), partsKey, MultipartMinPartSize)
+	require.NoError(t, err)
+	tail, err = io.ReadAll(partsTail)
+	require.NoError(t, err)
+	require.NoError(t, partsTail.Close())
+	require.Equal(t, []byte("ppp"), tail)
+	abandonedID, err := storage.CreateMultipartUpload(t.Context(), partsKey+".abandoned", "")
+	require.NoError(t, err)
+	require.NoError(t, storage.AbortMultipartUpload(t.Context(), partsKey+".abandoned", abandonedID))
+
+	for _, key := range []string{smallKey, directKey, largeKey, partsKey} {
 		require.NoError(t, storage.Delete(t.Context(), key))
 	}
 	_, err = storage.Open(t.Context(), smallKey)

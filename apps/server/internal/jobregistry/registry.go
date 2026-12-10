@@ -176,15 +176,42 @@ func publishPublicationIdentity(payload string) (Identity, error) {
 	return Identity{ScopeID: publicationID, DedupeKey: "authorization:" + batchID + ":" + target}, nil
 }
 
+// StorageMultipartUpload names an incomplete storage multipart upload that a
+// storage deletion job aborts.
+type StorageMultipartUpload struct {
+	Key      string `json:"key"`
+	UploadID string `json:"upload_id"`
+}
+
+// StorageDeletePayload is the storage deletion job payload.
+type StorageDeletePayload struct {
+	Keys             []string                 `json:"keys"`
+	MultipartUploads []StorageMultipartUpload `json:"multipart_uploads,omitempty"`
+}
+
 // EnqueueStorageDeletes records object cleanup in the caller's transaction so
 // database ownership cannot disappear before the worker has the object keys.
 func EnqueueStorageDeletes(ctx context.Context, db bun.IDB, objectKeys []string) ([]string, error) {
+	return EnqueueStorageCleanup(ctx, db, objectKeys, nil)
+}
+
+// EnqueueStorageCleanup also aborts incomplete multipart uploads. Each upload
+// travels in the job that deletes its object key.
+func EnqueueStorageCleanup(ctx context.Context, db bun.IDB, objectKeys []string, uploads []StorageMultipartUpload) ([]string, error) {
 	jobIDs := make([]string, 0, (len(objectKeys)+StorageDeleteMaxKeys-1)/StorageDeleteMaxKeys)
 	for start := 0; start < len(objectKeys); start += StorageDeleteMaxKeys {
 		end := min(start+StorageDeleteMaxKeys, len(objectKeys))
-		payload, err := json.Marshal(struct {
-			Keys []string `json:"keys"`
-		}{Keys: objectKeys[start:end]})
+		batch := StorageDeletePayload{Keys: objectKeys[start:end]}
+		inBatch := make(map[string]struct{}, len(batch.Keys))
+		for _, key := range batch.Keys {
+			inBatch[key] = struct{}{}
+		}
+		for _, upload := range uploads {
+			if _, ok := inBatch[upload.Key]; ok {
+				batch.MultipartUploads = append(batch.MultipartUploads, upload)
+			}
+		}
+		payload, err := json.Marshal(batch)
 		if err != nil {
 			return nil, fmt.Errorf("encode storage deletion payload: %w", err)
 		}

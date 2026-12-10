@@ -209,6 +209,8 @@ export class HttpClient {
       headers?: Record<string, string>;
       mimeType?: string;
       auth?: boolean;
+      /** Aborts the transfer. The abort reason is rethrown as-is. */
+      signal?: AbortSignal;
     } = {},
   ): Promise<void> {
     // Absolute storage targets are validated even without credentials: an
@@ -232,8 +234,10 @@ export class HttpClient {
           body: body as BodyInit,
         },
         async (response) => ({ response, text: response.ok ? "" : await response.text() }),
+        options.signal,
       ));
     } catch (error) {
+      if (options.signal?.aborted) throw options.signal.reason ?? error;
       if (error instanceof OpenPostError) throw error;
       throw new OpenPostError(`Upload failed: ${messageOf(error)}`, {
         code: "network",
@@ -335,19 +339,24 @@ export class HttpClient {
     url: string,
     init: RequestInit,
     consume: (response: Response) => Promise<T>,
+    external?: AbortSignal,
   ): Promise<T> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const onExternal = () => controller.abort(external?.reason);
+    if (external?.aborted) controller.abort(external.reason);
+    else external?.addEventListener("abort", onExternal, { once: true });
     try {
       const response = await this.fetchImpl(url, { ...init, signal: controller.signal });
       return await consume(response);
     } catch (error) {
-      if (controller.signal.aborted) {
+      if (controller.signal.aborted && !external?.aborted) {
         throw new OpenPostError(`Request timed out after ${this.timeoutMs}ms`, { code: "timeout" });
       }
       throw error;
     } finally {
       clearTimeout(timer);
+      external?.removeEventListener("abort", onExternal);
     }
   }
 }

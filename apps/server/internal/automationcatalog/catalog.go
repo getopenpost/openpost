@@ -222,6 +222,8 @@ var operations = []Operation{
 	withSelectors(write("retry-failed-publication-renditions", EffectExternalAction), workspaceSelector(), publicationSelector()),
 	withSelectors(write("create-media-upload-session", EffectLocalMutation), workspaceSelector()),
 	writeNaturallyIdempotent("complete-media-upload-session", ExposureAlpha, EffectLocalMutation),
+	writeNaturallyIdempotent("sign-media-upload-session-parts", ExposureDisabled, EffectLocalMutation),
+	writeNaturallyIdempotent("abort-media-upload-session", ExposureDisabled, EffectLocalMutation),
 	writeDisabled("update-media", EffectLocalMutation),
 	writeDisabled("delete-media", EffectDestructive),
 	writeDisabled("batch-delete-media", EffectDestructive),

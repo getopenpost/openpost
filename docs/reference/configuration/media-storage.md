@@ -97,7 +97,6 @@ For direct browser uploads, the bucket must allow CORS requests from the OpenPos
         "methods": ["PUT"],
         "headers": ["Content-Type"]
       },
-      "exposeHeaders": ["ETag"],
       "maxAgeSeconds": 3600
     }
   ]
@@ -106,13 +105,18 @@ For direct browser uploads, the bucket must allow CORS requests from the OpenPos
 
 Save the rule as `cors.json`, apply it with `wrangler r2 bucket cors set <bucket> --file cors.json`, and verify it with `wrangler r2 bucket cors list <bucket>`. Without this rule, the browser blocks the upload and reports `Failed to fetch`.
 
+The browser does not need to read the `ETag` response header: OpenPost lists the uploaded parts from the bucket when it completes a multipart upload.
+
+Add a lifecycle rule that aborts incomplete multipart uploads after one day or more. OpenPost aborts cancelled, failed and expired uploads itself; the rule also covers an upload that was started when the server stopped. R2 aborts incomplete multipart uploads after seven days by default. For AWS S3, add an `AbortIncompleteMultipartUpload` lifecycle rule.
+
 Streaming upload flow:
 
-1. Call `POST /api/v1/media/upload-session` with `workspace_id`, `filename`, `mime_type`, and `size`.
-2. Upload the file to the returned `PUT` target with the returned headers. For a relative OpenPost target, use the same OpenPost bearer credential or browser session. For an absolute presigned bucket target, send only the returned upload headers; never send the OpenPost bearer token or session cookie to the storage host.
-3. Call `POST /api/v1/media/upload-session/{media_id}/complete` with the same `workspace_id`.
+1. Call `POST /api/v1/media/upload-session` with `workspace_id`, `filename`, `mime_type`, and `size`. Add `accept_multipart: true` when the client can upload parts.
+2. When `upload.mode` is `single`, upload the file to the returned `PUT` target with the returned headers. For a relative OpenPost target, use the same OpenPost bearer credential or browser session. For an absolute presigned bucket target, send only the returned upload headers; never send the OpenPost bearer token or session cookie to the storage host.
+3. When `upload.mode` is `multipart`, split the file into `upload.multipart.part_count` parts of `part_size` bytes, the last holding the remainder. Sign up to `max_parts_per_request` part numbers at a time with `POST upload.multipart.parts_url`, then `PUT` each part's bytes to its presigned URL with its headers. Retry a failed part on its own; sign it again when its URL has expired. To cancel, call `POST upload.multipart.abort_url`.
+4. Call `POST /api/v1/media/upload-session/{media_id}/complete` with the same `workspace_id`.
 
-S3-compatible storage returns a presigned browser-to-bucket target for files within the provider's single-request limit. Larger files use an authenticated OpenPost target and are written to the bucket as 8 MiB multipart parts. Local storage uses the same authenticated streaming target and writes directly to disk. Configure the reverse proxy in front of OpenPost to accept the largest video size you intend to support; X subscribed accounts can upload videos as large as 16 GiB.
+S3-compatible storage returns a presigned browser-to-bucket target for files within the provider's single-request limit of 5 GB. A client that accepts multipart uploads sends files larger than 64 MiB to the bucket in parts instead, so a dropped connection costs one part rather than the whole file. Parts are 16 MiB, or larger when a file needs more than 10,000 parts; every part except the last has the same size, as Cloudflare R2 requires. OpenPost completes the upload from the parts the bucket lists and checks every part's size, so the browser does not report part checksums. Older clients that do not accept multipart uploads send files above 5 GB through an authenticated OpenPost target, which writes them to the bucket as 8 MiB parts; a proxy such as Cloudflare that limits request bodies blocks that path. Local storage uses the same authenticated streaming target and writes directly to disk. Configure the reverse proxy in front of OpenPost to accept the largest video size you intend to support; X subscribed accounts can upload videos as large as 16 GiB.
 
 ## Serving media from S3-compatible storage
 

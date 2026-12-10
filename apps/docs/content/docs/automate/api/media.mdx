@@ -105,6 +105,13 @@ fi
 
 Use the completion response's `id` in Publication or Rendition media fields.
 
+<Callout title="Files larger than 5 GB">
+  Storage accepts one request of at most 5 GB. For a larger file, send `accept_multipart: true` when
+  you create the session. When `upload.mode` is `multipart`, upload the file in the parts that
+  `upload.multipart` describes: sign them with `parts_url`, `PUT` each part to its signed URL, then
+  complete the session. The SDK and CLI do this for you.
+</Callout>
+
 The [create upload session reference](/api-reference/media/create-media-upload-session) has the exact request and response schemas.
 
   </Step>

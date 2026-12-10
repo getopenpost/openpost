@@ -1424,22 +1424,45 @@ func (w *BackgroundWorker) handleStorageDelete(ctx context.Context, payload stri
 	if w.storage == nil {
 		return fmt.Errorf("storage is not configured")
 	}
-	var cleanup struct {
-		Keys []string `json:"keys"`
-	}
+	var cleanup jobregistry.StorageDeletePayload
 	if err := json.Unmarshal([]byte(payload), &cleanup); err != nil {
 		return fmt.Errorf("decode storage deletion payload: %w", err)
 	}
-	if len(cleanup.Keys) == 0 || len(cleanup.Keys) > StorageDeleteMaxKeys {
+	if len(cleanup.Keys) == 0 || len(cleanup.Keys) > StorageDeleteMaxKeys || len(cleanup.MultipartUploads) > len(cleanup.Keys) {
 		return fmt.Errorf("storage deletion payload must contain 1 to 10000 keys")
 	}
-	for _, key := range cleanup.Keys {
+	validKey := func(key string) bool {
 		key = filepath.Clean(key)
-		if key == "." || filepath.IsAbs(key) || key == ".." || strings.HasPrefix(key, ".."+string(filepath.Separator)) {
+		return key != "." && !filepath.IsAbs(key) && key != ".." && !strings.HasPrefix(key, ".."+string(filepath.Separator))
+	}
+	if err := w.abortMultipartUploads(ctx, cleanup.MultipartUploads, validKey); err != nil {
+		return err
+	}
+	for _, key := range cleanup.Keys {
+		if !validKey(key) {
 			return fmt.Errorf("storage deletion payload contains an invalid key")
 		}
+		key = filepath.Clean(key)
 		if err := w.storage.Delete(ctx, key); err != nil {
 			return fmt.Errorf("delete storage object %q: %w", key, err)
+		}
+	}
+	return nil
+}
+
+// abortMultipartUploads releases incomplete storage uploads before their
+// object keys are deleted. Storage without multipart uploads has none.
+func (w *BackgroundWorker) abortMultipartUploads(ctx context.Context, uploads []jobregistry.StorageMultipartUpload, validKey func(string) bool) error {
+	multipart, ok := w.storage.(mediastore.MultipartUploadStorage)
+	for _, upload := range uploads {
+		if !validKey(upload.Key) || strings.TrimSpace(upload.UploadID) == "" {
+			return fmt.Errorf("storage deletion payload contains an invalid multipart upload")
+		}
+		if !ok {
+			continue
+		}
+		if err := multipart.AbortMultipartUpload(ctx, filepath.Clean(upload.Key), upload.UploadID); err != nil {
+			return fmt.Errorf("abort multipart upload for %q: %w", upload.Key, err)
 		}
 	}
 	return nil

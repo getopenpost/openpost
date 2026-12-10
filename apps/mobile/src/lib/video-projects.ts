@@ -12,6 +12,7 @@ import {
 import { videoProjectSummariesQueryOptions, videoProjectQueryKeys } from "@openpost/query-catalog";
 
 import { api, errorMessage } from "./api/client";
+import { uploadMultipartFile } from "./media-multipart-upload";
 import { mobileQueryAPI } from "./query-api";
 import { queryClient } from "./query-client";
 import { videoProjectUploadAvailability } from "./video-project-upload-policy";
@@ -221,6 +222,7 @@ async function uploadCapture(capture: PendingCapture): Promise<void> {
       size: capture.size,
       source: "camera",
       asset_kind: "project_asset",
+      accept_multipart: true,
       project_asset_id: reserved.data.id,
       client_sha256: contentHash,
     },
@@ -228,7 +230,20 @@ async function uploadCapture(capture: PendingCapture): Promise<void> {
   if (session.error || !session.data) {
     throw new Error(await errorMessage(session.response, "Could not start Project Asset upload"));
   }
-  if (!session.data.deduped) {
+  if (
+    !session.data.deduped &&
+    session.data.upload.mode === "multipart" &&
+    session.data.upload.multipart
+  ) {
+    await uploadMultipartFile({
+      client,
+      workspaceId: capture.workspaceId,
+      sessionId: session.data.media_id,
+      fileUri: capture.uri,
+      size: capture.size,
+      plan: session.data.upload.multipart,
+    });
+  } else if (!session.data.deduped) {
     const server = getServer();
     const proxyHeaders = serverHeadersForUrl(
       session.data.upload.url,

@@ -14,6 +14,7 @@ Product copy calls these posts and variants. `Publication` and `Rendition` remai
 - Keep every outcome inspectable: draft, scheduled, queued, published, failed, or retrying.
 - Use the same terms, permissions, and workspace boundaries across web, mobile, API, CLI, MCP, Hosted, and self-hosted surfaces.
 - Treat UX consistency as a product requirement. Reuse established patterns and preserve keyboard access, visible focus, readable contrast, reduced motion, localization, and touch targets.
+- Text is part of the design. Every label, hint, and helper line takes space and attention, so usually less is more: cut copy the control or context already explains, keep one explanation per concept (a tooltip or option hint, not also a description underneath), and prefer a short label over a sentence.
 
 ## Route the work
 

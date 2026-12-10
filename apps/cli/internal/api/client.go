@@ -84,9 +84,15 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 	return err
 }
 
-// send is do that also returns the response, whose body is already consumed,
-// so callers can read a successful status and its headers.
-func (c *Client) send(ctx context.Context, method, path string, body any, out any) (*http.Response, error) {
+// responseMeta is the status and headers of a successful response, whose body
+// send has already decoded and closed.
+type responseMeta struct {
+	StatusCode int
+	Header     http.Header
+}
+
+// send is do that also returns the successful status and headers.
+func (c *Client) send(ctx context.Context, method, path string, body any, out any) (*responseMeta, error) {
 	u, err := url.Parse(c.BaseURL + path)
 	if err != nil {
 		return nil, fmt.Errorf("invalid URL %s: %w", c.BaseURL+path, err)
@@ -143,13 +149,14 @@ func (c *Client) send(ctx context.Context, method, path string, body any, out an
 		return nil, apiErr
 	}
 
+	meta := &responseMeta{StatusCode: resp.StatusCode, Header: resp.Header}
 	if out == nil || len(respBody) == 0 {
-		return resp, nil
+		return meta, nil
 	}
 	if err := json.Unmarshal(respBody, out); err != nil {
 		return nil, fmt.Errorf("decode response: %w", err)
 	}
-	return resp, nil
+	return meta, nil
 }
 
 func (c *Client) GetJSON(ctx context.Context, path string, out any) error {

@@ -34,7 +34,7 @@ Each lane's maintenance loop runs beside the lane and recovers that lane's jobs 
 
 ## Retention
 
-The general lane's maintenance loop prunes finished jobs hourly, by their last run time. Completed jobs are kept for 30 days and failed jobs for 90 days, because the Posts page lists failed delivery jobs. Pending and processing jobs are never pruned. Publications, renditions, lifecycle events, authorization receipts and provider write attempts keep the durable record of each post.
+The general lane's maintenance loop prunes finished jobs hourly, by their last run time. Completed jobs are kept for 30 days and failed jobs for 90 days, because the Posts page lists failed delivery jobs. Completed runs of recurring collection, sweep and maintenance kinds (`recurringJobTypes` in `jobregistry/retention.go`) are kept for 48 hours: they repeat every few minutes and their outcome lives in the owning sync state. Pending and processing jobs are never pruned. Publications, renditions, lifecycle events, authorization receipts and provider write attempts keep the durable record of each post.
 
 ## Inspecting Jobs
 

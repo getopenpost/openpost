@@ -39405,8 +39405,9 @@
 						},
 						"description": "OK",
 						"headers": {
-							"Retry-After,omitempty": {
+							"Retry-After": {
 								"schema": {
+									"description": "Seconds to wait before polling again",
 									"format": "int64",
 									"type": "integer"
 								}

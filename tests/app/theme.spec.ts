@@ -27,6 +27,8 @@ test.describe("theme management", () => {
     await page.getByRole("textbox", { name: "Brand color", exact: true }).fill("#2563eb");
     await page.getByRole("button", { name: "Create and edit", exact: true }).click();
     await expect(page).toHaveURL(/\/themes\/[0-9a-f-]+$/);
+    // Entered by client navigation, so relative shell stylesheets must still reach the preview.
+    await expect(page.getByTestId("theme-preview")).toHaveAttribute("aria-busy", "false");
     const themeID = new URL(page.url()).pathname.split("/").pop();
 
     // Essentials rewrite every token they own and keep the theme readable.

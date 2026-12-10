@@ -38,6 +38,7 @@ const (
 	purchaseChoiceInvalidProblem  = "urn:openpost:problem:purchase-choice:invalid"
 	purchaseChoiceExpiredProblem  = "urn:openpost:problem:purchase-choice:expired"
 	purchaseChoiceMismatchProblem = "urn:openpost:problem:purchase-choice:mismatch"
+	maxPaddleWebhookBytes         = 1 << 20
 )
 
 func NewBillingHandler(billingService *billing.Service, deps ...any) *BillingHandler {
@@ -357,7 +358,8 @@ func (h *BillingHandler) handlePaddleWebhook(c echo.Context) error {
 	if h.billing == nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: "billing service is not configured"})
 	}
-	body, err := io.ReadAll(c.Request().Body)
+	// Paddle events are a few kilobytes; bound the unauthenticated read.
+	body, err := io.ReadAll(http.MaxBytesReader(c.Response(), c.Request().Body, maxPaddleWebhookBytes))
 	if err != nil {
 		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: "failed to read webhook body"})
 	}

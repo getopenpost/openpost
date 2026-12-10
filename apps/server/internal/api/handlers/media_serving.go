@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"log"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -39,8 +40,64 @@ func (h *MediaHandler) serveMedia(c echo.Context) error {
 	}
 
 	contentType := setMediaResponseHeaders(c.Response().Header(), media.MimeType, media.OriginalFilename)
+	if redirected, err := h.redirectToStoredObject(c, media.FilePath, contentType); redirected || err != nil {
+		return err
+	}
 	// Stored media never changes under its id, so its creation time is its modification time.
 	return h.serveStoredObject(c, filepath.Base(media.FilePath), contentType, media.CreatedAt, "media file not found")
+}
+
+// redirectToStoredObject sends an authorized browser read of an original to a
+// short-lived presigned store URL, so audio and video do not stream through the
+// app server. It runs after authorization and reports whether it answered.
+//
+// Only reads that follow a cross-origin redirect safely qualify: navigations
+// and no-cors <video>/<audio> loads. Script fetches, crossorigin elements and
+// fonts use CORS and would need bucket CORS; images can be drawn into canvases
+// that a cross-origin response would taint. Requests with an Authorization
+// header stay streamed, because a client that forwards it to the store makes
+// S3 reject the request. Attachments stay streamed, because stores such as R2
+// do not document the response-header overrides that would force a download.
+func (h *MediaHandler) redirectToStoredObject(c echo.Context, key, contentType string) (bool, error) {
+	presigner, ok := h.storage.(mediastore.PresignedReadStorage)
+	if !ok {
+		return false, nil
+	}
+	request := c.Request()
+	header := c.Response().Header()
+	appendVaryHeaders(header, "Sec-Fetch-Mode", "Sec-Fetch-Dest")
+	if !redirectableMediaRead(request) || header.Get(echo.HeaderContentDisposition) != "" {
+		return false, nil
+	}
+	location, err := presigner.PresignRead(request.Context(), mediastore.PresignedReadInput{Key: key, ContentType: contentType})
+	if err != nil {
+		// The presigned URL carries credentials; the error does not.
+		log.Printf("presign media read failed, streaming instead: %v", err)
+		return false, nil
+	}
+	for _, name := range []string{echo.HeaderContentType, "Content-Security-Policy", "X-Content-Type-Options"} {
+		header.Del(name)
+	}
+	// The URL is a bearer credential for its lifetime. Shared caches must not
+	// keep it, and the store does not need the app page as a referrer.
+	header.Set("Cache-Control", "private, no-store")
+	header.Set("Referrer-Policy", "no-referrer")
+	return true, c.Redirect(http.StatusFound, location)
+}
+
+func redirectableMediaRead(request *http.Request) bool {
+	if request.Method != http.MethodGet || request.Header.Get(echo.HeaderAuthorization) != "" {
+		return false
+	}
+	switch request.Header.Get("Sec-Fetch-Mode") {
+	case "navigate":
+		return true
+	case "no-cors":
+		destination := request.Header.Get("Sec-Fetch-Dest")
+		return destination == "video" || destination == "audio"
+	default:
+		return false
+	}
 }
 
 // serveStoredObject answers byte-range requests when the storage can seek.

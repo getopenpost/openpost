@@ -169,9 +169,12 @@
 </script>
 
 <div class="mt-2 space-y-3 rounded-md border bg-muted/20 p-3">
+	<!-- Frames are drawn into a canvas. A CORS load keeps the media same-origin
+	     instead of following the browser playback redirect to object storage. -->
 	<video
 		bind:this={candidateVideo}
 		src={sourceURL}
+		crossorigin="anonymous"
 		hidden
 		muted
 		playsinline
@@ -183,6 +186,7 @@
 		<video
 			bind:this={videoElement}
 			src={sourceURL}
+			crossorigin="anonymous"
 			class="h-48 w-full object-contain"
 			muted
 			playsinline

@@ -114,6 +114,21 @@ Streaming upload flow:
 
 S3-compatible storage returns a presigned browser-to-bucket target for files within the provider's single-request limit. Larger files use an authenticated OpenPost target and are written to the bucket as 8 MiB multipart parts. Local storage uses the same authenticated streaming target and writes directly to disk. Configure the reverse proxy in front of OpenPost to accept the largest video size you intend to support; X subscribed accounts can upload videos as large as 16 GiB.
 
+## Serving media from S3-compatible storage
+
+OpenPost checks the viewer's session, token or signed link on every `GET /media/{id}` request. With S3-compatible storage, it then sends a browser that is playing audio or video, or opening a file in a new tab, to a presigned bucket URL with a `302` redirect, so large files do not stream through OpenPost or a proxy in front of it. The redirect is marked `private, no-store`. The bucket URL lasts 30 minutes from the start of a 5-minute signing window, so it stays valid for at least 25 minutes and repeated views within a window reuse the browser cache. It asks the bucket to answer with the stored media type (`response-content-type`) and a private cache lifetime (`response-cache-control`).
+
+OpenPost keeps streaming in every other case:
+
+- Requests that send an `Authorization` header, such as the mobile app, the CLI and SDKs. S3 rejects a presigned request that also carries a bearer header, and some HTTP clients forward it on redirects.
+- Script fetches, fonts and media elements loaded with `crossorigin`, including the Video Editor and Image Editor imports and the cover frame picker. Following them to the bucket would need bucket CORS rules for reads and would taint canvases that read the frames.
+- Images, thumbnails and video posters. They are small, keep their private one-day browser cache, and are often drawn into canvases.
+- Files that OpenPost serves as downloads (active documents and unknown types), so the forced download and sandbox headers stay in place.
+- `HEAD` requests, signed links fetched by social networks and public link checks. Social networks fetch with server-side clients that do not send browser fetch metadata, and TikTok only pulls from verified URL prefixes.
+- Local storage.
+
+The bucket response cannot carry OpenPost's `X-Content-Type-Options: nosniff` or sandbox policy. It is served from the bucket's own origin, so it cannot reach the OpenPost app origin, and only formats OpenPost already allows inline are redirected. No bucket CORS rule is needed for redirected playback.
+
 OpenPost makes a pending Media item first. After upload, it checks the saved file, finds matching files with SHA-256, makes a thumbnail when possible, records usage, and marks the file ready. It does not keep a large file in app memory.
 
 The web app uses upload sessions automatically for current local and S3-compatible deployments. It falls back to the legacy multipart endpoint only when the server does not advertise upload-session support.

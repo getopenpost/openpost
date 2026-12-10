@@ -65,6 +65,8 @@ export class Film {
   readonly directory: string;
   private readonly pixelRatio: number;
   private readonly voice: string;
+  /** File name for the MP4 and SRT; a voice override gets its own, so takes can be compared. */
+  private readonly output: string;
   private readonly breath: number;
   private cdp?: CDPSession;
   private frames = 0;
@@ -87,7 +89,11 @@ export class Film {
     this.width = options.width ?? 1920;
     this.height = options.height ?? 1080;
     ({ viewport: this.viewport, deviceScaleFactor: this.pixelRatio } = filmViewport(options));
-    this.voice = process.env.OPENPOST_FILM_VOICE ?? options.voice ?? "kokoro:af_heart";
+    const voiceOverride = process.env.OPENPOST_FILM_VOICE;
+    this.voice = voiceOverride ?? options.voice ?? "kokoro:af_heart";
+    this.output = voiceOverride
+      ? `${options.name}-${voiceOverride.replace(/^[a-z]+:/, "").replace(/[^\w-]/g, "_")}`
+      : options.name;
     this.breath = options.breath ?? 350;
     this.directory = join(filmsDirectory, options.name);
     this.cursor = { x: this.viewport.width * 0.62, y: this.viewport.height * 0.58 };
@@ -209,14 +215,14 @@ export class Film {
   }
 
   /** Glides the cursor along a slight arc, slower over longer distances. */
-  async move(target: Target, options: { ms?: number; anchor?: Point } = {}) {
+  async move(target: Target, options: { ms?: number; anchor?: Point; straight?: boolean } = {}) {
     const to = await this.point(target, options.anchor);
     this.focus = undefined;
     const from = { ...this.cursor };
     const distance = Math.hypot(to.x - from.x, to.y - from.y);
     if (distance < 1) return;
     const ms = options.ms ?? Math.min(1000, Math.max(420, 280 + distance * 0.55));
-    const bend = Math.min(60, distance * 0.12);
+    const bend = options.straight ? 0 : Math.min(60, distance * 0.12);
     const control = {
       x: (from.x + to.x) / 2 - ((to.y - from.y) / distance) * bend,
       y: (from.y + to.y) / 2 + ((to.x - from.x) / distance) * bend,
@@ -243,6 +249,25 @@ export class Film {
     await this.page.mouse.down();
     await this.page.mouse.up();
     this.ripples.push({ ...this.cursor, frame: this.frames });
+    for (let i = pressFrames - 1; i >= 0; i -= 1) {
+      this.pressed = easeOut(i / pressFrames);
+      await this.tick();
+    }
+    await this.wait(options.settle ?? 120);
+  }
+
+  /** Presses on `from`, glides to `to` while holding, and releases, as dragging a slider does. */
+  async drag(from: Target, to: Target, options: { ms?: number; settle?: number } = {}) {
+    await this.move(from);
+    await this.wait(90);
+    const pressFrames = Math.max(1, Math.round(80 / this.frameMs));
+    for (let i = 1; i <= pressFrames; i += 1) {
+      this.pressed = easeOut(i / pressFrames);
+      await this.tick();
+    }
+    await this.page.mouse.down();
+    await this.move(to, { ms: options.ms ?? 1400, straight: true });
+    await this.page.mouse.up();
     for (let i = pressFrames - 1; i >= 0; i -= 1) {
       this.pressed = easeOut(i / pressFrames);
       await this.tick();
@@ -304,7 +329,7 @@ export class Film {
   async render(options: { hold?: number } = {}) {
     await this.finishLine();
     await this.wait(options.hold ?? 600);
-    const output = join(this.directory, `${this.options.name}.mp4`);
+    const output = join(this.directory, `${this.output}.mp4`);
     const delays = this.cues.map((cue, index) => {
       const ms = Math.round(cue.start * 1000);
       return `[${index + 1}:a]aresample=48000,adelay=${ms}|${ms}[a${index}]`;
@@ -351,7 +376,7 @@ export class Film {
       ],
       { maxBuffer: 16 * 1024 * 1024 },
     );
-    await writeFile(join(this.directory, `${this.options.name}.srt`), subtitles(this.cues));
+    await writeFile(join(this.directory, `${this.output}.srt`), subtitles(this.cues));
     const stills = await readdir(join(this.directory, "frames"));
     console.log(
       `${this.options.name}: ${this.seconds.toFixed(1)}s, ${stills.length} frames, ${this.cues.length} lines -> ${output}`,

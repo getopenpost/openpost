@@ -4,7 +4,7 @@ import { expect } from "@playwright/test";
 import { authenticatePage, createWorkspace, registerUser } from "../../app/helpers";
 import type { FilmScript } from "../films.spec";
 
-// Theme Studio launch clip for X and LinkedIn, about 15 seconds.
+// Theme Studio launch clip for X and LinkedIn, about 30 seconds.
 export const themeStudio: FilmScript = {
   name: "theme-studio",
   async setup({ page, request }) {
@@ -32,7 +32,7 @@ export const themeStudio: FilmScript = {
     await film.say("Pick a style, and drop in your brand color.");
     await film.click(dialog.getByRole("textbox", { name: "Theme name", exact: true }));
     await film.type("Northwind", { cps: 18 });
-    await film.click(dialog.getByText("Soft", { exact: true }));
+    await film.click(dialog.getByText("Dithered", { exact: true }));
     await film.click(dialog.getByRole("textbox", { name: "Brand color", exact: true }));
     await film.paste("#0D9488");
     await film.wait(250);
@@ -47,7 +47,28 @@ export const themeStudio: FilmScript = {
     await film.click(page.getByRole("button", { name: "#7c3aed", exact: true }), { settle: 300 });
     await film.finishLine();
 
-    await film.say("Then publish it for your team, or for each client.");
+    await film.say("Fine-tune goes deeper. Slide the accent hue,");
+    await film.click(page.getByRole("tab", { name: "Fine-tune", exact: true }), { settle: 300 });
+    const hue = page.getByRole("slider", { name: "Accent hue", exact: true });
+    await film.drag(hue, await film.point(hue.locator("xpath=.."), { x: 0.42, y: 0.5 }), {
+      ms: 1800,
+      settle: 300,
+    });
+    await film.finishLine();
+
+    await film.say("or set any single token, like a chart color.");
+    const tokens = page.getByRole("tabpanel", { name: "Fine-tune" });
+    await film.click(tokens.getByText("Foundation", { exact: true }), { settle: 300 });
+    await film.click(tokens.getByText("Charts", { exact: true }), { settle: 300 });
+    await film.click(tokens.getByRole("textbox", { name: "Chart 2", exact: true }));
+    await film.paste("oklch(0.68 0.15 237)");
+    await film.zoom(1.3, { target: preview.contentFrame().locator("main"), wait: true });
+    await film.wait(900);
+    await film.finishLine();
+
+    await film.say("Check it on a phone, then publish it for your team, or for each client.");
+    await film.zoom(1, { ms: 700 });
+    await film.click(page.getByText("390", { exact: true }), { settle: 600 });
     await film.click(page.getByRole("button", { name: "Publish", exact: true }));
     await film.until(async () =>
       /Published/.test((await page.getByTestId("theme-editor-status").textContent()) ?? ""),

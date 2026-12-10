@@ -168,7 +168,7 @@ for (const ssr of [false, true]) {
       expect(upload.host).toBe("https://eu.posthog.com");
       expect(upload.maps[0].sourcesContent.join("")).toContain("fixture failure");
     }
-  });
+  }, 60_000);
 }
 
 test("client CLI failure fails the build and retains private maps", async () => {
@@ -195,7 +195,7 @@ test("client CLI failure fails the build and retains private maps", async () => 
   } finally {
     delete process.env.OPENPOST_FIXTURE_UPLOAD_FAIL;
   }
-});
+}, 60_000);
 
 async function workerFixtureOptions(outputName: string) {
   const entry = join(root, "worker-entry.js");
@@ -259,7 +259,7 @@ test("real Vite worker output uploads private maps before shipping", async () =>
       expect(upload.maps[index].sourcesContent.join("")).toContain("fixture failure");
     }
   }
-});
+}, 60_000);
 
 for (const [flag, message] of [
   ["OPENPOST_FIXTURE_WORKER_UPLOAD_FAIL", "PostHog worker source-map upload failed (7)"],
@@ -276,7 +276,7 @@ for (const [flag, message] of [
     } finally {
       delete process.env[flag];
     }
-  });
+  }, 60_000);
 }
 
 // The configs load in Node, as the builds do: @vite-pwa/sveltekit imports

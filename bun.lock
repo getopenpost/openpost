@@ -228,7 +228,7 @@
     },
     "packages/cli": {
       "name": "@getopenpost/cli",
-      "version": "0.2.5",
+      "version": "0.2.6",
       "bin": {
         "openpost": "./bin/openpost.js",
         "openpost-mcp": "./bin/openpost-mcp.js",
@@ -313,7 +313,7 @@
     },
     "packages/sdk": {
       "name": "@getopenpost/sdk",
-      "version": "0.7.1",
+      "version": "0.7.2",
       "devDependencies": {
         "@types/node": "^24.19.2",
         "typescript": "5.9.3",

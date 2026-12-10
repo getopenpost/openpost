@@ -2,6 +2,7 @@ package database_test
 
 import (
 	"encoding/json"
+	"sync"
 	"testing"
 	"time"
 
@@ -51,6 +52,32 @@ func TestPoolBudgetsFollowProcessRole(t *testing.T) {
 			require.EqualValues(t, maxOpen, pool.Config().MaxConns)
 		})
 	}
+}
+
+// A page load fires a burst of concurrent requests. Connections opened for
+// one burst must stay open for the next instead of being closed and reopened.
+func TestConcurrentBurstsReuseTheirConnections(t *testing.T) {
+	db, err := database.Open(testdb.AdminURL(t), "web")
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	const burst = 12
+	run := func() {
+		var group sync.WaitGroup
+		for range burst {
+			group.Go(func() {
+				_, err := db.ExecContext(t.Context(), "SELECT pg_sleep(0.05)")
+				require.NoError(t, err)
+			})
+		}
+		group.Wait()
+	}
+	run()
+	opened := db.Stats().OpenConnections
+	require.GreaterOrEqual(t, opened, burst)
+	run()
+	stats := db.Stats()
+	require.Zero(t, stats.MaxIdleClosed, "burst connections were closed as idle")
+	require.Equal(t, opened, stats.OpenConnections, "the second burst opened new connections")
 }
 
 func TestConnectionsUseUTCWithoutAStatementTimeout(t *testing.T) {

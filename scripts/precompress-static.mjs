@@ -10,7 +10,10 @@ const brotli = promisify(brotliCompress);
 const gzipFile = promisify(gzip);
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 export const defaultPublicDirectory = resolve(scriptDirectory, "../apps/web/build");
-const compressibleExtensions = new Set([".css", ".js", ".json", ".mjs", ".svg", ".webmanifest"]);
+const textExtensions = new Set([".css", ".js", ".json", ".mjs", ".svg", ".webmanifest"]);
+// WebAssembly runtimes are tens of megabytes and shrink about sixfold with Brotli,
+// which every browser accepts over HTTPS. Gzip copies would only grow the binary.
+const brotliOnlyExtensions = new Set([".wasm"]);
 const minimumBytes = 1024;
 
 async function filesBelow(directory) {
@@ -28,7 +31,8 @@ export async function precompressDirectory(publicDirectory = defaultPublicDirect
   const files = await filesBelow(publicDirectory);
   const candidates = [];
   for (const pathname of files) {
-    if (!compressibleExtensions.has(extname(pathname))) continue;
+    const extension = extname(pathname);
+    if (!textExtensions.has(extension) && !brotliOnlyExtensions.has(extension)) continue;
     if ((await stat(pathname)).size < minimumBytes) continue;
     candidates.push(pathname);
   }
@@ -36,31 +40,35 @@ export async function precompressDirectory(publicDirectory = defaultPublicDirect
   let sourceBytes = 0;
   let brotliBytes = 0;
   let gzipBytes = 0;
+  const outputs = [];
   for (const pathname of candidates.sort()) {
     const source = await readFile(pathname);
+    const text = textExtensions.has(extname(pathname));
     const [brotliOutput, gzipOutput] = await Promise.all([
       brotli(source, {
         params: {
           [constants.BROTLI_PARAM_QUALITY]: 9,
-          [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_TEXT,
+          [constants.BROTLI_PARAM_MODE]: text
+            ? constants.BROTLI_MODE_TEXT
+            : constants.BROTLI_MODE_GENERIC,
+          [constants.BROTLI_PARAM_SIZE_HINT]: source.length,
         },
       }),
-      gzipFile(source, { level: 9 }),
+      text ? gzipFile(source, { level: 9 }) : null,
     ]);
-    await Promise.all([
-      writeFile(`${pathname}.br`, brotliOutput),
-      writeFile(`${pathname}.gz`, gzipOutput),
-    ]);
+    await writeFile(`${pathname}.br`, brotliOutput);
+    outputs.push(`${pathname}.br`);
+    if (gzipOutput) {
+      await writeFile(`${pathname}.gz`, gzipOutput);
+      outputs.push(`${pathname}.gz`);
+      gzipBytes += gzipOutput.length;
+    }
     sourceBytes += source.length;
     brotliBytes += brotliOutput.length;
-    gzipBytes += gzipOutput.length;
   }
 
   // Turbo restores regular files as 0644, so the uncached artifact must use the same mode.
-  for (const pathname of [
-    ...files,
-    ...candidates.flatMap((file) => [`${file}.br`, `${file}.gz`]),
-  ]) {
+  for (const pathname of [...files, ...outputs]) {
     await chmod(pathname, 0o644);
   }
 
@@ -79,7 +87,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   );
   const formatMiB = (bytes) => `${(bytes / 1024 / 1024).toFixed(2)} MiB`;
   console.log(
-    `Precompressed ${result.candidates} text assets: ${formatMiB(result.sourceBytes)} source, ` +
+    `Precompressed ${result.candidates} assets: ${formatMiB(result.sourceBytes)} source, ` +
       `${formatMiB(result.brotliBytes)} Brotli, ${formatMiB(result.gzipBytes)} gzip.`,
   );
 }

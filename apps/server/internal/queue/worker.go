@@ -31,6 +31,7 @@ import (
 	messagingservice "github.com/openpost/backend/internal/services/messaging"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/organizationownership"
+	"github.com/openpost/backend/internal/services/planningruns"
 	postimportservice "github.com/openpost/backend/internal/services/postimport"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationbuilder"
@@ -110,6 +111,7 @@ type BackgroundWorker struct {
 	growth                *growthservice.Service
 	publicationBuilder    *publicationbuilder.Application
 	repurposeSuggestions  *repurpose.Service
+	planningRuns          *planningruns.Service
 	imageGeneration       *imagegeneration.Service
 	postImports           *postimportservice.Service
 	accountPreflight      *accountpreflightservice.Service
@@ -297,6 +299,17 @@ func (w *BackgroundWorker) SetRepurposeSuggestionsService(service *repurpose.Ser
 		if service == nil {
 			return repurpose.ErrUnavailable
 		}
+		return service.HandleJob(ctx, job.Payload)
+	}
+}
+
+func (w *BackgroundWorker) SetPlanningRunsService(service *planningruns.Service) {
+	w.planningRuns = service
+	if service == nil {
+		delete(w.executors, jobregistry.ExecutePlanningRun)
+		return
+	}
+	w.executors[jobregistry.ExecutePlanningRun] = func(ctx context.Context, job *models.Job) error {
 		return service.HandleJob(ctx, job.Payload)
 	}
 }
@@ -1059,6 +1072,10 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 	case job.Status == jobStatusFailed && job.Type == jobregistry.TypeRepurposeSuggestions && w.repurposeSuggestions != nil:
 		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
 			return w.repurposeSuggestions.MarkTerminalJobFailure(txCtx, tx, job.Payload)
+		}
+	case job.Status == jobStatusFailed && job.Type == jobregistry.TypePlanningRun && w.planningRuns != nil:
+		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
+			return w.planningRuns.MarkTerminalJobFailure(txCtx, tx, job.Payload)
 		}
 	case job.Status == jobStatusFailed && job.Type == jobregistry.TypeImageGeneration && w.imageGeneration != nil:
 		projectFailure = func(txCtx context.Context, tx bun.IDB) error {

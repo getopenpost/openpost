@@ -452,6 +452,31 @@ func EnsureActiveDedupeIndex(ctx context.Context, db bun.IDB) error {
 	return err
 }
 
+// PlanningRunPayload identifies one generation of a planning run.
+type PlanningRunPayload struct {
+	RunID      string `json:"run_id"`
+	Generation int    `json:"generation"`
+}
+
+func DecodePlanningRunPayload(payload string) (PlanningRunPayload, error) {
+	var decoded PlanningRunPayload
+	if err := json.Unmarshal([]byte(payload), &decoded); err != nil {
+		return decoded, &InvalidPayloadError{err: err}
+	}
+	if strings.TrimSpace(decoded.RunID) == "" || decoded.Generation < 1 {
+		return decoded, &InvalidPayloadError{err: errors.New("run_id and generation are required")}
+	}
+	return decoded, nil
+}
+
+func planningRunIdentity(payload string) (Identity, error) {
+	decoded, err := DecodePlanningRunPayload(payload)
+	if err != nil {
+		return Identity{}, err
+	}
+	return Identity{ScopeID: decoded.RunID, DedupeKey: fmt.Sprint(decoded.Generation)}, nil
+}
+
 // RepurposePayload identifies an immutable source analysis attempt.
 type RepurposePayload struct {
 	SuggestionID string `json:"suggestion_id"`

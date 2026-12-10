@@ -42,6 +42,7 @@ const (
 	leaseDuration     = 10 * time.Minute
 	finishedRetention = 7 * 24 * time.Hour
 	maxKeyLength      = 160
+	pruneBatchSize    = 1000
 )
 
 // cancelSafetyInterval is how often a running attempt re-checks for
@@ -224,7 +225,7 @@ func (service *Service) admit(ctx context.Context, actor workspaceaccess.ActorFa
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		if err := checkCapacity(ctx, tx, actor.UserID, now); err != nil {
+		if err := checkCapacity(ctx, tx, actor.UserID); err != nil {
 			return err
 		}
 		authorityJSON, err := json.Marshal(authority)
@@ -245,12 +246,38 @@ func (service *Service) admit(ctx context.Context, actor workspaceaccess.ActorFa
 	return stored, err
 }
 
-// checkCapacity prunes the actor's old finished runs, which are only read
-// while the requester waits, and bounds their active runs.
-func checkCapacity(ctx context.Context, db bun.IDB, userID string, now time.Time) error {
-	if _, err := db.NewDelete().Model((*record)(nil)).Where("user_id = ? AND state IN (?, ?, ?) AND updated_at < ?", userID, StateReady, StateFailed, StateCancelled, now.Add(-finishedRetention)).Exec(ctx); err != nil {
-		return err
+// PruneFinished deletes finished runs older than their retention. Results are
+// only read while the requester waits; the window keeps idempotent replays of
+// a repeated request working. It deletes in short batches so it never blocks
+// run admission behind one long statement.
+func PruneFinished(ctx context.Context, db bun.IDB, now time.Time) (int64, error) {
+	cutoff := now.UTC().Add(-finishedRetention)
+	var pruned int64
+	for {
+		batch := db.NewSelect().Model((*record)(nil)).Column("id").
+			Where("state IN (?, ?, ?) AND updated_at < ?", StateReady, StateFailed, StateCancelled, cutoff).
+			Order("updated_at ASC").
+			Limit(pruneBatchSize)
+		result, err := db.NewDelete().Model((*record)(nil)).Where("id IN (?)", batch).Exec(ctx)
+		if err != nil {
+			return pruned, fmt.Errorf("prune finished planning runs: %w", err)
+		}
+		rows, err := result.RowsAffected()
+		if err != nil {
+			return pruned, fmt.Errorf("inspect pruned planning runs: %w", err)
+		}
+		pruned += rows
+		if rows < pruneBatchSize {
+			return pruned, nil
+		}
+		if err := ctx.Err(); err != nil {
+			return pruned, err
+		}
 	}
+}
+
+// checkCapacity bounds the actor's active runs.
+func checkCapacity(ctx context.Context, db bun.IDB, userID string) error {
 	active, err := db.NewSelect().Model((*record)(nil)).Where("user_id = ? AND state IN (?, ?)", userID, StateQueued, StateRunning).Count(ctx)
 	if err != nil {
 		return err

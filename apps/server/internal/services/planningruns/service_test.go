@@ -55,3 +55,40 @@ func TestCancelStopsTheRunningProviderRequest(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, StateCancelled, stored.State)
 }
+
+func TestPruneFinishedKeepsActiveAndRecentRuns(t *testing.T) {
+	db := pgnotifytest.New(t)
+	ctx := t.Context()
+	_, err := db.NewInsert().Model(&models.User{ID: "user-1", Email: "one@example.test"}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Workspace{ID: "ws-1", Name: "Launch"}).Exec(ctx)
+	require.NoError(t, err)
+
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	eightDaysAgo := now.Add(-8 * 24 * time.Hour)
+	sixDaysAgo := now.Add(-6 * 24 * time.Hour)
+	runs := []record{
+		{ID: "old-ready", State: StateReady, UpdatedAt: eightDaysAgo},
+		{ID: "old-failed", State: StateFailed, UpdatedAt: eightDaysAgo},
+		{ID: "old-cancelled", State: StateCancelled, UpdatedAt: eightDaysAgo},
+		{ID: "recent-ready", State: StateReady, UpdatedAt: sixDaysAgo},
+		{ID: "old-queued", State: StateQueued, UpdatedAt: eightDaysAgo},
+		{ID: "old-running", State: StateRunning, UpdatedAt: eightDaysAgo},
+	}
+	for i := range runs {
+		runs[i].WorkspaceID, runs[i].UserID, runs[i].Kind = "ws-1", "user-1", string(KindDiscovery)
+		runs[i].IdempotencyKey, runs[i].Fingerprint = runs[i].ID, runs[i].ID
+		runs[i].AuthorityJSON, runs[i].RequestJSON, runs[i].ResultJSON, runs[i].UsageJSON = "{}", "{}", "null", "{}"
+		runs[i].CreatedAt = runs[i].UpdatedAt
+	}
+	_, err = db.NewInsert().Model(&runs).Exec(ctx)
+	require.NoError(t, err)
+
+	pruned, err := PruneFinished(ctx, db, now)
+	require.NoError(t, err)
+	require.EqualValues(t, 3, pruned)
+
+	var remaining []string
+	require.NoError(t, db.NewSelect().Model((*record)(nil)).Column("id").Order("id").Scan(ctx, &remaining))
+	require.Equal(t, []string{"old-queued", "old-running", "recent-ready"}, remaining)
+}

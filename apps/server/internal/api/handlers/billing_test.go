@@ -291,6 +291,23 @@ func signedPaddleWebhook(t *testing.T, secret string, now time.Time, body []byte
 	return "ts=" + timestamp + ";h1=" + hex.EncodeToString(mac.Sum(nil))
 }
 
+func TestPaddleWebhookRouteRejectsOversizedBodies(t *testing.T) {
+	t.Parallel()
+
+	secret := "route-secret"
+	now := time.Now().UTC()
+	// Correctly signed, so only the size bound can reject it.
+	body := []byte(`{"event_id":"evt-huge","event_type":"subscription.updated","occurred_at":"2026-08-09T12:00:00Z","data":{"id":"sub-huge","padding":"` + strings.Repeat("x", 1<<20) + `"}}`)
+	server := newBillingHandlerTestServer(t, secret, now)
+
+	response := server.postWebhook(t, body, signedPaddleWebhook(t, secret, now, body))
+
+	require.Equal(t, http.StatusBadRequest, response.Code, response.Body.String())
+	events, err := server.db.NewSelect().Model((*models.BillingWebhookEvent)(nil)).Where("event_id = ?", "evt-huge").Count(context.Background())
+	require.NoError(t, err)
+	require.Zero(t, events)
+}
+
 func TestPaddleWebhookRouteRejectsInvalidSignature(t *testing.T) {
 	t.Parallel()
 

@@ -51,10 +51,12 @@ async function copyStyles(source: Document, target: Document): Promise<void> {
       target.head.append(style);
       continue;
     }
-    if (node.disabled || !node.href) continue;
+    // A relative href re-resolves after client navigation; the loaded sheet keeps its real URL.
+    const href = node.sheet?.href ?? node.href;
+    if (node.disabled || !href) continue;
     const link = target.createElement("link");
     link.rel = "stylesheet";
-    link.href = node.href;
+    link.href = href;
     link.media = node.media;
     if (node.crossOrigin) link.crossOrigin = node.crossOrigin;
     if (node.integrity) link.integrity = node.integrity;

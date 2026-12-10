@@ -556,6 +556,8 @@ export interface Workspace {
   created_at?: string;
   organization_id?: string;
   organization_name?: string;
+  /** The caller's role in the workspace's Organization. */
+  organization_role?: "owner" | "admin" | "member";
   avatar_url?: string;
   color?: string;
   role?: string;

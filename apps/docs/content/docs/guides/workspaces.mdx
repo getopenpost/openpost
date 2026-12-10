@@ -29,12 +29,12 @@ To create one, choose **Create workspace**, enter a **Workspace name** such as "
 
 They sign in or create an account with that email to accept. Opening the link again later is harmless: it says the invitation was already accepted and offers **Open workspace**.
 
-| Role       | What they can do                                                         |
-| ---------- | ------------------------------------------------------------------------ |
-| **Admin**  | Everything an editor can, plus members and workspace settings            |
-| **Editor** | Write, schedule, and publish posts, and manage the workspace's content   |
-| **Client** | Connect accounts and approve or reject posts, but not write or edit them |
-| **Viewer** | See the workspace's posts, results, and settings without changing them   |
+| Role         | What they can do                                                         |
+| ------------ | ------------------------------------------------------------------------ |
+| **Admin**    | Everything an editor can, plus members and workspace settings            |
+| **Editor**   | Write, schedule, and publish posts, and manage the workspace's content   |
+| **Approver** | Connect accounts and approve or reject posts, but not write or edit them |
+| **Viewer**   | See the workspace's posts, results, and settings without changing them   |
 
 ## Manage members
 
@@ -49,7 +49,7 @@ A workspace always needs at least one active admin, so make someone else admin b
 
 ## Send a post to a client
 
-If you post on behalf of clients, they can approve each post before it goes out. Invite them with the **Client** role first.
+If you post on behalf of clients, they can approve each post before it goes out. Invite them with the **Approver** role first.
 
 On your own server, client review is off until you set `OPENPOST_CLIENT_REVIEWS_ENABLED=true`. See [configuration](/self-hosting/configuration#other-deployment-variables).
 
@@ -82,17 +82,17 @@ Clients open **Review** in the sidebar. It lists every post waiting for them, ea
 
 A post you edited after sending it is never approved by mistake. It is skipped and stays blocked until you send it again.
 
-### Limit clients to review
+### Limit approvers to review
 
-By default a client can read the workspace's drafts and media library and connect accounts. To keep them to review only, an admin opens **Settings → General** and turns on **Review-only client access** under **Client review**.
+By default an approver can read the workspace's drafts and media library and connect accounts. To keep them to review only, an admin opens **Settings → General** and turns on **Review-only approver access** under **Client review**.
 
-Clients then see only the posts sent to them for review plus scheduled and published posts. They cannot open other drafts, open the media library, or connect accounts, and they stop getting notifications about the inbox, accounts, and failed posts. The server enforces this for the web app, API, CLI, and MCP alike. API and CLI tokens can turn the setting on but never off; turning it off needs an admin signed in to OpenPost.
+Approvers then see only the posts sent to them for review plus scheduled and published posts. They cannot open other drafts, open the media library, or connect accounts, and they stop getting notifications about the inbox, accounts, and failed posts. The server enforces this for the web app, API, CLI, and MCP alike. API and CLI tokens can turn the setting on but never off; turning it off needs an admin signed in to OpenPost.
 
 ### Require client review for every post
 
 An admin can make review mandatory: open **Settings → General** and turn on **Require client review for every post** under **Client review**. From then on, no post can be scheduled, published, or retried until its client approves the current version. That includes posts created through the API, CLI, MCP, and Automations. Automatic reposts are turned off.
 
-Add an active client before you turn it on, or nothing can publish. API and CLI tokens can turn the requirement on but never off; turning it off needs an admin signed in to OpenPost.
+Add an active approver before you turn it on, or nothing can publish. API and CLI tokens can turn the requirement on but never off; turning it off needs an admin signed in to OpenPost.
 
 ## Delete a workspace
 

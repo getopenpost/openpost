@@ -17,6 +17,7 @@
 		normalizeSettingsTab,
 		settingsDestinationIcons,
 		settingsTabRedirect,
+		type SettingsAccess,
 		type SettingsTabID
 	} from '#lib/settings-navigation.ts';
 	import {
@@ -37,12 +38,13 @@
 		developer: () => import('#lib/components/settings/DeveloperSettingsTab.svelte'),
 		general: () => import('#lib/components/settings/WorkspacePreferencesSettings.svelte'),
 		brand: () => import('#lib/components/settings/BrandSettingsTab.svelte'),
-		'app-branding': () => import('#lib/components/themes/appearance-settings.svelte'),
-		appearance: () => import('#lib/components/themes/appearance-settings.svelte'),
+		appearance: () => import('#lib/components/themes/theme-appearance-settings.svelte'),
 		accounts: () => import('#lib/components/account-management.svelte'),
 		reposts: () => import('#lib/components/repost-automation-settings.svelte'),
 		schedule: () => import('#lib/components/settings/ScheduleSettingsTab.svelte'),
 		members: () => import('#lib/components/workspace-team-settings.svelte'),
+		people: () => import('#lib/components/organization-people-settings.svelte'),
+		branding: () => import('#lib/components/settings/OrganizationBrandingSettings.svelte'),
 		plan: () => import('#lib/components/settings/BillingSettingsTab.svelte'),
 		sso: () => import('#lib/components/organization-sso-settings.svelte'),
 		audit: () => import('#lib/components/organization-audit-settings.svelte'),
@@ -70,11 +72,15 @@
 	const showHostedBilling =
 		typeof document === 'undefined' ||
 		document.querySelector('meta[name="openpost-edition"]')?.getAttribute('content') === 'cloud';
+	const settingsAccess: SettingsAccess = $derived({
+		instanceAdmin: Boolean(authState.user?.is_admin),
+		hostedBilling: showHostedBilling,
+		workspace: workspaceCtx.currentWorkspace
+	});
 	const activeSettingsTab = $derived(
 		normalizeSettingsTab(
 			page.url.searchParams.get('tab') || page.url.hash.replace(/^#/, '') || null,
-			Boolean(authState.user?.is_admin),
-			showHostedBilling
+			settingsAccess
 		)
 	);
 	// Accounts and Reposts live outside Settings now; old links redirect.
@@ -214,11 +220,7 @@
 			/>
 		{/snippet}
 		{#snippet navigation()}
-			<SettingsNavigation
-				active={activeSettingsTab}
-				showInstance={Boolean(authState.user?.is_admin)}
-				{showHostedBilling}
-			/>
+			<SettingsNavigation active={activeSettingsTab} access={settingsAccess} />
 		{/snippet}
 		<div class="min-w-0 space-y-8">
 			{#if panelError}
@@ -312,6 +314,20 @@
 									active
 									onMembershipChanged={refreshMembershipBootstrap}
 								/>
+							{/if}
+						{:else if activeSettingsTab === 'people'}
+							{#if panels['people']}
+								{@const OrganizationPeopleSettings = panels['people'].default}
+								<OrganizationPeopleSettings
+									organizationID={workspaceCtx.currentWorkspace?.organization_id ?? ''}
+									currentUserID={authState.user?.id ?? ''}
+									active
+								/>
+							{/if}
+						{:else if activeSettingsTab === 'branding'}
+							{#if panels['branding']}
+								{@const OrganizationBrandingSettings = panels['branding'].default}
+								<OrganizationBrandingSettings />
 							{/if}
 						{:else if activeSettingsTab === 'plan'}
 							{#if panels['plan']}

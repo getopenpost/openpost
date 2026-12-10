@@ -31,9 +31,11 @@
 
 	let {
 		workspaceID,
+		workspaceName,
 		notify = showToast
 	}: {
 		workspaceID: string;
+		workspaceName: string;
 		notify?: typeof showToast;
 	} = $props();
 
@@ -176,7 +178,10 @@
 </script>
 
 <section class="space-y-4" aria-label={m.notifications_queue_heading()}>
-	<SectionHeader title={m.notifications_queue_heading()} />
+	<SectionHeader
+		title={m.notifications_queue_heading()}
+		description={m.notifications_queue_scope({ workspace: workspaceName })}
+	/>
 
 	{#if error}
 		<InlineNotice tone="error" message={error}>

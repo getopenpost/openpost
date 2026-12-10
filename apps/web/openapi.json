@@ -1589,12 +1589,12 @@
 			"AppBootstrapWorkspaceSettings": {
 				"additionalProperties": false,
 				"properties": {
+					"approver_review_only": {
+						"description": "Whether members with the approver role are limited to posts sent to them for review plus scheduled and published posts",
+						"type": "boolean"
+					},
 					"avatar_url": {
 						"type": "string"
-					},
-					"client_review_only": {
-						"description": "Whether members with the client role are limited to posts sent to them for review plus scheduled and published posts",
-						"type": "boolean"
 					},
 					"color": {
 						"type": "string"
@@ -1650,7 +1650,7 @@
 					"slot_end_hour",
 					"slot_interval_minutes",
 					"require_client_review",
-					"client_review_only"
+					"approver_review_only"
 				],
 				"type": ["object", "null"]
 			},
@@ -6079,7 +6079,7 @@
 					},
 					"role": {
 						"description": "Workspace role to grant",
-						"enum": ["admin", "editor", "client", "viewer"],
+						"enum": ["admin", "editor", "approver", "viewer"],
 						"type": "string"
 					}
 				},
@@ -9451,12 +9451,12 @@
 						"readOnly": true,
 						"type": "string"
 					},
+					"approver_review_only": {
+						"description": "Whether members with the approver role are limited to posts sent to them for review plus scheduled and published posts",
+						"type": "boolean"
+					},
 					"avatar_url": {
 						"type": "string"
-					},
-					"client_review_only": {
-						"description": "Whether members with the client role are limited to posts sent to them for review plus scheduled and published posts",
-						"type": "boolean"
 					},
 					"color": {
 						"type": "string"
@@ -9512,7 +9512,7 @@
 					"slot_end_hour",
 					"slot_interval_minutes",
 					"require_client_review",
-					"client_review_only"
+					"approver_review_only"
 				],
 				"type": "object"
 			},
@@ -15351,12 +15351,17 @@
 			"OrganizationMemberResponse": {
 				"additionalProperties": false,
 				"properties": {
+					"display_name": {
+						"description": "User display name; empty when the user has not set one",
+						"type": "string"
+					},
 					"email": {
 						"description": "User email",
 						"type": "string"
 					},
 					"role": {
 						"description": "Organization role",
+						"enum": ["owner", "admin", "member"],
 						"type": "string"
 					},
 					"user_id": {
@@ -15364,7 +15369,36 @@
 						"type": "string"
 					}
 				},
-				"required": ["user_id", "email", "role"],
+				"required": ["user_id", "email", "display_name", "role"],
+				"type": "object"
+			},
+			"OrganizationMemberRoleOutputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": [
+							"https://example.com/api/v1/schemas/OrganizationMemberRoleOutputBody.json"
+						],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"changed": {
+						"description": "False when the member already held the requested role",
+						"type": "boolean"
+					},
+					"role": {
+						"description": "Organization role after the request",
+						"enum": ["admin", "member"],
+						"type": "string"
+					},
+					"user_id": {
+						"description": "Organization member user ID",
+						"type": "string"
+					}
+				},
+				"required": ["user_id", "role", "changed"],
 				"type": "object"
 			},
 			"OrganizationResponse": {
@@ -25971,6 +26005,32 @@
 				"required": ["name"],
 				"type": "object"
 			},
+			"UpdateOrganizationMemberRoleInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": [
+							"https://example.com/api/v1/schemas/UpdateOrganizationMemberRoleInputBody.json"
+						],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"reauth_grant": {
+						"description": "One-time grant for organization.member.role.change",
+						"minLength": 1,
+						"type": "string"
+					},
+					"role": {
+						"description": "New Organization role",
+						"enum": ["admin", "member"],
+						"type": "string"
+					}
+				},
+				"required": ["role", "reauth_grant"],
+				"type": "object"
+			},
 			"UpdateOrganizationThemeSettingsInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -26334,7 +26394,7 @@
 					},
 					"role": {
 						"description": "Replacement workspace role",
-						"enum": ["admin", "editor", "client", "viewer"],
+						"enum": ["admin", "editor", "approver", "viewer"],
 						"type": "string"
 					},
 					"status": {
@@ -26357,12 +26417,12 @@
 						"readOnly": true,
 						"type": "string"
 					},
+					"approver_review_only": {
+						"description": "Limit members with the approver role to posts sent to them for review plus scheduled and published posts. They can no longer read other drafts or the media library, or connect accounts.",
+						"type": "boolean"
+					},
 					"avatar_url": {
 						"type": "string"
-					},
-					"client_review_only": {
-						"description": "Limit members with the client role to posts sent to them for review plus scheduled and published posts. They can no longer read other drafts or the media library, or connect accounts.",
-						"type": "boolean"
 					},
 					"color": {
 						"description": "Workspace accent color as a six-digit hex value",
@@ -26423,12 +26483,12 @@
 						"readOnly": true,
 						"type": "string"
 					},
+					"approver_review_only": {
+						"description": "Whether members with the approver role are limited to posts sent to them for review plus scheduled and published posts",
+						"type": "boolean"
+					},
 					"avatar_url": {
 						"type": "string"
-					},
-					"client_review_only": {
-						"description": "Whether members with the client role are limited to posts sent to them for review plus scheduled and published posts",
-						"type": "boolean"
 					},
 					"color": {
 						"type": "string"
@@ -26484,7 +26544,7 @@
 					"slot_end_hour",
 					"slot_interval_minutes",
 					"require_client_review",
-					"client_review_only"
+					"approver_review_only"
 				],
 				"type": "object"
 			},
@@ -28499,7 +28559,7 @@
 					},
 					"role": {
 						"description": "Workspace role",
-						"enum": ["admin", "editor", "client", "viewer"],
+						"enum": ["admin", "editor", "approver", "viewer"],
 						"type": "string"
 					},
 					"status": {
@@ -28568,13 +28628,18 @@
 					"organization_name": {
 						"type": "string"
 					},
+					"organization_role": {
+						"description": "Current user's role in the workspace's Organization",
+						"enum": ["owner", "admin", "member"],
+						"type": "string"
+					},
 					"review_only_access": {
-						"description": "Whether the current user is a client limited to posts sent to them for review plus scheduled and published posts. Everything else in the workspace is refused.",
+						"description": "Whether the current user is an approver limited to posts sent to them for review plus scheduled and published posts. Everything else in the workspace is refused.",
 						"type": "boolean"
 					},
 					"role": {
 						"description": "Current user's workspace role",
-						"enum": ["admin", "editor", "client", "viewer"],
+						"enum": ["admin", "editor", "approver", "viewer"],
 						"type": "string"
 					},
 					"sso_authenticated": {
@@ -28607,6 +28672,7 @@
 					"color",
 					"created_at",
 					"role",
+					"organization_role",
 					"can_edit",
 					"can_connect",
 					"can_approve",
@@ -31648,6 +31714,7 @@
 								"reauthentication",
 								"identity_configuration",
 								"organization",
+								"organization_member",
 								"workspace",
 								"workspace_member",
 								"workspace_invitation",
@@ -31835,6 +31902,7 @@
 								"reauthentication",
 								"identity_configuration",
 								"organization",
+								"organization_member",
 								"workspace",
 								"workspace_member",
 								"workspace_invitation",
@@ -32036,6 +32104,7 @@
 								"reauthentication",
 								"identity_configuration",
 								"organization",
+								"organization_member",
 								"workspace",
 								"workspace_member",
 								"workspace_invitation",
@@ -50205,6 +50274,7 @@
 								"reauthentication",
 								"identity_configuration",
 								"organization",
+								"organization_member",
 								"workspace",
 								"workspace_member",
 								"workspace_invitation",
@@ -50392,6 +50462,7 @@
 								"reauthentication",
 								"identity_configuration",
 								"organization",
+								"organization_member",
 								"workspace",
 								"workspace_member",
 								"workspace_invitation",
@@ -50593,6 +50664,7 @@
 								"reauthentication",
 								"identity_configuration",
 								"organization",
+								"organization_member",
 								"workspace",
 								"workspace_member",
 								"workspace_invitation",
@@ -51139,6 +51211,128 @@
 				},
 				"summary": "Preview permanent Organization deletion",
 				"tags": ["Organizations"]
+			}
+		},
+		"/organizations/{id}/members/{user_id}": {
+			"patch": {
+				"description": "Promotes a member to Organization Admin or demotes an Admin to member. Requires the current Owner, an unscoped browser session, and recent reauthentication. The Owner role changes only through ownership transfer.",
+				"operationId": "update-organization-member-role",
+				"parameters": [
+					{
+						"description": "Organization ID",
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"description": "Organization ID",
+							"type": "string"
+						}
+					},
+					{
+						"description": "Organization member user ID",
+						"in": "path",
+						"name": "user_id",
+						"required": true,
+						"schema": {
+							"description": "Organization member user ID",
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateOrganizationMemberRoleInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/OrganizationMemberRoleOutputBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"401": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Change an Organization member's role",
+				"tags": ["Workspaces"]
 			}
 		},
 		"/organizations/{id}/ownership-transfer": {
@@ -68182,7 +68376,7 @@
 						"schema": {
 							"default": "all",
 							"description": "Filter by role",
-							"enum": ["all", "admin", "editor", "client", "viewer"],
+							"enum": ["all", "admin", "editor", "approver", "viewer"],
 							"type": "string"
 						}
 					},

@@ -21,7 +21,7 @@
 	} from '#lib/query/authorization-boundary.ts';
 	import { client } from '#lib/api/client.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-	import { isConfinedClient } from '#lib/app-navigation.ts';
+	import { isConfinedApprover } from '#lib/app-navigation.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
@@ -61,7 +61,7 @@
 		publicationReviewInboxQueryOptions(publicationReviewQueryAPI, workspaceId)
 	);
 	// A confined client cannot read the workspace's accounts.
-	const confined = $derived(isConfinedClient(workspaceCtx.currentWorkspace));
+	const confined = $derived(isConfinedApprover(workspaceCtx.currentWorkspace));
 	const accounts = createQuery(() => ({
 		...workspaceAccountsQueryOptions(queryAPI, workspaceId),
 		enabled: Boolean(workspaceId) && !confined

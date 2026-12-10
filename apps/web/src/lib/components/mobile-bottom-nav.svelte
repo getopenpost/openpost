@@ -6,7 +6,7 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import {
 		canReviewInWorkspace,
-		isConfinedClient,
+		isConfinedApprover,
 		isNavigationItemAvailable,
 		isMoreNavigationRoute,
 		isNavigationItemActive,
@@ -21,7 +21,7 @@
 	import MobileMoreMenu from './mobile-more-menu.svelte';
 	import { publicationView } from '#lib/stores/publication-view.svelte.ts';
 
-	const confined = $derived(isConfinedClient(workspaceCtx.currentWorkspace));
+	const confined = $derived(isConfinedApprover(workspaceCtx.currentWorkspace));
 	const items = $derived(
 		confined
 			? primaryNavigation.filter((item) =>

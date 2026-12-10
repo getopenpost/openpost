@@ -197,6 +197,11 @@ func TestListWorkspacesFiltersTokenDeniedRowsButKeepsBrowserDiscovery(t *testing
 	require.Equal(t, http.StatusOK, browser.Code, browser.Body.String())
 	browserWorkspaces := workspaceResponseIDsFromBody(t, browser.Body.Bytes())
 	require.ElementsMatch(t, []string{workspaceCredentialTestID, workspaceCredentialPublicID}, browserWorkspaces)
+	var listed []WorkspaceResponse
+	require.NoError(t, json.Unmarshal(browser.Body.Bytes(), &listed))
+	for _, workspace := range listed {
+		require.Equal(t, models.OrganizationRoleOwner, workspace.OrganizationRole, workspace.WorkspaceID)
+	}
 
 	unbound := server.getJSON(t, "/api/v1/workspaces", "unbound-token")
 	require.Equal(t, http.StatusOK, unbound.Code, unbound.Body.String())

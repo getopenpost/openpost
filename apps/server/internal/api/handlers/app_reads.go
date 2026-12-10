@@ -41,7 +41,7 @@ type workspaceSettingsRead struct {
 	SlotEndHour         int
 	SlotIntervalMinutes int
 	RequireClientReview bool
-	ClientReviewOnly    bool
+	ApproverReviewOnly  bool
 }
 
 func (r appReadModel) user(ctx context.Context, userID string) (*models.User, error) {
@@ -114,14 +114,17 @@ func (r appReadModel) workspaces(ctx context.Context, userID string) ([]Workspac
 		AvatarURL        string    `bun:"avatar_url"`
 		Color            string    `bun:"color"`
 		Role             string    `bun:"role"`
+		OrganizationRole string    `bun:"organization_role"`
 		CreatedAt        time.Time `bun:"created_at"`
 	}
 	query := r.db.NewSelect().
 		TableExpr("workspaces AS w").
 		ColumnExpr("w.id, w.organization_id, w.name, w.avatar_url, w.color, w.created_at, wm.role").
 		ColumnExpr("COALESCE(o.name, '') AS organization_name").
+		ColumnExpr("COALESCE(om.role, ?) AS organization_role", models.OrganizationRoleMember).
 		Join("JOIN workspace_members AS wm ON wm.workspace_id = w.id").
 		Join("LEFT JOIN organizations AS o ON o.id = w.organization_id").
+		Join("LEFT JOIN organization_members AS om ON om.organization_id = w.organization_id AND om.user_id = wm.user_id").
 		Where("wm.user_id = ? AND wm.status = ?", userID, models.WorkspaceMemberStatusActive)
 	if workspaceID := middleware.GetWorkspaceID(ctx); workspaceID != "" {
 		query = query.Where("w.id = ?", workspaceID)
@@ -132,7 +135,7 @@ func (r appReadModel) workspaces(ctx context.Context, userID string) ([]Workspac
 
 	workspaces := make([]WorkspaceResponse, 0, len(rows))
 	for _, workspace := range rows {
-		// LevelReview is what every member holds, review-only clients
+		// LevelReview is what every member holds, review-only approvers
 		// included, so a confined client still sees the workspace it reviews in.
 		decision, err := workspaceDecision(ctx, r.db, workspace.ID, userID, workspaceaccess.LevelReview)
 		if err != nil {
@@ -159,6 +162,7 @@ func (r appReadModel) workspaces(ctx context.Context, userID string) ([]Workspac
 			Color:                normalizedWorkspaceColor(workspace.Color),
 			WorkspaceCreatedAt:   workspace.CreatedAt.Format(time.RFC3339),
 			Role:                 workspace.Role,
+			OrganizationRole:     workspace.OrganizationRole,
 			CanEdit:              decision.Allowed && (workspace.Role == models.WorkspaceRoleAdmin || workspace.Role == models.WorkspaceRoleEditor),
 			CanConnect:           decision.Allowed && !decision.ReviewOnly && workspaceaccess.RoleMeetsLevel(workspace.Role, workspaceaccess.LevelConnect),
 			ReviewOnlyAccess:     decision.ReviewOnly,
@@ -206,6 +210,6 @@ func (r appReadModel) workspaceSettings(
 		SlotEndHour:         workspace.SlotEndHour,
 		SlotIntervalMinutes: workspace.SlotIntervalMinutes,
 		RequireClientReview: workspace.RequireClientReview,
-		ClientReviewOnly:    workspace.ClientReviewOnly,
+		ApproverReviewOnly:  workspace.ApproverReviewOnly,
 	}, true, nil
 }

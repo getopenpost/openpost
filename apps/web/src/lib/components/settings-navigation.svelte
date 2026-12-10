@@ -2,32 +2,26 @@
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
-	import Disclosure from '#lib/components/disclosure.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import {
 		getSettingsDestinations,
 		settingsDestinationIcons,
+		type SettingsAccess,
 		type SettingsDestination,
 		type SettingsDestinationID,
 		type SettingsDestinationGroup
 	} from '#lib/settings-navigation.ts';
-	import { isSettingsTabAvailable } from '#lib/app-navigation.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 
 	interface Props {
 		active: SettingsDestinationID;
-		showInstance?: boolean;
-		showHostedBilling?: boolean;
+		access: SettingsAccess;
 	}
 
-	let { active, showInstance = false, showHostedBilling = true }: Props = $props();
+	let { active, access }: Props = $props();
 
-	const allDestinations = $derived(
-		getSettingsDestinations(showInstance, {}, showHostedBilling).filter((destination) =>
-			isSettingsTabAvailable(workspaceCtx.currentWorkspace, destination.id)
-		)
-	);
+	const allDestinations = $derived(getSettingsDestinations(access));
 	const activeDestination = $derived(
 		allDestinations.find((destination) => destination.id === active) ?? allDestinations[0]
 	);
@@ -36,9 +30,12 @@
 		(
 			[
 				{ id: 'you', label: m.settings_group_you() },
-				{ id: 'workspace', label: m.settings_workspace() },
-				{ id: 'plan', label: m.common_plan() },
-				{ id: 'advanced', label: m.common_advanced() }
+				{
+					id: 'workspace',
+					label: workspaceCtx.currentWorkspace?.name || m.settings_workspace()
+				},
+				{ id: 'organization', label: m.settings_audit_organization() },
+				{ id: 'instance', label: m.settings_instance() }
 			] as const
 		)
 			.map((group) => ({
@@ -107,28 +104,14 @@
 		<p class="mt-3.5 mb-4 px-2.5 text-sm font-semibold">{m.common_settings()}</p>
 		{#each visibleGroups as group, index (group.id)}
 			<div class={index > 0 ? 'mt-4 border-t pt-4' : ''}>
-				{#if group.id === 'advanced'}
-					<Disclosure
-						summary={group.label}
-						open={activeDestination?.group === 'advanced'}
-						summaryClass="min-h-8 rounded-md px-2.5 py-1 text-xs font-medium text-muted-foreground hover:bg-navigation-hover/50"
-					>
-						<div class="space-y-0.5">
-							{#each group.destinations as destination (destination.id)}
-								{@render destinationLink(destination)}
-							{/each}
-						</div>
-					</Disclosure>
-				{:else}
-					{#if group.destinations.length > 1}
-						<p class="mb-1 px-2.5 text-xs font-medium text-muted-foreground/80">{group.label}</p>
-					{/if}
-					<div class="space-y-0.5">
-						{#each group.destinations as destination (destination.id)}
-							{@render destinationLink(destination)}
-						{/each}
-					</div>
-				{/if}
+				<p class="mb-1 truncate px-2.5 text-xs font-medium text-muted-foreground/80">
+					{group.label}
+				</p>
+				<div class="space-y-0.5">
+					{#each group.destinations as destination (destination.id)}
+						{@render destinationLink(destination)}
+					{/each}
+				</div>
 			</div>
 		{/each}
 	</nav>

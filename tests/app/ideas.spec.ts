@@ -140,7 +140,7 @@ test.describe("ideate", () => {
     const workspace = await createWorkspace(request, owner.token, "Client review");
     const accountID = randomUUID();
     execute(
-      `INSERT INTO social_accounts(id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES(${sql(accountID)},${sql(workspace.id)},${sql(accountID)},'x',${sql(accountID)},'client-brand','\\x00',true); INSERT INTO workspace_members(workspace_id,user_id,role,status) VALUES(${sql(workspace.id)},(SELECT id FROM users WHERE email=${sql(clientEmail)}),'client','active');`,
+      `INSERT INTO social_accounts(id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES(${sql(accountID)},${sql(workspace.id)},${sql(accountID)},'x',${sql(accountID)},'client-brand','\\x00',true); INSERT INTO workspace_members(workspace_id,user_id,role,status) VALUES(${sql(workspace.id)},(SELECT id FROM users WHERE email=${sql(clientEmail)}),'approver','active');`,
     );
     const headers = { Authorization: `Bearer ${owner.token}` };
     const upload = await request.post("/api/v1/media/upload", {

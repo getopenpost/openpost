@@ -146,7 +146,7 @@ func materializeWorkflowApproval(value semanticOutcome) (createInput, error) {
 		switch audience {
 		case ApprovalAudienceNoApprover:
 			input.Title = "Nobody can approve this post"
-			input.Body = "This workflow is waiting for an approval nobody in this workspace is allowed to give. Ask a workspace administrator to assign someone the client or admin role."
+			input.Body = "This workflow is waiting for an approval nobody in this workspace is allowed to give. Ask a workspace administrator to assign someone the approver or admin role."
 			if publicationID != "" {
 				input.Href = approvalPublicationHref(publicationID, value.workspaceID)
 			}
@@ -173,7 +173,7 @@ func materializeWorkflowApproval(value semanticOutcome) (createInput, error) {
 		input.Actions = []models.NotificationAction{{Label: "Review post", Href: input.Href, Kind: "primary"}}
 		if audience == ApprovalAudienceNoApprover {
 			input.Title = "Nobody can approve this post"
-			input.Body += " Ask a workspace administrator to assign someone the client or admin role."
+			input.Body += " Ask a workspace administrator to assign someone the approver or admin role."
 			label := "View workflow run"
 			if publicationID != "" {
 				input.Href = approvalPublicationHref(publicationID, value.workspaceID)

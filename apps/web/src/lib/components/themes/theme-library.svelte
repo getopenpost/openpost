@@ -1,7 +1,5 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { resolveAppPath } from '#lib/app-path.ts';
 	import { getCurrentLocale, onLocaleChange } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
@@ -45,7 +43,6 @@
 		organizationDefaultReference?: ThemeReference;
 		workspaceSelectionLocked?: boolean;
 		scheme?: ThemeScheme;
-		canManageOrganization?: boolean;
 		canManageWorkspace?: boolean;
 		busy?: boolean;
 		onSelect?: (reference: ThemeReference) => void | Promise<void>;
@@ -60,7 +57,6 @@
 		organizationDefaultReference = DEFAULT_THEME_REFERENCE,
 		workspaceSelectionLocked = false,
 		scheme = 'light',
-		canManageOrganization = false,
 		canManageWorkspace = false,
 		busy = false,
 		onSelect,
@@ -208,19 +204,6 @@
 				disabled={pickerDisabled}
 				onApply={applyTheme}
 			/>
-		{/if}
-
-		{#if canManageOrganization}
-			<div
-				class="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6"
-				data-testid="theme-studio-entry"
-			>
-				<div class="min-w-0">
-					<p class="text-sm font-medium">{m.theme_studio_title()}</p>
-					<p class="mt-0.5 text-sm text-muted-foreground">{m.theme_studio_open_description()}</p>
-				</div>
-				<Button intent="ordinary" href={resolveAppPath('/themes')}>{m.theme_studio_open()}</Button>
-			</div>
 		{/if}
 	</section>
 {/key}

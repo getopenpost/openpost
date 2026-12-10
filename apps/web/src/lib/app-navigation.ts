@@ -163,7 +163,7 @@ export function isBrowserHandledClick(event: MouseEvent): boolean {
 export function canReviewInWorkspace(
 	workspace: { role: string; can_approve: boolean } | null | undefined
 ) {
-	return Boolean(workspace?.can_approve && workspace.role === 'client');
+	return Boolean(workspace?.can_approve && workspace.role === 'approver');
 }
 
 type NavigationWorkspace =
@@ -172,15 +172,15 @@ type NavigationWorkspace =
 	| undefined;
 
 /**
- * A Client in a Workspace with review-only client access. The server answers
+ * An Approver in a Workspace with review-only approver access. The server answers
  * them only for review, their visible posts, notifications and settings reads,
  * so every shell surface reads this one capability instead of checking roles.
  */
-export function isConfinedClient(workspace: NavigationWorkspace): boolean {
+export function isConfinedApprover(workspace: NavigationWorkspace): boolean {
 	return Boolean(workspace?.review_only_access);
 }
 
-const confinedClientNavigationIds: readonly PrimaryNavigationItem['id'][] = [
+const confinedApproverNavigationIds: readonly PrimaryNavigationItem['id'][] = [
 	'publications',
 	'review'
 ];
@@ -190,11 +190,11 @@ export function isNavigationItemAvailable(
 	item: PrimaryNavigationItem,
 	workspace: NavigationWorkspace
 ): boolean {
-	if (isConfinedClient(workspace)) return confinedClientNavigationIds.includes(item.id);
+	if (isConfinedApprover(workspace)) return confinedApproverNavigationIds.includes(item.id);
 	return item.id !== 'review' || canReviewInWorkspace(workspace);
 }
 
-const confinedClientSettingsTabs = [
+const confinedApproverSettingsTabs = [
 	'profile',
 	'account',
 	'preferences',
@@ -203,34 +203,34 @@ const confinedClientSettingsTabs = [
 ];
 /** Whether a Settings destination works for the current member of this Workspace. */
 export function isSettingsTabAvailable(workspace: NavigationWorkspace, tab: string): boolean {
-	return !isConfinedClient(workspace) || confinedClientSettingsTabs.includes(tab);
+	return !isConfinedApprover(workspace) || confinedApproverSettingsTabs.includes(tab);
 }
 
-const confinedClientBlockedRoutes = ['/draft-import', '/inbox/engagement', '/inbox/messages'];
+const confinedApproverBlockedRoutes = ['/draft-import', '/inbox/engagement', '/inbox/messages'];
 
 /**
  * Where a confined client goes instead of a workspace route they cannot use,
  * or null when the route works for them (or is not a workspace route).
  */
-export function confinedClientRedirect(
+export function confinedApproverRedirect(
 	workspace: NavigationWorkspace,
 	pathname: string,
 	settingsTab: string | null
 ): '/review' | null {
-	if (!isConfinedClient(workspace)) return null;
+	if (!isConfinedApprover(workspace)) return null;
 	if (pathname === '/calendar' || pathname.startsWith('/calendar/')) return '/review';
 	if (isAppRouteInFamily(pathname, 'settings')) {
 		return settingsTab && isSettingsTabAvailable(workspace, settingsTab) ? null : '/review';
 	}
 	const allowed = primaryNavigation.some(
 		(item) =>
-			confinedClientNavigationIds.includes(item.id) && isAppRouteInFamily(pathname, item.family)
+			confinedApproverNavigationIds.includes(item.id) && isAppRouteInFamily(pathname, item.family)
 	);
 	if (allowed) return null;
 	// SAFETY: appRouteFamilies is a literal declared in this module, so its own keys are exactly
 	// the AppRouteFamily union.
 	const blocked =
-		confinedClientBlockedRoutes.some(
+		confinedApproverBlockedRoutes.some(
 			(route) => pathname === route || pathname.startsWith(`${route}/`)
 		) ||
 		(Object.keys(appRouteFamilies) as AppRouteFamily[]).some(
@@ -243,7 +243,7 @@ export function confinedClientRedirect(
 export function appEntryPath(
 	workspace: { role: string } | null | undefined
 ): '/review' | '/publications' {
-	return workspace?.role === 'client' ? '/review' : '/publications';
+	return workspace?.role === 'approver' ? '/review' : '/publications';
 }
 
 export function isNavigationItemActive(item: PrimaryNavigationItem, pathname: string): boolean {

@@ -97,17 +97,17 @@ func emitWaitingTwice(t *testing.T, s *Service, run Run) {
 	s.notifyParkedApproval(t.Context(), record, decodeRunResults(record))
 }
 
-// The client role exists so the person who owns the accounts can decide an
+// The approver role exists so the person who owns the accounts can decide an
 // approval without being able to administer the workspace. Approving is
-// LevelApprove, which a client satisfies, so the client is exactly who a parked
+// LevelApprove, which a approver satisfies, so the approver is exactly who a parked
 // run is waiting for — and must therefore be told. An audience built from the
-// administrator role alone would leave the client out, which is the one person
+// administrator role alone would leave the approver out, which is the one person
 // the notification is for.
 func TestParkedApprovalNotifiesClientsBecauseTheyCanApprove(t *testing.T) {
 	t.Parallel()
 	s, actor := workflowTestService(t, approvalAction())
 	approvalNotificationService(t, s)
-	addApprover(t, s, "client", models.WorkspaceRoleClient)
+	addApprover(t, s, "client", models.WorkspaceRoleApprover)
 
 	run := parkApproval(t, s, actor)
 
@@ -176,7 +176,7 @@ func TestParkedApprovalSkipsInactiveMembers(t *testing.T) {
 	now := time.Now().UTC()
 	_, err := s.db.NewInsert().Model(&models.User{ID: "gone", Email: "gone@example.com", PasswordHash: "hash", CreatedAt: now}).Exec(t.Context())
 	require.NoError(t, err)
-	_, err = s.db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws", UserID: "gone", Role: models.WorkspaceRoleClient, Status: models.WorkspaceMemberStatusInactive, CreatedAt: now}).Exec(t.Context())
+	_, err = s.db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws", UserID: "gone", Role: models.WorkspaceRoleApprover, Status: models.WorkspaceMemberStatusInactive, CreatedAt: now}).Exec(t.Context())
 	require.NoError(t, err)
 
 	parkApproval(t, s, actor)
@@ -209,7 +209,7 @@ func TestExpiredApprovalNotifiesApproversAndAuthor(t *testing.T) {
 	recorder := &telemetry.MemoryRecorder{}
 	s.SetTelemetry(recorder)
 	addApprover(t, s, "approver", models.WorkspaceRoleAdmin)
-	addApprover(t, s, "client", models.WorkspaceRoleClient)
+	addApprover(t, s, "client", models.WorkspaceRoleApprover)
 
 	run := parkApproval(t, s, actor)
 	require.Empty(t, notificationsFor(t, s, "user"))
@@ -310,7 +310,7 @@ func TestParkedApprovalSurvivesAPoisonedRecipient(t *testing.T) {
 	s, actor := workflowTestService(t, approvalAction())
 	approvalNotificationService(t, s)
 	addApprover(t, s, "approver", models.WorkspaceRoleAdmin)
-	addApprover(t, s, "broken", models.WorkspaceRoleClient)
+	addApprover(t, s, "broken", models.WorkspaceRoleApprover)
 
 	_, err := s.db.NewInsert().Model(&models.UserNotificationPreference{
 		UserID: "broken", PreferencesJSON: "42", UpdatedAt: time.Now().UTC(),
@@ -395,7 +395,7 @@ func TestApprovingResolvesTheOtherApproversNotices(t *testing.T) {
 	s, actor := workflowTestService(t, approvalAction())
 	approvalNotificationService(t, s)
 	addApprover(t, s, "approver", models.WorkspaceRoleAdmin)
-	addApprover(t, s, "client", models.WorkspaceRoleClient)
+	addApprover(t, s, "client", models.WorkspaceRoleApprover)
 
 	run := parkApproval(t, s, actor)
 	require.Len(t, notificationsFor(t, s, "client"), 1)
@@ -437,7 +437,7 @@ func TestApprovalResolutionIncludesFormerApprovers(t *testing.T) {
 	t.Parallel()
 	s, actor := workflowTestService(t, approvalAction())
 	approvalNotificationService(t, s)
-	addApprover(t, s, "client", models.WorkspaceRoleClient)
+	addApprover(t, s, "client", models.WorkspaceRoleApprover)
 	addApprover(t, s, "approver", models.WorkspaceRoleAdmin)
 	run := parkApproval(t, s, actor)
 	_, err := s.db.NewUpdate().Model((*models.WorkspaceMember)(nil)).
@@ -457,7 +457,7 @@ func TestApprovalExpiryNotificationRetriesAfterRecipientFailure(t *testing.T) {
 	t.Parallel()
 	s, actor := workflowTestService(t, approvalAction())
 	approvalNotificationService(t, s)
-	addApprover(t, s, "approver", models.WorkspaceRoleClient)
+	addApprover(t, s, "approver", models.WorkspaceRoleApprover)
 	run := parkApproval(t, s, actor)
 	_, err := s.db.NewInsert().Model(&models.UserNotificationPreference{
 		UserID: "approver", PreferencesJSON: "42", UpdatedAt: time.Now().UTC(),
@@ -500,7 +500,7 @@ func TestApprovalRecipientRechecksRoleBeforeDelivery(t *testing.T) {
 	t.Parallel()
 	s, actor := workflowTestService(t, approvalAction())
 	approvalNotificationService(t, s)
-	addApprover(t, s, "client", models.WorkspaceRoleClient)
+	addApprover(t, s, "client", models.WorkspaceRoleApprover)
 	run := parkApproval(t, s, actor)
 	var record runRecord
 	require.NoError(t, s.db.NewSelect().Model(&record).Where("id = ?", run.ID).Scan(t.Context()))

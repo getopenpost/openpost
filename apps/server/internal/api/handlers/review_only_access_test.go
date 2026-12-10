@@ -21,7 +21,7 @@ type reviewOnlyFixture struct {
 	*reviewInboxFixture
 	media, otherClientMedia *echo.Echo
 	mediaHandler            *MediaHandler
-	// Posts in ws-1, named for why a review-only client may or may not see them.
+	// Posts in ws-1, named for why a review-only approver may or may not see them.
 	sentToClient, sentToOther, privateDraft, scheduled, published PublicationResponse
 	sentReview                                                    PublicationReviewResponse
 	otherWorkspaceDraft                                           string
@@ -31,7 +31,7 @@ func newReviewOnlyFixture(t *testing.T, reviewOnly bool) *reviewOnlyFixture {
 	t.Helper()
 	f := &reviewOnlyFixture{reviewInboxFixture: newReviewInboxFixture(t)}
 	db := f.srv.db
-	_, err := db.NewUpdate().Model((*models.Workspace)(nil)).Set("client_review_only = ?", reviewOnly).Where("id = ?", "ws-1").Exec(t.Context())
+	_, err := db.NewUpdate().Model((*models.Workspace)(nil)).Set("approver_review_only = ?", reviewOnly).Where("id = ?", "ws-1").Exec(t.Context())
 	require.NoError(t, err)
 
 	f.sentToClient = f.createPost(t, "Sent to client one")
@@ -47,7 +47,7 @@ func newReviewOnlyFixture(t *testing.T, reviewOnly bool) *reviewOnlyFixture {
 	}
 
 	// The same person is an ordinary client of ws-2, which leaves the setting off.
-	_, err = db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws-2", UserID: "client-1", Role: models.WorkspaceRoleClient, Status: models.WorkspaceMemberStatusActive}).Exec(t.Context())
+	_, err = db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws-2", UserID: "client-1", Role: models.WorkspaceRoleApprover, Status: models.WorkspaceMemberStatusActive}).Exec(t.Context())
 	require.NoError(t, err)
 	f.otherWorkspaceDraft = "ws-2-draft"
 	_, err = db.NewInsert().Model(&models.Publication{ID: f.otherWorkspaceDraft, WorkspaceID: "ws-2", CreatedByID: "user-1", Title: "Other", SourceText: "Other workspace draft", SourceContent: "Other workspace draft", Status: models.PublicationStatusDraft}).Exec(t.Context())
@@ -209,10 +209,10 @@ func TestOnlyAnAdminChangesReviewOnlyClientAccess(t *testing.T) {
 	enabled := func() bool {
 		var workspace models.Workspace
 		require.NoError(t, f.srv.db.NewSelect().Model(&workspace).Where("id = ?", "ws-1").Scan(t.Context()))
-		return workspace.ClientReviewOnly
+		return workspace.ApproverReviewOnly
 	}
 	patch := func(server *echo.Echo, value bool) *httptest.ResponseRecorder {
-		return publicationApplicationRequest(t.Context(), t, server, http.MethodPatch, "/api/v1/workspaces/ws-1/settings", map[string]any{"client_review_only": value})
+		return publicationApplicationRequest(t.Context(), t, server, http.MethodPatch, "/api/v1/workspaces/ws-1/settings", map[string]any{"approver_review_only": value})
 	}
 
 	// user-1 administers ws-1 and edits ws-2.
@@ -221,18 +221,18 @@ func TestOnlyAnAdminChangesReviewOnlyClientAccess(t *testing.T) {
 
 	require.Equal(t, http.StatusForbidden, patch(client, true).Code)
 	require.False(t, enabled())
-	editorAttempt := publicationApplicationRequest(t.Context(), t, admin, http.MethodPatch, "/api/v1/workspaces/ws-2/settings", map[string]any{"client_review_only": true})
+	editorAttempt := publicationApplicationRequest(t.Context(), t, admin, http.MethodPatch, "/api/v1/workspaces/ws-2/settings", map[string]any{"approver_review_only": true})
 	require.Equal(t, http.StatusForbidden, editorAttempt.Code)
 
 	response := patch(admin, true)
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	require.True(t, enabled())
-	require.Contains(t, response.Body.String(), `"client_review_only":true`)
+	require.Contains(t, response.Body.String(), `"approver_review_only":true`)
 
 	// Once confined, the client still reads the setting and still cannot change it.
 	settings := f.get(t, client, "/api/v1/workspaces/ws-1/settings")
 	require.Equal(t, http.StatusOK, settings.Code, settings.Body.String())
-	require.Contains(t, settings.Body.String(), `"client_review_only":true`)
+	require.Contains(t, settings.Body.String(), `"approver_review_only":true`)
 	require.Equal(t, http.StatusForbidden, patch(client, false).Code)
 	require.True(t, enabled())
 
@@ -243,7 +243,7 @@ func TestOnlyAnAdminChangesReviewOnlyClientAccess(t *testing.T) {
 }
 
 // reviewOnlyReachable is every place in the server that asks for the scoped
-// read a review-only client keeps, with the decision taken for it. A review-only
+// read a review-only approver keeps, with the decision taken for it. A review-only
 // client is refused every other workspace level except approve, so these are
 // the only workspace reads they can reach. Adding a use of requireReviewScope
 // or LevelReview means deciding what a confined client may see there, and
@@ -291,7 +291,7 @@ func TestReviewOnlyReachableEndpointsAreListed(t *testing.T) {
 	}
 	sort.Strings(found)
 	sort.Strings(listed)
-	require.Equal(t, listed, found, "a file started or stopped using the review-only scoped read; decide what a review-only client may see there and update reviewOnlyReachable")
+	require.Equal(t, listed, found, "a file started or stopped using the review-only scoped read; decide what a review-only approver may see there and update reviewOnlyReachable")
 }
 
 // The workspace list is how the web app learns that the caller is confined.

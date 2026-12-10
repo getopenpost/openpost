@@ -1446,7 +1446,7 @@ export const faqs = [
 		category: 'publishing',
 		question: 'Can my client approve posts before they go out?',
 		answer:
-			'Yes. Send a post to a member with the Client role. They approve it or request changes, and the post can only be scheduled once its current version is approved. A client reviewer uses one member seat in that workspace.',
+			'Yes. Send a post to a member with the Approver role. They approve it or request changes, and the post can only be scheduled once its current version is approved. A client reviewer uses one member seat in that workspace.',
 		learnMore: { label: 'See how client approval works', href: '/agencies' }
 	},
 	{

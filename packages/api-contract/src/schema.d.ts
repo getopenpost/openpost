@@ -4409,6 +4409,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change an Organization member's role
+         * @description Promotes a member to Organization Admin or demotes an Admin to member. Requires the current Owner, an unscoped browser session, and recent reauthentication. The Owner role changes only through ownership transfer.
+         */
+        patch: operations["update-organization-member-role"];
+        trace?: never;
+    };
     "/organizations/{id}/ownership-transfer": {
         parameters: {
             query?: never;
@@ -7640,9 +7660,9 @@ export interface components {
             username: string;
         } | null;
         AppBootstrapWorkspaceSettings: {
+            /** @description Whether members with the approver role are limited to posts sent to them for review plus scheduled and published posts */
+            approver_review_only: boolean;
             avatar_url: string;
-            /** @description Whether members with the client role are limited to posts sent to them for review plus scheduled and published posts */
-            client_review_only: boolean;
             color: string;
             /**
              * Format: int64
@@ -9600,7 +9620,7 @@ export interface components {
              * @description Workspace role to grant
              * @enum {string}
              */
-            role: "admin" | "editor" | "client" | "viewer";
+            role: "admin" | "editor" | "approver" | "viewer";
         };
         CreateWorkspaceOutputBody: {
             /**
@@ -11042,9 +11062,9 @@ export interface components {
              * @example https://example.com/api/v1/schemas/GetWorkspaceSettingsOutputBody.json
              */
             readonly $schema?: string;
+            /** @description Whether members with the approver role are limited to posts sent to them for review plus scheduled and published posts */
+            approver_review_only: boolean;
             avatar_url: string;
-            /** @description Whether members with the client role are limited to posts sent to them for review plus scheduled and published posts */
-            client_review_only: boolean;
             color: string;
             /**
              * Format: int64
@@ -13442,11 +13462,33 @@ export interface components {
             workspace_name: string;
         };
         OrganizationMemberResponse: {
+            /** @description User display name; empty when the user has not set one */
+            display_name: string;
             /** @description User email */
             email: string;
-            /** @description Organization role */
-            role: string;
+            /**
+             * @description Organization role
+             * @enum {string}
+             */
+            role: "owner" | "admin" | "member";
             /** @description User ID */
+            user_id: string;
+        };
+        OrganizationMemberRoleOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/OrganizationMemberRoleOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description False when the member already held the requested role */
+            changed: boolean;
+            /**
+             * @description Organization role after the request
+             * @enum {string}
+             */
+            role: "admin" | "member";
+            /** @description Organization member user ID */
             user_id: string;
         };
         OrganizationResponse: {
@@ -17658,6 +17700,21 @@ export interface components {
             readonly $schema?: string;
             name: string;
         };
+        UpdateOrganizationMemberRoleInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/UpdateOrganizationMemberRoleInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description One-time grant for organization.member.role.change */
+            reauth_grant: string;
+            /**
+             * @description New Organization role
+             * @enum {string}
+             */
+            role: "admin" | "member";
+        };
         UpdateOrganizationThemeSettingsInputBody: {
             /**
              * Format: uri
@@ -17855,7 +17912,7 @@ export interface components {
              * @description Replacement workspace role
              * @enum {string}
              */
-            role?: "admin" | "editor" | "client" | "viewer";
+            role?: "admin" | "editor" | "approver" | "viewer";
             /**
              * @description Replacement workspace access state
              * @enum {string}
@@ -17869,9 +17926,9 @@ export interface components {
              * @example https://example.com/api/v1/schemas/UpdateWorkspaceSettingsInputBody.json
              */
             readonly $schema?: string;
+            /** @description Limit members with the approver role to posts sent to them for review plus scheduled and published posts. They can no longer read other drafts or the media library, or connect accounts. */
+            approver_review_only?: boolean;
             avatar_url?: string;
-            /** @description Limit members with the client role to posts sent to them for review plus scheduled and published posts. They can no longer read other drafts or the media library, or connect accounts. */
-            client_review_only?: boolean;
             /** @description Workspace accent color as a six-digit hex value */
             color?: string;
             /**
@@ -17903,9 +17960,9 @@ export interface components {
              * @example https://example.com/api/v1/schemas/UpdateWorkspaceSettingsOutputBody.json
              */
             readonly $schema?: string;
+            /** @description Whether members with the approver role are limited to posts sent to them for review plus scheduled and published posts */
+            approver_review_only: boolean;
             avatar_url: string;
-            /** @description Whether members with the client role are limited to posts sent to them for review plus scheduled and published posts */
-            client_review_only: boolean;
             color: string;
             /**
              * Format: int64
@@ -18725,7 +18782,7 @@ export interface components {
              * @description Workspace role
              * @enum {string}
              */
-            role: "admin" | "editor" | "client" | "viewer";
+            role: "admin" | "editor" | "approver" | "viewer";
             /**
              * @description Workspace access state
              * @enum {string}
@@ -18752,13 +18809,18 @@ export interface components {
             name: string;
             organization_id: string;
             organization_name: string;
-            /** @description Whether the current user is a client limited to posts sent to them for review plus scheduled and published posts. Everything else in the workspace is refused. */
+            /**
+             * @description Current user's role in the workspace's Organization
+             * @enum {string}
+             */
+            organization_role: "owner" | "admin" | "member";
+            /** @description Whether the current user is an approver limited to posts sent to them for review plus scheduled and published posts. Everything else in the workspace is refused. */
             review_only_access: boolean;
             /**
              * @description Current user's workspace role
              * @enum {string}
              */
-            role: "admin" | "editor" | "client" | "viewer";
+            role: "admin" | "editor" | "approver" | "viewer";
             /** @description Whether the current credential satisfies organization SSO */
             sso_authenticated: boolean;
             /** @description Whether the required provider is explicitly linked to this user */
@@ -20968,7 +21030,7 @@ export interface operations {
                 /** @description Restrict evidence to one exact domain action */
                 action?: string;
                 /** @description Restrict evidence to one resource type */
-                resource_type?: "provider" | "policy" | "domain" | "session" | "identity" | "reauthentication" | "identity_configuration" | "organization" | "workspace" | "workspace_member" | "workspace_invitation" | "organization_ownership_transfer" | "impersonation" | "billing" | "mcp_tool_call" | "publication" | "publication_authorization" | "provider_write";
+                resource_type?: "provider" | "policy" | "domain" | "session" | "identity" | "reauthentication" | "identity_configuration" | "organization" | "organization_member" | "workspace" | "workspace_member" | "workspace_invitation" | "organization_ownership_transfer" | "impersonation" | "billing" | "mcp_tool_call" | "publication" | "publication_authorization" | "provider_write";
                 /** @description Restrict evidence to one result */
                 result?: "succeeded" | "failed" | "pending";
                 /** @description Inclusive RFC 3339 start time */
@@ -21045,7 +21107,7 @@ export interface operations {
                 /** @description Restrict evidence to one exact domain action */
                 action?: string;
                 /** @description Restrict evidence to one resource type */
-                resource_type?: "provider" | "policy" | "domain" | "session" | "identity" | "reauthentication" | "identity_configuration" | "organization" | "workspace" | "workspace_member" | "workspace_invitation" | "organization_ownership_transfer" | "impersonation" | "billing" | "mcp_tool_call" | "publication" | "publication_authorization" | "provider_write";
+                resource_type?: "provider" | "policy" | "domain" | "session" | "identity" | "reauthentication" | "identity_configuration" | "organization" | "organization_member" | "workspace" | "workspace_member" | "workspace_invitation" | "organization_ownership_transfer" | "impersonation" | "billing" | "mcp_tool_call" | "publication" | "publication_authorization" | "provider_write";
                 /** @description Restrict evidence to one result */
                 result?: "succeeded" | "failed" | "pending";
                 /** @description Inclusive RFC 3339 start time */
@@ -21124,7 +21186,7 @@ export interface operations {
                 /** @description Restrict evidence to one exact domain action */
                 action?: string;
                 /** @description Restrict evidence to one resource type */
-                resource_type?: "provider" | "policy" | "domain" | "session" | "identity" | "reauthentication" | "identity_configuration" | "organization" | "workspace" | "workspace_member" | "workspace_invitation" | "organization_ownership_transfer" | "impersonation" | "billing" | "mcp_tool_call" | "publication" | "publication_authorization" | "provider_write";
+                resource_type?: "provider" | "policy" | "domain" | "session" | "identity" | "reauthentication" | "identity_configuration" | "organization" | "organization_member" | "workspace" | "workspace_member" | "workspace_invitation" | "organization_ownership_transfer" | "impersonation" | "billing" | "mcp_tool_call" | "publication" | "publication_authorization" | "provider_write";
                 /** @description Restrict evidence to one result */
                 result?: "succeeded" | "failed" | "pending";
                 /** @description Inclusive RFC 3339 start time */
@@ -35128,7 +35190,7 @@ export interface operations {
                 /** @description Restrict evidence to one exact domain action */
                 action?: string;
                 /** @description Restrict evidence to one resource type */
-                resource_type?: "provider" | "policy" | "domain" | "session" | "identity" | "reauthentication" | "identity_configuration" | "organization" | "workspace" | "workspace_member" | "workspace_invitation" | "organization_ownership_transfer" | "impersonation" | "billing" | "mcp_tool_call" | "publication" | "publication_authorization" | "provider_write";
+                resource_type?: "provider" | "policy" | "domain" | "session" | "identity" | "reauthentication" | "identity_configuration" | "organization" | "organization_member" | "workspace" | "workspace_member" | "workspace_invitation" | "organization_ownership_transfer" | "impersonation" | "billing" | "mcp_tool_call" | "publication" | "publication_authorization" | "provider_write";
                 /** @description Restrict evidence to one result */
                 result?: "succeeded" | "failed" | "pending";
                 /** @description Inclusive RFC 3339 start time */
@@ -35206,7 +35268,7 @@ export interface operations {
                 /** @description Restrict evidence to one exact domain action */
                 action?: string;
                 /** @description Restrict evidence to one resource type */
-                resource_type?: "provider" | "policy" | "domain" | "session" | "identity" | "reauthentication" | "identity_configuration" | "organization" | "workspace" | "workspace_member" | "workspace_invitation" | "organization_ownership_transfer" | "impersonation" | "billing" | "mcp_tool_call" | "publication" | "publication_authorization" | "provider_write";
+                resource_type?: "provider" | "policy" | "domain" | "session" | "identity" | "reauthentication" | "identity_configuration" | "organization" | "organization_member" | "workspace" | "workspace_member" | "workspace_invitation" | "organization_ownership_transfer" | "impersonation" | "billing" | "mcp_tool_call" | "publication" | "publication_authorization" | "provider_write";
                 /** @description Restrict evidence to one result */
                 result?: "succeeded" | "failed" | "pending";
                 /** @description Inclusive RFC 3339 start time */
@@ -35286,7 +35348,7 @@ export interface operations {
                 /** @description Restrict evidence to one exact domain action */
                 action?: string;
                 /** @description Restrict evidence to one resource type */
-                resource_type?: "provider" | "policy" | "domain" | "session" | "identity" | "reauthentication" | "identity_configuration" | "organization" | "workspace" | "workspace_member" | "workspace_invitation" | "organization_ownership_transfer" | "impersonation" | "billing" | "mcp_tool_call" | "publication" | "publication_authorization" | "provider_write";
+                resource_type?: "provider" | "policy" | "domain" | "session" | "identity" | "reauthentication" | "identity_configuration" | "organization" | "organization_member" | "workspace" | "workspace_member" | "workspace_invitation" | "organization_ownership_transfer" | "impersonation" | "billing" | "mcp_tool_call" | "publication" | "publication_authorization" | "provider_write";
                 /** @description Restrict evidence to one result */
                 result?: "succeeded" | "failed" | "pending";
                 /** @description Inclusive RFC 3339 start time */
@@ -35675,6 +35737,98 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "update-organization-member-role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization ID */
+                id: string;
+                /** @description Organization member user ID */
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOrganizationMemberRoleInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationMemberRoleOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -48402,7 +48556,7 @@ export interface operations {
                 /** @description Case-insensitive member or invitation email search */
                 q?: string;
                 /** @description Filter by role */
-                role?: "all" | "admin" | "editor" | "client" | "viewer";
+                role?: "all" | "admin" | "editor" | "approver" | "viewer";
                 /** @description Filter by member access or exact invitation lifecycle state */
                 status?: "all" | "active" | "inactive" | "pending" | "created" | "queued" | "sent" | "delivered" | "delivery_failed" | "delivery_unavailable" | "expired" | "revoked" | "accepted";
             };

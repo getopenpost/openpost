@@ -9,7 +9,6 @@
 	import FieldFeedback from '#lib/components/field-feedback.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import SectionHeader from '#lib/components/section-header.svelte';
-	import QueueReminderSettings from '#lib/components/queue-reminder-settings.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { getSettingsAutosave } from '#lib/settings-autosave.svelte.ts';
 	import { onDestroy } from 'svelte';
@@ -876,12 +875,6 @@ the parent's section rhythm because display: contents would drop it. -->
 		</Collapsible.Content>
 	</Collapsible.Root>
 </fieldset>
-
-{#if workspaceCtx.currentWorkspace?.can_edit}
-	<div class="mt-10">
-		<QueueReminderSettings workspaceID={workspaceCtx.currentWorkspace.id} />
-	</div>
-{/if}
 
 <DestructiveConfirmDialog
 	bind:open={replaceConfirmOpen}

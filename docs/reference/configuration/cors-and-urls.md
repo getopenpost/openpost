@@ -21,6 +21,10 @@ HTTP API directly and does not need a browser CORS origin.
 
 The public base URL for uploaded media. Threads, Facebook, Instagram, and some TikTok posts need it. The default `/media` path is resolved against `OPENPOST_PUBLIC_URL`, then `OPENPOST_APP_URL`. Override it with an absolute URL when media is served from a separate public origin.
 
+## `OPENPOST_UPLOAD_URL`
+
+The origin that receives files uploaded through the MCP file picker. It defaults to `OPENPOST_PUBLIC_URL`. When the app sits behind a CDN that caps request bodies (Cloudflare allows 100 MB on its Free and Pro plans), point this at a hostname that reaches the server directly, and serve only `PUT /mcp/media-upload` there. Each upload carries a one-use ticket, so the endpoint needs no session cookie.
+
 ## Provider callback URLs
 
 These are configured in the provider developer portals and should point back to your public OpenPost domain. They are separate from browser CORS settings.

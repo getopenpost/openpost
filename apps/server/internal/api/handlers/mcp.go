@@ -195,6 +195,7 @@ type MCPHandler struct {
 	mediaHandler     *MediaHandler
 	publicMedia      *publicurl.MediaVerifier
 	publicURL        string
+	uploadURL        string
 	allowedOrigins   map[string]bool
 	providers        map[string]platform.Adapter
 	providersMu      sync.RWMutex
@@ -280,6 +281,19 @@ func (h *MCPHandler) SetPublicMediaVerifier(verifier *publicurl.MediaVerifier) {
 
 func (h *MCPHandler) SetPublicURL(publicURL string) {
 	h.publicURL = strings.TrimRight(publicURL, "/")
+}
+
+// SetUploadURL sets the origin that receives local file uploads. Hosted points
+// it at a host outside the CDN so large files avoid its request-body limit.
+func (h *MCPHandler) SetUploadURL(uploadURL string) {
+	h.uploadURL = strings.TrimRight(uploadURL, "/")
+}
+
+func (h *MCPHandler) uploadBaseURL() string {
+	if h.uploadURL != "" {
+		return h.uploadURL
+	}
+	return h.publicURL
 }
 
 func (h *MCPHandler) SetAllowedOrigins(origins []string) {

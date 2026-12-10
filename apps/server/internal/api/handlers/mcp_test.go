@@ -150,6 +150,7 @@ func TestMCPLocalMediaUploadTicketIsHiddenAndOneUse(t *testing.T) {
 	for _, state := range []string{"live", "member removed", "session revoked"} {
 		t.Run(state, func(t *testing.T) {
 			srv := newMCPTestServer(t)
+			srv.handler.SetUploadURL("https://upload.openpost.test/")
 			_, err := srv.db.NewInsert().Model(&models.UserSession{ID: "session-1", UserID: "user-1", ExpiresAt: time.Now().Add(time.Hour), CreatedAt: time.Now()}).Exec(t.Context())
 			require.NoError(t, err)
 			srv.handler.auth = mcpScopeAuthenticator{
@@ -177,7 +178,9 @@ func TestMCPLocalMediaUploadTicketIsHiddenAndOneUse(t *testing.T) {
 			}
 			require.NoError(t, json.Unmarshal(response.Body.Bytes(), &ticketResult))
 			require.NotContains(t, response.Body.String(), `"structuredContent":{"ticket"`)
-			require.Equal(t, "https://app.openpost.test/mcp/media-upload", ticketResult.Result.Meta.Upload.URL)
+			require.Equal(t, "https://upload.openpost.test/mcp/media-upload", ticketResult.Result.Meta.Upload.URL)
+			widgetCSP := srv.handler.mcpUploadWidgetResourceMeta()["ui"].(map[string]any)["csp"].(map[string]any)
+			require.Equal(t, []string{"https://app.openpost.test", "https://upload.openpost.test"}, widgetCSP["connectDomains"])
 			authorization := ticketResult.Result.Meta.Upload.Headers["Authorization"]
 			require.True(t, strings.HasPrefix(authorization, "Upload "))
 			var publicResult struct {

@@ -607,10 +607,7 @@ func (h *MCPHandler) createLocalMediaUploadTicket(ctx context.Context, userID st
 		if _, err := h.db.NewInsert().Model(ticket).Exec(ctx); err != nil {
 			return nil, &mcpError{Code: -32603, Message: "failed to prepare media upload"}
 		}
-		uploadURL := strings.TrimRight(h.publicURL, "/") + "/mcp/media-upload"
-		if strings.TrimSpace(h.publicURL) == "" {
-			uploadURL = "/mcp/media-upload"
-		}
+		uploadURL := h.uploadBaseURL() + "/mcp/media-upload"
 		return map[string]any{
 			"content":           []mcpContent{{Type: "text", Text: "Secure local media upload prepared."}},
 			"structuredContent": map[string]any{"ready": true, "expires_at": expiresAt.Format(time.RFC3339)},

@@ -137,6 +137,9 @@ func (h *MCPHandler) mcpUploadWidgetResourceMeta() map[string]any {
 	if domain != "" {
 		connectDomains = append(connectDomains, domain)
 	}
+	if uploadDomain := mcpWidgetDomain(h.uploadBaseURL()); uploadDomain != "" && uploadDomain != domain {
+		connectDomains = append(connectDomains, uploadDomain)
+	}
 	standardCSP := map[string]any{"connectDomains": connectDomains, "resourceDomains": []string{}}
 	legacyCSP := map[string]any{"connect_domains": connectDomains, "resource_domains": []string{}}
 	ui := map[string]any{"prefersBorder": true, "csp": standardCSP}

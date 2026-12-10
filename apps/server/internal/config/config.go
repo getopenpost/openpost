@@ -61,6 +61,7 @@ type Config struct {
 	PublicProfilesEnabled    bool
 	FrontendURL              string
 	PublicURL                string
+	UploadURL                string
 	CORSOrigins              []string
 	TrustedProxyCIDRs        []string
 	AllowedPrivateCIDRs      []string
@@ -279,6 +280,7 @@ func Load() *Config {
 		PublicProfilesEnabled:   getEnvBoolWithAliases(true, "OPENPOST_PUBLIC_PROFILES_ENABLED"),
 		FrontendURL:             frontendURL,
 		PublicURL:               strings.TrimRight(strings.TrimSpace(getEnvDefault("OPENPOST_PUBLIC_URL", "")), "/"),
+		UploadURL:               strings.TrimRight(strings.TrimSpace(getEnvDefault("OPENPOST_UPLOAD_URL", "")), "/"),
 		LegalAcceptanceRequired: getEnvBoolWithAliases(legalRequired, "OPENPOST_LEGAL_ACCEPTANCE_REQUIRED"),
 		TermsURL:                strings.TrimRight(getEnvDefault("OPENPOST_TERMS_URL", defaultTermsURL), "/"),
 		PrivacyURL:              strings.TrimRight(getEnvDefault("OPENPOST_PRIVACY_URL", defaultPrivacyURL), "/"),
@@ -440,6 +442,9 @@ func finalizeLoadedConfig(cfg *Config, encryptionKeyIDErr error) {
 	cfg.setEncryptionKeyringLoadError(encryptionKeyIDErr)
 	if cfg.PublicURL == "" {
 		cfg.PublicURL = cfg.FrontendURL
+	}
+	if cfg.UploadURL == "" {
+		cfg.UploadURL = cfg.PublicURL
 	}
 	cfg.MediaURL = resolveMediaURL(cfg.MediaURL, cfg.PublicURL)
 	resolveEmailDefaults(cfg)
@@ -1424,6 +1429,12 @@ func secretError(name, value string) error {
 }
 
 func (c *Config) validateSecurityRuntime() error {
+	if c.UploadURL != "" && c.UploadURL != c.PublicURL {
+		parsed, err := url.Parse(c.UploadURL)
+		if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" || (parsed.Path != "" && parsed.Path != "/") {
+			return fmt.Errorf("OPENPOST_UPLOAD_URL must be an absolute http(s) origin")
+		}
+	}
 	for _, cidr := range c.TrustedProxyCIDRs {
 		if _, err := netguard.ParseTrustedProxyPrefix(cidr); err != nil {
 			return fmt.Errorf("OPENPOST_TRUSTED_PROXY_CIDRS contains an invalid CIDR")

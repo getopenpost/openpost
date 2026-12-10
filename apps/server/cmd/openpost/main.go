@@ -1004,6 +1004,7 @@ func main() {
 		mcpHandler.SetMediaHandler(mediaHandler)
 		mcpHandler.SetPublicMediaVerifier(publicMediaVerifier)
 		mcpHandler.SetPublicURL(cfg.PublicURL)
+		mcpHandler.SetUploadURL(cfg.UploadURL)
 		mcpHandler.SetAllowedOrigins(cfg.CORSOrigins)
 		mcpHandler.SetProviderCatalog(providers, mastodonAppService != nil)
 		mcpHandler.SetProviderReadiness(providerReadinessService)

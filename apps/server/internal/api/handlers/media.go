@@ -393,15 +393,56 @@ type CreateMediaUploadSessionInput struct {
 		ClientSHA256     string                `json:"client_sha256,omitempty" pattern:"^[a-fA-F0-9]{64}$" doc:"Optional SHA-256 used to reuse an identical ready asset in this workspace"`
 		ProjectAssetID   string                `json:"project_asset_id,omitempty" doc:"Reserved Project Asset receiving this upload"`
 		StockProvenance  *StockMediaProvenance `json:"stock_provenance,omitempty" doc:"License and creator provenance for a selected stock asset"`
+		AcceptMultipart  bool                  `json:"accept_multipart,omitempty" doc:"The client can upload parts when the session returns upload.mode multipart"`
 	}
 }
 
 type DirectMediaUploadTarget struct {
-	Method    string            `json:"method" doc:"HTTP method to use for the upload"`
-	URL       string            `json:"url" doc:"Presigned or authenticated upload target URL"`
-	Headers   map[string]string `json:"headers" doc:"Headers that must be sent with the upload request"`
-	ExpiresAt string            `json:"expires_at" doc:"Upload URL expiration time"`
-	ObjectKey string            `json:"object_key" doc:"Storage object key reserved for the upload"`
+	Mode      string                    `json:"mode" enum:"single,multipart" doc:"single sends the whole file with one request; multipart uploads parts signed through upload.multipart.parts_url"`
+	Method    string                    `json:"method" doc:"HTTP method to use for the upload, or for signing parts in multipart mode"`
+	URL       string                    `json:"url" doc:"Presigned or authenticated upload target URL, or the part-signing API path in multipart mode"`
+	Headers   map[string]string         `json:"headers" doc:"Headers that must be sent with the upload request"`
+	ExpiresAt string                    `json:"expires_at" doc:"Upload URL expiration time"`
+	ObjectKey string                    `json:"object_key" doc:"Storage object key reserved for the upload"`
+	Multipart *MultipartMediaUploadPlan `json:"multipart,omitempty" doc:"Part layout for multipart mode"`
+}
+
+type MultipartMediaUploadPlan struct {
+	PartSize           int64  `json:"part_size" doc:"Size in bytes of every part except the last, which holds the remainder"`
+	PartCount          int    `json:"part_count" minimum:"1" maximum:"10000" doc:"Number of parts, numbered from 1"`
+	PartsURL           string `json:"parts_url" doc:"API path that signs part upload URLs"`
+	AbortURL           string `json:"abort_url" doc:"API path that cancels the upload and releases its storage"`
+	MaxPartsPerRequest int    `json:"max_parts_per_request" doc:"Largest number of part numbers one signing request accepts"`
+}
+
+type SignMediaUploadPartsInput struct {
+	PathID string `path:"id" doc:"Pending media ID"`
+	Body   struct {
+		WorkspaceID string  `json:"workspace_id" doc:"Workspace ID"`
+		PartNumbers []int32 `json:"part_numbers" minItems:"1" maxItems:"100" doc:"Part numbers to sign, from 1 to part_count"`
+	}
+}
+
+type SignedMediaUploadPart struct {
+	PartNumber int32             `json:"part_number" doc:"Part number"`
+	Method     string            `json:"method" doc:"HTTP method for the part upload"`
+	URL        string            `json:"url" doc:"Presigned part upload URL"`
+	Headers    map[string]string `json:"headers" doc:"Headers that must be sent with the part upload"`
+	Size       int64             `json:"size" doc:"Exact part size in bytes"`
+	ExpiresAt  string            `json:"expires_at" doc:"Part URL expiration time"`
+}
+
+type SignMediaUploadPartsOutput struct {
+	Body struct {
+		Parts []SignedMediaUploadPart `json:"parts" doc:"Signed part upload requests"`
+	}
+}
+
+type AbortMediaUploadSessionInput struct {
+	PathID string `path:"id" doc:"Pending media ID"`
+	Body   struct {
+		WorkspaceID string `json:"workspace_id" doc:"Workspace ID"`
+	}
 }
 
 type CreateMediaUploadSessionOutput struct {
@@ -557,24 +598,49 @@ func (h *MediaHandler) registerMediaAnalysisRoutes(api huma.API) {
 
 func (h *MediaHandler) registerMediaUploadSessionRoutes(api huma.API) {
 	huma.Register(api, huma.Operation{
-		OperationID: "create-media-upload-session",
-		Method:      http.MethodPost,
-		Path:        "/media/upload-session",
-		Summary:     "Create a streaming media upload session",
-		Tags:        []string{tagMedia},
-		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authn)},
-		Errors:      []int{400, 403},
+		OperationID:  "create-media-upload-session",
+		Method:       http.MethodPost,
+		Path:         "/media/upload-session",
+		Summary:      "Create a streaming media upload session",
+		Tags:         []string{tagMedia},
+		Middlewares:  huma.Middlewares{middleware.AuthMiddleware(api, h.authn)},
+		MaxBodyBytes: 64 * 1024,
+		Errors:       []int{400, 403},
 	}, h.createMediaUploadSession)
 
 	huma.Register(api, huma.Operation{
-		OperationID: "complete-media-upload-session",
-		Method:      http.MethodPost,
-		Path:        "/media/upload-session/{id}/complete",
-		Summary:     "Complete a streaming media upload session",
-		Tags:        []string{tagMedia},
-		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.authn)},
-		Errors:      []int{400, 403, 404},
+		OperationID:  "complete-media-upload-session",
+		Method:       http.MethodPost,
+		Path:         "/media/upload-session/{id}/complete",
+		Summary:      "Complete a streaming media upload session",
+		Tags:         []string{tagMedia},
+		Middlewares:  huma.Middlewares{middleware.AuthMiddleware(api, h.authn)},
+		MaxBodyBytes: 4096,
+		Errors:       []int{400, 403, 404},
 	}, h.completeMediaUploadSession)
+
+	huma.Register(api, huma.Operation{
+		OperationID:  "sign-media-upload-session-parts",
+		Method:       http.MethodPost,
+		Path:         "/media/upload-session/{id}/parts",
+		Summary:      "Sign part upload URLs for a multipart media upload session",
+		Tags:         []string{tagMedia},
+		Middlewares:  huma.Middlewares{middleware.AuthMiddleware(api, h.authn)},
+		MaxBodyBytes: 16 * 1024,
+		Errors:       []int{400, 403, 404, 410},
+	}, h.signMediaUploadSessionParts)
+
+	huma.Register(api, huma.Operation{
+		OperationID:   "abort-media-upload-session",
+		Method:        http.MethodPost,
+		Path:          "/media/upload-session/{id}/abort",
+		Summary:       "Cancel a pending media upload session",
+		Tags:          []string{tagMedia},
+		Middlewares:   huma.Middlewares{middleware.AuthMiddleware(api, h.authn)},
+		MaxBodyBytes:  4096,
+		DefaultStatus: http.StatusNoContent,
+		Errors:        []int{400, 403, 404},
+	}, h.abortMediaUploadSession)
 }
 
 // userCanViewMedia decides whether a signed-in caller may fetch one media

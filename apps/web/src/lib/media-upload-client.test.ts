@@ -219,3 +219,262 @@ describe('withUploadRetry', () => {
 		expect(attempts).toBe(3);
 	});
 });
+
+describe('S3 multipart direct upload', () => {
+	const API = '/api/v1/media/upload-session/m1';
+	const CONTENT = 'ABCDEFGHIJ';
+
+	interface PartRequest {
+		url: string;
+		headers: Record<string, string>;
+		withCredentials: boolean;
+		body: Blob;
+	}
+
+	interface FakeProgressEvent {
+		lengthComputable: boolean;
+		loaded: number;
+		total: number;
+	}
+
+	interface FakeUpload {
+		onprogress: ((event: FakeProgressEvent) => void) | null;
+	}
+
+	class FakeXHR {
+		static handler: (request: PartRequest, attempt: number) => number = () => 200;
+		static requests: PartRequest[] = [];
+		static instances: FakeXHR[] = [];
+		status = 0;
+		responseText = '';
+		withCredentials = false;
+		upload: FakeUpload = { onprogress: null };
+		onload: (() => void) | null = null;
+		onerror: (() => void) | null = null;
+		onabort: (() => void) | null = null;
+		aborted = false;
+		hold = false;
+		private url = '';
+		private headers: Record<string, string> = {};
+		open(_method: string, url: string) {
+			this.url = url;
+		}
+		setRequestHeader(key: string, value: string) {
+			this.headers[key] = value;
+		}
+		getResponseHeader() {
+			return null;
+		}
+		abort() {
+			this.aborted = true;
+			this.onabort?.();
+		}
+		send(body: Blob) {
+			const request = {
+				url: this.url,
+				headers: this.headers,
+				withCredentials: this.withCredentials,
+				body
+			};
+			FakeXHR.requests.push(request);
+			FakeXHR.instances.push(this);
+			const attempt = FakeXHR.requests.filter((r) => r.url === this.url).length;
+			const status = FakeXHR.handler(request, attempt);
+			if (status < 0) {
+				this.hold = true;
+				return;
+			}
+			setTimeout(() => {
+				if (this.aborted) return;
+				this.status = status;
+				this.upload.onprogress?.({ lengthComputable: true, loaded: body.size, total: body.size });
+				this.onload?.();
+			}, 0);
+		}
+	}
+
+	let signCalls: number[][];
+	let abortCalls: number;
+	let completeCalls: number;
+	let signSeq: number;
+
+	function stubFetch(maxPartsPerRequest: number) {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+				const url = String(input);
+				const body = init?.body ? JSON.parse(String(init.body)) : {};
+				if (url.endsWith('/media/upload-session')) {
+					expect(body.accept_multipart).toBe(true);
+					return Response.json({
+						media_id: 'm1',
+						deduped: false,
+						complete_url: `${API}/complete`,
+						upload: {
+							method: 'POST',
+							mode: 'multipart',
+							url: `${API}/parts`,
+							headers: {},
+							expires_at: '2026-09-05T00:00:00Z',
+							object_key: 'm1.bin',
+							multipart: {
+								part_size: 4,
+								part_count: 3,
+								parts_url: `${API}/parts`,
+								abort_url: `${API}/abort`,
+								max_parts_per_request: maxPartsPerRequest
+							}
+						}
+					});
+				}
+				if (url === `${API}/parts`) {
+					signCalls.push(body.part_numbers);
+					signSeq++;
+					return Response.json({
+						parts: body.part_numbers.map((n: number) => ({
+							part_number: n,
+							method: 'PUT',
+							url: `https://bucket.example/m1?partNumber=${n}&sig=${signSeq}`,
+							headers: {
+								Host: 'bucket.example',
+								'Content-Length': '4',
+								Authorization: 'Bearer leak',
+								'x-amz-meta': 'v'
+							},
+							size: 4,
+							expires_at: '2026-09-05T00:00:00Z'
+						}))
+					});
+				}
+				if (url === `${API}/abort`) {
+					abortCalls++;
+					return new Response(null, { status: 204 });
+				}
+				if (url === `${API}/complete`) {
+					completeCalls++;
+					expect(
+						new Set(FakeXHR.requests.map((r) => new URL(r.url).searchParams.get('partNumber'))).size
+					).toBe(3);
+					return Response.json({
+						id: 'm1',
+						url: '/media/m1',
+						mime_type: 'application/octet-stream'
+					});
+				}
+				throw new Error(`unexpected fetch ${url}`);
+			})
+		);
+	}
+
+	function upload(options: { signal?: AbortSignal } = {}) {
+		return uploadMediaFile({
+			workspaceId: 'ws-1',
+			file: new File([CONTENT], 'big.bin', { type: 'application/octet-stream' }),
+			prepareVideo: false,
+			...options
+		});
+	}
+
+	beforeEach(() => {
+		signCalls = [];
+		abortCalls = 0;
+		completeCalls = 0;
+		signSeq = 0;
+		FakeXHR.requests = [];
+		FakeXHR.instances = [];
+		FakeXHR.handler = () => 200;
+		vi.stubGlobal('XMLHttpRequest', FakeXHR);
+		vi.stubGlobal('window', {
+			setTimeout: (fn: () => void) => setTimeout(fn, 0),
+			clearTimeout
+		});
+		queryClient.setQueryData(mediaQueryKeys.storage('ws-1'), {
+			asset_count: 0,
+			direct_upload_supported: true,
+			internal_bytes: 0,
+			limit_bytes: 0,
+			upload_limits: { brand_font_bytes: 1, default_bytes: 1e9, video_bytes: 1e9 },
+			used_bytes: 0
+		} satisfies MediaStorage);
+	});
+
+	afterEach(() => {
+		queryClient.clear();
+		vi.unstubAllGlobals();
+	});
+
+	async function partTexts() {
+		const byPart = new Map<string, string>();
+		for (const request of FakeXHR.requests) {
+			byPart.set(new URL(request.url).searchParams.get('partNumber')!, await request.body.text());
+		}
+		return [...byPart.entries()].sort().map(([, text]) => text);
+	}
+
+	it('uploads exact byte ranges without credentials, in signing batches, then completes', async () => {
+		stubFetch(2);
+		await upload();
+		expect(await partTexts()).toEqual(['ABCD', 'EFGH', 'IJ']);
+		for (const request of FakeXHR.requests) {
+			expect(request.withCredentials).toBe(false);
+			expect(request.headers).toEqual({ 'x-amz-meta': 'v' });
+		}
+		// 3 parts with at most 2 numbers per signing call.
+		expect(signCalls.every((batch) => batch.length <= 2)).toBe(true);
+		expect(signCalls.flat().sort()).toEqual([1, 2, 3]);
+		expect(completeCalls).toBe(1);
+		expect(abortCalls).toBe(0);
+	});
+
+	it('reports aggregate progress ending at 1', async () => {
+		stubFetch(100);
+		const fractions: number[] = [];
+		await uploadMediaFile({
+			workspaceId: 'ws-1',
+			file: new File([CONTENT], 'big.bin'),
+			prepareVideo: false,
+			onProgress: (p) => p.stage === 'uploading' && fractions.push(p.fraction)
+		});
+		expect(Math.max(...fractions)).toBe(1);
+		expect(fractions.every((f) => f >= 0 && f <= 1)).toBe(true);
+	});
+
+	it('retries a transient 503 on one part', async () => {
+		stubFetch(100);
+		FakeXHR.handler = (request, attempt) =>
+			request.url.includes('partNumber=2') && attempt === 1 ? 503 : 200;
+		await upload();
+		expect(FakeXHR.requests.filter((r) => r.url.includes('partNumber=2'))).toHaveLength(2);
+		expect(completeCalls).toBe(1);
+	});
+
+	it('re-signs a part after 403 and retries it', async () => {
+		stubFetch(100);
+		FakeXHR.handler = (request) =>
+			request.url.includes('partNumber=3') && request.url.includes('sig=1') ? 403 : 200;
+		await upload();
+		expect(signCalls).toEqual([[1, 2, 3], [3]]);
+		expect(completeCalls).toBe(1);
+	});
+
+	it('aborts the session and stops uploading when the signal aborts', async () => {
+		stubFetch(100);
+		FakeXHR.handler = () => -1; // keep every PUT in flight
+		const controller = new AbortController();
+		const result = upload({ signal: controller.signal });
+		await vi.waitFor(() => expect(FakeXHR.instances.length).toBe(3));
+		controller.abort();
+		await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+		expect(FakeXHR.instances.every((xhr) => xhr.aborted)).toBe(true);
+		expect(abortCalls).toBe(1);
+		expect(completeCalls).toBe(0);
+	});
+
+	it('aborts the session on a fatal part failure', async () => {
+		stubFetch(100);
+		FakeXHR.handler = (request) => (request.url.includes('partNumber=1') ? 400 : 200);
+		await expect(upload()).rejects.toMatchObject({ status: 400 });
+		expect(abortCalls).toBe(1);
+		expect(completeCalls).toBe(0);
+	});
+});

@@ -40,8 +40,9 @@ type MediaAttachment struct {
 	PublicURLCheckedAt time.Time `bun:"public_url_checked_at,nullzero" json:"public_url_checked_at"`
 	PublicURLStatus    int       `bun:"public_url_status,notnull,default:0" json:"public_url_status"`
 	PublicURLError     string    `bun:"public_url_error,notnull,default:''" json:"public_url_error"`
-	ThumbnailsJSON     string    `bun:"thumbnails,nullzero" json:"thumbnails"` // JSON: {"sm": "sm_xxx.jpg", "md": "md_xxx.jpg"}
-	FileHash           string    `json:"-"`                                    // SHA-256, unique within a workspace
+	ThumbnailsJSON     string    `bun:"thumbnails,nullzero" json:"thumbnails"`           // JSON: {"sm": "sm_xxx.jpg", "md": "md_xxx.jpg"}
+	FileHash           string    `json:"-"`                                              // SHA-256, unique within a workspace
+	MultipartUploadID  string    `bun:"multipart_upload_id,notnull,default:''" json:"-"` // pending direct multipart upload in storage
 	Source             string    `bun:",notnull,default:'upload'" json:"source"`
 	AssetKind          string    `bun:"asset_kind,notnull,default:'library'" json:"asset_kind"`
 	ParentMediaID      string    `bun:"parent_media_id,nullzero" json:"parent_media_id,omitempty"`

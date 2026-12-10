@@ -7309,13 +7309,6 @@
 			"DiscoveryResult": {
 				"additionalProperties": false,
 				"properties": {
-					"$schema": {
-						"description": "A URL to the JSON Schema for this object.",
-						"examples": ["https://example.com/api/v1/schemas/DiscoveryResult.json"],
-						"format": "uri",
-						"readOnly": true,
-						"type": "string"
-					},
 					"generated_at": {
 						"format": "date-time",
 						"type": "string"
@@ -7550,43 +7543,6 @@
 					}
 				},
 				"required": ["role", "content"],
-				"type": "object"
-			},
-			"EditorAssistantOutputBody": {
-				"additionalProperties": false,
-				"properties": {
-					"$schema": {
-						"description": "A URL to the JSON Schema for this object.",
-						"examples": ["https://example.com/api/v1/schemas/EditorAssistantOutputBody.json"],
-						"format": "uri",
-						"readOnly": true,
-						"type": "string"
-					},
-					"input_tokens": {
-						"format": "int64",
-						"type": "integer"
-					},
-					"model": {
-						"type": "string"
-					},
-					"output_tokens": {
-						"format": "int64",
-						"type": "integer"
-					},
-					"pending_request_id": {
-						"type": "string"
-					},
-					"reply": {
-						"type": "string"
-					},
-					"steps": {
-						"items": {
-							"$ref": "#/components/schemas/EditorAssistantStep"
-						},
-						"type": ["array", "null"]
-					}
-				},
-				"required": ["reply", "steps", "model", "input_tokens", "output_tokens"],
 				"type": "object"
 			},
 			"EditorAssistantStatusOutputBody": {
@@ -15867,26 +15823,6 @@
 				"required": ["pending"],
 				"type": "object"
 			},
-			"PlanPublicationAnglesOutputBody": {
-				"additionalProperties": false,
-				"properties": {
-					"$schema": {
-						"description": "A URL to the JSON Schema for this object.",
-						"examples": ["https://example.com/api/v1/schemas/PlanPublicationAnglesOutputBody.json"],
-						"format": "uri",
-						"readOnly": true,
-						"type": "string"
-					},
-					"angles": {
-						"items": {
-							"$ref": "#/components/schemas/AngleOption"
-						},
-						"type": ["array", "null"]
-					}
-				},
-				"required": ["angles"],
-				"type": "object"
-			},
 			"PlatformTreatment": {
 				"additionalProperties": false,
 				"properties": {
@@ -17466,6 +17402,59 @@
 				"required": ["key", "name", "count"],
 				"type": "object"
 			},
+			"PublicationAnglePlan": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/PublicationAnglePlan.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"angles": {
+						"items": {
+							"$ref": "#/components/schemas/AngleOption"
+						},
+						"type": ["array", "null"]
+					},
+					"created_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"error_message": {
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"revision": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"state": {
+						"enum": ["queued", "running", "ready", "failed", "cancelled"],
+						"type": "string"
+					},
+					"updated_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"workspace_id": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"workspace_id",
+					"state",
+					"revision",
+					"angles",
+					"created_at",
+					"updated_at"
+				],
+				"type": "object"
+			},
 			"PublicationBuilderConfigOutputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -17484,6 +17473,48 @@
 					}
 				},
 				"required": ["available"],
+				"type": "object"
+			},
+			"PublicationDiscoveryRun": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/PublicationDiscoveryRun.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"created_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"error_message": {
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"result": {
+						"$ref": "#/components/schemas/DiscoveryResult"
+					},
+					"revision": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"state": {
+						"enum": ["queued", "running", "ready", "failed", "cancelled"],
+						"type": "string"
+					},
+					"updated_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"workspace_id": {
+						"type": "string"
+					}
+				},
+				"required": ["id", "workspace_id", "state", "revision", "created_at", "updated_at"],
 				"type": "object"
 			},
 			"PublicationLifecycleActor": {
@@ -40079,6 +40110,7 @@
 		},
 		"/editor-agent/assistant": {
 			"post": {
+				"description": "Streams newline-delimited JSON events while the turn runs. Checks such as session, availability and history fail as ordinary HTTP errors before streaming starts. Once streaming starts the status is 200 and failures arrive as a terminal error event.",
 				"operationId": "run-editor-agent-assistant",
 				"requestBody": {
 					"content": {
@@ -40093,13 +40125,64 @@
 				"responses": {
 					"200": {
 						"content": {
-							"application/json": {
+							"application/x-ndjson": {
 								"schema": {
-									"$ref": "#/components/schemas/EditorAssistantOutputBody"
+									"additionalProperties": false,
+									"properties": {
+										"detail": {
+											"description": "Error detail, on error events",
+											"type": "string"
+										},
+										"input_tokens": {
+											"description": "Total input tokens, on done events",
+											"format": "int64",
+											"type": "integer"
+										},
+										"model": {
+											"description": "Model used, on done events",
+											"type": "string"
+										},
+										"output_tokens": {
+											"description": "Total output tokens, on done events",
+											"format": "int64",
+											"type": "integer"
+										},
+										"pending_request_id": {
+											"description": "Editor request still pending, on done events",
+											"type": "string"
+										},
+										"reply": {
+											"description": "Final assistant reply, on done events",
+											"type": "string"
+										},
+										"status": {
+											"description": "HTTP-equivalent status, on error events",
+											"format": "int64",
+											"type": "integer"
+										},
+										"step": {
+											"$ref": "#/components/schemas/EditorAssistantStep",
+											"description": "Completed tool step, on step events"
+										},
+										"steps": {
+											"description": "All completed tool steps, on done events",
+											"items": {
+												"$ref": "#/components/schemas/EditorAssistantStep"
+											},
+											"type": ["array", "null"]
+										},
+										"type": {
+											"description": "Event kind",
+											"enum": ["started", "heartbeat", "step", "done", "error"],
+											"type": "string"
+										}
+									},
+									"required": ["type"],
+									"type": "object"
 								}
 							}
 						},
-						"description": "OK"
+						"description": "NDJSON stream of assistant events, one JSON object per line"
 					},
 					"400": {
 						"content": {
@@ -54044,7 +54127,20 @@
 		},
 		"/publication-builds/angles": {
 			"post": {
+				"description": "Starts a background plan and returns at once. Poll GET /publication-builds/angles/{id} until it is ready.",
 				"operationId": "plan-publication-angles",
+				"parameters": [
+					{
+						"description": "Optional key that returns the original plan when a request is repeated",
+						"in": "header",
+						"name": "Idempotency-Key",
+						"schema": {
+							"description": "Optional key that returns the original plan when a request is repeated",
+							"maxLength": 160,
+							"type": "string"
+						}
+					}
+				],
 				"requestBody": {
 					"content": {
 						"application/json": {
@@ -54056,15 +54152,15 @@
 					"required": true
 				},
 				"responses": {
-					"200": {
+					"202": {
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/PlanPublicationAnglesOutputBody"
+									"$ref": "#/components/schemas/PublicationAnglePlan"
 								}
 							}
 						},
-						"description": "OK"
+						"description": "Accepted"
 					},
 					"400": {
 						"content": {
@@ -54085,6 +54181,16 @@
 							}
 						},
 						"description": "Forbidden"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
 					},
 					"422": {
 						"content": {
@@ -54128,6 +54234,166 @@
 					}
 				},
 				"summary": "Plan creative directions",
+				"tags": ["Publication Builds"]
+			}
+		},
+		"/publication-builds/angles/{id}": {
+			"get": {
+				"operationId": "get-publication-angle-plan",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"maxLength": 64,
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PublicationAnglePlan"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Get a creative direction plan",
+				"tags": ["Publication Builds"]
+			}
+		},
+		"/publication-builds/angles/{id}/cancel": {
+			"post": {
+				"operationId": "cancel-publication-angle-plan",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"maxLength": 64,
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PublicationAnglePlan"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Cancel a creative direction plan",
 				"tags": ["Publication Builds"]
 			}
 		},
@@ -54866,8 +55132,20 @@
 		},
 		"/publication-opportunities/discover": {
 			"post": {
-				"description": "Returns tailored idea cards with selectable angles and platform treatments. It never drafts or publishes a post.",
+				"description": "Starts a background search for tailored idea cards with selectable angles and platform treatments and returns at once. Poll GET /publication-opportunities/discover/{id} until it is ready. It never drafts or publishes a post.",
 				"operationId": "discover-publication-opportunities",
+				"parameters": [
+					{
+						"description": "Optional key that returns the original run when a request is repeated",
+						"in": "header",
+						"name": "Idempotency-Key",
+						"schema": {
+							"description": "Optional key that returns the original run when a request is repeated",
+							"maxLength": 160,
+							"type": "string"
+						}
+					}
+				],
 				"requestBody": {
 					"content": {
 						"application/json": {
@@ -54879,15 +55157,15 @@
 					"required": true
 				},
 				"responses": {
-					"200": {
+					"202": {
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/DiscoveryResult"
+									"$ref": "#/components/schemas/PublicationDiscoveryRun"
 								}
 							}
 						},
-						"description": "OK"
+						"description": "Accepted"
 					},
 					"400": {
 						"content": {
@@ -54919,6 +55197,16 @@
 						},
 						"description": "Forbidden"
 					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -54949,7 +55237,7 @@
 						},
 						"description": "Internal Server Error"
 					},
-					"502": {
+					"503": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -54957,7 +55245,87 @@
 								}
 							}
 						},
-						"description": "Bad Gateway"
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Discover current content opportunities",
+				"tags": ["Publication Discovery"]
+			}
+		},
+		"/publication-opportunities/discover/{id}": {
+			"get": {
+				"operationId": "get-publication-discovery-run",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"maxLength": 64,
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PublicationDiscoveryRun"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"401": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
 					},
 					"503": {
 						"content": {
@@ -54968,8 +55336,38 @@
 							}
 						},
 						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Get a content opportunity search",
+				"tags": ["Publication Discovery"]
+			}
+		},
+		"/publication-opportunities/discover/{id}/cancel": {
+			"post": {
+				"operationId": "cancel-publication-discovery-run",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"maxLength": 64,
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PublicationDiscoveryRun"
+								}
+							}
+						},
+						"description": "OK"
 					},
-					"504": {
+					"401": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -54977,10 +55375,60 @@
 								}
 							}
 						},
-						"description": "Gateway Timeout"
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
 					}
 				},
-				"summary": "Discover current content opportunities",
+				"summary": "Cancel a content opportunity search",
 				"tags": ["Publication Discovery"]
 			}
 		},

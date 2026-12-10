@@ -2340,7 +2340,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Run a bounded editing assistant turn */
+        /**
+         * Run a bounded editing assistant turn
+         * @description Streams newline-delimited JSON events while the turn runs. Checks such as session, availability and history fail as ordinary HTTP errors before streaming starts. Once streaming starts the status is 200 and failures arrive as a terminal error event.
+         */
         post: operations["run-editor-agent-assistant"];
         delete?: never;
         options?: never;
@@ -4870,8 +4873,45 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Plan creative directions */
+        /**
+         * Plan creative directions
+         * @description Starts a background plan and returns at once. Poll GET /publication-builds/angles/{id} until it is ready.
+         */
         post: operations["plan-publication-angles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/publication-builds/angles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a creative direction plan */
+        get: operations["get-publication-angle-plan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/publication-builds/angles/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a creative direction plan */
+        post: operations["cancel-publication-angle-plan"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5046,9 +5086,43 @@ export interface paths {
         put?: never;
         /**
          * Discover current content opportunities
-         * @description Returns tailored idea cards with selectable angles and platform treatments. It never drafts or publishes a post.
+         * @description Starts a background search for tailored idea cards with selectable angles and platform treatments and returns at once. Poll GET /publication-opportunities/discover/{id} until it is ready. It never drafts or publishes a post.
          */
         post: operations["discover-publication-opportunities"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/publication-opportunities/discover/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a content opportunity search */
+        get: operations["get-publication-discovery-run"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/publication-opportunities/discover/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a content opportunity search */
+        post: operations["cancel-publication-discovery-run"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10154,12 +10228,6 @@ export interface components {
             workspace_id: string;
         };
         DiscoveryResult: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/api/v1/schemas/DiscoveryResult.json
-             */
-            readonly $schema?: string;
             /** Format: date-time */
             generated_at: string;
             model: string;
@@ -10263,22 +10331,6 @@ export interface components {
             content: string;
             /** @enum {string} */
             role: "user" | "assistant";
-        };
-        EditorAssistantOutputBody: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/api/v1/schemas/EditorAssistantOutputBody.json
-             */
-            readonly $schema?: string;
-            /** Format: int64 */
-            input_tokens: number;
-            model: string;
-            /** Format: int64 */
-            output_tokens: number;
-            pending_request_id?: string;
-            reply: string;
-            steps: components["schemas"]["EditorAssistantStep"][] | null;
         };
         EditorAssistantStatusOutputBody: {
             /**
@@ -13724,15 +13776,6 @@ export interface components {
             /** @description Pending transfer when one exists */
             transfer?: components["schemas"]["OwnershipTransferResponse"];
         };
-        PlanPublicationAnglesOutputBody: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/api/v1/schemas/PlanPublicationAnglesOutputBody.json
-             */
-            readonly $schema?: string;
-            angles: components["schemas"]["AngleOption"][] | null;
-        };
         PlatformTreatment: {
             format: string;
             media: string;
@@ -14429,6 +14472,26 @@ export interface components {
             /** @description Display label */
             name: string;
         };
+        PublicationAnglePlan: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/PublicationAnglePlan.json
+             */
+            readonly $schema?: string;
+            angles: components["schemas"]["AngleOption"][] | null;
+            /** Format: date-time */
+            created_at: string;
+            error_message?: string;
+            id: string;
+            /** Format: int64 */
+            revision: number;
+            /** @enum {string} */
+            state: "queued" | "running" | "ready" | "failed" | "cancelled";
+            /** Format: date-time */
+            updated_at: string;
+            workspace_id: string;
+        };
         PublicationBuilderConfigOutputBody: {
             /**
              * Format: uri
@@ -14438,6 +14501,26 @@ export interface components {
             readonly $schema?: string;
             /** @description Whether this server can generate posts and post ideas with AI. Writing, scheduling and publishing work without it. */
             available: boolean;
+        };
+        PublicationDiscoveryRun: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/PublicationDiscoveryRun.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            created_at: string;
+            error_message?: string;
+            id: string;
+            result?: components["schemas"]["DiscoveryResult"];
+            /** Format: int64 */
+            revision: number;
+            /** @enum {string} */
+            state: "queued" | "running" | "ready" | "failed" | "cancelled";
+            /** Format: date-time */
+            updated_at: string;
+            workspace_id: string;
         };
         PublicationLifecycleActor: {
             /** @enum {string} */
@@ -27603,13 +27686,46 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description NDJSON stream of assistant events, one JSON object per line */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EditorAssistantOutputBody"];
+                    "application/x-ndjson": {
+                        /** @description Error detail, on error events */
+                        detail?: string;
+                        /**
+                         * Format: int64
+                         * @description Total input tokens, on done events
+                         */
+                        input_tokens?: number;
+                        /** @description Model used, on done events */
+                        model?: string;
+                        /**
+                         * Format: int64
+                         * @description Total output tokens, on done events
+                         */
+                        output_tokens?: number;
+                        /** @description Editor request still pending, on done events */
+                        pending_request_id?: string;
+                        /** @description Final assistant reply, on done events */
+                        reply?: string;
+                        /**
+                         * Format: int64
+                         * @description HTTP-equivalent status, on error events
+                         */
+                        status?: number;
+                        /** @description Completed tool step, on step events */
+                        step?: components["schemas"]["EditorAssistantStep"];
+                        /** @description All completed tool steps, on done events */
+                        steps?: components["schemas"]["EditorAssistantStep"][] | null;
+                        /**
+                         * @description Event kind
+                         * @enum {string}
+                         */
+                        type: "started" | "heartbeat" | "step" | "done" | "error";
+                    };
                 };
             };
             /** @description Bad Request */
@@ -37946,7 +38062,10 @@ export interface operations {
     "plan-publication-angles": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional key that returns the original plan when a request is repeated */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -37956,13 +38075,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Accepted */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PlanPublicationAnglesOutputBody"];
+                    "application/json": components["schemas"]["PublicationAnglePlan"];
                 };
             };
             /** @description Bad Request */
@@ -37983,6 +38102,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -37994,6 +38122,140 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-publication-angle-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationAnglePlan"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "cancel-publication-angle-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationAnglePlan"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -38604,7 +38866,10 @@ export interface operations {
     "discover-publication-opportunities": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional key that returns the original run when a request is repeated */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -38614,13 +38879,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Accepted */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DiscoveryResult"];
+                    "application/json": components["schemas"]["PublicationDiscoveryRun"];
                 };
             };
             /** @description Bad Request */
@@ -38643,6 +38908,15 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -38677,8 +38951,75 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
-            /** @description Bad Gateway */
-            502: {
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-publication-discovery-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationDiscoveryRun"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -38695,8 +39036,75 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
-            /** @description Gateway Timeout */
-            504: {
+        };
+    };
+    "cancel-publication-discovery-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationDiscoveryRun"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

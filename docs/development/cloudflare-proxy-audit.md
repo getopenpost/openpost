@@ -12,7 +12,25 @@ Cloudflare Free limits that matter here:
 
 Out of scope because other work owns them: `PUT /api/v1/media/upload-session/{id}/content` and `GET|HEAD /media/...`.
 
-## Hosted topology today
+## Status
+
+The findings below describe the code and configuration on the audit date. Resolved since:
+
+| Finding                          | Resolution                                                                                                                                                                                                                                                                         |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Client IP trust                  | Caddy trusts the pinned Cloudflare ranges (`modules/shared/cloudflare-ips.nix`) and reads `CF-Connecting-IP`; OpenPost trusts the same ranges after the podman gateway.                                                                                                            |
+| Cloudflare settings              | Full (strict), Bot Fight Mode off, Rocket Loader and Email Obfuscation off, and a Cache Rule bypassing `/api/*`, `/mcp*` and `/oauth/*`.                                                                                                                                           |
+| Shared caching of API responses  | `/api/`, `/mcp` and `/oauth/` responses default to `Cache-Control: private, no-cache` unless the handler sets its own policy.                                                                                                                                                      |
+| Editor assistant                 | Streams NDJSON: `started` at once, one event per step, and a heartbeat every 15 s.                                                                                                                                                                                                 |
+| Direction planning and discovery | Durable `planning` jobs: the POST answers 202 with a run ID, and clients poll or cancel it.                                                                                                                                                                                        |
+| Meme suggestions                 | 80 s request deadline.                                                                                                                                                                                                                                                             |
+| Uploads over 100 MB              | Upload sessions accept direct multipart uploads to the bucket. MCP file-picker uploads go to `OPENPOST_UPLOAD_URL`, which Hosted points at the DNS-only `upload.openpo.st` (Caddy serves only `PUT /mcp/media-upload` there). Browser playback redirects to presigned bucket URLs. |
+| Paddle webhook body              | Bounded at 1 MiB.                                                                                                                                                                                                                                                                  |
+| Origin lock                      | `vps.caddy.cloudflareOnlyHosts` aborts connections that do not come from Cloudflare; enable it for `app.openpo.st` after the proxy is on.                                                                                                                                          |
+
+Still open: the P3 items (backup restore off-proxy, `batch-upload`, a server `WriteTimeout`), and completion of very large uploads, which hashes the whole object inline and could pass 100 s for files of many gigabytes.
+
+## Hosted topology on the audit date
 
 Browser → Cloudflare (new) → Caddy on the VPS → podman container `openpost` (`127.0.0.1:8090` → `:8080`). The worker container serves no HTTP. Both live outside this repository, in `~/.config/home`:
 

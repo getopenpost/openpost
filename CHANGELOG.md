@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.8.0] - 2026-12-10
+
+### Fixed
+
+- Large video uploads no longer fail when finishing them takes longer than the proxy in front of OpenPost waits. The server verifies files over 512 MiB in the background, and the web app, mobile app, CLI and SDK wait for it to finish.
+
 ## [9.7.0] - 2026-12-10
 
 ### Changed

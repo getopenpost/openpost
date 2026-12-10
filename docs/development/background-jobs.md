@@ -26,7 +26,9 @@ Add a new kind to `internal/jobregistry/definitions.go`, with a lane and deadlin
 
 ## Lanes, deadlines and leases
 
-Each lane claims its registered kinds one at a time. Publishing has its own lane, and inbox collection and sending have theirs, so a scheduled post never waits behind AI builds, image generation, media probes or sweeps. Everything else runs in the general lane.
+Each lane claims its registered kinds one at a time. Publishing has its own lane, and inbox collection and sending have theirs, so a scheduled post never waits behind AI builds, image generation, media probes or sweeps. AI planning runs (`planning_run`: post directions and idea discovery, which a person waits on) have the `planning` lane, so they never queue behind a publication build. Everything else runs in the general lane.
+
+An HTTP request must not wait on AI work that can approach 100 seconds, because Hosted's proxy closes a response that sends no byte for that long. Admit such work as a job the client polls (`services/planningruns` for short planning results). Interactive work bound to an open browser editor streams progress instead (the editor assistant).
 
 Every attempt runs with its kind's deadline (`jobregistry.Timeout`, 10 minutes by default). The heartbeat renews the lease only until that deadline. A job that ignores cancellation is abandoned after a short grace period: its lane moves on, and its lease expires for recovery. A heartbeat that finds the lease taken by another worker, or that has not confirmed a renewal for most of the stale window, cancels the running attempt. Failure side effects, such as a destination's shown retry time, commit only with the lease-fenced job update.
 

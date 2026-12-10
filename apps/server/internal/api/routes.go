@@ -45,6 +45,7 @@ import (
 	"github.com/openpost/backend/internal/services/oauth2messaging"
 	"github.com/openpost/backend/internal/services/organizationownership"
 	"github.com/openpost/backend/internal/services/passwordmail"
+	"github.com/openpost/backend/internal/services/planningruns"
 	"github.com/openpost/backend/internal/services/postgeneration"
 	"github.com/openpost/backend/internal/services/postimport"
 	"github.com/openpost/backend/internal/services/providerapps"
@@ -94,7 +95,7 @@ type RouteDeps struct {
 	ContentDiscoveryEnabled      bool
 	PublicationBuilder           *publicationbuilder.Application
 	RepurposeSuggestions         *repurpose.Service
-	PublicationPlanner           *publicationbuilder.Service
+	PlanningRuns                 *planningruns.Service
 	PublicationDiscovery         publicationdiscovery.Discoverer
 	PublicMediaVerifier          *publicurl.MediaVerifier
 	Entitlement                  entitlements.Service
@@ -329,7 +330,9 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	handlers.NewRepurposeHandler(deps.RepurposeSuggestions, deps.Authenticator).RegisterRoutes(api)
 	handlers.NewImageGenerationHandler(deps.ImageGeneration, deps.Authenticator).RegisterRoutes(api)
 	registerWorkflowRoutes(api, deps, publications)
-	handlers.NewPublicationDiscoveryHandler(deps.DB, deps.Authenticator, deps.PublicationDiscovery).RegisterRoutes(api)
+	discoveryHandler := handlers.NewPublicationDiscoveryHandler(deps.DB, deps.Authenticator, deps.PublicationDiscovery)
+	discoveryHandler.SetPlanningRuns(deps.PlanningRuns)
+	discoveryHandler.RegisterRoutes(api)
 	handlers.NewVoiceProfileHandler(deps.DB, deps.Authenticator).RegisterRoutes(api)
 	handlers.NewThemeHandler(deps.DB, deps.Authenticator, deps.MediaStorage).RegisterRoutes(api)
 	handlers.NewAppBrandingHandler(deps.DB, deps.Authenticator, deps.MediaStorage).RegisterRoutes(api)
@@ -670,7 +673,7 @@ func NewPublicationHandlers(deps RouteDeps) *PublicationHandlers {
 	publicationBuildHandler := handlers.NewPublicationBuildHandler(deps.DB, deps.Authenticator, deps.PublicationBuilder)
 	publicationBuildHandler.SetPublicationApplication(publicationHandler.BuilderApplication())
 	publicationBuildHandler.SetCapabilityResolver(capabilityResolverHandler)
-	publicationBuildHandler.SetPlanner(deps.PublicationPlanner)
+	publicationBuildHandler.SetPlanningRuns(deps.PlanningRuns)
 	return &PublicationHandlers{resolver: capabilityResolverHandler, publication: publicationHandler, build: publicationBuildHandler}
 }
 

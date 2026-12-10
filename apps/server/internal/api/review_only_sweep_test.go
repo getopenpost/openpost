@@ -437,7 +437,8 @@ activate-regenerated-totp-recovery-codes append-provider-approval-review
 append-provider-certification append-provider-runtime-control apply-video-project-mutation
 authorize-external-application authorize-x-messaging begin-email-change begin-login-passkey
 begin-passkey-reauthentication begin-passkey-registration begin-totp-recovery-code-regeneration
-begin-totp-setup cancel-publication-build cancel-repurpose-suggestions change-password
+begin-totp-setup cancel-publication-angle-plan cancel-publication-build cancel-publication-discovery-run
+cancel-repurpose-suggestions change-password
 commit-publication-build commit-publication-option complete-account-selection complete-x-messaging
 confirm-email-change confirm-email-verification confirm-first-workspace-purchase confirm-totp-setup
 consume-billing-checkout-return consume-user-impersonation-link create-billing-checkout
@@ -450,7 +451,8 @@ enable-totp-after-recovery-code-acknowledgement exchange-native-oidc-handoff exp
 finish-login-passkey finish-passkey-reauthentication finish-passkey-registration
 generate-series-post get-billing-checkout-config get-billing-status
 get-external-authorization-request get-image-generation get-link-preview
-get-organization-billing-status get-repurpose-suggestions get-theme-asset-content
+get-organization-billing-status get-publication-angle-plan get-publication-discovery-run
+get-repurpose-suggestions get-theme-asset-content
 get-theme-revision get-totp-recovery-code-status get-x-messaging-readiness hide-comment
 ingest-diagnostics issue-telegram-connection-code list-image-generations
 list-linkable-oidc-providers list-login-oidc-providers login logout-oidc-session

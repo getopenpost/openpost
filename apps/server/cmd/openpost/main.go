@@ -84,6 +84,7 @@ import (
 	"github.com/openpost/backend/internal/services/oauth2messaging"
 	"github.com/openpost/backend/internal/services/organizationownership"
 	"github.com/openpost/backend/internal/services/passwordmail"
+	"github.com/openpost/backend/internal/services/planningruns"
 	"github.com/openpost/backend/internal/services/postgeneration"
 	postimportservice "github.com/openpost/backend/internal/services/postimport"
 	"github.com/openpost/backend/internal/services/providerapps"
@@ -789,6 +790,14 @@ func main() {
 		}
 	}
 
+	planningRuns := planningruns.New(db)
+	if publicationBuilderService != nil {
+		planningRuns.Register(planningruns.KindAngles, publicationbuilder.AnglePlanExecutor(publicationBuilderApplication, publicationBuilderService), "AI directions could not be created. Try again.")
+	}
+	if publicationDiscoveryService != nil {
+		planningRuns.Register(planningruns.KindDiscovery, publicationdiscovery.RunExecutor(publicationDiscoveryService), "Publication discovery failed.")
+	}
+
 	var memeProvider memes.Provider
 	var memeSuggester memegeneration.Suggester
 	if cfg.MemeGeneratorEnabled {
@@ -854,7 +863,7 @@ func main() {
 		PublicMediaVerifier: publicMediaVerifier, ConnectorRegistry: connectorRegistry, ConnectorStore: connectorStore,
 		RepostService: repostService, ProviderReadinessService: providerReadinessService,
 		Telemetry: telemetryRecorder, NotificationService: notificationService,
-		PublicationBuilder: publicationBuilderApplication, PublicationPlanner: publicationBuilderService,
+		PublicationBuilder: publicationBuilderApplication, PlanningRuns: planningRuns,
 		WorkflowService: workflowService, AnalyticsService: analyticsService, EngagementService: engagementService,
 	}
 	publicationHandlers := apiroutes.NewPublicationHandlers(publicationDeps)
@@ -901,7 +910,12 @@ func main() {
 		sendWorker.SetLane(jobregistry.LaneInboxSend)
 		sendWorker.SetMessagingService(messagingService)
 		sendWorker.SetEngagementService(engagementService)
-		laneWorkers = inboxWorkers{publishWorker, collectionWorker, sendWorker}
+		planningWorker := queue.NewWorker(db, newWorkerID(), queue.IdleSafetyPoll, nil, tokenManager, storage)
+		planningWorker.SetLane(jobregistry.LanePlanning)
+		planningWorker.SetPlanningRunsService(planningRuns)
+		planningWorker.SetTelemetry(telemetryRecorder)
+		planningWorker.SetDiagnosticsReporter(diagnosticsReporter)
+		laneWorkers = inboxWorkers{publishWorker, collectionWorker, sendWorker, planningWorker}
 
 		worker.SetNotificationService(notificationService)
 		worker.SetOrganizationOwnershipService(organizationOwnershipService)
@@ -1066,7 +1080,7 @@ func main() {
 			PublicationBuilder:        publicationBuilderApplication,
 			RepurposeSuggestions:      repurposeSuggestions,
 			ImageGeneration:           imageGeneration,
-			PublicationPlanner:        publicationBuilderService,
+			PlanningRuns:              planningRuns,
 			PublicationDiscovery:      publicationDiscoveryService,
 			Entitlement:               entitlementService,
 			TokenEncryptor:            tokenEncryptor,

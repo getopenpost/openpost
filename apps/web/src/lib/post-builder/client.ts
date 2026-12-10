@@ -280,39 +280,127 @@ export async function shortenPostText(input: {
 	return { text: result.text, truncated: result.truncated };
 }
 
-export function discoverPublicationOpportunities(
-	input: {
-		workspace_id: string;
-		focus?: string;
-		audience?: string;
-		voice_profile_id?: string;
-		platforms: string[];
-		limit: number;
-	},
-	signal?: AbortSignal
-): Promise<{ opportunities: PublicationOpportunity[] }> {
-	return apiMutationRequest(
-		'/publication-opportunities/discover',
-		{
-			method: 'POST',
-			body: JSON.stringify(input)
-		},
-		signal
-	);
+export interface PublicationDiscoveryRequest {
+	workspace_id: string;
+	focus?: string;
+	audience?: string;
+	voice_profile_id?: string;
+	platforms: string[];
+	limit: number;
 }
 
-export function planPublicationAngles(
+export async function discoverPublicationOpportunities(
+	input: PublicationDiscoveryRequest,
+	signal?: AbortSignal
+): Promise<{ opportunities: PublicationOpportunity[] }> {
+	const run = await awaitPlanningRun<{
+		result?: { opportunities: PublicationOpportunity[] };
+	}>(
+		'/publication-opportunities/discover',
+		input,
+		(id, transportSignal) =>
+			client.GET('/publication-opportunities/discover/{id}', {
+				params: { path: { id } },
+				signal: transportSignal
+			}),
+		signal
+	);
+	return { opportunities: run.result?.opportunities ?? [] };
+}
+
+export async function planPublicationAngles(
 	input: PublicationBuildRequest,
 	signal?: AbortSignal
 ): Promise<{ angles: PublicationBuildAngle[] }> {
-	return apiMutationRequest(
+	const run = await awaitPlanningRun<{ angles?: PublicationBuildAngle[] }>(
 		'/publication-builds/angles',
+		input,
+		(id, transportSignal) =>
+			client.GET('/publication-builds/angles/{id}', {
+				params: { path: { id } },
+				signal: transportSignal
+			}),
+		signal
+	);
+	return { angles: run.angles ?? [] };
+}
+
+/** Matches the Publication Builder poll interval. */
+export const PLANNING_RUN_POLL_MS = 1200;
+
+interface PlanningRun {
+	id: string;
+	state: 'queued' | 'running' | 'ready' | 'failed' | 'cancelled';
+	error_message?: string;
+}
+
+/**
+ * Starts a background planning run and polls it until it settles. Aborting
+ * cancels the run on the server so it stops using AI quota.
+ */
+async function awaitPlanningRun<T>(
+	path: string,
+	input: PublicationBuildRequest | PublicationDiscoveryRequest,
+	read: (
+		id: string,
+		signal: AbortSignal
+	) => Promise<{ data?: unknown; error?: unknown; response: Response }>,
+	signal?: AbortSignal
+): Promise<PlanningRun & T> {
+	let run = await apiMutationRequest<PlanningRun & T>(
+		path,
 		{
 			method: 'POST',
+			headers: { 'Idempotency-Key': crypto.randomUUID() },
 			body: JSON.stringify(input)
 		},
 		signal
 	);
+	const runPath = `${path}/${encodeURIComponent(run.id)}`;
+	try {
+		while (run.state === 'queued' || run.state === 'running') {
+			await abortableDelay(PLANNING_RUN_POLL_MS, signal);
+			const { data, error, response } = await queryTransportRequest(
+				signal ?? new AbortController().signal,
+				(transportSignal) => read(run.id, transportSignal)
+			);
+			if (error || !data) {
+				throw postBuilderRequestError(
+					// SAFETY: Problem responses are inspected only for optional string fields.
+					error as { detail?: string; title?: string } | undefined,
+					response.status
+				);
+			}
+			// SAFETY: Both planning run reads return the state fields of PlanningRun plus T.
+			run = data as PlanningRun & T;
+		}
+	} catch (cause) {
+		if (signal?.aborted) {
+			void apiMutationRequest(`${runPath}/cancel`, { method: 'POST' }).catch(() => undefined);
+		}
+		throw cause;
+	}
+	if (run.state === 'cancelled') throw new DOMException('Planning run cancelled', 'AbortError');
+	if (run.state === 'failed') throw new ApiProblem(502, run.error_message?.trim() ?? '');
+	return run;
+}
+
+function abortableDelay(milliseconds: number, signal?: AbortSignal): Promise<void> {
+	return new Promise((resolve, reject) => {
+		if (signal?.aborted) {
+			reject(new DOMException('Aborted', 'AbortError'));
+			return;
+		}
+		const timer = setTimeout(() => {
+			signal?.removeEventListener('abort', onAbort);
+			resolve();
+		}, milliseconds);
+		const onAbort = (): void => {
+			clearTimeout(timer);
+			reject(new DOMException('Aborted', 'AbortError'));
+		};
+		signal?.addEventListener('abort', onAbort, { once: true });
+	});
 }
 
 export function createPublicationBuild(

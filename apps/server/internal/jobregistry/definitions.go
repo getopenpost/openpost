@@ -39,6 +39,7 @@ const (
 	TypeGrowthFollow            = "growth_follow"
 	TypePublicationBuild        = "publication_build"
 	TypeRepurposeSuggestions    = "repurpose_suggestions"
+	TypePlanningRun             = "planning_run"
 	TypeImageGeneration         = "image_generation"
 	TypeBotIngress              = "bot_ingress"
 	TypeScheduledAccountCheck   = "scheduled_account_preflight"
@@ -74,6 +75,7 @@ const (
 	ExecuteGrowth                ExecutionKind = "growth"
 	ExecutePublicationBuild      ExecutionKind = "publication_build"
 	ExecuteRepurposeSuggestions  ExecutionKind = "repurpose_suggestions"
+	ExecutePlanningRun           ExecutionKind = "planning_run"
 	ExecuteImageGeneration       ExecutionKind = "image_generation"
 	ExecuteBotIngress            ExecutionKind = "bot_ingress"
 	ExecuteScheduledAccountCheck ExecutionKind = "scheduled_account_preflight"
@@ -114,6 +116,9 @@ const (
 	LanePublish         Lane = "publish"
 	LaneInboxCollection Lane = "inbox_collection"
 	LaneInboxSend       Lane = "inbox_send"
+	// LanePlanning runs the AI planning requests a person waits on, so they
+	// never queue behind publication builds or media work.
+	LanePlanning Lane = "planning"
 )
 
 // StaleProcessingAge is how long a processing Job may go without a heartbeat
@@ -210,6 +215,9 @@ var definitions = withRuntimePolicy(map[string]Definition{
 	TypeRepurposeSuggestions: {
 		Type: TypeRepurposeSuggestions, DefaultMaxAttempts: 3, Execution: ExecuteRepurposeSuggestions, Failure: FailureDefault, Recovery: RecoveryRequeue, identity: repurposeIdentity,
 	},
+	TypePlanningRun: {
+		Type: TypePlanningRun, DefaultMaxAttempts: 2, Execution: ExecutePlanningRun, Failure: FailureDefault, Recovery: RecoveryRequeue, identity: planningRunIdentity,
+	},
 	TypePublicationBuild: {
 		Type: TypePublicationBuild, DefaultMaxAttempts: 2,
 		Execution: ExecutePublicationBuild, Failure: FailureDefault, Recovery: RecoveryRequeue,
@@ -242,6 +250,7 @@ var (
 		TypePublicationBuild:     10 * time.Minute,
 		TypeImageGeneration:      5 * time.Minute,
 		TypeRepurposeSuggestions: 5 * time.Minute,
+		TypePlanningRun:          10 * time.Minute, // source loading plus an 8-minute direction budget
 		TypeMediaAnalyze:         10 * time.Minute,
 		TypeMediaCleanup:         15 * time.Minute,
 		TypeStorageDelete:        15 * time.Minute,
@@ -255,6 +264,7 @@ var (
 		TypeMessagesSync:       LaneInboxCollection,
 		TypeMessageSend:        LaneInboxSend,
 		TypeEngagementAction:   LaneInboxSend,
+		TypePlanningRun:        LanePlanning,
 	}
 )
 

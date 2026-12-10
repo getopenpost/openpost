@@ -2,7 +2,7 @@ package handlers
 
 import (
 	"context"
-	"errors"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"time"
@@ -12,6 +12,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/planningruns"
 	"github.com/openpost/backend/internal/services/publicationdiscovery"
 	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/services/voiceprofiles"
@@ -31,7 +32,11 @@ type PublicationDiscoveryHandler struct {
 	discoverer publicationdiscovery.Discoverer
 	voices     *voiceprofiles.Service
 	limiter    *ratelimit.Limiter
-	requests   *requestConcurrencyLimiter
+	runs       *planningruns.Service
+}
+
+func (handler *PublicationDiscoveryHandler) SetPlanningRuns(runs *planningruns.Service) {
+	handler.runs = runs
 }
 
 func NewPublicationDiscoveryHandler(
@@ -41,12 +46,13 @@ func NewPublicationDiscoveryHandler(
 ) *PublicationDiscoveryHandler {
 	return &PublicationDiscoveryHandler{
 		db: db, auth: authenticator, discoverer: discoverer, voices: voiceprofiles.New(db),
-		limiter: ratelimit.New(), requests: newRequestConcurrencyLimiter(4, 1),
+		limiter: ratelimit.New(),
 	}
 }
 
 type DiscoverPublicationOpportunitiesInput struct {
-	Body struct {
+	IdempotencyKey string `header:"Idempotency-Key" maxLength:"160" doc:"Optional key that returns the original run when a request is repeated"`
+	Body           struct {
 		WorkspaceID        string                                          `json:"workspace_id" required:"true" doc:"Workspace whose editor is requesting opportunities"`
 		Focus              string                                          `json:"focus,omitempty" maxLength:"1000" doc:"Optional subject, project, niche, or current objective"`
 		Audience           string                                          `json:"audience,omitempty" maxLength:"500" doc:"People the opportunities should matter to"`
@@ -57,28 +63,56 @@ type DiscoverPublicationOpportunitiesInput struct {
 	}
 }
 
-type DiscoverPublicationOpportunitiesOutput struct {
-	Body publicationdiscovery.DiscoveryResult
+// PublicationDiscoveryRun is a discovery request. Poll it until state is
+// ready, failed or cancelled; result is present only when ready.
+type PublicationDiscoveryRun struct {
+	ID           string                                `json:"id"`
+	WorkspaceID  string                                `json:"workspace_id"`
+	State        string                                `json:"state" enum:"queued,running,ready,failed,cancelled"`
+	Revision     int                                   `json:"revision"`
+	Result       *publicationdiscovery.DiscoveryResult `json:"result,omitempty"`
+	ErrorMessage string                                `json:"error_message,omitempty"`
+	CreatedAt    time.Time                             `json:"created_at"`
+	UpdatedAt    time.Time                             `json:"updated_at"`
+}
+
+type PublicationDiscoveryRunOutput struct {
+	Body PublicationDiscoveryRun
+}
+
+type PublicationDiscoveryRunPathInput struct {
+	ID string `path:"id" maxLength:"64"`
 }
 
 func (handler *PublicationDiscoveryHandler) RegisterRoutes(api huma.API) {
 	huma.Register(api, huma.Operation{
-		OperationID: "discover-publication-opportunities",
-		Method:      http.MethodPost,
-		Path:        publicationDiscoveryPath,
-		Summary:     "Discover current content opportunities",
-		Description: "Returns tailored idea cards with selectable angles and platform treatments. It never drafts or publishes a post.",
-		Tags:        []string{publicationDiscoveryTag},
-		Errors:      []int{400, 401, 403, 429, 502, 503, 504},
-		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, handler.auth)},
+		OperationID:   "discover-publication-opportunities",
+		Method:        http.MethodPost,
+		Path:          publicationDiscoveryPath,
+		Summary:       "Discover current content opportunities",
+		Description:   "Starts a background search for tailored idea cards with selectable angles and platform treatments and returns at once. Poll GET /publication-opportunities/discover/{id} until it is ready. It never drafts or publishes a post.",
+		Tags:          []string{publicationDiscoveryTag},
+		DefaultStatus: http.StatusAccepted,
+		Errors:        []int{400, 401, 403, 409, 429, 503},
+		Middlewares:   huma.Middlewares{middleware.AuthMiddleware(api, handler.auth)},
 	}, handler.discover)
+	huma.Register(api, huma.Operation{
+		OperationID: "get-publication-discovery-run", Method: http.MethodGet, Path: publicationDiscoveryPath + "/{id}",
+		Summary: "Get a content opportunity search", Tags: []string{publicationDiscoveryTag}, Errors: []int{401, 403, 404, 503},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, handler.auth)},
+	}, handler.getRun)
+	huma.Register(api, huma.Operation{
+		OperationID: "cancel-publication-discovery-run", Method: http.MethodPost, Path: publicationDiscoveryPath + "/{id}/cancel",
+		Summary: "Cancel a content opportunity search", Tags: []string{publicationDiscoveryTag}, Errors: []int{401, 403, 404, 503},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, handler.auth)},
+	}, handler.cancelRun)
 }
 
 func (handler *PublicationDiscoveryHandler) discover(
 	ctx context.Context,
 	input *DiscoverPublicationOpportunitiesInput,
-) (*DiscoverPublicationOpportunitiesOutput, error) {
-	if handler == nil || handler.db == nil || handler.discoverer == nil {
+) (*PublicationDiscoveryRunOutput, error) {
+	if handler == nil || handler.db == nil || handler.discoverer == nil || !handler.runs.Available(planningruns.KindDiscovery) {
 		return nil, huma.Error503ServiceUnavailable("Publication discovery is unavailable")
 	}
 	userID := strings.TrimSpace(middleware.GetUserID(ctx))
@@ -95,12 +129,6 @@ func (handler *PublicationDiscoveryHandler) discover(
 	if handler.limiter == nil || !handler.limiter.Allow("publication-discovery:"+userID, publicationDiscoveryRequestsPerMinute, time.Minute) {
 		return nil, huma.Error429TooManyRequests("Publication discovery limit reached; try again in one minute")
 	}
-	release, acquired := handler.requests.acquire(userID)
-	if !acquired {
-		return nil, huma.Error429TooManyRequests("Another discovery request is still running; try again shortly")
-	}
-	defer release()
-
 	voice, err := handler.loadDiscoveryVoice(ctx, workspaceID, input.Body.VoiceProfileID)
 	if err != nil {
 		return nil, err
@@ -109,15 +137,52 @@ func (handler *PublicationDiscoveryHandler) discover(
 	if err != nil {
 		return nil, err
 	}
-	result, err := handler.discoverer.Discover(ctx, publicationdiscovery.Input{
+	run, err := handler.runs.Create(ctx, workspaceActor(ctx, userID), workspaceID, planningruns.KindDiscovery, input.IdempotencyKey, publicationdiscovery.Input{
 		Focus: input.Body.Focus, Audience: input.Body.Audience, Voice: voice,
 		Platforms: input.Body.Platforms, RecentPublications: recent,
 		Limit: input.Body.Limit,
 	})
 	if err != nil {
-		return nil, publicationDiscoveryError(err)
+		return nil, planningRunError(err, "Publication discovery")
 	}
-	return &DiscoverPublicationOpportunitiesOutput{Body: result}, nil
+	return discoveryRunOutput(run)
+}
+
+func (handler *PublicationDiscoveryHandler) getRun(ctx context.Context, input *PublicationDiscoveryRunPathInput) (*PublicationDiscoveryRunOutput, error) {
+	if handler == nil || handler.runs == nil {
+		return nil, huma.Error503ServiceUnavailable("Publication discovery is unavailable")
+	}
+	run, err := handler.runs.Get(ctx, workspaceActor(ctx, strings.TrimSpace(middleware.GetUserID(ctx))), planningruns.KindDiscovery, input.ID)
+	if err != nil {
+		return nil, planningRunError(err, "Publication discovery")
+	}
+	return discoveryRunOutput(run)
+}
+
+func (handler *PublicationDiscoveryHandler) cancelRun(ctx context.Context, input *PublicationDiscoveryRunPathInput) (*PublicationDiscoveryRunOutput, error) {
+	if handler == nil || handler.runs == nil {
+		return nil, huma.Error503ServiceUnavailable("Publication discovery is unavailable")
+	}
+	run, err := handler.runs.Cancel(ctx, workspaceActor(ctx, strings.TrimSpace(middleware.GetUserID(ctx))), planningruns.KindDiscovery, input.ID)
+	if err != nil {
+		return nil, planningRunError(err, "Publication discovery")
+	}
+	return discoveryRunOutput(run)
+}
+
+func discoveryRunOutput(run planningruns.Run) (*PublicationDiscoveryRunOutput, error) {
+	output := &PublicationDiscoveryRunOutput{Body: PublicationDiscoveryRun{
+		ID: run.ID, WorkspaceID: run.WorkspaceID, State: run.State, Revision: run.Revision,
+		ErrorMessage: run.ErrorMessage, CreatedAt: run.CreatedAt, UpdatedAt: run.UpdatedAt,
+	}}
+	if run.Result != nil {
+		var result publicationdiscovery.DiscoveryResult
+		if err := json.Unmarshal(run.Result, &result); err != nil {
+			return nil, huma.Error503ServiceUnavailable("Publication discovery result could not be read")
+		}
+		output.Body.Result = &result
+	}
+	return output, nil
 }
 
 func (handler *PublicationDiscoveryHandler) loadDiscoveryVoice(
@@ -195,21 +260,4 @@ func boundedDiscoverySummary(value string) string {
 		return string(characters)
 	}
 	return strings.TrimSpace(string(characters[:799])) + "…"
-}
-
-func publicationDiscoveryError(err error) error {
-	switch {
-	case errors.Is(err, publicationdiscovery.ErrInvalidInput):
-		return huma.Error400BadRequest("Publication discovery context is invalid")
-	case errors.Is(err, publicationdiscovery.ErrUnavailable):
-		return huma.Error503ServiceUnavailable("Publication discovery is unavailable")
-	case errors.Is(err, context.DeadlineExceeded):
-		return huma.Error504GatewayTimeout("Publication discovery timed out")
-	case errors.Is(err, context.Canceled):
-		return huma.Error503ServiceUnavailable("Publication discovery was canceled")
-	case errors.Is(err, publicationdiscovery.ErrInvalidOutput):
-		return huma.Error502BadGateway("Publication discovery returned an invalid response")
-	default:
-		return huma.Error502BadGateway("Publication discovery failed")
-	}
 }

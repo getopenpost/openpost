@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -219,6 +220,23 @@ func TestCLIAuthDefaultsOmittedRequestedScope(t *testing.T) {
 	require.Equal(t, "cli:full", srv.getSession(t, start.UserCode).RequestedScopes)
 }
 
+func TestCLIAuthPendingPollSendsRetryAfterHeader(t *testing.T) {
+	t.Parallel()
+
+	srv := newCLIAuthTestServer(t)
+	start := srv.startCLIAuth(t)
+
+	resp := srv.request(t, http.MethodPost, "/api/v1/cli/auth/poll", map[string]string{
+		"device_code": start.DeviceCode,
+	}, "")
+	require.Equal(t, http.StatusOK, resp.Code)
+	var out pollResponse
+	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &out))
+	require.Equal(t, "authorization_pending", out.Status)
+	require.Equal(t, strconv.Itoa(out.RetryAfter), resp.Header().Get("Retry-After"))
+	require.Positive(t, out.RetryAfter)
+}
+
 func TestCLIAuthDenyFlow(t *testing.T) {
 	t.Parallel()
 
@@ -300,10 +318,11 @@ type sessionResponse struct {
 }
 
 type pollResponse struct {
-	Status    string `json:"status"`
-	Token     string `json:"token"`
-	ExpiresIn int    `json:"expires_in"`
-	Interval  int    `json:"interval"`
+	Status     string `json:"status"`
+	Token      string `json:"token"`
+	ExpiresIn  int    `json:"expires_in"`
+	Interval   int    `json:"interval"`
+	RetryAfter int    `json:"retry_after"`
 }
 
 func (s *cliAuthTestServer) startCLIAuth(t *testing.T) startResponse {

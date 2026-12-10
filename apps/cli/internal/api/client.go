@@ -80,12 +80,19 @@ func (e *Error) Error() string {
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
+	_, err := c.send(ctx, method, path, body, out)
+	return err
+}
+
+// send is do that also returns the response, whose body is already consumed,
+// so callers can read a successful status and its headers.
+func (c *Client) send(ctx context.Context, method, path string, body any, out any) (*http.Response, error) {
 	u, err := url.Parse(c.BaseURL + path)
 	if err != nil {
-		return fmt.Errorf("invalid URL %s: %w", c.BaseURL+path, err)
+		return nil, fmt.Errorf("invalid URL %s: %w", c.BaseURL+path, err)
 	}
 	if err := transport.ValidateURL(u); err != nil {
-		return err
+		return nil, err
 	}
 	var rdr io.Reader
 	if body != nil {
@@ -96,14 +103,14 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 		} else {
 			data, err := json.Marshal(body)
 			if err != nil {
-				return fmt.Errorf("marshal request: %w", err)
+				return nil, fmt.Errorf("marshal request: %w", err)
 			}
 			rdr = bytes.NewReader(data)
 		}
 	}
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), rdr)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if c.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
@@ -118,13 +125,13 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 	client.CheckRedirect = transport.NoRedirect
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("request failed: %w", err)
+		return nil, fmt.Errorf("request failed: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return fmt.Errorf("read response: %w", err)
+		return nil, fmt.Errorf("read response: %w", err)
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -133,16 +140,16 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 		if apiErr.Message == "" && apiErr.Detail == "" {
 			apiErr.Message = strings.TrimSpace(string(respBody))
 		}
-		return apiErr
+		return nil, apiErr
 	}
 
 	if out == nil || len(respBody) == 0 {
-		return nil
+		return resp, nil
 	}
 	if err := json.Unmarshal(respBody, out); err != nil {
-		return fmt.Errorf("decode response: %w", err)
+		return nil, fmt.Errorf("decode response: %w", err)
 	}
-	return nil
+	return resp, nil
 }
 
 func (c *Client) GetJSON(ctx context.Context, path string, out any) error {

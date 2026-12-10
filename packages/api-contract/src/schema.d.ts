@@ -8783,6 +8783,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/CompleteMediaUploadSessionInputBody.json
              */
             readonly $schema?: string;
+            /** @description Allow a 202 response while the server verifies a large upload in the background. Call complete again after Retry-After seconds until it returns 200. */
+            accept_pending?: boolean;
             /** @description Workspace ID */
             workspace_id: string;
         };
@@ -33132,6 +33134,18 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaUploadResult"];
+                };
+            };
+            /** @description The server is still verifying a large upload. Call complete again after Retry-After seconds. */
+            202: {
+                headers: {
+                    /** @description Seconds to wait before calling complete again */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

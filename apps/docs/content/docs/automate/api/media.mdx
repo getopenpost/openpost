@@ -112,6 +112,15 @@ Use the completion response's `id` in Publication or Rendition media fields.
   complete the session. The SDK and CLI do this for you.
 </Callout>
 
+<Callout title="Completing a large file">
+  OpenPost reads the whole stored file to verify it, which can take minutes for a large video. Send
+  `"accept_pending": true` with the completion request. For a file larger than 512 MiB, the server
+  then answers `202` with a `Retry-After` header and verifies the file in the background. Repeat the
+  same request after that many seconds until it returns `200` with the media. Without the flag, the
+  request waits for verification, and a proxy in front of the server may time it out. The SDK, CLI
+  and apps send the flag for you.
+</Callout>
+
 The [create upload session reference](/api-reference/media/create-media-upload-session) has the exact request and response schemas.
 
   </Step>

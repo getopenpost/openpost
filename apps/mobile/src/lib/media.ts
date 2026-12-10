@@ -108,6 +108,33 @@ export type PendingAttachment = {
   size: number | null;
 };
 
+// The server answers 202 while a background job verifies a large upload.
+const COMPLETE_PENDING_TIMEOUT_MS = 20 * 60 * 1000;
+const COMPLETE_PENDING_DEFAULT_DELAY_MS = 2000;
+
+async function completeUpload(client: Api, workspaceId: string, mediaId: string): Promise<void> {
+  const deadline = Date.now() + COMPLETE_PENDING_TIMEOUT_MS;
+  for (;;) {
+    const { error, response } = await client.POST("/media/upload-session/{id}/complete", {
+      params: { path: { id: mediaId } },
+      body: { workspace_id: workspaceId, accept_pending: true },
+    });
+    if (error) {
+      throw new Error(await errorMessage(response, "Upload could not be finalized", error));
+    }
+    if (response.status !== 202) return;
+    if (Date.now() >= deadline) {
+      throw new Error("The upload is still being verified. Try again in a few minutes.");
+    }
+    const seconds = Number(response.headers.get("Retry-After") ?? Number.NaN);
+    const delay =
+      Number.isFinite(seconds) && seconds >= 0
+        ? Math.min(seconds, 60) * 1000
+        : COMPLETE_PENDING_DEFAULT_DELAY_MS;
+    await new Promise((resolve) => setTimeout(resolve, delay));
+  }
+}
+
 /**
  * Upload a local file through the direct-upload session flow:
  * create session → raw binary upload to the presigned target → complete.
@@ -196,18 +223,7 @@ export async function uploadAttachment(
     }
   }
 
-  const { error: completeError, response: completeResponse } = await client.POST(
-    "/media/upload-session/{id}/complete",
-    {
-      params: { path: { id: session.media_id } },
-      body: { workspace_id: workspaceId },
-    },
-  );
-  if (completeError) {
-    throw new Error(
-      await errorMessage(completeResponse, "Upload could not be finalized", completeError),
-    );
-  }
+  await completeUpload(client, workspaceId, session.media_id);
 
   if (apiRequestIdentityIsCurrent(identity))
     nativeTelemetry.capture("media uploaded", {

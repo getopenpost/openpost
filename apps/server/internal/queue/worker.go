@@ -28,6 +28,7 @@ import (
 	"github.com/openpost/backend/internal/services/imagegeneration"
 	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/mediastore"
+	"github.com/openpost/backend/internal/services/mediauploadverify"
 	messagingservice "github.com/openpost/backend/internal/services/messaging"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/organizationownership"
@@ -512,6 +513,9 @@ func NewWorker(db *bun.DB, id string, interval time.Duration, pub *publisher.Ser
 	if storage != nil {
 		w.executors[jobregistry.ExecuteMediaCleanup] = func(ctx context.Context, job *models.Job) error {
 			return w.handleMediaCleanup(ctx, job.Payload)
+		}
+		w.executors[jobregistry.ExecuteMediaUploadVerify] = func(ctx context.Context, job *models.Job) error {
+			return mediauploadverify.HandleJob(ctx, w.db, w.storage, job)
 		}
 		w.executors[jobregistry.ExecuteStorageDelete] = func(ctx context.Context, job *models.Job) error {
 			return w.handleStorageDelete(ctx, job.Payload)

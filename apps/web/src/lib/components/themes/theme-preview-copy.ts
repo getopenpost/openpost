@@ -14,6 +14,19 @@ interface PreviewCard {
 	color: string;
 }
 
+interface UpNextItem {
+	title: string;
+	time: string;
+}
+
+interface PreviewMetric {
+	label: string;
+	value: string;
+	delta?: number;
+	deltaText?: string;
+	trend: number[];
+}
+
 interface PreviewNotice {
 	tone: 'success' | 'warning' | 'danger' | 'info';
 	title: string;
@@ -22,14 +35,32 @@ interface PreviewNotice {
 
 export interface ThemePreviewCopy {
 	scenes: Record<ThemePreviewScene, { eyebrow: string; title: string }>;
-	desktopNavigation: NavigationItem[];
+	sidebarNavigation: NavigationItem[];
+	sidebarFooter: NavigationItem[];
+	newPost: string;
+	search: string;
+	upNext: string;
+	viewAll: string;
+	upNextItems: UpNextItem[];
+	userName: string;
+	userEmail: string;
+	analytics: {
+		title: string;
+		accounts: string;
+		range: string;
+		summary: string;
+		details: string;
+		thisPeriod: string;
+		metrics: PreviewMetric[];
+		networks: string[];
+		days: string[];
+		/** Daily visibility per network, in the order of `networks`. */
+		visibility: number[][];
+	};
 	mobileNavigation: NavigationItem[];
 	previewNavigation: string;
 	previewMobileNavigation: string;
 	workspaceName: string;
-	scheduledToday: string;
-	allSystemsReady: string;
-	date: string;
 	createPost: string;
 	draft: string;
 	composerBody: string;
@@ -59,19 +90,6 @@ export interface ThemePreviewCopy {
 	emptyDescription: string;
 	loadingWorkspace: string;
 	loadingPublications: string;
-	thisWeek: string;
-	postCount: string;
-	onTrack: string;
-	readyToPublish: string;
-	readyItems: string[];
-}
-
-function localizedDate(locale: Locale): string {
-	return new Intl.DateTimeFormat(locale, {
-		day: 'numeric',
-		month: 'short',
-		timeZone: 'UTC'
-	}).format(new Date(Date.UTC(2026, 8, 12)));
 }
 
 function localizedCompactNumber(locale: Locale, value: number): string {
@@ -80,6 +98,33 @@ function localizedCompactNumber(locale: Locale, value: number): string {
 		notation: 'compact'
 	}).format(value);
 }
+
+function localizedSlot(locale: Locale, day: number, hour: number): string {
+	return new Intl.DateTimeFormat(locale, {
+		weekday: 'short',
+		hour: 'numeric',
+		minute: '2-digit',
+		timeZone: 'UTC'
+	}).format(new Date(Date.UTC(2026, 8, day, hour)));
+}
+
+/** Two weeks of daily visibility for four networks, shaped like a real account. */
+const PREVIEW_VISIBILITY = [
+	[120, 40, 60, 20],
+	[180, 90, 40, 30],
+	[90, 60, 30, 10],
+	[260, 120, 80, 40],
+	[310, 160, 90, 30],
+	[150, 70, 50, 20],
+	[110, 50, 40, 20],
+	[220, 140, 60, 50],
+	[480, 210, 120, 60],
+	[390, 180, 100, 40],
+	[240, 120, 70, 30],
+	[300, 170, 90, 50],
+	[560, 260, 140, 70],
+	[420, 200, 110, 60]
+];
 
 export function themePreviewCopy(locale: Locale = getLocale()): ThemePreviewCopy {
 	const options = { locale } as const;
@@ -143,11 +188,81 @@ export function themePreviewCopy(locale: Locale = getLocale()): ThemePreviewCopy
 				title: m.theme_preview_protected_editor_title({}, options)
 			}
 		},
-		desktopNavigation: [
-			{ label: m.theme_preview_navigation_compose({}, options), role: 'compose' },
-			{ label: m.common_calendar({}, options), role: 'calendar' },
-			{ label: m.common_media({}, options), role: 'media' }
+		sidebarNavigation: [
+			{ label: m.common_posts({}, options), role: 'publications' },
+			{ label: m.common_inbox({}, options), role: 'communications' },
+			{ label: m.common_analytics({}, options), role: 'analytics' },
+			{ label: m.common_ideas({}, options), role: 'sparkles' },
+			{ label: m.nav_studio({}, options), role: 'editors' },
+			{ label: m.common_media({}, options), role: 'media' },
+			{ label: m.nav_automations({}, options), role: 'repeat' }
 		],
+		sidebarFooter: [
+			{ label: m.common_accounts({}, options), role: 'organization' },
+			{ label: m.common_settings({}, options), role: 'settings' }
+		],
+		newPost: m.common_new_post({}, options),
+		search: m.command_palette_open({}, options),
+		upNext: m.sidebar_up_next({}, options),
+		viewAll: m.sidebar_view_all({}, options),
+		upNextItems: [
+			{
+				title: m.theme_preview_item_launch_notes({}, options),
+				time: localizedSlot(locale, 13, 17)
+			},
+			{
+				title: m.theme_preview_item_behind_build({}, options),
+				time: localizedSlot(locale, 14, 11)
+			},
+			{
+				title: m.theme_preview_item_customer_lesson({}, options),
+				time: localizedSlot(locale, 15, 14)
+			}
+		],
+		userName: 'Rita Santos',
+		userEmail: 'rita@northstar.co',
+		analytics: {
+			title: m.common_analytics({}, options),
+			accounts: m.common_all_accounts({}, options),
+			range: m.analytics_range_days({ days: 30 }, options),
+			summary: m.analytics_leader_visibility(
+				{
+					network: 'Threads',
+					value: localizedCompactNumber(locale, 4_900),
+					runnerUp: 'LinkedIn',
+					runnerUpValue: localizedCompactNumber(locale, 3_800)
+				},
+				options
+			),
+			details: `${m.analytics_range_days({ days: 30 }, options)} · ${m.analytics_account_total({ count: 6 }, options)}`,
+			thisPeriod: m.analytics_this_period({}, options),
+			metrics: [
+				{
+					label: m.analytics_visibility({}, options),
+					value: localizedCompactNumber(locale, 12_500),
+					trend: [12, 14, 11, 18, 16, 22, 19, 28, 24, 31, 26, 38, 30, 42]
+				},
+				{
+					label: m.analytics_summary_engagement({}, options),
+					value: localizedCompactNumber(locale, 1_240),
+					trend: [8, 9, 12, 10, 14, 13, 17, 15, 19, 18, 22, 20, 25, 27]
+				},
+				{
+					label: m.analytics_summary_followers({}, options),
+					value: localizedCompactNumber(locale, 6_900),
+					delta: 157,
+					deltaText: '+157',
+					trend: [60, 61, 61, 62, 63, 63, 64, 65, 65, 66, 67, 67, 68, 69]
+				}
+			],
+			networks: ['Threads', 'LinkedIn', 'Bluesky', 'Mastodon'],
+			days: PREVIEW_VISIBILITY.map((_, index) =>
+				new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
+					new Date(Date.UTC(2026, 7, 30 + index))
+				)
+			),
+			visibility: PREVIEW_VISIBILITY
+		},
 		mobileNavigation: [
 			{ label: m.common_calendar({}, options), role: 'calendar' },
 			{ label: m.common_posts({}, options), role: 'publications' },
@@ -158,9 +273,6 @@ export function themePreviewCopy(locale: Locale = getLocale()): ThemePreviewCopy
 		previewNavigation: m.theme_preview_navigation_label({}, options),
 		previewMobileNavigation: m.theme_preview_mobile_navigation_label({}, options),
 		workspaceName,
-		scheduledToday: m.theme_preview_scheduled_today({ count: 3 }, options),
-		allSystemsReady: m.theme_preview_all_systems_ready({}, options),
-		date: localizedDate(locale),
 		createPost: m.common_create_post({}, options),
 		draft: m.activity_status_draft({}, options),
 		composerBody: m.theme_preview_composer_body({}, options),
@@ -255,15 +367,6 @@ export function themePreviewCopy(locale: Locale = getLocale()): ThemePreviewCopy
 		emptyTitle: m.theme_preview_empty_state_title({}, options),
 		emptyDescription: m.theme_preview_empty_state_description({}, options),
 		loadingWorkspace: m.theme_preview_loading_workspace({}, options),
-		loadingPublications: m.theme_preview_loading_publications({}, options),
-		thisWeek: m.theme_preview_this_week({}, options),
-		postCount: m.calendar_day_posts_summary({ count: 12 }, options),
-		onTrack: m.theme_preview_on_track({}, options),
-		readyToPublish: m.theme_preview_ready_to_publish({}, options),
-		readyItems: [
-			m.theme_preview_item_launch_notes({}, options),
-			m.theme_preview_item_behind_build({}, options),
-			m.theme_preview_item_customer_lesson({}, options)
-		]
+		loadingPublications: m.theme_preview_loading_publications({}, options)
 	};
 }

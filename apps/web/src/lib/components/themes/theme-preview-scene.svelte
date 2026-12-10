@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { ditherSurface } from '@openpost/dither';
 	import Logo from '#lib/components/Logo.svelte';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -10,6 +9,9 @@
 	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import type { WebResolvedTheme } from '#lib/themes/index.ts';
 	import { themePreviewCopy } from './theme-preview-copy.js';
+	import ThemePreviewAnalytics from './theme-preview-analytics.svelte';
+	import ThemePreviewSidebar from './theme-preview-sidebar.svelte';
+	import type { ThemeIconRole } from '#lib/themes/index.ts';
 	import type { ThemePreviewScene } from './theme-preview-types.js';
 
 	interface Props {
@@ -35,6 +37,17 @@
 		theme.assets.find((asset) => asset.slot === 'loading-illustration')
 	);
 	const showCreateAction = $derived(createActionScenes.has(scene));
+	const activeNavigation = $derived<ThemeIconRole>(
+		scene === 'dashboard'
+			? 'analytics'
+			: scene === 'settings' || scene === 'forms'
+				? 'settings'
+				: 'publications'
+	);
+	// Charts follow the previewed theme's decoration, not the editor's own theme.
+	const chartFill = $derived(
+		theme.manifest.components.decoration === 'dither' ? 'gradient' : 'solid'
+	);
 </script>
 
 <div
@@ -48,58 +61,18 @@
 		class="pointer-events-none absolute inset-0 bg-[image:var(--theme-asset-background-texture)] bg-repeat opacity-20"
 	></div>
 	<div class="relative flex h-full">
-		<aside
-			data-slot="sidebar"
-			class="preview-sidebar flex shrink-0 flex-col border-e border-sidebar-border bg-sidebar bg-[image:var(--theme-asset-sidebar-decoration)] bg-bottom bg-no-repeat p-3 text-sidebar-foreground"
-			style="width: min(var(--theme-sidebar-width, 16rem), 34%);"
-		>
-			<Logo showText width={92} height={20} class="mb-5" />
-			<nav class="space-y-1" aria-label={copy.previewNavigation}>
-				{#each copy.desktopNavigation as item, index (item.role)}
-					<div
-						data-theme-type="label"
-						class={[
-							'flex min-h-8 items-center gap-2 rounded-[var(--theme-radius-sm,var(--radius))] px-2',
-							index === 0
-								? 'bg-sidebar-primary text-sidebar-primary-foreground'
-								: 'text-sidebar-foreground/65'
-						]}
-					>
-						<ThemeIcon role={item.role} class="size-3.5" />
-						{item.label}
-					</div>
-				{/each}
-			</nav>
-			<div
-				class="mt-auto rounded-[var(--theme-radius-md,var(--radius))] border border-sidebar-border p-2"
-			>
-				<p data-theme-type="label">{copy.workspaceName}</p>
-				<p data-theme-type="metadata" class="mt-0.5 text-sidebar-foreground/60">
-					{copy.scheduledToday}
-				</p>
-			</div>
-		</aside>
+		<ThemePreviewSidebar {copy} active={activeNavigation} />
 
 		<div class="preview-shell-content min-w-0 flex-1">
 			<header
 				data-slot="app-header"
-				class="flex items-center justify-between border-b border-border bg-background/92 bg-[image:var(--theme-asset-header-decoration)] bg-[position:top_right] bg-no-repeat px-[var(--theme-page-gutter)]"
+				class="preview-mobile-header hidden items-center justify-between border-b border-border bg-background/92 bg-[image:var(--theme-asset-header-decoration)] bg-[position:top_right] bg-no-repeat px-[var(--theme-page-gutter)]"
 			>
-				<div class="preview-mobile-brand hidden items-center gap-2">
+				<div class="flex items-center gap-2">
 					<Logo width={20} height={20} decorative />
-					<span data-theme-type="label">OpenPost</span>
-				</div>
-				<div
-					data-theme-type="metadata"
-					class="preview-desktop-meta flex items-center gap-2 text-muted-foreground"
-				>
-					<span class="size-1.5 rounded-full bg-success"></span>
-					{copy.allSystemsReady}
+					<span data-theme-type="label">{copy.workspaceName}</span>
 				</div>
 				<div class="ms-auto flex items-center gap-2">
-					<span data-theme-type="metadata" class="hidden text-muted-foreground sm:inline"
-						>{copy.date}</span
-					>
 					<div
 						data-theme-type="label"
 						class="grid size-7 place-items-center rounded-full bg-accent text-accent-foreground"
@@ -154,6 +127,8 @@
 						{/if}
 					</div>
 				</div>
+			{:else if scene === 'dashboard'}
+				<ThemePreviewAnalytics {copy} fill={chartFill} {locale} />
 			{:else}
 				<main data-slot="page-container" data-theme-content>
 					<div
@@ -423,54 +398,6 @@
 								{copy.loadingPublications}
 							</p>
 						</div>
-					{:else}
-						<div class="preview-dashboard-grid grid grid-cols-[1.35fr_1fr] gap-3">
-							<section
-								data-slot="card"
-								class="rounded-[var(--theme-radius-lg,var(--radius))] border border-border bg-card p-3 shadow-[var(--theme-shadow-card,none)]"
-							>
-								<div class="flex items-center justify-between gap-3">
-									<div>
-										<p data-theme-type="metadata" class="text-muted-foreground">{copy.thisWeek}</p>
-										<p data-theme-type="title" class="mt-1 tabular-nums">{copy.postCount}</p>
-									</div>
-									<span
-										data-theme-type="label"
-										class="rounded-[var(--theme-radius-pill,999px)] bg-success/12 px-2 py-1 text-success-foreground"
-										>{copy.onTrack}</span
-									>
-								</div>
-								<div class="mt-5 flex h-20 items-end gap-1.5">
-									{#each [35, 58, 44, 76, 62, 88, 51] as height, index (index)}
-										<div
-											class="min-w-0 flex-1 rounded-t-[var(--theme-radius-sm,var(--radius))]"
-											style={`height: ${height}%; background-color: var(--chart-${(index % 5) + 1})`}
-											data-preview-chart-series
-											use:ditherSurface
-										></div>
-									{/each}
-								</div>
-							</section>
-							<section
-								data-slot="card"
-								class="rounded-[var(--theme-radius-lg,var(--radius))] border border-border bg-card p-3 shadow-[var(--theme-shadow-card,none)]"
-							>
-								<p data-theme-type="label">{copy.readyToPublish}</p>
-								<div class="mt-3 space-y-2">
-									{#each copy.readyItems as item, index (item)}
-										<div
-											class="flex items-center gap-2 rounded-[var(--theme-radius-sm,var(--radius))] bg-muted p-2"
-										>
-											<span class="size-2 rounded-full bg-[var(--chart-2)]"></span>
-											<span data-theme-type="body" class="min-w-0 flex-1 truncate">{item}</span>
-											<span data-theme-type="metadata" class="text-muted-foreground"
-												>{index + 1}:30</span
-											>
-										</div>
-									{/each}
-								</div>
-							</section>
-						</div>
 					{/if}
 				</main>
 			{/if}
@@ -518,12 +445,11 @@
 	}
 
 	@container (max-width: 34rem) {
-		.preview-sidebar,
-		.preview-desktop-meta {
+		.theme-preview-scene :global(.preview-sidebar) {
 			display: none;
 		}
 
-		.preview-mobile-brand {
+		.preview-mobile-header {
 			display: flex;
 		}
 
@@ -535,8 +461,7 @@
 			display: block;
 		}
 
-		.preview-card-grid,
-		.preview-dashboard-grid {
+		.preview-card-grid {
 			grid-template-columns: minmax(0, 1fr);
 		}
 

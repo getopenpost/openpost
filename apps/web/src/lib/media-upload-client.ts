@@ -97,6 +97,9 @@ const RETRY_BASE_DELAY_MS = 800;
 const MULTIPART_CONCURRENCY = 4;
 const MULTIPART_PART_RETRIES = 3;
 const MULTIPART_RETRY_BASE_DELAY_MS = 500;
+// The server answers 202 while a background job verifies a large upload.
+const COMPLETE_PENDING_DEFAULT_DELAY_MS = 2000;
+const COMPLETE_PENDING_TIMEOUT_MS = 20 * 60 * 1000;
 
 export class UploadRequestError extends Error {
 	status: number;
@@ -363,20 +366,52 @@ async function uploadViaDirectSession(
 		message: 'Finalizing upload',
 		indeterminate: true
 	});
-	const completeResp = await withUploadRetry(() =>
-		fetch(apiURL(session.complete_url), {
-			method: 'POST',
-			credentials: 'include',
-			headers: apiHeaders(true),
-			signal,
-			body: JSON.stringify({ workspace_id: workspaceId })
-		})
-	);
+	const completeResp = await completeUploadSession(session.complete_url, workspaceId, signal);
 	if (!completeResp.ok) {
 		throw await uploadErrorFromResponse(completeResp, 'Failed to finalize media upload');
 	}
 	const result = parseMediaUploadResult(await completeResp.json());
 	return waitForVideoProcessing(workspaceId, result, onProgress, signal);
+}
+
+/**
+ * Completes a direct upload. While the server verifies a large upload in the
+ * background it answers 202, and the call repeats after Retry-After.
+ */
+export async function completeUploadSession(
+	completeURL: string,
+	workspaceId: string,
+	signal?: AbortSignal
+): Promise<Response> {
+	const deadline = Date.now() + COMPLETE_PENDING_TIMEOUT_MS;
+	for (;;) {
+		const response = await withUploadRetry(
+			() =>
+				fetch(apiURL(completeURL), {
+					method: 'POST',
+					credentials: 'include',
+					headers: apiHeaders(true),
+					signal,
+					body: JSON.stringify({ workspace_id: workspaceId, accept_pending: true })
+				}),
+			signal
+		);
+		if (response.status !== 202) return response;
+		if (Date.now() >= deadline) {
+			throw new UploadRequestError(
+				'The upload is still being verified. Try again in a few minutes.',
+				202
+			);
+		}
+		await abortableDelay(retryAfterMilliseconds(response.headers.get('Retry-After')), signal);
+	}
+}
+
+function retryAfterMilliseconds(header: string | null): number {
+	const seconds = Number(header);
+	if (!header || !Number.isFinite(seconds) || seconds <= 0)
+		return COMPLETE_PENDING_DEFAULT_DELAY_MS;
+	return Math.min(seconds, 60) * 1000;
 }
 
 async function uploadMultipartParts(

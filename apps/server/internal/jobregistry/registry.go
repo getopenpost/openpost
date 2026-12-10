@@ -452,6 +452,41 @@ func EnsureActiveDedupeIndex(ctx context.Context, db bun.IDB) error {
 	return err
 }
 
+// MediaUploadVerifyPayload names a pending direct upload whose stored object a
+// job reads and hashes, and the size limit its completion applies.
+type MediaUploadVerifyPayload struct {
+	MediaID   string `json:"media_id"`
+	SizeLimit int64  `json:"size_limit"`
+}
+
+func EncodeMediaUploadVerifyPayload(payload MediaUploadVerifyPayload) (string, error) {
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return "", fmt.Errorf("encode media upload verification payload: %w", err)
+	}
+	return string(encoded), nil
+}
+
+func DecodeMediaUploadVerifyPayload(payload string) (MediaUploadVerifyPayload, error) {
+	var decoded MediaUploadVerifyPayload
+	if err := json.Unmarshal([]byte(payload), &decoded); err != nil {
+		return decoded, &InvalidPayloadError{err: err}
+	}
+	if strings.TrimSpace(decoded.MediaID) == "" || decoded.SizeLimit <= 0 {
+		return decoded, &InvalidPayloadError{err: errors.New("media_id and size_limit are required")}
+	}
+	return decoded, nil
+}
+
+// mediaUploadVerifyIdentity allows one active verification per upload.
+func mediaUploadVerifyIdentity(payload string) (Identity, error) {
+	decoded, err := DecodeMediaUploadVerifyPayload(payload)
+	if err != nil {
+		return Identity{}, err
+	}
+	return Identity{ScopeID: decoded.MediaID, DedupeKey: "verify"}, nil
+}
+
 // PlanningRunPayload identifies one generation of a planning run.
 type PlanningRunPayload struct {
 	RunID      string `json:"run_id"`

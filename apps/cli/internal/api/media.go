@@ -144,7 +144,50 @@ func (c *Client) UploadMedia(ctx context.Context, workspaceID, filePath, altText
 	} else if err := c.putFile(ctx, session.Upload, f, info.Size()); err != nil {
 		return nil, err
 	}
-	return doJSON[Media](ctx, c, http.MethodPost, session.CompleteURL, map[string]string{"workspace_id": workspaceID})
+	return c.completeUpload(ctx, session.CompleteURL, workspaceID)
+}
+
+// The server answers 202 while a background job verifies a large upload.
+var (
+	completePendingTimeout  = 20 * time.Minute
+	completePendingMaxDelay = time.Minute
+)
+
+const completePendingDefaultDelay = 2 * time.Second
+
+// completeUpload finishes a direct upload, calling complete again after
+// Retry-After while the server is still verifying it.
+func (c *Client) completeUpload(ctx context.Context, completeURL, workspaceID string) (*Media, error) {
+	deadline := time.Now().Add(completePendingTimeout)
+	body := map[string]any{"workspace_id": workspaceID, "accept_pending": true}
+	for {
+		var media Media
+		resp, err := c.send(ctx, http.MethodPost, completeURL, body, &media)
+		if err != nil {
+			return nil, err
+		}
+		if resp.StatusCode != http.StatusAccepted {
+			return &media, nil
+		}
+		if !time.Now().Before(deadline) {
+			return nil, errors.New("the upload is still being verified; try again in a few minutes")
+		}
+		timer := time.NewTimer(completePendingDelay(resp.Header.Get("Retry-After")))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
+func completePendingDelay(header string) time.Duration {
+	delay := completePendingDefaultDelay
+	if seconds, err := strconv.Atoi(strings.TrimSpace(header)); err == nil && seconds > 0 {
+		delay = time.Duration(seconds) * time.Second
+	}
+	return min(delay, completePendingMaxDelay)
 }
 
 type mediaUploadSession struct {

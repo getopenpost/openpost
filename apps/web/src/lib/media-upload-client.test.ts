@@ -426,6 +426,48 @@ describe('S3 multipart direct upload', () => {
 		expect(abortCalls).toBe(0);
 	});
 
+	it('calls complete again while the server verifies the upload', async () => {
+		stubFetch(100);
+		const fetchStub = vi.mocked(fetch);
+		const answer = fetchStub.getMockImplementation()!;
+		const completeBodies: unknown[] = [];
+		fetchStub.mockImplementation(async (input, init) => {
+			if (String(input) === `${API}/complete`) {
+				completeBodies.push(JSON.parse(String(init?.body)));
+				if (completeBodies.length < 3) {
+					return Response.json(
+						{ id: 'm1', processing_status: 'verifying' },
+						{ status: 202, headers: { 'Retry-After': '2' } }
+					);
+				}
+			}
+			return answer(input, init);
+		});
+		const result = await upload();
+		expect(result.id).toBe('m1');
+		expect(completeBodies).toEqual(Array(3).fill({ workspace_id: 'ws-1', accept_pending: true }));
+	});
+
+	it('stops calling complete when the signal aborts during verification', async () => {
+		stubFetch(100);
+		const fetchStub = vi.mocked(fetch);
+		const answer = fetchStub.getMockImplementation()!;
+		const controller = new AbortController();
+		let pendingCalls = 0;
+		fetchStub.mockImplementation(async (input, init) => {
+			if (String(input) === `${API}/complete`) {
+				pendingCalls++;
+				controller.abort();
+				return new Response(null, { status: 202 });
+			}
+			return answer(input, init);
+		});
+		await expect(upload({ signal: controller.signal })).rejects.toMatchObject({
+			name: 'AbortError'
+		});
+		expect(pendingCalls).toBe(1);
+	});
+
 	it('reports aggregate progress ending at 1', async () => {
 		stubFetch(100);
 		const fractions: number[] = [];

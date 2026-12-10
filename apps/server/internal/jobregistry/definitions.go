@@ -40,6 +40,7 @@ const (
 	TypePublicationBuild        = "publication_build"
 	TypeRepurposeSuggestions    = "repurpose_suggestions"
 	TypePlanningRun             = "planning_run"
+	TypeMediaUploadVerify       = "media_upload_verify"
 	TypeImageGeneration         = "image_generation"
 	TypeBotIngress              = "bot_ingress"
 	TypeScheduledAccountCheck   = "scheduled_account_preflight"
@@ -76,6 +77,7 @@ const (
 	ExecutePublicationBuild      ExecutionKind = "publication_build"
 	ExecuteRepurposeSuggestions  ExecutionKind = "repurpose_suggestions"
 	ExecutePlanningRun           ExecutionKind = "planning_run"
+	ExecuteMediaUploadVerify     ExecutionKind = "media_upload_verify"
 	ExecuteImageGeneration       ExecutionKind = "image_generation"
 	ExecuteBotIngress            ExecutionKind = "bot_ingress"
 	ExecuteScheduledAccountCheck ExecutionKind = "scheduled_account_preflight"
@@ -119,6 +121,9 @@ const (
 	// LanePlanning runs the AI planning requests a person waits on, so they
 	// never queue behind publication builds or media work.
 	LanePlanning Lane = "planning"
+	// LaneMediaVerify hashes large uploads, which can take minutes, so they
+	// never hold up the general lane.
+	LaneMediaVerify Lane = "media_verify"
 )
 
 // StaleProcessingAge is how long a processing Job may go without a heartbeat
@@ -218,6 +223,9 @@ var definitions = withRuntimePolicy(map[string]Definition{
 	TypePlanningRun: {
 		Type: TypePlanningRun, DefaultMaxAttempts: 2, Execution: ExecutePlanningRun, Failure: FailureDefault, Recovery: RecoveryRequeue, identity: planningRunIdentity,
 	},
+	TypeMediaUploadVerify: {
+		Type: TypeMediaUploadVerify, DefaultMaxAttempts: 3, Execution: ExecuteMediaUploadVerify, Failure: FailureDefault, Recovery: RecoveryRequeue, identity: mediaUploadVerifyIdentity,
+	},
 	TypePublicationBuild: {
 		Type: TypePublicationBuild, DefaultMaxAttempts: 2,
 		Execution: ExecutePublicationBuild, Failure: FailureDefault, Recovery: RecoveryRequeue,
@@ -252,6 +260,7 @@ var (
 		TypeRepurposeSuggestions: 5 * time.Minute,
 		TypePlanningRun:          10 * time.Minute, // source loading plus an 8-minute direction budget
 		TypeMediaAnalyze:         10 * time.Minute,
+		TypeMediaUploadVerify:    30 * time.Minute, // hashes up to 16 GiB from cold object storage
 		TypeMediaCleanup:         15 * time.Minute,
 		TypeStorageDelete:        15 * time.Minute,
 		TypePostImportSync:       15 * time.Minute,
@@ -265,6 +274,7 @@ var (
 		TypeMessageSend:        LaneInboxSend,
 		TypeEngagementAction:   LaneInboxSend,
 		TypePlanningRun:        LanePlanning,
+		TypeMediaUploadVerify:  LaneMediaVerify,
 	}
 )
 

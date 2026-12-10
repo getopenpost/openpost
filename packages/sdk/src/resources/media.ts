@@ -1,5 +1,5 @@
 import { HttpClient } from "../client.js";
-import { OpenPostError } from "../errors.js";
+import { OpenPostError, retryAfterMsFromHeaders } from "../errors.js";
 import type {
   MediaPage,
   MediaUploadResult,
@@ -169,6 +169,10 @@ function retryablePartError(error: unknown): boolean {
   return status === 408 || status === 429 || (status !== undefined && status >= 500);
 }
 
+// The server answers 202 while a background job verifies a large upload.
+const COMPLETE_PENDING_TIMEOUT_MS = 20 * 60 * 1000;
+const COMPLETE_PENDING_DEFAULT_DELAY_MS = 2000;
+
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason);
@@ -264,9 +268,7 @@ export class Media {
 
     if (session.upload.mode === "multipart" && session.upload.multipart) {
       await this.uploadMultipart(input, session.upload.multipart, size);
-      return (await this.http.post(session.complete_url, {
-        workspace_id: input.workspaceId,
-      })) as MediaUploadResult;
+      return this.complete(session.complete_url, input.workspaceId, input.signal);
     }
 
     input.signal?.throwIfAborted();
@@ -282,11 +284,35 @@ export class Media {
       ...(input.signal ? { signal: input.signal } : {}),
     });
 
-    // complete_url arrives as an API path; post() prefixes the base URL and
-    // HttpClient.buildUrl also passes absolute storage URLs through untouched.
-    return (await this.http.post(session.complete_url, {
-      workspace_id: input.workspaceId,
-    })) as MediaUploadResult;
+    return this.complete(session.complete_url, input.workspaceId, input.signal);
+  }
+
+  // Completes an upload, calling again after Retry-After while the server is
+  // still verifying a large file. complete_url arrives as an API path.
+  private async complete(
+    completeUrl: string,
+    workspaceId: string,
+    signal?: AbortSignal,
+  ): Promise<MediaUploadResult> {
+    const deadline = Date.now() + COMPLETE_PENDING_TIMEOUT_MS;
+    for (;;) {
+      signal?.throwIfAborted();
+      const response = await this.http.postForResponse(completeUrl, {
+        workspace_id: workspaceId,
+        accept_pending: true,
+      });
+      if (response.status !== 202) return response.body as MediaUploadResult;
+      if (Date.now() >= deadline) {
+        throw new OpenPostError("The upload is still being verified. Try again in a few minutes.", {
+          status: 202,
+          code: "timeout",
+        });
+      }
+      await sleep(
+        retryAfterMsFromHeaders(response.headers) ?? COMPLETE_PENDING_DEFAULT_DELAY_MS,
+        signal,
+      );
+    }
   }
 
   // Uploads every part with bounded concurrency. Any failure or cancellation

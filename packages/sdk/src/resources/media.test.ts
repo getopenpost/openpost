@@ -20,12 +20,16 @@ interface Harness {
   putHeaders: Map<number, Record<string, string>>;
   signed: number[][];
   order: string[];
+  completeBodies: unknown[];
 }
 
 function setup(
   options: {
     putStatus?: (part: number, attempt: number) => number | undefined;
     onPut?: (part: number) => void;
+    // Answers complete with 202 this many times before the result.
+    pendingCompletes?: number;
+    onPending?: () => void;
   } = {},
 ): Harness {
   const h = {
@@ -34,7 +38,9 @@ function setup(
     putHeaders: new Map(),
     signed: [],
     order: [],
+    completeBodies: [],
   } as Omit<Harness, "media" | "fetch">;
+  let pending = options.pendingCompletes ?? 0;
   const fetch = vi.fn(async (url: string, init: RequestInit) => {
     const u = new URL(url);
     if (u.origin === STORAGE) {
@@ -86,6 +92,15 @@ function setup(
         h.order.push("abort");
         return new Response(null, { status: 204 });
       case "/api/v1/media/upload-session/s/complete":
+        h.completeBodies.push(body);
+        if (pending > 0) {
+          pending--;
+          options.onPending?.();
+          return new Response(JSON.stringify({ id: "m1", processing_status: "verifying" }), {
+            status: 202,
+            headers: { "Content-Type": "application/json", "Retry-After": "0" },
+          });
+        }
         h.order.push(`complete after ${h.parts.size} parts`);
         return json({ id: "m1", mime_type: "text/plain", url: "/media/m1", size: 10 });
     }
@@ -152,5 +167,21 @@ describe("media.upload multipart", () => {
     const error = await upload(h, { signal: controller.signal }).catch((e: unknown) => e);
     expect((error as Error).message).toBe("stop");
     expect(h.order).toEqual(["abort"]);
+  });
+
+  it("calls complete again while the server verifies the upload", async () => {
+    const h = setup({ pendingCompletes: 2 });
+    const result = await upload(h);
+    expect(result.id).toBe("m1");
+    expect(result.size).toBe(10);
+    expect(h.completeBodies).toEqual(Array(3).fill({ workspace_id: "ws", accept_pending: true }));
+  });
+
+  it("stops waiting for verification when cancelled", async () => {
+    const controller = new AbortController();
+    const h = setup({ pendingCompletes: 5, onPending: () => controller.abort(new Error("stop")) });
+    const error = await upload(h, { signal: controller.signal }).catch((e: unknown) => e);
+    expect((error as Error).message).toBe("stop");
+    expect(h.completeBodies).toHaveLength(1);
   });
 });

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -25,8 +26,12 @@ type fakeMultipart struct {
 	failFirst  map[int]int // part -> status to return on first PUT
 	failAlways int         // status for every PUT of part 2 when non-zero
 	onPut      func(part int)
-	storage    *httptest.Server
-	api        *httptest.Server
+	// pending is how many complete calls answer 202 before the result.
+	pending        int
+	completeBodies []map[string]any
+	onPending      func()
+	storage        *httptest.Server
+	api            *httptest.Server
 }
 
 func newFakeMultipart(t *testing.T) *fakeMultipart {
@@ -105,7 +110,22 @@ func newFakeMultipart(t *testing.T) *fakeMultipart {
 			f.mu.Unlock()
 			w.WriteHeader(http.StatusNoContent)
 		case "/api/v1/media/upload-session/s/complete":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
 			f.mu.Lock()
+			f.completeBodies = append(f.completeBodies, body)
+			if f.pending > 0 {
+				f.pending--
+				onPending := f.onPending
+				f.mu.Unlock()
+				if onPending != nil {
+					onPending()
+				}
+				w.Header().Set("Retry-After", "2")
+				w.WriteHeader(http.StatusAccepted)
+				_, _ = fmt.Fprint(w, `{"id":"m1","processing_status":"verifying"}`)
+				return
+			}
 			f.order = append(f.order, fmt.Sprintf("complete after %d parts", len(f.parts)))
 			f.mu.Unlock()
 			_, _ = fmt.Fprint(w, `{"id":"m1","mime_type":"text/plain","url":"/media/m1","size":10}`)
@@ -217,5 +237,49 @@ func TestUploadMediaMultipartCancelAborts(t *testing.T) {
 	defer f.mu.Unlock()
 	if len(f.order) != 1 || f.order[0] != "abort" {
 		t.Errorf("order = %v, want [abort]", f.order)
+	}
+}
+
+func TestUploadMediaCompletesAfterPendingVerification(t *testing.T) {
+	multipartBackoff = time.Millisecond
+	completePendingMaxDelay = time.Millisecond
+	f := newFakeMultipart(t)
+	f.pending = 2
+	c := New(f.api.URL, "tok")
+	media, err := c.UploadMedia(context.Background(), "ws", writeTemp(t), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if media.ID != "m1" || media.Size != 10 {
+		t.Errorf("media = %+v, want the final result", media)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.completeBodies) != 3 {
+		t.Fatalf("complete calls = %d, want 3", len(f.completeBodies))
+	}
+	for _, body := range f.completeBodies {
+		if body["accept_pending"] != true || body["workspace_id"] != "ws" {
+			t.Errorf("complete body = %v, want accept_pending for ws", body)
+		}
+	}
+}
+
+func TestUploadMediaStopsWaitingForVerificationOnCancel(t *testing.T) {
+	multipartBackoff = time.Millisecond
+	completePendingMaxDelay = time.Hour
+	f := newFakeMultipart(t)
+	f.pending = 5
+	ctx, cancel := context.WithCancel(context.Background())
+	f.onPending = cancel
+	c := New(f.api.URL, "tok")
+	_, err := c.UploadMedia(ctx, "ws", writeTemp(t), "")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.completeBodies) != 1 {
+		t.Errorf("complete calls = %d, want 1", len(f.completeBodies))
 	}
 }

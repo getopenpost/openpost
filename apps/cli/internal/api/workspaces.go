@@ -11,6 +11,7 @@ type Workspace struct {
 	ID                   string    `json:"id"`
 	OrganizationID       string    `json:"organization_id"`
 	OrganizationName     string    `json:"organization_name"`
+	OrganizationRole     string    `json:"organization_role"`
 	Name                 string    `json:"name"`
 	AvatarURL            string    `json:"avatar_url"`
 	Color                string    `json:"color"`

@@ -427,6 +427,24 @@ func TestMemeSuggestionsAreRateLimitedPerAuthenticatedUser(t *testing.T) {
 	require.Equal(t, http.StatusTooManyRequests, response.Code, response.Body.String())
 }
 
+func TestMemeSuggestionsAnswerWithinTheirDeadline(t *testing.T) {
+	t.Parallel()
+
+	require.Less(t, memeSuggestionDeadline, 100*time.Second, "Hosted's proxy closes silent responses at 100 seconds")
+	srv := newMemeHandlerTestServer(t, memeSuggesterFunc(func(ctx context.Context, _ memegeneration.Input) (memegeneration.Result, error) {
+		<-ctx.Done()
+		return memegeneration.Result{}, ctx.Err()
+	}))
+	srv.handler.suggestionDeadline = 50 * time.Millisecond
+	started := time.Now()
+	response := srv.request(t, http.MethodPost, "/api/v1/memes/suggestions", map[string]any{
+		"workspace_id": "ws-1", "idea": "choice", "count": 1,
+	})
+	require.Equal(t, http.StatusServiceUnavailable, response.Code, response.Body.String())
+	require.Contains(t, response.Body.String(), "timed out")
+	require.Less(t, time.Since(started), 5*time.Second)
+}
+
 var _ mediastore.BlobStorage = (*memeMemoryStorage)(nil)
 
 func TestMemeRenderRetainsGIFOverlayAndParent(t *testing.T) {

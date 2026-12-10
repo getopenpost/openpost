@@ -460,7 +460,8 @@ type CreateMediaUploadSessionResponse struct {
 type CompleteMediaUploadSessionInput struct {
 	PathID string `path:"id" doc:"Pending media ID"`
 	Body   struct {
-		WorkspaceID string `json:"workspace_id" doc:"Workspace ID"`
+		WorkspaceID   string `json:"workspace_id" doc:"Workspace ID"`
+		AcceptPending bool   `json:"accept_pending,omitempty" doc:"Allow a 202 response while the server verifies a large upload in the background. Call complete again after Retry-After seconds until it returns 200."`
 	}
 }
 
@@ -488,7 +489,9 @@ type MediaUploadResult struct {
 }
 
 type CompleteMediaUploadSessionOutput struct {
-	Body MediaUploadResult
+	Status     int
+	RetryAfter string `header:"Retry-After" doc:"Seconds to wait before calling complete again, sent with 202"`
+	Body       MediaUploadResult
 }
 
 //nolint:gocyclo
@@ -617,6 +620,17 @@ func (h *MediaHandler) registerMediaUploadSessionRoutes(api huma.API) {
 		Middlewares:  huma.Middlewares{middleware.AuthMiddleware(api, h.authn)},
 		MaxBodyBytes: 4096,
 		Errors:       []int{400, 403, 404},
+		Responses: map[string]*huma.Response{
+			"202": {
+				Description: "The server is still verifying a large upload. Call complete again after Retry-After seconds.",
+				Headers: map[string]*huma.Param{
+					"Retry-After": {Description: "Seconds to wait before calling complete again", Schema: &huma.Schema{Type: "integer"}},
+				},
+				Content: map[string]*huma.MediaType{
+					"application/json": {Schema: &huma.Schema{Ref: "#/components/schemas/MediaUploadResult"}},
+				},
+			},
+		},
 	}, h.completeMediaUploadSession)
 
 	huma.Register(api, huma.Operation{

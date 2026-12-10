@@ -4084,6 +4084,10 @@
 						"readOnly": true,
 						"type": "string"
 					},
+					"accept_pending": {
+						"description": "Allow a 202 response while the server verifies a large upload in the background. Call complete again after Retry-After seconds until it returns 200.",
+						"type": "boolean"
+					},
 					"workspace_id": {
 						"description": "Workspace ID",
 						"type": "string"
@@ -47410,7 +47414,33 @@
 								}
 							}
 						},
-						"description": "OK"
+						"description": "OK",
+						"headers": {
+							"Retry-After": {
+								"schema": {
+									"description": "Seconds to wait before calling complete again, sent with 202",
+									"type": "string"
+								}
+							}
+						}
+					},
+					"202": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MediaUploadResult"
+								}
+							}
+						},
+						"description": "The server is still verifying a large upload. Call complete again after Retry-After seconds.",
+						"headers": {
+							"Retry-After": {
+								"description": "Seconds to wait before calling complete again",
+								"schema": {
+									"type": "integer"
+								}
+							}
+						}
 					},
 					"400": {
 						"content": {

@@ -56,6 +56,13 @@ type MediaAttachment struct {
 	PurgeAfter         time.Time `bun:"purge_after,nullzero" json:"purge_after,omitempty"`
 	TrashReason        string    `bun:"trash_reason,notnull,default:''" json:"trash_reason,omitempty"`
 	CreatedAt          time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
+
+	// A deferred verification job records what it read from a pending direct
+	// upload's stored object, or the stable code of the check it failed.
+	UploadVerifiedSize      int64  `bun:"upload_verified_size,notnull,default:0" json:"-"`
+	UploadVerifiedHash      string `bun:"upload_verified_hash,notnull,default:''" json:"-"`
+	UploadVerifiedPrefix    []byte `bun:"upload_verified_prefix,type:bytea" json:"-"`
+	UploadVerificationError string `bun:"upload_verification_error,notnull,default:''" json:"-"`
 }
 
 // MediaGenerationRecipe keeps the structured inputs used to create a media

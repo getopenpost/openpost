@@ -24,6 +24,7 @@ import (
 	"github.com/openpost/backend/internal/services/mediaanalysis"
 	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/mediastore"
+	"github.com/openpost/backend/internal/services/mediauploadverify"
 	"github.com/openpost/backend/internal/services/videoprojects"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -341,11 +342,14 @@ func (h *MediaHandler) completeMediaUploadSession(ctx context.Context, input *Co
 		return nil, huma.Error400BadRequest(errWorkspaceIDRequired)
 	}
 
-	result, err := h.completeDirectMediaUpload(ctx, userID, workspaceID, input.PathID)
+	result, err := h.completeDirectMediaUpload(ctx, userID, workspaceID, input.PathID, input.Body.AcceptPending)
+	if errors.Is(err, errDirectUploadVerifying) {
+		return &CompleteMediaUploadSessionOutput{Status: http.StatusAccepted, RetryAfter: directUploadVerifyRetryAfterSeconds, Body: result}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	return &CompleteMediaUploadSessionOutput{Body: result}, nil
+	return &CompleteMediaUploadSessionOutput{Status: http.StatusOK, Body: result}, nil
 }
 
 func mediaUploadSessionTTL(size int64) time.Duration {
@@ -369,7 +373,7 @@ func (h *MediaHandler) supportsUploadSessions() bool {
 	return h.storage.Driver() == "local" || h.storage.Driver() == "s3"
 }
 
-func (h *MediaHandler) completeDirectMediaUpload(ctx context.Context, userID, workspaceID, mediaID string) (MediaUploadResult, error) {
+func (h *MediaHandler) completeDirectMediaUpload(ctx context.Context, userID, workspaceID, mediaID string, acceptPending bool) (MediaUploadResult, error) {
 	var result MediaUploadResult
 	media, err := h.loadDirectMediaUpload(ctx, userID, workspaceID, mediaID)
 	if err != nil {
@@ -382,7 +386,13 @@ func (h *MediaHandler) completeDirectMediaUpload(ctx context.Context, userID, wo
 		return mediaUploadResultFromAttachment(media, false), nil
 	}
 
-	inspection, err := h.inspectStoredDirectUpload(ctx, &media)
+	inspection, err := h.inspectStoredDirectUpload(ctx, &media, acceptPending)
+	if errors.Is(err, errDirectUploadVerifying) {
+		result = mediaUploadResultFromAttachment(media, false)
+		result.ProcessingStatus = directUploadVerifyingStatus
+		result.ProcessingProgress = 0
+		return result, err
+	}
 	if err != nil {
 		return result, err
 	}
@@ -419,15 +429,44 @@ func (h *MediaHandler) completeDirectMediaUpload(ctx context.Context, userID, wo
 	return h.completeProjectAssetUpload(ctx, workspaceID, media, fileHash)
 }
 
+// DeferredUploadVerificationBytes is the stored size above which a completion
+// call that accepts a pending answer hands hashing to a background job. Reading
+// a cold object takes longer than a proxy waits for a response.
+var DeferredUploadVerificationBytes int64 = 512 << 20
+
+const (
+	directUploadVerifyingStatus         = "verifying"
+	directUploadVerifyRetryAfterSeconds = "2"
+)
+
+// errDirectUploadVerifying means a background job is still verifying the upload.
+var errDirectUploadVerifying = errors.New("media upload verification is pending")
+
 // inspectStoredDirectUpload assembles a multipart upload when needed, then
-// reads the stored object. Invalid content retires the reservation.
-func (h *MediaHandler) inspectStoredDirectUpload(ctx context.Context, media *models.MediaAttachment) (mediaUploadInspection, error) {
+// inspects the stored object: from a recorded background verification, by
+// requesting one, or by reading it inline. Invalid content retires the
+// reservation.
+func (h *MediaHandler) inspectStoredDirectUpload(ctx context.Context, media *models.MediaAttachment, acceptPending bool) (mediaUploadInspection, error) {
 	if media.MultipartUploadID != "" {
 		if err := h.completeMultipartStorageUpload(ctx, media); err != nil {
 			return mediaUploadInspection{}, err
 		}
 	}
-	inspection, err := h.inspectDirectMediaUpload(ctx, *media)
+	var inspection mediaUploadInspection
+	var err error
+	switch {
+	case media.UploadVerificationError != "" || media.UploadVerifiedHash != "":
+		inspection, err = h.recordedDirectUploadInspection(*media)
+	case acceptPending && media.Size > DeferredUploadVerificationBytes:
+		sizeLimit := mediaUploadSizeLimit(media.AssetKind, media.OriginalFilename, media.MimeType)
+		if err := mediauploadverify.Enqueue(ctx, h.db, media.ID, sizeLimit); err != nil {
+			log.Printf("failed to enqueue verification of media upload %s: %v", media.ID, err)
+			return mediaUploadInspection{}, huma.Error500InternalServerError("failed to verify media upload")
+		}
+		return mediaUploadInspection{}, errDirectUploadVerifying
+	default:
+		inspection, err = h.inspectDirectMediaUpload(ctx, *media)
+	}
 	if err != nil {
 		var validation huma.StatusError
 		if errors.As(err, &validation) && validation.GetStatus() == http.StatusBadRequest {
@@ -653,11 +692,8 @@ func directMediaUploadFinalized(media models.MediaAttachment) bool {
 func (h *MediaHandler) inspectDirectMediaUpload(ctx context.Context, media models.MediaAttachment) (mediaUploadInspection, error) {
 	var inspection mediaUploadInspection
 	sizeLimit := mediaUploadSizeLimit(media.AssetKind, media.OriginalFilename, media.MimeType)
-	if media.Size <= 0 {
-		return inspection, huma.Error400BadRequest("The uploaded file is empty. Choose the file again and retry the upload.")
-	}
-	if media.Size > sizeLimit {
-		return inspection, huma.Error400BadRequest(mediaUploadSizeError(sizeLimit))
+	if err := mediauploadverify.CheckDeclared(media.Size, sizeLimit); err != nil {
+		return inspection, directUploadVerificationError(err, sizeLimit)
 	}
 
 	file, err := h.storage.Open(ctx, filepath.Base(media.FilePath))
@@ -680,33 +716,43 @@ func (h *MediaHandler) inspectDirectMediaUpload(ctx context.Context, media model
 		}
 		hash := sha256.Sum256(content)
 		inspection.FileHash = hex.EncodeToString(hash[:])
-	} else {
-		prefix := make([]byte, 512)
-		prefixBytes, readErr := io.ReadFull(file, prefix)
-		if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
-			return inspection, huma.Error500InternalServerError("failed to read uploaded media")
+		if err := mediauploadverify.CheckRead(inspection.Size, media.Size, sizeLimit); err != nil {
+			return mediaUploadInspection{}, directUploadVerificationError(err, sizeLimit)
 		}
-		prefix = prefix[:prefixBytes]
-		hasher := sha256.New()
-		_, _ = hasher.Write(prefix)
-		remainingBytes, copyErr := io.Copy(hasher, io.LimitReader(file, sizeLimit-int64(prefixBytes)+1))
-		if copyErr != nil {
-			return inspection, huma.Error500InternalServerError("failed to read uploaded media")
-		}
-		inspection.Prefix = prefix
-		inspection.Size = int64(prefixBytes) + remainingBytes
-		inspection.FileHash = hex.EncodeToString(hasher.Sum(nil))
+		return inspection, nil
 	}
-	if inspection.Size > sizeLimit {
-		return mediaUploadInspection{}, huma.Error400BadRequest(mediaUploadSizeError(sizeLimit))
+	streamed, err := mediauploadverify.Stream(file, media.Size, sizeLimit)
+	if err != nil {
+		return mediaUploadInspection{}, directUploadVerificationError(err, sizeLimit)
 	}
-	if inspection.Size == 0 {
-		return mediaUploadInspection{}, huma.Error400BadRequest("The uploaded file is empty. Choose the file again and retry the upload.")
+	return mediaUploadInspection{Prefix: streamed.Prefix, Size: streamed.Size, FileHash: streamed.FileHash}, nil
+}
+
+// recordedDirectUploadInspection rebuilds the inspection a background job
+// recorded, so completion does not read the object again.
+func (h *MediaHandler) recordedDirectUploadInspection(media models.MediaAttachment) (mediaUploadInspection, error) {
+	sizeLimit := mediaUploadSizeLimit(media.AssetKind, media.OriginalFilename, media.MimeType)
+	if media.UploadVerificationError != "" {
+		return mediaUploadInspection{}, directUploadVerificationError(&mediauploadverify.ValidationError{Code: media.UploadVerificationError}, sizeLimit)
 	}
-	if media.Size != inspection.Size {
-		return mediaUploadInspection{}, huma.Error400BadRequest("uploaded media size does not match upload session")
+	return mediaUploadInspection{Prefix: media.UploadVerifiedPrefix, Size: media.UploadVerifiedSize, FileHash: media.UploadVerifiedHash}, nil
+}
+
+// directUploadVerificationError gives a verification failure the response the
+// inline inspection has always returned.
+func directUploadVerificationError(err error, sizeLimit int64) error {
+	var validation *mediauploadverify.ValidationError
+	if !errors.As(err, &validation) {
+		return huma.Error500InternalServerError("failed to read uploaded media")
 	}
-	return inspection, nil
+	switch validation.Code {
+	case mediauploadverify.CodeEmpty:
+		return huma.Error400BadRequest("The uploaded file is empty. Choose the file again and retry the upload.")
+	case mediauploadverify.CodeTooLarge:
+		return huma.Error400BadRequest(mediaUploadSizeError(sizeLimit))
+	default:
+		return huma.Error400BadRequest("uploaded media size does not match upload session")
+	}
 }
 
 func (h *MediaHandler) findDuplicateMedia(ctx context.Context, workspaceID, fileHash, mediaID string) (models.MediaAttachment, bool, error) {

@@ -915,7 +915,11 @@ func main() {
 		planningWorker.SetPlanningRunsService(planningRuns)
 		planningWorker.SetTelemetry(telemetryRecorder)
 		planningWorker.SetDiagnosticsReporter(diagnosticsReporter)
-		laneWorkers = inboxWorkers{publishWorker, collectionWorker, sendWorker, planningWorker}
+		mediaVerifyWorker := queue.NewWorker(db, newWorkerID(), queue.IdleSafetyPoll, nil, tokenManager, storage)
+		mediaVerifyWorker.SetLane(jobregistry.LaneMediaVerify)
+		mediaVerifyWorker.SetTelemetry(telemetryRecorder)
+		mediaVerifyWorker.SetDiagnosticsReporter(diagnosticsReporter)
+		laneWorkers = inboxWorkers{publishWorker, collectionWorker, sendWorker, planningWorker, mediaVerifyWorker}
 
 		worker.SetNotificationService(notificationService)
 		worker.SetOrganizationOwnershipService(organizationOwnershipService)

@@ -123,6 +123,18 @@ export class HttpClient {
   }
 
   /**
+   * Sends an authenticated POST with a JSON body and returns the status, headers and parsed JSON of a 2xx response, for endpoints whose success status carries meaning.
+   * @throws OpenPostError on a non-2xx response, timeout, or network failure.
+   */
+  async postForResponse(
+    path: string,
+    body: unknown,
+  ): Promise<{ status: number; headers: Headers; body: unknown }> {
+    const { response, parsed } = await this.send({ method: "POST", path, body });
+    return { status: response.status, headers: response.headers, body: parsed };
+  }
+
+  /**
    * Sends an authenticated PUT with a JSON body and returns the parsed JSON response.
    * @throws OpenPostError on a non-2xx response, timeout, or network failure.
    */
@@ -257,7 +269,14 @@ export class HttpClient {
     return byteSize(body);
   }
 
-  private async request(options: RequestOptions, attempt = 0): Promise<unknown> {
+  private async request(options: RequestOptions): Promise<unknown> {
+    return (await this.send(options)).parsed;
+  }
+
+  private async send(
+    options: RequestOptions,
+    attempt = 0,
+  ): Promise<{ response: Response; parsed: unknown }> {
     const method = options.method ?? "GET";
     const url = options.url ?? this.buildUrl(options.path ?? "/", options.query);
     const headers: Record<string, string> = {
@@ -312,7 +331,7 @@ export class HttpClient {
       const retryAfterMs = retryAfterMsFromHeaders(response.headers);
       if (this.shouldRetry(response.status, attempt, method)) {
         await sleep(retryAfterMs ?? (attempt === 0 ? 400 : 1200));
-        return this.request(options, attempt + 1);
+        return this.send(options, attempt + 1);
       }
       throw new OpenPostError(
         errorMessageFromBody(parsed, text ? text.slice(0, 300) : `HTTP ${response.status}`),
@@ -324,7 +343,7 @@ export class HttpClient {
         },
       );
     }
-    return parsed;
+    return { response, parsed };
   }
 
   // Only idempotent reads are retried. Replaying a mutation (create,

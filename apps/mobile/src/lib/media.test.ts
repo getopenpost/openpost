@@ -60,6 +60,47 @@ for (const reportedSize of [89216, null]) {
   });
 }
 
+test("uploadAttachment calls complete again while the server verifies the upload", async () => {
+  const completeBodies: unknown[] = [];
+  const client = createClient<paths>({
+    baseUrl: "https://review.invalid/api/v1",
+    fetch: async (request) => {
+      if (new URL(request.url).pathname.endsWith("/complete")) {
+        completeBodies.push(await request.json());
+        if (completeBodies.length < 3) {
+          return Response.json(
+            { id: "video", processing_status: "verifying" },
+            { status: 202, headers: { "Retry-After": "0" } },
+          );
+        }
+        return Response.json({ id: "video" });
+      }
+      return Response.json({
+        media_id: "video",
+        deduped: false,
+        upload: {
+          method: "PUT",
+          url: "https://storage.invalid/video",
+          headers: { "Content-Length": String(actualSize), "Content-Type": "image/webp" },
+        },
+      });
+    },
+  });
+  await uploadAttachment(
+    {
+      localId: "picker",
+      uri: "file:///compressed.webp",
+      mimeType: "image/webp",
+      filename: "clip.webp",
+      size: null,
+    },
+    { client, workspaceId: "workspace" },
+  );
+  expect(completeBodies).toEqual(
+    Array(3).fill({ workspace_id: "workspace", accept_pending: true }),
+  );
+});
+
 test("attachmentSizeError allows a 200 MB video", () => {
   expect(
     attachmentSizeError(

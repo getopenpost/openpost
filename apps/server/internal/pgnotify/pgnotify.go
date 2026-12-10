@@ -34,9 +34,11 @@ const (
 	// ChannelInboxCollect carries a workspace or account id when foreground
 	// inbox activity or a collection schedule changes.
 	ChannelInboxCollect = "op_collect"
+	// ChannelPlanning carries a planning run id when the run is cancelled.
+	ChannelPlanning = "op_planning"
 )
 
-var channels = []string{ChannelInbox, ChannelJobs, ChannelEditorAgent, ChannelGrants, ChannelInboxCollect}
+var channels = []string{ChannelInbox, ChannelJobs, ChannelEditorAgent, ChannelGrants, ChannelInboxCollect, ChannelPlanning}
 
 const maxPayloadBytes = 7999
 

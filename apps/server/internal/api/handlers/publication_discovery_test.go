@@ -15,8 +15,10 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
+	"github.com/openpost/backend/internal/services/planningruns"
 	"github.com/openpost/backend/internal/services/publicationdiscovery"
 	"github.com/openpost/backend/internal/services/sourcecontext"
 	"github.com/openpost/backend/internal/services/voiceprofiles"
@@ -83,10 +85,68 @@ func TestPublicationDiscoveryHandlerKeepsScheduledPostsInRecentContext(t *testin
 	require.NoError(t, err)
 
 	response := publicationDiscoveryRequest(t, server.echo, "web-token", publicationDiscoveryRequestBody())
+	require.Equal(t, http.StatusAccepted, response.Code, response.Body.String())
+	runPendingPlanningJobs(t, server.db, server.runs)
 
-	require.Equal(t, http.StatusBadGateway, response.Code, response.Body.String())
+	run := publicationDiscoveryRun(t, server.echo, decodeDiscoveryRun(t, response).ID)
 	require.True(t, generated, "valid stored planning context must reach the AI provider")
-	require.Contains(t, response.Body.String(), "Publication discovery failed")
+	require.Equal(t, "failed", run.State)
+	require.Equal(t, "Publication discovery failed.", run.ErrorMessage)
+}
+
+func TestPublicationDiscoveryAnswersBeforeTheProviderAndCompletesInTheJob(t *testing.T) {
+	t.Parallel()
+	stub := &publicationDiscoveryStub{result: publicationDiscoveryHandlerResult()}
+	server := newPublicationDiscoveryTestServer(t, stub)
+
+	started := time.Now()
+	response := publicationDiscoveryRequest(t, server.echo, "web-token", publicationDiscoveryRequestBody())
+	require.Equal(t, http.StatusAccepted, response.Code, response.Body.String())
+	require.Less(t, time.Since(started), 5*time.Second)
+	queued := decodeDiscoveryRun(t, response)
+	require.Equal(t, "queued", queued.State)
+	require.Nil(t, queued.Result)
+	require.Zero(t, stub.calls, "the request must not wait on the provider")
+
+	runPendingPlanningJobs(t, server.db, server.runs)
+	run := publicationDiscoveryRun(t, server.echo, queued.ID)
+	require.Equal(t, "ready", run.State)
+	require.NotNil(t, run.Result)
+	require.Len(t, run.Result.Opportunities, 1)
+	require.Equal(t, 1, stub.calls)
+	require.Equal(t, "developer tools", stub.input.Focus)
+	require.Equal(t, []string{"linkedin", "x"}, stub.input.Platforms)
+
+	repeated := publicationDiscoveryRun(t, server.echo, queued.ID)
+	require.Equal(t, run.Revision, repeated.Revision)
+}
+
+func decodeDiscoveryRun(t *testing.T, response *httptest.ResponseRecorder) PublicationDiscoveryRun {
+	t.Helper()
+	var run PublicationDiscoveryRun
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &run), response.Body.String())
+	return run
+}
+
+func publicationDiscoveryRun(t *testing.T, e *echo.Echo, id string) PublicationDiscoveryRun {
+	t.Helper()
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1"+publicationDiscoveryPath+"/"+id, nil)
+	request.Header.Set("Authorization", "Bearer web-token")
+	response := httptest.NewRecorder()
+	e.ServeHTTP(response, request)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	return decodeDiscoveryRun(t, response)
+}
+
+// runPendingPlanningJobs runs queued planning jobs the way the worker does.
+func runPendingPlanningJobs(t *testing.T, db *bun.DB, runs *planningruns.Service) {
+	t.Helper()
+	var jobs []models.Job
+	require.NoError(t, db.NewSelect().Model(&jobs).Where("type = ? AND status = ?", jobregistry.TypePlanningRun, jobregistry.StatusPending).Scan(t.Context()))
+	require.NotEmpty(t, jobs)
+	for _, job := range jobs {
+		require.NoError(t, runs.HandleJob(t.Context(), job.Payload))
+	}
 }
 
 func TestPublicationDiscoveryHandlerRejectsCredentialCrossingAndViewers(t *testing.T) {
@@ -115,6 +175,7 @@ type publicationDiscoveryTestServer struct {
 	echo    *echo.Echo
 	db      *bun.DB
 	handler *PublicationDiscoveryHandler
+	runs    *planningruns.Service
 }
 
 func newPublicationDiscoveryTestServer(
@@ -158,8 +219,11 @@ func newPublicationDiscoveryTestServer(
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	handler := NewPublicationDiscoveryHandler(db, publicationDiscoveryAuthenticator{}, discoverer)
+	runs := planningruns.New(db)
+	runs.Register(planningruns.KindDiscovery, publicationdiscovery.RunExecutor(discoverer), "Publication discovery failed.")
+	handler.SetPlanningRuns(runs)
 	handler.RegisterRoutes(api)
-	return &publicationDiscoveryTestServer{echo: e, db: db, handler: handler}
+	return &publicationDiscoveryTestServer{echo: e, db: db, handler: handler, runs: runs}
 }
 
 func publicationDiscoveryRequest(

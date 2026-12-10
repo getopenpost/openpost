@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/planningruns"
 	"github.com/openpost/backend/internal/services/publicationbuilder"
 	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/services/voiceprofiles"
@@ -56,7 +58,7 @@ type PublicationBuildHandler struct {
 	db                 *bun.DB
 	auth               middleware.Authenticator
 	application        publicationBuildApplication
-	planner            *publicationbuilder.Service
+	planningRuns       *planningruns.Service
 	publications       publicationbuilder.PublicationApplication
 	capabilityResolver *CapabilityResolverHandler
 	voices             *voiceprofiles.Service
@@ -72,8 +74,8 @@ func (h *PublicationBuildHandler) SetCapabilityResolver(resolver *CapabilityReso
 	h.capabilityResolver = resolver
 }
 
-func (h *PublicationBuildHandler) SetPlanner(planner *publicationbuilder.Service) {
-	h.planner = planner
+func (h *PublicationBuildHandler) SetPlanningRuns(runs *planningruns.Service) {
+	h.planningRuns = runs
 }
 
 func NewPublicationBuildHandler(
@@ -121,13 +123,29 @@ type PublicationBuildOutput struct {
 }
 
 type PlanPublicationAnglesInput struct {
-	Body CreatePublicationBuildBody
+	IdempotencyKey string `header:"Idempotency-Key" maxLength:"160" doc:"Optional key that returns the original plan when a request is repeated"`
+	Body           CreatePublicationBuildBody
 }
 
-type PlanPublicationAnglesOutput struct {
-	Body struct {
-		Angles []publicationbuilder.AngleOption `json:"angles"`
-	}
+// PublicationAnglePlan is a direction planning run. Poll it until state is
+// ready, failed or cancelled; angles are present only when ready.
+type PublicationAnglePlan struct {
+	ID           string                           `json:"id"`
+	WorkspaceID  string                           `json:"workspace_id"`
+	State        string                           `json:"state" enum:"queued,running,ready,failed,cancelled"`
+	Revision     int                              `json:"revision"`
+	Angles       []publicationbuilder.AngleOption `json:"angles"`
+	ErrorMessage string                           `json:"error_message,omitempty"`
+	CreatedAt    time.Time                        `json:"created_at"`
+	UpdatedAt    time.Time                        `json:"updated_at"`
+}
+
+type PublicationAnglePlanOutput struct {
+	Body PublicationAnglePlan
+}
+
+type PublicationAnglePlanPathInput struct {
+	ID string `path:"id" maxLength:"64"`
 }
 
 type CommitPublicationBuildOutput struct {
@@ -174,9 +192,21 @@ func (h *PublicationBuildHandler) RegisterRoutes(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "plan-publication-angles", Method: http.MethodPost, Path: publicationBuildsPath + "/angles",
 		Summary: "Plan creative directions", Tags: []string{publicationBuildsTag},
-		Errors:      []int{400, 403, 429, 503},
-		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
+		Description:   "Starts a background plan and returns at once. Poll GET /publication-builds/angles/{id} until it is ready.",
+		DefaultStatus: http.StatusAccepted,
+		Errors:        []int{400, 403, 409, 429, 503},
+		Middlewares:   huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, h.planAngles)
+	huma.Register(api, huma.Operation{
+		OperationID: "get-publication-angle-plan", Method: http.MethodGet, Path: publicationBuildsPath + "/angles/{id}",
+		Summary: "Get a creative direction plan", Tags: []string{publicationBuildsTag}, Errors: []int{403, 404, 503},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
+	}, h.getAnglePlan)
+	huma.Register(api, huma.Operation{
+		OperationID: "cancel-publication-angle-plan", Method: http.MethodPost, Path: publicationBuildsPath + "/angles/{id}/cancel",
+		Summary: "Cancel a creative direction plan", Tags: []string{publicationBuildsTag}, Errors: []int{403, 404, 503},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
+	}, h.cancelAnglePlan)
 	huma.Register(api, huma.Operation{
 		OperationID: "create-publication-build", Method: http.MethodPost, Path: publicationBuildsPath,
 		Summary: "Build destination-native posts", Tags: []string{publicationBuildsTag},
@@ -253,8 +283,8 @@ func (h *PublicationBuildHandler) commitOption(ctx context.Context, input *Commi
 func (h *PublicationBuildHandler) planAngles(
 	ctx context.Context,
 	input *PlanPublicationAnglesInput,
-) (*PlanPublicationAnglesOutput, error) {
-	if h.planner == nil {
+) (*PublicationAnglePlanOutput, error) {
+	if !h.planningRuns.Available(planningruns.KindAngles) {
 		return nil, huma.Error503ServiceUnavailable("AI direction planning is not configured")
 	}
 	userID := strings.TrimSpace(middleware.GetUserID(ctx))
@@ -268,42 +298,70 @@ func (h *PublicationBuildHandler) planAngles(
 	if err != nil {
 		return nil, err
 	}
-	if len(prepared.ContextURLs) > 0 || len(prepared.Assets) > 0 {
-		if h.application == nil {
-			return nil, huma.Error503ServiceUnavailable("AI source loading is not configured")
-		}
-		prepared.Input, err = h.application.ResolvePlanningInput(
-			ctx,
-			prepared.WorkspaceID,
-			prepared.Input,
-			prepared.ContextURLs,
-			prepared.Assets,
-		)
-		if err != nil {
-			return nil, huma.Error400BadRequest("One of the selected sources could not be read")
-		}
-	}
-	voice := publicationbuilder.VoiceSnapshot{}
-	if len(prepared.Input.Destinations) > 0 {
-		voice = prepared.Input.Destinations[0].Voice
-	}
-	angles, err := h.planner.PlanAngles(ctx, publicationbuilder.AngleInput{
-		Idea:         prepared.Input.Idea,
-		Sources:      prepared.Input.Sources,
-		Destinations: prepared.Input.Destinations,
-		Voice:        voice,
-		Parts:        prepared.Input.Parts,
-		Images:       prepared.Input.Images,
-		Files:        prepared.Input.Files,
-		Audio:        prepared.Input.Audio,
-		Videos:       prepared.Input.Videos,
+	run, err := h.planningRuns.Create(ctx, workspaceActor(ctx, userID), prepared.WorkspaceID, planningruns.KindAngles, input.IdempotencyKey, publicationbuilder.AnglePlanRequest{
+		Input: prepared.Input, ContextURLs: prepared.ContextURLs, Assets: prepared.Assets,
 	})
 	if err != nil {
-		return nil, huma.Error503ServiceUnavailable("AI directions could not be created")
+		return nil, planningRunError(err, "AI direction planning")
 	}
-	output := &PlanPublicationAnglesOutput{}
-	output.Body.Angles = angles
-	return output, nil
+	return anglePlanOutput(run)
+}
+
+func (h *PublicationBuildHandler) getAnglePlan(ctx context.Context, input *PublicationAnglePlanPathInput) (*PublicationAnglePlanOutput, error) {
+	if h.planningRuns == nil {
+		return nil, huma.Error503ServiceUnavailable("AI direction planning is not configured")
+	}
+	userID := strings.TrimSpace(middleware.GetUserID(ctx))
+	run, err := h.planningRuns.Get(ctx, workspaceActor(ctx, userID), planningruns.KindAngles, input.ID)
+	if err != nil {
+		return nil, planningRunError(err, "AI direction planning")
+	}
+	return anglePlanOutput(run)
+}
+
+func (h *PublicationBuildHandler) cancelAnglePlan(ctx context.Context, input *PublicationAnglePlanPathInput) (*PublicationAnglePlanOutput, error) {
+	if h.planningRuns == nil {
+		return nil, huma.Error503ServiceUnavailable("AI direction planning is not configured")
+	}
+	userID := strings.TrimSpace(middleware.GetUserID(ctx))
+	run, err := h.planningRuns.Cancel(ctx, workspaceActor(ctx, userID), planningruns.KindAngles, input.ID)
+	if err != nil {
+		return nil, planningRunError(err, "AI direction planning")
+	}
+	return anglePlanOutput(run)
+}
+
+func anglePlanOutput(run planningruns.Run) (*PublicationAnglePlanOutput, error) {
+	angles := []publicationbuilder.AngleOption{}
+	if run.Result != nil {
+		if err := json.Unmarshal(run.Result, &angles); err != nil {
+			return nil, huma.Error503ServiceUnavailable("AI directions could not be read")
+		}
+	}
+	return &PublicationAnglePlanOutput{Body: PublicationAnglePlan{
+		ID: run.ID, WorkspaceID: run.WorkspaceID, State: run.State, Revision: run.Revision, Angles: angles,
+		ErrorMessage: run.ErrorMessage, CreatedAt: run.CreatedAt, UpdatedAt: run.UpdatedAt,
+	}}, nil
+}
+
+// planningRunError maps planning run admission and read errors for feature.
+func planningRunError(err error, feature string) error {
+	switch {
+	case errors.Is(err, planningruns.ErrNotFound):
+		return huma.Error404NotFound(feature + " request not found")
+	case errors.Is(err, planningruns.ErrAccess):
+		return huma.Error403Forbidden("workspace editor role required")
+	case errors.Is(err, planningruns.ErrConflict):
+		return huma.Error409Conflict("Idempotency-Key was already used for a different request")
+	case errors.Is(err, planningruns.ErrCapacity):
+		return huma.Error429TooManyRequests("Too many AI requests are still running; try again shortly")
+	case errors.Is(err, planningruns.ErrInvalid):
+		return huma.Error400BadRequest("Idempotency-Key must contain 8 to 160 characters")
+	case errors.Is(err, planningruns.ErrUnavailable):
+		return huma.Error503ServiceUnavailable(feature + " is not configured")
+	default:
+		return huma.Error503ServiceUnavailable(feature + " is unavailable")
+	}
 }
 
 func (h *PublicationBuildHandler) create(

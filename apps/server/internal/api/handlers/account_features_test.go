@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -106,6 +108,65 @@ func seedAccount(t *testing.T, db *bun.DB, id, workspaceID, grantedScopes string
 		AccessTokenEnc: []byte("tok"), GrantedScopes: grantedScopes, IsActive: true,
 	}).Exec(t.Context())
 	require.NoError(t, err)
+}
+
+type countingPlanPolicy struct{ calls atomic.Int32 }
+
+func (p *countingPlanPolicy) Allowed(context.Context, string, string) (bool, string) {
+	p.calls.Add(1)
+	return true, ""
+}
+
+type countingQueryHook struct{ queries atomic.Int32 }
+
+func (h *countingQueryHook) BeforeQuery(ctx context.Context, _ *bun.QueryEvent) context.Context {
+	h.queries.Add(1)
+	return ctx
+}
+
+func (*countingQueryHook) AfterQuery(context.Context, *bun.QueryEvent) {}
+
+// Listing account features must cost the same number of database queries and
+// plan checks for one account as for many, while each account keeps its own
+// stored choice.
+func TestAccountFeatureReadCostDoesNotGrowWithAccounts(t *testing.T) {
+	t.Parallel()
+	srv := newAccountFeaturesTestServer(t, nil)
+	policy := &countingPlanPolicy{}
+	srv.service.SetPlanPolicy(policy)
+	hook := &countingQueryHook{}
+	srv.db.AddQueryHook(hook)
+	ids := []string{"acct-1", "acct-2", "acct-3", "acct-4", "acct-5", "acct-6"}
+	for _, id := range ids {
+		seedAccount(t, srv.db, id, "ws-1", "")
+	}
+	_, err := srv.db.NewInsert().Model(&models.AccountFeature{
+		SocialAccountID: "acct-4", WorkspaceID: "ws-1", Feature: accountfeatures.FeatureAnalytics,
+		Enabled: true, Source: "user", DecidedByUserID: "user-1",
+	}).Exec(t.Context())
+	require.NoError(t, err)
+
+	read := func(accounts []string) []FeatureStateResponse {
+		hook.queries.Store(0)
+		policy.calls.Store(0)
+		path := "/api/v1/account-features?workspace_id=ws-1&account_ids=" + strings.Join(accounts, ",")
+		response := srv.request(t, http.MethodGet, path, nil)
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		var features []FeatureStateResponse
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &features))
+		require.Len(t, features, len(accounts)*len(accountfeatures.ValidFeatures))
+		return features
+	}
+	read(ids[:1])
+	queriesForOne, plansForOne := hook.queries.Load(), policy.calls.Load()
+	features := read(ids)
+	require.Equal(t, queriesForOne, hook.queries.Load(), "database queries grew with the number of accounts")
+	require.Equal(t, plansForOne, policy.calls.Load(), "plan checks grew with the number of accounts")
+	for _, feature := range features {
+		stored := feature.SocialAccountID == "acct-4" && feature.Feature == accountfeatures.FeatureAnalytics
+		require.Equal(t, stored, feature.StoredExists, "%s %s", feature.SocialAccountID, feature.Feature)
+		require.Equal(t, stored, feature.StoredEnabled, "%s %s", feature.SocialAccountID, feature.Feature)
+	}
 }
 
 func TestYouTubeEngagementRequiresCommentPermission(t *testing.T) {

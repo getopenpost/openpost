@@ -251,16 +251,36 @@ func validateAccountOwnership(byID map[string]models.SocialAccount, workspaceID 
 	return nil
 }
 
+// buildResolvedFeatures reads every stored choice in one query and asks the
+// plan policy once per workspace and feature, so listing accounts costs the
+// same number of queries however many accounts a workspace has.
 func (s *Service) buildResolvedFeatures(ctx context.Context, byID map[string]models.SocialAccount, ids []string) ([]ResolvedFeature, error) {
+	var stored []models.AccountFeature
+	if err := s.db.NewSelect().Model(&stored).Where("social_account_id IN (?)", bun.List(ids)).Scan(ctx); err != nil {
+		return nil, err
+	}
+	type choiceKey struct{ accountID, feature string }
+	choices := make(map[choiceKey]*models.AccountFeature, len(stored))
+	for i := range stored {
+		choices[choiceKey{stored[i].SocialAccountID, stored[i].Feature}] = &stored[i]
+	}
+	type planKey struct{ workspaceID, feature string }
+	type planDecision struct {
+		allowed bool
+		reason  string
+	}
+	plans := map[planKey]planDecision{}
 	result := make([]ResolvedFeature, 0, len(ids)*len(ValidFeatures))
 	for _, id := range ids {
 		acc := byID[id]
 		for _, feature := range ValidFeatures {
-			resolved, err := s.resolveOne(ctx, acc, feature)
-			if err != nil {
-				return nil, err
+			key := planKey{acc.WorkspaceID, feature}
+			plan, ok := plans[key]
+			if !ok {
+				plan.allowed, plan.reason = s.planAllows(ctx, acc.WorkspaceID, feature)
+				plans[key] = plan
 			}
-			result = append(result, resolved)
+			result = append(result, s.resolveWith(ctx, acc, feature, choices[choiceKey{acc.ID, feature}], plan.allowed, plan.reason))
 		}
 	}
 	return result, nil
@@ -551,11 +571,7 @@ func (s *Service) enqueueGrowthDiscoveryTx(ctx context.Context, tx bun.Tx, works
 
 func (s *Service) resolveOne(ctx context.Context, account models.SocialAccount, feature string) (ResolvedFeature, error) {
 	feature = strings.TrimSpace(feature)
-	required, missing, unavailable, supported := s.supportFor(ctx, account, feature)
-	allowed, planReason := true, ""
-	if s.planPolicy != nil {
-		allowed, planReason = s.planPolicy.Allowed(ctx, account.WorkspaceID, feature)
-	}
+	allowed, planReason := s.planAllows(ctx, account.WorkspaceID, feature)
 	var pref *models.AccountFeature
 	var pf models.AccountFeature
 	err := s.db.NewSelect().Model(&pf).Where("social_account_id = ? AND feature = ?", account.ID, feature).Scan(ctx)
@@ -564,6 +580,20 @@ func (s *Service) resolveOne(ctx context.Context, account models.SocialAccount, 
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return ResolvedFeature{}, err
 	}
+	return s.resolveWith(ctx, account, feature, pref, allowed, planReason), nil
+}
+
+func (s *Service) planAllows(ctx context.Context, workspaceID, feature string) (bool, string) {
+	if s.planPolicy == nil {
+		return true, ""
+	}
+	return s.planPolicy.Allowed(ctx, workspaceID, feature)
+}
+
+// resolveWith combines provider support, the plan decision and the stored
+// choice for one account feature. pref is nil when no choice is stored.
+func (s *Service) resolveWith(ctx context.Context, account models.SocialAccount, feature string, pref *models.AccountFeature, allowed bool, planReason string) ResolvedFeature {
+	required, missing, unavailable, supported := s.supportFor(ctx, account, feature)
 	availability, reason, unavailable := resolveAvailability(supported, allowed, missing, planReason, unavailable)
 	storedExists := pref != nil
 	storedEnabled := storedExists && pref.Enabled
@@ -586,7 +616,7 @@ func (s *Service) resolveOne(ctx context.Context, account models.SocialAccount, 
 		Source:            source,
 		DecidedAt:         decidedAt,
 		EffectiveEnabled:  effective,
-	}, nil
+	}
 }
 
 func resolveAvailability(supported, allowed bool, missing []string, planReason, unavailable string) (string, string, string) {

@@ -751,6 +751,13 @@ func (w *BackgroundWorker) pruneFinishedJobs(ctx context.Context) {
 	if pruned > 0 {
 		log.Printf("[Worker %s] pruned %d finished job(s) past retention\n", w.workerID, pruned)
 	}
+	runs, err := planningruns.PruneFinished(ctx, w.db, time.Now().UTC())
+	if err != nil && ctx.Err() == nil {
+		log.Printf("[Worker %s] failed to prune finished planning runs: %v\n", w.workerID, err)
+	}
+	if runs > 0 {
+		log.Printf("[Worker %s] pruned %d finished planning run(s) past retention\n", w.workerID, runs)
+	}
 }
 
 // recoverStaleJobs applies each job kind's recovery policy to this lane's jobs

@@ -393,6 +393,7 @@ func TestWorkspaceJSONProjectionMatchesOpenAPI(t *testing.T) {
 		"id": "ws_1",
 		"organization_id": "org_1",
 		"organization_name": "Acme",
+		"organization_role": "owner",
 		"name": "Acme workspace",
 		"avatar_url": "https://example.com/avatar.png",
 		"color": "dither",

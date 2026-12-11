@@ -33,7 +33,15 @@ export function accountSoftwareName(account: SocialAccount): string {
 	return getPlatformName(software);
 }
 
+export function destinationPlatformName(
+	account: Pick<SocialAccount, 'platform' | 'publishing_backend'>
+): string {
+	if (account.publishing_backend === 'zernio') return m.accounts_zernio_platform();
+	return getPlatformName(account.platform);
+}
+
 export function accountPlatformName(account: SocialAccount, entries: ProviderEntry[]): string {
+	if (account.publishing_backend === 'zernio') return destinationPlatformName(account);
 	const softwareName = accountSoftwareName(account);
 	if (softwareName) return softwareName;
 	const provider = entries.find(
@@ -198,12 +206,20 @@ export function providerReadinessMessage(provider: ProviderEntry): string {
 	return readinessStateMessage(providerReadiness(provider).state, providerTitle(provider));
 }
 
+export function offersZernio(provider: ProviderEntry): boolean {
+	return provider.platform === 'instagram' && provider.zernio_available === true;
+}
+
 export function providerCanConnect(provider: ProviderEntry): boolean {
-	return provider.status !== 'planned' && providerReadiness(provider).canProceed;
+	return (
+		provider.status !== 'planned' &&
+		(providerReadiness(provider).canProceed || offersZernio(provider))
+	);
 }
 
 export function providerNeedsAdminSetup(provider: ProviderEntry): boolean {
 	if (provider.status === 'planned') return true;
+	if (offersZernio(provider)) return false;
 	const action = providerReadiness(provider).action;
 	return action === 'configure' || action === 'contact_admin';
 }

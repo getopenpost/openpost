@@ -1360,6 +1360,9 @@
 		});
 	}
 	function settingsForAccount(account: SocialAccount): ComposerSettings {
+		// Native Instagram defaults (including the legacy text_card=off added
+		// during hydration) are not settings on Zernio's image-only destination.
+		if (account.publishing_backend === 'zernio') return {};
 		const defaults: ComposerSettings = supportsTextCards(getPlatformKey(account.platform))
 			? { text_card: 'text_only' }
 			: {};
@@ -1417,7 +1420,9 @@
 
 		return composerDestinationSettings(
 			getPlatformKey(account.platform),
-			resolved?.output_profile ? (resolved.settings ?? []) : undefined,
+			resolved?.output_profile || account.publishing_backend === 'zernio'
+				? (resolved?.settings ?? [])
+				: undefined,
 			capabilities,
 			requestedOutputProfiles[account.id] || resolved?.output_profile || ''
 		).filter((field) => {
@@ -1966,6 +1971,9 @@
 		account: SocialAccount,
 		presentation: ProviderReadinessPresentation
 	): string {
+		if (account.publishing_backend === 'zernio' && presentation.state === 'reconnect_required') {
+			return m.accounts_zernio_check_connection();
+		}
 		return readinessStateMessage(presentation.state, getPlatformName(account.platform));
 	}
 
@@ -3074,6 +3082,7 @@
 	}
 
 	function mediaRequirement(account: SocialAccount) {
+		if (account.publishing_backend === 'zernio') return 'image';
 		return destinationMediaRequirement(getPlatformKey(account.platform), capabilities);
 	}
 	const accountConstraints = $derived.by((): Record<string, string> => {
@@ -3083,7 +3092,14 @@
 				const requirement = mediaRequirement(account);
 				if (!requirement) return [];
 				return [
-					[account.id, requirement === 'video' ? m.compose_needs_video() : m.compose_needs_media()]
+					[
+						account.id,
+						requirement === 'image'
+							? m.accounts_zernio_image()
+							: requirement === 'video'
+								? m.compose_needs_video()
+								: m.compose_needs_media()
+					]
 				];
 			})
 		);
@@ -3213,6 +3229,7 @@
 	}
 
 	function accountUsesManualFormat(account: SocialAccount): boolean {
+		if (account.publishing_backend === 'zernio') return false;
 		return ['instagram', 'facebook', 'tiktok'].includes(getPlatformKey(account.platform));
 	}
 

@@ -209,6 +209,49 @@ describe('Social Set request ownership', () => {
 		});
 	});
 
+	it('distinguishes the same Instagram handle and offers native presets only for direct login', async () => {
+		const existing = socialSet('workspace-a');
+		existing.accounts = ['direct', 'imported'].map((social_account_id, display_order) => ({
+			social_account_id,
+			display_order,
+			platform: 'instagram'
+		}));
+		queryClient.setQueryData(openPostQueryKeys.socialSets('workspace-a'), [existing]);
+		installResolvedReads();
+		const screen = await render(SocialSetControl, {
+			workspaceId: 'workspace-a',
+			accounts: [
+				socialAccount('direct', 'instagram', 'orchard'),
+				{
+					...socialAccount('imported', 'instagram', 'orchard'),
+					publishing_backend: 'zernio'
+				}
+			],
+			capabilities: [capability('instagram', 'instagram.reel', 'Reel')],
+			selectedSetId: existing.id,
+			onApply: vi.fn()
+		});
+		await screen.getByTestId('composer-account-control').click();
+		await expect
+			.element(
+				screen.getByRole('checkbox', {
+					name: '@orchard, Instagram',
+					exact: true
+				})
+			)
+			.toBeVisible();
+		await expect
+			.element(
+				screen.getByRole('checkbox', {
+					name: '@orchard, Instagram via Zernio'
+				})
+			)
+			.toBeVisible();
+		await screen.getByRole('button', { name: 'Manage Social Sets' }).click();
+		await expect.element(screen.getByRole('dialog')).toBeVisible();
+		expect(screen.getByRole('button', { name: /Default format/ }).elements()).toHaveLength(1);
+	});
+
 	it('keeps Automatic free of format-specific presets', async () => {
 		const existing = socialSet('workspace-a');
 		existing.accounts = [{ social_account_id: 'acc-1', platform: 'x', display_order: 0 }];

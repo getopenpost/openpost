@@ -36,8 +36,24 @@ export function accountSoftwareName(account: SocialAccount): string {
 export function destinationPlatformName(
 	account: Pick<SocialAccount, 'platform' | 'publishing_backend'>
 ): string {
-	if (account.publishing_backend === 'zernio') return m.accounts_zernio_platform();
-	return getPlatformName(account.platform);
+	const platform = getPlatformName(account.platform);
+	return account.publishing_backend === 'zernio'
+		? m.accounts_zernio_platform({ platform })
+		: platform;
+}
+
+export function destinationAccountLabel(
+	account: Pick<
+		SocialAccount,
+		'account_username' | 'platform' | 'slug' | 'account_id' | 'publishing_backend'
+	>
+): string {
+	return formatAccountPlatformLabel(
+		formatSocialAccountName(account.account_username, account.platform) ||
+			account.slug ||
+			account.account_id,
+		destinationPlatformName(account)
+	);
 }
 
 export function accountPlatformName(account: SocialAccount, entries: ProviderEntry[]): string {
@@ -206,20 +222,20 @@ export function providerReadinessMessage(provider: ProviderEntry): string {
 	return readinessStateMessage(providerReadiness(provider).state, providerTitle(provider));
 }
 
-export function offersZernio(provider: ProviderEntry): boolean {
+export function offersInstagramImport(provider: ProviderEntry): boolean {
 	return provider.platform === 'instagram' && provider.zernio_available === true;
 }
 
 export function providerCanConnect(provider: ProviderEntry): boolean {
 	return (
 		provider.status !== 'planned' &&
-		(providerReadiness(provider).canProceed || offersZernio(provider))
+		(providerReadiness(provider).canProceed || offersInstagramImport(provider))
 	);
 }
 
 export function providerNeedsAdminSetup(provider: ProviderEntry): boolean {
 	if (provider.status === 'planned') return true;
-	if (offersZernio(provider)) return false;
+	if (offersInstagramImport(provider)) return false;
 	const action = providerReadiness(provider).action;
 	return action === 'configure' || action === 'contact_admin';
 }

@@ -185,6 +185,29 @@ describe('publication composer payloads', () => {
 		});
 	});
 
+	it('does not inject native link or thumbnail settings into Zernio drafts before resolution', () => {
+		const payload = buildPublicationPayload({
+			mode: 'post',
+			workspaceId: 'ws',
+			accounts: [
+				{ id: 'native', platform: 'youtube' },
+				{ id: 'external', platform: 'youtube', publishing_backend: 'zernio' }
+			],
+			fields: { postText: 'Watch', linkUrl: 'https://example.com' },
+			media: [{ id: 'video', mimeType: 'video/mp4' }],
+			thumbnailMediaId: 'cover',
+			settingsByAccount: { external: { privacy: 'private', notify_subscribers: false } }
+		});
+		expect(payload.renditions[0].settings).toEqual({
+			url: 'https://example.com',
+			thumbnail_media_id: 'cover'
+		});
+		expect(payload.renditions[1].settings).toEqual({
+			privacy: 'private',
+			notify_subscribers: false
+		});
+	});
+
 	it('drops provider settings left over from a previous format', () => {
 		const payload = buildPublicationPayload({
 			mode: 'post',

@@ -16,3 +16,20 @@ export function settingLabel(setting: SettingDefinition): string {
 	const messageKey = setting.message_key.replaceAll('.', '_');
 	return messageRegistry[messageKey]?.() ?? setting.label;
 }
+
+export function staticAudienceLabel(
+	setting: SettingDefinition,
+	option: string
+): string | undefined {
+	if (setting.key !== 'privacy_level' || setting.options_source) return;
+	switch (option) {
+		case 'PUBLIC_TO_EVERYONE':
+			return m.accounts_zernio_audience_everyone();
+		case 'MUTUAL_FOLLOW_FRIENDS':
+			return m.accounts_zernio_audience_friends();
+		case 'FOLLOWER_OF_CREATOR':
+			return m.analytics_summary_followers();
+		case 'SELF_ONLY':
+			return m.accounts_zernio_audience_self();
+	}
+}

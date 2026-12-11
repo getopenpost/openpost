@@ -167,37 +167,92 @@ async function openInstagram({
 	return { workspace, onConnected, onAccountsChanged };
 }
 
-const viaZernio = () => page.getByRole('button', { name: /Import from Zernio/ });
+const viaZernio = () =>
+	page.getByRole('dialog').getByRole('button', { name: /Import from Zernio/ });
 const findAccounts = () => page.getByRole('button', { name: 'Find accounts' });
 
 it('keeps native Instagram sign-in options when Zernio is unavailable', async () => {
 	await openInstagram({ native: true, available: false });
 	await expect.element(page.getByRole('button', { name: /Continue with Instagram/ })).toBeEnabled();
 	await expect.element(page.getByRole('button', { name: /Continue with Facebook/ })).toBeEnabled();
-	await expect.element(viaZernio()).not.toBeInTheDocument();
+	await expect
+		.element(page.getByRole('button', { name: /Import from Zernio/ }))
+		.not.toBeInTheDocument();
 });
 
-it('imports only selected Zernio accounts without native setup and returns OpenPost IDs', async () => {
+it('offers one workspace import alongside native Bluesky sign-in', async () => {
+	const workspace = setupWorkspace(true);
+	vi.spyOn(client, 'GET').mockImplementation(async (path) => ({
+		response: new Response(),
+		data:
+			path === '/accounts'
+				? []
+				: [
+						{
+							platform: 'bluesky',
+							display_name: 'Bluesky',
+							auth_mode: 'app_password',
+							configured: true,
+							status: 'available',
+							readiness: { state: 'healthy', connectable: true },
+							zernio_available: true
+						}
+					]
+	}));
+	render(AccountManagement, {
+		workspace,
+		workspaces: [workspace],
+		links,
+		onContinue: vi.fn(),
+		onAccountsChanged: vi.fn(),
+		connectOnly: true
+	});
+	const connect = page
+		.getByTestId('provider-card-bluesky')
+		.getByRole('button', { name: 'Connect' });
+	await expect.element(connect).toBeVisible();
+	await page.getByRole('button', { name: 'Import from Zernio', exact: true }).click();
+	await expect.element(page.getByLabelText('Zernio API key')).toBeVisible();
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	await connect.click();
+	await expect.element(page.getByRole('dialog', { name: 'Connect Bluesky' })).toBeVisible();
+});
+
+it('imports selected accounts across networks with a single Zernio key and returns OpenPost IDs', async () => {
 	const { workspace, onConnected } = await openInstagram();
-	const selected = { id: 'remote-1', username: 'orchard', connected: false };
+	const instagram = {
+		id: 'remote-1',
+		platform: 'instagram',
+		username: 'orchard',
+		connected: false
+	};
+	const linkedin = { id: 'remote-2', platform: 'linkedin', username: 'orchard', connected: false };
 	const post = vi
 		.spyOn(client, 'POST')
 		.mockResolvedValueOnce({
 			response: new Response(),
 			data: {
-				accounts: [selected, { id: 'remote-2', username: 'field', connected: false }]
+				accounts: [
+					instagram,
+					linkedin,
+					{ id: 'remote-3', platform: 'youtube', username: 'field', connected: false }
+				]
 			}
 		})
 		.mockResolvedValueOnce({
 			response: new Response(),
 			data: {
-				accounts: [{ ...selected, connected: true, social_account_id: 'local-1' }]
+				accounts: [
+					{ ...instagram, connected: true, social_account_id: 'local-1' },
+					{ ...linkedin, connected: true, social_account_id: 'local-2' }
+				]
 			}
 		});
 	await viaZernio().click();
 	await page.getByLabelText('Zernio API key').fill('test-key');
 	await findAccounts().click();
-	await page.getByRole('checkbox', { name: /orchard/ }).click();
+	await page.getByRole('checkbox', { name: '@orchard, Instagram' }).click();
+	await page.getByRole('checkbox', { name: 'orchard, LinkedIn' }).click();
 	await page.getByRole('button', { name: 'Import selected' }).click();
 	const credentials = { workspace_id: workspace.id, api_key: 'test-key' };
 	expect(post).toHaveBeenNthCalledWith(
@@ -209,15 +264,21 @@ it('imports only selected Zernio accounts without native setup and returns OpenP
 		2,
 		'/accounts/zernio/import',
 		expect.objectContaining({
-			body: { ...credentials, account_ids: ['remote-1'] }
+			body: { ...credentials, account_ids: ['remote-1', 'remote-2'] }
 		})
 	);
-	await expect.poll(() => onConnected.mock.calls).toEqual([[['local-1']]]);
+	await expect.poll(() => onConnected.mock.calls).toEqual([[['local-1', 'local-2']]]);
 });
 
 it('uses the workspace server key without accepting a client credential and permits rotation', async () => {
 	const { workspace } = await openInstagram({ serverKey: true });
-	const account = { id: 'z1', username: 'orchard', connected: true, social_account_id: 'imported' };
+	const account = {
+		id: 'z1',
+		platform: 'instagram',
+		username: 'orchard',
+		connected: true,
+		social_account_id: 'imported'
+	};
 	const post = vi
 		.spyOn(client, 'POST')
 		.mockResolvedValue({ response: new Response(), data: { accounts: [account] } });
@@ -250,8 +311,8 @@ it('reuses the saved key without sending a key field and hides raw discovery err
 			response: new Response(),
 			data: {
 				accounts: [
-					{ id: 'existing', username: 'orchard', connected: true },
-					{ id: 'new', username: 'field', connected: false }
+					{ id: 'existing', platform: 'instagram', username: 'orchard', connected: true },
+					{ id: 'new', platform: 'linkedin', username: 'field', connected: false }
 				]
 			}
 		})
@@ -261,6 +322,7 @@ it('reuses the saved key without sending a key field and hides raw discovery err
 				accounts: [
 					{
 						id: 'new',
+						platform: 'linkedin',
 						username: 'field',
 						connected: true,
 						social_account_id: 'local'
@@ -270,9 +332,7 @@ it('reuses the saved key without sending a key field and hides raw discovery err
 		});
 	await viaZernio().click();
 	await findAccounts().click();
-	await expect
-		.element(page.getByRole('alert'))
-		.toHaveTextContent(/Could not load Instagram accounts/);
+	await expect.element(page.getByRole('alert')).toHaveTextContent(/Could not load accounts/);
 	expect(document.body.textContent).not.toContain('secret-in-error');
 	await findAccounts().click();
 	await expect.element(page.getByRole('checkbox', { name: /orchard/ })).toBeDisabled();
@@ -300,7 +360,9 @@ it('refreshes readiness after saved key rejection and explains account limits', 
 		})
 		.mockResolvedValueOnce({
 			response: new Response(),
-			data: { accounts: [{ id: 'remote', username: 'orchard', connected: false }] }
+			data: {
+				accounts: [{ id: 'remote', platform: 'instagram', username: 'orchard', connected: false }]
+			}
 		})
 		.mockResolvedValueOnce({
 			response: new Response(null, { status: 403 }),
@@ -308,9 +370,7 @@ it('refreshes readiness after saved key rejection and explains account limits', 
 		});
 	await viaZernio().click();
 	await findAccounts().click();
-	await expect
-		.element(page.getByRole('alert'))
-		.toHaveTextContent(/Could not load Instagram accounts/);
+	await expect.element(page.getByRole('alert')).toHaveTextContent(/Could not load accounts/);
 	expect(get).toHaveBeenCalledWith('/accounts', expect.anything());
 	await findAccounts().click();
 	await page.getByRole('checkbox', { name: /orchard/ }).click();
@@ -323,7 +383,7 @@ it('refreshes readiness after saved key rejection and explains account limits', 
 
 it('allows a replacement key to reimport a connected account and forgets it on close', async () => {
 	const { workspace } = await openInstagram({ configured: true });
-	const item = { id: 'remote-1', username: 'orchard', connected: true };
+	const item = { id: 'remote-1', platform: 'instagram', username: 'orchard', connected: true };
 	const post = vi
 		.spyOn(client, 'POST')
 		.mockResolvedValueOnce({
@@ -383,12 +443,12 @@ it('confirms workspace key removal even without active accounts', async () => {
 	expect(onConnected).not.toHaveBeenCalled();
 });
 
-async function openImportedAccount(instanceAdmin: boolean) {
+async function openImportedAccount(instanceAdmin: boolean, platform = 'instagram') {
 	const workspace = setupWorkspace(instanceAdmin);
 	const account = {
 		id: 'local',
 		slug: 'orchard',
-		platform: 'instagram',
+		platform,
 		account_username: 'orchard',
 		publishing_backend: 'zernio',
 		is_active: true,
@@ -401,8 +461,8 @@ async function openImportedAccount(instanceAdmin: boolean) {
 				? [account]
 				: [
 						{
-							platform: 'instagram',
-							display_name: 'Instagram',
+							platform,
+							display_name: platform,
 							auth_mode: 'oauth',
 							status: 'available',
 							configured: true,
@@ -422,7 +482,9 @@ async function openImportedAccount(instanceAdmin: boolean) {
 		onAccountsChanged: vi.fn()
 	});
 	const card = page.getByTestId('account-card-local');
-	await expect.element(card).toHaveTextContent('Instagram via Zernio');
+	await expect
+		.element(card)
+		.toHaveTextContent(platform === 'x' ? 'X via Zernio' : 'Instagram via Zernio');
 	const actions = card.getByRole('button', { name: /Actions for/ });
 	await actions.click();
 	return { get, remove, actions };
@@ -430,6 +492,9 @@ async function openImportedAccount(instanceAdmin: boolean) {
 
 it('lets a workspace admin inspect an imported account without disconnecting it', async () => {
 	await openImportedAccount(false);
+	await expect
+		.element(page.getByRole('button', { name: /Import from Zernio/ }))
+		.not.toBeInTheDocument();
 	await expect.element(page.getByRole('menuitem', { name: 'Account details' })).toBeVisible();
 	await expect
 		.element(page.getByRole('menuitem', { name: /Disconnect|Remove/ }))
@@ -437,7 +502,10 @@ it('lets a workspace admin inspect an imported account without disconnecting it'
 });
 
 it('keeps individual Zernio disconnect separate from key removal and native settings', async () => {
-	const { get, remove, actions } = await openImportedAccount(true);
+	const { get, remove, actions } = await openImportedAccount(true, 'x');
+	await expect
+		.element(page.getByRole('menuitem', { name: 'Manage X messaging' }))
+		.not.toBeInTheDocument();
 	await page.getByRole('menuitem', { name: 'Account details' }).click();
 	const drawer = page.getByTestId('account-settings-drawer');
 	await expect.element(drawer).toBeVisible();

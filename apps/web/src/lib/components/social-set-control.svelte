@@ -30,7 +30,7 @@
 	import SocialAccountAvatar from './social-account-avatar.svelte';
 	import SocialAccountIdentity from './social-account-identity.svelte';
 	import AccountPickerRow from './account-picker/row.svelte';
-	import { destinationPlatformName } from './account-presentation';
+	import { destinationAccountLabel, destinationPlatformName } from './account-presentation';
 	import AccountPickerList from './account-picker/list.svelte';
 	import { matchesAccountSearch } from './account-picker/search';
 	import AccountPickerSelectAll from './account-picker/select-all.svelte';
@@ -42,12 +42,7 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import { ThemeIcon } from '#lib/themes/icons/index.ts';
-	import {
-		formatSocialAccountLabel,
-		formatSocialAccountName,
-		getPlatformKey,
-		getPlatformName
-	} from '#lib/utils.ts';
+	import { formatSocialAccountName, getPlatformKey, getPlatformName } from '#lib/utils.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { accountCountLabel } from '#lib/calendar/account-count.ts';
 	import { supportsTextCards } from '#lib/text-cards.ts';
@@ -1150,13 +1145,7 @@
 <DestructiveConfirmDialog
 	bind:open={customAccountConfirmOpen}
 	title={m.compose_remove_custom_account_title({
-		account: pendingCustomAccount
-			? formatSocialAccountLabel(
-					pendingCustomAccount.account_username,
-					pendingCustomAccount.platform,
-					pendingCustomAccount.slug || pendingCustomAccount.account_id
-				)
-			: ''
+		account: pendingCustomAccount ? destinationAccountLabel(pendingCustomAccount) : ''
 	})}
 	description={m.compose_remove_custom_account_body()}
 	confirmLabel={m.compose_remove_custom_account_confirm()}

@@ -50,7 +50,7 @@
 		accountServer,
 		accountSlug,
 		isConnectorProvider,
-		offersZernio,
+		offersInstagramImport,
 		providerCanConnect,
 		providerDescription,
 		providerNeedsAdminSetup,
@@ -235,7 +235,7 @@
 	let oauthConfirmOpen = $state(false);
 	let oauthConfirmProvider = $state.raw<ProviderEntry | null>(null);
 	let zernioRequest = $state.raw<(ConnectionRequest & { configured: boolean }) | null>(null);
-	const zernioProvider = $derived(providerEntries.find(offersZernio));
+	const zernioProvider = $derived(providerEntries.find((provider) => provider.zernio_available));
 
 	let editAccountDialogOpen = $state(false);
 	let editingAccount = $state<SocialAccount | null>(null);
@@ -383,7 +383,7 @@
 		return directProviders.filter(
 			(provider) =>
 				providerTitle(provider).toLowerCase().includes(query) ||
-				(offersZernio(provider) && 'zernio'.includes(query)) ||
+				(offersInstagramImport(provider) && 'zernio'.includes(query)) ||
 				providerDescription(provider).toLowerCase().includes(query)
 		);
 	});
@@ -394,6 +394,10 @@
 	);
 	let hasConnectionFailure = $derived(Boolean(lastFailedMessage || providersLoadError));
 	let viewerIsInstanceAdmin = $derived(showInstanceSettings);
+
+	function hasXMessaging(account: SocialAccount) {
+		return account.platform === 'x' && account.publishing_backend !== 'zernio';
+	}
 
 	function canRemoveAccount(account: SocialAccount) {
 		return canEditWorkspace && (account.publishing_backend !== 'zernio' || Boolean(zernioProvider));
@@ -1496,7 +1500,7 @@
 		if (
 			!isConnectorProvider(provider) &&
 			(usesRedirectOAuth(provider) ||
-				offersZernio(provider) ||
+				offersInstagramImport(provider) ||
 				provider.platform === 'mastodon' ||
 				provider.platform === 'pixelfed')
 		) {
@@ -1763,7 +1767,7 @@
 													{/if}
 												</div>
 											</div>
-											{#if canEditWorkspace || (canConnectWorkspace && account.platform === 'x')}<DropdownMenu.Root
+											{#if canEditWorkspace || (canConnectWorkspace && hasXMessaging(account))}<DropdownMenu.Root
 												>
 													<DropdownMenu.Trigger>
 														{#snippet child({ props })}
@@ -1781,7 +1785,7 @@
 														{/snippet}
 													</DropdownMenu.Trigger>
 													<DropdownMenu.Content align="end" class="w-64">
-														{#if account.platform === 'x'}
+														{#if hasXMessaging(account)}
 															<DropdownMenu.Item onclick={() => openEditAccount(account)}
 																>{m.x_messaging_manage()}</DropdownMenu.Item
 															>
@@ -1883,18 +1887,27 @@
 		{#if providersLoading && !providersReady}
 			<PageLoading layout="grid" label={m.common_loading()} items={4} />
 		{:else if providersReady && providerEntries.length > 0}
-			{#if directProviders.length > 0}
-				<div class="mb-4 sm:max-w-72">
-					<Input
-						type="search"
-						value={providerSearch}
-						oninput={(event) => (providerSearch = event.currentTarget.value)}
-						placeholder={m.accounts_search_providers()}
-						aria-label={m.accounts_search_providers()}
-						class="h-11 sm:h-9"
-						data-testid="provider-search"
-					/>
+			{#if directProviders.length > 0 || zernioProvider}
+				<div class="mb-4 flex flex-wrap items-center gap-2">
+					{#if directProviders.length > 0}
+						<Input
+							type="search"
+							value={providerSearch}
+							oninput={(event) => (providerSearch = event.currentTarget.value)}
+							placeholder={m.accounts_search_providers()}
+							aria-label={m.accounts_search_providers()}
+							class="h-11 sm:h-9 sm:max-w-72"
+							data-testid="provider-search"
+						/>
+					{/if}
+					{#if zernioProvider}
+						<Button variant="outline" class="min-h-11 sm:min-h-9" size="sm" onclick={openZernio}>
+							{m.accounts_zernio_available()}
+						</Button>
+					{/if}
 				</div>
+			{/if}
+			{#if directProviders.length > 0}
 				{#if visibleProviders.length === 0}
 					<p class="py-6 text-center text-sm text-muted-foreground">
 						{m.accounts_no_providers_match()}
@@ -1919,7 +1932,7 @@
 										<h3 class="text-sm font-medium">
 											{providerTitle(provider)}
 										</h3>
-										{#if isConnectorProvider(provider) || provider.status === 'planned' || (!offersZernio(provider) && !providerReadiness(provider).quiet)}
+										{#if isConnectorProvider(provider) || provider.status === 'planned' || (!offersInstagramImport(provider) && !providerReadiness(provider).quiet)}
 											<Badge
 												class="rounded-full px-2 py-0.5 text-xs shadow-none {providerStatusClass(
 													provider
@@ -1934,10 +1947,10 @@
 											{providerDescription(provider)}
 										</p>
 									{/if}
-									{#if offersZernio(provider) && !provider.configured}
+									{#if offersInstagramImport(provider) && !provider.configured}
 										<p class="text-xs leading-5 text-muted-foreground">
 											{provider.zernio_configured
-												? m.accounts_zernio_platform()
+												? m.accounts_zernio_platform({ platform: providerTitle(provider) })
 												: m.accounts_zernio_available()}
 										</p>
 									{:else if provider.status !== 'planned' && !providerReadiness(provider).quiet}
@@ -2351,7 +2364,7 @@
 							onDismiss={() => (accountMetadataRefreshError = '')}
 						/>
 					{/if}
-					{#if editingAccount.platform === 'x'}
+					{#if hasXMessaging(editingAccount)}
 						{#key `${selectedWorkspaceId}:${editingAccount.id}`}
 							<XMessagingSettings
 								workspaceId={selectedWorkspaceId}

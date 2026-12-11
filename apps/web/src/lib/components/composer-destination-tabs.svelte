@@ -8,7 +8,7 @@
 	import { Tabs, TabsList, TabsTrigger } from '#lib/components/ui/tabs/index.ts';
 	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getPlatformName } from '#lib/utils.ts';
+	import { destinationPlatformName } from './account-presentation';
 	import type { SocialAccount } from '#lib/api/client.ts';
 
 	interface Props {
@@ -46,7 +46,9 @@
 				const label = accountLabel(account);
 				return [
 					account.id,
-					(counts.get(label) ?? 0) > 1 ? `${label} · ${getPlatformName(account.platform)}` : label
+					(counts.get(label) ?? 0) > 1 || account.publishing_backend === 'zernio'
+						? `${label} · ${destinationPlatformName(account)}`
+						: label
 				];
 			})
 		);
@@ -143,7 +145,7 @@
 				<!-- Only what the tab cannot show: the account behind a compact avatar, and problems to fix. -->
 				<Tip
 					label={compact
-						? `${accountLabel(account)} · ${getPlatformName(account.platform)}`
+						? `${accountLabel(account)} · ${destinationPlatformName(account)}`
 						: issues.length === 1
 							? m.compose_destination_issue_count_one()
 							: issues.length > 1
@@ -160,7 +162,7 @@
 							aria-label={[
 								// The network follows as its own part, so the visible disambiguation is not repeated.
 								accountLabel(account),
-								getPlatformName(account.platform),
+								destinationPlatformName(account),
 								custom ? m.compose_custom_state() : '',
 								issues.length === 1
 									? m.compose_destination_issue_count_one()

@@ -1,0 +1,150 @@
+package platform
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/openpost/backend/internal/providerlimits"
+)
+
+// SlackAdapter uses an operator-supplied bot token and one fixed channel per
+// destination. Messages cannot override the channel or impersonate a sender.
+type SlackAdapter struct{ BaseAdapter }
+
+var (
+	slackChannelID = regexp.MustCompile(`^[CG][A-Z0-9]{5,31}$`)
+	slackTS        = regexp.MustCompile(`^[0-9]{1,16}\.[0-9]{6}$`)
+	errSlack       = errors.New("could not verify the Slack response")
+)
+
+func (*SlackAdapter) AuthorizationGrantDescriptor() AuthorizationGrantDescriptor {
+	return AuthorizationGrantDescriptor{ProjectID: "slack-channel-bot", ExecutionMode: ConnectionModeBot, Evidence: map[string]string{"protocol": "bot", "exchange": "bot_token"}}
+}
+
+func (*SlackAdapter) ExchangeCode(context.Context, string, map[string]string) (*TokenResult, error) {
+	return nil, errors.New("slack uses a bot token")
+}
+
+func (*SlackAdapter) UploadMedia(context.Context, string, string, string, io.Reader) (string, error) {
+	return "", errors.New("slack channel publishing supports text")
+}
+
+func slackRequest(ctx context.Context, token, method, path string, body io.Reader, out any) error {
+	if !strings.HasPrefix(token, "xoxb-") || strings.ContainsAny(token, " \r\n\t") {
+		return errSlack
+	}
+	data, err := DoRequestNoRedirect(ctx, method, "https://slack.com/api/"+path, body, map[string]string{headerAuthorization: bearerPrefix + token, headerContentType: contentTypeJSON})
+	if err != nil || json.Unmarshal(data, out) != nil {
+		return errSlack
+	}
+	encoded, err := json.Marshal(out)
+	if err != nil || bytes.Contains(encoded, []byte(token)) {
+		return errSlack
+	}
+	return nil
+}
+
+func (*SlackAdapter) GetProfile(ctx context.Context, token string) (*UserProfile, error) {
+	var result struct {
+		OK     bool
+		TeamID string `json:"team_id"`
+		UserID string `json:"user_id"`
+		User   string
+	}
+	if err := slackRequest(ctx, token, http.MethodPost, "auth.test", nil, &result); err != nil || !result.OK || result.TeamID == "" || result.UserID == "" {
+		return nil, errSlack
+	}
+	return &UserProfile{ID: result.TeamID + ":" + result.UserID, Username: result.User}, nil
+}
+
+func (s *SlackAdapter) Channel(ctx context.Context, token, channel string) (*UserProfile, error) {
+	if !slackChannelID.MatchString(channel) {
+		return nil, errSlack
+	}
+	bot, err := s.GetProfile(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	var response struct {
+		OK      bool
+		Channel struct {
+			ID, Name   string
+			IsMember   bool `json:"is_member"`
+			IsArchived bool `json:"is_archived"`
+			IsChannel  bool `json:"is_channel"`
+			IsGroup    bool `json:"is_group"`
+			IsMPIM     bool `json:"is_mpim"`
+		}
+	}
+	if err := slackRequest(ctx, token, http.MethodGet, "conversations.info?channel="+channel, nil, &response); err != nil {
+		return nil, err
+	}
+	c := response.Channel
+	if !response.OK || c.ID != channel || c.Name == "" || !c.IsMember || c.IsArchived || (!c.IsChannel && !c.IsGroup) || c.IsMPIM {
+		return nil, errSlack
+	}
+	return &UserProfile{ID: c.ID, Username: "#" + c.Name, CapabilityState: map[string]string{"slack_bot": bot.ID}}, nil
+}
+
+func invalidSlackMessage(channel string, req *PublishRequest) bool {
+	return !slackChannelID.MatchString(channel) || req == nil || strings.TrimSpace(req.Content) == "" || len(req.Media) > 0 || len(req.PlatformMediaIDs) > 0 || req.ReplyToID != "" || utf8.RuneCountInString(req.Content) > providerlimits.SlackTextLimit
+}
+
+func (*SlackAdapter) Publish(ctx context.Context, token, channel string, req *PublishRequest) (PublishResult, error) {
+	if invalidSlackMessage(channel, req) {
+		return PublishResult{}, errors.New("slack requires a channel and a text message of at most 40000 characters")
+	}
+	// Plain text keeps shared post copy from notifying a Slack user or channel.
+	body, _ := json.Marshal(map[string]any{"channel": channel, "text": req.Content, "mrkdwn": false, "parse": "none", "unfurl_links": false, "unfurl_media": false})
+	prepared := PublishResult{SubmissionState: PublishSubmissionUnknown, RetrySafety: PublishRetryNever, ProviderState: "slack_message"}
+	if err := req.BeginWrite(prepared); err != nil {
+		return PublishResult{}, err
+	}
+	var sent struct {
+		OK          *bool
+		Channel, TS string
+	}
+	if err := slackRequest(ctx, token, http.MethodPost, "chat.postMessage", bytes.NewReader(body), &sent); err != nil {
+		return prepared, err
+	}
+	if sent.OK != nil && !*sent.OK {
+		prepared.SubmissionState = PublishSubmissionRejected
+		return prepared, errors.New("slack rejected this message, check the bot scope and channel membership")
+	}
+	if sent.OK == nil || sent.Channel != channel || !slackTS.MatchString(sent.TS) {
+		return prepared, errSlack
+	}
+	result := AcceptedPublishResult(sent.TS)
+	if err := req.Checkpoint(result); err != nil {
+		return result, err
+	}
+	result.ExternalURL = slackPermalink(ctx, token, channel, sent.TS)
+	return result, nil
+}
+
+func slackPermalink(ctx context.Context, token, channel, ts string) string {
+	var result struct {
+		OK                 bool
+		Channel, Permalink string
+	}
+	if err := slackRequest(ctx, token, http.MethodGet, "chat.getPermalink?channel="+channel+"&message_ts="+ts, nil, &result); err != nil || !result.OK || result.Channel != channel {
+		return ""
+	}
+	u, err := url.Parse(result.Permalink)
+	if err != nil || u.Scheme != "https" || u.User != nil || !strings.HasSuffix(u.Hostname(), ".slack.com") || u.Path != "/archives/"+channel+"/p"+strings.ReplaceAll(ts, ".", "") {
+		return ""
+	}
+	return "https://" + u.Hostname() + u.Path
+}
+
+func (s *SlackAdapter) RefreshAccountMetadata(ctx context.Context, token string, input AccountMetadataRequest) (*UserProfile, error) {
+	return s.Channel(ctx, token, input.AccountID)
+}

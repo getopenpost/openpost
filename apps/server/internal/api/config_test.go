@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -118,7 +119,12 @@ func TestZernioRoutesAreOnlyRegisteredForSelfHosting(t *testing.T) {
 		e := echo.New()
 		api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), OpenAPIConfig("1.0.0"))
 		RegisterHumaRoutes(api, RouteDeps{Edition: edition})
-		for _, path := range []string{"/accounts/zernio", "/accounts/zernio/discover", "/accounts/zernio/import"} {
+		catalog := systemGET(t, e, "/api/v1/capabilities")
+		require.Equal(t, 200, catalog.Code)
+		for _, network := range []string{"slack", "snapchat"} {
+			require.Equal(t, edition == config.EditionSelfHost, strings.Contains(catalog.Body.String(), `"provider":"`+network+`"`), "%s %s", edition, network)
+		}
+		for _, path := range []string{"/accounts/zernio", "/accounts/zernio/discover", "/accounts/zernio/import", "/accounts/slack/channel"} {
 			_, registered := api.OpenAPI().Paths[path]
 			require.Equal(t, edition == config.EditionSelfHost, registered, "%s %s", edition, path)
 		}

@@ -37,7 +37,7 @@ func TestFeaturePermissions(t *testing.T) {
 		{"x", true, true, true, false}, {"bluesky", true, true, true, false}, {"tiktok", true, true, true, false},
 		{"linkedin", true, true, false, false}, {"threads", true, true, false, false}, {"youtube", true, true, false, false},
 		{"pinterest", true, false, false, false}, {"googlebusiness", false, false, false, true},
-		{"telegram", false, false, true, false}, {"discord", false, false, false, false},
+		{"telegram", false, false, true, false}, {"slack", false, false, true, false}, {"whatsapp", false, false, true, false}, {"snapchat", true, false, false, false}, {"discord", false, false, false, false},
 	} {
 		t.Run(test.network, func(t *testing.T) {
 			f := mockAccount(t, test.network)
@@ -163,5 +163,28 @@ func TestCommentAccountMismatchAndSecretEchoFailClosed(t *testing.T) {
 		rows, err := f.ListComments(t.Context(), "", "user", "p")
 		require.ErrorIs(t, err, errResponse)
 		require.Empty(t, rows)
+	}
+}
+
+func TestGoogleBusinessLocationInsights(t *testing.T) {
+	start := time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)
+	input := platform.AccountAnalyticsRequest{AccountID: "user", ReportingPeriodStart: start, ReportingPeriodEnd: start.AddDate(0, 0, 3)}
+	body := `{"meta":{"entity":"insights","accountId":"dest","platform":"googlebusiness","groupBy":"none","granularity":"total","fromDate":"2026-11-02","toDate":"2026-11-04"},"data":[{"metrics":{"websiteClicks":12,"calls":null,"directions":0}}]}`
+	for _, scoped := range []bool{true, false} {
+		response := body
+		if !scoped {
+			response = strings.Replace(body, "dest", "another", 1)
+		}
+		f := mockAccount(t, "googlebusiness", exchange{request: "GET /v2/metrics/insights?accountId=dest&fromDate=2026-11-02&granularity=total&toDate=2026-11-04", status: 200, body: response}).ForAccount()
+		require.True(t, f.AnalyticsSupport().Account)
+		require.False(t, f.AnalyticsSupport().Content)
+		vals, err := f.FetchAccountAnalytics(t.Context(), "", input)
+		if !scoped {
+			require.Error(t, err)
+			require.Empty(t, vals)
+			continue
+		}
+		require.NoError(t, err)
+		require.Equal(t, platform.AnalyticsValues{"websiteClicks": 12, "directions": 0}, vals)
 	}
 }

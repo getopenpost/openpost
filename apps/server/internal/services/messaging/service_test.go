@@ -21,12 +21,13 @@ type testToken struct{}
 func (testToken) GetValidAccessToken(context.Context, string) (string, error) { return "token", nil }
 
 type testProvider struct {
-	fetch func() (platform.FetchMessagesResult, error)
-	send  func(context.Context) (platform.SendMessageResult, error)
+	window time.Duration
+	fetch  func() (platform.FetchMessagesResult, error)
+	send   func(context.Context) (platform.SendMessageResult, error)
 }
 
-func (testProvider) MessagingSupport() platform.MessagingSupport {
-	return platform.MessagingSupport{Enabled: true, CanSend: true}
+func (p testProvider) MessagingSupport() platform.MessagingSupport {
+	return platform.MessagingSupport{Enabled: true, CanSend: true, ReplyWindow: p.window}
 }
 func (p testProvider) FetchMessages(context.Context, string, platform.FetchMessagesRequest) (platform.FetchMessagesResult, error) {
 	if p.fetch != nil {
@@ -215,4 +216,19 @@ func TestForegroundEntryWakesColdAccountAndCoalescesDevices(t *testing.T) {
 		count, err := db.NewSelect().Model((*models.Job)(nil)).Where("type=?", JobTypeMessagesSync).Count(t.Context())
 		return err == nil && count == 1
 	}, 2*time.Second, 10*time.Millisecond)
+}
+
+func TestReplyWindowRequiresInboundEvidence(t *testing.T) {
+	t.Parallel()
+	s, db, _, actor := messagingFixture(t)
+	s.SetProvider("bluesky", testProvider{window: 24 * time.Hour})
+	_, err := s.QueueMessage(t.Context(), actor, "conversation", "Hello", "")
+	require.ErrorContains(t, err, "reply window")
+	now := time.Now()
+	_, err = db.NewUpdate().Model((*models.Conversation)(nil)).Set("messaging_window_expires_at = ?", now.Add(time.Hour)).Where("id = ?", "conversation").Exec(t.Context())
+	require.NoError(t, err)
+	queued, err := s.QueueMessage(t.Context(), actor, "conversation", "Hello", "")
+	require.NoError(t, err)
+	s.now = func() time.Time { return now.Add(2 * time.Hour) }
+	require.ErrorContains(t, s.sendMessage(t.Context(), queued.ID), "reply window")
 }

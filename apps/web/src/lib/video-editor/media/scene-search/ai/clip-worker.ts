@@ -1,30 +1,4 @@
 // Ported from FreeCut (MIT).
-/**
- * Web Worker for CLIP image + text embeddings.
- *
- * Loads both halves of `Xenova/clip-vit-base-patch32` (q8 quantized,
- * ~90 MB total) so the same worker can embed:
- *   - scene thumbnails at caption time (image encoder), producing
- *     vectors that get stored in `captions-image-embeddings.bin`, and
- *   - search queries at query time (text encoder), producing a vector
- *     in the *same* 512-dim space so cosine similarity against image
- *     embeddings is meaningful.
- *
- * Kept separate from the all-MiniLM text worker because the models are
- * large and users who never switch to semantic search shouldn't pay the
- * CLIP download cost.
- *
- * Messages:
- *   → { type: 'init' }
- *   → { type: 'embed-images', id, blobs: Blob[] }
- *   → { type: 'embed-text',   id, texts: string[] }
- *   → { type: 'dispose' }
- *   ← { type: 'ready', dim: number }
- *   ← { type: 'progress', percent: number }
- *   ← { type: 'vectors', id, vectors: Float32Array[] }
- *   ← { type: 'error', id?, message }
- */
-
 import {
 	AutoProcessor,
 	AutoTokenizer,
@@ -60,16 +34,19 @@ type ClipWorkerReadyMessage = { type: 'ready'; dim: number };
 type ClipWorkerProgressMessage = { type: 'progress'; percent: number };
 type ClipWorkerVectorsMessage = { type: 'vectors'; id: number; vectors: Float32Array[] };
 type ClipWorkerErrorMessage = { type: 'error'; id?: number; message: string };
-type ClipWorkerOutboundMessage =
+export type ClipWorkerOutboundMessage =
 	| ClipWorkerReadyMessage
 	| ClipWorkerProgressMessage
 	| ClipWorkerVectorsMessage
 	| ClipWorkerErrorMessage;
 
+export type ClipEmbedRequest =
+	| { type: 'embed-images'; blobs: Blob[] }
+	| { type: 'embed-text'; texts: string[] };
+
 type ClipWorkerInboundMessage =
 	| { type: 'init' }
-	| { type: 'embed-images'; id: number; blobs: Blob[] }
-	| { type: 'embed-text'; id: number; texts: string[] }
+	| (ClipEmbedRequest & { id: number })
 	| { type: 'dispose' };
 
 type ClipWorkerRawRecord = Record<

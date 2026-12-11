@@ -13,166 +13,56 @@ import {
 	type GpuShaderDefinition
 } from '../gpu/types';
 import type { EffectTemplate } from '../../timeline/effect-drop';
+import { createPosterQueue } from '../../preview/poster-queue';
+import {
+	copyPosterCanvas,
+	createHtmlCanvas,
+	createOffscreenCanvas,
+	createPosterCanvas,
+	POSTER_WIDTH as EFFECT_PREVIEW_WIDTH,
+	POSTER_HEIGHT as EFFECT_PREVIEW_HEIGHT,
+	type PreviewCanvas
+} from '../../preview/poster-canvas';
 
-export const EFFECT_PREVIEW_WIDTH = 160;
-export const EFFECT_PREVIEW_HEIGHT = 90;
+export { EFFECT_PREVIEW_WIDTH, EFFECT_PREVIEW_HEIGHT };
 
 const SAMPLE_URL = new URL('./effect-preview-sample.svg', import.meta.url).href;
 const LOGO_SAMPLE_URL = new URL('./effect-preview-logo.svg', import.meta.url).href;
 
 interface PreviewPipeline {
-	canvas: HTMLCanvasElement | OffscreenCanvas;
+	canvas: PreviewCanvas;
 	compositor: GpuCompositor;
 }
 
 let pipeline: PreviewPipeline | null = null;
 let pipelinePromise: Promise<PreviewPipeline | null> | null = null;
-const samplePromises = new Map<string, Promise<HTMLCanvasElement | OffscreenCanvas | null>>();
-const posterCache = new Map<string, EffectPreviewFrame>();
-
-interface PosterJob {
-	effects: readonly EffectTemplate[];
-	key: string;
-	waiters: PosterWaiter[];
-}
-
-interface PosterWaiter {
-	signal?: AbortSignal;
-	resolve: (frame: EffectPreviewFrame | null) => void;
-}
-
-const posterQueue: PosterJob[] = [];
-const posterJobsByKey = new Map<string, PosterJob>();
-let posterQueueScheduled = false;
-let posterQueueRunning = false;
-const POSTERS_PER_FRAME = 1;
+const samplePromises = new Map<string, Promise<PreviewCanvas | null>>();
+const queuePoster = createPosterQueue<EffectPreviewFrame>(1);
 
 export interface EffectPreviewFrame {
-	canvas: HTMLCanvasElement | OffscreenCanvas;
+	canvas: PreviewCanvas;
 	mode: 'gpu' | 'fallback';
 }
 
-function createCanvas(width: number, height: number): HTMLCanvasElement | OffscreenCanvas | null {
-	return createHtmlCanvas(width, height) ?? createOffscreenCanvas(width, height);
-}
-
-function createHtmlCanvas(width: number, height: number): HTMLCanvasElement | null {
-	if (typeof document === 'undefined') return null;
-	const canvas = document.createElement('canvas');
-	canvas.width = width;
-	canvas.height = height;
-	return canvas;
-}
-
-function createOffscreenCanvas(width: number, height: number): OffscreenCanvas | null {
-	return typeof OffscreenCanvas === 'undefined' ? null : new OffscreenCanvas(width, height);
-}
-
-function clonePreviewCanvas(
-	source: HTMLCanvasElement | OffscreenCanvas
-): HTMLCanvasElement | OffscreenCanvas | null {
-	const copy = createCanvas(EFFECT_PREVIEW_WIDTH, EFFECT_PREVIEW_HEIGHT);
-	const context = copy?.getContext('2d');
-	if (!copy || !context) return null;
-	context.drawImage(source, 0, 0, EFFECT_PREVIEW_WIDTH, EFFECT_PREVIEW_HEIGHT);
-	return copy;
-}
-
-function schedulePosterQueue(): void {
-	if (posterQueueScheduled || posterQueueRunning || posterQueue.length === 0) return;
-	posterQueueScheduled = true;
-	const run = () => {
-		posterQueueScheduled = false;
-		void drainPosterQueue();
-	};
-	// oxlint-disable-next-line anti-slop/no-runtime-typeof -- SSR and unit tests may not expose the optional browser scheduler.
-	if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
-	else queueMicrotask(run);
-}
-
-function activePosterWaiters(job: PosterJob): PosterWaiter[] {
-	const active: PosterWaiter[] = [];
-	for (const waiter of job.waiters) {
-		if (waiter.signal?.aborted) waiter.resolve(null);
-		else active.push(waiter);
-	}
-	job.waiters = active;
-	return active;
-}
-
-async function renderPosterJob(job: PosterJob): Promise<EffectPreviewFrame | null> {
-	const cached = posterCache.get(job.key);
-	if (cached) return cached;
-	const sample = await getEffectPreviewSample(job.effects);
-	if (!sample || activePosterWaiters(job).length === 0) return null;
-	await ensureEffectPreviewPipeline();
-	if (activePosterWaiters(job).length === 0) return null;
-	const rendered = renderEffectPreviewFrame(sample, job.effects, 1);
-	const canvas = clonePreviewCanvas(rendered.canvas);
-	if (!canvas) return null;
-	const poster = { canvas, mode: rendered.mode } satisfies EffectPreviewFrame;
-	posterCache.set(job.key, poster);
-	return poster;
-}
-
-async function drainPosterQueue(): Promise<void> {
-	if (posterQueueRunning) return;
-	posterQueueRunning = true;
-	try {
-		const batch: PosterJob[] = [];
-		while (batch.length < POSTERS_PER_FRAME && posterQueue.length > 0) {
-			const job = posterQueue.shift();
-			if (!job) break;
-			if (activePosterWaiters(job).length === 0) {
-				posterJobsByKey.delete(job.key);
-				continue;
-			}
-			batch.push(job);
-		}
-		for (const job of batch) {
-			const frame = await renderPosterJob(job);
-			for (const waiter of activePosterWaiters(job)) waiter.resolve(frame);
-			job.waiters = [];
-			posterJobsByKey.delete(job.key);
-		}
-	} finally {
-		posterQueueRunning = false;
-		schedulePosterQueue();
-	}
-}
-
-/** Queue and cache static cards so opening or scrolling the catalog cannot compile every shader at once. */
 export function getEffectPreviewPoster(
 	effects: readonly EffectTemplate[],
 	signal?: AbortSignal
 ): Promise<EffectPreviewFrame | null> {
-	const key = previewKey(effects);
-	const cached = posterCache.get(key);
-	if (cached) return Promise.resolve(cached);
-	if (signal?.aborted) return Promise.resolve(null);
-	return new Promise((resolve) => {
-		const existing = posterJobsByKey.get(key);
-		if (existing) existing.waiters.push({ signal, resolve });
-		else {
-			const job = {
-				effects,
-				key,
-				waiters: [{ signal, resolve }]
-			} satisfies PosterJob;
-			posterJobsByKey.set(key, job);
-			posterQueue.push(job);
-		}
-		schedulePosterQueue();
+	return queuePoster(previewKey(effects), signal, async (hasWaiters) => {
+		const sample = await getEffectPreviewSample(effects);
+		if (!sample || !hasWaiters()) return null;
+		await ensureEffectPreviewPipeline();
+		if (!hasWaiters()) return null;
+		const rendered = renderEffectPreviewFrame(sample, effects, 1);
+		const canvas = copyPosterCanvas(rendered.canvas);
+		return canvas ? { canvas, mode: rendered.mode } : null;
 	});
 }
 
 export function ensureEffectPreviewPipeline(): Promise<PreviewPipeline | null> {
 	if (pipelinePromise) return pipelinePromise;
 	pipelinePromise = Promise.resolve().then(() => {
-		const candidates = [
-			createHtmlCanvas(EFFECT_PREVIEW_WIDTH, EFFECT_PREVIEW_HEIGHT),
-			createOffscreenCanvas(EFFECT_PREVIEW_WIDTH, EFFECT_PREVIEW_HEIGHT)
-		];
+		const candidates = [createHtmlCanvas(), createOffscreenCanvas()];
 		for (const canvas of candidates) {
 			if (!canvas) continue;
 			const compositor = createGpuCompositor(canvas);
@@ -185,21 +75,17 @@ export function ensureEffectPreviewPipeline(): Promise<PreviewPipeline | null> {
 	return pipelinePromise;
 }
 
-function getReadyEffectPreviewPipeline(): PreviewPipeline | null {
-	return pipeline;
-}
-
 /** Decode each bundled sample once; logo effects need transparent input bounds. */
 export function getEffectPreviewSample(
 	effects: readonly EffectTemplate[] = []
-): Promise<HTMLCanvasElement | OffscreenCanvas | null> {
+): Promise<PreviewCanvas | null> {
 	const source = effects.some((effect) => getGpuEffect(effect.effectId)?.preview?.sample === 'logo')
 		? LOGO_SAMPLE_URL
 		: SAMPLE_URL;
 	const cached = samplePromises.get(source);
 	if (cached) return cached;
-	const samplePromise = new Promise<HTMLCanvasElement | OffscreenCanvas | null>((resolve) => {
-		const canvas = createCanvas(EFFECT_PREVIEW_WIDTH, EFFECT_PREVIEW_HEIGHT);
+	const samplePromise = new Promise<PreviewCanvas | null>((resolve) => {
+		const canvas = createPosterCanvas();
 		// eslint-disable-next-line anti-slop/no-runtime-typeof -- this is the SSR boundary for the browser Image API.
 		if (!canvas || typeof Image === 'undefined') {
 			resolve(null);
@@ -230,12 +116,12 @@ export function getEffectPreviewSample(
 export async function getClipPreviewSample(
 	effects: readonly EffectTemplate[],
 	poster: ImageBitmap | null
-): Promise<HTMLCanvasElement | OffscreenCanvas | null> {
+): Promise<PreviewCanvas | null> {
 	const needsLogo = effects.some(
 		(effect) => getGpuEffect(effect.effectId)?.preview?.sample === 'logo'
 	);
 	if (!poster || needsLogo) return getEffectPreviewSample(effects);
-	const canvas = createCanvas(EFFECT_PREVIEW_WIDTH, EFFECT_PREVIEW_HEIGHT);
+	const canvas = createPosterCanvas();
 	const context = canvas?.getContext('2d');
 	if (!canvas || !context) return getEffectPreviewSample(effects);
 	const scale = Math.max(
@@ -304,8 +190,8 @@ function renderGpuEffectPreview(
 	effects: readonly { effectId: string; target: GpuParamValues }[],
 	strength: number,
 	time: number
-): (HTMLCanvasElement | OffscreenCanvas) | null {
-	const ready = getReadyEffectPreviewPipeline();
+): PreviewCanvas | null {
+	const ready = pipeline;
 	if (!ready) return null;
 	const rendered = ready.compositor.render(
 		sample,
@@ -322,7 +208,7 @@ function renderGpuEffectPreview(
 
 /** Render a GPU stack through the same compositor as playback and export. */
 export function renderEffectPreviewFrame(
-	sample: HTMLCanvasElement | OffscreenCanvas,
+	sample: PreviewCanvas,
 	effects: readonly EffectTemplate[],
 	strength: number,
 	time = 0
@@ -339,7 +225,7 @@ export function renderEffectPreviewFrame(
 		];
 	});
 
-	let source: HTMLCanvasElement | OffscreenCanvas = sample;
+	let source: PreviewCanvas = sample;
 	let gpuRendered = false;
 	if (gpuEffects.length > 0) {
 		const output = renderGpuEffectPreview(source, gpuEffects, strength, time);

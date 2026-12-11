@@ -1,21 +1,4 @@
 // Ported from FreeCut (MIT).
-/**
- * Web Worker for sentence-embedding generation using Xenova/all-MiniLM-L6-v2.
- *
- * The model is quantized (~22 MB) and runs via `pipeline('feature-extraction')`
- * from @huggingface/transformers. Loaded lazily on first init, cached in the
- * browser after download.
- *
- * Messages:
- *   → { type: 'init' }                      - preload model
- *   → { type: 'embed', id, texts: string[] } - batch embed
- *   → { type: 'dispose' }                    - release model
- *   ← { type: 'ready', dim: number }         - model loaded; embedding dimension
- *   ← { type: 'progress', percent: number }  - model download progress
- *   ← { type: 'embeddings', id, vectors: Float32Array[] } - batch result
- *   ← { type: 'error', id?, message }        - error
- */
-
 import { pipeline, env, type FeatureExtractionPipeline } from '@huggingface/transformers';
 
 const MODEL_ID = 'Xenova/all-MiniLM-L6-v2';
@@ -36,15 +19,17 @@ type EmbeddingsReadyMessage = { type: 'ready'; dim: number };
 type EmbeddingsProgressMessage = { type: 'progress'; percent: number };
 type EmbeddingsResultMessage = { type: 'embeddings'; id: number; vectors: Float32Array[] };
 type EmbeddingsErrorMessage = { type: 'error'; id?: number; message: string };
-type EmbeddingsOutboundMessage =
+export type EmbeddingsOutboundMessage =
 	| EmbeddingsReadyMessage
 	| EmbeddingsProgressMessage
 	| EmbeddingsResultMessage
 	| EmbeddingsErrorMessage;
 
+export type TextEmbedRequest = { type: 'embed'; texts: string[] };
+
 type EmbeddingsInboundMessage =
 	| { type: 'init' }
-	| { type: 'embed'; id: number; texts: string[] }
+	| (TextEmbedRequest & { id: number })
 	| { type: 'dispose' };
 
 type EmbeddingsRawRecord = Record<string, string | number | string[] | undefined>;
@@ -153,11 +138,7 @@ async function embedBatch(id: number, texts: string[]): Promise<void> {
 		for (let i = 0; i < texts.length; i += 1) {
 			vectors.push(flat.slice(i * dim, (i + 1) * dim));
 		}
-		post(
-			{ type: 'embeddings', id, vectors }
-			// Transfer underlying buffers when possible - avoids a copy for each
-			// 384-dim vector across the worker boundary.
-		);
+		post({ type: 'embeddings', id, vectors });
 	} catch (error) {
 		post({ type: 'error', id, message: error instanceof Error ? error.message : String(error) });
 	}

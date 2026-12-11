@@ -9,15 +9,20 @@ import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { mediaPool } from '../media/pool.svelte';
 import { peekSharedPreviewAudioContext } from '../audio/preview-audio-graph';
-import { activeMixerTrackIds, readMixerMasterLevels } from '../audio/audio-mixer';
+import {
+	activeMixerTrackIds,
+	readMixerMasterLevels,
+	readMixerTrackLevels
+} from '../audio/audio-mixer';
 import { previewPlaybackSettings } from '../preview/playback-settings.svelte';
 import { clearPreviewDecoderPrewarm, prewarmPreviewFrame } from '../preview/decoder-prewarm-client';
 import fixtureUrl from '../../../../../../tests/app/fixtures/product-screenshots/study-sos-demo.mp4?url';
 import '../../../routes/layout.css';
 
-it.each(['auto', 'full'] as const)(
+it.for(['auto', 'full'] as const)(
 	'keeps video and audio playing across a source cut at %s quality',
-	async (quality) => {
+	{ timeout: 30000 },
+	async (quality, { signal }) => {
 		await page.viewport(1000, 650);
 		const previousQuality = previewPlaybackSettings.previewQuality;
 		const previousVolume = previewPlaybackSettings.volume;
@@ -27,6 +32,18 @@ it.each(['auto', 'full'] as const)(
 		previewPlaybackSettings.setMuted(false);
 		const project = createBlankProject('Cut playback');
 		project.timeline!.items = [
+			{
+				id: 'soundtrack',
+				type: 'audio',
+				label: 'Soundtrack',
+				trackId: 'track-audio',
+				from: 0,
+				durationInFrames: 90,
+				mediaId: 'cut-video',
+				sourceStart: 0,
+				sourceEnd: 90,
+				sourceFps: 30
+			},
 			{
 				id: 'before',
 				type: 'video',
@@ -84,6 +101,8 @@ it.each(['auto', 'full'] as const)(
 		let sampling = true;
 		let sampled = 0;
 		let audioPeak = 0;
+		let afterPeak = 0;
+		let soundtrackPeak = 0;
 		let firstAudioFrame: number | null = null;
 		let firstAfterVideo: {
 			paused: boolean;
@@ -102,6 +121,10 @@ it.each(['auto', 'full'] as const)(
 			const frame = timelineStore.currentFrame;
 			audioStates.add(peekSharedPreviewAudioContext()?.state ?? 'missing');
 			if (frame >= 30 && frame < 60) {
+				const after = readMixerTrackLevels('video:after');
+				afterPeak = Math.max(afterPeak, after.peakLeft, after.peakRight);
+				const soundtrack = readMixerTrackLevels('track-audio');
+				soundtrackPeak = Math.max(soundtrackPeak, soundtrack.peakLeft, soundtrack.peakRight);
 				const levels = readMixerMasterLevels();
 				audioPeak = Math.max(audioPeak, levels.peakLeft, levels.peakRight);
 				if (levels.peakLeft > 0 || levels.peakRight > 0) firstAudioFrame ??= frame;
@@ -152,14 +175,20 @@ it.each(['auto', 'full'] as const)(
 				.toBeGreaterThanOrEqual(2);
 			const audioContext = peekSharedPreviewAudioContext();
 			if (!audioContext) throw new Error('Preview audio context was not created.');
-			await audioContext.suspend();
-			// Clicking the program pasteboard triggers its pointerdown capture handler,
-			// which must unlock the shared AudioContext so the post-cut window plays
-			// audio rather than staying silent under autoplay policy.
+			if (audioContext.state === 'running') await audioContext.suspend();
+			expect(audioContext.state).toBe('suspended');
 			const pasteboard = screen.container.querySelector<HTMLElement>('[data-program-pasteboard]');
 			if (!pasteboard) throw new Error('Program pasteboard region was not rendered.');
 			await userEvent.click(pasteboard);
-			await expect.poll(() => audioContext.state, { timeout: 5000 }).toBe('running');
+			// A cold audio device can still be starting when the click returns. Wait for
+			// its transition before startPlayback can issue another resume request.
+			if (audioContext.state === 'suspended') {
+				await new Promise<void>((resolve, reject) => {
+					audioContext.addEventListener('statechange', () => resolve(), { once: true, signal });
+					signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+				});
+			}
+			expect(audioContext.state).toBe('running');
 			requestAnimationFrame(sample);
 			// Play the lead-in so audio can start before the cut. Observe a full second
 			// after it rather than depending on a few animation frames under test load.
@@ -170,6 +199,8 @@ it.each(['auto', 'full'] as const)(
 				.toBeGreaterThanOrEqual(75);
 			expect(sampled, audioDiagnostics()).toBeGreaterThan(0);
 			expect(audioPeak, audioDiagnostics()).toBeGreaterThan(0);
+			expect(afterPeak, audioDiagnostics()).toBeGreaterThan(0);
+			expect(soundtrackPeak, audioDiagnostics()).toBeGreaterThan(0);
 			expect(blankFrames, audioDiagnostics()).toEqual([]);
 		} finally {
 			sampling = false;
@@ -184,6 +215,6 @@ it.each(['auto', 'full'] as const)(
 			previewPlaybackSettings.setVolume(previousVolume);
 			previewPlaybackSettings.setMuted(previousMuted);
 		}
-	},
-	30000
+		expect(activeMixerTrackIds()).not.toContain('track-audio');
+	}
 );

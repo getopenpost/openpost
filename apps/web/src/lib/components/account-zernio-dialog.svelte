@@ -5,7 +5,7 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatSocialAccountName } from '#lib/utils.ts';
+	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
 	import AccountPickerList from './account-picker/list.svelte';
 	import AccountPickerRow from './account-picker/row.svelte';
 	import DestructiveConfirmDialog from './destructive-confirm-dialog.svelte';
@@ -189,12 +189,12 @@
 						<AccountPickerList
 							accounts={candidates}
 							columns="single"
-							searchText={(item) => item.username}
+							searchText={(item) => `${item.username} ${getPlatformName(item.platform)}`}
 						>
 							{#snippet children(account)}
 								<AccountPickerRow
-									name={formatSocialAccountName(account.username, 'instagram')}
-									platform="instagram"
+									name={formatSocialAccountName(account.username, account.platform)}
+									platform={account.platform}
 									detail={account.connected ? m.accounts_zernio_connected() : ''}
 									selected={selected.includes(account.id)}
 									disabled={pending || (account.connected && useSaved)}

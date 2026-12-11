@@ -334,6 +334,16 @@ describe('media requirements', () => {
 	];
 
 	describe('destinationMediaRequirement', () => {
+		it('uses the Zernio limits independently of native attachment rules', () => {
+			expect(destinationMediaRequirement('tiktok', catalog, 'zernio')).toBe('mp4');
+			expect(destinationMediaRequirement('youtube', catalog, 'zernio')).toBe('mp4');
+			expect(destinationMediaRequirement('instagram', catalog, 'zernio')).toBe('image');
+			expect(destinationMediaRequirement('pinterest', catalog, 'zernio')).toBe('image');
+			expect(
+				destinationMediaRequirement('facebook', [format('facebook', 1, ['image/jpeg'])], 'zernio')
+			).toBeNull();
+		});
+
 		it('says a video-only network cannot take a text post', () => {
 			expect(destinationMediaRequirement('youtube', catalog)).toBe('video');
 		});

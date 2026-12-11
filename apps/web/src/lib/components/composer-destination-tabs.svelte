@@ -44,12 +44,11 @@
 		return new Map(
 			accounts.map((account) => {
 				const label = accountLabel(account);
-				return [
-					account.id,
-					(counts.get(label) ?? 0) > 1 || account.publishing_backend === 'zernio'
-						? `${label} · ${destinationPlatformName(account)}`
-						: label
-				];
+				// SocialAccountIdentity always renders YouTube attribution beside the name.
+				const showNetwork =
+					account.platform !== 'youtube' &&
+					((counts.get(label) ?? 0) > 1 || account.publishing_backend === 'zernio');
+				return [account.id, showNetwork ? `${label} · ${destinationPlatformName(account)}` : label];
 			})
 		);
 	});
@@ -185,6 +184,7 @@
 									class="max-w-52"
 									name={label}
 									platform={account.platform}
+									platformLabel={destinationPlatformName(account)}
 									avatarUrl={account.account_avatar_url}
 									size="sm"
 									compactOnMobile

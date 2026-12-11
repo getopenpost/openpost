@@ -28,7 +28,7 @@ import {
 import { captureQueryMutationSession } from '#lib/query/authorization-boundary.ts';
 import { type SocialAccount } from '#lib/api/client.ts';
 import { fittedImageSettings } from './image-settings';
-import { formatSocialAccountLabel } from '#lib/utils.ts';
+import { destinationAccountLabel } from '../account-presentation';
 import { mediaFileSignature } from '#lib/media-input.ts';
 import { uniqueIssueMessages } from './validation';
 import { parseComposerSettingOptionalString } from './modes';
@@ -715,11 +715,7 @@ export class ComposerMedia {
 			)
 				return { status: 'skipped' };
 			this.host.error = m.compose_account_error({
-				account: formatSocialAccountLabel(
-					account.account_username,
-					account.platform,
-					account.slug || account.account_id
-				),
+				account: destinationAccountLabel(account),
 				message: cause instanceof Error ? cause.message : m.compose_image_fit_failed()
 			});
 			return { status: 'failed' };

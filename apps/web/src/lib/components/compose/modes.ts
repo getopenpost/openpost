@@ -20,6 +20,7 @@ export interface ComposerAccountTarget {
 	id: string;
 	platform: string;
 	account_username?: string;
+	publishing_backend?: string;
 }
 
 export interface ResolvedComposerTarget {
@@ -234,6 +235,7 @@ export function buildPublicationPayload(
 		renditions: input.accounts.map((account) => {
 			const platform = getPlatformKey(account.platform);
 			const resolved = input.resolvedByAccount?.[account.id];
+			const native = account.publishing_backend !== 'zernio';
 			const outputProfile =
 				input.requestedOutputProfiles?.[account.id] ??
 				resolved?.outputProfile ??
@@ -245,14 +247,14 @@ export function buildPublicationPayload(
 			if (!firstSegment?.link && stripsLegacyMediaTextLink(platform) && profile !== 'link_share') {
 				delete settings.url;
 				delete settings.link_url;
-			} else if (!firstSegment?.link && input.fields.linkUrl?.trim()) {
+			} else if (native && !firstSegment?.link && input.fields.linkUrl?.trim()) {
 				if (platform === 'bluesky') {
 					settings.link_url ??= input.fields.linkUrl.trim();
 				} else {
 					settings.url ??= input.fields.linkUrl.trim();
 				}
 			}
-			if (platform === 'youtube' && input.thumbnailMediaId) {
+			if (native && platform === 'youtube' && input.thumbnailMediaId) {
 				settings.thumbnail_media_id ??= input.thumbnailMediaId;
 			}
 			dropSettingsOutsideFormat(settings, resolved, outputProfile);

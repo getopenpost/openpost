@@ -129,8 +129,7 @@
 	} from '#lib/text-cards.ts';
 	import WorkspaceSetupGuide from './workspace-setup-guide.svelte';
 	import WorkspaceActivationCompletion from './workspace-activation-completion.svelte';
-	import { formatSocialAccountLabel, formatSocialAccountName } from '#lib/utils.ts';
-	import { getPlatformKey, getPlatformName } from '#lib/utils.ts';
+	import { formatSocialAccountName, getPlatformKey } from '#lib/utils.ts';
 	import { CalendarDate, isEqualDay } from '@internationalized/date';
 	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { ui, type PendingPrompt, type RepurposeHandoff } from '#lib/stores/ui.svelte.ts';
@@ -149,7 +148,11 @@
 		variantRecordEquals
 	} from './compose/draft-utils';
 	import { uniquePlatformLimits } from '#lib/platform-limits.ts';
-	import { readinessStateMessage } from './account-presentation';
+	import {
+		destinationAccountLabel as accountContextLabel,
+		destinationPlatformName,
+		readinessStateMessage
+	} from './account-presentation';
 	import { editorAccountIdAfterVariantLoad } from './compose/editor-target';
 	import { isActionableAccountIssue } from './compose/account-attention';
 	import { accountNeedsSegmentCopy } from './compose/segment-overrides';
@@ -1019,7 +1022,7 @@
 		return uniqueIssueMessages([
 			...localBlockers,
 			...selectedAccounts.flatMap((account) => {
-				const network = getPlatformName(account.platform);
+				const network = destinationPlatformName(account);
 				const messages = [...accountBlockers(account, true, false)];
 				const readiness = accountReadiness(account, operation);
 				if (!readiness.canProceed) messages.push(readinessReason(account, readiness));
@@ -1360,9 +1363,13 @@
 		});
 	}
 	function settingsForAccount(account: SocialAccount): ComposerSettings {
-		// Native Instagram defaults (including the legacy text_card=off added
-		// during hydration) are not settings on Zernio's image-only destination.
-		if (account.publishing_backend === 'zernio') return {};
+		if (account.publishing_backend === 'zernio') {
+			// Keep authored choices through the initial resolve, excluding the legacy
+			// text-card default added when hydrating an Instagram post.
+			const settings = { ...settingsByAccount[account.id] };
+			delete settings.text_card;
+			return normalizeSettings(account, settings, 'destination');
+		}
 		const defaults: ComposerSettings = supportsTextCards(getPlatformKey(account.platform))
 			? { text_card: 'text_only' }
 			: {};
@@ -1974,7 +1981,7 @@
 		if (account.publishing_backend === 'zernio' && presentation.state === 'reconnect_required') {
 			return m.accounts_zernio_check_connection();
 		}
-		return readinessStateMessage(presentation.state, getPlatformName(account.platform));
+		return readinessStateMessage(presentation.state, destinationPlatformName(account));
 	}
 
 	function accountReadinessMessages(account: SocialAccount): string[] {
@@ -2014,7 +2021,7 @@
 		// Once server capabilities resolve for an account, they are authoritative; only fall
 		// back to client-side media warnings before resolution (and never for generated cards).
 		const mediaWarnings =
-			cardRequestForAccount(account) || resolved
+			account.publishing_backend === 'zernio' || cardRequestForAccount(account) || resolved
 				? []
 				: sourcePosts.flatMap((post) => {
 						const mediaIds = getVariantMediaIds(account.id, post.key) ?? post.mediaIds;
@@ -3082,25 +3089,25 @@
 	}
 
 	function mediaRequirement(account: SocialAccount) {
-		if (account.publishing_backend === 'zernio') return 'image';
-		return destinationMediaRequirement(getPlatformKey(account.platform), capabilities);
+		return destinationMediaRequirement(
+			getPlatformKey(account.platform),
+			capabilities,
+			account.publishing_backend
+		);
 	}
+	const mediaRequirementMessages = {
+		image: m.accounts_zernio_image,
+		mp4: m.accounts_zernio_video,
+		video: m.compose_needs_video,
+		media: m.compose_needs_media
+	};
 	const accountConstraints = $derived.by((): Record<string, string> => {
 		if (posts.some((post) => post.mediaIds.length > 0)) return {};
 		return Object.fromEntries(
 			accounts.flatMap((account) => {
 				const requirement = mediaRequirement(account);
 				if (!requirement) return [];
-				return [
-					[
-						account.id,
-						requirement === 'image'
-							? m.accounts_zernio_image()
-							: requirement === 'video'
-								? m.compose_needs_video()
-								: m.compose_needs_media()
-					]
-				];
+				return [[account.id, mediaRequirementMessages[requirement]()]];
 			})
 		);
 	});
@@ -3196,21 +3203,13 @@
 		return (
 			formatSocialAccountName(account.account_username, account.platform, account.alias) ||
 			account.slug ||
-			getPlatformName(account.platform)
+			destinationPlatformName(account)
 		);
 	}
 
 	function blockingIssueSummary(issue: ComposerIssue | null): string {
 		if (!issue) return '';
 		return issue.targetLabel ? `${issue.targetLabel}: ${issue.message}` : issue.message;
-	}
-
-	function accountContextLabel(account: SocialAccount): string {
-		return formatSocialAccountLabel(
-			account.account_username,
-			account.platform,
-			account.slug || account.account_id
-		);
 	}
 
 	function destinationFormatOptions(account: SocialAccount) {
@@ -4413,7 +4412,16 @@
 	}
 
 	function nativeDescriptionKey(account: SocialAccount): string | undefined {
-		return nativeDescriptionKeyForProvider(account.platform, previewForAccount(account).format);
+		const key = nativeDescriptionKeyForProvider(
+			account.platform,
+			previewForAccount(account).format
+		);
+		if (
+			account.publishing_backend === 'zernio' &&
+			!visibleSettings(account).some((field) => field.key === key)
+		)
+			return;
+		return key;
 	}
 	function joinedDescriptionKey(account: SocialAccount): string | undefined {
 		return posts.length > 1 &&
@@ -4714,7 +4722,7 @@
 		const workspaceId = selectedWorkspaceId;
 		if (!account) return (query, signal) => searchSavedMentions(workspaceId, query, signal);
 		if (
-			!account ||
+			account.publishing_backend === 'zernio' ||
 			!supportsAccountMentionLookup(account.platform, account.account_kind) ||
 			(native && nativeDescriptionKey(account))
 		)
@@ -5563,9 +5571,7 @@
 				{#if joinedAccounts.length > 0}
 					<p class="mb-3 text-sm text-muted-foreground" data-testid="composer-thread-joined">
 						{m.compose_thread_joined_on({
-							networks: [
-								...new Set(joinedAccounts.map((account) => getPlatformName(account.platform)))
-							].join(', ')
+							networks: [...new Set(joinedAccounts.map(destinationPlatformName))].join(', ')
 						})}
 					</p>
 				{/if}
@@ -5574,7 +5580,7 @@
 						tone="warning"
 						size="compact"
 						class="mb-3"
-						label={getPlatformName(activeVariantAccount.platform)}
+						label={destinationPlatformName(activeVariantAccount)}
 					>
 						<ul class="space-y-0.5" data-testid="composer-account-issues">
 							{#each activeAccountIssues as issue (issue)}<li>{issue}</li>{/each}
@@ -5624,9 +5630,7 @@
 					<InlineNotice
 						class="mb-3"
 						message={m.text_card_notice({
-							platform: [
-								...new Set(textCardAccounts.map((account) => getPlatformName(account.platform)))
-							].join(', ')
+							platform: [...new Set(textCardAccounts.map(destinationPlatformName))].join(', ')
 						})}
 						dismissLabel={m.common_dismiss()}
 						onDismiss={() => (textCardNoticeDismissed = true)}
@@ -5677,7 +5681,10 @@
 									text: nativePostText,
 									media: composerMedia.previewMediaOpen ? undefined : nativePostMedia,
 									title: nativePostTitle,
-									card: nativeLinkCard,
+									card:
+										activeVariantAccount.publishing_backend === 'zernio'
+											? undefined
+											: nativeLinkCard,
 									poll: nativePoll
 								}}
 							/>
@@ -6182,13 +6189,13 @@
 			value={account.id}
 			options={selectedAccounts.map((option) => ({
 				value: option.id,
-				label: `${accountLabel(option)} · ${getPlatformName(option.platform)}`
+				label: `${accountLabel(option)} · ${destinationPlatformName(option)}`
 			}))}
 			onValueChange={(value) => (sidePreviewAccountId = value)}
 		/>
 	{:else}
 		<p class="min-w-0 truncate text-sm font-medium">
-			{m.compose_preview()} · {getPlatformName(account.platform)}
+			{m.compose_preview()} · {destinationPlatformName(account)}
 		</p>
 	{/if}
 {/snippet}

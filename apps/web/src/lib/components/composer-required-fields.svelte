@@ -7,13 +7,10 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import AppSelect from './app-select.svelte';
 	import SocialAccountAvatar from './social-account-avatar.svelte';
-	import {
-		formatSocialAccountLabel,
-		formatSocialAccountName,
-		getPlatformName
-	} from '#lib/utils.ts';
+	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
+	import { destinationAccountLabel as accountContextLabel } from './account-presentation';
 	import { m } from '#lib/paraglide/messages.js';
-	import { settingLabel } from '#lib/setting-label.ts';
+	import { settingLabel, staticAudienceLabel } from '#lib/setting-label.ts';
 	import type { ComposerSettings, ComposerSettingValue } from '#lib/components/compose/modes.ts';
 	import {
 		activeRequiredDestinationFields,
@@ -87,14 +84,6 @@
 		);
 	}
 
-	function accountContextLabel(account: SocialAccount): string {
-		return formatSocialAccountLabel(
-			account.account_username,
-			account.platform,
-			account.slug || account.id
-		);
-	}
-
 	function valueAsString(accountId: string, key: string): string {
 		const value = valuesByAccount[accountId]?.[key];
 		return value === undefined || value === null ? '' : String(value);
@@ -107,7 +96,10 @@
 				label: option.label
 			}));
 		}
-		return (setting.options ?? []).map((option) => ({ value: option, label: option }));
+		return (setting.options ?? []).map((option) => ({
+			value: option,
+			label: staticAudienceLabel(setting, option) ?? option
+		}));
 	}
 </script>
 
@@ -198,12 +190,14 @@
 									avatarUrl={account.account_avatar_url}
 									size="sm"
 								/>
-								<span>{settingLabel(setting)}</span>
-								<span
-									class={account.platform === 'youtube'
-										? 'text-xs text-muted-foreground'
-										: 'sr-only'}>{accountContextLabel(account)}</span
-								>
+								<span class="min-w-0">
+									{settingLabel(setting)}
+									<span
+										class={account.platform === 'youtube' || account.publishing_backend === 'zernio'
+											? 'block text-xs break-words text-muted-foreground'
+											: 'sr-only'}>{accountContextLabel(account)}</span
+									>
+								</span>
 							</label>
 						{:else}
 							<label

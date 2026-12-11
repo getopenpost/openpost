@@ -158,7 +158,7 @@ func (s *Service) collectMessages(ctx context.Context, account models.SocialAcco
 			cadence: providerRetryDelay(err, time.Hour), emptyStreak: progress.emptyStreak, attemptedAt: s.now(),
 		}))
 	}
-	received, err := s.persistConversations(ctx, account, result.Conversations)
+	received, err := s.persistSnapshot(ctx, account, result)
 	if err != nil {
 		return collectedMessages{}, err
 	}
@@ -182,7 +182,7 @@ func (s *Service) collectMessages(ctx context.Context, account models.SocialAcco
 			cursor:  progress.cursor, cadence: providerRetryDelay(err, time.Hour), emptyStreak: progress.emptyStreak, attemptedAt: s.now(),
 		}))
 	}
-	olderReceived, err := s.persistConversations(ctx, account, older.Conversations)
+	olderReceived, err := s.persistSnapshot(ctx, account, older)
 	if err != nil {
 		return collectedMessages{}, err
 	}
@@ -193,24 +193,29 @@ func (s *Service) collectMessages(ctx context.Context, account models.SocialAcco
 	return collected, nil
 }
 
-func (s *Service) persistConversations(ctx context.Context, account models.SocialAccount, fetched []platform.ProviderConversation) ([]receivedMessage, error) {
+func (s *Service) persistSnapshot(ctx context.Context, account models.SocialAccount, snapshot platform.FetchMessagesResult) ([]receivedMessage, error) {
 	var received []receivedMessage
 	err := s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		if err := organizationguard.LockWorkspace(txCtx, tx, account.WorkspaceID); err != nil {
 			return err
 		}
 		var err error
-		received, err = s.persistConversationsWithDB(txCtx, tx, account, fetched)
+		received, err = s.persistSnapshotWithDB(txCtx, tx, account, snapshot)
 		return err
 	})
 	return received, err
 }
 
-func (s *Service) persistConversationsWithDB(ctx context.Context, tx bun.IDB, account models.SocialAccount, fetched []platform.ProviderConversation) ([]receivedMessage, error) {
+func (s *Service) persistSnapshotWithDB(ctx context.Context, tx bun.Tx, account models.SocialAccount, snapshot platform.FetchMessagesResult) ([]receivedMessage, error) {
+	// Apply explicit deletions before upserting this page so a stale message
+	// or preview cannot restore removed content in the same transaction.
+	changes, err := s.applyDeletedMessages(ctx, tx, account, snapshot.DeletedMessages)
+	if err != nil {
+		return nil, err
+	}
 	now := s.now()
 	received := []receivedMessage{}
-	changes := []inboxchanges.Change{}
-	for _, remote := range fetched {
+	for _, remote := range snapshot.Conversations {
 		if remote.ID == "" {
 			continue
 		}

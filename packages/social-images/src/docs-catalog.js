@@ -1739,6 +1739,22 @@ export const docsPageCatalog = Object.freeze([
     }
   },
   {
+    "page": "self-hosting/integrations/zernio.mdx",
+    "title": "Publish through Zernio",
+    "description": "Connect selected accounts from 12 networks with one Zernio key on a self-hosted OpenPost server.",
+    "route": "/self-hosting/integrations/zernio",
+    "agentRepresentation": {
+      "membership": "ordinary"
+    },
+    "agentDiscovery": {
+      "membership": "unlisted"
+    },
+    "agentCorpus": {
+      "membership": "included",
+      "section": "self-hosting"
+    }
+  },
+  {
     "page": "self-hosting/maintenance.mdx",
     "title": "Maintenance",
     "description": "Back up, upgrade, restore and troubleshoot a self-hosted instance, and check that it is healthy.",

@@ -99,9 +99,17 @@ When you edit, omitted metadata keeps existing selections and `spans: []` remove
 
 A literal qualified Mastodon address can trigger a mention without a selected token. Validation blocks publishing while a draft has unsupported mention choices.
 
+## Publish to an account imported from Zernio
+
+On self-hosted instances, `GET /accounts` identifies imported accounts with `publishing_backend: "zernio"`. Use the OpenPost account's `id` as `social_account_id`. The `platform` still names the social network. Leave the backend and the Zernio key out of your post request. An instance admin [sets up the connection](/self-hosting/integrations/zernio) in a browser.
+
+Use the account's resolved formats and settings. For example, an Instagram feed photo uses `image_post` with `instagram.feed`, one JPEG or PNG and no text card settings. Pinterest needs a numeric `board_id` string. YouTube needs a title and `privacy`. TikTok needs `privacy_level` plus `content_preview_confirmed` and `express_consent_given` from the person publishing the video.
+
+OpenPost schedules and checks each destination separately. If a write times out, inspect the existing post before creating another one.
+
 ## Text cards for Instagram and Pixelfed
 
-New Instagram and Pixelfed variants default to `text_card: "text_only"`. Social Set defaults are copied on creation, and explicit variant settings win. Existing variants are unchanged.
+New direct Instagram and Pixelfed variants default to `text_card: "text_only"`. Social Set defaults are copied on creation, and explicit variant settings win. Existing variants are unchanged.
 
 Use `text_card: "always"` to prepend the card to attached media, or `"off"` to disable conversion:
 

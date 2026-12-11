@@ -6,6 +6,8 @@ icon: Plug
 
 Pick a network to set up on your own server. On [OpenPost Hosted](https://app.openpo.st), go straight to [connecting your accounts](/guides/accounts).
 
+Already use Zernio? The instance admin can [import selected accounts from 12 networks](/self-hosting/integrations/zernio) with one key in Docker Compose or OpenPost. You can keep direct connections in the same workspace.
+
 ## Choose a social network
 
 Connect these directly, with a login, token or key. Most need no developer app.
@@ -21,8 +23,6 @@ Connect these directly, with a login, token or key. Most need no developer app.
 | [PieFed](/self-hosting/integrations/piefed)     | Instance login and community selection                   |
 | [Discord](/self-hosting/integrations/discord)   | Channel webhook, or bot app with readiness records       |
 | [Telegram](/self-hosting/integrations/telegram) | Instance bot, HTTPS webhook, and readiness records       |
-
-For single-image Instagram feed posts, you can also [import accounts from Zernio](/self-hosting/integrations/instagram#publish-a-feed-photo-through-zernio) with one API key.
 
 The following direct connections need a developer app registered with the network, which identifies your OpenPost instance.
 
@@ -52,7 +52,7 @@ After you configure a developer app, each workspace connects its own social acco
 
 ## Save your provider credentials
 
-Each network guide ends in a credentials step. Save them as a provider app in **Settings → Advanced → Configuration → Provider apps**, an `OPENPOST_PROVIDER_APPS` JSON array, or a mounted `OPENPOST_PROVIDER_APPS_FILE`, then restart OpenPost (recreate the container after editing `.env`). [Provider apps](/self-hosting/configuration#provider-apps) covers each method and which one wins. Pinterest, Telegram, Google Business and Discord bot credentials need the JSON array, because the form does not offer them.
+For networks that use a developer app, save its credentials as a provider app in **Settings → Advanced → Configuration → Provider apps**, an `OPENPOST_PROVIDER_APPS` JSON array, or a mounted `OPENPOST_PROVIDER_APPS_FILE`, then restart OpenPost (recreate the container after editing `.env`). [Provider apps](/self-hosting/configuration#provider-apps) covers each method and which one wins. Pinterest, Telegram, Google Business and Discord bot credentials need the JSON array, because the form does not offer them.
 
 ## Register the right callback
 

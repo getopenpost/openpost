@@ -19,9 +19,11 @@ Provider console access, app review, callback registration, and the client crede
 
 OpenPost does not use the edition setting to remove the encrypted database API. An instance administrator on either edition can manage database fallback rows. On the Hosted service, an operator-owned environment entry remains authoritative, so an instance administrator cannot replace it through the database API.
 
+For self-hosted [Zernio publishing](environment-variables.md#zernio-publishing), the instance admin sets a workspace key in **Accounts** or the server environment. It uses no OAuth app or callback. A workspace role alone cannot add an integration key.
+
 ## Where to configure an app
 
-An instance administrator can open **Settings → Instance → Configuration → Provider apps** for the existing OAuth form. Pinterest, Telegram, and Discord bot contract fields can be configured through `OPENPOST_PROVIDER_APPS` or the administrator API. Database-backed operations are available at:
+An instance administrator can open **Settings → Advanced → Configuration → Provider apps** for the existing OAuth form. Pinterest, Telegram, and Discord bot contract fields can be configured through `OPENPOST_PROVIDER_APPS` or the administrator API. Database-backed operations are available at:
 
 | Method   | Route                              | Result                                                                                                       |
 | -------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------ |

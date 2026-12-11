@@ -46,6 +46,16 @@ OpenPost loads the effective registry at startup. Restart OpenPost after you cha
 
 If connection or publishing fails, use [Provider Troubleshooting](troubleshooting.md) to collect diagnostics and map common OAuth, permission, media URL, and publishing errors to the right fix.
 
+## Self-hosted publishing through Zernio
+
+The tables on this page describe direct connections. With [one Zernio key](../configuration/environment-variables.md#zernio-publishing), an instance admin can import accounts into a workspace they administer. The account keeps its network name and reports `publishing_backend: "zernio"`. Each destination uses the matching connection for delivery. OpenPost records success after Zernio confirms that destination.
+
+- Facebook Pages, Threads, LinkedIn, X, Bluesky, Google Business, Discord and Telegram support text or a single JPEG or PNG.
+- Instagram and Pinterest require one image. Pinterest also requires a board ID.
+- YouTube and TikTok require one MP4 and an explicit audience or visibility choice.
+
+OpenPost uploads the file directly. Inbox, analytics and importing existing posts require direct connections. See [Zernio setup and format limits](https://openpo.st/docs/self-hosting/integrations/zernio).
+
 ## Support matrix
 
 This matrix reflects implemented OpenPost code paths, not the full theoretical capability of each provider API and not current Hosted service certification.
@@ -111,7 +121,7 @@ A platform can offer a feature while OpenPost still marks its implementation mis
 - **LinkedIn:** Permissions and app review can block some posts or replies even when OpenPost supports them.
 - **Threads:** Media must be reachable at a public `OPENPOST_MEDIA_URL`, and Meta fetches those files server-side.
 - **Facebook:** Use provider key `facebook`. OpenPost connects a selected Page and supports text, one image or video, photo posts with 2–10 images, Stories, and Page comment replies. Media must use public HTTPS links.
-- **Instagram:** Use provider key `instagram`. OpenPost connects a selected Business or Creator account linked to a Facebook Page. It supports one image, carousels, Stories, Reels, and comment replies. Account access and live tests still apply.
+- **Instagram:** Use provider key `instagram`. Direct login connects a Business or Creator account through Instagram or a linked Facebook Page. It supports one image, carousels, Stories, Reels, and comment replies. Account access and live tests still apply.
 - **TikTok:** Use provider key `tiktok`. OpenPost supports direct and inbox video uploads plus photo posts through public HTTPS media links. App review and live tests still apply.
 - **YouTube:** Use provider key `youtube`. OpenPost connects a selected channel, uploads one video with privacy, title, description, thumbnail, and playlist settings, and supports comment replies and moderation. Test a live channel before you rely on it.
 - **Pinterest:** The adapter remains publicly unavailable until Standard access and current live certification exist. See the [Pinterest boundary](pinterest.md).

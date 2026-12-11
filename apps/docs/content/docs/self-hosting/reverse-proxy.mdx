@@ -130,7 +130,7 @@ If a step fails, see [troubleshooting](/self-hosting/maintenance#troubleshoot).
 ## What must be reachable
 
 - **OAuth callbacks** must match the provider portal exactly, including scheme, host, path and trailing slash. Copy the path from the [provider guide](/self-hosting/integrations).
-- **Media URLs** must return the file without a sign-in or an expiring link. Threads, Facebook, Instagram and TikTok fetch media from `OPENPOST_MEDIA_URL`, and OpenPost blocks the post if that points to a private host. TikTok also needs proof that you own the domain or URL prefix.
+- **Media URLs** must return the file without a sign-in or an expiring link. Direct connections to Threads, Facebook, Instagram and TikTok fetch media from `OPENPOST_MEDIA_URL`, and OpenPost blocks the post if that points to a private host. TikTok also needs proof that you own the domain or URL prefix. [Zernio](/self-hosting/integrations/zernio) accepts uploads from OpenPost, so the media URL can stay private.
 - **Webhooks and MCP** must stay reachable at their documented paths when you use them.
 
 Do not put an extra login wall, such as Cloudflare Access or a platform sign-in, in front of callbacks, webhooks or `/media/`.

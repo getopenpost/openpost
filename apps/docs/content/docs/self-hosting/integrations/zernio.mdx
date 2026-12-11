@@ -1,0 +1,93 @@
+---
+title: Publish through Zernio
+description: Connect selected accounts from 12 networks with one Zernio key on a self-hosted OpenPost server.
+icon: Plug
+---
+
+Keep your direct connections and add the accounts you already manage in Zernio. You can schedule a post to both kinds of account in OpenPost. Direct connections remain the default.
+
+<BeforeYouStart>
+
+- A self-hosted OpenPost server. This option is unavailable on OpenPost Hosted.
+- An **instance admin** signed in through a browser who also has admin access to the target workspace. A workspace admin role alone cannot add a key or browse your Zernio accounts.
+- Accounts connected in Zernio and a [Zernio API v2 key](https://docs.zernio.com/v2) with read access to accounts and write access to publishing. Limit the key to the profiles you want this workspace to use.
+
+</BeforeYouStart>
+
+## What you can publish
+
+| Network                                          | Supported post                         | What to choose                                                                                                                                  |
+| ------------------------------------------------ | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Facebook Pages, Threads, LinkedIn, X and Bluesky | Text or one photo                      | Choose the connected account.                                                                                                                   |
+| Google Business                                  | Standard update with text or one photo | Check the location selected in Zernio.                                                                                                          |
+| Discord and Telegram                             | A message with text or one photo       | Check the channel connected in Zernio. Discord notifications from mentions are disabled.                                                        |
+| Instagram                                        | One feed photo                         | Add a caption and alt text if you like.                                                                                                         |
+| Pinterest                                        | One image Pin                          | Enter the numeric board ID. You can also set a title and destination link.                                                                      |
+| YouTube                                          | One MP4 video                          | Enter the title and select visibility. The post text supplies the description unless you add one.                                               |
+| TikTok                                           | One MP4 video                          | Select an audience, review the video and confirm permission to publish. OpenPost checks the audience and duration with Zernio before uploading. |
+
+Use a JPEG or PNG up to 8 MB, or an MP4 up to 100 MB. Smaller [account and format limits](/guides/media-limits) still apply. OpenPost uploads the file to Zernio at publish time, so your OpenPost media URL can stay private.
+
+Use direct connections for other formats, replies, inbox, analytics and importing past posts where supported. Mastodon, Pixelfed, PeerTube, Lemmy and PieFed use direct connections only.
+
+## Choose where to keep the key
+
+One key can cover several networks and accounts in one workspace. Connecting the accounts in Zernio comes first. You can skip creating your own developer apps for these destinations.
+
+### In OpenPost
+
+Open **Accounts → Import from Zernio** and enter the key. OpenPost saves it only when you import accounts. The server encrypts the key with `OPENPOST_ENCRYPTION_KEY` and never returns it to the browser. You can configure a different key in another workspace you administer.
+
+### With Docker Compose
+
+Find the OpenPost workspace ID with [`openpost workspace list --json`](/automate/cli/reference#openpost-workspace-list). Add these settings to the `.env` file next to the bundled `docker-compose.yml`.
+
+```dotenv
+OPENPOST_ZERNIO_WORKSPACE_ID=your-openpost-workspace-id
+OPENPOST_ZERNIO_API_KEY=your-zernio-key
+```
+
+For a mounted secret, set `OPENPOST_ZERNIO_API_KEY_FILE` to the path inside the container and leave `OPENPOST_ZERNIO_API_KEY` empty. If you run web and worker containers separately, supply the same settings to both.
+
+Recreate the container to load the settings.
+
+```sh
+docker compose up -d --force-recreate openpost
+```
+
+The server key applies only to the named workspace. OpenPost stores a fingerprint of the verified key in its database. Importing with the server key replaces any in-app key for that workspace. Other workspaces have no access to the server key.
+
+## Import and schedule
+
+<Steps>
+  <Step title="Find the accounts.">
+    In the target workspace, open **Accounts → Import from Zernio**. Enter the key if prompted and
+    choose **Find accounts**. OpenPost checks the accounts the key can reach and shows supported
+    destinations that can publish.
+  </Step>
+  <Step title="Select the destinations.">
+    Check each network and account name, then choose **Import selected**. Only those accounts appear
+    in the workspace.
+  </Step>
+  <Step title="Schedule in OpenPost.">
+    Members with publishing access can now choose destinations marked **via Zernio**. If the same
+    profile also has a direct connection, select just one of them to avoid posting twice.
+  </Step>
+</Steps>
+
+OpenPost runs the schedule and sends each destination separately. A queued or processing response stays pending. OpenPost records success after Zernio confirms publication for that account and saves the permalink when available.
+
+## Change or remove the key
+
+Return to **Accounts → Import from Zernio** as the instance admin. A replacement must belong to the same Zernio user and workspace and cover every active imported account. Disconnect any accounts you want to drop first.
+
+- **In OpenPost**, choose **Replace key** and import an account to save the new key. **Remove key** erases the saved key and disconnects every account using it in this workspace.
+- **With Docker Compose**, update the key, recreate the container and import an account again to confirm access before scheduled publishing resumes. To stop using the server key, remove the key and workspace settings and recreate the container. You can then import with an in-app key.
+- **For one account**, choose **⋯ → Disconnect this destination**. The other accounts and the key stay in place.
+
+## Troubleshoot
+
+- **Import from Zernio is missing.** Check the edition and both admin roles. Setup requires a browser session. An OpenPost API token cannot manage the key.
+- **An account is missing.** Check that it is connected in Zernio, belongs to a profile the key can access and can publish. An expired or restricted account may need to be reconnected in Zernio. Choose **Find accounts** again after fixing access.
+- **The key was rejected.** Replace it and import an account again. For a server key, check the OpenPost workspace ID and recreate the container after changing the environment.
+- **A post timed out.** Check Zernio and the social network before sending another copy. With a saved receipt, OpenPost checks the original request. If delivery is uncertain and there is no receipt, automatic resubmission stops to avoid duplicate posts.

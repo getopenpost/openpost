@@ -4,6 +4,7 @@
   "defaultOpen": true,
   "pages": [
     "index",
+    "zernio",
     "---Connect directly---",
     "bluesky",
     "devnull",

@@ -61,6 +61,12 @@ A few networks have extra rules:
 - **Facebook** publishes to Pages, not personal profiles.
 - **TikTok and YouTube** can limit new apps to private posts until the network approves them. OpenPost shows only the options your account allows.
 
+### Accounts imported from Zernio
+
+On a self-hosted server, your instance admin can [import selected accounts from Zernio](/self-hosting/integrations/zernio) across 12 networks. Anyone with publishing access to the workspace can schedule posts to accounts marked **via Zernio**. Check [supported formats](/self-hosting/integrations/zernio#what-you-can-publish) before attaching media.
+
+If the same profile also has a direct connection, choose one of the two to avoid posting twice. Ask the instance admin to add, reconnect or disconnect an imported account. Optional features and importing existing posts require a direct connection.
+
 ## Choose what OpenPost may do
 
 Every account can publish. Other features are off until you turn them on, so OpenPost never reads more than you asked for. When an account needs a choice, OpenPost asks you to choose an option before it connects.
@@ -87,7 +93,7 @@ Imported posts appear read-only in the account's details, with their text, date,
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | Bluesky, Mastodon, Pixelfed | Your original posts. Replies and reposts are skipped.                                                                                  |
 | Threads                     | Your original posts, with permission to read your Threads.                                                                             |
-| Instagram                   | Captions from your professional account.                                                                                               |
+| Instagram                   | Captions from a directly connected professional account.                                                                               |
 | Facebook                    | Posts by your Page, with permission to read Page content.                                                                              |
 | Pinterest                   | Pins you created, with Pins and boards read permission. Pins saved from others are skipped.                                            |
 | YouTube, PeerTube           | Public videos from your channel.                                                                                                       |

@@ -59,7 +59,7 @@ func TestPublishAndReconcile(t *testing.T) {
 		exchange{request: "GET /v2/jobs/job_post_42", status: 200, body: done},
 		exchange{request: "GET /v2/posts/42", status: 200, body: `{"id":"42","platforms":[{"platform":"instagram","accountId":"dest","status":"published","platformPostId":"781","platformPostUrl":"https://www.instagram.com/p/abc/?token=secret"}]}`},
 	)
-	p := mock(t, steps...).Publisher("secret", "dest", nil)
+	p := mock(t, steps...).Publisher("secret", "instagram", "dest", nil)
 	req, media := imageRequest()
 	req.SetWriteFence(func(result platform.PublishResult) error {
 		require.False(t, begun)
@@ -92,7 +92,7 @@ func TestPublishAndReconcile(t *testing.T) {
 func TestFailedSubmissionIsOnlyReconciled(t *testing.T) {
 	const failure = `{"id":"42","platforms":[{"platform":"instagram","accountId":"dest","status":"failed","error":"secret"}]}`
 	c := mock(t, append(uploadSteps(t), exchange{request: "POST /v2/posts", status: 201, body: failure}, exchange{request: "GET /v2/posts/42", status: 200, body: failure})...)
-	p := c.Publisher("secret", "dest", nil)
+	p := c.Publisher("secret", "instagram", "dest", nil)
 	req, media := imageRequest()
 	first, err := p.(platform.DirectMediaPublisher).PublishWithMedia(t.Context(), "", "", req, media)
 	require.NoError(t, err)
@@ -111,7 +111,7 @@ func TestUnconfirmedWriteCannotReplay(t *testing.T) {
 		{request: "POST /v2/posts", status: 503, body: "secret"},
 	} {
 		c := mock(t, append(uploadSteps(t), test)...)
-		p := c.Publisher("secret", "dest", nil)
+		p := c.Publisher("secret", "instagram", "dest", nil)
 		req, media := imageRequest()
 		result, err := p.(platform.DirectMediaPublisher).PublishWithMedia(t.Context(), "", "", req, media)
 		require.Error(t, err)
@@ -126,7 +126,7 @@ func TestUnconfirmedWriteCannotReplay(t *testing.T) {
 }
 
 func TestRejectUnsupportedSettingsAndMediaBeforeUpload(t *testing.T) {
-	p := mock(t).Publisher("secret", "dest", nil).(platform.DirectMediaPublisher)
+	p := mock(t).Publisher("secret", "instagram", "dest", nil).(platform.DirectMediaPublisher)
 	for _, mutate := range []func(*platform.PublishRequest, []platform.UploadMediaRequest){
 		func(r *platform.PublishRequest, _ []platform.UploadMediaRequest) {
 			r.Settings = map[string]any{"first_comment": "text"}
@@ -166,7 +166,7 @@ func TestAuthorizationAndStorageIsolation(t *testing.T) {
 				exchange{request: "POST /v2/posts", status: tt.status, body: body},
 				exchange{request: "GET /v2/posts/42", status: tt.status, body: body})...)
 			count := 0
-			p := c.Publisher("secret", "dest", &testGuard{onReject: func() { count++ }})
+			p := c.Publisher("secret", "instagram", "dest", &testGuard{onReject: func() { count++ }})
 			req, media := imageRequest()
 			_, err := p.(platform.DirectMediaPublisher).PublishWithMedia(t.Context(), "", "", req, media)
 			require.ErrorIs(t, err, tt.want)
@@ -186,7 +186,7 @@ func TestAuthorizationAndStorageIsolation(t *testing.T) {
 			steps[1].location = "https://media.example/secret"
 		}
 		c := mock(t, steps...)
-		p := c.Publisher("secret", "dest", &testGuard{onReject: func() { t.Fatal("storage failure revoked the key") }})
+		p := c.Publisher("secret", "instagram", "dest", &testGuard{onReject: func() { t.Fatal("storage failure revoked the key") }})
 		req, media := imageRequest()
 		_, err := p.(platform.DirectMediaPublisher).PublishWithMedia(t.Context(), "", "", req, media)
 		require.Error(t, err)
@@ -207,7 +207,7 @@ func TestPostResponsesCannotReflectCredentials(t *testing.T) {
 			require.NotContains(t, result.ProviderReference+result.ExternalID+result.ExternalURL, "secret")
 			return nil
 		})
-		result, _ := c.Publisher("secret", "dest", nil).(platform.DirectMediaPublisher).PublishWithMedia(t.Context(), "", "", req, media)
+		result, _ := c.Publisher("secret", "instagram", "dest", nil).(platform.DirectMediaPublisher).PublishWithMedia(t.Context(), "", "", req, media)
 		require.NotContains(t, result.ProviderReference+result.ExternalID+result.ExternalURL, "secret")
 	}
 }
@@ -223,7 +223,7 @@ func TestExplicitRefusalIsDistinctFromIdempotencyConflict(t *testing.T) {
 	} {
 		c := mock(t, append(uploadSteps(t), exchange{request: "POST /v2/posts", status: test.status, body: `{"error":{"code":"` + test.code + `"}}`})...)
 		req, media := imageRequest()
-		result, err := c.Publisher("secret", "dest", nil).(platform.DirectMediaPublisher).PublishWithMedia(t.Context(), "", "", req, media)
+		result, err := c.Publisher("secret", "instagram", "dest", nil).(platform.DirectMediaPublisher).PublishWithMedia(t.Context(), "", "", req, media)
 		require.Error(t, err)
 		require.Equal(t, test.rejected, result.SubmissionState == platform.PublishSubmissionRejected)
 	}
@@ -246,7 +246,7 @@ func TestRemovalDuringUploadStopsBeforePost(t *testing.T) {
 	guard := &testGuard{}
 	steps := uploadSteps(t)
 	steps[2].check = func(_ *http.Request) { guard.stale = true }
-	p := mock(t, steps...).Publisher("secret", "dest", guard).(platform.DirectMediaPublisher)
+	p := mock(t, steps...).Publisher("secret", "instagram", "dest", guard).(platform.DirectMediaPublisher)
 	req, media := imageRequest()
 	req.SetWriteFence(func(platform.PublishResult) error { t.Fatal("started post after key removal"); return nil }, nil)
 	_, err := p.PublishWithMedia(t.Context(), "", "", req, media)
@@ -272,7 +272,7 @@ func TestAmbiguousPostSurvivesWorkerRecovery(t *testing.T) {
 	require.NoError(t, err)
 	input := providerwrite.Input{OperationID: "post", WorkspaceID: "workspace", SocialAccountID: "account", TargetKey: "feed", Provider: "instagram", Operation: "publish", PayloadFingerprint: fingerprint}
 	for range 2 {
-		p := client.Publisher("secret", "dest", nil)
+		p := client.Publisher("secret", "instagram", "dest", nil)
 		_, err := providerwrite.New(db).Execute(ctx, input, func(ctx context.Context, control *providerwrite.Control) (platform.PublishResult, error) {
 			req, media := imageRequest()
 			control.BindPublishRequest(req)

@@ -3,7 +3,10 @@ package zernio
 import (
 	"context"
 	"net/url"
+	"regexp"
 	"slices"
+
+	"github.com/openpost/backend/internal/capabilities"
 )
 
 type Identity struct {
@@ -11,7 +14,7 @@ type Identity struct {
 }
 
 type Destination struct {
-	ID, ProfileID, PlatformUserID, Username, AvatarURL string
+	ID, ProfileID, PlatformUserID, Username, AvatarURL, Platform string
 }
 
 type access struct {
@@ -50,16 +53,37 @@ func (c *Client) verify(ctx context.Context, key string) (Identity, error) {
 	return Identity{UserID: auth.User.ID, WorkspaceID: auth.Workspace.ID}, nil
 }
 
+// These are opaque social identifiers (including Bluesky DIDs and LinkedIn
+// URNs), never API path segments. Zernio resource IDs use identifier instead.
+var socialIdentifier = regexp.MustCompile(`^[a-zA-Z0-9_:./@+=~-]{1,512}$`)
+
+func remoteNetwork(provider string) string {
+	if provider == capabilities.ProviderX {
+		return "twitter"
+	}
+	return provider
+}
+
+func localNetwork(remote string) string {
+	if remote == "twitter" {
+		return capabilities.ProviderX
+	}
+	if remote == capabilities.ProviderX || !capabilities.SupportsZernio(remote) {
+		return ""
+	}
+	return remote
+}
+
 type account struct {
-	ID, ProfileID, PlatformUserID, Username, ProfilePicture string
-	Platform, Status, PlatformStatus                        string
-	IsActive, IsEnabled, NeedsReconnection                  bool
+	ID, ProfileID, PlatformUserID, Username, DisplayName, ProfilePicture string
+	Platform, Status, PlatformStatus                                     string
+	IsActive, IsEnabled, NeedsReconnection                               bool
 }
 
 func (a account) connected() bool {
-	return a.Platform == "instagram" && a.Status == "connected" && a.PlatformStatus == "active" &&
+	return localNetwork(a.Platform) != "" && a.Status == "connected" && a.PlatformStatus == "active" &&
 		a.IsActive && a.IsEnabled && !a.NeedsReconnection && identifier.MatchString(a.ID) &&
-		identifier.MatchString(a.ProfileID) && identifier.MatchString(a.PlatformUserID) && a.Username != ""
+		identifier.MatchString(a.ProfileID) && socialIdentifier.MatchString(a.PlatformUserID) && (a.Username != "" || a.DisplayName != "")
 }
 
 func (c *Client) eligible(ctx context.Context, key string, a account) (bool, error) {
@@ -85,7 +109,7 @@ func (c *Client) Discover(ctx context.Context, key string) (Identity, []Destinat
 	if err != nil {
 		return Identity{}, nil, err
 	}
-	query := url.Values{"platform": {"instagram"}, "limit": {"100"}}
+	query := url.Values{"limit": {"100"}}
 	seen := make(map[string]bool)
 	var destinations []Destination
 	for range 100 {
@@ -110,11 +134,14 @@ func (c *Client) Discover(ctx context.Context, key string) (Identity, []Destinat
 			if !ok {
 				continue
 			}
+			if a.Username == "" {
+				a.Username = a.DisplayName
+			}
 			if !c.publicURL(ctx, a.ProfilePicture) {
 				a.ProfilePicture = ""
 			}
 			destinations = append(destinations, Destination{
-				ID: a.ID, ProfileID: a.ProfileID, PlatformUserID: a.PlatformUserID,
+				ID: a.ID, Platform: localNetwork(a.Platform), ProfileID: a.ProfileID, PlatformUserID: a.PlatformUserID,
 				Username: a.Username, AvatarURL: a.ProfilePicture,
 			})
 		}

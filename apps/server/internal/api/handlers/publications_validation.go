@@ -419,7 +419,7 @@ func instagramLoginSettingsIssues(account models.SocialAccount, rendition models
 func accountMediaSettingsIssues(account models.SocialAccount, rendition models.Rendition, media MediaSummary) []capabilities.ValidationIssue {
 	issues := instagramLoginSettingsIssues(account, rendition, media.Settings)
 	if account.PublishingConnectionID != "" {
-		issues = capabilities.ZernioSettingsIssues(media.Settings)
+		issues = capabilities.ZernioSettingsIssues(capabilities.Capability{Provider: account.Platform, Profile: rendition.Profile}, media.Settings)
 	}
 	for index := range issues {
 		issues[index].MediaID = media.ID
@@ -595,8 +595,8 @@ func (h *PublicationHandler) requireRenditionReadinessWithDB(
 	intent providerreadiness.ExecutionIntent,
 ) error {
 	if account.PublishingConnectionID != "" {
-		feed := capabilities.ZernioInstagram()
-		if rendition.Platform != feed.Provider || rendition.Profile != feed.Profile || rendition.OutputProfile != feed.OutputProfile {
+		_, supported := capabilities.ZernioCapability(account.Platform, rendition.Profile, rendition.OutputProfile)
+		if rendition.Platform != account.Platform || !supported {
 			return fmt.Errorf("publishing connection does not support this output")
 		}
 	}
@@ -644,6 +644,10 @@ func supportsRendition(catalog []capabilities.Capability, rendition models.Rendi
 }
 
 func renditionCapability(account models.SocialAccount, rendition models.Rendition) capabilities.Capability {
+	if account.PublishingConnectionID != "" {
+		capability, _ := capabilities.ZernioCapability(account.Platform, rendition.Profile, rendition.OutputProfile)
+		return capability
+	}
 	if capability, found := capabilities.FindOutput(account.Platform, rendition.OutputProfile); found {
 		return capability
 	}

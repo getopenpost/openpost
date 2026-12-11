@@ -342,7 +342,7 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Remove the Zernio key and disconnect its Instagram accounts
+         * Remove the Zernio key and disconnect its accounts
          * @description Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.
          */
         delete: operations["disconnect-zernio"];
@@ -361,7 +361,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Find Instagram accounts available through Zernio
+         * Find accounts available through Zernio
          * @description Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.
          */
         post: operations["discover-zernio-accounts"];
@@ -381,7 +381,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Connect selected Instagram accounts through Zernio
+         * Connect selected accounts through Zernio
          * @description Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.
          */
         post: operations["import-zernio-accounts"];
@@ -7306,6 +7306,7 @@ export interface components {
         Account: {
             connected: boolean;
             id: string;
+            platform: string;
             social_account_id?: string;
             username: string;
         };

@@ -219,6 +219,9 @@
 					"id": {
 						"type": "string"
 					},
+					"platform": {
+						"type": "string"
+					},
 					"social_account_id": {
 						"type": "string"
 					},
@@ -226,7 +229,7 @@
 						"type": "string"
 					}
 				},
-				"required": ["id", "username", "connected"],
+				"required": ["platform", "id", "username", "connected"],
 				"type": "object"
 			},
 			"AccountConnectionResponse": {
@@ -30665,7 +30668,7 @@
 						"description": "Internal Server Error"
 					}
 				},
-				"summary": "Remove the Zernio key and disconnect its Instagram accounts",
+				"summary": "Remove the Zernio key and disconnect its accounts",
 				"tags": ["Accounts"]
 			}
 		},
@@ -30755,7 +30758,7 @@
 						"description": "Bad Gateway"
 					}
 				},
-				"summary": "Find Instagram accounts available through Zernio",
+				"summary": "Find accounts available through Zernio",
 				"tags": ["Accounts"]
 			}
 		},
@@ -30845,7 +30848,7 @@
 						"description": "Bad Gateway"
 					}
 				},
-				"summary": "Connect selected Instagram accounts through Zernio",
+				"summary": "Connect selected accounts through Zernio",
 				"tags": ["Accounts"]
 			}
 		},

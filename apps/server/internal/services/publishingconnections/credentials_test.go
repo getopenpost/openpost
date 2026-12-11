@@ -46,8 +46,8 @@ func setup(t *testing.T) (Service, workspaceaccess.ActorFacts, *stubDiscovery) {
 	}
 	enc := crypto.NewTokenEncryptor("test-master-key")
 	remote := &stubDiscovery{identity: zernio.Identity{UserID: "owner", WorkspaceID: "remote"}, accounts: []zernio.Destination{
-		{ID: "z1", ProfileID: "p1", PlatformUserID: "ig1", Username: "ada"},
-		{ID: "z2", ProfileID: "p2", PlatformUserID: "ig2", Username: "grace"},
+		{Platform: "instagram", ID: "z1", ProfileID: "p1", PlatformUserID: "ig1", Username: "ada"},
+		{Platform: "linkedin", ID: "z2", ProfileID: "p2", PlatformUserID: "ig2", Username: "grace"},
 	}}
 	return Service{DB: db, Encryptor: enc, Saver: account_saver.NewAccountSaver(db, enc), Client: remote}, workspaceaccess.ActorFacts{UserID: "admin", SessionID: "browser-session"}, remote
 }
@@ -81,6 +81,16 @@ func TestZernioCredentialLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, imported, 2)
 	a := get(imported[0].SocialAccountID)
+	require.Equal(t, "linkedin", get(imported[1].SocialAccountID).Platform)
+	require.Equal(t, "linkedin", imported[1].Platform)
+	changed := a
+	changed.Platform = "facebook"
+	_, err = s.credential(ctx, db, changed)
+	require.ErrorIs(t, err, ErrCredential)
+	remote.accounts[0].Platform = "x"
+	_, err = s.Import(ctx, actor, "one", "", []string{"z1"})
+	require.ErrorIs(t, err, ErrConflict)
+	remote.accounts[0].Platform = "instagram"
 	require.Equal(t, "ig1", a.AccountID)
 	require.Equal(t, "z1", a.BackendAccountID)
 	require.False(t, a.CapabilityCheckedAt.IsZero())

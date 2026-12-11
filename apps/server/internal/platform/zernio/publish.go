@@ -6,12 +6,12 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
-	"unicode/utf8"
 
+	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
-	"github.com/openpost/backend/internal/providerlimits"
 )
 
 // CredentialGuard rechecks the workspace binding after a potentially slow
@@ -22,13 +22,13 @@ type CredentialGuard interface {
 }
 
 type publisher struct {
-	client           *Client
-	key, destination string
-	guard            CredentialGuard
+	client                    *Client
+	key, network, destination string
+	guard                     CredentialGuard
 }
 
-func (c *Client) Publisher(key, destinationID string, guard CredentialGuard) platform.Publisher {
-	return &publisher{client: c, key: key, destination: destinationID, guard: guard}
+func (c *Client) Publisher(key, network, destinationID string, guard CredentialGuard) platform.Publisher {
+	return &publisher{client: c, key: key, network: network, destination: destinationID, guard: guard}
 }
 
 func (p *publisher) checkAuthorization(ctx context.Context, err error) {
@@ -41,32 +41,47 @@ func (p *publisher) Publish(ctx context.Context, _, _ string, req *platform.Publ
 	return p.PublishWithMedia(ctx, "", "", req, nil)
 }
 
-var errUnsupported = errors.New("expected a single Instagram feed image without additional settings")
+var errUnsupported = errors.New("this post uses a format or setting unavailable through Zernio")
 
-func hasSettings(req *platform.PublishRequest) bool {
-	if len(req.Settings) > 0 || len(req.MediaSettings) > 1 || (len(req.MediaSettings) == 1 && len(req.MediaSettings[0]) > 0) {
+// Keep the durable serialized request and its privacy controls in sync.
+func settingsMatch(req *platform.PublishRequest) bool {
+	if req.SettingsJSON == "" {
 		return true
 	}
-	var settings map[string]any
-	return req.SettingsJSON != "" && (json.Unmarshal([]byte(req.SettingsJSON), &settings) != nil || len(settings) > 0)
+	var parsed map[string]any
+	if json.Unmarshal([]byte(req.SettingsJSON), &parsed) != nil {
+		return false
+	}
+	return len(parsed) == 0 && len(req.Settings) == 0 || reflect.DeepEqual(parsed, req.Settings)
 }
 
-func validImage(file platform.UploadMediaRequest) bool {
-	return file.Reader != nil && file.Size > 0 && file.Size <= providerlimits.ZernioInstagramImageMaxBytes &&
-		file.ThumbnailReader == nil && file.CaptionReader == nil && len(file.Settings) == 0 &&
-		(file.MimeType == "image/jpeg" || file.MimeType == "image/png")
+func supportedFile(file platform.UploadMediaRequest) bool {
+	return file.Reader != nil && file.Size > 0 && file.ThumbnailReader == nil && file.CaptionReader == nil && len(file.Settings) == 0
 }
 
-func validate(req *platform.PublishRequest, media []platform.UploadMediaRequest) error {
-	if len(media) != 1 || len(req.Media) > 1 || len(req.PlatformMediaIDs) != 0 || req.ReplyToID != "" ||
-		(req.Profile != "" && req.Profile != models.ContentProfileImagePost) ||
-		(req.OutputProfile != "" && req.OutputProfile != "instagram.feed") ||
-		hasSettings(req) || !validImage(media[0]) ||
-		len(req.MediaAltTexts) > 1 || utf8.RuneCountInString(req.Content) > providerlimits.InstagramCaptionMaxCharacters {
+func validate(network string, req *platform.PublishRequest, media []platform.UploadMediaRequest) error {
+	if len(media) > 1 || len(req.Media) > len(media) || len(req.PlatformMediaIDs) != 0 || req.ReplyToID != "" ||
+		len(req.MediaSettings) > len(media) || (len(req.MediaSettings) == 1 && len(req.MediaSettings[0]) > 0) || len(req.MediaAltTexts) > len(media) {
 		return errUnsupported
 	}
-	if len(req.MediaAltTexts) == 1 {
-		return providerlimits.ValidateInstagramAltText(req.MediaAltTexts[0])
+	if !settingsMatch(req) {
+		return errUnsupported
+	}
+	var items []capabilities.MediaItem
+	if len(media) == 1 {
+		file := media[0]
+		if !supportedFile(file) {
+			return errUnsupported
+		}
+		item := capabilities.MediaItem{MimeType: file.MimeType, Size: file.Size, Width: file.Width, Height: file.Height, DurationMS: file.DurationMS, AnalysisStatus: "ready"}
+		if len(req.MediaAltTexts) == 1 {
+			item.AltText = req.MediaAltTexts[0]
+		}
+		items = append(items, item)
+	}
+	r := models.Rendition{Platform: network, Profile: req.Profile, OutputProfile: req.OutputProfile}
+	if issues := capabilities.ValidateZernioSegment(r, 1, req.Content, req.Title, req.Description, items, req.Settings); len(issues) != 0 {
+		return errUnsupported
 	}
 	return nil
 }
@@ -78,7 +93,7 @@ func (p *publisher) upload(ctx context.Context, key string, file platform.Upload
 		}
 	}
 	payload := map[string]any{
-		"filename":    "image." + strings.TrimPrefix(file.MimeType, "image/"),
+		"filename":    strings.Replace(file.MimeType, "/", ".", 1),
 		"contentType": file.MimeType, "size": file.Size,
 	}
 	var upload struct{ ID, UploadURL string }
@@ -88,7 +103,7 @@ func (p *publisher) upload(ctx context.Context, key string, file platform.Upload
 	if strings.Contains(upload.ID, p.key) || strings.Contains(upload.UploadURL, p.key) || !identifier.MatchString(upload.ID) || !p.client.publicURL(ctx, upload.UploadURL) {
 		return "", errResponse
 	}
-	if err := p.putImage(ctx, upload.UploadURL, file); err != nil {
+	if err := p.putMedia(ctx, upload.UploadURL, file); err != nil {
 		return "", err
 	}
 	var completed struct{ ID, Status, URL string }
@@ -101,7 +116,7 @@ func (p *publisher) upload(ctx context.Context, key string, file platform.Upload
 	return completed.URL, nil
 }
 
-func (p *publisher) putImage(ctx context.Context, target string, file platform.UploadMediaRequest) error {
+func (p *publisher) putMedia(ctx context.Context, target string, file platform.UploadMediaRequest) error {
 	// The caller owns the stream. Never attach the API key to the storage PUT.
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, target, io.LimitReader(file.Reader, file.Size+1))
 	if err != nil {
@@ -136,21 +151,24 @@ func (p *publisher) publish(ctx context.Context, req *platform.PublishRequest, m
 	if req.ResumeProviderState != "" || req.ResumeExternalID != "" || !identifier.MatchString(req.IdempotencyKey) {
 		return platform.PublishResult{}, errors.New("invalid Zernio publish operation")
 	}
-	if err := validate(req, media); err != nil {
+	if err := validate(p.network, req, media); err != nil {
 		return platform.PublishResult{}, err
 	}
-	imageURL, err := p.upload(ctx, req.IdempotencyKey, media[0])
+	body, err := p.postBody(ctx, req, media)
 	if err != nil {
 		return platform.PublishResult{}, err
 	}
-	image := map[string]string{"type": "image", "url": imageURL}
-	if len(req.MediaAltTexts) == 1 && req.MediaAltTexts[0] != "" {
-		image["altText"] = req.MediaAltTexts[0]
-	}
-	body := map[string]any{
-		"content": req.Content, "publishNow": true,
-		"platforms":  []map[string]string{{"platform": "instagram", "accountId": p.destination}},
-		"mediaItems": []map[string]string{image},
+	if len(media) == 1 {
+		mediaURL, err := p.upload(ctx, req.IdempotencyKey, media[0])
+		if err != nil {
+			return platform.PublishResult{}, err
+		}
+		kind, _, _ := strings.Cut(media[0].MimeType, "/")
+		item := map[string]string{"type": kind, "url": mediaURL}
+		if len(req.MediaAltTexts) == 1 && req.MediaAltTexts[0] != "" {
+			item["altText"] = req.MediaAltTexts[0]
+		}
+		body["mediaItems"] = []map[string]string{item}
 	}
 	return p.submit(ctx, req, body)
 }

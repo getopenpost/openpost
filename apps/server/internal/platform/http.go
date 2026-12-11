@@ -118,34 +118,41 @@ func DoRequestNoRedirect(ctx context.Context, method, url string, body io.Reader
 }
 
 func doRequestWithClient(ctx context.Context, client *http.Client, method, url string, body io.Reader, headers map[string]string) ([]byte, error) {
+	respBody, _, err := sendProviderRequest(ctx, client, method, url, body, headers)
+	if err != nil {
+		return nil, err
+	}
+	return respBody, nil
+}
+
+// sendProviderRequest returns the bounded body and headers. A non-2xx status
+// also returns the body so a provider can refine the *HTTPError it carries.
+func sendProviderRequest(ctx context.Context, client *http.Client, method, url string, body io.Reader, headers map[string]string) ([]byte, http.Header, error) {
 	req, err := http.NewRequestWithContext(ctx, method, url, body)
 	if err != nil {
-		return nil, fmt.Errorf("creating request: %w", err)
+		return nil, nil, fmt.Errorf("creating request: %w", err)
 	}
-
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, sanitizeTransportError(err)
+		return nil, nil, sanitizeTransportError(err)
 	}
 	defer resp.Body.Close()
 
 	respBody, err := readProviderBody(resp)
 	if err != nil {
 		if isResponseTooLarge(err) {
-			return nil, err
+			return nil, nil, err
 		}
-		return nil, fmt.Errorf("reading response: %w", err)
+		return nil, nil, fmt.Errorf("reading response: %w", err)
 	}
-
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, NewHTTPError(resp.StatusCode, resp.Header, respBody)
+		return respBody, resp.Header, NewHTTPError(resp.StatusCode, resp.Header, respBody)
 	}
-
-	return respBody, nil
+	return respBody, resp.Header, nil
 }
 
 // maxProviderResponseBytes is the default bound for provider response bodies.
@@ -188,23 +195,30 @@ func readProviderBody(resp *http.Response) ([]byte, error) {
 
 // DoJSON marshals payload to JSON, sets Content-Type, and calls DoRequest.
 func DoJSON(ctx context.Context, method, url string, payload any, headers map[string]string) ([]byte, error) {
-	var bodyReader io.Reader
-	if payload != nil {
-		data, err := jsonMarshal(payload)
-		if err != nil {
-			return nil, fmt.Errorf("marshaling JSON: %w", err)
-		}
-		bodyReader = bytes.NewReader(data)
+	body, headers, err := jsonRequestBody(payload, headers)
+	if err != nil {
+		return nil, err
 	}
+	return DoRequest(ctx, method, url, body, headers)
+}
 
+// jsonRequestBody marshals a non-nil payload and defaults Content-Type to JSON.
+func jsonRequestBody(payload any, headers map[string]string) (io.Reader, map[string]string, error) {
+	var body io.Reader
+	if payload != nil {
+		data, err := json.Marshal(payload)
+		if err != nil {
+			return nil, nil, fmt.Errorf("marshaling JSON: %w", err)
+		}
+		body = bytes.NewReader(data)
+	}
 	if headers == nil {
 		headers = make(map[string]string)
 	}
 	if _, ok := headers[headerContentType]; !ok {
 		headers[headerContentType] = contentTypeJSON
 	}
-
-	return DoRequest(ctx, method, url, bodyReader, headers)
+	return body, headers, nil
 }
 
 // DoBearerJSON executes a JSON request with bearer auth and decodes the response.
@@ -212,15 +226,17 @@ func DoBearerJSON[T any](ctx context.Context, method, url, accessToken string, p
 	respBody, err := DoJSON(ctx, method, url, payload, map[string]string{
 		headerAuthorization: bearerPrefix + accessToken,
 	})
-	if err != nil {
-		return nil, err
-	}
+	return decodeJSONResponse[T](respBody, err, label)
+}
 
+func decodeJSONResponse[T any](body []byte, requestErr error, label string) (*T, error) {
+	if requestErr != nil {
+		return nil, requestErr
+	}
 	var result T
-	if err := json.Unmarshal(respBody, &result); err != nil {
+	if err := json.Unmarshal(body, &result); err != nil {
 		return nil, fmt.Errorf("decoding %s: %w", label, err)
 	}
-
 	return &result, nil
 }
 
@@ -229,7 +245,6 @@ func DoMultipart(ctx context.Context, url string, fieldName string, reader io.Re
 	var buf bytes.Buffer
 	writer := multipart.NewWriter(&buf)
 
-	// Write extra text fields first
 	for k, v := range extraFields {
 		if err := writer.WriteField(k, v); err != nil {
 			return nil, fmt.Errorf("writing field %s: %w", k, err)
@@ -288,6 +303,3 @@ func encodeFormValues(values map[string]string) []byte {
 	}
 	return []byte(v.Encode())
 }
-
-// jsonMarshal is a thin wrapper to allow overriding in tests if needed.
-var jsonMarshal = json.Marshal

@@ -586,22 +586,9 @@ func normalizeEngagementBatch(
 	account models.SocialAccount,
 	comments []platform.Comment,
 ) ([]platform.Comment, error) {
-	merged := make([]platform.Comment, 0, len(comments))
-	indexByKey := make(map[string]int, len(comments))
-	for _, comment := range comments {
-		id := strings.TrimSpace(comment.ID)
-		if id == "" {
-			continue
-		}
-		comment.ID = id
-		key := textutil.FirstNonEmpty(inboxactivity.NativeIdentity(account.Platform, id), id)
-		if idx, exists := indexByKey[key]; exists {
-			merged[idx] = mergeEngagementComment(merged[idx], comment)
-			continue
-		}
-		indexByKey[key] = len(merged)
-		merged = append(merged, comment)
-	}
+	merged := platform.MergeDuplicateComments(comments, func(id string) string {
+		return textutil.FirstNonEmpty(inboxactivity.NativeIdentity(account.Platform, id), id)
+	})
 	ownReplies, err := loadOwnReplyIDs(ctx, tx, account, merged)
 	if err != nil {
 		return nil, err
@@ -612,34 +599,6 @@ func normalizeEngagementBatch(
 		}
 	}
 	return merged, nil
-}
-
-func mergeEngagementComment(existing, candidate platform.Comment) platform.Comment {
-	existing.ParentID = textutil.FirstNonEmpty(existing.ParentID, candidate.ParentID)
-	existing.ConversationID = textutil.FirstNonEmpty(existing.ConversationID, candidate.ConversationID)
-	existing.AuthorID = textutil.FirstNonEmpty(existing.AuthorID, candidate.AuthorID)
-	existing.AuthorName = textutil.FirstNonEmpty(existing.AuthorName, candidate.AuthorName)
-	existing.AuthorHandle = textutil.FirstNonEmpty(existing.AuthorHandle, candidate.AuthorHandle)
-	existing.AuthorAvatarURL = textutil.FirstNonEmpty(existing.AuthorAvatarURL, candidate.AuthorAvatarURL)
-	existing.Text = textutil.FirstNonEmpty(existing.Text, candidate.Text)
-	existing.CreatedAt = textutil.FirstNonEmpty(existing.CreatedAt, candidate.CreatedAt)
-	existing.UpdatedAt = textutil.FirstNonEmpty(existing.UpdatedAt, candidate.UpdatedAt)
-	existing.IsOurs = existing.IsOurs || candidate.IsOurs
-	existing.Hidden = existing.Hidden || candidate.Hidden
-	existing.Deleted = existing.Deleted || candidate.Deleted
-	existing.CanReply = existing.CanReply || candidate.CanReply
-	existing.CanHide = existing.CanHide || candidate.CanHide
-	existing.CanDelete = existing.CanDelete || candidate.CanDelete
-	existing.CanLike = existing.CanLike || candidate.CanLike
-	existing.CanUnlike = existing.CanUnlike || candidate.CanUnlike
-	if !existing.LikeStateKnown && candidate.LikeStateKnown {
-		existing.LikeStateKnown = true
-		existing.Liked = candidate.Liked
-	}
-	if len(existing.Attachments) == 0 && len(candidate.Attachments) > 0 {
-		existing.Attachments = candidate.Attachments
-	}
-	return existing
 }
 
 func loadOwnReplyIDs(ctx context.Context, tx bun.Tx, account models.SocialAccount, comments []platform.Comment) (map[string]bool, error) {

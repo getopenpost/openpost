@@ -17141,7 +17141,7 @@
 						"type": "string"
 					},
 					"zernio_available": {
-						"description": "Workspace administrators can import destinations through Zernio.",
+						"description": "The signed-in instance administrator can import destinations through Zernio in this workspace.",
 						"type": "boolean"
 					},
 					"zernio_configured": {
@@ -29165,6 +29165,7 @@
 						"type": "string"
 					},
 					"api_key": {
+						"description": "Omit to use the server key or the key saved for this workspace.",
 						"maxLength": 4096,
 						"minLength": 1,
 						"type": "string",
@@ -29197,6 +29198,7 @@
 						"uniqueItems": true
 					},
 					"api_key": {
+						"description": "Omit to use the server key or the key saved for this workspace.",
 						"maxLength": 4096,
 						"minLength": 1,
 						"type": "string",
@@ -30605,6 +30607,7 @@
 		},
 		"/accounts/zernio": {
 			"delete": {
+				"description": "Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
 				"operationId": "disconnect-zernio",
 				"parameters": [
 					{
@@ -30668,6 +30671,7 @@
 		},
 		"/accounts/zernio/discover": {
 			"post": {
+				"description": "Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
 				"operationId": "discover-zernio-accounts",
 				"requestBody": {
 					"content": {
@@ -30757,6 +30761,7 @@
 		},
 		"/accounts/zernio/import": {
 			"post": {
+				"description": "Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
 				"operationId": "import-zernio-accounts",
 				"requestBody": {
 					"content": {
@@ -30860,6 +30865,16 @@
 				"responses": {
 					"204": {
 						"description": "No Content"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
 					},
 					"404": {
 						"content": {

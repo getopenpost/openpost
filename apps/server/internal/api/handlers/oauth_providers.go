@@ -171,7 +171,7 @@ func (h *OAuthHandler) ListProviders(api huma.API) {
 			if err := requireWorkspaceLevel(ctx, h.db, input.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead); err != nil {
 				return nil, err
 			}
-			if h.zernioAvailable && requireWorkspaceLevel(ctx, h.db, input.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelAdminister) == nil {
+			if h.zernioAvailable && publishingconnections.AuthorizeManagement(ctx, h.db, workspaceActor(ctx, middleware.GetUserID(ctx)), input.WorkspaceID) == nil {
 				configured, err := publishingconnections.Configured(ctx, h.db, input.WorkspaceID)
 				if err != nil {
 					return nil, huma.Error500InternalServerError("failed to read publishing connections")

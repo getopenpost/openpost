@@ -395,6 +395,10 @@
 	let hasConnectionFailure = $derived(Boolean(lastFailedMessage || providersLoadError));
 	let viewerIsInstanceAdmin = $derived(showInstanceSettings);
 
+	function canRemoveAccount(account: SocialAccount) {
+		return canEditWorkspace && (account.publishing_backend !== 'zernio' || Boolean(zernioProvider));
+	}
+
 	function requestAccountRemoval(account: SocialAccount, kind: AccountRemovalKind) {
 		if (!selectedWorkspaceId) return;
 		accountRemovalAction = { account, kind, workspaceID: selectedWorkspaceId };
@@ -461,7 +465,8 @@
 
 	async function confirmAccountRemoval(): Promise<DestructiveActionOutcome> {
 		const action = accountRemovalAction;
-		if (!action || selectedWorkspaceId !== action.workspaceID) return { ok: false };
+		if (!action || selectedWorkspaceId !== action.workspaceID || !canRemoveAccount(action.account))
+			return { ok: false };
 		const identity = auth.captureIdentity();
 		if (!identity) return { ok: false };
 		const requestSequence = ++accountRemovalRequestSequence;
@@ -1784,7 +1789,7 @@
 														<DropdownMenu.Item onclick={() => openEditAccount(account)}
 															>{m.accounts_details()}</DropdownMenu.Item
 														>
-														{#if canEditWorkspace}<DropdownMenu.Separator />
+														{#if canRemoveAccount(account)}<DropdownMenu.Separator />
 															{#each accountRemovalKinds(account) as kind (kind)}
 																<DropdownMenu.Item
 																	variant="destructive"

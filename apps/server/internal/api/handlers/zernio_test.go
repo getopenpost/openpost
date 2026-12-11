@@ -56,7 +56,12 @@ func TestZernioWorkspaceRoutes(t *testing.T) {
 	}
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
-	h := NewOAuthHandler(db, crypto.NewTokenEncryptor("test-master-key"), nil, testAuthenticator{}, false, "")
+	auth := workspaceTestAuthenticator{
+		"web-token":             {UserID: "user-1", SessionID: "browser-session"},
+		"other-workspace-token": {UserID: "user-1", WorkspaceID: "ws-2", TokenID: "scoped"},
+		"api-token":             {UserID: "user-1", TokenID: "unscoped"},
+	}
+	h := NewOAuthHandler(db, crypto.NewTokenEncryptor("test-master-key"), nil, auth, false, "")
 	remote := &zernioStub{}
 	h.registerZernio(api, remote)
 	request := func(token, path, body string, status int) string {
@@ -82,6 +87,13 @@ func TestZernioWorkspaceRoutes(t *testing.T) {
 	request(token, "?workspace_id=ws-1", "", 403)
 	_, err := db.ExecContext(ctx, "UPDATE workspace_members SET role = 'admin' WHERE workspace_id = 'ws-1'")
 	require.NoError(t, err)
+	// A workspace admin cannot introduce an integration the operator has not enabled.
+	request(token, "/discover", discover, 403)
+	request(token, "/import", selected, 403)
+	request(token, "?workspace_id=ws-1", "", 403)
+	_, err = db.ExecContext(ctx, "UPDATE users SET is_admin = TRUE WHERE id = 'user-1'")
+	require.NoError(t, err)
+	request("api-token", "/discover", discover, 403)
 	request("other-workspace-token", "/discover", discover, 403)
 	request(token, "/discover", discover[:len(discover)-1], 400)
 	request(token, "/discover", `{"workspace_id":"ws-1","api_key":["`+zernioSecret+`"]}`, 422)
@@ -125,7 +137,7 @@ func TestZernioSchedulesPrivateImageWithoutMeta(t *testing.T) {
 	db := srv.db
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
-	oauth := NewOAuthHandler(db, crypto.NewTokenEncryptor("test-master-key"), nil, testAuthenticator{}, false, "")
+	oauth := NewOAuthHandler(db, crypto.NewTokenEncryptor("test-master-key"), nil, browserSessionTestAuthenticator(), false, "")
 	remote := &zernioStub{}
 	oauth.registerZernio(api, remote)
 	oauth.DisconnectAccount(api)
@@ -133,6 +145,8 @@ func TestZernioSchedulesPrivateImageWithoutMeta(t *testing.T) {
 	handler.SetTextCardStorage(mediastore.NewLocalStorage(t.TempDir(), ""))
 	handler.SetProviderReadiness(providerreadiness.NewService(providerreadiness.NewRepository(db), providerreadiness.ServiceOptions{DefaultControl: providerreadiness.RuntimeControlStateEnabled}))
 	handler.RegisterRoutes(api)
+	_, err := db.ExecContext(ctx, "UPDATE users SET is_admin = TRUE WHERE id = 'user-1'")
+	require.NoError(t, err)
 	imported := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/zernio/import", map[string]any{
 		"workspace_id": "ws-1", "api_key": zernioSecret, "account_ids": []string{"destination"},
 	})
@@ -143,7 +157,13 @@ func TestZernioSchedulesPrivateImageWithoutMeta(t *testing.T) {
 	require.NoError(t, json.Unmarshal(imported.Body.Bytes(), &result))
 	require.Len(t, result.Accounts, 1)
 	id := result.Accounts[0].SocialAccountID
-	_, err := db.NewInsert().Model(&models.MediaAttachment{
+	_, err = db.ExecContext(ctx, "UPDATE users SET is_admin = FALSE WHERE id = 'user-1'")
+	require.NoError(t, err)
+	for _, path := range []string{"/api/v1/accounts/" + id, "/api/v1/accounts/zernio?workspace_id=ws-1"} {
+		denied := publicationApplicationRequest(ctx, t, e, http.MethodDelete, path, nil)
+		require.Equal(t, http.StatusForbidden, denied.Code, denied.Body.String())
+	}
+	_, err = db.NewInsert().Model(&models.MediaAttachment{
 		ID: "private", WorkspaceID: "ws-1", FilePath: "private.png", MimeType: "image/png", Size: 1 << 20, Width: 1080, Height: 1080, ProcessingStatus: "ready",
 	}).Exec(ctx)
 	require.NoError(t, err)
@@ -172,6 +192,8 @@ func TestZernioSchedulesPrivateImageWithoutMeta(t *testing.T) {
 	story := schedule(draft("instagram.story"))
 	require.GreaterOrEqual(t, story.Code, 400, story.Body.String())
 	require.Less(t, story.Code, 500, story.Body.String())
+	_, err = db.ExecContext(ctx, "UPDATE users SET is_admin = TRUE WHERE id = 'user-1'")
+	require.NoError(t, err)
 	disconnected := publicationApplicationRequest(ctx, t, e, http.MethodDelete, "/api/v1/accounts/"+id, nil)
 	require.Equal(t, http.StatusNoContent, disconnected.Code, disconnected.Body.String())
 	configured, err := publishingconnections.Configured(ctx, db, "ws-1")
@@ -179,18 +201,25 @@ func TestZernioSchedulesPrivateImageWithoutMeta(t *testing.T) {
 	require.True(t, configured)
 }
 
-func TestServerZernioKeyIsOnlyOfferedToConfiguredWorkspaceAdmin(t *testing.T) {
+func TestServerZernioKeyRequiresInstanceAdminAndMatchingWorkspace(t *testing.T) {
 	ctx := t.Context()
 	srv := newMCPTestServerOnDB(t, testdb.New(t), nil)
 	_, err := srv.db.ExecContext(ctx, "UPDATE workspace_members SET role='admin' WHERE workspace_id='ws-2'")
 	require.NoError(t, err)
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
-	h := NewOAuthHandler(srv.db, crypto.NewTokenEncryptor("test-master-key"), nil, testAuthenticator{}, false, "")
+	h := NewOAuthHandler(srv.db, crypto.NewTokenEncryptor("test-master-key"), nil, browserSessionTestAuthenticator(), false, "")
 	h.zernioAvailable = true
 	h.zernio = config.ZernioKey{WorkspaceID: "ws-1", APIKey: zernioSecret}
 	h.ListProviders(api)
 	h.registerZernio(api, &zernioStub{})
+	hidden := publicationApplicationRequest(ctx, t, e, http.MethodGet, "/api/v1/accounts/providers?workspace_id=ws-1", nil)
+	require.Equal(t, 200, hidden.Code)
+	require.NotContains(t, hidden.Body.String(), "zernio_")
+	denied := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/zernio/discover", map[string]string{"workspace_id": "ws-1"})
+	require.Equal(t, 403, denied.Code)
+	_, err = srv.db.ExecContext(ctx, "UPDATE users SET is_admin = TRUE WHERE id = 'user-1'")
+	require.NoError(t, err)
 	for _, id := range []string{"ws-1", "ws-2"} {
 		response := publicationApplicationRequest(ctx, t, e, http.MethodGet, "/api/v1/accounts/providers?workspace_id="+id, nil)
 		require.Equal(t, 200, response.Code)

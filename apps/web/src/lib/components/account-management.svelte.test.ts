@@ -12,7 +12,7 @@ afterEach(() => {
 	queryClient.clear();
 });
 
-function setupWorkspace() {
+function setupWorkspace(instanceAdmin = false) {
 	const workspace = {
 		id: 'workspace-google-business',
 		name: 'Google Business test',
@@ -37,7 +37,7 @@ function setupWorkspace() {
 		email: 'google-business@example.com',
 		username: 'google-business',
 		public_profile_enabled: false,
-		is_admin: false,
+		is_admin: instanceAdmin,
 		is_managed: false,
 		has_password: true,
 		legal_acceptance_required: false,
@@ -121,7 +121,7 @@ async function openInstagram({
 	configured = false,
 	serverKey = false
 } = {}) {
-	const workspace = setupWorkspace();
+	const workspace = setupWorkspace(available);
 	const onConnected = vi.fn();
 	const onAccountsChanged = vi.fn();
 	vi.spyOn(client, 'GET').mockImplementation(async (path) => {
@@ -383,8 +383,8 @@ it('confirms workspace key removal even without active accounts', async () => {
 	expect(onConnected).not.toHaveBeenCalled();
 });
 
-it('keeps individual Zernio disconnect separate from key removal and native settings', async () => {
-	const workspace = setupWorkspace();
+async function openImportedAccount(instanceAdmin: boolean) {
+	const workspace = setupWorkspace(instanceAdmin);
 	const account = {
 		id: 'local',
 		slug: 'orchard',
@@ -396,7 +396,19 @@ it('keeps individual Zernio disconnect separate from key removal and native sett
 	};
 	const get = vi.spyOn(client, 'GET').mockImplementation(async (path) => ({
 		response: new Response(),
-		data: path === '/accounts' ? [account] : []
+		data:
+			path === '/accounts'
+				? [account]
+				: [
+						{
+							platform: 'instagram',
+							display_name: 'Instagram',
+							auth_mode: 'oauth',
+							status: 'available',
+							configured: true,
+							zernio_available: instanceAdmin
+						}
+					]
 	}));
 	const remove = vi.spyOn(client, 'DELETE').mockResolvedValue({
 		response: new Response(null, { status: 204 }),
@@ -413,6 +425,19 @@ it('keeps individual Zernio disconnect separate from key removal and native sett
 	await expect.element(card).toHaveTextContent('Instagram via Zernio');
 	const actions = card.getByRole('button', { name: /Actions for/ });
 	await actions.click();
+	return { get, remove, actions };
+}
+
+it('lets a workspace admin inspect an imported account without disconnecting it', async () => {
+	await openImportedAccount(false);
+	await expect.element(page.getByRole('menuitem', { name: 'Account details' })).toBeVisible();
+	await expect
+		.element(page.getByRole('menuitem', { name: /Disconnect|Remove/ }))
+		.not.toBeInTheDocument();
+});
+
+it('keeps individual Zernio disconnect separate from key removal and native settings', async () => {
+	const { get, remove, actions } = await openImportedAccount(true);
 	await page.getByRole('menuitem', { name: 'Account details' }).click();
 	const drawer = page.getByTestId('account-settings-drawer');
 	await expect.element(drawer).toBeVisible();

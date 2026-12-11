@@ -8,6 +8,18 @@ import (
 	"time"
 )
 
+type writeKeyContext struct{}
+
+// WithWriteKey carries the durable operation key to non-publishing writes.
+func WithWriteKey(ctx context.Context, key string) context.Context {
+	return context.WithValue(ctx, writeKeyContext{}, key)
+}
+
+func WriteKey(ctx context.Context) string {
+	key, _ := ctx.Value(writeKeyContext{}).(string)
+	return key
+}
+
 type PublishRequest struct {
 	Content          string
 	RenditionID      string

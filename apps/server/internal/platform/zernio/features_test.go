@@ -1,0 +1,167 @@
+package zernio
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/openpost/backend/internal/platform"
+	"github.com/stretchr/testify/require"
+)
+
+func mockAccount(t *testing.T, network string, steps ...exchange) *Features {
+	t.Helper()
+	state := AccountState{ProfileID: "p1", FeatureAccess: FeatureAccess{Analytics: read, Messages: write, Comments: write}}
+	return mock(t, steps...).Features(network, "dest", "user", state, func(context.Context) (string, error) { return "secret", nil }, func(context.Context, string) { t.Fatal("unexpected key revocation") })
+}
+
+func expectWrite(t *testing.T, body string) func(*http.Request) {
+	return func(r *http.Request) {
+		t.Helper()
+		require.Equal(t, "pw_stable", r.Header.Get("Idempotency-Key"))
+		data, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		require.JSONEq(t, body, string(data))
+	}
+}
+
+func TestFeaturePermissions(t *testing.T) {
+	for _, test := range []struct {
+		network                            string
+		stats, comments, messages, reviews bool
+	}{
+		{"instagram", true, true, true, false}, {"facebook", true, true, true, true},
+		{"x", true, true, true, false}, {"bluesky", true, true, true, false}, {"tiktok", true, true, true, false},
+		{"linkedin", true, true, false, false}, {"threads", true, true, false, false}, {"youtube", true, true, false, false},
+		{"pinterest", true, false, false, false}, {"googlebusiness", false, false, false, true},
+		{"telegram", false, false, true, false}, {"discord", false, false, false, false},
+	} {
+		t.Run(test.network, func(t *testing.T) {
+			f := mockAccount(t, test.network)
+			require.Equal(t, test.stats, f.AnalyticsSupport().Content)
+			require.Equal(t, test.comments, f.EngagementSupport().Enabled)
+			require.Equal(t, test.messages, f.MessagingSupport().Enabled)
+			require.Equal(t, test.reviews, len(f.AccountActivitySupport()) > 0)
+		})
+	}
+	f := mockAccount(t, "instagram")
+	a := access{DisabledResourceGroups: []string{"analytics"}, ReadOnlyResourceGroups: []string{"messages"}}
+	f.state.FeatureAccess = a.features(map[string]string{"comments": "missing", "comments_read": "granted"}, true, true)
+	require.False(t, f.AnalyticsSupport().Account)
+	require.True(t, f.EngagementSupport().Enabled)
+	require.False(t, f.EngagementSupport().CanReply)
+	require.True(t, f.MessagingSupport().Enabled)
+	require.False(t, f.MessagingSupport().CanSend)
+	_, err := f.ReplyToComment(t.Context(), "", "user", "dest:post:comment", "answer")
+	require.ErrorIs(t, err, ErrForbidden)
+	_, err = f.SendMessage(t.Context(), "", platform.SendMessageRequest{AccountID: "user", RemoteConversationID: "c1", Body: "answer"})
+	require.ErrorIs(t, err, ErrForbidden)
+}
+
+func TestMetricsSelectExactScopeAndExcludeUnavailableValues(t *testing.T) {
+	f := mockAccount(t, "x",
+		exchange{request: "GET /v2/metrics/accounts?accountId=dest", status: 200, body: `{"data":[{"accountId":"dest","profileId":"p1","platform":"twitter","metrics":{"followers":37,"following":null,"postCount":100}}]}`},
+		exchange{request: "GET /v2/metrics/posts?platformPostId=123", status: 200, body: `{"data":[
+   {"accountId":"other","profileId":"p1","platform":"twitter","platformPostId":"123","syncStatus":"synced","metrics":{"likes":500}},
+   {"accountId":"dest","profileId":"p2","platform":"twitter","platformPostId":"123","syncStatus":"synced","metrics":{"likes":999}},
+   {"accountId":"dest","profileId":"p1","platform":"twitter","platformPostId":"123","syncStatus":"synced","metrics":{"likes":6,"comments":0,"shares":null,"engagement":8,"engagementRate":5.2}}]}`},
+		exchange{request: "GET /v2/metrics/posts?platformPostId=123", status: 200, body: `{"data":[{"accountId":"dest","profileId":"p1","platform":"twitter","platformPostId":"123","syncStatus":"pending","metrics":{"likes":0}}]}`},
+	)
+	got, err := f.FetchAccountAnalytics(t.Context(), "", platform.AccountAnalyticsRequest{AccountID: "user"})
+	require.NoError(t, err)
+	require.Equal(t, platform.AnalyticsValues{"followers": 37}, got)
+	input := platform.ContentAnalyticsRequest{AccountID: "user", ExternalIDs: []string{"123"}}
+	got, err = f.FetchContentAnalytics(t.Context(), "", input)
+	require.NoError(t, err)
+	require.Equal(t, platform.AnalyticsValues{"likes": 6, "comments": 0, "engagements": 8}, got)
+	_, err = f.FetchContentAnalytics(t.Context(), "", input)
+	var unavailable *platform.AnalyticsError
+	require.ErrorAs(t, err, &unavailable)
+	require.Equal(t, platform.AnalyticsStatusPending, unavailable.Status)
+}
+
+func TestCommentPagesAndScopedWrites(t *testing.T) {
+	ctx := platform.WithWriteKey(t.Context(), "pw_stable")
+	f := mockAccount(t, "facebook",
+		exchange{request: "GET /v2/comments?accountId=dest&limit=100&postId=post", status: 200, body: `{"pagination":{"hasMore":false},"data":[{"platform":"facebook","id":"dest:post:1","message":"Hello","canReply":true,"canHide":true,"canLike":true,"repliesHasMore":true,"replies":[{"platform":"facebook","id":"dest:post:2","message":"Thanks"}]}]}`},
+		exchange{request: "GET /v2/comments?accountId=dest&limit=100&parentCommentId=dest%3Apost%3A1&postId=post", status: 200, body: `{"pagination":{"hasMore":false},"data":[{"platform":"facebook","id":"dest:post:2"},{"platform":"facebook","id":"dest:post:3","message":"Me too"}]}`},
+		exchange{request: "POST /v2/comments/dest:post:1/replies", status: 201, check: expectWrite(t, `{"text":"Hi!"}`), body: `{"platform":"facebook","id":"dest:post:4","isReply":true}`},
+		exchange{request: "PATCH /v2/comments/dest:post:1", status: 200, body: `{"platform":"facebook","id":"dest:post:1","hidden":true}`},
+		exchange{request: "PATCH /v2/comments/dest:post:1", status: 200, body: `{"platform":"facebook","id":"dest:post:1","liked":false}`},
+		exchange{request: "DELETE /v2/comments/dest:post:1", status: 200, body: `{"platform":"facebook","id":"dest:post:1"}`},
+	)
+	comments, err := f.ListComments(ctx, "", "user", "post")
+	require.NoError(t, err)
+	require.Len(t, comments, 3)
+	require.True(t, comments[0].CanReply)
+	require.False(t, comments[1].CanReply)
+	require.Equal(t, comments[0].ID, comments[2].ParentID)
+	_, err = f.ReplyToComment(ctx, "", "user", "other:post:1", "Hi!")
+	require.ErrorIs(t, err, ErrForbidden)
+	id, err := f.ReplyToComment(ctx, "", "user", "dest:post:1", "Hi!")
+	require.NoError(t, err)
+	require.Equal(t, "dest:post:4", id)
+	require.NoError(t, f.HideComment(ctx, "", "user", "dest:post:1"))
+	require.Error(t, f.LikeComment(ctx, "", "user", "dest:post:1"))
+	require.NoError(t, f.DeleteComment(ctx, "", "user", "dest:post:1"))
+}
+
+func TestMessagingReadWindowAndScopedSend(t *testing.T) {
+	ctx := platform.WithWriteKey(t.Context(), "pw_stable")
+	const thread = `{"accountId":"dest","platform":"instagram","id":"thread","participantId":"fan","participantName":"Alex","unreadCount":2,"lastMessage":"Hi"}`
+	f := mockAccount(t, "instagram",
+		exchange{request: "GET /v2/conversations?accountId=dest&include=unreadCount&limit=10", status: 200, body: `{"data":[` + thread + `],"pagination":{"hasMore":true,"nextCursor":"older"}}`},
+		exchange{request: "GET /v2/conversations/thread/messages?limit=100&sort=sent-desc", status: 200, body: `{"data":[{"id":"m1","accountId":"dest","platform":"instagram","conversationId":"thread","direction":"incoming","message":"Hi","createdAt":"2026-12-10T12:00:00Z","attachments":[{"type":"image","url":"https://example.test/private"}]}],"pagination":{"hasMore":false}}`},
+		exchange{request: "GET /v2/conversations/thread", status: 200, body: strings.Replace(thread, "dest", "another", 1)},
+		exchange{request: "GET /v2/conversations/thread", status: 200, body: thread},
+		exchange{request: "POST /v2/messages", status: 200, check: expectWrite(t, `{"conversationId":"thread","message":"Hello"}`), body: `{"conversationId":"thread","messageId":"m2"}`},
+	)
+	page, err := f.FetchMessages(ctx, "", platform.FetchMessagesRequest{AccountID: "user", Limit: 100})
+	require.NoError(t, err)
+	require.Equal(t, "older", page.NextCursor)
+	require.Len(t, page.Conversations, 1)
+	c := page.Conversations[0]
+	require.Equal(t, time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC), c.ReplyWindowExpiresAt)
+	require.Equal(t, "inbound", c.Messages[0].Direction)
+	require.Empty(t, c.Messages[0].Attachments[0].URL)
+	input := platform.SendMessageRequest{AccountID: "user", RemoteConversationID: c.ID, CounterpartRemoteID: "fan", Body: "Hello"}
+	_, err = f.SendMessage(ctx, "", input)
+	require.ErrorIs(t, err, ErrForbidden)
+	result, err := f.SendMessage(ctx, "", input)
+	require.NoError(t, err)
+	require.Equal(t, "m2", result.RemoteMessageID)
+}
+
+func TestReviewReplyIsBoundToLocation(t *testing.T) {
+	ctx := platform.WithWriteKey(t.Context(), "pw_stable")
+	const reviewBody = `{"accountId":"dest","id":"dest:123","platform":"googlebusiness","reviewer":{"name":"Sam"},"text":"Great","rating":5,"createdAt":"2026-11-11T12:00:00Z","hasReply":false}`
+	f := mockAccount(t, "googlebusiness",
+		exchange{request: "GET /v2/reviews?accountId=dest&limit=50", status: 200, body: `{"data":[` + reviewBody + `],"pagination":{"hasMore":false}}`},
+		exchange{request: "POST /v2/reviews/dest:123/replies", status: 200, body: strings.Replace(reviewBody, `"hasReply":false`, `"hasReply":true,"reply":{"text":"Thank you"}`, 1)},
+		exchange{request: "DELETE /v2/reviews/dest:123/replies", status: 200, body: reviewBody},
+	)
+	page, err := f.ListAccountActivity(ctx, "", "user", platform.AccountActivityRequest{Feed: "reviews"})
+	require.NoError(t, err)
+	require.Equal(t, 5, *page.Items[0].Subject.Review.Stars)
+	_, err = f.SetReviewReply(ctx, "", "user", "foreign:123", "Thank you")
+	require.ErrorIs(t, err, ErrForbidden)
+	reply, err := f.SetReviewReply(ctx, "", "user", "dest:123", "Thank you")
+	require.NoError(t, err)
+	require.Equal(t, "Thank you", reply.Text)
+	require.NoError(t, f.DeleteReviewReply(ctx, "", "user", "dest:123"))
+}
+
+func TestCommentAccountMismatchAndSecretEchoFailClosed(t *testing.T) {
+	for _, body := range []string{
+		`{"id":"another:p:1","platform":"instagram"}`,
+		`{"id":"dest:p:1","platform":"instagram","message":"s\u0065cret"}`,
+	} {
+		f := mockAccount(t, "instagram", exchange{request: "GET /v2/comments?accountId=dest&limit=100&postId=p", status: 200, body: `{"data":[` + body + `],"pagination":{"hasMore":false}}`})
+		rows, err := f.ListComments(t.Context(), "", "user", "p")
+		require.ErrorIs(t, err, errResponse)
+		require.Empty(t, rows)
+	}
+}

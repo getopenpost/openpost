@@ -1,0 +1,176 @@
+package zernio
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strconv"
+	"time"
+
+	"github.com/openpost/backend/internal/platform"
+)
+
+type conversation struct {
+	ID, AccountID, Platform, ParticipantID, ParticipantName, LastMessage string
+	UpdatedTime                                                          time.Time
+	UnreadCount                                                          *int
+	ContentNotRetained                                                   bool
+}
+
+type message struct {
+	ID, ConversationID, AccountID, Platform, Direction, Message, SenderID string
+	CreatedAt                                                             time.Time
+	IsDeleted, ContentNotRetained                                         bool
+	Attachments                                                           []struct{ Type, Name, MimeType string }
+}
+
+func (f *Features) FetchMessages(ctx context.Context, _ string, input platform.FetchMessagesRequest) (platform.FetchMessagesResult, error) {
+	var result platform.FetchMessagesResult
+	if !f.MessagingSupport().Enabled || input.AccountID != f.user {
+		return result, ErrForbidden
+	}
+	// One additional history request per thread. Keep each collector pass bounded.
+	q := url.Values{"accountId": {f.account}, "include": {"unreadCount"}, "limit": {strconv.Itoa(min(10, max(1, input.Limit)))}}
+	if input.Cursor != "" {
+		q.Set("cursor", input.Cursor)
+	}
+	var page struct {
+		Data       []conversation
+		Pagination *pagination
+	}
+	if err := f.get(ctx, "/conversations?"+q.Encode(), &page); err != nil {
+		return result, err
+	}
+	if page.Data == nil || len(page.Data) > 10 || page.Pagination == nil || !page.Pagination.valid(input.Cursor) {
+		return result, errResponse
+	}
+	for _, remote := range page.Data {
+		if !f.matches(remote.AccountID, remote.Platform) {
+			return platform.FetchMessagesResult{}, errResponse
+		}
+		// A message request has no conversation ID and needs separate acceptance.
+		if remote.ID == "" || remote.ContentNotRetained {
+			continue
+		}
+		history, err := f.FetchMessageHistory(ctx, "", platform.FetchMessageHistoryRequest{AccountID: f.user, ConversationID: remote.ID, Limit: 100})
+		if err != nil {
+			return platform.FetchMessagesResult{}, err
+		}
+		result.Conversations = append(result.Conversations, remote.project(history.Messages, f.MessagingSupport().ReplyWindow))
+	}
+	result.NextCursor = page.Pagination.NextCursor
+	return result, nil
+}
+
+func (c conversation) project(messages []platform.ProviderMessage, window time.Duration) platform.ProviderConversation {
+	out := platform.ProviderConversation{ID: c.ID, CounterpartRemoteID: c.ParticipantID, CounterpartName: c.ParticipantName,
+		LastMessageAt: c.UpdatedTime, LastMessagePreview: c.LastMessage, Messages: messages}
+	if c.UnreadCount != nil {
+		out.UnreadCountKnown = true
+		out.UnreadCount = *c.UnreadCount
+	}
+	if len(messages) > 0 {
+		out.LastRemoteMessageID = messages[0].ID
+	}
+	for _, m := range messages {
+		if m.Direction == "inbound" && window > 0 && m.RemoteCreatedAt.Add(window).After(out.ReplyWindowExpiresAt) {
+			out.ReplyWindowExpiresAt = m.RemoteCreatedAt.Add(window)
+		}
+	}
+	return out
+}
+
+func (f *Features) FetchMessageHistory(ctx context.Context, _ string, input platform.FetchMessageHistoryRequest) (platform.FetchMessageHistoryResult, error) {
+	var result platform.FetchMessageHistoryResult
+	if !f.MessagingSupport().Enabled || input.AccountID != f.user || !identifier.MatchString(input.ConversationID) {
+		return result, ErrForbidden
+	}
+	q := url.Values{"sort": {"sent-desc"}, "limit": {strconv.Itoa(min(100, max(1, input.Limit)))}}
+	if input.Cursor != "" {
+		q.Set("cursor", input.Cursor)
+	}
+	var page struct {
+		Data       []message
+		Pagination *pagination
+	}
+	if err := f.get(ctx, "/conversations/"+input.ConversationID+"/messages?"+q.Encode(), &page); err != nil {
+		return result, err
+	}
+	if page.Data == nil || page.Pagination == nil || !page.Pagination.valid(input.Cursor) {
+		return result, errResponse
+	}
+	for _, m := range page.Data {
+		if !m.belongsTo(f, input.ConversationID) {
+			return platform.FetchMessageHistoryResult{}, errResponse
+		}
+		if m.IsDeleted || m.ContentNotRetained {
+			result.DeletedMessages = append(result.DeletedMessages, platform.DeletedProviderMessage{ConversationID: m.ConversationID, MessageID: m.ID})
+			continue
+		}
+		item, err := m.project()
+		if err != nil {
+			return platform.FetchMessageHistoryResult{}, err
+		}
+		result.Messages = append(result.Messages, item)
+	}
+	result.NextCursor = page.Pagination.NextCursor
+	return result, nil
+}
+
+func (m message) project() (platform.ProviderMessage, error) {
+	out := platform.ProviderMessage{ID: m.ID, Body: m.Message, AuthorRemoteID: m.SenderID, RemoteCreatedAt: m.CreatedAt}
+	switch m.Direction {
+	case "incoming":
+		out.Direction = "inbound"
+	case "outgoing":
+		out.Direction = "outbound"
+	default:
+		return platform.ProviderMessage{}, errResponse
+	}
+	// Attachment URLs may be signed or require the server's bearer. Retain
+	// metadata for the inbox without forwarding protected URLs to the browser.
+	for _, a := range m.Attachments {
+		out.Attachments = append(out.Attachments, platform.MessageAttachment{Type: a.Type, Name: a.Name, MimeType: a.MimeType})
+	}
+	return out, nil
+}
+
+func (f *Features) SendMessage(ctx context.Context, _ string, input platform.SendMessageRequest) (platform.SendMessageResult, error) {
+	var result platform.SendMessageResult
+	if input.AccountID != f.user || !f.MessagingSupport().CanSend || !identifier.MatchString(input.RemoteConversationID) || input.Body == "" {
+		return result, ErrForbidden
+	}
+	// POST /messages does not accept an account ID alongside a conversation ID.
+	// Verify ownership even for a queued conversation from the local database.
+	var thread conversation
+	if err := f.get(ctx, "/conversations/"+input.RemoteConversationID, &thread); err != nil {
+		return result, err
+	}
+	if !thread.matches(f, input) {
+		return result, ErrForbidden
+	}
+	var out struct {
+		ConversationID, MessageID string
+		MessageIDs                []string
+		PartialFailure            *struct{}
+	}
+	body := map[string]string{"conversationId": thread.ID, "message": input.Body}
+	if err := f.call(ctx, http.MethodPost, "/messages", body, &out); err != nil {
+		return result, err
+	}
+	if out.MessageID == "" && len(out.MessageIDs) == 1 {
+		out.MessageID = out.MessageIDs[0]
+	}
+	if out.ConversationID != thread.ID || out.MessageID == "" || out.PartialFailure != nil {
+		return result, errResponse
+	}
+	return platform.SendMessageResult{RemoteMessageID: out.MessageID, CreatedAt: time.Now().UTC()}, nil
+}
+
+func (m message) belongsTo(f *Features, conversationID string) bool {
+	return f.matches(m.AccountID, m.Platform) && m.ConversationID == conversationID && m.ID != ""
+}
+
+func (c conversation) matches(f *Features, input platform.SendMessageRequest) bool {
+	return f.matches(c.AccountID, c.Platform) && c.ID == input.RemoteConversationID && (input.CounterpartRemoteID == "" || c.ParticipantID == input.CounterpartRemoteID)
+}

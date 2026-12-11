@@ -594,11 +594,7 @@
 		editFeaturesInitial = {};
 		editFeaturesError = '';
 		editAccountDialogOpen = true;
-		if (account.publishing_backend !== 'zernio') {
-			await loadEditFeatures(account, workspaceID, requestSequence);
-		} else {
-			editFeaturesLoading = false;
-		}
+		await loadEditFeatures(account, workspaceID, requestSequence);
 	}
 
 	function applyEditFeatures(features: components['schemas']['FeatureStateResponse'][]) {

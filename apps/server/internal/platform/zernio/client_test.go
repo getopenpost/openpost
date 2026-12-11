@@ -87,7 +87,7 @@ func TestDiscover(t *testing.T) {
 	id, dests, err := c.Discover(t.Context(), "secret")
 	require.NoError(t, err)
 	require.Equal(t, Identity{UserID: "user1", WorkspaceID: "ws1"}, id)
-	require.Equal(t, []Destination{{Platform: "instagram", ID: "dest", ProfileID: "profile", PlatformUserID: "ig123", Username: "handle", AvatarURL: "https://media.example/avatar.jpg"}}, dests)
+	require.Equal(t, []Destination{{Platform: "instagram", ID: "dest", ProfileID: "profile", PlatformUserID: "ig123", Username: "handle", AvatarURL: "https://media.example/avatar.jpg", Features: FeatureAccess{Comments: write, Messages: write}}}, dests)
 }
 
 func TestRejectCredentialsBeforeDiscovery(t *testing.T) {

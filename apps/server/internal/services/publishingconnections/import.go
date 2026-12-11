@@ -88,6 +88,7 @@ func (s Service) sync(ctx context.Context, actor workspaceaccess.ActorFacts, wor
 		if err != nil {
 			return err
 		}
+		available := accounts
 		if ids != nil {
 			accounts, err = selectAccounts(accounts, ids)
 			if err != nil {
@@ -99,7 +100,7 @@ func (s Service) sync(ctx context.Context, actor workspaceaccess.ActorFacts, wor
 		}
 		result = present(accounts)
 		if ids != nil || found.usingSaved {
-			return c.refreshChecked(ctx, tx, found.destinations, ids != nil)
+			return c.refreshChecked(ctx, tx, available, ids != nil)
 		}
 		return nil
 	})
@@ -206,6 +207,9 @@ func (c connection) match(ctx context.Context, tx bun.Tx, destinations []zernio.
 		if err != nil {
 			return nil, err
 		}
+		if d.TemporarilyBlocked {
+			continue
+		}
 		a.AccountUsername = d.Username
 		a.AccountAvatarURL = d.AvatarURL
 		result = append(result, a)
@@ -234,19 +238,20 @@ func validDestination(d zernio.Destination, key string) bool {
 // Keep profile scope alongside the last verified account capabilities.
 // An existing destination cannot silently move to another Zernio profile.
 func (c connection) bind(a *models.SocialAccount, d zernio.Destination) (*models.SocialAccount, error) {
-	var state struct {
-		ProfileID string `json:"zernio_profile_id"`
-	}
+	var state zernio.AccountState
 	if a != nil {
 		if a.Platform != d.Platform || a.AccountID != d.PlatformUserID || json.Unmarshal([]byte(a.CapabilityState), &state) != nil || state.ProfileID != d.ProfileID {
 			return nil, ErrConflict
 		}
-		return a, nil
 	}
-	state.ProfileID = d.ProfileID
+	state = zernio.AccountState{ProfileID: d.ProfileID, FeatureAccess: d.Features}
 	encoded, err := json.Marshal(state)
 	if err != nil {
 		return nil, err
+	}
+	if a != nil {
+		a.CapabilityState = string(encoded)
+		return a, nil
 	}
 	return &models.SocialAccount{
 		WorkspaceID: c.WorkspaceID, PublishingBackend: c.Backend, PublishingConnectionID: c.ID, BackendAccountID: d.ID,
@@ -291,7 +296,7 @@ func (s Service) save(ctx context.Context, tx bun.Tx, actor workspaceaccess.Acto
 	return s.Saver.SavePublishingAccounts(ctx, tx, actor, c.WorkspaceID, accounts)
 }
 
-func (c connection) refreshChecked(ctx context.Context, tx bun.Tx, destinations []zernio.Destination, imported bool) error {
+func (c connection) refreshChecked(ctx context.Context, tx bun.Tx, accounts []*models.SocialAccount, imported bool) error {
 	// A complete saved-key discovery supersedes the last successful check.
 	// Missing or unhealthy accounts must lose readiness even on an empty page.
 	if _, err := tx.NewUpdate().Model((*models.SocialAccount)(nil)).
@@ -299,20 +304,20 @@ func (c connection) refreshChecked(ctx context.Context, tx bun.Tx, destinations 
 		Where("publishing_connection_id = ? AND workspace_id = ? AND is_active", c.ID, c.WorkspaceID).Exec(ctx); err != nil {
 		return err
 	}
-	if len(destinations) == 0 {
-		return nil
+	for _, a := range accounts {
+		if a.ID == "" {
+			continue
+		}
+		update := tx.NewUpdate().Model((*models.SocialAccount)(nil)).
+			Set("capability_checked_at = CURRENT_TIMESTAMP").Set("capability_state_json = ?", a.CapabilityState).
+			Where("publishing_connection_id = ? AND workspace_id = ? AND is_active", c.ID, c.WorkspaceID).
+			Where("backend_account_id = ?", a.BackendAccountID)
+		if imported {
+			update = update.Set("error_message = ''")
+		}
+		if _, err := update.Exec(ctx); err != nil {
+			return err
+		}
 	}
-	ids := make([]string, 0, len(destinations))
-	for _, d := range destinations {
-		ids = append(ids, d.ID)
-	}
-	update := tx.NewUpdate().Model((*models.SocialAccount)(nil)).
-		Set("capability_checked_at = CURRENT_TIMESTAMP").
-		Where("publishing_connection_id = ? AND workspace_id = ? AND is_active", c.ID, c.WorkspaceID).
-		Where("backend_account_id IN (?)", bun.List(ids))
-	if imported {
-		update = update.Set("error_message = ''")
-	}
-	_, err := update.Exec(ctx)
-	return err
+	return nil
 }

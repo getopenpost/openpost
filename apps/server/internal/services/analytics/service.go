@@ -48,16 +48,17 @@ type FeatureGate interface {
 }
 
 type Service struct {
-	db               *bun.DB
-	tokenSource      TokenSource
-	providersMu      sync.RWMutex
-	providers        map[string]platform.Adapter
-	sources          map[string]platform.AnalyticsAdapter
-	now              func() time.Time
-	featureGate      FeatureGate
-	readiness        *providerreadiness.Service
-	usage            *usage.Service
-	cursorSigningKey []byte
+	ConnectionFeatures platform.FeatureResolver
+	db                 *bun.DB
+	tokenSource        TokenSource
+	providersMu        sync.RWMutex
+	providers          map[string]platform.Adapter
+	sources            map[string]platform.AnalyticsAdapter
+	now                func() time.Time
+	featureGate        FeatureGate
+	readiness          *providerreadiness.Service
+	usage              *usage.Service
+	cursorSigningKey   []byte
 }
 
 func NewService(db *bun.DB, tokenSource TokenSource) *Service {
@@ -182,7 +183,7 @@ func (s *Service) handleSweep(ctx context.Context) error {
 	var workspaces []string
 	if err := s.db.NewSelect().
 		Model((*models.SocialAccount)(nil)).
-		ColumnExpr("DISTINCT workspace_id").Where("publishing_connection_id IS NULL").
+		ColumnExpr("DISTINCT workspace_id").
 		Where("is_active = ?", true).
 		Scan(ctx, &workspaces); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("list analytics workspaces: %w", err)
@@ -222,7 +223,7 @@ func (s *Service) enqueueWorkspace(ctx context.Context, workspaceID string, forc
 func (s *Service) listAnalyticsAccounts(ctx context.Context, workspaceID string) ([]models.SocialAccount, error) {
 	var accounts []models.SocialAccount
 	if err := s.db.NewSelect().
-		Model(&accounts).Where("publishing_connection_id IS NULL").
+		Model(&accounts).
 		Where("workspace_id = ? AND is_active = ?", workspaceID, true).
 		Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("list analytics accounts: %w", err)
@@ -391,7 +392,7 @@ func (s *Service) syncAccount(ctx context.Context, accountID string) error {
 	if !s.isProviderOperationEnabled(ctx, account) {
 		return s.recordUnavailable(ctx, subjectAccount, account.ID, account, platform.AnalyticsStatusPermissionRequired, "provider_readiness_blocked", "Provider analytics readiness is disabled.")
 	}
-	if account.Platform == "x" {
+	if account.Platform == "x" && account.PublishingConnectionID == "" {
 		due, dueErr := s.subjectDue(ctx, subjectAccount, account.ID, s.now())
 		if dueErr != nil {
 			return dueErr
@@ -457,7 +458,7 @@ func (s *Service) syncRendition(ctx context.Context, renditionID string) error {
 	if !s.isProviderOperationEnabled(ctx, account) {
 		return s.recordUnavailable(ctx, subjectRendition, rendition.ID, account, platform.AnalyticsStatusPermissionRequired, "provider_readiness_blocked", "Provider analytics readiness is disabled.")
 	}
-	if account.Platform == "x" {
+	if account.Platform == "x" && account.PublishingConnectionID == "" {
 		due, dueErr := s.subjectDue(ctx, subjectRendition, rendition.ID, s.now())
 		if dueErr != nil {
 			return dueErr
@@ -837,7 +838,7 @@ func (s *Service) enqueue(ctx context.Context, workspaceID, jobType, payload str
 
 func (s *Service) analyticsAdapter(account models.SocialAccount) platform.AnalyticsAdapter {
 	if account.PublishingConnectionID != "" {
-		return nil
+		return s.ConnectionFeatures.For(account)
 	}
 	s.providersMu.RLock()
 	if adapter := s.sources[strings.ToLower(strings.TrimSpace(account.Platform))]; adapter != nil {
@@ -891,12 +892,15 @@ func (s *Service) resolveRenditionAnalyticsAccount(ctx context.Context, accountI
 	if original.IsActive {
 		return original, nil
 	}
+	if original.PublishingConnectionID != "" {
+		return models.SocialAccount{}, nil
+	}
 
 	query := s.db.NewSelect().
 		Model((*models.SocialAccount)(nil)).
 		Where("workspace_id = ?", original.WorkspaceID).
 		Where("platform = ?", original.Platform).
-		Where("account_id = ?", original.AccountID).
+		Where("account_id = ?", original.AccountID).Where("publishing_connection_id IS NULL").
 		Where("is_active = ?", true).
 		Order("created_at DESC").
 		Limit(1)

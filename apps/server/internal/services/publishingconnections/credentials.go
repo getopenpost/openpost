@@ -69,11 +69,16 @@ func (s Service) credential(ctx context.Context, db bun.IDB, account models.Soci
 		return "", ErrCredential
 	}
 	var c connection
-	err := db.NewSelect().Model(&c).
+	query := db.NewSelect().Model(&c).
 		Join("JOIN social_accounts AS a ON a.publishing_connection_id = pc.id AND a.workspace_id = pc.workspace_id").
 		Where("pc.id = ? AND pc.workspace_id = ? AND pc.backend = ?", account.PublishingConnectionID, account.WorkspaceID, backend).
-		Where("a.id = ? AND a.platform = ? AND a.account_id = ? AND a.backend_account_id = ? AND a.is_active AND a.capability_checked_at IS NOT NULL", account.ID, account.Platform, account.AccountID, account.BackendAccountID).
-		Scan(ctx)
+		Where("a.id = ? AND a.platform = ? AND a.account_id = ? AND a.backend_account_id = ? AND a.is_active AND a.capability_checked_at IS NOT NULL", account.ID, account.Platform, account.AccountID, account.BackendAccountID)
+	// An adapter created before a permissions refresh must not execute a
+	// now-disallowed operation with the replacement credential.
+	if account.CapabilityState != "" {
+		query = query.Where("a.capability_state_json = ?::jsonb", account.CapabilityState)
+	}
+	err := query.Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrCredential
 	}
@@ -110,7 +115,7 @@ func revoke(ctx context.Context, tx bun.IDB, workspaceID, id string, remove bool
 		change = change.Set("credential_encrypted = NULL").Set("server_key_fingerprint = ''")
 		accounts = accounts.Set("is_active = FALSE").Set("error_message = ''")
 	} else {
-		accounts = accounts.Set("error_message = ?", "Zernio rejected the API key. Reconnect Zernio.")
+		accounts = accounts.Set("capability_checked_at = NULL").Set("error_message = ?", "Zernio rejected the API key. Reconnect Zernio.")
 	}
 	if _, err := change.Exec(ctx); err != nil {
 		return err

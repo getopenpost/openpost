@@ -9,11 +9,13 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform/zernio"
 	"github.com/openpost/backend/internal/services/account_saver"
+	"github.com/openpost/backend/internal/services/accountfeatures"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
+	"github.com/uptrace/bun"
 )
 
 type stubDiscovery struct {
@@ -303,4 +305,85 @@ func TestServerKeyDoesNotLeakAcrossWorkspacesOrSilentlyRetarget(t *testing.T) {
 	key, err = s.credential(ctx, s.DB, account)
 	require.NoError(t, err)
 	require.Equal(t, "manual-key", key)
+}
+
+func TestZernioFeatureOptInAndRotation(t *testing.T) {
+	s, actor, remote := setup(t)
+	ctx := t.Context()
+	remote.accounts[0].Features = zernio.FeatureAccess{Analytics: "read", Comments: "write", Messages: "write"}
+	rows, err := s.Import(ctx, actor, "one", "first-key", []string{"z1", "z2"})
+	require.NoError(t, err)
+	id := rows[0].SocialAccountID
+	features := accountfeatures.NewService(s.DB, nil, nil)
+	resolve := NewFeatureResolver(s.DB, s.Encryptor, s.ServerKey)
+	features.ConnectionFeatures = resolve
+	var account models.SocialAccount
+	require.NoError(t, s.DB.NewSelect().Model(&account).Where("id=?", id).Scan(ctx))
+	original := resolve.For(account)
+	require.True(t, original.MessagingSupport().CanSend)
+	require.True(t, original.EngagementSupport().CanReply)
+	require.True(t, original.AnalyticsSupport().Content)
+	require.NoError(t, s.DB.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		enabled, err := features.IsEffectiveEnabledWithDB(ctx, tx, id, "messaging")
+		require.NoError(t, err)
+		require.False(t, enabled)
+		return nil
+	}))
+	_, err = features.BatchSave(ctx, "one", actor, []accountfeatures.ChoiceInput{
+		{AccountID: id, Feature: "messaging", Enabled: true, Source: "settings"},
+		{AccountID: id, Feature: "engagement", Enabled: true, Source: "settings"},
+	})
+	require.NoError(t, err)
+	check := func(feature string, want bool) {
+		t.Helper()
+		require.NoError(t, s.DB.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+			enabled, err := features.IsEffectiveEnabledWithDB(ctx, tx, id, feature)
+			require.NoError(t, err)
+			require.Equal(t, want, enabled)
+			return nil
+		}))
+	}
+	check("messaging", true)
+	check("analytics", false)
+	check("engagement", true)
+	_, err = features.Read(ctx, "two", actor, []string{id})
+	require.Error(t, err)
+	remote.accounts[0].Features = zernio.FeatureAccess{Comments: "read"}
+	_, err = s.Discover(ctx, actor, "one", "candidate")
+	require.NoError(t, err)
+	check("messaging", true)
+	_, err = s.Import(ctx, actor, "one", "replacement", []string{"z2"})
+	require.NoError(t, err)
+	check("messaging", false)
+	check("engagement", true)
+	_, err = s.credential(ctx, s.DB, account)
+	require.ErrorIs(t, err, ErrCredential)
+	require.NoError(t, s.DB.NewSelect().Model(&account).Where("id=?", id).Scan(ctx))
+	require.False(t, resolve.For(account).EngagementSupport().CanReply)
+	require.NoError(t, s.markRevoked(ctx, s.DB, account, "replacement"))
+	check("engagement", false)
+}
+
+func TestRotationPreservesAccessToTemporarilyRestrictedDestination(t *testing.T) {
+	s, actor, remote := setup(t)
+	ctx := t.Context()
+	rows, err := s.Import(ctx, actor, "one", "first-key", []string{"z1", "z2"})
+	require.NoError(t, err)
+	remote.accounts[1].TemporarilyBlocked = true
+	_, err = s.Import(ctx, actor, "one", "replacement", []string{"z2"})
+	require.ErrorIs(t, err, ErrSelection)
+	_, err = s.Import(ctx, actor, "one", "replacement", []string{"z1"})
+	require.NoError(t, err)
+	var account models.SocialAccount
+	require.NoError(t, s.DB.NewSelect().Model(&account).Where("id=?", rows[1].SocialAccountID).Scan(ctx))
+	require.True(t, account.IsActive)
+	require.True(t, account.CapabilityCheckedAt.IsZero())
+	_, err = s.credential(ctx, s.DB, account)
+	require.ErrorIs(t, err, ErrCredential)
+	remote.accounts[1].TemporarilyBlocked = false
+	_, err = s.Discover(ctx, actor, "one", "")
+	require.NoError(t, err)
+	key, err := s.credential(ctx, s.DB, account)
+	require.NoError(t, err)
+	require.Equal(t, "replacement", key)
 }

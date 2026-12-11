@@ -3,6 +3,7 @@ package publishingconnections
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/json"
 	"log"
 	"time"
 
@@ -28,6 +29,26 @@ func NewPublisherResolver(db bun.IDB, enc *crypto.TokenEncryptor, serverKey conf
 	}
 }
 
+// NewFeatureResolver reads only validated capability metadata on page loads.
+// Workers resolve the workspace secret immediately before each remote call.
+func NewFeatureResolver(db bun.IDB, enc *crypto.TokenEncryptor, serverKey config.ZernioKey) platform.FeatureResolver {
+	return featureResolver(db, Service{Encryptor: enc, ServerKey: serverKey}, zernio.New())
+}
+
+func featureResolver(db bun.IDB, s Service, client *zernio.Client) platform.FeatureResolver {
+	return func(account models.SocialAccount) platform.ConnectionFeatures {
+		var state zernio.AccountState
+		if account.PublishingBackend != backend || account.BackendAccountID == "" || json.Unmarshal([]byte(account.CapabilityState), &state) != nil || state.ProfileID == "" {
+			return nil
+		}
+		return client.Features(account.Platform, account.BackendAccountID, account.AccountID, state, func(ctx context.Context) (string, error) {
+			return s.credential(ctx, db, account)
+		}, func(ctx context.Context, key string) {
+			credentialGuard{db, s, account, key}.Rejected(ctx)
+		})
+	}
+}
+
 type credentialGuard struct {
 	db      bun.IDB
 	service Service
@@ -37,7 +58,10 @@ type credentialGuard struct {
 
 func (g credentialGuard) CheckCurrent(ctx context.Context) error {
 	current, err := g.service.credential(ctx, g.db, g.account)
-	if err != nil || subtle.ConstantTimeCompare([]byte(current), []byte(g.key)) != 1 {
+	if err != nil {
+		return err
+	}
+	if subtle.ConstantTimeCompare([]byte(current), []byte(g.key)) != 1 {
 		return ErrCredential
 	}
 	return nil

@@ -459,16 +459,27 @@ async function openImportedAccount(instanceAdmin: boolean, platform = 'instagram
 		data:
 			path === '/accounts'
 				? [account]
-				: [
-						{
-							platform,
-							display_name: platform,
-							auth_mode: 'oauth',
-							status: 'available',
-							configured: true,
-							zernio_available: instanceAdmin
-						}
-					]
+				: path === '/account-features'
+					? [
+							{
+								feature: 'analytics',
+								social_account_id: account.id,
+								supported: true,
+								availability: 'available',
+								stored_exists: false,
+								effective_enabled: false
+							}
+						]
+					: [
+							{
+								platform,
+								display_name: platform,
+								auth_mode: 'oauth',
+								status: 'available',
+								configured: true,
+								zernio_available: instanceAdmin
+							}
+						]
 	}));
 	const remove = vi.spyOn(client, 'DELETE').mockResolvedValue({
 		response: new Response(null, { status: 204 }),
@@ -512,7 +523,19 @@ it('keeps individual Zernio disconnect separate from key removal and native sett
 	await expect
 		.element(drawer.getByRole('button', { name: /Refresh profile/ }))
 		.not.toBeInTheDocument();
-	expect(get).not.toHaveBeenCalledWith('/account-features', expect.anything());
+	await expect.element(drawer.getByText('Optional features')).toBeVisible();
+	await expect.element(drawer.getByText('Analytics', { exact: true })).toBeVisible();
+	expect(get).toHaveBeenCalledWith(
+		'/account-features',
+		expect.objectContaining({
+			params: {
+				query: {
+					workspace_id: 'workspace-google-business',
+					account_ids: 'local'
+				}
+			}
+		})
+	);
 	await drawer.getByRole('button', { name: 'Cancel' }).click();
 	await actions.click();
 	await page.getByRole('menuitem', { name: 'Disconnect this destination' }).click();

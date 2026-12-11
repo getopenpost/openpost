@@ -17,6 +17,9 @@ The app keeps `youtube.svg`.
 
 | Asset               | Source                                                                                                                                                                   |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `slack.svg`         | [Slack mark from SVG Logos](https://github.com/gilbarbara/logos/blob/main/logos/slack-icon.svg)                                                                          |
+| `whatsapp.svg`      | [WhatsApp mark from SVG Logos](https://github.com/gilbarbara/logos/blob/main/logos/whatsapp-icon.svg)                                                                    |
+| `snapchat.svg`      | [Snapchat from Simple Icons](https://simpleicons.org/?q=snapchat), using currentColor                                                                                    |
 | `casaos.svg`        | [CasaOS UI favicon](https://github.com/IceWhaleTech/CasaOS-UI/blob/main/public/favicon.svg)                                                                              |
 | `coolify.svg`       | [Simple Icons: Coolify](https://simpleicons.org/?q=coolify)                                                                                                              |
 | `docker.svg`        | [Simple Icons: Docker](https://simpleicons.org/?q=docker)                                                                                                                |

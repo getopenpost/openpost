@@ -100,7 +100,7 @@
 	let {
 		mode = 'destinations',
 		workspaceId,
-		accounts,
+		accounts: providedAccounts,
 		capabilities = [],
 		selectedAccountIds = [],
 		customAccountIds = [],
@@ -115,6 +115,7 @@
 		onClearAll
 	}: Props = $props();
 
+	const accounts = $derived(providedAccounts.filter((account) => account.platform !== 'whatsapp'));
 	let sets = $state<SocialSet[]>([]);
 	let loading = $state(false);
 	let error = $state('');

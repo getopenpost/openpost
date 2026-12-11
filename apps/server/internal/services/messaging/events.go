@@ -60,7 +60,7 @@ func (s *Service) applyProviderEventBatch(ctx context.Context, tx bun.Tx, accoun
 		return nil, err
 	}
 	changes = append(changes, applied...)
-	received, err := s.persistConversationsWithDB(ctx, tx, account, batch.Conversations)
+	received, err := s.persistSnapshotWithDB(ctx, tx, account, platform.FetchMessagesResult{Conversations: batch.Conversations})
 	if err != nil {
 		return nil, err
 	}

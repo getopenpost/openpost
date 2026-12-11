@@ -188,3 +188,42 @@ func TestGoogleBusinessLocationInsights(t *testing.T) {
 		require.Equal(t, platform.AnalyticsValues{"websiteClicks": 12, "directions": 0}, vals)
 	}
 }
+
+func TestSnapshotForwardsDeletionsWithoutRepeatingOldPreview(t *testing.T) {
+	f := mockAccount(t, "instagram",
+		exchange{request: "GET /v2/conversations?accountId=dest&include=unreadCount&limit=10", status: 200, body: `{"data":[{"accountId":"dest","platform":"instagram","id":"thread","lastMessage":"gone"}],"pagination":{"hasMore":false}}`},
+		exchange{request: "GET /v2/conversations/thread/messages?limit=100&sort=sent-desc", status: 200, body: `{"data":[
+ {"id":"m3","accountId":"dest","platform":"instagram","conversationId":"thread","isDeleted":true},
+ {"id":"m2","accountId":"dest","platform":"instagram","conversationId":"thread","contentNotRetained":true},
+ {"id":"m1","accountId":"dest","platform":"instagram","conversationId":"thread","direction":"incoming","message":"hi","createdAt":"2026-12-10T12:00:00Z"}],"pagination":{"hasMore":false}}`})
+	page, err := f.FetchMessages(t.Context(), "", platform.FetchMessagesRequest{AccountID: "user", Limit: 100})
+	require.NoError(t, err)
+	require.Equal(t, []platform.DeletedProviderMessage{{ConversationID: "thread", MessageID: "m3"}, {ConversationID: "thread", MessageID: "m2"}}, page.DeletedMessages)
+	require.Len(t, page.Conversations, 1)
+	thread := page.Conversations[0]
+	require.Len(t, thread.Messages, 1)
+	require.Equal(t, "hi", thread.Messages[0].Body)
+	require.NotContains(t, thread.LastMessagePreview, "gone")
+}
+
+func TestReviewWriteDistinguishesDenialFromAmbiguousTimeout(t *testing.T) {
+	ctx := platform.WithWriteKey(t.Context(), "pw_stable")
+	f := mockAccount(t, "googlebusiness",
+		exchange{request: "POST /v2/reviews/dest:123/replies", status: 403},
+		exchange{request: "DELETE /v2/reviews/dest:123/replies", status: 0})
+	_, err := f.SetReviewReply(ctx, "", "user", "dest:123", "Thanks")
+	var failure *platform.HTTPError
+	require.ErrorAs(t, err, &failure)
+	require.Equal(t, http.StatusForbidden, failure.StatusCode)
+	require.ErrorIs(t, err, ErrForbidden)
+	err = f.DeleteReviewReply(ctx, "", "user", "dest:123")
+	require.ErrorIs(t, err, errRequest)
+	require.NotErrorAs(t, err, &failure)
+}
+
+func TestFailedConversationAccountIsNotAnEmptyInbox(t *testing.T) {
+	f := mockAccount(t, "instagram", exchange{request: "GET /v2/conversations?accountId=dest&include=unreadCount&limit=10", status: 200, body: `{"data":[],"pagination":{"hasMore":false},"meta":{"accountsQueried":1,"accountsFailed":1,"failedAccounts":[{"accountId":"dest"}]}}`})
+	page, err := f.FetchMessages(t.Context(), "", platform.FetchMessagesRequest{AccountID: "user", Limit: 100})
+	require.Error(t, err)
+	require.Empty(t, page)
+}

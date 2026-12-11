@@ -2,6 +2,7 @@ package zernio
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -24,6 +25,21 @@ type message struct {
 	Attachments                                                           []struct{ Type, Name, MimeType string }
 }
 
+type conversationPage struct {
+	Data       []conversation
+	Pagination *pagination
+	Meta       struct {
+		AccountsFailed int
+		FailedAccounts []json.RawMessage
+	}
+}
+
+func (p conversationPage) valid(cursor string) bool {
+	// Even a successful HTTP response may report that our account failed.
+	return p.Data != nil && len(p.Data) <= 10 && p.Pagination != nil &&
+		p.Pagination.valid(cursor) && p.Meta.AccountsFailed == 0 && len(p.Meta.FailedAccounts) == 0
+}
+
 func (f *Features) FetchMessages(ctx context.Context, _ string, input platform.FetchMessagesRequest) (platform.FetchMessagesResult, error) {
 	var result platform.FetchMessagesResult
 	if !f.MessagingSupport().Enabled || input.AccountID != f.user {
@@ -34,14 +50,11 @@ func (f *Features) FetchMessages(ctx context.Context, _ string, input platform.F
 	if input.Cursor != "" {
 		q.Set("cursor", input.Cursor)
 	}
-	var page struct {
-		Data       []conversation
-		Pagination *pagination
-	}
+	var page conversationPage
 	if err := f.get(ctx, "/conversations?"+q.Encode(), &page); err != nil {
 		return result, err
 	}
-	if page.Data == nil || len(page.Data) > 10 || page.Pagination == nil || !page.Pagination.valid(input.Cursor) {
+	if !page.valid(input.Cursor) {
 		return result, errResponse
 	}
 	for _, remote := range page.Data {
@@ -56,13 +69,23 @@ func (f *Features) FetchMessages(ctx context.Context, _ string, input platform.F
 		if err != nil {
 			return platform.FetchMessagesResult{}, err
 		}
-		result.Conversations = append(result.Conversations, remote.project(history.Messages, f.MessagingSupport().ReplyWindow))
+		result.DeletedMessages = append(result.DeletedMessages, history.DeletedMessages...)
+		result.Conversations = append(result.Conversations, remote.project(history, f.MessagingSupport().ReplyWindow))
 	}
 	result.NextCursor = page.Pagination.NextCursor
 	return result, nil
 }
 
-func (c conversation) project(messages []platform.ProviderMessage, window time.Duration) platform.ProviderConversation {
+func (c conversation) project(history platform.FetchMessageHistoryResult, window time.Duration) platform.ProviderConversation {
+	messages := history.Messages
+	// The cached snippet can still refer to a removed message. Use only a
+	// retained body from this newest-first history page when it has deletions.
+	if len(history.DeletedMessages) > 0 {
+		c.LastMessage = ""
+		if len(messages) > 0 {
+			c.LastMessage = messages[0].Body
+		}
+	}
 	out := platform.ProviderConversation{ID: c.ID, CounterpartRemoteID: c.ParticipantID, CounterpartName: c.ParticipantName,
 		LastMessageAt: c.UpdatedTime, LastMessagePreview: c.LastMessage, Messages: messages}
 	if c.UnreadCount != nil {

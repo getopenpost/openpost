@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 export interface FeedbackFailedRequest {
 	method: string;
 	path: string;
@@ -30,11 +32,21 @@ export interface FeedbackDiagnosticsSnapshot {
 // still reaches the report. It never leaves the browser unless they opt in.
 const STORAGE_KEY = 'openpost.feedback-diagnostics';
 
-interface StoredTrail {
-	navigation: string[];
-	failedRequests: FeedbackFailedRequest[];
-	errors: FeedbackClientError[];
-}
+const storedTrailSchema = z.object({
+	navigation: z.array(z.string()),
+	failedRequests: z.array(
+		z.object({
+			method: z.string(),
+			path: z.string(),
+			status: z.number(),
+			duration_ms: z.number(),
+			timestamp: z.string()
+		})
+	),
+	errors: z.array(z.object({ name: z.string(), message: z.string(), timestamp: z.string() }))
+});
+
+type StoredTrail = z.infer<typeof storedTrailSchema>;
 
 class FeedbackDiagnostics {
 	private navigation: string[] = [];
@@ -134,16 +146,15 @@ class FeedbackDiagnostics {
 
 	private restore() {
 		try {
-			const stored = JSON.parse(
-				sessionStorage.getItem(STORAGE_KEY) ?? 'null'
-			) as Partial<StoredTrail> | null;
-			if (!stored) return;
+			const raw = sessionStorage.getItem(STORAGE_KEY);
+			if (!raw) return;
+			const parsed = storedTrailSchema.safeParse(JSON.parse(raw));
+			if (!parsed.success) return;
+			const stored = parsed.data;
 			// Anything recorded before initialize() is newer than the stored trail.
-			if (Array.isArray(stored.navigation))
-				this.navigation = [...stored.navigation, ...this.navigation].slice(-10);
-			if (Array.isArray(stored.failedRequests))
-				this.failedRequests = [...stored.failedRequests, ...this.failedRequests].slice(-15);
-			if (Array.isArray(stored.errors)) this.errors = [...stored.errors, ...this.errors].slice(-10);
+			this.navigation = [...stored.navigation, ...this.navigation].slice(-10);
+			this.failedRequests = [...stored.failedRequests, ...this.failedRequests].slice(-15);
+			this.errors = [...stored.errors, ...this.errors].slice(-10);
 		} catch {
 			// A blocked or corrupt entry starts a fresh trail.
 		}

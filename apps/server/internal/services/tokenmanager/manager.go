@@ -173,6 +173,9 @@ func (tm *TokenManager) loadAccountAndGrant(ctx context.Context, accountID strin
 		}
 		return nil, nil, err
 	}
+	if account.PublishingConnectionID != "" {
+		return nil, nil, fmt.Errorf("%w: account uses an external publishing connection", errObsoleteRefreshTarget)
+	}
 	if account.OAuthGrantID == "" {
 		return account, &models.OAuthGrant{
 			AccessTokenEnc:       account.AccessTokenEnc,

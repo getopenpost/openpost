@@ -47,7 +47,7 @@ func AccountOperationSupported(provider, connectionMode string, operation Operat
 // empty connection mode does not match mode-scoped rules (e.g. a Discord
 // webhook without an instance URL never matches Discord bot analytics).
 func AccountOperationApplies(account models.SocialAccount, operation Operation) bool {
-	return operationMatchesRule(account.Platform, accountConfigurationRef(account), operation, false)
+	return account.PublishingConnectionID == "" && operationMatchesRule(account.Platform, accountConfigurationRef(account), operation, false)
 }
 
 func operationMatchesRule(provider, connectionMode string, operation Operation, wildcardEmptyMode bool) bool {

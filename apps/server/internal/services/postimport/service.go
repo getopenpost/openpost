@@ -94,7 +94,7 @@ func (s *Service) SetProvider(name string, adapter platform.Adapter) {
 
 func (s *Service) reader(account models.SocialAccount) (platform.NativePostReader, bool) {
 	// X remains disabled even if a caller installs an adapter or overrides policy.
-	if strings.EqualFold(account.Platform, "x") {
+	if account.PublishingConnectionID != "" || strings.EqualFold(account.Platform, "x") {
 		return nil, false
 	}
 	key := platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState)

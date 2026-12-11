@@ -91,7 +91,7 @@ type connectorTarget struct {
 }
 
 func (s *Service) connectorForAccount(ctx context.Context, account *models.SocialAccount, outputProfile, profile string) (*connectorTarget, error) {
-	if s.connectorStore == nil || s.connectorRegistry == nil {
+	if account.PublishingConnectionID != "" || s.connectorStore == nil || s.connectorRegistry == nil {
 		return nil, nil
 	}
 	binding, err := s.connectorStore.BindingForAccount(ctx, account.WorkspaceID, account.ID)
@@ -196,7 +196,7 @@ func (s *Service) resolveDeliveryTarget(
 	intent providerreadiness.ExecutionIntent,
 ) (*deliveryTarget, error) {
 	account := new(models.SocialAccount)
-	if err := s.db.NewSelect().Model(account).Where("id = ?", rendition.SocialAccountID).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(account).Where("id = ? AND workspace_id = ?", rendition.SocialAccountID, publication.WorkspaceID).Scan(ctx); err != nil {
 		return nil, fmt.Errorf("account not found: %w", err)
 	}
 	connector, err := s.connectorForAccount(ctx, account, rendition.OutputProfile, rendition.Profile)
@@ -211,9 +211,19 @@ func (s *Service) resolveDeliveryTarget(
 		publication: publication, rendition: rendition, authorization: authorization,
 		account: account, readiness: readiness,
 	}
-	if connector != nil {
+	switch {
+	case account.PublishingConnectionID != "":
+		if s.connectionPublisher == nil || rendition.Platform != account.Platform {
+			return nil, fmt.Errorf("publishing connection is unavailable")
+		}
+		target.providerKey = account.PublishingBackend
+		target.provider, err = s.connectionPublisher(ctx, *account)
+		if err != nil {
+			return nil, &credentialError{operation: "publishing connection", cause: err}
+		}
+	case connector != nil:
 		target.provider, target.providerKey = connector.publisher, connector.installationID
-	} else {
+	default:
 		if target.provider, target.providerKey, err = s.nativeProvider(account); err != nil {
 			return nil, err
 		}
@@ -266,6 +276,9 @@ func (s *Service) buildDeliveryPlan(
 	}
 	if err != nil {
 		return nil, err
+	}
+	if plan.account.PublishingConnectionID != "" && len(plan.segments) != 1 {
+		return nil, fmt.Errorf("expected one Instagram feed image for Zernio")
 	}
 	for i := range plan.segments {
 		segment := &plan.segments[i]
@@ -510,6 +523,20 @@ func (s *Service) validatePreparedSegment(ctx context.Context, plan *deliveryPla
 		if err := s.preflightBlueskyGalleryMedia(ctx, segment.media); err != nil {
 			return fmt.Errorf("bluesky gallery preflight: %w", err)
 		}
+	}
+	return s.prepareOutputSettings(ctx, plan, segment)
+}
+
+func (s *Service) prepareOutputSettings(ctx context.Context, plan *deliveryPlan, segment *preparedSegment) error {
+	account := plan.account
+	if account.PublishingConnectionID != "" {
+		if issues := capabilities.ZernioSettingsIssues(segment.settings); len(issues) != 0 {
+			return fmt.Errorf("publishing settings: %s", issues[0].Message)
+		}
+		// Shared authorship metadata (e.g. attachment requirements) is
+		// evaluated above and is never part of a remote post.
+		segment.settings = nil
+		return nil
 	}
 	segment.settings = capabilities.NormalizeSegmentOutputSettings(account.Platform, plan.rendition.OutputProfile, plan.rendition.Profile, capabilityMedia(segment.media), plan.destinationMedia, segment.settings)
 	for i := range segment.mediaSettings {

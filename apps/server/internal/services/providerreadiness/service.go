@@ -14,6 +14,7 @@ import (
 )
 
 type ServiceOptions struct {
+	ZernioKeyFingerprint         string
 	Now                          func() time.Time
 	DisabledProviders            []string
 	DynamicRegistrationProviders []string
@@ -25,6 +26,7 @@ type ServiceOptions struct {
 }
 
 type Service struct {
+	zernioKeyFingerprint string
 	ledger               Ledger
 	authorizations       AuthorizationSource
 	now                  func() time.Time
@@ -74,6 +76,7 @@ func NewService(ledger Ledger, options ServiceOptions) *Service {
 		providerEnv = ProviderEnvironmentProduction
 	}
 	service := &Service{
+		zernioKeyFingerprint: options.ZernioKeyFingerprint,
 		ledger:               ledger,
 		now:                  now,
 		disabledProviders:    disabled,
@@ -230,7 +233,7 @@ func (s *Service) DecidePublication(ctx context.Context, input PublicationDecisi
 	return s.decidePublication(ctx, input, nil)
 }
 
-// DecideAccountPublication resolves the canonical OAuth grant and then applies
+// DecideAccountPublication resolves the account's authorization and applies
 // the same projection used by scheduling, workers, REST, MCP, and CLI views.
 func (s *Service) DecideAccountPublication(
 	ctx context.Context,
@@ -251,6 +254,31 @@ func (s *Service) DecideAccountPublication(
 	}
 	authorization, err := s.authorizationForAccount(ctx, account, s.decisionTime())
 	err = errors.Join(err, referenceErr)
+	if account.PublishingConnectionID != "" {
+		// This backend owns its Instagram app and scopes. Keep runtime controls
+		// and workspace authorization, without borrowing native Meta evidence.
+		if authorization.serverKeyFingerprint != "" && authorization.serverKeyFingerprint != s.zernioKeyFingerprint {
+			authorization = AuthorizationEvidence{State: AuthorizationStateReconnectRequired}
+		}
+		feed := capabilities.ZernioInstagram()
+		if err != nil || s.managedProduction || intent != ExecutionIntentProduction ||
+			account.PublishingBackend != models.PublishingBackendZernio || account.Platform != feed.Provider || capability.OutputProfile != feed.OutputProfile || capability.Profile != feed.Profile {
+			return UnavailableDecision(operation)
+		}
+		fingerprint, _ := digestJSON([]string{account.PublishingBackend, "v2", account.PublishingConnectionID})
+		config := RuntimeConfiguration{Provider: account.Platform, ProviderEnvironment: s.providerEnv, AppFingerprint: fingerprint}
+		const mode = "instagram.zernio"
+		contract, err := PublicationContract(feed, operation, false, account.PublishingBackend, mode)
+		if err != nil {
+			return UnavailableDecision(operation)
+		}
+		return s.Decide(ctx, DecisionRequest{
+			Implemented: true, Subject: s.subject(config, account.PublishingBackend, feed.OutputProfile, operation, mode),
+			CurrentAccountReferenceHash: accountReferenceHash, Intent: intent, Contract: contract,
+			Configuration: ConfigurationEvidence{State: ConfigurationStateConfigured, Source: ConfigurationSourceDatabase, AppFingerprint: fingerprint},
+			Authorization: authorization, Policy: PolicyEvidence{State: PolicyStateAllowed},
+		})
+	}
 	return s.decidePublication(ctx, PublicationDecisionInput{
 		Provider: account.Platform, InstanceURL: accountConfigurationRef(account),
 		AccountKind: AccountKind(account), Capability: capability,
@@ -262,6 +290,9 @@ func (s *Service) DecideAccountPublication(
 // DecideAccountOperation evaluates discovery, observation, and analytics
 // independently from connection and publishing.
 func (s *Service) DecideAccountOperation(ctx context.Context, account models.SocialAccount, operation Operation, intent ExecutionIntent) Decision {
+	if account.PublishingConnectionID != "" {
+		return UnavailableDecision(operation)
+	}
 	configuration := s.resolveConfiguration(account.Platform, accountConfigurationRef(account))
 	accountKind := AccountKind(account)
 	policyMode := account.Platform + "." + string(operation)

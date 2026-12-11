@@ -197,11 +197,12 @@ type ApprovalEvidence struct {
 }
 
 type AuthorizationEvidence struct {
-	State         AuthorizationState `json:"state"`
-	GrantedScopes []string           `json:"granted_scopes,omitempty"`
-	ValidatedAt   time.Time          `json:"validated_at,omitempty"`
-	ExpiresAt     time.Time          `json:"expires_at,omitempty"`
-	ReasonCode    string             `json:"reason_code,omitempty"`
+	serverKeyFingerprint string
+	State                AuthorizationState `json:"state"`
+	GrantedScopes        []string           `json:"granted_scopes,omitempty"`
+	ValidatedAt          time.Time          `json:"validated_at,omitempty"`
+	ExpiresAt            time.Time          `json:"expires_at,omitempty"`
+	ReasonCode           string             `json:"reason_code,omitempty"`
 }
 
 type PolicyEvidence struct {

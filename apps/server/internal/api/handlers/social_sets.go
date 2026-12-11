@@ -356,7 +356,7 @@ func (h *SocialSetHandler) resolvePresetCapability(
 	ctx context.Context, account models.SocialAccount, profile string, settings map[string]any, locale, region string,
 ) (capabilities.ResolvedCapability, error) {
 	profile = strings.TrimSpace(profile)
-	if profile == "" && textcards.Supported(account.Platform, "") {
+	if profile == "" && accountSupportsTextCards(account, "") {
 		return capabilities.ResolvedCapability{Capability: capabilities.Capability{Provider: account.Platform, Settings: capabilities.TextCardSettings()}, Compatible: true}, nil
 	}
 	if profile == "" {
@@ -468,7 +468,7 @@ func (h *SocialSetHandler) validateSocialSetAccountDefaults(ctx context.Context,
 		context[key] = value
 	}
 	profile := strings.TrimSpace(input.DefaultOutputProfile)
-	if profile == "" && !textcards.Supported(account.Platform, "") {
+	if profile == "" && !accountSupportsTextCards(account, "") {
 		if len(context) > 0 {
 			return huma.Error400BadRequest("choose a format before setting Social Set defaults")
 		}
@@ -478,7 +478,7 @@ func (h *SocialSetHandler) validateSocialSetAccountDefaults(ctx context.Context,
 	if err != nil {
 		return err
 	}
-	if textcards.Supported(account.Platform, profile) {
+	if accountSupportsTextCards(account, profile) {
 		if _, err := textcards.Parse(context); err != nil {
 			return huma.Error400BadRequest(err.Error())
 		}

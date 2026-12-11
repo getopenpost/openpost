@@ -1,3 +1,4 @@
+import type { components } from "@openpost/api-contract";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 
@@ -107,22 +108,33 @@ export async function assignBuiltInTheme(
   }
 }
 
+type PublicationOptions = {
+  contentProfile?: string;
+  mediaIDs?: string[];
+} & Partial<
+  Pick<
+    components["schemas"]["CreatePublicationBody"],
+    "title" | "segments" | "renditions" | "intent" | "creation_preset"
+  >
+>;
+
 export async function createPublication(
   request: APIRequestContext,
   token: string,
   workspaceID: string,
   sourceText: string,
-  options: { contentProfile?: string; mediaIDs?: string[] } = {},
+  { contentProfile = "short_text", mediaIDs = [], ...fields }: PublicationOptions = {},
 ) {
   const publication = await request.post("/api/v1/publications", {
     headers: { Authorization: `Bearer ${token}` },
     data: {
       workspace_id: workspaceID,
       title: sourceText.slice(0, 80) || "Untitled",
-      content_profile: options.contentProfile ?? "short_text",
+      content_profile: contentProfile,
       source_text: sourceText,
       social_account_ids: [],
-      media: (options.mediaIDs ?? []).map((mediaID) => ({ media_id: mediaID })),
+      media: mediaIDs.map((mediaID) => ({ media_id: mediaID })),
+      ...fields,
     },
   });
   if (!publication.ok()) {

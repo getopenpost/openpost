@@ -138,7 +138,7 @@ func TestZernioWorkspaceRoutes(t *testing.T) {
 func TestZernioSchedulesPrivateImageWithoutMeta(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	srv := newMCPTestServerOnDB(t, testdb.New(t), nil)
+	srv := newMCPTestServer(t)
 	db := srv.db
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
@@ -208,7 +208,7 @@ func TestZernioSchedulesPrivateImageWithoutMeta(t *testing.T) {
 
 func TestServerZernioKeyRequiresInstanceAdminAndMatchingWorkspace(t *testing.T) {
 	ctx := t.Context()
-	srv := newMCPTestServerOnDB(t, testdb.New(t), nil)
+	srv := newMCPTestServer(t)
 	_, err := srv.db.ExecContext(ctx, "UPDATE workspace_members SET role='admin' WHERE workspace_id='ws-2'")
 	require.NoError(t, err)
 	e := echo.New()
@@ -255,7 +255,7 @@ func TestServerZernioKeyRequiresInstanceAdminAndMatchingWorkspace(t *testing.T) 
 func TestZernioOneKeySchedulesAcrossNetworks(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db := newMCPTestServerOnDB(t, testdb.New(t), nil).db
+	db := newMCPTestServer(t).db
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
 	oauth := NewOAuthHandler(db, crypto.NewTokenEncryptor("test-master-key"), nil, browserSessionTestAuthenticator(), false, "")

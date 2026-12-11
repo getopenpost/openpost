@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/services/botingress"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	telegramservice "github.com/openpost/backend/internal/services/telegram"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -45,10 +46,7 @@ func (issueCodeBotAPI) SetWebhook(context.Context, telegramservice.SetWebhookReq
 
 func TestTelegramConnectionCodeIsWorkspaceBoundAndReturnedOnlyAtIssuance(t *testing.T) {
 	t.Parallel()
-	db := createHandlerTestDB(t,
-		(*models.User)(nil), (*models.Workspace)(nil), (*models.WorkspaceMember)(nil),
-		(*models.BotConnectionNonce)(nil), (*models.SocialAccount)(nil),
-	)
+	db := testdb.New(t)
 	now := time.Date(2026, time.August, 31, 12, 0, 0, 0, time.UTC)
 	_, err := db.NewInsert().Model(&models.User{ID: "user-1", Email: "user@example.com", CreatedAt: now}).Exec(t.Context())
 	require.NoError(t, err)

@@ -15,6 +15,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -26,7 +27,7 @@ type screenshotTestServer struct {
 
 func newScreenshotTestServer(t *testing.T) screenshotTestServer {
 	t.Helper()
-	db := createHandlerTestDB(t, (*models.User)(nil), (*models.Workspace)(nil), (*models.WorkspaceMember)(nil), (*models.MediaAttachment)(nil), (*models.MediaGenerationRecipe)(nil), (*models.ScreenshotTemplateDesign)(nil), (*models.ScreenshotTemplateMediaReference)(nil), (*models.ScreenshotTemplateRecipeMediaReference)(nil))
+	db := testdb.New(t)
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.User{ID: "user-1", Email: "template@example.com", PasswordHash: "test"}).Exec(ctx)
 	require.NoError(t, err)

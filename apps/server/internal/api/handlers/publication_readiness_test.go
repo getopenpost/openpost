@@ -8,12 +8,13 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
 func TestProviderReadinessCertificationIntentRequiresUnscopedInstanceAdmin(t *testing.T) {
 	t.Parallel()
-	db := createHandlerTestDB(t, (*models.User)(nil))
+	db := testdb.New(t)
 	_, err := db.NewInsert().Model(&models.User{
 		ID: "admin-1", Email: "admin@example.com", IsAdmin: true,
 		CreatedAt: time.Now().UTC(),

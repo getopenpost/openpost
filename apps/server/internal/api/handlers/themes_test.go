@@ -25,6 +25,7 @@ import (
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/themes"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -387,7 +388,7 @@ func themeAssetIDs(assets []themes.ThemeAssetRecord) []string {
 
 func newThemeTestServer(t *testing.T) (*echo.Echo, *bun.DB, huma.API) {
 	t.Helper()
-	db := newHandlerSchemaTestDB(t)
+	db := testdb.New(t)
 	now := time.Date(2026, time.September, 2, 12, 0, 0, 0, time.UTC)
 	user := &models.User{ID: "user-1", Email: "themes@example.com", CreatedAt: now}
 	organization := &models.Organization{ID: "org-1", Name: "Themes", CreatedByID: user.ID, CreatedAt: now, UpdatedAt: now}

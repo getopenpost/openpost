@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/entitlements"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -285,7 +286,7 @@ func TestCreateWorkspaceRechecksPreferredOrganizationCredentialAccess(t *testing
 func TestCredentialFilteredReadOperationsDeclareAuthorizationErrors(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t, (*models.Prompt)(nil))
+	db := testdb.New(t)
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	NewWorkspaceHandler(db, testAuthenticator{}).ListOrganizations(api)
@@ -370,22 +371,7 @@ func newWorkspaceCredentialAccessTestServer(
 ) *workspaceTestServer {
 	t.Helper()
 
-	db := createHandlerTestDB(
-		t,
-		(*models.User)(nil),
-		(*models.Organization)(nil),
-		(*models.OrganizationMember)(nil),
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.WorkspaceInvitation)(nil),
-		(*models.WorkspaceInvitationResend)(nil),
-		(*models.WorkspaceAccessAuditEvent)(nil),
-		(*models.IdentityProvider)(nil),
-		(*models.OrganizationSSOPolicy)(nil),
-		(*models.SessionIdentityAssurance)(nil),
-		(*models.UserIdentity)(nil),
-		(*models.APIToken)(nil),
-	)
+	db := testdb.New(t)
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	handler := NewWorkspaceHandler(db, authenticator, entitlements.NewSelfHostedService())

@@ -12,28 +12,13 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
 func newImageEditorHandlerTest(t *testing.T) (*ImageEditorHandler, context.Context) {
 	t.Helper()
-	db := createHandlerTestDB(t,
-		(*models.User)(nil),
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.MediaAttachment)(nil),
-		(*models.MediaTag)(nil),
-		(*models.MediaTagAssignment)(nil),
-		(*models.DesignDocument)(nil),
-		(*models.DesignPage)(nil),
-		(*models.DesignRevision)(nil),
-		(*models.DesignRevisionMediaReference)(nil),
-		(*models.DesignRevisionMediaIndexState)(nil),
-		(*models.DesignMediaReference)(nil),
-		(*models.DesignTemplate)(nil),
-		(*models.DesignTemplateMediaReference)(nil),
-		(*models.DesignReturnToken)(nil),
-	)
+	db := testdb.New(t)
 	ctx := context.WithValue(context.Background(), middleware.UserIDKey, "user-1")
 	users := []models.User{
 		{ID: "user-1", Email: "owner@example.com", DisplayName: "Owner"},

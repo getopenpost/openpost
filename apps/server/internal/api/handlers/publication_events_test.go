@@ -15,21 +15,13 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/lifecycle"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
 
 func TestListPublicationEventsPaginatesSafeActorAttributedHistory(t *testing.T) {
-	db := createHandlerTestDB(t,
-		(*models.User)(nil),
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.Publication)(nil),
-		(*models.Rendition)(nil),
-		(*models.PublicationLifecycleEvent)(nil),
-		(*models.PublicationAuthorization)(nil),
-		(*models.DraftRevisionChange)(nil),
-	)
+	db := testdb.New(t)
 	testPublicationEventsPaginatesSafeActorAttributedHistory(t, db)
 }
 

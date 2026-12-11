@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/services/apitokens"
 	authservice "github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/sessions"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -33,7 +34,7 @@ func TestAppBootstrapFailsClosedWhenAuthenticationIsUnavailable(t *testing.T) {
 	t.Run("generic authentication error", func(t *testing.T) {
 		t.Parallel()
 
-		db := createHandlerTestDB(t, (*models.User)(nil))
+		db := testdb.New(t)
 		e := echo.New()
 		api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 		NewAppBootstrapHandler(
@@ -52,7 +53,7 @@ func TestAppBootstrapFailsClosedWhenAuthenticationIsUnavailable(t *testing.T) {
 	t.Run("token validation without database", func(t *testing.T) {
 		t.Parallel()
 
-		db := createHandlerTestDB(t, (*models.User)(nil), (*models.APIToken)(nil))
+		db := testdb.New(t)
 		user := &models.User{ID: "api-token-user", Email: "api-token@example.com", CreatedAt: time.Now().UTC()}
 		_, err := db.NewInsert().Model(user).Exec(t.Context())
 		require.NoError(t, err)
@@ -82,7 +83,7 @@ func TestAppBootstrapFailsClosedWhenAuthenticationIsUnavailable(t *testing.T) {
 	t.Run("session validation without database", func(t *testing.T) {
 		t.Parallel()
 
-		db := createHandlerTestDB(t, (*models.User)(nil), (*models.UserSession)(nil))
+		db := testdb.New(t)
 		user := &models.User{ID: "session-user", Email: "session@example.com", CreatedAt: time.Now().UTC()}
 		_, err := db.NewInsert().Model(user).Exec(t.Context())
 		require.NoError(t, err)

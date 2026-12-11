@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/providerapps"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -39,7 +40,7 @@ func newProviderAppAdminTestServerWithAuthenticator(
 ) *providerAppAdminTestServer {
 	t.Helper()
 
-	db := createHandlerTestDB(t, (*models.User)(nil), (*models.ProviderApp)(nil))
+	db := testdb.New(t)
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.User{
 		ID:           "user-1",

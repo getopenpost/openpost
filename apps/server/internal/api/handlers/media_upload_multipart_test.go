@@ -227,10 +227,6 @@ func TestMultipartUploadRoutesRequireMediaWriteScope(t *testing.T) {
 func TestMultipartUploadAbortAndExpiryReleaseStorage(t *testing.T) {
 	t.Parallel()
 	base := newMCPTestServer(t)
-	for _, model := range []any{(*models.VideoProjectRevision)(nil), (*models.VideoProjectMutation)(nil), (*models.VideoProjectCheckpoint)(nil), (*models.VideoProjectConflict)(nil)} {
-		_, err := base.db.NewCreateTable().Model(model).IfNotExists().Exec(t.Context())
-		require.NoError(t, err)
-	}
 	storage := newFakeMultipartStorage()
 	handler := NewMediaHandler(base.db, storage, nil, testAuthenticator{}, nil)
 	handler.SetEntitlement(entitlements.NewSelfHostedService())

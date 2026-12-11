@@ -14,6 +14,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -71,12 +72,7 @@ func (adapter *destinationAccountMetadataAdapter) RefreshAccountMetadata(_ conte
 
 func newAccountMetadataTestServer(t *testing.T, adapter platform.Adapter) *accountsTestServer {
 	t.Helper()
-	return newAccountMetadataTestServerWithDatabase(t, adapter, createHandlerTestDB)
-}
-
-func newAccountMetadataTestServerWithDatabase(t *testing.T, adapter platform.Adapter, create func(testing.TB, ...any) *bun.DB) *accountsTestServer {
-	t.Helper()
-	db := create(t, (*models.OAuthGrant)(nil), (*models.Organization)(nil), (*models.Workspace)(nil), (*models.WorkspaceMember)(nil), (*models.SocialAccount)(nil), (*models.ProviderAccountBinding)(nil))
+	db := testdb.New(t)
 	_, err := db.NewInsert().Model(&models.Organization{ID: "org-1", Name: "Organization"}).Exec(t.Context())
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.Workspace{ID: "ws-1", OrganizationID: "org-1", Name: "Workspace"}).Exec(t.Context())

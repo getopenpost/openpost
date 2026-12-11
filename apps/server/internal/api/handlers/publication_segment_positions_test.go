@@ -16,7 +16,7 @@ import (
 // unique per Publication, so every step must commit cleanly and keep segment
 // IDs, which destination outputs reference.
 func TestPublicationSegmentReordersKeepIDsAndPositions(t *testing.T) {
-	srv := newMCPTestServerOnDB(t, testdb.New(t), nil)
+	srv := newMCPTestServer(t)
 	ctx := t.Context()
 	app := srv.handler.publicationHandler().publicationApplication()
 

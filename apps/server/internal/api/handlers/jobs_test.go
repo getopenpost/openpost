@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -31,15 +32,7 @@ func newJobsTestServer(t *testing.T) *jobsTestServer {
 func newJobsTestServerWithAuthenticator(t *testing.T, authenticator middleware.Authenticator) *jobsTestServer {
 	t.Helper()
 
-	db := createHandlerTestDB(
-		t,
-		(*models.User)(nil),
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.Publication)(nil),
-		(*models.SocialAccount)(nil),
-		(*models.Job)(nil),
-	)
+	db := testdb.New(t)
 	ctx := context.Background()
 	users := []models.User{
 		{ID: "user-1", Email: "user@example.com", PasswordHash: "hash"},

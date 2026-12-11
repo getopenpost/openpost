@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -42,7 +43,7 @@ func TestExternalApplicationPublicationWritersRequireStoredAccountGrants(t *test
 	} {
 		for _, key := range []string{"", "writer-request"} {
 			t.Run(tc.name+"/"+key, func(t *testing.T) {
-				db := createHandlerTestDB(t, (*models.WorkspaceMember)(nil), (*models.Publication)(nil), (*models.ExternalAppAccountGrant)(nil), (*models.ExternalAppInstallation)(nil), (*models.ExternalAppWorkspaceGrant)(nil), (*models.Job)(nil))
+				db := testdb.New(t)
 				t.Cleanup(func() { require.NoError(t, db.Close()) })
 				seedFKWorkspace(t, db, "workspace-1", "", "user-1")
 				seedFKInstallation(t, db)
@@ -123,7 +124,7 @@ func TestExternalApplicationPublicationWritersRequireStoredAccountGrants(t *test
 
 func TestExternalApplicationPublicationActionsRequireEveryDestinationGrant(t *testing.T) {
 	t.Parallel()
-	db := createHandlerTestDB(t, (*models.Rendition)(nil), (*models.ExternalAppAccountGrant)(nil))
+	db := testdb.New(t)
 	ctx := context.WithValue(t.Context(), middleware.InstallationIDKey, "installation-1")
 	handler := NewPublicationHandler(db, nil, nil)
 	seedFKWorkspace(t, db, "workspace-1", "", "user-1")

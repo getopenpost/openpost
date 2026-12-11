@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/sessions"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -41,7 +42,7 @@ func (s *accountLifecycleStorage) Open(context.Context, string) (io.ReadCloser, 
 func TestAccountExportOmitsSecretsAndDeletionRemovesPersonalData(t *testing.T) {
 	t.Parallel()
 
-	db := newHandlerSchemaTestDB(t)
+	db := testdb.New(t)
 
 	authService := auth.NewService("test-secret")
 	passwordHash, err := authService.HashPassword("current-password-123")
@@ -113,7 +114,7 @@ func TestAccountExportOmitsSecretsAndDeletionRemovesPersonalData(t *testing.T) {
 func TestAccountDeletionPreviewsOwnershipTransferAndBlocksActiveBilling(t *testing.T) {
 	t.Parallel()
 
-	db := newHandlerSchemaTestDB(t)
+	db := testdb.New(t)
 	authService := auth.NewService("test-secret")
 	hash, err := authService.HashPassword("current-password-123")
 	require.NoError(t, err)

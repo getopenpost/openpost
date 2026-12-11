@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -15,7 +16,7 @@ import (
 
 func TestPublicationListSearchFoldsAccentsAndMatchesWordPrefixes(t *testing.T) {
 	t.Parallel()
-	db := createHandlerTestDB(t)
+	db := testdb.New(t)
 	seedFKWorkspace(t, db, "workspace-1", "", "user-1")
 	seedFKWorkspace(t, db, "workspace-2", "", "user-1")
 	createdAt := time.Date(2026, time.August, 9, 12, 0, 0, 0, time.UTC)
@@ -53,7 +54,7 @@ func TestPublicationListSearchFoldsAccentsAndMatchesWordPrefixes(t *testing.T) {
 
 func TestMediaLibrarySearchMatchesFilenamesAltTextAndTags(t *testing.T) {
 	t.Parallel()
-	db := createHandlerTestDB(t)
+	db := testdb.New(t)
 	seedFKWorkspace(t, db, "ws-1", "", "user-1")
 	seedFKWorkspace(t, db, "ws-2", "", "user-1")
 	for _, media := range []models.MediaAttachment{
@@ -134,7 +135,7 @@ func TestImageEditorDesignSearchFoldsAccentsAndMatchesWordPrefixes(t *testing.T)
 
 func TestInstanceUserSearchMatchesEmailAndDisplayNameSubstrings(t *testing.T) {
 	t.Parallel()
-	db := createHandlerTestDB(t)
+	db := testdb.New(t)
 	_, err := db.NewInsert().Model(&[]models.User{
 		{ID: "email", Email: "jose.munoz@example.com", DisplayName: "Pepe"},
 		{ID: "name", Email: "ana@example.com", DisplayName: "Zoë Brontë"},

@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -69,17 +70,7 @@ type providerReadinessTestServer struct {
 func newProviderReadinessTestServer(t *testing.T) *providerReadinessTestServer {
 	t.Helper()
 
-	db := createHandlerTestDB(
-		t,
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.SocialAccount)(nil),
-		(*models.OAuthGrant)(nil),
-		(*models.ProviderApprovalReview)(nil),
-		(*models.ProviderCertificationRun)(nil),
-		(*models.ProviderCertificationCheck)(nil),
-		(*models.ProviderRuntimeControlEvent)(nil),
-	)
+	db := testdb.New(t)
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.Workspace{ID: "ws-1", Name: "Readiness"}).Exec(ctx)
 	require.NoError(t, err)

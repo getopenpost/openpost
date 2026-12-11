@@ -12,6 +12,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/organizationownership"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -29,7 +30,7 @@ func (memberRoleReauth) ConsumeReauthGrant(_ context.Context, raw, _, sessionID,
 
 func newMemberRoleHandlerTest(t *testing.T) (*echo.Echo, *bun.DB) {
 	t.Helper()
-	db := createHandlerTestDB(t, (*models.User)(nil), (*models.Organization)(nil), (*models.OrganizationMember)(nil), (*models.OrganizationSSOPolicy)(nil), (*models.IdentityAuditEvent)(nil))
+	db := testdb.New(t)
 	now := time.Now().UTC()
 	users := []models.User{{ID: "owner", Email: "owner@example.com"}, {ID: "admin", Email: "admin@example.com"}, {ID: "member", Email: "member@example.com"}, {ID: "outsider", Email: "outsider@example.com"}}
 	_, err := db.NewInsert().Model(&users).Exec(t.Context())

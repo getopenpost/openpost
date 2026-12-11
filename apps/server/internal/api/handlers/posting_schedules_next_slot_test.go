@@ -15,10 +15,6 @@ func TestNextSlotSuggestsATimeBeforeAnyScheduleExists(t *testing.T) {
 	t.Parallel()
 	srv := newWorkspaceTestServer(t, entitlements.NewSelfHostedService())
 	seedWorkspaceUserAndMember(t, srv.db, "user-1", "user@example.com", models.WorkspaceRoleAdmin)
-	for _, model := range []any{(*models.PostingSchedule)(nil), (*models.Publication)(nil)} {
-		_, err := srv.db.NewCreateTable().Model(model).IfNotExists().Exec(t.Context())
-		require.NoError(t, err)
-	}
 	handler := NewPostingScheduleHandler(srv.db, testAuthenticator{})
 	handler.GetNextAvailableSlot(srv.api)
 

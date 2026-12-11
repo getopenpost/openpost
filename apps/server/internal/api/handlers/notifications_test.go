@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	notificationservice "github.com/openpost/backend/internal/services/notifications"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -27,21 +28,7 @@ func newNotificationTestServer(t *testing.T) *notificationTestServer {
 
 func newNotificationTestServerWithAuthenticator(t *testing.T, auth middleware.Authenticator) *notificationTestServer {
 	t.Helper()
-	db := createHandlerTestDB(
-		t,
-		(*models.User)(nil),
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.UserNotification)(nil),
-		(*models.UserNotificationPreference)(nil),
-		(*models.UserWorkspaceQueueReminder)(nil),
-		(*models.UserNotificationDigestItem)(nil),
-		(*models.UserNotificationMute)(nil),
-		(*models.Job)(nil),
-		(*models.WorkspaceActivation)(nil),
-		(*models.Publication)(nil),
-		(*models.Rendition)(nil),
-	)
+	db := testdb.New(t)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 
 	e := echo.New()

@@ -210,6 +210,25 @@
 				"required": ["workspace_id", "workspace_name", "role", "accepted"],
 				"type": "object"
 			},
+			"Account": {
+				"additionalProperties": false,
+				"properties": {
+					"connected": {
+						"type": "boolean"
+					},
+					"id": {
+						"type": "string"
+					},
+					"social_account_id": {
+						"type": "string"
+					},
+					"username": {
+						"type": "string"
+					}
+				},
+				"required": ["id", "username", "connected"],
+				"type": "object"
+			},
 			"AccountConnectionResponse": {
 				"additionalProperties": false,
 				"properties": {
@@ -1067,6 +1086,10 @@
 						"description": "Operator connector installation used by this account",
 						"type": "string"
 					},
+					"publishing_backend": {
+						"description": "Publishing backend when the account uses an external service.",
+						"type": "string"
+					},
 					"shared_grant": {
 						"description": "Whether revoking this authorization disconnects other destinations",
 						"type": "boolean"
@@ -1187,6 +1210,10 @@
 					},
 					"provider_installation_id": {
 						"description": "Operator connector installation used by this account",
+						"type": "string"
+					},
+					"publishing_backend": {
+						"description": "Publishing backend when the account uses an external service.",
 						"type": "string"
 					},
 					"shared_grant": {
@@ -17112,6 +17139,18 @@
 					"status": {
 						"description": "Provider launch status: available, needs_configuration, or planned",
 						"type": "string"
+					},
+					"zernio_available": {
+						"description": "Workspace administrators can import destinations through Zernio.",
+						"type": "boolean"
+					},
+					"zernio_configured": {
+						"description": "This workspace has saved a Zernio API key.",
+						"type": "boolean"
+					},
+					"zernio_server_key": {
+						"description": "This workspace can use a server-managed Zernio key.",
+						"type": "boolean"
 					}
 				},
 				"required": ["platform", "display_name", "auth_mode", "configured", "readiness"],
@@ -29094,6 +29133,82 @@
 				},
 				"required": ["workspace_id", "event_type", "event_limit"],
 				"type": "object"
+			},
+			"ZernioAccountsOutputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/ZernioAccountsOutputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"accounts": {
+						"items": {
+							"$ref": "#/components/schemas/Account"
+						},
+						"type": "array"
+					}
+				},
+				"required": ["accounts"],
+				"type": "object"
+			},
+			"ZernioDiscoverInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/ZernioDiscoverInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"api_key": {
+						"maxLength": 4096,
+						"minLength": 1,
+						"type": "string",
+						"writeOnly": true
+					},
+					"workspace_id": {
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id"],
+				"type": "object"
+			},
+			"ZernioImportInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/ZernioImportInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"account_ids": {
+						"items": {
+							"type": "string"
+						},
+						"minItems": 1,
+						"type": "array",
+						"uniqueItems": true
+					},
+					"api_key": {
+						"maxLength": 4096,
+						"minLength": 1,
+						"type": "string",
+						"writeOnly": true
+					},
+					"workspace_id": {
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id", "account_ids"],
+				"type": "object"
 			}
 		},
 		"securitySchemes": {
@@ -30486,6 +30601,247 @@
 				},
 				"summary": "Stop a known X messaging subscription",
 				"tags": ["Messaging"]
+			}
+		},
+		"/accounts/zernio": {
+			"delete": {
+				"operationId": "disconnect-zernio",
+				"parameters": [
+					{
+						"explode": false,
+						"in": "query",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "No Content"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Remove the Zernio key and disconnect its Instagram accounts",
+				"tags": ["Accounts"]
+			}
+		},
+		"/accounts/zernio/discover": {
+			"post": {
+				"operationId": "discover-zernio-accounts",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ZernioDiscoverInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ZernioAccountsOutputBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"502": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Gateway"
+					}
+				},
+				"summary": "Find Instagram accounts available through Zernio",
+				"tags": ["Accounts"]
+			}
+		},
+		"/accounts/zernio/import": {
+			"post": {
+				"operationId": "import-zernio-accounts",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ZernioImportInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ZernioAccountsOutputBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"502": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Gateway"
+					}
+				},
+				"summary": "Connect selected Instagram accounts through Zernio",
+				"tags": ["Accounts"]
 			}
 		},
 		"/accounts/{account_id}": {

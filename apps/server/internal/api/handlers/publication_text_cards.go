@@ -205,6 +205,17 @@ func textCardSettingsEnabled(settingsJSON string) bool {
 	return strings.TrimSpace(mode) != "" && mode != "off"
 }
 
+func accountSupportsTextCards(account models.SocialAccount, profile string) bool {
+	return account.PublishingConnectionID == "" && textcards.Supported(account.Platform, profile)
+}
+
+func newAccountTextCardDefaults(account models.SocialAccount, settings map[string]any) map[string]any {
+	if !accountSupportsTextCards(account, "") {
+		return settings
+	}
+	return textcards.NewPostDefaults(account.Platform, settings)
+}
+
 // Only a newly added destination receives the creation default. Missing settings
 // on an existing destination remain off, including older scheduled publications.
 func (h *PublicationHandler) defaultNewTextCardDestinations(ctx context.Context, db bun.IDB, publicationID string, inputs []RenditionInput, accounts map[string]models.SocialAccount) error {
@@ -224,7 +235,7 @@ func (h *PublicationHandler) defaultNewTextCardDestinations(ctx context.Context,
 			}
 		}
 		if !found {
-			inputs[i].Settings = textcards.NewPostDefaults(accounts[inputs[i].SocialAccountID].Platform, inputs[i].Settings)
+			inputs[i].Settings = newAccountTextCardDefaults(accounts[inputs[i].SocialAccountID], inputs[i].Settings)
 		}
 	}
 	return nil

@@ -434,6 +434,9 @@ func (h *CapabilityResolverHandler) resolveAccountCapability(
 	locale, region string,
 	input capabilities.ResolveInput,
 ) (capabilities.ResolvedCapability, bool, error) {
+	if account.PublishingConnectionID != "" {
+		return capabilities.ResolveZernio(account.Platform, input), false, nil
+	}
 	resolved, connectorBacked, err := h.resolveConnectorCapability(ctx, account, input)
 	if err != nil || connectorBacked {
 		return resolved, connectorBacked, err
@@ -1044,6 +1047,9 @@ func capabilitySettingDependenciesMet(setting capabilities.SettingDefinition, se
 }
 
 func (h *CapabilityResolverHandler) adapterForResolveAccount(account models.SocialAccount) platform.Adapter {
+	if account.PublishingConnectionID != "" {
+		return nil
+	}
 	key := platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState)
 	h.providersMu.RLock()
 	defer h.providersMu.RUnlock()

@@ -9,8 +9,10 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/capabilities"
+	"github.com/openpost/backend/internal/config"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/services/publishingconnections"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/textutil"
 )
@@ -149,6 +151,12 @@ func (h *OAuthHandler) fediverseCapabilityState(ctx context.Context, platformNam
 	return state
 }
 
+func (h *OAuthHandler) EnableZernio(api huma.API, key config.ZernioKey) {
+	h.zernio = key
+	h.zernioAvailable = true
+	h.RegisterZernio(api)
+}
+
 func (h *OAuthHandler) ListProviders(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-account-providers",
@@ -162,6 +170,19 @@ func (h *OAuthHandler) ListProviders(api huma.API) {
 		if input.WorkspaceID != "" {
 			if err := requireWorkspaceLevel(ctx, h.db, input.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead); err != nil {
 				return nil, err
+			}
+			if h.zernioAvailable && requireWorkspaceLevel(ctx, h.db, input.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelAdminister) == nil {
+				configured, err := publishingconnections.Configured(ctx, h.db, input.WorkspaceID)
+				if err != nil {
+					return nil, huma.Error500InternalServerError("failed to read publishing connections")
+				}
+				for i := range infos {
+					if infos[i].Platform == capabilities.ProviderInstagram {
+						infos[i].ZernioAvailable = true
+						infos[i].ZernioServerKey = h.zernio.ForWorkspace(input.WorkspaceID) != ""
+						infos[i].ZernioConfigured = configured
+					}
+				}
 			}
 			infos = append(infos, h.connectorProviderAvailability(input.WorkspaceID)...)
 		}

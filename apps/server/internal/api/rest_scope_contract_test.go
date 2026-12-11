@@ -8,6 +8,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/automationcatalog"
+	"github.com/openpost/backend/internal/config"
 	"github.com/stretchr/testify/require"
 )
 
@@ -20,7 +21,7 @@ type registeredOperation struct {
 func TestRESTScopeCatalogMatchesRegisteredHumaOperations(t *testing.T) {
 	e := echo.New()
 	humaAPI := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), OpenAPIConfig("1.0.0"))
-	RegisterHumaRoutes(humaAPI, RouteDeps{PublicProfilesEnabled: true})
+	RegisterHumaRoutes(humaAPI, RouteDeps{PublicProfilesEnabled: true, Edition: config.EditionSelfHost})
 
 	raw, err := json.Marshal(humaAPI.OpenAPI())
 	require.NoError(t, err)

@@ -644,6 +644,9 @@ func extractPreferenceMeta(pref *models.AccountFeature) (*time.Time, string, str
 }
 
 func (s *Service) supportFor(_ context.Context, account models.SocialAccount, feature string) ([]string, []string, string, bool) {
+	if account.PublishingConnectionID != "" {
+		return nil, nil, "", false
+	}
 	if feature == FeatureAnalytics {
 		if source := s.analyticsSources[strings.ToLower(strings.TrimSpace(account.Platform))]; source != nil {
 			return s.supportForAnalytics(account, source)

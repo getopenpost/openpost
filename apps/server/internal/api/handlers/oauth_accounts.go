@@ -185,6 +185,9 @@ func (h *OAuthHandler) RefreshAccountMetadata(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
+		if account.PublishingConnectionID != "" {
+			return nil, huma.Error409Conflict("Refresh this account through its publishing connection.")
+		}
 		if h.tokenSource == nil {
 			return nil, huma.Error501NotImplemented("account metadata refresh is unavailable")
 		}
@@ -495,7 +498,12 @@ func accountResponse(acc models.SocialAccount, disableLinkedInThreadReplies bool
 		capabilityState["connection_type"],
 	)
 
+	backend := acc.PublishingBackend
+	if acc.PublishingConnectionID != "" {
+		threadRepliesSupported = false
+	}
 	return AccountResponse{
+		PublishingBackend:      backend,
 		ID:                     acc.ID,
 		Slug:                   acc.Slug,
 		Alias:                  acc.Alias,
@@ -510,7 +518,7 @@ func accountResponse(acc models.SocialAccount, disableLinkedInThreadReplies bool
 		ThreadRepliesSupported: threadRepliesSupported,
 		AccountKind:            accountKind,
 		FediverseSoftware:      fediverseSoftware,
-		MessagingSupported:     accountMessagingSupported(acc.Platform),
+		MessagingSupported:     backend == "" && accountMessagingSupported(acc.Platform),
 		MessagesEnabled:        capabilityState["messages_enabled"] == "true",
 		GrantDestinationCount:  1,
 	}

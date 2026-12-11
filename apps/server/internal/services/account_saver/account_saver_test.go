@@ -180,3 +180,27 @@ func (c *avatarCacheStub) Delete(_ context.Context, url string) error {
 	c.deleted = append(c.deleted, url)
 	return nil
 }
+
+func TestNativeReconnectDoesNotClaimPublishingAccount(t *testing.T) {
+	ctx, db := t.Context(), createTestDB(t)
+	seedWorkspaceMember(t, db, "ws", "user")
+	_, err := db.ExecContext(ctx, "INSERT INTO publishing_connections (id, workspace_id, backend, backend_user_id, backend_workspace_id) VALUES ('connection','ws','zernio','u','w')")
+	require.NoError(t, err)
+	bound := models.SocialAccount{
+		ID: "bound", WorkspaceID: "ws", Platform: "instagram", AccountID: "ig", Slug: "instagram-ada", IsActive: true,
+		PublishingBackend: models.PublishingBackendZernio, PublishingConnectionID: "connection", BackendAccountID: "destination", AccessTokenEnc: []byte{},
+	}
+	_, err = db.NewInsert().Model(&bound).Exec(ctx)
+	require.NoError(t, err)
+	saver := NewAccountSaver(db, crypto.NewTokenEncryptor("test-master-key"))
+	input := SaveAccountInput{Actor: accountSaverActor("user"), UserID: "user", WorkspaceID: "ws", PlatformName: "instagram", AccountID: "ig", AccountUsername: "ada", Token: &platform.TokenResult{AccessToken: "native-token"}}
+	native, err := saver.SaveAccountFromInput(ctx, input)
+	require.NoError(t, err)
+	require.NotEqual(t, bound.ID, native.ID)
+	require.NotEqual(t, bound.Slug, native.Slug)
+	require.Empty(t, native.PublishingConnectionID)
+	require.NotEmpty(t, native.OAuthGrantID)
+	again, err := saver.SaveAccountFromInput(ctx, input)
+	require.NoError(t, err)
+	require.Equal(t, native.ID, again.ID)
+}

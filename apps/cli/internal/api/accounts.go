@@ -10,6 +10,7 @@ import (
 // table renderers select the columns they need; --json re-emits the full
 // projection.
 type SocialAccount struct {
+	PublishingBackend      string `json:"publishing_backend,omitempty"`
 	ID                     string `json:"id"`
 	Slug                   string `json:"slug"`
 	Platform               string `json:"platform"`

@@ -982,6 +982,9 @@ func (h *PublicationHandler) resolveRenditionCapability(
 			resolveInput.Segments = append(resolveInput.Segments, capabilities.ResolveSegment{ID: segments[i].ID})
 		}
 	}
+	if account.PublishingConnectionID != "" {
+		return capabilities.ResolveZernio(account.Platform, resolveInput)
+	}
 	if connectorCapabilities, connectorBacked, err := h.connectorCapabilitiesWithDB(ctx, db, account); err == nil && connectorBacked {
 		return capabilities.ResolveCatalog(account.Platform, connectorCapabilities, resolveInput)
 	}
@@ -1010,7 +1013,7 @@ func (h *PublicationHandler) connectorCapabilitiesWithDB(
 	db bun.IDB,
 	account models.SocialAccount,
 ) ([]capabilities.Capability, bool, error) {
-	if h == nil || h.connectors == nil || db == nil {
+	if h == nil || h.connectors == nil || db == nil || account.PublishingConnectionID != "" {
 		return nil, false, nil
 	}
 	var binding models.ProviderAccountBinding

@@ -8,6 +8,7 @@ import (
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/api/handlers"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/config"
 	"github.com/openpost/backend/internal/connectors"
 	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/memes"
@@ -147,6 +148,7 @@ type RouteDeps struct {
 	AppVersion                   string
 	AppRevision                  string
 	Edition                      string
+	Zernio                       config.ZernioKey
 	Telemetry                    telemetry.Recorder
 	DiagnosticsReporter          *diagnostics.Reporter
 	// DiagnosticsIngester serves the public cross-instance receiver.
@@ -455,6 +457,9 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	oauthHandler.SetTelemetry(deps.Telemetry)
 	oauthHandler.SetTokenSource(deps.TokenSource)
 	oauthHandler.SetAccountAvatarStorage(deps.MediaStorage)
+	if deps.Edition == config.EditionSelfHost {
+		oauthHandler.EnableZernio(api, deps.Zernio)
+	}
 	oauthHandler.ListProviders(api)
 	oauthHandler.ConnectConnector(api)
 	oauthHandler.ListMastodonServers(api)

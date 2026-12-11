@@ -8,6 +8,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
+	"github.com/openpost/backend/internal/config"
 	"github.com/stretchr/testify/require"
 )
 
@@ -110,4 +111,16 @@ func TestAPIReferenceLoadsItsSchemaFromTheServingInstance(t *testing.T) {
 	schema := systemGET(t, e, match[1])
 	require.Equal(t, http.StatusOK, schema.Code, "API reference must load its advertised schema: %s", match[1])
 	require.Contains(t, schema.Body.String(), "openapi: 3.1.0")
+}
+
+func TestZernioRoutesAreOnlyRegisteredForSelfHosting(t *testing.T) {
+	for _, edition := range []string{"", config.EditionCloud, config.EditionSelfHost} {
+		e := echo.New()
+		api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), OpenAPIConfig("1.0.0"))
+		RegisterHumaRoutes(api, RouteDeps{Edition: edition})
+		for _, path := range []string{"/accounts/zernio", "/accounts/zernio/discover", "/accounts/zernio/import"} {
+			_, registered := api.OpenAPI().Paths[path]
+			require.Equal(t, edition == config.EditionSelfHost, registered, "%s %s", edition, path)
+		}
+	}
 }

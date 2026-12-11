@@ -245,6 +245,7 @@ func (s *Service) refreshWorkspace(ctx context.Context, workspaceID string, forc
 		Join("JOIN publications AS publication ON publication.id = rendition.publication_id").
 		Join("LEFT JOIN engagement_sync_states AS engagement_state ON engagement_state.rendition_id = rendition.id").
 		Where("publication.workspace_id = ?", workspaceID).
+		Where("EXISTS (SELECT 1 FROM social_accounts a WHERE a.id = rendition.social_account_id AND a.publishing_connection_id IS NULL)").
 		Where("rendition.status = ? AND rendition.external_id != ''", models.RenditionStatusPublished).
 		Where("COALESCE(publication.actual_run_at, publication.updated_at) >= ?", now.Add(-90*24*time.Hour)).
 		OrderExpr("CASE WHEN engagement_state.last_attempted_at IS NULL THEN 0 ELSE 1 END ASC").
@@ -1779,6 +1780,9 @@ func (s *Service) adapter(account models.SocialAccount) platform.EngagementAdapt
 }
 
 func engagementProviderKey(account models.SocialAccount) string {
+	if account.PublishingConnectionID != "" {
+		return ""
+	}
 	return platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState)
 }
 

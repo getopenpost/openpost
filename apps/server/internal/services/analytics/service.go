@@ -182,7 +182,7 @@ func (s *Service) handleSweep(ctx context.Context) error {
 	var workspaces []string
 	if err := s.db.NewSelect().
 		Model((*models.SocialAccount)(nil)).
-		ColumnExpr("DISTINCT workspace_id").
+		ColumnExpr("DISTINCT workspace_id").Where("publishing_connection_id IS NULL").
 		Where("is_active = ?", true).
 		Scan(ctx, &workspaces); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("list analytics workspaces: %w", err)
@@ -222,7 +222,7 @@ func (s *Service) enqueueWorkspace(ctx context.Context, workspaceID string, forc
 func (s *Service) listAnalyticsAccounts(ctx context.Context, workspaceID string) ([]models.SocialAccount, error) {
 	var accounts []models.SocialAccount
 	if err := s.db.NewSelect().
-		Model(&accounts).
+		Model(&accounts).Where("publishing_connection_id IS NULL").
 		Where("workspace_id = ? AND is_active = ?", workspaceID, true).
 		Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("list analytics accounts: %w", err)
@@ -836,6 +836,9 @@ func (s *Service) enqueue(ctx context.Context, workspaceID, jobType, payload str
 }
 
 func (s *Service) analyticsAdapter(account models.SocialAccount) platform.AnalyticsAdapter {
+	if account.PublishingConnectionID != "" {
+		return nil
+	}
 	s.providersMu.RLock()
 	if adapter := s.sources[strings.ToLower(strings.TrimSpace(account.Platform))]; adapter != nil {
 		s.providersMu.RUnlock()

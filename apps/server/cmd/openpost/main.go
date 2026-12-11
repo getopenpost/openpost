@@ -95,6 +95,7 @@ import (
 	"github.com/openpost/backend/internal/services/publicationdiscovery"
 	"github.com/openpost/backend/internal/services/publicurl"
 	"github.com/openpost/backend/internal/services/publisher"
+	"github.com/openpost/backend/internal/services/publishingconnections"
 	"github.com/openpost/backend/internal/services/ratelimit"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
 	"github.com/openpost/backend/internal/services/repurpose"
@@ -426,6 +427,9 @@ func main() {
 	xMessagingConfig := config.LoadXMessaging()
 	publishSvc := publisher.NewService(db, tokenManager)
 	publishSvc.SetMediaStateEncryptor(tokenEncryptor)
+	if cfg.Edition == config.EditionSelfHost {
+		publishSvc.SetConnectionPublisher(publishingconnections.NewPublisherResolver(db, tokenEncryptor, cfg.Zernio))
+	}
 	publishSvc.SetUsage(usageService)
 	publishSvc.SetEntitlement(entitlementService)
 	publishSvc.SetDisableLinkedInThreadReplies(cfg.DisableLinkedInThreadReplies)
@@ -499,6 +503,7 @@ func main() {
 	providerReadinessService := providerreadiness.NewService(
 		providerreadiness.NewRepository(db),
 		providerreadiness.ServiceOptions{
+			ZernioKeyFingerprint:         cfg.Zernio.Fingerprint(),
 			Configurations:               providerConfigurationCatalog,
 			ManagedProduction:            managedProviderProduction,
 			EnforceCertification:         enforceProviderCertification,
@@ -1141,6 +1146,7 @@ func main() {
 			AppVersion:                   version,
 			AppRevision:                  runningBuildRevision(),
 			Edition:                      cfg.Edition,
+			Zernio:                       cfg.Zernio,
 			Telemetry:                    telemetryRecorder,
 			DiagnosticsReporter:          diagnosticsReporter,
 			DiagnosticsIngester:          newDiagnosticsIngester(cfg),

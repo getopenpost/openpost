@@ -215,6 +215,8 @@ type OAuthGrant struct {
 	UpdatedAt             time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
 }
 
+const PublishingBackendZernio = "zernio"
+
 type SocialAccount struct {
 	bun.BaseModel `bun:"table:social_accounts"`
 
@@ -229,6 +231,12 @@ type SocialAccount struct {
 	ProfileFetchedAt time.Time `bun:"profile_fetched_at,nullzero" json:"-"`
 	InstanceURL      string    `json:"instance_url"` // Used for Mastodon domains and Bluesky PDS
 	OAuthGrantID     string    `bun:"oauth_grant_id,notnull,default:''" json:"oauth_grant_id,omitempty"`
+
+	// A non-native destination keeps its social network and backend separate.
+	// The composite foreign key pins the connection to this workspace and backend.
+	PublishingBackend      string `bun:"publishing_backend,notnull,default:''" json:"-"`
+	PublishingConnectionID string `bun:"publishing_connection_id,nullzero" json:"-"`
+	BackendAccountID       string `bun:"backend_account_id,notnull,default:''" json:"-"`
 
 	// Deprecated credential mirrors remain only for rolling migration and old
 	// test fixtures. Runtime credential reads and writes use OAuthGrant.

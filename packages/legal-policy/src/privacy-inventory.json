@@ -1028,6 +1028,18 @@
       ]
     },
     {
+      "id": "session-feedback-diagnostics",
+      "technology": "sessionStorage",
+      "owner": "OpenPost feedback diagnostics",
+      "identifier_kind": "exact",
+      "identifier": "openpost.feedback-diagnostics",
+      "purpose": "Keeps the tab's recent page paths, failed API requests (method, path without query, status and timing) and sanitized page error messages across reloads, so an error that prompted a reload can still be included in a feedback report. It is sent only when the user ticks diagnostics and sends feedback.",
+      "scope": "Application origin and current browser tab session.",
+      "duration": "Holds at most the last 10 page paths, 15 failed requests and 10 errors; removed when the tab session ends or site data is cleared.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/feedback-diagnostics.ts"]
+    },
+    {
       "id": "session-reauth-action",
       "technology": "sessionStorage",
       "owner": "OpenPost reauthentication flow",

@@ -30,6 +30,7 @@
 	import SocialAccountAvatar from './social-account-avatar.svelte';
 	import SocialAccountIdentity from './social-account-identity.svelte';
 	import AccountPickerRow from './account-picker/row.svelte';
+	import { destinationPlatformName } from './account-presentation';
 	import AccountPickerList from './account-picker/list.svelte';
 	import { matchesAccountSearch } from './account-picker/search';
 	import AccountPickerSelectAll from './account-picker/select-all.svelte';
@@ -53,7 +54,14 @@
 
 	type SocialAccount = Pick<
 		ConnectedAccount,
-		'id' | 'platform' | 'account_id' | 'account_username' | 'account_avatar_url' | 'slug' | 'alias'
+		| 'id'
+		| 'platform'
+		| 'publishing_backend'
+		| 'account_id'
+		| 'account_username'
+		| 'account_avatar_url'
+		| 'slug'
+		| 'alias'
 	>;
 	type SocialSet = components['schemas']['SocialSetResponse'];
 	type SocialSetAccountInput = components['schemas']['SocialSetAccountInput'];
@@ -204,7 +212,7 @@
 		if (selectedSet) return selectedSet.name;
 		if (selectedAccounts.length === 0) return m.social_set_select();
 		return selectedAccounts
-			.map((account) => `${accountLabel(account)}, ${getPlatformName(account.platform)}`)
+			.map((account) => `${accountLabel(account)}, ${destinationPlatformName(account)}`)
 			.join('; ');
 	});
 
@@ -904,13 +912,14 @@
 						showSearch={false}
 						bounded={false}
 						searchText={(account) =>
-							`${accountLabel(account)} ${account.account_username} ${getPlatformName(account.platform)}`}
+							`${accountLabel(account)} ${account.account_username} ${destinationPlatformName(account)}`}
 					>
 						{#snippet children(account)}
 							{@const issues = accountIssues[account.id] ?? []}
 							<AccountPickerRow
 								name={accountLabel(account)}
 								platform={account.platform}
+								platformLabel={destinationPlatformName(account)}
 								avatarUrl={account.account_avatar_url}
 								detail={issues.length === 0
 									? ''
@@ -1012,7 +1021,7 @@
 							{accounts}
 							columns="single"
 							searchText={(account) =>
-								`${accountLabel(account)} ${account.account_username} ${getPlatformName(account.platform)}`}
+								`${accountLabel(account)} ${account.account_username} ${destinationPlatformName(account)}`}
 						>
 							{#snippet children(account)}
 								<div class="rounded-md border px-3 py-2.5">
@@ -1025,10 +1034,11 @@
 											class="min-w-0 flex-1"
 											name={accountLabel(account)}
 											platform={account.platform}
+											platformLabel={destinationPlatformName(account)}
 											avatarUrl={account.account_avatar_url}
 										/>
 									</label>
-									{#if editorAccountIds.includes(account.id)}
+									{#if editorAccountIds.includes(account.id) && account.publishing_backend !== 'zernio'}
 										<div
 											class="mt-2 grid gap-2 border-t pt-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
 										>

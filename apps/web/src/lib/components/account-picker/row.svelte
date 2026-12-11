@@ -16,6 +16,7 @@
 		name: string;
 		/** Raw platform key; the platform name renders through the shared identity. */
 		platform: string;
+		platformLabel?: string;
 		avatarUrl?: string | null;
 		/** Short status line rendered after the platform name (e.g. needs attention). */
 		detail?: string;
@@ -38,6 +39,7 @@
 	let {
 		name,
 		platform,
+		platformLabel,
 		avatarUrl = '',
 		detail = '',
 		selected,
@@ -56,7 +58,9 @@
 	const issuesId = `${fieldId}-issues`;
 	// The accessible name is the account label alone, independent of issues or
 	// custom state. Issues stay readable through aria-describedby.
-	const checkboxLabel = $derived(platform ? `${name}, ${getPlatformName(platform)}` : name);
+	const checkboxLabel = $derived(
+		platform ? `${name}, ${platformLabel || getPlatformName(platform)}` : name
+	);
 	const describedBy = $derived(issues.length > 0 ? issuesId : undefined);
 </script>
 
@@ -77,7 +81,7 @@
 		/>
 	{/if}
 	<div class="min-w-0 flex-1">
-		<SocialAccountIdentity {name} {platform} {avatarUrl} {detail} />
+		<SocialAccountIdentity {name} {platform} {platformLabel} {avatarUrl} {detail} />
 		{#if issues.length > 0}
 			<ul
 				id={issuesId}

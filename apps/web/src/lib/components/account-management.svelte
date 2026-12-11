@@ -24,6 +24,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import CredentialConnectDialog from '#lib/components/credential-connect-dialog.svelte';
 	import OAuthConfirmDialog from '#lib/components/oauth-confirm-dialog.svelte';
+	import AccountZernioDialog from './account-zernio-dialog.svelte';
 	import FediverseConnectDialog from '#lib/components/fediverse-connect-dialog.svelte';
 	import TelegramConnectionDialog from '#lib/components/telegram-connection-dialog.svelte';
 	import AppToast from '#lib/components/app-toast.svelte';
@@ -49,6 +50,7 @@
 		accountServer,
 		accountSlug,
 		isConnectorProvider,
+		offersZernio,
 		providerCanConnect,
 		providerDescription,
 		providerNeedsAdminSetup,
@@ -73,6 +75,7 @@
 		type ProviderReadinessPresentation
 	} from '#lib/provider-readiness.ts';
 	import {
+		accountCatalogQueryKeys,
 		accountFeaturesQueryOptions,
 		accountProvidersQueryOptions,
 		featureQueryKeys,
@@ -231,6 +234,8 @@
 	let discordError = $state('');
 	let oauthConfirmOpen = $state(false);
 	let oauthConfirmProvider = $state.raw<ProviderEntry | null>(null);
+	let zernioRequest = $state.raw<(ConnectionRequest & { configured: boolean }) | null>(null);
+	const zernioProvider = $derived(providerEntries.find(offersZernio));
 
 	let editAccountDialogOpen = $state(false);
 	let editingAccount = $state<SocialAccount | null>(null);
@@ -378,6 +383,7 @@
 		return directProviders.filter(
 			(provider) =>
 				providerTitle(provider).toLowerCase().includes(query) ||
+				(offersZernio(provider) && 'zernio'.includes(query)) ||
 				providerDescription(provider).toLowerCase().includes(query)
 		);
 	});
@@ -427,6 +433,9 @@
 		const count = grantDestinationCount(action.account);
 		if (isConnectorAccount(action.account)) {
 			return m.accounts_connector_remove_body({ account });
+		}
+		if (action.account.publishing_backend === 'zernio') {
+			return m.accounts_zernio_disconnect_body({ account });
 		}
 		if (action.kind === 'disconnect-destination') {
 			return m.accounts_disconnect_destination_body({ account, count });
@@ -491,6 +500,14 @@
 			}
 			if (!isCurrentRequest()) return { ok: false };
 			onAccountsChanged();
+			if (account.publishing_backend === 'zernio') {
+				return {
+					ok: true,
+					successMessage: m.accounts_zernio_disconnected({
+						account: accountContextLabel(account, providerEntries)
+					})
+				};
+			}
 			const successMessage = isConnectorAccount(account)
 				? m.accounts_connector_removed_success({
 						account: accountContextLabel(account, providerEntries)
@@ -568,7 +585,11 @@
 		editFeaturesInitial = {};
 		editFeaturesError = '';
 		editAccountDialogOpen = true;
-		await loadEditFeatures(account, workspaceID, requestSequence);
+		if (account.publishing_backend !== 'zernio') {
+			await loadEditFeatures(account, workspaceID, requestSequence);
+		} else {
+			editFeaturesLoading = false;
+		}
 	}
 
 	function applyEditFeatures(features: components['schemas']['FeatureStateResponse'][]) {
@@ -813,6 +834,8 @@
 			accountRemovalRequestSequence += 1;
 			accountRemovalDialogOpen = false;
 			accountRemovalAction = null;
+			oauthConfirmOpen = false;
+			zernioRequest = null;
 			blueskyModalOpen = false;
 			blueskyLoading = false;
 			blueskyError = '';
@@ -1468,6 +1491,7 @@
 		if (
 			!isConnectorProvider(provider) &&
 			(usesRedirectOAuth(provider) ||
+				offersZernio(provider) ||
 				provider.platform === 'mastodon' ||
 				provider.platform === 'pixelfed')
 		) {
@@ -1483,6 +1507,33 @@
 		if (!provider) return;
 		oauthConfirmOpen = false;
 		beginProviderConnection(provider, connectionMode);
+	}
+
+	function openZernio() {
+		if (!zernioProvider || !canConnectWorkspace) return;
+		const request = beginConnectionRequest();
+		if (!request) return;
+		oauthConfirmOpen = false;
+		zernioRequest = { ...request, configured: Boolean(zernioProvider.zernio_configured) };
+	}
+
+	async function finishZernio(request: ConnectionRequest, importedIDs?: string[]) {
+		if (!actorIsCurrent(request.identity)) return;
+		const current = () => isCurrentConnectionRequest(request);
+		await Promise.all([
+			refreshAccountsAfterMutation(request.workspaceID, request.identity, current),
+			queryClient.invalidateQueries({
+				queryKey: accountCatalogQueryKeys.providers(request.workspaceID),
+				exact: true
+			})
+		]);
+		if (!current()) return;
+		zernioRequest = null;
+		onAccountsChanged();
+		if (importedIDs) {
+			if (onConnected) onConnected(importedIDs);
+			else showToast(m.accounts_zernio_imported(), undefined, 'neutral');
+		}
 	}
 
 	function beginProviderConnection(
@@ -1863,7 +1914,7 @@
 										<h3 class="text-sm font-medium">
 											{providerTitle(provider)}
 										</h3>
-										{#if isConnectorProvider(provider) || provider.status === 'planned' || !providerReadiness(provider).quiet}
+										{#if isConnectorProvider(provider) || provider.status === 'planned' || (!offersZernio(provider) && !providerReadiness(provider).quiet)}
 											<Badge
 												class="rounded-full px-2 py-0.5 text-xs shadow-none {providerStatusClass(
 													provider
@@ -1878,7 +1929,13 @@
 											{providerDescription(provider)}
 										</p>
 									{/if}
-									{#if provider.status !== 'planned' && !providerReadiness(provider).quiet}
+									{#if offersZernio(provider) && !provider.configured}
+										<p class="text-xs leading-5 text-muted-foreground">
+											{provider.zernio_configured
+												? m.accounts_zernio_platform()
+												: m.accounts_zernio_available()}
+										</p>
+									{:else if provider.status !== 'planned' && !providerReadiness(provider).quiet}
 										<p
 											data-testid={`provider-readiness-${providerTestID(provider)}`}
 											class="mt-0.5 text-xs leading-5 text-muted-foreground"
@@ -2002,7 +2059,29 @@
 		? providerDescription(oauthConfirmProvider)
 		: null}
 	onConfirm={confirmOAuthConnection}
+	onZernio={openZernio}
+	onRetry={() => {
+		oauthConfirmOpen = false;
+		void loadProviders();
+	}}
+	canConfigure={viewerIsInstanceAdmin || Boolean($auth.user?.is_admin)}
 />
+
+{#if zernioRequest && zernioProvider && canConnectWorkspace && $auth.user?.id === zernioRequest.identity.userID}
+	{@const request = zernioRequest}
+	<AccountZernioDialog
+		workspaceID={request.workspaceID}
+		serverKey={Boolean(zernioProvider.zernio_server_key)}
+		configured={request.configured}
+		isCurrent={() => isCurrentConnectionRequest(request)}
+		onClose={() => (zernioRequest = null)}
+		onChange={(ids) => finishZernio(request, ids)}
+		onRefresh={() =>
+			refreshAccountsAfterMutation(request.workspaceID, request.identity, () =>
+				isCurrentConnectionRequest(request)
+			)}
+	/>
+{/if}
 
 <CredentialConnectDialog
 	bind:open={compatModalOpen}
@@ -2225,7 +2304,7 @@
 								</div>
 							{/if}
 						</div>
-						{#if !isConnectorAccount(editingAccount)}
+						{#if !isConnectorAccount(editingAccount) && editingAccount.publishing_backend !== 'zernio'}
 							<Button
 								class="min-h-11 shrink-0 sm:min-h-9"
 								variant="outline"
@@ -2317,7 +2396,7 @@
 						{/if}
 					{/if}
 
-					{#if selectedWorkspaceId}
+					{#if selectedWorkspaceId && editingAccount.publishing_backend !== 'zernio'}
 						{#key `${selectedWorkspaceId}:${editingAccount.id}`}
 							<PostImportSettings
 								workspaceID={selectedWorkspaceId}

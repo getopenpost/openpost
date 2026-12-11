@@ -1366,7 +1366,6 @@
 	"feedback_message": "Message",
 	"feedback_message_placeholder": "Que s’est-il passé, ou que voudriez-vous changer ?",
 	"feedback_screenshot": "Inclure une capture d’écran",
-	"feedback_screenshot_help": "Capture la page actuelle seulement après votre choix. La boîte de dialogue de retour, les contenus marqués privés, les images d’autres origines, la vidéo et les contenus de canevas sont exclus.",
 	"feedback_screenshot_capturing": "Capture d’écran en cours",
 	"feedback_screenshot_failed": "La capture d’écran n’a pas pu être réalisée. Vous pouvez tout de même envoyer le signalement.",
 	"feedback_screenshot_remove": "Retirer la capture d’écran",

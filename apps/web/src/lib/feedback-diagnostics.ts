@@ -26,6 +26,16 @@ export interface FeedbackDiagnosticsSnapshot {
 	errors: FeedbackClientError[];
 }
 
+// The trail survives reloads in this tab, so an error that made someone reload
+// still reaches the report. It never leaves the browser unless they opt in.
+const STORAGE_KEY = 'openpost.feedback-diagnostics';
+
+interface StoredTrail {
+	navigation: string[];
+	failedRequests: FeedbackFailedRequest[];
+	errors: FeedbackClientError[];
+}
+
 class FeedbackDiagnostics {
 	private navigation: string[] = [];
 	private failedRequests: FeedbackFailedRequest[] = [];
@@ -36,6 +46,8 @@ class FeedbackDiagnostics {
 	initialize() {
 		if (this.initialized || typeof window === 'undefined') return;
 		this.initialized = true;
+		this.restore();
+		this.persist();
 		window.addEventListener('error', (event) => {
 			this.recordError(event.error instanceof Error ? event.error : new Error(event.message));
 		});
@@ -49,6 +61,7 @@ class FeedbackDiagnostics {
 		const path = safeFeedbackPath(value);
 		if (!path || this.navigation.at(-1) === path) return;
 		this.navigation = [...this.navigation, path].slice(-10);
+		this.persist();
 	}
 
 	recordRequestStart(request: Request) {
@@ -71,6 +84,12 @@ class FeedbackDiagnostics {
 				timestamp: new Date().toISOString()
 			}
 		].slice(-15);
+		this.persist();
+	}
+
+	/** Errors and failed API requests recorded in this tab. */
+	problemCount() {
+		return this.errors.length + this.failedRequests.length;
 	}
 
 	snapshot(routePath: string, component = ''): FeedbackDiagnosticsSnapshot {
@@ -96,6 +115,38 @@ class FeedbackDiagnostics {
 		this.errors = [...this.errors, { name, message, timestamp: new Date().toISOString() }].slice(
 			-10
 		);
+		this.persist();
+	}
+
+	private persist() {
+		if (!this.initialized) return;
+		try {
+			const trail: StoredTrail = {
+				navigation: this.navigation,
+				failedRequests: this.failedRequests,
+				errors: this.errors
+			};
+			sessionStorage.setItem(STORAGE_KEY, JSON.stringify(trail));
+		} catch {
+			// Storage can be full or blocked; the in-memory trail still works.
+		}
+	}
+
+	private restore() {
+		try {
+			const stored = JSON.parse(
+				sessionStorage.getItem(STORAGE_KEY) ?? 'null'
+			) as Partial<StoredTrail> | null;
+			if (!stored) return;
+			// Anything recorded before initialize() is newer than the stored trail.
+			if (Array.isArray(stored.navigation))
+				this.navigation = [...stored.navigation, ...this.navigation].slice(-10);
+			if (Array.isArray(stored.failedRequests))
+				this.failedRequests = [...stored.failedRequests, ...this.failedRequests].slice(-15);
+			if (Array.isArray(stored.errors)) this.errors = [...stored.errors, ...this.errors].slice(-10);
+		} catch {
+			// A blocked or corrupt entry starts a fresh trail.
+		}
 	}
 }
 

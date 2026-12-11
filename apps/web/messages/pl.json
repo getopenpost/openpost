@@ -1426,7 +1426,6 @@
 	"feedback_message": "Wiadomość",
 	"feedback_message_placeholder": "Co się stało lub co chcesz zmienić?",
 	"feedback_screenshot": "Dołącz zrzut ekranu",
-	"feedback_screenshot_help": "Bieżąca strona jest rejestrowana dopiero po wybraniu tej opcji. Okno opinii, treści oznaczone jako prywatne, obrazy z innych domen, wideo i zawartość elementów canvas są pomijane.",
 	"feedback_screenshot_capturing": "Wykonywanie zrzutu ekranu",
 	"feedback_screenshot_failed": "Nie udało się wykonać zrzutu ekranu. Nadal możesz wysłać zgłoszenie.",
 	"feedback_screenshot_remove": "Usuń zrzut ekranu",

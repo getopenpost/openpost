@@ -3,9 +3,23 @@
  * ⌘ ⌥ ⇧ glyphs on macOS and iOS (`⇧⌘K`), `Ctrl+Shift+K` elsewhere. Bindings
  * use the editor grammar (`mod+shift+k`, `alt+c`, `backspace`).
  */
-import { formatShortcutBinding, isApplePlatform } from '@openpost/editor-shared/settings';
+import {
+	eventMatchesShortcut,
+	formatShortcutBinding,
+	isApplePlatform
+} from '@openpost/editor-shared/settings';
 
 export { isApplePlatform };
+
+/**
+ * Send feedback from anywhere, while typing too. `mod+shift+f` belongs to the
+ * Video Editor's scene browser.
+ */
+export const FEEDBACK_SHORTCUT = 'mod+alt+f';
+
+export function isFeedbackShortcut(event: KeyboardEvent) {
+	return !event.repeat && !event.isComposing && eventMatchesShortcut(event, FEEDBACK_SHORTCUT);
+}
 
 /**
  * The result is wrapped in Unicode left-to-right isolates so `⌘K` never

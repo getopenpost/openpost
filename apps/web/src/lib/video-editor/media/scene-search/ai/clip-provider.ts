@@ -1,192 +1,23 @@
 // Ported from FreeCut (MIT).
-/**
- * Singleton provider over the CLIP image/text worker.
- *
- * Exposes three operations - `ensureReady`, `embedImages`, and
- * `embedTextForImages` - that together let the Scene Browser index
- * thumbnails and search them by free-form text queries, both running
- * off-thread so the UI stays responsive while the model downloads.
- */
-
-import { createLogger } from '@openpost/editor-shared/workspace';
+import type { ClipEmbedRequest } from './clip-worker';
+import { createEmbeddingRuntime } from './embedding-runtime';
 import type { EmbeddingsOptions } from './embedding-types';
-import { addAbortableWorkerMessageListener } from './worker-message-listener';
-import { localAiRuntimeRegistry } from '../../../local-ai/runtime-registry';
-
-function createClipWorker(): Worker {
-	return new Worker(new URL('./clip-worker.ts', import.meta.url), { type: 'module' });
-}
-
-const log = createLogger('ClipProvider');
 
 export const CLIP_MODEL_ID = 'Xenova/clip-vit-base-patch32';
 
-const INIT_TIMEOUT_MS = 120_000;
+const runtime = createEmbeddingRuntime<ClipEmbedRequest>({
+	id: 'visual-search',
+	label: 'Visual search',
+	createWorker: () => new Worker(new URL('./clip-worker.ts', import.meta.url), { type: 'module' }),
+	logger: 'ClipProvider',
+	workerName: 'CLIP',
+	initTimeoutMs: 120_000,
+	initAborted: 'CLIP init aborted',
+	embedName: 'CLIP embed',
+	resultType: 'vectors'
+});
 
-let worker: Worker | null = null;
-let readyPromise: Promise<void> | null = null;
-let nextId = 0;
-const pendingUnloadCancellations = new Set<() => void>();
-
-function disposeWorker(): void {
-	for (const cancel of [...pendingUnloadCancellations]) cancel();
-	pendingUnloadCancellations.clear();
-	if (worker) {
-		worker.postMessage({ type: 'dispose' });
-		worker.terminate();
-	}
-	worker = null;
-	readyPromise = null;
-}
-
-function getWorker(): Worker {
-	if (!worker) {
-		worker = createClipWorker();
-		worker.addEventListener('error', (event) => {
-			log.error('CLIP worker errored', event.message);
-		});
-	}
-	return worker;
-}
-
-function ensureReady(options: EmbeddingsOptions = {}): Promise<void> {
-	if (readyPromise) return readyPromise;
-	const w = getWorker();
-
-	readyPromise = new Promise<void>((resolve, reject) => {
-		let removeWorkerMessageListener = () => {};
-		let cancelForUnload = () => {};
-		const timeout = setTimeout(() => {
-			cleanup();
-			reject(new Error('CLIP worker init timed out'));
-		}, INIT_TIMEOUT_MS);
-
-		const cleanup = () => {
-			clearTimeout(timeout);
-			removeWorkerMessageListener();
-			pendingUnloadCancellations.delete(cancelForUnload);
-		};
-		cancelForUnload = () => {
-			cleanup();
-			reject(new DOMException('Visual search runtime was unloaded.', 'AbortError'));
-		};
-		pendingUnloadCancellations.add(cancelForUnload);
-
-		const onAbort = () => {
-			cleanup();
-			reject(options.signal?.reason ?? new Error('CLIP init aborted'));
-		};
-
-		const onMessage = (event: MessageEvent) => {
-			const message = event.data;
-			if (message.type === 'ready') {
-				cleanup();
-				resolve();
-				return;
-			}
-			if (message.type === 'progress') {
-				options.onProgress?.({ stage: 'loading-model', percent: message.percent ?? 0 });
-				return;
-			}
-			if (message.type === 'error' && message.id === undefined) {
-				cleanup();
-				reject(new Error(message.message ?? 'CLIP worker init failed'));
-			}
-		};
-
-		const detachListener = addAbortableWorkerMessageListener({
-			worker: w,
-			signal: options.signal,
-			onAbort,
-			onMessage
-		});
-		if (!detachListener) return;
-		removeWorkerMessageListener = detachListener;
-
-		w.postMessage({ type: 'init' });
-	});
-
-	readyPromise.catch(() => {
-		readyPromise = null;
-	});
-
-	return readyPromise;
-}
-
-type EmbedRequest = { kind: 'images'; payload: Blob[] } | { kind: 'text'; payload: string[] };
-
-function runEmbed(request: EmbedRequest, options: EmbeddingsOptions = {}): Promise<Float32Array[]> {
-	if (request.payload.length === 0) return Promise.resolve([]);
-
-	return ensureReady(options).then(
-		() =>
-			new Promise<Float32Array[]>((resolve, reject) => {
-				const id = ++nextId;
-				const w = getWorker();
-				let removeWorkerMessageListener = () => {};
-				let cancelForUnload = () => {};
-
-				const cleanup = () => {
-					removeWorkerMessageListener();
-					pendingUnloadCancellations.delete(cancelForUnload);
-				};
-				cancelForUnload = () => {
-					cleanup();
-					reject(new DOMException('Visual search runtime was unloaded.', 'AbortError'));
-				};
-				pendingUnloadCancellations.add(cancelForUnload);
-
-				const onAbort = () => {
-					cleanup();
-					reject(options.signal?.reason ?? new Error('CLIP embed aborted'));
-				};
-
-				const onMessage = (event: MessageEvent) => {
-					const message = event.data;
-					if (message.id !== id) return;
-					if (message.type === 'vectors') {
-						cleanup();
-						// SAFETY: The matching worker request returns one Float32Array per image or text input.
-						resolve(message.vectors as Float32Array[]);
-						return;
-					}
-					if (message.type === 'error') {
-						cleanup();
-						reject(new Error(message.message ?? 'CLIP embed failed'));
-					}
-				};
-
-				const detachListener = addAbortableWorkerMessageListener({
-					worker: w,
-					signal: options.signal,
-					onAbort,
-					onMessage
-				});
-				if (!detachListener) return;
-				removeWorkerMessageListener = detachListener;
-
-				if (request.kind === 'images') {
-					w.postMessage({ type: 'embed-images', id, blobs: request.payload });
-				} else {
-					w.postMessage({ type: 'embed-text', id, texts: request.payload });
-				}
-			})
-	);
-}
-
-/**
- * Natural-sentence templates for CLIP query expansion. CLIP was trained
- * on descriptive captions (`"a photo of a cat sitting on a windowsill"`),
- * not bare keywords, so a one-word query like `"fighting"` embeds into a
- * lonely corner of the joint space where random unrelated images can
- * score higher than they should (a vertical tower against "fighting"
- * scored 0.21 in one test run - classic short-query noise).
- *
- * Embedding the query through each template and averaging the resulting
- * vectors re-anchors it inside the distribution of sentences CLIP was
- * trained on, boosting real matches and suppressing noise. Standard
- * retrieval-quality trick; ~5–15 points of nDCG in the literature.
- */
+// CLIP was trained on captions. Average natural phrasing with the original query to reduce short-query noise.
 const CLIP_QUERY_TEMPLATES = [
 	(q: string) => `a photo of ${q}`,
 	(q: string) => `a picture of ${q}`,
@@ -207,36 +38,22 @@ function averageAndNormalize(vectors: Float32Array[]): Float32Array {
 	return out;
 }
 
+function embedTextForImages(texts: string[], options?: EmbeddingsOptions): Promise<Float32Array[]> {
+	return texts.length ? runtime.embed({ type: 'embed-text', texts }, options) : Promise.resolve([]);
+}
+
 export const clipProvider = {
-	ensureReady,
+	ensureReady: runtime.ensureReady,
+	dispose: runtime.dispose,
+	isLoaded: runtime.isLoaded,
+	embedTextForImages,
 
-	/**
-	 * Embed a batch of image blobs with the CLIP vision encoder. Returned
-	 * vectors live in the 512-dim joint space, so cosine similarity against
-	 * text-encoder outputs is meaningful.
-	 */
 	embedImages(blobs: Blob[], options?: EmbeddingsOptions): Promise<Float32Array[]> {
-		return runEmbed({ kind: 'images', payload: blobs }, options);
+		return blobs.length
+			? runtime.embed({ type: 'embed-images', blobs }, options)
+			: Promise.resolve([]);
 	},
 
-	/**
-	 * Embed text with the CLIP text encoder so results can be compared to
-	 * stored image embeddings. This is the low-level path - call it when
-	 * you're indexing canonical text (e.g. captions). For user search
-	 * queries use {@link embedQueryForImages} instead; it averages a few
-	 * natural-language templates to counter CLIP's well-known short-query
-	 * noise.
-	 */
-	embedTextForImages(texts: string[], options?: EmbeddingsOptions): Promise<Float32Array[]> {
-		return runEmbed({ kind: 'text', payload: texts }, options);
-	},
-
-	/**
-	 * Embed a single user query by ensembling across {@link CLIP_QUERY_TEMPLATES}.
-	 * Returns one 512-dim vector - the L2-normalized mean of the
-	 * per-template embeddings - suitable for cosine-similarity ranking
-	 * against stored image embeddings.
-	 */
 	async embedQueryForImages(
 		query: string,
 		options?: EmbeddingsOptions
@@ -244,18 +61,8 @@ export const clipProvider = {
 		const trimmed = query.trim();
 		if (!trimmed) return null;
 		const templates = CLIP_QUERY_TEMPLATES.map((t) => t(trimmed));
-		const vectors = await runEmbed({ kind: 'text', payload: templates }, options);
+		const vectors = await embedTextForImages(templates, options);
 		if (vectors.length === 0) return null;
 		return averageAndNormalize(vectors);
-	},
-
-	dispose: disposeWorker,
-	isLoaded: () => worker !== null || readyPromise !== null
+	}
 };
-
-localAiRuntimeRegistry.register({
-	id: 'visual-search',
-	label: 'Visual search',
-	isLoaded: clipProvider.isLoaded,
-	unload: clipProvider.dispose
-});

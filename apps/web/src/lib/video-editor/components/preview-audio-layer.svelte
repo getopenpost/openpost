@@ -61,11 +61,7 @@
 		isReverseShuttleRate
 	} from '#lib/video-editor/preview/shuttle.ts';
 	import { createReverseShuttleScheduler } from '#lib/video-editor/audio/reverse-shuttle-scheduler.ts';
-	import {
-		attachAudioSourceToMixer,
-		setMixerMaster,
-		setMixerTrackPreviewGain
-	} from '#lib/video-editor/audio/audio-mixer.ts';
+	import { createPreviewAudioOutput } from '#lib/video-editor/audio/preview-audio-output.svelte.ts';
 	import { mixerDbToGain } from '#lib/video-editor/audio/mixer-utils.ts';
 	import {
 		mixEntryDuckGainAtTime,
@@ -98,7 +94,6 @@
 	let processedDirection: -1 | 1 = 1;
 	let processedPlaying = false;
 	let processedPlaybackRate = 1;
-	let mediaGain = $state<GainNode | null>(null);
 	let shuttleScheduler: ReturnType<typeof createReverseShuttleScheduler> | null = null;
 	let shuttleGainNode = $state.raw<GainNode | null>(null);
 
@@ -145,7 +140,12 @@
 	const baseVolume = $derived(
 		previewItemSourceVolume(resolved, previewPlaybackSettings.volume, previewPlaybackSettings.muted)
 	);
-	const trackGain = $derived(previewTrackGain(item.trackId, timelineStore.tracks));
+	const output = createPreviewAudioOutput({
+		media: () => audio,
+		trackId: () => item.trackId,
+		trackGain: () => previewTrackGain(item.trackId, timelineStore.tracks),
+		sources: () => [reverseGain, shuttleGainNode, processedGraph?.outputGainNode]
+	});
 	const fallbackVolume = $derived(
 		previewItemVolume(
 			resolved,
@@ -256,7 +256,7 @@
 		if (reverseGain) reverseGain.gain.value = volume;
 		if (processedGraph) rampPreviewClipGain(processedGraph, volume);
 		if (shuttleGainNode) shuttleGainNode.gain.value = volume;
-		if (mediaGain) mediaGain.gain.value = needsProcessing ? 0 : volume;
+		if (output.mediaGain) output.mediaGain.gain.value = needsProcessing ? 0 : volume;
 		else if (audio) audio.volume = Math.min(1, needsProcessing ? 0 : duckedFallbackVolume);
 	});
 
@@ -282,7 +282,7 @@
 		stopReverseSource();
 		processedNode?.port.postMessage({ type: 'set-playing', playing: false });
 		processedPlaying = false;
-		if (mediaGain) mediaGain.gain.value = 0;
+		if (output.mediaGain) output.mediaGain.gain.value = 0;
 		else if (audio && !audio.paused) audio.pause();
 		void decodedPreviewAudio(sourceUrl, audioCodec)
 			.then(async (decoded) => {
@@ -329,14 +329,6 @@
 				shuttleGainNode = null;
 			}
 		};
-	});
-
-	$effect(() => {
-		setMixerMaster(timelineStore.masterVolumeDb, timelineStore.masterMuted);
-	});
-
-	$effect(() => {
-		setMixerTrackPreviewGain(item.trackId, trackGain);
 	});
 
 	$effect(() => {
@@ -492,37 +484,6 @@
 	$effect(() => {
 		const loudness = previewLoudness;
 		if (processedGraph) setPreviewClipLoudness(processedGraph, loudness);
-	});
-
-	$effect(() => {
-		const media = audio;
-		if (!media) return;
-		let source: MediaElementAudioSourceNode;
-		try {
-			source = previewAudioContext().createMediaElementSource(media);
-		} catch {
-			// The volume effect retains native playback when Web Audio is unavailable.
-			return;
-		}
-		const gain = source.context.createGain();
-		gain.gain.value = 0;
-		media.volume = 1;
-		source.connect(gain);
-		mediaGain = gain;
-		return () => {
-			source.disconnect();
-			gain.disconnect();
-			if (mediaGain === gain) mediaGain = null;
-		};
-	});
-
-	$effect(() => {
-		const trackId = item.trackId;
-		const sources = [mediaGain, reverseGain, shuttleGainNode, processedGraph?.outputGainNode];
-		const detach = sources.flatMap((source) =>
-			source ? [attachAudioSourceToMixer(source, trackId)] : []
-		);
-		return () => detach.forEach((release) => release());
 	});
 
 	$effect(() => {

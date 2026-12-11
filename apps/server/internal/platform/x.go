@@ -724,7 +724,7 @@ func (x *XAdapter) publish(ctx context.Context, accessToken string, req *Publish
 	if err != nil {
 		return "", err
 	}
-	body, err := jsonMarshal(payload)
+	body, err := json.Marshal(payload)
 	if err != nil {
 		return "", fmt.Errorf("marshaling X tweet payload: %w", err)
 	}
@@ -752,7 +752,7 @@ func (x *XAdapter) setMediaAltText(ctx context.Context, accessToken, mediaID, al
 	if isXBearerToken(accessToken) {
 		return x.setMediaAltTextV2(ctx, accessToken, mediaID, altText)
 	}
-	metaBody, err := jsonMarshal(map[string]interface{}{
+	metaBody, err := json.Marshal(map[string]interface{}{
 		"media_id": mediaID,
 		"alt_text": map[string]string{jsonFieldText: altText},
 	})
@@ -769,7 +769,7 @@ func (x *XAdapter) Repost(ctx context.Context, accessToken, targetAccountID stri
 	if strings.TrimSpace(targetAccountID) == "" || strings.TrimSpace(req.ExternalID) == "" {
 		return RepostResult{}, fmt.Errorf("x repost requires a target account and source post id")
 	}
-	body, err := jsonMarshal(map[string]string{"tweet_id": req.ExternalID})
+	body, err := json.Marshal(map[string]string{"tweet_id": req.ExternalID})
 	if err != nil {
 		return RepostResult{}, fmt.Errorf("marshaling X repost: %w", err)
 	}

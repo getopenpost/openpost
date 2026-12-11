@@ -822,7 +822,7 @@ func buildYouTubeCaptionRequest(videoID string, req UploadMediaRequest) (*bytes.
 			"isDraft":  false,
 		},
 	}
-	metadataBytes, err := jsonMarshal(metadata)
+	metadataBytes, err := json.Marshal(metadata)
 	if err != nil {
 		return nil, "", fmt.Errorf("marshaling youtube caption metadata: %w", err)
 	}
@@ -909,7 +909,7 @@ func (y *YouTubeAdapter) startYouTubeResumableUpload(ctx context.Context, access
 	if err := checkUploadWrite(ctx, req); err != nil {
 		return "", err
 	}
-	metaBytes, err := jsonMarshal(metadata)
+	metaBytes, err := json.Marshal(metadata)
 	if err != nil {
 		return "", fmt.Errorf("marshaling youtube metadata: %w", err)
 	}
@@ -1196,7 +1196,7 @@ func (y *YouTubeAdapter) queryYouTubeUploadState(ctx context.Context, accessToke
 }
 
 func (y *YouTubeAdapter) insertYouTubePlaylistItem(ctx context.Context, accessToken, playlistID, videoID string) error {
-	body, err := jsonMarshal(youtubePlaylistItemInsertRequest{
+	body, err := json.Marshal(youtubePlaylistItemInsertRequest{
 		Snippet: youtubePlaylistItemSnippet{
 			PlaylistID: playlistID,
 			ResourceID: youtubePlaylistItemResourceID{

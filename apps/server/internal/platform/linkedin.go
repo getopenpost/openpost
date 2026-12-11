@@ -721,7 +721,7 @@ func (l *LinkedInAdapter) completeVideoUpload(ctx context.Context, accessToken, 
 			return "", fmt.Errorf("linkedin video upload instruction has invalid byte range %d-%d for file size %d", instruction.FirstByte, instruction.LastByte, len(data))
 		}
 		part := data[instruction.FirstByte : instruction.LastByte+1]
-		headers, err := doRequestWithHeaders(ctx, "PUT", instruction.UploadURL, bytes.NewReader(part), map[string]string{
+		_, headers, err := sendProviderRequest(ctx, httpClient, http.MethodPut, instruction.UploadURL, bytes.NewReader(part), map[string]string{
 			headerAuthorization: bearerPrefix + accessToken,
 			headerContentType:   contentTypeOctet,
 		})
@@ -937,42 +937,19 @@ func (l *LinkedInAdapter) createPost(ctx context.Context, accessToken, authorURN
 }
 
 func doLinkedInCreatePost(ctx context.Context, payload map[string]interface{}, headers map[string]string) (http.Header, error) {
-	bodyBytes, err := json.Marshal(payload)
+	body, headers, err := jsonRequestBody(payload, headers)
 	if err != nil {
-		return nil, fmt.Errorf("marshaling JSON: %w", err)
+		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.linkedin.com/rest/posts", bytes.NewReader(bodyBytes))
+	respBody, respHeaders, err := sendProviderRequest(ctx, httpClient, http.MethodPost, "https://api.linkedin.com/rest/posts", body, headers)
 	if err != nil {
-		return nil, fmt.Errorf("creating request: %w", err)
-	}
-	req.Header.Set(headerContentType, contentTypeJSON)
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return nil, sanitizeTransportError(err)
-	}
-	defer resp.Body.Close()
-
-	respBody, err := readProviderBody(resp)
-	if err != nil {
-		if isResponseTooLarge(err) {
-			return nil, err
+		var providerErr *HTTPError
+		if errors.As(err, &providerErr) && providerErr.StatusCode == http.StatusUnprocessableEntity && isLinkedInDuplicateContentResponse(respBody) {
+			providerErr.Code = "linkedin:duplicate_content"
 		}
-		return nil, fmt.Errorf("reading response: %w", err)
+		return nil, err
 	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		httpErr := NewHTTPError(resp.StatusCode, resp.Header, respBody)
-		if resp.StatusCode == http.StatusUnprocessableEntity && isLinkedInDuplicateContentResponse(respBody) {
-			if providerErr, ok := httpErr.(*HTTPError); ok {
-				providerErr.Code = "linkedin:duplicate_content"
-				return nil, providerErr
-			}
-		}
-		return nil, httpErr
-	}
-	return resp.Header, nil
+	return respHeaders, nil
 }
 
 // isLinkedInDuplicateContentResponse detects LinkedIn's HTTP 422 duplicate
@@ -1456,53 +1433,13 @@ func encodeLinkedInAuthQuery(params map[string]string) string {
 }
 
 func DoJSONWithHeaders(ctx context.Context, method, url string, payload any, headers map[string]string) (http.Header, error) {
-	var bodyReader io.Reader
-	if payload != nil {
-		data, err := jsonMarshal(payload)
-		if err != nil {
-			return nil, fmt.Errorf("marshaling JSON: %w", err)
-		}
-		bodyReader = bytes.NewReader(data)
-	}
-
-	if headers == nil {
-		headers = make(map[string]string)
-	}
-	if _, ok := headers[headerContentType]; !ok {
-		headers[headerContentType] = contentTypeJSON
-	}
-
-	return doRequestWithHeaders(ctx, method, url, bodyReader, headers)
-}
-
-func doRequestWithHeaders(ctx context.Context, method, url string, body io.Reader, headers map[string]string) (http.Header, error) {
-	req, err := http.NewRequestWithContext(ctx, method, url, body)
+	body, headers, err := jsonRequestBody(payload, headers)
 	if err != nil {
-		return nil, fmt.Errorf("creating request: %w", err)
+		return nil, err
 	}
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-
-	resp, err := httpClient.Do(req)
+	_, respHeaders, err := sendProviderRequest(ctx, httpClient, method, url, body, headers)
 	if err != nil {
-		return nil, fmt.Errorf("request failed: %w", sanitizeTransportError(err))
+		return nil, err
 	}
-	defer resp.Body.Close()
-
-	// Response bodies are small JSON payloads; only headers are used.
-	// Bound the read with the shared 16 MB cap.
-	respBody, err := readProviderBody(resp)
-	if err != nil {
-		if isResponseTooLarge(err) {
-			return nil, err
-		}
-		return nil, fmt.Errorf("reading response: %w", err)
-	}
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, NewHTTPError(resp.StatusCode, resp.Header, respBody)
-	}
-
-	return resp.Header, nil
+	return respHeaders, nil
 }

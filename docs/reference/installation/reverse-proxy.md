@@ -112,7 +112,9 @@ Mastodon uses `urn:ietf:wg:oauth:2.0:oob` by default, so you usually do not add 
 
 ## Social networks that fetch media
 
-Threads, Facebook, Instagram, and TikTok need to open the media link over public HTTPS. TikTok also requires proof that you own the link prefix or domain. If `OPENPOST_MEDIA_URL` points to a private host or local path, OpenPost blocks the post before it contacts the social network.
+Direct connections to Threads, Facebook, Instagram, and TikTok need to open the media link over public HTTPS. TikTok also requires proof that you own the link prefix or domain. If `OPENPOST_MEDIA_URL` points to a private host or local path, OpenPost blocks the post before it contacts the social network.
+
+For posts through [Zernio](../configuration/environment-variables.md#zernio-publishing), OpenPost uploads the file directly. Your media URL can stay private for that connection.
 
 ## Subpaths such as `https://example.com/openpost/`
 

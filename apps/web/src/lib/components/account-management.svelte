@@ -24,6 +24,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import CredentialConnectDialog from '#lib/components/credential-connect-dialog.svelte';
 	import OAuthConfirmDialog from '#lib/components/oauth-confirm-dialog.svelte';
+	import AccountSlackDialog from './account-slack-dialog.svelte';
 	import AccountZernioDialog from './account-zernio-dialog.svelte';
 	import FediverseConnectDialog from '#lib/components/fediverse-connect-dialog.svelte';
 	import TelegramConnectionDialog from '#lib/components/telegram-connection-dialog.svelte';
@@ -234,6 +235,7 @@
 	let discordError = $state('');
 	let oauthConfirmOpen = $state(false);
 	let oauthConfirmProvider = $state.raw<ProviderEntry | null>(null);
+	let slackRequest = $state.raw<ConnectionRequest | null>(null);
 	let zernioRequest = $state.raw<(ConnectionRequest & { configured: boolean }) | null>(null);
 	const zernioProvider = $derived(providerEntries.find((provider) => provider.zernio_available));
 
@@ -840,6 +842,7 @@
 			accountRemovalDialogOpen = false;
 			accountRemovalAction = null;
 			oauthConfirmOpen = false;
+			slackRequest = null;
 			zernioRequest = null;
 			blueskyModalOpen = false;
 			blueskyLoading = false;
@@ -1536,7 +1539,7 @@
 		zernioRequest = null;
 		onAccountsChanged();
 		if (importedIDs) {
-			if (onConnected) onConnected(importedIDs);
+			if (onConnected && importedIDs.length) onConnected(importedIDs);
 			else showToast(m.accounts_zernio_imported(), undefined, 'neutral');
 		}
 	}
@@ -1576,6 +1579,9 @@
 				break;
 			case 'discord':
 				connectDiscord();
+				break;
+			case 'slack':
+				slackRequest = beginConnectionRequest();
 				break;
 			case 'telegram':
 				telegramModalOpen = true;
@@ -2081,6 +2087,23 @@
 	canConfigure={viewerIsInstanceAdmin || Boolean($auth.user?.is_admin)}
 />
 
+{#if slackRequest && canConnectWorkspace && $auth.user?.id === slackRequest.identity.userID}
+	{@const request = slackRequest}
+	<AccountSlackDialog
+		workspaceID={request.workspaceID}
+		isCurrent={() => isCurrentConnectionRequest(request)}
+		onClose={() => (slackRequest = null)}
+		onConnected={async (ids) => {
+			if (!actorIsCurrent(request.identity)) return;
+			const current = () => isCurrentConnectionRequest(request);
+			await refreshAccountsAfterMutation(request.workspaceID, request.identity, current);
+			if (!current()) return;
+			slackRequest = null;
+			onAccountsChanged();
+			onConnected?.(ids);
+		}}
+	/>
+{/if}
 {#if zernioRequest && zernioProvider && canConnectWorkspace && $auth.user?.id === zernioRequest.identity.userID}
 	{@const request = zernioRequest}
 	<AccountZernioDialog

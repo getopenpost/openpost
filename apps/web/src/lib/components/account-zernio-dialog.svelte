@@ -108,7 +108,9 @@
 			key = '';
 			await onChange(
 				data.accounts.flatMap((account) =>
-					selected.includes(account.id) && account.social_account_id
+					account.platform !== 'whatsapp' &&
+					selected.includes(account.id) &&
+					account.social_account_id
 						? [account.social_account_id]
 						: []
 				)
@@ -195,7 +197,11 @@
 								<AccountPickerRow
 									name={formatSocialAccountName(account.username, account.platform)}
 									platform={account.platform}
-									detail={account.connected ? m.accounts_zernio_connected() : ''}
+									detail={account.connected
+										? m.accounts_zernio_connected()
+										: account.platform === 'whatsapp'
+											? m.accounts_messages_only()
+											: ''}
 									selected={selected.includes(account.id)}
 									disabled={pending || (account.connected && useSaved)}
 									onToggle={() => {

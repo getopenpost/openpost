@@ -50,6 +50,7 @@ export type MobileAccount = Pick<
   | "instance_url"
   | "is_active"
   | "account_kind"
+  | "publishing_backend"
 >;
 
 export function workspacesOptions() {
@@ -122,6 +123,7 @@ export function accountsOptions(workspaceId: string) {
           instance_url: account.instance_url,
           is_active: account.is_active,
           account_kind: account.account_kind,
+          ...(account.publishing_backend ? { publishing_backend: account.publishing_backend } : {}),
         })),
   });
 }

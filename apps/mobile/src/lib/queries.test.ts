@@ -84,6 +84,14 @@ describe("mobile identity projections", () => {
     sso_required: false,
   };
 
+  test("native and Zernio destinations with the same handle remain distinguishable", () => {
+    const accounts = accountsOptions("workspace-1").select?.([
+      accountFixture,
+      { ...accountFixture, id: "imported", publishing_backend: "zernio" },
+    ]);
+    expect(accounts?.map((row) => row.publishing_backend)).toEqual([undefined, "zernio"]);
+  });
+
   test("accounts projection keeps the identity fields the API returns", () => {
     const projected = accountsOptions("workspace-1").select?.([accountFixture]);
     expect(projected).toEqual([

@@ -18,6 +18,9 @@ const platforms = [
   "youtube",
   "tiktok",
   "pinterest",
+  "whatsapp",
+  "slack",
+  "snapchat",
   "telegram",
   "discord",
 ];

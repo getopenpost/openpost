@@ -42,6 +42,7 @@ const images = [
     "video-effects",
     "video-transcript",
     "video-export",
+    "connect-instagram",
     "connect-bluesky",
     "connect-mastodon",
     "connect-pixelfed",

@@ -1,10 +1,14 @@
 ---
 title: Instagram
-description: Configure a Meta app and connect Instagram Business or Creator accounts, directly, through Unified Login, or through a linked Facebook Page.
+description: Connect an Instagram Business or Creator account through Meta, or import it from Zernio for single-image feed posts.
 icon: instagram
 ---
 
-OpenPost connects Instagram **Business** and **Creator** accounts in two ways. Neither supports personal Instagram accounts. Choose the method before you configure the Meta app, because each needs different credentials.
+For **Business** and **Creator** accounts, the default is to connect through Meta. If you already manage Instagram accounts in Zernio, you can [import them with an API key](#publish-a-feed-photo-through-zernio). You can use both methods in one OpenPost workspace.
+
+## Connect through Meta
+
+Choose a login method before you configure the Meta app. Each needs different credentials.
 
 |                              | Instagram login                                                      | Facebook login                                   |
 | ---------------------------- | -------------------------------------------------------------------- | ------------------------------------------------ |
@@ -15,7 +19,7 @@ OpenPost connects Instagram **Business** and **Creator** accounts in two ways. N
 
 You can configure both on the same server. A method that is not configured is disabled in the connect dialog.
 
-## What you need
+## What you need for Meta
 
 <BeforeYouStart>
 
@@ -196,6 +200,59 @@ Environment variables win over values saved in the form. See [provider apps](/se
     messages and Analytics start disabled per account.
   </Step>
 </Steps>
+
+## Publish a feed photo through Zernio
+
+This option is available on self-hosted OpenPost. It supports one JPEG or PNG up to 8 MB, a caption and image alt text. Use a direct Meta connection for other formats. You don't need a Meta app or a public media URL for the Zernio connection.
+
+Connect your Instagram accounts in Zernio. Create a [Zernio API key](https://docs.zernio.com/v2) with read access to accounts and write access to publishing. Limit it to the profiles you want this OpenPost workspace to use.
+
+### Choose where to keep the key
+
+**In OpenPost**, paste the key during import. OpenPost encrypts it on your server when you import the selected accounts. One key covers all the selected accounts in this workspace.
+
+**With Docker Compose**, put both settings in the `.env` file next to `docker-compose.yml`. The bundled Compose file loads it automatically. Use the OpenPost workspace ID from [`openpost workspace list --json`](/automate/cli/reference#openpost-workspace-list).
+
+```dotenv
+OPENPOST_ZERNIO_WORKSPACE_ID=your-openpost-workspace-id
+OPENPOST_ZERNIO_API_KEY=your-zernio-key
+```
+
+For a mounted secret, set `OPENPOST_ZERNIO_API_KEY_FILE` to the file path inside the container and leave `OPENPOST_ZERNIO_API_KEY` empty. Run `docker compose up -d` to apply the settings. If you run web and worker containers separately, configure both.
+
+Only the named workspace can use the server key. OpenPost stores a fingerprint to verify the binding. The key stays in the server configuration.
+
+### Import and publish
+
+<Screenshot
+  src="/docs/assets/screenshots/connect-instagram-light.webp"
+  darkSrc="/docs/assets/screenshots/connect-instagram-dark.webp"
+  alt="Connect Instagram dialog with Import from Zernio below the Instagram and Facebook sign-in options."
+  caption="An example workspace with both direct login methods and Zernio available."
+/>
+
+<Steps>
+  <Step title="Choose the accounts to import.">
+    As a workspace administrator, open **Accounts** and choose **Connect** on Instagram. Select **Import from Zernio**. Paste your key if prompted, then choose **Find accounts**. OpenPost checks which accounts can publish. Select the ones you want and choose **Import selected**.
+
+    Importing with a server key replaces any in-app key for this workspace.
+
+  </Step>
+  <Step title="Schedule in OpenPost.">
+    Choose the destination marked **Instagram via Zernio**. If the same account also has a direct connection, select just one of them. At publish time, OpenPost uploads the image to Zernio and sends the caption and alt text. OpenPost waits for confirmation from the selected destination and saves the Instagram link when available.
+  </Step>
+</Steps>
+
+If a post is pending or the request timed out, check Zernio and Instagram before creating another post. OpenPost checks the status when it has a reference. If it can't tell whether Zernio received the post, it stops automatic resubmission.
+
+### Change or remove the key
+
+Use a replacement key for the same Zernio user and workspace with access to every connected account.
+
+- **In OpenPost**, return to **Import from Zernio** and choose **Replace key**. **Remove key** disconnects all accounts using it in this workspace.
+- **With Docker Compose**, change the key and recreate the containers with `docker compose up -d --force-recreate`. Import an account again to confirm access before publishing resumes. To stop using the server key, remove both settings and recreate the containers. You can then import with an in-app key.
+
+Disconnecting one destination leaves the others connected.
 
 ## Troubleshoot
 

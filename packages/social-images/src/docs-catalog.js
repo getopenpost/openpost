@@ -1517,7 +1517,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "self-hosting/integrations/instagram.mdx",
     "title": "Instagram",
-    "description": "Configure a Meta app and connect Instagram Business or Creator accounts, directly, through Unified Login, or through a linked Facebook Page.",
+    "description": "Connect an Instagram Business or Creator account through Meta, or import it from Zernio for single-image feed posts.",
     "route": "/self-hosting/integrations/instagram",
     "agentRepresentation": {
       "membership": "ordinary"

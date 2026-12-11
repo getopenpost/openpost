@@ -232,3 +232,30 @@ func TestXResolveTaggedUsernamesUsesBatchLookupAndNamesMissingHandle(t *testing.
 		t.Fatalf("expected missing handle named in error, got %v", err)
 	}
 }
+
+func TestXHideReplyRequiresProviderConfirmation(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if r.Method != http.MethodPut || !strings.HasPrefix(r.URL.Path, "/2/tweets/") || !strings.HasSuffix(r.URL.Path, "/hidden") || string(body) != `{"hidden":true}` || r.Header.Get("Authorization") == "" {
+			t.Errorf("unexpected hide request %s %s %s", r.Method, r.URL, body)
+		}
+		if r.URL.Path == "/2/tweets/101/hidden" {
+			_, _ = w.Write([]byte(`{"data":{"hidden":true}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":{"hidden":false}}`))
+	}))
+	defer server.Close()
+	x := NewXAdapter("consumer-key", "consumer-secret", "")
+	defer close(x.cleanupDone)
+	x.apiBaseURL = server.URL
+	if !x.EngagementSupport().CanHide {
+		t.Fatal("missing reply moderation")
+	}
+	if err := x.HideComment(t.Context(), "access-token|access-secret", "account", "101"); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.HideComment(t.Context(), "access-token|access-secret", "account", "102"); err == nil {
+		t.Fatal("accepted unconfirmed hide")
+	}
+}

@@ -48,8 +48,9 @@ type blueskyThreadNode struct {
 	NotFound bool `json:"notFound"`
 	Blocked  bool `json:"blocked"`
 	Post     struct {
-		URI    string `json:"uri"`
-		CID    string `json:"cid"`
+		URI    string                 `json:"uri"`
+		CID    string                 `json:"cid"`
+		Viewer *struct{ Like string } `json:"viewer"`
 		Author struct {
 			DID         string `json:"did"`
 			Handle      string `json:"handle"`
@@ -70,7 +71,7 @@ type blueskyThreadNode struct {
 }
 
 func (b *BlueskyAdapter) EngagementSupport() EngagementSupport {
-	return EngagementSupport{Enabled: true, CanReply: true, CanDelete: true}
+	return EngagementSupport{Enabled: true, CanReply: true, CanDelete: true, CanLike: true}
 }
 
 func (b *BlueskyAdapter) ListComments(ctx context.Context, accessToken, accountID, externalID string) ([]Comment, error) {
@@ -129,6 +130,8 @@ func (b *BlueskyAdapter) ListComments(ctx context.Context, accessToken, accountI
 				AuthorHandle: prefixHandle(reply.Post.Author.Handle), AuthorAvatarURL: reply.Post.Author.Avatar,
 				Text: reply.Post.Record.Text, CreatedAt: reply.Post.Record.CreatedAt,
 				IsOurs: reply.Post.Author.DID == accountID, CanReply: true, CanDelete: reply.Post.Author.DID == accountID,
+				CanLike: reply.Post.CID != "", CanUnlike: reply.Post.CID != "", LikeStateKnown: reply.Post.Viewer != nil,
+				Liked: reply.Post.Viewer != nil && reply.Post.Viewer.Like != "",
 			})
 			walk(reply)
 		}
@@ -163,7 +166,7 @@ func (b *BlueskyAdapter) DeleteComment(ctx context.Context, accessToken, account
 
 func (x *XAdapter) EngagementSupport() EngagementSupport {
 	return EngagementSupport{
-		Enabled: true, CanReply: true, CanDelete: true, CanLike: true,
+		Enabled: true, CanReply: true, CanHide: true, CanDelete: true, CanLike: true,
 		Unavailable: "X recent search collects replies from the provider's current search window.",
 	}
 }
@@ -278,6 +281,7 @@ func (x *XAdapter) ListCommentPage(
 			AuthorName: user.Name, AuthorHandle: prefixHandle(user.Username), AuthorAvatarURL: user.Avatar,
 			Text: tweet.Text, CreatedAt: tweet.CreatedAt, IsOurs: tweet.AuthorID == accountID,
 			Attachments: attachments, CanReply: true, CanDelete: tweet.AuthorID == accountID,
+			CanHide: tweet.AuthorID != accountID && tweet.ConversationID == externalID,
 			CanLike: true, CanUnlike: true,
 		})
 	}
@@ -291,8 +295,17 @@ func (x *XAdapter) ReplyToComment(ctx context.Context, accessToken, accountID, c
 	return result.ExternalID, err
 }
 
-func (x *XAdapter) HideComment(context.Context, string, string, string) error {
-	return fmt.Errorf("x hide reply: %w", ErrUnsupportedCommentAction)
+func (x *XAdapter) HideComment(ctx context.Context, accessToken, _ string, commentID string) error {
+	body, err := x.doSignedRequest(ctx, accessToken, http.MethodPut, x.apiURL("/2/tweets/")+url.PathEscape(commentID)+"/hidden",
+		strings.NewReader(`{"hidden":true}`), map[string]string{headerContentType: contentTypeJSON})
+	if err != nil {
+		return err
+	}
+	var result struct{ Data struct{ Hidden bool } }
+	if json.Unmarshal(body, &result) != nil || !result.Data.Hidden {
+		return errors.New("reply hide was not confirmed by X")
+	}
+	return nil
 }
 
 func (x *XAdapter) DeleteComment(ctx context.Context, accessToken, _ string, commentID string) error {

@@ -4,7 +4,7 @@ description: Learn which settings live in your environment and which you can cha
 icon: Settings2
 ---
 
-OpenPost reads its configuration from two places. Environment variables set the basics the server needs before it can open its database. Instance administrators change everything else in **Settings → Advanced → Configuration**.
+OpenPost reads its configuration from two places. Environment variables set the basics the server needs before it can open its database. Instance administrators manage server settings in **Settings → Advanced → Configuration** and [Zernio publishing](#zernio-publishing) in **Accounts**.
 
 ## How configuration works
 
@@ -16,7 +16,7 @@ docker compose up -d --force-recreate openpost
 
 Most variables also accept a `_FILE` companion, such as `OPENPOST_JWT_SECRET_FILE=/run/secrets/openpost-jwt-secret`, which reads the value from a mounted file. A direct variable wins over its `_FILE` companion, so leave the direct one unset. `META_GRAPH_API_VERSION` and `LINKEDIN_API_VERSION` are read directly and have no `_FILE` form.
 
-Settings an administrator can also edit in the app follow this order, highest first:
+Settings in **Advanced → Configuration** follow this order, highest first:
 
 1. A value saved in **Settings → Advanced → Configuration**. It overrides the environment.
 2. The environment variable or its `_FILE` companion.
@@ -156,6 +156,15 @@ When `redirect_uri` is omitted, OpenPost derives `OPENPOST_APP_URL` plus `/api/v
 | `OPENPOST_DISCORD_PRESENCE_STREAM_URL`     | Empty                       | An HTTPS Twitch or YouTube URL that makes an instance Discord bot show `Streaming` instead of `Watching`.                                                                                   |
 
 X direct-message inbox support has its own OAuth 2.0 credentials, separate from X publishing: `OPENPOST_X_MESSAGING_CLIENT_ID`, `_CLIENT_SECRET`, `_REDIRECT_URI` and `_WEBHOOK_ID`, plus `OPENPOST_X_MESSAGING_MONTHLY_BUDGET_MICROUSD` (default `0`, which keeps paid inbox subscriptions off) and `OPENPOST_X_MESSAGING_PROVIDER_SPENDING_LIMIT_CONFIRMED` (default `false`). Set up X's own spending limits before confirming them.
+
+## Zernio publishing
+
+An instance admin who also administers the workspace can [import selected accounts across 12 networks](/self-hosting/integrations/zernio) using one API key. Direct connections remain the default.
+
+- **In the app**, open **Accounts → Import from Zernio**. OpenPost encrypts the key with `OPENPOST_ENCRYPTION_KEY` when you import accounts.
+- **In Docker Compose**, set `OPENPOST_ZERNIO_WORKSPACE_ID` and either `OPENPOST_ZERNIO_API_KEY` or `OPENPOST_ZERNIO_API_KEY_FILE`. Recreate the container, then import the accounts in **Accounts**. The server key takes precedence during import for that workspace only.
+
+Keep the key out of `OPENPOST_PROVIDER_APPS`. A server key stays in the environment or mounted file. When you rotate it, import an account again to confirm access before scheduled publishing resumes.
 
 ## MCP tools
 

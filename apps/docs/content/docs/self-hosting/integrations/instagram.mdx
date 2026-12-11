@@ -4,7 +4,7 @@ description: Connect an Instagram Business or Creator account through Meta, or i
 icon: instagram
 ---
 
-For **Business** and **Creator** accounts, the default is to connect through Meta. If you already manage Instagram accounts in Zernio, you can [import them with an API key](#publish-a-feed-photo-through-zernio). You can use both methods in one OpenPost workspace.
+For **Business** and **Creator** accounts, the default is to connect through Meta. On a self-hosted server, the instance admin can also [import accounts from Zernio](#publish-a-feed-photo-through-zernio) for single-image feed posts. You can use both methods in one OpenPost workspace.
 
 ## Connect through Meta
 
@@ -203,26 +203,9 @@ Environment variables win over values saved in the form. See [provider apps](/se
 
 ## Publish a feed photo through Zernio
 
-This option is available on self-hosted OpenPost. It supports one JPEG or PNG up to 8 MB, a caption and image alt text. Use a direct Meta connection for other formats. You don't need a Meta app or a public media URL for the Zernio connection.
+On a self-hosted instance, you can publish one JPEG or PNG up to 8 MB with a caption and alt text. OpenPost uploads the file to Zernio, so this connection needs no Meta app or public media URL. Use a direct Meta connection for other formats, inbox, analytics and importing past posts.
 
-Connect your Instagram accounts in Zernio. Create a [Zernio API key](https://docs.zernio.com/v2) with read access to accounts and write access to publishing. Limit it to the profiles you want this OpenPost workspace to use.
-
-### Choose where to keep the key
-
-**In OpenPost**, paste the key during import. OpenPost encrypts it on your server when you import the selected accounts. One key covers all the selected accounts in this workspace.
-
-**With Docker Compose**, put both settings in the `.env` file next to `docker-compose.yml`. The bundled Compose file loads it automatically. Use the OpenPost workspace ID from [`openpost workspace list --json`](/automate/cli/reference#openpost-workspace-list).
-
-```dotenv
-OPENPOST_ZERNIO_WORKSPACE_ID=your-openpost-workspace-id
-OPENPOST_ZERNIO_API_KEY=your-zernio-key
-```
-
-For a mounted secret, set `OPENPOST_ZERNIO_API_KEY_FILE` to the file path inside the container and leave `OPENPOST_ZERNIO_API_KEY` empty. Run `docker compose up -d` to apply the settings. If you run web and worker containers separately, configure both.
-
-Only the named workspace can use the server key. OpenPost stores a fingerprint to verify the binding. The key stays in the server configuration.
-
-### Import and publish
+As the instance admin, open **Accounts → Instagram → Connect → Import from Zernio** or choose **Import from Zernio** beside account search. Follow [Zernio setup](/self-hosting/integrations/zernio) to configure one key in the app or Docker Compose, then select the accounts to import. Members with publishing access can choose **Instagram via Zernio** in the composer.
 
 <Screenshot
   src="/docs/assets/screenshots/connect-instagram-light.webp"
@@ -231,30 +214,9 @@ Only the named workspace can use the server key. OpenPost stores a fingerprint t
   caption="An example workspace with both direct login methods and Zernio available."
 />
 
-<Steps>
-  <Step title="Choose the accounts to import.">
-    As a workspace administrator, open **Accounts** and choose **Connect** on Instagram. Select **Import from Zernio**. Paste your key if prompted, then choose **Find accounts**. OpenPost checks which accounts can publish. Select the ones you want and choose **Import selected**.
-
-    Importing with a server key replaces any in-app key for this workspace.
-
-  </Step>
-  <Step title="Schedule in OpenPost.">
-    Choose the destination marked **Instagram via Zernio**. If the same account also has a direct connection, select just one of them. At publish time, OpenPost uploads the image to Zernio and sends the caption and alt text. OpenPost waits for confirmation from the selected destination and saves the Instagram link when available.
-  </Step>
-</Steps>
-
-If a post is pending or the request timed out, check Zernio and Instagram before creating another post. OpenPost checks the status when it has a reference. If it can't tell whether Zernio received the post, it stops automatic resubmission.
-
-### Change or remove the key
-
-Use a replacement key for the same Zernio user and workspace with access to every connected account.
-
-- **In OpenPost**, return to **Import from Zernio** and choose **Replace key**. **Remove key** disconnects all accounts using it in this workspace.
-- **With Docker Compose**, change the key and recreate the containers with `docker compose up -d --force-recreate`. Import an account again to confirm access before publishing resumes. To stop using the server key, remove both settings and recreate the containers. You can then import with an in-app key.
-
-Disconnecting one destination leaves the others connected.
-
 ## Troubleshoot
+
+For a missing Zernio account, rejected key or uncertain result, see [Zernio troubleshooting](/self-hosting/integrations/zernio#troubleshoot).
 
 ### A connection method is disabled
 
@@ -284,7 +246,9 @@ The message ends with a diagnostic such as `HTTP 400; code=1; trace=...; step=co
 
 ### Instagram shows the post but OpenPost reports a failed or uncertain delivery
 
-Do not publish it again. Graph error `100/33` can mean the object is inaccessible or the operation is unsupported, and it does not prove a Page or post was deleted. OpenPost keeps an ambiguous final publish request pending and checks the saved container without repeating the publish request.
+Check which connection you used before trying again. For Zernio, check the destination status in Zernio and the profile on Instagram. If the photo is already live, do not send it again.
+
+For a direct Meta connection, Graph error `100/33` can mean the object is inaccessible or the operation is unsupported, and it does not prove a Page or post was deleted. OpenPost keeps an ambiguous final publish request pending and checks the saved container without repeating the publish request.
 
 <details>
 <summary>Server log details and Direct messages</summary>

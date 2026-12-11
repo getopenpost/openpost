@@ -982,13 +982,26 @@ func (h *PublicationHandler) resolveRenditionCapability(
 			resolveInput.Segments = append(resolveInput.Segments, capabilities.ResolveSegment{ID: segments[i].ID})
 		}
 	}
+	return h.resolveStoredAccountCapability(ctx, db, account, resolveInput)
+}
+
+// resolveStoredAccountCapability picks the account's publishing backend from
+// stored state only: Zernio, a bound connector's manifest catalog, or the
+// native catalog. Mutations must not make live provider or connector requests;
+// the interactive capability resolver owns those.
+func (h *PublicationHandler) resolveStoredAccountCapability(
+	ctx context.Context,
+	db bun.IDB,
+	account models.SocialAccount,
+	input capabilities.ResolveInput,
+) capabilities.ResolvedCapability {
 	if account.PublishingConnectionID != "" {
-		return capabilities.ResolveZernio(account.Platform, resolveInput)
+		return capabilities.ResolveZernio(account.Platform, input)
 	}
 	if connectorCapabilities, connectorBacked, err := h.connectorCapabilitiesWithDB(ctx, db, account); err == nil && connectorBacked {
-		return capabilities.ResolveCatalog(account.Platform, connectorCapabilities, resolveInput)
+		return capabilities.ResolveCatalog(account.Platform, connectorCapabilities, input)
 	}
-	return capabilities.Resolve(account.Platform, resolveInput)
+	return capabilities.Resolve(account.Platform, input)
 }
 
 func effectiveRenditionMedia(variant RenditionSegmentInput, sourceID string, sources []PublicationSegmentInput, joined bool) []PublicationMediaInput {

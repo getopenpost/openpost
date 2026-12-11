@@ -68,15 +68,21 @@ func TestPublicationValidationFlagsDisabledTikTokPostingMode(t *testing.T) {
 	result := platform.AccountCapabilityResult{
 		UnavailableReason: "Upload to TikTok inbox is turned off for this OpenPost installation. Choose Direct Post.",
 		SettingOptions:    map[string][]string{"content_posting_method": {"DIRECT_POST"}},
+		Options:           map[string][]platform.DestinationOption{"tiktok_privacy_levels": {{Value: "SELF_ONLY"}}},
 	}
 
-	issues := unavailableSettingOptionIssues(rendition, "segment-1", map[string]any{"content_posting_method": "UPLOAD"}, result)
+	issues := dynamicSettingIssues(rendition, "segment-1", map[string]any{"content_posting_method": "UPLOAD"}, result)
 	require.Len(t, issues, 1)
 	require.Equal(t, "setting_option_unavailable", issues[0].Code)
 	require.Equal(t, "error", issues[0].Severity)
 	require.Equal(t, "content_posting_method", issues[0].Field)
 	require.Equal(t, result.UnavailableReason, issues[0].Message)
 
-	require.Empty(t, unavailableSettingOptionIssues(rendition, "segment-1", map[string]any{"content_posting_method": "DIRECT_POST"}, result))
-	require.Empty(t, unavailableSettingOptionIssues(rendition, "segment-1", map[string]any{}, result))
+	require.Empty(t, dynamicSettingIssues(rendition, "segment-1", map[string]any{"content_posting_method": "DIRECT_POST"}, result))
+	require.Empty(t, dynamicSettingIssues(rendition, "segment-1", map[string]any{}, result))
+
+	issues = dynamicSettingIssues(rendition, "segment-1", map[string]any{"privacy_level": "PUBLIC_TO_EVERYONE"}, result)
+	require.Len(t, issues, 1)
+	require.Equal(t, "dynamic_option_removed", issues[0].Code)
+	require.Equal(t, "privacy_level", issues[0].Field)
 }

@@ -2946,7 +2946,7 @@
 				return;
 			}
 
-			const nextAccounts = data;
+			const nextAccounts = data.filter((account) => account.platform !== 'whatsapp');
 			const nextCompatibleAccounts = nextAccounts;
 			accounts = nextAccounts;
 			if (selectionToPreserve && selectionToPreserve.length > 0) {

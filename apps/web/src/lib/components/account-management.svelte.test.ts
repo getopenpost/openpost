@@ -546,3 +546,63 @@ it('keeps individual Zernio disconnect separate from key removal and native sett
 		params: { path: { account_id: 'local' } }
 	});
 });
+
+it('connects one Slack channel without reflecting errors containing a bot token', async () => {
+	const workspace = setupWorkspace(true);
+	const onConnected = vi.fn();
+	vi.spyOn(client, 'GET').mockImplementation(async (path) => {
+		const response = new Response();
+		if (path === '/accounts') return { data: [], response };
+		if (path !== '/accounts/providers') throw new Error('Unexpected request');
+		return {
+			data: [
+				{
+					platform: 'slack',
+					display_name: 'Slack',
+					auth_mode: 'bot',
+					status: 'available',
+					configured: true,
+					readiness: { state: 'healthy', connectable: true }
+				}
+			],
+			response
+		};
+	});
+	const post = vi
+		.spyOn(client, 'POST')
+		.mockRejectedValueOnce(new Error('xoxb-fake'))
+		.mockResolvedValueOnce({
+			data: { account_ids: ['channel-1'], workspace_id: workspace.id },
+			response: new Response()
+		});
+	render(AccountManagement, {
+		workspace,
+		workspaces: [workspace],
+		links,
+		onContinue: vi.fn(),
+		onAccountsChanged: vi.fn(),
+		onConnected,
+		connectOnly: true
+	});
+	await page
+		.getByTestId('provider-card-slack')
+		.getByRole('button', { name: 'Connect', exact: true })
+		.click();
+	await page.getByLabelText('Channel ID').fill('C0123456789');
+	const token = page.getByLabelText('Slack bot token');
+	await expect.element(token).toHaveAttribute('type', 'password');
+	await token.fill('xoxb-fake');
+	const submit = page.getByRole('dialog').getByRole('button', { name: 'Connect', exact: true });
+	await submit.click();
+	await expect.element(page.getByText(/Check the bot token/)).toBeVisible();
+	await expect.element(page.getByText('xoxb-fake')).not.toBeInTheDocument();
+	await submit.click();
+	expect(post).toHaveBeenLastCalledWith(
+		'/accounts/slack/channel',
+		expect.objectContaining({
+			body: { channel_id: 'C0123456789', bot_token: 'xoxb-fake', workspace_id: workspace.id },
+			cache: 'no-store'
+		})
+	);
+	await vi.waitFor(() => expect(onConnected).toHaveBeenCalledWith(['channel-1']));
+});

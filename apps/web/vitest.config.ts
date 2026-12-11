@@ -39,7 +39,7 @@ export default defineConfig({
 					// mid-test Vite optimizer reloads.
 					include: [
 						'gifenc',
-						'html-to-image',
+						'modern-screenshot',
 						'bits-ui',
 						'@tanstack/svelte-query',
 						'openapi-fetch',

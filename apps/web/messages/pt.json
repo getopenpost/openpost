@@ -1366,7 +1366,6 @@
 	"feedback_message": "Mensagem",
 	"feedback_message_placeholder": "O que aconteceu ou o que gostaria de alterar?",
 	"feedback_screenshot": "Incluir captura de ecrã",
-	"feedback_screenshot_help": "Captura a página atual apenas depois de escolher esta opção. A janela de feedback, conteúdo marcado como privado, imagens externas, vídeo e telas são omitidos.",
 	"feedback_screenshot_capturing": "A capturar ecrã",
 	"feedback_screenshot_failed": "Não foi possível capturar o ecrã. Pode enviar o relatório sem a captura.",
 	"feedback_screenshot_remove": "Remover captura",

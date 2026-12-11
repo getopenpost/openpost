@@ -1398,7 +1398,6 @@
 	"feedback_message": "الرسالة",
 	"feedback_message_placeholder": "ماذا حدث، أو ما الذي تودّ تغييره؟",
 	"feedback_screenshot": "تضمين لقطة شاشة",
-	"feedback_screenshot_help": "تلتقط الصفحة الحالية فقط بعد اختيارك هذا الخيار. يُستبعد من اللقطة مربع حوار الملاحظات والمحتوى المعلَّم كخاص والصور من مصادر مختلفة والفيديو ومحتوى canvas.",
 	"feedback_screenshot_capturing": "جارٍ التقاط لقطة الشاشة",
 	"feedback_screenshot_failed": "تعذّر التقاط لقطة الشاشة. يمكنك مع ذلك إرسال البلاغ.",
 	"feedback_screenshot_remove": "إزالة لقطة الشاشة",

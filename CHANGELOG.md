@@ -4,6 +4,29 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.9.0] - 2026-12-11
+
+### Added
+
+- Send feedback has a keyboard shortcut, ⌥⌘F (Ctrl+Alt+F on Windows and Linux). It takes a screenshot first and lets you drag over the part of the page you mean, or keep the whole page, before the form opens.
+
+### Changed
+
+- Feedback diagnostics keep the tab's recent failed requests and page errors across reloads, and the form shows how many there are before you choose to include them.
+- Everyday buttons no longer show tooltips. This covers composer settings, preview and shared content, channel tabs, inbox actions, and the editors' playback, zoom and undo controls. Tooltips remain for specialist editor tools, account avatars without names, full dates, warnings and the reason a button is disabled.
+- The Theme Studio preview now shows the real app sidebar and the Analytics page with live charts, so you see your theme on the screens your team uses.
+
+### Security
+
+- Server and CLI builds use Go 1.27.5 and golang.org/x/net v0.64.0, which fix denial-of-service issues in HTTP, multipart, JSON and IDNA handling (GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052).
+
+### Fixed
+
+- The Theme Studio editor preview no longer stays blank when you open a theme from the Theme Studio list.
+- Dragging Accent hue in Fine-tune no longer leaves the theme with an error. The accent keeps readable contrast at every hue, and chart colors follow it.
+- A single landscape video now goes to the video format on Threads, Instagram and Telegram, instead of a carousel that asked for a second item. X, Bluesky and Telegram also pick a format that accepts mixed images and video, or several images, when one exists.
+- A destination that cannot take the attached media now says so plainly, for example "dev/null does not support video", instead of "no more than 0 item(s)".
+
 ## [9.8.0] - 2026-12-10
 
 ### Fixed

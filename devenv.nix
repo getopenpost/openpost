@@ -123,8 +123,11 @@ in
   '';
 
   # The hook script selects its mode from its own name, so install copies.
+  # Install into this repository's hooks, never `--git-path hooks`: with a global
+  # core.hooksPath that resolves to the machine-wide directory and overwrites its
+  # hooks for every repository. Pass-through global hooks run these.
   enterShell = ''
-    if hooks="$(git rev-parse --git-path hooks 2>/dev/null)"; then
+    if hooks="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/hooks"; then
       for hook in pre-commit pre-push; do
         cmp -s scripts/changed-files-check.sh "$hooks/$hook" 2>/dev/null ||
           { mkdir -p "$hooks" && install -m 755 scripts/changed-files-check.sh "$hooks/$hook"; } 2>/dev/null || true

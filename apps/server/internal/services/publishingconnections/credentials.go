@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/openpost/backend/internal/models"
@@ -19,7 +20,7 @@ const backend = models.PublishingBackendZernio
 
 var (
 	ErrCredential = errors.New("a valid Zernio API key is required")
-	ErrForbidden  = errors.New("workspace administrator access required")
+	ErrForbidden  = errors.New("managing publishing connections requires an instance administrator with admin access to this workspace")
 	ErrConflict   = errors.New("the Zernio connection or account identity changed")
 	ErrSelection  = errors.New("select available Instagram accounts")
 )
@@ -117,8 +118,18 @@ func revoke(ctx context.Context, tx bun.IDB, workspaceID, id string, remove bool
 	return err
 }
 
-func authorize(ctx context.Context, db bun.IDB, actor workspaceaccess.ActorFacts, workspaceID string) error {
-	if actor.ExternalInstallationID != "" {
+// AuthorizeManagement requires the same unscoped browser session as instance
+// settings, plus authority over the workspace receiving the destinations.
+// Check both again after provider I/O before applying its result.
+func AuthorizeManagement(ctx context.Context, db bun.IDB, actor workspaceaccess.ActorFacts, workspaceID string) error {
+	if strings.TrimSpace(actor.SessionID) == "" || actor.TokenID != "" || actor.CredentialWorkspaceID != "" || actor.ExternalInstallationID != "" {
+		return ErrForbidden
+	}
+	admin, err := db.NewSelect().Model((*models.User)(nil)).Where("id = ? AND is_admin", actor.UserID).Exists(ctx)
+	if err != nil {
+		return err
+	}
+	if !admin {
 		return ErrForbidden
 	}
 	decision, err := workspaceaccess.NewAuthorizer(db).Authorize(ctx, workspaceID, actor, workspaceaccess.LevelAdminister)
@@ -142,7 +153,7 @@ func load(ctx context.Context, db bun.IDB, workspaceID string) (connection, erro
 
 func Disconnect(ctx context.Context, db *bun.DB, actor workspaceaccess.ActorFacts, workspaceID string) error {
 	return organizationguard.WithWorkspace(ctx, db, workspaceID, func(ctx context.Context, tx bun.IDB) error {
-		if err := authorize(ctx, tx, actor, workspaceID); err != nil {
+		if err := AuthorizeManagement(ctx, tx, actor, workspaceID); err != nil {
 			return err
 		}
 		c, err := load(ctx, tx, workspaceID)

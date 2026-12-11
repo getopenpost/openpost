@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/dataretention"
 	"github.com/openpost/backend/internal/services/organizationguard"
+	"github.com/openpost/backend/internal/services/publishingconnections"
 	"github.com/openpost/backend/internal/services/tokenmanager"
 	"github.com/openpost/backend/internal/services/youtubeprofile"
 	"github.com/uptrace/bun"
@@ -36,7 +37,7 @@ func (h *OAuthHandler) DisconnectAccount(api huma.API) {
 		Summary:     "Disconnect one social destination without revoking its provider grant",
 		Tags:        []string{tagAccounts},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{404, 409},
+		Errors:      []int{403, 404, 409},
 	}, func(ctx context.Context, input *DisconnectAccountInput) (*struct{}, error) {
 		account, err := h.getEditableAccount(ctx, input.AccountID, middleware.GetUserID(ctx))
 		if err != nil {
@@ -69,6 +70,9 @@ func (h *OAuthHandler) DisconnectAccount(api huma.API) {
 			}
 			return nil
 		})
+		if errors.Is(err, publishingconnections.ErrForbidden) {
+			return nil, huma.Error403Forbidden(err.Error())
+		}
 		if errors.Is(err, errLastGrantDestination) {
 			return nil, huma.Error409Conflict(lastGrantDestinationMessage)
 		}
@@ -90,7 +94,7 @@ func prepareDisconnect(ctx context.Context, tx bun.Tx, account models.SocialAcco
 		}
 	}
 	if account.PublishingConnectionID != "" {
-		return nil
+		return publishingconnections.AuthorizeManagement(ctx, tx, workspaceActor(ctx, middleware.GetUserID(ctx)), account.WorkspaceID)
 	}
 	if err := lockActiveAccountGrant(ctx, tx, account); err != nil {
 		return err

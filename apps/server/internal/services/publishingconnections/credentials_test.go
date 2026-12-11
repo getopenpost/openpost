@@ -34,7 +34,7 @@ func setup(t *testing.T) (Service, workspaceaccess.ActorFacts, *stubDiscovery) {
 	t.Helper()
 	db, ctx := testdb.New(t), t.Context()
 	for _, row := range []any{
-		&models.User{ID: "admin", Email: "admin@example.test"},
+		&models.User{ID: "admin", Email: "admin@example.test", IsAdmin: true},
 		&models.Organization{ID: "org", Name: "Org"},
 		&models.Workspace{ID: "one", OrganizationID: "org", Name: "One"},
 		&models.Workspace{ID: "two", OrganizationID: "org", Name: "Two"},
@@ -49,7 +49,7 @@ func setup(t *testing.T) (Service, workspaceaccess.ActorFacts, *stubDiscovery) {
 		{ID: "z1", ProfileID: "p1", PlatformUserID: "ig1", Username: "ada"},
 		{ID: "z2", ProfileID: "p2", PlatformUserID: "ig2", Username: "grace"},
 	}}
-	return Service{DB: db, Encryptor: enc, Saver: account_saver.NewAccountSaver(db, enc), Client: remote}, workspaceaccess.ActorFacts{UserID: "admin"}, remote
+	return Service{DB: db, Encryptor: enc, Saver: account_saver.NewAccountSaver(db, enc), Client: remote}, workspaceaccess.ActorFacts{UserID: "admin", SessionID: "browser-session"}, remote
 }
 
 func TestZernioCredentialLifecycle(t *testing.T) {
@@ -207,6 +207,20 @@ func TestZernioQuotaAndAuthorizationAreAtomic(t *testing.T) {
 	_, err = s.Import(ctx, actor, "one", "replacement", []string{"z2"})
 	require.ErrorIs(t, err, ErrForbidden)
 	require.ErrorIs(t, Disconnect(ctx, s.DB, actor, "one"), ErrForbidden)
+}
+
+func TestZernioImportRechecksInstanceAdminAfterDiscovery(t *testing.T) {
+	s, actor, remote := setup(t)
+	ctx := t.Context()
+	remote.during = func() {
+		_, err := s.DB.ExecContext(ctx, "UPDATE users SET is_admin = FALSE WHERE id = 'admin'")
+		require.NoError(t, err)
+	}
+	_, err := s.Import(ctx, actor, "one", "test-key", []string{"z1"})
+	require.ErrorIs(t, err, ErrForbidden)
+	saved, err := Configured(ctx, s.DB, "one")
+	require.NoError(t, err)
+	require.False(t, saved)
 }
 
 func TestZernioDiscoveryOnlyRefreshesVerifiedSavedKeyScope(t *testing.T) {

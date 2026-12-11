@@ -14,17 +14,19 @@ import (
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
+const zernioAccess = "Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace."
+
 type ZernioDiscoverInput struct {
 	Body struct {
 		WorkspaceID string `json:"workspace_id" minLength:"1"`
-		APIKey      string `json:"api_key,omitempty" minLength:"1" maxLength:"4096" writeOnly:"true"`
+		APIKey      string `json:"api_key,omitempty" minLength:"1" maxLength:"4096" writeOnly:"true" doc:"Omit to use the server key or the key saved for this workspace."`
 	}
 }
 
 type ZernioImportInput struct {
 	Body struct {
 		WorkspaceID string   `json:"workspace_id" minLength:"1"`
-		APIKey      string   `json:"api_key,omitempty" minLength:"1" maxLength:"4096" writeOnly:"true"`
+		APIKey      string   `json:"api_key,omitempty" minLength:"1" maxLength:"4096" writeOnly:"true" doc:"Omit to use the server key or the key saved for this workspace."`
 		AccountIDs  []string `json:"account_ids" minItems:"1" uniqueItems:"true" nullable:"false"`
 	}
 }
@@ -64,6 +66,7 @@ func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections
 	huma.Register(api, huma.Operation{
 		OperationID: "discover-zernio-accounts", Method: http.MethodPost, Path: "/accounts/zernio/discover",
 		Summary: "Find Instagram accounts available through Zernio", Tags: []string{tagAccounts},
+		Description: zernioAccess,
 		Middlewares: auth, MaxBodyBytes: 16384, Errors: []int{400, 403, 409, 502},
 	}, func(ctx context.Context, input *ZernioDiscoverInput) (*ZernioAccountsOutput, error) {
 		actor := workspaceActor(ctx, middleware.GetUserID(ctx))
@@ -72,6 +75,7 @@ func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections
 	huma.Register(api, huma.Operation{
 		OperationID: "import-zernio-accounts", Method: http.MethodPost, Path: "/accounts/zernio/import",
 		Summary: "Connect selected Instagram accounts through Zernio", Tags: []string{tagAccounts},
+		Description: zernioAccess,
 		Middlewares: auth, MaxBodyBytes: 65536, Errors: []int{400, 403, 409, 502},
 	}, func(ctx context.Context, input *ZernioImportInput) (*ZernioAccountsOutput, error) {
 		actor := workspaceActor(ctx, middleware.GetUserID(ctx))
@@ -80,6 +84,7 @@ func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections
 	huma.Register(api, huma.Operation{
 		OperationID: "disconnect-zernio", Method: http.MethodDelete, Path: "/accounts/zernio",
 		Summary: "Remove the Zernio key and disconnect its Instagram accounts", Tags: []string{tagAccounts},
+		Description: zernioAccess,
 		Middlewares: auth, DefaultStatus: http.StatusNoContent, Errors: []int{400, 403},
 	}, func(ctx context.Context, input *ZernioDisconnectInput) (*struct{}, error) {
 		workspaceID := strings.TrimSpace(input.WorkspaceID)
@@ -111,7 +116,7 @@ func zernioError(err error) error {
 	case errors.Is(err, publishingconnections.ErrSelection):
 		return huma.Error400BadRequest("Select available Instagram accounts.")
 	case errors.Is(err, publishingconnections.ErrForbidden):
-		return newProblem(http.StatusForbidden, problemWorkspaceRoleRequired, workspaceLevelDenials[workspaceaccess.LevelAdminister])
+		return huma.Error403Forbidden(publishingconnections.ErrForbidden.Error())
 	case errors.As(err, &limit):
 		return newProblem(http.StatusForbidden, "social_account_limit", "This workspace has reached its social account limit.")
 	case errors.Is(err, publishingconnections.ErrConflict):

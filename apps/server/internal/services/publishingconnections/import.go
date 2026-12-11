@@ -71,7 +71,7 @@ func (s Service) sync(ctx context.Context, actor workspaceaccess.ActorFacts, wor
 		if err := organizationguard.LockWorkspace(ctx, tx, workspaceID); err != nil {
 			return err
 		}
-		if err := authorize(ctx, tx, actor, workspaceID); err != nil {
+		if err := AuthorizeManagement(ctx, tx, actor, workspaceID); err != nil {
 			return err
 		}
 		if err := found.before.checkCurrent(ctx, tx, workspaceID); err != nil {
@@ -108,7 +108,7 @@ func (s Service) sync(ctx context.Context, actor workspaceaccess.ActorFacts, wor
 }
 
 func (s Service) discover(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, key string) (discovery, error) {
-	if err := authorize(ctx, s.DB, actor, workspaceID); err != nil {
+	if err := AuthorizeManagement(ctx, s.DB, actor, workspaceID); err != nil {
 		return discovery{}, err
 	}
 	before, err := load(ctx, s.DB, workspaceID)
@@ -174,7 +174,7 @@ func (c connection) checkCurrent(ctx context.Context, tx bun.IDB, workspaceID st
 
 func (s Service) rejectSavedKey(ctx context.Context, actor workspaceaccess.ActorFacts, c connection) error {
 	return organizationguard.WithWorkspace(ctx, s.DB, c.WorkspaceID, func(ctx context.Context, tx bun.IDB) error {
-		if err := authorize(ctx, tx, actor, c.WorkspaceID); err != nil {
+		if err := AuthorizeManagement(ctx, tx, actor, c.WorkspaceID); err != nil {
 			return err
 		}
 		if err := c.checkCurrent(ctx, tx, c.WorkspaceID); err != nil {

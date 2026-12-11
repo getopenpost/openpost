@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -226,4 +227,38 @@ func TestFailedConversationAccountIsNotAnEmptyInbox(t *testing.T) {
 	page, err := f.FetchMessages(t.Context(), "", platform.FetchMessagesRequest{AccountID: "user", Limit: 100})
 	require.Error(t, err)
 	require.Empty(t, page)
+}
+
+func TestInboxChangesResumeEveryPageBeforeAdvancingTime(t *testing.T) {
+	ctx := t.Context()
+	feed, ok := mockAccount(t, "instagram").ForAccount().(platform.IncrementalMessagingAdapter)
+	require.True(t, ok)
+	input := platform.FetchMessageEventsRequest{AccountID: "user", Limit: 20}
+	head, err := feed.FetchMessageEvents(ctx, "", input)
+	require.NoError(t, err)
+	require.True(t, head.Bootstrap)
+	_, err = time.Parse(time.RFC3339Nano, head.NextCursor)
+	require.NoError(t, err)
+	query := "include=unreadCount&limit=10&updatedSince=" + url.QueryEscape(head.NextCursor)
+	const next = "2026-12-11T22:56:40Z"
+	adapter := mockAccount(t, "instagram",
+		exchange{request: "GET /v2/conversations?accountId=dest&" + query, status: 200, body: `{"data":[],"pagination":{"hasMore":true,"nextCursor":"page/2"},"sync":{"nextUpdatedSince":null}}`},
+		exchange{request: "GET /v2/conversations?accountId=dest&cursor=page%2F2&" + query, status: 200, body: `{"data":[{"accountId":"dest","platform":"instagram","id":"thread"}],"pagination":{"hasMore":false},"sync":{"nextUpdatedSince":"` + next + `"}}`},
+		exchange{request: "GET /v2/conversations/thread/messages?limit=100&sort=sent-desc", status: 200, body: `{"data":[{"id":"gone","accountId":"dest","platform":"instagram","conversationId":"thread","isDeleted":true}],"pagination":{"hasMore":false}}`},
+		exchange{request: "GET /v2/conversations?accountId=dest&include=unreadCount&limit=10&updatedSince=" + url.QueryEscape(next), status: 200, body: `{"data":[],"pagination":{"hasMore":false},"sync":{"nextUpdatedSince":null}}`})
+	feed = adapter.ForAccount().(platform.IncrementalMessagingAdapter)
+	input.Cursor = head.NextCursor
+	first, err := feed.FetchMessageEvents(ctx, "", input)
+	require.NoError(t, err)
+	require.True(t, first.HasMore)
+	input.Cursor = first.NextCursor
+	second, err := feed.FetchMessageEvents(ctx, "", input)
+	require.NoError(t, err)
+	require.False(t, second.HasMore)
+	require.Equal(t, next, second.NextCursor)
+	require.Equal(t, []platform.DeletedProviderMessage{{ConversationID: "thread", MessageID: "gone"}}, second.DeletedMessages)
+	input.Cursor = second.NextCursor
+	invalid, err := feed.FetchMessageEvents(ctx, "", input)
+	require.Error(t, err)
+	require.Empty(t, invalid)
 }

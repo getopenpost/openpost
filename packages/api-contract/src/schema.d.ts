@@ -341,7 +341,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove the Zernio key and disconnect its Instagram accounts */
+        /**
+         * Remove the Zernio key and disconnect its Instagram accounts
+         * @description Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.
+         */
         delete: operations["disconnect-zernio"];
         options?: never;
         head?: never;
@@ -357,7 +360,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Find Instagram accounts available through Zernio */
+        /**
+         * Find Instagram accounts available through Zernio
+         * @description Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.
+         */
         post: operations["discover-zernio-accounts"];
         delete?: never;
         options?: never;
@@ -374,7 +380,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Connect selected Instagram accounts through Zernio */
+        /**
+         * Connect selected Instagram accounts through Zernio
+         * @description Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.
+         */
         post: operations["import-zernio-accounts"];
         delete?: never;
         options?: never;
@@ -14421,7 +14430,7 @@ export interface components {
             readiness: components["schemas"]["Decision"];
             /** @description Provider launch status: available, needs_configuration, or planned */
             status?: string;
-            /** @description Workspace administrators can import destinations through Zernio. */
+            /** @description The signed-in instance administrator can import destinations through Zernio in this workspace. */
             zernio_available?: boolean;
             /** @description This workspace has saved a Zernio API key. */
             zernio_configured?: boolean;
@@ -19236,6 +19245,7 @@ export interface components {
              * @example https://example.com/api/v1/schemas/ZernioDiscoverInputBody.json
              */
             readonly $schema?: string;
+            /** @description Omit to use the server key or the key saved for this workspace. */
             api_key?: string;
             workspace_id: string;
         };
@@ -19247,6 +19257,7 @@ export interface components {
              */
             readonly $schema?: string;
             account_ids: string[];
+            /** @description Omit to use the server key or the key saved for this workspace. */
             api_key?: string;
             workspace_id: string;
         };
@@ -20594,6 +20605,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
             };
             /** @description Not Found */
             404: {

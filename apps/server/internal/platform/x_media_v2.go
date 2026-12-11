@@ -68,7 +68,7 @@ func (x *XAdapter) uploadMediaSimpleV2(ctx context.Context, accessToken string, 
 }
 
 func (x *XAdapter) initChunkedMediaV2(ctx context.Context, accessToken, mimeType, mediaCategory string, totalBytes int64, checkpoint MediaUploadCheckpoint) (ResumableMediaUploadState, error) {
-	payload, err := jsonMarshal(map[string]interface{}{
+	payload, err := json.Marshal(map[string]interface{}{
 		"media_type":     mimeType,
 		"total_bytes":    totalBytes,
 		"media_category": mediaCategory,
@@ -120,7 +120,7 @@ func (x *XAdapter) mediaProcessingStatusV2(ctx context.Context, accessToken, med
 // setMediaAltTextV2 follows the CreateMediaMetadataRequest schema:
 // {"id": "<media id>", "metadata": {"alt_text": {"text": "..."}}}.
 func (x *XAdapter) setMediaAltTextV2(ctx context.Context, accessToken, mediaID, altText string) error {
-	payload, err := jsonMarshal(map[string]interface{}{
+	payload, err := json.Marshal(map[string]interface{}{
 		"id": mediaID,
 		"metadata": map[string]interface{}{
 			"alt_text": map[string]string{jsonFieldText: altText},

@@ -74,30 +74,13 @@ func (b *BlueskyAdapter) doRequest(ctx context.Context, method, rawURL string, b
 	if b.pdsPolicy == nil {
 		return DoRequest(ctx, method, rawURL, body, headers)
 	}
-	parsed, err := url.Parse(rawURL)
-	if err != nil {
-		return nil, fmt.Errorf("parsing bluesky pds url: %w", err)
-	}
-	if err := netguard.ValidateURL(ctx, parsed, *b.pdsPolicy); err != nil {
-		return nil, err
-	}
-	return doRequestWithClient(ctx, b.pdsClient, method, rawURL, body, headers)
+	return blueskyGuardedRequest(ctx, b.pdsClient, *b.pdsPolicy, method, rawURL, body, headers)
 }
 
 func (b *BlueskyAdapter) doJSON(ctx context.Context, method, rawURL string, payload any, headers map[string]string) ([]byte, error) {
-	var body io.Reader
-	if payload != nil {
-		data, err := jsonMarshal(payload)
-		if err != nil {
-			return nil, fmt.Errorf("marshaling JSON: %w", err)
-		}
-		body = bytes.NewReader(data)
-	}
-	if headers == nil {
-		headers = make(map[string]string)
-	}
-	if _, ok := headers[headerContentType]; !ok {
-		headers[headerContentType] = contentTypeJSON
+	body, headers, err := jsonRequestBody(payload, headers)
+	if err != nil {
+		return nil, err
 	}
 	return b.doRequest(ctx, method, rawURL, body, headers)
 }
@@ -106,14 +89,7 @@ func blueskyDoBearerJSON[T any](ctx context.Context, adapter *BlueskyAdapter, me
 	body, err := adapter.doJSON(ctx, method, rawURL, payload, map[string]string{
 		headerAuthorization: bearerPrefix + accessToken,
 	})
-	if err != nil {
-		return nil, err
-	}
-	var result T
-	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, fmt.Errorf("decoding %s: %w", label, err)
-	}
-	return &result, nil
+	return decodeJSONResponse[T](body, err, label)
 }
 
 // PDSURL is the personal data server this adapter talks to.
@@ -135,14 +111,7 @@ func (b *BlueskyAdapter) CreateSession(ctx context.Context, handle, appPassword 
 		"password":   appPassword,
 	}
 
-	body, err := jsonMarshal(payload)
-	if err != nil {
-		return "", "", "", "", 0, err
-	}
-
-	respBody, err := b.doRequest(ctx, "POST", b.pdsURL+"/xrpc/com.atproto.server.createSession", bytes.NewReader(body), map[string]string{
-		headerContentType: contentTypeJSON,
-	})
+	respBody, err := b.doJSON(ctx, "POST", b.pdsURL+"/xrpc/com.atproto.server.createSession", payload, nil)
 	if err != nil {
 		return "", "", "", "", 0, fmt.Errorf("bluesky create session: %w", err)
 	}
@@ -575,6 +544,11 @@ func blueskyDIDDocumentURL(did string) (string, error) {
 }
 
 func blueskyGuardedGet(ctx context.Context, client *http.Client, policy netguard.URLPolicy, rawURL string) ([]byte, error) {
+	return blueskyGuardedRequest(ctx, client, policy, http.MethodGet, rawURL, nil, nil)
+}
+
+// blueskyGuardedRequest validates the target before the guarded client dials it.
+func blueskyGuardedRequest(ctx context.Context, client *http.Client, policy netguard.URLPolicy, method, rawURL string, body io.Reader, headers map[string]string) ([]byte, error) {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
 		return nil, fmt.Errorf("parsing bluesky pds url: %w", err)
@@ -582,7 +556,7 @@ func blueskyGuardedGet(ctx context.Context, client *http.Client, policy netguard
 	if err := netguard.ValidateURL(ctx, parsed, policy); err != nil {
 		return nil, err
 	}
-	return doRequestWithClient(ctx, client, http.MethodGet, rawURL, nil, nil)
+	return doRequestWithClient(ctx, client, method, rawURL, body, headers)
 }
 
 func blueskyPDSEndpoint(document []byte, expectedDID, expectedHandle string) (string, error) {

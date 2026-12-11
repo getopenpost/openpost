@@ -51,7 +51,8 @@ export function destinationAccountLabel(
 	return formatAccountPlatformLabel(
 		formatSocialAccountName(account.account_username, account.platform) ||
 			account.slug ||
-			account.account_id,
+			account.account_id ||
+			'',
 		destinationPlatformName(account)
 	);
 }

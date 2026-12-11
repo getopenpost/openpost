@@ -3228,7 +3228,10 @@
 	}
 
 	function accountUsesManualFormat(account: SocialAccount): boolean {
-		if (account.publishing_backend === 'zernio') return false;
+		if (account.publishing_backend === 'zernio') {
+			const resolved = capabilityResolver.resolvedCapabilities[account.id];
+			return Boolean(requestedOutputProfiles[account.id] || resolved?.format_selection_required);
+		}
 		return ['instagram', 'facebook', 'tiktok'].includes(getPlatformKey(account.platform));
 	}
 

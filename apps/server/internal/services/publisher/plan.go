@@ -541,6 +541,9 @@ func (s *Service) prepareOutputSettings(ctx context.Context, plan *deliveryPlan,
 		// evaluated above and is never part of a remote post.
 		delete(segment.settings, "attachment_requirement")
 		delete(segment.settings, "text_card")
+		// No Zernio output consumes per-file settings. Validation already
+		// checked authored options. Ignore null resets and thumbnail metadata.
+		segment.mediaSettings = nil
 		return nil
 	}
 	segment.settings = capabilities.NormalizeSegmentOutputSettings(account.Platform, plan.rendition.OutputProfile, plan.rendition.Profile, capabilityMedia(segment.media), plan.destinationMedia, segment.settings)

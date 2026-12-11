@@ -131,3 +131,10 @@ func TestPublishingConnectionNeverFallsBackToNative(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, decision(serverReadiness("verified")))
 }
+
+func TestConnectionDropsEmptyAndIrrelevantAttachmentSettings(t *testing.T) {
+	plan := &deliveryPlan{deliveryTarget: &deliveryTarget{account: &models.SocialAccount{Platform: "instagram", PublishingConnectionID: "external"}}}
+	segment := &preparedSegment{mediaSettings: []map[string]any{{"thumbnail_timestamp_ms": 1, "first_comment": nil}}, media: []models.MediaAttachment{{MimeType: "image/jpeg"}}}
+	require.NoError(t, (&Service{}).prepareOutputSettings(t.Context(), plan, segment))
+	require.Empty(t, segment.mediaSettings)
+}

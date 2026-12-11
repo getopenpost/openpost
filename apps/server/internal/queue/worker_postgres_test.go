@@ -42,7 +42,7 @@ func TestPostgresWorkersClaimDifferentDueJobsWithoutWaiting(t *testing.T) {
 	require.Equal(t, "first", lockedID)
 
 	storage := &recordingDeleteStorage{claimed: make(chan string, 1)}
-	worker := NewWorker(db, "worker-1", time.Second, nil, nil, storage)
+	worker := NewWorker(db, "worker-1", time.Second, Services{Storage: storage})
 	result := make(chan bool, 1)
 	go func() { result <- worker.processNextJobIfAvailable(ctx) }()
 

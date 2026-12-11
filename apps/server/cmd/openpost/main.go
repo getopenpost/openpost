@@ -898,54 +898,37 @@ func main() {
 			}
 			break
 		}
-		worker = queue.NewWorker(db, newWorkerID(), queue.IdleSafetyPoll, publishSvc, tokenManager, storage)
-		worker.SetWorkflowService(workflowService)
-		worker.SetFeedbackService(feedbackService)
-		worker.SetAnalyticsService(analyticsService)
-		worker.SetYouTubeProfileService(youtubeProfileService)
-		worker.SetBillingService(billingService)
-		worker.SetWaitlistService(waitlistService)
-		worker.SetBotIngressService(botIngressService)
-		worker.SetEngagementService(engagementService)
-		worker.SetMessagingService(messagingService)
+		workerServices := queue.Services{
+			Publisher: publishSvc, Tokens: tokenManager, Storage: storage,
+			Workflows: workflowService, Feedback: feedbackService, Analytics: analyticsService,
+			YouTubeProfile: youtubeProfileService, Billing: billingService, Waitlist: waitlistService,
+			BotIngress: botIngressService, Engagement: engagementService, Messaging: messagingService,
+			Notifications: notificationService, OrganizationOwnership: organizationOwnershipService,
+			Reposts: repostService, Video: videoProcessingService, Growth: growthService,
+			PublicationBuilder: publicationBuilderApplication, RepurposeSuggestions: repurposeSuggestions,
+			PlanningRuns: planningRuns, ImageGeneration: imageGeneration, PostImports: postImportService,
+			AccountPreflight: accountPreflightService, ExternalWebhooks: externalWebhookService,
+			Telemetry: telemetryRecorder, Diagnostics: diagnosticsReporter,
+		}
 		// Each lane claims its registered job kinds one at a time, so scheduled
 		// posts and inbox replies never wait behind builds, probes or sweeps.
-		worker.SetLane(jobregistry.LaneGeneral)
-		publishWorker := queue.NewWorker(db, newWorkerID(), queue.IdleSafetyPoll, publishSvc, tokenManager, storage)
-		publishWorker.SetLane(jobregistry.LanePublish)
-		publishWorker.SetTelemetry(telemetryRecorder)
-		publishWorker.SetDiagnosticsReporter(diagnosticsReporter)
-		collectionWorker := queue.NewWorker(db, newWorkerID(), queue.IdleSafetyPoll, nil, tokenManager, storage)
-		collectionWorker.SetLane(jobregistry.LaneInboxCollection)
-		collectionWorker.SetMessagingService(messagingService)
-		sendWorker := queue.NewWorker(db, newWorkerID(), queue.IdleSafetyPoll, nil, tokenManager, storage)
-		sendWorker.SetLane(jobregistry.LaneInboxSend)
-		sendWorker.SetMessagingService(messagingService)
-		sendWorker.SetEngagementService(engagementService)
-		planningWorker := queue.NewWorker(db, newWorkerID(), queue.IdleSafetyPoll, nil, tokenManager, storage)
-		planningWorker.SetLane(jobregistry.LanePlanning)
-		planningWorker.SetPlanningRunsService(planningRuns)
-		planningWorker.SetTelemetry(telemetryRecorder)
-		planningWorker.SetDiagnosticsReporter(diagnosticsReporter)
-		mediaVerifyWorker := queue.NewWorker(db, newWorkerID(), queue.IdleSafetyPoll, nil, tokenManager, storage)
-		mediaVerifyWorker.SetLane(jobregistry.LaneMediaVerify)
-		mediaVerifyWorker.SetTelemetry(telemetryRecorder)
-		mediaVerifyWorker.SetDiagnosticsReporter(diagnosticsReporter)
-		laneWorkers = inboxWorkers{publishWorker, collectionWorker, sendWorker, planningWorker, mediaVerifyWorker}
-
-		worker.SetNotificationService(notificationService)
-		worker.SetOrganizationOwnershipService(organizationOwnershipService)
-		worker.SetRepostService(repostService)
-		worker.SetVideoProcessingService(videoProcessingService)
-		worker.SetGrowthService(growthService)
-		worker.SetPostImportService(postImportService)
-		worker.SetPublicationBuilderService(publicationBuilderApplication)
-		worker.SetRepurposeSuggestionsService(repurposeSuggestions)
-		worker.SetImageGenerationService(imageGeneration)
-		worker.SetAccountPreflightService(accountPreflightService)
-		worker.SetExternalWebhookService(externalWebhookService)
-		worker.SetTelemetry(telemetryRecorder)
-		worker.SetDiagnosticsReporter(diagnosticsReporter)
+		newLaneWorker := func(lane jobregistry.Lane) *queue.BackgroundWorker {
+			services := workerServices
+			if lane == jobregistry.LaneInboxCollection || lane == jobregistry.LaneInboxSend {
+				services.Telemetry, services.Diagnostics = nil, nil
+			}
+			laneWorker := queue.NewWorker(db, newWorkerID(), queue.IdleSafetyPoll, services)
+			laneWorker.SetLane(lane)
+			return laneWorker
+		}
+		worker = newLaneWorker(jobregistry.LaneGeneral)
+		laneWorkers = inboxWorkers{
+			newLaneWorker(jobregistry.LanePublish),
+			newLaneWorker(jobregistry.LaneInboxCollection),
+			newLaneWorker(jobregistry.LaneInboxSend),
+			newLaneWorker(jobregistry.LanePlanning),
+			newLaneWorker(jobregistry.LaneMediaVerify),
+		}
 		for _, laneWorker := range append(inboxWorkers{worker}, laneWorkers...) {
 			if err := laneWorker.ValidateExecutors(); err != nil {
 				fatalWithDiagnostics(diagnosticsReporter, err)

@@ -177,7 +177,7 @@ func (h *OAuthHandler) ListProviders(api huma.API) {
 					return nil, huma.Error500InternalServerError("failed to read publishing connections")
 				}
 				for i := range infos {
-					if infos[i].Platform == capabilities.ProviderInstagram {
+					if capabilities.SupportsZernio(infos[i].Platform) && infos[i].InstallationID == "" {
 						infos[i].ZernioAvailable = true
 						infos[i].ZernioServerKey = h.zernio.ForWorkspace(input.WorkspaceID) != ""
 						infos[i].ZernioConfigured = configured

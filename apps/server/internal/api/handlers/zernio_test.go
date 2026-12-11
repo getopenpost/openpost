@@ -27,8 +27,9 @@ import (
 const zernioSecret = "temporary-secret-for-redaction"
 
 type zernioStub struct {
-	calls int
-	fail  bool
+	destinations []zernio.Destination
+	calls        int
+	fail         bool
 }
 
 func (stub *zernioStub) Discover(_ context.Context, key string) (zernio.Identity, []zernio.Destination, error) {
@@ -39,7 +40,11 @@ func (stub *zernioStub) Discover(_ context.Context, key string) (zernio.Identity
 	if key != zernioSecret {
 		return zernio.Identity{}, nil, zernio.ErrUnauthorized
 	}
-	return zernio.Identity{UserID: "remote", WorkspaceID: "team"}, []zernio.Destination{{ID: "destination", PlatformUserID: "ig", ProfileID: "profile", Username: "ada"}}, nil
+	destinations := stub.destinations
+	if destinations == nil {
+		destinations = []zernio.Destination{{Platform: "instagram", ID: "destination", PlatformUserID: "ig", ProfileID: "profile", Username: "ada"}}
+	}
+	return zernio.Identity{UserID: "remote", WorkspaceID: "team"}, destinations, nil
 }
 
 func TestZernioWorkspaceRoutes(t *testing.T) {
@@ -226,17 +231,16 @@ func TestServerZernioKeyRequiresInstanceAdminAndMatchingWorkspace(t *testing.T) 
 		require.NotContains(t, response.Body.String(), zernioSecret)
 		var providers []ProviderInfo
 		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &providers))
-		count := 0
+		var names []string
 		for _, p := range providers {
 			if p.ZernioServerKey {
-				require.Equal(t, "instagram", p.Platform)
-				count++
+				names = append(names, p.Platform)
 			}
 		}
 		if id == "ws-1" {
-			require.Equal(t, 1, count)
+			require.ElementsMatch(t, []string{"instagram", "facebook", "linkedin", "x", "threads", "bluesky", "tiktok", "youtube", "telegram", "discord", "googlebusiness", "pinterest"}, names)
 		} else {
-			require.Zero(t, count)
+			require.Empty(t, names)
 		}
 		discovered := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/zernio/discover", map[string]string{"workspace_id": id})
 		require.NotContains(t, discovered.Body.String(), zernioSecret)
@@ -246,4 +250,78 @@ func TestServerZernioKeyRequiresInstanceAdminAndMatchingWorkspace(t *testing.T) 
 			require.Equal(t, 400, discovered.Code)
 		}
 	}
+}
+
+func TestZernioOneKeySchedulesAcrossNetworks(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := newMCPTestServerOnDB(t, testdb.New(t), nil).db
+	e := echo.New()
+	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
+	oauth := NewOAuthHandler(db, crypto.NewTokenEncryptor("test-master-key"), nil, browserSessionTestAuthenticator(), false, "")
+	remote := &zernioStub{}
+	networks := []string{"facebook", "threads", "linkedin", "x", "bluesky", "discord", "telegram", "googlebusiness", "instagram", "pinterest", "youtube", "tiktok"}
+	ids := make([]string, 0, len(networks))
+	for _, network := range networks {
+		id := "z-" + network
+		ids = append(ids, id)
+		remote.destinations = append(remote.destinations, zernio.Destination{ID: id, Platform: network, PlatformUserID: "same", ProfileID: "one", Username: "ada"})
+	}
+	oauth.registerZernio(api, remote)
+	h := NewPublicationHandler(db, testAuthenticator{}, nil)
+	h.SetTextCardStorage(mediastore.NewLocalStorage(t.TempDir(), ""))
+	h.SetProviderReadiness(providerreadiness.NewService(providerreadiness.NewRepository(db), providerreadiness.ServiceOptions{DefaultControl: providerreadiness.RuntimeControlStateEnabled}))
+	h.RegisterRoutes(api)
+	_, err := db.ExecContext(ctx, "UPDATE users SET is_admin = TRUE WHERE id='user-1'")
+	require.NoError(t, err)
+	imported := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/zernio/import", map[string]any{"workspace_id": "ws-1", "api_key": zernioSecret, "account_ids": ids})
+	require.Equal(t, 200, imported.Code, imported.Body.String())
+	var result struct {
+		Accounts []publishingconnections.Account
+	}
+	require.NoError(t, json.Unmarshal(imported.Body.Bytes(), &result))
+	require.Len(t, result.Accounts, len(networks))
+	_, err = db.ExecContext(ctx, "UPDATE users SET is_admin = FALSE WHERE id='user-1'")
+	require.NoError(t, err)
+	for _, item := range []*models.MediaAttachment{
+		{ID: "photo", WorkspaceID: "ws-1", FilePath: "test.png", MimeType: "image/png", Size: 1 << 20, Width: 1080, Height: 1080, ProcessingStatus: "ready"},
+		{ID: "video", FileHash: "video-hash", WorkspaceID: "ws-1", FilePath: "test.mp4", MimeType: "video/mp4", Size: 4 << 20, Width: 1080, Height: 1920, DurationMS: 15000, ProcessingStatus: "ready"},
+	} {
+		_, err = db.NewInsert().Model(item).Exec(ctx)
+		require.NoError(t, err)
+	}
+	for i, account := range result.Accounts {
+		require.Equal(t, networks[i], account.Platform)
+		t.Run(account.Platform, func(t *testing.T) {
+			segment := map[string]any{"body": "Orchard in bloom"}
+			rendition := map[string]any{"social_account_id": account.SocialAccountID}
+			profile := "short_text"
+			switch account.Platform {
+			case "instagram", "pinterest":
+				profile = "image_post"
+				segment["media"] = []map[string]string{{"media_id": "photo"}}
+				if account.Platform == "pinterest" {
+					rendition["settings"] = map[string]any{"board_id": "123"}
+				}
+			case "youtube", "tiktok":
+				profile = "short_video"
+				segment["media"] = []map[string]string{{"media_id": "video"}}
+				rendition["title"] = "Orchard"
+				rendition["settings"] = map[string]any{"privacy": "unlisted"}
+				if account.Platform == "tiktok" {
+					rendition["settings"] = map[string]any{"privacy_level": "SELF_ONLY", "content_preview_confirmed": true, "express_consent_given": true}
+				}
+			}
+			created := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/publications", map[string]any{
+				"workspace_id": "ws-1", "content_profile": profile, "source_text": "Orchard in bloom", "title": "Orchard",
+				"scheduled_at": time.Now().UTC().Add(time.Hour), "segments": []map[string]any{segment}, "renditions": []map[string]any{rendition},
+			})
+			require.Equal(t, 200, created.Code, created.Body.String())
+			var pub PublicationResponse
+			require.NoError(t, json.Unmarshal(created.Body.Bytes(), &pub))
+			res := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/publications/"+pub.ID+"/schedule", map[string]any{"expected_revision": pub.Revision})
+			require.Equal(t, 200, res.Code, res.Body.String())
+		})
+	}
+	require.Equal(t, 1, remote.calls)
 }

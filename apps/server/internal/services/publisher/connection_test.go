@@ -109,7 +109,7 @@ func TestPublishingConnectionNeverFallsBackToNative(t *testing.T) {
 	_, err := srv.service.tm.GetValidAccessToken(ctx, account.ID)
 	require.Error(t, err)
 	decision := func(service *providerreadiness.Service) bool {
-		capability := publisherRenditionCapability(&account, &models.Rendition{OutputProfile: "instagram.feed"})
+		capability := publisherRenditionCapability(&account, &models.Rendition{Profile: models.ContentProfileImagePost, OutputProfile: "instagram.feed"})
 		return service.DecideAccountPublication(ctx, account, capability, providerreadiness.OperationPublishScheduled, providerreadiness.ExecutionIntentProduction, "").Publishable
 	}
 	require.True(t, decision(srv.service.readiness))

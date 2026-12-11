@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/config"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform/zernio"
@@ -32,13 +33,14 @@ type Service struct {
 }
 
 type Account struct {
+	Platform        string `json:"platform"`
 	ID              string `json:"id"`
 	Username        string `json:"username"`
 	Connected       bool   `json:"connected"`
 	SocialAccountID string `json:"social_account_id,omitempty"`
 }
 
-var ErrDiscovery = errors.New("could not load Instagram accounts from Zernio")
+var ErrDiscovery = errors.New("could not load accounts from Zernio")
 
 func (s Service) Discover(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, key string) ([]Account, error) {
 	return s.sync(ctx, actor, workspaceID, key, nil)
@@ -152,7 +154,7 @@ func (s Service) verify(ctx context.Context, actor workspaceaccess.ActorFacts, b
 func present(accounts []*models.SocialAccount) []Account {
 	result := make([]Account, 0, len(accounts))
 	for _, a := range accounts {
-		item := Account{ID: a.BackendAccountID, Username: a.AccountUsername, Connected: a.IsActive}
+		item := Account{Platform: a.Platform, ID: a.BackendAccountID, Username: a.AccountUsername, Connected: a.IsActive}
 		if a.IsActive {
 			item.SocialAccountID = a.ID
 		}
@@ -226,7 +228,7 @@ func validDestination(d zernio.Destination, key string) bool {
 			return false
 		}
 	}
-	return d.ID != "" && d.PlatformUserID != "" && d.ProfileID != "" && d.Username != ""
+	return capabilities.SupportsZernio(d.Platform) && d.ID != "" && d.PlatformUserID != "" && d.ProfileID != "" && d.Username != ""
 }
 
 // Keep profile scope alongside the last verified account capabilities.
@@ -236,7 +238,7 @@ func (c connection) bind(a *models.SocialAccount, d zernio.Destination) (*models
 		ProfileID string `json:"zernio_profile_id"`
 	}
 	if a != nil {
-		if a.Platform != "instagram" || a.AccountID != d.PlatformUserID || json.Unmarshal([]byte(a.CapabilityState), &state) != nil || state.ProfileID != d.ProfileID {
+		if a.Platform != d.Platform || a.AccountID != d.PlatformUserID || json.Unmarshal([]byte(a.CapabilityState), &state) != nil || state.ProfileID != d.ProfileID {
 			return nil, ErrConflict
 		}
 		return a, nil
@@ -248,7 +250,7 @@ func (c connection) bind(a *models.SocialAccount, d zernio.Destination) (*models
 	}
 	return &models.SocialAccount{
 		WorkspaceID: c.WorkspaceID, PublishingBackend: c.Backend, PublishingConnectionID: c.ID, BackendAccountID: d.ID,
-		Platform: "instagram", AccountID: d.PlatformUserID, CapabilityState: string(encoded),
+		Platform: d.Platform, AccountID: d.PlatformUserID, CapabilityState: string(encoded),
 	}, nil
 }
 

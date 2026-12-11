@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,7 +51,7 @@ func failed(ref string) (platform.PublishResult, error) {
 	return platform.PublishResult{
 		ProviderReference: ref, ProviderState: "failed",
 		SubmissionState: platform.PublishSubmissionRejected, RetrySafety: platform.PublishRetryNever,
-	}, errors.New("failed to publish the Instagram post through Zernio")
+	}, errors.New("failed to publish the post through Zernio")
 }
 
 func (p *publisher) ReconcilePublish(ctx context.Context, _, _, ref string) (platform.PublishResult, error) {
@@ -107,27 +108,52 @@ func (p *publisher) reconcile(ctx context.Context, ref string) (platform.Publish
 
 func (p *publisher) outcome(current post, ref string) (platform.PublishResult, error) {
 	for _, leg := range current.Platforms {
-		if leg.Platform != "instagram" || leg.AccountID != p.destination {
+		if leg.Platform != remoteNetwork(p.network) || leg.AccountID != p.destination {
 			continue
 		}
 		switch leg.Status {
 		case "failed", "cancelled":
 			return failed(ref)
 		case "published":
-			if !identifier.MatchString(leg.PlatformPostID) || strings.Contains(leg.PlatformPostID, p.key) {
+			if !socialIdentifier.MatchString(leg.PlatformPostID) || strings.Contains(leg.PlatformPostID, p.key) {
 				return pending(ref), nil
 			}
 			result := platform.AcceptedPublishResult(leg.PlatformPostID)
 			result.ProviderReference, result.ProviderState = ref, "published"
-			u, err := url.Parse(leg.PlatformPostURL)
-			if err == nil && u.Scheme == "https" && u.User == nil && (u.Host == "www.instagram.com" || u.Host == "instagram.com") {
-				u.RawQuery, u.Fragment, u.ForceQuery = "", "", false
-				if !strings.Contains(u.Path, p.key) && !strings.Contains(u.String(), p.key) {
-					result.ExternalURL = u.String()
-				}
-			}
+			result.ExternalURL = p.permalink(leg.PlatformPostURL)
 			return result, nil
 		}
 	}
 	return pending(ref), nil
+}
+
+// Retain only public network permalinks. Query parameters may carry tracking
+// data or credentials, so keep only the identifiers needed to open the post.
+var permalinkHosts = map[string][]string{
+	"instagram": {"instagram.com"}, "facebook": {"facebook.com", "fb.watch"},
+	"linkedin": {"linkedin.com"}, "x": {"x.com", "twitter.com"},
+	"threads": {"threads.net", "threads.com"}, "bluesky": {"bsky.app"},
+	"telegram": {"t.me"}, "discord": {"discord.com"},
+	"pinterest": {"pinterest.com", "pin.it"}, "googlebusiness": {"google.com", "maps.google.com", "search.google.com", "business.google.com", "maps.app.goo.gl", "g.co"},
+	"youtube": {"youtube.com", "youtu.be"}, "tiktok": {"tiktok.com"},
+}
+
+func (p *publisher) permalink(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil || !slices.Contains(permalinkHosts[p.network], strings.TrimPrefix(u.Host, "www.")) || strings.Contains(u.Path, p.key) {
+		return ""
+	}
+	query := url.Values{}
+	if p.network == "youtube" || p.network == "facebook" {
+		for _, k := range []string{"v", "story_fbid", "id", "fbid"} {
+			if v := u.Query().Get(k); identifier.MatchString(v) {
+				query.Set(k, v)
+			}
+		}
+	}
+	u.RawQuery, u.Fragment, u.ForceQuery = query.Encode(), "", false
+	if strings.Contains(u.String(), p.key) {
+		return ""
+	}
+	return u.String()
 }

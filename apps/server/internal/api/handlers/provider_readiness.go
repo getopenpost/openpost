@@ -144,7 +144,7 @@ func (h *ProviderReadinessHandler) buildProviderReadiness(
 		}
 		catalog := capabilities.All()
 		if account.PublishingConnectionID != "" {
-			catalog = []capabilities.Capability{capabilities.ZernioInstagram()}
+			catalog = capabilities.ZernioCatalog(provider)
 		}
 		for _, capability := range catalog {
 			if capability.Provider != provider {

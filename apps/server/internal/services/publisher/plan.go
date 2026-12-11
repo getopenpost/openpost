@@ -133,6 +133,10 @@ func (s *Service) nativeProvider(account *models.SocialAccount) (platform.Publis
 }
 
 func publisherRenditionCapability(account *models.SocialAccount, rendition *models.Rendition) capabilities.Capability {
+	if account.PublishingConnectionID != "" {
+		capability, _ := capabilities.ZernioCapability(account.Platform, rendition.Profile, rendition.OutputProfile)
+		return capability
+	}
 	if capability, found := capabilities.FindOutput(account.Platform, rendition.OutputProfile); found {
 		return capability
 	}
@@ -278,7 +282,7 @@ func (s *Service) buildDeliveryPlan(
 		return nil, err
 	}
 	if plan.account.PublishingConnectionID != "" && len(plan.segments) != 1 {
-		return nil, fmt.Errorf("expected one Instagram feed image for Zernio")
+		return nil, fmt.Errorf("expected one post segment for Zernio")
 	}
 	for i := range plan.segments {
 		segment := &plan.segments[i]
@@ -530,12 +534,13 @@ func (s *Service) validatePreparedSegment(ctx context.Context, plan *deliveryPla
 func (s *Service) prepareOutputSettings(ctx context.Context, plan *deliveryPlan, segment *preparedSegment) error {
 	account := plan.account
 	if account.PublishingConnectionID != "" {
-		if issues := capabilities.ZernioSettingsIssues(segment.settings); len(issues) != 0 {
+		if issues := capabilities.ZernioSettingsIssues(plan.readiness.capability, segment.settings); len(issues) != 0 {
 			return fmt.Errorf("publishing settings: %s", issues[0].Message)
 		}
 		// Shared authorship metadata (e.g. attachment requirements) is
 		// evaluated above and is never part of a remote post.
-		segment.settings = nil
+		delete(segment.settings, "attachment_requirement")
+		delete(segment.settings, "text_card")
 		return nil
 	}
 	segment.settings = capabilities.NormalizeSegmentOutputSettings(account.Platform, plan.rendition.OutputProfile, plan.rendition.Profile, capabilityMedia(segment.media), plan.destinationMedia, segment.settings)

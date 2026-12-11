@@ -255,19 +255,18 @@ func (s *Service) DecideAccountPublication(
 	authorization, err := s.authorizationForAccount(ctx, account, s.decisionTime())
 	err = errors.Join(err, referenceErr)
 	if account.PublishingConnectionID != "" {
-		// This backend owns its Instagram app and scopes. Keep runtime controls
-		// and workspace authorization, without borrowing native Meta evidence.
+		// Use the backend binding and runtime controls independently of native OAuth.
 		if authorization.serverKeyFingerprint != "" && authorization.serverKeyFingerprint != s.zernioKeyFingerprint {
 			authorization = AuthorizationEvidence{State: AuthorizationStateReconnectRequired}
 		}
-		feed := capabilities.ZernioInstagram()
+		feed, supported := capabilities.ZernioCapability(account.Platform, capability.Profile, capability.OutputProfile)
 		if err != nil || s.managedProduction || intent != ExecutionIntentProduction ||
-			account.PublishingBackend != models.PublishingBackendZernio || account.Platform != feed.Provider || capability.OutputProfile != feed.OutputProfile || capability.Profile != feed.Profile {
+			account.PublishingBackend != models.PublishingBackendZernio || !supported || account.Platform != capability.Provider {
 			return UnavailableDecision(operation)
 		}
 		fingerprint, _ := digestJSON([]string{account.PublishingBackend, "v2", account.PublishingConnectionID})
 		config := RuntimeConfiguration{Provider: account.Platform, ProviderEnvironment: s.providerEnv, AppFingerprint: fingerprint}
-		const mode = "instagram.zernio"
+		mode := account.Platform + ".zernio"
 		contract, err := PublicationContract(feed, operation, false, account.PublishingBackend, mode)
 		if err != nil {
 			return UnavailableDecision(operation)

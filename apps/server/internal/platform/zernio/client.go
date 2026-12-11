@@ -1,4 +1,4 @@
-// Package zernio implements the API-key-backed Instagram publishing path.
+// Package zernio implements the API-key-backed publishing path for self-hosted accounts.
 package zernio
 
 import (

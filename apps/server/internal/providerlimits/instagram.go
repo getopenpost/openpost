@@ -20,9 +20,6 @@ const (
 // https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media
 const InstagramAltTextMaxCharacters = 1000
 
-// https://docs.zernio.com/platforms/instagram (verified 2026-12-11).
-const ZernioInstagramImageMaxBytes = 8 * 1024 * 1024
-
 // ValidateInstagramAltText checks alt text projected onto an Instagram
 // image container. It counts code points, matching the capability
 // catalogue's Instagram text counter.

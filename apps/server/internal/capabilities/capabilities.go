@@ -1054,10 +1054,39 @@ func selectDestinationCapability(catalog []Capability, provider string, input Re
 }
 
 func destinationCapabilityScore(candidate Capability, input ResolveInput, shape, preset string) int {
-	return destinationMediaShapeScore(candidate, shape) +
+	return destinationMediaFitScore(candidate, input.Segments) +
+		destinationMediaShapeScore(candidate, shape) +
 		destinationThreadScore(candidate, len(input.Segments)) +
 		destinationPresetScore(candidate, preset, len(input.Segments)) +
 		destinationSourceShapeScore(candidate, input, shape)
+}
+
+// destinationMediaFitScore rules out formats that cannot take the attached
+// media. Shapes are coarse (one video and a video carousel share a shape), so
+// the other scores can tie between a format that fits and one that fails
+// validation on media count or type. A segment without media is skipped:
+// missing media is something to add, not a reason to pick another format.
+func destinationMediaFitScore(candidate Capability, segments []ResolveSegment) int {
+	const unfit = -400
+	for _, segment := range destinationSegments(segments, destinationSegmentStrategy(candidate, len(segments))) {
+		if len(segment.Media) == 0 {
+			continue
+		}
+		if !mediaFits(candidate.Media, segment.Media) {
+			return unfit
+		}
+	}
+	return 0
+}
+
+func mediaFits(constraint MediaConstraint, media []MediaItem) bool {
+	return len(media) >= constraint.MinCount && len(media) <= constraint.MaxCount && mediaTypesAccepted(constraint, media)
+}
+
+func mediaTypesAccepted(constraint MediaConstraint, media []MediaItem) bool {
+	return constraint.MaxCount > 0 && (len(constraint.AllowedMIMEs) == 0 || !slices.ContainsFunc(media, func(item MediaItem) bool {
+		return !mimeAllowed(item.MimeType, constraint.AllowedMIMEs)
+	}))
 }
 
 func destinationMediaShapeScore(candidate Capability, shape string) int {
@@ -1143,14 +1172,20 @@ func destinationSourceShapeScore(candidate Capability, input ResolveInput, shape
 }
 
 func destinationVideoShapeScore(candidate Capability, segments []ResolveSegment) int {
+	score := 0
+	// A video goes to the provider's video format rather than a media post
+	// that merely accepts video, such as Telegram media.
+	if candidate.Profile == models.ContentProfileShortVideo || candidate.Profile == models.ContentProfileLongVideo {
+		score += 30
+	}
 	shortForm := sourceLooksShortForm(segments)
 	if candidate.Profile == models.ContentProfileShortVideo && shortForm {
-		return 45
+		score += 45
 	}
 	if candidate.Provider == ProviderYouTube && candidate.Profile == models.ContentProfileLongVideo && !shortForm {
-		return 45
+		score += 45
 	}
-	return 0
+	return score
 }
 
 func sourceLooksShortForm(segments []ResolveSegment) bool {
@@ -1970,7 +2005,7 @@ func validateCapability(capability Capability, body, title, description string, 
 		issues = append(issues, ValidationIssue{
 			Severity: "error",
 			Code:     "media_count",
-			Message:  fmt.Sprintf("Remove media until this destination has no more than %d item(s).", capability.Media.MaxCount),
+			Message:  mediaCountMessage(capability, media),
 			Provider: provider,
 			Profile:  profile,
 			Field:    "media",
@@ -2039,6 +2074,30 @@ func missingMediaMessage(capability Capability) string {
 	default:
 		return fmt.Sprintf("Add at least %d media item(s).", capability.Media.MinCount)
 	}
+}
+
+func mediaCountMessage(capability Capability, media []MediaItem) string {
+	if capability.Media.MaxCount > 0 {
+		return fmt.Sprintf("Remove media until this destination has no more than %d item(s).", capability.Media.MaxCount)
+	}
+	// Name the gap only when the built-in catalog proves no format of this
+	// provider accepts the media. Connector catalogs are not known here.
+	builtIn, supported := false, false
+	for _, candidate := range All() {
+		if candidate.Provider != capability.Provider {
+			continue
+		}
+		builtIn = true
+		supported = supported || mediaTypesAccepted(candidate.Media, media)
+	}
+	if supported || !builtIn {
+		return "This format is text only. Remove the media or choose a format that supports it."
+	}
+	kind := "this media"
+	if slices.ContainsFunc(media, func(item MediaItem) bool { return strings.HasPrefix(item.MimeType, "video/") }) {
+		kind = "video"
+	}
+	return fmt.Sprintf("%s does not support %s. Remove it for this destination.", ProviderDisplayName(capability.Provider), kind)
 }
 
 //nolint:gocyclo

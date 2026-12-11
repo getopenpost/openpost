@@ -293,3 +293,78 @@ func TestBlueskyGIFValidation(t *testing.T) {
 	}, nil)
 	requireIssueCode(t, tooLarge, "media_size")
 }
+
+func TestResolveSingleLandscapeVideoPicksVideoFormat(t *testing.T) {
+	video := MediaItem{ID: "video", MimeType: "video/mp4", Width: 1920, Height: 1080, DurationMS: 24_000}
+	for provider, want := range map[string]string{
+		ProviderThreads:   "threads.video",
+		ProviderInstagram: "instagram.reel",
+		ProviderTelegram:  "telegram.video",
+		ProviderYouTube:   "youtube.video",
+	} {
+		resolved := Resolve(provider, ResolveInput{Intent: IntentPost, Segments: []ResolveSegment{{ID: "segment", Body: "Launch", Media: []MediaItem{video}}}})
+		if resolved.OutputProfile != want {
+			t.Errorf("%s resolved %s, want %s", provider, resolved.OutputProfile, want)
+		}
+		for _, issue := range resolved.Issues {
+			if issue.Field == "media" {
+				t.Errorf("%s media issue: %s", provider, issue.Message)
+			}
+		}
+	}
+}
+
+func TestTextOnlyFormatExplainsUnsupportedMedia(t *testing.T) {
+	video := MediaItem{ID: "video", MimeType: "video/mp4", Width: 1920, Height: 1080}
+	image := MediaItem{ID: "image", MimeType: "image/png", Width: 800, Height: 600}
+	for _, tc := range []struct {
+		media MediaItem
+		want  string
+	}{
+		{video, "dev/null does not support video. Remove it for this destination."},
+		{image, "This format is text only. Remove the media or choose a format that supports it."},
+	} {
+		issues := Validate(ProviderDevNull, models.ContentProfileShortText, "Ship it", "", "", []MediaItem{tc.media}, nil)
+		if !slices.ContainsFunc(issues, func(issue ValidationIssue) bool { return issue.Message == tc.want }) {
+			t.Errorf("%s: issues %+v do not contain %q", tc.media.MimeType, issues, tc.want)
+		}
+	}
+}
+
+// Every provider must pick a format that accepts the attached media whenever
+// one exists, whatever order the catalog lists its formats in.
+func TestResolvePicksAFormatThatTakesTheMediaWhenOneExists(t *testing.T) {
+	image := func(id string) MediaItem {
+		return MediaItem{ID: id, MimeType: "image/jpeg", Width: 1080, Height: 1080, Size: 200_000}
+	}
+	landscape := MediaItem{ID: "landscape", MimeType: "video/mp4", Width: 1920, Height: 1080, DurationMS: 24_000, Size: 5_000_000}
+	portrait := MediaItem{ID: "portrait", MimeType: "video/mp4", Width: 1080, Height: 1920, DurationMS: 24_000, Size: 5_000_000}
+	sources := map[string][]MediaItem{
+		"one image":       {image("a")},
+		"two images":      {image("a"), image("b")},
+		"landscape video": {landscape},
+		"portrait video":  {portrait},
+		"image and video": {image("a"), landscape},
+	}
+	providers := []string{}
+	for _, capability := range All() {
+		if !slices.Contains(providers, capability.Provider) {
+			providers = append(providers, capability.Provider)
+		}
+	}
+	for _, provider := range providers {
+		for name, media := range sources {
+			if !slices.ContainsFunc(All(), func(capability Capability) bool {
+				return capability.Provider == provider && mediaFits(capability.Media, media)
+			}) {
+				continue
+			}
+			resolved := Resolve(provider, ResolveInput{Intent: IntentPost, Segments: []ResolveSegment{{ID: "segment", Body: "Launch", Media: media}}})
+			for _, issue := range resolved.Issues {
+				if slices.Contains([]string{"media_required", "media_count", "media_mime"}, issue.Code) {
+					t.Errorf("%s with %s resolved %s: %s", provider, name, resolved.OutputProfile, issue.Message)
+				}
+			}
+		}
+	}
+}

@@ -83,6 +83,7 @@ var appBuilders = map[string]appBuilder{
 		}
 		return NewPixelfedAdapter(app.ClientID, app.ClientSecret, app.RedirectURI, app.InstanceURL), nil
 	},
+	providerSlack: func(_ AppConfig, _ RegistryOptions) (Adapter, error) { return &SlackAdapter{}, nil },
 	providerBluesky: func(_ AppConfig, _ RegistryOptions) (Adapter, error) {
 		return NewBlueskyAdapter(""), nil
 	},

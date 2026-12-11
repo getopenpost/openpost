@@ -23,6 +23,7 @@ const (
 
 	providerBluesky        = "bluesky"
 	providerDevNull        = "devnull"
+	providerSlack          = "slack"
 	providerDiscord        = "discord"
 	providerFacebook       = "facebook"
 	providerGoogleBusiness = "googlebusiness"

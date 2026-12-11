@@ -401,13 +401,16 @@ func OperationContract(provider string, operation Operation, enforceCertificatio
 	}
 	requirements := Requirements{
 		RequireConfiguration:         true,
-		RequireAuthorization:         provider == capabilities.ProviderPinterest,
+		RequireAuthorization:         provider == capabilities.ProviderPinterest || provider == capabilities.ProviderGoogleBusiness,
 		RequireProductionDeployment:  enforceCertification,
 		RequireProductionProviderApp: enforceCertification,
 		RequireApproval:              enforceCertification,
 		RequireLocalEvidence:         enforceCertification,
 		RequireLiveEvidence:          enforceCertification,
 		AllowTrialExecution:          enforceCertification && provider == capabilities.ProviderPinterest,
+	}
+	if provider == capabilities.ProviderGoogleBusiness {
+		requirements.RequiredScopes = scopes
 	}
 	if enforceCertification {
 		if provider == capabilities.ProviderPinterest {
@@ -475,6 +478,16 @@ func normalizedPolicyToken(value, fallback string) string {
 // RequiredScopesForSubject binds authorization evidence to account kind,
 // output, operation, and provider policy rather than a provider-wide union.
 func RequiredScopesForSubject(subject Subject) []string {
+	if !subject.Operation.IsPublish() {
+		return accountOperationScopes(subject)
+	}
+	return publicationScopes(subject)
+}
+
+func accountOperationScopes(subject Subject) []string {
+	if subject.Provider == capabilities.ProviderGoogleBusiness && subject.Operation == OperationAnalytics {
+		return []string{"https://www.googleapis.com/auth/business.manage"}
+	}
 	if subject.Provider == capabilities.ProviderPinterest {
 		switch subject.Operation {
 		case OperationDiscover:
@@ -483,9 +496,10 @@ func RequiredScopesForSubject(subject Subject) []string {
 			return []string{"pins:read", "user_accounts:read"}
 		}
 	}
-	if !subject.Operation.IsPublish() {
-		return nil
-	}
+	return nil
+}
+
+func publicationScopes(subject Subject) []string {
 	switch subject.Provider {
 	case capabilities.ProviderFacebook:
 		return []string{"pages_manage_posts", "pages_read_engagement"}

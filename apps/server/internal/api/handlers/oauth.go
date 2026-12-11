@@ -78,7 +78,7 @@ const lastGrantDestinationMessage = "this is the last destination for this autho
 var errLastGrantDestination = errors.New("last active oauth grant destination")
 
 type OAuthHandler struct {
-	zernioAvailable              bool
+	selfHostedConnections        bool
 	zernio                       config.ZernioKey
 	db                           *bun.DB
 	crypto                       *crypto.TokenEncryptor

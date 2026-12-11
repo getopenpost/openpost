@@ -968,12 +968,13 @@ func (h *PublicationHandler) resolveRenditionCapability(
 		resolveSegments = append(resolveSegments, capabilities.ResolveSegment{ID: publicationFirstNonEmpty(source.ID, fmt.Sprintf("segment-%d", position+1)), Body: body, Title: title, URL: uri, Media: h.capabilityMediaItems(ctx, db, mediaInputs)})
 	}
 	resolveInput := capabilities.ResolveInput{
-		Intent:                 publication.Intent,
-		CreationPreset:         publicationFirstNonEmpty(publication.CreationPreset, publication.Intent),
-		RequestedOutputProfile: input.OutputProfile,
-		SourceURL:              publication.SourceURL,
-		Segments:               resolveSegments,
-		Settings:               input.Settings,
+		DestinationSegmentCount: len(input.Segments),
+		Intent:                  publication.Intent,
+		CreationPreset:          publicationFirstNonEmpty(publication.CreationPreset, publication.Intent),
+		RequestedOutputProfile:  input.OutputProfile,
+		SourceURL:               publication.SourceURL,
+		Segments:                resolveSegments,
+		Settings:                input.Settings,
 	}
 	// Source overrides still describe a joined authored inventory, even though
 	// their effective text and media have already been projected above.

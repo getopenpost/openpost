@@ -77,7 +77,7 @@ func TestDiscover(t *testing.T) {
 		exchange{request: "GET /v2/auth/verify", status: 200, body: verified},
 		exchange{request: "GET /v2/accounts?limit=100", status: 200, body: `{"pagination":{"hasMore":true,"nextCursor":"p+/="},"data":[` +
 			strings.Replace(eligible, "connected", "parked", 1) + "," +
-			strings.Replace(eligible, "instagram", "slack", 1) + "," +
+			strings.Replace(eligible, "instagram", "unknown", 1) + "," +
 			strings.Replace(eligible, "true", "false", 1) + "," +
 			strings.Replace(eligible, "dest", "blocked", 1) + `]}`},
 		exchange{request: "GET /v2/accounts/blocked/health", status: 200, body: strings.Replace(strings.Replace(health, "dest", "blocked", 1), `"canPost":true`, `"canPost":false`, 1)},
@@ -115,4 +115,20 @@ func TestNoRedirects(t *testing.T) {
 	_, _, err := c.Discover(t.Context(), "secret")
 	require.Error(t, err)
 	require.NotContains(t, err.Error(), "secret")
+}
+
+func TestWhatsAppDiscoveryRequiresMessageAccessNotPosting(t *testing.T) {
+	const accounts = `{"pagination":{"hasMore":false},"data":[{"id":"wa","profileId":"profile","platformUserId":"+351123456789","username":"Business","platform":"whatsapp","status":"connected","isEnabled":true,"isActive":true,"platformStatus":"active"}]}`
+	for _, tt := range []struct {
+		key   string
+		count int
+	}{{verified, 1}, {strings.Replace(verified, "analytics", "messages", 1), 0}} {
+		c := mock(t,
+			exchange{request: "GET /v2/auth/verify", status: 200, body: tt.key},
+			exchange{request: "GET /v2/accounts?limit=100", status: 200, body: accounts},
+			exchange{request: "GET /v2/accounts/wa/health", status: 200, body: `{"id":"wa","profileId":"profile","platform":"whatsapp","status":"healthy","canPost":false,"tokenValid":true}`})
+		_, destinations, err := c.Discover(t.Context(), "secret")
+		require.NoError(t, err)
+		require.Len(t, destinations, tt.count)
+	}
 }

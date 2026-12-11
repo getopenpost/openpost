@@ -293,23 +293,25 @@ func TestLoadSupportsHostedAndSelfHostedProviderBotContracts(t *testing.T) {
 		{"provider":"discord","connection_mode":"bot","client_id":"discord-app","client_secret":"discord-secret","bot_token":"discord-token"}
 	]`)
 
+	t.Setenv("OPENPOST_EDITION", EditionSelfHost)
 	cfg := Load()
 
-	require.Len(t, cfg.ProviderApps, 9)
+	require.Len(t, cfg.ProviderApps, 10)
 	require.Equal(t, "devnull", cfg.ProviderApps[1].Provider)
 	require.Equal(t, "ssh_signature", cfg.ProviderApps[1].ConnectionMode)
 	require.Equal(t, "webhook", cfg.ProviderApps[2].ConnectionMode)
 	require.Equal(t, "peertube", cfg.ProviderApps[3].Provider)
 	require.Equal(t, "lemmy", cfg.ProviderApps[4].Provider)
 	require.Equal(t, "piefed", cfg.ProviderApps[5].Provider)
-	require.Equal(t, "pinterest", cfg.ProviderApps[6].Provider)
-	require.Equal(t, "https://app.openpo.st/api/v1/accounts/pinterest/callback", cfg.ProviderApps[6].RedirectURI)
-	require.Equal(t, "telegram", cfg.ProviderApps[7].Provider)
-	require.Equal(t, "openpost_bot", cfg.ProviderApps[7].BotUsername)
-	require.Empty(t, cfg.ProviderApps[7].RedirectURI)
-	require.Equal(t, "discord", cfg.ProviderApps[8].Provider)
-	require.Equal(t, "bot", cfg.ProviderApps[8].ConnectionMode)
-	require.Equal(t, "https://app.openpo.st/api/v1/accounts/discord/callback", cfg.ProviderApps[8].RedirectURI)
+	require.Equal(t, "slack", cfg.ProviderApps[6].Provider)
+	require.Equal(t, "pinterest", cfg.ProviderApps[7].Provider)
+	require.Equal(t, "https://app.openpo.st/api/v1/accounts/pinterest/callback", cfg.ProviderApps[7].RedirectURI)
+	require.Equal(t, "telegram", cfg.ProviderApps[8].Provider)
+	require.Equal(t, "openpost_bot", cfg.ProviderApps[8].BotUsername)
+	require.Empty(t, cfg.ProviderApps[8].RedirectURI)
+	require.Equal(t, "discord", cfg.ProviderApps[9].Provider)
+	require.Equal(t, "bot", cfg.ProviderApps[9].ConnectionMode)
+	require.Equal(t, "https://app.openpo.st/api/v1/accounts/discord/callback", cfg.ProviderApps[9].RedirectURI)
 }
 
 func TestLoadReadsBillingDiscordWebhookFromFile(t *testing.T) {

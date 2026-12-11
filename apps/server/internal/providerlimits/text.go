@@ -21,6 +21,8 @@ import (
 )
 
 const (
+	// SlackTextLimit prevents silent truncation in chat.postMessage.
+	SlackTextLimit = 40000
 	// XStandardTextLimit is the X post limit without a premium subscription.
 	XStandardTextLimit = 280
 	// XPremiumTextLimit is the X post limit with Basic/Premium/Premium+.

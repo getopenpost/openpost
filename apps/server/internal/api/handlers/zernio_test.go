@@ -214,10 +214,14 @@ func TestServerZernioKeyRequiresInstanceAdminAndMatchingWorkspace(t *testing.T) 
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
 	h := NewOAuthHandler(srv.db, crypto.NewTokenEncryptor("test-master-key"), nil, browserSessionTestAuthenticator(), false, "")
-	h.zernioAvailable = true
+	h.selfHostedConnections = true
 	h.zernio = config.ZernioKey{WorkspaceID: "ws-1", APIKey: zernioSecret}
 	h.ListProviders(api)
 	h.registerZernio(api, &zernioStub{})
+	h.RegisterSlack(api)
+	rejected := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/slack/channel", map[string]string{"workspace_id": "ws-1", "bot_token": "xoxb-fake", "channel_id": "C1234567"})
+	require.Equal(t, 403, rejected.Code)
+	require.NotContains(t, rejected.Body.String(), "xoxb-fake")
 	hidden := publicationApplicationRequest(ctx, t, e, http.MethodGet, "/api/v1/accounts/providers?workspace_id=ws-1", nil)
 	require.Equal(t, 200, hidden.Code)
 	require.NotContains(t, hidden.Body.String(), "zernio_")
@@ -260,7 +264,7 @@ func TestZernioOneKeySchedulesAcrossNetworks(t *testing.T) {
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
 	oauth := NewOAuthHandler(db, crypto.NewTokenEncryptor("test-master-key"), nil, browserSessionTestAuthenticator(), false, "")
 	remote := &zernioStub{}
-	networks := []string{"facebook", "threads", "linkedin", "x", "bluesky", "discord", "telegram", "googlebusiness", "instagram", "pinterest", "youtube", "tiktok"}
+	networks := []string{"facebook", "threads", "linkedin", "x", "bluesky", "discord", "telegram", "googlebusiness", "instagram", "pinterest", "youtube", "tiktok", "slack", "snapchat", "whatsapp"}
 	ids := make([]string, 0, len(networks))
 	for _, network := range networks {
 		id := "z-" + network
@@ -303,6 +307,9 @@ func TestZernioOneKeySchedulesAcrossNetworks(t *testing.T) {
 				if account.Platform == "pinterest" {
 					rendition["settings"] = map[string]any{"board_id": "123"}
 				}
+			case "snapchat":
+				profile = "short_video"
+				segment["media"] = []map[string]string{{"media_id": "video"}}
 			case "youtube", "tiktok":
 				profile = "short_video"
 				segment["media"] = []map[string]string{{"media_id": "video"}}
@@ -316,10 +323,17 @@ func TestZernioOneKeySchedulesAcrossNetworks(t *testing.T) {
 				"workspace_id": "ws-1", "content_profile": profile, "source_text": "Orchard in bloom", "title": "Orchard",
 				"scheduled_at": time.Now().UTC().Add(time.Hour), "segments": []map[string]any{segment}, "renditions": []map[string]any{rendition},
 			})
+			if account.Platform == "whatsapp" && created.Code == 400 {
+				return
+			}
 			require.Equal(t, 200, created.Code, created.Body.String())
 			var pub PublicationResponse
 			require.NoError(t, json.Unmarshal(created.Body.Bytes(), &pub))
 			res := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/publications/"+pub.ID+"/schedule", map[string]any{"expected_revision": pub.Revision})
+			if account.Platform == "whatsapp" {
+				require.Contains(t, []int{400, 422}, res.Code, res.Body.String())
+				return
+			}
 			require.Equal(t, 200, res.Code, res.Body.String())
 		})
 	}

@@ -102,12 +102,13 @@ func (c *Client) eligible(ctx context.Context, key string, a account, access acc
 	// A rate or posting restriction isn't loss of access. Keep the identity
 	// for rotation checks, but don't offer it for import or mark it ready.
 	blocked := health.PublishingRestriction != nil && health.PublishingRestriction.BlocksPublishNow
-	if !blocked && (!health.CanPost || (health.Status != "healthy" && health.Status != "warning")) {
+	features := access.features(health.ScopeAreas, health.CanFetchAnalytics && health.AnalyticsSupported, health.MessagingRestriction == nil)
+	if !blocked && !health.eligible(features) {
 		return Destination{}, false, nil
 	}
 	d := Destination{ID: a.ID, Platform: localNetwork(a.Platform), ProfileID: a.ProfileID, PlatformUserID: a.PlatformUserID,
 		Username: a.Username, AvatarURL: a.ProfilePicture, TemporarilyBlocked: blocked,
-		Features: access.features(health.ScopeAreas, health.CanFetchAnalytics && health.AnalyticsSupported, health.MessagingRestriction == nil)}
+		Features: features}
 	if d.Username == "" {
 		d.Username = a.DisplayName
 	}
@@ -172,4 +173,14 @@ type accountHealth struct {
 
 func (h accountHealth) matches(a account) bool {
 	return h.ID == a.ID && h.Platform == a.Platform && h.ProfileID == a.ProfileID && h.TokenValid && !h.NeedsReconnect
+}
+
+func (h accountHealth) eligible(features FeatureAccess) bool {
+	if h.Status != "healthy" && h.Status != "warning" {
+		return false
+	}
+	if h.Platform == "whatsapp" {
+		return features.Messages != ""
+	}
+	return h.CanPost
 }

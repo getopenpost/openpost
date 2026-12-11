@@ -82,7 +82,41 @@ func TestZernioNetworkFormats(t *testing.T) {
 			}
 		})
 	}
-	for _, network := range []string{"mastodon", "pixelfed", "peertube", "lemmy", "piefed", "snapchat", "whatsapp", "slack"} {
+	portrait := photo
+	portrait.Height = 1920
+	short := video
+	short.DurationMS = 4999
+	for _, tc := range []struct {
+		network string
+		media   []MediaItem
+		want    bool
+	}{
+		{"slack", nil, true}, {"slack", []MediaItem{photo}, false},
+		{"snapchat", []MediaItem{portrait}, true}, {"snapchat", []MediaItem{photo}, false},
+		{"snapchat", []MediaItem{video}, true}, {"snapchat", []MediaItem{short}, false},
+	} {
+		r := ResolveZernio(tc.network, ResolveInput{Segments: []ResolveSegment{{Body: "Orchard", Media: tc.media}}})
+		require.Equal(t, tc.want, r.Compatible, "%s %+v", tc.network, r.Issues)
+	}
+	for _, network := range []string{"mastodon", "pixelfed", "peertube", "lemmy", "piefed", "snapchat", "whatsapp"} {
 		require.False(t, ResolveZernio(network, ResolveInput{Segments: []ResolveSegment{{Body: "Orchard"}}}).Compatible)
 	}
+}
+
+func TestZernioVideoSizeAndConsent(t *testing.T) {
+	video := MediaItem{ID: "clip", MimeType: "video/mp4", Size: 100 << 20, Width: 1080, Height: 1920, DurationMS: 15000, AnalysisStatus: "ready"}
+	input := ResolveInput{Settings: map[string]any{"privacy_level": "SELF_ONLY", "content_preview_confirmed": true, "express_consent_given": true}, Segments: []ResolveSegment{{Body: "Orchard", Media: []MediaItem{video}}}}
+	require.True(t, ResolveZernio("tiktok", input).Compatible)
+	input.Segments[0].Media[0].Size++
+	require.False(t, ResolveZernio("tiktok", input).Compatible)
+	input.Segments[0].Media[0].Size--
+	input.Settings["express_consent_given"] = "true"
+	require.False(t, ResolveZernio("tiktok", input).Compatible)
+}
+
+func TestZernioJoinsOnlySharedSourceSegments(t *testing.T) {
+	input := ResolveInput{Segments: []ResolveSegment{{Body: "First"}, {Body: "Second"}}}
+	require.True(t, ResolveZernio("facebook", input).Compatible)
+	input.DestinationSegmentCount = 2
+	require.False(t, ResolveZernio("facebook", input).Compatible)
 }

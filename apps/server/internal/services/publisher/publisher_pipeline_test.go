@@ -375,3 +375,13 @@ func TestPersistTerminalPreflightFailureCommitsAtomically(t *testing.T) {
 	require.NoError(t, srv.db.NewSelect().Model(&publication).Where("id = ?", "publication-1").Scan(ctx))
 	require.Equal(t, models.PublicationStatusFailed, publication.Status)
 }
+
+func TestZernioEmptyMentionProjection(t *testing.T) {
+	canonical := []models.PublicationSegment{{ID: "source", Body: "Field", SettingsJSON: `{"mentions":{"version":1,"spans":[]}}`}}
+	sources := map[string]canonicalSource{"source": {PublicationSegment: canonical[0]}}
+	plan := &deliveryPlan{deliveryTarget: &deliveryTarget{publication: &models.Publication{ID: "pub"}, rendition: &models.Rendition{ID: "output", Platform: "instagram"}, account: &models.SocialAccount{ID: "account", Platform: "instagram", PublishingConnectionID: "connection"}}, baseSettings: map[string]any{}}
+	segment := &preparedSegment{id: "out", row: &models.RenditionSegment{ID: "out", PublicationSegmentID: "source", Body: "Field", SettingsJSON: "{}", SourceOverridesJSON: "[]"}}
+	service := &Service{}
+	require.NoError(t, service.resolveSegmentText(plan, segment, canonical, sources, nil, false, false))
+	require.NotContains(t, segment.settings, "authored_mentions")
+}

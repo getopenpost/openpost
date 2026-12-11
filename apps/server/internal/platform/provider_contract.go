@@ -31,6 +31,7 @@ type ProviderAppContract struct {
 }
 
 var providerAppContracts = map[string]ProviderAppContract{
+	providerSlack + ":" + ConnectionModeBot:                {Provider: providerSlack, ConnectionMode: ConnectionModeBot, AdapterBacked: true, BuiltIn: true},
 	providerBluesky + ":" + ConnectionModeAppPassword:      {Provider: providerBluesky, ConnectionMode: ConnectionModeAppPassword, AdapterBacked: true, BuiltIn: true},
 	providerDevNull + ":" + ConnectionModeSSHSignature:     {Provider: providerDevNull, ConnectionMode: ConnectionModeSSHSignature, AdapterBacked: true, BuiltIn: true},
 	providerDiscord + ":" + ConnectionModeWebhook:          {Provider: providerDiscord, ConnectionMode: ConnectionModeWebhook, AdapterBacked: true, BuiltIn: true},
@@ -120,7 +121,7 @@ func normalizeConnectionMode(provider, connectionMode string, app AppConfig) str
 			return ConnectionModeBot
 		}
 		return ConnectionModeWebhook
-	case providerTelegram:
+	case providerTelegram, providerSlack:
 		return ConnectionModeBot
 	case providerMastodon, providerPixelfed:
 		return ConnectionModeOAuthOOB

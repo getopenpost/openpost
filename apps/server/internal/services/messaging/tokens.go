@@ -18,6 +18,9 @@ func (s *Service) SetMessagingTokenSource(source SupplementalMessagingTokens, no
 	s.messagingNotConnected = notConnected
 }
 func (s *Service) messagingToken(ctx context.Context, account models.SocialAccount) (string, error) {
+	if account.PublishingConnectionID != "" {
+		return "", nil
+	}
 	if account.Platform == "x" && s.messagingTokens != nil {
 		token, err := s.messagingTokens.AccessToken(ctx, account.WorkspaceID, account.ID)
 		if err == nil {

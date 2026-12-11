@@ -14,7 +14,9 @@ type Identity struct {
 }
 
 type Destination struct {
+	TemporarilyBlocked                                           bool
 	ID, ProfileID, PlatformUserID, Username, AvatarURL, Platform string
+	Features                                                     FeatureAccess
 }
 
 type access struct {
@@ -29,7 +31,7 @@ func (a access) allowsPublishing() bool {
 		!slices.Contains(a.ReadOnlyResourceGroups, "publishing")
 }
 
-func (c *Client) verify(ctx context.Context, key string) (Identity, error) {
+func (c *Client) verify(ctx context.Context, key string) (Identity, access, error) {
 	var auth struct {
 		APIKeyID        string
 		Key             *struct{ ID, Permission string }
@@ -38,19 +40,19 @@ func (c *Client) verify(ctx context.Context, key string) (Identity, error) {
 		Access          access
 	}
 	if err := c.get(ctx, key, "/auth/verify", &auth); err != nil {
-		return Identity{}, err
+		return Identity{}, access{}, err
 	}
 	if auth.Key == nil || auth.OAuthToken != nil || auth.APIKeyID == "" || auth.Key.ID != auth.APIKeyID {
-		return Identity{}, ErrUnauthorized
+		return Identity{}, access{}, ErrUnauthorized
 	}
 	if auth.Key.Permission != "read-write" || !auth.Access.allowsPublishing() {
-		return Identity{}, ErrForbidden
+		return Identity{}, access{}, ErrForbidden
 	}
 	// A user may not have a Zernio workspace yet.
 	if !identifier.MatchString(auth.User.ID) || (auth.Workspace.ID != "" && !identifier.MatchString(auth.Workspace.ID)) {
-		return Identity{}, errResponse
+		return Identity{}, access{}, errResponse
 	}
-	return Identity{UserID: auth.User.ID, WorkspaceID: auth.Workspace.ID}, nil
+	return Identity{UserID: auth.User.ID, WorkspaceID: auth.Workspace.ID}, auth.Access, nil
 }
 
 // These are opaque social identifiers (including Bluesky DIDs and LinkedIn
@@ -86,26 +88,37 @@ func (a account) connected() bool {
 		identifier.MatchString(a.ProfileID) && socialIdentifier.MatchString(a.PlatformUserID) && (a.Username != "" || a.DisplayName != "")
 }
 
-func (c *Client) eligible(ctx context.Context, key string, a account) (bool, error) {
+func (c *Client) eligible(ctx context.Context, key string, a account, access access) (Destination, bool, error) {
 	if !a.connected() {
-		return false, nil
+		return Destination{}, false, nil
 	}
-	var health struct {
-		ID, Platform, ProfileID, Status     string
-		CanPost, NeedsReconnect, TokenValid bool
-		PublishingRestriction               *struct{ BlocksPublishNow bool }
-	}
+	var health accountHealth
 	if err := c.get(ctx, key, "/accounts/"+a.ID+"/health", &health); err != nil {
-		return false, err
+		return Destination{}, false, err
 	}
-	return health.ID == a.ID && health.Platform == a.Platform && health.ProfileID == a.ProfileID &&
-		(health.Status == "healthy" || health.Status == "warning") &&
-		health.CanPost && health.TokenValid && !health.NeedsReconnect &&
-		(health.PublishingRestriction == nil || !health.PublishingRestriction.BlocksPublishNow), nil
+	if !health.matches(a) {
+		return Destination{}, false, nil
+	}
+	// A rate or posting restriction isn't loss of access. Keep the identity
+	// for rotation checks, but don't offer it for import or mark it ready.
+	blocked := health.PublishingRestriction != nil && health.PublishingRestriction.BlocksPublishNow
+	if !blocked && (!health.CanPost || (health.Status != "healthy" && health.Status != "warning")) {
+		return Destination{}, false, nil
+	}
+	d := Destination{ID: a.ID, Platform: localNetwork(a.Platform), ProfileID: a.ProfileID, PlatformUserID: a.PlatformUserID,
+		Username: a.Username, AvatarURL: a.ProfilePicture, TemporarilyBlocked: blocked,
+		Features: access.features(health.ScopeAreas, health.CanFetchAnalytics && health.AnalyticsSupported, health.MessagingRestriction == nil)}
+	if d.Username == "" {
+		d.Username = a.DisplayName
+	}
+	if !c.publicURL(ctx, d.AvatarURL) {
+		d.AvatarURL = ""
+	}
+	return d, true, nil
 }
 
 func (c *Client) Discover(ctx context.Context, key string) (Identity, []Destination, error) {
-	identity, err := c.verify(ctx, key)
+	identity, permissions, err := c.verify(ctx, key)
 	if err != nil {
 		return Identity{}, nil, err
 	}
@@ -127,23 +140,13 @@ func (c *Client) Discover(ctx context.Context, key string) (Identity, []Destinat
 			return Identity{}, nil, errResponse
 		}
 		for _, a := range page.Data {
-			ok, err := c.eligible(ctx, key, a)
+			destination, ok, err := c.eligible(ctx, key, a, permissions)
 			if err != nil {
 				return Identity{}, nil, err
 			}
-			if !ok {
-				continue
+			if ok {
+				destinations = append(destinations, destination)
 			}
-			if a.Username == "" {
-				a.Username = a.DisplayName
-			}
-			if !c.publicURL(ctx, a.ProfilePicture) {
-				a.ProfilePicture = ""
-			}
-			destinations = append(destinations, Destination{
-				ID: a.ID, Platform: localNetwork(a.Platform), ProfileID: a.ProfileID, PlatformUserID: a.PlatformUserID,
-				Username: a.Username, AvatarURL: a.ProfilePicture,
-			})
 		}
 		cursor := page.Pagination.NextCursor
 		if page.Pagination.HasMore != (cursor != "") || seen[cursor] || len(cursor) > 4096 {
@@ -156,4 +159,17 @@ func (c *Client) Discover(ctx context.Context, key string) (Identity, []Destinat
 		query.Set("cursor", cursor)
 	}
 	return Identity{}, nil, errResponse
+}
+
+type accountHealth struct {
+	ID, Platform, ProfileID, Status       string
+	CanPost, NeedsReconnect, TokenValid   bool
+	CanFetchAnalytics, AnalyticsSupported bool
+	ScopeAreas                            map[string]string
+	MessagingRestriction                  *struct{}
+	PublishingRestriction                 *struct{ BlocksPublishNow bool }
+}
+
+func (h accountHealth) matches(a account) bool {
+	return h.ID == a.ID && h.Platform == a.Platform && h.ProfileID == a.ProfileID && h.TokenValid && !h.NeedsReconnect
 }

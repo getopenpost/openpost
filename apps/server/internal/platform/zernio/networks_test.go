@@ -25,8 +25,8 @@ func TestDiscoverMixedNetworks(t *testing.T) {
 	_, accounts, err := c.Discover(t.Context(), "secret")
 	require.NoError(t, err)
 	require.Equal(t, []Destination{
-		{ID: "social", ProfileID: "p", PlatformUserID: "did:plc:abc", Username: "sky", Platform: "bluesky"},
-		{ID: "tweet", ProfileID: "p", PlatformUserID: "123", Username: "birds", Platform: "x"},
+		{ID: "social", ProfileID: "p", PlatformUserID: "did:plc:abc", Username: "sky", Platform: "bluesky", Features: FeatureAccess{Comments: write, Messages: write}},
+		{ID: "tweet", ProfileID: "p", PlatformUserID: "123", Username: "birds", Platform: "x", Features: FeatureAccess{Comments: write, Messages: write}},
 	}, accounts)
 }
 

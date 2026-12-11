@@ -402,12 +402,13 @@ func (h *CapabilityResolverHandler) resolveAccountEntry(
 	accountSegments := append([]capabilities.ResolveSegment(nil), segments...)
 	accountSegments = segmentsWithDestinationFields(accountSegments, input.Body.Settings[account.ID])
 	resolveInput := capabilities.ResolveInput{
-		Intent:                 input.Body.Intent,
-		CreationPreset:         input.Body.CreationPreset,
-		RequestedOutputProfile: input.Body.RequestedOutputProfiles[account.ID],
-		SourceURL:              input.Body.SourceURL,
-		Segments:               accountSegments,
-		Settings:               input.Body.Settings[account.ID],
+		DestinationSegmentCount: len(input.Body.AccountSegments[account.ID]),
+		Intent:                  input.Body.Intent,
+		CreationPreset:          input.Body.CreationPreset,
+		RequestedOutputProfile:  input.Body.RequestedOutputProfiles[account.ID],
+		SourceURL:               input.Body.SourceURL,
+		Segments:                accountSegments,
+		Settings:                input.Body.Settings[account.ID],
 	}
 	resolved, connectorBacked, err := h.resolveAccountCapability(ctx, account, input.Body.Locale, input.Body.Region, resolveInput)
 	if err != nil {

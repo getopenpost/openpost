@@ -311,7 +311,7 @@ func (s *Service) DecideAccountOperation(ctx context.Context, account models.Soc
 	if referenceErr != nil {
 		return unavailableDecision(request, s.currentTime())
 	}
-	if account.Platform == capabilities.ProviderPinterest {
+	if contract.Requirements.RequireAuthorization {
 		if s == nil || s.authorizations == nil {
 			return unavailableDecision(request, s.currentTime())
 		}

@@ -45,7 +45,7 @@ func featureResolver(db bun.IDB, s Service, client *zernio.Client) platform.Feat
 			return s.credential(ctx, db, account)
 		}, func(ctx context.Context, key string) {
 			credentialGuard{db, s, account, key}.Rejected(ctx)
-		})
+		}).ForAccount()
 	}
 }
 

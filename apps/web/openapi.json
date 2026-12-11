@@ -23262,6 +23262,35 @@
 				"required": ["account_id", "platform", "reason"],
 				"type": "object"
 			},
+			"SlackChannelInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/SlackChannelInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"bot_token": {
+						"maxLength": 4096,
+						"minLength": 1,
+						"type": "string",
+						"writeOnly": true
+					},
+					"channel_id": {
+						"maxLength": 32,
+						"minLength": 1,
+						"type": "string"
+					},
+					"workspace_id": {
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id", "channel_id", "bot_token"],
+				"type": "object"
+			},
 			"SocialSetAccountInput": {
 				"additionalProperties": false,
 				"properties": {
@@ -30444,6 +30473,96 @@
 					}
 				},
 				"summary": "Complete OAuth account selection and save the selected account",
+				"tags": ["Accounts"]
+			}
+		},
+		"/accounts/slack/channel": {
+			"post": {
+				"description": "Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
+				"operationId": "connect-slack-channel",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SlackChannelInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AccountConnectionResponse"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Connect one Slack channel using a bot token",
 				"tags": ["Accounts"]
 			}
 		},

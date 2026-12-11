@@ -17,6 +17,7 @@ type accountOperationRule struct {
 // accountOperationRules is the single registry of non-publishing account
 // operations governed by provider readiness.
 var accountOperationRules = []accountOperationRule{
+	{provider: capabilities.ProviderGoogleBusiness, operation: OperationAnalytics},
 	{provider: capabilities.ProviderPinterest, operation: OperationDiscover},
 	{provider: capabilities.ProviderPinterest, operation: OperationAnalytics},
 	{provider: capabilities.ProviderTelegram, operation: OperationObservation},

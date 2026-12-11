@@ -1,6 +1,7 @@
 package config
 
 import (
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -35,6 +36,7 @@ func (k ZernioKey) Fingerprint() string {
 	if k.ForWorkspace(k.WorkspaceID) == "" {
 		return ""
 	}
-	digest := sha256.Sum256([]byte(k.WorkspaceID + "\x00" + k.APIKey))
-	return hex.EncodeToString(digest[:])
+	mac := hmac.New(sha256.New, []byte(k.APIKey))
+	mac.Write([]byte("openpost:zernio:workspace\x00" + k.WorkspaceID))
+	return hex.EncodeToString(mac.Sum(nil))
 }

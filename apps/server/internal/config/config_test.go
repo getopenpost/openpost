@@ -491,12 +491,16 @@ func TestZernioServerKeyRequiresOneWorkspaceAndSupportsSecretFiles(t *testing.T)
 	direct := Load().Zernio
 	require.Equal(t, "test-secret", direct.ForWorkspace("workspace"))
 	require.Empty(t, direct.ForWorkspace("other"))
+	other := ZernioKey{WorkspaceID: "other", APIKey: direct.APIKey}
+	require.NotEmpty(t, direct.Fingerprint())
+	require.NotEqual(t, direct.Fingerprint(), other.Fingerprint())
 	path := filepath.Join(t.TempDir(), "secret")
 	require.NoError(t, os.WriteFile(path, []byte("file-key\n"), 0600))
 	t.Setenv("OPENPOST_ZERNIO_API_KEY_FILE", path)
 	require.Equal(t, direct, Load().Zernio)
 	t.Setenv("OPENPOST_ZERNIO_API_KEY", "")
 	require.Equal(t, "file-key", Load().Zernio.ForWorkspace("workspace"))
+	require.NotEqual(t, direct.Fingerprint(), Load().Zernio.Fingerprint())
 	t.Setenv("OPENPOST_EDITION", EditionCloud)
 	require.Empty(t, Load().Zernio)
 }

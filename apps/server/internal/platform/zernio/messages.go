@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/openpost/backend/internal/platform"
@@ -28,6 +29,7 @@ type message struct {
 type conversationPage struct {
 	Data       []conversation
 	Pagination *pagination
+	Sync       struct{ NextUpdatedSince string }
 	Meta       struct {
 		AccountsFailed int
 		FailedAccounts []json.RawMessage
@@ -40,23 +42,75 @@ func (p conversationPage) valid(cursor string) bool {
 		p.Pagination.valid(cursor) && p.Meta.AccountsFailed == 0 && len(p.Meta.FailedAccounts) == 0
 }
 
-func (f *Features) FetchMessages(ctx context.Context, _ string, input platform.FetchMessagesRequest) (platform.FetchMessagesResult, error) {
-	var result platform.FetchMessagesResult
-	if !f.MessagingSupport().Enabled || input.AccountID != f.user {
-		return result, ErrForbidden
+func (f *Features) conversationPage(ctx context.Context, cursor, since string, limit int) (conversationPage, error) {
+	// Each conversation costs a separate history request.
+	q := url.Values{"accountId": {f.account}, "include": {"unreadCount"}, "limit": {strconv.Itoa(min(10, max(1, limit)))}}
+	if cursor != "" {
+		q.Set("cursor", cursor)
 	}
-	// One additional history request per thread. Keep each collector pass bounded.
-	q := url.Values{"accountId": {f.account}, "include": {"unreadCount"}, "limit": {strconv.Itoa(min(10, max(1, input.Limit)))}}
-	if input.Cursor != "" {
-		q.Set("cursor", input.Cursor)
+	if since != "" {
+		q.Set("updatedSince", since)
 	}
 	var page conversationPage
 	if err := f.get(ctx, "/conversations?"+q.Encode(), &page); err != nil {
-		return result, err
+		return conversationPage{}, err
 	}
-	if !page.valid(input.Cursor) {
+	if !page.valid(cursor) {
+		return conversationPage{}, errResponse
+	}
+	return page, nil
+}
+
+func (f *Features) FetchMessages(ctx context.Context, _ string, input platform.FetchMessagesRequest) (platform.FetchMessagesResult, error) {
+	if !f.MessagingSupport().Enabled || input.AccountID != f.user {
+		return platform.FetchMessagesResult{}, ErrForbidden
+	}
+	page, err := f.conversationPage(ctx, input.Cursor, "", input.Limit)
+	if err != nil {
+		return platform.FetchMessagesResult{}, err
+	}
+	return f.projectConversations(ctx, page)
+}
+
+// FetchMessageEvents uses the same durable inbox checkpoint as other event
+// sources. A burst can span several pages. Only the final page advances time.
+func (f *Features) FetchMessageEvents(ctx context.Context, _ string, input platform.FetchMessageEventsRequest) (platform.FetchMessageEventsResult, error) {
+	var result platform.FetchMessageEventsResult
+	if !f.MessagingSupport().Enabled || input.AccountID != f.user {
+		return result, ErrForbidden
+	}
+	if input.Cursor == "" {
+		// Record a lower bound before discovery, overlapping by one minute
+		// like Zernio's own watermark. Repeated IDs are safe to upsert.
+		result.Bootstrap = true
+		result.NextCursor = time.Now().UTC().Add(-time.Minute).Format(time.RFC3339Nano)
+		return result, nil
+	}
+	// A timestamp cannot contain a pipe. Keep the opaque continuation
+	// verbatim, including any delimiters in the continuation itself.
+	since, cursor, _ := strings.Cut(input.Cursor, "|")
+	if _, err := time.Parse(time.RFC3339Nano, since); err != nil {
 		return result, errResponse
 	}
+	page, err := f.conversationPage(ctx, cursor, since, input.Limit)
+	if err != nil {
+		return result, err
+	}
+	next := page.Sync.NextUpdatedSince
+	if page.Pagination.HasMore {
+		next = since + "|" + page.Pagination.NextCursor
+	} else if _, err = time.Parse(time.RFC3339Nano, next); err != nil {
+		return result, errResponse
+	}
+	snapshot, err := f.projectConversations(ctx, page)
+	if err != nil {
+		return result, err
+	}
+	return platform.FetchMessageEventsResult{Conversations: snapshot.Conversations, DeletedMessages: snapshot.DeletedMessages, HasMore: page.Pagination.HasMore, NextCursor: next}, nil
+}
+
+func (f *Features) projectConversations(ctx context.Context, page conversationPage) (platform.FetchMessagesResult, error) {
+	var result platform.FetchMessagesResult
 	for _, remote := range page.Data {
 		if !f.matches(remote.AccountID, remote.Platform) {
 			return platform.FetchMessagesResult{}, errResponse

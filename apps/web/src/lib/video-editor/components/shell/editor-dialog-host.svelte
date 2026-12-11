@@ -5,6 +5,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { isFeedbackShortcut } from '#lib/shortcuts.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { createCloudRecordingImportRuntime } from '#lib/video-editor/cloud/cloud-recording.ts';
 	import { CloudVideoProjectRepository } from '#lib/video-editor/cloud/project-repository.ts';
@@ -25,6 +26,13 @@
 	let feedbackLoaded = false;
 	const recoveryRequested = $derived((recoveryLoaded ||= mediaRecovery.open));
 	const feedbackRequested = $derived((feedbackLoaded ||= ui.isFeedbackOpen));
+
+	// The feedback dialog owns its shortcut once loaded; this loads it.
+	function onFeedbackShortcut(event: KeyboardEvent) {
+		if (!isFeedbackShortcut(event)) return;
+		event.preventDefault();
+		ui.openFeedback();
+	}
 
 	// Fetch the dialogs opened from shortcuts while the editor is idle, so
 	// Shift+/ and Mod+, open at once instead of after a module load.
@@ -134,6 +142,8 @@
 		/>
 	{/await}
 {/if}
+
+<svelte:window onkeydown={onFeedbackShortcut} />
 
 {#if feedbackRequested}
 	{#await import('#lib/components/feedback-dialog.svelte') then { default: FeedbackDialog }}

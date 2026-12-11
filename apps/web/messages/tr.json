@@ -1366,7 +1366,6 @@
 	"feedback_message": "Mesaj",
 	"feedback_message_placeholder": "Ne oldu ya da neyi değiştirmek istersin?",
 	"feedback_screenshot": "Ekran görüntüsü ekle",
-	"feedback_screenshot_help": "Yalnızca bu seçeneği işaretledikten sonra mevcut sayfayı yakalar. Geri bildirim penceresi, gizli işaretli içerik, siteler arası görseller, video ve canvas içeriği eklenmez.",
 	"feedback_screenshot_capturing": "Ekran görüntüsü alınıyor",
 	"feedback_screenshot_failed": "Ekran görüntüsü alınamadı. Raporu yine de gönderebilirsin.",
 	"feedback_screenshot_remove": "Ekran görüntüsünü kaldır",

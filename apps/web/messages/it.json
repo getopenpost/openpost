@@ -1398,7 +1398,6 @@
 	"feedback_message": "Messaggio",
 	"feedback_message_placeholder": "Cosa è successo o cosa vorresti cambiare?",
 	"feedback_screenshot": "Includi uno screenshot",
-	"feedback_screenshot_help": "Cattura la pagina corrente solo dopo aver scelto questa opzione. La finestra di dialogo di feedback, i contenuti privati ​​contrassegnati, le immagini multiorigine, i video e i contenuti su tela vengono omessi.",
 	"feedback_screenshot_capturing": "Acquisizione di schermate",
 	"feedback_screenshot_failed": "Impossibile acquisire lo screenshot. Puoi comunque inviare la segnalazione.",
 	"feedback_screenshot_remove": "Rimuovi schermata",

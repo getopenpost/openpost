@@ -1366,7 +1366,6 @@
 	"feedback_message": "内容",
 	"feedback_message_placeholder": "发生了什么，或你希望改进什么？",
 	"feedback_screenshot": "附带截图",
-	"feedback_screenshot_help": "仅在你选择此项后截取当前页面，不含反馈对话框、标记为私密的内容、跨域图片、视频和画布内容。",
 	"feedback_screenshot_capturing": "正在截取屏幕",
 	"feedback_screenshot_failed": "截图无法获取，仍可发送报告。",
 	"feedback_screenshot_remove": "移除截图",

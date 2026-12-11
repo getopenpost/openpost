@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -8,23 +8,44 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import FeedbackMarkArea from '#lib/components/feedback-mark-area.svelte';
 	import { client } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/types.js';
 	import {
 		feedbackDiagnostics,
 		type FeedbackDiagnosticsSnapshot
 	} from '#lib/feedback-diagnostics.ts';
+	import {
+		captureViewport,
+		closeUp,
+		encodeShot,
+		markShot,
+		type FeedbackArea,
+		type FeedbackShot
+	} from '#lib/feedback-capture.ts';
+	import { isFeedbackShortcut } from '#lib/shortcuts.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { feedbackConfigQueryOptions } from '@openpost/query-catalog';
 	import { feedbackQueryAPI } from '#lib/query/feedback.ts';
+	import { queryClient } from '#lib/query/client.ts';
 	import Disclosure from '#lib/components/disclosure.svelte';
 
 	type FeedbackCategory = 'bug' | 'idea' | 'question';
+	// Send feedback first freezes the page as a picture, then lets the person
+	// drag over the part they mean, and only then opens the form. Nothing
+	// leaves the browser until they send it.
+	type Step = 'idle' | 'capturing' | 'marking' | 'writing';
 
-	let open = $derived(ui.isFeedbackOpen);
+	const DEFAULT_MAX_SCREENSHOT_BYTES = 1_048_576;
+
+	let step = $state<Step>('idle');
+	let shot = $state.raw<FeedbackShot | null>(null);
+	let area = $state.raw<FeedbackArea | null>(null);
+	let remarking = false;
+	let returnFocus: HTMLElement | null = null;
 	let sending = $state(false);
 	let error = $state('');
 	let success = $state(false);
@@ -32,14 +53,15 @@
 	let message = $state('');
 	let includeScreenshot = $state(false);
 	let screenshotDataURL = $state('');
+	let screenshotPreview = $state('');
 	let screenshotBytes = $state(0);
-	let screenshotLoading = $state(false);
 	let screenshotError = $state('');
 	let includeDiagnostics = $state(false);
 	let diagnosticsPreview = $state<FeedbackDiagnosticsSnapshot | null>(null);
+	let recentProblems = $state(0);
 	const feedbackConfigQuery = createQuery(() => ({
 		...feedbackConfigQueryOptions(feedbackQueryAPI),
-		enabled: open
+		enabled: ui.isFeedbackOpen
 	}));
 	const config = $derived.by(() => {
 		const data = feedbackConfigQuery.data;
@@ -47,12 +69,108 @@
 	});
 	const loading = $derived(feedbackConfigQuery.isPending || feedbackConfigQuery.isFetching);
 	const visibleError = $derived(error || (readQueryErrorMessage(feedbackConfigQuery.error) ?? ''));
+	const dialogOpen = $derived(ui.isFeedbackOpen && step === 'writing');
+
+	$effect(() => {
+		const requested = ui.isFeedbackOpen;
+		untrack(() => {
+			if (requested && step === 'idle') void start();
+			if (!requested && step !== 'idle') finish();
+		});
+	});
+
+	async function start() {
+		step = 'capturing';
+		returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		if (success) resetForm();
+		error = '';
+		screenshotError = '';
+		shot = null;
+		area = null;
+		remarking = false;
+		clearScreenshot();
+		recentProblems = feedbackDiagnostics.problemCount();
+		// Two frames, so the menu or palette that started this is painted away
+		// before the page is drawn.
+		await tick();
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		const [captured, loadedConfig] = await Promise.all([
+			captureViewport(),
+			queryClient.ensureQueryData(feedbackConfigQueryOptions(feedbackQueryAPI)).catch(() => null)
+		]);
+		if (!ui.isFeedbackOpen || step !== 'capturing') return;
+		shot = captured;
+		if (!captured) screenshotError = m.feedback_screenshot_failed();
+		step = captured && loadedConfig?.enabled ? 'marking' : 'writing';
+	}
+
+	function finish() {
+		step = 'idle';
+		shot = null;
+		area = null;
+		clearScreenshot();
+		const target = returnFocus;
+		returnFocus = null;
+		requestAnimationFrame(() => {
+			if (target?.isConnected) target.focus();
+		});
+	}
+
+	function onkeydown(event: KeyboardEvent) {
+		if (!isFeedbackShortcut(event)) return;
+		event.preventDefault();
+		ui.openFeedback();
+	}
 
 	function handleOpenChange(isOpen: boolean) {
-		open = isOpen;
-		if (!isOpen) {
+		if (!isOpen && step === 'writing') ui.closeFeedback();
+	}
+
+	function markAgain() {
+		remarking = true;
+		step = 'marking';
+	}
+
+	function finishMarking(next: FeedbackArea | null) {
+		area = next;
+		remarking = false;
+		applyScreenshot();
+		step = 'writing';
+	}
+
+	function cancelMarking() {
+		if (remarking) {
+			remarking = false;
+			step = 'writing';
+		} else {
 			ui.closeFeedback();
 		}
+	}
+
+	function applyScreenshot() {
+		if (!shot) return;
+		const marked = markShot(shot, area);
+		const encoded = encodeShot(
+			marked,
+			config?.max_screenshot_bytes ?? DEFAULT_MAX_SCREENSHOT_BYTES
+		);
+		if (!encoded) {
+			clearScreenshot();
+			screenshotError = m.feedback_screenshot_failed();
+			return;
+		}
+		screenshotError = '';
+		screenshotDataURL = encoded.dataURL;
+		screenshotPreview = closeUp(marked, shot, area);
+		screenshotBytes = encoded.bytes;
+		includeScreenshot = true;
+	}
+
+	function clearScreenshot() {
+		includeScreenshot = false;
+		screenshotDataURL = '';
+		screenshotPreview = '';
+		screenshotBytes = 0;
 	}
 
 	function diagnosticsSnapshot() {
@@ -61,119 +179,14 @@
 		return snapshot;
 	}
 
-	async function toggleScreenshot(checked: boolean) {
-		includeScreenshot = checked;
-		screenshotError = '';
-		if (!checked) {
-			screenshotDataURL = '';
-			screenshotBytes = 0;
-			return;
-		}
-		await captureScreenshot();
-	}
-
-	async function captureScreenshot() {
-		screenshotLoading = true;
-		screenshotError = '';
-		document.documentElement.dataset.feedbackCapturing = 'true';
-		await tick();
-		await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-		try {
-			const { toCanvas } = await import('html-to-image');
-			const width = Math.min(window.innerWidth, 1600);
-			const height = Math.min(window.innerHeight, 1200);
-			const canvas = await toCanvas(document.documentElement, {
-				width,
-				height,
-				canvasWidth: width,
-				canvasHeight: height,
-				pixelRatio: 1,
-				skipFonts: true,
-				cacheBust: false,
-				style: {
-					transform: `translate(${-window.scrollX}px, ${-window.scrollY}px)`,
-					transformOrigin: 'top left'
-				},
-				backgroundColor: getComputedStyle(document.documentElement).backgroundColor || '#ffffff',
-				imagePlaceholder: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=',
-				filter: includeFeedbackNode
-			});
-			let dataURL = canvas.toDataURL('image/jpeg', 0.78);
-			let bytes = encodedDataURLBytes(dataURL);
-			if (bytes > (config?.max_screenshot_bytes ?? 1_048_576)) {
-				const scale = Math.sqrt((config?.max_screenshot_bytes ?? 1_048_576) / bytes) * 0.9;
-				const resized = document.createElement('canvas');
-				resized.width = Math.max(1, Math.floor(canvas.width * scale));
-				resized.height = Math.max(1, Math.floor(canvas.height * scale));
-				resized.getContext('2d')?.drawImage(canvas, 0, 0, resized.width, resized.height);
-				dataURL = resized.toDataURL('image/jpeg', 0.68);
-				bytes = encodedDataURLBytes(dataURL);
-			}
-			if (bytes > (config?.max_screenshot_bytes ?? 1_048_576)) {
-				throw new Error('screenshot too large');
-			}
-			screenshotDataURL = dataURL;
-			screenshotBytes = bytes;
-		} catch {
-			includeScreenshot = false;
-			screenshotDataURL = '';
-			screenshotBytes = 0;
-			screenshotError = m.feedback_screenshot_failed();
-		} finally {
-			delete document.documentElement.dataset.feedbackCapturing;
-			screenshotLoading = false;
-		}
-	}
-
-	function includeFeedbackNode(node: Node) {
-		if (!(node instanceof Element)) return true;
-		if (
-			node.closest(
-				'[data-feedback-ignore],[data-feedback-redact],[contenteditable="true"],[contenteditable=""]'
-			)
-		) {
-			return false;
-		}
-		if (
-			node instanceof HTMLInputElement ||
-			node instanceof HTMLTextAreaElement ||
-			node instanceof HTMLSelectElement ||
-			node instanceof HTMLVideoElement ||
-			node instanceof HTMLCanvasElement ||
-			node instanceof HTMLIFrameElement ||
-			node.getAttribute('contenteditable') === 'true'
-		) {
-			return false;
-		}
-		if (node instanceof HTMLImageElement && node.currentSrc) {
-			try {
-				const source = new URL(node.currentSrc, window.location.href);
-				if (source.protocol.startsWith('http') && source.origin !== window.location.origin) {
-					return false;
-				}
-			} catch {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	function encodedDataURLBytes(dataURL: string) {
-		const encoded = dataURL.split(',', 2)[1] ?? '';
-		return Math.floor((encoded.length * 3) / 4);
-	}
-
 	function resetForm() {
 		success = false;
 		error = '';
 		category = 'bug';
 		message = '';
-		includeScreenshot = false;
-		screenshotDataURL = '';
-		screenshotBytes = 0;
-		screenshotError = '';
 		includeDiagnostics = false;
 		diagnosticsPreview = null;
+		clearScreenshot();
 	}
 
 	async function submit() {
@@ -208,7 +221,22 @@
 	}
 </script>
 
-<Dialog.Root {open} onOpenChange={handleOpenChange}>
+<svelte:window {onkeydown} />
+
+{#if step === 'capturing'}
+	<div
+		data-feedback-ignore
+		role="status"
+		class="pointer-events-none fixed start-1/2 bottom-6 z-100 flex -translate-x-1/2 items-center rounded-full border bg-popover px-4 py-2 text-sm text-popover-foreground shadow-lg rtl:translate-x-1/2"
+	>
+		<ProtectedIcon icon="loading" class="me-2 size-4 animate-spin motion-reduce:animate-none" />
+		{m.feedback_screenshot_capturing()}
+	</div>
+{:else if step === 'marking' && shot}
+	<FeedbackMarkArea {shot} onMark={finishMarking} onCancel={cancelMarking} />
+{/if}
+
+<Dialog.Root open={dialogOpen} onOpenChange={handleOpenChange}>
 	<Dialog.Content
 		class="max-h-[min(90dvh,48rem)] overflow-y-auto sm:max-w-xl"
 		data-feedback-ignore
@@ -332,55 +360,38 @@
 					/>
 				</label>
 
-				<div class="space-y-3 rounded-md border p-3">
-					<label class="flex cursor-pointer items-start gap-3">
-						<Checkbox
-							class="mt-0.5"
-							checked={includeScreenshot}
-							disabled={screenshotLoading}
-							onCheckedChange={(checked) => void toggleScreenshot(checked)}
-						/>
-						<span>
-							<span class="block text-sm font-medium">{m.feedback_screenshot()}</span>
-							<span class="mt-1 block text-xs leading-5 text-muted-foreground">
-								{m.feedback_screenshot_help()}
-							</span>
-						</span>
-					</label>
-					{#if screenshotLoading}
-						<p class="flex items-center text-xs text-muted-foreground">
-							<ProtectedIcon
-								icon="loading"
-								class="me-2 size-3.5 animate-spin motion-reduce:animate-none"
-							/>
-							{m.feedback_screenshot_capturing()}
-						</p>
-					{:else if screenshotDataURL}
-						<div class="relative overflow-hidden rounded-md border bg-muted">
+				{#if includeScreenshot && screenshotDataURL}
+					<div class="space-y-2">
+						<div class="overflow-hidden rounded-md border bg-muted">
 							<img
-								src={screenshotDataURL}
+								src={screenshotPreview || screenshotDataURL}
 								alt={m.feedback_screenshot()}
 								class="max-h-52 w-full object-contain"
 							/>
-							<Button
-								type="button"
-								variant="secondary"
-								size="icon-sm"
-								class="absolute end-2 top-2"
-								aria-label={m.feedback_screenshot_remove()}
-								onclick={() => void toggleScreenshot(false)}
-							>
-								<ThemeIcon role="close" class="size-4" />
-							</Button>
-							<p class="px-2 py-1 text-end text-xs text-muted-foreground">
-								{Math.ceil(screenshotBytes / 1024)} KB
-							</p>
 						</div>
-					{/if}
-					{#if screenshotError}
-						<p class="text-xs text-destructive">{screenshotError}</p>
-					{/if}
-				</div>
+						<div class="flex flex-wrap items-center gap-2">
+							<Button type="button" variant="outline" size="sm" onclick={markAgain}>
+								{m.feedback_mark_again()}
+							</Button>
+							<Button type="button" variant="ghost" size="sm" onclick={clearScreenshot}>
+								{m.feedback_screenshot_remove()}
+							</Button>
+							<span class="ms-auto text-xs text-muted-foreground">
+								{Math.ceil(screenshotBytes / 1024)} KB
+							</span>
+						</div>
+						<p class="text-xs leading-5 text-muted-foreground">
+							{m.feedback_screenshot_privacy()}
+						</p>
+					</div>
+				{:else if shot}
+					<Button type="button" variant="outline" size="sm" onclick={applyScreenshot}>
+						{m.feedback_screenshot()}
+					</Button>
+				{/if}
+				{#if screenshotError}
+					<p class="text-xs text-destructive">{screenshotError}</p>
+				{/if}
 
 				<div class="space-y-3 rounded-md border p-3">
 					<label class="flex cursor-pointer items-start gap-3">
@@ -398,6 +409,11 @@
 							</span>
 						</span>
 					</label>
+					{#if recentProblems > 0}
+						<p class="text-xs font-medium">
+							{m.feedback_diagnostics_recent({ count: recentProblems })}
+						</p>
+					{/if}
 					<ul class="list-disc space-y-1 ps-5 text-xs text-muted-foreground">
 						{#each config.diagnostic_categories as diagnostic (diagnostic)}
 							<li>{diagnostic}</li>
@@ -424,7 +440,7 @@
 					<Button type="button" variant="outline" onclick={() => ui.closeFeedback()}>
 						{m.common_cancel()}
 					</Button>
-					<Button type="submit" disabled={sending || screenshotLoading || !message.trim()}>
+					<Button type="submit" disabled={sending || !message.trim()}>
 						{#if sending}<ProtectedIcon
 								icon="loading"
 								class="me-2 size-4 animate-spin motion-reduce:animate-none"
@@ -436,11 +452,3 @@
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>
-
-<style>
-	:global(html[data-feedback-capturing='true'] [data-feedback-ignore]) {
-		visibility: hidden !important;
-		backdrop-filter: none !important;
-		animation: none !important;
-	}
-</style>

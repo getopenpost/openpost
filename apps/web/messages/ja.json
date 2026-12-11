@@ -1366,7 +1366,6 @@
 	"feedback_message": "メッセージ",
 	"feedback_message_placeholder": "何が起きたか、または何を変えてほしいかをお聞かせください。",
 	"feedback_screenshot": "スクリーンショットを含める",
-	"feedback_screenshot_help": "このオプションを選んだ後に現在のページのみを取得します。フィードバックダイアログ、非公開指定コンテンツ、クロスオリジン画像、動画、キャンバスの内容は除外されます。",
 	"feedback_screenshot_capturing": "スクリーンショットを取得中",
 	"feedback_screenshot_failed": "スクリーンショットを取得できませんでした。このまま報告を送信できます。",
 	"feedback_screenshot_remove": "スクリーンショットを削除",

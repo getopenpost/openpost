@@ -1398,7 +1398,6 @@
 	"feedback_message": "Mensagem",
 	"feedback_message_placeholder": "O que aconteceu ou o que você gostaria de mudar?",
 	"feedback_screenshot": "Incluir captura de tela",
-	"feedback_screenshot_help": "Captura apenas a página atual depois que você escolhe esta opção. A caixa de feedback, conteúdo marcado como privado, imagens de outra origem, vídeo e conteúdo de canvas são omitidos.",
 	"feedback_screenshot_capturing": "Capturando tela",
 	"feedback_screenshot_failed": "Não foi possível capturar a tela. Você ainda pode enviar o relato.",
 	"feedback_screenshot_remove": "Remover captura de tela",

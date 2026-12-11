@@ -1366,7 +1366,6 @@
 	"feedback_message": "Nachricht",
 	"feedback_message_placeholder": "Was ist passiert oder was soll sich ändern?",
 	"feedback_screenshot": "Screenshot einbeziehen",
-	"feedback_screenshot_help": "Erfasst die aktuelle Seite erst, nachdem du diese Option wählst. Feedback-Dialog, als privat markierte Inhalte, Cross-Origin-Bilder, Video- und Canvas-Inhalte werden ausgelassen.",
 	"feedback_screenshot_capturing": "Screenshot wird erfasst",
 	"feedback_screenshot_failed": "Der Screenshot konnte nicht erfasst werden. Du kannst die Meldung trotzdem senden.",
 	"feedback_screenshot_remove": "Screenshot entfernen",

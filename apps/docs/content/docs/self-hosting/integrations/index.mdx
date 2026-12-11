@@ -6,7 +6,7 @@ icon: Plug
 
 Pick a network to set up on your own server. On [OpenPost Hosted](https://app.openpo.st), go straight to [connecting your accounts](/guides/accounts).
 
-Already use Zernio? The instance admin can [import selected accounts from 12 networks](/self-hosting/integrations/zernio) with one key in Docker Compose or OpenPost. You can keep direct connections in the same workspace.
+Already use Zernio? The instance admin can [import selected accounts](/self-hosting/integrations/zernio) with one key in Docker Compose or OpenPost. You can keep direct connections in the same workspace.
 
 ## Choose a social network
 
@@ -22,6 +22,7 @@ Connect these directly, with a login, token or key. Most need no developer app.
 | [Lemmy](/self-hosting/integrations/lemmy)       | Instance login and community selection                   |
 | [PieFed](/self-hosting/integrations/piefed)     | Instance login and community selection                   |
 | [Discord](/self-hosting/integrations/discord)   | Channel webhook, or bot app with readiness records       |
+| [Slack](/self-hosting/integrations/slack)       | Bot token and channel ID, or import from Zernio          |
 | [Telegram](/self-hosting/integrations/telegram) | Instance bot, HTTPS webhook, and readiness records       |
 
 The following direct connections need a developer app registered with the network, which identifies your OpenPost instance.
@@ -40,6 +41,13 @@ The following direct connections need a developer app registered with the networ
 
 After you configure a developer app, each workspace connects its own social accounts.
 
+These connections require [Zernio](/self-hosting/integrations/zernio).
+
+| Network                                                  | Connection requirements                                         |
+| -------------------------------------------------------- | --------------------------------------------------------------- |
+| [WhatsApp Business](/self-hosting/integrations/whatsapp) | Connected business number for replies to existing conversations |
+| [Snapchat](/self-hosting/integrations/snapchat)          | Eligible Public Profile. Snap currently blocks new connections. |
+
 ## What you need
 
 <BeforeYouStart>
@@ -52,7 +60,7 @@ After you configure a developer app, each workspace connects its own social acco
 
 ## Save your provider credentials
 
-For networks that use a developer app, save its credentials as a provider app in **Settings → Advanced → Configuration → Provider apps**, an `OPENPOST_PROVIDER_APPS` JSON array, or a mounted `OPENPOST_PROVIDER_APPS_FILE`, then restart OpenPost (recreate the container after editing `.env`). [Provider apps](/self-hosting/configuration#provider-apps) covers each method and which one wins. Pinterest, Telegram, Google Business and Discord bot credentials need the JSON array, because the form does not offer them.
+For networks that use a developer app, save its credentials as a provider app in **Settings → Instance → Configuration → Provider apps**, an `OPENPOST_PROVIDER_APPS` JSON array, or a mounted `OPENPOST_PROVIDER_APPS_FILE`, then restart OpenPost (recreate the container after editing `.env`). [Provider apps](/self-hosting/configuration#provider-apps) covers each method and which one wins. Pinterest, Telegram, Google Business and Discord bot credentials need the JSON array, because the form does not offer them.
 
 ## Register the right callback
 

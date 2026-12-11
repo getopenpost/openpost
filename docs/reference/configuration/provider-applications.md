@@ -23,7 +23,7 @@ For self-hosted [Zernio publishing](environment-variables.md#zernio-publishing),
 
 ## Where to configure an app
 
-An instance administrator can open **Settings → Advanced → Configuration → Provider apps** for the existing OAuth form. Pinterest, Telegram, and Discord bot contract fields can be configured through `OPENPOST_PROVIDER_APPS` or the administrator API. Database-backed operations are available at:
+An instance administrator can open **Settings → Instance → Configuration → Provider apps** for the existing OAuth form. Pinterest, Telegram, and Discord bot contract fields can be configured through `OPENPOST_PROVIDER_APPS` or the administrator API. Database-backed operations are available at:
 
 | Method   | Route                              | Result                                                                                                       |
 | -------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------ |

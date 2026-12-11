@@ -53,8 +53,11 @@ The tables on this page describe direct connections. With [one Zernio key](../co
 - Facebook Pages, Threads, LinkedIn, X, Bluesky, Google Business, Discord and Telegram support text or a single JPEG or PNG.
 - Instagram and Pinterest require one image. Pinterest also requires a board ID.
 - YouTube and TikTok require one MP4 and an explicit audience or visibility choice.
+- Slack supports channel text through Zernio or a direct bot token configured by the instance admin.
+- Snapchat supports Saved Story photos and Spotlight videos on eligible Public Profiles. Snap currently blocks new Zernio connections.
+- WhatsApp Business supports message replies only, within the 24-hour service window.
 
-OpenPost uploads the file directly. Inbox, analytics and importing existing posts require direct connections. See [Zernio setup and format limits](https://openpo.st/docs/self-hosting/integrations/zernio).
+OpenPost uploads files directly. Analytics, comments, reviews and messages are opt-in per account. Importing past posts requires a direct connection. See [Zernio setup and format limits](https://openpo.st/docs/self-hosting/integrations/zernio).
 
 ## Support matrix
 
@@ -72,14 +75,14 @@ This matrix reflects implemented OpenPost code paths, not the full theoretical c
 | TikTok          | No         | Yes         | No                          | Yes             | One video or 1–35 photos; app review may be required            | Yes              | Requires stats and video-list permissions            |
 | YouTube         | No         | No          | Comment replies             | Yes             | One Short or video with title, description, and privacy options | Yes              | Channel and video numbers                            |
 | Pinterest       | Gated      | Gated       | No                          | Gated           | Gated; no public Hosted claim                                   | Gated            | Gated; no public Hosted claim                        |
-| Google Business | Gated      | Gated       | No                          | Gated           | Gated; no public Hosted claim                                   | Gated            | No per-post insights; location analytics pending     |
+| Google Business | Gated      | Gated       | No                          | Gated           | Gated; no public Hosted claim                                   | Gated            | Location analytics gated. No per-post insights.      |
 | Telegram        | Gated      | Gated       | No                          | Gated           | Gated; no public Hosted claim                                   | Gated            | Gated; no public Hosted claim                        |
 | Discord         | Yes        | Yes         | Reply links between parts   | Yes             | Yes, within the webhook's file-size limit                       | Yes              | No analytics                                         |
 | dev/null        | Yes        | Yes         | Replies                     | Yes             | No                                                              | Yes              | No                                                   |
 
 Direct messages, Comments and replies, Analytics, and Grow are optional and per connected account. Each feature starts off for a newly connected account. Enable supported features after connection or in Account details. Disabling a feature stops future provider reads and writes without deleting stored history or revoking provider authorization. Availability depends on provider support, required scopes, and plan access as distinct facts. Grow never follows automatically. Existing accounts keep their current behavior after upgrade. Use each provider page to see which optional features that provider supports.
 
-Grow discovery and follow are available only for Bluesky and Mastodon. Inbox Direct messages are available for X, Bluesky, Facebook Pages, Instagram Professional accounts, and Mastodon. Engagement Comments and replies are available for X, Mastodon, Bluesky, LinkedIn, Threads, Facebook Pages, Instagram, and YouTube. Analytics is available for X, Mastodon, Bluesky, LinkedIn, Threads, Facebook, Instagram, TikTok, and YouTube. Discord webhooks support none of these optional features; Discord bot analytics is available only where the connected bot account exposes it.
+Grow discovery and follow are available only for Bluesky and Mastodon. Inbox Direct messages are available for X, Bluesky, Facebook Pages, Instagram Professional accounts, and Mastodon. Engagement Comments and replies are available for X, Mastodon, Bluesky, LinkedIn, Threads, Facebook Pages, Instagram, and YouTube. Analytics is available for X, Mastodon, Bluesky, LinkedIn, Threads, Facebook, Instagram, TikTok, and YouTube. Google Business location metrics require separate analytics approval. Discord webhooks support none of these optional features; Discord bot analytics is available only where the connected bot account exposes it.
 
 ## Implementation limits
 

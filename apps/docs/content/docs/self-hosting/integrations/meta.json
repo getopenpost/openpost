@@ -5,6 +5,8 @@
   "pages": [
     "index",
     "zernio",
+    "whatsapp",
+    "snapchat",
     "---Connect directly---",
     "bluesky",
     "devnull",
@@ -15,6 +17,7 @@
     "piefed",
     "discord",
     "telegram",
+    "slack",
     "---Set up a developer app---",
     "linkedin",
     "x",

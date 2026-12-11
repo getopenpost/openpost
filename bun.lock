@@ -313,7 +313,7 @@
     },
     "packages/sdk": {
       "name": "@getopenpost/sdk",
-      "version": "0.7.2",
+      "version": "0.7.3",
       "devDependencies": {
         "@types/node": "^24.19.2",
         "typescript": "5.9.3",

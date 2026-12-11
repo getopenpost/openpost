@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -48,7 +49,23 @@ Sizes are exact bytes, durations are seconds, and attachment counts apply to eac
 | --- | --- | --- | --- | --- | --- | --- |
 `)
 	seenRows := make(map[string]bool)
-	for _, capability := range capabilities.All() {
+	catalog := slices.Clone(capabilities.All())
+	providers := make(map[string]bool)
+	for _, native := range capabilities.All() {
+		if providers[native.Provider] {
+			continue
+		}
+		providers[native.Provider] = true
+		for _, c := range capabilities.ZernioCatalog(native.Provider) {
+			if c.Provider == capabilities.ProviderYouTube {
+				c.Label += " via Zernio"
+			} else {
+				c.Label = capabilities.ProviderDisplayName(c.Provider) + " via Zernio"
+			}
+			catalog = append(catalog, c)
+		}
+	}
+	for _, capability := range catalog {
 		media := capability.Media
 		if len(media.AllowedMIMEs) == 0 {
 			continue

@@ -24,7 +24,7 @@ func NewPublisherResolver(db bun.IDB, enc *crypto.TokenEncryptor, serverKey conf
 		if err != nil {
 			return nil, err
 		}
-		return client.Publisher(key, account.BackendAccountID, credentialGuard{db, s, account, key}), nil
+		return client.Publisher(key, account.Platform, account.BackendAccountID, credentialGuard{db, s, account, key}), nil
 	}
 }
 

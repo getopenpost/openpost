@@ -65,7 +65,7 @@ func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections
 	service := publishingconnections.Service{ServerKey: h.zernio, DB: h.db, Encryptor: h.crypto, Saver: h.accountSaver, Client: client}
 	huma.Register(api, huma.Operation{
 		OperationID: "discover-zernio-accounts", Method: http.MethodPost, Path: "/accounts/zernio/discover",
-		Summary: "Find Instagram accounts available through Zernio", Tags: []string{tagAccounts},
+		Summary: "Find accounts available through Zernio", Tags: []string{tagAccounts},
 		Description: zernioAccess,
 		Middlewares: auth, MaxBodyBytes: 16384, Errors: []int{400, 403, 409, 502},
 	}, func(ctx context.Context, input *ZernioDiscoverInput) (*ZernioAccountsOutput, error) {
@@ -74,7 +74,7 @@ func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections
 	})
 	huma.Register(api, huma.Operation{
 		OperationID: "import-zernio-accounts", Method: http.MethodPost, Path: "/accounts/zernio/import",
-		Summary: "Connect selected Instagram accounts through Zernio", Tags: []string{tagAccounts},
+		Summary: "Connect selected accounts through Zernio", Tags: []string{tagAccounts},
 		Description: zernioAccess,
 		Middlewares: auth, MaxBodyBytes: 65536, Errors: []int{400, 403, 409, 502},
 	}, func(ctx context.Context, input *ZernioImportInput) (*ZernioAccountsOutput, error) {
@@ -83,7 +83,7 @@ func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections
 	})
 	huma.Register(api, huma.Operation{
 		OperationID: "disconnect-zernio", Method: http.MethodDelete, Path: "/accounts/zernio",
-		Summary: "Remove the Zernio key and disconnect its Instagram accounts", Tags: []string{tagAccounts},
+		Summary: "Remove the Zernio key and disconnect its accounts", Tags: []string{tagAccounts},
 		Description: zernioAccess,
 		Middlewares: auth, DefaultStatus: http.StatusNoContent, Errors: []int{400, 403},
 	}, func(ctx context.Context, input *ZernioDisconnectInput) (*struct{}, error) {
@@ -114,7 +114,7 @@ func zernioError(err error) error {
 	case errors.Is(err, publishingconnections.ErrCredential):
 		return huma.Error400BadRequest("Check the Zernio API key and its permissions.")
 	case errors.Is(err, publishingconnections.ErrSelection):
-		return huma.Error400BadRequest("Select available Instagram accounts.")
+		return huma.Error400BadRequest("Select available accounts.")
 	case errors.Is(err, publishingconnections.ErrForbidden):
 		return huma.Error403Forbidden(publishingconnections.ErrForbidden.Error())
 	case errors.As(err, &limit):
@@ -122,7 +122,7 @@ func zernioError(err error) error {
 	case errors.Is(err, publishingconnections.ErrConflict):
 		return huma.Error409Conflict("Use a key for the same Zernio user, workspace and connected accounts.")
 	case errors.Is(err, publishingconnections.ErrDiscovery):
-		return huma.Error502BadGateway("Could not load Instagram accounts from Zernio.")
+		return huma.Error502BadGateway("Could not load accounts from Zernio.")
 	default:
 		return huma.Error500InternalServerError("Could not update the Zernio connection.")
 	}

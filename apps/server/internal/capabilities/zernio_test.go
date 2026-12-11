@@ -43,3 +43,46 @@ func TestZernioInstagramFeedLimits(t *testing.T) {
 	require.Equal(t, native, after)
 	require.True(t, after.RequiresPublicMedia)
 }
+
+func TestZernioNetworkFormats(t *testing.T) {
+	photo := MediaItem{ID: "photo", MimeType: "image/png", Size: 1 << 20, Width: 1080, Height: 1080, AnalysisStatus: "ready"}
+	video := MediaItem{ID: "clip", MimeType: "video/mp4", Size: 4 << 20, Width: 1080, Height: 1920, DurationMS: 15000, AnalysisStatus: "ready"}
+	for _, network := range []string{"facebook", "threads", "linkedin", "bluesky", "x", "googlebusiness", "telegram", "discord"} {
+		t.Run(network, func(t *testing.T) {
+			for _, media := range [][]MediaItem{nil, {photo}} {
+				resolved := ResolveZernio(network, ResolveInput{Segments: []ResolveSegment{{Body: "Orchard", Media: media}}})
+				require.True(t, resolved.Compatible, "%s %+v", resolved.Profile, resolved.Issues)
+				require.Equal(t, network, resolved.Provider)
+				require.False(t, resolved.RequiresPublicMedia)
+				require.False(t, resolved.FormatSelectionRequired)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		network  string
+		media    MediaItem
+		settings map[string]any
+	}{
+		{"youtube", video, map[string]any{"privacy": "unlisted"}},
+		{"tiktok", video, map[string]any{"privacy_level": "SELF_ONLY", "content_preview_confirmed": true, "express_consent_given": true}},
+		{"pinterest", photo, map[string]any{"board_id": "123"}},
+	} {
+		t.Run(tc.network, func(t *testing.T) {
+			input := ResolveInput{Segments: []ResolveSegment{{Title: "Harvest", Body: "Orchard", Media: []MediaItem{tc.media}}}}
+			require.False(t, ResolveZernio(tc.network, input).Compatible)
+			input.Settings = tc.settings
+			r := ResolveZernio(tc.network, input)
+			require.True(t, r.Compatible, "%s %+v", r.Profile, r.Issues)
+			require.False(t, r.RequiresPublicMedia)
+			require.NotEmpty(t, r.SettingGroups)
+			for _, field := range r.Settings {
+				require.NotEmpty(t, field.Group)
+				require.NotEmpty(t, field.Scope)
+				require.NotEmpty(t, field.MessageKey)
+			}
+		})
+	}
+	for _, network := range []string{"mastodon", "pixelfed", "peertube", "lemmy", "piefed", "snapchat", "whatsapp", "slack"} {
+		require.False(t, ResolveZernio(network, ResolveInput{Segments: []ResolveSegment{{Body: "Orchard"}}}).Compatible)
+	}
+}

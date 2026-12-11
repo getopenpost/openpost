@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -22,7 +23,7 @@ var (
 	ErrCredential = errors.New("a valid Zernio API key is required")
 	ErrForbidden  = errors.New("managing publishing connections requires an instance administrator with admin access to this workspace")
 	ErrConflict   = errors.New("the Zernio connection or account identity changed")
-	ErrSelection  = errors.New("select available Instagram accounts")
+	ErrSelection  = errors.New("select available accounts")
 )
 
 type connection struct {
@@ -64,7 +65,7 @@ func (s Service) key(c connection) (string, error) {
 // credential checks the current row as well as the worker's snapshot so an
 // inactive, detached or substituted account cannot borrow a workspace key.
 func (s Service) credential(ctx context.Context, db bun.IDB, account models.SocialAccount) (string, error) {
-	if !account.IsActive || account.PublishingBackend != backend || account.Platform != "instagram" || account.PublishingConnectionID == "" || account.BackendAccountID == "" {
+	if !account.IsActive || account.PublishingBackend != backend || !capabilities.SupportsZernio(account.Platform) || account.PublishingConnectionID == "" || account.BackendAccountID == "" {
 		return "", ErrCredential
 	}
 	var c connection

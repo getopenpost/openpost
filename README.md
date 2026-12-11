@@ -224,11 +224,15 @@ Run OpenPost with Docker Compose: one container with PostgreSQL included and loc
   </picture>
 </a>
 
-**Optional publishing through [Zernio](https://openpo.st/docs/self-hosting/integrations/zernio).** Native connections remain the default. On a self-hosted instance, an instance admin can add one API key in Docker Compose or **Accounts → Import from Zernio**, then choose which accounts to share with a workspace. Schedule posts in OpenPost alongside direct connections.
+**Optional connections through [Zernio](https://openpo.st/docs/self-hosting/integrations/zernio).** Native connections remain the default. On a self-hosted instance, an instance admin can add one API key in Docker Compose or **Accounts → Import from Zernio**, then choose which accounts to share with a workspace. Schedule posts in OpenPost alongside direct connections.
 
 - Text or one photo on Facebook Pages, Threads, LinkedIn, X, Bluesky, Google Business, Discord and Telegram
 - One feed photo on Instagram or one image Pin on Pinterest
 - One MP4 video on YouTube or TikTok
+- Text in a [Slack channel](https://openpo.st/docs/self-hosting/integrations/slack), with a direct Slack bot connection also available
+- Saved Stories and Spotlight for eligible Snapchat Public Profiles. Snap currently blocks new Zernio connections.
+
+Enable analytics, comments, reviews and message replies per account [where supported](https://openpo.st/docs/self-hosting/integrations/zernio#enable-analytics-and-inbox-features). WhatsApp Business supports replies to existing conversations within 24 hours.
 
 [Configure integrations](https://openpo.st/docs/self-hosting/integrations) · [Backups and upgrades](https://openpo.st/docs/self-hosting/maintenance)
 

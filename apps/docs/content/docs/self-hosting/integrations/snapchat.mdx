@@ -1,0 +1,16 @@
+---
+title: Snapchat
+description: Check Public Profile eligibility and prepare a Saved Story or Spotlight for Zernio.
+icon: snapchat
+---
+
+[Zernio reports that Snap blocks new connections](https://docs.zernio.com/platforms/snapchat) while its app awaits approval. If you see `PLATFORM_BETA_RESTRICTED`, changing the OpenPost key will not resolve it.
+
+If Zernio already returns an eligible Public Profile, the instance admin can [import it](/self-hosting/integrations/zernio#import-and-schedule) on a self-hosted server. Choose the profile in the composer and attach one vertical 9:16 file.
+
+| Destination | Media                                                                 | Post text                        |
+| ----------- | --------------------------------------------------------------------- | -------------------------------- |
+| Saved Story | One JPEG or PNG up to 8 MB                                            | Title up to 45 characters        |
+| Spotlight   | One MP4 from 5 to 60 seconds, at least 540 × 960 pixels, up to 100 MB | Description up to 160 characters |
+
+Select **Analytics** in the account’s optional features if Zernio grants metrics access. Snapchat chat and comments are unavailable through this connection.

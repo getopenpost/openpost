@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -47,15 +48,12 @@ func (h *PublicationHandler) validatePublicationByID(ctx context.Context, public
 	if err := h.refreshPublicationPublicMedia(ctx, publicationID); err != nil {
 		return nil, err
 	}
-	issues, err := h.validatePublicationByIDWithDB(ctx, h.db, publicationID)
+	snapshot, err := h.loadPublicationValidationSnapshotWithDB(ctx, h.db, publicationID)
 	if err != nil {
 		return nil, err
 	}
-	dynamicIssues, err := h.validateDynamicPublicationCapabilities(ctx, publicationID)
-	if err != nil {
-		return nil, err
-	}
-	return append(issues, dynamicIssues...), nil
+	issues := validatePublicationSnapshot(snapshot)
+	return append(issues, h.validateDynamicPublicationCapabilities(ctx, snapshot)...), nil
 }
 
 func (h *PublicationHandler) refreshPublicationPublicMedia(ctx context.Context, publicationID string) error {
@@ -81,166 +79,117 @@ func (h *PublicationHandler) refreshPublicationPublicMedia(ctx context.Context, 
 	return nil
 }
 
-//nolint:gocyclo
-func (h *PublicationHandler) validateDynamicPublicationCapabilities(ctx context.Context, publicationID string) ([]capabilities.ValidationIssue, error) {
-	var publication models.Publication
-	if err := h.db.NewSelect().Model(&publication).Where("id = ?", publicationID).Scan(ctx); err != nil {
-		return nil, huma.Error500InternalServerError("failed to load publication capabilities")
+func (h *PublicationHandler) validateDynamicPublicationCapabilities(ctx context.Context, snapshot publicationValidationSnapshot) []capabilities.ValidationIssue {
+	var issues []capabilities.ValidationIssue
+	for i := range snapshot.destinations {
+		destination := &snapshot.destinations[i]
+		if destination.account.ID == "" || destination.account.PublishingConnectionID != "" {
+			continue
+		}
+		result, problem := h.refreshDestinationCapabilities(ctx, destination)
+		if problem != nil {
+			issues = append(issues, *problem)
+		}
+		if result == nil {
+			continue
+		}
+		for position, segment := range destination.segments {
+			settings := mergePublicationSettings(destination.settings, segment.Settings)
+			issues = append(issues, dynamicSettingIssues(destination.rendition, segment.ID, settings, *result)...)
+			issues = append(issues, validateDynamicConstraints(destination.rendition, segment, position, settings, result.Constraints)...)
+		}
 	}
-	var renditions []models.Rendition
-	if err := h.db.NewSelect().Model(&renditions).Where("publication_id = ?", publicationID).Scan(ctx); err != nil {
-		return nil, huma.Error500InternalServerError("failed to load rendition capabilities")
+	return issues
+}
+
+func (h *PublicationHandler) refreshDestinationCapabilities(ctx context.Context, destination *validationDestination) (*platform.AccountCapabilityResult, *capabilities.ValidationIssue) {
+	account, rendition := destination.account, destination.rendition
+	// X can still check a post against its standard limits if a live lookup fails.
+	failure := func(code, message, field string) (*platform.AccountCapabilityResult, *capabilities.ValidationIssue) {
+		problem := dynamicPublicationIssue(rendition, code, message, field)
+		if account.Platform != capabilities.ProviderX {
+			return nil, &problem
+		}
+		problem.Severity = "warning"
+		fallback := standardXPublishingCapabilities()
+		return &fallback, &problem
 	}
-	accounts, err := h.loadValidationAccountsWithDB(ctx, h.db, renditionAccountIDsFromModels(renditions))
+	key := platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState)
+	h.providersMu.RLock()
+	provider, ok := h.providers[key].(platform.AccountCapabilityProvider)
+	h.providersMu.RUnlock()
+	if !ok || h.tokenSource == nil {
+		if account.Platform != capabilities.ProviderX {
+			return nil, nil
+		}
+		return failure("account_capability_refresh_failed", "Account limits could not be refreshed; standard X limits were applied.", "capabilities")
+	}
+	token, err := h.tokenSource.GetValidAccessToken(ctx, account.ID)
 	if err != nil {
-		return nil, err
+		return failure("account_capability_authorization_failed", "Account authorization could not be refreshed.", "authorization")
 	}
-	issues := []capabilities.ValidationIssue{}
-	for _, rendition := range renditions {
-		account, ok := accounts[rendition.SocialAccountID]
-		if !ok || account.PublishingConnectionID != "" {
-			continue
-		}
-		key := platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState)
-		h.providersMu.RLock()
-		adapter := h.providers[key]
-		h.providersMu.RUnlock()
-		result := platform.AccountCapabilityResult{}
-		hasResult := false
-		if account.Platform == capabilities.ProviderX {
-			result = standardXPublishingCapabilities()
-			hasResult = true
-		}
-		provider, ok := adapter.(platform.AccountCapabilityProvider)
-		destinationSettings, err := settingx.DecodePersisted[any](rendition.SettingsJSON, "rendition settings")
-		if err != nil {
-			return nil, err
-		}
-		switch {
-		case ok && h.tokenSource != nil:
-			token, tokenErr := h.tokenSource.GetValidAccessToken(ctx, account.ID)
-			if tokenErr != nil {
-				issue := dynamicPublicationIssue(
-					rendition,
-					"account_capability_authorization_failed",
-					"Account authorization could not be refreshed.",
-					"authorization",
-				)
-				if account.Platform == capabilities.ProviderX {
-					issue.Severity = "warning"
-					issues = append(issues, issue)
-				} else {
-					issues = append(issues, issue)
-					continue
-				}
-			} else {
-				resolved, resolveErr := provider.ResolveAccountPublishingCapabilities(ctx, token, platform.AccountCapabilityInput{
-					Intent:        publishingIntentForProfile(rendition.Profile),
-					OutputProfile: rendition.OutputProfile,
-					Settings:      destinationSettings,
-				})
-				if resolveErr != nil {
-					issue := dynamicPublicationIssue(
-						rendition,
-						"account_capability_refresh_failed",
-						resolveErr.Error(),
-						"capabilities",
-					)
-					if account.Platform == capabilities.ProviderX {
-						issue.Severity = "warning"
-						issues = append(issues, issue)
-					} else {
-						issues = append(issues, issue)
-						continue
-					}
-				} else {
-					result = resolved
-					hasResult = true
-					if persistErr := persistAccountCapabilityState(ctx, h.db, account.ID, result); persistErr != nil {
-						issue := dynamicPublicationIssue(
-							rendition,
-							"account_capability_cache_failed",
-							"Account limits were verified but could not be cached.",
-							"capabilities",
-						)
-						issue.Severity = "warning"
-						issues = append(issues, issue)
-					}
-				}
-			}
-		case !hasResult:
-			continue
-		default:
-			issue := dynamicPublicationIssue(
-				rendition,
-				"account_capability_refresh_failed",
-				"Account limits could not be refreshed; standard X limits were applied.",
-				"capabilities",
-			)
-			issue.Severity = "warning"
-			issues = append(issues, issue)
-		}
-		segments, loadErr := h.loadRenditionSegmentResponsesWithDB(ctx, h.db, rendition)
-		if loadErr != nil {
-			return nil, loadErr
-		}
-		for segmentIndex, segment := range segments {
-			settings := mergePublicationSettings(destinationSettings, segment.Settings)
-			for key, available := range result.AvailableFeatures {
-				if available || !publicationSettingEnabled(settings[key]) {
-					continue
-				}
-				issue := dynamicPublicationIssue(
-					rendition,
-					"account_capability_removed",
-					fmt.Sprintf("%s is no longer available for this account.", key),
-					key,
-				)
-				issue.SegmentID = segment.ID
-				issue.Scope = capabilities.SettingScopeSegment
-				issue.ScopeID = segment.ID
-				issues = append(issues, issue)
-			}
-			for source, options := range result.Options {
-				key := dynamicOptionSettingKey(source)
-				if key == "" {
-					continue
-				}
-				selected := strings.TrimSpace(fmt.Sprint(settings[key]))
-				if selected == "" {
-					continue
-				}
-				found := false
-				for _, option := range options {
-					found = found || option.Value == selected
-				}
-				if !found {
-					issue := dynamicPublicationIssue(
-						rendition,
-						"dynamic_option_removed",
-						fmt.Sprintf("%s is no longer available for this account.", key),
-						key,
-					)
-					issue.SegmentID = segment.ID
-					issue.Scope = capabilities.SettingScopeSegment
-					issue.ScopeID = segment.ID
-					issues = append(issues, issue)
-				}
-			}
-			issues = append(issues, unavailableSettingOptionIssues(rendition, segment.ID, settings, result)...)
-			issues = append(issues, validateDynamicConstraints(rendition, segment, segmentIndex, settings, result.Constraints)...)
+	result, err := provider.ResolveAccountPublishingCapabilities(ctx, token, platform.AccountCapabilityInput{
+		Intent:        publishingIntentForProfile(rendition.Profile),
+		OutputProfile: rendition.OutputProfile,
+		Settings:      destination.settings,
+	})
+	if err != nil {
+		return failure("account_capability_refresh_failed", err.Error(), "capabilities")
+	}
+	if err := persistAccountCapabilityState(ctx, h.db, account.ID, result); err != nil {
+		problem := dynamicPublicationIssue(rendition, "account_capability_cache_failed", "Account limits were verified but could not be cached.", "capabilities")
+		problem.Severity = "warning"
+		return &result, &problem
+	}
+	return &result, nil
+}
+
+func dynamicSettingIssues(rendition models.Rendition, segmentID string, settings map[string]any, result platform.AccountCapabilityResult) []capabilities.ValidationIssue {
+	var issues []capabilities.ValidationIssue
+	removed := func(code, key string) {
+		message := fmt.Sprintf("%s is no longer available for this account.", key)
+		issues = append(issues, dynamicSegmentIssue(rendition, segmentID, code, message, key))
+	}
+	for key, available := range result.AvailableFeatures {
+		if !available && publicationSettingEnabled(settings[key]) {
+			removed("account_capability_removed", key)
 		}
 	}
-	return issues, nil
+	for source, options := range result.Options {
+		key := dynamicOptionSettingKey(source)
+		if key == "" {
+			continue
+		}
+		selected := settingx.String(settings, key)
+		if selected != "" && !slices.ContainsFunc(options, func(option platform.DestinationOption) bool { return option.Value == selected }) {
+			removed("dynamic_option_removed", key)
+		}
+	}
+	for key, allowed := range result.SettingOptions {
+		selected := settingx.String(settings, key)
+		if selected == "" || slices.Contains(allowed, selected) {
+			continue
+		}
+		message := result.UnavailableReason
+		if message == "" {
+			message = unavailableSettingOptionMessage(rendition.Platform, key)
+		}
+		issue := dynamicSegmentIssue(rendition, segmentID, "setting_option_unavailable", message, key)
+		issues = append(issues, issue)
+	}
+	return issues
+}
+
+func dynamicSegmentIssue(rendition models.Rendition, segmentID, code, message, field string) capabilities.ValidationIssue {
+	issue := dynamicPublicationIssue(rendition, code, message, field)
+	issue.SegmentID, issue.Scope, issue.ScopeID = segmentID, capabilities.SettingScopeSegment, segmentID
+	return issue
 }
 
 func validateDynamicConstraints(rendition models.Rendition, segment RenditionSegmentResponse, position int, settings map[string]interface{}, constraints map[string]interface{}) []capabilities.ValidationIssue {
 	issues := []capabilities.ValidationIssue{}
 	appendIssue := func(code, message, field string) {
-		issue := dynamicPublicationIssue(rendition, code, message, field)
-		issue.SegmentID = segment.ID
-		issue.Scope = capabilities.SettingScopeSegment
-		issue.ScopeID = segment.ID
+		issue := dynamicSegmentIssue(rendition, segment.ID, code, message, field)
 		issue.Parameters = map[string]any{"segment_position": position}
 		issues = append(issues, issue)
 	}
@@ -263,10 +212,7 @@ func validateDynamicConstraints(rendition models.Rendition, segment RenditionSeg
 func validateDynamicVideoConstraints(rendition models.Rendition, segment RenditionSegmentResponse, position int, constraints map[string]interface{}) []capabilities.ValidationIssue {
 	issues := []capabilities.ValidationIssue{}
 	appendIssue := func(code, message string) {
-		issue := dynamicPublicationIssue(rendition, code, message, "media")
-		issue.SegmentID = segment.ID
-		issue.Scope = capabilities.SettingScopeSegment
-		issue.ScopeID = segment.ID
+		issue := dynamicSegmentIssue(rendition, segment.ID, code, message, "media")
 		issue.Parameters = map[string]any{"segment_position": position}
 		issues = append(issues, issue)
 	}
@@ -330,51 +276,82 @@ func dynamicOptionSettingKey(source string) string {
 	}
 }
 
-func (h *PublicationHandler) validatePublicationByIDWithDB(ctx context.Context, db bun.IDB, publicationID string) ([]capabilities.ValidationIssue, error) {
-	var renditions []models.Rendition
-	if err := db.NewSelect().Model(&renditions).Where("publication_id = ?", publicationID).Scan(ctx); err != nil {
-		return nil, huma.Error500InternalServerError("failed to load renditions")
-	}
-	mediaByRendition, _, err := h.loadRenditionMediaWithDB(ctx, db, renditionIDs(renditions))
+type publicationValidationSnapshot struct {
+	destinations      []validationDestination
+	canonicalSegments []models.PublicationSegment
+}
+
+type validationDestination struct {
+	rendition models.Rendition
+	account   models.SocialAccount
+	segments  []RenditionSegmentResponse
+	media     []MediaSummary
+	settings  map[string]any
+}
+
+func (h *PublicationHandler) loadPublicationValidationSnapshotWithDB(ctx context.Context, db bun.IDB, publicationID string) (publicationValidationSnapshot, error) {
+	publicationIDs := []string{publicationID}
+	renditionsByPublication, mediaByRendition, _, err := h.loadPublicationListRenditions(ctx, db, publicationIDs)
 	if err != nil {
-		return nil, err
+		return publicationValidationSnapshot{}, err
 	}
-	accountsByID, err := h.loadValidationAccountsWithDB(ctx, db, renditionAccountIDsFromModels(renditions))
+	renditionSegments, mediaBySegment, err := h.loadPublicationListRenditionSegments(ctx, db, publicationIDs)
 	if err != nil {
-		return nil, err
+		return publicationValidationSnapshot{}, err
 	}
-	canonicalSegments, _, err := h.loadCanonicalSegmentInputsWithDB(ctx, db, publicationID)
+	renditions := renditionsByPublication[publicationID]
+	accounts, err := h.loadValidationAccountsWithDB(ctx, db, renditionAccountIDsFromModels(renditions))
 	if err != nil {
-		return nil, err
+		return publicationValidationSnapshot{}, err
 	}
-	issues := []capabilities.ValidationIssue{}
-	for _, rendition := range renditions {
-		destinationSettings, err := settingx.DecodePersisted[any](rendition.SettingsJSON, "rendition settings")
+	canonicalSegments, err := loadCanonicalSegmentsWithDB(ctx, db, publicationID)
+	if err != nil {
+		return publicationValidationSnapshot{}, err
+	}
+	destinations := make([]validationDestination, len(renditions))
+	for i, rendition := range renditions {
+		settings, err := settingx.DecodePersisted[any](rendition.SettingsJSON, "rendition settings")
 		if err != nil {
-			return nil, err
+			return publicationValidationSnapshot{}, err
 		}
-		segments, loadErr := h.loadRenditionSegmentResponsesWithDB(ctx, db, rendition)
-		if loadErr != nil {
-			return nil, loadErr
+		destinations[i] = validationDestination{
+			rendition: rendition, account: accounts[rendition.SocialAccountID], settings: settings,
+			media:    mediaByRendition[rendition.ID],
+			segments: renditionSegmentResponses(rendition, renditionSegments[rendition.ID], mediaBySegment),
 		}
-		segmentMedia, destinationMedia := renditionSegmentMedia(segments, mediaByRendition[rendition.ID])
+	}
+	return publicationValidationSnapshot{destinations: destinations, canonicalSegments: canonicalSegments}, nil
+}
+
+func (h *PublicationHandler) validatePublicationByIDWithDB(ctx context.Context, db bun.IDB, publicationID string) ([]capabilities.ValidationIssue, error) {
+	snapshot, err := h.loadPublicationValidationSnapshotWithDB(ctx, db, publicationID)
+	if err != nil {
+		return nil, err
+	}
+	return validatePublicationSnapshot(snapshot), nil
+}
+
+func validatePublicationSnapshot(snapshot publicationValidationSnapshot) []capabilities.ValidationIssue {
+	canonicalSegments := snapshot.canonicalSegments
+	issues := []capabilities.ValidationIssue{}
+	for i := range snapshot.destinations {
+		destination := &snapshot.destinations[i]
+		rendition, account, segments := destination.rendition, destination.account, destination.segments
+		segmentMedia, destinationMedia := renditionSegmentMedia(segments, destination.media)
 		for segmentIndex, segment := range segments {
 			issues = append(issues, validatePublicationPoll(rendition, segment, canonicalSegments, len(segments))...)
-			issues = append(issues, validatePublicationMentions(rendition, accountsByID[rendition.SocialAccountID], segment, canonicalSegments, len(segments))...)
-			segment = projectSegmentMentionText(segment, rendition, accountsByID[rendition.SocialAccountID], canonicalSegments, len(segments))
-			segmentSettings := mergePublicationSettings(destinationSettings, segment.Settings)
+			issues = append(issues, validatePublicationMentions(rendition, account, segment, canonicalSegments, len(segments))...)
+			segment = projectSegmentMentionText(segment, rendition, account, canonicalSegments, len(segments))
+			segmentSettings := mergePublicationSettings(destination.settings, segment.Settings)
 			issues = append(issues, validateTextCardOutput(rendition, segment, segmentSettings)...)
-			segmentIssues := validateRenditionOutput(accountsByID[rendition.SocialAccountID], rendition, segment, len(segments), capabilityMediaFromSummaries(segmentMedia[segmentIndex]), destinationMedia, segmentSettings)
+			segmentIssues := validateRenditionOutput(account, rendition, segment, len(segments), capabilityMediaFromSummaries(segmentMedia[segmentIndex]), destinationMedia, segmentSettings)
 			for index := range segmentIssues {
-				segmentIssues[index].SegmentID = segment.ID
+				setIssueSegmentPosition(&segmentIssues[index], segment.ID, segmentIndex)
 				segmentIssues[index].Scope = capabilities.SettingScopeSegment
 				segmentIssues[index].ScopeID = segment.ID
 				if segmentIssues[index].OutputProfile == "" {
 					segmentIssues[index].OutputProfile = rendition.OutputProfile
 				}
-				segmentIssues[index].Parameters = mergeIssueParameters(segmentIssues[index].Parameters, map[string]any{
-					"segment_position": segmentIndex,
-				})
 			}
 			issues = append(issues, segmentIssues...)
 			for _, media := range segment.Media {
@@ -385,18 +362,15 @@ func (h *PublicationHandler) validatePublicationByIDWithDB(ctx context.Context, 
 					capabilityMediaFromSummary(media),
 					media.Settings,
 				)
-				mediaIssues = append(mediaIssues, accountMediaSettingsIssues(accountsByID[rendition.SocialAccountID], rendition, media)...)
+				mediaIssues = append(mediaIssues, accountMediaSettingsIssues(account, rendition, media)...)
 				for index := range mediaIssues {
-					mediaIssues[index].SegmentID = segment.ID
-					mediaIssues[index].Parameters = mergeIssueParameters(mediaIssues[index].Parameters, map[string]any{
-						"segment_position": segmentIndex,
-					})
+					setIssueSegmentPosition(&mediaIssues[index], segment.ID, segmentIndex)
 				}
 				issues = append(issues, mediaIssues...)
 			}
 		}
-		if account, ok := accountsByID[rendition.SocialAccountID]; ok {
-			if issue := discordChannelIssue(account, rendition.Profile, rendition.OutputProfile, destinationSettings); issue != nil {
+		if account.ID != "" {
+			if issue := discordChannelIssue(account, rendition.Profile, rendition.OutputProfile, destination.settings); issue != nil {
 				issue.ScopeID = rendition.ID
 				issues = append(issues, *issue)
 			}
@@ -404,7 +378,7 @@ func (h *PublicationHandler) validatePublicationByIDWithDB(ctx context.Context, 
 		}
 		issues = append(issues, renditionProcessingIssues(rendition)...)
 	}
-	return issues, nil
+	return issues
 }
 
 func instagramLoginSettingsIssues(account models.SocialAccount, rendition models.Rendition, settings map[string]any) []capabilities.ValidationIssue {
@@ -454,26 +428,19 @@ func capabilityMediaFromSummaries(items []MediaSummary) []capabilities.MediaItem
 	return out
 }
 
-func mergePublicationSettings(base, overrides map[string]interface{}) map[string]interface{} {
-	out := make(map[string]interface{}, len(base))
-	for key, value := range base {
-		out[key] = value
-	}
-	for key, value := range overrides {
-		out[key] = value
-	}
+func mergePublicationSettings(base, overrides map[string]any) map[string]any {
+	out := make(map[string]any, len(base)+len(overrides))
+	maps.Copy(out, base)
+	maps.Copy(out, overrides)
 	return out
 }
 
-func mergeIssueParameters(base, extra map[string]any) map[string]any {
-	out := make(map[string]any, len(base))
-	for key, value := range base {
-		out[key] = value
-	}
-	for key, value := range extra {
-		out[key] = value
-	}
-	return out
+func setIssueSegmentPosition(issue *capabilities.ValidationIssue, segmentID string, position int) {
+	issue.SegmentID = segmentID
+	parameters := make(map[string]any, len(issue.Parameters)+1)
+	maps.Copy(parameters, issue.Parameters)
+	parameters["segment_position"] = position
+	issue.Parameters = parameters
 }
 
 func (h *PublicationHandler) loadValidationAccountsWithDB(ctx context.Context, db bun.IDB, accountIDs []string) (map[string]models.SocialAccount, error) {
@@ -756,31 +723,6 @@ func renditionSegmentMedia(segments []RenditionSegmentResponse, renditionMedia [
 		destinationMedia = append(destinationMedia, capabilityMediaFromSummaries(segmentMedia[index])...)
 	}
 	return segmentMedia, destinationMedia
-}
-
-// unavailableSettingOptionIssues reports saved select values the provider no
-// longer allows, such as a TikTok posting mode the installation turned off.
-func unavailableSettingOptionIssues(rendition models.Rendition, segmentID string, settings map[string]any, result platform.AccountCapabilityResult) []capabilities.ValidationIssue {
-	var issues []capabilities.ValidationIssue
-	for key, allowed := range result.SettingOptions {
-		if settings[key] == nil {
-			continue
-		}
-		selected := strings.TrimSpace(fmt.Sprint(settings[key]))
-		if selected == "" || slices.Contains(allowed, selected) {
-			continue
-		}
-		message := result.UnavailableReason
-		if message == "" {
-			message = unavailableSettingOptionMessage(rendition.Platform, key)
-		}
-		issue := dynamicPublicationIssue(rendition, "setting_option_unavailable", message, key)
-		issue.SegmentID = segmentID
-		issue.Scope = capabilities.SettingScopeSegment
-		issue.ScopeID = segmentID
-		issues = append(issues, issue)
-	}
-	return issues
 }
 
 func unavailableSettingOptionMessage(provider, key string) string {

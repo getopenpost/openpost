@@ -128,9 +128,8 @@ func TestWorkerCompletesObsoleteRefreshJobWithoutTerminalTelemetry(t *testing.T)
 	require.NoError(t, err)
 
 	tokens := tokenmanager.NewTokenManager(db, crypto.NewTokenEncryptor("test-key"))
-	worker := NewWorker(db, "worker-refresh", time.Hour, nil, tokens, stubStorage{})
 	recorder := &telemetry.MemoryRecorder{}
-	worker.SetTelemetry(recorder)
+	worker := NewWorker(db, "worker-refresh", time.Hour, Services{Telemetry: recorder, Tokens: tokens, Storage: stubStorage{}})
 
 	require.True(t, worker.processNextJobIfAvailable(t.Context()))
 	require.NoError(t, db.NewSelect().Model(&job).WherePK().Scan(t.Context()))
@@ -150,9 +149,8 @@ func TestWorkerFailsRefreshJobWithoutTokenManager(t *testing.T) {
 	_, err := db.NewInsert().Model(&job).Exec(t.Context())
 	require.NoError(t, err)
 
-	worker := NewWorker(db, "worker-refresh-unconfigured", time.Hour, nil, nil, stubStorage{})
 	recorder := &telemetry.MemoryRecorder{}
-	worker.SetTelemetry(recorder)
+	worker := NewWorker(db, "worker-refresh-unconfigured", time.Hour, Services{Telemetry: recorder, Storage: stubStorage{}})
 
 	require.True(t, worker.processNextJobIfAvailable(t.Context()))
 	require.NoError(t, db.NewSelect().Model(&job).WherePK().Scan(t.Context()))
@@ -177,9 +175,8 @@ func TestWorkerFailsUnknownJobTypes(t *testing.T) {
 	_, err := db.NewInsert().Model(job).Exec(t.Context())
 	require.NoError(t, err)
 
-	worker := NewWorker(db, "worker-test", time.Second, nil, nil, stubStorage{})
 	recorder := &telemetry.MemoryRecorder{}
-	worker.SetTelemetry(recorder)
+	worker := NewWorker(db, "worker-test", time.Second, Services{Telemetry: recorder, Storage: stubStorage{}})
 	require.True(t, worker.processNextJobIfAvailable(t.Context()))
 
 	stored := new(models.Job)
@@ -204,7 +201,7 @@ func TestWorkerRequeuesCurrentJobForRepostContinuation(t *testing.T) {
 	_, err := db.NewInsert().Model(job).Exec(t.Context())
 	require.NoError(t, err)
 
-	worker := NewWorker(db, "worker-repost", time.Second, nil, nil, stubStorage{})
+	worker := NewWorker(db, "worker-repost", time.Second, Services{Storage: stubStorage{}})
 	worker.finishFailedJob(t.Context(), job, &repostservice.ExecutionContinuationError{RetryAfter: time.Minute})
 
 	require.NoError(t, db.NewSelect().Model(job).WherePK().Scan(t.Context()))
@@ -226,7 +223,7 @@ func TestWorkerQuiesceFinishesCurrentJobWithoutClaimingAnother(t *testing.T) {
 	_, err := db.NewInsert().Model(&jobs).Exec(t.Context())
 	require.NoError(t, err)
 
-	worker := NewWorker(db, "worker-drain", time.Hour, nil, nil, stubStorage{})
+	worker := NewWorker(db, "worker-drain", time.Hour, Services{Storage: stubStorage{}})
 	worker.SetJobTypes(jobregistry.TypeRefreshToken)
 	started := make(chan struct{})
 	release := make(chan struct{})
@@ -274,7 +271,7 @@ func TestWorkerPersistsInterruptedJobBeforeExiting(t *testing.T) {
 	_, err := db.NewInsert().Model(&job).Exec(t.Context())
 	require.NoError(t, err)
 
-	worker := NewWorker(db, "worker-interrupted", time.Hour, nil, nil, stubStorage{})
+	worker := NewWorker(db, "worker-interrupted", time.Hour, Services{Storage: stubStorage{}})
 	worker.SetJobTypes(jobregistry.TypeRefreshToken)
 	started := make(chan struct{})
 	worker.executors[jobregistry.ExecuteRefreshToken] = func(ctx context.Context, _ *models.Job) error {
@@ -299,7 +296,7 @@ func TestWorkerPersistsInterruptedJobBeforeExiting(t *testing.T) {
 func TestStorageDeletionRejectsTraversal(t *testing.T) {
 	t.Parallel()
 
-	worker := NewWorker(nil, "worker-test", time.Second, nil, nil, &recordingStorage{})
+	worker := NewWorker(nil, "worker-test", time.Second, Services{Storage: &recordingStorage{}})
 	err := worker.handleStorageDelete(t.Context(), `{"keys":["../outside"]}`)
 	require.ErrorContains(t, err, "invalid key")
 }
@@ -330,7 +327,7 @@ func TestStorageDeletionAbortsIncompleteMultipartUploads(t *testing.T) {
 	t.Parallel()
 
 	storage := &recordingMultipartStorage{}
-	worker := NewWorker(nil, "worker-test", time.Second, nil, nil, storage)
+	worker := NewWorker(nil, "worker-test", time.Second, Services{Storage: storage})
 	require.NoError(t, worker.handleStorageDelete(t.Context(), `{"keys":["clip.mp4","poster.jpg"],"multipart_uploads":[{"key":"clip.mp4","upload_id":"upload-7"}]}`))
 	require.Equal(t, []string{"clip.mp4#upload-7"}, storage.aborted)
 	require.Equal(t, []string{"clip.mp4", "poster.jpg"}, storage.deleted)
@@ -342,9 +339,8 @@ func TestStorageDeletionAbortsIncompleteMultipartUploads(t *testing.T) {
 func TestProviderFailureTelemetryWaitsForTerminalAttempt(t *testing.T) {
 	db := createTestDB(t)
 	defer db.Close()
-	worker := NewWorker(db, "diagnostics-worker", time.Second, nil, nil, stubStorage{})
 	recorder := &telemetry.MemoryRecorder{}
-	worker.SetTelemetry(recorder)
+	worker := NewWorker(db, "diagnostics-worker", time.Second, Services{Telemetry: recorder, Storage: stubStorage{}})
 	job := &models.Job{ID: "diagnostic-job", Type: jobregistry.TypePublishPublication, ScopeID: "publication-diagnostic", Payload: `{"private":"customer prose"}`, Status: jobStatusProcessing, LockedBy: "diagnostics-worker", MaxAttempts: 2, RunAt: time.Now().UTC()}
 	_, err := db.NewInsert().Model(job).Exec(t.Context())
 	require.NoError(t, err)
@@ -389,9 +385,8 @@ func TestTerminalFailureCarriesPublishWorkspaceID(t *testing.T) {
 	db := createLegacyJobTestDB(t)
 	defer db.Close()
 	seedTerminalJobPublication(t, db)
-	worker := NewWorker(db, "workspace-worker", time.Second, nil, nil, stubStorage{})
 	recorder := &telemetry.MemoryRecorder{}
-	worker.SetTelemetry(recorder)
+	worker := NewWorker(db, "workspace-worker", time.Second, Services{Telemetry: recorder, Storage: stubStorage{}})
 	// Current rows resolve through scope_id; legacy rows through the payload.
 	finishTerminalJob(t, db, worker, &models.Job{
 		ID: "terminal-scope", Type: jobregistry.TypePublishPublication, ScopeID: "publication-terminal",
@@ -429,9 +424,8 @@ func TestTerminalFailureCarriesRefreshAndCleanupWorkspaceIDs(t *testing.T) {
 		CreatedAt: now, UpdatedAt: now,
 	}).Exec(t.Context())
 	require.NoError(t, err)
-	worker := NewWorker(db, "workspace-worker", time.Second, nil, nil, stubStorage{})
 	recorder := &telemetry.MemoryRecorder{}
-	worker.SetTelemetry(recorder)
+	worker := NewWorker(db, "workspace-worker", time.Second, Services{Telemetry: recorder, Storage: stubStorage{}})
 	finishTerminalJob(t, db, worker, &models.Job{
 		ID: "terminal-refresh-account", Type: jobregistry.TypeRefreshToken,
 		Payload: `{"account_id":"account-terminal"}`, RunAt: time.Now().UTC(),
@@ -464,9 +458,8 @@ func TestTerminalFailureCarriesPublicationBuildWorkspaceID(t *testing.T) {
 		ResultJSON: "{}", UsageJSON: "{}", CreatedAt: now, UpdatedAt: now,
 	}).Exec(t.Context())
 	require.NoError(t, err)
-	worker := NewWorker(db, "workspace-worker", time.Second, nil, nil, stubStorage{})
 	recorder := &telemetry.MemoryRecorder{}
-	worker.SetTelemetry(recorder)
+	worker := NewWorker(db, "workspace-worker", time.Second, Services{Telemetry: recorder, Storage: stubStorage{}})
 	// Build jobs resolve through scope_id, with a payload fallback.
 	finishTerminalJob(t, db, worker, &models.Job{
 		ID: "terminal-build-scope", Type: jobregistry.TypePublicationBuild, ScopeID: "build-terminal",
@@ -493,7 +486,7 @@ func TestWorkerPendingPublicationDoesNotExhaustRetries(t *testing.T) {
 	job := &models.Job{ID: "inbox-continuation", Type: jobregistry.TypePublishPublication, ScopeID: "publication-inbox", Payload: `{}`, Status: jobStatusProcessing, RunAt: now, MaxAttempts: 1, LockedAt: now, LockedBy: "worker"}
 	_, err := db.NewInsert().Model(job).Exec(t.Context())
 	require.NoError(t, err)
-	worker := NewWorker(db, "worker", time.Second, nil, nil, stubStorage{})
+	worker := NewWorker(db, "worker", time.Second, Services{Storage: stubStorage{}})
 	worker.finishFailedJob(t.Context(), job, &publisher.RetryableError{Failure: publisher.Failure{Code: "tiktok_inbox_delivered", Retryable: true, RetryAfter: 15 * time.Minute, Message: "Finish publishing in TikTok"}})
 	require.NoError(t, db.NewSelect().Model(job).WherePK().Scan(t.Context()))
 	require.Equal(t, jobStatusPending, job.Status)
@@ -518,8 +511,7 @@ func TestExhaustedBuildJobReportsCommittedDomainFailure(t *testing.T) {
 	recorder := &telemetry.MemoryRecorder{}
 	builder, err := publicationbuilder.NewApplication(db, terminalBuildStub{}, publicationbuilder.ApplicationConfig{Telemetry: recorder})
 	require.NoError(t, err)
-	worker := NewWorker(db, "worker", time.Second, nil, nil, stubStorage{})
-	worker.SetPublicationBuilderService(builder)
+	worker := NewWorker(db, "worker", time.Second, Services{PublicationBuilder: builder, Storage: stubStorage{}})
 	job := &models.Job{ID: "exhausted", Type: jobregistry.TypePublicationBuild, Payload: `{"build_id":"build-exhausted"}`, RunAt: now}
 	finishTerminalJob(t, db, worker, job, errors.New("infrastructure failure"))
 	worker.finishFailedJob(t.Context(), job, errors.New("stale worker retry"))
@@ -534,7 +526,7 @@ func TestExhaustedBuildJobReportsCommittedDomainFailure(t *testing.T) {
 func TestPendingProviderWriteContinuesBeyondOrdinaryAttemptLimit(t *testing.T) {
 	db := createTestDB(t)
 	defer db.Close()
-	worker := NewWorker(db, "review-worker", time.Second, nil, nil, stubStorage{})
+	worker := NewWorker(db, "review-worker", time.Second, Services{Storage: stubStorage{}})
 	now := time.Now().UTC()
 	job := &models.Job{ID: "pending-review", Type: jobregistry.TypeEngagementAction, Status: jobStatusProcessing, LockedBy: worker.workerID, LockedAt: now, Attempts: 1, MaxAttempts: 1, RunAt: now}
 	_, err := db.NewInsert().Model(job).Exec(t.Context())
@@ -571,7 +563,7 @@ func TestReviewReplyCrashRecoveryKeepsItsDurableIntent(t *testing.T) {
 	require.NoError(t, err)
 	_, err = db.NewUpdate().Model((*models.Job)(nil)).Set("status='processing'").Set("attempts=1").Set("locked_by='old-worker'").Set("locked_at=?", time.Now().UTC().Add(-time.Hour)).Where("id=?", id).Exec(t.Context())
 	require.NoError(t, err)
-	worker := NewWorker(db, "new-worker", time.Second, nil, nil, stubStorage{})
+	worker := NewWorker(db, "new-worker", time.Second, Services{Storage: stubStorage{}})
 	worker.requeueStaleProcessingJobs(t.Context())
 	var job models.Job
 	require.NoError(t, db.NewSelect().Model(&job).Where("id=?", id).Scan(t.Context()))

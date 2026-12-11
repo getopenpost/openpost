@@ -58,7 +58,7 @@ func TestMaintenanceRecoversCrashedPublishingJob(t *testing.T) {
 	}).Exec(ctx)
 	require.NoError(t, err)
 
-	NewWorker(db, "maintenance", time.Hour, nil, nil, stubStorage{}).recoverStaleJobs(ctx)
+	NewWorker(db, "maintenance", time.Hour, Services{Storage: stubStorage{}}).recoverStaleJobs(ctx)
 
 	crashed := loadJob(t, db, "job-crash")
 	require.Equal(t, jobStatusPending, crashed.Status)

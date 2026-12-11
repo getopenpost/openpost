@@ -168,7 +168,7 @@ func TestHeartbeatCancelsJobWhenItsLeaseIsReclaimed(t *testing.T) {
 	_, err := db.NewInsert().Model(&job).Exec(t.Context())
 	require.NoError(t, err)
 
-	worker := NewWorker(db, "worker-old", time.Hour, nil, nil, stubStorage{})
+	worker := NewWorker(db, "worker-old", time.Hour, Services{Storage: stubStorage{}})
 	worker.heartbeatInterval = 10 * time.Millisecond
 	stopped := make(chan error, 1)
 	worker.executors[jobregistry.ExecuteRefreshToken] = func(ctx context.Context, _ *models.Job) error {
@@ -207,11 +207,10 @@ func TestTerminalPublishFailureEffectsRequireTheCurrentLease(t *testing.T) {
 
 	db := createTestDB(t)
 	now := time.Now().UTC()
-	worker := NewWorker(db, "worker-terminal", time.Second, nil, nil, stubStorage{})
+	recorder := &telemetry.MemoryRecorder{}
+	worker := NewWorker(db, "worker-terminal", time.Second, Services{Telemetry: recorder, Storage: stubStorage{}})
 	marker := &recordingPublishMarker{}
 	worker.terminalPublishMarker = marker
-	recorder := &telemetry.MemoryRecorder{}
-	worker.SetTelemetry(recorder)
 	insert := func(id string, generation int64) *models.Job {
 		job := &models.Job{
 			ID: id, Type: jobregistry.TypePublishPublication, Payload: `{"publication_id":"publication-1"}`,
@@ -256,7 +255,7 @@ func TestUnrecoverableStalePublicationJobDoesNotHaltTheQueue(t *testing.T) {
 	_, err := db.NewInsert().Model(&jobs).Exec(t.Context())
 	require.NoError(t, err)
 
-	worker := NewWorker(db, "worker-poison", time.Hour, nil, nil, stubStorage{})
+	worker := NewWorker(db, "worker-poison", time.Hour, Services{Storage: stubStorage{}})
 	worker.executors[jobregistry.ExecuteRefreshToken] = func(context.Context, *models.Job) error { return nil }
 	// Recovery runs on the maintenance loop beside the lane.
 	worker.recoverStaleJobs(t.Context())
@@ -306,7 +305,7 @@ func TestPublishRetryAlignmentRequiresTheCurrentLease(t *testing.T) {
 		ErrorRetryable: true, ErrorRetryAt: originalRetryAt, SettingsJSON: "{}", CreatedAt: now, UpdatedAt: now,
 	}).Exec(t.Context())
 	require.NoError(t, err)
-	worker := NewWorker(db, "worker-retry", time.Second, publisher.NewService(db, nil), nil, stubStorage{})
+	worker := NewWorker(db, "worker-retry", time.Second, Services{Publisher: publisher.NewService(db, nil), Storage: stubStorage{}})
 	job := &models.Job{
 		ID: "retry-stale-lease", Type: jobregistry.TypePublishPublication, ScopeID: "publication-terminal",
 		Payload: `{"publication_id":"publication-terminal","rendition_id":"rendition-retry"}`, Status: jobStatusProcessing, RunAt: now,

@@ -20,9 +20,9 @@ func TestChatDispatchDoesNotWaitForSlowMediaJob(t *testing.T) {
 		_, err = db.NewInsert().Model(job).Exec(t.Context())
 		require.NoError(t, err)
 	}
-	general := NewWorker(db, "general", time.Second, nil, nil, nil)
+	general := NewWorker(db, "general", time.Second, Services{})
 	general.ExcludeJobTypes(jobregistry.TypeMessageSend)
-	chat := NewWorker(db, "chat", time.Second, nil, nil, nil)
+	chat := NewWorker(db, "chat", time.Second, Services{})
 	chat.SetJobTypes(jobregistry.TypeMessageSend)
 	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	general.executors[jobregistry.ExecuteVideo] = func(context.Context, *models.Job) error { close(entered); <-release; return nil }

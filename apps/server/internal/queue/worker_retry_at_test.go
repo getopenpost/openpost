@@ -60,7 +60,7 @@ func TestLostLeaseDoesNotRewriteShownRetryTime(t *testing.T) {
 	db := createTestDB(t)
 	shownRetryAt := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	seedRetryingDestinations(t, db, shownRetryAt)
-	worker := NewWorker(db, "retry-worker", time.Second, publisher.NewService(db, nil), nil, stubStorage{})
+	worker := NewWorker(db, "retry-worker", time.Second, Services{Publisher: publisher.NewService(db, nil), Storage: stubStorage{}})
 	job := &models.Job{
 		ID: "publish-a", Type: jobregistry.TypePublishPublication, ScopeID: "publication-terminal",
 		Payload: `{"publication_id":"publication-terminal","rendition_id":"rendition-a"}`,
@@ -84,7 +84,7 @@ func TestRetryTimeChangesOnlyTheRetriedDestination(t *testing.T) {
 	db := createTestDB(t)
 	shownRetryAt := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	seedRetryingDestinations(t, db, shownRetryAt)
-	worker := NewWorker(db, "retry-worker", time.Second, publisher.NewService(db, nil), nil, stubStorage{})
+	worker := NewWorker(db, "retry-worker", time.Second, Services{Publisher: publisher.NewService(db, nil), Storage: stubStorage{}})
 	job := &models.Job{
 		ID: "publish-a", Type: jobregistry.TypePublishPublication, ScopeID: "publication-terminal",
 		Payload: `{"publication_id":"publication-terminal","rendition_id":"rendition-a"}`,

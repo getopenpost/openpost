@@ -94,31 +94,9 @@ type BackgroundWorker struct {
 	db                    *bun.DB
 	workerID              string
 	interval              time.Duration
-	publisher             *publisher.Service
+	services              Services
 	terminalPublishMarker terminalPublishFailureMarker
 	onIdle                func()
-	tokens                *tokenmanager.TokenManager
-	storage               mediastore.BlobStorage
-	feedback              *feedback.Service
-	analytics             *analyticsservice.Service
-	billing               *billingservice.Service
-	botIngress            *botingressservice.Service
-	engagement            *engagementservice.Service
-	messaging             *messagingservice.Service
-	notifications         *notifications.Service
-	organizationOwnership *organizationownership.Service
-	reposts               *repostservice.Service
-	video                 *videoprocessing.Service
-	growth                *growthservice.Service
-	publicationBuilder    *publicationbuilder.Application
-	repurposeSuggestions  *repurpose.Service
-	planningRuns          *planningruns.Service
-	imageGeneration       *imagegeneration.Service
-	postImports           *postimportservice.Service
-	accountPreflight      *accountpreflightservice.Service
-	externalWebhooks      *externalwebhooks.Service
-	telemetry             telemetry.Recorder
-	diagnostics           *diagnostics.Reporter
 	executors             map[jobregistry.ExecutionKind]jobExecutor
 	// jobTimeout returns the execution deadline of a job kind.
 	jobTimeout func(string) time.Duration
@@ -136,205 +114,116 @@ type BackgroundWorker struct {
 
 type jobExecutor func(context.Context, *models.Job) error
 
-func (w *BackgroundWorker) SetFeedbackService(service *feedback.Service) {
-	w.feedback = service
-	if service == nil {
-		delete(w.executors, jobregistry.ExecuteFeedback)
-		return
-	}
-	w.executors[jobregistry.ExecuteFeedback] = func(ctx context.Context, job *models.Job) error {
-		return w.feedback.HandleDeliveryJob(ctx, job.Payload)
-	}
+// Services supplies the same executors to every lane. The registry restricts
+// which kinds each lane can claim. Telemetry and Diagnostics are optional.
+type Services struct {
+	Publisher             *publisher.Service
+	Tokens                *tokenmanager.TokenManager
+	Storage               mediastore.BlobStorage
+	Workflows             *workflows.Service
+	Feedback              *feedback.Service
+	Analytics             *analyticsservice.Service
+	YouTubeProfile        *youtubeprofile.Service
+	Billing               *billingservice.Service
+	Waitlist              *waitlist.Service
+	BotIngress            *botingressservice.Service
+	Engagement            *engagementservice.Service
+	Messaging             *messagingservice.Service
+	Notifications         *notifications.Service
+	OrganizationOwnership *organizationownership.Service
+	Reposts               *repostservice.Service
+	Video                 *videoprocessing.Service
+	Growth                *growthservice.Service
+	PublicationBuilder    *publicationbuilder.Application
+	RepurposeSuggestions  *repurpose.Service
+	PlanningRuns          *planningruns.Service
+	ImageGeneration       *imagegeneration.Service
+	PostImports           *postimportservice.Service
+	AccountPreflight      *accountpreflightservice.Service
+	ExternalWebhooks      *externalwebhooks.Service
+	Telemetry             telemetry.Recorder
+	Diagnostics           *diagnostics.Reporter
 }
 
-func (w *BackgroundWorker) SetYouTubeProfileService(service *youtubeprofile.Service) {
-	if service == nil {
-		delete(w.executors, jobregistry.ExecuteYouTubeProfile)
-		return
-	}
-	w.executors[jobregistry.ExecuteYouTubeProfile] = func(ctx context.Context, job *models.Job) error { return service.HandleJob(ctx, job.Type, job.Payload) }
+type jobTypeHandler interface {
+	HandleJob(ctx context.Context, jobType, payload string) error
 }
 
-func (w *BackgroundWorker) SetAnalyticsService(service *analyticsservice.Service) {
-	w.analytics = service
-	if service == nil {
-		delete(w.executors, jobregistry.ExecuteAnalytics)
-		return
-	}
-	w.executors[jobregistry.ExecuteAnalytics] = func(ctx context.Context, job *models.Job) error {
-		return w.analytics.HandleJob(ctx, job.Type, job.Payload)
-	}
+type payloadHandler interface {
+	HandleJob(ctx context.Context, payload string) error
 }
 
-func (w *BackgroundWorker) SetWaitlistService(service *waitlist.Service) {
-	if service == nil {
-		delete(w.executors, jobregistry.ExecuteWaitlist)
-		return
-	}
-	w.executors[jobregistry.ExecuteWaitlist] = func(ctx context.Context, job *models.Job) error {
-		return service.HandleNotification(ctx, job.Payload)
-	}
+func byType(handler jobTypeHandler) jobExecutor {
+	return func(ctx context.Context, job *models.Job) error { return handler.HandleJob(ctx, job.Type, job.Payload) }
 }
 
-func (w *BackgroundWorker) SetBillingService(service *billingservice.Service) {
-	w.billing = service
-	if service == nil {
-		delete(w.executors, jobregistry.ExecuteBilling)
-		return
-	}
-	w.executors[jobregistry.ExecuteBilling] = func(ctx context.Context, job *models.Job) error {
-		return w.billing.HandleJob(ctx, job.Type, job.Payload)
-	}
+func byPayload(handler payloadHandler) jobExecutor {
+	return func(ctx context.Context, job *models.Job) error { return handler.HandleJob(ctx, job.Payload) }
 }
 
-func (w *BackgroundWorker) SetBotIngressService(service *botingressservice.Service) {
-	w.botIngress = service
-	if service == nil {
-		delete(w.executors, jobregistry.ExecuteBotIngress)
-		return
+// Check concrete pointers before converting them to handler interfaces:
+// an interface holding a typed nil would pass a nil check.
+func (w *BackgroundWorker) registerExecutors() {
+	s := w.services
+	add := func(kind jobregistry.ExecutionKind, configured bool, executor jobExecutor) {
+		if configured {
+			w.executors[kind] = executor
+		}
 	}
-	w.executors[jobregistry.ExecuteBotIngress] = func(ctx context.Context, job *models.Job) error {
-		return w.botIngress.HandleJob(ctx, job.Type, job.Payload)
-	}
-}
-
-func (w *BackgroundWorker) SetEngagementService(service *engagementservice.Service) {
-	w.engagement = service
-	if service == nil {
-		delete(w.executors, jobregistry.ExecuteEngagement)
-		return
-	}
-	w.executors[jobregistry.ExecuteEngagement] = func(ctx context.Context, job *models.Job) error {
-		return w.engagement.HandleJob(ctx, job.Type, job.Payload)
-	}
-}
-
-func (w *BackgroundWorker) SetMessagingService(service *messagingservice.Service) {
-	w.messaging = service
-	if service == nil {
-		delete(w.executors, jobregistry.ExecuteMessaging)
-		return
-	}
-	w.executors[jobregistry.ExecuteMessaging] = func(ctx context.Context, job *models.Job) error {
-		return w.messaging.HandleJob(ctx, job.Type, job.Payload)
-	}
-}
-
-func (w *BackgroundWorker) SetNotificationService(service *notifications.Service) {
-	w.notifications = service
-	if service == nil {
-		delete(w.executors, jobregistry.ExecuteNotification)
-		return
-	}
-	w.executors[jobregistry.ExecuteNotification] = func(ctx context.Context, job *models.Job) error {
-		return w.notifications.HandleJob(ctx, job.Type, job.Payload)
-	}
-}
-
-func (w *BackgroundWorker) SetOrganizationOwnershipService(service *organizationownership.Service) {
-	w.organizationOwnership = service
-	if service == nil {
-		delete(w.executors, jobregistry.ExecuteOrganizationOwnership)
-		return
-	}
-	w.executors[jobregistry.ExecuteOrganizationOwnership] = func(ctx context.Context, job *models.Job) error {
-		return w.organizationOwnership.HandleJob(ctx, job.Type, job.Payload)
-	}
-}
-
-func (w *BackgroundWorker) SetRepostService(service *repostservice.Service) {
-	w.reposts = service
-	if service == nil {
-		delete(w.executors, jobregistry.ExecuteRepost)
-		return
-	}
-	w.executors[jobregistry.ExecuteRepost] = func(ctx context.Context, job *models.Job) error {
-		return w.reposts.HandleJob(ctx, job.Type, job.Payload)
-	}
-}
-
-func (w *BackgroundWorker) SetVideoProcessingService(service *videoprocessing.Service) {
-	w.video = service
-	if service == nil {
-		delete(w.executors, jobregistry.ExecuteVideo)
-		return
-	}
-	w.executors[jobregistry.ExecuteVideo] = func(ctx context.Context, job *models.Job) error {
-		return w.video.HandleJob(ctx, job.Type, job.Payload)
-	}
-}
-
-func (w *BackgroundWorker) SetGrowthService(service *growthservice.Service) {
-	w.growth = service
-	if service == nil {
-		delete(w.executors, jobregistry.ExecuteGrowth)
-		return
-	}
-	w.executors[jobregistry.ExecuteGrowth] = func(ctx context.Context, job *models.Job) error {
-		return w.growth.HandleJob(ctx, job.Type, job.Payload)
-	}
-}
-
-func (w *BackgroundWorker) SetPublicationBuilderService(service *publicationbuilder.Application) {
-	w.publicationBuilder = service
-	w.executors[jobregistry.ExecutePublicationBuild] = func(ctx context.Context, job *models.Job) error {
-		if w.publicationBuilder == nil {
+	add(jobregistry.ExecutePublishPublication, s.Publisher != nil, func(ctx context.Context, job *models.Job) error {
+		return s.Publisher.HandlePublishPublicationJob(ctx, job.Payload)
+	})
+	add(jobregistry.ExecuteRefreshToken, s.Tokens != nil, func(ctx context.Context, job *models.Job) error {
+		return w.handleRefreshTokenJob(ctx, job.Payload)
+	})
+	add(jobregistry.ExecuteMediaCleanup, s.Storage != nil, func(ctx context.Context, job *models.Job) error {
+		return w.handleMediaCleanup(ctx, job.Payload)
+	})
+	add(jobregistry.ExecuteMediaUploadVerify, s.Storage != nil, func(ctx context.Context, job *models.Job) error {
+		return mediauploadverify.HandleJob(ctx, w.db, s.Storage, job)
+	})
+	add(jobregistry.ExecuteStorageDelete, s.Storage != nil, func(ctx context.Context, job *models.Job) error {
+		return w.handleStorageDelete(ctx, job.Payload)
+	})
+	add(jobregistry.ExecuteWorkflow, s.Workflows != nil, byType(s.Workflows))
+	add(jobregistry.ExecuteFeedback, s.Feedback != nil, func(ctx context.Context, job *models.Job) error {
+		return s.Feedback.HandleDeliveryJob(ctx, job.Payload)
+	})
+	add(jobregistry.ExecuteAnalytics, s.Analytics != nil, byType(s.Analytics))
+	add(jobregistry.ExecuteYouTubeProfile, s.YouTubeProfile != nil, byType(s.YouTubeProfile))
+	add(jobregistry.ExecuteBilling, s.Billing != nil, byType(s.Billing))
+	add(jobregistry.ExecuteWaitlist, s.Waitlist != nil, func(ctx context.Context, job *models.Job) error {
+		return s.Waitlist.HandleNotification(ctx, job.Payload)
+	})
+	add(jobregistry.ExecuteBotIngress, s.BotIngress != nil, byType(s.BotIngress))
+	add(jobregistry.ExecuteEngagement, s.Engagement != nil, byType(s.Engagement))
+	add(jobregistry.ExecuteMessaging, s.Messaging != nil, byType(s.Messaging))
+	add(jobregistry.ExecuteNotification, s.Notifications != nil, byType(s.Notifications))
+	add(jobregistry.ExecuteOrganizationOwnership, s.OrganizationOwnership != nil, byType(s.OrganizationOwnership))
+	add(jobregistry.ExecuteRepost, s.Reposts != nil, byType(s.Reposts))
+	add(jobregistry.ExecuteVideo, s.Video != nil, byType(s.Video))
+	add(jobregistry.ExecuteGrowth, s.Growth != nil, byType(s.Growth))
+	add(jobregistry.ExecuteImageGeneration, s.ImageGeneration != nil, byPayload(s.ImageGeneration))
+	add(jobregistry.ExecutePlanningRun, s.PlanningRuns != nil, byPayload(s.PlanningRuns))
+	add(jobregistry.ExecutePostImport, s.PostImports != nil, byType(s.PostImports))
+	add(jobregistry.ExecuteScheduledAccountCheck, s.AccountPreflight != nil, func(ctx context.Context, job *models.Job) error {
+		return s.AccountPreflight.HandleJob(ctx, job.Type)
+	})
+	add(jobregistry.ExecuteExternalWebhook, s.ExternalWebhooks != nil, byPayload(s.ExternalWebhooks))
+	// Builds and suggestions always have an executor: without their runtime
+	// they fail with a retryable unavailable error instead of stalling the lane.
+	add(jobregistry.ExecutePublicationBuild, true, func(ctx context.Context, job *models.Job) error {
+		if s.PublicationBuilder == nil {
 			return publicationbuilder.ErrRuntimeUnavailable
 		}
-		return w.publicationBuilder.HandleJob(ctx, job.Type, job.Payload)
-	}
-}
-
-func (w *BackgroundWorker) SetImageGenerationService(service *imagegeneration.Service) {
-	w.imageGeneration = service
-	if service == nil {
-		delete(w.executors, jobregistry.ExecuteImageGeneration)
-		return
-	}
-	w.executors[jobregistry.ExecuteImageGeneration] = func(ctx context.Context, job *models.Job) error { return service.HandleJob(ctx, job.Payload) }
-}
-
-func (w *BackgroundWorker) SetRepurposeSuggestionsService(service *repurpose.Service) {
-	w.repurposeSuggestions = service
-	w.executors[jobregistry.ExecuteRepurposeSuggestions] = func(ctx context.Context, job *models.Job) error {
-		if service == nil {
+		return s.PublicationBuilder.HandleJob(ctx, job.Type, job.Payload)
+	})
+	add(jobregistry.ExecuteRepurposeSuggestions, true, func(ctx context.Context, job *models.Job) error {
+		if s.RepurposeSuggestions == nil {
 			return repurpose.ErrUnavailable
 		}
-		return service.HandleJob(ctx, job.Payload)
-	}
-}
-
-func (w *BackgroundWorker) SetPlanningRunsService(service *planningruns.Service) {
-	w.planningRuns = service
-	if service == nil {
-		delete(w.executors, jobregistry.ExecutePlanningRun)
-		return
-	}
-	w.executors[jobregistry.ExecutePlanningRun] = func(ctx context.Context, job *models.Job) error {
-		return service.HandleJob(ctx, job.Payload)
-	}
-}
-
-func (w *BackgroundWorker) SetPostImportService(service *postimportservice.Service) {
-	w.postImports = service
-	if service == nil {
-		delete(w.executors, jobregistry.ExecutePostImport)
-		return
-	}
-	w.executors[jobregistry.ExecutePostImport] = func(ctx context.Context, job *models.Job) error {
-		return w.postImports.HandleJob(ctx, job.Type, job.Payload)
-	}
-}
-
-func (w *BackgroundWorker) SetTelemetry(recorder telemetry.Recorder) {
-	w.telemetry = recorder
-}
-
-// SetDiagnosticsReporter attaches the maintainer diagnostics channel. Worker
-// failures are reported at the operation boundary independently of whether
-// the job's terminal state persisted.
-func (w *BackgroundWorker) SetDiagnosticsReporter(reporter *diagnostics.Reporter) {
-	w.diagnostics = reporter
+		return s.RepurposeSuggestions.HandleJob(ctx, job.Payload)
+	})
 }
 
 // executeJobGuarded runs one job, converting panics into durable failures.
@@ -355,7 +244,7 @@ func (w *BackgroundWorker) executeJobGuarded(ctx context.Context, job *models.Jo
 // codes and aggregate as counts; validation errors, 404s, and intentional
 // cancellations are ignored.
 func (w *BackgroundWorker) reportWorkerDiagnostic(job *models.Job, processErr error) {
-	if w.diagnostics == nil || processErr == nil {
+	if w.services.Diagnostics == nil || processErr == nil {
 		return
 	}
 	if errors.Is(processErr, context.Canceled) {
@@ -384,7 +273,7 @@ func (w *BackgroundWorker) reportWorkerDiagnostic(job *models.Job, processErr er
 	} else if !expected {
 		report.Frames = diagnostics.CaptureFrames(2)
 	}
-	w.diagnostics.Report(report)
+	w.services.Diagnostics.Report(report)
 }
 
 // classifyWorkerDiagnostic maps a job failure to a normalized diagnostics
@@ -463,64 +352,24 @@ func normalizeWorkerOperation(jobType string) string {
 	return jobType
 }
 
-func (w *BackgroundWorker) SetAccountPreflightService(service *accountpreflightservice.Service) {
-	w.accountPreflight = service
-	if service == nil {
-		delete(w.executors, jobregistry.ExecuteScheduledAccountCheck)
-		return
-	}
-	w.executors[jobregistry.ExecuteScheduledAccountCheck] = func(ctx context.Context, job *models.Job) error {
-		return w.accountPreflight.HandleJob(ctx, job.Type)
-	}
-}
-
-func (w *BackgroundWorker) SetExternalWebhookService(service *externalwebhooks.Service) {
-	w.externalWebhooks = service
-	if service == nil {
-		delete(w.executors, jobregistry.ExecuteExternalWebhook)
-		return
-	}
-	w.executors[jobregistry.ExecuteExternalWebhook] = func(ctx context.Context, job *models.Job) error {
-		return w.externalWebhooks.HandleJob(ctx, job.Payload)
-	}
-}
-
-func NewWorker(db *bun.DB, id string, interval time.Duration, pub *publisher.Service, tokens *tokenmanager.TokenManager, storage mediastore.BlobStorage) *BackgroundWorker {
+// NewWorker returns a worker that claims every job kind with the executors
+// its services provide. SetLane narrows the claim scope.
+func NewWorker(db *bun.DB, id string, interval time.Duration, services Services) *BackgroundWorker {
 	w := &BackgroundWorker{
 		db:           db,
 		workerID:     id,
 		interval:     interval,
-		publisher:    pub,
-		tokens:       tokens,
-		storage:      storage,
+		services:     services,
 		executors:    map[jobregistry.ExecutionKind]jobExecutor{},
 		jobTimeout:   jobregistry.Timeout,
 		abandonGrace: jobAbandonGrace,
 		done:         make(chan struct{}),
 		quiesce:      make(chan struct{}),
 	}
-	if pub != nil {
-		w.terminalPublishMarker = pub
-		w.executors[jobregistry.ExecutePublishPublication] = func(ctx context.Context, job *models.Job) error {
-			return pub.HandlePublishPublicationJob(ctx, job.Payload)
-		}
+	if services.Publisher != nil {
+		w.terminalPublishMarker = services.Publisher
 	}
-	if tokens != nil {
-		w.executors[jobregistry.ExecuteRefreshToken] = func(ctx context.Context, job *models.Job) error {
-			return w.handleRefreshTokenJob(ctx, job.Payload)
-		}
-	}
-	if storage != nil {
-		w.executors[jobregistry.ExecuteMediaCleanup] = func(ctx context.Context, job *models.Job) error {
-			return w.handleMediaCleanup(ctx, job.Payload)
-		}
-		w.executors[jobregistry.ExecuteMediaUploadVerify] = func(ctx context.Context, job *models.Job) error {
-			return mediauploadverify.HandleJob(ctx, w.db, w.storage, job)
-		}
-		w.executors[jobregistry.ExecuteStorageDelete] = func(ctx context.Context, job *models.Job) error {
-			return w.handleStorageDelete(ctx, job.Payload)
-		}
-	}
+	w.registerExecutors()
 	return w
 }
 
@@ -617,11 +466,13 @@ func (w *BackgroundWorker) idleWait(ctx context.Context) time.Duration {
 	return min(wait, w.interval)
 }
 
+// enqueueDuePostImports runs on the general lane only, so lanes that share
+// the same services do not sweep imports in parallel.
 func (w *BackgroundWorker) enqueueDuePostImports(ctx context.Context) {
-	if w.postImports == nil {
+	if w.services.PostImports == nil || len(w.jobTypes) > 0 {
 		return
 	}
-	if _, err := w.postImports.EnqueueDue(ctx); err != nil {
+	if _, err := w.services.PostImports.EnqueueDue(ctx); err != nil {
 		log.Printf("[Worker %s] failed to enqueue due post imports: %v", w.workerID, err)
 	}
 }
@@ -875,8 +726,8 @@ func (w *BackgroundWorker) failAmbiguousStaleJobs(ctx context.Context, cutoff ti
 			if err != nil {
 				return err
 			}
-			if affected > 0 && definition.Execution == jobregistry.ExecuteRepost && w.reposts != nil {
-				w.reposts.MarkAmbiguousWrite(ctx, job.Payload)
+			if affected > 0 && definition.Execution == jobregistry.ExecuteRepost && w.services.Reposts != nil {
+				w.services.Reposts.MarkAmbiguousWrite(ctx, job.Payload)
 			}
 		}
 	}
@@ -1076,29 +927,29 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 	// write, so an attempt that lost its lease cannot change them.
 	var projectFailure func(context.Context, bun.IDB) error
 	switch {
-	case job.Status == jobStatusFailed && job.Type == jobregistry.TypePublicationBuild && w.publicationBuilder != nil:
+	case job.Status == jobStatusFailed && job.Type == jobregistry.TypePublicationBuild && w.services.PublicationBuilder != nil:
 		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
-			return w.publicationBuilder.MarkTerminalJobFailure(txCtx, tx, job.Payload)
+			return w.services.PublicationBuilder.MarkTerminalJobFailure(txCtx, tx, job.Payload)
 		}
-	case job.Status == jobStatusFailed && job.Type == jobregistry.TypeRepurposeSuggestions && w.repurposeSuggestions != nil:
+	case job.Status == jobStatusFailed && job.Type == jobregistry.TypeRepurposeSuggestions && w.services.RepurposeSuggestions != nil:
 		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
-			return w.repurposeSuggestions.MarkTerminalJobFailure(txCtx, tx, job.Payload)
+			return w.services.RepurposeSuggestions.MarkTerminalJobFailure(txCtx, tx, job.Payload)
 		}
-	case job.Status == jobStatusFailed && job.Type == jobregistry.TypePlanningRun && w.planningRuns != nil:
+	case job.Status == jobStatusFailed && job.Type == jobregistry.TypePlanningRun && w.services.PlanningRuns != nil:
 		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
-			return w.planningRuns.MarkTerminalJobFailure(txCtx, tx, job.Payload)
+			return w.services.PlanningRuns.MarkTerminalJobFailure(txCtx, tx, job.Payload)
 		}
-	case job.Status == jobStatusFailed && job.Type == jobregistry.TypeImageGeneration && w.imageGeneration != nil:
+	case job.Status == jobStatusFailed && job.Type == jobregistry.TypeImageGeneration && w.services.ImageGeneration != nil:
 		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
-			return w.imageGeneration.MarkTerminalJobFailure(txCtx, tx, job.Payload)
+			return w.services.ImageGeneration.MarkTerminalJobFailure(txCtx, tx, job.Payload)
 		}
 	case job.Status == jobStatusFailed && job.Type == jobregistry.TypePublishPublication && w.terminalPublishMarker != nil:
 		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
 			return w.terminalPublishMarker.MarkTerminalPublishFailure(txCtx, tx, job.ID, job.Type, job.Payload)
 		}
-	case job.Status == jobStatusPending && !failure.preserveAttempts && registered && definition.Failure == jobregistry.FailurePublish && w.publisher != nil:
+	case job.Status == jobStatusPending && !failure.preserveAttempts && registered && definition.Failure == jobregistry.FailurePublish && w.services.Publisher != nil:
 		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
-			return w.publisher.UpdateJobRetryAt(txCtx, tx, job.ID, job.Type, job.Payload, job.RunAt)
+			return w.services.Publisher.UpdateJobRetryAt(txCtx, tx, job.ID, job.Type, job.Payload, job.RunAt)
 		}
 	}
 	if projectFailure != nil {
@@ -1129,14 +980,14 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 }
 
 func (w *BackgroundWorker) observeCommittedJobFailure(ctx context.Context, job *models.Job) {
-	if job.Status == jobStatusFailed && job.Type == jobregistry.TypePublicationBuild && w.publicationBuilder != nil {
-		w.publicationBuilder.ObserveTerminalJobFailure(ctx, job.Payload)
+	if job.Status == jobStatusFailed && job.Type == jobregistry.TypePublicationBuild && w.services.PublicationBuilder != nil {
+		w.services.PublicationBuilder.ObserveTerminalJobFailure(ctx, job.Payload)
 	}
 }
 
 func (w *BackgroundWorker) recordTerminalFailure(ctx context.Context, job *models.Job, processErr error, failure classifiedJobFailure) {
 	log.Printf("[Worker %s] job %s failed: %s\n", w.workerID, job.ID, failure.message)
-	if w.telemetry == nil {
+	if w.services.Telemetry == nil {
 		return
 	}
 	properties := map[string]any{
@@ -1159,7 +1010,7 @@ func (w *BackgroundWorker) recordTerminalFailure(ctx context.Context, job *model
 	properties["error_subcode"] = providerFailure.Subcode
 	properties["provider_trace_id"] = providerFailure.TraceID
 	properties["http_status"] = providerFailure.HTTPStatus
-	captureErr := w.telemetry.CaptureException(ctx, telemetry.Exception{
+	captureErr := w.services.Telemetry.CaptureException(ctx, telemetry.Exception{
 		DistinctID:  "job:" + job.ID,
 		WorkspaceID: w.jobErrorWorkspaceID(ctx, job),
 		Title:       "OpenPost " + job.Type + " job failed",
@@ -1449,7 +1300,7 @@ func (w *BackgroundWorker) executeJob(ctx context.Context, job *models.Job) erro
 }
 
 func (w *BackgroundWorker) handleStorageDelete(ctx context.Context, payload string) error {
-	if w.storage == nil {
+	if w.services.Storage == nil {
 		return fmt.Errorf("storage is not configured")
 	}
 	var cleanup jobregistry.StorageDeletePayload
@@ -1471,7 +1322,7 @@ func (w *BackgroundWorker) handleStorageDelete(ctx context.Context, payload stri
 			return fmt.Errorf("storage deletion payload contains an invalid key")
 		}
 		key = filepath.Clean(key)
-		if err := w.storage.Delete(ctx, key); err != nil {
+		if err := w.services.Storage.Delete(ctx, key); err != nil {
 			return fmt.Errorf("delete storage object %q: %w", key, err)
 		}
 	}
@@ -1481,7 +1332,7 @@ func (w *BackgroundWorker) handleStorageDelete(ctx context.Context, payload stri
 // abortMultipartUploads releases incomplete storage uploads before their
 // object keys are deleted. Storage without multipart uploads has none.
 func (w *BackgroundWorker) abortMultipartUploads(ctx context.Context, uploads []jobregistry.StorageMultipartUpload, validKey func(string) bool) error {
-	multipart, ok := w.storage.(mediastore.MultipartUploadStorage)
+	multipart, ok := w.services.Storage.(mediastore.MultipartUploadStorage)
 	for _, upload := range uploads {
 		if !validKey(upload.Key) || strings.TrimSpace(upload.UploadID) == "" {
 			return fmt.Errorf("storage deletion payload contains an invalid multipart upload")
@@ -1497,7 +1348,7 @@ func (w *BackgroundWorker) abortMultipartUploads(ctx context.Context, uploads []
 }
 
 func (w *BackgroundWorker) handleRefreshTokenJob(ctx context.Context, payload string) error {
-	if w.tokens == nil {
+	if w.services.Tokens == nil {
 		return fmt.Errorf("token refresh is not configured")
 	}
 
@@ -1506,9 +1357,9 @@ func (w *BackgroundWorker) handleRefreshTokenJob(ctx context.Context, payload st
 		return err
 	}
 	if target.GrantID != "" {
-		_, err = w.tokens.ForceRefreshGrant(ctx, target.GrantID)
+		_, err = w.services.Tokens.ForceRefreshGrant(ctx, target.GrantID)
 	} else {
-		_, err = w.tokens.ForceRefreshAccessToken(ctx, target.AccountID)
+		_, err = w.services.Tokens.ForceRefreshAccessToken(ctx, target.AccountID)
 	}
 	if tokenmanager.IsObsoleteRefreshTarget(err) {
 		return nil
@@ -1521,7 +1372,7 @@ func (w *BackgroundWorker) handleMediaCleanup(ctx context.Context, payload strin
 	if err != nil {
 		return err
 	}
-	return medialifecycle.NewService(w.db, w.storage).Sweep(ctx, cleanupJob.WorkspaceID, time.Now().UTC())
+	return medialifecycle.NewService(w.db, w.services.Storage).Sweep(ctx, cleanupJob.WorkspaceID, time.Now().UTC())
 }
 
 func (w *BackgroundWorker) scheduleMediaCleanup(ctx context.Context, workspaceID string) error {
@@ -1548,16 +1399,6 @@ func (w *BackgroundWorker) ensureMediaLifecycleJobs(ctx context.Context) {
 func (w *BackgroundWorker) ensureQueueReminderSweepJob(ctx context.Context) {
 	if _, _, err := jobregistry.EnqueueQueueReminderSweep(ctx, w.db, time.Time{}); err != nil {
 		log.Printf("Failed to schedule queue reminder sweep: %v", err)
-	}
-}
-
-func (w *BackgroundWorker) SetWorkflowService(service *workflows.Service) {
-	if service == nil {
-		delete(w.executors, jobregistry.ExecuteWorkflow)
-		return
-	}
-	w.executors[jobregistry.ExecuteWorkflow] = func(ctx context.Context, job *models.Job) error {
-		return service.HandleJob(ctx, job.Type, job.Payload)
 	}
 }
 

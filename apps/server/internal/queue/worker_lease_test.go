@@ -39,7 +39,7 @@ func TestLostLeaseCancelsTheRunningJob(t *testing.T) {
 	t.Parallel()
 	db := createTestDB(t)
 	insertDueJob(t, db, "workflow-run", jobregistry.TypeWorkflowRun)
-	worker := NewWorker(db, "worker-a", time.Hour, nil, nil, stubStorage{})
+	worker := NewWorker(db, "worker-a", time.Hour, Services{Storage: stubStorage{}})
 	ticks := make(chan time.Time)
 	worker.heartbeatTick = ticks
 	observed := make(chan error, 1)
@@ -73,7 +73,7 @@ func TestEveryJobRunsWithItsRegisteredDeadline(t *testing.T) {
 	t.Parallel()
 	db := createTestDB(t)
 	insertDueJob(t, db, "media-analyze", jobregistry.TypeMediaAnalyze)
-	worker := NewWorker(db, "worker-deadline", time.Hour, nil, nil, stubStorage{})
+	worker := NewWorker(db, "worker-deadline", time.Hour, Services{Storage: stubStorage{}})
 	var deadline time.Time
 	var hasDeadline bool
 	worker.executors[jobregistry.ExecuteVideo] = func(ctx context.Context, _ *models.Job) error {
@@ -96,7 +96,7 @@ func TestJobPastItsDeadlineReleasesTheLaneAndItsLease(t *testing.T) {
 	t.Parallel()
 	db := createTestDB(t)
 	insertDueJob(t, db, "stuck-probe", jobregistry.TypeMediaAnalyze)
-	worker := NewWorker(db, "worker-stuck", time.Hour, nil, nil, stubStorage{})
+	worker := NewWorker(db, "worker-stuck", time.Hour, Services{Storage: stubStorage{}})
 	worker.jobTimeout = func(jobType string) time.Duration {
 		if jobType == jobregistry.TypeMediaAnalyze {
 			return time.Millisecond
@@ -140,9 +140,9 @@ func TestPublishingHasItsOwnLane(t *testing.T) {
 	db := createTestDB(t)
 	insertDueJob(t, db, "slow-build", jobregistry.TypePublicationBuild)
 	insertDueJob(t, db, "scheduled-post", jobregistry.TypePublishPublication)
-	general := NewWorker(db, "general", time.Second, nil, nil, nil)
+	general := NewWorker(db, "general", time.Second, Services{})
 	general.SetLane(jobregistry.LaneGeneral)
-	publishing := NewWorker(db, "publishing", time.Second, nil, nil, nil)
+	publishing := NewWorker(db, "publishing", time.Second, Services{})
 	publishing.SetLane(jobregistry.LanePublish)
 	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	general.executors[jobregistry.ExecutePublicationBuild] = func(context.Context, *models.Job) error {

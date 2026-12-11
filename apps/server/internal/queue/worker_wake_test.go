@@ -20,7 +20,7 @@ func startIdleWorker(t *testing.T, jobType string) (<-chan time.Time, string) {
 	url := testdb.NewURL(t)
 	db := testdb.Open(t, url)
 	pgnotifytest.Attach(t, db, url)
-	worker := NewWorker(db, "wake-"+jobType, time.Hour, nil, nil, stubStorage{})
+	worker := NewWorker(db, "wake-"+jobType, time.Hour, Services{Storage: stubStorage{}})
 	worker.SetJobTypes(jobType)
 	claimed := make(chan time.Time, 4)
 	worker.executors[jobregistry.ExecuteRefreshToken] = func(context.Context, *models.Job) error {

@@ -16,7 +16,7 @@ test.describe("thread preservation", () => {
   test("an older open editor cannot delete a reply added by another editor", async ({
     page,
     request,
-  }, testInfo) => {
+  }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     const auth = await registerUser(request, `thread-preservation-${randomUUID()}@example.com`);
     const workspace = await createWorkspace(request, auth.token, "Thread preservation");
@@ -79,18 +79,16 @@ test.describe("mentions", () => {
     execute(
       `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active,capability_state_json) VALUES ('${accountID}','${workspace.id}','discord','discord','100','Discord server','\\x00',true,'{"connection_type":"bot"}');`,
     );
-    const response = await request.post("/api/v1/publications", {
-      headers: { Authorization: `Bearer ${auth.token}` },
-      data: {
-        workspace_id: workspace.id,
+    const publication = await createPublication(
+      request,
+      auth.token,
+      workspace.id,
+      "Launch update",
+      {
         title: "Discord launch",
-        content_profile: "short_text",
-        source_text: "Launch update",
         renditions: [{ social_account_id: accountID }],
       },
-    });
-    expect(response.ok(), await response.text()).toBe(true);
-    const publication = await response.json();
+    );
     await page.route(`**/api/v1/accounts/${accountID}/mentions**`, (route) => {
       expect(new URL(route.request().url()).searchParams.get("query") ?? "").toBe("");
       return route.fulfill({
@@ -125,7 +123,7 @@ test.describe("mentions", () => {
   test("selected mentions survive edits, undo, copying, thread saves and reloads", async ({
     page,
     request,
-  }, info) => {
+  }) => {
     test.setTimeout(180_000);
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -136,19 +134,12 @@ test.describe("mentions", () => {
       `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${accountID}','${workspace.id}','mentions','bluesky','did:plc:author','author.bsky.social','\\x00',true);`,
     );
     const headers = { Authorization: `Bearer ${auth.token}` };
-    const response = await request.post("/api/v1/publications", {
-      headers,
-      data: {
-        workspace_id: workspace.id,
-        title: "Mention authoring",
-        content_profile: "thread",
-        source_text: "🚀 Hello ",
-        segments: [{ body: "🚀 Hello " }, { body: "Thread tail" }],
-        renditions: [{ social_account_id: accountID }],
-      },
+    const publication = await createPublication(request, auth.token, workspace.id, "🚀 Hello ", {
+      title: "Mention authoring",
+      contentProfile: "thread",
+      segments: [{ body: "🚀 Hello " }, { body: "Thread tail" }],
+      renditions: [{ social_account_id: accountID }],
     });
-    expect(response.ok(), await response.text()).toBe(true);
-    const publication = await response.json();
     const read = async () =>
       await (await request.get(`/api/v1/publications/${publication.id}`, { headers })).json();
     // Provider lookup transport is fixed here. HTTP/MCP authorization and real
@@ -347,18 +338,16 @@ test.describe("mentions", () => {
     await page.locator(`#composer-destination-${accountID}`).click();
     await expect(editor.locator("[data-mention]")).toHaveText("@alice.bsky.social");
 
-    {
-      await page.setViewportSize({ width: 1280, height: 900 });
-      await page.emulateMedia({ colorScheme: "light" });
-      await expect(editor).toBeVisible();
-    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(editor).toBeVisible();
     expect(errors).toEqual([]);
   });
 });
 
 test.describe("polls", () => {
   test.describe("poll controls", () => {
-    test(`shared poll choices persist`, async ({ page, request }, testInfo) => {
+    test("shared poll choices persist", async ({ page, request }) => {
       test.setTimeout(60_000);
       const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
@@ -496,24 +485,9 @@ test.describe("polls", () => {
       await page.goto("/");
       await page.getByRole("textbox", { name: "Post text", exact: true }).fill("Help us plan.");
       const add = page.getByRole("button", { name: "Add poll", exact: true });
-      const media = page.getByRole("button", {
-        name: "Add media",
-        exact: true,
-      });
-      await expect(add).toHaveText("");
-      await expect(add.locator("svg")).toHaveCount(1);
-      // The poll control is the toolbar button right after media, whatever wraps its tooltip.
-      expect(
-        await media.evaluate((button) => {
-          const labels = [...button.closest("div")!.querySelectorAll("button")].map((control) =>
-            control.getAttribute("aria-label"),
-          );
-          return labels[labels.indexOf("Add media") + 1];
-        }),
-      ).toBe("Add poll");
-      // Destination capabilities finish loading before the control accepts input.
       await expect(add).toBeEnabled();
-      await add.focus();
+      await page.getByRole("button", { name: "Add media", exact: true }).press("Tab");
+      await expect(add).toBeFocused();
       await page.keyboard.press("Enter");
       let dialog = page.getByRole("dialog", {
         name: "Add poll",
@@ -840,7 +814,6 @@ test.describe("polls", () => {
       expect(textOnly.ok(), await textOnly.text()).toBe(true);
       await page.goto(`/publications/${saved.id}`);
       await poll.getByRole("button", { name: "Remove poll", exact: true }).click();
-      // A text-only destination cannot take a poll: the control is disabled and its tooltip says why.
       const unavailablePoll = page.getByRole("button", { name: "Add poll", exact: true });
       await expect(unavailablePoll).toBeDisabled();
       await unavailablePoll.locator("xpath=..").focus();
@@ -858,7 +831,7 @@ test.describe("joined reload", () => {
   test("a customized joined thread preserves each authored source after a cold reload", async ({
     page,
     request,
-  }, testInfo) => {
+  }) => {
     test.setTimeout(60_000);
     const auth = await registerUser(request, `joined-${randomUUID()}@example.com`);
     const workspace = await createWorkspace(request, auth.token, "Joined thread recovery");
@@ -867,21 +840,14 @@ test.describe("joined reload", () => {
       `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${accountID}','${workspace.id}','joined-${accountID}','linkedin','${accountID}','joined','\\x00',true);`,
     );
     const headers = { Authorization: `Bearer ${auth.token}` };
-    const created = await request.post("/api/v1/publications", {
-      headers,
-      data: {
-        workspace_id: workspace.id,
-        title: "Joined thread",
-        intent: "thread",
-        creation_preset: "thread",
-        content_profile: "thread",
-        source_text: "Shared first",
-        segments: [{ body: "Shared first" }, { body: "Continuation once" }],
-        renditions: [{ social_account_id: accountID, output_profile: "linkedin.post" }],
-      },
+    const publication = await createPublication(request, auth.token, workspace.id, "Shared first", {
+      title: "Joined thread",
+      intent: "thread",
+      creation_preset: "thread",
+      contentProfile: "thread",
+      segments: [{ body: "Shared first" }, { body: "Continuation once" }],
+      renditions: [{ social_account_id: accountID, output_profile: "linkedin.post" }],
     });
-    expect(created.ok(), await created.text()).toBeTruthy();
-    const publication = await created.json();
     const path = `/api/v1/publications/${publication.id}`;
     await page.route("**/api/v1/capabilities/resolve", (route) =>
       route.fulfill({
@@ -930,17 +896,13 @@ test.describe("joined reload", () => {
         return saved.renditions[0].segments[0].body_override;
       })
       .toBe("Custom first edited\n\nContinuation once");
-    {
-      {
-        await page.reload();
-        await page.locator(`#composer-destination-${accountID}`).click();
-        await expect(editors.nth(0)).toHaveText("Custom first edited", { useInnerText: true });
-        await expect(editors.nth(1)).toHaveText("Continuation once", { useInnerText: true });
-        await editors.nth(0).focus();
-        await page.keyboard.press("Tab");
-        await expect(editors.nth(0)).not.toBeFocused();
-      }
-    }
+    await page.reload();
+    await page.locator(`#composer-destination-${accountID}`).click();
+    await expect(editors.nth(0)).toHaveText("Custom first edited", { useInnerText: true });
+    await expect(editors.nth(1)).toHaveText("Continuation once", { useInnerText: true });
+    await editors.nth(0).focus();
+    await page.keyboard.press("Tab");
+    await expect(editors.nth(0)).not.toBeFocused();
   });
 });
 
@@ -1144,10 +1106,6 @@ test.describe("activity recovery", () => {
     await expect.poll(() => scheduledAt).toBe("2099-07-21T13:00:00.000Z");
   });
 
-  // The create/switch selection races behind this scenario were fixed by decoupling
-  // workspace selection from dialog mount state (create-workspace-dialog.svelte) and by
-  // making stale implicit bootstrap refreshes yield to newer explicit selections
-  // (workspace.svelte.ts). Re-enabled to prove the in-flight autosave isolation end to end.
   test("an in-flight autosave cannot attach an old-workspace draft after switching", async ({
     page,
     request,

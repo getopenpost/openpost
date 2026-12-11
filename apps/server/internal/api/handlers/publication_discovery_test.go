@@ -22,6 +22,7 @@ import (
 	"github.com/openpost/backend/internal/services/publicationdiscovery"
 	"github.com/openpost/backend/internal/services/sourcecontext"
 	"github.com/openpost/backend/internal/services/voiceprofiles"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -183,12 +184,7 @@ func newPublicationDiscoveryTestServer(
 	discoverer publicationdiscovery.Discoverer,
 ) *publicationDiscoveryTestServer {
 	t.Helper()
-	db := createHandlerTestDB(
-		t,
-		(*models.WorkspaceMember)(nil),
-		(*models.SocialAccount)(nil),
-		(*models.Publication)(nil),
-	)
+	db := testdb.New(t)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	seedFKWorkspace(t, db, "ws-1", "", "user-1", "user-2")
 	members := []models.WorkspaceMember{

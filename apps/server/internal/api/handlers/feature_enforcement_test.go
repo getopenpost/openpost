@@ -56,11 +56,6 @@ func (f *countingGrowthProvider) FollowGrowthCandidate(_ context.Context, _, _, 
 	return platform.GrowthFollowResult{ProviderState: "following", ProviderReference: "following:remote-1"}, nil
 }
 
-func newFeatureEnforcementDB(t *testing.T) *bun.DB {
-	t.Helper()
-	return testdb.New(t)
-}
-
 func seedFeatureUserWorkspace(t *testing.T, db *bun.DB) {
 	t.Helper()
 	ctx := context.Background()
@@ -76,7 +71,7 @@ func seedFeatureUserWorkspace(t *testing.T, db *bun.DB) {
 
 func TestFeatureGateGrowEnforcement(t *testing.T) {
 	t.Parallel()
-	db := newFeatureEnforcementDB(t)
+	db := testdb.New(t)
 	seedFeatureUserWorkspace(t, db)
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.SocialAccount{ID: "acc-grow", WorkspaceID: "ws-1", Platform: "bluesky", AccountID: "did:plc:viewer", Slug: "acc-grow", AccessTokenEnc: []byte("tok"), IsActive: true, CreatedAt: time.Now().UTC()}).Exec(ctx)
@@ -112,10 +107,6 @@ func TestFeatureGateGrowEnforcement(t *testing.T) {
 	var discovered models.GrowthRecommendation
 	require.NoError(t, db.NewSelect().Model(&discovered).Where("social_account_id = ? AND remote_account_id = ?", "acc-grow", "remote-1").Scan(ctx))
 	require.Equal(t, "handle1", discovered.Handle)
-
-	// The feature fixture builds the base schema, which predates provider writes.
-	_, err = db.NewCreateTable().Model((*models.ProviderWriteAttempt)(nil)).IfNotExists().Exec(ctx)
-	require.NoError(t, err)
 
 	// Enabled control: a queued follow reaches the provider exactly once.
 	followJobID, err := growSvc.QueueFollow(ctx, workspaceAccessActor(), "ws-1", discovered.ID)
@@ -167,7 +158,7 @@ func TestFeatureGateGrowEnforcement(t *testing.T) {
 
 func TestFeatureGateUnknownMissingFailClosed(t *testing.T) {
 	t.Parallel()
-	db := newFeatureEnforcementDB(t)
+	db := testdb.New(t)
 	seedFeatureUserWorkspace(t, db)
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.SocialAccount{ID: "acc-unk", WorkspaceID: "ws-1", Platform: "facebook", AccountID: "remote-unk", Slug: "acc-unk", AccessTokenEnc: []byte("tok"), CapabilityState: `{"messages_enabled":"true"}`, IsActive: true, CreatedAt: time.Now().UTC()}).Exec(ctx)
@@ -235,7 +226,7 @@ func TestFeatureGateUnknownMissingFailClosed(t *testing.T) {
 
 func TestFeatureGateGrowNeverQueuesAutomaticFollow(t *testing.T) {
 	t.Parallel()
-	db := newFeatureEnforcementDB(t)
+	db := testdb.New(t)
 	seedFeatureUserWorkspace(t, db)
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.SocialAccount{ID: "acc-grow-follow", WorkspaceID: "ws-1", Platform: "bluesky", AccountID: "did:plc:follow", Slug: "acc-grow-follow", AccessTokenEnc: []byte("tok"), IsActive: true, CreatedAt: time.Now().UTC()}).Exec(ctx)

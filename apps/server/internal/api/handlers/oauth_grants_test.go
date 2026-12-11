@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/tokenmanager"
 	"github.com/openpost/backend/internal/services/youtubeprofile"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -33,10 +34,7 @@ func (a *authorizationRevokingAdapter) RevokeAuthorization(_ context.Context, to
 
 func TestProviderRevocationFailureKeepsTheLocalGrantRetryable(t *testing.T) {
 	t.Parallel()
-	db := createHandlerTestDB(t,
-		(*models.Organization)(nil), (*models.Workspace)(nil), (*models.WorkspaceMember)(nil),
-		(*models.SocialAccount)(nil), (*models.Job)(nil),
-	)
+	db := testdb.New(t)
 	ctx := t.Context()
 	_, err := db.NewInsert().Model(&models.Organization{ID: "organization-1", Name: "OAuth"}).Exec(ctx)
 	require.NoError(t, err)
@@ -82,13 +80,7 @@ func TestProviderRevocationFailureKeepsTheLocalGrantRetryable(t *testing.T) {
 func TestDisconnectDestinationAndRevokeSharedGrantHaveDistinctImpact(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	db := createHandlerTestDB(t,
-		(*models.Organization)(nil),
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.SocialAccount)(nil),
-		(*models.Job)(nil),
-	)
+	db := testdb.New(t)
 	_, err := db.NewInsert().Model(&models.Organization{ID: "organization-1", Name: "OAuth"}).Exec(ctx)
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.Workspace{ID: "workspace-1", OrganizationID: "organization-1", Name: "OAuth"}).Exec(ctx)

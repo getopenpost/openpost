@@ -26,6 +26,7 @@ import (
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/memegeneration"
 	"github.com/openpost/backend/internal/services/publicurl"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -182,16 +183,7 @@ type memeHandlerTestServer struct {
 func newMemeHandlerTestServer(t *testing.T, suggester memegeneration.Suggester) *memeHandlerTestServer {
 	t.Helper()
 
-	db := createHandlerTestDB(t,
-		(*models.User)(nil),
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.MediaAttachment)(nil),
-		(*models.MediaGenerationRecipe)(nil),
-		(*models.ScreenshotTemplateRecipeMediaReference)(nil),
-		(*models.UsageCounter)(nil),
-		(*models.RenditionMedia)(nil),
-	)
+	db := testdb.New(t)
 	_, err := db.NewInsert().Model(&models.User{ID: "user-1", Email: "user@example.com"}).Exec(t.Context())
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.Workspace{ID: "ws-1", Name: "Launch"}).Exec(t.Context())

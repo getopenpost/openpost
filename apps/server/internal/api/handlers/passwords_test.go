@@ -19,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/passwordmail"
 	"github.com/openpost/backend/internal/services/sessions"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -35,11 +36,7 @@ func (s *recordingPasswordSender) SendPasswordReset(_ context.Context, message p
 func TestPasswordResetIsNonEnumeratingSingleUseAndRevokesSessions(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t,
-		(*models.User)(nil),
-		(*models.PasswordResetToken)(nil),
-		(*models.UserSession)(nil),
-	)
+	db := testdb.New(t)
 	authService := auth.NewService("test-secret")
 	passwordHash, err := authService.HashPassword("old-password-123")
 	require.NoError(t, err)
@@ -105,7 +102,7 @@ func TestPasswordResetIsNonEnumeratingSingleUseAndRevokesSessions(t *testing.T) 
 func TestChangePasswordPreservesCurrentSessionAndRevokesOthers(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t, (*models.User)(nil), (*models.UserSession)(nil))
+	db := testdb.New(t)
 	authService := auth.NewService("test-secret")
 	passwordHash, err := authService.HashPassword("current-password-123")
 	require.NoError(t, err)

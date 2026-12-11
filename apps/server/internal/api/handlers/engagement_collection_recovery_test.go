@@ -12,11 +12,12 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	engagementservice "github.com/openpost/backend/internal/services/engagement"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
 func TestThreadsEngagementRefreshRequiresReplyReadGrant(t *testing.T) {
-	db := newFeatureEnforcementDB(t)
+	db := testdb.New(t)
 	seedFeatureUserWorkspace(t, db)
 	svc := engagementservice.NewService(db, commentsTokenSource{}, nil)
 	svc.SetFeatureGate(alwaysEnabledCommentsGate{})
@@ -72,7 +73,7 @@ func TestEngagementCollectionPreservesProviderTimestamps(t *testing.T) {
 		{"RFC3339 reply", "2024-09-17T20:54:47.123Z", "2024-09-18T10:00:00.456Z", "2024-09-17T20:54:47.123Z", "2024-09-18T10:00:00.456Z", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			db := newFeatureEnforcementDB(t)
+			db := testdb.New(t)
 			_, err := db.ExecContext(t.Context(), "CREATE UNIQUE INDEX engagement_items_remote ON engagement_items (social_account_id, remote_id)")
 			require.NoError(t, err)
 			seedFeatureUserWorkspace(t, db)

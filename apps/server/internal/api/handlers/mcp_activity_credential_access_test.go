@@ -11,6 +11,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -79,17 +80,7 @@ func newMCPActivityCredentialAccessTestServer(
 ) *mcpActivityTestServer {
 	t.Helper()
 
-	db := createHandlerTestDB(
-		t,
-		(*models.User)(nil),
-		(*models.Organization)(nil),
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.IdentityProvider)(nil),
-		(*models.OrganizationSSOPolicy)(nil),
-		(*models.APIToken)(nil),
-		(*models.MCPToolCall)(nil),
-	)
+	db := testdb.New(t)
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	NewMCPActivityHandler(db, authenticator).RegisterRoutes(api)

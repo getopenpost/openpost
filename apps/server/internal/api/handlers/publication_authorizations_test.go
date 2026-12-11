@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/publicationauth"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -109,7 +110,7 @@ func TestMCPPublicationAuthorizationRetainsTokenAndClientIdentity(t *testing.T) 
 
 func TestAccountExportRedactsPublicationAuthorizationSecretsAndFingerprints(t *testing.T) {
 	t.Parallel()
-	db := createHandlerTestDB(t, (*models.Publication)(nil), (*models.APIToken)(nil))
+	db := testdb.New(t)
 	now := time.Now().UTC()
 	seedFKWorkspace(t, db, "workspace-1", "", "user-1")
 	_, err := db.NewInsert().Model(&models.Publication{
@@ -150,10 +151,7 @@ func TestAccountExportRedactsPublicationAuthorizationSecretsAndFingerprints(t *t
 
 func newPublicationAuthorizationHandlerDB(t *testing.T) *bun.DB {
 	t.Helper()
-	return createHandlerTestDB(t,
-		(*models.WorkspaceMember)(nil), (*models.Publication)(nil), (*models.Job)(nil),
-		(*models.MCPToolCall)(nil),
-	)
+	return testdb.New(t)
 }
 
 func seedPublicationAuthorizationHandlerFixture(t *testing.T, db *bun.DB) {

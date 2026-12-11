@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/organizationownership"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -47,7 +48,7 @@ func newOwnershipHandlerTest(t *testing.T) (*echo.Echo, *organizationownership.S
 
 func newOwnershipHandlerTestWithReauth(t *testing.T, reauthAvailable bool) (*echo.Echo, *organizationownership.Service, *ownershipReauth, *bun.DB) {
 	t.Helper()
-	db := createHandlerTestDB(t, (*models.User)(nil), (*models.Organization)(nil), (*models.OrganizationMember)(nil), (*models.OrganizationSSOPolicy)(nil), (*models.OrganizationOwnershipTransfer)(nil), (*models.OrganizationOwnershipAuditEvent)(nil), (*models.Job)(nil))
+	db := testdb.New(t)
 	now := time.Now().UTC()
 	users := []models.User{{ID: "owner", Email: "owner@example.com"}, {ID: "nominee", Email: "nominee@example.com"}, {ID: "member", Email: "member@example.com"}}
 	_, err := db.NewInsert().Model(&users).Exec(t.Context())

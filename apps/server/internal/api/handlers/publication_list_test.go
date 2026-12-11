@@ -7,12 +7,13 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
 func TestPublicationListSearchIsWorkspaceScopedAndCursorPaged(t *testing.T) {
 	t.Parallel()
-	db := createHandlerTestDB(t, (*models.Publication)(nil), (*models.Rendition)(nil))
+	db := testdb.New(t)
 	createdAt := time.Date(2026, time.August, 9, 12, 0, 0, 0, time.UTC)
 	seedFKWorkspace(t, db, "workspace-1", "", "user-1")
 	seedFKWorkspace(t, db, "workspace-2", "", "user-1")

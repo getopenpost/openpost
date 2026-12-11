@@ -133,18 +133,6 @@ func TestMCPMediaLifecycle(t *testing.T) {
 
 	srv := newMCPTestServer(t)
 	ctx := t.Context()
-	for _, model := range []any{
-		(*models.DesignRevision)(nil),
-		(*models.DesignRevisionMediaReference)(nil),
-		(*models.VideoProject)(nil),
-		(*models.ProjectAsset)(nil),
-		(*models.PublicationAsset)(nil),
-		(*models.RenditionMediaDelivery)(nil),
-		(*models.RenditionMediaDeliveryRelation)(nil),
-	} {
-		_, err := srv.db.NewCreateTable().Model(model).IfNotExists().Exec(ctx)
-		require.NoError(t, err)
-	}
 	_, err := srv.db.NewInsert().Model(&models.MediaAttachment{
 		ID: "media-lifecycle-1", WorkspaceID: "ws-1", FilePath: "ws-1/media-lifecycle-1.jpg",
 		MimeType: "image/jpeg", Size: 1024, OriginalFilename: "lifecycle.jpg",
@@ -206,8 +194,6 @@ func TestMCPRetryOpsValidateBeforeDispatch(t *testing.T) {
 
 	srv := newMCPTestServer(t)
 	ctx := context.Background()
-	_, err := srv.db.NewCreateTable().Model((*models.ProviderDelivery)(nil)).IfNotExists().Exec(ctx)
-	require.NoError(t, err)
 
 	postID, revision := func() (string, int) {
 		t.Helper()
@@ -229,7 +215,7 @@ func TestMCPRetryOpsValidateBeforeDispatch(t *testing.T) {
 	})
 	require.Contains(t, mcpErrorMessage(t, empty), "no retryable failed destinations")
 
-	_, err = srv.db.NewInsert().Model(&models.Rendition{
+	_, err := srv.db.NewInsert().Model(&models.Rendition{
 		ID: "rendition-retry-1", PublicationID: postID, SocialAccountID: "account-1",
 		Platform: "x", Profile: models.ContentProfileShortText, Body: "Retry me",
 		SettingsJSON: "{}", Status: models.RenditionStatusFailed,

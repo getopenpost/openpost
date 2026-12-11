@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -52,13 +53,7 @@ func newXOAuth2TestEcho(t *testing.T, db *bun.DB, adapter platform.Adapter, regi
 func TestXOAuth2ConnectRoundTripsEncryptedPKCEVerifier(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t,
-		(*models.WorkspaceMember)(nil),
-		(*models.AuthChallenge)(nil),
-		(*models.OAuthAccountSelection)(nil),
-		(*models.SocialAccount)(nil),
-		(*models.Job)(nil),
-	)
+	db := testdb.New(t)
 	seedOAuthTestWorkspace(t, db)
 	seedHandlerUsers(t, db, "user-1")
 	_, err := db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin}).Exec(t.Context())

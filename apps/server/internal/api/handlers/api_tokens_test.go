@@ -14,18 +14,14 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
 func TestAPITokenHandlerCreatesWorkspaceScopedToken(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t,
-		(*models.Workspace)(nil),
-		(*models.User)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.APIToken)(nil),
-	)
+	db := testdb.New(t)
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.User{
 		ID:           "user-1",
@@ -78,12 +74,7 @@ func TestAPITokenHandlerCreatesWorkspaceScopedToken(t *testing.T) {
 func TestAPITokenHandlerRejectsMissingNameAndUnsafeExpiry(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t,
-		(*models.Workspace)(nil),
-		(*models.User)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.APIToken)(nil),
-	)
+	db := testdb.New(t)
 	_, err := db.NewInsert().Model(&models.User{
 		ID: "user-1", Email: "user@example.com", PasswordHash: "hash", CreatedAt: time.Now().UTC(),
 	}).Exec(context.Background())
@@ -104,7 +95,7 @@ func TestAPITokenHandlerRejectsMissingNameAndUnsafeExpiry(t *testing.T) {
 func TestAPITokenHandlerAlignsOmittedNullAndCustomExpiry(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t, (*models.User)(nil), (*models.APIToken)(nil))
+	db := testdb.New(t)
 	_, err := db.NewInsert().Model(&models.User{
 		ID: "user-1", Email: "user@example.com", PasswordHash: "hash", CreatedAt: time.Now().UTC(),
 	}).Exec(t.Context())
@@ -142,7 +133,7 @@ func TestAPITokenHandlerAlignsOmittedNullAndCustomExpiry(t *testing.T) {
 func TestAPITokenHandlerCreatesListsAndRevokesNeverExpiringToken(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t, (*models.User)(nil), (*models.APIToken)(nil))
+	db := testdb.New(t)
 	_, err := db.NewInsert().Model(&models.User{
 		ID: "user-1", Email: "user@example.com", PasswordHash: "hash", CreatedAt: time.Now().UTC(),
 	}).Exec(t.Context())
@@ -194,12 +185,7 @@ func TestAPITokenHandlerCreatesListsAndRevokesNeverExpiringToken(t *testing.T) {
 func TestAPITokenHandlerRejectsInaccessibleWorkspaceScope(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t,
-		(*models.Workspace)(nil),
-		(*models.User)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.APIToken)(nil),
-	)
+	db := testdb.New(t)
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.User{
 		ID:           "user-1",
@@ -224,12 +210,7 @@ func TestAPITokenHandlerRejectsInaccessibleWorkspaceScope(t *testing.T) {
 func TestAPITokenHandlerScopedCallerCannotMintUnscopedToken(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t,
-		(*models.Workspace)(nil),
-		(*models.User)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.APIToken)(nil),
-	)
+	db := testdb.New(t)
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.User{
 		ID:           "user-1",
@@ -269,7 +250,7 @@ func TestAPITokenHandlerScopedCallerCannotMintUnscopedToken(t *testing.T) {
 func TestWorkspaceBoundCLITokenRetainsAccountLevelTokenManagement(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t, (*models.User)(nil), (*models.APIToken)(nil))
+	db := testdb.New(t)
 	_, err := db.NewInsert().Model(&models.User{
 		ID: "user-1", Email: "user@example.com", PasswordHash: "hash", CreatedAt: time.Now().UTC(),
 	}).Exec(t.Context())

@@ -6,18 +6,13 @@ import (
 
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
 func TestValidatePublicationIncludesMissingScope(t *testing.T) {
 	t.Parallel()
-	db := createHandlerTestDB(t,
-		(*models.Publication)(nil),
-		(*models.Rendition)(nil),
-		(*models.RenditionMedia)(nil),
-		(*models.MediaAttachment)(nil),
-		(*models.SocialAccount)(nil),
-	)
+	db := testdb.New(t)
 	ctx := context.Background()
 	seedFKWorkspace(t, db, "ws-1", "", "user-1")
 	_, err := db.NewInsert().Model(&models.Publication{

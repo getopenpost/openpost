@@ -14,13 +14,14 @@ import (
 	"github.com/openpost/backend/internal/services/sessions"
 	"github.com/openpost/backend/internal/services/waitlist"
 	"github.com/openpost/backend/internal/services/workspaceteam"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
 func TestClosedRegistrationAdmitsTheFirstAccountAndInvitees(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t)
+	db := testdb.New(t)
 	authService := auth.NewService("closed-registration-handler-secret")
 	handler := NewAuthHandler(db, authService, nil, nil, nil, true)
 	handler.SetSessionService(sessions.NewService(db))
@@ -77,7 +78,7 @@ func TestClosedRegistrationAdmitsTheFirstAccountAndInvitees(t *testing.T) {
 func TestHostedWaitlistAdmitsInviteesWithoutAPurchaseChoice(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t)
+	db := testdb.New(t)
 	handler := NewAuthHandler(db, auth.NewService("hosted-invitee-handler-secret"), nil, nil, nil, false)
 	handler.SetSessionService(sessions.NewService(db))
 	handler.SetWaitlist(waitlist.NewService(db, ""))

@@ -11,12 +11,13 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/mfa"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
 func TestPasskeyLoginAttemptLimit(t *testing.T) {
 	t.Parallel()
-	db := createHandlerTestDB(t, (*models.User)(nil), (*models.AuthChallenge)(nil), (*models.UserPasskey)(nil))
+	db := testdb.New(t)
 	user := &models.User{ID: "u", Email: "u@example.com", PasswordHash: "unused", CreatedAt: time.Now().UTC()}
 	_, err := db.NewInsert().Model(user).Exec(t.Context())
 	require.NoError(t, err)
@@ -42,7 +43,7 @@ func TestPasskeyLoginAttemptLimit(t *testing.T) {
 
 func TestPasskeyBeginRetryKeepsSameCeremony(t *testing.T) {
 	t.Parallel()
-	db := createHandlerTestDB(t, (*models.User)(nil), (*models.AuthChallenge)(nil), (*models.UserPasskey)(nil))
+	db := testdb.New(t)
 	user := &models.User{ID: "u", Email: "u@example.com", PasswordHash: "unused", CreatedAt: time.Now().UTC()}
 	_, err := db.NewInsert().Model(user).Exec(t.Context())
 	require.NoError(t, err)

@@ -9,11 +9,11 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
-	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/emailverification"
 	"github.com/openpost/backend/internal/services/passwordmail"
 	"github.com/openpost/backend/internal/services/sessions"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -33,11 +33,7 @@ func (s *recordingVerificationSender) SendEmailVerification(
 func TestEmailRegistrationRequiresCodeBeforeIssuingSession(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t,
-		(*models.User)(nil),
-		(*models.EmailVerificationChallenge)(nil),
-		(*models.UserSession)(nil),
-	)
+	db := testdb.New(t)
 	authService := auth.NewService("email-verification-handler-secret")
 	verification := emailverification.NewService(db, emailverification.Config{
 		Secret:               "email-verification-handler-secret",

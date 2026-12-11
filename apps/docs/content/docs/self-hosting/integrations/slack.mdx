@@ -1,0 +1,38 @@
+---
+title: Slack
+description: Connect a Slack channel to a self-hosted OpenPost workspace with a bot token or Zernio.
+icon: slack
+---
+
+Use a direct Slack connection to schedule text messages in one public or private channel. To also read conversations and reply through OpenPost, [import a connected Slack channel from Zernio](/self-hosting/integrations/zernio) and enable **Direct messages**.
+
+## Connect a Slack bot
+
+Sign in to your self-hosted server as an instance admin who also administers the target workspace. You need permission to install an app in the Slack workspace.
+
+<Steps>
+  <Step title="Create the Slack app">
+    In [Your Apps](https://api.slack.com/apps), create an app from scratch and select the Slack
+    workspace.
+  </Step>
+  <Step title="Give the bot access">
+    Under **OAuth & Permissions**, add the bot scopes `chat:write` and `channels:read`. For private
+    channels, also add `groups:read`. Install the app to the workspace and copy its **Bot User OAuth
+    Token**. It starts with `xoxb-`.
+  </Step>
+  <Step title="Choose one channel">
+    Invite the app to the channel in Slack. Open the channel details and copy its ID. Use the ID
+    even if the channel has a familiar name.
+  </Step>
+  <Step title="Save the connection">
+    In OpenPost, open **Accounts → Slack → Connect**. Enter the channel ID and bot token. OpenPost
+    checks bot membership, encrypts the token and shows the channel name. Repeat for any additional
+    channels.
+  </Step>
+</Steps>
+
+## Schedule a message
+
+Choose the channel in the composer. Use plain text up to 40,000 characters, without attachments. OpenPost requests a [permalink](https://docs.slack.dev/reference/methods/chat.getPermalink/) after Slack confirms the send. If the result is uncertain, check the channel before trying again.
+
+If the channel cannot connect, check that it is active and the bot is a member. Reinstall the app after changing its scopes. See Slack’s [channel lookup](https://docs.slack.dev/reference/methods/conversations.info/) and [posting permissions](https://docs.slack.dev/reference/methods/chat.postMessage/).

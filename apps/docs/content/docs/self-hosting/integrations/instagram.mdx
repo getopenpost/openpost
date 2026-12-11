@@ -144,7 +144,7 @@ See Meta's [Instagram API with Unified Login](https://developers.facebook.com/do
 <Tabs group="provider-apps">
   <Tab title="Settings form">
 
-As an instance administrator, open **Settings → Advanced → Configuration → Provider apps**. For Instagram login choose **Instagram (direct login)** and enter the Instagram App ID and Secret. For Facebook login choose **Instagram** and enter the Meta App ID and Secret. The callback URL is derived from `OPENPOST_APP_URL`. Save, then restart OpenPost.
+As an instance administrator, open **Settings → Instance → Configuration → Provider apps**. For Instagram login choose **Instagram (direct login)** and enter the Instagram App ID and Secret. For Facebook login choose **Instagram** and enter the Meta App ID and Secret. The callback URL is derived from `OPENPOST_APP_URL`. Save, then restart OpenPost.
 
   </Tab>
   <Tab title="Environment JSON">
@@ -203,7 +203,7 @@ Environment variables win over values saved in the form. See [provider apps](/se
 
 ## Publish a feed photo through Zernio
 
-On a self-hosted instance, you can publish one JPEG or PNG up to 8 MB with a caption and alt text. OpenPost uploads the file to Zernio, so this connection needs no Meta app or public media URL. Use a direct Meta connection for other formats, inbox, analytics and importing past posts.
+On a self-hosted instance, you can publish one JPEG or PNG up to 8 MB with a caption and alt text. OpenPost uploads the file to Zernio, so this connection needs no Meta app or public media URL. You can also [enable analytics, comments and messages](/self-hosting/integrations/zernio#enable-analytics-and-inbox-features). Use a direct Meta connection for other formats and importing past posts.
 
 As the instance admin, open **Accounts → Instagram → Connect → Import from Zernio** or choose **Import from Zernio** beside account search. Follow [Zernio setup](/self-hosting/integrations/zernio) to configure one key in the app or Docker Compose, then select the accounts to import. Members with publishing access can choose **Instagram via Zernio** in the composer.
 

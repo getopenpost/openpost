@@ -68,7 +68,7 @@ LinkedIn describes [self-service products and permissions](https://learn.microso
 
 ## Save the credentials in OpenPost
 
-In **Settings → Advanced → Configuration → Provider apps**, choose **LinkedIn** and enter the Client ID and Client Secret. To use the environment instead, add an `OPENPOST_PROVIDER_APPS` entry with `"provider": "linkedin"`, your client ID and secret as `client_id` and `client_secret`, and `redirect_uri` set to `https://post.example.com/api/v1/accounts/linkedin/callback`, with your own domain. Restart OpenPost afterwards. The [provider apps](/self-hosting/configuration#provider-apps) section has the JSON format and says which method wins.
+In **Settings → Instance → Configuration → Provider apps**, choose **LinkedIn** and enter the Client ID and Client Secret. To use the environment instead, add an `OPENPOST_PROVIDER_APPS` entry with `"provider": "linkedin"`, your client ID and secret as `client_id` and `client_secret`, and `redirect_uri` set to `https://post.example.com/api/v1/accounts/linkedin/callback`, with your own domain. Restart OpenPost afterwards. The [provider apps](/self-hosting/configuration#provider-apps) section has the JSON format and says which method wins.
 
 Then set the mode and optional features for your app. Each is also listed in the [settings reference](/self-hosting/settings-reference).
 

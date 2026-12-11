@@ -652,6 +652,47 @@ test.describe("product screenshot capture", () => {
       expect(pageErrors).toEqual([]);
     });
 
+    test(`captures Instagram connection choices in ${captureScheme} mode`, async ({ page }) => {
+      await mkdir(screenshotDirectory, { recursive: true });
+      await authenticatePage(page, auth.token);
+      await page.addInitScript(
+        (scheme) => localStorage.setItem("mode-watcher-mode", scheme),
+        captureScheme,
+      );
+      await page.emulateMedia({ colorScheme: captureScheme, reducedMotion: "reduce" });
+      await page.route("**/api/v1/accounts/providers*", (route) =>
+        route.fulfill({
+          json: [
+            {
+              platform: "instagram",
+              display_name: "Instagram",
+              auth_mode: "oauth",
+              configured: true,
+              status: "available",
+              configured_connection_modes: ["instagram_login", "oauth"],
+              zernio_available: true,
+              readiness: connectionReadiness("healthy", true),
+            },
+          ],
+        }),
+      );
+      await page.goto("/accounts");
+      await page.addStyleTag({
+        content:
+          "*, *::before, *::after { animation: none !important; transition: none !important; }",
+      });
+      await page
+        .getByTestId("provider-card-instagram")
+        .getByRole("button", { name: "Connect", exact: true })
+        .click();
+      const dialog = page.getByRole("dialog", { name: "Connect Instagram" });
+      await expect(dialog.getByRole("button", { name: /Import from Zernio/ })).toBeVisible();
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+      await captureDetail(dialog, `connect-instagram-${captureScheme}.png`, 10);
+    });
+
     test(`captures integration setup in ${captureScheme} mode`, async ({ page }) => {
       await mkdir(screenshotDirectory, { recursive: true });
       await authenticatePage(page, auth.token);

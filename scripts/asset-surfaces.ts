@@ -32,6 +32,8 @@ export const assetSurfaceManifest = {
     "brand/apple-touch-icon.png",
   ],
   docs: [
+    "screenshots/connect-instagram-light.webp",
+    "screenshots/connect-instagram-dark.webp",
     "marketing/missing-page.webp",
     "brand/icon.svg",
     "brand/logo.svg",

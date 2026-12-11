@@ -314,7 +314,10 @@ export function hydrateCanonicalPublication(
 	};
 }
 
-export type ComposerCodecAccount = Pick<SocialAccount, 'id' | 'platform' | 'account_username'>;
+export type ComposerCodecAccount = Pick<
+	SocialAccount,
+	'id' | 'platform' | 'account_username' | 'publishing_backend'
+>;
 
 export type ComposerCodecCapability = Pick<
 	ResolvedAccountCapabilityWithReadiness,
@@ -418,7 +421,8 @@ export function buildComposerPublicationPayload<
 		accounts: selectedAccounts.map((account) => ({
 			id: account.id,
 			platform: account.platform,
-			account_username: account.account_username
+			account_username: account.account_username,
+			publishing_backend: account.publishing_backend
 		})),
 		fields: {
 			postText: posts[0]?.content ?? '',

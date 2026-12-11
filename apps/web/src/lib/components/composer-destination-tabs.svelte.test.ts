@@ -26,9 +26,9 @@ function account(id: string, platform: string, account_username: string): Social
 
 const destinations = [account('threads', 'threads', 'rodrgds'), account('x', 'x', 'rodrgds')];
 
-function renderTabs() {
+function renderTabs(accounts: SocialAccount[] = destinations) {
 	return render(ComposerDestinationTabs, {
-		accounts: destinations,
+		accounts,
 		activeAccountId: null,
 		onActivate: () => {},
 		accountLabel: (destination: SocialAccount) => `@${destination.account_username}`,
@@ -49,6 +49,17 @@ it('shows each destination account name beside its avatar by default', async () 
 		await expect.element(text).toBeVisible();
 		expect(text.element().getBoundingClientRect().width).toBeGreaterThan(20);
 	}
+});
+
+it('identifies a YouTube account via Zernio once in both the visible and accessible tab label', async () => {
+	await page.viewport(1280, 800);
+	const screen = await renderTabs([
+		{ ...account('video', 'youtube', 'orchard'), publishing_backend: 'zernio' }
+	]);
+	const tab = screen.getByRole('tab', { name: '@orchard, YouTube via Zernio', exact: true });
+	await expect.element(tab).toBeVisible();
+	expect(tab.element().textContent?.match(/YouTube/g)).toHaveLength(1);
+	await expect.element(tab).toHaveTextContent('YouTube via Zernio');
 });
 
 it('shows only pictures when compact tabs are chosen, naming the network once on hover', async () => {

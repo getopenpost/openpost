@@ -11,7 +11,8 @@
 	import AppSelect from './app-select.svelte';
 	import DestinationOptionCombobox from './destination-option-combobox.svelte';
 	import SocialAccountIdentity from './social-account-identity.svelte';
-	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
+	import { destinationPlatformName } from './account-presentation';
+	import { formatSocialAccountName } from '#lib/utils.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { onDestroy } from 'svelte';
@@ -24,7 +25,8 @@
 		type GeneratedCoverFrame
 	} from './video-cover-frame-picker.svelte';
 	import type { ComposerSettingValue } from '#lib/components/compose/modes.ts';
-	import { settingLabel } from '#lib/setting-label.ts';
+	import { requiredFieldIsMissing } from './compose/required-destination-fields';
+	import { settingLabel, staticAudienceLabel } from '#lib/setting-label.ts';
 	import { showToast } from '#lib/toast.ts';
 	import DiscordEmbedEditor from './discord-embed-editor.svelte';
 	import type { TextCardResult } from '#lib/text-cards.ts';
@@ -140,7 +142,7 @@
 		account
 			? formatSocialAccountName(account.account_username, account.platform, account.alias) ||
 					account.slug ||
-					getPlatformName(account.platform)
+					destinationPlatformName(account)
 			: ''
 	);
 
@@ -326,6 +328,8 @@
 					(optionGroups[setting.options_source]?.length ?? 0) === 0
 				)
 					return false;
+				if (account?.publishing_backend === 'zernio')
+					return requiredFieldIsMissing(setting, values);
 				const value = values[setting.key];
 				return value === undefined || value === null || String(value).trim() === '';
 			});
@@ -365,6 +369,8 @@
 	}
 
 	function optionLabel(setting: SettingDefinition, option: string): string {
+		const audience = staticAudienceLabel(setting, option);
+		if (audience) return audience;
 		if (setting.key === 'mention_policy') {
 			if (option === 'none') return m.compose_setting_mention_none();
 			if (option === 'everyone') return m.compose_setting_mention_everyone();
@@ -442,7 +448,7 @@
 			validationKey = missing.key;
 			validationMessage = m.compose_destination_setting_required({
 				setting: settingLabel(missing),
-				platform: account ? getPlatformName(account.platform) : ''
+				platform: account ? destinationPlatformName(account) : ''
 			});
 			if (missing.unavailable_reason) {
 				validationMessage += ` ${missing.unavailable_reason}`;
@@ -473,7 +479,8 @@
 	});
 
 	$effect(() => {
-		if (validationKey && validationKey !== '__format__' && valueAsString(validationKey).trim()) {
+		if (!validationKey || validationKey === '__format__') return;
+		if (missingRequiredSetting()?.key !== validationKey) {
 			validationKey = '';
 			validationMessage = '';
 		}
@@ -532,7 +539,7 @@
 		<Dialog.Header class="shrink-0 border-b px-5 py-4 text-start">
 			<Dialog.Title>
 				{account
-					? m.compose_account_settings({ platform: getPlatformName(account.platform) })
+					? m.compose_account_settings({ platform: destinationPlatformName(account) })
 					: m.compose_platform_settings()}
 			</Dialog.Title>
 			{#if account}
@@ -540,6 +547,7 @@
 					class="mt-2"
 					name={accountName}
 					platform={account.platform}
+					platformLabel={destinationPlatformName(account)}
 					avatarUrl={account.account_avatar_url}
 				/>
 				{#if postingAs}

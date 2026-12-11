@@ -2,7 +2,7 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import type { ProviderInfo } from '#lib/api/client.ts';
-	import { offersZernio, providerReadiness } from './account-presentation';
+	import { offersInstagramImport, providerReadiness } from './account-presentation';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -28,7 +28,7 @@
 		canConfigure
 	}: Props = $props();
 	let instagram = $derived(provider?.platform === 'instagram');
-	const zernio = $derived(provider && offersZernio(provider));
+	const zernio = $derived(provider && offersInstagramImport(provider));
 	const native = $derived(
 		provider && provider.configured && providerReadiness(provider).canProceed
 	);

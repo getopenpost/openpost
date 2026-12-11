@@ -4,14 +4,19 @@ type MediaConstraint = components['schemas']['MediaConstraint'];
 type Capability = { provider: string; media: Pick<MediaConstraint, 'min_count' | 'allowed_mimes'> };
 
 /**
- * What a destination needs before it can publish anything: `video` or `media`
- * when every format the provider offers requires an attachment (YouTube needs a
- * video), `null` when a text-only post can go out.
+ * Minimum attachment needed when selecting accounts, before account resolution.
+ * Zernio supports a narrower set of formats than the native catalogue.
  */
 export function destinationMediaRequirement(
 	provider: string,
-	capabilities: readonly Capability[]
-): 'video' | 'media' | null {
+	capabilities: readonly Capability[],
+	publishingBackend?: string
+): 'image' | 'mp4' | 'video' | 'media' | null {
+	if (publishingBackend === 'zernio') {
+		if (provider === 'instagram' || provider === 'pinterest') return 'image';
+		if (provider === 'youtube' || provider === 'tiktok') return 'mp4';
+		return null;
+	}
 	const formats = capabilities.filter((capability) => capability.provider === provider);
 	if (formats.length === 0 || formats.some((capability) => capability.media.min_count < 1)) {
 		return null;

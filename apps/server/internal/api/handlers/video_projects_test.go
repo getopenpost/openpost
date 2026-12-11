@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -253,17 +254,7 @@ type videoProjectTestServer struct {
 
 func newVideoProjectTestServer(t testing.TB) *videoProjectTestServer {
 	t.Helper()
-	db := createHandlerTestDB(t,
-		(*models.Workspace)(nil),
-		(*models.User)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.VideoProject)(nil),
-		(*models.VideoProjectRevision)(nil),
-		(*models.VideoProjectMutation)(nil),
-		(*models.VideoProjectConflict)(nil),
-		(*models.VideoProjectCheckpoint)(nil),
-		(*models.ProjectAsset)(nil),
-	)
+	db := testdb.New(t)
 	return videoProjectTestServerWithDB(t, db)
 }
 

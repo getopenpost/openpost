@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/posttext"
 	"github.com/openpost/backend/internal/services/apitokens"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -25,7 +26,7 @@ func (mentionExternalAuthenticator) AuthenticateBearer(context.Context, string) 
 
 func TestMentionLookupAcceptsBareDiscordBotQuery(t *testing.T) {
 	t.Parallel()
-	db := createHandlerTestDB(t, (*models.WorkspaceMember)(nil))
+	db := testdb.New(t)
 	seedFKWorkspace(t, db, "workspace-1", "", "user-1")
 	_, err := db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "workspace-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin}).Exec(t.Context())
 	require.NoError(t, err)
@@ -65,7 +66,7 @@ func TestMentionLookupAcceptsBareDiscordBotQuery(t *testing.T) {
 
 func TestMentionLookupHonorsCurrentDelegatedAccountGrantsBeforeProviderIO(t *testing.T) {
 	t.Parallel()
-	db := createHandlerTestDB(t, (*models.WorkspaceMember)(nil), (*models.ExternalAppInstallation)(nil), (*models.ExternalAppWorkspaceGrant)(nil), (*models.ExternalAppAccountGrant)(nil))
+	db := testdb.New(t)
 	seedFKWorkspace(t, db, "workspace-1", "", "user-1")
 	_, err := db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "workspace-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin}).Exec(t.Context())
 	require.NoError(t, err)

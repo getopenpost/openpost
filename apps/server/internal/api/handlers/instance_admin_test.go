@@ -19,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/sessions"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -53,20 +54,7 @@ func newInstanceAdminTestServer(
 ) *instanceAdminTestServer {
 	t.Helper()
 
-	db := createHandlerTestDB(
-		t,
-		(*models.User)(nil),
-		(*models.Organization)(nil),
-		(*models.OrganizationMember)(nil),
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.SocialAccount)(nil),
-		(*models.Publication)(nil),
-		(*models.BillingSubscription)(nil),
-		(*models.UserSession)(nil),
-		(*models.UserImpersonationGrant)(nil),
-		(*models.UserImpersonationGrantOrganization)(nil),
-	)
+	db := testdb.New(t)
 	now := time.Date(2026, time.July, 28, 12, 0, 0, 0, time.UTC)
 	users := []models.User{
 		{ID: "user-1", Email: "admin@example.com", DisplayName: "Instance Admin", PasswordHash: "hash", IsAdmin: isAdmin, CreatedAt: now.AddDate(0, 0, -40)},

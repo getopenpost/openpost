@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/apitokens"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -242,22 +243,7 @@ func newRepostCredentialTestServer(
 ) *repostCredentialTestServer {
 	t.Helper()
 
-	db := createHandlerTestDB(
-		t,
-		(*models.User)(nil),
-		(*models.Organization)(nil),
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.IdentityProvider)(nil),
-		(*models.OrganizationSSOPolicy)(nil),
-		(*models.SessionIdentityAssurance)(nil),
-		(*models.APIToken)(nil),
-		(*models.SocialAccount)(nil),
-		(*models.RepostPolicy)(nil),
-		(*models.RepostExecution)(nil),
-		(*models.RepostPolicyAccount)(nil),
-		(*models.RepostAccountGrant)(nil),
-	)
+	db := testdb.New(t)
 	service := repostservice.NewService(db, nil)
 	service.SetProvider("x", &repostCredentialAdapter{})
 	e := echo.New()

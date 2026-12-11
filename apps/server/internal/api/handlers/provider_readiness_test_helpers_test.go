@@ -12,19 +12,6 @@ import (
 
 func ensurePermissiveProviderReadinessFixture(t *testing.T, db *bun.DB) {
 	t.Helper()
-	for _, model := range []any{
-		(*models.SocialAccount)(nil),
-		(*models.OAuthGrant)(nil),
-		(*models.ProviderApprovalReview)(nil),
-		(*models.ProviderCertificationRun)(nil),
-		(*models.ProviderCertificationCheck)(nil),
-		(*models.ProviderRuntimeControlEvent)(nil),
-	} {
-		_, err := db.NewCreateTable().Model(model).IfNotExists().Exec(t.Context())
-		if err != nil {
-			t.Fatalf("create readiness fixture table: %v", err)
-		}
-	}
 	var accounts []models.SocialAccount
 	if err := db.NewSelect().Model(&accounts).Where("is_active = ?", true).Scan(t.Context()); err != nil {
 		t.Fatalf("load readiness fixture accounts: %v", err)

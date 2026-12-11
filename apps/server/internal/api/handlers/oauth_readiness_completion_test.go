@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -229,11 +230,7 @@ func (*readinessMastodonAdapter) Publish(context.Context, string, string, *platf
 
 func TestMastodonOOBRechecksReadinessAfterTokenExchangeBeforeSave(t *testing.T) {
 	t.Parallel()
-	db := createHandlerTestDB(t,
-		(*models.WorkspaceMember)(nil),
-		(*models.SocialAccount)(nil),
-		(*models.Job)(nil),
-	)
+	db := testdb.New(t)
 	insertOAuthReadinessWorkspaceMember(t, db)
 
 	ledger := &oauthReadinessLedger{control: providerreadiness.RuntimeControlStateEnabled}
@@ -269,13 +266,7 @@ func TestMastodonOOBRechecksReadinessAfterTokenExchangeBeforeSave(t *testing.T) 
 
 func TestDelayedOAuthSelectionRechecksAfterProviderCallBeforeSave(t *testing.T) {
 	t.Parallel()
-	db := createHandlerTestDB(t,
-		(*models.WorkspaceMember)(nil),
-		(*models.AuthChallenge)(nil),
-		(*models.OAuthAccountSelection)(nil),
-		(*models.SocialAccount)(nil),
-		(*models.Job)(nil),
-	)
+	db := testdb.New(t)
 	insertOAuthReadinessWorkspaceMember(t, db)
 
 	ledger := &oauthReadinessLedger{control: providerreadiness.RuntimeControlStateEnabled}

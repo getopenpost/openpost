@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/mastodonapps"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -41,12 +42,7 @@ func TestGetMastodonProviderReturnsConfiguredInstanceURL(t *testing.T) {
 func TestGetAuthURLRegistersDynamicMastodonInstance(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	db := createHandlerTestDB(t,
-		(*models.WorkspaceMember)(nil),
-		(*models.MastodonInstance)(nil),
-		(*models.AuthChallenge)(nil),
-		(*models.SocialAccount)(nil),
-	)
+	db := testdb.New(t)
 	seedHandlerUsers(t, db, "user-1")
 	_, err := db.NewInsert().Model(&models.Workspace{ID: "ws-1", Name: "Launch"}).Exec(ctx)
 	require.NoError(t, err)
@@ -155,7 +151,7 @@ func TestGetAuthURLRegistersDynamicMastodonInstance(t *testing.T) {
 func TestMastodonExchangeAcceptsDynamicInstanceTypedWithoutScheme(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	db := createHandlerTestDB(t)
+	db := testdb.New(t)
 	seedHandlerUsers(t, db, "user-1")
 	_, err := db.NewInsert().Model(&models.Workspace{ID: "ws-1", Name: "Launch"}).Exec(ctx)
 	require.NoError(t, err)

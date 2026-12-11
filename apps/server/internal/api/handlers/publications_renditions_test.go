@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/providerwrite"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -48,14 +49,7 @@ func TestRetryPublicationRenditionPreservesAcceptedWriteIdentityUntilExactTarget
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			db := createHandlerTestDB(t,
-				(*models.WorkspaceMember)(nil),
-				(*models.Publication)(nil),
-				(*models.Rendition)(nil),
-				(*models.RenditionSegment)(nil),
-				(*models.Job)(nil),
-				(*models.ProviderWriteAttempt)(nil),
-			)
+			db := testdb.New(t)
 			seedHandlerWorkspace(t, db)
 			ctx := t.Context()
 			now := time.Now().UTC()

@@ -12,11 +12,12 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
 	engagementservice "github.com/openpost/backend/internal/services/engagement"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
 func TestEngagementSearchMatchesTextAndAuthorForListAndBulkRead(t *testing.T) {
-	db := newFeatureEnforcementDB(t)
+	db := testdb.New(t)
 	seedFeatureUserWorkspace(t, db)
 	account := &models.SocialAccount{ID: "x-account", Slug: "x", WorkspaceID: "ws-1", Platform: "x", AccountID: "remote-x", IsActive: true, AccessTokenEnc: []byte("synthetic")}
 	_, err := db.NewInsert().Model(account).Exec(t.Context())

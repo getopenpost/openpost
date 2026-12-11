@@ -10,6 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -22,12 +23,7 @@ type mcpActivityTestServer struct {
 func newMCPActivityTestServer(t *testing.T) *mcpActivityTestServer {
 	t.Helper()
 
-	db := createHandlerTestDB(
-		t,
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.MCPToolCall)(nil),
-	)
+	db := testdb.New(t)
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.Workspace{ID: "ws-1", Name: "Launch"}).Exec(ctx)
 	require.NoError(t, err)

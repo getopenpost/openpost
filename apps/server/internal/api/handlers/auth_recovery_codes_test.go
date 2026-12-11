@@ -23,6 +23,7 @@ import (
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/mfa"
 	"github.com/openpost/backend/internal/services/mfarecovery"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/pquerna/otp/totp"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -31,13 +32,7 @@ import (
 func TestTOTPRecoveryCodeLifecycle(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(
-		t,
-		(*models.User)(nil),
-		(*models.AuthChallenge)(nil),
-		(*models.UserMFARecoveryCode)(nil),
-		(*models.UserPasskey)(nil),
-	)
+	db := testdb.New(t)
 	ctx := context.Background()
 	authService := auth.NewService("test-jwt-secret")
 	passwordHash, err := authService.HashPassword("correct horse battery staple")
@@ -273,11 +268,7 @@ func TestTOTPRecoveryCodeLifecycle(t *testing.T) {
 func TestLoginMFAMethodsOnlyAdvertisesAnUnusedRecoveryCode(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(
-		t,
-		(*models.UserPasskey)(nil),
-		(*models.UserMFARecoveryCode)(nil),
-	)
+	db := testdb.New(t)
 	handler := NewAuthHandler(db, nil, nil, nil, nil, false)
 	ctx := context.Background()
 	user := &models.User{ID: "user-1", TOTPSecretEnc: []byte("encrypted")}

@@ -19,6 +19,7 @@ import (
 	engagementservice "github.com/openpost/backend/internal/services/engagement"
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/providerwrite"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -121,17 +122,7 @@ func (alwaysEnabledCommentsGate) IsEffectiveEnabled(context.Context, string, str
 func newCommentsTestServer(t *testing.T, providers map[string]platform.Adapter) *commentsTestServer {
 	t.Helper()
 
-	db := createHandlerTestDB(t,
-		(*models.Organization)(nil),
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.SocialAccount)(nil),
-		(*models.Publication)(nil),
-		(*models.Rendition)(nil),
-		(*models.PublicationLifecycleEvent)(nil),
-		(*models.ProviderWriteAttempt)(nil),
-		(*models.Job)(nil),
-	)
+	db := testdb.New(t)
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.Organization{ID: "organization-1", Name: "Comments"}).Exec(ctx)
 	require.NoError(t, err)

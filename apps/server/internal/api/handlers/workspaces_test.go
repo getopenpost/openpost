@@ -20,6 +20,7 @@ import (
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/workspaceteam"
 	"github.com/openpost/backend/internal/telemetry"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -63,37 +64,7 @@ func newWorkspaceTestServer(t *testing.T, entitlement entitlements.Service) *wor
 func newWorkspaceTestServerWithAuthenticator(t *testing.T, entitlement entitlements.Service, authenticator middleware.Authenticator) *workspaceTestServer {
 	t.Helper()
 
-	db := createHandlerTestDB(
-		t,
-		(*models.User)(nil),
-		(*models.Organization)(nil),
-		(*models.OrganizationMember)(nil),
-		(*models.BillingSubscription)(nil),
-		(*models.BillingCheckoutAttempt)(nil),
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.SocialAccount)(nil),
-		(*models.WorkspaceFirstComposition)(nil),
-		(*models.Publication)(nil),
-		(*models.WorkspaceInvitation)(nil),
-		(*models.WorkspaceInvitationResend)(nil),
-		(*models.WorkspaceAccessAuditEvent)(nil),
-		(*models.WorkspaceLifecycleAuditEvent)(nil),
-		(*models.OrganizationLifecycleAuditEvent)(nil),
-		(*models.IdentityAuditEvent)(nil),
-		(*models.OrganizationOwnershipAuditEvent)(nil),
-		(*models.IdentityProvider)(nil),
-		(*models.UserImpersonationGrant)(nil),
-		(*models.UserImpersonationGrantOrganization)(nil),
-		(*models.MCPToolCall)(nil),
-		(*models.PublicationLifecycleEvent)(nil),
-		(*models.PublicationAuthorization)(nil),
-		(*models.ProviderWriteAttempt)(nil),
-		(*models.Job)(nil),
-		(*models.OrganizationSSOPolicy)(nil),
-		(*models.SessionIdentityAssurance)(nil),
-		(*models.APIToken)(nil),
-	)
+	db := testdb.New(t)
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	handler := NewWorkspaceHandler(db, authenticator, entitlement)

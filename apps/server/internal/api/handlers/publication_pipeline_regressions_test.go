@@ -21,6 +21,7 @@ import (
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/providerwrite"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -29,9 +30,7 @@ const pipelinePublicationID = "pipeline-publication"
 
 func seedPipelinePublication(t *testing.T, db *bun.DB, status string) {
 	t.Helper()
-	_, err := db.NewCreateTable().Model((*models.ProviderDelivery)(nil)).IfNotExists().Exec(t.Context())
-	require.NoError(t, err)
-	_, err = db.NewInsert().Model(&models.Publication{
+	_, err := db.NewInsert().Model(&models.Publication{
 		ID: pipelinePublicationID, WorkspaceID: "ws-1", CreatedByID: "user-1", Title: "Pipeline",
 		SourceText: "Pipeline body", SourceContent: "Pipeline body", ContentProfile: models.ContentProfileShortText,
 		Status: status, Revision: 1, MetadataJSON: "{}", ReleasePlanJSON: "{}",
@@ -159,8 +158,7 @@ func (installationScopedAuthenticator) AuthenticateBearer(context.Context, strin
 
 func TestExternalApplicationLifecycleActionsRequireEveryDestinationGrant(t *testing.T) {
 	t.Parallel()
-	db := createHandlerTestDB(t, (*models.WorkspaceMember)(nil), (*models.Publication)(nil), (*models.ExternalAppAccountGrant)(nil),
-		(*models.ExternalAppInstallation)(nil), (*models.ExternalAppWorkspaceGrant)(nil), (*models.Job)(nil))
+	db := testdb.New(t)
 	ctx := t.Context()
 	seedFKWorkspace(t, db, "workspace-1", "", "user-1")
 	seedFKInstallation(t, db)

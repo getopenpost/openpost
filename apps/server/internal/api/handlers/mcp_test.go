@@ -19,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -35,13 +36,7 @@ func newMCPTestServer(t *testing.T) *mcpTestServer {
 
 func newMCPTestServerWithEntitlement(t *testing.T, entitlement entitlements.Service) *mcpTestServer {
 	t.Helper()
-	return newMCPTestServerOnDB(t, createHandlerTestDB(t), entitlement)
-}
-
-// newMCPTestServerOnDB seeds the MCP fixture into db, for tests that need
-// foreign keys enforced (testdb.New) instead of the default fixture database.
-func newMCPTestServerOnDB(t *testing.T, db *bun.DB, entitlement entitlements.Service) *mcpTestServer {
-	t.Helper()
+	db := testdb.New(t)
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.User{
 		ID:        "user-1",

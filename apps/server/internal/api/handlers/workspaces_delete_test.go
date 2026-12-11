@@ -13,13 +13,14 @@ import (
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/workspacedeletion"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
 
 func newDeleteWorkspaceTestServer(t *testing.T) *workspaceTestServer {
 	t.Helper()
-	db := newHandlerSchemaTestDB(t)
+	db := testdb.New(t)
 
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))

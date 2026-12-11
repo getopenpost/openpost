@@ -12,6 +12,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -50,7 +51,7 @@ func (s *destinationOptionsTokenSource) GetValidAccessToken(_ context.Context, a
 
 func TestThreadsLocationOptionsRequireLocationTaggingScope(t *testing.T) {
 	t.Parallel()
-	db := createHandlerTestDB(t, (*models.WorkspaceMember)(nil), (*models.SocialAccount)(nil))
+	db := testdb.New(t)
 	ctx := context.Background()
 	seedFKWorkspace(t, db, "ws-1", "", "user-1")
 	_, err := db.NewInsert().Model(&models.WorkspaceMember{

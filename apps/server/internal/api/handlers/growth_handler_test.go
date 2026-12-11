@@ -15,23 +15,14 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	growthservice "github.com/openpost/backend/internal/services/growth"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
 
 func newGrowthTestServer(t *testing.T) *growthTestServer {
 	t.Helper()
-	db := createHandlerTestDB(t,
-		(*models.Organization)(nil),
-		(*models.Workspace)(nil),
-		(*models.User)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.SocialAccount)(nil),
-		(*models.GrowthRecommendation)(nil),
-		(*models.GrowthSyncState)(nil),
-		(*models.Job)(nil),
-		(*models.ProviderWriteAttempt)(nil),
-	)
+	db := testdb.New(t)
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.Organization{ID: "org-1", Name: "Org"}).Exec(ctx)
 	require.NoError(t, err)

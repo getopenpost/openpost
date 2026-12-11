@@ -20,6 +20,7 @@ import (
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/publicationbuilder"
 	"github.com/openpost/backend/internal/services/voiceprofiles"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -182,20 +183,7 @@ type publicationBuildTestServer struct {
 func newPublicationBuildTestServer(t *testing.T) *publicationBuildTestServer {
 	t.Helper()
 	now := time.Date(2026, time.August, 23, 14, 0, 0, 0, time.UTC)
-	db := createHandlerTestDB(t,
-		(*models.User)(nil),
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.SocialAccount)(nil),
-		(*models.SocialSet)(nil),
-		(*models.SocialSetAccount)(nil),
-		(*models.MediaAttachment)(nil),
-		(*models.Job)(nil),
-		(*models.IdentityProvider)(nil),
-		(*models.OrganizationSSOPolicy)(nil),
-		(*models.SessionIdentityAssurance)(nil),
-		(*publicationbuilder.BuildRecord)(nil),
-	)
+	db := testdb.New(t)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	db.SetMaxOpenConns(1)
 	_, err := db.NewCreateIndex().

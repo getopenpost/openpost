@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/billing"
 	usageservice "github.com/openpost/backend/internal/services/usage"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -112,21 +113,7 @@ func newBillingCredentialTestServer(
 ) *billingCredentialTestServer {
 	t.Helper()
 
-	db := createHandlerTestDB(
-		t,
-		(*models.User)(nil),
-		(*models.Organization)(nil),
-		(*models.OrganizationMember)(nil),
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.APIToken)(nil),
-		(*models.BillingSubscription)(nil),
-		(*models.BillingCustomer)(nil),
-		(*models.UsageCounter)(nil),
-		(*models.ProviderUsageEvent)(nil),
-		(*models.ProviderUsageReservation)(nil),
-		(*models.ProviderUsagePeriodCounter)(nil),
-	)
+	db := testdb.New(t)
 	service := billing.NewService(db, "")
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))

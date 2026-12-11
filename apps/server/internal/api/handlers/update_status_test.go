@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/updatestatus"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -69,7 +70,7 @@ func TestUpdateStatusAuthorization(t *testing.T) {
 func newUpdateStatusTestServer(t *testing.T, isAdmin bool, authenticator middleware.Authenticator) *echo.Echo {
 	t.Helper()
 
-	db := createHandlerTestDB(t, (*models.User)(nil))
+	db := testdb.New(t)
 	_, err := db.NewInsert().Model(&models.User{
 		ID:           "user-1",
 		Email:        "user@example.com",

@@ -24,6 +24,7 @@ import (
 	"github.com/openpost/backend/internal/services/entitlements"
 	usageservice "github.com/openpost/backend/internal/services/usage"
 	"github.com/openpost/backend/internal/telemetry"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -67,16 +68,7 @@ func (c *billingPaddleClient) CreateCustomerPortalSession(_ context.Context, inp
 func newBillingHandlerTestServer(t *testing.T, secret string, now time.Time) *billingTestServer {
 	t.Helper()
 
-	db := createHandlerTestDB(
-		t,
-		(*models.Organization)(nil),
-		(*models.OrganizationMember)(nil),
-		(*models.Workspace)(nil),
-		(*models.BillingSubscription)(nil),
-		(*models.BillingCustomer)(nil),
-		(*models.BillingWebhookEvent)(nil),
-		(*models.Job)(nil),
-	)
+	db := testdb.New(t)
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.Organization{ID: "org_ws-1", Name: "Launch", CreatedByID: "user-1"}).Exec(ctx)
 	require.NoError(t, err)
@@ -186,22 +178,7 @@ func TestConfirmFirstWorkspacePurchaseCreatesAndResumesOneBoundAttempt(t *testin
 func newBillingAPITestServerWithPaddleConfig(t *testing.T, client *billingPaddleClient, cfg billing.PaddleConfig) *billingTestServer {
 	t.Helper()
 
-	db := createHandlerTestDB(
-		t,
-		(*models.User)(nil),
-		(*models.Organization)(nil),
-		(*models.OrganizationMember)(nil),
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.BillingSubscription)(nil),
-		(*models.BillingCustomer)(nil),
-		(*models.BillingCheckoutAttempt)(nil),
-		(*models.Job)(nil),
-		(*models.UsageCounter)(nil),
-		(*models.ProviderUsageEvent)(nil),
-		(*models.ProviderUsageReservation)(nil),
-		(*models.ProviderUsagePeriodCounter)(nil),
-	)
+	db := testdb.New(t)
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.User{
 		ID:           "user-1",

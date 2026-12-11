@@ -47,7 +47,7 @@ func requireNoReferences(t *testing.T, db *bun.DB, deletedIDs []string, retained
 
 func TestDeletePublicationRemovesItsChildRecords(t *testing.T) {
 	t.Parallel()
-	srv := newMCPTestServerOnDB(t, newHandlerSchemaTestDB(t), nil)
+	srv := newMCPTestServer(t)
 	ctx := t.Context()
 	seedPipelinePublication(t, srv.db, models.PublicationStatusDraft)
 	seedPipelineRendition(t, srv.db, "rendition-draft", "x:draft", models.RenditionStatusDraft, 0, time.Time{})

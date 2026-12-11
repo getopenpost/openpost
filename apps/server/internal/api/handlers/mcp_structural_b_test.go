@@ -91,12 +91,6 @@ func TestMCPGetPostMetricsReadsStoredSnapshots(t *testing.T) {
 
 	srv := newMCPTestServer(t)
 	ctx := t.Context()
-	for _, model := range []any{
-		(*models.AnalyticsRenditionSnapshot)(nil),
-	} {
-		_, err := srv.db.NewCreateTable().Model(model).IfNotExists().Exec(ctx)
-		require.NoError(t, err)
-	}
 	_, err := srv.db.NewInsert().Model(&models.Publication{
 		ID: "publication-metrics", WorkspaceID: "ws-1", CreatedByID: "user-1",
 		Title: "Metrics", ContentProfile: models.ContentProfileShortText,

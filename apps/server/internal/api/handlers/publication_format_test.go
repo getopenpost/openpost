@@ -9,14 +9,13 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
-	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
 func TestPublicationAPIPreservesExplicitInstagramStoryFormat(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	srv := newMCPTestServerOnDB(t, testdb.New(t), nil)
+	srv := newMCPTestServer(t)
 	_, err := srv.db.NewInsert().Model(&models.SocialAccount{
 		ID: "instagram-1", WorkspaceID: "ws-1", Platform: "instagram", AccountID: "ig-1",
 		Slug: "instagram", IsActive: true, AccessTokenEnc: []byte("token"),

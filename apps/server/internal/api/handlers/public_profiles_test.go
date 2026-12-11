@@ -12,6 +12,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -19,15 +20,7 @@ import (
 func TestPublicProfileReturnsOptInPublishingActivity(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t,
-		(*models.User)(nil),
-		(*models.Organization)(nil),
-		(*models.OrganizationMember)(nil),
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.Publication)(nil),
-		(*models.BillingSubscription)(nil),
-	)
+	db := testdb.New(t)
 	ctx := context.Background()
 	now := time.Now().UTC()
 	user := &models.User{
@@ -84,7 +77,7 @@ func TestPublicProfileReturnsOptInPublishingActivity(t *testing.T) {
 func TestPublicProfileHidesOptedOutUser(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t, (*models.User)(nil))
+	db := testdb.New(t)
 	_, err := db.NewInsert().Model(&models.User{ID: "user-1", Email: "private@example.com", Username: "private-user"}).Exec(context.Background())
 	require.NoError(t, err)
 	e := echo.New()

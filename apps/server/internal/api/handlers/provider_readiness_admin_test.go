@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -34,17 +35,7 @@ func newProviderReadinessAdminTestServer(
 	authenticator middleware.Authenticator,
 ) *providerReadinessAdminTestServer {
 	t.Helper()
-	db := createHandlerTestDB(
-		t,
-		(*models.User)(nil),
-		(*models.Workspace)(nil),
-		(*models.SocialAccount)(nil),
-		(*models.OAuthGrant)(nil),
-		(*models.ProviderApprovalReview)(nil),
-		(*models.ProviderCertificationRun)(nil),
-		(*models.ProviderCertificationCheck)(nil),
-		(*models.ProviderRuntimeControlEvent)(nil),
-	)
+	db := testdb.New(t)
 	_, err := db.NewInsert().Model(&models.User{
 		ID: "user-1", Email: "user@example.com", PasswordHash: "hash",
 		IsAdmin: isAdmin, CreatedAt: time.Now().UTC(),

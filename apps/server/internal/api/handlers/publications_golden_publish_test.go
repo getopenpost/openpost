@@ -24,6 +24,7 @@ import (
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publisher"
 	"github.com/openpost/backend/internal/services/tokenmanager"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -72,17 +73,7 @@ func TestTextCardAPIThroughWorkerUploadsGeneratedImage(t *testing.T) {
 }
 
 func testPublicationAPIThroughWorker(t *testing.T, network string) {
-	db := createHandlerTestDB(t,
-		(*models.Workspace)(nil), (*models.WorkspaceMember)(nil), (*models.Publication)(nil),
-		(*models.SocialAccount)(nil), (*models.MediaAttachment)(nil), (*models.RenditionMedia)(nil),
-		(*models.PublicationAsset)(nil), (*models.Job)(nil), (*models.UsageCounter)(nil), (*models.ProviderUsageEvent)(nil),
-		(*models.ProviderUsageReservation)(nil), (*models.ProviderUsagePeriodCounter)(nil),
-		(*models.ProviderDelivery)(nil), (*models.ProviderInstallation)(nil), (*models.ProviderAccountBinding)(nil),
-		(*models.RenditionMediaDelivery)(nil), (*models.RenditionMediaDeliveryRelation)(nil),
-		(*models.User)(nil), (*models.Organization)(nil), (*models.UserNotification)(nil),
-		(*models.UserNotificationPreference)(nil), (*models.UserWorkspaceQueueReminder)(nil),
-		(*models.UserNotificationDigestItem)(nil), (*models.UserNotificationMute)(nil), (*models.APIToken)(nil),
-	)
+	db := testdb.New(t)
 	db.SetMaxOpenConns(1)
 	_, err := db.ExecContext(t.Context(), "CREATE UNIQUE INDEX provider_deliveries_target ON provider_deliveries (rendition_id, target_key)")
 	require.NoError(t, err)

@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/identity"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -94,13 +95,7 @@ func TestOIDCSignupRequiresTheHostedPurchaseChoiceBeforeRedirecting(t *testing.T
 func TestPasswordReauthenticationRejectsPasswordDisabledByRequiredSSO(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t,
-		(*models.User)(nil),
-		(*models.Organization)(nil),
-		(*models.OrganizationMember)(nil),
-		(*models.OrganizationSSOPolicy)(nil),
-		(*models.ReauthGrant)(nil),
-	)
+	db := testdb.New(t)
 	authService := auth.NewService("password-reauth-test-secret")
 	passwordHash, err := authService.HashPassword("correct-password-123")
 	require.NoError(t, err)
@@ -154,7 +149,7 @@ func TestPasswordReauthenticationRejectsPasswordDisabledByRequiredSSO(t *testing
 func TestOIDCPolicyContractOnlyAdvertisesSupportedAPITokenModes(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t)
+	db := testdb.New(t)
 	authService := auth.NewService("oidc-policy-openapi-test-secret")
 	authenticator := passwordReauthTestAuthenticator{}
 	authHandler := NewAuthHandler(db, authService, authenticator, nil, nil, false)

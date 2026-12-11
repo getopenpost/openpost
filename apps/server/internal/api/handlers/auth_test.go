@@ -15,13 +15,14 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/sessions"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
 func TestAuthHandlerListsAndRevokesSessions(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t, (*models.User)(nil), (*models.UserSession)(nil))
+	db := testdb.New(t)
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.User{
 		ID:           "user-1",
@@ -105,7 +106,7 @@ func authSessionRequest(t *testing.T, e *echo.Echo, method, path, token string) 
 }
 
 func TestRegistrationInsertErrorNamesTheCollidingConstraint(t *testing.T) {
-	db := createHandlerTestDB(t, (*models.User)(nil))
+	db := testdb.New(t)
 	ctx := t.Context()
 	_, err := db.ExecContext(ctx, `INSERT INTO users (id, email, username) VALUES ('user-1', 'Taken@Example.test', 'email')`)
 	require.NoError(t, err)

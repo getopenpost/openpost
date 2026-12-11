@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -129,7 +130,7 @@ func TestOAuthCallbackProviderCancellationPreservesWorkspaceScope(t *testing.T) 
 func TestXOAuthCallbackDenialPreservesWorkspaceScope(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t, (*models.XOAuthRequestToken)(nil))
+	db := testdb.New(t)
 	seedHandlerUsers(t, db, "user-1")
 	_, err := db.NewInsert().Model(&models.Workspace{ID: "ws-1", Name: "Launch"}).Exec(t.Context())
 	require.NoError(t, err)
@@ -162,13 +163,7 @@ func newOAuthCallbackRedirectTestServer(t *testing.T, providerName string, adapt
 	t.Helper()
 
 	ctx := context.Background()
-	db := createHandlerTestDB(t,
-		(*models.WorkspaceMember)(nil),
-		(*models.AuthChallenge)(nil),
-		(*models.OAuthAccountSelection)(nil),
-		(*models.SocialAccount)(nil),
-		(*models.Job)(nil),
-	)
+	db := testdb.New(t)
 	seedOAuthTestWorkspace(t, db)
 	seedHandlerUsers(t, db, "user-1")
 	_, err := db.NewInsert().Model(&models.WorkspaceMember{
@@ -226,10 +221,6 @@ func newOAuthCallbackRedirectTestServer(t *testing.T, providerName string, adapt
 func seedOAuthTestWorkspace(t *testing.T, db *bun.DB) {
 	const workspaceID = "ws-1"
 	t.Helper()
-	for _, model := range []any{(*models.Organization)(nil), (*models.Workspace)(nil)} {
-		_, err := db.NewCreateTable().Model(model).IfNotExists().Exec(t.Context())
-		require.NoError(t, err)
-	}
 	now := time.Now().UTC()
 	organizationID := "oauth-org-" + workspaceID
 	_, err := db.NewInsert().Model(&models.Organization{ID: organizationID, Name: "OAuth", CreatedByID: "user-1", CreatedAt: now, UpdatedAt: now}).On("CONFLICT DO NOTHING").Exec(t.Context())

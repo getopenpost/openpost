@@ -16,15 +16,13 @@ import (
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/workspaceteam"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
 func TestEmailDeliveryWebhookAuthenticatesAndRedactsIdempotentEvidence(t *testing.T) {
 	t.Parallel()
-	db := createHandlerTestDB(t,
-		(*models.WorkspaceInvitation)(nil),
-		(*models.WorkspaceInvitationDeliveryEvent)(nil),
-	)
+	db := testdb.New(t)
 	now := time.Date(2026, 8, 14, 12, 0, 0, 0, time.UTC)
 	seedFKWorkspace(t, db, "workspace-1", "", "admin-1")
 	invitation := &models.WorkspaceInvitation{

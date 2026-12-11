@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -101,19 +102,7 @@ func TestRequiredSSOWorkspaceEnumerationUsesCredentialAccess(t *testing.T) {
 
 func newWorkspaceSSOEnumerationDB(t *testing.T) *bun.DB {
 	t.Helper()
-	return createHandlerTestDB(
-		t,
-		(*models.User)(nil),
-		(*models.Organization)(nil),
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.IdentityProvider)(nil),
-		(*models.OrganizationSSOPolicy)(nil),
-		(*models.APIToken)(nil),
-		(*models.SocialAccount)(nil),
-		(*models.Publication)(nil),
-		(*models.Rendition)(nil),
-	)
+	return testdb.New(t)
 }
 
 func seedWorkspaceSSOEnumerationFixture(t *testing.T, db *bun.DB) {

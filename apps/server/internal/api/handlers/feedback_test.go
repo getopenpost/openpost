@@ -13,6 +13,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/feedback"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -24,7 +25,7 @@ func (feedbackTestDestination) Deliver(context.Context, feedback.Report) error {
 
 func TestFeedbackHandlerQueuesOptionalReportAndRateLimits(t *testing.T) {
 	t.Parallel()
-	db := createHandlerTestDB(t, (*models.Job)(nil), (*models.User)(nil))
+	db := testdb.New(t)
 	_, err := db.NewInsert().Model(&models.User{
 		ID: "user-1", Email: "user@example.com", PasswordHash: "test",
 	}).Exec(context.Background())

@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/instancesettings"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -30,7 +31,7 @@ func newInstanceSettingsTestServerWithAuthenticator(
 	authenticator middleware.Authenticator,
 ) *echo.Echo {
 	t.Helper()
-	db := createHandlerTestDB(t, (*models.User)(nil), (*models.InstanceSetting)(nil))
+	db := testdb.New(t)
 	_, err := db.NewInsert().Model(&models.User{
 		ID: "user-1", Email: "user@example.com", PasswordHash: "hash", IsAdmin: isAdmin, CreatedAt: time.Now().UTC(),
 	}).Exec(context.Background())

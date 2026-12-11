@@ -12,13 +12,14 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/identity"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
 func TestAuthConfigurationOffersWorkAccountsOnlyWithAVerifiedDomain(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t, (*models.IdentityProvider)(nil), (*models.IdentityProviderDomain)(nil))
+	db := testdb.New(t)
 	authHandler := NewAuthHandler(db, auth.NewService("auth-config-sso-test-secret"), nil, nil, nil, false)
 	authHandler.SetIdentityService(identity.NewService(db, nil, identity.Config{}))
 	e := echo.New()

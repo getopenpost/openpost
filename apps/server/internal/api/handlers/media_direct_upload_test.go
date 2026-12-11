@@ -32,6 +32,7 @@ import (
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/usage"
 	"github.com/openpost/backend/internal/services/videoprocessing"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -50,10 +51,6 @@ func TestAudioProjectAssetUploadsPersistMetadata(t *testing.T) {
 			require.NoError(t, err)
 			storage := newFakeDirectUploadStorage()
 			srv := newMediaDirectUploadTestServer(t, storage, entitlements.NewSelfHostedService())
-			for _, model := range []any{(*models.Organization)(nil), (*models.Job)(nil)} {
-				_, err := srv.db.NewCreateTable().Model(model).IfNotExists().Exec(t.Context())
-				require.NoError(t, err)
-			}
 			_, err = srv.db.NewInsert().Model(&models.Organization{ID: "recording-org", Name: "Recording"}).Exec(t.Context())
 			require.NoError(t, err)
 			_, err = srv.db.NewUpdate().Model((*models.Workspace)(nil)).Set("organization_id = ?", "recording-org").Where("id = ?", "ws-1").Exec(t.Context())
@@ -232,19 +229,7 @@ func newMediaDirectUploadTestServerWithAuthenticator(
 ) *mediaDirectUploadTestServer {
 	t.Helper()
 
-	db := createHandlerTestDB(
-		t,
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.MediaAttachment)(nil),
-		(*models.UsageCounter)(nil),
-		(*models.VideoProject)(nil),
-		(*models.VideoProjectRevision)(nil),
-		(*models.VideoProjectMutation)(nil),
-		(*models.VideoProjectConflict)(nil),
-		(*models.VideoProjectCheckpoint)(nil),
-		(*models.ProjectAsset)(nil),
-	)
+	db := testdb.New(t)
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.Workspace{ID: "ws-1", Name: "Launch"}).Exec(ctx)
 	require.NoError(t, err)
@@ -554,10 +539,6 @@ func TestDirectUploadAdmissionHidesDatabaseFailures(t *testing.T) {
 func TestInvalidSignedUploadRetainsAccountingUntilCapabilityExpiry(t *testing.T) {
 	t.Parallel()
 	base := newMCPTestServer(t)
-	for _, model := range []any{(*models.VideoProjectRevision)(nil), (*models.VideoProjectMutation)(nil), (*models.VideoProjectCheckpoint)(nil), (*models.VideoProjectConflict)(nil)} {
-		_, err := base.db.NewCreateTable().Model(model).IfNotExists().Exec(t.Context())
-		require.NoError(t, err)
-	}
 	storage := newFakeDirectUploadStorage()
 	handler := NewMediaHandler(base.db, storage, nil, testAuthenticator{}, nil)
 	handler.SetEntitlement(entitlements.NewStaticService(entitlements.PlanSnapshot{Limits: map[entitlements.LimitKey]int64{entitlements.LimitMediaBytesStored: 13}}))

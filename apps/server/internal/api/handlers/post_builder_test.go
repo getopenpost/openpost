@@ -13,6 +13,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/postgeneration"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -47,7 +48,7 @@ func (f postBuilderFunc) Shorten(context.Context, postgeneration.ShortenInput) (
 
 func newPostBuilderTestServer(t *testing.T, builder postgeneration.Builder) *postBuilderTestServer {
 	t.Helper()
-	db := createHandlerTestDB(t, (*models.WorkspaceMember)(nil), (*models.SocialAccount)(nil))
+	db := testdb.New(t)
 	seedFKWorkspace(t, db, "ws-1", "", "user-1")
 	seedFKWorkspace(t, db, "ws-2", "", "user-1")
 	_, err := db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin}).Exec(t.Context())

@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/mediasigner"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -43,18 +44,7 @@ func TestMediaBearerQueryAuthorizationAndCachePolicy(t *testing.T) {
 		mediaID    = "private-media"
 	)
 	now := time.Now().UTC().Truncate(time.Second)
-	db := createHandlerTestDB(
-		t,
-		(*models.User)(nil),
-		(*models.Organization)(nil),
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.IdentityProvider)(nil),
-		(*models.OrganizationSSOPolicy)(nil),
-		(*models.SessionIdentityAssurance)(nil),
-		(*models.APIToken)(nil),
-		(*models.MediaAttachment)(nil),
-	)
+	db := testdb.New(t)
 	rows := []any{
 		&models.User{ID: userID, Email: "media@example.com", PasswordHash: "hash", CreatedAt: now},
 		&models.Organization{ID: org1, Name: "Public", CreatedByID: userID, CreatedAt: now},

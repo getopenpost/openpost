@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/accountfeatures"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -43,18 +44,7 @@ type accountFeaturesTestServer struct {
 
 func newAccountFeaturesTestServer(t *testing.T, providers map[string]platform.Adapter) *accountFeaturesTestServer {
 	t.Helper()
-	db := createHandlerTestDB(t,
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.SocialAccount)(nil),
-		(*models.AccountFeature)(nil),
-		(*models.User)(nil),
-		(*models.Job)(nil),
-		(*models.AnalyticsSyncState)(nil),
-		(*models.EngagementSyncState)(nil),
-		(*models.MessagingSyncState)(nil),
-		(*models.GrowthSyncState)(nil),
-	)
+	db := testdb.New(t)
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.User{ID: "user-1", Email: "user@example.com"}).Exec(ctx)
 	require.NoError(t, err)
@@ -208,13 +198,7 @@ func TestAccountFeaturesAuthViewerAndCrossWorkspace(t *testing.T) {
 		"x": fakeMessagingProvider{support: platform.MessagingSupport{Enabled: true}},
 	}
 	// Create server where user-1 is viewer in ws-1
-	db := createHandlerTestDB(t,
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.SocialAccount)(nil),
-		(*models.AccountFeature)(nil),
-		(*models.User)(nil),
-	)
+	db := testdb.New(t)
 	ctx := t.Context()
 	_, err := db.NewInsert().Model(&models.User{ID: "user-1", Email: "user@example.com"}).Exec(ctx)
 	require.NoError(t, err)

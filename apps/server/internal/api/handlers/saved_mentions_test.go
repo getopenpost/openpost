@@ -11,12 +11,13 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
 func TestSavedMentionLibraryUsesCurrentWorkspacePermissions(t *testing.T) {
 	t.Parallel()
-	db := createHandlerTestDB(t, (*models.WorkspaceMember)(nil), (*models.SavedMention)(nil))
+	db := testdb.New(t)
 	seedFKWorkspace(t, db, "ws", "", "user-1")
 	_, err := db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws", UserID: "user-1", Role: models.WorkspaceRoleEditor}).Exec(t.Context())
 	require.NoError(t, err)

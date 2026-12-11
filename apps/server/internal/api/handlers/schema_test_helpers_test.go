@@ -5,8 +5,6 @@ import (
 	"testing"
 
 	"github.com/openpost/backend/internal/imageprepare"
-	"github.com/openpost/backend/internal/testdb"
-	"github.com/uptrace/bun"
 )
 
 func TestMain(m *testing.M) {
@@ -18,9 +16,4 @@ func TestMain(m *testing.M) {
 	}
 	InstallProblemDetails()
 	os.Exit(m.Run())
-}
-
-func newHandlerSchemaTestDB(t *testing.T) *bun.DB {
-	t.Helper()
-	return testdb.New(t)
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/emailchange"
 	"github.com/openpost/backend/internal/services/passwordmail"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -58,7 +59,7 @@ func (r *acceptingEmailChangeReauth) ConsumeReauthGrant(
 func TestEmailChangeHandlerUsesGenericConflictAndRequiresRecentReauth(t *testing.T) {
 	t.Parallel()
 
-	db := createHandlerTestDB(t, (*models.User)(nil), (*models.EmailChangeChallenge)(nil))
+	db := testdb.New(t)
 	for _, user := range []*models.User{
 		{ID: "user-1", Email: "old@example.com", PasswordHash: "hash"},
 		{ID: "user-2", Email: "taken@example.com", PasswordHash: "hash"},

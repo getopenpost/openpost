@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/aiprompts"
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -68,7 +69,7 @@ func TestInstanceAIPromptsRequireAdministratorBrowserSession(t *testing.T) {
 
 func newAIPromptTestServer(t *testing.T, isAdmin bool, authenticator middleware.Authenticator) *echo.Echo {
 	t.Helper()
-	db := createHandlerTestDB(t, (*models.User)(nil), (*models.AIPromptOverride)(nil))
+	db := testdb.New(t)
 	_, err := db.NewInsert().Model(&models.User{
 		ID: "user-1", Email: "admin@example.com", DisplayName: "Instance Admin", PasswordHash: "hash", IsAdmin: isAdmin, CreatedAt: time.Now().UTC(),
 	}).Exec(t.Context())

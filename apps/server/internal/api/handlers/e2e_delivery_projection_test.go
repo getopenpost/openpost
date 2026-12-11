@@ -13,6 +13,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -26,7 +27,7 @@ func (e2eProjectionAuthenticator) AuthenticateBearer(_ context.Context, token st
 }
 
 func TestE2EDeliveryProjectionPersistsAuthorizedStateAndRejectsOutsiders(t *testing.T) {
-	db := createHandlerTestDB(t)
+	db := testdb.New(t)
 	var err error
 	seedFKWorkspace(t, db, "workspace-1", "", "owner-1", "viewer-1")
 	seedHandlerAccount(t, db, "account-1", "mastodon")

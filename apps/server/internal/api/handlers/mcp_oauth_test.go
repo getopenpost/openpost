@@ -21,6 +21,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/mcpoauth"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -66,14 +67,7 @@ func (a mcpOAuthTestAuthenticator) AuthenticateBearer(ctx context.Context, token
 func newMCPOAuthTestServer(t *testing.T) *mcpOAuthTestServer {
 	t.Helper()
 
-	db := createHandlerTestDB(t,
-		(*models.Workspace)(nil),
-		(*models.User)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.APIToken)(nil),
-		(*models.MCPOAuthCode)(nil),
-		(*models.MCPToolCall)(nil),
-	)
+	db := testdb.New(t)
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.User{
 		ID:           "user-1",

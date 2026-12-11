@@ -17,23 +17,14 @@ import (
 	"github.com/openpost/backend/internal/services/accountfeatures"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
 func newNormServer(t *testing.T, providers map[string]platform.Adapter) (*echo.Echo, *OAuthHandler) {
 	t.Helper()
 	ctx := context.Background()
-	db := createHandlerTestDB(t,
-		(*models.WorkspaceMember)(nil),
-		(*models.AuthChallenge)(nil),
-		(*models.OAuthAccountSelection)(nil),
-		(*models.SocialAccount)(nil),
-		(*models.Job)(nil),
-		(*models.AccountFeature)(nil),
-		(*models.OAuthGrant)(nil),
-		(*models.WorkspaceFirstConnection)(nil),
-		(*models.OAuthAccountSelectionReservation)(nil),
-	)
+	db := testdb.New(t)
 	seedOAuthTestWorkspace(t, db)
 	seedHandlerUsers(t, db, "user-1")
 	_, err := db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin}).Exec(ctx)

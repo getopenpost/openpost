@@ -15,7 +15,6 @@ import (
 	publicationservice "github.com/openpost/backend/internal/services/publications"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
-	"github.com/openpost/backend/internal/textcards"
 	"github.com/uptrace/bun"
 )
 
@@ -63,7 +62,7 @@ func (command publicationApplication) prepareCreate(
 	if command.handler.textCards != nil {
 		for i := range input.Renditions {
 			rendition := &input.Renditions[i]
-			rendition.Settings = textcards.NewPostDefaults(accountMap[rendition.SocialAccountID].Platform, rendition.Settings)
+			rendition.Settings = newAccountTextCardDefaults(accountMap[rendition.SocialAccountID], rendition.Settings)
 		}
 	}
 	if err := command.handler.validateMediaBelongsToWorkspace(

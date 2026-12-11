@@ -26,6 +26,10 @@ import (
 	"github.com/uptrace/bun"
 )
 
+type SocialAccountLimitError string
+
+func (e SocialAccountLimitError) Error() string { return string(e) }
+
 var slugUnsafeChars = regexp.MustCompile(`[^a-z0-9]+`)
 
 // AccountSaver handles saving social account information to the database.
@@ -345,9 +349,13 @@ func persistSaveAccountRows(txCtx context.Context, tx bun.Tx, first SaveAccountI
 			return err
 		}
 	}
+	return claimFirstConnection(txCtx, tx, first, accounts[0], now)
+}
+
+func claimFirstConnection(txCtx context.Context, tx bun.Tx, first SaveAccountInput, account *models.SocialAccount, now time.Time) error {
 	claim := &models.WorkspaceFirstConnection{
 		WorkspaceID: first.WorkspaceID,
-		AccountID:   accounts[0].ID,
+		AccountID:   account.ID,
 		OriginKey:   first.FirstConnectionOrigin,
 		CreatedAt:   now,
 	}
@@ -359,13 +367,13 @@ func persistSaveAccountRows(txCtx context.Context, tx bun.Tx, first SaveAccountI
 	if err != nil {
 		return err
 	}
-	accounts[0].ClaimedFirst = rows == 1
-	if !accounts[0].ClaimedFirst && first.FirstConnectionOrigin != "" {
+	account.ClaimedFirst = rows == 1
+	if !account.ClaimedFirst && first.FirstConnectionOrigin != "" {
 		var stored models.WorkspaceFirstConnection
 		if err := tx.NewSelect().Model(&stored).Where("workspace_id = ?", first.WorkspaceID).Scan(txCtx); err != nil {
 			return err
 		}
-		accounts[0].ClaimedFirst = stored.OriginKey == first.FirstConnectionOrigin
+		account.ClaimedFirst = stored.OriginKey == first.FirstConnectionOrigin
 	}
 	return nil
 }
@@ -636,6 +644,7 @@ func findExistingAccountWithDB(ctx context.Context, db bun.IDB, input SaveAccoun
 		Model((*models.SocialAccount)(nil)).
 		Where("workspace_id = ?", input.WorkspaceID).
 		Where("platform = ?", input.PlatformName).
+		Where("publishing_connection_id IS NULL").
 		Order("is_active DESC", "created_at DESC").
 		Limit(1)
 	if input.PlatformName == "youtube" {
@@ -835,9 +844,9 @@ func (s *AccountSaver) checkSocialAccountQuotaWithDB(ctx context.Context, db bun
 	}
 	if !decision.Allowed {
 		if decision.Reason != "" {
-			return fmt.Errorf("%s", decision.Reason)
+			return SocialAccountLimitError(decision.Reason)
 		}
-		return fmt.Errorf("social account limit exceeded")
+		return SocialAccountLimitError("social account limit exceeded")
 	}
 	return nil
 }
@@ -875,4 +884,73 @@ func defaultSlug(platformName, accountUsername, accountID, instanceURL string) s
 		return strings.ToLower(platformName)
 	}
 	return base
+}
+
+// SavePublishingAccounts shares the native connection quota, slug and first
+// connection rules. The caller holds the workspace lock and has verified
+// each backend binding inside the same transaction that stores its key.
+func (s *AccountSaver) SavePublishingAccounts(ctx context.Context, tx bun.Tx, actor workspaceaccess.ActorFacts, workspaceID string, accounts []*models.SocialAccount) error {
+	if len(accounts) == 0 {
+		return errors.New("no publishing accounts selected")
+	}
+	decision, err := workspaceaccess.NewAuthorizer(tx).Authorize(ctx, workspaceID, actor, workspaceaccess.LevelConnect)
+	if err != nil {
+		return err
+	}
+	if !decision.Allowed {
+		return errors.New("workspace not accessible")
+	}
+	used, err := activeAccountSlugs(ctx, tx, workspaceID)
+	if err != nil {
+		return err
+	}
+	var amount int64
+	for _, a := range accounts {
+		if a.WorkspaceID != workspaceID || a.PublishingConnectionID == "" || a.BackendAccountID == "" || a.OAuthGrantID != "" {
+			return errors.New("invalid publishing account")
+		}
+		if !a.IsActive {
+			amount++
+		}
+	}
+	if err := s.checkSocialAccountQuotaWithDB(ctx, tx, actor.UserID, workspaceID, amount); err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	for _, a := range accounts {
+		if err := persistPublishingAccount(ctx, tx, a, used, now); err != nil {
+			return err
+		}
+	}
+	return claimFirstConnection(ctx, tx, SaveAccountInput{WorkspaceID: workspaceID}, accounts[0], now)
+}
+
+func persistPublishingAccount(ctx context.Context, tx bun.Tx, a *models.SocialAccount, used map[string]string, now time.Time) error {
+	insert := a.ID == ""
+	if insert {
+		a.ID = uuid.NewString()
+		a.AccessTokenEnc = []byte{}
+	}
+	if a.Slug == "" || (used[a.Slug] != "" && used[a.Slug] != a.ID) {
+		a.Slug = nextAvailableOwnedSlug(defaultSlug(a.Platform, a.AccountUsername, a.AccountID, ""), used)
+	}
+	used[a.Slug] = a.ID
+	a.ProfileFetchedAt = now
+	a.CapabilityCheckedAt = now
+	a.IsActive = true
+	a.ErrorMessage = ""
+	if insert {
+		_, err := tx.NewInsert().Model(a).Exec(ctx)
+		return err
+	}
+	result, err := tx.NewUpdate().Model(a).Column("slug", "account_username", "account_avatar_url", "profile_fetched_at", "capability_checked_at", "is_active", "error_message").
+		WherePK().Where("workspace_id = ? AND publishing_connection_id = ? AND backend_account_id = ? AND account_id = ?", a.WorkspaceID, a.PublishingConnectionID, a.BackendAccountID, a.AccountID).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		return errors.New("publishing account changed during connection")
+	}
+
+	return nil
 }

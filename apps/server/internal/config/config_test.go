@@ -68,6 +68,7 @@ var configTestEnvKeys = []string{
 	"OPENPOST_STUDIO_MODEL_BASE_URL",
 	"OPENPOST_STOCK_MEDIA_ENABLED",
 	"OPENPOST_PEXELS_API_KEY",
+	"OPENPOST_ZERNIO_API_KEY", "OPENPOST_ZERNIO_WORKSPACE_ID",
 	"OPENPOST_UNSPLASH_ACCESS_KEY",
 	"OPENPOST_PIXABAY_API_KEY",
 	"OPENPOST_FEEDBACK_ENABLED",
@@ -477,4 +478,25 @@ func TestLoadReadsXOAuth2ClientFromEnvAndProviderApps(t *testing.T) {
 	require.Equal(t, "consumer-key", app.ClientID)
 	require.Equal(t, "json-oauth2-client", app.OAuth2ClientID)
 	require.Equal(t, "json-oauth2-secret", app.OAuth2ClientSecret)
+}
+
+func TestZernioServerKeyRequiresOneWorkspaceAndSupportsSecretFiles(t *testing.T) {
+	t.Setenv("OPENPOST_EDITION", EditionSelfHost)
+	t.Setenv("OPENPOST_ZERNIO_API_KEY", "test-secret")
+	cfg := Load()
+	err := cfg.ValidateRuntime()
+	require.ErrorContains(t, err, "OPENPOST_ZERNIO_WORKSPACE_ID")
+	require.NotContains(t, err.Error(), "test-secret")
+	t.Setenv("OPENPOST_ZERNIO_WORKSPACE_ID", "workspace")
+	direct := Load().Zernio
+	require.Equal(t, "test-secret", direct.ForWorkspace("workspace"))
+	require.Empty(t, direct.ForWorkspace("other"))
+	path := filepath.Join(t.TempDir(), "secret")
+	require.NoError(t, os.WriteFile(path, []byte("file-key\n"), 0600))
+	t.Setenv("OPENPOST_ZERNIO_API_KEY_FILE", path)
+	require.Equal(t, direct, Load().Zernio)
+	t.Setenv("OPENPOST_ZERNIO_API_KEY", "")
+	require.Equal(t, "file-key", Load().Zernio.ForWorkspace("workspace"))
+	t.Setenv("OPENPOST_EDITION", EditionCloud)
+	require.Empty(t, Load().Zernio)
 }

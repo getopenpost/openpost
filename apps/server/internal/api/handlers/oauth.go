@@ -14,6 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/config"
 	"github.com/openpost/backend/internal/connectors"
 	"github.com/openpost/backend/internal/platform"
 	account_saver "github.com/openpost/backend/internal/services/account_saver"
@@ -77,6 +78,8 @@ const lastGrantDestinationMessage = "this is the last destination for this autho
 var errLastGrantDestination = errors.New("last active oauth grant destination")
 
 type OAuthHandler struct {
+	zernioAvailable              bool
+	zernio                       config.ZernioKey
 	db                           *bun.DB
 	crypto                       *crypto.TokenEncryptor
 	providers                    map[string]platform.Adapter
@@ -265,6 +268,9 @@ type MastodonServerInfo struct {
 }
 
 type ProviderInfo struct {
+	ZernioServerKey           bool                                  `json:"zernio_server_key,omitempty" doc:"This workspace can use a server-managed Zernio key."`
+	ZernioAvailable           bool                                  `json:"zernio_available,omitempty" doc:"Workspace administrators can import destinations through Zernio."`
+	ZernioConfigured          bool                                  `json:"zernio_configured,omitempty" doc:"This workspace has saved a Zernio API key."`
 	Platform                  string                                `json:"platform" doc:"Provider key"`
 	InstallationID            string                                `json:"installation_id,omitempty" doc:"Operator installation used for a custom connector"`
 	DisplayName               string                                `json:"display_name" doc:"Human-readable provider name"`
@@ -346,6 +352,7 @@ type ListAccountsInput struct {
 }
 
 type AccountResponse struct {
+	PublishingBackend      string     `json:"publishing_backend,omitempty" doc:"Publishing backend when the account uses an external service."`
 	ID                     string     `json:"id" doc:"Account ID"`
 	ProviderInstallationID string     `json:"provider_installation_id,omitempty" doc:"Operator connector installation used by this account"`
 	Alias                  string     `json:"alias,omitempty" doc:"Internal account label. Does not change the provider identity."`

@@ -142,7 +142,11 @@ func (h *ProviderReadinessHandler) buildProviderReadiness(
 		if accountReadiness.Analytics != nil {
 			item.Accounts = append(item.Accounts, accountReadiness)
 		}
-		for _, capability := range capabilities.All() {
+		catalog := capabilities.All()
+		if account.PublishingConnectionID != "" {
+			catalog = []capabilities.Capability{capabilities.ZernioInstagram()}
+		}
+		for _, capability := range catalog {
 			if capability.Provider != provider {
 				continue
 			}

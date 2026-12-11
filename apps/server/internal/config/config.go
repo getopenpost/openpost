@@ -33,6 +33,7 @@ type MastodonServerConfig struct {
 const defaultDiagnosticsReceiverURL = "https://app.openpo.st/api/v1/diagnostics/ingest"
 
 type Config struct {
+	Zernio                   ZernioKey `json:"-"`
 	Edition                  string
 	AppE2EHostedSignup       bool
 	AppE2EDeliveryProjection bool
@@ -426,6 +427,9 @@ func Load() *Config {
 		PaddleAgencyMonthlyPriceID:  getEnvDefault("OPENPOST_PADDLE_AGENCY_MONTHLY_PRICE_ID", ""),
 		PaddleAgencyAnnualPriceID:   getEnvDefault("OPENPOST_PADDLE_AGENCY_ANNUAL_PRICE_ID", ""),
 	}
+	if edition == EditionSelfHost {
+		cfg.Zernio = ZernioKey{WorkspaceID: strings.TrimSpace(getEnvDefault("OPENPOST_ZERNIO_WORKSPACE_ID", "")), APIKey: strings.TrimSpace(getEnvDefault("OPENPOST_ZERNIO_API_KEY", ""))}
+	}
 	cfg.registrationsClosedByDefault = edition != EditionCloud && !envValueSet("OPENPOST_DISABLE_REGISTRATIONS")
 	finalizeLoadedConfig(cfg, encryptionKeyIDErr)
 	return cfg
@@ -734,6 +738,9 @@ func getEncryptionKeyringEnvDefault(key, fallback string) (string, error) {
 }
 
 func (c *Config) ValidateRuntime() error {
+	if err := c.Zernio.validate(); err != nil {
+		return err
+	}
 	if err := c.ValidateEncryptionKeyring(); err != nil {
 		return err
 	}

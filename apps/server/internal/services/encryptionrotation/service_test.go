@@ -45,7 +45,7 @@ BEGIN
 		  AND NOT att.attisdropped
 		  AND att.attnotnull
 		  AND cls.relname IN ('provider_inbox_receipts', 'x_messaging_grants', 'x_messaging_auth_requests', 'x_messaging_receipts',
-			'workflow_connections', 'users', 'identity_providers', 'oidc_auth_requests', 'oidc_native_handoffs', 'mastodon_instances',
+			'publishing_connections', 'workflow_connections', 'users', 'identity_providers', 'oidc_auth_requests', 'oidc_native_handoffs', 'mastodon_instances',
 			'provider_apps', 'instance_settings', 'ai_prompt_overrides', 'oauth_grants', 'social_accounts', 'oauth_account_selections',
 			'rendition_media_deliveries', 'external_webhook_subscriptions', 'auth_challenges', 'jobs')
 		  AND NOT EXISTS (
@@ -83,6 +83,7 @@ func seedEncryptedColumns(t *testing.T, db *bun.DB, key string) []encryptedFixtu
 		{table: "x_messaging_grants", column: "refresh_token_encrypted", primaryKey: []string{"social_account_id"}, keyValues: []string{"x-account"}, plaintext: "x-oauth2-refresh"},
 		{table: "x_messaging_auth_requests", column: "verifier_encrypted", primaryKey: []string{"state"}, keyValues: []string{"x-state"}, plaintext: "x-pkce-verifier"},
 		{table: "x_messaging_receipts", column: "payload_encrypted", primaryKey: []string{"event_uuid"}, keyValues: []string{"x-event"}, plaintext: "x-dm-private-payload"},
+		{table: "publishing_connections", column: "credential_encrypted", primaryKey: []string{"id"}, keyValues: []string{"zernio"}, plaintext: "zernio-key"},
 		{table: "workflow_connections", column: "ciphertext", primaryKey: []string{"id"}, keyValues: []string{"workflow"}, plaintext: "github-test-token"},
 		{table: "users", column: "totp_secret_encrypted", primaryKey: []string{"id"}, keyValues: []string{"user"}, plaintext: "totp-secret"},
 		{table: "identity_providers", column: "client_secret_encrypted", primaryKey: []string{"id"}, keyValues: []string{"identity"}, plaintext: "identity-secret"},
@@ -170,8 +171,8 @@ func TestRotateReencryptsEveryPersistedCiphertextAndVerifiesCurrentKey(t *testin
 	result, err := Rotate(t.Context(), db, encryptor)
 
 	require.NoError(t, err)
-	require.Equal(t, 26, result.RotatedCiphertexts)
-	require.Equal(t, 26, result.VerifiedCiphertexts)
+	require.Equal(t, len(fixtures)+2, result.RotatedCiphertexts)
+	require.Equal(t, len(fixtures)+2, result.VerifiedCiphertexts)
 	for _, fixture := range fixtures {
 		var ciphertext []byte
 		arguments := make([]any, 0, len(fixture.keyValues))
@@ -198,7 +199,7 @@ func TestRotateReencryptsEveryPersistedCiphertextAndVerifiesCurrentKey(t *testin
 	secondResult, err := Rotate(t.Context(), db, encryptor)
 	require.NoError(t, err)
 	require.Zero(t, secondResult.RotatedCiphertexts)
-	require.Equal(t, 26, secondResult.VerifiedCiphertexts)
+	require.Equal(t, len(fixtures)+2, secondResult.VerifiedCiphertexts)
 }
 
 func TestRotateRollsBackWhenAnyCiphertextCannotBeVerified(t *testing.T) {

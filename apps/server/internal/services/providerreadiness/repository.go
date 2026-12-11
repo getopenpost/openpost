@@ -54,6 +54,9 @@ func (r *Repository) AuthorizationForAccount(
 	if r == nil || r.db == nil {
 		return AuthorizationEvidence{}, errors.New("provider readiness repository is unavailable")
 	}
+	if account.PublishingConnectionID != "" {
+		return r.publishingAuthorization(ctx, account)
+	}
 	if account.Platform == capabilities.ProviderTelegram {
 		return r.telegramAuthorization(ctx, account, now)
 	}
@@ -630,4 +633,22 @@ func runtimeControlSeverity(state RuntimeControlState) int {
 	default:
 		return 4
 	}
+}
+
+func (r *Repository) publishingAuthorization(ctx context.Context, account models.SocialAccount) (AuthorizationEvidence, error) {
+	reconnect := AuthorizationEvidence{State: AuthorizationStateReconnectRequired}
+	if !account.IsActive || account.BackendAccountID == "" || account.ErrorMessage != "" || account.CapabilityCheckedAt.IsZero() {
+		return reconnect, nil
+	}
+	var fingerprint string
+	err := r.db.NewSelect().Table("publishing_connections").Column("server_key_fingerprint").
+		Where("id = ? AND workspace_id = ? AND backend = ?", account.PublishingConnectionID, account.WorkspaceID, account.PublishingBackend).
+		Where("(octet_length(credential_encrypted)>0 OR server_key_fingerprint <> '') AND revoked_at IS NULL").Scan(ctx, &fingerprint)
+	if errors.Is(err, sql.ErrNoRows) {
+		return reconnect, nil
+	}
+	if err != nil {
+		return AuthorizationEvidence{}, fmt.Errorf("load publishing connection: %w", err)
+	}
+	return AuthorizationEvidence{State: AuthorizationStateValid, ValidatedAt: account.CapabilityCheckedAt, serverKeyFingerprint: fingerprint}, nil
 }

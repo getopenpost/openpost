@@ -131,6 +131,7 @@ func (s *Service) upcomingDestinations(start, end time.Time) *bun.SelectQuery {
 	return s.db.NewSelect().TableExpr("renditions AS rendition").
 		Join("JOIN publications AS publication ON publication.id = rendition.publication_id").
 		Join("JOIN social_accounts AS account ON account.id = rendition.social_account_id AND account.workspace_id = publication.workspace_id").
+		Where("account.publishing_connection_id IS NULL").
 		Where("rendition.status = ?", models.RenditionStatusScheduled).
 		Where("publication.status = ?", models.PublicationStatusScheduled).
 		Where(upcomingRunAt+" > ?", start).

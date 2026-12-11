@@ -174,3 +174,28 @@ func TestJoinedTextCardEchoedMediaKeepsInheritance(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, joined.SourceOverrides[0].MediaInherited)
 }
+
+func TestZernioTextCardSourceEditKeepsZernioFormat(t *testing.T) {
+	srv := newMCPTestServer(t)
+	ctx := t.Context()
+	_, err := srv.db.ExecContext(ctx, "INSERT INTO publishing_connections (id, workspace_id, backend, backend_user_id, backend_workspace_id) VALUES ('zernio','ws-1','zernio','u','w')")
+	require.NoError(t, err)
+	_, err = srv.db.ExecContext(ctx, "UPDATE social_accounts SET platform = 'instagram', publishing_connection_id = 'zernio', publishing_backend = 'zernio', backend_account_id = 'remote', oauth_grant_id = '', access_token_encrypted = ''::bytea, refresh_token_encrypted = NULL WHERE id = 'account-1'")
+	require.NoError(t, err)
+	for _, id := range []string{"photo-a", "photo-b"} {
+		_, err = srv.db.NewInsert().Model(&models.MediaAttachment{ID: id, WorkspaceID: "ws-1", FileHash: id, MimeType: "image/jpeg", Width: 1080, Height: 1350, FilePath: id + ".jpg", StorageType: "local", AnalysisStatus: "ready", ProcessingStatus: "ready"}).Exec(ctx)
+		require.NoError(t, err)
+	}
+	app := srv.handler.publicationHandler().publicationApplication()
+	created, err := app.Create(ctx, "user-1", CreatePublicationBody{WorkspaceID: "ws-1", ContentProfile: "image_post", SourceText: "Source text", Media: []PublicationMediaInput{{MediaID: "photo-a"}}, Renditions: []RenditionInput{{SocialAccountID: "account-1", Settings: map[string]any{"text_card": "text_only"}}}})
+	require.NoError(t, err)
+	require.Equal(t, "instagram.feed", created.Renditions[0].OutputProfile)
+	require.False(t, created.Renditions[0].FormatLocked)
+	// A source-only edit re-resolves unlocked formats. Zernio offers only the
+	// single-image feed, so two images must not switch to the native carousel.
+	segments := []PublicationSegmentInput{{ID: created.Segments[0].ID, Body: "Edited source", Media: []PublicationMediaInput{{MediaID: "photo-a"}, {MediaID: "photo-b"}}}}
+	require.NoError(t, app.Update(ctx, "user-1", created.ID, PublicationUpdateBody{ExpectedRevision: created.Revision, Segments: segments}))
+	updated, err := app.Get(ctx, "user-1", created.ID)
+	require.NoError(t, err)
+	require.Equal(t, "instagram.feed", updated.Renditions[0].OutputProfile)
+}

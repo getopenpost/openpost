@@ -206,14 +206,6 @@ func compatibilityProfileForIntent(intent string) string {
 	}
 }
 
-func renditionIDs(renditions []models.Rendition) []string {
-	out := make([]string, 0, len(renditions))
-	for _, rendition := range renditions {
-		out = append(out, rendition.ID)
-	}
-	return out
-}
-
 func renditionAccountIDsFromModels(renditions []models.Rendition) []string {
 	out := make([]string, 0, len(renditions))
 	for _, rendition := range renditions {

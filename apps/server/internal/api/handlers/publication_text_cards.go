@@ -324,7 +324,7 @@ func (h *PublicationHandler) refreshTextCardRendition(ctx context.Context, db bu
 		for _, segment := range segments {
 			inputs = append(inputs, capabilities.ResolveSegment{ID: segment.ID, Body: segment.Body, Media: capabilityMediaFromSummaries(authoredPublicationMedia(media[segment.ID]))})
 		}
-		resolved := capabilities.Resolve(account.Platform, capabilities.ResolveInput{Segments: inputs, Settings: settings, CreationPreset: publication.CreationPreset, Intent: publication.Intent})
+		resolved := h.resolveStoredAccountCapability(ctx, db, account, capabilities.ResolveInput{Segments: inputs, Settings: settings, CreationPreset: publication.CreationPreset, Intent: publication.Intent})
 		rendition.Profile, rendition.OutputProfile = resolved.Profile, resolved.OutputProfile
 		if _, err := db.NewUpdate().Model(&rendition).Column("profile", "output_profile").Where("id = ?", rendition.ID).Exec(ctx); err != nil {
 			return err

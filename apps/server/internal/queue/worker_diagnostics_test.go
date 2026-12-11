@@ -78,10 +78,8 @@ func TestWorkerDiagnosticsReportedWhenPersistenceFails(t *testing.T) {
 
 	sink := newDiagnosticsSink(t)
 	reporter := sink.reporter(t)
-	worker := NewWorker(db, "worker-diag", time.Second, nil, nil, stubStorage{})
-	worker.SetDiagnosticsReporter(reporter)
 	recorder := &telemetry.MemoryRecorder{}
-	worker.SetTelemetry(recorder)
+	worker := NewWorker(db, "worker-diag", time.Second, Services{Telemetry: recorder, Diagnostics: reporter, Storage: stubStorage{}})
 
 	// Break persistence: the job row is deleted before finalization, so the
 	// terminal-state update affects zero rows and returns early.
@@ -104,8 +102,7 @@ func TestWorkerNotificationFailureDoesNotReportPublishingFailure(t *testing.T) {
 	db := createTestDB(t)
 	sink := newDiagnosticsSink(t)
 	reporter := sink.reporter(t)
-	worker := NewWorker(db, "worker-diag-notification", time.Second, nil, nil, stubStorage{})
-	worker.SetDiagnosticsReporter(reporter)
+	worker := NewWorker(db, "worker-diag-notification", time.Second, Services{Diagnostics: reporter, Storage: stubStorage{}})
 	worker.reportWorkerDiagnostic(&models.Job{ID: "notification", Type: jobregistry.TypeNotificationEmail}, errors.New("email delivery refused"))
 	reporter.Flush()
 	reports := sink.all()
@@ -120,8 +117,7 @@ func TestWorkerDiagnosticsExpectedFailuresUseStructuredCodes(t *testing.T) {
 	db := createTestDB(t)
 	sink := newDiagnosticsSink(t)
 	reporter := sink.reporter(t)
-	worker := NewWorker(db, "worker-diag-expected", time.Second, nil, nil, stubStorage{})
-	worker.SetDiagnosticsReporter(reporter)
+	worker := NewWorker(db, "worker-diag-expected", time.Second, Services{Diagnostics: reporter, Storage: stubStorage{}})
 
 	rateLimited := &publisher.RetryableError{
 		Provider: "mastodon",
@@ -156,8 +152,7 @@ func TestWorkerDiagnosticsIgnoresValidationAndCancellation(t *testing.T) {
 	db := createTestDB(t)
 	sink := newDiagnosticsSink(t)
 	reporter := sink.reporter(t)
-	worker := NewWorker(db, "worker-diag-ignore", time.Second, nil, nil, stubStorage{})
-	worker.SetDiagnosticsReporter(reporter)
+	worker := NewWorker(db, "worker-diag-ignore", time.Second, Services{Diagnostics: reporter, Storage: stubStorage{}})
 	worker.reportWorkerDiagnostic(&models.Job{ID: "j2", Type: jobregistry.TypePublishPost}, context.Canceled)
 	reporter.Flush()
 	require.Empty(t, sink.all())
@@ -176,8 +171,7 @@ func TestWorkerPanicGuardReportsOriginalStack(t *testing.T) {
 
 	sink := newDiagnosticsSink(t)
 	reporter := sink.reporter(t)
-	worker := NewWorker(db, "worker-diag-panic", time.Hour, nil, nil, stubStorage{})
-	worker.SetDiagnosticsReporter(reporter)
+	worker := NewWorker(db, "worker-diag-panic", time.Hour, Services{Diagnostics: reporter, Storage: stubStorage{}})
 	// The fake executor records the call site of its own panic statement. The
 	// worker calls it synchronously, so the capture is local and race-free.
 	panicFile, panicLine := "", 0

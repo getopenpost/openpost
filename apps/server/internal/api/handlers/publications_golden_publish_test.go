@@ -140,7 +140,7 @@ func testPublicationAPIThroughWorker(t *testing.T, network string) {
 	service.SetMediaStateEncryptor(encryptor)
 	service.SetProvider(key, adapter)
 	service.SetProviderReadiness(readiness)
-	worker := queue.NewWorker(db, "golden-publish", 10*time.Millisecond, service, tokens, nil)
+	worker := queue.NewWorker(db, "golden-publish", 10*time.Millisecond, queue.Services{Publisher: service, Tokens: tokens})
 	worker.SetLane(jobregistry.LanePublish)
 	go worker.Start(t.Context())
 	t.Cleanup(func() {

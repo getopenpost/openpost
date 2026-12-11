@@ -40,6 +40,10 @@ func (s *Service) SetActivityProvider(name string, adapter platform.AccountActiv
 }
 
 func (s *Service) activityAdapter(account models.SocialAccount) platform.AccountActivityAdapter {
+	if account.PublishingConnectionID != "" {
+		adapter, _ := s.ConnectionFeatures.For(account).(platform.AccountActivityAdapter)
+		return adapter
+	}
 	if account.Platform == "x" {
 		return nil
 	}
@@ -61,7 +65,7 @@ func activityFeed(adapter platform.AccountActivityAdapter, feed string) (platfor
 
 func (s *Service) refreshAccountActivity(ctx context.Context, workspaceID string, force bool) (int, error) {
 	s.providersMu.RLock()
-	configured := len(s.activityProviders) > 0
+	configured := len(s.activityProviders) > 0 || s.ConnectionFeatures != nil
 	s.providersMu.RUnlock()
 	if !configured {
 		return 0, nil
@@ -193,10 +197,7 @@ func (s *Service) syncAccountActivity(ctx context.Context, input accountActivity
 	if err != nil {
 		return err
 	}
-	if s.tokenSource == nil {
-		return s.recordActivityFailure(ctx, state, fmt.Errorf("account token source unavailable"))
-	}
-	token, err := s.tokenSource.GetValidAccessToken(ctx, input.AccountID)
+	token, err := s.engagementToken(ctx, authority.Account)
 	if err != nil {
 		return s.recordActivityFailure(ctx, state, &platform.HTTPError{StatusCode: http.StatusUnauthorized})
 	}

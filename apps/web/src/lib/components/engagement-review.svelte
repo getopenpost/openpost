@@ -28,7 +28,7 @@
 		if (state === 'PENDING') return m.engagement_review_pending();
 		if (state === 'APPROVED') return m.engagement_review_approved();
 		if (state === 'REJECTED') return m.engagement_review_rejected();
-		return state || m.common_not_specified();
+		return state && state !== 'UNAVAILABLE' ? state : m.common_not_specified();
 	}
 </script>
 

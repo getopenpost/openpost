@@ -17,7 +17,7 @@ import (
 // transport failures retain conservative exposure; provider invoices remain
 // authoritative. We do not assume X's owner discount or best-effort daily dedup.
 func (s *Service) reserveAnalyticsReadCost(ctx context.Context, account models.SocialAccount, operation string, units int64) (func(error), error) {
-	if account.Platform != "x" || s.usage == nil {
+	if account.PublishingConnectionID != "" || account.Platform != "x" || s.usage == nil {
 		return func(error) {}, nil
 	}
 	key := "analytics:" + uuid.NewString()

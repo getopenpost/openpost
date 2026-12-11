@@ -101,6 +101,9 @@ func (s *Service) collectionCadence(ctx context.Context, account models.SocialAc
 	if err != nil || !active {
 		return fallback
 	}
+	if account.PublishingConnectionID != "" {
+		return max(time.Minute, fallback)
+	}
 	if account.Platform == "bluesky" {
 		var focused bool
 		_ = s.db.NewRaw(`SELECT EXISTS(SELECT 1 FROM inbox_activity WHERE social_account_id=? AND view='conversation' AND expires_at>?)`, account.ID, s.now()).Scan(ctx, &focused)

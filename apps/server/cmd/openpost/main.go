@@ -857,6 +857,13 @@ func main() {
 	if telegramConnectionService != nil {
 		features.SetAnalyticsSource(capabilities.ProviderTelegram, telegramConnectionService)
 	}
+	if cfg.Edition == config.EditionSelfHost {
+		resolve := publishingconnections.NewFeatureResolver(db, tokenEncryptor, cfg.Zernio)
+		features.ConnectionFeatures = resolve
+		analyticsService.ConnectionFeatures = resolve
+		engagementService.ConnectionFeatures = resolve
+		messagingService.ConnectionFeatures = resolve
+	}
 	analyticsService.SetFeatureGate(features)
 	messagingService.SetFeatureGate(features)
 	engagementService.SetFeatureGate(features)

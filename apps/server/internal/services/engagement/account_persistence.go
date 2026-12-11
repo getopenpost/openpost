@@ -150,7 +150,7 @@ func decodeEngagementSubject(item *models.EngagementItem) {
 	}
 	subject.URL = safeExternalURL(subject.URL)
 	item.Subject = &subject
-	item.CanDeleteReply = item.Kind == "review" && item.CanReply && item.DeletedAt.IsZero() && subject.Review != nil && subject.Review.OwnerReply != nil
+	item.CanDeleteReply = item.Kind == "review" && item.Platform != "facebook" && item.CanReply && item.DeletedAt.IsZero() && subject.Review != nil && subject.Review.OwnerReply != nil
 }
 
 func (s *Service) dueReviewReplies(ctx context.Context, accountID string) ([]string, error) {
@@ -241,12 +241,16 @@ func normalizedActivitySubject(remote platform.AccountActivityItem, existing mod
 	return string(encoded), checkAt, nil
 }
 
+func reviewNeedsCheck(reply *inboxactivity.ReviewReply) bool {
+	return reply != nil && reply.State != "APPROVED" && reply.State != "REJECTED" && reply.State != "UNAVAILABLE"
+}
+
 func reviewReplyNextCheck(reply *inboxactivity.ReviewReply, now time.Time) time.Time {
 	if reply == nil {
 		return time.Time{}
 	}
 	reply.Text, reply.State, reply.PolicyViolation = boundedText(reply.Text, 4096), boundedText(reply.State, 100), boundedText(reply.PolicyViolation, 100)
-	if reply.State == "APPROVED" || reply.State == "REJECTED" {
+	if !reviewNeedsCheck(reply) {
 		return time.Time{}
 	}
 	return now.Add(5 * time.Minute)

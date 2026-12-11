@@ -79,7 +79,7 @@ func (s *Service) performReviewAction(ctx context.Context, item models.Engagemen
 	if err != nil || replay {
 		return err
 	}
-	token, err := s.tokenSource.GetValidAccessToken(ctx, item.SocialAccountID)
+	token, err := s.engagementToken(ctx, authority.Account)
 	if err != nil {
 		return err
 	}
@@ -212,7 +212,7 @@ func (s *Service) commitReviewReply(ctx context.Context, item models.EngagementI
 		}
 		item.Subject.Review.OwnerReply = reply
 		item.ReviewReplyCheckAt = time.Time{}
-		if reply != nil && reply.State != "APPROVED" && reply.State != "REJECTED" {
+		if reviewNeedsCheck(reply) {
 			item.ReviewReplyCheckAt = s.now().Add(5 * time.Minute)
 		}
 		subject, err := json.Marshal(item.Subject)
@@ -251,7 +251,7 @@ func (s *Service) reviewActionAuthority(ctx context.Context, item models.Engagem
 		return activityAuthority{}, nil, fmt.Errorf("review reply permission is missing")
 	}
 	reviews, ok := adapter.(platform.ReviewAdapter)
-	if !ok || s.tokenSource == nil {
+	if !ok || (s.tokenSource == nil && authority.Account.PublishingConnectionID == "") {
 		return activityAuthority{}, nil, fmt.Errorf("review replies are unavailable")
 	}
 

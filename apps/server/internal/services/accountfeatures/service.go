@@ -80,12 +80,13 @@ type SupportResolver struct {
 }
 
 type Service struct {
-	db               bun.IDB
-	providersMu      sync.RWMutex
-	providers        map[string]platform.Adapter
-	analyticsSources map[string]platform.AnalyticsAdapter
-	planPolicy       PlanPolicy
-	now              func() time.Time
+	ConnectionFeatures platform.FeatureResolver
+	db                 bun.IDB
+	providersMu        sync.RWMutex
+	providers          map[string]platform.Adapter
+	analyticsSources   map[string]platform.AnalyticsAdapter
+	planPolicy         PlanPolicy
+	now                func() time.Time
 }
 
 func NewService(db bun.IDB, providers map[string]platform.Adapter, policy PlanPolicy) *Service {
@@ -645,7 +646,17 @@ func extractPreferenceMeta(pref *models.AccountFeature) (*time.Time, string, str
 
 func (s *Service) supportFor(_ context.Context, account models.SocialAccount, feature string) ([]string, []string, string, bool) {
 	if account.PublishingConnectionID != "" {
-		return nil, nil, "", false
+		adapter := s.ConnectionFeatures.For(account)
+		switch feature {
+		case FeatureMessaging:
+			return s.supportForMessaging(account, adapter)
+		case FeatureEngagement:
+			return s.supportForEngagement(account, adapter)
+		case FeatureAnalytics:
+			return s.supportForAnalytics(account, adapter)
+		default:
+			return nil, nil, "", false
+		}
 	}
 	if feature == FeatureAnalytics {
 		if source := s.analyticsSources[strings.ToLower(strings.TrimSpace(account.Platform))]; source != nil {
@@ -690,7 +701,7 @@ func (s *Service) resolveAdapter(providerKey string) (platform.Adapter, bool) {
 	return nil, false
 }
 
-func (s *Service) supportForMessaging(account models.SocialAccount, adapter platform.Adapter) ([]string, []string, string, bool) {
+func (s *Service) supportForMessaging(account models.SocialAccount, adapter any) ([]string, []string, string, bool) {
 	m, ok := adapter.(platform.MessagingAdapter)
 	if !ok {
 		return nil, nil, "", false
@@ -703,7 +714,7 @@ func (s *Service) supportForMessaging(account models.SocialAccount, adapter plat
 	return sup.RequiredScopes, missing, sup.Unavailable, true
 }
 
-func (s *Service) supportForEngagement(account models.SocialAccount, adapter platform.Adapter) ([]string, []string, string, bool) {
+func (s *Service) supportForEngagement(account models.SocialAccount, adapter any) ([]string, []string, string, bool) {
 	var choices []platform.EngagementSupport
 	if comments, ok := adapter.(engagementSupporter); ok {
 		support := comments.EngagementSupport()
@@ -795,6 +806,7 @@ func (s *Service) IsEffectiveEnabledWithDB(ctx context.Context, db bun.IDB, acco
 		policy = scoped.WithDB(db)
 	}
 	scoped := NewService(db, s.providers, policy)
+	scoped.ConnectionFeatures = s.ConnectionFeatures
 	for name, source := range s.analyticsSources {
 		scoped.analyticsSources[name] = source
 	}

@@ -45,6 +45,7 @@ type FeatureGate interface {
 }
 
 type Service struct {
+	ConnectionFeatures    platform.FeatureResolver
 	messagingTokens       SupplementalMessagingTokens
 	messagingNotConnected error
 	db                    *bun.DB
@@ -88,6 +89,9 @@ func (s *Service) isMessagingEnabled(ctx context.Context, accountID string) bool
 }
 
 func (s *Service) provider(account models.SocialAccount) Provider {
+	if account.PublishingConnectionID != "" {
+		return s.ConnectionFeatures.For(account)
+	}
 	s.providersMu.RLock()
 	defer s.providersMu.RUnlock()
 	return s.providers[providerKey(account)]
@@ -150,7 +154,7 @@ func (s *Service) handleSweep(ctx context.Context) error {
 	}
 	var workspaces []string
 	if err := s.db.NewSelect().Model((*models.SocialAccount)(nil)).
-		ColumnExpr("DISTINCT workspace_id").Where("publishing_connection_id IS NULL").Where("is_active = ?", true).Scan(ctx, &workspaces); err != nil {
+		ColumnExpr("DISTINCT workspace_id").Where("is_active = ?", true).Scan(ctx, &workspaces); err != nil {
 		return err
 	}
 	for _, workspaceID := range workspaces {
@@ -183,7 +187,7 @@ func (s *Service) ActiveRefreshJobIDs(ctx context.Context, actor Actor, workspac
 
 func (s *Service) refreshWorkspace(ctx context.Context, workspaceID string, force bool) (int, error) {
 	var accounts []models.SocialAccount
-	if err := s.db.NewSelect().Model(&accounts).Where("publishing_connection_id IS NULL").Where("workspace_id = ? AND is_active = ?", workspaceID, true).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&accounts).Where("workspace_id = ? AND is_active = ?", workspaceID, true).Scan(ctx); err != nil {
 		return 0, err
 	}
 	now := s.now()
@@ -242,7 +246,7 @@ func (s *Service) enqueue(ctx context.Context, workspaceID, jobType, payload str
 
 func providerKey(account models.SocialAccount) string {
 	if account.PublishingConnectionID != "" {
-		return ""
+		return account.PublishingBackend + ":" + account.Platform
 	}
 	key := strings.ToLower(strings.TrimSpace(account.Platform))
 	return platform.AccountProviderKey(key, account.InstanceURL, account.CapabilityState)

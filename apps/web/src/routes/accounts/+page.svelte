@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { appBranding } from '#lib/app-branding.svelte.ts';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
+	import { client } from '#lib/api/client.ts';
+	import { invalidateAccountMutationDependencies } from '#lib/query/accounts.ts';
+	import { queryClient } from '#lib/query/client.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolveAppPath } from '#lib/app-path.ts';
@@ -9,7 +12,10 @@
 		AccountManagementFeedback
 	} from '#lib/account-management.ts';
 	import {
+		clearAccountManagementContinuation,
+		continuationHrefForNormalizedConnection,
 		interpretAccountManagementURL,
+		isZernioCallback,
 		presentAccountManagementFeedback,
 		rememberAccountManagementContinuation
 	} from '#lib/account-management-route.ts';
@@ -25,6 +31,9 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	const authState = $derived($auth);
+	// SvelteKit keeps page.url at the loaded URL during a shallow replacement.
+	const accountsURL = () => page.shallow?.url ?? page.url;
+	const isZernioReturn = $derived(isZernioCallback(accountsURL().searchParams));
 
 	let accountFeedback = $state<AccountManagementFeedback | null>(null);
 	let handledAccountURL = '';
@@ -43,7 +52,9 @@
 			userID: authState.user?.id ?? '',
 			workspaceID: workspaceCtx.currentWorkspace?.id ?? '',
 			organizationID: workspaceCtx.currentWorkspace?.organization_id ?? '',
-			preferredOrganizationID: page.url.searchParams.get('organization') ?? '',
+			preferredOrganizationID: isZernioReturn
+				? ''
+				: (accountsURL().searchParams.get('organization') ?? ''),
 			canEditQueue: workspaceCtx.currentWorkspace?.can_edit ?? false
 		})
 	);
@@ -60,7 +71,7 @@
 	// OAuth callbacks and deep links carry connection state in the URL. Read it
 	// once per href, present its feedback, and clean the address bar.
 	$effect(() => {
-		const url = page.url;
+		const url = accountsURL();
 		const href = `${url.pathname}${url.search}${url.hash}`;
 		const actorID = authState.user?.id ?? '';
 		if (!actorID) {
@@ -72,26 +83,37 @@
 		if (handledKey === handledAccountURL) return;
 		const requestSequence = ++accountURLRequestSequence;
 		handledAccountURL = handledKey;
-		void initializeAccountsURL(new URL(url.href), actorID, requestSequence);
+		untrack(() => void initializeAccountsURL(new URL(url.href), actorID, requestSequence));
 	});
 
 	async function initializeAccountsURL(url: URL, actorID: string, requestSequence: number) {
 		const interpreted = interpretAccountManagementURL(url);
-		const requestedWorkspaceID =
-			interpreted.workspaceID ||
-			(url.searchParams.has('account_id') ? (url.searchParams.get('workspace_id') ?? '') : '');
+		const identity = auth.captureIdentity();
 		const cleanHref = interpreted.cleanHref;
-		const isCurrentRequest = () =>
-			active &&
-			requestSequence === accountURLRequestSequence &&
-			authState.user?.id === actorID &&
-			`${page.url.pathname}${page.url.search}${page.url.hash}` === cleanHref;
+		const isCurrentRequest = () => {
+			const current = accountsURL();
+			return (
+				active &&
+				requestSequence === accountURLRequestSequence &&
+				auth.isIdentityCurrent(identity) &&
+				!authState.sessionExpired &&
+				`${current.pathname}${current.search}${current.hash}` === cleanHref
+			);
+		};
 		accountFeedback = presentAccountManagementFeedback(interpreted.feedback);
 		if (interpreted.cleanHref !== `${url.pathname}${url.search}${url.hash}`) {
 			handledAccountURL = `${actorID}:${interpreted.cleanHref}`;
-			goto(resolveAppPath(interpreted.cleanHref), { shallow: true, replace: true });
+			await goto(resolveAppPath(interpreted.cleanHref), { shallow: true, replace: true });
 		}
 		if (!isCurrentRequest()) return;
+		if (interpreted.zernioState !== undefined) {
+			clearAccountManagementContinuation();
+			if (interpreted.zernioState) await completeZernio(interpreted.zernioState, isCurrentRequest);
+			return;
+		}
+		const requestedWorkspaceID =
+			interpreted.workspaceID ||
+			(url.searchParams.has('account_id') ? (url.searchParams.get('workspace_id') ?? '') : '');
 		try {
 			if (requestedWorkspaceID && workspaceCtx.currentWorkspace?.id !== requestedWorkspaceID) {
 				await workspaceCtx.initialize(requestedWorkspaceID, {
@@ -100,6 +122,60 @@
 			}
 		} catch (error) {
 			if (isCurrentRequest()) console.error('Failed to restore OAuth workspace:', error);
+		}
+	}
+
+	async function completeZernio(state: string, isCurrent: () => boolean) {
+		accountFeedback = { tone: 'info', message: m.accounts_callback_finishing() };
+		try {
+			for (let attempt = 0; attempt < 3; attempt++) {
+				if (attempt) await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+				if (!isCurrent()) return;
+				const { data, error, response } = await client.POST('/accounts/zernio/complete', {
+					body: { state },
+					cache: 'no-store'
+				});
+				if (!isCurrent()) return;
+				if (response.status === 409 && error?.code === 'zernio_pending') continue;
+				if (error?.code === 'social_account_limit') {
+					accountFeedback = { tone: 'error', message: m.accounts_oauth_account_save_failed() };
+					return;
+				}
+				if (error || !data?.workspace_id || !data.account_ids?.length) throw new Error();
+				const workspaceID = data.workspace_id;
+				await invalidateAccountMutationDependencies(queryClient, workspaceID);
+				if (!isCurrent()) return;
+				if (workspaceCtx.currentWorkspace?.id !== workspaceID) {
+					await workspaceCtx.initialize(workspaceID, { selectionIsCurrent: isCurrent });
+				}
+				if (!isCurrent()) return;
+				if (workspaceCtx.currentWorkspace?.id !== workspaceID) throw new Error();
+				ui.refreshWorkspaceSetup();
+				accountFeedback = { tone: 'success', message: m.accounts_zernio_connect_success() };
+				if (data.open_fresh_composer) {
+					await goto(
+						resolveAppPath(
+							continuationHrefForNormalizedConnection({
+								workspaceID,
+								accountIDs: data.account_ids,
+								openFreshComposer: true
+							})
+						),
+						{ replace: true }
+					);
+				}
+				return;
+			}
+			accountFeedback = {
+				tone: 'warning',
+				message: m.accounts_zernio_connect_pending(),
+				retry: () => {
+					if (isCurrent()) void completeZernio(state, isCurrent);
+				}
+			};
+		} catch {
+			if (isCurrent())
+				accountFeedback = { tone: 'error', message: m.accounts_zernio_connect_failed() };
 		}
 	}
 
@@ -126,7 +202,7 @@
 	mountWhileLoading
 >
 	<AccountManagement
-		accountId={page.url.searchParams.get('account_id') ?? ''}
+		accountId={isZernioReturn ? '' : (accountsURL().searchParams.get('account_id') ?? '')}
 		workspace={workspaceCtx.currentWorkspace}
 		workspaces={workspaceCtx.workspaces}
 		links={accountLinks}

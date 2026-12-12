@@ -52,7 +52,7 @@
 		accountServer,
 		accountSlug,
 		isConnectorProvider,
-		offersInstagramImport,
+		providerHasNativeConnection,
 		providerCanConnect,
 		providerDescription,
 		providerNeedsAdminSetup,
@@ -238,7 +238,7 @@
 	let oauthConfirmProvider = $state.raw<ProviderEntry | null>(null);
 	let slackRequest = $state.raw<ConnectionRequest | null>(null);
 	let zernioRequest = $state.raw<(ConnectionRequest & { configured: boolean }) | null>(null);
-	const zernioProvider = $derived(providerEntries.find((provider) => provider.zernio_available));
+	const zernioAdminProvider = $derived(providerEntries.find((provider) => provider.zernio_manage));
 
 	let editAccountDialogOpen = $state(false);
 	let editingAccount = $state<SocialAccount | null>(null);
@@ -386,7 +386,7 @@
 		return directProviders.filter(
 			(provider) =>
 				providerTitle(provider).toLowerCase().includes(query) ||
-				(offersInstagramImport(provider) && 'zernio'.includes(query)) ||
+				(provider.zernio_available && 'zernio'.includes(query)) ||
 				providerDescription(provider).toLowerCase().includes(query)
 		);
 	});
@@ -403,7 +403,9 @@
 	}
 
 	function canRemoveAccount(account: SocialAccount) {
-		return canEditWorkspace && (account.publishing_backend !== 'zernio' || Boolean(zernioProvider));
+		return (
+			canEditWorkspace && (account.publishing_backend !== 'zernio' || Boolean(zernioAdminProvider))
+		);
 	}
 
 	function requestAccountRemoval(account: SocialAccount, kind: AccountRemovalKind) {
@@ -1350,8 +1352,8 @@
 		if (connectingInstallationID && connectingInstallationID === provider.installation_id) {
 			return m.common_connecting();
 		}
-		if (provider.status === 'planned') return m.accounts_provider_planned();
 		if (providerCanConnect(provider)) return m.common_connect();
+		if (provider.status === 'planned') return m.accounts_provider_planned();
 		switch (providerReadiness(provider).action) {
 			case 'retry':
 				return m.accounts_provider_retry_readiness();
@@ -1500,7 +1502,7 @@
 		if (
 			!isConnectorProvider(provider) &&
 			(usesRedirectOAuth(provider) ||
-				offersInstagramImport(provider) ||
+				provider.zernio_available ||
 				provider.platform === 'mastodon' ||
 				provider.platform === 'pixelfed')
 		) {
@@ -1513,20 +1515,55 @@
 
 	function confirmOAuthConnection(connectionMode?: 'oauth' | 'instagram_login') {
 		const provider = oauthConfirmProvider;
-		if (!provider) return;
+		if (!provider || !providerHasNativeConnection(provider)) return;
 		oauthConfirmOpen = false;
 		beginProviderConnection(provider, connectionMode);
 	}
 
-	function openZernio() {
-		if (!zernioProvider || !canConnectWorkspace) return;
+	async function connectZernio(method?: 'facebook_login') {
+		const provider = oauthConfirmProvider;
+		if (!canConnectWorkspace || !provider?.zernio_available || $auth.sessionExpired) return;
 		const request = beginConnectionRequest();
 		if (!request) return;
 		oauthConfirmOpen = false;
-		zernioRequest = { ...request, configured: Boolean(zernioProvider.zernio_configured) };
+		try {
+			const { data, error } = await client.POST('/accounts/zernio/connect', {
+				body: {
+					workspace_id: request.workspaceID,
+					platform: provider.platform,
+					...(method && { login_method: method })
+				},
+				cache: 'no-store'
+			});
+			if (!isCurrentConnectionRequest(request) || $auth.sessionExpired || !canConnectWorkspace)
+				return;
+			if (error || !data?.auth_url || new URL(data.auth_url).protocol !== 'https:') {
+				throw new Error();
+			}
+			onContinue({
+				kind: 'external-oauth',
+				url: data.auth_url,
+				workspaceID: request.workspaceID
+			});
+		} catch {
+			if (!isCurrentConnectionRequest(request)) return;
+			showConnectError(
+				new UserFacingError(m.accounts_zernio_connect_failed()),
+				undefined,
+				provider
+			);
+		}
 	}
 
-	async function finishZernio(request: ConnectionRequest, importedIDs?: string[]) {
+	function openZernioSettings() {
+		if (!zernioAdminProvider || !canConnectWorkspace) return;
+		const request = beginConnectionRequest();
+		if (!request) return;
+		oauthConfirmOpen = false;
+		zernioRequest = { ...request, configured: Boolean(zernioAdminProvider.zernio_configured) };
+	}
+
+	async function finishZernioSettings(request: ConnectionRequest) {
 		if (!actorIsCurrent(request.identity)) return;
 		const current = () => isCurrentConnectionRequest(request);
 		await Promise.all([
@@ -1539,10 +1576,6 @@
 		if (!current()) return;
 		zernioRequest = null;
 		onAccountsChanged();
-		if (importedIDs) {
-			if (onConnected && importedIDs.length) onConnected(importedIDs);
-			else showToast(m.accounts_zernio_imported(), undefined, 'neutral');
-		}
 	}
 
 	function beginProviderConnection(
@@ -1657,7 +1690,13 @@
 			class="[overflow-wrap:anywhere]"
 			dismissLabel={m.common_dismiss()}
 			onDismiss={onFeedbackDismiss}
-		/>
+		>
+			{#snippet actions()}
+				{#if feedback?.retry}
+					<Button variant="outline" size="sm" onclick={feedback.retry}>{m.common_retry()}</Button>
+				{/if}
+			{/snippet}
+		</InlineNotice>
 	</div>
 {/if}
 
@@ -1809,13 +1848,13 @@
 												</DropdownMenu.Root>{/if}
 										</div>
 										{#if account.is_active && account.publishing_backend === 'zernio' && !account.capability_checked_at}
-											{#if canConnectWorkspace && zernioProvider}
+											{#if canConnectWorkspace && zernioAdminProvider}
 												<InlineNotice tone="warning" size="compact">
 													<p>{m.accounts_zernio_check_connection()}</p>
 													<Button
 														variant="link"
 														class="mt-1 h-auto min-h-9 px-0 text-current"
-														onclick={openZernio}
+														onclick={openZernioSettings}
 													>
 														{m.common_reconnect_account()}
 													</Button>
@@ -1910,7 +1949,7 @@
 		{#if providersLoading && !providersReady}
 			<PageLoading layout="grid" label={m.common_loading()} items={4} />
 		{:else if providersReady && providerEntries.length > 0}
-			{#if directProviders.length > 0 || zernioProvider}
+			{#if directProviders.length > 0 || zernioAdminProvider}
 				<div class="mb-4 flex flex-wrap items-center gap-2">
 					{#if directProviders.length > 0}
 						<Input
@@ -1923,15 +1962,17 @@
 							data-testid="provider-search"
 						/>
 					{/if}
-					{#if zernioProvider}
+					{#if zernioAdminProvider}
 						<Button
 							variant="outline"
 							class="min-h-11 w-full gap-2 sm:min-h-9 sm:w-auto"
 							size="sm"
-							onclick={openZernio}
+							onclick={openZernioSettings}
 						>
 							<ZernioMark />
-							{m.accounts_zernio_available()}
+							{zernioAdminProvider.zernio_configured || zernioAdminProvider.zernio_server_key
+								? m.accounts_zernio_connect_manage()
+								: m.accounts_zernio_connect_setup()}
 						</Button>
 					{/if}
 				</div>
@@ -1961,7 +2002,7 @@
 										<h3 class="text-sm font-medium">
 											{providerTitle(provider)}
 										</h3>
-										{#if isConnectorProvider(provider) || provider.status === 'planned' || (!offersInstagramImport(provider) && !providerReadiness(provider).quiet)}
+										{#if isConnectorProvider(provider) || (!provider.zernio_available && (provider.status === 'planned' || !providerReadiness(provider).quiet))}
 											<Badge
 												class="rounded-full px-2 py-0.5 text-xs shadow-none {providerStatusClass(
 													provider
@@ -1976,11 +2017,10 @@
 											{providerDescription(provider)}
 										</p>
 									{/if}
-									{#if offersInstagramImport(provider) && !provider.configured}
-										<p class="text-xs leading-5 text-muted-foreground">
-											{provider.zernio_configured
-												? m.accounts_zernio_platform({ platform: providerTitle(provider) })
-												: m.accounts_zernio_available()}
+									{#if provider.zernio_available && !providerHasNativeConnection(provider)}
+										<p class="flex items-center gap-1 text-xs leading-5 text-muted-foreground">
+											<ZernioMark />
+											{m.accounts_zernio_platform({ platform: providerTitle(provider) })}
 										</p>
 									{:else if provider.status !== 'planned' && !providerReadiness(provider).quiet}
 										<p
@@ -2106,7 +2146,7 @@
 		? providerDescription(oauthConfirmProvider)
 		: null}
 	onConfirm={confirmOAuthConnection}
-	onZernio={openZernio}
+	onZernio={connectZernio}
 	onRetry={() => {
 		oauthConfirmOpen = false;
 		void loadProviders();
@@ -2134,15 +2174,15 @@
 		}}
 	/>
 {/if}
-{#if zernioRequest && zernioProvider && canConnectWorkspace && $auth.user?.id === zernioRequest.identity.userID}
+{#if zernioRequest && zernioAdminProvider && canConnectWorkspace && $auth.user?.id === zernioRequest.identity.userID}
 	{@const request = zernioRequest}
 	<AccountZernioDialog
 		workspaceID={request.workspaceID}
-		serverKey={Boolean(zernioProvider.zernio_server_key)}
+		serverKey={Boolean(zernioAdminProvider.zernio_server_key)}
 		configured={request.configured}
 		isCurrent={() => isCurrentConnectionRequest(request)}
 		onClose={() => (zernioRequest = null)}
-		onChange={(ids) => finishZernio(request, ids)}
+		onChange={() => finishZernioSettings(request)}
 		onRefresh={() =>
 			refreshAccountsAfterMutation(request.workspaceID, request.identity, () =>
 				isCurrentConnectionRequest(request)

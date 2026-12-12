@@ -124,7 +124,10 @@ func TestZernioRoutesAreOnlyRegisteredForSelfHosting(t *testing.T) {
 		for _, network := range []string{"slack", "snapchat"} {
 			require.Equal(t, edition == config.EditionSelfHost, strings.Contains(catalog.Body.String(), `"provider":"`+network+`"`), "%s %s", edition, network)
 		}
-		for _, path := range []string{"/accounts/zernio", "/accounts/zernio/discover", "/accounts/zernio/import", "/accounts/slack/channel"} {
+		for _, obsolete := range []string{"/accounts/zernio/discover", "/accounts/zernio/import"} {
+			require.NotContains(t, api.OpenAPI().Paths, obsolete)
+		}
+		for _, path := range []string{"/accounts/zernio", "/accounts/zernio/profiles", "/accounts/zernio/connect", "/accounts/zernio/complete", "/accounts/slack/channel"} {
 			_, registered := api.OpenAPI().Paths[path]
 			require.Equal(t, edition == config.EditionSelfHost, registered, "%s %s", edition, path)
 		}

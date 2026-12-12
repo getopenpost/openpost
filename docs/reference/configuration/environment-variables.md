@@ -105,7 +105,7 @@ Bootstrap and data-plane settings stay deployment-only because OpenPost needs th
 | `OPENPOST_IMAGE_EDITOR_MODEL_BASE_URL` | No | `/image-editor-models` | Base URL for the background-removal model, WASM, and runtime assets. Leave unset to use the files embedded with OpenPost. |
 | `OPENPOST_STOCK_MEDIA_ENABLED` | No | `false` | Enables rate-limited stock search for providers that also have a configured server-side key. |
 | `OPENPOST_ZERNIO_WORKSPACE_ID` | No | empty | OpenPost workspace allowed to use the server Zernio key. Required with the key. |
-| `OPENPOST_ZERNIO_API_KEY` | No | empty | Self-hosted [Zernio publishing](#zernio-publishing). Supports `OPENPOST_ZERNIO_API_KEY_FILE`. The instance admin selects accounts after setting or changing the key. |
+| `OPENPOST_ZERNIO_API_KEY` | No | empty | Self-hosted [Zernio publishing](#zernio-publishing). Supports `OPENPOST_ZERNIO_API_KEY_FILE`. Save the profile and allowed networks in **Accounts → Manage Zernio** after setting or changing the key. |
 | `OPENPOST_PEXELS_API_KEY` | No | empty | Server-only Pexels API key for photo and video search. |
 | `OPENPOST_UNSPLASH_ACCESS_KEY` | No | empty | Server-only Unsplash access key for photo search and required selection tracking. |
 | `OPENPOST_PIXABAY_API_KEY` | No | empty | Server-only Pixabay API key for image and video search. |
@@ -268,9 +268,11 @@ If `redirect_uri` is omitted, OpenPost derives `https://your-domain.com/api/v1/a
 
 ## Zernio publishing
 
-For optional self-hosted publishing across 12 networks, set `OPENPOST_ZERNIO_WORKSPACE_ID` to one OpenPost workspace ID. Supply `OPENPOST_ZERNIO_API_KEY` or mount a secret and set `OPENPOST_ZERNIO_API_KEY_FILE` on both web and worker processes. Recreate the containers after changes. OpenPost stores a fingerprint of the verified server key, and a changed key requires a new import.
+On a self-hosted instance, set `OPENPOST_ZERNIO_WORKSPACE_ID` to one OpenPost workspace ID. Supply `OPENPOST_ZERNIO_API_KEY` or mount a secret and set `OPENPOST_ZERNIO_API_KEY_FILE` on both web and worker processes. Recreate the containers after changes.
 
-Alternatively, leave these variables unset and enter the key in **Accounts → Import from Zernio**. OpenPost encrypts it when you import accounts. A server key takes precedence during import for the configured workspace. Setup requires an instance admin signed in through a browser with admin access to that workspace. See the [Zernio setup guide](https://openpo.st/docs/self-hosting/integrations/zernio).
+Sign in through a browser as an instance admin who also administers that workspace. In **Accounts → Manage Zernio**, choose an existing profile or let OpenPost create a dedicated one with an unscoped key. Check each allowed network and choose **Save**. OpenPost stores the verified server key's fingerprint in place of any encrypted key for that workspace. After rotating the server key, save the settings again to verify access before delivery resumes.
+
+Alternatively, leave these variables unset and enter the key in **Accounts → Set up Zernio**. OpenPost encrypts it when you save. Members with permission to connect accounts sign in to each enabled network from OpenPost. See the [Zernio setup guide](https://openpo.st/docs/self-hosting/integrations/zernio).
 
 ## TikTok
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -27,26 +28,65 @@ import (
 const zernioSecret = "temporary-secret-for-redaction"
 
 type zernioStub struct {
-	destinations []zernio.Destination
-	calls        int
-	fail         bool
+	calls    int
+	fail     bool
+	redirect string
+	platform string
 }
 
-func (stub *zernioStub) Discover(_ context.Context, key string) (zernio.Identity, []zernio.Destination, error) {
-	stub.calls++
-	if stub.fail {
+var zernioIdentity = zernio.Identity{UserID: "remote", WorkspaceID: "team"}
+
+func (s *zernioStub) Profiles(_ context.Context, key string) (zernio.Identity, []zernio.Profile, error) {
+	s.calls++
+	if s.fail {
 		return zernio.Identity{}, nil, errors.New("upstream error with " + key)
 	}
 	if key != zernioSecret {
 		return zernio.Identity{}, nil, zernio.ErrUnauthorized
 	}
-	destinations := stub.destinations
-	if destinations == nil {
-		destinations = []zernio.Destination{{Platform: "instagram", ID: "destination", PlatformUserID: "ig", ProfileID: "profile", Username: "ada"}}
-	}
-	return zernio.Identity{UserID: "remote", WorkspaceID: "team"}, destinations, nil
+	return zernioIdentity, []zernio.Profile{{ID: "profile", Name: "Orchard"}}, nil
 }
-
+func (s *zernioStub) CreateProfile(context.Context, string, string, string) (zernio.Profile, error) {
+	return zernio.Profile{ID: "profile", Name: "Orchard"}, nil
+}
+func (s *zernioStub) StartConnection(_ context.Context, key string, i zernio.ConnectionInput) (zernio.Connection, error) {
+	if key != zernioSecret {
+		return zernio.Connection{}, zernio.ErrUnauthorized
+	}
+	s.redirect, s.platform = i.RedirectURL, i.Platform
+	return zernio.Connection{ID: "remote-flow", Platform: i.Platform, ProfileID: i.ProfileID, Status: "awaiting_authorization", AuthURL: "https://www.instagram.com/oauth/authorize?state=provider"}, nil
+}
+func (s *zernioStub) GetConnection(context.Context, string, string) (zernio.Connection, error) {
+	return zernio.Connection{ID: "remote-flow", Platform: s.platform, ProfileID: "profile", Status: "connected", AccountIDs: []string{"z-" + s.platform}}, nil
+}
+func (s *zernioStub) ConnectedAccounts(_ context.Context, _ string, c zernio.Connection) (zernio.Identity, []zernio.Destination, error) {
+	return zernioIdentity, []zernio.Destination{{ID: c.AccountIDs[0], Platform: c.Platform, PlatformUserID: "ig", ProfileID: c.ProfileID, Username: "ada"}}, nil
+}
+func (s *zernioStub) state(t *testing.T) string {
+	t.Helper()
+	u, err := url.Parse(s.redirect)
+	require.NoError(t, err)
+	require.Equal(t, "https://openpost.test/accounts", u.Scheme+"://"+u.Host+u.Path)
+	return u.Query().Get("zernio_state")
+}
+func (s *zernioStub) signIn(t *testing.T, e *echo.Echo, network string) string {
+	t.Helper()
+	started := publicationApplicationRequest(t.Context(), t, e, http.MethodPost, "/api/v1/accounts/zernio/connect", map[string]string{"workspace_id": "ws-1", "platform": network})
+	require.Equal(t, 200, started.Code, started.Body.String())
+	confirmed := publicationApplicationRequest(t.Context(), t, e, http.MethodPost, "/api/v1/accounts/zernio/complete", map[string]string{"state": s.state(t)})
+	require.Equal(t, 200, confirmed.Code, confirmed.Body.String())
+	var body AccountConnectionResponse
+	require.NoError(t, json.Unmarshal(confirmed.Body.Bytes(), &body))
+	require.Equal(t, "ws-1", body.WorkspaceID)
+	require.NotEmpty(t, body.AccountID)
+	require.Equal(t, []string{body.AccountID}, body.AccountIDs)
+	return body.AccountID
+}
+func setupSignIn(t *testing.T, e *echo.Echo, networks []string) {
+	t.Helper()
+	r := publicationApplicationRequest(t.Context(), t, e, http.MethodPut, "/api/v1/accounts/zernio", map[string]any{"workspace_id": "ws-1", "api_key": zernioSecret, "platforms": networks})
+	require.Equal(t, 204, r.Code, r.Body.String())
+}
 func TestZernioWorkspaceRoutes(t *testing.T) {
 	ctx, db := t.Context(), testdb.New(t)
 	for _, row := range []any{
@@ -66,13 +106,21 @@ func TestZernioWorkspaceRoutes(t *testing.T) {
 		"other-workspace-token": {UserID: "user-1", WorkspaceID: "ws-2", TokenID: "scoped"},
 		"api-token":             {UserID: "user-1", TokenID: "unscoped"},
 	}
-	h := NewOAuthHandler(db, crypto.NewTokenEncryptor("test-master-key"), nil, auth, false, "")
+	h := NewOAuthHandler(db, crypto.NewTokenEncryptor("test-master-key"), nil, auth, false, "https://openpost.test")
 	remote := &zernioStub{}
 	h.registerZernio(api, remote)
+	h.selfHostedConnections = true
+	h.ListProviders(api)
 	request := func(token, path, body string, status int) string {
 		t.Helper()
 		method := http.MethodPost
-		if body == "" {
+		switch {
+		case path == "":
+			method = http.MethodPut
+		case body == "GET":
+			method = http.MethodGet
+			body = ""
+		case body == "":
 			method = http.MethodDelete
 		}
 		req := httptest.NewRequestWithContext(ctx, method, "/api/v1/accounts/zernio"+path, strings.NewReader(body))
@@ -85,50 +133,60 @@ func TestZernioWorkspaceRoutes(t *testing.T) {
 		return rec.Body.String()
 	}
 	const token = "web-token"
-	const discover = `{"workspace_id":"ws-1","api_key":"` + zernioSecret + `"}`
-	const selected = `{"workspace_id":"ws-1","api_key":"` + zernioSecret + `","account_ids":["destination"]}`
-	request(token, "/discover", discover, 403)
-	request(token, "/import", selected, 403)
+
+	const profiles = `{"workspace_id":"ws-1","api_key":"` + zernioSecret + `"}`
+	const settings = `{"workspace_id":"ws-1","api_key":"` + zernioSecret + `","profile_id":"profile","platforms":["instagram","whatsapp"]}`
+	const connect = `{"workspace_id":"ws-1","platform":"instagram"}`
+	request(token, "/profiles", profiles, 403)
+	request(token, "", settings, 403)
+	request(token, "?workspace_id=ws-1", "GET", 403)
+	request(token, "/connect", connect, 403)
 	request(token, "?workspace_id=ws-1", "", 403)
 	_, err := db.ExecContext(ctx, "UPDATE workspace_members SET role = 'admin' WHERE workspace_id = 'ws-1'")
 	require.NoError(t, err)
-	// A workspace admin cannot introduce an integration the operator has not enabled.
-	request(token, "/discover", discover, 403)
-	request(token, "/import", selected, 403)
-	request(token, "?workspace_id=ws-1", "", 403)
+	request(token, "", settings, 403)
 	_, err = db.ExecContext(ctx, "UPDATE users SET is_admin = TRUE WHERE id = 'user-1'")
 	require.NoError(t, err)
-	request("api-token", "/discover", discover, 403)
-	request("other-workspace-token", "/discover", discover, 403)
-	request(token, "/discover", discover[:len(discover)-1], 400)
-	request(token, "/discover", `{"workspace_id":"ws-1","api_key":["`+zernioSecret+`"]}`, 422)
-	request(token, "/import", `{"account_ids":[],"api_key":"`+zernioSecret+`"}`, 422)
+	var initial ZernioSettings
+	require.NoError(t, json.Unmarshal([]byte(request(token, "?workspace_id=ws-1", "GET", 200)), &initial))
+	require.Equal(t, []string{}, initial.EnabledPlatforms)
+	require.Contains(t, initial.Platforms, "instagram")
+	request("api-token", "/profiles", profiles, 403)
+	request("other-workspace-token", "/profiles", profiles, 403)
+	request(token, "/profiles", profiles[:len(profiles)-1], 400)
+	request(token, "/profiles", `{"workspace_id":"ws-1","api_key":["`+zernioSecret+`"]}`, 422)
 	require.Zero(t, remote.calls)
 	remote.fail = true
-	request(token, "/discover", discover, 502)
+	request(token, "/profiles", profiles, 502)
 	remote.fail = false
-	response := request(token, "/discover", discover, 200)
-	require.Contains(t, response, `"connected":false`)
-	require.NotContains(t, response, "social_account_id")
-	request(token, "/import", strings.Replace(selected, "destination", "native", 1), 400)
-	request(token, "/discover", `{"workspace_id":"ws-1"}`, 400)
-	response = request(token, "/import", selected, 200)
-	require.Equal(t, 4, remote.calls)
-	var result struct {
-		Accounts []publishingconnections.Account `json:"accounts"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(response), &result))
-	require.Len(t, result.Accounts, 1)
-	account := result.Accounts[0]
-	require.Equal(t, "ada", account.Username)
-	require.Equal(t, "destination", account.ID)
-	require.True(t, account.Connected)
-	require.NotEmpty(t, account.SocialAccountID)
-	require.NotEqual(t, "native", account.SocialAccountID)
-	response = request(token, "/discover", `{"workspace_id":"ws-1"}`, 200)
-	require.Contains(t, response, account.SocialAccountID)
+	response := request(token, "/profiles", profiles, 200)
+	require.Contains(t, response, "Orchard")
+	require.NotContains(t, response, "account_id")
+	request(token, "", settings, 204)
+	_, err = db.ExecContext(ctx, "UPDATE users SET is_admin = FALSE WHERE id = 'user-1'; UPDATE workspace_members SET role = 'editor' WHERE workspace_id='ws-1'")
+	require.NoError(t, err)
+	request(token, "/profiles", profiles, 403)
+	request(token, "", settings, 403)
+	request(token, "/connect", strings.Replace(connect, "instagram", "facebook", 1), 403)
+	request("api-token", "/connect", connect, 403)
+	request(token, "/connect", `{"workspace_id":"ws-1","platform":"instagram","api_key":"`+zernioSecret+`"}`, 422)
+	result := request(token, "/connect", connect, 200)
+	require.Contains(t, result, "auth_url")
+	require.NotContains(t, result, "profile")
+	state := remote.state(t)
+	request(token, "/complete", `{"state":"`+state+`","account_ids":["native"]}`, 422)
+	completed := request(token, "/complete", `{"state":"`+state+`"}`, 200)
+	var account AccountConnectionResponse
+	require.NoError(t, json.Unmarshal([]byte(completed), &account))
+	require.NotEmpty(t, account.AccountID)
+	require.NotEqual(t, "native", account.AccountID)
+	require.NotContains(t, completed, "z-instagram")
+	request(token, "/complete", `{"state":"`+state+`"}`, 400)
+	request(token, "?workspace_id=ws-1", "", 403)
+	_, err = db.ExecContext(ctx, "UPDATE users SET is_admin = TRUE WHERE id = 'user-1'; UPDATE workspace_members SET role = 'admin' WHERE workspace_id='ws-1'")
+	require.NoError(t, err)
 	require.Empty(t, request(token, "?workspace_id=ws-1", "", 204))
-	request(token, "/discover", `{"workspace_id":"ws-1"}`, 400)
+	request(token, "/connect", connect, 403)
 	var active []models.SocialAccount
 	require.NoError(t, db.NewSelect().Model(&active).Where("is_active").Scan(ctx))
 	require.Len(t, active, 1)
@@ -142,7 +200,7 @@ func TestZernioSchedulesPrivateImageWithoutMeta(t *testing.T) {
 	db := srv.db
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
-	oauth := NewOAuthHandler(db, crypto.NewTokenEncryptor("test-master-key"), nil, browserSessionTestAuthenticator(), false, "")
+	oauth := NewOAuthHandler(db, crypto.NewTokenEncryptor("test-master-key"), nil, browserSessionTestAuthenticator(), false, "https://openpost.test")
 	remote := &zernioStub{}
 	oauth.registerZernio(api, remote)
 	oauth.DisconnectAccount(api)
@@ -152,16 +210,8 @@ func TestZernioSchedulesPrivateImageWithoutMeta(t *testing.T) {
 	handler.RegisterRoutes(api)
 	_, err := db.ExecContext(ctx, "UPDATE users SET is_admin = TRUE WHERE id = 'user-1'")
 	require.NoError(t, err)
-	imported := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/zernio/import", map[string]any{
-		"workspace_id": "ws-1", "api_key": zernioSecret, "account_ids": []string{"destination"},
-	})
-	require.Equal(t, 200, imported.Code, imported.Body.String())
-	var result struct {
-		Accounts []publishingconnections.Account `json:"accounts"`
-	}
-	require.NoError(t, json.Unmarshal(imported.Body.Bytes(), &result))
-	require.Len(t, result.Accounts, 1)
-	id := result.Accounts[0].SocialAccountID
+	setupSignIn(t, e, []string{"instagram"})
+	id := remote.signIn(t, e, "instagram")
 	_, err = db.ExecContext(ctx, "UPDATE users SET is_admin = FALSE WHERE id = 'user-1'")
 	require.NoError(t, err)
 	for _, path := range []string{"/api/v1/accounts/" + id, "/api/v1/accounts/zernio?workspace_id=ws-1"} {
@@ -199,8 +249,12 @@ func TestZernioSchedulesPrivateImageWithoutMeta(t *testing.T) {
 	require.Less(t, story.Code, 500, story.Body.String())
 	_, err = db.ExecContext(ctx, "UPDATE users SET is_admin = TRUE WHERE id = 'user-1'")
 	require.NoError(t, err)
+	started := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/zernio/connect", map[string]string{"workspace_id": "ws-1", "platform": "instagram"})
+	require.Equal(t, 200, started.Code)
 	disconnected := publicationApplicationRequest(ctx, t, e, http.MethodDelete, "/api/v1/accounts/"+id, nil)
 	require.Equal(t, http.StatusNoContent, disconnected.Code, disconnected.Body.String())
+	stale := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/zernio/complete", map[string]string{"state": remote.state(t)})
+	require.Equal(t, http.StatusBadRequest, stale.Code, stale.Body.String())
 	configured, err := publishingconnections.Configured(ctx, db, "ws-1")
 	require.NoError(t, err)
 	require.True(t, configured)
@@ -213,7 +267,7 @@ func TestServerZernioKeyRequiresInstanceAdminAndMatchingWorkspace(t *testing.T) 
 	require.NoError(t, err)
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
-	h := NewOAuthHandler(srv.db, crypto.NewTokenEncryptor("test-master-key"), nil, browserSessionTestAuthenticator(), false, "")
+	h := NewOAuthHandler(srv.db, crypto.NewTokenEncryptor("test-master-key"), nil, browserSessionTestAuthenticator(), false, "https://openpost.test")
 	h.selfHostedConnections = true
 	h.zernio = config.ZernioKey{WorkspaceID: "ws-1", APIKey: zernioSecret}
 	h.ListProviders(api)
@@ -225,7 +279,7 @@ func TestServerZernioKeyRequiresInstanceAdminAndMatchingWorkspace(t *testing.T) 
 	hidden := publicationApplicationRequest(ctx, t, e, http.MethodGet, "/api/v1/accounts/providers?workspace_id=ws-1", nil)
 	require.Equal(t, 200, hidden.Code)
 	require.NotContains(t, hidden.Body.String(), "zernio_")
-	denied := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/zernio/discover", map[string]string{"workspace_id": "ws-1"})
+	denied := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/zernio/profiles", map[string]string{"workspace_id": "ws-1"})
 	require.Equal(t, 403, denied.Code)
 	_, err = srv.db.ExecContext(ctx, "UPDATE users SET is_admin = TRUE WHERE id = 'user-1'")
 	require.NoError(t, err)
@@ -246,7 +300,7 @@ func TestServerZernioKeyRequiresInstanceAdminAndMatchingWorkspace(t *testing.T) 
 		} else {
 			require.Empty(t, names)
 		}
-		discovered := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/zernio/discover", map[string]string{"workspace_id": id})
+		discovered := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/zernio/profiles", map[string]string{"workspace_id": id})
 		require.NotContains(t, discovered.Body.String(), zernioSecret)
 		if id == "ws-1" {
 			require.Equal(t, 200, discovered.Code)
@@ -262,15 +316,9 @@ func TestZernioOneKeySchedulesAcrossNetworks(t *testing.T) {
 	db := newMCPTestServer(t).db
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
-	oauth := NewOAuthHandler(db, crypto.NewTokenEncryptor("test-master-key"), nil, browserSessionTestAuthenticator(), false, "")
+	oauth := NewOAuthHandler(db, crypto.NewTokenEncryptor("test-master-key"), nil, browserSessionTestAuthenticator(), false, "https://openpost.test")
 	remote := &zernioStub{}
-	networks := []string{"facebook", "threads", "linkedin", "x", "bluesky", "discord", "telegram", "googlebusiness", "instagram", "pinterest", "youtube", "tiktok", "slack", "snapchat", "whatsapp"}
-	ids := make([]string, 0, len(networks))
-	for _, network := range networks {
-		id := "z-" + network
-		ids = append(ids, id)
-		remote.destinations = append(remote.destinations, zernio.Destination{ID: id, Platform: network, PlatformUserID: "same", ProfileID: "one", Username: "ada"})
-	}
+	networks := zernio.ConnectionPlatforms()
 	oauth.registerZernio(api, remote)
 	h := NewPublicationHandler(db, testAuthenticator{}, nil)
 	h.SetTextCardStorage(mediastore.NewLocalStorage(t.TempDir(), ""))
@@ -278,13 +326,7 @@ func TestZernioOneKeySchedulesAcrossNetworks(t *testing.T) {
 	h.RegisterRoutes(api)
 	_, err := db.ExecContext(ctx, "UPDATE users SET is_admin = TRUE WHERE id='user-1'")
 	require.NoError(t, err)
-	imported := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/zernio/import", map[string]any{"workspace_id": "ws-1", "api_key": zernioSecret, "account_ids": ids})
-	require.Equal(t, 200, imported.Code, imported.Body.String())
-	var result struct {
-		Accounts []publishingconnections.Account
-	}
-	require.NoError(t, json.Unmarshal(imported.Body.Bytes(), &result))
-	require.Len(t, result.Accounts, len(networks))
+	setupSignIn(t, e, networks)
 	_, err = db.ExecContext(ctx, "UPDATE users SET is_admin = FALSE WHERE id='user-1'")
 	require.NoError(t, err)
 	for _, item := range []*models.MediaAttachment{
@@ -294,17 +336,17 @@ func TestZernioOneKeySchedulesAcrossNetworks(t *testing.T) {
 		_, err = db.NewInsert().Model(item).Exec(ctx)
 		require.NoError(t, err)
 	}
-	for i, account := range result.Accounts {
-		require.Equal(t, networks[i], account.Platform)
-		t.Run(account.Platform, func(t *testing.T) {
+	for _, network := range networks {
+		t.Run(network, func(t *testing.T) {
+			id := remote.signIn(t, e, network)
 			segment := map[string]any{"body": "Orchard in bloom"}
-			rendition := map[string]any{"social_account_id": account.SocialAccountID}
+			rendition := map[string]any{"social_account_id": id}
 			profile := "short_text"
-			switch account.Platform {
+			switch network {
 			case "instagram", "pinterest":
 				profile = "image_post"
 				segment["media"] = []map[string]string{{"media_id": "photo"}}
-				if account.Platform == "pinterest" {
+				if network == "pinterest" {
 					rendition["settings"] = map[string]any{"board_id": "123"}
 				}
 			case "snapchat":
@@ -315,7 +357,7 @@ func TestZernioOneKeySchedulesAcrossNetworks(t *testing.T) {
 				segment["media"] = []map[string]string{{"media_id": "video"}}
 				rendition["title"] = "Orchard"
 				rendition["settings"] = map[string]any{"privacy": "unlisted"}
-				if account.Platform == "tiktok" {
+				if network == "tiktok" {
 					rendition["settings"] = map[string]any{"privacy_level": "SELF_ONLY", "content_preview_confirmed": true, "express_consent_given": true}
 				}
 			}
@@ -323,7 +365,7 @@ func TestZernioOneKeySchedulesAcrossNetworks(t *testing.T) {
 				"workspace_id": "ws-1", "content_profile": profile, "source_text": "Orchard in bloom", "title": "Orchard",
 				"scheduled_at": time.Now().UTC().Add(time.Hour), "segments": []map[string]any{segment}, "renditions": []map[string]any{rendition},
 			})
-			if account.Platform == "whatsapp" {
+			if network == "whatsapp" {
 				require.Equal(t, http.StatusBadRequest, created.Code, created.Body.String())
 				require.Contains(t, created.Body.String(), "WhatsApp")
 				return

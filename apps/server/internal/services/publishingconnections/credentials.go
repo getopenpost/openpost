@@ -23,7 +23,11 @@ var (
 	ErrCredential = errors.New("a valid Zernio API key is required")
 	ErrForbidden  = errors.New("managing publishing connections requires an instance administrator with admin access to this workspace")
 	ErrConflict   = errors.New("the Zernio connection or account identity changed")
-	ErrSelection  = errors.New("select available accounts")
+	ErrSelection  = errors.New("invalid Zernio network or profile")
+	ErrState      = errors.New("invalid or expired sign-in")
+	ErrPending    = errors.New("waiting for Zernio to confirm sign-in")
+	ErrLogin      = errors.New("not allowed to connect this network")
+	ErrDiscovery  = errors.New("could not verify Zernio access")
 )
 
 type connection struct {
@@ -33,6 +37,10 @@ type connection struct {
 	Backend              string
 	BackendUserID        string
 	BackendWorkspaceID   string
+	ProfileID            string
+	ProfileName          string
+	EnabledPlatforms     []string `bun:",array"`
+	Generation           int64
 	ServerKeyFingerprint string    `json:"-"`
 	CredentialEncrypted  []byte    `json:"-"`
 	RevokedAt            time.Time `bun:",nullzero"`
@@ -40,7 +48,7 @@ type connection struct {
 
 func Configured(ctx context.Context, db bun.IDB, workspaceID string) (bool, error) {
 	return db.NewSelect().Model((*connection)(nil)).
-		Where("workspace_id = ? AND backend = ? AND octet_length(credential_encrypted) > 0", workspaceID, backend).Exists(ctx)
+		Where("workspace_id = ? AND backend = ? AND (octet_length(credential_encrypted) > 0 OR server_key_fingerprint <> '')", workspaceID, backend).Exists(ctx)
 }
 
 func (s Service) key(c connection) (string, error) {
@@ -89,7 +97,7 @@ func (s Service) credential(ctx context.Context, db bun.IDB, account models.Soci
 }
 
 // markRevoked ignores a delayed rejection after an administrator has replaced
-// the key. Compare plaintext in memory only, under the same lock as import.
+// the key. Compare plaintext in memory only, under the same lock as configuration.
 func (s Service) markRevoked(ctx context.Context, db bun.IDB, account models.SocialAccount, key string) error {
 	return organizationguard.WithWorkspace(ctx, db, account.WorkspaceID, func(ctx context.Context, tx bun.IDB) error {
 		current, err := s.credential(ctx, tx, account)
@@ -107,12 +115,12 @@ func (s Service) markRevoked(ctx context.Context, db bun.IDB, account models.Soc
 }
 
 func revoke(ctx context.Context, tx bun.IDB, workspaceID, id string, remove bool) error {
-	change := tx.NewUpdate().Model((*connection)(nil)).Set("revoked_at = CURRENT_TIMESTAMP").
+	change := tx.NewUpdate().Model((*connection)(nil)).Set("revoked_at = CURRENT_TIMESTAMP").Set("generation = generation + 1").
 		Where("workspace_id = ? AND id = ? AND backend = ?", workspaceID, id, backend)
 	accounts := tx.NewUpdate().Model((*models.SocialAccount)(nil)).
 		Where("workspace_id = ? AND publishing_connection_id = ? AND is_active", workspaceID, id)
 	if remove {
-		change = change.Set("credential_encrypted = NULL").Set("server_key_fingerprint = ''")
+		change = change.Set("enabled_platforms = '{}'").Set("credential_encrypted = NULL").Set("server_key_fingerprint = ''")
 		accounts = accounts.Set("is_active = FALSE").Set("error_message = ''")
 	} else {
 		accounts = accounts.Set("capability_checked_at = NULL").Set("error_message = ?", "Zernio rejected the API key. Reconnect Zernio.")
@@ -155,6 +163,23 @@ func load(ctx context.Context, db bun.IDB, workspaceID string) (connection, erro
 		return connection{}, nil
 	}
 	return c, err
+}
+
+// PrepareDisconnect invalidates pending authorizations before an account is
+// disabled. The caller holds the workspace lock through both updates.
+func PrepareDisconnect(ctx context.Context, tx bun.Tx, actor workspaceaccess.ActorFacts, account models.SocialAccount) error {
+	if err := AuthorizeManagement(ctx, tx, actor, account.WorkspaceID); err != nil {
+		return err
+	}
+	result, err := tx.NewUpdate().Model((*connection)(nil)).Set("generation = generation + 1").
+		Where("id = ? AND workspace_id = ? AND backend = ?", account.PublishingConnectionID, account.WorkspaceID, backend).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		return sql.ErrNoRows
+	}
+	return nil
 }
 
 func Disconnect(ctx context.Context, db *bun.DB, actor workspaceaccess.ActorFacts, workspaceID string) error {

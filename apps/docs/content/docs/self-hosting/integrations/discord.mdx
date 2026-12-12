@@ -12,7 +12,7 @@ Choose a webhook for one fixed channel, with no developer app. Choose bot mode w
 | Channels                 | The one channel bound to the URL | Any channel in the server, chosen when composing         |
 | Provider app in OpenPost | None                             | `OPENPOST_PROVIDER_APPS` entry                           |
 
-For text or single-photo posts, you can also [sign in through Zernio](/self-hosting/integrations/zernio#connect-an-account) if your admin enabled it. The steps below cover direct connections.
+If your admin [enabled Zernio](/self-hosting/integrations/zernio#connect-an-account), **Continue with Zernio** also lets you connect a channel for text or single-photo posts.
 
 ## What you need
 
@@ -80,9 +80,12 @@ Replace the three values with your own. If you omit `redirect_uri`, OpenPost der
   <Tab title="Webhook">
 
 <Steps>
-  <Step title="Open Accounts and choose Discord.">Select **Connect Discord webhook**.</Step>
+  <Step title="Open Accounts.">
+    Choose **Connect** beside Discord, then **Continue to Discord** if prompted.
+  </Step>
   <Step title="Paste the complete webhook URL.">
-    Use the HTTPS URL from Discord. OpenPost checks the webhook and saves it encrypted.
+    Enter the **Webhook URL** and choose **Connect**. OpenPost checks the webhook and saves it
+    encrypted.
   </Step>
   <Step title="Publish a short message.">
     Check the target channel and the post's result in OpenPost. Try an attachment only after text
@@ -101,8 +104,8 @@ Webhook posts go to the channel bound to that URL. OpenPost supports text, sched
     records](/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest).
   </Step>
   <Step title="Open Accounts and install the bot.">
-    Choose **Discord**, select **Install Discord bot**, and authorize it for the server. The person
-    connecting needs permission to manage that server.
+    Choose **Connect** beside Discord, then **Continue to Discord** if prompted. Choose **Install
+    Discord bot** and authorize it for a server you can manage.
   </Step>
   <Step title="Select the server in OpenPost.">Then choose a channel when composing a post.</Step>
   <Step title="Run the first publishing tests.">

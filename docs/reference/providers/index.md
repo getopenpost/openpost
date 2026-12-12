@@ -57,7 +57,7 @@ The tables on this page describe direct connections. An instance admin can confi
 - Existing Snapchat connections support Saved Story photos and Spotlight videos on eligible Public Profiles. Snap currently blocks new Zernio connections.
 - WhatsApp Business supports message replies only, within the 24-hour service window.
 
-OpenPost uploads files directly. Analytics, comments, reviews and messages are opt-in per account. Importing past posts requires a direct connection. See [Zernio setup and format limits](https://openpo.st/docs/self-hosting/integrations/zernio).
+OpenPost uploads files directly. Analytics, comments, reviews and messages are opt-in per account. Post imports require a supported direct connection and include only posts published after you enable imports. See [Zernio setup and format limits](https://openpo.st/docs/self-hosting/integrations/zernio).
 
 ## Support matrix
 

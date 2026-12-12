@@ -53,10 +53,10 @@ On a self-hosted server, a network marked **Admin setup required** needs your ad
 | Mastodon, Pixelfed                                                                           | Your **Server address**, such as `mastodon.social`, then that server's sign-in                            |
 | PeerTube, Lemmy, PieFed                                                                      | The **Instance URL**, your **Username** and **Password**. With several channels, choose one.              |
 | Discord                                                                                      | A channel **Webhook URL** from Channel settings → Integrations → Webhooks, or **Install Discord bot**     |
+| [Slack](/self-hosting/integrations/slack)                                                    | A bot token and channel ID. Direct setup requires both instance and workspace admin access.               |
 | Telegram                                                                                     | Add the OpenPost bot as a channel admin, then post the connection command it gives you in that chat       |
 
-A few networks have extra rules:
-
+- For a direct connection, choose **Continue to Discord** or **Continue to Slack** if prompted. **Continue with Zernio** opens the [Zernio sign-in](#sign-in-through-zernio).
 - **Instagram** needs a Business or Creator account. Choose **Continue with Instagram** to sign in directly, or **Continue with Facebook** to connect through a Facebook Page you manage.
 - **Facebook** publishes to Pages, not personal profiles.
 - **TikTok and YouTube** can limit new apps to private posts until the network approves them. OpenPost shows only the options your account allows.
@@ -69,7 +69,7 @@ On a self-hosted server, your admin can [enable Zernio](/self-hosting/integratio
 2. Sign in to the network and approve access. Choose the destination if prompted. You need no Zernio account or API key.
 3. Return to OpenPost in the same browser session. OpenPost verifies your sign-in automatically. Check the account marked **via Zernio** under **Connected accounts**.
 
-Check the [supported formats](/self-hosting/integrations/zernio#what-you-can-publish) before scheduling. If the same profile also has a direct connection, choose one to avoid posting twice. [Slack](/self-hosting/integrations/slack) also supports a direct bot connection. [WhatsApp Business](/self-hosting/integrations/whatsapp) appears in Messages only.
+Check the [supported formats](/self-hosting/integrations/zernio#what-you-can-publish) before scheduling. If the same profile also has a direct connection, choose one to avoid posting twice. [WhatsApp Business](/self-hosting/integrations/whatsapp) appears in Messages only.
 
 You can [enable analytics, inbox activity and messages](/self-hosting/integrations/zernio#enable-analytics-and-inbox-features) per eligible account. Importing posts published outside OpenPost requires a direct connection.
 
@@ -107,7 +107,7 @@ Imported posts appear read-only in the account's details, with their text, date,
 | LinkedIn                    | Public original posts. Pages need organization read permission; personal profiles need a restricted permission LinkedIn grants rarely. |
 | Lemmy, PieFed               | Your posts, except removed or deleted ones.                                                                                            |
 | Google Business             | Live local posts for the location.                                                                                                     |
-| X, Telegram, Discord        | Not available.                                                                                                                         |
+| X, Telegram, Discord, Slack | Not available.                                                                                                                         |
 
 </details>
 
@@ -115,12 +115,13 @@ A busy account can take a few days to catch up, because each network limits how 
 
 ## Reconnect or remove an account
 
-When a network signs OpenPost out, the account shows a warning and posts to it fail until you fix it. For a direct connection, choose **Reconnect account** and sign in again with the same profile. Scheduled posts stay scheduled. For an account marked **via Zernio**, ask your instance admin to [check access](/self-hosting/integrations/zernio#troubleshoot). Only an instance admin who also administers the workspace can disconnect it.
+When a network signs OpenPost out, the account shows a warning and posts to it fail until you fix it. For a direct connection, choose **Reconnect account** and sign in again with the same profile. Scheduled posts stay scheduled. For an account marked **via Zernio**, ask your instance admin to [check access](/self-hosting/integrations/zernio#troubleshoot).
 
-To remove a direct connection, open the account details and choose one of these actions.
+In **Accounts**, open the **⋯** menu beside the account you want to remove.
 
-- **Disconnect this destination** removes one Page or channel and keeps others that share the same sign-in.
-- **Remove connection** removes the sign-in and every destination that uses it.
+- For a direct sign-in used by one destination, choose **Remove connection**.
+- If several destinations share the sign-in, choose **Disconnect this destination** to keep the others connected. To disconnect them all, check the destination count and choose **Remove saved authorization**.
+- For an account marked **via Zernio**, only an instance admin who also administers the workspace can choose **Disconnect this destination**. The workspace keeps its key and other accounts.
 
 Removing an account does not delete posts already published on the network. To revoke OpenPost's access completely, also remove it in the network's own security settings.
 

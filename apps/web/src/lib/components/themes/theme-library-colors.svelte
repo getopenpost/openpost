@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
-	import type { BuiltInColor, ThemeColorId, ThemeScheme } from '#lib/themes/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import type { BuiltInColor, ThemeColorId, ThemeScheme } from '@openpost/ui/themes/index';
 	import type { ThemeReference } from './theme-library-model';
 
 	/**

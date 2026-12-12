@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { page } from '$app/state';
 	import { onMount, tick, untrack } from 'svelte';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '#lib/app-path.ts';
@@ -30,9 +30,9 @@
 	import AppToast from '#lib/components/app-toast.svelte';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import { relativeClock } from '../inbox-shared.svelte.ts';
-	import * as Tabs from '#lib/components/ui/tabs/index.ts';
+	import * as Tabs from '@openpost/ui/components/tabs';
 
 	type NotificationAction = NonNullable<Notification['actions']>[number];
 	type ReadFilter = 'all' | 'unread' | 'read';

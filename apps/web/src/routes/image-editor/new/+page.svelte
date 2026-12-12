@@ -2,7 +2,7 @@
 	import { toUserMessage } from '#lib/errors.ts';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onMount } from 'svelte';
-	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '#lib/app-path.ts';
@@ -24,7 +24,7 @@
 	import type { ImageEditorPreset, ImageEditorTemplate } from '#lib/image-editor/types.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
 	import { startImageEditorMetric } from '#lib/image-editor/telemetry.ts';
 	import EditorStart from '#lib/components/editor-start.svelte';

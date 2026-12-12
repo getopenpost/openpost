@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import MediaTagPicker from '#lib/components/media-tag-picker.svelte';
 	import GridAltEditor from '#lib/components/grid-alt-editor.svelte';
@@ -8,7 +8,7 @@
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import type { MediaTag } from '#lib/media-tags.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import {
 		formatSize,
 		formatVideoDuration,

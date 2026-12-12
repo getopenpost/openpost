@@ -5,11 +5,11 @@
 	import AccountPickerRow from '#lib/components/account-picker/row.svelte';
 	import { client } from '#lib/api/client.ts';
 	import type { paths } from '#lib/api/types.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
-	import * as Select from '#lib/components/ui/select/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Label } from '@openpost/ui/components/label';
+	import * as Select from '@openpost/ui/components/select';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import TimezoneSelect from '#lib/components/timezone-select.svelte';
 	import { analyticsMetricLabel } from '#lib/analytics-metric-label.ts';

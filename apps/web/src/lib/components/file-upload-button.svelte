@@ -1,9 +1,9 @@
 <!-- An outline button that opens the file chooser; replaces the browser's raw file input. -->
 <script lang="ts">
 	import { ditherSurface } from '@openpost/dither';
-	import { buttonVariants } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { buttonVariants } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 
 	let {
 		id,

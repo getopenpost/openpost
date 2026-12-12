@@ -7,11 +7,11 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Popover from '#lib/components/ui/popover/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Popover from '@openpost/ui/components/popover';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import ProgressMeter from '#lib/components/progress-meter.svelte';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import { mediaTasks } from '#lib/video-editor/media/media-tasks.svelte.ts';
 	import { mediaTaskMeta, mediaTaskStageLabel } from '#lib/video-editor/media/media-task-labels.ts';

@@ -15,10 +15,10 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
+	import { Textarea } from '@openpost/ui/components/textarea';
 	import FormField from '#lib/components/form-field.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { m } from '#lib/paraglide/messages.js';

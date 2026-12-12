@@ -1,17 +1,17 @@
 <script lang="ts">
 	import Logo from '#lib/components/Logo.svelte';
 	import AppSelect from '#lib/components/app-select.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
+	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import ProgressMeter from '#lib/components/progress-meter.svelte';
 	import { getLocale, type Locale } from '#lib/paraglide/runtime.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
-	import type { WebResolvedTheme } from '#lib/themes/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import type { WebResolvedTheme } from '@openpost/ui/themes/index';
 	import { themePreviewCopy } from './theme-preview-copy.js';
 	import ThemePreviewAnalytics from './theme-preview-analytics.svelte';
 	import ThemePreviewSidebar from './theme-preview-sidebar.svelte';
-	import type { ThemeIconRole } from '#lib/themes/index.ts';
+	import type { ThemeIconRole } from '@openpost/ui/themes/index';
 	import type { ThemePreviewScene } from './theme-preview-types.js';
 
 	interface Props {

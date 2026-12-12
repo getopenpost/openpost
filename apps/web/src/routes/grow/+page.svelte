@@ -7,7 +7,7 @@ FORM: Flat bordered cards in Workshop list grammar, centered page-container rhyt
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
 -->
 <script lang="ts">
-	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import {
 		accountFeaturesQueryOptions,
 		growthQueryKeys,
@@ -36,8 +36,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 	import AppToast from '#lib/components/app-toast.svelte';
 	import GrowthProfileCard from '#lib/components/growth-profile-card.svelte';
 	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Select from '#lib/components/ui/select/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Select from '@openpost/ui/components/select';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';

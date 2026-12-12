@@ -34,10 +34,10 @@
 
 <script lang="ts">
 	import { isAbortError } from '#lib/errors.ts';
-	import EditorColorMagnifier from '#lib/components/editor-color-magnifier.svelte';
+	import EditorColorMagnifier from '@openpost/ui/components/editor-color-magnifier';
 	import { onDestroy, untrack } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import type {
 		ItemTransform,
 		KeyframeProperty,
@@ -169,7 +169,7 @@
 		planGroupTextScale
 	} from '#lib/video-editor/preview/group-text-scale.ts';
 	import { activeVectorKeyframes } from '#lib/video-editor/timeline/vector-keyframes.ts';
-	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import * as ContextMenu from '@openpost/ui/components/context-menu';
 
 	const MAX_STACK_PREVIEW_PIXELS = 1920 * 1080;
 

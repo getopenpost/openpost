@@ -10,10 +10,10 @@
 	import { get } from 'svelte/store';
 	import { goto } from '$app/navigation';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Popover from '#lib/components/ui/popover/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Popover from '@openpost/ui/components/popover';
+	import { Tip } from '@openpost/ui/components/tooltip';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { showCustomToast, showToast } from '#lib/toast.ts';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { getEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';

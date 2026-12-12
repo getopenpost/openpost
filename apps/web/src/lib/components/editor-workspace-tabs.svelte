@@ -1,6 +1,10 @@
 <script lang="ts">
-	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '#lib/themes/icons/index.ts';
-	import type { ThemeIconRole } from '#lib/themes/index.ts';
+	import {
+		ProtectedIcon,
+		ThemeIcon,
+		type ProtectedIconRole
+	} from '@openpost/ui/themes/icons/index';
+	import type { ThemeIconRole } from '@openpost/ui/themes/index';
 
 	export type EditorWorkspaceOption = {
 		id: string;

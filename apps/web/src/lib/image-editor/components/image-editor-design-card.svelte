@@ -1,12 +1,12 @@
 <!-- One card for a saved design, whether it lives in the workspace or only in this browser. -->
 <script lang="ts">
 	import TruncatedName from './truncated-name.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import ProjectStorageStatus from '#lib/components/project-storage-status.svelte';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import { formatRelativeTime } from '#lib/format-relative-time.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import TemplatePreview from './template-preview.svelte';
 	import type { ImageEditorDocument } from '../types';
 

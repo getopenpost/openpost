@@ -3,12 +3,12 @@
 	import { recorderErrorMessage } from '#lib/video-editor/recorder/error-message.ts';
 	import { onMount, untrack } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Dialog from '@openpost/ui/components/dialog';
 	import AppSelect from '#lib/components/app-select.svelte';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { showToast } from '#lib/toast.ts';
 	import { recordingExtension } from '../recorder/record-mime';
 	import {

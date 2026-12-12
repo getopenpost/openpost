@@ -4,15 +4,15 @@
 	size and date headers sort the list.
 -->
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
+	import * as ContextMenu from '@openpost/ui/components/context-menu';
 	import MediaThumbnail from '#lib/components/media-thumbnail.svelte';
 	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import ObjectActionsMenu from '#lib/components/object-actions-menu.svelte';
 	import ObjectMenuEntries, {
 		type ObjectMenuEntry
 	} from '#lib/components/object-menu-entries.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import {
 		formatSize,
 		isAudio,
@@ -22,7 +22,7 @@
 	} from '#lib/media-presentation.ts';
 	import type { MediaTag } from '#lib/media-tags.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { cn } from '#lib/utils.ts';
 	import type { MediaSort } from './media-library.svelte';
 

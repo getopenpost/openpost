@@ -14,7 +14,7 @@ import {
 	type ThemeManifest,
 	type ThemeScheme,
 	type ThemeSchemeManifest
-} from '#lib/themes/index.ts';
+} from '@openpost/ui/themes/index';
 
 export const THEME_EDITOR_SECTIONS = [
 	'colors',

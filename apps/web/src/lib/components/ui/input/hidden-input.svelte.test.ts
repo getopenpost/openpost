@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { Input } from './index';
+import { Input } from '@openpost/ui/components/input';
 import '../../../../routes/layout.css';
 
 // File pickers opened by a button are visually hidden. They must not keep the field's

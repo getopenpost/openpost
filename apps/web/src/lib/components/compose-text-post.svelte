@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { formatWallClockTime } from '#lib/relative-time.ts';
 	import { readLocalStorage, writeLocalStorage } from '#lib/safe-storage.ts';
 	import {
@@ -95,8 +95,8 @@
 	} from '#lib/media-capabilities.ts';
 	import { workspaceCtx, type WorkspaceSwitchRequest } from '#lib/stores/workspace.svelte.ts';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
 	import SocialSetControl from './social-set-control.svelte';
 	import ComposerRequiredFields from './composer-required-fields.svelte';
 	import ComposerPublishActions from './composer-publish-actions.svelte';
@@ -130,7 +130,7 @@
 	import WorkspaceActivationCompletion from './workspace-activation-completion.svelte';
 	import { formatSocialAccountName, getPlatformKey } from '#lib/utils.ts';
 	import { CalendarDate, isEqualDay } from '@internationalized/date';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { ui, type PendingPrompt, type RepurposeHandoff } from '#lib/stores/ui.svelte.ts';
 	import ReorderList from '#lib/components/reorder-list.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -237,7 +237,7 @@
 	import { ComposerCapabilityResolver } from './compose/capability-resolver.svelte';
 	import ComposerAIWorkspace from './compose/composer-ai-workspace.svelte';
 	import ComposerSettingsSheet from './compose/composer-settings-sheet.svelte';
-	import * as Sheet from '#lib/components/ui/sheet/index.ts';
+	import * as Sheet from '@openpost/ui/components/sheet';
 	import WorkspaceSwitchDialog from './compose/workspace-switch-dialog.svelte';
 	import { ComposerDestinationAction } from './compose/destination-action.svelte';
 	import DestinationActionDialog from './compose/destination-action-dialog.svelte';

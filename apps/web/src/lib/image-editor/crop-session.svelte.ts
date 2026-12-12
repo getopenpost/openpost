@@ -1,5 +1,5 @@
 import { m } from '#lib/paraglide/messages.js';
-import type { ProtectedIconRole } from '#lib/themes/icons/protected-icon.js';
+import type { ProtectedIconRole } from '@openpost/ui/themes/icons/protected-icon';
 import type { ImageEditorController } from './editor.svelte';
 import type { OpenPostFabricAdapter } from './fabric-adapter';
 import {

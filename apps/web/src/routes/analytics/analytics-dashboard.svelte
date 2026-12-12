@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import AnalyticsDateRange from '#lib/components/analytics-date-range.svelte';
 	import type { AnalyticsRangeDays } from '@openpost/query-catalog';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import AnalyticsExportDialog from '#lib/components/analytics-export-dialog.svelte';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import Disclosure from '#lib/components/disclosure.svelte';
 	import {
 		accountFeaturesQueryOptions,
@@ -32,10 +32,10 @@
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Select from '#lib/components/ui/select/index.ts';
-	import * as Popover from '#lib/components/ui/popover/index.ts';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Select from '@openpost/ui/components/select';
+	import * as Popover from '@openpost/ui/components/popover';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';

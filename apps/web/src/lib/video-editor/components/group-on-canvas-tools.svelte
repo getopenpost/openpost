@@ -3,9 +3,9 @@
 	import { onDestroy } from 'svelte';
 	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 	import { resolvedTransformForItem } from '#lib/video-editor/timeline/animated-properties.ts';
-	import { ProtectedIcon, type ProtectedIconRole } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, type ProtectedIconRole } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';
 	import { formatShortcutBinding } from '@openpost/editor-shared/settings';
 	import type { CanvasSnapLine } from '#lib/video-editor/preview/canvas-snapping.ts';

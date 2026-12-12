@@ -1,7 +1,7 @@
 <script lang="ts">
 	import TruncatedText from '#lib/components/truncated-text.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Avatar from '#lib/components/ui/avatar/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Avatar from '@openpost/ui/components/avatar';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocaleTag } from '#lib/i18n.ts';
@@ -13,7 +13,7 @@
 		mapReasonChips,
 		followButtonState
 	} from '#lib/growth-helpers.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 
 	interface Props {
 		recommendation: RecommendationView;

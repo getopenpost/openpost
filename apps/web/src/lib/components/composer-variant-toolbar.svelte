@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
+	import { Button } from '@openpost/ui/components/button';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {

@@ -22,21 +22,21 @@
 		primaryNavigation,
 		type PrimaryNavigationItem
 	} from '#lib/app-navigation.ts';
-	import * as Sidebar from '#lib/components/ui/sidebar/index.ts';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import * as Avatar from '#lib/components/ui/avatar/index.ts';
+	import * as Sidebar from '@openpost/ui/components/sidebar';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import * as Avatar from '@openpost/ui/components/avatar';
 	import Logo from './Logo.svelte';
 	import SidebarPlanner from './sidebar-planner.svelte';
 	import SidebarUpNext from './sidebar-up-next.svelte';
 	import AccountPreferencesMenu from './account-preferences-menu.svelte';
 	import WorkspaceMenuItems from './workspace-menu-items.svelte';
 	import CreateWorkspaceDialog from './create-workspace-dialog.svelte';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
-	import type { ThemeIconRole } from '#lib/themes/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import type { ThemeIconRole } from '@openpost/ui/themes/index';
 	import type { Workspace } from '#lib/api/client.ts';
 	import NotificationBell from './notification-bell.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { commandPalette } from '#lib/components/command-palette/palette-store.svelte.ts';
 	import { formatShortcut, isApplePlatform } from '#lib/shortcuts.ts';
 	import { createQuery } from '@tanstack/svelte-query';

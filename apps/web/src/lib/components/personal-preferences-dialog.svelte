@@ -1,5 +1,5 @@
 <script lang="ts">
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
 	import PersonalPreferencesFields from './personal-preferences-fields.svelte';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';

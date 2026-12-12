@@ -6,7 +6,7 @@
 	 */
 	import { untrack } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import PanelResizeHandle from '#lib/components/panel-resize-handle.svelte';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import { editorSettings } from '#lib/video-editor/settings/editor-settings.svelte.ts';

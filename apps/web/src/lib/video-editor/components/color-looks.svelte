@@ -4,11 +4,11 @@
 	 * rendered with the real GPU stack when the popover opens. Applying a
 	 * look replaces the clip's grade; the current grade can be saved as one.
 	 */
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { onDestroy } from 'svelte';
-	import * as Popover from '#lib/components/ui/popover/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import * as Popover from '@openpost/ui/components/popover';
+	import { Input } from '@openpost/ui/components/input';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		readBlob,

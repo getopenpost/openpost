@@ -6,10 +6,10 @@
 <script lang="ts">
 	import { LazyPanel } from '#lib/components/editor-density/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import PanelResizeHandle from '#lib/components/panel-resize-handle.svelte';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { formatShortcutBinding } from '@openpost/editor-shared/settings';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';

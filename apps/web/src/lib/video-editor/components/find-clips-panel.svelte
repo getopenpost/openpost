@@ -5,10 +5,10 @@
 -->
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
+	import { Label } from '@openpost/ui/components/label';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import {
 		Disclosure as EditorDisclosure,
 		HintButton

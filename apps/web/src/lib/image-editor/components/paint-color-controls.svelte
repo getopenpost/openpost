@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
-	import ColorPicker from '#lib/components/color-picker.svelte';
+	import ColorPicker from '@openpost/ui/components/color-picker';
 	import type { ImageEditorBrandColor } from '../types';
 
 	let {

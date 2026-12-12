@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Input } from '@openpost/ui/components/input';
+	import * as RadioGroup from '@openpost/ui/components/radio-group';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		BUILT_IN_STYLES,
@@ -12,7 +12,7 @@
 		themeColorHex,
 		type ThemeManifest,
 		type ThemeScheme
-	} from '#lib/themes/index.ts';
+	} from '@openpost/ui/themes/index';
 	import { themeCodePointLength } from './theme-editor-model';
 	import { parseThemeExternalErrorMessage } from './theme-editor-presenter';
 	import ThemeThumbnail from './theme-thumbnail.svelte';

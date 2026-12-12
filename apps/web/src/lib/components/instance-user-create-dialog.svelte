@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { toUserMessage } from '#lib/errors.ts';
 	import { onDestroy } from 'svelte';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import * as Select from '#lib/components/ui/select/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import * as Select from '@openpost/ui/components/select';
+	import { Input } from '@openpost/ui/components/input';
+	import { Label } from '@openpost/ui/components/label';
 	import { m } from '#lib/paraglide/messages.js';
 	import { client } from '#lib/api/client.ts';
 	import { writeClipboardText } from '#lib/clipboard.ts';

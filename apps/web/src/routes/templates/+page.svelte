@@ -18,9 +18,9 @@
 	} from '@openpost/query-catalog';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
-	import { Tabs, TabsList, TabsTrigger } from '#lib/components/ui/tabs/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Skeleton } from '@openpost/ui/components/skeleton';
+	import { Tabs, TabsList, TabsTrigger } from '@openpost/ui/components/tabs';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import SectionHeading from '#lib/components/section-heading.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -28,7 +28,7 @@
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { formatRelativeTime } from '#lib/format-relative-time.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import { createScreenshotDesign, deleteScreenshotDesign } from '#lib/screenshot-templates/api.ts';
 	import { screenshotTemplateAPI } from '#lib/query/screenshot-templates.ts';

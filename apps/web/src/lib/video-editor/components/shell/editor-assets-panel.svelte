@@ -6,14 +6,18 @@
 	import { inspectorView } from '#lib/video-editor/inspector/inspector-view.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import { EditorTabs, LazyPanel } from '#lib/components/editor-density/index.ts';
-	import { List as TabsList, Trigger as TabsTrigger } from '#lib/components/ui/tabs/index.ts';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import { List as TabsList, Trigger as TabsTrigger } from '@openpost/ui/components/tabs';
+	import * as Tooltip from '@openpost/ui/components/tooltip';
 	import PanelResizeHandle from '#lib/components/panel-resize-handle.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '#lib/themes/icons/index.ts';
-	import type { ThemeIconRole } from '#lib/themes/contracts.ts';
+	import {
+		ProtectedIcon,
+		ThemeIcon,
+		type ProtectedIconRole
+	} from '@openpost/ui/themes/icons/index';
+	import type { ThemeIconRole } from '@openpost/ui/themes/contracts';
 	import { formatShortcutBinding } from '@openpost/editor-shared/settings';
 	import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
 	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';

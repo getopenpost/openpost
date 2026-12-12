@@ -1,12 +1,12 @@
 <script lang="ts">
-	import * as Avatar from '#lib/components/ui/avatar/index.ts';
-	import * as Select from '#lib/components/ui/select/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as Avatar from '@openpost/ui/components/avatar';
+	import * as Select from '@openpost/ui/components/select';
+	import { Button } from '@openpost/ui/components/button';
+	import { Label } from '@openpost/ui/components/label';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Input } from '@openpost/ui/components/input';
 	import FormField from '#lib/components/form-field.svelte';
-	import ColorPicker from '#lib/components/color-picker.svelte';
+	import ColorPicker from '@openpost/ui/components/color-picker';
 	import MediaPicker from '#lib/components/media-picker.svelte';
 	import SectionHeader from '#lib/components/section-header.svelte';
 	import SettingsSaveBar from '#lib/components/settings-save-bar.svelte';
@@ -22,7 +22,7 @@
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import TimezoneSelect from '#lib/components/timezone-select.svelte';
 
 	let {

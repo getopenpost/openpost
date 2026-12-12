@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { mergeProps } from 'bits-ui';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { formatShortcutBinding } from '@openpost/editor-shared/settings';
 	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';
-	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import * as Popover from '@openpost/ui/components/popover';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatTimelinePreviewTimecode } from '#lib/video-editor/preview/timeline-preview-scrub.ts';
 	import { clearAllMarkers, removeMarker } from '#lib/video-editor/timeline/actions/items.ts';
@@ -16,7 +16,7 @@
 	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import type { TimelineMarker } from '#lib/video-editor/project/types.ts';
-	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 
 	let {
 		onselect,

@@ -7,7 +7,7 @@
 	import { networkSwatch } from '#lib/network-colors.ts';
 	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
 	import SectionHeading from '#lib/components/section-heading.svelte';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	type Performance = components['schemas']['AccountPerformance'];
 	let {

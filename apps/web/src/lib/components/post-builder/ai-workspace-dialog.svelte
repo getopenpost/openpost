@@ -1,9 +1,9 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Dialog from '@openpost/ui/components/dialog';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { cn } from '#lib/utils.ts';
 	import AIAngleGrid from './ai-angle-grid.svelte';
 	import AIGenerationProgress from './ai-generation-progress.svelte';

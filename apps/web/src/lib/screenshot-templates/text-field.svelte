@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Input } from '@openpost/ui/components/input';
+	import { Textarea } from '@openpost/ui/components/textarea';
+	import { Label } from '@openpost/ui/components/label';
 	let {
 		label,
 		value,

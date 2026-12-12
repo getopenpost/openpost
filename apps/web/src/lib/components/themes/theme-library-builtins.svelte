@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
-	import type { ThemeScheme, ThemeSchemeManifest } from '#lib/themes/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import type { ThemeScheme, ThemeSchemeManifest } from '@openpost/ui/themes/index';
 	import ThemeThumbnail from './theme-thumbnail.svelte';
 	import { themeReferenceKey, type ThemeReference } from './theme-library-model';
 	import type { ThemeLibraryItem } from './theme-library-types';

@@ -6,8 +6,8 @@
 <script lang="ts" generics="T">
 	import type { Snippet } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { createDelayedVisibility } from '#lib/query/presentation.svelte.ts';
 

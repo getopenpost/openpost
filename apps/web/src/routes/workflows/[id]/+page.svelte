@@ -13,7 +13,7 @@
 	import Editor from '#lib/workflows/editor.svelte';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
 	const workspaceID = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 	const workflowQuery = createQuery(() =>

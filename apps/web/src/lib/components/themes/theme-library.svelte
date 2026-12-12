@@ -13,7 +13,7 @@
 		type ThemeScheme,
 		type ThemeStyleId,
 		type ThemeToneId
-	} from '#lib/themes/index.ts';
+	} from '@openpost/ui/themes/index';
 	import { parseThemeExternalErrorMessage } from './theme-editor-presenter';
 	import ThemeLibraryBuiltins from './theme-library-builtins.svelte';
 	import ThemeLibraryColors from './theme-library-colors.svelte';

@@ -2,11 +2,11 @@
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { tick, untrack } from 'svelte';
 	import { page } from '$app/state';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Textarea } from '@openpost/ui/components/textarea';
+	import * as RadioGroup from '@openpost/ui/components/radio-group';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import FeedbackMarkArea from '#lib/components/feedback-mark-area.svelte';
 	import { client } from '#lib/api/client.ts';
@@ -26,7 +26,7 @@
 	import { isFeedbackShortcut } from '#lib/shortcuts.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { feedbackConfigQueryOptions } from '@openpost/query-catalog';
 	import { feedbackQueryAPI } from '#lib/query/feedback.ts';

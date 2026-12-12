@@ -6,7 +6,7 @@
 <script lang="ts">
 	import { resizeReusableBlock } from '../sequences/reusable-block';
 	import { showToast } from '#lib/toast.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import {
 		ColorRow,
 		ControlRow,
@@ -14,7 +14,7 @@
 		NumberControl,
 		Section
 	} from '#lib/components/editor-density/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Input } from '@openpost/ui/components/input';
 	import { m } from '#lib/paraglide/messages.js';
 	import type {
 		CompositionControlDefinition,

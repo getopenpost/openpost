@@ -1,7 +1,7 @@
 <script lang="ts">
-	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import * as ContextMenu from '@openpost/ui/components/context-menu';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { useImageEditorCommands } from '../command-context';
 	import type { ImageEditorCommandID } from '../commands';
 	import { useImageEditor } from '../editor.svelte';

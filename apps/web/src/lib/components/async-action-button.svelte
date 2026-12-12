@@ -3,8 +3,8 @@
 </script>
 
 <script lang="ts">
-	import { Button, type ButtonProps } from '#lib/components/ui/button/index.ts';
-	import type { ThemeIconRole } from '#lib/themes/contracts.ts';
+	import { Button, type ButtonProps } from '@openpost/ui/components/button';
+	import type { ThemeIconRole } from '@openpost/ui/themes/contracts';
 	import type { HTMLButtonAttributes } from 'svelte/elements';
 	import ActionLabel, { type ActionFace } from './action-label.svelte';
 

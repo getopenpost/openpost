@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { components } from '#lib/api/types.js';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
 
 	type InstanceUser = components['schemas']['InstanceUserResponse'];

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Textarea } from '@openpost/ui/components/textarea';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import { showToast } from '#lib/toast.ts';
 	import {
 		queryEditorPreferences,

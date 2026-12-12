@@ -5,9 +5,9 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import * as Avatar from '#lib/components/ui/avatar/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import * as Avatar from '@openpost/ui/components/avatar';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type { Workspace } from '#lib/api/client.ts';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import { workspaceColor } from '#lib/workspace-color.ts';

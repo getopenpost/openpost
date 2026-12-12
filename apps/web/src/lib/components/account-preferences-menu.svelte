@@ -6,8 +6,8 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { FEEDBACK_SHORTCUT, formatShortcut } from '#lib/shortcuts.ts';
 	let { onNavigate }: { onNavigate?: () => void } = $props();

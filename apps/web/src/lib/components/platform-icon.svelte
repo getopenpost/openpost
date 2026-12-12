@@ -19,7 +19,7 @@
 	import snapchat from '../../../../../assets/logos/snapchat.svg?raw';
 	import telegram from '../../../../../assets/logos/telegram.svg?raw';
 	import { getPlatformKey } from '#lib/utils.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 
 	interface Props {
 		platform: string;

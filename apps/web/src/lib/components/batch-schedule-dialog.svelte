@@ -9,10 +9,10 @@
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent
 	} from '#lib/query/authorization-boundary.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import InlineNotice from './inline-notice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import {

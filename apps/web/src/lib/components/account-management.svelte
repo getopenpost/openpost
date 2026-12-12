@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { UserFacingError, toUserMessage } from '#lib/errors.ts';
 	import YouTubeBrand from './youtube-brand.svelte';
 	import XMessagingSettings from '#lib/components/x-messaging-settings.svelte';
@@ -9,13 +9,13 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { client, type SocialAccount, type ProviderInfo } from '#lib/api/client.ts';
 	import type { AccountManagementProps } from '#lib/account-management.ts';
-	import { Badge } from '#lib/components/ui/badge/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import * as Sheet from '#lib/components/ui/sheet/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { Badge } from '@openpost/ui/components/badge';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import * as Sheet from '@openpost/ui/components/sheet';
+	import { Input } from '@openpost/ui/components/input';
+	import { Label } from '@openpost/ui/components/label';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
@@ -33,7 +33,7 @@
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import Disclosure from '#lib/components/disclosure.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import {
 		formatAccountPlatformLabel,
 		formatSocialAccountName,

@@ -4,11 +4,11 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatBytes as formatByteSize } from '#lib/byte-size.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Select from '#lib/components/ui/select/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Select from '@openpost/ui/components/select';
 	import { SliderRow } from '#lib/components/editor-density/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Textarea } from '@openpost/ui/components/textarea';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import {
 		clearActiveMediaDrag,

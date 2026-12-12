@@ -29,7 +29,7 @@ OpenPost serves solo founders and creators who do not want to waste time. Small 
 - `InlineNotice`: error and warning that need action. Success goes through toast. Info rarely.
 - `EmptyState`: one short title, at most one line of help, and an action when one exists.
 - Rows: one line, title first, status as a quiet badge, metadata in muted text. Hide zero counts.
-- Tooltips are rare. A pointer moving across a page should almost never raise one. Use the shared `Tip` (`#lib/components/ui/tooltip/index.ts`) and never a native `title` for a user-facing hint. One provider in the root layout opens the first tooltip after a 700 ms pause and its neighbours at once.
+- Tooltips are rare. A pointer moving across a page should almost never raise one. Use the shared `Tip` (`@openpost/ui/components/tooltip`) and never a native `title` for a user-facing hint. One provider in the root layout opens the first tooltip after a 700 ms pause and its neighbours at once.
   - Judge each one as a user would: a control someone clicks often, or whose icon they already know, never gets one. Having a shortcut is not a reason; shortcuts live in the shortcuts dialog.
   - Editor tools whose icon names a specialist idea (ripple trim, linked selection, mark in and out, corner pin, white point): its name, shortcut and one short sentence as `hint`.
   - Truncated names: the full text, only when cut off (`TruncatedText`, `TruncatedName`).

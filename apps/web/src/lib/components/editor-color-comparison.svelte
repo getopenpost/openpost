@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { Slider } from '#lib/components/ui/slider/index.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Slider } from '@openpost/ui/components/slider';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type { EditorColorComparisonMode } from '#lib/editor-color-grade/controls.ts';
 
 	let {

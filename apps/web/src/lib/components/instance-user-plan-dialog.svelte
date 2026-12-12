@@ -3,13 +3,13 @@
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
 	import type { components } from '#lib/api/types.js';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
-	import { Badge } from '#lib/components/ui/badge/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { Badge } from '@openpost/ui/components/badge';
+	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import * as Select from '#lib/components/ui/select/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import * as Select from '@openpost/ui/components/select';
+	import { Label } from '@openpost/ui/components/label';
 	import { m } from '#lib/paraglide/messages.js';
 	import { client } from '#lib/api/client.ts';
 	import {

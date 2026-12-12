@@ -4,7 +4,7 @@ import type {
 	ThemeMotionRecipeName,
 	ThemeSchemeManifest,
 	ThemeTypographyRole
-} from '#lib/themes/index.ts';
+} from '@openpost/ui/themes/index';
 import type { ThemeEditorSection } from './theme-editor-model';
 
 export type ThemeEditorPanel = ThemeEditorSection | 'icons' | 'assets' | 'revisions';

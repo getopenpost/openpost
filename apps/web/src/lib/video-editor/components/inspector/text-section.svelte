@@ -15,10 +15,10 @@
 	} from '#lib/components/editor-density/index.ts';
 	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
 	import EditorFontPicker from '#lib/components/editor-font-picker.svelte';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import { Textarea } from '@openpost/ui/components/textarea';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import {
 		animatedPropertyGesture,

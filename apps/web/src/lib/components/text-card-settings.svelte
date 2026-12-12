@@ -8,10 +8,10 @@
 	} from '#lib/text-cards.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import AppSelect from './app-select.svelte';
-	import ColorPicker from './color-picker.svelte';
+	import ColorPicker from '@openpost/ui/components/color-picker';
 	import TextCardPreview from './text-card-preview.svelte';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Label } from '@openpost/ui/components/label';
 	import Disclosure from '#lib/components/disclosure.svelte';
 
 	let {

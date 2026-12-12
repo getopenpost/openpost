@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { Tabs, TabsList, TabsTrigger } from '#lib/components/ui/tabs/index.ts';
+	import { Tabs, TabsList, TabsTrigger } from '@openpost/ui/components/tabs';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { page } from '$app/state';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import RepostAutomationSettings from '#lib/components/repost-automation-settings.svelte';
 	import RepostHistory from '#lib/workflows/repost-history.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	let tab = $state<'configure' | 'runs'>('configure');
 	const workspaceID = $derived(workspaceCtx.currentWorkspace?.id ?? '');

@@ -13,7 +13,7 @@
 		type PreparedToolDraft
 	} from '#lib/composer/tool-draft-storage.ts';
 	import InlineNotice from './inline-notice.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {

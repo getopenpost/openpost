@@ -1,7 +1,7 @@
 <script lang="ts">
 	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { cn, getPlatformName } from '#lib/utils.ts';
 
 	/**

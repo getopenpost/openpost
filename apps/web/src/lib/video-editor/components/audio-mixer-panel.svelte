@@ -1,7 +1,7 @@
 <script lang="ts">
 	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { onDestroy, onMount } from 'svelte';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { m } from '#lib/paraglide/messages.js';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import { commandHistory } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
@@ -27,7 +27,7 @@
 		mixerGainToDb,
 		type MeterBallistics
 	} from '#lib/video-editor/audio/mixer-utils.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { isTrackEffectivelyLocked } from '#lib/video-editor/timeline/utils/track-groups.ts';
 	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
 	import { defineEditorCommand } from '#lib/video-editor/commands/types.ts';

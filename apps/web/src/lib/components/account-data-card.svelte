@@ -3,13 +3,13 @@
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
 	import { resolveAppPath } from '#lib/app-path.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
-	import * as Collapsible from '#lib/components/ui/collapsible/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
+	import { Label } from '@openpost/ui/components/label';
+	import * as Collapsible from '@openpost/ui/components/collapsible';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import DeleteAccountDialog from '#lib/components/delete-account-dialog.svelte';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { client, type AccountDeletionImpact } from '#lib/api/client.ts';
 	import { acquireReauthGrant } from '#lib/auth/reauth.ts';
 	import { invalidatePasswordChangeDependencies } from '#lib/query/auth.ts';

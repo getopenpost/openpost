@@ -6,8 +6,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import type { MediaMetadata } from '@openpost/editor-shared/media';
-	import * as Sheet from '#lib/components/ui/sheet/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Sheet from '@openpost/ui/components/sheet';
+	import { Button } from '@openpost/ui/components/button';
 	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { m } from '#lib/paraglide/messages.js';

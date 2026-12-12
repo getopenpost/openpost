@@ -16,14 +16,14 @@
 	 */
 	import { onMount, untrack, type Snippet } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Input } from '@openpost/ui/components/input';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
 	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';
 	import { EditorSlider } from '#lib/components/editor-density/index.ts';
-	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import * as ContextMenu from '@openpost/ui/components/context-menu';
 	import type {
 		EasingConfig,
 		EasingType,

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { message, onretry }: { message: string; onretry: () => void } = $props();

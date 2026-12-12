@@ -3,8 +3,8 @@
 	import { publicationBuildQueryOptions } from '@openpost/query-catalog';
 	import { publicationBuildQueryAPI } from '#lib/query/publication-builds.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import DataView from './data-view.svelte';
 	import { m } from '#lib/paraglide/messages.js';

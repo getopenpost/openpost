@@ -5,10 +5,10 @@
 -->
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import { formatMediaDuration } from '../../media/library-view';
 	import { formatBytes } from '#lib/byte-size.ts';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import type { ExportPreflightCheck } from '../../media/export-preflight';
 	import { codecLabel } from './export-reasons';
 

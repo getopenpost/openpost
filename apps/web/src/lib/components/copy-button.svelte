@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Textarea } from '@openpost/ui/components/textarea';
 	import { onDestroy } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { writeClipboardText } from '#lib/clipboard.ts';
-	import type { ButtonProps } from '#lib/components/ui/button/index.ts';
+	import type { ButtonProps } from '@openpost/ui/components/button';
 	import AsyncActionButton, { type AsyncActionState } from './async-action-button.svelte';
 
 	type Props = Pick<

@@ -4,20 +4,20 @@
 	import { repostAutomationQueryOptions } from '@openpost/query-catalog';
 	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
 	import { QueryProjectionTracker } from '#lib/query/projection.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Input } from '@openpost/ui/components/input';
+	import { Label } from '@openpost/ui/components/label';
 	import AccountPickerList from '#lib/components/account-picker/list.svelte';
 	import AccountPickerRow from '#lib/components/account-picker/row.svelte';
 	import AccountPickerSelectAll from '#lib/components/account-picker/select-all.svelte';
 	import RepostStageEditor from '#lib/components/repost-stage-editor.svelte';
-	import * as Popover from '#lib/components/ui/popover/index.ts';
-	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
-	import * as Select from '#lib/components/ui/select/index.ts';
+	import * as Popover from '@openpost/ui/components/popover';
+	import * as RadioGroup from '@openpost/ui/components/radio-group';
+	import * as Select from '@openpost/ui/components/select';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 
 	type RepostOverride = components['schemas']['Override'];
 	type RepostRule = components['schemas']['Rule'];

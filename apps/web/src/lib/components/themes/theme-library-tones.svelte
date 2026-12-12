@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
-	import type { ThemeToneId } from '#lib/themes/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import type { ThemeToneId } from '@openpost/ui/themes/index';
 	import type { ThemeReference } from './theme-library-model';
 
 	/** The background tone for a built-in style whose background is tinted. */

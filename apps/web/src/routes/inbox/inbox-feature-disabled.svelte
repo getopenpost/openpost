@@ -2,9 +2,9 @@
 <script lang="ts">
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { ThemeIconRole } from '#lib/themes/index.ts';
+	import type { ThemeIconRole } from '@openpost/ui/themes/index';
 
 	let {
 		testId,

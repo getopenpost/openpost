@@ -10,11 +10,11 @@
 </script>
 
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { Handle, Position, type Node, type NodeProps } from '@xyflow/svelte';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import NodeIcon from './node-icon.svelte';
-	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import * as ContextMenu from '@openpost/ui/components/context-menu';
 	import { m } from '#lib/paraglide/messages.js';
 	let { data: info, selected }: NodeProps<Node<WorkflowNodeData>> = $props();
 	const ports = $derived<Port[]>(info.branch ? ['then', 'else'] : ['after']);

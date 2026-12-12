@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The one onboarding question: what opens first. Owners answer it while
 	// creating a workspace; invitees answer it after joining one.
-	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
+	import * as RadioGroup from '@openpost/ui/components/radio-group';
 	import { m } from '#lib/paraglide/messages.js';
 	import { sidebarPreferences } from '#lib/stores/sidebar-preferences.svelte.ts';
 

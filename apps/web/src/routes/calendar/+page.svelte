@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { formatClockHour, formatClockTime } from '#lib/relative-time.ts';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import PublicationViewSwitch from '#lib/components/publication-view-switch.svelte';
 	import { goto } from '$app/navigation';
-	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { SvelteDate, SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
@@ -51,12 +51,12 @@
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import * as Popover from '#lib/components/ui/popover/index.ts';
-	import * as Sheet from '#lib/components/ui/sheet/index.ts';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import { Badge } from '@openpost/ui/components/badge';
+	import { Button } from '@openpost/ui/components/button';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import * as Popover from '@openpost/ui/components/popover';
+	import * as Sheet from '@openpost/ui/components/sheet';
+	import * as Tooltip from '@openpost/ui/components/tooltip';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { formatSocialAccountName } from '#lib/utils.ts';
 	import { workspaceColor } from '#lib/workspace-color.ts';

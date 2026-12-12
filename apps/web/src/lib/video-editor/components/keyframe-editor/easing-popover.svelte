@@ -5,12 +5,12 @@
 	 * Portalled with collision flipping; Esc closes and focus returns to the
 	 * anchor. Every choice applies to all targeted segments at once.
 	 */
-	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import * as Popover from '@openpost/ui/components/popover';
 	import { ScrubField } from '#lib/components/editor-density/index.ts';
 	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Input } from '@openpost/ui/components/input';
+	import { Tip } from '@openpost/ui/components/tooltip';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import type {
 		BezierControlPoints,

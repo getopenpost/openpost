@@ -3,8 +3,8 @@
 	import { onDestroy } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Textarea } from '@openpost/ui/components/textarea';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import PreferencesPanel from './preferences-panel.svelte';
 	import { client } from '#lib/api/client.ts';

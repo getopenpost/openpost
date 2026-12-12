@@ -5,7 +5,7 @@
 	inspector fields written as one undo entry per gesture.
 -->
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import {
 		ColorRow,
 		ControlRow,
@@ -16,7 +16,7 @@
 	} from '#lib/components/editor-density/index.ts';
 	import EditorFontPicker from '#lib/components/editor-font-picker.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
 	import {
 		numberFieldGesture,

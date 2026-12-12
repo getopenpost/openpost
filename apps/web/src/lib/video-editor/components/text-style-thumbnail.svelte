@@ -4,7 +4,7 @@
 	poster sits behind the sample so the style is judged on the user's footage.
 -->
 <script lang="ts">
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { selectedClipPosterUrl } from './gallery/selected-clip-poster';
 
 	let {

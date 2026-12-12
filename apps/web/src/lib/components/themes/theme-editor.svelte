@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import * as Select from '#lib/components/ui/select/index.ts';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '@openpost/ui/components/input';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import * as Select from '@openpost/ui/components/select';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { Textarea } from '@openpost/ui/components/textarea';
+	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { EditorHistory } from '#lib/editor-history.ts';
 	import { getCurrentLocale, onLocaleChange } from '#lib/i18n.ts';
@@ -27,7 +27,7 @@
 		type ThemeTypographyRole,
 		type WebResolvedTheme,
 		type WebThemeRuntime
-	} from '#lib/themes/index.ts';
+	} from '@openpost/ui/themes/index';
 	import ThemePreview, {
 		THEME_PREVIEW_SCENES,
 		type ThemePreviewScene,

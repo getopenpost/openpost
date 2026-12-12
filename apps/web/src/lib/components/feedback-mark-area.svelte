@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import {
 		areaBetween,
 		isMarkableArea,
@@ -7,7 +7,7 @@
 		type FeedbackShot
 	} from '#lib/feedback-capture.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 
 	interface Props {
 		shot: FeedbackShot;

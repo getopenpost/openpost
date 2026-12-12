@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Panel, useSvelteFlow } from '@xyflow/svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 
 	const flow = useSvelteFlow();

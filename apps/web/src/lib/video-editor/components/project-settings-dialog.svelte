@@ -8,7 +8,7 @@
 	 * `onsaved` runs after a change was saved (stored) or applied to the live
 	 * project (open); it does not run when nothing changed.
 	 */
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
 	import { m } from '#lib/paraglide/messages.js';
 	import ProjectSettingsForm, { type ProjectSettingsTarget } from './project-settings-form.svelte';
 

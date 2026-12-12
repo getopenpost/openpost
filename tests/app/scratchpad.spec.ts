@@ -743,6 +743,67 @@ test("a slow capture never replaces the writer opened afterwards", async ({ page
   await expect(editor).toHaveValue("Keep editing this one");
 });
 
+test("quick voice setup keeps a pending example after saving in the full editor", async ({
+  page,
+  request,
+}) => {
+  const auth = await registerUser(request, `voice-resume-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Studio");
+  const profiles = async () =>
+    (
+      await request.get("/api/v1/voice-profiles?workspace_id=" + workspace.id, {
+        headers: { Authorization: "Bearer " + auth.token },
+      })
+    ).json();
+  const [original] = await profiles();
+  await authenticatePage(page, auth.token);
+  await page.goto("/voice-profiles");
+  const pending = "I spent the morning fixing our exports.";
+  const detailed = "Three clicks became one.";
+  const field = page.getByLabel("Your post", { exact: true });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await field.fill(pending);
+  await button("Set up in detail").click();
+  await button("Add an example").click();
+  await page.getByLabel("Example 1", { exact: true }).fill(detailed);
+  await button("Save").click();
+  await expect(field).toHaveValue(pending);
+  await expect
+    .poll(profiles)
+    .toMatchObject([{ id: original.id, definition: { examples: [{ text: detailed }] } }]);
+  await button("Save to voice").click();
+  await expect
+    .poll(profiles)
+    .toMatchObject([
+      { id: original.id, definition: { examples: [{ text: detailed }, { text: pending }] } },
+    ]);
+  await expect(field).toBeHidden();
+});
+
+test("quick voice setup can be dismissed after creating a separate voice", async ({
+  page,
+  request,
+}) => {
+  const auth = await registerUser(request, `voice-cancel-${randomUUID()}@example.com`);
+  await createWorkspace(request, auth.token, "Studio");
+  await authenticatePage(page, auth.token);
+  await page.goto("/voice-profiles");
+  const field = page.getByLabel("Your post", { exact: true });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await field.fill("Work in progress");
+  await button("New voice").click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Personal");
+  await button("Create voice").click();
+  await expect(field).toHaveValue("Work in progress");
+  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveAttribute(
+    "placeholder",
+    "Studio",
+  );
+  await button("Cancel").click();
+  await expect(field).toBeHidden();
+  await expect(page.getByRole("button", { name: /Personal/ })).toBeVisible();
+});
+
 test("quick voice setup preserves another writer's example on retry", async ({ page, request }) => {
   const auth = await registerUser(request, `voice-conflict-${randomUUID()}@example.com`);
   const workspace = await createWorkspace(request, auth.token, "Atelier");

@@ -57,7 +57,7 @@
 	let error = $state('');
 
 	export function newVoice(): void {
-		editing = 'new';
+		openEditor('new');
 	}
 
 	function accountCount(profile: VoiceProfile): number {
@@ -91,13 +91,13 @@
 	}
 
 	// Workspaces start with an empty default. Teach that same voice so assignments survive.
-	let retryVoiceId = $derived.by(() => {
+	let starterVoiceId = $derived.by(() => {
 		void workspaceId;
 		return '';
 	});
 	const starter = $derived(
-		retryVoiceId
-			? voices.find((voice) => voice.id === retryVoiceId)
+		starterVoiceId
+			? voices.find((voice) => voice.id === starterVoiceId)
 			: voices.length === 1 &&
 				  voices[0]?.is_default &&
 				  !voices[0].definition.examples?.length &&
@@ -115,7 +115,7 @@
 		starterExamples.some((example) => example.text === starterText.trim())
 	);
 	const starterFull = $derived(starterExamples.length >= 20 && !alreadySaved);
-	const missingStarter = $derived(Boolean(retryVoiceId && !starter));
+	const missingStarter = $derived(Boolean(starterVoiceId && !starter));
 	const chooseReplacement = $derived(missingStarter && voices.length > 0);
 	const canSaveStarter = $derived(
 		canEdit &&
@@ -125,6 +125,27 @@
 			!starterFull &&
 			!chooseReplacement
 	);
+
+	function openEditor(id: string) {
+		// Saving in the full editor can make an empty default ineligible for quick start.
+		if (starterText.trim() && starter) starterVoiceId = starter.id;
+		editing = id;
+	}
+
+	function editorSaved(saved: VoiceProfile) {
+		// If there was no voice yet, the editor just created the first one.
+		if (starterText.trim() && !starterVoiceId) starterVoiceId = saved.id;
+		editing = '';
+	}
+
+	function resetStarter() {
+		starterVoiceId = '';
+		starterText = '';
+		starterName = '';
+		starterPlatform = undefined;
+		starterPicking = false;
+		error = '';
+	}
 
 	async function createStarter() {
 		const text = starterText.trim();
@@ -158,7 +179,7 @@
 			)
 				return;
 			if (voice && (result.response.status === 409 || result.response.status === 404)) {
-				retryVoiceId = voice.id;
+				starterVoiceId = voice.id;
 				const latest = await profiles.refetch();
 				if (workspace !== workspaceId) return;
 				if (latest.error) throw latest.error;
@@ -170,10 +191,7 @@
 			}
 			await queryClient.invalidateQueries({ queryKey: voiceProfileQueryKeys.list(workspace) });
 			if (workspace !== workspaceId) return;
-			retryVoiceId = '';
-			starterText = '';
-			starterName = '';
-			starterPlatform = undefined;
+			resetStarter();
 			showToast(m.ideate_voice_saved(), 'success');
 		} catch (cause) {
 			if (workspace === workspaceId) error = toUserMessage(cause, m.ideate_voice_save_failed());
@@ -218,12 +236,7 @@
 			{editingProfile?.name ?? m.ideate_new_voice()}
 		</h2>
 		{#key editing}
-			<VoiceProfileEditor
-				{workspaceId}
-				profile={editingProfile}
-				{canEdit}
-				onSaved={() => (editing = '')}
-			/>
+			<VoiceProfileEditor {workspaceId} profile={editingProfile} {canEdit} onSaved={editorSaved} />
 		{/key}
 	</div>
 {:else}
@@ -246,7 +259,7 @@
 			<PageLoading layout="list" items={3} label={m.common_loading()} />
 		{:else if voices.length === 0 && !canEdit}
 			<EmptyState themeIconRole="edit" title={m.ideate_voice_empty()} variant="dashed" />
-		{:else if canEdit && (!profiles.error || retryVoiceId) && (voices.length === 0 || starter || missingStarter)}
+		{:else if canEdit && (!profiles.error || starterVoiceId) && (voices.length === 0 || starter || missingStarter)}
 			<form
 				class="grid max-w-2xl gap-4 rounded-xl border p-4 sm:p-6"
 				aria-labelledby="voice-start-heading"
@@ -319,7 +332,7 @@
 									disabled={busy}
 									onclick={() => {
 										starterName = '';
-										retryVoiceId = voice.id;
+										starterVoiceId = voice.id;
 										error = '';
 									}}>{m.create_voice_start_use({ name: voice.name })}</Button
 								>
@@ -329,8 +342,8 @@
 				{:else if starterFull}
 					<InlineNotice tone="warning" message={m.create_voice_start_full_examples()} />
 				{/if}
-				{#if !chooseReplacement}
-					<div class="flex flex-wrap items-center gap-3">
+				<div class="flex flex-wrap items-center gap-3">
+					{#if !chooseReplacement}
 						<Button type="submit" disabled={!canSaveStarter} aria-busy={busy}
 							>{starter ? m.create_voice_remember_save() : m.ideate_voice_create()}</Button
 						>
@@ -338,11 +351,16 @@
 							type="button"
 							variant={starterFull ? 'outline' : 'ghost'}
 							disabled={busy}
-							onclick={() => (editing = starter?.id ?? 'new')}
+							onclick={() => openEditor(starter?.id ?? 'new')}
 							>{starterFull ? m.create_voice_start_manage() : m.create_voice_start_full()}</Button
 						>
-					</div>
-				{/if}
+					{/if}
+					{#if starterVoiceId}
+						<Button type="button" variant="ghost" disabled={busy} onclick={resetStarter}
+							>{m.common_cancel()}</Button
+						>
+					{/if}
+				</div>
 			</form>
 		{:else}
 			<section class="grid gap-2" aria-labelledby="voice-list-heading">

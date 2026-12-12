@@ -31,7 +31,7 @@ export type KnownDestination = {
   platform?: string | null;
 };
 
-export function isPublicationDestination(account: KnownDestination): boolean {
+export function isPublicationDestination(account: Pick<KnownDestination, "platform">): boolean {
   return account.platform !== "whatsapp";
 }
 
@@ -49,10 +49,12 @@ export type SocialSetLike = {
   id: string;
   name?: string | null;
   is_default?: boolean | null;
+  accounts?: readonly SocialSetAccountLike[] | null;
 };
 
 export type SocialSetAccountLike = {
   social_account_id: string;
+  platform?: string | null;
 };
 
 /**
@@ -74,38 +76,44 @@ export function orderedSocialSets<T extends SocialSetLike>(sets: readonly T[]): 
   return [...sets].sort((a, b) => Number(b.is_default === true) - Number(a.is_default === true));
 }
 
-/**
- * Selection for an applied set: member ids in authored order, deduplicated,
- * with no publishability filtering. Members whose account is gone stay in the
- * selection so the drawer renders them as explicit, removable rows (via
- * {@link reconcileDestinationSelection}) instead of silently reducing the
- * set. Callers send only `selectable` to the server.
- */
+/** Set members carry their platform even when the account catalogue is offline. */
 export function applySocialSetSelection(accounts: readonly SocialSetAccountLike[]): string[] {
-  const seen = new Set<string>();
-  const selection: string[] = [];
-  for (const account of accounts) {
-    if (seen.has(account.social_account_id)) continue;
-    seen.add(account.social_account_id);
-    selection.push(account.social_account_id);
-  }
-  return selection;
+  return [
+    ...new Set(accounts.filter(isPublicationDestination).map((row) => row.social_account_id)),
+  ];
 }
 
-/**
- * Split a destination selection into ids the workspace can still publish to
- * and ids whose account is gone (disconnected) but still has an authored
- * rendition. Unknown ids never survive into `selectable`, so callers can send
- * it to the rendition upsert without tripping the server's active-account
- * check, while `unavailable` keeps every dropped id visible for an explicit,
- * removable drawer row instead of a silent delete.
- */
+/** Only an untouched selection uses the default set or, without sets, all accounts. */
+export function publicationDestinations(
+  accounts: readonly KnownDestination[] | undefined,
+  sets: readonly SocialSetLike[] | undefined,
+  selected: Iterable<string> | null,
+  socialSetId: string,
+  renditions?: readonly StoredDestinationRendition[] | null,
+) {
+  // Generation can run on open. Wait for the set list before defaulting to all accounts.
+  if (selected === null && sets) {
+    const defaultSet = sets.find((set) => set.is_default) ?? sets[0];
+    if (defaultSet) {
+      socialSetId = defaultSet.id;
+      selected = applySocialSetSelection(defaultSet.accounts ?? []);
+    } else {
+      selected = accounts?.map((account) => account.id) ?? [];
+    }
+  }
+  return {
+    activeSetId: socialSetId,
+    ...reconcileDestinationSelection(selected ?? [], accounts, renditions),
+  };
+}
+
+/** Keep disconnected rows in authored order. Only confirmed accounts can be submitted. */
 export function reconcileDestinationSelection(
   selected: Iterable<string>,
-  known: readonly KnownDestination[],
+  known: readonly KnownDestination[] | undefined,
   renditions?: readonly StoredDestinationRendition[] | null,
-): { selectable: string[]; unavailable: UnavailableDestination[] } {
-  const knownIds = new Set(known.filter(isPublicationDestination).map((account) => account.id));
+) {
+  const accounts = new Map(known?.map((account) => [account.id, account]));
   const platformByAccount = new Map<string, string>();
   for (const rendition of renditions ?? []) {
     if (rendition.social_account_id && rendition.platform) {
@@ -114,17 +122,19 @@ export function reconcileDestinationSelection(
       }
     }
   }
-  const seen = new Set<string>();
+  const selectedIds: string[] = [];
   const selectable: string[] = [];
   const unavailable: UnavailableDestination[] = [];
-  for (const accountId of selected) {
-    if (seen.has(accountId)) continue;
-    seen.add(accountId);
-    if (knownIds.has(accountId)) {
+  for (const accountId of new Set(selected)) {
+    const account = accounts.get(accountId);
+    const platform = account?.platform ?? platformByAccount.get(accountId) ?? "";
+    if (!isPublicationDestination({ platform })) continue;
+    selectedIds.push(accountId);
+    if (account) {
       selectable.push(accountId);
-    } else {
-      unavailable.push({ accountId, platform: platformByAccount.get(accountId) ?? "" });
+    } else if (known) {
+      unavailable.push({ accountId, platform });
     }
   }
-  return { selectable, unavailable };
+  return { selectedIds, selectable, unavailable };
 }

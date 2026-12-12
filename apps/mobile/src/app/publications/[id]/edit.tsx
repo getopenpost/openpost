@@ -161,7 +161,8 @@ function Composer({
       celebrateOnOpen,
     });
   const { snapshot, body, scheduledAt } = draft;
-  const { activeAccounts, activeSocialSetId, toggleAccount, applySocialSet } = destinations;
+  const { selectedIds, hasDestinations, activeSocialSetId, toggleAccount, applySocialSet } =
+    destinations;
   const { statusMessage, celebrationTrigger } = generation;
   const { selectedNotices, readinessByAccount, readinessError, retryReadiness, attentionCount } =
     readiness;
@@ -314,7 +315,7 @@ function Composer({
           draft={draft}
           media={media}
           generation={generation}
-          hasDestinations={activeAccounts.size > 0}
+          hasDestinations={hasDestinations}
         />
         <ComposerAttachmentList attachments={draft.attachments} media={media} />
         <Pressable
@@ -344,7 +345,7 @@ function Composer({
                   {selectedSetLabel(
                     socialSets.data ?? [],
                     activeSocialSetId,
-                    activeAccounts.size,
+                    selectedIds.length,
                     attentionCount,
                   )}
                 </BodyText>
@@ -395,7 +396,7 @@ function Composer({
               title="Publish now"
               intent="ordinary"
               onPress={() => delivery.run("publish")}
-              disabled={delivery.pending === "publish" || activeAccounts.size === 0}
+              disabled={delivery.pending === "publish" || !hasDestinations}
             />
           ) : null}
           <Button
@@ -429,7 +430,7 @@ function Composer({
             title="Queue next slot"
             intent="focal"
             onPress={() => delivery.run("queue")}
-            disabled={delivery.pending === "queue" || activeAccounts.size === 0 || !body.trim()}
+            disabled={delivery.pending === "queue" || !hasDestinations || !body.trim()}
             loading={delivery.pending === "queue"}
             style={{ flex: 1 }}
           />
@@ -446,7 +447,7 @@ function Composer({
           <DestinationChooser
             accounts={accounts}
             socialSets={socialSets}
-            selectedIds={[...activeAccounts]}
+            selectedIds={selectedIds}
             activeSetId={activeSocialSetId}
             renditions={snapshot.renditions}
             notice={
@@ -473,7 +474,7 @@ function Composer({
         onDismiss={() => setScheduleDrawerOpen(false)}
         draft={draft}
         delivery={delivery}
-        hasDestinations={activeAccounts.size > 0}
+        hasDestinations={hasDestinations}
         actionError={actionError}
       />
       <CelebrationBurst trigger={celebrationTrigger} />

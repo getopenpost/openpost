@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import AsyncActionButton from './async-action-button.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
@@ -53,11 +52,17 @@
 		onDelete
 	}: Props = $props();
 	const blockedDescriptionId = $props.id();
+	const editing = $derived(primary.kind === 'edit');
+	const blockedReasons = $derived.by(() => {
+		if (primary.kind === 'edit' || primary.enabled || busy) return [];
+		if (primary.blockedReasons.length) return primary.blockedReasons;
+		return primary.disabledReason ? [primary.disabledReason] : [];
+	});
 </script>
 
 <div
 	class={cn('flex min-w-0 items-center justify-end gap-1.5 md:gap-2', className)}
-	data-testid={primary.kind === 'edit' ? 'composer-edit-actions' : 'composer-action-controls'}
+	data-testid={editing ? 'composer-edit-actions' : 'composer-action-controls'}
 >
 	{#if primary.kind === 'edit'}
 		<Button
@@ -88,67 +93,63 @@
 				/>{/if}
 			<span>{primary.saving ? m.common_saving() : m.common_save_changes()}</span>
 		</Button>
+	{:else if blockedReasons.length}
+		{@const { label, onBlocked } = primary}
+		<Tooltip.Root>
+			<Tooltip.Trigger>
+				{#snippet child({ props })}
+					<Button
+						{...props}
+						type="button"
+						size="sm"
+						class="h-11 min-w-0 flex-1 cursor-not-allowed gap-1.5 border-transparent bg-disabled px-3 text-disabled-foreground shadow-none hover:bg-disabled active:transform-none md:h-8 md:flex-none"
+						aria-disabled="true"
+						aria-describedby={blockedDescriptionId}
+						onclick={onBlocked}
+						data-testid="composer-primary-delivery-action"
+					>
+						<ThemeIcon role="calendar" class="size-3.5" />
+						<span class="truncate">{label}</span>
+					</Button>
+				{/snippet}
+			</Tooltip.Trigger>
+			<Tooltip.Content class="max-w-xs">
+				<ul class="space-y-1 text-sm">
+					{#each blockedReasons as reason (reason)}<li>{reason}</li>{/each}
+				</ul>
+			</Tooltip.Content>
+		</Tooltip.Root>
+		<span id={blockedDescriptionId} class="sr-only">{blockedReasons.join(' ')}</span>
 	{:else}
 		{@const schedule = primary}
-		{@const reasons =
-			schedule.blockedReasons.length > 0
-				? schedule.blockedReasons
-				: schedule.disabledReason
-					? [schedule.disabledReason]
-					: []}
-		{#if !schedule.enabled && !busy && reasons.length > 0}
-			<Tooltip.Root>
-				<Tooltip.Trigger>
-					{#snippet child({ props })}
-						<Button
-							{...props}
-							type="button"
-							size="sm"
-							class="h-11 min-w-0 flex-1 cursor-not-allowed gap-1.5 border-transparent bg-disabled px-3 text-disabled-foreground shadow-none hover:bg-disabled active:transform-none md:h-8 md:flex-none"
-							aria-disabled="true"
-							aria-describedby={blockedDescriptionId}
-							onclick={schedule.onBlocked}
-							data-testid="composer-primary-delivery-action"
-						>
-							<ThemeIcon role="calendar" class="size-3.5" />
-							<span class="truncate">{schedule.label}</span>
-						</Button>
-					{/snippet}
-				</Tooltip.Trigger>
-				<Tooltip.Content class="max-w-xs">
-					<ul class="space-y-1 text-sm">
-						{#each reasons as reason (reason)}<li>{reason}</li>{/each}
-					</ul>
-				</Tooltip.Content>
-			</Tooltip.Root>
-			<span id={blockedDescriptionId} class="sr-only">{reasons.join(' ')}</span>
-		{:else}
-			<Tip label={schedule.enabled ? '' : schedule.disabledReason}>
-				{#snippet trigger(tipProps)}
-					<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
-					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-					<span
-						{...tipProps}
-						tabindex={!schedule.enabled ? 0 : undefined}
-						class="inline-flex min-w-0 flex-1 md:flex-none"
-					>
-						<AsyncActionButton
-							type="button"
-							size="sm"
-							class="h-11 min-w-0 flex-1 gap-1.5 px-3 md:h-8 md:flex-none"
-							disabled={!schedule.enabled}
-							state={busy || schedule.busy ? 'pending' : 'idle'}
-							onclick={schedule.onQuickSchedule}
-							label={schedule.label}
-							icon="calendar"
-							announce={false}
-							data-testid="composer-primary-delivery-action"
-						/>
-					</span>
-				{/snippet}
-			</Tip>
-		{/if}
+		<Tooltip.Tip label={schedule.enabled ? '' : schedule.disabledReason}>
+			{#snippet trigger(tipProps)}
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<span
+					{...tipProps}
+					tabindex={!schedule.enabled ? 0 : undefined}
+					class="inline-flex min-w-0 flex-1 md:flex-none"
+				>
+					<AsyncActionButton
+						type="button"
+						size="sm"
+						class="h-11 min-w-0 flex-1 gap-1.5 px-3 md:h-8 md:flex-none"
+						disabled={!schedule.enabled}
+						state={busy || schedule.busy ? 'pending' : 'idle'}
+						onclick={schedule.onQuickSchedule}
+						label={schedule.label}
+						icon="calendar"
+						announce={false}
+						data-testid="composer-primary-delivery-action"
+					/>
+				</span>
+			{/snippet}
+		</Tooltip.Tip>
 	{/if}
+	{@render deliveryMenu()}
+</div>
+
+{#snippet deliveryMenu()}
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
@@ -160,28 +161,24 @@
 					class="size-11 shrink-0 md:size-8"
 					disabled={busy || deleting}
 					aria-label={m.compose_other_ways_to_publish()}
-					data-testid={primary.kind === 'edit' ? 'composer-edit-menu' : 'composer-delivery-menu'}
+					data-testid={editing ? 'composer-edit-menu' : 'composer-delivery-menu'}
 				>
 					<ThemeIcon role="chevron-down" class="size-3.5" />
 				</Button>
 			{/snippet}
 		</DropdownMenu.Trigger>
-		<DropdownMenu.Content class={primary.kind === 'edit' ? 'w-60' : 'w-64'} align="end">
+		<DropdownMenu.Content class={editing ? 'w-60' : 'w-64'} align="end">
 			{#if primary.kind === 'schedule'}
 				<DropdownMenu.Item
 					disabled={!canOpenSchedule}
-					reason={canOpenSchedule ? undefined : primary.disabledReason}
+					reason={primary.disabledReason}
 					onSelect={onSchedule}
 				>
 					<ThemeIcon role="calendar" class="size-4" />
 					{scheduleLabel}
 				</DropdownMenu.Item>
 			{/if}
-			<DropdownMenu.Item
-				disabled={!canPublish}
-				reason={canPublish ? undefined : publishDisabledReason}
-				onSelect={onPublish}
-			>
+			<DropdownMenu.Item disabled={!canPublish} reason={publishDisabledReason} onSelect={onPublish}>
 				<ThemeIcon role="send" class="size-4" />
 				{m.compose_publish_now()}
 			</DropdownMenu.Item>
@@ -209,4 +206,4 @@
 			{/if}
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
-</div>
+{/snippet}

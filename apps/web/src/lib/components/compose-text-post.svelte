@@ -5058,13 +5058,17 @@
 {/snippet}
 
 {#snippet deliveryActions(className?: string)}
+	{@const hasSchedule = selectedDate && selectedTime}
+	{@const scheduleLabel = autoSavesDraft || hasSchedule ? formatScheduledDisplay() : ''}
+	{@const queueLabel = queueSlotLabel
+		? m.compose_queue_at_slot({ schedule: queueSlotLabel })
+		: m.compose_queue_next_slot()}
+	{@const busy = isSubmitting || isSaving || (autoSavesDraft && deliveryFeedback.length > 0)}
 	{#key autoSavesDraft}
-		{@const hasSchedule = selectedDate && selectedTime}
-		{@const scheduleLabel = autoSavesDraft || hasSchedule ? formatScheduledDisplay() : ''}
 		<ComposerPublishActions
 			class={className}
 			{scheduleLabel}
-			busy={isSubmitting || isSaving || (autoSavesDraft && deliveryFeedback.length > 0)}
+			{busy}
 			deleting={isDeleting}
 			canOpenSchedule={selectedWorkspaceSettingsReady}
 			canPublish={immediate.enabled}
@@ -5077,9 +5081,7 @@
 						kind: 'schedule',
 						label: hasSchedule
 							? m.compose_schedule_selected_time({ schedule: scheduleLabel })
-							: queueSlotLabel
-								? m.compose_queue_at_slot({ schedule: queueSlotLabel })
-								: m.compose_queue_next_slot(),
+							: queueLabel,
 						busy: suggestingSlot,
 						enabled: canQuickSchedule,
 						disabledReason: scheduleDisabledReason,

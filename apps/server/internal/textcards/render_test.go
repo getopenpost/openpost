@@ -233,6 +233,21 @@ func TestLayoutPaginatesWithoutDroppingTextAndBoundsWork(t *testing.T) {
 	require.ErrorContains(t, err, "2200")
 }
 
+func TestLayoutCountsBlankLinesAtCarouselLimit(t *testing.T) {
+	t.Parallel()
+	// At the minimum size, feed cards fit 17 lines and stories fit 29.
+	for profile, perPage := range map[string]int{"instagram.feed": 17, "instagram.story": 29} {
+		body := "first" + strings.Repeat("\n", 10*perPage-1) + "last"
+		pages, err := Layout(body, profile)
+		require.NoError(t, err)
+		require.Len(t, pages, 10)
+		require.Len(t, pages[9].lines, perPage)
+		require.NotEmpty(t, pages[9].lines[perPage-1].runs)
+		_, err = Layout(body+"\noverflow", profile)
+		require.ErrorContains(t, err, "more than 10 images")
+	}
+}
+
 func TestEllipsizeLabelTruncatesClippedIdentity(t *testing.T) {
 	t.Parallel()
 	faces, err := newFaces()

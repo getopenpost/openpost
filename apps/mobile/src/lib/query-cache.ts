@@ -1,26 +1,15 @@
 import type { QueryClient } from "@tanstack/react-query";
-import type { components } from "@openpost/api-contract";
 import {
-  requirePublicationWorkspace,
+  openPostQueryKeys,
+  publicationRefreshKeys,
   seedPublicationDetail,
-  type PublicationListCacheContext,
+  type Publication,
+  type PublicationRefreshRequest,
   type QueryPageResult,
 } from "@openpost/query-catalog";
-import {
-  mobileQueryDimensions,
-  publicationRefreshKeys,
-  queryKeys,
-  type PublicationRefreshRequest,
-} from "./query-policy";
-import { queryActorScopeIsCurrent, type WorkspaceQueryScope } from "./query-session";
+import { mobileQueryDimensions, queryKeys } from "./query-policy";
 
-export {
-  capturePublicationListCacheContext,
-  requirePublicationWorkspace,
-} from "@openpost/query-catalog";
-export type { PublicationListCacheContext } from "@openpost/query-catalog";
-
-export type Publication = components["schemas"]["PublicationResponse"];
+export type { Publication } from "@openpost/query-catalog";
 
 export type CachedPublication = {
   data: Publication;
@@ -35,8 +24,8 @@ export function findCachedPublication(
   let match: CachedPublication | undefined;
   const queryCache = queryClient.getQueryCache();
   const queries = [
-    ...queryCache.findAll({ queryKey: queryKeys.publicationLists(workspaceId) }),
-    ...queryCache.findAll({ queryKey: queryKeys.calendar(workspaceId) }),
+    ...queryCache.findAll({ queryKey: openPostQueryKeys.publications.list(workspaceId) }),
+    ...queryCache.findAll({ queryKey: openPostQueryKeys.calendar.all(workspaceId) }),
   ];
 
   for (const query of queries) {
@@ -60,37 +49,12 @@ function cachedPublications(data: unknown): Publication[] | undefined {
   return data.items as Publication[];
 }
 
-export function cachePublication(
-  queryClient: QueryClient,
-  workspaceId: string,
-  publication: Publication,
-  listContext?: PublicationListCacheContext,
-): void {
-  seedPublicationDetail(queryClient, publication, workspaceId, listContext);
-}
-
-export function cachePublicationDetails(
-  queryClient: QueryClient,
-  scope: WorkspaceQueryScope,
-  publications: Publication[],
-  listContext: PublicationListCacheContext,
-): Publication[] {
-  const validated = publications.map((publication) =>
-    requirePublicationWorkspace(publication, scope.workspaceId),
-  );
-  if (!queryActorScopeIsCurrent(scope)) return validated;
-  for (const publication of validated) {
-    cachePublication(queryClient, scope.workspaceId, publication, listContext);
-  }
-  return validated;
-}
-
 export function cacheCreatedPublication(
   queryClient: QueryClient,
   workspaceId: string,
   publication: Publication,
 ): void {
-  cachePublication(queryClient, workspaceId, publication);
+  seedPublicationDetail(queryClient, publication, workspaceId);
   queryClient.setQueryData<QueryPageResult<Publication>>(
     queryKeys.publicationActivity(workspaceId, "draft"),
     (current) => {
@@ -113,8 +77,6 @@ export async function invalidatePublicationData(
   request: PublicationRefreshRequest,
 ): Promise<void> {
   await Promise.all(
-    publicationRefreshKeys(request).map(({ queryKey, exact }) =>
-      queryClient.invalidateQueries({ queryKey, exact }),
-    ),
+    publicationRefreshKeys(request).map((filter) => queryClient.invalidateQueries(filter)),
   );
 }

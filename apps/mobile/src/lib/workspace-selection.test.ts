@@ -1,35 +1,10 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 
 import type { WorkspaceSelectionState } from "./workspace-selection";
 
-type Deferred<T> = {
-  promise: Promise<T>;
-  resolve: (value: T | PromiseLike<T>) => void;
-};
+import { mockSecureStore, SERVER_KEY, TOKEN_KEY, WORKSPACE_KEY } from "./testing/secure-store";
 
-type StoreOperation = { kind: "set" | "delete"; key: string; value?: string };
-
-const TOKEN_KEY = "openpost.auth.token";
-const WORKSPACE_KEY = "openpost.workspace.id";
-const SERVER_KEY = "openpost.server.baseUrl";
-const values = new Map<string, string>();
-let pendingWrite: (StoreOperation & { started: Deferred<void>; release: Deferred<void> }) | null =
-  null;
-let failingWrite: StoreOperation | null = null;
-
-mock.module("expo-secure-store", () => ({
-  getItemAsync: async (key: string) => values.get(key) ?? null,
-  setItemAsync: async (key: string, value: string) => {
-    await pauseWrite({ kind: "set", key, value });
-    failWrite({ kind: "set", key, value });
-    values.set(key, value);
-  },
-  deleteItemAsync: async (key: string) => {
-    await pauseWrite({ kind: "delete", key });
-    failWrite({ kind: "delete", key });
-    values.delete(key);
-  },
-}));
+const { values, pause, failWrite } = mockSecureStore();
 
 const { clearServer, getServer, setServer } = await import("./server");
 const { getWorkspaceId, loadToken, loadWorkspaceId, subscribeWorkspaceId } =
@@ -40,20 +15,12 @@ const { automaticWorkspaceSelectionId, completeWorkspaceSelection, selectWorkspa
 
 describe("workspace selection", () => {
   beforeEach(async () => {
-    pendingWrite = null;
-    failingWrite = null;
     values.clear();
     await setServer("https://old.example.com");
     values.set(TOKEN_KEY, "token-current");
     values.set(WORKSPACE_KEY, "workspace-old");
     await loadToken();
     await loadWorkspaceId();
-  });
-
-  afterEach(() => {
-    pendingWrite?.release.resolve();
-    pendingWrite = null;
-    failingWrite = null;
   });
 
   test("persists, publishes, and navigates for the current identity", async () => {
@@ -77,41 +44,25 @@ describe("workspace selection", () => {
   });
 
   test("does not persist, publish, or navigate after a server change queues", async () => {
-    const workspaceStarted = deferred<void>();
-    const releaseWorkspace = deferred<void>();
-    pendingWrite = {
-      kind: "set",
-      key: WORKSPACE_KEY,
-      value: "workspace-stale",
-      started: workspaceStarted,
-      release: releaseWorkspace,
-    };
+    const workspacePause = pause({ kind: "set", key: WORKSPACE_KEY, value: "workspace-stale" });
     let navigationCount = 0;
     const selection = completeWorkspaceSelection("workspace-stale", () => {
       navigationCount += 1;
     });
-    await workspaceStarted.promise;
+    await workspacePause.started;
 
-    const serverStarted = deferred<void>();
-    const releaseServer = deferred<void>();
-    pendingWrite = {
-      kind: "set",
-      key: SERVER_KEY,
-      value: "https://new.example.com",
-      started: serverStarted,
-      release: releaseServer,
-    };
+    const serverPause = pause({ kind: "set", key: SERVER_KEY, value: "https://new.example.com" });
     const serverChange = setServer("https://new.example.com");
     expect(getServer()?.baseUrl).toBe("https://old.example.com");
-    releaseWorkspace.resolve();
+    workspacePause.release();
 
     expect(await selection).toBe(false);
     expect(navigationCount).toBe(0);
     expect(values.get(WORKSPACE_KEY)).toBe("workspace-old");
     expect(getWorkspaceId()).toBe("workspace-old");
 
-    await serverStarted.promise;
-    releaseServer.resolve();
+    await serverPause.started;
+    serverPause.release();
     await serverChange;
     expect(values.has(WORKSPACE_KEY)).toBe(false);
     expect(getWorkspaceId()).toBeNull();
@@ -124,23 +75,21 @@ describe("workspace selection", () => {
     { action: "clear", outcome: "failure" },
   ] as const) {
     test(`does not select a Workspace during a pending server ${transition.action} ${transition.outcome}`, async () => {
-      const started = deferred<void>();
-      const release = deferred<void>();
-      const serverOperation: StoreOperation =
+      const serverOperation =
         transition.action === "set"
-          ? { kind: "set", key: SERVER_KEY, value: "https://pending.example.com" }
-          : { kind: "delete", key: SERVER_KEY };
-      pendingWrite = { ...serverOperation, started, release };
-      if (transition.outcome === "failure") failingWrite = serverOperation;
+          ? { kind: "set" as const, key: SERVER_KEY, value: "https://pending.example.com" }
+          : { kind: "delete" as const, key: SERVER_KEY };
+      const paused = pause(serverOperation);
+      if (transition.outcome === "failure") failWrite(serverOperation);
       const serverTransition =
         transition.action === "set" ? setServer("https://pending.example.com") : clearServer();
-      await started.promise;
+      await paused.started;
       let navigationCount = 0;
 
       const selected = await completeWorkspaceSelection("workspace-new", () => {
         navigationCount += 1;
       });
-      release.resolve();
+      paused.release();
       const serverOutcome = await serverTransition.then(
         () => "success",
         () => "failure",
@@ -160,22 +109,14 @@ describe("workspace selection", () => {
   }
 
   test("does not publish or navigate when a token change queues during its write", async () => {
-    const workspaceStarted = deferred<void>();
-    const releaseWorkspace = deferred<void>();
-    pendingWrite = {
-      kind: "set",
-      key: WORKSPACE_KEY,
-      value: "workspace-stale",
-      started: workspaceStarted,
-      release: releaseWorkspace,
-    };
+    const workspacePause = pause({ kind: "set", key: WORKSPACE_KEY, value: "workspace-stale" });
     let navigationCount = 0;
     const selection = completeWorkspaceSelection("workspace-stale", () => {
       navigationCount += 1;
     });
-    await workspaceStarted.promise;
+    await workspacePause.started;
     const newerLogin = commitTokenForIdentity("token-new", captureApiRequestIdentity());
-    releaseWorkspace.resolve();
+    workspacePause.release();
 
     expect(await selection).toBe(false);
     expect(await newerLogin).toBe(true);
@@ -185,7 +126,7 @@ describe("workspace selection", () => {
   });
 
   test("manual storage failure resets the busy row and exposes a retry", async () => {
-    failingWrite = { kind: "set", key: WORKSPACE_KEY, value: "workspace-manual" };
+    failWrite({ kind: "set", key: WORKSPACE_KEY, value: "workspace-manual" });
     const states: WorkspaceSelectionState[] = [];
     let navigationCount = 0;
 
@@ -219,25 +160,17 @@ describe("workspace selection", () => {
     );
     expect(automatic).toBe("workspace-automatic");
     if (!automatic) throw new Error("Expected an automatic Workspace");
-    const workspaceStarted = deferred<void>();
-    const releaseWorkspace = deferred<void>();
-    pendingWrite = {
-      kind: "set",
-      key: WORKSPACE_KEY,
-      value: automatic,
-      started: workspaceStarted,
-      release: releaseWorkspace,
-    };
+    const workspacePause = pause({ kind: "set", key: WORKSPACE_KEY, value: automatic });
     const states: WorkspaceSelectionState[] = [];
     const selection = selectWorkspaceForNavigation(
       automatic,
       () => undefined,
       (state) => states.push(state),
     );
-    await workspaceStarted.promise;
+    await workspacePause.started;
     const serverChange = setServer("https://new.example.com");
-    failingWrite = { kind: "set", key: WORKSPACE_KEY, value: "workspace-old" };
-    releaseWorkspace.resolve();
+    failWrite({ kind: "set", key: WORKSPACE_KEY, value: "workspace-old" });
+    workspacePause.release();
 
     expect(await selection).toBe(false);
     expect(states.at(-1)).toEqual({
@@ -248,34 +181,3 @@ describe("workspace selection", () => {
     await serverChange;
   });
 });
-
-async function pauseWrite(operation: StoreOperation): Promise<void> {
-  const pending = pendingWrite;
-  if (!pending || !matches(pending, operation)) return;
-  pendingWrite = null;
-  pending.started.resolve();
-  await pending.release.promise;
-}
-
-function failWrite(operation: StoreOperation): void {
-  const failure = failingWrite;
-  if (!failure || !matches(failure, operation)) return;
-  failingWrite = null;
-  throw new Error("SecureStore write failed");
-}
-
-function matches(expected: StoreOperation, actual: StoreOperation): boolean {
-  return (
-    expected.kind === actual.kind &&
-    expected.key === actual.key &&
-    (expected.value === undefined || expected.value === actual.value)
-  );
-}
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: Deferred<T>["resolve"];
-  const promise = new Promise<T>((nextResolve) => {
-    resolve = nextResolve;
-  });
-  return { promise, resolve };
-}

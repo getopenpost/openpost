@@ -1,73 +1,18 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, mock, test } from "bun:test";
 
-type Deferred<T> = {
-  promise: Promise<T>;
-  resolve: (value: T | PromiseLike<T>) => void;
-};
-
-const values = new Map<string, string>();
-const SERVER_KEY = "openpost.server.baseUrl";
-const TOKEN_KEY = "openpost.auth.token";
-const WORKSPACE_KEY = "openpost.workspace.id";
-const TRANSACTION_KEY = "openpost.identity.pending";
-let serverRead: { started: Deferred<void>; release: Deferred<void>; value: string | null } | null =
-  null;
-let serverWrite: {
-  operation: "delete" | "set";
-  started: Deferred<void>;
-  release: Deferred<void>;
-} | null = null;
-let failingServerValue: string | null = null;
-let failingServerDelete = false;
-let failingDeleteKey: string | null = null;
-
-const secureStore = {
-  getItemAsync: async (key: string) => {
-    const pending = key === SERVER_KEY ? serverRead : null;
-    if (pending) {
-      serverRead = null;
-      pending.started.resolve();
-      await pending.release.promise;
-      return pending.value;
-    }
-    return values.get(key) ?? null;
-  },
-  setItemAsync: async (key: string, value: string) => {
-    const pending = key === SERVER_KEY && serverWrite?.operation === "set" ? serverWrite : null;
-    if (pending) {
-      serverWrite = null;
-      pending.started.resolve();
-      await pending.release.promise;
-    }
-    if (key === SERVER_KEY && value === failingServerValue) {
-      throw new Error("SecureStore set failed");
-    }
-    values.set(key, value);
-  },
-  deleteItemAsync: async (key: string) => {
-    const pending = key === SERVER_KEY && serverWrite?.operation === "delete" ? serverWrite : null;
-    if (pending) {
-      serverWrite = null;
-      pending.started.resolve();
-      await pending.release.promise;
-    }
-    if (key === SERVER_KEY && failingServerDelete) {
-      failingServerDelete = false;
-      throw new Error("SecureStore delete failed");
-    }
-    if (key === failingDeleteKey) {
-      failingDeleteKey = null;
-      throw new Error("SecureStore cleanup failed");
-    }
-    values.delete(key);
-  },
-};
+import {
+  mockSecureStore,
+  SERVER_KEY,
+  TOKEN_KEY,
+  WORKSPACE_KEY,
+  TRANSACTION_KEY,
+} from "./testing/secure-store";
 
 mock.module("expo/fetch", () => ({
   fetch: (input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init),
 }));
 
-mock.module("expo-secure-store", () => secureStore);
+const { values, secureStore, pause, failWrite } = mockSecureStore();
 
 const { clearServer, getServer, loadServer, setServer, updateServerHeaders, probeServer } =
   await import("./server");
@@ -76,21 +21,8 @@ const { getToken, getWorkspaceId, loadToken, loadWorkspaceId } = await import(".
 
 describe("server persistence", () => {
   beforeEach(async () => {
-    serverRead = null;
-    serverWrite = null;
-    failingServerValue = null;
-    failingServerDelete = false;
-    failingDeleteKey = null;
     await clearServer();
     values.clear();
-  });
-
-  afterEach(() => {
-    serverRead?.release.resolve();
-    serverWrite?.release.resolve();
-    failingServerValue = null;
-    failingServerDelete = false;
-    failingDeleteKey = null;
   });
 
   test("stores proxy credentials with the server and updates them without losing the session", async () => {
@@ -119,7 +51,7 @@ describe("server persistence", () => {
     values.set(WORKSPACE_KEY, "workspace");
     await loadToken();
     await loadWorkspaceId();
-    failingDeleteKey = "openpost.server.headers";
+    failWrite({ kind: "delete", key: "openpost.server.headers" }, "SecureStore cleanup failed");
     await expect(updateServerHeaders([])).rejects.toThrow("SecureStore cleanup failed");
     expect(getServer()?.headers).toEqual(headers);
     expect(JSON.parse(values.get("openpost.server.headers")!)).toEqual(headers);
@@ -207,7 +139,11 @@ describe("server persistence", () => {
     values.set(WORKSPACE_KEY, "workspace-old");
     await loadToken();
     await loadWorkspaceId();
-    failingServerValue = "https://failed-restored.example.com";
+    const failingServerValue = "https://failed-restored.example.com";
+    failWrite(
+      { kind: "set", key: SERVER_KEY, value: failingServerValue },
+      "SecureStore set failed",
+    );
 
     await expect(
       setServer(failingServerValue, [{ name: "P-Access-Token", value: "new-proxy-secret" }]),
@@ -251,7 +187,7 @@ describe("server persistence", () => {
     // A failed quarantine delete retries on the next startup instead of
     // leaving residue behind.
     seedInterruptedChange();
-    failingServerDelete = true;
+    failWrite({ kind: "delete", key: SERVER_KEY }, "SecureStore delete failed");
 
     const firstRestart = createIdentityStore(secureStore);
     expect(await firstRestart.loadServerBaseUrl()).toBeNull();
@@ -271,19 +207,19 @@ describe("server persistence", () => {
     values.set(TOKEN_KEY, "quarantined-token");
     values.set(WORKSPACE_KEY, "quarantined-workspace");
     values.set(TRANSACTION_KEY, "session");
-    failingDeleteKey = TOKEN_KEY;
-    failingServerValue = "https://replacement-after-recovery.example.com";
+    failWrite({ kind: "delete", key: TOKEN_KEY }, "SecureStore cleanup failed");
+    const replacement = "https://replacement-after-recovery.example.com";
+    failWrite({ kind: "set", key: SERVER_KEY, value: replacement }, "SecureStore set failed");
     const interrupted = createIdentityStore(secureStore);
 
-    await expect(
-      interrupted.commitServerBaseUrl("https://replacement-after-recovery.example.com"),
-    ).rejects.toMatchObject({ name: "AbortError" });
+    await expect(interrupted.commitServerBaseUrl(replacement)).rejects.toMatchObject({
+      name: "AbortError",
+    });
     expect(values.get(SERVER_KEY)).toBe("https://trusted-server.example.com");
     expect(values.get(TOKEN_KEY)).toBe("quarantined-token");
     expect(values.has(WORKSPACE_KEY)).toBe(false);
     expect(values.get(TRANSACTION_KEY)).toBe("session");
 
-    failingServerValue = null;
     const recovered = createIdentityStore(secureStore);
     expect(await recovered.loadServerBaseUrl()).toBe("https://trusted-server.example.com");
     expect(await recovered.loadToken()).toBeNull();
@@ -292,14 +228,12 @@ describe("server persistence", () => {
   });
 
   test("suppresses stale loads and superseded writes during a server change", async () => {
-    const started = deferred<void>();
-    const release = deferred<void>();
-    serverRead = { started, release, value: "https://old.example.com" };
+    const paused = pause({ kind: "get", key: SERVER_KEY, value: "https://old.example.com" });
 
     const loading = loadServer();
-    await started.promise;
+    await paused.started;
     const setting = setServer("https://new.example.com");
-    release.resolve();
+    paused.release();
 
     expect(await loading).toBeNull();
     await setting;
@@ -309,19 +243,21 @@ describe("server persistence", () => {
     // A superseded write aborts instead of racing the newer failing write,
     // and the last durable server wins.
     await setServer("https://old.example.com");
-    const writeStarted = deferred<void>();
-    const writeRelease = deferred<void>();
-    serverWrite = { operation: "set", started: writeStarted, release: writeRelease };
+    const writePause = pause({ kind: "set", key: SERVER_KEY });
 
     const staleSetting = setServer("https://stale.example.com");
-    await writeStarted.promise;
-    failingServerValue = "https://failed.example.com";
+    await writePause.started;
+    const failingServerValue = "https://failed.example.com";
+    failWrite(
+      { kind: "set", key: SERVER_KEY, value: failingServerValue },
+      "SecureStore set failed",
+    );
     const newerSetting = setServer(failingServerValue);
     const newerOutcome = newerSetting.then(
       () => null,
       (cause: unknown) => cause,
     );
-    writeRelease.resolve();
+    writePause.release();
 
     await expect(staleSetting).rejects.toMatchObject({ name: "AbortError" });
     expect(await newerOutcome).toMatchObject({ message: "SecureStore set failed" });
@@ -329,11 +265,3 @@ describe("server persistence", () => {
     expect(getServer()?.baseUrl).toBe("https://old.example.com");
   });
 });
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: Deferred<T>["resolve"];
-  const promise = new Promise<T>((nextResolve) => {
-    resolve = nextResolve;
-  });
-  return { promise, resolve };
-}

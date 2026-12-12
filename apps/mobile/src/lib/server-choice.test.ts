@@ -44,7 +44,7 @@ describe("server choice", () => {
   });
 
   test("ignores another choice while persistence is in progress", async () => {
-    const write = deferred<void>();
+    const write = Promise.withResolvers<void>();
     const persist = mock(async () => write.promise);
     const choice = createServerChoice({
       probe: async (target) => ({ ok: true, baseUrl: target }),
@@ -61,14 +61,3 @@ describe("server choice", () => {
     expect(persist).toHaveBeenCalledTimes(1);
   });
 });
-
-function deferred<T>(): {
-  promise: Promise<T>;
-  resolve: (value: T | PromiseLike<T>) => void;
-} {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  const promise = new Promise<T>((nextResolve) => {
-    resolve = nextResolve;
-  });
-  return { promise, resolve };
-}

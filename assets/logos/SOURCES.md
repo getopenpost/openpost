@@ -2,6 +2,10 @@
 
 Brand names and logos belong to their respective owners.
 
+The README stack badges use the Svelte, TypeScript, Go, PostgreSQL, Expo, and Bun
+marks from [Simple Icons 16.40.0](https://github.com/simple-icons/simple-icons/tree/16.40.0/icons).
+The generators apply the badge colors to the original paths.
+
 Zernio's [brand kit](https://zernio.com/press) provides the
 [standalone mark](https://zernio.com/brand/mark-primary.svg) (`zernio.svg`),
 [primary wordmark](https://zernio.com/brand/logo-primary.svg) (`zernio-logo.svg`) and

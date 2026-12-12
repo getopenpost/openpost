@@ -371,6 +371,12 @@ type PublicationAuthorization struct {
 	CreatedAt           time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
 }
 
+type ProviderMediaFailure struct {
+	Operation string `json:"operation" doc:"Failed media operation"`
+	Item      int    `json:"item,omitempty" doc:"One-based carousel position, when known"`
+	TraceID   string `json:"trace_id,omitempty" doc:"Provider support reference"`
+}
+
 // ProviderWriteAttempt is the durable fence around one externally visible
 // provider mutation. It stores only normalized state, provider-issued IDs, and
 // a one-way payload fingerprint. Content, raw provider responses, bearer
@@ -378,36 +384,37 @@ type PublicationAuthorization struct {
 type ProviderWriteAttempt struct {
 	bun.BaseModel `bun:"table:provider_write_attempts"`
 
-	ID                   string    `bun:",pk" json:"id"`
-	OperationID          string    `bun:"operation_id,notnull" json:"operation_id"`
-	AttemptNumber        int       `bun:"attempt_number,notnull" json:"attempt_number"`
-	JobID                string    `bun:"job_id,notnull,default:''" json:"job_id,omitempty"`
-	AuthorizationID      string    `bun:"authorization_id,nullzero" json:"authorization_id,omitempty"`
-	WorkspaceID          string    `bun:"workspace_id,notnull" json:"workspace_id"`
-	PublicationID        string    `bun:"publication_id,nullzero" json:"publication_id,omitempty"`
-	RenditionID          string    `bun:"rendition_id,nullzero" json:"rendition_id,omitempty"`
-	SocialAccountID      string    `bun:"social_account_id,notnull" json:"social_account_id"`
-	TargetKey            string    `bun:"target_key,notnull" json:"target_key"`
-	Provider             string    `bun:",notnull" json:"provider"`
-	Operation            string    `bun:",notnull" json:"operation"`
-	PayloadFingerprint   string    `bun:"payload_fingerprint,notnull" json:"-"`
-	Status               string    `bun:",notnull" json:"status"`
-	SubmissionState      string    `bun:"submission_state,notnull" json:"submission_state"`
-	ProviderState        string    `bun:"provider_state,notnull,default:''" json:"provider_state,omitempty"`
-	ProviderReference    string    `bun:"provider_reference,notnull,default:''" json:"provider_reference,omitempty"`
-	RetrySafety          string    `bun:"retry_safety,notnull" json:"retry_safety"`
-	IdempotencyKey       string    `bun:"idempotency_key,notnull,default:''" json:"idempotency_key,omitempty"`
-	IdempotencyExpiresAt time.Time `bun:"idempotency_expires_at,nullzero" json:"idempotency_expires_at,omitempty"`
-	ExternalID           string    `bun:"external_id,notnull,default:''" json:"external_id,omitempty"`
-	ExternalURL          string    `bun:"external_url,notnull,default:''" json:"external_url,omitempty"`
-	SafeErrorClass       string    `bun:"safe_error_class,notnull,default:''" json:"safe_error_class,omitempty"`
-	SafeErrorCode        string    `bun:"safe_error_code,notnull,default:''" json:"safe_error_code,omitempty"`
-	ErrorHTTPStatus      int       `bun:"error_http_status,notnull,default:0" json:"error_http_status,omitempty"`
-	ReconcileAfter       time.Time `bun:"reconcile_after,nullzero" json:"reconcile_after,omitempty"`
-	SendingStartedAt     time.Time `bun:"sending_started_at,nullzero" json:"sending_started_at,omitempty"`
-	CompletedAt          time.Time `bun:"completed_at,nullzero" json:"completed_at,omitempty"`
-	CreatedAt            time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
-	UpdatedAt            time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
+	ID                   string                `bun:",pk" json:"id"`
+	OperationID          string                `bun:"operation_id,notnull" json:"operation_id"`
+	AttemptNumber        int                   `bun:"attempt_number,notnull" json:"attempt_number"`
+	JobID                string                `bun:"job_id,notnull,default:''" json:"job_id,omitempty"`
+	AuthorizationID      string                `bun:"authorization_id,nullzero" json:"authorization_id,omitempty"`
+	WorkspaceID          string                `bun:"workspace_id,notnull" json:"workspace_id"`
+	PublicationID        string                `bun:"publication_id,nullzero" json:"publication_id,omitempty"`
+	RenditionID          string                `bun:"rendition_id,nullzero" json:"rendition_id,omitempty"`
+	SocialAccountID      string                `bun:"social_account_id,notnull" json:"social_account_id"`
+	TargetKey            string                `bun:"target_key,notnull" json:"target_key"`
+	Provider             string                `bun:",notnull" json:"provider"`
+	Operation            string                `bun:",notnull" json:"operation"`
+	PayloadFingerprint   string                `bun:"payload_fingerprint,notnull" json:"-"`
+	Status               string                `bun:",notnull" json:"status"`
+	SubmissionState      string                `bun:"submission_state,notnull" json:"submission_state"`
+	ProviderState        string                `bun:"provider_state,notnull,default:''" json:"provider_state,omitempty"`
+	ProviderReference    string                `bun:"provider_reference,notnull,default:''" json:"provider_reference,omitempty"`
+	RetrySafety          string                `bun:"retry_safety,notnull" json:"retry_safety"`
+	IdempotencyKey       string                `bun:"idempotency_key,notnull,default:''" json:"idempotency_key,omitempty"`
+	IdempotencyExpiresAt time.Time             `bun:"idempotency_expires_at,nullzero" json:"idempotency_expires_at,omitempty"`
+	ExternalID           string                `bun:"external_id,notnull,default:''" json:"external_id,omitempty"`
+	ExternalURL          string                `bun:"external_url,notnull,default:''" json:"external_url,omitempty"`
+	SafeErrorClass       string                `bun:"safe_error_class,notnull,default:''" json:"safe_error_class,omitempty"`
+	SafeErrorCode        string                `bun:"safe_error_code,notnull,default:''" json:"safe_error_code,omitempty"`
+	MediaFailure         *ProviderMediaFailure `bun:"media_failure,type:jsonb" json:"media_failure,omitempty"`
+	ErrorHTTPStatus      int                   `bun:"error_http_status,notnull,default:0" json:"error_http_status,omitempty"`
+	ReconcileAfter       time.Time             `bun:"reconcile_after,nullzero" json:"reconcile_after,omitempty"`
+	SendingStartedAt     time.Time             `bun:"sending_started_at,nullzero" json:"sending_started_at,omitempty"`
+	CompletedAt          time.Time             `bun:"completed_at,nullzero" json:"completed_at,omitempty"`
+	CreatedAt            time.Time             `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
+	UpdatedAt            time.Time             `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
 }
 
 // ProviderDelivery is the current projection of one exact provider target.
@@ -416,28 +423,29 @@ type ProviderWriteAttempt struct {
 type ProviderDelivery struct {
 	bun.BaseModel `bun:"table:provider_deliveries"`
 
-	ID                      string    `bun:",pk" json:"id"`
-	WorkspaceID             string    `bun:"workspace_id,notnull" json:"workspace_id"`
-	PublicationID           string    `bun:"publication_id,notnull" json:"publication_id"`
-	RenditionID             string    `bun:"rendition_id,notnull" json:"rendition_id"`
-	SocialAccountID         string    `bun:"social_account_id,notnull" json:"social_account_id"`
-	TargetKey               string    `bun:"target_key,notnull" json:"target_key"`
-	Provider                string    `bun:",notnull" json:"provider"`
-	State                   string    `bun:",notnull" json:"state"`
-	TerminalReason          string    `bun:"terminal_reason,notnull,default:''" json:"terminal_reason,omitempty"`
-	CurrentAttemptID        string    `bun:"current_attempt_id,notnull" json:"current_attempt_id"`
-	CurrentAttemptNumber    int       `bun:"current_attempt_number,notnull" json:"current_attempt_number"`
-	CurrentAttemptCreatedAt time.Time `bun:"current_attempt_created_at,notnull" json:"current_attempt_created_at"`
-	ExternalID              string    `bun:"external_id,notnull,default:''" json:"external_id,omitempty"`
-	ExternalURL             string    `bun:"external_url,notnull,default:''" json:"external_url,omitempty"`
-	RetrySafety             string    `bun:"retry_safety,notnull,default:'never'" json:"retry_safety"`
-	SafeErrorClass          string    `bun:"safe_error_class,notnull,default:''" json:"safe_error_class,omitempty"`
-	SafeErrorCode           string    `bun:"safe_error_code,notnull,default:''" json:"safe_error_code,omitempty"`
-	ErrorHTTPStatus         int       `bun:"error_http_status,notnull,default:0" json:"error_http_status,omitempty"`
-	LastReconciledAt        time.Time `bun:"last_reconciled_at,nullzero" json:"last_reconciled_at,omitempty"`
-	NextReconciliationAt    time.Time `bun:"next_reconciliation_at,nullzero" json:"next_reconciliation_at,omitempty"`
-	CreatedAt               time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
-	UpdatedAt               time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
+	ID                      string                `bun:",pk" json:"id"`
+	WorkspaceID             string                `bun:"workspace_id,notnull" json:"workspace_id"`
+	PublicationID           string                `bun:"publication_id,notnull" json:"publication_id"`
+	RenditionID             string                `bun:"rendition_id,notnull" json:"rendition_id"`
+	SocialAccountID         string                `bun:"social_account_id,notnull" json:"social_account_id"`
+	TargetKey               string                `bun:"target_key,notnull" json:"target_key"`
+	Provider                string                `bun:",notnull" json:"provider"`
+	State                   string                `bun:",notnull" json:"state"`
+	TerminalReason          string                `bun:"terminal_reason,notnull,default:''" json:"terminal_reason,omitempty"`
+	CurrentAttemptID        string                `bun:"current_attempt_id,notnull" json:"current_attempt_id"`
+	CurrentAttemptNumber    int                   `bun:"current_attempt_number,notnull" json:"current_attempt_number"`
+	CurrentAttemptCreatedAt time.Time             `bun:"current_attempt_created_at,notnull" json:"current_attempt_created_at"`
+	ExternalID              string                `bun:"external_id,notnull,default:''" json:"external_id,omitempty"`
+	ExternalURL             string                `bun:"external_url,notnull,default:''" json:"external_url,omitempty"`
+	RetrySafety             string                `bun:"retry_safety,notnull,default:'never'" json:"retry_safety"`
+	SafeErrorClass          string                `bun:"safe_error_class,notnull,default:''" json:"safe_error_class,omitempty"`
+	SafeErrorCode           string                `bun:"safe_error_code,notnull,default:''" json:"safe_error_code,omitempty"`
+	MediaFailure            *ProviderMediaFailure `bun:"media_failure,type:jsonb" json:"media_failure,omitempty"`
+	ErrorHTTPStatus         int                   `bun:"error_http_status,notnull,default:0" json:"error_http_status,omitempty"`
+	LastReconciledAt        time.Time             `bun:"last_reconciled_at,nullzero" json:"last_reconciled_at,omitempty"`
+	NextReconciliationAt    time.Time             `bun:"next_reconciliation_at,nullzero" json:"next_reconciliation_at,omitempty"`
+	CreatedAt               time.Time             `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
+	UpdatedAt               time.Time             `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
 }
 
 // DraftRevisionChange records the safe, coarse domains changed by an atomic

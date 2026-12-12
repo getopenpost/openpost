@@ -71,7 +71,9 @@ Compare the Threads API redirect URL with your saved `redirect_uri` and `OPENPOS
 
 ### Text works but media fails
 
-Fetch the exact public media URL from outside your network and check HTTPS, file bytes and media type. A localhost or private URL cannot work.
+For error `1/2207052`, open the failed post and choose **Copy diagnostic report**. Look for the affected carousel item and the trace ID. **Media link prepared** means OpenPost made the link available. It does not confirm that Threads downloaded the file.
+
+Open the public HTTPS link from outside your network. Check that it returns the file and the correct media type without a login. Once it works, retry the failed destination.
 
 ### Replies, insights or locations are unavailable
 

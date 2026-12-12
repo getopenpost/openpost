@@ -260,6 +260,50 @@ test.describe("post list and details", () => {
     await expect(grid.getByText("Target second-channel", { exact: true })).toBeVisible();
   });
 
+  test("the copied delivery report identifies a failed carousel item without sharing its URL", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `media-report-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Media report");
+    const post = await createPublication(request, auth.token, workspace.id, "Carousel");
+    await authenticatePage(page, auth.token);
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.route("**/api/v1/publications?**", (route) =>
+      route.fulfill({
+        json: [
+          {
+            ...post,
+            status: "failed",
+            renditions: [
+              {
+                id: "carousel",
+                social_account_id: "threads",
+                platform: "threads",
+                status: "failed",
+                error_message: "Threads could not download carousel item 7.",
+                delivery: {
+                  state: "rejected",
+                  error_code: "meta:media_download_failed:1:2207052:subcode:2207052",
+                  media_failure: { operation: "create_container", item: 7, trace_id: "fb-7" },
+                  external_url: "https://example.com/private.jpg?key=secret",
+                },
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    await page.goto("/publications?tab=failed");
+    await page.getByRole("button", { name: "Copy diagnostic report" }).click();
+    const report = await page.evaluate(() => navigator.clipboard.readText());
+    expect(report).toContain("2207052");
+    expect(report).toContain("media_item=7");
+    expect(report).toContain("create_container");
+    expect(report).toContain("fb-7");
+    expect(report).not.toContain("private.jpg");
+  });
+
   test("published records show a confirmed local removal action", async ({ page, request }) => {
     const auth = await registerUser(request, `published-delete-${randomUUID()}@example.com`);
     const workspace = await createWorkspace(request, auth.token, "Published cleanup");

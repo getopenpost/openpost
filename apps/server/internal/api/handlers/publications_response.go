@@ -88,6 +88,7 @@ func providerDeliveryResponse(delivery models.ProviderDelivery) *ProviderDeliver
 		ExternalURL:             delivery.ExternalURL,
 		ErrorKind:               delivery.SafeErrorClass,
 		ErrorCode:               delivery.SafeErrorCode,
+		MediaFailure:            delivery.MediaFailure,
 		ErrorHTTPStatus:         delivery.ErrorHTTPStatus,
 		RecoveryAction:          providerwrite.DeliveryRecoveryAction(delivery),
 		LastReconciledAt:        formatOptionalTime(delivery.LastReconciledAt),

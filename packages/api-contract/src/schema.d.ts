@@ -14437,6 +14437,7 @@ export interface components {
             external_id?: string;
             external_url?: string;
             last_reconciled_at?: string;
+            media_failure?: components["schemas"]["ProviderMediaFailure"];
             next_reconciliation_at?: string;
             /** @enum {string} */
             recovery_action: "none" | "retry" | "reconcile" | "manual_resolution";
@@ -14482,6 +14483,17 @@ export interface components {
             zernio_manage?: boolean;
             /** @description This workspace can use a server-managed Zernio key. */
             zernio_server_key?: boolean;
+        };
+        ProviderMediaFailure: {
+            /**
+             * Format: int64
+             * @description One-based carousel position, when known
+             */
+            item?: number;
+            /** @description Failed media operation */
+            operation: string;
+            /** @description Provider support reference */
+            trace_id?: string;
         };
         ProviderReadinessAccount: {
             analytics?: components["schemas"]["Decision"];
@@ -19364,6 +19376,8 @@ export interface components {
             readonly $schema?: string;
             configured: boolean;
             enabled_platforms: string[];
+            /** @description Choose one of the workspace's previously connected profiles before enabling sign-in. */
+            existing_profile_required?: boolean;
             platforms: string[];
             profile_id?: string;
             profile_name?: string;

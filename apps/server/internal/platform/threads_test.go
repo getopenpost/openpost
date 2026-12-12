@@ -127,8 +127,8 @@ func threadsCarouselWithFailingDownloads(t *testing.T, failures int) (secondItem
 	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodPost && req.URL.Path == "/v1.0/user-1/threads":
-			body, _ := io.ReadAll(req.Body)
-			form, _ := url.ParseQuery(string(body))
+			require.NoError(t, req.ParseForm())
+			form := req.PostForm
 			switch form.Get("image_url") {
 			case "https://media.example/1.jpg":
 				return jsonResponse(req, `{"id":"child-1"}`), nil
@@ -191,6 +191,63 @@ func TestThreadsCarouselDownloadFailureIdentifiesItemAndOperation(t *testing.T) 
 	require.Equal(t, "media_item=2 operation=create_container subcode=2207052 trace_id=trace-2", ProviderErrorDiagnostic(err))
 	require.Equal(t, 5, *attempts, "creating the item container is retried a bounded number of times")
 	require.False(t, *published)
+}
+
+func TestThreadsCarouselFailureDiagnostics(t *testing.T) {
+	const privateMessage = "https://media.example/private?access_token=secret"
+	for _, tc := range []struct {
+		name, path, diagnostic string
+		item, status           int
+	}{
+		{"child status", "/v1.0/child-2", "media_item=2 operation=container_status", 2, http.StatusOK},
+		{"carousel creation", "/v1.0/user-1/threads", "operation=create_container", 0, http.StatusBadGateway},
+		{"carousel status", "/v1.0/carousel-1", "operation=container_status", 0, http.StatusOK},
+		{"publication", "/v1.0/user-1/threads_publish", "operation=publish_container", 0, http.StatusBadGateway},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			threadsCarouselWithFailingDownloads(t, 0)
+			success := httpClient.Transport
+			httpClient.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.URL.Path != tc.path || req.PostFormValue("is_carousel_item") == "true" {
+					return success.RoundTrip(req)
+				}
+				if tc.status == http.StatusOK {
+					return jsonResponse(req, `{"status":"ERROR","error_message":"`+privateMessage+`"}`), nil
+				}
+				return jsonResponseWithStatus(req, tc.status, `{"error":{"code":1,"error_subcode":2207052,"fbtrace_id":"trace-1","message":"`+privateMessage+`"}}`), nil
+			})
+
+			_, err := NewThreadsAdapter("", "", "").Publish(t.Context(), "threads-token", "user-1", threadsThreeImageCarousel())
+			require.Error(t, err)
+			require.NotContains(t, err.Error(), "secret")
+			require.NotContains(t, err.Error(), "carousel item 0")
+			require.Equal(t, tc.item, FailedMediaItem(err))
+			var providerErr *HTTPError
+			if tc.status == http.StatusOK {
+				require.NotErrorAs(t, err, &providerErr)
+				require.Equal(t, tc.diagnostic, ProviderErrorDiagnostic(err))
+			} else {
+				require.ErrorAs(t, err, &providerErr)
+				require.Equal(t, tc.status, providerErr.StatusCode)
+				require.Equal(t, "meta:transient:1", providerErr.Code)
+				require.Equal(t, tc.diagnostic+" subcode=2207052 trace_id=trace-1", ProviderErrorDiagnostic(err))
+			}
+		})
+	}
+}
+
+func TestThreadsMediaValidationDoesNotExposePrivateURL(t *testing.T) {
+	for _, count := range []int{1, 2} {
+		req := threadsThreeImageCarousel()
+		req.PlatformMediaIDs = req.PlatformMediaIDs[:count]
+		req.Media = req.Media[:count]
+		req.PlatformMediaIDs[0] = "http://private.example/file?token=secret"
+		_, err := NewThreadsAdapter("", "", "").Publish(t.Context(), "threads-token", "user-1", req)
+		require.ErrorContains(t, err, "HTTPS")
+		require.NotContains(t, err.Error(), "private.example")
+		require.NotContains(t, err.Error(), "secret")
+		require.Empty(t, ProviderErrorDiagnostic(err))
+	}
 }
 
 // Issue #553: a rendition-wide spoiler marks media only, so a text-only

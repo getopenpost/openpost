@@ -367,7 +367,11 @@ func (s *Service) recordRenditionFailure(ctx context.Context, publication *model
 		"retryable":   failure.Retryable,
 		"retry":       wasRetry,
 	}
-	s.recordPublicationLifecycleEvent(ctx, publication.WorkspaceID, publication.ID, rendition.ID, lifecycle.EventFailed, lifecycle.StatusFailed, "rendition publish failed", mergePublisherSettings(properties, map[string]any{"platform": rendition.Platform}))
+	metadata := mergePublisherSettings(properties, map[string]any{"platform": rendition.Platform})
+	if detail := providerwrite.MediaFailure(err); detail != nil {
+		metadata["media_failure"] = detail
+	}
+	s.recordPublicationLifecycleEvent(ctx, publication.WorkspaceID, publication.ID, rendition.ID, lifecycle.EventFailed, lifecycle.StatusFailed, "rendition publish failed", metadata)
 	s.captureRenditionEvent(ctx, telemetry.EventRenditionFailed, publication, rendition, properties, "", time.Time{})
 }
 

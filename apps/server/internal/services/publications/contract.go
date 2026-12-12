@@ -321,12 +321,13 @@ type PublicationLifecycleActor struct {
 }
 
 type PublicationLifecycleError struct {
-	Message    string `json:"message,omitempty"`
-	Kind       string `json:"kind,omitempty"`
-	Code       string `json:"code,omitempty"`
-	HTTPStatus int    `json:"http_status,omitempty"`
-	Retryable  bool   `json:"retryable"`
-	Action     string `json:"action,omitempty"`
+	MediaFailure *models.ProviderMediaFailure `json:"media_failure,omitempty"`
+	Message      string                       `json:"message,omitempty"`
+	Kind         string                       `json:"kind,omitempty"`
+	Code         string                       `json:"code,omitempty"`
+	HTTPStatus   int                          `json:"http_status,omitempty"`
+	Retryable    bool                         `json:"retryable"`
+	Action       string                       `json:"action,omitempty"`
 }
 
 // Transport-neutral names keep adapters from defining the application vocabulary.

@@ -66,6 +66,44 @@ func TestAmbiguousWriteIsTerminalWithoutReconciliation(t *testing.T) {
 	require.Empty(t, attempt.SafeErrorCode)
 }
 
+func TestAmbiguousThreadsPublishReplaysDiagnosticsWithoutResending(t *testing.T) {
+	db := newProviderWriteTestDB(t)
+	input := providerWriteTestInput(t, "ambiguous-threads-publish")
+	input.Provider, input.TargetKey = "threads", "threads"
+	input.PublicationID, input.RenditionID, input.AuthorizationID = "post", "variant", "auth"
+	sendCalls := 0
+	send := func(_ context.Context, control *Control) (platform.PublishResult, error) {
+		sendCalls++
+		prepared := platform.PublishResult{ProviderState: platform.MediaItemPublishContainer, RetrySafety: platform.PublishRetryNever}
+		require.NoError(t, control.Begin(prepared))
+		failure := &platform.MediaItemError{Operation: platform.MediaItemPublishContainer, Err: &platform.HTTPError{
+			StatusCode: http.StatusBadGateway, Code: "meta:transient:1", Subcode: "2207052", TraceID: "trace-1",
+		}}
+		return prepared, fmt.Errorf("threads_publish?access_token=secret: %w", failure)
+	}
+
+	_, err := New(db).Execute(t.Context(), input, send, nil)
+	require.True(t, IsAmbiguous(err))
+	attempt := latestProviderWriteAttempt(t, db, input.OperationID)
+	require.Equal(t, StatusAmbiguous, attempt.Status)
+	require.Equal(t, &models.ProviderMediaFailure{Operation: "publish_container", TraceID: "trace-1"}, attempt.MediaFailure)
+
+	// The worker stopped after committing the attempt, before recording the publication failure.
+	_, err = New(db).Execute(t.Context(), input, send, nil)
+	require.Equal(t, 1, sendCalls)
+	require.True(t, IsAmbiguous(err))
+	require.ErrorIs(t, err, ErrOutcomeAmbiguous)
+	_, retryable := IsRetryable(err)
+	require.False(t, retryable)
+	require.NotContains(t, err.Error(), "secret")
+	require.Equal(t, attempt.MediaFailure, MediaFailure(err))
+	require.Equal(t, "operation=publish_container subcode=2207052 trace_id=trace-1", platform.ProviderErrorDiagnostic(err))
+	var provider *platform.HTTPError
+	require.ErrorAs(t, err, &provider)
+	require.Equal(t, http.StatusBadGateway, provider.StatusCode)
+	require.Equal(t, "meta:transient:1", provider.Code)
+}
+
 func TestClassifiedRejectionOverridesPendingCheckpoint(t *testing.T) {
 	db := newProviderWriteTestDB(t)
 	service := New(db)

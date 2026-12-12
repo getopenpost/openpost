@@ -257,7 +257,7 @@ func (s *Service) resumeAmbiguous(
 		}
 	}
 	if !idempotentRetryAvailable(attempt, s.now()) {
-		return platform.PublishResult{}, &OutcomeError{Kind: StatusAmbiguous, Err: ErrOutcomeAmbiguous}
+		return platform.PublishResult{}, storedAttemptError(attempt)
 	}
 	next, err := s.createNextAttempt(ctx, input, attempt.AttemptNumber+1)
 	if err != nil {
@@ -1004,11 +1004,12 @@ func withProviderError(err error) func(*bun.UpdateQuery) *bun.UpdateQuery {
 		return q.Set("safe_error_class = ?", class).
 			Set("safe_error_code = ?", code).
 			Set("error_http_status = ?", status).
-			Set("media_failure = ?", mediaFailure(err))
+			Set("media_failure = ?", MediaFailure(err))
 	}
 }
 
-func mediaFailure(err error) *models.ProviderMediaFailure {
+// MediaFailure extracts only the media diagnostics safe to retain in delivery and publication history.
+func MediaFailure(err error) *models.ProviderMediaFailure {
 	var item *platform.MediaItemError
 	if !errors.As(err, &item) {
 		return nil
@@ -1056,16 +1057,23 @@ func safeError(err error) (string, string, int) {
 }
 
 func storedAttemptError(attempt *models.ProviderWriteAttempt) error {
-	err := errors.New("provider write definitely failed")
+	var err error
 	if attempt.ErrorHTTPStatus > 0 {
 		code, subcode := splitStoredProviderErrorCode(attempt.SafeErrorCode)
 		err = &platform.HTTPError{StatusCode: attempt.ErrorHTTPStatus, Code: code, Subcode: subcode}
+	} else if attempt.Status == StatusAmbiguous {
+		err = ErrOutcomeAmbiguous
+	} else {
+		err = errors.New("provider write definitely failed")
 	}
 	if detail := attempt.MediaFailure; detail != nil {
 		if provider, ok := err.(*platform.HTTPError); ok {
 			provider.TraceID = detail.TraceID
 		}
 		err = &platform.MediaItemError{Index: detail.Item, Operation: detail.Operation, Err: err}
+	}
+	if attempt.Status == StatusAmbiguous && attempt.ErrorHTTPStatus > 0 {
+		err = errors.Join(ErrOutcomeAmbiguous, err)
 	}
 	return &OutcomeError{Kind: attempt.Status, Err: err}
 }

@@ -15,7 +15,7 @@ func TestInboxBurstStopsOnePageAfterDeletedCheckpointBoundary(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	inbound := now.Add(-time.Hour)
 	since := now.Add(-2 * time.Hour).Format(time.RFC3339)
-	var outgoing []string
+	outgoing := make([]string, 0, 100)
 	for i := range 100 {
 		outgoing = append(outgoing, fmt.Sprintf(`{"id":"out%d","accountId":"dest","platform":"instagram","conversationId":"thread","direction":"outgoing","createdAt":"%s"}`, i, now.Format(time.RFC3339)))
 	}

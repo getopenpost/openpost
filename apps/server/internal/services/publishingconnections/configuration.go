@@ -169,16 +169,8 @@ func (s Service) prepare(ctx context.Context, actor workspaceaccess.ActorFacts, 
 	if err != nil {
 		return configuration{}, s.providerError(ctx, c, key, err)
 	}
-	if identity.UserID == "" || strings.Contains(identity.UserID, key) || strings.Contains(identity.WorkspaceID, key) {
-		return configuration{}, ErrDiscovery
-	}
-	if c.ID != "" && !c.matches(identity) {
-		return configuration{}, ErrConflict
-	}
-	for _, p := range profiles {
-		if p.ID == "" || strings.Contains(p.ID, key) || strings.Contains(p.Name, key) {
-			return configuration{}, ErrDiscovery
-		}
+	if err := c.validateDiscovery(key, identity, profiles); err != nil {
+		return configuration{}, err
 	}
 	ids, err := c.loginProfiles(ctx, s.DB)
 	if err != nil {
@@ -190,6 +182,21 @@ func (s Service) prepare(ctx context.Context, actor workspaceaccess.ActorFacts, 
 		return configuration{}, err
 	}
 	return configuration{before: c, identity: identity, key: key, profiles: profiles, loginIDs: ids}, nil
+}
+
+func (c connection) validateDiscovery(key string, identity zernio.Identity, profiles []zernio.Profile) error {
+	if identity.UserID == "" || strings.Contains(identity.UserID, key) || strings.Contains(identity.WorkspaceID, key) {
+		return ErrDiscovery
+	}
+	if c.ID != "" && !c.matches(identity) {
+		return ErrConflict
+	}
+	for _, p := range profiles {
+		if p.ID == "" || strings.Contains(p.ID, key) || strings.Contains(p.Name, key) {
+			return ErrDiscovery
+		}
+	}
+	return nil
 }
 
 func (c connection) matches(identity zernio.Identity) bool {

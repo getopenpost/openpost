@@ -5,8 +5,15 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 
 import { shardRunPattern } from "./go-test-shards.mjs";
+import {
+  announceDevServer,
+  devAddresses,
+  localToolPath,
+  privateServerSettings,
+  serverToolProblem,
+} from "./local-tools.mjs";
 import { DEFAULT_STEP_TIMEOUT_MS, spawnTaskProcess } from "./task-process.mjs";
-import { ensureTestPostgres } from "./test-postgres.mjs";
+import { ensureTestPostgres, sanitizedTestPostgresEnv } from "./test-postgres.mjs";
 
 const root = path.resolve(import.meta.dir, "..");
 let resolvedTestPostgresEnv = null;
@@ -16,6 +23,10 @@ const options = new Set(rawScope?.startsWith("--") ? [rawScope, ...flags] : flag
 
 const surfaceScopes = ["frontend", "backend", "cli", "marketing", "docs"];
 const browserScopes = ["e2e", "e2e-app"];
+
+// Expo is a separate install. Knip loads its Metro config before the mobile source checks.
+const installMobile = bun("install", "--frozen-lockfile", { cwd: "apps/mobile" });
+const mobileCheck = bunRun("check:source", { cwd: "apps/mobile" });
 
 const checks = {
   contracts: stage("contracts", [
@@ -100,6 +111,7 @@ const checks = {
   "social-images": stage("social images", [bun("scripts/social-images/catalog.mjs", "--check")]),
   "go-reachability": stage("Go reachability", [commandStep("scripts/check-go-deadcode.sh")]),
   reachability: stage("production reachability", [
+    installMobile,
     commandStep(
       "bunx",
       "knip",
@@ -156,18 +168,40 @@ const policyGroups = [["docs"], ["assets", "reachability"]];
 
 if (import.meta.main) {
   try {
+    process.env.PATH = localToolPath(root);
+    process.env.GOTOOLCHAIN ??= "auto";
+    const needsServer =
+      command === "setup" || (command === "dev" && (!scope || scope === "backend"));
+    if (needsServer && !options.has("--plan")) {
+      const problem = serverToolProblem();
+      if (problem) {
+        if (process.env.DEVENV_ROOT || !Bun.which("devenv", { PATH: process.env.PATH })) {
+          throw new Error(problem);
+        }
+        console.log("Loading the checkout's pinned tools with Devenv…");
+        process.exit(
+          await spawnTaskProcess(["devenv", "shell", "--", "bun", ...process.argv.slice(1)], {
+            timeoutMs: command === "dev" ? 0 : DEFAULT_STEP_TIMEOUT_MS,
+          }),
+        );
+      }
+    }
     const plan =
       command === "check:affected"
         ? affectedPlan(
             (await import("./affected-checks.mjs")).affectedSelection(process.argv.slice(3), root),
           )
-        : resolvePlan(command, scope);
+        : resolvePlan(
+            command,
+            scope,
+            (flags[0] === "--" ? flags.slice(1) : flags).filter((flag) => flag !== "--plan"),
+          );
     if (options.has("--plan")) {
       console.log(JSON.stringify(publicPlan(plan), null, 2));
     } else {
       if (plan.affected) console.log(JSON.stringify(publicPlan(plan), null, 2));
       await execute(plan);
-      if (plan.command !== "dev") await pruneTurboCache();
+      if (plan.command !== "dev" && plan.command !== "doctor") await pruneTurboCache();
       if (plan.affected) {
         console.log(
           plan.affected.files.length || plan.affected.fallback
@@ -183,9 +217,29 @@ if (import.meta.main) {
   }
 }
 
-export function resolvePlan(requestedCommand, requestedScope) {
+export function resolvePlan(requestedCommand, requestedScope, args = []) {
   if (!requestedCommand) throw new Error(help());
   switch (requestedCommand) {
+    case "doctor":
+      return plan("doctor", undefined, [
+        [
+          stage("local tools", [
+            commandStep("bash", "scripts/dev-doctor.sh", serverToolProblem() || ""),
+          ]),
+        ],
+      ]);
+    case "setup":
+      return plan("setup", undefined, [
+        [
+          stage("development dependencies", [
+            bun("install", "--frozen-lockfile"),
+            bunRun("--filter", "@openpost/web", "generate:i18n"),
+            bunRun("--filter", "@openpost/web", "sync"),
+            commandStep("bunx", "svelte-kit", "sync", { cwd: "apps/marketing" }),
+            bunRun("browser:install"),
+          ]),
+        ],
+      ]);
     case "dev":
       return devPlan(requestedScope);
     case "format":
@@ -199,29 +253,36 @@ export function resolvePlan(requestedCommand, requestedScope) {
     case "check":
       return checkPlan(requestedScope);
     case "test":
-      return testPlan(requestedScope);
+      return testPlan(requestedScope, args);
     case "build":
       return buildPlan(requestedScope);
     case "preflight":
     case "verify":
       if (requestedScope) throw unsupported(requestedCommand, requestedScope, []);
-      return plan(requestedCommand, undefined, [
-        ...(requestedCommand === "preflight" ? [[taskStage("format check", "format:check")]] : []),
-        [taskStage("static checks", "check")],
-        [
-          ...(requestedCommand === "verify" ? [taskStage("format check", "format:check")] : []),
-          taskStage("lint", "lint"),
-          taskStage("dead code", "fallow"),
-          ...(requestedCommand === "preflight"
-            ? [checks["npm-packages"], checks["n8n-package"], mobileSourceChecks()]
-            : []),
-        ],
-        [taskStage("tests", "test")],
-        ...(requestedCommand === "verify" ? [[taskStage("production builds", "build")]] : []),
-      ]);
+      return verificationPlan(requestedCommand);
     default:
       throw new Error(`unknown task ${JSON.stringify(requestedCommand)}\n${help()}`);
   }
+}
+
+function verificationPlan(command) {
+  const local = command === "preflight";
+  const format = taskStage("format check", "format:check");
+  const quality = [taskStage("lint", "lint"), taskStage("dead code", "fallow")];
+  const phases = [[taskStage("static checks", "check")]];
+  if (local) {
+    phases.unshift([format]);
+    quality.push(
+      checks["npm-packages"],
+      checks["n8n-package"],
+      stage("mobile source checks", [mobileCheck]),
+    );
+  } else {
+    quality.unshift(format);
+  }
+  phases.push(quality, [taskStage("tests", "test")]);
+  if (!local) phases.push([taskStage("production builds", "build")]);
+  return plan(command, undefined, phases);
 }
 
 function affectedPathPhases(selection) {
@@ -332,7 +393,7 @@ function affectedPlan(selection) {
     }
     for (const owner of selection.scopes) {
       if (owner === "mobile") {
-        testPhase.push(mobileSourceChecks());
+        testPhase.push(stage("mobile source checks", [installMobile, mobileCheck]));
       } else {
         for (const items of testPlan(owner).phases) {
           testPhase.push(...items);
@@ -349,16 +410,51 @@ function devPlan(requestedScope) {
   if (requestedScope && !supported.includes(requestedScope)) {
     throw unsupported("dev", requestedScope, supported);
   }
+  const { port, url, apiPort, api } = devAddresses(root);
+  const server = (label, step) => stage(label, [{ ...step, timeoutMs: 0 }]);
   const stages = {
-    frontend: stage("frontend development server", [bunRun("--filter", "@openpost/web", "dev")]),
-    backend: stage("backend development server", [
-      go("run", "-tags", "dev", "./cmd/openpost", { cwd: "apps/server" }),
-    ]),
-    marketing: stage("marketing development server", [bunRun("--filter", "@openpost/site", "dev")]),
-    docs: stage("documentation development server", [bunRun("--filter", "@openpost/docs", "dev")]),
+    frontend: server(
+      requestedScope ? `OpenPost at ${url}` : "Preparing OpenPost",
+      bunRun(
+        "dev",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        String(port),
+        "--strictPort",
+        "--logLevel",
+        "warn",
+        {
+          cwd: "apps/web",
+          env: {
+            OPENPOST_DEV_BACKEND_URL:
+              (requestedScope && process.env.OPENPOST_DEV_BACKEND_URL) || api,
+          },
+        },
+      ),
+    ),
+    backend: server(
+      `API at ${api}`,
+      go("run", "-tags", "dev", "./cmd/openpost", {
+        cwd: "apps/server",
+        env: {
+          OPENPOST_DEV_API_ONLY: "1",
+          OPENPOST_PORT: String(apiPort),
+          OPENPOST_APP_URL: url,
+          OPENPOST_PUBLIC_URL: url,
+          ...(!requestedScope && privateServerSettings(root)),
+        },
+      }),
+    ),
+    marketing: server("marketing development server", bunRun("--filter", "@openpost/site", "dev")),
+    docs: server("documentation development server", bunRun("--filter", "@openpost/docs", "dev")),
   };
+  const prepare = existsSync(path.join(root, "node_modules/.bin/turbo"))
+    ? bunRun("postinstall")
+    : bun("install", "--frozen-lockfile");
   return plan("dev", requestedScope, [
-    [...(requestedScope ? [stages[requestedScope]] : [stages.frontend, stages.backend])],
+    ...(requestedScope === "backend" ? [] : [[stage("prepare workspace", [prepare])]]),
+    requestedScope ? [stages[requestedScope]] : [stages.frontend, stages.backend],
   ]);
 }
 
@@ -428,6 +524,7 @@ function fallowPlan() {
         ),
       ]),
       stage("mobile audit and health", [
+        ...(!existsSync(path.join(root, "apps/mobile/node_modules/expo")) ? [installMobile] : []),
         bun("scripts/fallow-dead-code-gate.mjs", "--root", "apps/mobile", ...auditArgs),
         commandStep(
           "bunx",
@@ -556,7 +653,14 @@ function checkPlan(requestedScope, { skipContracts = false } = {}) {
   ]);
 }
 
-function testPlan(requestedScope) {
+function postgresTestStage(label, command) {
+  return stage(label, [
+    { type: "postgres-check", display: "ensure test PostgreSQL at OPENPOST_TEST_POSTGRES_URL" },
+    { ...command, useTestPostgresEnv: true },
+  ]);
+}
+
+function testPlan(requestedScope, args = []) {
   const supported = [...surfaceScopes, ...browserScopes];
   if (requestedScope && !supported.includes(requestedScope)) {
     throw unsupported("test", requestedScope, supported);
@@ -574,11 +678,11 @@ function testPlan(requestedScope) {
       shardRunPattern("apps/server", process.env.OPENPOST_GO_TEST_SHARD, root),
     );
   }
-  backendArguments.push("./...");
-  const backend = stage("backend tests", [
-    { type: "postgres-check", display: "ensure test PostgreSQL at OPENPOST_TEST_POSTGRES_URL" },
-    go(...backendArguments, { cwd: "apps/server", useTestPostgresEnv: true }),
-  ]);
+  backendArguments.push(...(requestedScope === "backend" && args.length ? args : ["./..."]));
+  const backend = postgresTestStage(
+    "backend tests",
+    go(...backendArguments, { cwd: "apps/server" }),
+  );
   const cli = stage("CLI tests", [go("test", "./...", { cwd: "apps/cli" })]);
   // Split web tests into separately cached Turbo tasks so a single browser
   // failure never discards the cached server test run, while serializing the
@@ -648,11 +752,26 @@ function testPlan(requestedScope) {
   ]);
   const browser = {
     e2e: stage("browser tests", [
-      commandStep("bunx", "playwright", "test", "--config", "tests/marketing/playwright.config.ts"),
+      commandStep(
+        "bunx",
+        "playwright",
+        "test",
+        "--config",
+        "tests/marketing/playwright.config.ts",
+        ...args,
+      ),
     ]),
-    "e2e-app": stage("application browser tests", [
-      commandStep("bunx", "playwright", "test", "--config", "tests/app/playwright.config.ts"),
-    ]),
+    "e2e-app": postgresTestStage(
+      "application browser tests",
+      commandStep(
+        "bunx",
+        "playwright",
+        "test",
+        "--config",
+        "tests/app/playwright.config.ts",
+        ...args,
+      ),
+    ),
   };
 
   if (browserScopes.includes(requestedScope))
@@ -723,7 +842,19 @@ function buildPlan(requestedScope) {
 async function execute(taskPlan) {
   for (const phase of taskPlan.phases) {
     const controller = new AbortController();
-    const results = await Promise.all(phase.map((item) => runStage(item, controller)));
+    const running = phase.map((item) => runStage(item, controller));
+    if (taskPlan.command === "dev" && !taskPlan.scope && phase.length > 1) {
+      running.push(
+        announceDevServer(root, controller.signal)
+          .then(() => 0)
+          .catch((error) => {
+            controller.abort();
+            console.error(error.message);
+            return 1;
+          }),
+      );
+    }
+    const results = await Promise.all(running);
     if (results.some((result) => result !== 0))
       throw new Error(`${taskPlan.command}${taskPlan.scope ? ` ${taskPlan.scope}` : ""} failed`);
   }
@@ -750,6 +881,7 @@ async function runStage(taskStage, controller) {
   for (const step of taskStage.steps) {
     if (controller.signal.aborted) return 1;
     const status = await runStep(step, controller.signal);
+    if (step.timeoutMs === 0) controller.abort();
     if (status !== 0) {
       controller.abort();
       console.error(`✗ ${taskStage.label}`);
@@ -779,9 +911,8 @@ async function runStep(step, signal) {
   return spawn(step.argv, step, signal);
 }
 
-// Go tests clone a template database per test, so they need a running
-// PostgreSQL server. Locally, auto-start the deterministic per-checkout test
-// cluster so Go's test cache hits across runs; CI still requires an explicit URL.
+// Go clones a template per test and Playwright recreates a suite database.
+// Both use the checkout cluster locally. CI must supply its own server.
 async function checkTestPostgres() {
   if (!process.env.CI) {
     try {
@@ -796,7 +927,7 @@ async function checkTestPostgres() {
   const raw = process.env.OPENPOST_TEST_POSTGRES_URL;
   if (!raw) {
     console.error(
-      "OPENPOST_TEST_POSTGRES_URL is not set. Backend tests need PostgreSQL 17: run inside the devenv shell and start it with `devenv up` (or `devenv processes up postgres`), or point the variable at a server whose role can create databases.",
+      "CI requires OPENPOST_TEST_POSTGRES_URL pointing to PostgreSQL 17 with a role that can create databases.",
     );
     return 1;
   }
@@ -814,10 +945,11 @@ async function checkTestPostgres() {
       socket: { data() {}, open() {}, error() {} },
     });
     socket.end();
+    resolvedTestPostgresEnv = sanitizedTestPostgresEnv(raw, { root });
     return 0;
   } catch {
     console.error(
-      `PostgreSQL is not accepting connections at ${url.hostname}:${url.port || 5432}. Start it with \`devenv up\` (or \`devenv processes up postgres\`) and retry.`,
+      `PostgreSQL is not accepting connections at ${url.hostname}:${url.port || 5432}. Check the CI PostgreSQL service and OPENPOST_TEST_POSTGRES_URL.`,
     );
     return 1;
   }
@@ -935,16 +1067,6 @@ function stage(label, steps) {
   return { label, steps };
 }
 
-// The standalone mobile app copies shared packages into its own node_modules at
-// install time, so a stale copy fails here while CI's fresh install passes.
-// Reinstalling first (well under a second when current) matches CI.
-function mobileSourceChecks() {
-  return stage("mobile source checks", [
-    commandStep("bun", "install", "--frozen-lockfile", { cwd: "apps/mobile" }),
-    commandStep("bun", "run", "check:source", { cwd: "apps/mobile" }),
-  ]);
-}
-
 function taskStage(label, task, scope) {
   return stage(label, [
     { type: "task", task, scope, display: `bun run ${task}${scope ? ` -- ${scope}` : ""}` },
@@ -985,7 +1107,8 @@ function unsupported(requestedCommand, requestedScope, supported) {
 function help() {
   return [
     "Usage: bun scripts/tasks.mjs <command> [scope] [--plan]",
-    "Commands: dev, format, format:check, lint, fallow, check, test, build, preflight, verify, check:affected",
+    "Commands: setup, doctor, dev, format, format:check, lint, fallow, check, test, build, preflight, verify, check:affected",
+    "Focused tests: bun run test -- backend <Go packages and flags> or e2e-app <Playwright files and flags>",
     "Affected: bun run check:affected [--base REV] [--plan]",
     `Surface scopes: ${surfaceScopes.join(", ")}`,
     `Browser test scopes: ${browserScopes.join(", ")}`,

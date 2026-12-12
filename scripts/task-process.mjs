@@ -2,8 +2,9 @@
 export const DEFAULT_STEP_TIMEOUT_MS = 30 * 60_000;
 
 const activeProcessGroups = new Set();
+const SERVER_DRAIN_MS = 30_000;
 
-export function killProcessGroup(group, signal) {
+function killProcessGroup(group, signal) {
   try {
     process.kill(-group, signal);
     return true;
@@ -12,7 +13,7 @@ export function killProcessGroup(group, signal) {
   }
 }
 
-export async function stopProcessGroup(group) {
+async function stopProcessGroup(group) {
   killProcessGroup(group, "SIGKILL");
   const deadline = Date.now() + 1_000;
   while (Date.now() < deadline && killProcessGroup(group, 0)) {
@@ -20,14 +21,23 @@ export async function stopProcessGroup(group) {
   }
 }
 
-export function stopActiveProcessGroups() {
+async function terminateProcessGroup(group) {
+  if (!killProcessGroup(group, "SIGTERM")) return;
+  // The API drains for up to ten seconds before it starts stopping PostgreSQL.
+  const deadline = Date.now() + SERVER_DRAIN_MS;
+  while (Date.now() < deadline && killProcessGroup(group, 0)) await Bun.sleep(50);
+  if (killProcessGroup(group, 0)) await stopProcessGroup(group);
+}
+
+function stopActiveProcessGroups() {
   for (const group of activeProcessGroups) killProcessGroup(group, "SIGKILL");
 }
 
 process.on("exit", stopActiveProcessGroups);
 for (const signal of ["SIGINT", "SIGTERM"]) {
-  process.on(signal, () => {
-    stopActiveProcessGroups();
+  process.once(signal, async () => {
+    // Let the API stop its bundled PostgreSQL child before forcing any stragglers out.
+    await Promise.all([...activeProcessGroups].map(terminateProcessGroup));
     process.exit(signal === "SIGINT" ? 130 : 143);
   });
 }
@@ -55,14 +65,17 @@ export async function spawnTaskProcess(argv, options = {}, signal) {
     const stopped = killProcessGroup(group, force ? "SIGKILL" : "SIGTERM");
     if (!stopped && !force) child.kill();
   };
-  const timer = setTimeout(() => {
-    timedOut = true;
-    stop();
-    killTimer = setTimeout(() => stop(true), 5_000);
-  }, timeoutMs);
+  const timer =
+    timeoutMs > 0
+      ? setTimeout(() => {
+          timedOut = true;
+          stop();
+          killTimer = setTimeout(() => stop(true), 5_000);
+        }, timeoutMs)
+      : undefined;
   const abort = () => {
     stop();
-    killTimer ??= setTimeout(() => stop(true), 5_000);
+    killTimer ??= setTimeout(() => stop(true), timeoutMs === 0 ? SERVER_DRAIN_MS : 5_000);
   };
   signal?.addEventListener("abort", abort, { once: true });
   try {
@@ -75,10 +88,11 @@ export async function spawnTaskProcess(argv, options = {}, signal) {
     }
     return status;
   } finally {
-    clearTimeout(timer);
+    if (timer !== undefined) clearTimeout(timer);
     if (killTimer !== undefined) clearTimeout(killTimer);
     signal?.removeEventListener("abort", abort);
-    if (timedOut || signal?.aborted) await stopProcessGroup(group);
+    if (timeoutMs === 0 && signal?.aborted) await terminateProcessGroup(group);
+    else if (timedOut || signal?.aborted) await stopProcessGroup(group);
     activeProcessGroups.delete(group);
   }
 }

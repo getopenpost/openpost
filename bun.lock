@@ -13,6 +13,8 @@
         "@iconify/utils": "3.1.7",
         "@inlang/paraglide-js": "^3.1.0",
         "@napi-rs/canvas": "0.1.80",
+        "@openpost/api-contract": "workspace:*",
+        "@openpost/social-images": "workspace:*",
         "@openpost/ui": "workspace:*",
         "@oxlint/plugins": "1.91.0",
         "@playwright/test": "1.61.1",
@@ -20,7 +22,6 @@
         "@typescript/native": "npm:typescript@7.0.2",
         "braces": "3.0.3",
         "fallow": "3.49.0",
-        "fflate": "0.8.3",
         "gifuct-js": "2.1.2",
         "github-slugger": "2.0.0",
         "js-yaml": "4.3.2",
@@ -228,7 +229,7 @@
     },
     "packages/cli": {
       "name": "@getopenpost/cli",
-      "version": "0.2.6",
+      "version": "0.2.7",
       "bin": {
         "openpost": "./bin/openpost.js",
         "openpost-mcp": "./bin/openpost-mcp.js",

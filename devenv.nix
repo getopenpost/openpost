@@ -71,6 +71,7 @@ in
       proxy.hostname = "openpost-api-${worktreeId}.localhost";
       env = {
         OPENPOST_PORT = backendPort;
+        OPENPOST_DEV_API_ONLY = "1";
         OPENPOST_APP_URL = "http://${appHost}";
         OPENPOST_PUBLIC_URL = "http://${appHost}";
         OPENPOST_DATABASE_URL = "postgres://openpost:openpost@127.0.0.1:${toString config.env.PGPORT}/openpost_dev?sslmode=disable";
@@ -115,11 +116,7 @@ in
 
   scripts.setup.exec = ''
     cd "${root}"
-    bun install --frozen-lockfile
-    bun run browser:install
-    if (umask 077; set -o noclobber; cat apps/server/.env.example > apps/server/.env) 2>/dev/null; then
-      echo "Created apps/server/.env; edit it with local credentials as needed"
-    fi
+    exec bun run setup
   '';
 
   # The hook script selects its mode from its own name, so install copies.

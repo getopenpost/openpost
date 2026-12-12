@@ -34,6 +34,12 @@ const known = [
   { id: "active-b", platform: "mastodon" },
 ];
 
+test("messaging-only destinations cannot reach an ideate or composer submission", () => {
+  const accounts = [...known, { id: "inbox", platform: "whatsapp" }];
+  const result = reconcileDestinationSelection(["active-b", "inbox"], accounts);
+  expect(result.selectable).toEqual(["active-b"]);
+});
+
 const renditions = [
   { social_account_id: "active-a", platform: "x" },
   { social_account_id: "gone", platform: "bluesky" },

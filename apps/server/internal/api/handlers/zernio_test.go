@@ -323,17 +323,15 @@ func TestZernioOneKeySchedulesAcrossNetworks(t *testing.T) {
 				"workspace_id": "ws-1", "content_profile": profile, "source_text": "Orchard in bloom", "title": "Orchard",
 				"scheduled_at": time.Now().UTC().Add(time.Hour), "segments": []map[string]any{segment}, "renditions": []map[string]any{rendition},
 			})
-			if account.Platform == "whatsapp" && created.Code == 400 {
+			if account.Platform == "whatsapp" {
+				require.Equal(t, http.StatusBadRequest, created.Code, created.Body.String())
+				require.Contains(t, created.Body.String(), "WhatsApp")
 				return
 			}
 			require.Equal(t, 200, created.Code, created.Body.String())
 			var pub PublicationResponse
 			require.NoError(t, json.Unmarshal(created.Body.Bytes(), &pub))
 			res := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/publications/"+pub.ID+"/schedule", map[string]any{"expected_revision": pub.Revision})
-			if account.Platform == "whatsapp" {
-				require.Contains(t, []int{400, 422}, res.Code, res.Body.String())
-				return
-			}
 			require.Equal(t, 200, res.Code, res.Body.String())
 		})
 	}

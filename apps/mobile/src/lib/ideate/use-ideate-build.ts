@@ -20,6 +20,7 @@ import { useAccounts, useSocialSets, prefetchPublicationEditor } from "@/lib/que
 import { captureApiRequestIdentity, apiRequestIdentityIsCurrent } from "@/lib/api/client";
 import {
   applySocialSetSelection,
+  isPublicationDestination,
   reconcileDestinationSelection,
 } from "@/lib/destination-selection";
 import { invalidatePublicationData } from "@/lib/query-cache";
@@ -76,7 +77,7 @@ export function useIdeateBuild(workspaceId: string, params: IdeateEntry) {
     selected ??
     (effectiveSet
       ? applySocialSetSelection(effectiveSet.accounts ?? [])
-      : (accounts.data?.map((account) => account.id) ?? []));
+      : (accounts.data?.filter(isPublicationDestination).map((account) => account.id) ?? []));
   const accountIds =
     accounts.data === undefined
       ? fullSelection

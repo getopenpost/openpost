@@ -3,7 +3,6 @@ package publisher
 import (
 	"context"
 	"fmt"
-	"io"
 	"log"
 	"path/filepath"
 	"strings"
@@ -30,36 +29,13 @@ type writeReadiness struct {
 	intent          providerreadiness.ExecutionIntent
 }
 
+// providerWriteScope binds a single operation to its resolved destination.
+// Ownership and logical hashes always come from the same authorization receipt.
 type providerWriteScope struct {
-	operationID     string
-	authorizationID string
-	publicationID   string
-	renditionID     string
-	socialAccountID string
-	targetKey       string
-	operation       string
-	contentHash     string
-	mediaHash       string
-	settingsHash    string
-	readiness       *writeReadiness
-}
-
-func publicationWriteScope(authorization *models.PublicationAuthorization, subject, operation string) providerWriteScope {
-	if authorization == nil {
-		return providerWriteScope{operation: operation}
-	}
-	return providerWriteScope{
-		operationID:     strings.Join([]string{"authorization", authorization.ID, subject, operation}, ":"),
-		authorizationID: authorization.ID,
-		publicationID:   authorization.PublicationID,
-		renditionID:     authorization.RenditionID,
-		socialAccountID: authorization.SocialAccountID,
-		targetKey:       authorization.TargetKey,
-		operation:       operation,
-		contentHash:     authorization.ContentHash,
-		mediaHash:       authorization.MediaHash,
-		settingsHash:    authorization.SettingsHash,
-	}
+	*deliveryTarget
+	operationID string
+	subject     string
+	operation   string
 }
 
 func publisherReadinessIntent(raw string) providerreadiness.ExecutionIntent {
@@ -84,18 +60,12 @@ func (s *Service) publishProvider(
 		return platform.PublishResult{}, fmt.Errorf("media storage is not configured")
 	}
 	inputs := make([]platform.UploadMediaRequest, 0, len(media))
-	readers := make([]io.ReadCloser, 0, len(media))
-	defer func() {
-		for _, reader := range readers {
-			_ = reader.Close()
-		}
-	}()
 	for _, item := range media {
 		reader, err := s.storage.Open(ctx, filepath.Base(item.FilePath))
 		if err != nil {
 			return platform.PublishResult{}, fmt.Errorf("opening media file %s: %w", item.FilePath, err)
 		}
-		readers = append(readers, reader)
+		defer reader.Close()
 		inputs = append(inputs, platform.UploadMediaRequest{
 			MimeType:   item.MimeType,
 			Filename:   textutil.FirstNonEmptyRaw(item.OriginalFilename, filepath.Base(item.FilePath)),
@@ -111,43 +81,44 @@ func (s *Service) publishProvider(
 
 func (s *Service) publishProviderWithUsage(
 	ctx context.Context,
-	workspaceID, providerName, subject, phase string,
-	writeScope providerWriteScope,
-	provider platform.Publisher,
-	token, accountID string,
+	scope providerWriteScope,
+	phase string,
 	req *platform.PublishRequest,
 	media []models.MediaAttachment,
 ) (platform.PublishResult, error) {
-	if writeScope.operationID == "" || writeScope.socialAccountID == "" || writeScope.targetKey == "" {
+	if scope.deliveryTarget == nil || scope.operationID == "" || scope.authorization == nil || scope.authorization.SocialAccountID == "" || scope.authorization.TargetKey == "" {
 		return platform.PublishResult{}, fmt.Errorf("provider write ownership is required")
 	}
-	fingerprint, err := providerPublishFingerprint(writeScope, req, media)
+	authorization := scope.authorization
+	workspaceID, providerName := scope.publication.WorkspaceID, scope.account.Platform
+	provider, token, accountID := scope.provider, scope.token, scope.account.AccountID
+	fingerprint, err := providerPublishFingerprint(authorization, req, media)
 	if err != nil {
 		return platform.PublishResult{}, err
 	}
 	execution, _ := providerwrite.JobExecutionFromContext(ctx)
 	input := providerwrite.Input{
-		OperationID: writeScope.operationID, JobID: execution.ID,
-		AuthorizationID: writeScope.authorizationID, WorkspaceID: workspaceID,
-		PublicationID: writeScope.publicationID, RenditionID: writeScope.renditionID,
-		SocialAccountID: writeScope.socialAccountID, TargetKey: writeScope.targetKey,
-		Provider: providerName, Operation: writeScope.operation,
+		OperationID: scope.operationID, JobID: execution.ID,
+		AuthorizationID: authorization.ID, WorkspaceID: workspaceID,
+		PublicationID: authorization.PublicationID, RenditionID: authorization.RenditionID,
+		SocialAccountID: authorization.SocialAccountID, TargetKey: authorization.TargetKey,
+		Provider: providerName, Operation: scope.operation,
 		PayloadFingerprint: fingerprint,
 	}
 	// dispatch performs one admitted provider call. Readiness and quota are
 	// rechecked immediately before every send, including resumed sends.
 	dispatch := func(dispatchCtx context.Context, control *providerwrite.Control, dispatchPhase string, call func(*platform.PublishRequest) (platform.PublishResult, error)) (platform.PublishResult, error) {
-		if readinessErr := s.requireProviderWriteReadiness(dispatchCtx, workspaceID, providerName, writeScope); readinessErr != nil {
+		if readinessErr := s.requireProviderWriteReadiness(dispatchCtx, scope); readinessErr != nil {
 			return platform.PublishResult{}, readinessErr
 		}
-		reservation, reserveErr := s.reserveProviderDispatch(dispatchCtx, workspaceID, providerName, subject, dispatchPhase, writeScope, req)
+		reservation, reserveErr := s.reserveProviderDispatch(dispatchCtx, scope, dispatchPhase, req)
 		if reserveErr != nil {
 			return platform.PublishResult{}, reserveErr
 		}
 		requestCopy := *req
 		control.BindPublishRequest(&requestCopy)
 		result, callErr := call(&requestCopy)
-		s.settleProviderPublishCost(dispatchCtx, reservation, callErr)
+		s.settleProviderCost(dispatchCtx, reservation, callErr, isDefiniteUnbilledProviderFailure(callErr))
 		return result, callErr
 	}
 	send := func(sendCtx context.Context, control *providerwrite.Control) (platform.PublishResult, error) {
@@ -177,7 +148,7 @@ func (s *Service) publishProviderWithUsage(
 	result, err := providerwrite.New(s.db).Execute(ctx, input, send, reconcile, resume)
 	settleCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	if settleErr := s.settleProviderUsage(settleCtx, workspaceID, writeScope); settleErr != nil {
+	if settleErr := s.settleProviderUsage(settleCtx, workspaceID, scope); settleErr != nil {
 		log.Printf("[Publisher] monthly usage settlement failed; reservation retained: %v", settleErr)
 	}
 	return result, err
@@ -186,33 +157,30 @@ func (s *Service) publishProviderWithUsage(
 // requireProviderWriteReadiness is the late fence before each provider call. It
 // reloads the account inside its workspace so a destination moved, disabled,
 // or degraded during a long thread stops before its next write.
-func (s *Service) requireProviderWriteReadiness(
-	ctx context.Context,
-	workspaceID, providerName string,
-	writeScope providerWriteScope,
-) error {
+func (s *Service) requireProviderWriteReadiness(ctx context.Context, scope providerWriteScope) error {
+	authorization := scope.authorization
 	if s == nil || s.readiness == nil {
 		return &providerreadiness.NotReadyError{
 			Decision: providerreadiness.UnavailableDecision(providerreadiness.OperationPublishImmediate),
 		}
 	}
-	if writeScope.readiness == nil {
+	if scope.readiness == nil {
 		return fmt.Errorf("provider write readiness is required")
 	}
-	if writeScope.publicationID != "" {
-		if err := publicationauth.RequireReview(ctx, s.db, writeScope.publicationID); err != nil {
+	if authorization.PublicationID != "" {
+		if err := publicationauth.RequireReview(ctx, s.db, authorization.PublicationID); err != nil {
 			return err
 		}
 	}
 	var account models.SocialAccount
 	if err := s.db.NewSelect().Model(&account).
-		Where("id = ?", writeScope.socialAccountID).
-		Where("workspace_id = ?", workspaceID).
-		Where("platform = ?", providerName).
+		Where("id = ?", authorization.SocialAccountID).
+		Where("workspace_id = ?", scope.publication.WorkspaceID).
+		Where("platform = ?", scope.account.Platform).
 		Scan(ctx); err != nil {
 		return fmt.Errorf("loading provider readiness account: %w", err)
 	}
-	return s.decideWriteReadiness(ctx, account, *writeScope.readiness)
+	return s.decideWriteReadiness(ctx, account, *scope.readiness)
 }
 
 func (s *Service) decideWriteReadiness(ctx context.Context, account models.SocialAccount, readiness writeReadiness) error {
@@ -261,7 +229,7 @@ type providerPublishMediaFingerprint struct {
 }
 
 func providerPublishFingerprint(
-	scope providerWriteScope,
+	authorization *models.PublicationAuthorization,
 	req *platform.PublishRequest,
 	media []models.MediaAttachment,
 ) (string, error) {
@@ -269,10 +237,10 @@ func providerPublishFingerprint(
 		return "", fmt.Errorf("provider publish request is required")
 	}
 	payload := providerPublishLogicalPayload{
-		AuthorizationID: scope.authorizationID,
-		ContentHash:     scope.contentHash,
-		MediaHash:       scope.mediaHash,
-		SettingsHash:    scope.settingsHash,
+		AuthorizationID: authorization.ID,
+		ContentHash:     authorization.ContentHash,
+		MediaHash:       authorization.MediaHash,
+		SettingsHash:    authorization.SettingsHash,
 		Content:         req.Content,
 		Profile:         req.Profile,
 		OutputProfile:   req.OutputProfile,
@@ -285,7 +253,7 @@ func providerPublishFingerprint(
 	// and ordered descriptors. Do not fingerprint hydrated provider URLs here:
 	// their short-lived signatures change between safe retries even though the
 	// authorized payload did not.
-	if scope.authorizationID == "" {
+	if authorization.ID == "" {
 		payload.SettingsJSON = req.SettingsJSON
 		payload.Settings = req.Settings
 		payload.MediaAltTexts = req.MediaAltTexts

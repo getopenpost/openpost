@@ -27,8 +27,7 @@ func TestMediaDeliveryRejectsMalformedPersistedSettingsBeforeProviderAccess(t *t
 
 func TestMediaAttachedOnlyToASegmentBelongsToItsRendition(t *testing.T) {
 	t.Parallel()
-	srv := newPublisherMediaStateTestServer(t, "youtube", &fakePublisherAdapter{})
-	publication, rendition, account := srv.seedRenditionWithMedia(t, "publication-1", "rendition-1", models.MediaAttachment{ID: "attached"})
+	srv := newMediaFixture(t, "youtube", "video", "{}", models.MediaAttachment{ID: "attached", MimeType: "video/mp4", FilePath: "media/attached"})
 	ctx := t.Context()
 	// Generated text cards are attached to rendition segments only.
 	for _, media := range []models.MediaAttachment{
@@ -38,22 +37,21 @@ func TestMediaAttachedOnlyToASegmentBelongsToItsRendition(t *testing.T) {
 		_, err := srv.db.NewInsert().Model(&media).Exec(ctx)
 		require.NoError(t, err)
 	}
-	_, err := srv.db.NewInsert().Model(&models.RenditionSegment{ID: "segment-1", RenditionID: rendition.ID, PublicationSegmentID: "source-1"}).Exec(ctx)
+	_, err := srv.db.NewInsert().Model(&models.RenditionSegment{ID: "segment-1", RenditionID: srv.rendition.ID, PublicationSegmentID: "source-1"}).Exec(ctx)
 	require.NoError(t, err)
 	_, err = srv.db.NewInsert().Model(&models.RenditionSegmentMedia{RenditionSegmentID: "segment-1", MediaID: "text-card", Role: "attachment"}).Exec(ctx)
 	require.NoError(t, err)
 
 	for _, mediaID := range []string{"attached", "text-card"} {
-		require.NoError(t, srv.service.validateRenditionMediaDeliveryOwner(ctx, &publication, &rendition, &account, models.MediaAttachment{ID: mediaID}), mediaID)
+		require.NoError(t, srv.service.validateRenditionMediaDeliveryOwner(ctx, &srv.publication, &srv.rendition, &srv.account, models.MediaAttachment{ID: mediaID}), mediaID)
 	}
-	err = srv.service.validateRenditionMediaDeliveryOwner(ctx, &publication, &rendition, &account, models.MediaAttachment{ID: "unattached"})
+	err = srv.service.validateRenditionMediaDeliveryOwner(ctx, &srv.publication, &srv.rendition, &srv.account, models.MediaAttachment{ID: "unattached"})
 	require.ErrorContains(t, err, "media unattached does not belong to rendition rendition-1")
 }
 
 func TestUploadSettingMediaIsScopedToThePublicationWorkspace(t *testing.T) {
 	t.Parallel()
-	srv := newPublisherMediaStateTestServer(t, "youtube", &fakePublisherAdapter{})
-	_, rendition, _ := srv.seedRenditionWithMedia(t, "publication-1", "rendition-1", models.MediaAttachment{ID: "video"})
+	srv := newMediaFixture(t, "youtube", "video", "{}", models.MediaAttachment{ID: "video", MimeType: "video/mp4", FilePath: "media/video"})
 	ctx := t.Context()
 	for _, media := range []models.MediaAttachment{
 		{ID: "own-thumbnail", FileHash: "hash-own-thumbnail", WorkspaceID: "ws-1", MimeType: "image/png", FilePath: "media/own-thumbnail"},
@@ -63,9 +61,8 @@ func TestUploadSettingMediaIsScopedToThePublicationWorkspace(t *testing.T) {
 		_, err := srv.db.NewInsert().Model(&media).Exec(ctx)
 		require.NoError(t, err)
 	}
-	video := models.MediaAttachment{ID: "video", MimeType: "video/mp4", FilePath: "media/video"}
 
-	req, closeReaders, err := srv.service.renditionUploadRequest(ctx, "ws-1", &rendition, video, map[string]any{"thumbnail_media_id": "own-thumbnail"}, false)
+	req, closeReaders, err := srv.service.renditionUploadRequest(ctx, "ws-1", &srv.rendition, srv.media, map[string]any{"thumbnail_media_id": "own-thumbnail"}, false)
 	require.NoError(t, err)
 	closeReaders()
 	require.NotNil(t, req.ThumbnailReader)
@@ -75,7 +72,7 @@ func TestUploadSettingMediaIsScopedToThePublicationWorkspace(t *testing.T) {
 		{"cover_media_id": "foreign-thumbnail"},
 		{"caption_media_id": "foreign-caption"},
 	} {
-		_, _, err := srv.service.renditionUploadRequest(ctx, "ws-1", &rendition, video, settings, false)
+		_, _, err := srv.service.renditionUploadRequest(ctx, "ws-1", &srv.rendition, srv.media, settings, false)
 		require.ErrorContains(t, err, "loading", "%v must not read another workspace's media", settings)
 	}
 	require.NotContains(t, srv.storage.opened, "foreign-thumbnail")
@@ -99,7 +96,7 @@ func TestLaterSegmentValidationFailsBeforeTheFirstSegmentPublishes(t *testing.T)
 	require.NoError(t, err)
 
 	// The destination fails terminally, so the job itself completes.
-	require.NoError(t, publishTaggedUsersFixture(t, srv))
+	require.NoError(t, srv.publishPublication(t))
 
 	require.Zero(t, adapter.publishCalls, "no output may be sent while a later output is invalid")
 	var segments []models.RenditionSegment
@@ -126,11 +123,11 @@ func TestSegmentCaptionDoesNotLeakIntoLaterSegments(t *testing.T) {
 	}
 	plan := &deliveryPlan{
 		deliveryTarget: &deliveryTarget{
-			publication: &models.Publication{ID: "publication-1"},
-			rendition:   &models.Rendition{ID: "rendition-1", Platform: "peertube"},
-			account:     &models.SocialAccount{ID: "account-1", Platform: "peertube", InstanceURL: "https://video.example"},
+			publication:  &models.Publication{ID: "publication-1"},
+			rendition:    &models.Rendition{ID: "rendition-1", Platform: "peertube"},
+			account:      &models.SocialAccount{ID: "account-1", Platform: "peertube", InstanceURL: "https://video.example"},
+			baseSettings: map[string]any{},
 		},
-		baseSettings: map[string]any{},
 	}
 	service := &Service{}
 	prepared := make([]preparedSegment, len(rows))
@@ -221,8 +218,7 @@ func (instanceCredentialAdapter) UsesInstanceCredential() bool { return true }
 func TestReplyWithInstanceCredentialDoesNotRequireAccountToken(t *testing.T) {
 	t.Parallel()
 	adapter := &fakePublisherAdapter{externalID: "reply-1"}
-	srv := newPublisherLifecycleTestServer(t, adapter)
-	srv.service.SetProvider("x", instanceCredentialAdapter{adapter})
+	srv := newPublisherLifecycleTestServer(t, instanceCredentialAdapter{adapter})
 	ctx, _ := srv.authorizedPublicationJob(t)
 	var receipt models.PublicationAuthorization
 	require.NoError(t, srv.db.NewSelect().Model(&receipt).Where("rendition_id = ?", "rendition-1").Scan(ctx))
@@ -379,7 +375,7 @@ func TestPersistTerminalPreflightFailureCommitsAtomically(t *testing.T) {
 func TestZernioEmptyMentionProjection(t *testing.T) {
 	canonical := []models.PublicationSegment{{ID: "source", Body: "Field", SettingsJSON: `{"mentions":{"version":1,"spans":[]}}`}}
 	sources := map[string]canonicalSource{"source": {PublicationSegment: canonical[0]}}
-	plan := &deliveryPlan{deliveryTarget: &deliveryTarget{publication: &models.Publication{ID: "pub"}, rendition: &models.Rendition{ID: "output", Platform: "instagram"}, account: &models.SocialAccount{ID: "account", Platform: "instagram", PublishingConnectionID: "connection"}}, baseSettings: map[string]any{}}
+	plan := &deliveryPlan{deliveryTarget: &deliveryTarget{publication: &models.Publication{ID: "pub"}, rendition: &models.Rendition{ID: "output", Platform: "instagram"}, account: &models.SocialAccount{ID: "account", Platform: "instagram", PublishingConnectionID: "connection"}, baseSettings: map[string]any{}}}
 	segment := &preparedSegment{id: "out", row: &models.RenditionSegment{ID: "out", PublicationSegmentID: "source", Body: "Field", SettingsJSON: "{}", SourceOverridesJSON: "[]"}}
 	service := &Service{}
 	require.NoError(t, service.resolveSegmentText(plan, segment, canonical, sources, nil, false, false))

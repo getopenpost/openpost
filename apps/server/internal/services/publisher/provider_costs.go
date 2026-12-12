@@ -19,14 +19,6 @@ import (
 	"github.com/openpost/backend/internal/services/usage"
 )
 
-type jobExecutionContextKey struct{}
-
-type jobExecution struct {
-	ID       string
-	Attempt  int
-	LockedAt time.Time
-}
-
 type providerCostReservation struct {
 	enabled      bool
 	operationKey string
@@ -37,11 +29,6 @@ var xProviderURLPattern = regexp.MustCompile(
 )
 
 func WithJobExecution(ctx context.Context, jobID string, attempt int, lockedAt time.Time, generation ...int64) context.Context {
-	ctx = context.WithValue(ctx, jobExecutionContextKey{}, jobExecution{
-		ID:       strings.TrimSpace(jobID),
-		Attempt:  attempt,
-		LockedAt: lockedAt.UTC(),
-	})
 	return providerwrite.WithJobExecution(ctx, jobID, attempt, lockedAt, generation...)
 }
 
@@ -95,14 +82,6 @@ func (s *Service) settleTaggedUserLookupCost(ctx context.Context, reservation pr
 	s.settleProviderCost(ctx, reservation, lookupErr, definiteFailure)
 }
 
-func (s *Service) settleProviderPublishCost(
-	ctx context.Context,
-	reservation providerCostReservation,
-	publishErr error,
-) {
-	s.settleProviderCost(ctx, reservation, publishErr, isDefiniteUnbilledProviderFailure(publishErr))
-}
-
 func (s *Service) settleProviderCost(ctx context.Context, reservation providerCostReservation, providerErr error, definiteFailure bool) {
 	if !reservation.enabled || s == nil || s.usage == nil {
 		return
@@ -139,7 +118,7 @@ func isDefiniteUnbilledProviderFailure(err error) bool {
 }
 
 func providerCostOperationKey(ctx context.Context, workspaceID, providerName, subject, phase string) string {
-	execution, _ := ctx.Value(jobExecutionContextKey{}).(jobExecution)
+	execution, _ := providerwrite.JobExecutionFromContext(ctx)
 	seed := strings.Join([]string{
 		workspaceID,
 		providerName,
@@ -166,8 +145,9 @@ func (s *Service) releaseUnsentProviderCost(ctx context.Context, reservation pro
 
 // Reserve both the provider cost exposure and product usage before dispatch.
 // A product quota denial cannot leave an unsent request recorded as uncertain.
-func (s *Service) reserveProviderDispatch(ctx context.Context, workspaceID, providerName, subject, phase string, scope providerWriteScope, req *platform.PublishRequest) (providerCostReservation, error) {
-	reservation, err := s.reserveProviderPublishCost(ctx, workspaceID, providerName, subject, phase, req)
+func (s *Service) reserveProviderDispatch(ctx context.Context, scope providerWriteScope, phase string, req *platform.PublishRequest) (providerCostReservation, error) {
+	workspaceID := scope.publication.WorkspaceID
+	reservation, err := s.reserveProviderPublishCost(ctx, workspaceID, scope.account.Platform, scope.subject, phase, req)
 	if err != nil {
 		return providerCostReservation{}, err
 	}

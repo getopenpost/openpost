@@ -8,31 +8,29 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
 )
 
-type publicationAuthorizationPreflight struct {
-	BatchID         string
-	PublicationID   string
-	RenditionID     string
-	Action          string
-	ScheduledAt     string
-	Content         any
-	Media           any
-	Settings        any
-	Explicit        bool
-	ReadinessIntent string
+type publishJobPayload struct {
+	publishJobTargets
+	Body                     string           `json:"body"`
+	ParentID                 string           `json:"parent_id"`
+	Settings                 map[string]any   `json:"settings"`
+	Media                    []map[string]any `json:"media"`
+	AuthorizationScheduledAt string           `json:"authorization_scheduled_at"`
+	ReadinessIntent          string           `json:"readiness_intent"`
 }
 
 func (s *Service) preflightPublicationAuthorization(
 	ctx context.Context,
-	input publicationAuthorizationPreflight,
+	input publishJobPayload,
 ) ([]models.PublicationAuthorization, error) {
-	execution, ok := jobExecutionFromContext(ctx)
-	if !ok || strings.TrimSpace(execution.ID) == "" {
+	execution, ok := providerwrite.JobExecutionFromContext(ctx)
+	if !ok {
 		return nil, fmt.Errorf("publication authorization validation required: job identity is missing")
 	}
-	scheduledAt, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(input.ScheduledAt))
+	scheduledAt, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(input.AuthorizationScheduledAt))
 	if err != nil {
 		return nil, fmt.Errorf("publication authorization validation required: invalid scheduled time")
 	}
@@ -45,10 +43,11 @@ func (s *Service) preflightPublicationAuthorization(
 		return nil, err
 	}
 	receipts, err := publicationauth.ValidateBatch(ctx, s.db, publicationauth.ValidateInput{
-		BatchID: input.BatchID, PublicationID: input.PublicationID,
+		BatchID: input.AuthorizationBatchID, PublicationID: input.PublicationID,
 		RenditionID: input.RenditionID, JobID: execution.ID, Action: action,
-		Content: input.Content, Media: input.Media, Settings: input.Settings,
-		Explicit: input.Explicit, ScheduledAt: scheduledAt, ExecutionIntent: string(intent),
+		Content: input.Body, Media: input.Media,
+		Settings: map[string]any{"parent_id": input.ParentID, "settings": input.Settings},
+		Explicit: input.Action == "reply", ScheduledAt: scheduledAt, ExecutionIntent: string(intent),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("publication authorization validation failed: %w", err)
@@ -125,9 +124,4 @@ func validCertificationActorReceipt(receipt models.PublicationAuthorization) boo
 	default:
 		return false
 	}
-}
-
-func jobExecutionFromContext(ctx context.Context) (jobExecution, bool) {
-	execution, ok := ctx.Value(jobExecutionContextKey{}).(jobExecution)
-	return execution, ok
 }

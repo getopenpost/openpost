@@ -44,7 +44,7 @@ func (s *Service) publishRendition(
 func (s *Service) executePlan(ctx context.Context, plan *deliveryPlan) error {
 	publication, rendition := plan.publication, plan.rendition
 	parentExternalID, rootExternalID, rootExternalURL := "", "", ""
-	var lastScope providerWriteScope
+	var lastOperationID string
 	for i := range plan.segments {
 		segment := &plan.segments[i]
 		if segment.published() {
@@ -83,7 +83,7 @@ func (s *Service) executePlan(ctx context.Context, plan *deliveryPlan) error {
 			rootExternalID, rootExternalURL = externalID, externalURL
 		}
 		parentExternalID = externalID
-		lastScope = scope
+		lastOperationID = scope.operationID
 	}
 
 	publishedAt := time.Now().UTC()
@@ -92,7 +92,7 @@ func (s *Service) executePlan(ctx context.Context, plan *deliveryPlan) error {
 	}
 	var properties map[string]any
 	if plan.legacy {
-		s.recordPublishedPost(ctx, publication.WorkspaceID, lastScope.operationID)
+		s.recordPublishedPost(ctx, publication.WorkspaceID, lastOperationID)
 	} else {
 		properties = map[string]any{"segment_count": len(plan.segments)}
 	}
@@ -170,7 +170,7 @@ func (s *Service) publishPreparedSegment(
 		OutputProfile:    rendition.OutputProfile,
 		Title:            segment.title,
 		Description:      segment.description,
-		SettingsJSON:     mustPublisherJSON(settings),
+		SettingsJSON:     upload.SettingsJSON,
 		Settings:         settings,
 		PlatformMediaIDs: platformMediaIDs,
 		MediaAltTexts:    segment.altTexts,
@@ -179,21 +179,7 @@ func (s *Service) publishPreparedSegment(
 		ReplyToID:        replyToID,
 	}
 	s.recordPublicationLifecycleEvent(ctx, publication.WorkspaceID, publication.ID, rendition.ID, lifecycle.EventProviderProcessing, lifecycle.StatusStarted, message, metadata)
-	var result platform.PublishResult
-	err := s.withFreshToken(ctx, plan.deliveryTarget, func(token string, refreshed bool) error {
-		phase := "publish"
-		if refreshed {
-			phase = "publish-token-refresh"
-			s.recordPublicationLifecycleEvent(ctx, publication.WorkspaceID, publication.ID, rendition.ID, lifecycle.EventUploadResumed, lifecycle.StatusStarted, "provider publish retried after token refresh", map[string]any{
-				"platform":     rendition.Platform,
-				"provider_key": plan.providerKey,
-			})
-		}
-		var publishErr error
-		result, publishErr = s.publishProviderWithUsage(ctx, publication.WorkspaceID, account.Platform, segment.id, phase, scope, plan.provider, token, account.AccountID, req, segment.media)
-		return publishErr
-	})
-	return result, err
+	return s.publishWithFreshToken(ctx, scope, req, segment.media)
 }
 
 func (s *Service) publishRenditionReply(
@@ -228,15 +214,27 @@ func (s *Service) publishRenditionReply(
 	if err != nil {
 		return err
 	}
-	scope := target.writeScope(rendition.ID, "reply")
-	return s.withFreshToken(ctx, target, func(token string, refreshed bool) error {
-		phase := "reply"
+	_, err = s.publishWithFreshToken(ctx, target.writeScope(rendition.ID, "reply"), req, nil)
+	return err
+}
+
+func (s *Service) publishWithFreshToken(ctx context.Context, scope providerWriteScope, req *platform.PublishRequest, media []models.MediaAttachment) (platform.PublishResult, error) {
+	var result platform.PublishResult
+	err := s.withFreshToken(ctx, scope.deliveryTarget, func(_ string, refreshed bool) error {
+		phase := scope.operation
 		if refreshed {
-			phase = "reply-token-refresh"
+			phase += "-token-refresh"
+			if scope.operation == "publish" {
+				s.recordPublicationLifecycleEvent(ctx, scope.publication.WorkspaceID, scope.publication.ID, scope.rendition.ID, lifecycle.EventUploadResumed, lifecycle.StatusStarted, "provider publish retried after token refresh", map[string]any{
+					"platform": scope.rendition.Platform, "provider_key": scope.providerKey,
+				})
+			}
 		}
-		_, publishErr := s.publishProviderWithUsage(ctx, publication.WorkspaceID, target.account.Platform, rendition.ID, phase, scope, target.provider, token, target.account.AccountID, req, nil)
+		var publishErr error
+		result, publishErr = s.publishProviderWithUsage(ctx, scope, phase, req, media)
 		return publishErr
 	})
+	return result, err
 }
 
 // withFreshToken runs a provider call and, when the provider reports an

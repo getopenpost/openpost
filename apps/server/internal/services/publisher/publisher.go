@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -209,29 +210,11 @@ func (s *Service) MarkTerminalPublishFailure(ctx context.Context, db bun.IDB, jo
 }
 
 func (s *Service) HandlePublishPublicationJob(ctx context.Context, jobPayload string) error {
-	var payload struct {
-		PublicationID            string                   `json:"publication_id"`
-		RenditionID              string                   `json:"rendition_id"`
-		Action                   string                   `json:"action"`
-		Body                     string                   `json:"body"`
-		ParentID                 string                   `json:"parent_id"`
-		Settings                 map[string]interface{}   `json:"settings"`
-		Media                    []map[string]interface{} `json:"media"`
-		AuthorizationBatchID     string                   `json:"authorization_batch_id"`
-		AuthorizationScheduledAt string                   `json:"authorization_scheduled_at"`
-		ReadinessIntent          string                   `json:"readiness_intent"`
-	}
+	var payload publishJobPayload
 	if err := json.Unmarshal([]byte(jobPayload), &payload); err != nil {
 		return err
 	}
-	receipts, err := s.preflightPublicationAuthorization(ctx, publicationAuthorizationPreflight{
-		BatchID: payload.AuthorizationBatchID, PublicationID: payload.PublicationID,
-		RenditionID: payload.RenditionID, Action: payload.Action,
-		ScheduledAt: payload.AuthorizationScheduledAt,
-		Content:     payload.Body, Media: payload.Media,
-		Settings: map[string]any{"parent_id": payload.ParentID, "settings": payload.Settings},
-		Explicit: payload.Action == "reply", ReadinessIntent: payload.ReadinessIntent,
-	})
+	receipts, err := s.preflightPublicationAuthorization(ctx, payload)
 	if err != nil {
 		return s.handlePreflightError(ctx, payload.PublicationID, payload.RenditionID, err)
 	}
@@ -421,10 +404,10 @@ func (s *Service) persistTerminalPreflightFailure(
 	renditionID string,
 	failure Failure,
 ) error {
-	execution, ok := jobExecutionFromContext(ctx)
+	execution, ok := providerwrite.JobExecutionFromContext(ctx)
 	publicationID = strings.TrimSpace(publicationID)
 	renditionID = strings.TrimSpace(renditionID)
-	if !ok || execution.ID == "" || publicationID == "" {
+	if !ok || publicationID == "" {
 		return nil
 	}
 
@@ -610,12 +593,8 @@ func (s *Service) recordPublicationLifecycleEvent(ctx context.Context, workspace
 
 func mergePublisherSettings(base, overrides map[string]interface{}) map[string]interface{} {
 	out := make(map[string]interface{}, len(base))
-	for key, value := range base {
-		out[key] = value
-	}
-	for key, value := range overrides {
-		out[key] = value
-	}
+	maps.Copy(out, base)
+	maps.Copy(out, overrides)
 	return out
 }
 
@@ -644,9 +623,6 @@ func mustPublisherJSON(value interface{}) string {
 // accepted; use settingx.String for general adapter settings that follow
 // the tolerant coercion rule.
 func settingStringPublisher(settings map[string]interface{}, key string) string {
-	if settings == nil {
-		return ""
-	}
 	switch value := settings[key].(type) {
 	case string:
 		return strings.TrimSpace(value)

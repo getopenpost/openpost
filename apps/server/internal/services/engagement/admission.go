@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -86,6 +87,9 @@ func (s *Service) queueEngagementActionWithDB(ctx context.Context, tx bun.Tx, ac
 		return "", err
 	}
 	err = s.persistEngagementActionReceipt(ctx, tx, actor, item, operationID, bodyHash, job.ID)
+	if err == nil && (action == "reply" || action == "private_reply") {
+		err = notifications.MarkEngagementRead(ctx, tx, actor.UserID, item.WorkspaceID, []string{item.ID})
+	}
 	return job.ID, err
 }
 

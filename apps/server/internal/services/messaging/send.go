@@ -101,6 +101,9 @@ func (s *Service) queueMessageReceipt(ctx context.Context, tx bun.Tx, actor Acto
 		message.ClientOperationID = operationID
 		_, err = tx.NewUpdate().Model(message).Set("client_operation_id=?", operationID).WherePK().Exec(ctx)
 	}
+	if err == nil {
+		err = notifications.MarkConversationRead(ctx, tx, actor.UserID, conversation.WorkspaceID, conversation.ID)
+	}
 	return message, err
 }
 

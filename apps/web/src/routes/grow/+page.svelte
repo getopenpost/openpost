@@ -60,7 +60,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 		SyncStateView
 	} from '#lib/growth-helpers.ts';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
-	import { isFeatureEffective, type FeatureState } from '#lib/feature-disabled.ts';
+	import { isFeatureEffective, staleGrowReasonDetail } from '#lib/feature-disabled.ts';
 
 	let selectedAccountID = $state<string | null>(null);
 	let items = $state.raw<RecommendationView[]>([]);
@@ -130,7 +130,6 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 		);
 	});
 	const isStaleDisabled = $derived(staleGrowFeature !== null);
-	const growDisabled = $derived(isStaleDisabled);
 	const growthQuery = createQuery(() => ({
 		...growthQueryOptions(growthQueryAPI, workspaceID, queryAccountID),
 		refetchInterval:
@@ -184,22 +183,17 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			!syncState
 	);
 	const showGrid = $derived(
-		!loading &&
-			!noCompatible &&
-			!noEligible &&
-			(!neverGenerated || isStaleDisabled) &&
-			(items.length > 0 || isStaleDisabled)
+		!loading && !noCompatible && !noEligible && !neverGenerated && items.length > 0
 	);
 	const isEmptyAfterSuccess = $derived(
-		!isStaleDisabled && showGrid && items.length === 0 && syncState?.status === 'ok'
+		!loading && !readError && !isStaleDisabled && items.length === 0 && syncState?.status === 'ok'
 	);
 	const lastUpdatedText = $derived(
 		lastSuccessAt ? m.common_last_updated({ date: formatDate(lastSuccessAt) }) : ''
 	);
 	const canRefresh = $derived(
-		!isStaleDisabled && !growDisabled && Boolean(selectedAccountID) && !noCompatible && !noEligible
+		!isStaleDisabled && Boolean(selectedAccountID) && !noCompatible && !noEligible
 	);
-	const canFollow = $derived(!isStaleDisabled && !growDisabled);
 	const visibleItems = $derived(
 		applyGrowthControls(items, {
 			view: growthView,
@@ -210,7 +204,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 	const controlsActive = $derived(
 		growthView !== 'all' || growthSort !== 'best_match' || minimumMutuals !== 0
 	);
-	const filterEmpty = $derived(showGrid && items.length > 0 && visibleItems.length === 0);
+	const filterEmpty = $derived(showGrid && visibleItems.length === 0);
 	const resultCountText = $derived(
 		visibleItems.length === 1
 			? m.grow_result_count_one()
@@ -659,44 +653,31 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 		if (!account) return m.grow_for_label();
 		return `${m.grow_for_label()}: ${accountName(account)}, ${getPlatformName(account.platform)}`;
 	}
-
-	function staleDetailMessage(feat: FeatureState | null): string {
-		if (!feat) return m.grow_feature_disabled_description();
-		if (feat.availability === 'missing_scope') {
-			const scopes = (feat.missing_scopes ?? feat.required_scopes ?? []).join(', ');
-			if (!scopes) return m.feature_disabled_reason_missing_scope({ scopes: '' });
-			return m.grow_feature_missing_scope_description({ scopes });
-		}
-		if (feat.availability === 'plan_restricted')
-			return m.grow_feature_plan_restricted_description();
-		if (!feat.stored_exists) return m.feature_disabled_reason_undecided();
-		return m.grow_feature_disabled_description();
-	}
 </script>
 
 <PageContainer
 	title={m.grow_find_people()}
+	headerActionLayout="inline"
 	themeIconRole="growth"
 	loading={initialLoading}
 	loadingLayout="grid"
 	loadingItems={6}
 >
 	{#snippet actions()}
-		{#if selectedAccountID && !noCompatible && !noEligible && !isStaleDisabled}
+		{#if canRefresh && !neverGenerated && !isEmptyAfterSuccess}
 			<Button
 				variant="outline"
-				size="sm"
+				size="icon-sm"
 				onclick={handleRefresh}
-				disabled={busy || !canRefresh}
+				disabled={busy}
+				aria-busy={busy}
 				aria-label={busy ? m.common_refreshing() : m.common_refresh()}
 				data-testid="grow-refresh-button"
 			>
 				{#if busy}
 					<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
-					{m.common_refreshing()}
 				{:else}
 					<ThemeIcon role="refresh" class="size-4" />
-					{m.common_refresh()}
 				{/if}
 			</Button>
 		{/if}
@@ -716,7 +697,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 		{#if showAccountSelector}
 			<div class="flex flex-wrap items-center gap-3">
 				<label for="grow-account-select" class="text-sm font-medium">{m.grow_for_label()}</label>
-				<div class="max-w-xs min-w-40">
+				<div class="max-w-xs min-w-40 flex-1">
 					<Select.Root
 						type="single"
 						value={selectedAccountID ?? ''}
@@ -755,19 +736,9 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 						</Select.Content>
 					</Select.Root>
 				</div>
-				{#if lastUpdatedText && !isStaleDisabled}
-					<span class="text-xs text-muted-foreground">{lastUpdatedText}</span>
-				{/if}
-				{#if busy && !isStaleDisabled}
-					<span
-						class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
-						aria-live="polite"
-					>
-						<ProtectedIcon
-							icon="loading"
-							class="size-3.5 animate-spin motion-reduce:animate-none"
-						/>
-						{m.common_refreshing()}
+				{#if !isStaleDisabled}
+					<span class="text-xs text-muted-foreground" role="status">
+						{busy ? m.common_refreshing() : lastUpdatedText}
 					</span>
 				{/if}
 			</div>
@@ -788,26 +759,28 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			</InlineNotice>
 		{/if}
 
-		{#if isStaleDisabled}
+		{#if staleGrowFeature}
 			<div data-testid="grow-disabled-notice">
 				<InlineNotice tone="warning" message={m.grow_feature_disabled_title()}>
 					<p class="mt-1 text-xs leading-5">
-						{staleDetailMessage(staleGrowFeature)}
+						{staleGrowReasonDetail(staleGrowFeature)}
 					</p>
-					<p class="mt-1 text-xs leading-5">
-						{m.grow_feature_disabled_notice()}
-					</p>
+					{#if items.length}
+						<p class="mt-1 text-xs leading-5" data-testid="grow-stored-notice">
+							{m.grow_feature_disabled_notice()}
+						</p>
+					{/if}
 					{#snippet actions()}
-						{#if staleGrowFeature?.availability === 'plan_restricted'}
+						{#if staleGrowFeature.availability === 'plan_restricted'}
 							<Button
-								href="/settings?tab=accounts"
+								href="/settings?tab=plan"
 								variant="outline"
 								size="sm"
 								data-testid="grow-disabled-billing-link"
 							>
 								{m.common_open_billing()}
 							</Button>
-						{:else if staleGrowFeature?.availability === 'missing_scope'}
+						{:else if staleGrowFeature.availability === 'missing_scope'}
 							<Button
 								href="/settings?tab=accounts"
 								variant="outline"
@@ -845,7 +818,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			</div>
 		{/if}
 
-		{#if showGrid && items.length > 0}
+		{#if showGrid}
 			<section
 				class="rounded-lg border bg-muted/20 p-3"
 				aria-label={m.grow_controls_label()}
@@ -855,7 +828,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 					<p class="text-sm font-medium tabular-nums" data-testid="grow-result-count">
 						{resultCountText}
 					</p>
-					{#if controlsActive}
+					{#if controlsActive && !filterEmpty}
 						<Button variant="ghost" size="sm" onclick={resetControls}>
 							{m.grow_reset_filters()}
 						</Button>
@@ -880,11 +853,11 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 								data-testid="grow-view-select"
 							>
 								<span class="truncate">
-									{growthView === 'follows_you' ? m.grow_view_follows_you() : m.grow_view_all()}
+									{growthView === 'follows_you' ? m.grow_view_follows_you() : m.common_all()}
 								</span>
 							</Select.Trigger>
 							<Select.Content>
-								<Select.Item value="all">{m.grow_view_all()}</Select.Item>
+								<Select.Item value="all">{m.common_all()}</Select.Item>
 								<Select.Item value="follows_you">{m.grow_view_follows_you()}</Select.Item>
 							</Select.Content>
 						</Select.Root>
@@ -975,41 +948,6 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 				actionLabel={m.feature_disabled_open_details()}
 				actionHref="/settings?tab=accounts"
 			/>
-		{:else if isStaleDisabled}
-			{#if filterEmpty}
-				<EmptyState
-					themeIconRole="users"
-					title={m.grow_no_filter_results_title()}
-					actionLabel={m.grow_reset_filters()}
-					onAction={resetControls}
-				/>
-			{:else if visibleItems.length > 0}
-				<div
-					class="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3"
-					data-testid="growth-grid"
-				>
-					{#each visibleItems as rec (rec.id)}
-						<GrowthProfileCard
-							recommendation={rec}
-							onFollow={() => {}}
-							onDismiss={handleDismiss}
-							onOpenProfile={handleOpenProfile}
-							disableFollow={true}
-						/>
-					{/each}
-				</div>
-				<p class="text-xs text-muted-foreground" data-testid="grow-stored-notice">
-					{m.grow_feature_disabled_notice()}
-				</p>
-			{:else if neverGenerated}
-				<EmptyState
-					themeIconRole="growth"
-					title={m.grow_feature_disabled_title()}
-					description={staleDetailMessage(staleGrowFeature)}
-					actionLabel={m.feature_disabled_open_details()}
-					actionHref="/settings?tab=accounts"
-				/>
-			{/if}
 		{:else if neverGenerated}
 			<EmptyState
 				themeIconRole="growth"
@@ -1032,11 +970,6 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 				onAction={resetControls}
 			/>
 		{:else if showGrid}
-			{#if busy && items.length > 0}
-				<div class="text-xs text-muted-foreground" aria-live="polite">
-					{m.common_refreshing()}
-				</div>
-			{/if}
 			<div
 				class="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3"
 				data-testid="growth-grid"
@@ -1044,10 +977,10 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 				{#each visibleItems as rec (rec.id)}
 					<GrowthProfileCard
 						recommendation={rec}
-						onFollow={canFollow ? handleFollow : () => {}}
+						onFollow={handleFollow}
 						onDismiss={handleDismiss}
 						onOpenProfile={handleOpenProfile}
-						disableFollow={!canFollow}
+						disableFollow={isStaleDisabled}
 					/>
 				{/each}
 			</div>

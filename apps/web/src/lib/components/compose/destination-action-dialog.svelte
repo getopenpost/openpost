@@ -64,7 +64,7 @@
 				disabled={uploadsPending || action.destinationActionTargetIds.length === 0}
 				onclick={action.applyDestinationAction}
 			>
-				{m.media_apply()}
+				{action.destinationAction === 'copy' ? m.common_copy() : m.media_apply()}
 			</Button>
 		</Dialog.Footer>
 	</Dialog.Content>

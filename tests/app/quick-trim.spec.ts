@@ -22,16 +22,17 @@ test.describe("quick trim", () => {
 
     await page.goto("/video-editor/new?preset=quick-trim");
     const chooser = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "Choose videos", exact: true }).click();
+    await page.getByRole("button", { name: "Choose files", exact: true }).click();
     await (await chooser).setFiles([demo, demo]);
 
     await expect(page).toHaveURL(/\/video-editor\/[0-9a-f-]+\?storage=cloud$/u, {
       timeout: 120_000,
     });
-    await expect(page.locator("[data-timeline-item-id]")).toHaveCount(2, { timeout: 60_000 });
-    const [first, second] = await page
-      .locator("[data-timeline-item-id]")
-      .evaluateAll((clips) => clips.map((clip) => clip.getBoundingClientRect()));
+    const timelineItems = page.locator("[data-timeline-item-id]");
+    await expect(timelineItems).toHaveCount(2, { timeout: 60_000 });
+    const [first, second] = await timelineItems.evaluateAll((clips) =>
+      clips.map((clip) => clip.getBoundingClientRect()),
+    );
     expect(Math.abs(first!.right - second!.left)).toBeLessThan(2);
 
     await page.getByRole("button", { name: "Timeline options", exact: true }).click();

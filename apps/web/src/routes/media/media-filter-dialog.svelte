@@ -50,6 +50,7 @@
 				<span>{m.media_filter_usage()}</span>
 				<AppSelect
 					bind:value={draft.usage}
+					ariaLabel={m.media_filter_usage()}
 					options={[
 						{ value: 'all', label: m.common_all() },
 						{ value: 'unused', label: m.media_filter_unused() }
@@ -63,7 +64,7 @@
 					bind:value={draft.mediaType}
 					ariaLabel={m.media_type()}
 					options={[
-						{ value: 'all', label: m.media_all_types() },
+						{ value: 'all', label: m.common_all() },
 						{ value: 'image', label: m.common_images() },
 						{ value: 'video', label: m.common_videos() },
 						{ value: 'audio', label: m.common_audio() }
@@ -75,8 +76,9 @@
 				<span>{m.media_source()}</span>
 				<AppSelect
 					bind:value={draft.source}
+					ariaLabel={m.media_source()}
 					options={[
-						{ value: 'all', label: m.media_all_sources() },
+						{ value: 'all', label: m.common_all() },
 						{ value: 'upload', label: m.media_uploads() },
 						{ value: 'media_copy', label: m.media_copies() },
 						{ value: 'camera', label: m.common_camera() },
@@ -92,8 +94,9 @@
 				<span>{m.common_aspect_ratio()}</span>
 				<AppSelect
 					bind:value={draft.aspect}
+					ariaLabel={m.common_aspect_ratio()}
 					options={[
-						{ value: 'all', label: m.media_any_aspect() },
+						{ value: 'all', label: m.common_all() },
 						{ value: 'square', label: m.media_square() },
 						{ value: 'portrait', label: m.common_portrait() },
 						{ value: 'landscape', label: m.common_landscape() }

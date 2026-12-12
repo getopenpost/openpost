@@ -631,7 +631,7 @@ export function commentTemplates() {
 		{
 			id: 'comment-review',
 			name: m.workflows_comment_pending(),
-			description: m.workflows_comment_auto_help(),
+			description: m.workflows_comment_review_help(),
 			definition: { schema: 1, source, steps: [reply('comment_reply', 'review')] }
 		},
 		{

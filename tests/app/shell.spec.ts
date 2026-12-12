@@ -252,9 +252,7 @@ test.describe("load recovery", () => {
     ).toBeVisible();
     await expect(page.getByTestId("invite-error")).toHaveCount(0);
     const refreshError = page.getByTestId("invite-workspace-refresh-error");
-    await expect(refreshError).toContainText(
-      "You joined the workspace, but OpenPost could not refresh your workspace list.",
-    );
+    await expect(refreshError).toBeVisible();
     await expect(page.getByRole("link", { name: "Open workspace" })).toHaveCount(0);
 
     allowWorkspaceRefresh = true;

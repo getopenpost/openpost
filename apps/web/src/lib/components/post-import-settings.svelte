@@ -145,8 +145,6 @@
 			</Button>
 		{/if}
 		{#if loadMoreError}<InlineNotice tone="error" message={loadMoreError} />{/if}
-	{:else}
-		<p class="text-xs text-muted-foreground">{m.account_imports_empty()}</p>
 	{/if}
 {/snippet}
 
@@ -170,8 +168,10 @@
 		</div>
 		{#if !data.supported}
 			<p class="text-xs text-muted-foreground">{data.unavailable_reason}</p>
-		{:else if data.enabled && !data.last_success_at}
-			<p class="text-xs text-muted-foreground">{m.account_imports_waiting()}</p>
+		{:else if data.enabled && !data.failure_message && !posts.length}
+			<p class="text-xs text-muted-foreground">
+				{data.last_success_at ? m.account_imports_empty() : m.account_imports_waiting()}
+			</p>
 		{/if}
 		{#if data.failure_message}
 			<p class="text-xs text-destructive" role="status">{data.failure_message}</p>

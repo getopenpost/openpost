@@ -259,7 +259,9 @@
 		(overview?.accounts?.length ?? 0) > 0 &&
 			allFeatureEffectiveDisabled(analyticsFeatures, 'analytics')
 	);
-	const analyticsReason = $derived(collectiveDisabledReason(analyticsFeatures, 'analytics'));
+	const analyticsReason = $derived(
+		collectiveDisabledReason(analyticsFeatures, 'analytics', { includeGeneric: false })
+	);
 	const analyticsEmptyIsFeatureDisabled = $derived(
 		analyticsAllDisabled && !hasMeasurements && !initialLoading && !error
 	);
@@ -364,9 +366,11 @@
 	const summaryLine = $derived(
 		[
 			rangeLabel,
-			scopedAccounts.length === 1
-				? m.common_1_account()
-				: m.analytics_account_total({ count: scopedAccounts.length }),
+			chartMetric === 'followers' && activeCoverageLine
+				? ''
+				: scopedAccounts.length === 1
+					? m.common_1_account()
+					: m.analytics_account_total({ count: scopedAccounts.length }),
 			overview?.publication_total === undefined
 				? ''
 				: overview.publication_total === 1
@@ -1322,7 +1326,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 											{contentLabel(insight.content)}
 										</p>{/if}
 								{:else}
-									<p class="mt-2 line-clamp-3 text-sm leading-5 text-muted-foreground">
+									<p class="mt-2 text-sm leading-5 text-muted-foreground">
 										{insightBody(insight)}
 									</p>
 								{/if}
@@ -1331,7 +1335,11 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 									summaryClass="text-xs text-muted-foreground hover:text-foreground"
 									class="mt-2 border-t border-border pt-1"
 								>
-									<p class="pb-2 text-xs leading-5 text-muted-foreground">{insightBody(insight)}</p>
+									{#if insightHasRanking(insight)}
+										<p class="pb-2 text-xs leading-5 text-muted-foreground">
+											{insightBody(insight)}
+										</p>
+									{/if}
 									<dl class="space-y-1 pb-2 text-xs leading-5 text-muted-foreground">
 										<div class="flex flex-wrap gap-x-1">
 											<dt>{m.analytics_evidence_availability()}:</dt>

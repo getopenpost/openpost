@@ -325,16 +325,17 @@
 	<main class="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 p-4">
 		<!-- Preview -->
 		<section
-			class="editor-protected-surface relative flex min-h-64 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-[var(--video-editor-border)] bg-[var(--video-editor-canvas)] p-3 text-[var(--video-editor-text)]"
+			class="editor-protected-surface relative hidden flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-[var(--video-editor-border)] bg-[var(--video-editor-canvas)] p-3 text-[var(--video-editor-text)] has-[*]:flex"
 			data-editor-protected="capture-preview"
-			aria-label={m.record_preview_empty()}
+			aria-label={m.compose_preview()}
 		>
-			{#if handoffBusy}
-				<div role="status" aria-live="polite" class="p-4 text-center text-sm">
-					{m.common_saving()}
-				</div>
-			{:else if recorder.screenStream || recorder.cameraStream}
-				<div class="grid w-full gap-3 sm:grid-cols-2">
+			{#if !handoffBusy && (recorder.screenStream || recorder.cameraStream)}
+				<div
+					class={[
+						'grid w-full gap-3',
+						recorder.screenStream && recorder.cameraStream && 'sm:grid-cols-2'
+					]}
+				>
 					{#if recorder.screenStream}
 						<!-- svelte-ignore a11y_media_has_caption -->
 						<video
@@ -354,9 +355,23 @@
 						></video>
 					{/if}
 				</div>
-				{#if recorder.status === 'recording'}
-					<span class="font-mono text-lg tabular-nums" aria-live="polite">● {elapsed}</span>
-				{/if}
+			{/if}
+			{#if handoffBusy}
+				<div role="status" aria-live="polite" class="p-4 text-center text-sm">
+					{m.common_saving()}
+				</div>
+			{:else if isRequesting}
+				<p role="status" class="text-center text-sm text-[var(--video-editor-muted)]">
+					{m.video_editor_recording_waiting()}
+				</p>
+			{:else if isCountdown}
+				<p role="status" class="text-center text-3xl font-semibold tabular-nums">
+					{m.video_editor_record_countdown_active({
+						seconds: recorder.countdownRemaining ?? 0
+					})}
+				</p>
+			{:else if recorder.status === 'recording'}
+				<span class="font-mono text-lg tabular-nums" aria-live="polite">● {elapsed}</span>
 			{:else if lastCloudProject}
 				<div class="p-4 text-center text-sm" role="status">
 					<p class="font-medium">{m.video_editor_saved_cloud()}</p>
@@ -372,12 +387,13 @@
 				<div class="p-4 text-center text-sm">
 					{#if hasRecoverableDownloads}
 						<p class="mb-2 text-warning-foreground">{m.video_editor_recovery_available()}</p>
+					{:else if lastDownloads.length > 1}
+						<p class="font-medium">
+							{m.video_editor_recording_files_saved({ count: lastDownloads.length })}
+						</p>
+					{:else}
+						<p class="font-medium">{m.record_saved()}</p>
 					{/if}
-					<p class="font-medium">
-						{m.video_editor_recording_files_saved({
-							count: lastDownloads.length
-						})}
-					</p>
 					<div class="mt-3 flex flex-wrap justify-center gap-2">
 						{#each lastDownloads as d (d.url)}
 							<a
@@ -406,23 +422,6 @@
 						</Button>
 					{/if}
 				</div>
-			{:else if isRequesting}
-				<div role="status" aria-live="polite" class="text-center">
-					<p class="text-sm text-[var(--video-editor-muted)]">
-						{m.video_editor_recording_waiting()}
-					</p>
-				</div>
-			{:else if isCountdown}
-				<div role="status" aria-live="polite" class="text-center">
-					<p class="font-mono text-5xl tabular-nums">
-						{recorder.countdownRemaining}
-					</p>
-					<p class="mt-2 text-sm text-[var(--video-editor-muted)]">
-						{m.video_editor_record_countdown_active({
-							seconds: recorder.countdownRemaining ?? 0
-						})}
-					</p>
-				</div>
 			{/if}
 
 			{#if handoffError || recorder.error}
@@ -441,10 +440,10 @@
 				class="mx-auto w-full max-w-xl space-y-3 rounded-xl border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] p-4"
 			>
 				<legend class="sr-only">{m.record_source_label()}</legend>
-				<div class="grid grid-cols-3 gap-2">
+				<div class="flex flex-wrap gap-2">
 					<label
 						data-state={includeScreen ? 'checked' : 'unchecked'}
-						class="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-md border border-field-border px-3 py-2 data-[state=checked]:border-navigation-active data-[state=checked]:bg-navigation-active data-[state=checked]:text-navigation-active-foreground"
+						class="flex min-h-11 min-w-0 flex-auto cursor-pointer items-center gap-2 rounded-md border border-field-border px-3 py-2 data-[state=checked]:border-navigation-active data-[state=checked]:bg-navigation-active data-[state=checked]:text-navigation-active-foreground"
 					>
 						<Checkbox
 							bind:checked={includeScreen}
@@ -452,11 +451,11 @@
 								recorderPreferences.set('includeScreen', checked === true)}
 							aria-label={m.record_source_screen()}
 						/>
-						<span class="truncate text-sm">{m.record_source_screen()}</span>
+						<span class="min-w-0 text-sm wrap-anywhere">{m.record_source_screen()}</span>
 					</label>
 					<label
 						data-state={includeCamera ? 'checked' : 'unchecked'}
-						class="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-md border border-field-border px-3 py-2 data-[state=checked]:border-navigation-active data-[state=checked]:bg-navigation-active data-[state=checked]:text-navigation-active-foreground"
+						class="flex min-h-11 min-w-0 flex-auto cursor-pointer items-center gap-2 rounded-md border border-field-border px-3 py-2 data-[state=checked]:border-navigation-active data-[state=checked]:bg-navigation-active data-[state=checked]:text-navigation-active-foreground"
 					>
 						<Checkbox
 							bind:checked={includeCamera}
@@ -464,11 +463,11 @@
 								recorderPreferences.set('includeCamera', checked === true)}
 							aria-label={m.common_camera()}
 						/>
-						<span class="truncate text-sm">{m.common_camera()}</span>
+						<span class="min-w-0 text-sm wrap-anywhere">{m.common_camera()}</span>
 					</label>
 					<label
 						data-state={includeMic ? 'checked' : 'unchecked'}
-						class="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-md border border-field-border px-3 py-2 data-[state=checked]:border-navigation-active data-[state=checked]:bg-navigation-active data-[state=checked]:text-navigation-active-foreground"
+						class="flex min-h-11 min-w-0 flex-auto cursor-pointer items-center gap-2 rounded-md border border-field-border px-3 py-2 data-[state=checked]:border-navigation-active data-[state=checked]:bg-navigation-active data-[state=checked]:text-navigation-active-foreground"
 					>
 						<Checkbox
 							bind:checked={includeMic}
@@ -476,13 +475,13 @@
 								recorderPreferences.set('includeMicrophone', checked === true)}
 							aria-label={m.common_microphone()}
 						/>
-						<span class="truncate text-sm">{m.common_microphone()}</span>
+						<span class="min-w-0 text-sm wrap-anywhere">{m.common_microphone()}</span>
 					</label>
 				</div>
 
 				<div class="flex flex-wrap gap-3">
 					{#if includeCamera}
-						<div class="flex flex-1 flex-col gap-1 text-xs">
+						<div class="flex min-w-0 flex-1 basis-40 flex-col gap-1 text-xs">
 							<span>{m.common_camera()}</span>
 							<AppSelect
 								value={cameraId}
@@ -498,12 +497,12 @@
 									cameraId = value;
 									recorderPreferences.set('cameraDeviceId', value);
 								}}
-								class="h-11 min-w-40"
+								class="h-11 w-full min-w-0"
 							/>
 						</div>
 					{/if}
 					{#if includeMic}
-						<div class="flex flex-1 flex-col gap-1 text-xs">
+						<div class="flex min-w-0 flex-1 basis-40 flex-col gap-1 text-xs">
 							<span>{m.common_microphone()}</span>
 							<AppSelect
 								value={micId}
@@ -519,7 +518,7 @@
 									micId = value;
 									recorderPreferences.set('microphoneDeviceId', value);
 								}}
-								class="h-11 min-w-40"
+								class="h-11 w-full min-w-0"
 							/>
 						</div>
 					{/if}
@@ -559,55 +558,57 @@
 							</div>
 						</div>
 					{/if}
-					<div class="grid gap-3 pt-2 sm:grid-cols-3">
-						<div class="flex flex-col gap-1 text-xs">
-							<span>{m.video_editor_export_resolution()}</span>
-							<AppSelect
-								value={videoResolution}
-								ariaLabel={m.video_editor_export_resolution()}
-								options={[
-									{ value: '720p', label: '1280 × 720' },
-									{ value: '1080p', label: '1920 × 1080' },
-									{ value: '2160p', label: '3840 × 2160' }
-								]}
-								onValueChange={setVideoResolution}
-								class="h-11"
-							/>
-						</div>
-						<div class="flex flex-col gap-1 text-xs">
-							<span>{m.video_editor_media_info_frame_rate()}</span>
-							<AppSelect
-								value={videoFrameRate}
-								ariaLabel={m.video_editor_media_info_frame_rate()}
-								options={[
-									{ value: '24', label: '24 fps' },
-									{ value: '30', label: '30 fps' },
-									{ value: '60', label: '60 fps' }
-								]}
-								onValueChange={(value) => {
-									videoFrameRate = value;
-									recorderPreferences.set('videoFrameRate', selectedFrameRate());
-								}}
-								class="h-11"
-							/>
-						</div>
-						{#if includeCamera}
+					{#if includeScreen || includeCamera}
+						<div class="grid gap-3 pt-2 sm:grid-cols-3">
 							<div class="flex flex-col gap-1 text-xs">
-								<span>{m.video_editor_record_camera_facing()}</span>
+								<span>{m.video_editor_export_resolution()}</span>
 								<AppSelect
-									value={cameraFacingMode}
-									ariaLabel={m.video_editor_record_camera_facing()}
+									value={videoResolution}
+									ariaLabel={m.video_editor_export_resolution()}
 									options={[
-										{ value: 'default', label: m.record_device_default() },
-										{ value: 'user', label: m.video_editor_record_camera_front() },
-										{ value: 'environment', label: m.video_editor_record_camera_back() }
+										{ value: '720p', label: '1280 × 720' },
+										{ value: '1080p', label: '1920 × 1080' },
+										{ value: '2160p', label: '3840 × 2160' }
 									]}
-									onValueChange={setCameraFacingMode}
+									onValueChange={setVideoResolution}
 									class="h-11"
 								/>
 							</div>
-						{/if}
-					</div>
+							<div class="flex flex-col gap-1 text-xs">
+								<span>{m.video_editor_media_info_frame_rate()}</span>
+								<AppSelect
+									value={videoFrameRate}
+									ariaLabel={m.video_editor_media_info_frame_rate()}
+									options={[
+										{ value: '24', label: '24 fps' },
+										{ value: '30', label: '30 fps' },
+										{ value: '60', label: '60 fps' }
+									]}
+									onValueChange={(value) => {
+										videoFrameRate = value;
+										recorderPreferences.set('videoFrameRate', selectedFrameRate());
+									}}
+									class="h-11"
+								/>
+							</div>
+							{#if includeCamera}
+								<div class="flex flex-col gap-1 text-xs">
+									<span>{m.video_editor_record_camera_facing()}</span>
+									<AppSelect
+										value={cameraFacingMode}
+										ariaLabel={m.video_editor_record_camera_facing()}
+										options={[
+											{ value: 'default', label: m.record_device_default() },
+											{ value: 'user', label: m.video_editor_record_camera_front() },
+											{ value: 'environment', label: m.video_editor_record_camera_back() }
+										]}
+										onValueChange={setCameraFacingMode}
+										class="h-11"
+									/>
+								</div>
+							{/if}
+						</div>
+					{/if}
 
 					{#if includeScreen}
 						<label class="flex min-h-11 items-center gap-1.5 text-sm">
@@ -685,13 +686,15 @@
 							/>
 						</div>
 					</div>
-					<p class="text-xs text-[var(--video-editor-muted)]">
-						{m.video_editor_record_estimate({ size: plannedEstimate })}
-					</p>
+					{#if hasSelection}
+						<p class="text-xs text-[var(--video-editor-muted)]">
+							{m.video_editor_record_estimate({ size: plannedEstimate })}
+						</p>
+					{/if}
 				</Disclosure>
 			</fieldset>
 
-			<Tip label={hasSelection ? '' : m.record_start_needs_source()}>
+			<Tip label={hasSelection ? '' : m.video_editor_recording_select_source()}>
 				{#snippet trigger(props)}
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 					<span {...props} class="mx-auto inline-flex" tabindex={hasSelection ? undefined : 0}>

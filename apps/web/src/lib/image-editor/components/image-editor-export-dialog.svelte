@@ -914,9 +914,9 @@
 			{#if exportHasTransparency && !exportSupportsTransparency}
 				<InlineNotice tone="warning">
 					<div class="grid gap-2">
-						<p class="text-sm leading-relaxed">{m.image_editor_jpeg_transparency_warning()}</p>
+						<p class="text-sm leading-relaxed">{m.image_editor_export_transparency_warning()}</p>
 						<ColorPicker
-							label={m.image_editor_jpeg_matte_color()}
+							label={m.common_background_color()}
 							value={editor.document?.export_defaults.matte_color ?? '#ffffff'}
 							disabled={!editor.canEdit}
 							brandColors={editor.brandKit?.colors ?? []}

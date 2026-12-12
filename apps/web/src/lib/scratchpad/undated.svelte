@@ -9,6 +9,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { showToast } from '#lib/toast.ts';
 	import type { createCollection } from './collection.svelte.ts';
+	import { isInspiration } from './plan.ts';
 	import { moveNotes, linkDraft } from './client.ts';
 
 	let {
@@ -24,7 +25,7 @@
 	let search = $state('');
 	const choices = $derived([
 		...collection.planning
-			.filter((n) => !n.planned_date)
+			.filter((n) => !n.planned_date && !isInspiration(n))
 			.map((n) => ({ id: n.id, label: collection.title(n), revision: n.revision })),
 		...collection.drafts.map((p) => ({
 			id: p.id,

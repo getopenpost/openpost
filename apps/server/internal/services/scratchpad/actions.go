@@ -97,10 +97,21 @@ func (s *Service) Draft(ctx context.Context, actor workspaceaccess.ActorFacts, w
 }
 
 type DraftLink struct {
+	RequireUnlinked  bool
 	PublicationID    string
 	ItemID           string
 	ExpectedRevision int
 	PlannedDate      string
+}
+
+func (link DraftLink) valid() bool {
+	if link.PublicationID == "" || !validDate(link.PlannedDate) {
+		return false
+	}
+	if link.ItemID == "" {
+		return link.ExpectedRevision == 0
+	}
+	return !link.RequireUnlinked && link.ExpectedRevision > 0 && link.PlannedDate == ""
 }
 
 // LinkDraft records a tentative date for a draft that already exists. The
@@ -108,7 +119,7 @@ type DraftLink struct {
 // never overwrites a plan changed by another editor.
 func (s *Service) LinkDraft(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID string, link DraftLink) (ScratchpadItem, error) {
 	var item ScratchpadItem
-	if link.PublicationID == "" || !validDate(link.PlannedDate) || (link.ItemID == "") != (link.ExpectedRevision == 0) || link.ExpectedRevision < 0 || (link.ItemID != "" && link.PlannedDate != "") {
+	if !link.valid() {
 		return item, ErrInvalid
 	}
 	err := s.write(ctx, actor, workspaceID, func(ctx context.Context, tx bun.Tx) error {
@@ -126,12 +137,21 @@ func (s *Service) LinkDraft(ctx context.Context, actor workspaceaccess.ActorFact
 			item, err = attachDraft(ctx, tx, workspaceID, link)
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO scratchpad_items
+		result, err := tx.ExecContext(ctx, `INSERT INTO scratchpad_items
     (id,workspace_id,publication_id,planned_date,text,source_url,source_author,source_excerpt,draft_text)
     VALUES (?,?,?,NULLIF(?,'')::date,'','','','','') ON CONFLICT (publication_id) DO NOTHING`,
 			uuid.NewString(), workspaceID, id, link.PlannedDate)
 		if err != nil {
 			return err
+		}
+		if link.RequireUnlinked {
+			inserted, err := result.RowsAffected()
+			if err != nil {
+				return err
+			}
+			if inserted == 0 {
+				return ErrConflict
+			}
 		}
 		return items(tx, workspaceID).Where("s.publication_id=?", id).Scan(ctx, &item)
 	})

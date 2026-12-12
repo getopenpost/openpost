@@ -338,12 +338,14 @@ func TestPublicationBuildKeepsVoiceExampleRationaleAndApprovedEdit(t *testing.T)
 	snapshot := publicationBuildVoiceSnapshot(voiceprofiles.Profile{
 		ID: "founder", Revision: 5,
 		Definition: voiceprofiles.Definition{
-			Examples:    []voiceprofiles.Example{{Text: "We shipped it.", Platform: "linkedin", WhyItFits: "Start with what changed."}},
-			Corrections: []voiceprofiles.Correction{{Original: "delighted to announce", Preferred: "shipped", Lesson: "Skip the preamble."}},
+			Examples:         []voiceprofiles.Example{{Text: "We shipped it.", Platform: "linkedin", WhyItFits: "Start with what changed."}},
+			Corrections:      []voiceprofiles.Correction{{Original: "delighted to announce", Preferred: "shipped", Lesson: "Skip the preamble."}},
+			InterviewAnswers: []voiceprofiles.InterviewAnswer{{Question: "Revenue?", Answer: "private-answer"}},
 		},
 	})
 	payload, err := json.Marshal(snapshot.Definition.Examples)
 	require.NoError(t, err)
 	require.JSONEq(t, `[{"body":"We shipped it.","platform":"linkedin","why_it_fits":"Start with what changed."}]`, string(payload))
 	require.Contains(t, snapshot.Definition.Guidance, "Skip the preamble.")
+	require.NotContains(t, snapshot.Definition.Guidance, "private-answer")
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -295,9 +296,33 @@ func TestCancelDuringNativeEffectKeepsItsOutcomeAndStopsNextStep(t *testing.T) {
 	require.Equal(t, "accepted-post", final.Steps[0].Output["id"])
 }
 
+// The mock transport runs after URL validation. Stub DNS too, so the runner's
+// routing for api.github.com cannot change which releases the fixture admits.
+type githubResolver string
+
+func (ip githubResolver) LookupIPAddr(_ context.Context, host string) ([]net.IPAddr, error) {
+	if host != "api.github.com" {
+		return nil, fmt.Errorf("unexpected GitHub host %q", host)
+	}
+	return []net.IPAddr{{IP: net.ParseIP(string(ip))}}, nil
+}
+
+func TestGitHubSourceRejectsPrivateResolution(t *testing.T) {
+	t.Parallel()
+	s := NewService(nil, nil, nil)
+	s.urlPolicy.Resolver = githubResolver("10.0.0.5")
+	s.client = &http.Client{Transport: responseTransport(func(*http.Request) (*http.Response, error) {
+		t.Fatal("a private address must be rejected before the request")
+		return nil, nil
+	})}
+	_, err := s.readURL(t.Context(), "https://api.github.com/repos/example/project/releases", "token")
+	require.ErrorContains(t, err, "private or local address")
+}
+
 func TestGitHubSampleHandlesRepositoriesWithLargeReleaseHistories(t *testing.T) {
 	t.Parallel()
 	s, actor := workflowTestService(t, nil)
+	s.urlPolicy.Resolver = githubResolver("140.82.112.5")
 	s.client = &http.Client{Transport: responseTransport(func(req *http.Request) (*http.Response, error) {
 		count, err := strconv.Atoi(req.URL.Query().Get("per_page"))
 		require.NoError(t, err)
@@ -326,6 +351,7 @@ func TestGitHubSampleHandlesRepositoriesWithLargeReleaseHistories(t *testing.T) 
 func TestGitHubPollReconcilesPagesWithoutReplayingKnownReleases(t *testing.T) {
 	t.Parallel()
 	s, actor := workflowTestService(t, nil)
+	s.urlPolicy.Resolver = githubResolver("140.82.112.5")
 	now := time.Now().UTC()
 	var expanded bool
 	s.client = &http.Client{Transport: responseTransport(func(req *http.Request) (*http.Response, error) {
@@ -392,6 +418,7 @@ func TestDeletedConnectionCannotBeSavedFromStaleEditor(t *testing.T) {
 func TestGitHubAdmitsUnseenReleaseWithinActivationSecond(t *testing.T) {
 	t.Parallel()
 	s, actor := workflowTestService(t, nil)
+	s.urlPolicy.Resolver = githubResolver("140.82.112.5")
 	releases := `[]`
 	s.client = &http.Client{Transport: responseTransport(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(releases)), Header: make(http.Header)}, nil

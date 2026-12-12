@@ -107,6 +107,8 @@ Validate Post post_123. If it passes, schedule it in the next available Company 
 
 The assistant validates with `validate_post`, finds a free time with `suggest_next_slot`, saves it with `update_post` (`scheduled_at`), then calls `schedule_post` with the post's current `expected_revision`. Pass `dry_run: true` to check readiness without queueing.
 
+If a write returns `post.committed: true` and `post.details_unavailable: true`, OpenPost saved the change. Keep `post.id` and any `job_id`. Use `get_post` to check the result before attempting another write.
+
 <Callout type="warning" title="Scheduled is not published">
   `scheduled` and `queued` are intermediate states. They do not prove a provider published the post.
   `publish_post_now` cannot be undone once a worker picks it up, so it asks for `confirm=true` on a

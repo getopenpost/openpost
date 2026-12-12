@@ -703,7 +703,7 @@ func (h *MCPHandler) mcpActiveToolMode() mcpToolMode {
 }
 
 func (h *MCPHandler) mcpInstructions(scope string, mode mcpToolMode) string {
-	const shared = " Search stored notes and inspiration with list_scratchpad. Resolve the author’s voice and examples with get_writing_context. Scratchpad dates are tentative. Connected Image and Video Editors expose editor_sessions, editor_context, structure and media inspection, and guarded live edits. Call editor_sessions first, then inspect stable IDs and the authored revision. A local project is available only while its browser editor remains connected. Each edit needs an explicit project ID, expected revision, and retry key. All delegated operations retain the same authorization, workspace scoping, schema validation, quota, and audit controls."
+	const shared = " Use get_content_week for tentative dates, drafts and delivery status, then list_scratchpad to find notes and inspiration. Resolve the author’s voice and examples with get_writing_context. Scratchpad dates are tentative. Connected Image and Video Editors expose editor_sessions, editor_context, structure and media inspection, and guarded live edits. Call editor_sessions first, then inspect stable IDs and the authored revision. A local project is available only while its browser editor remains connected. Each edit needs an explicit project ID, expected revision, and retry key. All delegated operations retain the same authorization, workspace scoping, schema validation, quota, and audit controls."
 	var base string
 	switch mode {
 	case mcpToolModeSearch:
@@ -844,6 +844,7 @@ type mcpOperationDefinition struct {
 
 func mcpOperationCatalog() []mcpOperationDefinition {
 	tools := append(mcpInboxTools(), mcpScratchpadTools()...)
+	tools = append(tools, mcpContentWeekTool())
 	return append(tools, []mcpOperationDefinition{
 		mcpListWorkspacesTool(),
 		mcpListProviderCatalogTool(),

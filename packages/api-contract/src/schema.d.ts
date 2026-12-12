@@ -5787,6 +5787,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/scratchpad/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest a draft for a Scratchpad item
+         * @description Writes one original draft from the item's notes and the current draft text in the effective voice. Saved sources guide structure only. It does not save anything.
+         */
+        post: operations["suggest-scratchpad-draft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/scratchpad/{id}": {
         parameters: {
             query?: never;
@@ -12644,6 +12664,8 @@ export interface components {
             item_id?: string;
             /** @description Tentative date YYYY-MM-DD for a new item. Existing plans are preserved. */
             planned_date?: string;
+            /** @description Return a conflict if another item already links this draft. Use when planning an unlinked draft. */
+            require_unlinked?: boolean;
             workspace_id: string;
         };
         ListImageEditorDesignsOutputBody: {
@@ -17550,6 +17572,50 @@ export interface components {
             message: string;
             /** @description Created schedule slots */
             schedules: components["schemas"]["PostingScheduleResponse"][] | null;
+        };
+        SuggestScratchpadDraftInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/SuggestScratchpadDraftInputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Revision the author is looking at
+             */
+            expected_revision: number;
+            /** @description Saved Scratchpad item to write for */
+            item_id: string;
+            /**
+             * @description write drafts from notes, shorten tightens the draft, adapt follows the structure of the first saved excerpt attached to the note
+             * @enum {string}
+             */
+            mode: "write" | "shorten" | "adapt";
+            /** @description The author's current draft text, which may be unsaved */
+            text: string;
+            /** @description One-off voice. Defaults to the item's voice, then the Workspace default. */
+            voice_profile_id?: string;
+            /** @description Workspace ID */
+            workspace_id: string;
+        };
+        SuggestScratchpadDraftOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/SuggestScratchpadDraftOutputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Voice examples the suggestion learned from
+             */
+            example_count: number;
+            /** @description Suggested original draft. Nothing is saved. */
+            text: string;
+            voice_name?: string;
+            /** @description Voice the suggestion used */
+            voice_profile_id?: string;
         };
         Suggestion: {
             context: string;
@@ -42722,6 +42788,111 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "suggest-scratchpad-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuggestScratchpadDraftInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestScratchpadDraftOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1005,6 +1005,8 @@ func mcpToolOutputSchema(toolName string) map[string]any {
 		return mcpAuthoringSchema[scratchpad.ScratchpadItem]()
 	case mcpToolWritingContext:
 		return mcpAuthoringSchema[mcpWritingBrief]()
+	case mcpToolContentWeek:
+		return mcpAuthoringSchema[mcpContentWeek]()
 	case mcpToolInboxList:
 		return mcpAuthoringSchema[EngagementPage]()
 	case mcpToolInboxGet:

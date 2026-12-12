@@ -174,7 +174,10 @@
 	>
 
 	<section class="grid min-w-0 gap-3 sm:col-span-2">
-		<h3 class="text-sm font-medium">{m.ideate_voice_examples()}</h3>
+		<div class="grid gap-0.5">
+			<h3 class="text-sm font-medium">{m.ideate_voice_examples()}</h3>
+			<p class="text-sm text-muted-foreground">{m.create_voice_examples_hint()}</p>
+		</div>
 		{#if canEdit}
 			<div class="flex flex-wrap gap-2">
 				<Button
@@ -247,7 +250,10 @@
 		{/each}
 	</section>
 	<section class="grid min-w-0 gap-3 sm:col-span-2">
-		<h3 class="text-sm font-medium">{m.voice_preferences()}</h3>
+		<div class="grid gap-0.5">
+			<h3 class="text-sm font-medium">{m.voice_preferences()}</h3>
+			<p class="text-sm text-muted-foreground">{m.create_voice_edits_hint()}</p>
+		</div>
 		{#each corrections as edit, i (edit)}
 			<div class="grid min-w-0 gap-2 sm:grid-cols-2">
 				<label class="grid gap-1.5 text-sm font-medium"

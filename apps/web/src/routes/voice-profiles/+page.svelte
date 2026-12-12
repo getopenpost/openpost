@@ -3,6 +3,7 @@
 	import PageContainer from '#lib/components/page-container.svelte';
 	import VoiceProfiles from '#lib/components/post-builder/voice-profiles.svelte';
 	import { Button } from '@openpost/ui/components/button';
+	import { auth } from '#lib/stores/auth.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
@@ -24,6 +25,8 @@
 		{/if}
 	{/snippet}
 	{#if workspaceCtx.currentWorkspace?.id}
-		<VoiceProfiles bind:this={voices} workspaceId={workspaceCtx.currentWorkspace.id} />
+		{#key `${$auth.user?.id}:${workspaceCtx.currentWorkspace.id}`}
+			<VoiceProfiles bind:this={voices} workspaceId={workspaceCtx.currentWorkspace.id} />
+		{/key}
 	{/if}
 </PageContainer>

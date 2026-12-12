@@ -54,6 +54,10 @@
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { analyticsMetricLabel } from '#lib/analytics-metric-label.ts';
+	import { postReference } from '#lib/scratchpad/save-reference.ts';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { referenceSaver } from '#lib/scratchpad/client.ts';
+	import { showToast } from '#lib/toast.ts';
 
 	import {
 		formatSocialAccountLabel,
@@ -593,6 +597,32 @@
 			toastMessage = toUserMessage(cause, m.analytics_repurpose_failed());
 		} finally {
 			repurposingReferenceKey = '';
+		}
+	}
+
+	let savingInspirationID = $state('');
+
+	/** Keeps the post as Scratchpad inspiration for a follow-up, beside Repurpose. */
+	const saveReference = referenceSaver();
+	async function saveInspiration(item: AnalyticsContent, id: string) {
+		const requestedWorkspaceID = currentWorkspaceID;
+		const body = postReference(requestedWorkspaceID, item);
+		if (!canEdit || !body) return;
+		savingInspirationID = id;
+		try {
+			const note = await saveReference(`analytics:${id}`, body);
+			if (currentWorkspaceID !== requestedWorkspaceID) return;
+			showToast(m.create_follow_saved(), 'success', {
+				actionLabel: m.create_follow_view(),
+				onAction: () => void goto(resolveAppPath(`/ideate#scratch-${note.id}`))
+			});
+		} catch (cause) {
+			if (cause instanceof DOMException && cause.name === 'AbortError') return;
+			if (currentWorkspaceID !== requestedWorkspaceID) return;
+			toastTone = 'error';
+			toastMessage = toUserMessage(cause, m.create_follow_failed());
+		} finally {
+			if (savingInspirationID === id) savingInspirationID = '';
 		}
 	}
 
@@ -1447,7 +1477,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 					<div class="overflow-hidden rounded-xl border border-border">
 						<div
 							data-testid="analytics-content-table-header"
-							class="analytics-content-grid analytics-content-table-header hidden gap-4 border-b border-border bg-muted/30 px-4 py-2.5 text-xs font-medium text-muted-foreground"
+							class="analytics-content-grid analytics-content-table-header hidden gap-3 border-b border-border bg-muted/30 px-3 py-2.5 text-xs font-medium text-muted-foreground"
 							aria-hidden="true"
 						>
 							<span class="analytics-post">{m.common_post()}</span>
@@ -1527,7 +1557,9 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 											<span class="analytics-row-label">{m.analytics_table_published()}: </span>
 											{formatDate(item.published_at)}
 										</div>
-										<div class="analytics-actions flex w-full items-center justify-end gap-1">
+										<div
+											class="analytics-actions flex w-full min-w-0 flex-wrap items-center justify-end gap-1"
+										>
 											{#if canEdit}
 												<Button
 													variant="ghost"
@@ -1540,6 +1572,19 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 														? m.analytics_repurposing()
 														: m.analytics_repurpose()}
 												</Button>
+												{#if postReference(currentWorkspaceID, item)}
+													<Button
+														variant="ghost"
+														size="sm"
+														disabled={savingInspirationID === id}
+														onclick={() => saveInspiration(item, id)}
+														data-testid={`analytics-save-inspiration-${id}`}
+													>
+														{savingInspirationID === id
+															? m.common_saving()
+															: m.scratchpad_save_inspiration()}
+													</Button>
+												{/if}
 											{/if}
 											<Button
 												variant="ghost"
@@ -1664,7 +1709,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 
 	.analytics-content-grid {
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		grid-template-areas: 'post post' 'destination actions' 'engagement views';
+		grid-template-areas: 'post post' 'destination destination' 'engagement views' 'actions actions';
 		align-items: center;
 	}
 	.analytics-post {
@@ -1686,9 +1731,15 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 		grid-area: actions;
 	}
 
-	@container (min-width: 40rem) {
+	@container (min-width: 32rem) {
 		.analytics-content-grid {
-			grid-template-columns: minmax(0, 1fr) 7rem 5.5rem 4rem 9rem;
+			grid-template-areas: 'post destination' 'engagement views' 'actions actions';
+		}
+	}
+
+	@container (min-width: 52rem) {
+		.analytics-content-grid {
+			grid-template-columns: minmax(0, 1fr) 7rem 5.5rem 4rem 18rem;
 			grid-template-areas: 'post destination engagement views actions';
 		}
 		.analytics-content-table-header {
@@ -1710,9 +1761,9 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 			border: 0;
 		}
 	}
-	@container (min-width: 58rem) {
+	@container (min-width: 61rem) {
 		.analytics-content-grid {
-			grid-template-columns: minmax(0, 2fr) minmax(7rem, 1fr) 5.5rem 4rem 7rem 9rem;
+			grid-template-columns: minmax(0, 2fr) minmax(7rem, 1fr) 5.5rem 4rem 7rem 18rem;
 			grid-template-areas: 'post destination engagement views published actions';
 		}
 		.analytics-mobile-date {

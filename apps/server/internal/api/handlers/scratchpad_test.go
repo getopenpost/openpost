@@ -144,6 +144,9 @@ func TestScratchpadCapturePlanAndHandoff(t *testing.T) {
 	require.Equal(t, "2026-12-19", linked.PlannedDate)
 	require.Empty(t, linked.DraftText)
 	linkBody["planned_date"] = "2026-12-21"
+	linkBody["require_unlinked"] = true
+	call(http.MethodPost, linkPath, linkBody, 409, nil)
+	delete(linkBody, "require_unlinked")
 	call(http.MethodPost, linkPath, linkBody, 200, &replay)
 	require.Equal(t, linked, replay)
 	unchanged, err := h.publicationApplication().Get(ctx, "user-1", note.PublicationID)

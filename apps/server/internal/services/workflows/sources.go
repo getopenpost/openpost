@@ -32,8 +32,6 @@ const maxSourceItems = 500
 // shared response budget while the persisted cursor covers older releases.
 const githubReleasesPerPage = 10
 
-var sourceURLPolicy = netguard.URLPolicy{Label: "workflow source", AllowedSchemes: []string{"https", "http"}}
-
 type WorkflowSourceItem struct {
 	Excluded      bool    `json:"-"`
 	EngagementID  string  `json:"engagement_id,omitempty"`
@@ -96,7 +94,7 @@ func (s *Service) readURL(ctx context.Context, address, token string) ([]byte, e
 	if err != nil || remote.User != nil {
 		return nil, invalid("source URL is invalid")
 	}
-	if err := netguard.ValidateURL(ctx, remote, sourceURLPolicy); err != nil {
+	if err := netguard.ValidateURL(ctx, remote, s.urlPolicy); err != nil {
 		return nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, remote.String(), nil)
@@ -120,7 +118,7 @@ func (s *Service) readURL(ctx context.Context, address, token string) ([]byte, e
 			}
 			return errors.New("authenticated source redirected to another host")
 		}
-		return netguard.ValidateURL(next.Context(), next.URL, sourceURLPolicy)
+		return netguard.ValidateURL(next.Context(), next.URL, s.urlPolicy)
 	}
 	response, err := client.Do(req)
 	if err != nil {

@@ -62,7 +62,10 @@
     {
       "name": "openpost-tooling",
       "detection": { "type": "fileExists", "pattern": "scripts/tasks.mjs" },
-      "entryPoints": ["scripts/**/*.{js,mjs,ts}"],
+      "entryPoints": [
+        "scripts/**/*.{js,mjs,ts}",
+        "apps/marketing/scripts/sync-provider-reference-limits.mjs",
+      ],
       "entryPointRole": "support",
       "toolingDependencies": [
         "@iconify-json/heroicons",

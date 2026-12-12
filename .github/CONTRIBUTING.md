@@ -1,14 +1,14 @@
 # Contributing to OpenPost
 
-OpenPost uses a project-owned Devenv environment so local and CI commands stay aligned.
+With Bun and Devenv installed, start a local checkout with the following commands.
 
 ```bash
 git clone https://github.com/getopenpost/openpost.git
 cd openpost
-direnv allow
-devenv shell -- setup
-bun run verify
+bun dev
 ```
+
+Open the URL printed after `OpenPost ready`. Run `bun run setup` to prepare browser tests and `bun run doctor` to check your tools.
 
 Use [Conventional Commits](https://www.conventionalcommits.org/) because release versions are derived from commit intent:
 

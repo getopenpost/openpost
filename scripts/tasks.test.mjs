@@ -1,0 +1,143 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+import { resolvePlan } from "./tasks.mjs";
+import { checkoutTestPostgresDir, checkoutTestPostgresUrl } from "./test-postgres.mjs";
+
+const root = path.resolve(import.meta.dirname, "..");
+
+test("bun dev isolates local data and credentials while a split API honors operator settings", () => {
+  const ambient = {
+    OPENPOST_EDITION: "cloud",
+    DATABASE_URL: "external",
+    OPENPOST_DB_PATH: "/other/old.db",
+    OPENPOST_JWT_SECRET_FILE: "/other/token",
+    ENCRYPTION_KEY: "external",
+    OPENPOST_ENCRYPTION_PREVIOUS_KEYS: "external",
+    OPENPOST_MEDIA_SIGNING_KEY_FILE: "/other/media-key",
+  };
+  function apiEnvironment(scope) {
+    const api = resolvePlan("dev", scope)
+      .phases.flat(2)
+      .flatMap((stage) => stage.steps)
+      .find((step) => step.argv?.[0] === "go");
+    assert.ok(api);
+    return { ...ambient, ...api.env };
+  }
+  const isolated = apiEnvironment();
+  assert.equal(isolated.OPENPOST_EDITION, "selfhost");
+  assert.ok(isolated.OPENPOST_DATABASE_PATH.startsWith(path.join(root, ".devenv/state/app/")));
+  for (const key of Object.keys(ambient).filter((key) => key !== "OPENPOST_EDITION")) {
+    assert.equal(isolated[key], "", key);
+  }
+  const split = apiEnvironment("backend");
+  for (const [key, value] of Object.entries(ambient)) assert.equal(split[key], value, key);
+});
+
+function postgresTools(t) {
+  const bin = mkdtempSync(path.join(tmpdir(), "openpost-browser-tools-"));
+  t.after(() => rmSync(bin, { recursive: true, force: true }));
+  const tool = (name, script) =>
+    writeFileSync(path.join(bin, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+  tool("pg_isready", 'exit "${READY_STATUS:-0}"');
+  tool(
+    "psql",
+    `[ -z "$PGHOSTADDR" ] || exit 1
+  case "$*" in
+    *"/postgres?"*"SHOW data_directory"*) echo "$SERVER_DIRECTORY" ;;
+    *) [ "$READY_STATUS" != 2 ] || exit 1 ;;
+  esac`,
+  );
+  const env = {
+    DEVENV_ROOT: root,
+    PATH: bin,
+    PGHOST: "unrelated.invalid",
+    PGHOSTADDR: "192.0.2.1",
+  };
+  return { bin, tool, env };
+}
+
+function browserTest(t, settings, args = []) {
+  const { tool, env } = postgresTools(t);
+  tool("bunx", 'echo "$1 $OPENPOST_TEST_POSTGRES_URL PGHOST=${PGHOST-unset}"; echo "$*"');
+  return spawnSync(
+    process.execPath,
+    ["--no-env-file", "scripts/tasks.mjs", "test", "e2e-app", ...args],
+    {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...env, ...settings },
+    },
+  );
+}
+
+test("app browser tests receive a checkout database without ambient PostgreSQL settings", (t) => {
+  const result = browserTest(t, { SERVER_DIRECTORY: checkoutTestPostgresDir(root) }, [
+    "inbox.spec.ts",
+    "--list",
+  ]);
+  assert.match(result.stdout, /inbox\.spec\.ts --list\n/);
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(
+    result.stdout.includes(`playwright ${checkoutTestPostgresUrl(root)} PGHOST=unset\n`),
+    result.stdout,
+  );
+});
+
+test("app browser tests refuse another checkout's ready PostgreSQL on the same port", (t) => {
+  const result = browserTest(t, { SERVER_DIRECTORY: checkoutTestPostgresDir("/other/checkout") });
+  assert.equal(result.status, 1, result.stdout);
+  assert.ok(result.stderr.includes(new URL(checkoutTestPostgresUrl(root)).port), result.stderr);
+  assert.ok(result.stderr.includes(checkoutTestPostgresDir(root)), result.stderr);
+  assert.doesNotMatch(result.stdout, /playwright postgres:/);
+});
+
+test("an explicit test database may live outside the checkout", (t) => {
+  const url = "postgres://localhost:4321/other";
+  const result = browserTest(t, { OPENPOST_TEST_POSTGRES_URL: url });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.stdout.includes(`playwright ${url} PGHOST=unset\n`), result.stdout);
+});
+
+test("startup checks the listener before creating a database and leaves PID recovery to PostgreSQL", (t) => {
+  const { bin, tool, env } = postgresTools(t);
+  const directory = checkoutTestPostgresDir(bin);
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(path.join(directory, "PG_VERSION"), "17");
+  const pid = path.join(directory, "postmaster.pid");
+  writeFileSync(pid, "stale");
+  tool(
+    "pg_ctl",
+    `case "$*" in
+    *status) exit 3 ;;
+    *start) echo "\${PGHOST-unset} \${PGHOSTADDR-unset}" > "$DEVENV_ROOT/start" ;;
+  esac`,
+  );
+  const result = spawnSync(
+    process.execPath,
+    [
+      "--no-env-file",
+      "-e",
+      'import {ensureTestPostgres} from "./scripts/test-postgres.mjs"; ensureTestPostgres({root: process.env.DEVENV_ROOT})',
+    ],
+    {
+      cwd: root,
+      encoding: "utf8",
+      env: {
+        ...env,
+        DEVENV_ROOT: bin,
+        READY_STATUS: "2",
+        SERVER_DIRECTORY: checkoutTestPostgresDir(root),
+      },
+    },
+  );
+  assert.equal(result.status, 1, result.stdout);
+  assert.ok(result.stderr.includes(directory), result.stderr);
+  assert.ok(result.stderr.includes(checkoutTestPostgresDir(root)), result.stderr);
+  assert.equal(readFileSync(path.join(bin, "start"), "utf8"), "unset unset\n");
+  assert.equal(readFileSync(pid, "utf8"), "stale");
+});

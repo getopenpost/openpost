@@ -32,7 +32,7 @@ func (h *MediaHandler) mediaFileHandler(allowTrashPreview bool, serve func(echo.
 		if err := h.authorizeMediaAccess(c, &media); err != nil {
 			return err
 		}
-		if !media.TrashedAt.IsZero() && !(allowTrashPreview && c.QueryParam("trash") == "1") {
+		if !media.TrashedAt.IsZero() && (!allowTrashPreview || c.QueryParam("trash") != "1") {
 			return c.JSON(http.StatusGone, map[string]string{fieldError: "media was deleted"})
 		}
 		return serve(c, &media)

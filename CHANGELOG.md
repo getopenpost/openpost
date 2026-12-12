@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.11.1] - 2026-12-12
+
+### Fixed
+
+- Month and Week show the full calendar when the workspace has room, including on laptops and tablets. Crowded hours open a list of the day’s posts.
+- Published examples in Voice profiles stay readable on small screens. Identical cross-posts appear once, and selecting a preview keeps the full text.
+
+### Changed
+
+- Choose Bug or Idea in the shorter feedback form. Screenshots and diagnostics are optional, and the send button stays in view on small screens.
+
 ## [9.11.0] - 2026-12-12
 
 ### Added

@@ -140,6 +140,10 @@ func (h messageHistory) reachesBefore(boundary time.Time) bool {
 	return !h.oldest.IsZero() && h.oldest.Before(boundary)
 }
 
+func (h messageHistory) replyWindowResolved(window time.Duration, cutoff time.Time) bool {
+	return window == 0 || !h.latestInbound.IsZero() || h.reachesBefore(cutoff)
+}
+
 // History is newest first. Collect messages sent since the event checkpoint
 // and look back far enough to find the inbound message that opens replies.
 // Older messages are loaded separately by the inbox history job.
@@ -174,8 +178,7 @@ func (f *Features) recentHistory(ctx context.Context, conversationID string, sin
 			return result, nil
 		}
 		reachedCheckpoint := since.IsZero() || result.reachesBefore(since)
-		windowResolved := window == 0 || !result.latestInbound.IsZero() || result.reachesBefore(cutoff)
-		if reachedCheckpoint && windowResolved {
+		if reachedCheckpoint && result.replyWindowResolved(window, cutoff) {
 			if since.IsZero() {
 				return result, nil
 			}
@@ -220,6 +223,11 @@ func (f *Features) FetchMessageHistory(ctx context.Context, _ string, input plat
 	return page.FetchMessageHistoryResult, err
 }
 
+type messagePage struct {
+	Data       []message
+	Pagination *pagination
+}
+
 func (f *Features) messageHistoryPage(ctx context.Context, input platform.FetchMessageHistoryRequest) (messageHistory, error) {
 	var result messageHistory
 	if !f.MessagingSupport().Enabled || input.AccountID != f.user || !identifier.MatchString(input.ConversationID) {
@@ -230,18 +238,20 @@ func (f *Features) messageHistoryPage(ctx context.Context, input platform.FetchM
 	if input.Cursor != "" {
 		q.Set("cursor", input.Cursor)
 	}
-	var page struct {
-		Data       []message
-		Pagination *pagination
-	}
+	var page messagePage
 	if err := f.get(ctx, "/conversations/"+input.ConversationID+"/messages?"+q.Encode(), &page); err != nil {
 		return result, err
 	}
 	if page.Data == nil || len(page.Data) > limit || page.Pagination == nil || !page.Pagination.valid(input.Cursor) {
 		return result, errResponse
 	}
+	return page.project(f, input.ConversationID)
+}
+
+func (page messagePage) project(f *Features, conversationID string) (messageHistory, error) {
+	var result messageHistory
 	for _, m := range page.Data {
-		if !m.belongsTo(f, input.ConversationID) {
+		if !m.belongsTo(f, conversationID) {
 			return messageHistory{}, errResponse
 		}
 		// Deleted messages still establish how far back sent-desc has read.

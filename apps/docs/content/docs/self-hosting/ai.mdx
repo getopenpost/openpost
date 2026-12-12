@@ -64,7 +64,7 @@ A custom endpoint gets no OpenRouter `provider` preferences, `HTTP-Referer` or `
 
 `OPENPOST_AI_API_KEY` authenticates both OpenRouter and gateway requests. Keep it in your secret store and use `OPENPOST_AI_API_KEY_FILE` for a mounted secret. The older `OPENROUTER_API_KEY` and `OPENROUTER_API_KEY_FILE` still work as fallbacks, and the new name wins.
 
-The key, the base URL and the caption settings are environment-only. The text, meme and decision models, the content provider pin and its zero-retention switch can also be changed in **Settings → Advanced → Configuration → Features**. Values saved there override the environment, and a change needs a restart. The [settings reference](/self-hosting/settings-reference) lists each one.
+The key, the base URL and the caption settings are environment-only. The text, meme and decision models, the content provider pin and its zero-retention switch can also be changed in **Settings → Instance → Configuration → Features**. Values saved there override the environment, and a change needs a restart. The [settings reference](/self-hosting/settings-reference) lists each one.
 
 Apply the environment with `docker compose up -d --force-recreate openpost`, using the same values on separate web and worker processes if you run them.
 
@@ -104,7 +104,7 @@ With the default endpoint, workflow decisions use Jev through OpenRouter's Decis
 FAL_KEY=your-fal-key
 ```
 
-Use `FAL_KEY_FILE` for a mounted secret, or set the **fal API key** in **Settings → Advanced → Configuration → Features**. Restart the server and worker after you change it. Keep it out of browser code.
+Use `FAL_KEY_FILE` for a mounted secret, or set the **fal API key** in **Settings → Instance → Configuration → Features**. Restart the server and worker after you change it. Keep it out of browser code.
 
   </Step>
   <Step title="Generate an image.">

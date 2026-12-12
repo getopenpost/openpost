@@ -59,19 +59,16 @@ export async function captureViewport(): Promise<FeedbackShot | null> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	try {
 		const { domToCanvas } = await import('modern-screenshot');
+		const style: Partial<CSSStyleDeclaration> = { overflow: 'hidden' };
+		if (window.scrollX || window.scrollY) {
+			style.transform = `translate(${-window.scrollX}px, ${-window.scrollY}px)`;
+			style.transformOrigin = 'top left';
+		}
 		const drawing = domToCanvas(document.documentElement, {
 			width,
 			height,
 			scale: ratio,
-			style: {
-				overflow: 'hidden',
-				...(window.scrollX || window.scrollY
-					? {
-							transform: `translate(${-window.scrollX}px, ${-window.scrollY}px)`,
-							transformOrigin: 'top left'
-						}
-					: {})
-			},
+			style,
 			backgroundColor: getComputedStyle(document.documentElement).backgroundColor || '#ffffff',
 			includeStyleProperties: plainStyleProperties(),
 			filter: drawnFilter(width, height),

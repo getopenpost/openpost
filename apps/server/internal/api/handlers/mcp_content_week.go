@@ -160,7 +160,7 @@ func (week *mcpContentWeek) addPlans(page scratchpad.Page) map[string]string {
 }
 
 func (week *mcpContentWeek) addPost(publication models.Publication, entry mcpWeekPost, start, end time.Time) {
-	if publication.ScheduledAt.IsZero() && (publication.Status == models.PublicationStatusDraft || publication.Status == models.PublicationStatusReady) {
+	if publication.Status == models.PublicationStatusDraft || (publication.Status == models.PublicationStatusReady && publication.ScheduledAt.IsZero()) {
 		week.Drafts = append(week.Drafts, entry)
 		return
 	}
@@ -191,14 +191,14 @@ func (h *MCPHandler) contentWeekPosts(ctx context.Context, workspaceID string, s
 			q = q.Where("(publication.status IN (?) AND "+publicationCalendarOccurrenceSQL+" >= ? AND "+publicationCalendarOccurrenceSQL+" < ?)",
 				bun.List([]string{models.PublicationStatusScheduled, models.PublicationStatusPublishing, models.PublicationStatusPublished}), start, end).
 				WhereOr("(publication.status = ? AND publication.scheduled_at >= ? AND publication.scheduled_at < ?)", models.PublicationStatusReady, start, end).
-				WhereOr("(publication.status = ? AND publication.failure_dismissed_at IS NULL AND COALESCE(publication.actual_run_at, publication.scheduled_at) >= ? AND COALESCE(publication.actual_run_at, publication.scheduled_at) < ?)",
+				WhereOr("(publication.status = ? AND publication.failure_dismissed_at IS NULL AND COALESCE(publication.scheduled_at, publication.actual_run_at) >= ? AND COALESCE(publication.scheduled_at, publication.actual_run_at) < ?)",
 					models.PublicationStatusFailed, start, end)
 			if len(linked) > 0 {
 				q = q.WhereOr("publication.id IN (?)", bun.List(linked))
 			}
 			return q
 		}).
-		OrderExpr("COALESCE(publication.actual_run_at, publication.scheduled_at, publication.created_at) ASC, publication.id ASC").
+		OrderExpr("COALESCE(" + publicationCalendarOccurrenceSQL + ", publication.actual_run_at, publication.created_at) ASC, publication.id ASC").
 		Limit(contentWeekPostLimit + 1)
 	if err := q.Scan(ctx); err != nil {
 		return nil, false, err
@@ -224,7 +224,7 @@ func contentWeekInRange(publication models.Publication, start, end time.Time) bo
 }
 
 func contentWeekOccurrence(publication models.Publication) time.Time {
-	if (publication.Status == models.PublicationStatusPublished || publication.Status == models.PublicationStatusFailed) && !publication.ActualRunAt.IsZero() {
+	if (publication.Status == models.PublicationStatusPublished || (publication.Status == models.PublicationStatusFailed && publication.ScheduledAt.IsZero())) && !publication.ActualRunAt.IsZero() {
 		return publication.ActualRunAt
 	}
 	return publication.ScheduledAt
@@ -236,8 +236,10 @@ func contentWeekPost(status mcpPublicationStatus, publication models.Publication
 		Preview: contentWeekPreview(status.SourceText), ItemID: itemID, FailedVariantCount: status.FailedRenditionCount,
 		ErrorKind: status.ErrorKind, ErrorAction: status.ErrorAction, ErrorMessage: status.ErrorMessage,
 	}
+	if !publication.ScheduledAt.IsZero() {
+		entry.ScheduledAt = publication.ScheduledAt.UTC().Format(time.RFC3339)
+	}
 	if at := contentWeekOccurrence(publication); !at.IsZero() {
-		entry.ScheduledAt = at.UTC().Format(time.RFC3339)
 		entry.LocalDate = at.In(loc).Format(time.DateOnly)
 	}
 	return entry

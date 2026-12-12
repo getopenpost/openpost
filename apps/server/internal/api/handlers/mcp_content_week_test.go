@@ -34,7 +34,7 @@ func TestMCPContentWeekJoinsPlansDraftsAndPosts(t *testing.T) {
 	scheduled := post("Launch thread", models.PublicationStatusScheduled, time.Date(2027, 1, 5, 15, 0, 0, 0, time.UTC))
 	post("Sunday evening locally", models.PublicationStatusScheduled, time.Date(2027, 1, 4, 3, 0, 0, 0, time.UTC))
 	failed := post("Broken upload", models.PublicationStatusFailed, time.Date(2027, 1, 7, 12, 0, 0, 0, time.UTC))
-	linkedDraft := post("Customer story draft", models.PublicationStatusDraft, time.Time{})
+	linkedDraft := post("Customer story draft", models.PublicationStatusDraft, time.Date(2027, 1, 6, 12, 0, 0, 0, time.UTC))
 	looseDraft := post("Loose idea draft", models.PublicationStatusDraft, time.Time{})
 
 	reference := ok("create_scratchpad_item", map[string]any{"workspace_id": "ws-1", "text": "An annotation about the example", "source_url": "https://unavailable.invalid/a", "source_excerpt": "PRIVATE-EXCERPT", "planned_date": "2027-01-05"})
@@ -65,6 +65,18 @@ func TestMCPContentWeekJoinsPlansDraftsAndPosts(t *testing.T) {
 	require.Equal(t, []any{failed}, ids("failed", "id"))
 	require.Equal(t, []any{linkedDraft, looseDraft}, ids("drafts", "id"), "linked draft is listed once, before unplanned drafts")
 	require.Equal(t, linked["id"], week["drafts"].([]any)[0].(map[string]any)["item_id"])
+
+	// Failed posts belong to the authored week even if the worker started later.
+	_, err = srv.db.NewUpdate().Model((*models.Publication)(nil)).
+		Set("scheduled_at = ?", time.Date(2027, 1, 11, 4, 59, 0, 0, time.UTC)).
+		Set("actual_run_at = ?", time.Date(2027, 1, 11, 5, 1, 0, 0, time.UTC)).
+		Where("id = ?", failed).Exec(ctx)
+	require.NoError(t, err)
+	week = ok("get_content_week", map[string]any{"workspace_id": "ws-1", "start_date": "2027-01-04"})
+	require.Equal(t, []any{failed}, ids("failed", "id"))
+	failure := week["failed"].([]any)[0].(map[string]any)
+	require.Equal(t, "2027-01-11T04:59:00Z", failure["scheduled_at"])
+	require.Equal(t, "2027-01-10", failure["local_date"])
 
 	// The linked post still supplies the plan's status after its failure is dismissed.
 	_, err = srv.db.NewUpdate().Model((*models.Publication)(nil)).

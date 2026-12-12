@@ -1,3 +1,4 @@
+import { stepLocations } from './operations';
 import { z } from 'zod';
 import type { SocialAccount } from '#lib/api/client.ts';
 import type { Definition, Step } from './api';
@@ -37,28 +38,23 @@ export function workflowReadiness(
 ): Readiness[] {
 	const items: Readiness[] = [];
 	const byID = new Map((accounts ?? []).map((account) => [account.id, account]));
-	const visit = (steps: Step[]) => {
-		for (const step of steps) {
-			if (aiAvailable === false && aiKinds.has(step.kind))
+	for (const { step } of stepLocations(definition.steps)) {
+		if (aiAvailable === false && aiKinds.has(step.kind))
+			items.push({
+				node: step.id,
+				message: m.workflows_ready_ai(),
+				fix: aiFix()
+			});
+		if (accounts && destinationKinds.has(step.kind)) {
+			const unavailable = literalAccounts(step).filter((id) => byID.get(id)?.is_active !== true);
+			if (unavailable.length)
 				items.push({
 					node: step.id,
-					message: m.workflows_ready_ai(),
-					fix: aiFix()
+					message: m.workflows_ready_accounts(),
+					fix: accountsFix()
 				});
-			if (accounts && destinationKinds.has(step.kind)) {
-				const unavailable = literalAccounts(step).filter((id) => byID.get(id)?.is_active !== true);
-				if (unavailable.length)
-					items.push({
-						node: step.id,
-						message: m.workflows_ready_accounts(),
-						fix: accountsFix()
-					});
-			}
-			visit(step.then ?? []);
-			visit(step.else ?? []);
 		}
-	};
-	visit(definition.steps ?? []);
+	}
 	return items;
 }
 

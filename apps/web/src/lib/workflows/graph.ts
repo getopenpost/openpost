@@ -3,9 +3,9 @@ import type { Definition, Step, Run } from './api';
 import type { ThemeIconRole } from '#lib/themes/index.ts';
 import {
 	findStep,
-	actionCatalog,
-	actionCategory,
-	sourceIcon,
+	actions,
+	isBranch,
+	sources,
 	sourceLabel,
 	stepDisplayName,
 	type NodeCategory
@@ -86,7 +86,6 @@ export function workflowGraph(
 	run?: GraphRun,
 	issues: Issue[] = workflowIssues(definition, run?.source)
 ) {
-	const catalog = new Map(actionCatalog().map((entry) => [entry.kind, entry]));
 	const nodes: GraphNode[] = [
 		{
 			id: 'source',
@@ -94,7 +93,7 @@ export function workflowGraph(
 			y: 0,
 			label: sourceLabel(definition.source.kind),
 			description: sourceSummary(definition.source),
-			icon: sourceIcon(definition.source.kind),
+			icon: sources[definition.source.kind]?.icon,
 			category: 'triggers',
 			source: true,
 			issues: issues.filter((x) => x.node === 'source').length,
@@ -107,19 +106,17 @@ export function workflowGraph(
 		return Math.max(
 			1,
 			...steps.map((step) =>
-				step.kind === 'condition' || step.kind === 'ai_decision'
-					? height(step.then ?? []) + height(step.else ?? [])
-					: 1
+				isBranch(step.kind) ? height(step.then ?? []) + height(step.else ?? []) : 1
 			)
 		);
 	}
 	type SequenceTail = { x: number; ends: End[] };
 	function sequence(steps: Step[], x: number, y: number, ends: End[]): SequenceTail {
 		for (const step of steps) {
-			const entry = catalog.get(step.kind);
-			const branch = step.kind === 'condition' || step.kind === 'ai_decision';
+			const entry = actions[step.kind];
+			const branch = isBranch(step.kind);
 			const label = stepDisplayName(step);
-			const kindLabel = entry?.label ?? '';
+			const kindLabel = entry?.label?.() ?? '';
 			nodes.push({
 				id: step.id,
 				x,
@@ -127,7 +124,7 @@ export function workflowGraph(
 				label,
 				description: stepSummary(step) || (label === kindLabel ? '' : kindLabel),
 				icon: entry?.icon ?? 'settings',
-				category: actionCategory(step.kind),
+				category: entry?.category ?? 'data',
 				branch,
 				issues: issues.filter((issue) => issue.node === step.id).length,
 				state: run?.steps?.find((result) => result.step_id === step.id)?.state
@@ -161,6 +158,6 @@ export function workflowGraph(
 // Connections move a step and its branch, rather than authoring an arbitrary DAG.
 export function connectionWouldLoop(definition: Definition, source: string, target: string) {
 	if (source === target) return true;
-	const moving = findStep(definition.steps ?? [], target);
+	const moving = findStep(definition.steps, target);
 	return Boolean(moving && findStep([moving], source));
 }

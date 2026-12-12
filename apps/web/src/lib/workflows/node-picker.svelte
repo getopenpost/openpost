@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 	import { recipes } from './recipes';
-	import { actionCatalog, actionCategory, sourceIcon, sourceLabel } from './catalog';
+	import { actionCatalog, sources, sourceLabel } from './catalog';
 	import NodeIcon from './node-icon.svelte';
 	import type { Step, Source } from './api';
 	import { Input } from '#lib/components/ui/input/index.ts';
@@ -62,7 +62,7 @@
 			.filter(
 				(item) =>
 					(sourceKind === 'comment_received' || !commentKinds.has(item.kind)) &&
-					(group === 'all' || actionCategory(item.kind) === group) &&
+					(group === 'all' || item.category === group) &&
 					`${item.label} ${item.description}`.toLowerCase().includes(search.toLowerCase())
 			)
 			.sort((a, b) =>
@@ -76,19 +76,10 @@
 			`${item.label} ${item.description}`.toLowerCase().includes(search.toLowerCase())
 		)
 	);
-	const sources = $derived(
-		(
-			[
-				'comment_received',
-				'manual',
-				'interval',
-				'github_release',
-				'rss',
-				'publication_created',
-				'rendition_published',
-				'rendition_failed'
-			] satisfies Source['kind'][]
-		).filter((kind) => sourceLabel(kind).toLowerCase().includes(search.toLowerCase()))
+	// SAFETY: The source catalogue is an exhaustive object literal checked against Source['kind'].
+	const sourceKinds = Object.keys(sources) as Source['kind'][];
+	const triggers = $derived(
+		sourceKinds.filter((kind) => sourceLabel(kind).toLowerCase().includes(search.toLowerCase()))
 	);
 </script>
 
@@ -147,11 +138,11 @@
 							>
 						</button>
 					{/each}
-				{:else if group === 'triggers'}{#each sources as kind}<button
+				{:else if group === 'triggers'}{#each triggers as kind}<button
 							type="button"
 							class="flex min-h-14 w-full items-center gap-3 rounded-lg px-3 py-3 text-start text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
 							onclick={() => onsource(kind)}
-							><NodeIcon icon={sourceIcon(kind)} category="triggers" size="sm" />{sourceLabel(
+							><NodeIcon icon={sources[kind].icon} category="triggers" size="sm" />{sourceLabel(
 								kind
 							)}</button
 						>{/each}
@@ -159,14 +150,14 @@
 							type="button"
 							class="flex w-full items-start gap-3 rounded-lg px-3 py-3 text-start hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
 							onclick={() => onadd(entry.kind)}
-							><NodeIcon icon={entry.icon} category={actionCategory(entry.kind)} size="sm" /><span
+							><NodeIcon icon={entry.icon} category={entry.category} size="sm" /><span
 								><span class="block text-sm font-medium">{entry.label}</span><span
 									class="mt-1 block text-xs leading-5 text-muted-foreground"
 									>{entry.description}</span
 								></span
 							></button
 						>{/each}{/if}
-				{#if !(group === 'recipes' ? recipeEntries : group === 'triggers' ? sources : entries).length}
+				{#if !(group === 'recipes' ? recipeEntries : group === 'triggers' ? triggers : entries).length}
 					<p class="p-4 text-sm text-muted-foreground">{m.workflows_no_match()}</p>
 				{/if}
 			</div>

@@ -208,7 +208,8 @@ func (h *MCPHandler) listPublications(ctx context.Context, userID string, args m
 	if limit > 100 {
 		limit = 100
 	}
-	page, err := h.publicationHandler().publicationApplication().List(ctx, userID, ListPublicationsInput{
+	handler := h.publicationHandler()
+	page, err := handler.publicationApplication().List(ctx, userID, ListPublicationsInput{
 		WorkspaceID: input.WorkspaceID, Status: input.Status, ActivityBucket: input.ActivityBucket, Search: input.Search,
 		ContentProfile: input.ContentProfile, Platform: input.Platform,
 		CalendarFrom: input.CalendarFrom, CalendarBefore: input.CalendarBefore,
@@ -219,6 +220,9 @@ func (h *MCPHandler) listPublications(ctx context.Context, userID string, args m
 	}
 	publications := make([]mcpPublicationStatus, 0, len(page.Publications))
 	for _, publication := range page.Publications {
+		if err := handler.filterExternalPublicationRenditions(ctx, &publication); err != nil {
+			return nil, publicationMutationMCPError(err, "failed to check account grants")
+		}
 		publications = append(publications, mcpPublicationStatusFromResponse(publication))
 	}
 	text := fmt.Sprintf("Found %d posts.", len(publications))
@@ -236,14 +240,26 @@ func (h *MCPHandler) listPublications(ctx context.Context, userID string, args m
 	}, nil
 }
 
+func (h *MCPHandler) visiblePublication(ctx context.Context, userID, publicationID string) (PublicationResponse, *mcpError) {
+	handler := h.publicationHandler()
+	publication, err := handler.publicationApplication().Get(ctx, userID, publicationID)
+	if err != nil {
+		return PublicationResponse{}, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "post not found or unavailable"}
+	}
+	if err := handler.filterExternalPublicationRenditions(ctx, &publication); err != nil {
+		return PublicationResponse{}, publicationMutationMCPError(err, "failed to check account grants")
+	}
+	return publication, nil
+}
+
 func (h *MCPHandler) getPublication(ctx context.Context, userID string, args map[string]any) (any, *mcpError) {
 	publicationID, rpcErr := decodeMCPPublicationID(args, "invalid get_post arguments")
 	if rpcErr != nil {
 		return nil, rpcErr
 	}
-	publication, err := h.publicationHandler().publicationApplication().Get(ctx, userID, publicationID)
-	if err != nil {
-		return nil, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "post not found or unavailable"}
+	publication, loadErr := h.visiblePublication(ctx, userID, publicationID)
+	if loadErr != nil {
+		return nil, loadErr
 	}
 	if mcpPostDetail(args) == "summary" {
 		status := mcpPublicationStatusFromResponse(publication)
@@ -901,9 +917,9 @@ func mcpPublicationActionResult(message, jobID string, status mcpPublicationStat
 // job ID by default, or the full post with ordered media and variants when
 // detail=full. jobID is empty when the operation enqueues no durable work.
 func (h *MCPHandler) mcpPostResult(ctx context.Context, userID, publicationID, message, jobID string, args map[string]any) (any, *mcpError) {
-	publication, err := h.publicationHandler().publicationApplication().Get(ctx, userID, publicationID)
-	if err != nil {
-		return nil, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "post not found or unavailable"}
+	publication, loadErr := h.visiblePublication(ctx, userID, publicationID)
+	if loadErr != nil {
+		return nil, loadErr
 	}
 	if mcpPostDetail(args) == "full" {
 		return map[string]any{

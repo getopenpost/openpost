@@ -108,12 +108,16 @@ func (h *MCPHandler) getContentWeek(ctx context.Context, userID string, args map
 		return nil, &mcpError{Code: mcpCodeInternal, Message: "Failed to load the content week"}
 	}
 	week.Truncated = week.Truncated || more
-	responses, err := h.publicationHandler().loadPublicationResponses(ctx, posts)
+	handler := h.publicationHandler()
+	responses, err := handler.loadPublicationResponses(ctx, posts)
 	if err != nil {
 		return nil, &mcpError{Code: mcpCodeInternal, Message: "Failed to load the content week"}
 	}
 	statusByPost := map[string]string{}
 	for i, response := range responses {
+		if err := handler.filterExternalPublicationRenditions(ctx, &response); err != nil {
+			return nil, publicationMutationMCPError(err, "failed to check account grants")
+		}
 		publication := posts[i]
 		statusByPost[publication.ID] = publication.Status
 		entry := contentWeekPost(mcpPublicationStatusFromResponse(response), publication, loc, itemByPost[publication.ID])

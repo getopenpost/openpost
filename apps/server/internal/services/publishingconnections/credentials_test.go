@@ -23,6 +23,9 @@ import (
 
 type loginClient struct {
 	identity zernio.Identity
+	profiles []zernio.Profile
+	created  int
+	lookups  []zernio.Connection
 	accounts []zernio.Destination
 	during   func()
 	finish   func()
@@ -35,9 +38,10 @@ func (d *loginClient) Profiles(context.Context, string) (zernio.Identity, []zern
 	if d.during != nil {
 		d.during()
 	}
-	return d.identity, []zernio.Profile{{ID: "p1", Name: "One"}, {ID: "p2", Name: "Two"}}, d.err
+	return d.identity, d.profiles, d.err
 }
 func (d *loginClient) CreateProfile(_ context.Context, _, name, external string) (zernio.Profile, error) {
+	d.created++
 	return zernio.Profile{ID: "fresh", Name: name, ExternalID: external}, d.err
 }
 func (d *loginClient) StartConnection(_ context.Context, _ string, i zernio.ConnectionInput) (zernio.Connection, error) {
@@ -56,6 +60,7 @@ func (d *loginClient) GetConnection(context.Context, string, string) (zernio.Con
 	return d.result, d.err
 }
 func (d *loginClient) ConnectedAccounts(_ context.Context, _ string, c zernio.Connection) (zernio.Identity, []zernio.Destination, error) {
+	d.lookups = append(d.lookups, c)
 	if d.finish != nil {
 		d.finish()
 	}
@@ -106,10 +111,14 @@ func setup(t *testing.T) (Service, workspaceaccess.ActorFacts, *loginClient) {
 		require.NoError(t, err)
 	}
 	enc := crypto.NewTokenEncryptor("test-master-key")
-	remote := &loginClient{identity: zernio.Identity{UserID: "owner", WorkspaceID: "remote"}, accounts: []zernio.Destination{
-		{Platform: "instagram", ID: "z1", ProfileID: "p1", PlatformUserID: "ig1", Username: "ada"},
-		{Platform: "linkedin", ID: "z2", ProfileID: "p1", PlatformUserID: "ig2", Username: "grace"},
-	}}
+	remote := &loginClient{
+		identity: zernio.Identity{UserID: "owner", WorkspaceID: "remote"},
+		profiles: []zernio.Profile{{ID: "p1", Name: "One"}, {ID: "p2", Name: "Two"}},
+		accounts: []zernio.Destination{
+			{Platform: "instagram", ID: "z1", ProfileID: "p1", PlatformUserID: "ig1", Username: "ada"},
+			{Platform: "linkedin", ID: "z2", ProfileID: "p1", PlatformUserID: "ig2", Username: "grace"},
+		},
+	}
 	return Service{DB: db, Encryptor: enc, Saver: account_saver.NewAccountSaver(db, enc), Client: remote}, workspaceaccess.ActorFacts{UserID: "admin", SessionID: "browser-session"}, remote
 }
 
@@ -286,8 +295,9 @@ func TestZernioConfigurationRechecksInstanceAdmin(t *testing.T) {
 		_, err := s.DB.ExecContext(ctx, "UPDATE users SET is_admin = FALSE WHERE id = 'admin'")
 		require.NoError(t, err)
 	}
-	err := s.Configure(ctx, actor, "one", "test-key", "p1", []string{"instagram", "linkedin"})
+	err := s.Configure(ctx, actor, "one", "test-key", "", []string{"instagram", "linkedin"})
 	require.ErrorIs(t, err, ErrForbidden)
+	require.Zero(t, remote.created)
 	saved, err := Configured(ctx, s.DB, "one")
 	require.NoError(t, err)
 	require.False(t, saved)

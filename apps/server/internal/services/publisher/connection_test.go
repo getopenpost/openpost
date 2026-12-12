@@ -9,7 +9,9 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/services/usage"
 
 	"github.com/stretchr/testify/require"
 )
@@ -34,7 +36,7 @@ func (p *photoConnection) ReconcilePublish(ctx context.Context, token, id, ref s
 	return result, err
 }
 
-func addPublishingConnection(t *testing.T, srv *publisherLifecycleTestServer) {
+func insertWorkspaceConnection(t *testing.T, srv *publisherLifecycleTestServer) {
 	t.Helper()
 	ctx := t.Context()
 	key, err := crypto.NewTokenEncryptor("test-secret-key").Encrypt("test-key")
@@ -42,7 +44,13 @@ func addPublishingConnection(t *testing.T, srv *publisherLifecycleTestServer) {
 	_, err = srv.db.ExecContext(ctx, `INSERT INTO publishing_connections (id,workspace_id,backend,backend_user_id,backend_workspace_id,credential_encrypted)
         VALUES ('connection','ws-1','zernio','owner','remote-space',?)`, key)
 	require.NoError(t, err)
-	_, err = srv.db.NewInsert().Model(&models.SocialAccount{
+}
+
+func addPublishingConnection(t *testing.T, srv *publisherLifecycleTestServer) {
+	t.Helper()
+	ctx := t.Context()
+	insertWorkspaceConnection(t, srv)
+	_, err := srv.db.NewInsert().Model(&models.SocialAccount{
 		ID: "instagram-1", WorkspaceID: "ws-1", AccountID: "ig-1", AccountUsername: "example", Platform: "instagram",
 		Slug: "example-ig", PublishingBackend: models.PublishingBackendZernio, PublishingConnectionID: "connection", BackendAccountID: "destination", AccessTokenEnc: []byte{},
 		CapabilityCheckedAt: time.Now().UTC().Add(-time.Minute), IsActive: true,
@@ -97,6 +105,35 @@ func TestPublishingConnectionReconcilesAlongsideNative(t *testing.T) {
 	require.Equal(t, 1, native.publishCalls)
 }
 
+func TestZernioXUsesWorkspaceQuotaWithoutNativeXCosts(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	native, external := &fakePublisherAdapter{}, &fakePublisherAdapter{}
+	srv := newPublisherLifecycleTestServer(t, native)
+	insertWorkspaceConnection(t, srv)
+	_, err := srv.db.ExecContext(ctx, `UPDATE social_accounts SET oauth_grant_id='', access_token_encrypted='',
+		publishing_backend='zernio', publishing_connection_id='connection', backend_account_id='destination', capability_checked_at=now()
+		WHERE id='account-1';
+		UPDATE renditions SET output_profile='x.post' WHERE id='rendition-1'`)
+	require.NoError(t, err)
+	srv.service.SetProviderReadiness(providerreadiness.NewService(providerreadiness.NewRepository(srv.db), providerreadiness.ServiceOptions{
+		ManagedProduction: true, DefaultControl: providerreadiness.RuntimeControlStateEnabled,
+	}))
+	srv.service.SetConnectionPublisher(func(context.Context, models.SocialAccount) (platform.Publisher, error) {
+		return external, nil
+	})
+	require.NoError(t, srv.service.usage.SetProviderCostPolicy(usage.NewXProviderCostPolicy(0, 15000, 200000)))
+	require.NoError(t, srv.publishPublication(t))
+	var rendition models.Rendition
+	require.NoError(t, srv.db.NewSelect().Model(&rendition).Where("id = ?", "rendition-1").Scan(ctx))
+	require.Equal(t, models.RenditionStatusPublished, rendition.Status, rendition.ErrorMessage)
+	require.Equal(t, 1, external.publishCalls)
+	require.Zero(t, native.publishCalls)
+	calls, err := srv.service.usage.CurrentMonthly(ctx, "ws-1", entitlements.LimitProviderWriteCallsMonthly, time.Now())
+	require.NoError(t, err)
+	require.EqualValues(t, 1, calls)
+}
+
 func TestPublishingConnectionNeverFallsBackToNative(t *testing.T) {
 	t.Parallel()
 	srv := newPublisherLifecycleTestServer(t, &fakePublisherAdapter{})
@@ -113,7 +150,16 @@ func TestPublishingConnectionNeverFallsBackToNative(t *testing.T) {
 		return service.DecideAccountPublication(ctx, account, capability, providerreadiness.OperationPublishScheduled, providerreadiness.ExecutionIntentProduction, "").Publishable
 	}
 	require.True(t, decision(srv.service.readiness))
-	require.False(t, decision(providerreadiness.NewService(providerreadiness.NewRepository(srv.db), providerreadiness.ServiceOptions{ManagedProduction: true, DefaultControl: providerreadiness.RuntimeControlStateEnabled})))
+	cloud := providerreadiness.ServiceOptions{ManagedProduction: true, DefaultControl: providerreadiness.RuntimeControlStateEnabled}
+	cloudDecision := func() bool {
+		return decision(providerreadiness.NewService(providerreadiness.NewRepository(srv.db), cloud))
+	}
+	require.True(t, cloudDecision())
+	cloud.DisabledProviders = []string{"instagram"}
+	require.False(t, cloudDecision())
+	cloud.DisabledProviders = nil
+	cloud.EnforceCertification = true
+	require.False(t, cloudDecision())
 	require.NoError(t, srv.publishPublication(t))
 	var failed models.Rendition
 	require.NoError(t, srv.db.NewSelect().Model(&failed).Where("id = ?", "feed").Scan(ctx))
@@ -123,7 +169,7 @@ func TestPublishingConnectionNeverFallsBackToNative(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, decision(srv.service.readiness))
 	serverReadiness := func(fingerprint string) *providerreadiness.Service {
-		return providerreadiness.NewService(providerreadiness.NewRepository(srv.db), providerreadiness.ServiceOptions{ZernioKeyFingerprint: fingerprint, DefaultControl: providerreadiness.RuntimeControlStateEnabled})
+		return providerreadiness.NewService(providerreadiness.NewRepository(srv.db), providerreadiness.ServiceOptions{ManagedProduction: true, ZernioKeyFingerprint: fingerprint, DefaultControl: providerreadiness.RuntimeControlStateEnabled})
 	}
 	require.True(t, decision(serverReadiness("verified")))
 	require.False(t, decision(serverReadiness("rotated")))

@@ -147,7 +147,8 @@ func (s *Service) releaseUnsentProviderCost(ctx context.Context, reservation pro
 // A product quota denial cannot leave an unsent request recorded as uncertain.
 func (s *Service) reserveProviderDispatch(ctx context.Context, scope providerWriteScope, phase string, req *platform.PublishRequest) (providerCostReservation, error) {
 	workspaceID := scope.publication.WorkspaceID
-	reservation, err := s.reserveProviderPublishCost(ctx, workspaceID, scope.account.Platform, scope.subject, phase, req)
+	// A workspace connection can publish to X without using the instance's X app.
+	reservation, err := s.reserveProviderPublishCost(ctx, workspaceID, scope.providerKey, scope.subject, phase, req)
 	if err != nil {
 		return providerCostReservation{}, err
 	}

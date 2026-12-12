@@ -189,6 +189,7 @@ func (h *MCPHandler) listPublications(ctx context.Context, userID string, args m
 	var input struct {
 		WorkspaceID    string `json:"workspace_id"`
 		Status         string `json:"status"`
+		Search         string `json:"search"`
 		ActivityBucket string `json:"activity_bucket"`
 		ContentProfile string `json:"content_profile"`
 		Platform       string `json:"platform"`
@@ -208,7 +209,7 @@ func (h *MCPHandler) listPublications(ctx context.Context, userID string, args m
 		limit = 100
 	}
 	page, err := h.publicationHandler().publicationApplication().List(ctx, userID, ListPublicationsInput{
-		WorkspaceID: input.WorkspaceID, Status: input.Status, ActivityBucket: input.ActivityBucket,
+		WorkspaceID: input.WorkspaceID, Status: input.Status, ActivityBucket: input.ActivityBucket, Search: input.Search,
 		ContentProfile: input.ContentProfile, Platform: input.Platform,
 		CalendarFrom: input.CalendarFrom, CalendarBefore: input.CalendarBefore,
 		Limit: limit, Cursor: strings.TrimSpace(input.Cursor),

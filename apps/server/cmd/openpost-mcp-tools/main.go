@@ -22,6 +22,9 @@ var groups = []group{
 	{"Workspaces and accounts", "Find the workspace and the connected accounts a post can target, and check whether each network is ready.", []string{
 		"list_workspaces", "list_accounts", "list_provider_catalog", "get_provider_readiness", "lookup_mentions",
 	}},
+	{"Scratchpad and writing", "Workspace editors and admins can save inspiration, write in the right voice and plan a week. A tentative date never schedules a post.", []string{
+		"list_scratchpad", "get_scratchpad_item", "get_writing_context", "create_scratchpad_item", "update_scratchpad_item", "plan_scratchpad", "link_scratchpad_draft", "create_scratchpad_draft",
+	}},
 	{"Posts", "Create a post, adjust each network's variant, and schedule or publish it.", []string{
 		"create_post", "list_posts", "get_post", "update_post", "set_post_variants", "preview_text_card", "validate_post",
 		"suggest_next_slot", "schedule_post", "cancel_post", "publish_post_now", "delete_post",

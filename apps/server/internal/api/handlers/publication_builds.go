@@ -951,8 +951,9 @@ func publicationBuildVoiceSnapshot(profile voiceprofiles.Profile) publicationbui
 	examples := make([]publicationbuilder.VoiceExample, 0, len(definition.Examples))
 	for _, example := range definition.Examples {
 		examples = append(examples, publicationbuilder.VoiceExample{
-			Platform: example.Platform,
-			Body:     example.Text,
+			WhyItFits: example.WhyItFits,
+			Platform:  example.Platform,
+			Body:      example.Text,
 		})
 	}
 	avoidances := append([]string(nil), definition.ForbiddenPhrases...)

@@ -2,6 +2,14 @@
 
 Ideate turns one source idea into four complete alternatives. The author compares actual posts, edits text or visual fields, switches account previews, and chooses one to create a draft. It does not publish automatically.
 
+## Create and Scratchpad
+
+The Ideas routes open Create. Board, Gallery and Week share one Scratchpad. Calendar shows tentative dates and links to the same items. A build link with `?build=` still opens the stored alternatives. The shell keeps generation alive when the dialog closes. An unfinished prompt from this browser session can be added to Scratchpad explicitly.
+
+Workspace editors share notes, attributed sources and proposed copy through `/scratchpad`. A planning date is a calendar day in the workspace, independent of delivery. The planner applies revisions atomically and can reverse a change using the revisions it receives. A note or plan alone creates no publication. The manual handoff creates one draft from `draft_text` in the same transaction that links it. After an option is selected, the builder links its draft back to the original item at the expected revision. A conflict preserves the draft and the newer note separately.
+
+Adapt takes a structural cue from the saved excerpt. Only the author's own words, chosen voice and explicitly selected context go to the builder. MCP clients can read the brief with `get_writing_context` even with server AI disabled. Saved examples from other authors stay separate from the author's approved voice examples and corrections.
+
 ## Product flow
 
 ### Interface contract

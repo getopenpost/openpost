@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
-	import { voiceProfilesQueryOptions, type VoiceProfile } from '@openpost/query-catalog';
+	import { voiceProfilesQueryOptions } from '@openpost/query-catalog';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import { voiceProfileQueryAPI } from '#lib/query/voice-profiles.ts';
@@ -14,14 +14,16 @@
 	let {
 		workspaceId,
 		voiceProfileId,
-		voiceName,
+		accounts,
+		voiceName = $bindable(''),
 		onChange
 	}: {
 		workspaceId: string;
-		/** The chosen voice, or '' for the workspace default. */
+		/** The chosen voice, or '' to inherit each account's voice. */
 		voiceProfileId: string;
-		voiceName: string;
-		onChange: (profile: VoiceProfile | null, defaultName: string) => void;
+		accounts: { id: string; label: string }[];
+		voiceName?: string;
+		onChange: (id: string) => void;
 	} = $props();
 
 	let open = $state(false);
@@ -30,14 +32,29 @@
 		enabled: Boolean(workspaceId)
 	}));
 	const voices = $derived(profiles.data ?? []);
-	const defaultVoice = $derived(voices.find((profile) => profile.is_default) ?? voices[0]);
-	const defaultName = $derived(defaultVoice?.name ?? m.compose_ai_default_voice());
-	const shownName = $derived(voiceProfileId ? voiceName : defaultName);
-
-	function choose(id: string): void {
-		const profile = voices.find((candidate) => candidate.id === id) ?? null;
-		onChange(profile, defaultName);
-	}
+	const defaultVoice = $derived(voices.find((profile) => profile.is_default));
+	const accountVoices = $derived(
+		accounts.map(({ id, label }) => ({
+			id,
+			label,
+			voice: voices.find((profile) => profile.assigned_account_ids?.includes(id)) ?? defaultVoice
+		}))
+	);
+	const shownName = $derived.by(() => {
+		if (voiceProfileId)
+			return (
+				voices.find((profile) => profile.id === voiceProfileId)?.name ??
+				m.ideate_voice_load_failed()
+			);
+		if (profiles.error) return m.ideate_voice_load_failed();
+		const first = accountVoices[0]?.voice ?? defaultVoice;
+		if (accountVoices.some((entry) => entry.voice?.id !== first?.id))
+			return m.compose_voice_mixed();
+		return first?.name ?? m.ideate_voice_account_defaults();
+	});
+	$effect(() => {
+		voiceName = shownName;
+	});
 </script>
 
 <DropdownMenu.Root bind:open>
@@ -52,15 +69,26 @@
 	<DropdownMenu.Content align="start" class="w-64">
 		<DropdownMenu.Group>
 			<DropdownMenu.GroupHeading>{m.compose_voice_heading()}</DropdownMenu.GroupHeading>
-			<DropdownMenu.RadioGroup value={voiceProfileId} onValueChange={choose}>
+			<DropdownMenu.RadioGroup value={voiceProfileId} onValueChange={onChange}>
 				<DropdownMenu.RadioItem value="">
-					<span class="min-w-0 flex-1 truncate" dir="auto">
-						{m.compose_voice_default_option({ voice: defaultName })}
+					<span class="grid min-w-0 flex-1 gap-1">
+						<span>{m.ideate_voice_account_defaults()}</span>
+						{#each accountVoices as entry (entry.id)}
+							{#if entry.voice}
+								<span class="text-xs [overflow-wrap:anywhere] text-muted-foreground"
+									><bdi>{entry.label}</bdi> · <bdi>{entry.voice.name}</bdi></span
+								>
+							{/if}
+						{/each}
 					</span>
 				</DropdownMenu.RadioItem>
-				{#each voices.filter((profile) => profile.id !== defaultVoice?.id) as profile (profile.id)}
+				{#each voices as profile (profile.id)}
 					<DropdownMenu.RadioItem value={profile.id}>
-						<span class="min-w-0 flex-1 truncate" dir="auto">{profile.name}</span>
+						<span class="min-w-0 flex-1 truncate" dir="auto"
+							>{profile.is_default
+								? m.compose_voice_default_option({ voice: profile.name })
+								: profile.name}</span
+						>
 					</DropdownMenu.RadioItem>
 				{/each}
 			</DropdownMenu.RadioGroup>

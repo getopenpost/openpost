@@ -17,6 +17,8 @@ Name the workspace in every prompt, say whether the assistant may change data, a
 | ----------------------------------------------------------------------------------- | --------------------------- | -------------------------------------------------------------------- |
 | [Review a schedule](#review-a-schedule)                                             | `mcp:read`                  | `list_posts`, `review_schedule` prompt                               |
 | [Check provider readiness](#check-provider-readiness)                               | `mcp:read`                  | `list_accounts`, `get_provider_readiness`                            |
+| [Write from saved inspiration](#write-from-saved-inspiration)                       | `mcp:read`                  | `list_scratchpad`, `get_writing_context`                             |
+| [Plan a week](#plan-a-week)                                                         | `mcp:read`, then `mcp:full` | `list_scratchpad`, `list_posts`, `plan_scratchpad`                   |
 | [Prepare a draft](#prepare-a-draft)                                                 | `mcp:full`                  | `list_media`, `create_post`, `adapt_post_variants` prompt            |
 | [Select mentions](#select-mentions)                                                 | `mcp:read` to search        | `lookup_mentions`, `create_post`, `update_post`                      |
 | [Schedule approved work](#schedule-approved-work)                                   | `mcp:full`                  | `validate_post`, `suggest_next_slot`, `update_post`, `schedule_post` |
@@ -38,6 +40,30 @@ Check whether the Company workspace and its LinkedIn account are ready to publis
 ```
 
 Run this before planning work for a new destination, so the assistant does not draft for a disconnected account, unavailable provider or unsupported format.
+
+## Write from saved inspiration
+
+Workspace editors and admins can use Scratchpad with an assistant even when the server has no AI provider. With `mcp:full`, save a reference first.
+
+```text
+In the Company workspace, save this link to Scratchpad: https://example.com/launch. I like how the author opens with a failed attempt. Save that as my note. Don't create a post.
+```
+
+The assistant can save the link without opening it. If you have an excerpt, give it to the assistant with the original author's name. Ask for suggestions with `mcp:read`.
+
+```text
+Find my Company Scratchpad note about export speed and the launch example I saved. Borrow the opening technique. Use only my export figures and my LinkedIn voice. Show me two openings here without saving anything.
+```
+
+To keep one, ask the assistant to save your choice as draft text on the export note. This takes `mcp:full`. When you want a post, ask it to create an unpublished draft from that item. Only the draft text goes into the post. Notes, reference media and the original link stay in Scratchpad.
+
+## Plan a week
+
+```text
+In Company, check next week's tentative dates and scheduled posts. Work backward from Friday's launch. Suggest two Scratchpad items for earlier in the week and tell me why. Leave the dates unchanged.
+```
+
+After reviewing the suggestions, name the items and days to save. The assistant needs `mcp:full` to change tentative dates. Ask it to move an item or clear its date to undo a choice. Scheduling a post requires a separate request.
 
 ## Prepare a draft
 

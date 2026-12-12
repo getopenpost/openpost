@@ -15,6 +15,7 @@ import {
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // Also an input to the web Turbo tests and the marketing social preview suite.
 export const sharedVideoFixture = "tests/app/fixtures/product-screenshots/study-sos-demo.mp4";
+export const openApiPath = "apps/web/openapi.json";
 
 export function planCI(
   files,
@@ -162,7 +163,7 @@ function planFiltered(files, manifest, { full = false, repositoryRoot = root } =
       consumers.has("docs") ||
       touched.has("documentation") ||
       touched.has("shared-assets"),
-    cli: matches(["apps/cli/"], ["go.work", "go.work.sum"]),
+    cli: matches(["apps/cli/"], ["go.work", "go.work.sum", openApiPath]),
     n8n: matches(
       ["packages/n8n-nodes-openpost/"],
       [
@@ -215,7 +216,7 @@ function planFiltered(files, manifest, { full = false, repositoryRoot = root } =
         (file) =>
           file.startsWith("apps/mobile/") ||
           /^scripts\/(?:mobile-release|android[-/])/.test(file) ||
-          ["apps/web/openapi.json", "bunfig.toml"].includes(file),
+          [openApiPath, "bunfig.toml"].includes(file),
       ),
     cache_contract: files.some(
       (file) =>

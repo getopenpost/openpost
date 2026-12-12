@@ -693,7 +693,8 @@ function testPlan(requestedScope, args = []) {
     "backend tests",
     go(...backendArguments, { cwd: "apps/server" }),
   );
-  const cli = stage("CLI tests", [go("test", "./...", { cwd: "apps/cli" })]);
+  // The CLI's JSON round trips read apps/web/openapi.json outside Go's module cache boundary.
+  const cli = stage("CLI tests", [go("test", "-count=1", "./...", { cwd: "apps/cli" })]);
   // Split web tests into separately cached Turbo tasks so a single browser
   // failure never discards the cached server test run, while serializing the
   // three heavy web suites (server uses 4 threads; browser uses 2 Chromium

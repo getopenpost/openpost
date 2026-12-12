@@ -4,14 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-
 	"strings"
 
 	"github.com/openpost/backend/internal/capabilities"
-
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform/zernio"
-
+	"github.com/openpost/backend/internal/services/dataretention"
 	"github.com/uptrace/bun"
 )
 
@@ -42,7 +40,7 @@ func (c connection) match(ctx context.Context, tx bun.Tx, destinations []zernio.
 			return nil, ErrDiscovery
 		}
 		seen[d.ID] = true
-		a, err := c.bind(existing[d.ID], d)
+		a, err := c.bind(ctx, tx, existing[d.ID], d, rotating)
 		if err != nil {
 			return nil, err
 		}
@@ -76,26 +74,53 @@ func validDestination(d zernio.Destination, key string) bool {
 
 // Keep profile scope alongside the last verified account capabilities.
 // An existing destination cannot silently move to another Zernio profile.
-func (c connection) bind(a *models.SocialAccount, d zernio.Destination) (*models.SocialAccount, error) {
-	var state zernio.AccountState
-	if a != nil {
-		if a.Platform != d.Platform || a.AccountID != d.PlatformUserID || json.Unmarshal([]byte(a.CapabilityState), &state) != nil || state.ProfileID != d.ProfileID {
+func (c connection) bind(ctx context.Context, tx bun.Tx, a *models.SocialAccount, d zernio.Destination, rotating bool) (*models.SocialAccount, error) {
+	switch {
+	case a == nil:
+		a = &models.SocialAccount{
+			WorkspaceID: c.WorkspaceID, PublishingBackend: c.Backend, PublishingConnectionID: c.ID, BackendAccountID: d.ID,
+			Platform: d.Platform, AccountID: d.PlatformUserID,
+		}
+	case a.Platform != d.Platform:
+		return nil, ErrConflict
+	case a.AccountID == d.PlatformUserID:
+		if profile, err := accountProfile(*a); err != nil || profile != d.ProfileID {
 			return nil, ErrConflict
 		}
+	case d.Platform == "youtube" && !rotating && !d.TemporarilyBlocked && !a.IsActive:
+		if err := c.restoreYouTubeIdentity(ctx, tx, a, d); err != nil {
+			return nil, err
+		}
+	default:
+		return nil, ErrConflict
 	}
-	state = zernio.AccountState{ProfileID: d.ProfileID, FeatureAccess: d.Features}
+	state := zernio.AccountState{ProfileID: d.ProfileID, FeatureAccess: d.Features}
 	encoded, err := json.Marshal(state)
 	if err != nil {
 		return nil, err
 	}
-	if a != nil {
-		a.CapabilityState = string(encoded)
-		return a, nil
+	a.CapabilityState = string(encoded)
+	return a, nil
+}
+
+// Retirement clears the account profile. Only a fresh callback for the pinned
+// connection profile can restore the channel ID. The saver still owns quota
+// and activation, and checks the restored ID in this same transaction.
+func (c connection) restoreYouTubeIdentity(ctx context.Context, tx bun.Tx, a *models.SocialAccount, d zernio.Destination) error {
+	if d.ProfileID != c.ProfileID || a.AccountID != dataretention.RetiredYouTubeIdentity(c.WorkspaceID, d.PlatformUserID) {
+		return ErrConflict
 	}
-	return &models.SocialAccount{
-		WorkspaceID: c.WorkspaceID, PublishingBackend: c.Backend, PublishingConnectionID: c.ID, BackendAccountID: d.ID,
-		Platform: d.Platform, AccountID: d.PlatformUserID, CapabilityState: string(encoded),
-	}, nil
+	result, err := tx.NewUpdate().Model(a).Set("account_id = ?", d.PlatformUserID).
+		WherePK().Where("workspace_id = ? AND publishing_connection_id = ? AND backend_account_id = ?", c.WorkspaceID, c.ID, d.ID).
+		Where("platform = 'youtube' AND NOT is_active AND capability_state_json = '{}' AND account_id = ?", a.AccountID).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		return ErrConflict
+	}
+	a.AccountID = d.PlatformUserID
+	return nil
 }
 
 func accountProfile(a models.SocialAccount) (string, error) {

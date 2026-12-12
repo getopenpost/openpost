@@ -1,6 +1,7 @@
+import { stepLocations } from './operations';
 import { referenceTokens, referenceParts } from './reference-path';
 /* oxlint-disable anti-slop/no-runtime-typeof -- This form validator checks arbitrary user-authored JSON literals before publishing or testing a workflow. */
-import type { Definition, Value, Step, WorkflowData } from './api';
+import type { Definition, Value, WorkflowData } from './api';
 import { createAvailableReferences } from './catalog';
 import { stepFields, type FieldSpec, type Reference } from './fields';
 import { m } from '#lib/paraglide/messages.js';
@@ -113,22 +114,17 @@ export function workflowIssues(definition: Definition, sourceData?: WorkflowData
 		!/^[\w.-]+\/[\w.-]+$/.test(source.repository)
 	)
 		issues.push({ node: 'source', field: 'repository', message: m.workflows_repository_help() });
-	function visit(steps: Step[]) {
-		for (const step of steps) {
-			const references = referencesForStep(step.id);
-			if (step.kind === 'create_draft' || step.kind === 'build_draft') {
-				const message = draftDestinationIssue(step.inputs ?? {});
-				if (message) issues.push({ node: step.id, field: 'account_ids', message });
-			}
-			for (const field of stepFields(step.kind, step.inputs)) {
-				const message = fieldIssue(field, step.inputs?.[field.key], references);
-				if (message) issues.push({ node: step.id, field: field.key, message });
-			}
-			visit(step.then ?? []);
-			visit(step.else ?? []);
+	for (const { step } of stepLocations(definition.steps)) {
+		const references = referencesForStep(step.id);
+		if (step.kind === 'create_draft' || step.kind === 'build_draft') {
+			const message = draftDestinationIssue(step.inputs ?? {});
+			if (message) issues.push({ node: step.id, field: 'account_ids', message });
+		}
+		for (const field of stepFields(step.kind, step.inputs)) {
+			const message = fieldIssue(field, step.inputs?.[field.key], references);
+			if (message) issues.push({ node: step.id, field: field.key, message });
 		}
 	}
-	visit(definition.steps ?? []);
 	return issues;
 }
 export function resolveDisplay(reference: string, data: WorkflowData): Value['literal'] {

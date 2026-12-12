@@ -1,12 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DraftSaveSession } from './draft-save-session.svelte.ts';
 
-function deferred<T>() {
-	return Promise.withResolvers<T>();
-}
-
 function harness(options: { persist?: (snapshot: string) => Promise<number> } = {}) {
-	const state = { draft: 'a', placement: { x: 0, y: 0 } };
+	const state = { draft: 'a' };
 	const persisted: string[] = [];
 	const applied: number[] = [];
 	const failures: unknown[] = [];
@@ -32,17 +28,6 @@ afterEach(() => {
 });
 
 describe('DraftSaveSession', () => {
-	it('does not save when only device-local placement changed', async () => {
-		vi.useFakeTimers();
-		const { state, session, persisted } = harness();
-		state.placement = { x: 40, y: 80 };
-		session.schedule();
-		await vi.advanceTimersByTimeAsync(500);
-		await session.flush();
-		expect(session.dirty).toBe(false);
-		expect(persisted).toEqual([]);
-	});
-
 	it('debounces autosave to the latest authored draft', async () => {
 		vi.useFakeTimers();
 		const { state, session, persisted } = harness();
@@ -58,7 +43,7 @@ describe('DraftSaveSession', () => {
 	});
 
 	it('flush waits for the save in flight and then saves newer edits in order', async () => {
-		const first = deferred<number>();
+		const first = Promise.withResolvers<number>();
 		const calls: string[] = [];
 		const { state, session, applied } = harness({
 			persist: (snapshot) => {
@@ -106,7 +91,7 @@ describe('DraftSaveSession', () => {
 	});
 
 	it('ignores a save that finishes after the draft was reloaded', async () => {
-		const pending = deferred<number>();
+		const pending = Promise.withResolvers<number>();
 		const { state, session, applied } = harness({ persist: () => pending.promise });
 		state.draft = 'b';
 		const stale = session.flush();

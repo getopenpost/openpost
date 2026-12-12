@@ -14,7 +14,6 @@
 		references,
 		accounts,
 		connections = [],
-		oninput,
 		oninputs,
 		readonly = false,
 		data = {}
@@ -27,7 +26,6 @@
 		accounts: SocialAccount[];
 		references: Reference[];
 		connections?: Connection[];
-		oninput: (key: string, value: Value) => void;
 	} = $props();
 </script>
 
@@ -47,7 +45,7 @@
 						.filter((connection) => connection.kind !== 'github')
 						.map((connection) => ({ value: connection.id, label: connection.name }))
 				]}
-				onchange={(id) => oninput('connection_id', { literal: id === 'none' ? '' : id })}
+				onchange={(id) => oninputs({ connection_id: { literal: id === 'none' ? '' : id } })}
 			/><a href="/workflows/connections" class="text-xs underline underline-offset-4"
 				>{m.workflows_manage_connections()}</a
 			>
@@ -60,7 +58,7 @@
 			{...field}
 			value={step.inputs?.[field.key]}
 			references={field.code ? [] : references}
-			onchange={(value) => oninput(field.key, value)}
+			onchange={(value) => oninputs({ [field.key]: value })}
 		/>{/each}
 	{#if step.kind === 'code'}<p class="text-xs leading-5 text-muted-foreground">
 			{m.workflows_code_hint()}

@@ -17,7 +17,7 @@
 	import { describeRunError } from './readiness';
 	import DataView from './data-view.svelte';
 	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
-	import { runStateLabel, stepDisplayName } from './catalog';
+	import { runModeLabel, runStateLabel, stepDisplayName } from './catalog';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import ApprovalContent from './approval-content.svelte';
 	import EngagementAutomation from '#lib/components/engagement-automation.svelte';
@@ -175,14 +175,7 @@
 			<div>
 				<p class="font-medium">{runStateLabel(run.state)}</p>
 				<p class="mt-1 text-xs text-muted-foreground">
-					{[
-						m.workflows_run_revision({ revision: run.workflow_revision }),
-						run.mode === 'preview'
-							? m.compose_preview()
-							: run.mode === 'test'
-								? m.workflows_test_node()
-								: m.workflows_live()
-					]
+					{[m.workflows_run_revision({ revision: run.workflow_revision }), runModeLabel(run.mode)]
 						.filter(Boolean)
 						.join(' · ')}
 				</p>

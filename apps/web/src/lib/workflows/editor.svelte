@@ -30,16 +30,16 @@
 	import {
 		availableReferences,
 		exampleSource,
-		editSteps,
 		findStep,
 		newStep,
+		runModeLabel,
 		runStateLabel,
 		sourceLabel,
 		stepDisplayName
 	} from './catalog';
 	import Disclosure from '#lib/components/disclosure.svelte';
 	import Canvas from './canvas.svelte';
-	import { duplicateStep } from './operations';
+	import { duplicateStep, locateStep } from './operations';
 	import { recipeSteps } from './recipes';
 	import SourceFields from './source-fields.svelte';
 	import StepFields from './step-fields.svelte';
@@ -74,16 +74,12 @@
 		connections
 	}: { initial: Workflow; accounts: SocialAccount[]; connections: Connection[] } = $props();
 
-	type InspectorInputs = WorkflowData;
 	type ParsedSample = { value: WorkflowData[string]; error: string };
 	let record = $state.raw(untrack(() => initial));
-	let doc = $state.raw(
-		untrack(() => ({
-			name: initial.name,
-			description: initial.description,
-			definition: structuredClone(initial.definition)
-		}))
-	);
+	function authoredDraft({ name, description, definition }: Workflow) {
+		return { name, description, definition: structuredClone(definition) };
+	}
+	let doc = $state.raw(untrack(() => authoredDraft(initial)));
 	const draftSave = new DraftSaveSession<Workflow>({
 		initial: untrack(() => JSON.stringify(doc)),
 		read: () => JSON.stringify(doc),
@@ -119,23 +115,14 @@
 	});
 	let history = $state.raw<string[]>([]),
 		future = $state.raw<string[]>([]);
-	let sample = $state(
-		untrack(() => JSON.stringify(exampleSource(initial.definition.source.kind), null, 2))
-	);
-	let sampleRejected = $state(false);
 	const sourceKind = $derived(doc.definition.source.kind);
-	$effect(() => {
-		const kind = sourceKind;
-		untrack(() => {
-			sample = JSON.stringify(exampleSource(kind), null, 2);
-		});
-	});
+	let sample = $derived(JSON.stringify(exampleSource(sourceKind), null, 2));
+	let sampleRejected = $state(false);
 	let selectedRun = $state('');
 	let canvas = $state<Canvas>();
 	let inspectorOrigin: HTMLElement | null = null;
 	let inspectorElement = $state<HTMLDivElement | null>(null);
 	let runContexts = $state.raw<Record<string, { definition: Definition; data: WorkflowData }>>({});
-	const canEdit = $derived(workspaceCtx.currentWorkspace?.role === 'admin');
 	const canAdmin = $derived(workspaceCtx.currentWorkspace?.role === 'admin');
 	const dirty = $derived(draftSave.dirty);
 	const saving = $derived(draftSave.saving);
@@ -154,7 +141,7 @@
 					? m.workflows_no_runs_schedule_help({ minutes: scheduledInterval })
 					: m.workflows_no_runs_active_help()
 	);
-	const step = $derived(findStep(doc.definition.steps ?? [], selectedID));
+	const step = $derived(findStep(doc.definition.steps, selectedID));
 	const runQuery = createQuery(() => ({
 		...workflowRunQueryOptions(workflowQueryAPI, initial.workspace_id, selectedRun),
 		refetchInterval: (query) =>
@@ -169,7 +156,14 @@
 	const inspectedDefinition = $derived(
 		panel === 'runs' && inspectedRun ? inspectedRun.definition : doc.definition
 	);
-	const inspectedStep = $derived(findStep(inspectedDefinition.steps ?? [], selectedID));
+	const inspectedStep = $derived(findStep(inspectedDefinition.steps, selectedID));
+	const inspectorTitle = $derived(
+		panel === 'test'
+			? m.workflows_test_data()
+			: selectedID === 'source'
+				? sourceLabel(inspectedDefinition.source.kind)
+				: inspectedStep && stepDisplayName(inspectedStep)
+	);
 	const selectedResult = $derived(
 		inspectedRun?.steps?.find((result) => result.step_id === selectedID)
 	);
@@ -196,7 +190,7 @@
 		);
 		const priorInputs =
 			inspectedRun?.mode === 'test' ? runContexts[inspectedRun.id]?.data : undefined;
-		const data: InspectorInputs = {
+		const data: WorkflowData = {
 			...Object.fromEntries(Object.entries(priorInputs ?? {}).filter(([id]) => upstream.has(id))),
 			source: panel === 'runs' ? (inspectedRun?.source ?? parsedSample.value) : parsedSample.value
 		};
@@ -211,7 +205,7 @@
 		const context = runContexts[inspectedRun.id];
 		if (inspectedRun.mode === 'test') {
 			// Node tests snapshot one step and omit its branches; its output proves only the supplied inputs.
-			const testedStep = findStep(inspectedRun.definition.steps ?? [], selectedID);
+			const testedStep = findStep(inspectedRun.definition.steps, selectedID);
 			if (!step || !testedStep) return true;
 			const current = { kind: step.kind, inputs: step.inputs ?? {} };
 			const tested = { kind: testedStep.kind, inputs: testedStep.inputs ?? {} };
@@ -254,7 +248,7 @@
 	);
 	let readinessConfirm = $state<'publish' | 'live' | null>(null);
 	function nodeName(id: string) {
-		const found = findStep(doc.definition.steps ?? [], id);
+		const found = findStep(doc.definition.steps, id);
 		return found ? stepDisplayName(found) : '';
 	}
 	const selectedError = $derived(
@@ -280,7 +274,7 @@
 		doc = restored.doc;
 		positions = restored.positions;
 		selectedID = restored.selectedID;
-		if (selectedID !== 'source' && !findStep(doc.definition.steps ?? [], selectedID)) {
+		if (selectedID !== 'source' && !findStep(doc.definition.steps, selectedID)) {
 			selectedID = 'source';
 			inspector = false;
 		}
@@ -290,7 +284,7 @@
 		future = [];
 	}
 	function change(edit: (next: typeof doc) => void) {
-		if (!canEdit) return;
+		if (!canAdmin) return;
 		const previous = snapshot();
 		const next = structuredClone(doc);
 		edit(next);
@@ -300,7 +294,7 @@
 	}
 	function moveNodes(next: typeof positions) {
 		if (
-			!canEdit ||
+			!canAdmin ||
 			workspaceCtx.currentWorkspace?.id !== initial.workspace_id ||
 			JSON.stringify(next) === JSON.stringify(positions)
 		)
@@ -309,19 +303,19 @@
 		positions = next;
 	}
 	function undo() {
-		if (!canEdit || !history.length) return;
+		if (!canAdmin || !history.length) return;
 		future = [...future, snapshot()];
 		restore(history.at(-1)!);
 		history = history.slice(0, -1);
 	}
 	function redo() {
-		if (!canEdit || !future.length) return;
+		if (!canAdmin || !future.length) return;
 		history = [...history, snapshot()];
 		restore(future.at(-1)!);
 		future = future.slice(0, -1);
 	}
 	function shortcut(event: KeyboardEvent) {
-		if (event.defaultPrevented || event.isComposing || event.altKey || !canEdit || picker) return;
+		if (event.defaultPrevented || event.isComposing || event.altKey || !canAdmin || picker) return;
 		const target = event.target;
 		if (!(target instanceof HTMLElement)) return;
 		const overlay = target.closest(
@@ -348,68 +342,88 @@
 			else undo();
 		}
 	}
-	function editStep(edit: (value: Step, siblings: Step[], index: number) => void) {
+	function editStep(edit: (step: Step) => void) {
 		change((next) => {
-			editSteps(next.definition.steps ?? [], selectedID, edit);
+			const target = findStep(next.definition.steps, selectedID);
+			if (target) edit(target);
 		});
 	}
-	function add(kind: Step['kind'], branch?: 'then' | 'else') {
-		insertSteps([newStep(kind)], branch);
+	function configure(id: string) {
+		selectedID = id;
+		picker = false;
+		inspector = true;
+		panel = 'configure';
 	}
-	function insertSteps(steps: Step[], branch?: 'then' | 'else') {
+	function openPicker(id: string, port: Port) {
+		selectedID = id;
+		addPort = port;
+		picker = true;
+		inspector = false;
+	}
+	function insertSteps(steps: Step[]) {
 		const added = steps[0];
 		if (!added) return;
 		const kind = added.kind;
 		change((next) => {
 			next.definition.steps ??= [];
-
-			if (branch)
-				editSteps(next.definition.steps, selectedID, (parent) => {
-					parent[branch] = [...(parent[branch] ?? []), ...steps];
-				});
-			else if (selectedID !== 'source')
-				editSteps(next.definition.steps, selectedID, (_parent, siblings, index) => {
-					siblings.splice(index + 1, 0, ...steps);
-				});
-			else next.definition.steps.unshift(...steps);
+			if (selectedID === 'source') next.definition.steps.unshift(...steps);
+			else {
+				const parent = locateStep(next.definition.steps, selectedID);
+				if (!parent) return;
+				if (addPort === 'after') parent.siblings.splice(parent.index + 1, 0, ...steps);
+				else (parent.step[addPort] ??= []).push(...steps);
+			}
+			if (kind !== 'approval' && kind !== 'schedule') return;
 			const available = availableReferences(next.definition.steps, added.id);
 			const previousPost = available
 				.filter((item) => item.value.endsWith('.publication_id') || item.value.endsWith('.id'))
 				.at(-1)?.value;
-			if ((kind === 'approval' || kind === 'schedule') && previousPost) {
+			if (previousPost) {
 				added.inputs = { ...added.inputs, publication_id: { reference: previousPost } };
 				if (kind === 'schedule')
 					added.inputs.revision = { reference: previousPost.replace(/\.[^.]+$/, '.revision') };
 			}
 		});
-		selectedID = added.id;
-		picker = false;
-		inspector = true;
-		panel = 'configure';
+		configure(added.id);
 	}
 	function remove(id: string) {
-		change((next) =>
-			editSteps(next.definition.steps ?? [], id, (_node, siblings, index) =>
-				siblings.splice(index, 1)
-			)
-		);
+		change((next) => {
+			const target = locateStep(next.definition.steps, id);
+			if (target) target.siblings.splice(target.index, 1);
+		});
 		selectedID = 'source';
 		inspector = false;
 	}
 	function duplicate(id: string) {
-		change((next) =>
-			editSteps(next.definition.steps ?? [], id, (node, siblings, index) => {
-				const copied = duplicateStep(node);
-				siblings.splice(index + 1, 0, copied);
-				selectedID = copied.id;
-			})
-		);
+		change((next) => {
+			const target = locateStep(next.definition.steps, id);
+			if (!target) return;
+			const copied = duplicateStep(target.step);
+			target.siblings.splice(target.index + 1, 0, copied);
+			selectedID = copied.id;
+		});
+	}
+	function connect(source: string, target: string, port: Port) {
+		if (target === 'source' || connectionWouldLoop(doc.definition, source, target)) return;
+		change(({ definition }) => {
+			const moving = locateStep(definition.steps, target);
+			if (!moving) return;
+			moving.siblings.splice(moving.index, 1);
+			if (source === 'source') return definition.steps?.unshift(moving.step);
+			const parent = locateStep(definition.steps, source);
+			if (!parent) {
+				moving.siblings.splice(moving.index, 0, moving.step);
+				return;
+			}
+			if (port === 'after') parent.siblings.splice(parent.index + 1, 0, moving.step);
+			else (parent.step[port] ??= []).unshift(moving.step);
+		});
 	}
 	async function save(): Promise<void> {
-		if (canEdit) await draftSave.flush();
+		if (canAdmin) await draftSave.flush();
 	}
 	$effect(() => {
-		if (!canEdit || !doc.name.trim()) return;
+		if (!canAdmin || !doc.name.trim()) return;
 		return draftSave.schedule();
 	});
 	onMount(() =>
@@ -444,11 +458,7 @@
 				new AbortController().signal
 			);
 			record = latest;
-			doc = {
-				name: latest.name,
-				description: latest.description,
-				definition: structuredClone(latest.definition)
-			};
+			doc = authoredDraft(latest);
 			draftSave.reset(JSON.stringify(doc));
 			history = [];
 			future = [];
@@ -539,9 +549,7 @@
 		try {
 			await save();
 			if ((kind === 'publish' || kind === 'preview' || kind === 'live') && issues.length) {
-				inspector = true;
-				selectedID = issues[0].node;
-				panel = 'configure';
+				configure(issues[0].node);
 				throw new Error(
 					issues.length === 1
 						? m.workflows_issues_count_one()
@@ -583,6 +591,24 @@
 	}
 </script>
 
+{#snippet guardedAction(
+	label: string,
+	reason: string,
+	run: () => void,
+	variant: 'default' | 'outline',
+	pending: boolean
+)}
+	<Tip label={reason}>
+		{#snippet trigger(tipProps)}
+			<!-- Disabled buttons get no pointer events, so the wrapper carries the tooltip. -->
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<span {...tipProps} tabindex={reason ? 0 : undefined} class="inline-flex">
+				<Button size="sm" {variant} disabled={!!reason || pending} onclick={run}>{label}</Button>
+			</span>
+		{/snippet}
+	</Tip>
+{/snippet}
+
 {#snippet historyButton(label: string, disabled: boolean, run: () => void, icon: 'undo' | 'redo')}
 	<Button
 		variant="ghost"
@@ -613,7 +639,7 @@
 			id="workflow-name"
 			aria-label={m.workflows_name()}
 			class="h-8 min-w-24 flex-1 border-transparent bg-transparent font-medium shadow-none sm:max-w-72"
-			disabled={!canEdit}
+			disabled={!canAdmin}
 			value={doc.name}
 			maxlength={100}
 			oninput={(event) => change((next) => (next.name = event.currentTarget.value))}
@@ -645,43 +671,28 @@
 				{@render historyButton(m.common_redo(), !future.length, redo, 'redo')}
 			</div>
 			<div class="flex flex-wrap items-center gap-2">
-				{#if sourceKind === 'comment_received' || record.has_comment_replies}<Tip
-						label={canAdmin ? '' : m.tip_admins_only()}
-					>
-						{#snippet trigger(tipProps)}
-							<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
-							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-							<span {...tipProps} tabindex={!canAdmin ? 0 : undefined} class="inline-flex">
-								<Button
-									size="sm"
-									variant="outline"
-									disabled={!canAdmin || busy}
-									onclick={() => action('stop')}>{m.workflows_comment_stop_all()}</Button
-								>
-							</span>
-						{/snippet}
-					</Tip>{/if}
+				{#if sourceKind === 'comment_received' || record.has_comment_replies}
+					{@render guardedAction(
+						m.workflows_comment_stop_all(),
+						adminOnlyReason,
+						() => action('stop'),
+						'outline',
+						busy
+					)}
+				{/if}
 				{#if record.enabled}<Button
 						size="sm"
 						variant="outline"
 						disabled={!canAdmin || busy}
 						onclick={() => action('pause')}>{m.workflows_pause()}</Button
 					>{/if}
-				<Tip label={publishBlockedReason}>
-					{#snippet trigger(tipProps)}
-						<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
-						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-						<span {...tipProps} tabindex={publishBlockedReason ? 0 : undefined} class="inline-flex">
-							<Button
-								size="sm"
-								disabled={!!publishBlockedReason || busy || saving}
-								onclick={() => action('publish')}
-							>
-								{record.enabled ? m.workflows_publish_changes() : m.workflows_publish()}
-							</Button>
-						</span>
-					{/snippet}
-				</Tip>
+				{@render guardedAction(
+					record.enabled ? m.workflows_publish_changes() : m.workflows_publish(),
+					publishBlockedReason,
+					() => action('publish'),
+					'default',
+					busy || saving
+				)}
 			</div>
 		</div>
 	</header>
@@ -733,13 +744,7 @@
 								<GraphPreview definition={run.definition} {run} /><span
 									class="mt-2 block text-sm font-medium">{runStateLabel(run.state)}</span
 								><span class="mt-1 flex flex-wrap gap-x-1 text-xs text-muted-foreground">
-									<span
-										>{run.mode === 'preview'
-											? m.compose_preview()
-											: run.mode === 'test'
-												? m.workflows_test_node()
-												: m.workflows_live()}</span
-									>
+									<span>{runModeLabel(run.mode)}</span>
 									<span>·</span>
 									<span>{m.workflows_run_revision({ revision: run.workflow_revision })}</span>
 								</span><span class="block text-xs text-muted-foreground"
@@ -795,41 +800,10 @@
 					{selectedID}
 					run={inspectedRun}
 					onselection={(id) => (selectedID = id)}
-					readonly={!canEdit}
-					onselect={(id) => {
-						selectedID = id;
-						inspector = true;
-						picker = false;
-						panel = 'configure';
-					}}
-					onadd={(id, port) => {
-						selectedID = id;
-						addPort = port;
-						picker = true;
-						inspector = false;
-					}}
-					onconnect={(source, target, port) => {
-						if (target === 'source' || connectionWouldLoop(doc.definition, source, target)) return;
-						const moving = findStep(doc.definition.steps ?? [], target);
-						if (!moving) return;
-						change((next) => {
-							let moved: Step | undefined;
-							editSteps(next.definition.steps ?? [], target, (step, siblings, index) => {
-								moved = step;
-								siblings.splice(index, 1);
-							});
-							if (!moved) return;
-							next.definition.steps ??= [];
-
-							if (source === 'source') next.definition.steps.unshift(moved);
-							else
-								editSteps(next.definition.steps, source, (step, siblings, index) => {
-									if (port === 'then' || port === 'else')
-										step[port] = [moved!, ...(step[port] ?? [])];
-									else siblings.splice(index + 1, 0, moved!);
-								});
-						});
-					}}
+					readonly={!canAdmin}
+					onselect={configure}
+					onadd={openPicker}
+					onconnect={connect}
 				/>
 				<div
 					class="absolute start-3 top-3 flex max-w-[calc(100%-76px)] flex-wrap items-center gap-2"
@@ -850,11 +824,7 @@
 							variant="outline"
 							size="sm"
 							class="text-destructive"
-							onclick={() => {
-								selectedID = canvasIssues[0].node;
-								inspector = true;
-								panel = 'configure';
-							}}
+							onclick={() => configure(canvasIssues[0].node)}
 							><ProtectedIcon icon="warning" class="size-4" />{m.common_needs_attention()} · {canvasIssues.length}</Button
 						>{/if}
 				</div>
@@ -862,18 +832,15 @@
 					{#snippet trigger(tipProps)}
 						<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-						<span {...tipProps} tabindex={!canEdit ? 0 : undefined} class="inline-flex">
+						<span {...tipProps} tabindex={!canAdmin ? 0 : undefined} class="inline-flex">
 							<Button
 								class="absolute end-3 top-3"
 								variant="outline"
 								size="icon"
-								disabled={!canEdit}
+								disabled={!canAdmin}
 								aria-label={m.workflows_add_step()}
-								onclick={() => {
-									picker = true;
-									inspector = false;
-									addPort = 'after';
-								}}><ThemeIcon role="add" class="size-5" /></Button
+								onclick={() => openPicker(selectedID, 'after')}
+								><ThemeIcon role="add" class="size-5" /></Button
 							>
 						</span>
 					{/snippet}
@@ -891,7 +858,7 @@
 					><Button
 						size="sm"
 						variant="outline"
-						disabled={busy || saving || !canEdit}
+						disabled={busy || saving || !canAdmin}
 						onclick={() => action('preview')}
 					>
 						<ThemeIcon role="eye" class="size-4" />{m.workflows_run_preview()}
@@ -908,9 +875,9 @@
 		{#if picker}
 			<NodePicker
 				{sourceKind}
-				onrecipe={(id) => insertSteps(recipeSteps(id), addPort === 'after' ? undefined : addPort)}
+				onrecipe={(id) => insertSteps(recipeSteps(id))}
 				onclose={() => (picker = false)}
-				onadd={(kind) => add(kind, addPort === 'after' ? undefined : addPort)}
+				onadd={(kind) => insertSteps([newStep(kind)])}
 				onsource={(kind) => {
 					change(
 						(next) =>
@@ -920,10 +887,7 @@
 							})
 					);
 
-					selectedID = 'source';
-					picker = false;
-					inspector = true;
-					panel = 'configure';
+					configure('source');
 				}}
 			/>{/if}
 		<Dialog.Root bind:open={inspector}>
@@ -956,16 +920,10 @@
 			>
 				<Dialog.Description class="sr-only">{m.workflows_details()}</Dialog.Description>
 				<header class="flex items-center gap-2 border-b bg-card px-3 py-2 sm:gap-3">
-					<Dialog.Title class="sr-only"
-						>{panel === 'test'
-							? m.workflows_test_data()
-							: selectedID === 'source'
-								? sourceLabel(inspectedDefinition.source.kind)
-								: inspectedStep && stepDisplayName(inspectedStep)}
-					</Dialog.Title>
+					<Dialog.Title class="sr-only">{inspectorTitle}</Dialog.Title>
 
 					<div class="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3">
-						{#if panel === 'configure' && step && canEdit}
+						{#if panel === 'configure' && step && canAdmin}
 							<Input
 								aria-label={m.workflows_step_name()}
 								value={stepDisplayName(step)}
@@ -974,11 +932,7 @@
 								oninput={(event) => editStep((target) => (target.name = event.currentTarget.value))}
 							/>
 						{:else}<span class="min-w-0 flex-1 truncate text-sm font-medium"
-								>{panel === 'test'
-									? m.workflows_test_data()
-									: selectedID === 'source'
-										? sourceLabel(inspectedDefinition.source.kind)
-										: inspectedStep && stepDisplayName(inspectedStep)}
+								>{inspectorTitle}
 							</span>
 						{/if}
 
@@ -994,22 +948,13 @@
 							</span>{/if}
 					</div>
 					{#if panel === 'configure' || (panel === 'test' && canTestNode)}
-						<Tip label={adminOnlyReason}>
-							{#snippet trigger(tipProps)}
-								<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
-								<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-								<span {...tipProps} tabindex={adminOnlyReason ? 0 : undefined} class="inline-flex">
-									<Button
-										size="sm"
-										variant="outline"
-										disabled={busy || !!adminOnlyReason}
-										onclick={() => (canTestNode ? executeNode() : action('preview'))}
-									>
-										{canTestNode ? m.workflows_test_node() : m.workflows_run_preview()}
-									</Button>
-								</span>
-							{/snippet}
-						</Tip>
+						{@render guardedAction(
+							canTestNode ? m.workflows_test_node() : m.workflows_run_preview(),
+							adminOnlyReason,
+							() => (canTestNode ? executeNode() : action('preview')),
+							'outline',
+							busy
+						)}
 					{/if}
 					<Button
 						variant="ghost"
@@ -1071,7 +1016,7 @@
 											disabled={busy}
 											onclick={() => action('sample')}>{m.workflows_fetch_sample()}</Button
 										>{/if}<Button
-										disabled={!canEdit || busy || saving}
+										disabled={!canAdmin || busy || saving}
 										onclick={() => action('preview')}>{m.workflows_run_preview()}</Button
 									>
 								</div>
@@ -1091,7 +1036,7 @@
 								value={selectedID === 'source'
 									? inspectedRun?.definition.source
 									: selectedResult?.inputs}
-							/>{:else}<fieldset disabled={!canEdit} class="min-w-0 space-y-5">
+							/>{:else}<fieldset disabled={!canAdmin} class="min-w-0 space-y-5">
 								{#if selectedID === 'source'}<SourceFields
 										source={doc.definition.source}
 										{connections}
@@ -1114,14 +1059,12 @@
 											workspaceID={initial.workspace_id}
 											{step}
 											{references}
-											readonly={!canEdit}
+											readonly={!canAdmin}
 											data={inputData}
 											oninputs={(inputs) =>
 												editStep((target) => (target.inputs = { ...target.inputs, ...inputs }))}
 											{accounts}
 											{connections}
-											oninput={(key, value) =>
-												editStep((target) => (target.inputs = { ...target.inputs, [key]: value }))}
 										/>
 									{/key}
 
@@ -1129,17 +1072,10 @@
 										<Button
 											variant="outline"
 											size="sm"
-											onclick={() => {
-												picker = true;
-												inspector = false;
-												addPort = 'after';
-											}}>{m.workflows_add_after()}</Button
-										><Button
-											variant="ghost"
-											size="sm"
-											onclick={() => {
-												remove(selectedID);
-											}}>{m.workflows_remove_step()}</Button
+											onclick={() => openPicker(selectedID, 'after')}
+											>{m.workflows_add_after()}</Button
+										><Button variant="ghost" size="sm" onclick={() => remove(selectedID)}
+											>{m.workflows_remove_step()}</Button
 										>
 									</div>{/if}
 							</fieldset>{/if}

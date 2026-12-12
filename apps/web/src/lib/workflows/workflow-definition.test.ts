@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Definition, Run, Step } from './api';
-import { workflowGraph } from './graph';
+import type { Definition, Step } from './api';
+import { workflowGraph, type GraphRun } from './graph';
 import { duplicateStep } from './operations';
 import { workflowIssues } from './validation';
 import type { SocialAccount } from '#lib/api/client.ts';
@@ -46,38 +46,11 @@ describe('workflow graph', () => {
 		});
 
 		it('preserves step outcomes and editor issues on their respective nodes', () => {
-			const run: Run = {
-				id: 'run',
-				workspace_id: 'workspace',
-				workflow_id: 'workflow',
-				workflow_name: 'Launch',
-				workflow_revision: 1,
-				revision: 4,
-				definition,
+			const run: GraphRun = {
 				source: {},
-				state: 'failed',
-				mode: 'preview',
-				created_at: '2026-10-14T00:00:00Z',
-				updated_at: '2026-10-14T00:00:01Z',
 				steps: [
-					{
-						step_id: 'decision',
-						kind: 'condition',
-						name: 'Choose branch',
-						state: 'succeeded',
-						inputs: {},
-						output: {},
-						started_at: '2026-10-14T00:00:00Z'
-					},
-					{
-						step_id: 'draft',
-						kind: 'create_draft',
-						name: 'Draft',
-						state: 'failed',
-						inputs: {},
-						output: {},
-						started_at: '2026-10-14T00:00:00Z'
-					}
+					{ step_id: 'decision', state: 'succeeded' },
+					{ step_id: 'draft', state: 'failed' }
 				]
 			};
 			expect(

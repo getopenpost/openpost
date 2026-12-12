@@ -286,6 +286,13 @@ it('offers Facebook Login for an Instagram account originally linked that way th
 	);
 });
 
+it('offers direct LinkedIn sign-in alongside Zernio', async () => {
+	const { onContinue } = await openNetwork({ platform: 'linkedin', native: true });
+	await expect.element(viaZernio()).toBeEnabled();
+	await page.getByRole('button', { name: 'Continue to LinkedIn' }).click();
+	await expect.poll(() => onContinue.mock.calls[0]?.[0].url).toBe('https://native.example/login');
+});
+
 it('keeps native Instagram OAuth independent of the Zernio choice', async () => {
 	const post = vi.spyOn(client, 'POST').mockRejectedValue(new Error('Unexpected request'));
 	const { workspace, onContinue } = await openNetwork({ native: true });

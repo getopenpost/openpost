@@ -1687,6 +1687,7 @@
 	"accounts_oauth_facebook_no_pages": "Facebook did not share any manageable Pages. Create a Page, request Page access, or check the Facebook app permissions, then try again.",
 	"accounts_oauth_instagram_no_page_linked_account": "Instagram needs a Business or Creator account linked to a Facebook Page you can manage. Link the account to a Page, check your Page access, then reconnect.",
 	"accounts_oauth_confirm_title": "Connect {platform}",
+	"accounts_choose_connection_method": "Connect directly or use Zernio.",
 	"accounts_oauth_confirm_description": "Here is what will happen next.",
 	"accounts_oauth_step_redirect": "OpenPost sends you to the social network.",
 	"accounts_oauth_step_approve": "The social network shows the access OpenPost is requesting.",

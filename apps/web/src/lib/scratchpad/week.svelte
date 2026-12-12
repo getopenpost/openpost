@@ -140,11 +140,10 @@
 			name: dateLabel(d.toString(), { weekday: 'long' })
 		}))
 	);
-	const busyDays = $derived(
-		dates.filter(
-			(d) => planned(d.toString()).length || commitments.some((c) => c.date === d.toString())
-		).length
+	const booked = $derived(
+		commitments.length + dates.reduce((sum, d) => sum + planned(d.toString()).length, 0)
 	);
+	let partialUndo: DayChange[] = [];
 	function propose() {
 		const fixed = new Set(commitments.map((c) => c.id));
 		proposal = proposeDates({
@@ -177,7 +176,7 @@
 		busy = true;
 		error = '';
 		const previous = new Map(notes.map((n) => [n.id, n.planned_date]));
-		const landed: DayChange[] = [];
+		const landed = [...partialUndo];
 		let left = changes;
 		try {
 			const moves = changes.flatMap((c) =>
@@ -214,7 +213,10 @@
 			showToast(m.scratchpad_planned(), 'success');
 		} catch (cause) {
 			const partial = landed.length > 0;
-			if (partial) undo = landed;
+			if (partial) {
+				partialUndo = landed;
+				undo = landed;
+			}
 			proposal = left;
 			error = partial ? m.create_week_partial() : toUserMessage(cause, m.scratchpad_failed());
 		} finally {
@@ -229,6 +231,7 @@
 	}
 	const planned = (date: string) => notes.filter((n) => n.planned_date === date);
 	function reset() {
+		partialUndo = [];
 		day = '';
 		proposal = undefined;
 		error = '';
@@ -468,7 +471,7 @@
 					>
 				</div>
 			{:else}<p>
-					{busyDays >= preferences.goal
+					{booked >= preferences.goal
 						? m.create_week_goal_met()
 						: planCandidates(notes, drafts).length
 							? m.create_week_no_days()

@@ -33,6 +33,14 @@ describe('weekly planning', () => {
 		options: Partial<Parameters<typeof proposeDates>[0]> = {}
 	) =>
 		proposeDates({ candidates: planCandidates(notes, []), dates: week, today, ...options, notes });
+	it('counts two scheduled posts on the same day toward a two-post goal', () => {
+		expect(
+			plan([note('extra')], week[0], {
+				scheduled: [week[0], week[0]],
+				preferences: { days: [1, 2, 3], goal: 2 }
+			})
+		).toEqual([]);
+	});
 	it('keeps the existing launch and skips references without author text', () => {
 		expect(
 			plan(

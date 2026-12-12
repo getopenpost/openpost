@@ -12715,6 +12715,10 @@
 						"description": "Tentative date YYYY-MM-DD for a new item. Existing plans are preserved.",
 						"type": "string"
 					},
+					"require_unlinked": {
+						"description": "Return a conflict if another item already links this draft. Use when planning an unlinked draft.",
+						"type": "boolean"
+					},
 					"workspace_id": {
 						"minLength": 1,
 						"type": "string"

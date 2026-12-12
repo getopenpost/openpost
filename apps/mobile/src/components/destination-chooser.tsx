@@ -8,6 +8,7 @@ import { ThemeIcon } from "@/components/theme-icon";
 import { BodyText, Button, ContentSection, TextField } from "@/components/ui";
 import {
   filterDestinationAccounts,
+  isPublicationDestination,
   orderedSocialSets,
   reconcileDestinationSelection,
 } from "@/lib/destination-selection";
@@ -69,7 +70,7 @@ function resolveDestinationCatalogue({
   selectedIds,
   renditions,
 }: Pick<ChooserProps, "accounts" | "socialSets" | "selectedIds" | "renditions">) {
-  const destinations = accounts.data?.filter((account) => account.platform !== "whatsapp");
+  const destinations = accounts.data?.filter(isPublicationDestination);
   const hasAccounts = destinations !== undefined;
   const hasSets = socialSets.data !== undefined;
   const hasCachedData = hasAccounts || hasSets;

@@ -31,6 +31,10 @@ export type KnownDestination = {
   platform?: string | null;
 };
 
+export function isPublicationDestination(account: KnownDestination): boolean {
+  return account.platform !== "whatsapp";
+}
+
 export type StoredDestinationRendition = {
   social_account_id?: string | null;
   platform?: string | null;
@@ -101,7 +105,7 @@ export function reconcileDestinationSelection(
   known: readonly KnownDestination[],
   renditions?: readonly StoredDestinationRendition[] | null,
 ): { selectable: string[]; unavailable: UnavailableDestination[] } {
-  const knownIds = new Set(known.map((account) => account.id));
+  const knownIds = new Set(known.filter(isPublicationDestination).map((account) => account.id));
   const platformByAccount = new Map<string, string>();
   for (const rendition of renditions ?? []) {
     if (rendition.social_account_id && rendition.platform) {

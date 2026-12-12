@@ -5,16 +5,10 @@ import {
 	selectParakeetBackend
 } from '../parakeet-model';
 import { transcriptionDownloadBytes } from '../../../local-ai/model-manifest';
-import type {
-	EngineTranscriptWord,
-	MainThreadMessage,
-	PCMChunk,
-	TranscriptionWorkerMessage
-} from '@openpost/editor-shared/transcript';
+import type { EngineTranscriptWord, PCMChunk } from '@openpost/editor-shared/transcript';
+import { installTranscriptionWorker, postMain } from './transcription-worker';
 
-import { getChunkStartProgress, transcribingProgressEvent } from '../lib/chunk-progress';
 import { fetchOnnxModelBytes, fetchOnnxModelText } from '../../../local-ai/model-files';
-import { PcmTranscriptionQueue, RecentWordFilter } from '../pcm-transcription-queue';
 
 // Parakeet TDT 0.6B v3 (NVIDIA, CC-BY-4.0) on-device ASR. Clean-room ORT-web pipeline
 // (nemo128 log-mel preprocessor -> FastConformer encoder -> token-and-duration greedy
@@ -58,74 +52,12 @@ let decoder: OrtSession | null = null;
 let vocab: { idToToken: Map<number, string>; vocabSize: number; blankIdx: number } | null = null;
 let activeBackend: 'webgpu' | 'wasm' = 'wasm';
 
-let port: MessagePort | null = null;
-let pipelineReady = false;
-// Serializes init so a pre-warm init and the real job's init can't compile concurrently.
-let initChain: Promise<void> = Promise.resolve();
-const recentWords = new RecentWordFilter();
-const queue = new PcmTranscriptionQueue({
-	isReady: () => pipelineReady,
+installTranscriptionWorker({
+	name: 'Parakeet',
+	initialize: initPipeline,
 	transcribe: transcribeChunk,
-	reportDepth: (depth) => port?.postMessage(depth),
-	reportError: (message) => postMain({ type: 'error', message })
+	join: (words) => words.join(' ').trim()
 });
-
-function isString(value: unknown): value is string {
-	return typeof value === 'string';
-}
-
-function parseWorkerMessage(raw: unknown): TranscriptionWorkerMessage {
-	// SAFETY: Worker protocol guarantees TranscriptionWorkerMessage shape from trusted main-thread bridge; narrow via runtime type discriminant.
-	return raw as TranscriptionWorkerMessage;
-}
-
-function parseRejectionReason(reason: unknown): string {
-	if (reason instanceof Error) return `${reason.name}: ${reason.message}`;
-	if (isString(reason)) return reason;
-	return 'Unknown worker error';
-}
-
-self.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => {
-	const reason = event.reason;
-	const message = parseRejectionReason(reason);
-	postMain({ type: 'error', message });
-	event.preventDefault();
-});
-
-self.addEventListener('error', (event: ErrorEvent) => {
-	postMain({
-		type: 'error',
-		message: event.message || (event.error instanceof Error ? event.error.message : 'Worker error')
-	});
-});
-
-self.onmessage = async (event: MessageEvent) => {
-	const message = parseWorkerMessage(event.data);
-
-	if (message.type === 'port') {
-		port = message.port;
-		port.onmessage = (portEvent: MessageEvent<PCMChunk>) => {
-			queue.enqueue(portEvent.data);
-		};
-		return;
-	}
-
-	if (message.type === 'init') {
-		// Reset per-job state. The worker and its compiled sessions are reused across jobs.
-		recentWords.reset();
-		queue.reset();
-		initChain = initChain.then(() => initPipeline()).catch(() => {});
-		await initChain;
-		return;
-	}
-
-	if (message.type === 'pause') {
-		queue.pause();
-		return;
-	}
-
-	if (message.type === 'resume') queue.resume();
-};
 
 function getOrt(): Promise<OrtModule> {
 	if (!ortPromise) {
@@ -216,115 +148,85 @@ class DownloadProgress {
 }
 
 async function initPipeline(): Promise<void> {
-	if (pipelineReady) {
-		// Warm reuse: sessions already compiled, so skip download and compile entirely.
-		postMain({
-			type: 'runtime',
-			info: { backend: activeBackend, estimatedBytes: ESTIMATED_BYTES[activeBackend] }
-		});
-		postMain({ type: 'progress', event: { stage: 'preparing', progress: 1 } });
-		postMain({ type: 'ready' });
-		queue.start();
-		return;
-	}
-
-	postMain({ type: 'progress', event: { stage: 'downloading', progress: 0 } });
-
-	try {
-		const ort = await getOrt();
-		vocab = await loadVocab();
-
-		// The heavy encoder prefers WebGPU (fp16) and falls back to the int8 WASM encoder.
-		const webgpuAvailable = (await selectParakeetBackend()) === 'webgpu';
-		const encoderFile = webgpuAvailable ? ENCODER_FP16 : ENCODER_INT8;
-
-		// Pass 1: fetch every weight file under a single aggregate byte counter. Compiling each
-		// session as its bytes land would interleave `preparing` between downloads, and the
-		// monotonic merge would then drop every `downloading` event that followed.
-		const download = new DownloadProgress([PREPROCESSOR, encoderFile, DECODER_INT8]);
-		const preprocBytes = await fetchOnnxModelBytes(
-			`${HF_BASE}/${PREPROCESSOR}`,
-			download.track(PREPROCESSOR)
-		);
-		const encoderBytes = await fetchOnnxModelBytes(
-			`${HF_BASE}/${encoderFile}`,
-			download.track(encoderFile)
-		);
-		const decoderBytes = await fetchOnnxModelBytes(
-			`${HF_BASE}/${DECODER_INT8}`,
-			download.track(DECODER_INT8)
-		);
-
-		// Pass 2: compile. ORT reports no progress here and the fp16 encoder costs ~20 s on
-		// WebGPU, so the UI renders `preparing` as an indeterminate bar rather than a stalled one.
-		postMain({ type: 'progress', event: { stage: 'preparing', progress: 0 } });
-
-		// Preprocessor + autoregressive joint always run on WASM (tiny graphs, no per-step GPU sync).
-		preproc = await ort.InferenceSession.create(
-			new Uint8Array(preprocBytes),
-			sessionOptions('wasm')
-		);
-
-		let encoderBackend: 'webgpu' | 'wasm' = 'wasm';
-		if (webgpuAvailable) {
-			try {
-				encoder = await ort.InferenceSession.create(
-					new Uint8Array(encoderBytes),
-					sessionOptions('webgpu')
-				);
-				encoderBackend = 'webgpu';
-			} catch (error) {
-				logger.warn(
-					`WebGPU encoder init failed, falling back to WASM int8: ${error instanceof Error ? error.message : String(error)}`
-				);
-				encoder = null;
-			}
-		}
-		let fallbackBytes = encoderBytes;
-		if (!encoder && webgpuAvailable) {
-			// Rare: WebGPU rejected the fp16 graph, so the int8 encoder must still be fetched. That
-			// is a real ~749 MB transfer, so hand the bar back to `downloading` with its own byte
-			// counter. Parking on the indeterminate `preparing` would hide a multi-minute download.
-			const fallbackDownload = new DownloadProgress([ENCODER_INT8], true);
-			fallbackBytes = await fetchOnnxModelBytes(
-				`${HF_BASE}/${ENCODER_INT8}`,
-				fallbackDownload.track(ENCODER_INT8)
-			);
-			postMain({ type: 'progress', event: { stage: 'preparing', progress: 0 } });
-		}
-		if (!encoder) {
-			encoder = await ort.InferenceSession.create(
-				new Uint8Array(fallbackBytes),
-				sessionOptions('wasm')
-			);
-			encoderBackend = 'wasm';
-		}
-
-		decoder = await ort.InferenceSession.create(
-			new Uint8Array(decoderBytes),
-			sessionOptions('wasm')
-		);
-
-		activeBackend = encoderBackend;
-		postMain({
-			type: 'runtime',
-			info: { backend: activeBackend, estimatedBytes: ESTIMATED_BYTES[activeBackend] }
-		});
-
-		pipelineReady = true;
-		postMain({ type: 'progress', event: { stage: 'preparing', progress: 1 } });
-		postMain({ type: 'ready' });
-		queue.start();
-	} catch (error) {
-		pipelineReady = false;
-		postMain({
-			type: 'error',
-			message: `Failed to initialize Parakeet model: ${error instanceof Error ? error.message : String(error)}`
-		});
-	}
+	if (!decoder) await loadModel();
+	postMain({
+		type: 'runtime',
+		info: { backend: activeBackend, estimatedBytes: ESTIMATED_BYTES[activeBackend] }
+	});
 }
 
-// --- Tensor helpers -------------------------------------------------------
+async function loadModel(): Promise<void> {
+	postMain({ type: 'progress', event: { stage: 'downloading', progress: 0 } });
+	const ort = await getOrt();
+	vocab = await loadVocab();
+
+	// The heavy encoder prefers WebGPU (fp16) and falls back to the int8 WASM encoder.
+	const webgpuAvailable = (await selectParakeetBackend()) === 'webgpu';
+	const encoderFile = webgpuAvailable ? ENCODER_FP16 : ENCODER_INT8;
+
+	// Pass 1: fetch every weight file under a single aggregate byte counter. Compiling each
+	// session as its bytes land would interleave `preparing` between downloads, and the
+	// monotonic merge would then drop every `downloading` event that followed.
+	const download = new DownloadProgress([PREPROCESSOR, encoderFile, DECODER_INT8]);
+	const preprocBytes = await fetchOnnxModelBytes(
+		`${HF_BASE}/${PREPROCESSOR}`,
+		download.track(PREPROCESSOR)
+	);
+	const encoderBytes = await fetchOnnxModelBytes(
+		`${HF_BASE}/${encoderFile}`,
+		download.track(encoderFile)
+	);
+	const decoderBytes = await fetchOnnxModelBytes(
+		`${HF_BASE}/${DECODER_INT8}`,
+		download.track(DECODER_INT8)
+	);
+
+	// Pass 2: compile. ORT reports no progress here and the fp16 encoder costs ~20 s on
+	// WebGPU, so the UI renders `preparing` as an indeterminate bar rather than a stalled one.
+	postMain({ type: 'progress', event: { stage: 'preparing', progress: 0 } });
+
+	// Preprocessor + autoregressive joint always run on WASM (tiny graphs, no per-step GPU sync).
+	preproc = await ort.InferenceSession.create(new Uint8Array(preprocBytes), sessionOptions('wasm'));
+
+	let encoderBackend: 'webgpu' | 'wasm' = 'wasm';
+	if (webgpuAvailable) {
+		try {
+			encoder = await ort.InferenceSession.create(
+				new Uint8Array(encoderBytes),
+				sessionOptions('webgpu')
+			);
+			encoderBackend = 'webgpu';
+		} catch (error) {
+			logger.warn(
+				`WebGPU encoder init failed, falling back to WASM int8: ${error instanceof Error ? error.message : String(error)}`
+			);
+			encoder = null;
+		}
+	}
+	let fallbackBytes = encoderBytes;
+	if (!encoder && webgpuAvailable) {
+		// Rare: WebGPU rejected the fp16 graph, so the int8 encoder must still be fetched. That
+		// is a real ~749 MB transfer, so hand the bar back to `downloading` with its own byte
+		// counter. Parking on the indeterminate `preparing` would hide a multi-minute download.
+		const fallbackDownload = new DownloadProgress([ENCODER_INT8], true);
+		fallbackBytes = await fetchOnnxModelBytes(
+			`${HF_BASE}/${ENCODER_INT8}`,
+			fallbackDownload.track(ENCODER_INT8)
+		);
+		postMain({ type: 'progress', event: { stage: 'preparing', progress: 0 } });
+	}
+	if (!encoder) {
+		encoder = await ort.InferenceSession.create(
+			new Uint8Array(fallbackBytes),
+			sessionOptions('wasm')
+		);
+		encoderBackend = 'wasm';
+	}
+
+	decoder = await ort.InferenceSession.create(new Uint8Array(decoderBytes), sessionOptions('wasm'));
+
+	activeBackend = encoderBackend;
+}
 
 function f32(ort: OrtModule, data: Float32Array, dims: number[]): OrtTensor {
 	return new ort.Tensor('float32', data, dims);
@@ -360,24 +262,8 @@ function argmax(arr: ArrayLike<number>, start: number, end: number): number {
 	return best;
 }
 
-// --- Pipeline -------------------------------------------------------------
-
-async function transcribeChunk(chunk: PCMChunk): Promise<void> {
-	if (!preproc || !encoder || !decoder || !vocab) return;
-
-	if (chunk.samples.length === 0) {
-		if (chunk.final) {
-			postMain({ type: 'progress', event: { stage: 'transcribing', progress: 1 } });
-			postMain({ type: 'done' });
-		}
-		return;
-	}
-
-	const startProgress = getChunkStartProgress(chunk);
-	if (startProgress !== null) {
-		postMain({ type: 'progress', event: { stage: 'transcribing', progress: startProgress } });
-	}
-
+async function transcribeChunk(chunk: PCMChunk): Promise<EngineTranscriptWord[]> {
+	if (!preproc || !encoder || !decoder || !vocab) throw new Error('Parakeet is not ready');
 	const ort = await getOrt();
 
 	// 1. Log-mel features: waveforms [1,N] + waveforms_lens [1] -> features [1,128,T].
@@ -464,29 +350,5 @@ async function transcribeChunk(chunk: PCMChunk): Promise<void> {
 	}
 	if (current) words.push(current);
 
-	const deduped = recentWords.accept(words.filter((w) => w.text.length > 0));
-
-	if (deduped.length > 0) {
-		postMain({
-			type: 'segment',
-			segment: {
-				text: deduped
-					.map((w) => w.text)
-					.join(' ')
-					.trim(),
-				start: deduped[0]?.start ?? chunk.timestamp,
-				end: deduped.at(-1)?.end ?? chunk.timestamp,
-				words: deduped
-			}
-		});
-	}
-
-	postMain({ type: 'progress', event: transcribingProgressEvent(chunk) });
-
-	if (chunk.final) postMain({ type: 'done' });
-}
-
-function postMain(message: MainThreadMessage): void {
-	// SAFETY: DedicatedWorkerGlobalScope exposes postMessage with same signature as Worker; self is the worker scope in this module.
-	(self as { postMessage(message: MainThreadMessage): void }).postMessage(message);
+	return words.filter((word) => word.text.length > 0);
 }

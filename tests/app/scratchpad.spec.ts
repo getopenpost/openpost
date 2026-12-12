@@ -132,9 +132,11 @@ test("Weekly plan leaves Friday's scheduled post and saved excerpts alone", asyn
   const workspace = await createWorkspace(request, auth.token, "Studio");
   const headers = { Authorization: "Bearer " + auth.token };
   const post = await createPublication(request, auth.token, workspace.id, "Friday release");
-  execute(
-    `UPDATE publications SET status='scheduled', scheduled_at='2026-09-18 15:00:00+00:00' WHERE id='${post.id}'`,
-  );
+  const linked = await request.post("/api/v1/scratchpad/drafts/" + post.id, {
+    headers,
+    data: { workspace_id: workspace.id, planned_date: "2026-09-15" },
+  });
+  expect(linked.ok()).toBe(true);
   for (const text of ["Launch notes", "Behind the scenes"]) {
     const source = await request.post("/api/v1/scratchpad", {
       headers,
@@ -163,6 +165,10 @@ test("Weekly plan leaves Friday's scheduled post and saved excerpts alone", asyn
       source_excerpt: "My first chair took six months.",
     }),
   );
+  // The calendar sees a schedule made after the draft list loaded.
+  execute(
+    `UPDATE publications SET status='scheduled', scheduled_at='2026-09-18 15:00:00+00:00' WHERE id='${post.id}'`,
+  );
   await page.getByRole("button", { name: "Week", exact: true }).click();
   await expect(
     page.locator("[data-scratch-day]").filter({ hasText: "Friday release" }),
@@ -179,7 +185,9 @@ test("Weekly plan leaves Friday's scheduled post and saved excerpts alone", asyn
   expect(await notes()).toContainEqual(expect.objectContaining({ planned_date: "2026-09-16" }));
   await page.getByRole("button", { name: "Undo plan" }).click();
   await expect(page.getByRole("button", { name: "Undo plan" })).toBeHidden();
-  expect((await notes()).every((n: { planned_date: string }) => !n.planned_date)).toBe(true);
+  expect((await notes()).filter((n: { planned_date: string }) => n.planned_date)).toMatchObject([
+    { publication_id: post.id, planned_date: "2026-09-15" },
+  ]);
   const posts = await request.get("/api/v1/publications?workspace_id=" + workspace.id, { headers });
   expect(await posts.json()).toMatchObject([
     { id: post.id, status: "scheduled", scheduled_at: expect.stringMatching(/^2026-09-18T15:00/) },

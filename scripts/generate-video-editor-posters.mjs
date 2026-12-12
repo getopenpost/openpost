@@ -17,51 +17,15 @@ try {
     route.fulfill({ contentType: "text/html", body: "<!doctype html><html><body></body></html>" }),
   );
   await page.goto(`${baseURL}/__poster_capture`);
-  const entries = await page.evaluate(async () => {
-    const { BACKGROUND_PRESETS } = await import("/src/lib/video-editor/backgrounds/presets.ts");
-    const { EFFECT_POSTERS } =
-      await import("/src/lib/video-editor/effects/preview/catalog-posters.ts");
-    return [
-      ...BACKGROUND_PRESETS.map((preset) => ({
-        id: `background-${preset.id}`,
-        background: preset.background,
-      })),
-      ...EFFECT_POSTERS,
-    ];
-  });
-  for (const entry of entries) {
-    const data = await page.evaluate(async (entry) => {
-      const canvas = document.createElement("canvas");
-      canvas.width = 320;
-      canvas.height = 180;
-      const context = canvas.getContext("2d");
-      if (entry.background) {
-        if (entry.background.kind === "shader") {
-          const { ShaderBackgroundRenderer } =
-            await import("/src/lib/video-editor/backgrounds/shader-renderer.ts");
-          const renderer = new ShaderBackgroundRenderer();
-          try {
-            context.drawImage(renderer.render(entry.background, 320, 180, 0), 0, 0);
-          } finally {
-            renderer.dispose();
-          }
-        } else {
-          const { renderBackgroundCpu } =
-            await import("/src/lib/video-editor/backgrounds/render.ts");
-          renderBackgroundCpu(context, entry.background, 320, 180);
-        }
-      } else {
-        const { getEffectPreviewPoster } =
-          await import("/src/lib/video-editor/effects/preview/effect-preview-engine.ts");
-        const frame = await getEffectPreviewPoster(entry.effects);
-        if (!frame || frame.mode === "fallback") throw new Error(`Cannot render ${entry.id}`);
-        context.drawImage(frame.canvas, 0, 0, 320, 180);
-      }
-      return canvas.toDataURL("image/webp", 0.88).split(",")[1];
-    }, entry);
-    await writeFile(`${output}${entry.id}.webp`, Buffer.from(data, "base64"));
+  const posters = await page.evaluate(async (entry) => {
+    const { renderPosters } = await import(entry);
+    return renderPosters();
+  }, "/scripts/render-video-editor-posters.ts");
+  for (const [id, data] of Object.entries(posters)) {
+    if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw new Error(`Invalid poster ID: ${id}`);
+    await writeFile(`${output}${id}.webp`, Buffer.from(data, "base64"));
   }
-  console.info(`Rendered ${entries.length} Video Editor posters into ${output}`);
+  console.info(`Rendered ${Object.keys(posters).length} Video Editor posters into ${output}`);
 } finally {
   await browser.close();
 }

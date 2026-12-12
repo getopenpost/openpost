@@ -109,17 +109,17 @@ func (*SlackAdapter) Publish(ctx context.Context, token, channel string, req *Pu
 		return PublishResult{}, err
 	}
 	var sent struct {
-		OK          *bool
-		Channel, TS string
+		OK                 *bool
+		Channel, TS, Error string
 	}
 	if err := slackRequest(ctx, token, http.MethodPost, "chat.postMessage", bytes.NewReader(body), &sent); err != nil {
 		return prepared, err
 	}
-	if sent.OK != nil && !*sent.OK {
+	if sent.OK != nil && !*sent.OK && slackRejectedMessage(sent.Error) {
 		prepared.SubmissionState = PublishSubmissionRejected
 		return prepared, errors.New("slack rejected this message, check the bot scope and channel membership")
 	}
-	if sent.OK == nil || sent.Channel != channel || !slackTS.MatchString(sent.TS) {
+	if sent.OK == nil || !*sent.OK || sent.Channel != channel || !slackTS.MatchString(sent.TS) {
 		return prepared, errSlack
 	}
 	result := AcceptedPublishResult(sent.TS)
@@ -128,6 +128,18 @@ func (*SlackAdapter) Publish(ctx context.Context, token, channel string, req *Pu
 	}
 	result.ExternalURL = slackPermalink(ctx, token, channel, sent.TS)
 	return result, nil
+}
+
+// Slack can report ok:false after a partial write (internal_error or
+// fatal_error). Only a definite refusal permits another attempt.
+func slackRejectedMessage(code string) bool {
+	switch code {
+	case "not_in_channel", "channel_not_found", "is_archived", "no_permission", "restricted_action",
+		"invalid_auth", "account_inactive", "missing_scope", "not_authed", "token_revoked", "token_expired",
+		"msg_too_long", "no_text", "invalid_arguments", "ratelimited":
+		return true
+	}
+	return false
 }
 
 func slackPermalink(ctx context.Context, token, channel, ts string) string {

@@ -2120,14 +2120,17 @@
 		workspaceID={request.workspaceID}
 		isCurrent={() => isCurrentConnectionRequest(request)}
 		onClose={() => (slackRequest = null)}
-		onConnected={async (ids) => {
+		onConnected={async (connection) => {
 			if (!actorIsCurrent(request.identity)) return;
 			const current = () => isCurrentConnectionRequest(request);
 			await refreshAccountsAfterMutation(request.workspaceID, request.identity, current);
 			if (!current()) return;
 			slackRequest = null;
 			onAccountsChanged();
-			onConnected?.(ids);
+			if (onConnected) onConnected(connection.accountIDs);
+			else if (connection.openFreshComposer) {
+				await goto(resolveAppPath(continuationHrefForNormalizedConnection(connection)));
+			}
 		}}
 	/>
 {/if}

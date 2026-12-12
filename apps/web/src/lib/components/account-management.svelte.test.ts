@@ -6,6 +6,7 @@ import { queryClient } from '#lib/query/client.ts';
 import { auth } from '#lib/stores/auth.ts';
 import { userProfileDefaults } from '#lib/test-fixtures/user-profile.ts';
 import AccountManagement from './account-management.svelte';
+import AccountSlackDialog from './account-slack-dialog.svelte';
 import '../../routes/layout.css';
 
 afterEach(() => {
@@ -589,6 +590,31 @@ it('keeps individual Zernio disconnect separate from key removal and native sett
 	});
 });
 
+it('passes the first-channel composer continuation to Accounts', async () => {
+	const workspace = setupWorkspace(true);
+	const onConnected = vi.fn();
+	vi.spyOn(client, 'POST').mockResolvedValueOnce({
+		data: { account_ids: ['channel-1'], workspace_id: workspace.id, open_fresh_composer: true },
+		response: new Response()
+	});
+	render(AccountSlackDialog, {
+		workspaceID: workspace.id,
+		isCurrent: () => true,
+		onClose: vi.fn(),
+		onConnected
+	});
+	await page.getByLabelText('Channel ID').fill('C0123456789');
+	await page.getByLabelText('Slack bot token').fill('xoxb-fake');
+	await page.getByRole('dialog').getByRole('button', { name: 'Connect', exact: true }).click();
+	await vi.waitFor(() =>
+		expect(onConnected).toHaveBeenCalledWith({
+			workspaceID: workspace.id,
+			accountIDs: ['channel-1'],
+			openFreshComposer: true
+		})
+	);
+});
+
 it('connects one Slack channel without reflecting errors containing a bot token', async () => {
 	const workspace = setupWorkspace(true);
 	const onConnected = vi.fn();
@@ -614,7 +640,7 @@ it('connects one Slack channel without reflecting errors containing a bot token'
 		.spyOn(client, 'POST')
 		.mockRejectedValueOnce(new Error('xoxb-fake'))
 		.mockResolvedValueOnce({
-			data: { account_ids: ['channel-1'], workspace_id: workspace.id },
+			data: { account_ids: ['channel-1'], workspace_id: workspace.id, open_fresh_composer: true },
 			response: new Response()
 		});
 	render(AccountManagement, {

@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 
-import { sharedVideoFixture } from "./ci-plan.mjs";
+import { openApiPath, sharedVideoFixture } from "./ci-plan.mjs";
 import {
   changedReleasePaths,
   classifyReleasePath,
@@ -263,7 +263,10 @@ export function affectedSelection(args, root) {
     }
     if (file.startsWith("apps/web/") || file === sharedVideoFixture) {
       scopes.add("frontend");
-      if (file === "apps/web/openapi.json") needsContracts = true;
+      if (file === openApiPath) {
+        needsContracts = true;
+        scopes.add("cli");
+      }
       if (file.startsWith("apps/web/src/lib/") || file.startsWith("apps/web/messages/")) {
         scopes.add("marketing");
       }

@@ -10,7 +10,7 @@
 	import { editorKeyframes } from '../timeline/keyframe-editor';
 	import { keyframeValueAt } from '../timeline/keyframe-value';
 	import { canSetKeyframeAt, setKeyframe, removeKeyframe } from '../timeline/actions/keyframes';
-	import { executeAtomic } from '../timeline/commands/command-store.svelte';
+	import { execute } from '../timeline/commands/command-store.svelte';
 
 	let {
 		items,
@@ -52,7 +52,7 @@
 		if (!editable) return;
 		const remove = atPlayhead;
 		let changed = false;
-		executeAtomic('TOGGLE_PROPERTY_KEYFRAME', () => {
+		execute('TOGGLE_PROPERTY_KEYFRAME', () => {
 			for (const item of items) {
 				const frame = timelineStore.currentFrame - item.from;
 				for (const name of properties) {

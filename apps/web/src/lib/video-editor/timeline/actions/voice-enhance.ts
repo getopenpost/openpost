@@ -9,7 +9,7 @@ import {
 	removeEnhanceVoicePatch
 } from '../../audio/voice-enhance';
 import { loudnessAnalysis } from '../../audio/loudness-analysis.svelte';
-import { executeAtomic } from '../commands/command-store.svelte';
+import { execute } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { isTrackEffectivelyLocked } from '../utils/track-groups';
 
@@ -69,7 +69,7 @@ export function setEnhanceVoice(
 	}
 	const updates = enhanceVoiceUpdates(items, options);
 	if (updates.length === 0) return { status: 'unchanged', itemIds: [] };
-	executeAtomic(
+	execute(
 		options.enabled ? 'ENHANCE_VOICE' : 'REMOVE_ENHANCE_VOICE',
 		() => timelineStore._updateItems(updates),
 		{ ids: updates.map((update) => update.id) }

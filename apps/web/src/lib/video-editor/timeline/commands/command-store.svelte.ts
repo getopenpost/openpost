@@ -187,8 +187,6 @@ export function execute<T>(
 	return commandHistory.execute({ type: commandType, payload }, action);
 }
 
-export { execute as executeAtomic };
-
 /** Roll back the whole transaction when any nested action reports failure. */
 export function executeAtomicBoolean(
 	commandType: string,

@@ -18,7 +18,7 @@
 	} from '#lib/video-editor/inspector/inspector-gestures.ts';
 	import { sharedNumber, sharedValue } from '#lib/video-editor/inspector/resolved-at-playhead.ts';
 	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
-	import { executeAtomic } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+	import { execute } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 
 	let {
@@ -47,7 +47,7 @@
 				}
 			}));
 		if (updates.length === 0) return;
-		executeAtomic('UPDATE_CLIP_AUDIO', () => timelineStore._updateItems(updates));
+		execute('UPDATE_CLIP_AUDIO', () => timelineStore._updateItems(updates));
 		onedit();
 	}
 

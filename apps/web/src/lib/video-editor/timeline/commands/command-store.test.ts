@@ -1,11 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { timelineStore } from '../stores/timeline-store.svelte';
-import {
-	commandHistory,
-	execute,
-	executeAtomic,
-	executeAtomicBoolean
-} from './command-store.svelte';
+import { commandHistory, execute, executeAtomicBoolean } from './command-store.svelte';
 import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 import { keyframeSelectionStore } from '../stores/keyframe-selection-store.svelte';
 
@@ -65,11 +60,11 @@ describe('command history', () => {
 		const second = videoItem({ id: 'second', transform: { x: 20, y: 30 } });
 		timelineStore._setItems([first, second]);
 
-		executeAtomic('GROUP_TRANSFORM', () => {
+		execute('GROUP_TRANSFORM', () => {
 			execute('UPDATE_FIRST', () => {
 				timelineStore._updateItems([{ id: first.id, patch: { transform: { x: 100, y: 50 } } }]);
 			});
-			executeAtomic('NESTED_GROUP_TRANSFORM', () => {
+			execute('NESTED_GROUP_TRANSFORM', () => {
 				execute('UPDATE_SECOND', () => {
 					timelineStore._updateItems([{ id: second.id, patch: { transform: { x: -40, y: 75 } } }]);
 				});

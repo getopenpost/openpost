@@ -21,7 +21,7 @@
 		targetsLocked
 	} from '#lib/video-editor/inspector/inspector-gestures.ts';
 	import { sharedNumber, sharedValue } from '#lib/video-editor/inspector/resolved-at-playhead.ts';
-	import { executeAtomic } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+	import { execute } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 
 	let {
@@ -59,7 +59,7 @@
 	function write(command: string, next: (item: TimelineItem) => AudioDuckingSettings | undefined) {
 		if (locked) return;
 		const updates = items.map((item) => ({ id: item.id, patch: { audioDucking: next(item) } }));
-		executeAtomic(command, () => timelineStore._updateItems(updates));
+		execute(command, () => timelineStore._updateItems(updates));
 		onedit();
 	}
 

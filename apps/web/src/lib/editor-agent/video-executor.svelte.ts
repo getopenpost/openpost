@@ -7,7 +7,7 @@ import { transitionsStore } from '#lib/video-editor/timeline/actions/transitions
 import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 import {
 	commandHistory,
-	executeAtomic
+	execute
 } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
 import {
 	addTextItemAtFrame,
@@ -1313,7 +1313,7 @@ async function runVideoBatch(
 		commandHistory.tagLatest(historyTop, { agentRequest: requestID });
 		results = [record(exclusive, 0, result)];
 	} else {
-		results = executeAtomic(
+		results = execute(
 			'EDITOR_AGENT_EDIT',
 			() => {
 				const byKey = new Map<string, Record<string, unknown>>();
@@ -2108,7 +2108,7 @@ export async function handleVideoAgentRequest(
 				if (ids.length !== 2) invalid('Choose exactly two adjacent video items');
 				beforeCommit();
 				const recipe = entry.recipe;
-				changedIDs = executeAtomic('EDITOR_AGENT_EDIT', () => {
+				changedIDs = execute('EDITOR_AGENT_EDIT', () => {
 					if (
 						!addTransition(ids[0]!, ids[1]!, 'crossfade', undefined, {
 							presentation: recipe.presentation,

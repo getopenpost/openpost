@@ -4,7 +4,7 @@
  * playback and export skip it.
  */
 import { timelineStore } from '../stores/timeline-store.svelte';
-import { executeAtomic, execute } from '../commands/command-store.svelte';
+import { execute } from '../commands/command-store.svelte';
 import { expandSelectionWithLinkedItems } from '../utils/linked-items';
 import { isTrackEffectivelyLocked } from '../utils/track-groups';
 import { rippleDeleteItems, splitItemsAtFrame } from './items';
@@ -25,7 +25,7 @@ export function extractRange(input: {
 	const endFrame = Math.round(input.endFrame);
 	if (endFrame <= startFrame) return { ok: false, code: 'no-range' };
 	let removed: string[] = [];
-	executeAtomic('EXTRACT_RANGE', () => {
+	execute('EXTRACT_RANGE', () => {
 		splitItemsAtFrame(startFrame);
 		splitItemsAtFrame(endFrame);
 		const inside = timelineStore.items

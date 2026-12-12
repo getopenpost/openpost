@@ -1,6 +1,6 @@
 import type { SubComposition, TimelineItem } from '../project/types';
 import { cloneSubCompositionDocument } from '../project/project-clone';
-import { executeAtomic } from '../timeline/commands/command-store.svelte';
+import { execute } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { trackRangeIsOpen } from '../timeline/track-occupancy';
 import { effectiveMediaTracks } from '../timeline/utils/track-groups';
@@ -151,7 +151,7 @@ export function resizeReusableBlock(itemId: string, seconds: number): boolean {
 		)
 	)
 		return false;
-	return executeAtomic('RESIZE_REUSABLE_BLOCK', () => {
+	return execute('RESIZE_REUSABLE_BLOCK', () => {
 		const copy = cloneSubCompositionDocument(snapshotTimelineState(source), {
 			name: source.name
 		});

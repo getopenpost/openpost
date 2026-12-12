@@ -91,21 +91,25 @@ func providerErrorMetadata(body []byte) (string, string, string) {
 		firstSafeProviderCode(traceCandidates)
 }
 
-// MediaItemError records which media item of a multi-item post failed and
-// which provider operation failed for it. Index is one-based.
+// MediaItemError records a failed container operation. Index is one-based
+// for carousel children and zero for the post's own container.
 type MediaItemError struct {
 	Index     int
 	Operation string
 	Err       error
 }
 
-// Provider operations that can fail for one media item.
+// Provider operations recorded on MediaItemError.
 const (
-	MediaItemCreateContainer = "create_container"
-	MediaItemContainerStatus = "container_status"
+	MediaItemCreateContainer  = "create_container"
+	MediaItemContainerStatus  = "container_status"
+	MediaItemPublishContainer = "publish_container"
 )
 
 func (e *MediaItemError) Error() string {
+	if e.Index == 0 {
+		return fmt.Sprintf("%s: %v", e.Operation, e.Err)
+	}
 	return fmt.Sprintf("carousel item %d (%s): %v", e.Index, e.Operation, e.Err)
 }
 
@@ -122,14 +126,17 @@ func FailedMediaItem(err error) int {
 }
 
 func ProviderErrorDiagnostic(err error) string {
-	var providerErr *HTTPError
-	if !errors.As(err, &providerErr) {
-		return ""
-	}
 	parts := make([]string, 0, 4)
 	var itemErr *MediaItemError
 	if errors.As(err, &itemErr) {
-		parts = append(parts, fmt.Sprintf("media_item=%d", itemErr.Index), "operation="+itemErr.Operation)
+		if itemErr.Index > 0 {
+			parts = append(parts, fmt.Sprintf("media_item=%d", itemErr.Index))
+		}
+		parts = append(parts, "operation="+itemErr.Operation)
+	}
+	var providerErr *HTTPError
+	if !errors.As(err, &providerErr) {
+		return strings.Join(parts, " ")
 	}
 	if providerErr.Subcode != "" {
 		parts = append(parts, "subcode="+providerErr.Subcode)
@@ -323,7 +330,7 @@ func MetaFailureMessageForItem(code string, item int) string {
 		if item > 0 {
 			subject = fmt.Sprintf("carousel item %d", item)
 		}
-		return "Threads could not download " + subject + " from its public URL, so nothing was published. Check that your media URL is reachable from the internet, then try again. The post itself does not need to change."
+		return "Threads could not download " + subject + ". Check that the media URL is public, then retry."
 	}
 	if message, ok := metaFailureMessages[code]; ok {
 		return message

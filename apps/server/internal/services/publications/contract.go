@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/capabilities"
+	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicationsource"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
@@ -201,20 +202,21 @@ type RenditionAccountIdentity struct {
 }
 
 type ProviderDeliveryResponse struct {
-	TargetKey               string `json:"target_key"`
-	State                   string `json:"state"`
-	TerminalReason          string `json:"terminal_reason,omitempty"`
-	CurrentAttemptID        string `json:"current_attempt_id"`
-	CurrentAttemptNumber    int    `json:"current_attempt_number"`
-	CurrentAttemptCreatedAt string `json:"current_attempt_created_at"`
-	ExternalID              string `json:"external_id,omitempty"`
-	ExternalURL             string `json:"external_url,omitempty"`
-	ErrorKind               string `json:"error_kind,omitempty" doc:"Safe normalized provider failure class"`
-	ErrorCode               string `json:"error_code,omitempty" doc:"Safe normalized provider failure code"`
-	ErrorHTTPStatus         int    `json:"error_http_status,omitempty"`
-	RecoveryAction          string `json:"recovery_action" enum:"none,retry,reconcile,manual_resolution"`
-	LastReconciledAt        string `json:"last_reconciled_at,omitempty"`
-	NextReconciliationAt    string `json:"next_reconciliation_at,omitempty"`
+	MediaFailure            *models.ProviderMediaFailure `json:"media_failure,omitempty"`
+	TargetKey               string                       `json:"target_key"`
+	State                   string                       `json:"state"`
+	TerminalReason          string                       `json:"terminal_reason,omitempty"`
+	CurrentAttemptID        string                       `json:"current_attempt_id"`
+	CurrentAttemptNumber    int                          `json:"current_attempt_number"`
+	CurrentAttemptCreatedAt string                       `json:"current_attempt_created_at"`
+	ExternalID              string                       `json:"external_id,omitempty"`
+	ExternalURL             string                       `json:"external_url,omitempty"`
+	ErrorKind               string                       `json:"error_kind,omitempty" doc:"Safe normalized provider failure class"`
+	ErrorCode               string                       `json:"error_code,omitempty" doc:"Safe normalized provider failure code"`
+	ErrorHTTPStatus         int                          `json:"error_http_status,omitempty"`
+	RecoveryAction          string                       `json:"recovery_action" enum:"none,retry,reconcile,manual_resolution"`
+	LastReconciledAt        string                       `json:"last_reconciled_at,omitempty"`
+	NextReconciliationAt    string                       `json:"next_reconciliation_at,omitempty"`
 }
 
 type RenditionActionOutcome struct {

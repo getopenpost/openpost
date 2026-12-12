@@ -866,3 +866,89 @@ test("Back from a dirty writer preserves Forward history", async ({ page, reques
   await expect(page).toHaveURL(/\/ideate$/);
   await expect(draft).toHaveValue("Newer words");
 });
+
+for (const conflict of ["full", "deleted"] as const) {
+  test("quick voice setup recovers when the voice is " + conflict, async ({ page, request }) => {
+    const auth = await registerUser(request, `voice-${conflict}-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Atelier");
+    const headers = { Authorization: "Bearer " + auth.token };
+    const path = "/api/v1/voice-profiles";
+    const profiles = async () =>
+      (await request.get(path + "?workspace_id=" + workspace.id, { headers })).json();
+    const [original] = await profiles();
+    await authenticatePage(page, auth.token);
+    await page.goto("/voice-profiles");
+    const field = page.getByLabel("Your post", { exact: true });
+    const mine = "We improved our exports.";
+    await field.fill(mine);
+    const save = page.getByRole("button", { name: "Save to voice", exact: true });
+    const examples = Array.from({ length: 20 }, (_, i) => ({ text: "Example number " + (i + 1) }));
+    if (conflict === "full") {
+      const update = await request.put(path + "/" + original.id, {
+        headers,
+        data: {
+          workspace_id: workspace.id,
+          name: original.name,
+          expected_revision: original.revision,
+          definition: { ...original.definition, examples },
+        },
+      });
+      expect(update.ok()).toBe(true);
+      await save.click();
+      await expect(page.getByText(/already has 20 examples/)).toBeVisible();
+      await expect(save).toBeDisabled();
+      await expect(field).toHaveValue(mine);
+      await page.getByRole("button", { name: "Manage examples" }).click();
+      await page.getByRole("button", { name: "Remove example 1", exact: true }).click();
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+    } else {
+      await page.getByRole("textbox", { name: "Name", exact: true }).fill("Personal voice");
+      const created = await request.post(path, {
+        headers,
+        data: {
+          workspace_id: workspace.id,
+          name: "Studio voice",
+          is_default: true,
+          definition: {},
+        },
+      });
+      expect(created.ok()).toBe(true);
+      const current = (await profiles()).find((v: { id: string }) => v.id === original.id);
+      // Remove the original after the stale save conflicts but before the recovery read.
+      await page.route(
+        "**/api/v1/voice-profiles?*",
+        async (route) => {
+          const removed = await request.delete(path + "/" + original.id, {
+            headers,
+            params: {
+              workspace_id: workspace.id,
+              expected_revision: current.revision,
+              confirm: true,
+            },
+          });
+          expect(removed.ok()).toBe(true);
+          await route.continue();
+        },
+        { times: 1 },
+      );
+      const conflictResult = page.waitForResponse(
+        (response) => response.url().includes(path) && response.request().method() === "PUT",
+      );
+      await save.click();
+      expect((await conflictResult).status()).toBe(409);
+      await expect(page.getByText(/voice was deleted/)).toBeVisible();
+      await expect(field).toHaveValue(mine);
+      await page.getByRole("button", { name: "Use Studio voice", exact: true }).click();
+    }
+    await expect(field).toHaveValue(mine);
+    await save.click();
+    await expect.poll(profiles).toMatchObject([
+      {
+        name: conflict === "full" ? original.name : "Studio voice",
+        definition: {
+          examples: [...(conflict === "full" ? examples.slice(1) : []), { text: mine }],
+        },
+      },
+    ]);
+  });
+}

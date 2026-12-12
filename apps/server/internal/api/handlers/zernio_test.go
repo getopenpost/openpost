@@ -109,7 +109,6 @@ func TestZernioWorkspaceRoutes(t *testing.T) {
 	h := NewOAuthHandler(db, crypto.NewTokenEncryptor("test-master-key"), nil, auth, false, "https://openpost.test")
 	remote := &zernioStub{}
 	h.registerZernio(api, remote)
-	h.selfHostedConnections = true
 	h.ListProviders(api)
 	request := func(token, path, body string, status int) string {
 		t.Helper()
@@ -206,7 +205,7 @@ func TestZernioSchedulesPrivateImageWithoutMeta(t *testing.T) {
 	oauth.DisconnectAccount(api)
 	handler := NewPublicationHandler(db, testAuthenticator{}, nil)
 	handler.SetTextCardStorage(mediastore.NewLocalStorage(t.TempDir(), ""))
-	handler.SetProviderReadiness(providerreadiness.NewService(providerreadiness.NewRepository(db), providerreadiness.ServiceOptions{DefaultControl: providerreadiness.RuntimeControlStateEnabled}))
+	handler.SetProviderReadiness(providerreadiness.NewService(providerreadiness.NewRepository(db), providerreadiness.ServiceOptions{ManagedProduction: true, DefaultControl: providerreadiness.RuntimeControlStateEnabled}))
 	handler.RegisterRoutes(api)
 	_, err := db.ExecContext(ctx, "UPDATE users SET is_admin = TRUE WHERE id = 'user-1'")
 	require.NoError(t, err)
@@ -268,7 +267,6 @@ func TestServerZernioKeyRequiresInstanceAdminAndMatchingWorkspace(t *testing.T) 
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
 	h := NewOAuthHandler(srv.db, crypto.NewTokenEncryptor("test-master-key"), nil, browserSessionTestAuthenticator(), false, "https://openpost.test")
-	h.selfHostedConnections = true
 	h.zernio = config.ZernioKey{WorkspaceID: "ws-1", APIKey: zernioSecret}
 	h.ListProviders(api)
 	h.registerZernio(api, &zernioStub{})

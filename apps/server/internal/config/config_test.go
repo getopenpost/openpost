@@ -504,5 +504,16 @@ func TestZernioServerKeyRequiresOneWorkspaceAndSupportsSecretFiles(t *testing.T)
 	require.Equal(t, "file-key", Load().Zernio.ForWorkspace("workspace"))
 	require.NotEqual(t, direct.Fingerprint(), Load().Zernio.Fingerprint())
 	t.Setenv("OPENPOST_EDITION", EditionCloud)
-	require.Empty(t, Load().Zernio)
+	cloud := Load().Zernio
+	require.Equal(t, "file-key", cloud.ForWorkspace("workspace"))
+	require.Empty(t, cloud.ForWorkspace("other"))
+	t.Setenv("OPENPOST_ZERNIO_WORKSPACE_ID", "")
+	require.ErrorContains(t, Load().ValidateRuntime(), "OPENPOST_ZERNIO_WORKSPACE_ID")
+}
+
+func TestCloudRegistersNativeSlack(t *testing.T) {
+	t.Setenv("OPENPOST_EDITION", EditionCloud)
+	providers, _, err := platform.BuildAdapterRegistry(Load().ProviderApps, platform.RegistryOptions{})
+	require.NoError(t, err)
+	require.IsType(t, &platform.SlackAdapter{}, providers["slack"])
 }

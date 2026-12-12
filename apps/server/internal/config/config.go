@@ -427,8 +427,9 @@ func Load() *Config {
 		PaddleAgencyMonthlyPriceID:  getEnvDefault("OPENPOST_PADDLE_AGENCY_MONTHLY_PRICE_ID", ""),
 		PaddleAgencyAnnualPriceID:   getEnvDefault("OPENPOST_PADDLE_AGENCY_ANNUAL_PRICE_ID", ""),
 	}
-	if edition == EditionSelfHost {
-		cfg.Zernio = ZernioKey{WorkspaceID: strings.TrimSpace(getEnvDefault("OPENPOST_ZERNIO_WORKSPACE_ID", "")), APIKey: strings.TrimSpace(getEnvDefault("OPENPOST_ZERNIO_API_KEY", ""))}
+	cfg.Zernio = ZernioKey{
+		WorkspaceID: strings.TrimSpace(getEnvDefault("OPENPOST_ZERNIO_WORKSPACE_ID", "")),
+		APIKey:      strings.TrimSpace(getEnvDefault("OPENPOST_ZERNIO_API_KEY", "")),
 	}
 	cfg.registrationsClosedByDefault = edition != EditionCloud && !envValueSet("OPENPOST_DISABLE_REGISTRATIONS")
 	finalizeLoadedConfig(cfg, encryptionKeyIDErr)
@@ -557,10 +558,7 @@ func resolveMediaURL(mediaURL, publicURL string) string {
 }
 
 func providerAppsFromLegacyConfig(cfg *Config) []platform.AppConfig {
-	apps := []platform.AppConfig{{Provider: "bluesky"}, {Provider: "devnull"}, {Provider: "discord"}, {Provider: "peertube"}, {Provider: "lemmy"}, {Provider: "piefed"}}
-	if cfg.Edition == EditionSelfHost {
-		apps = append(apps, platform.AppConfig{Provider: "slack"})
-	}
+	apps := []platform.AppConfig{{Provider: "bluesky"}, {Provider: "devnull"}, {Provider: "discord"}, {Provider: "peertube"}, {Provider: "lemmy"}, {Provider: "piefed"}, {Provider: "slack"}}
 	if cfg.TwitterClientID != "" || cfg.XOAuth2ClientID != "" {
 		apps = append(apps, platform.AppConfig{
 			Provider:           "x",

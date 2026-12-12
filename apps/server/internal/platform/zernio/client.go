@@ -1,4 +1,4 @@
-// Package zernio implements the API-key-backed publishing path for self-hosted accounts.
+// Package zernio implements the API-key-backed publishing path for workspace accounts.
 package zernio
 
 import (

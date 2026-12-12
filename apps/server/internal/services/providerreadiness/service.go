@@ -260,20 +260,20 @@ func (s *Service) DecideAccountPublication(
 			authorization = AuthorizationEvidence{State: AuthorizationStateReconnectRequired}
 		}
 		feed, supported := capabilities.ZernioCapability(account.Platform, capability.Profile, capability.OutputProfile)
-		if err != nil || s.managedProduction || intent != ExecutionIntentProduction ||
+		if err != nil || intent != ExecutionIntentProduction ||
 			account.PublishingBackend != models.PublishingBackendZernio || !supported || account.Platform != capability.Provider {
 			return UnavailableDecision(operation)
 		}
 		fingerprint, _ := digestJSON([]string{account.PublishingBackend, "v2", account.PublishingConnectionID})
 		config := RuntimeConfiguration{Provider: account.Platform, ProviderEnvironment: s.providerEnv, AppFingerprint: fingerprint}
 		mode := account.Platform + ".zernio"
-		contract, err := PublicationContract(feed, operation, false, account.PublishingBackend, mode)
+		contract, err := PublicationContract(feed, operation, s.enforceCertification, account.PublishingBackend, mode)
 		if err != nil {
 			return UnavailableDecision(operation)
 		}
 		return s.Decide(ctx, DecisionRequest{
 			Implemented: true, Subject: s.subject(config, account.PublishingBackend, feed.OutputProfile, operation, mode),
-			CurrentAccountReferenceHash: accountReferenceHash, Intent: intent, Contract: contract,
+			CurrentAccountReferenceHash: accountReferenceHash, Intent: intent, CurrentRevision: s.revision(), Contract: contract,
 			Configuration: ConfigurationEvidence{State: ConfigurationStateConfigured, Source: ConfigurationSourceDatabase, AppFingerprint: fingerprint},
 			Authorization: authorization, Policy: PolicyEvidence{State: PolicyStateAllowed},
 		})

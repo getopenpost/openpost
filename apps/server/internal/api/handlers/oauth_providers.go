@@ -152,9 +152,8 @@ func (h *OAuthHandler) fediverseCapabilityState(ctx context.Context, platformNam
 	return state
 }
 
-func (h *OAuthHandler) RegisterSelfHostedConnections(api huma.API, key config.ZernioKey) {
+func (h *OAuthHandler) RegisterPublishingConnections(api huma.API, key config.ZernioKey) {
 	h.zernio = key
-	h.selfHostedConnections = true
 	h.RegisterZernio(api)
 	h.RegisterSlack(api)
 }
@@ -173,12 +172,10 @@ func (h *OAuthHandler) ListProviders(api huma.API) {
 			if err := requireWorkspaceLevel(ctx, h.db, input.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead); err != nil {
 				return nil, err
 			}
-			if h.selfHostedConnections {
-				var err error
-				infos, err = h.withSelfHostedConnections(ctx, input.WorkspaceID, infos)
-				if err != nil {
-					return nil, huma.Error500InternalServerError("failed to read publishing connections")
-				}
+			var err error
+			infos, err = h.withPublishingConnections(ctx, input.WorkspaceID, infos)
+			if err != nil {
+				return nil, huma.Error500InternalServerError("failed to read publishing connections")
 			}
 			infos = append(infos, h.connectorProviderAvailability(input.WorkspaceID)...)
 		}
@@ -433,7 +430,7 @@ type ListPixelfedServersOutput struct {
 	Body []MastodonServerInfo
 }
 
-func (h *OAuthHandler) withSelfHostedConnections(ctx context.Context, workspace string, infos []ProviderInfo) ([]ProviderInfo, error) {
+func (h *OAuthHandler) withPublishingConnections(ctx context.Context, workspace string, infos []ProviderInfo) ([]ProviderInfo, error) {
 	actor := workspaceActor(ctx, middleware.GetUserID(ctx))
 	service := publishingconnections.Service{DB: h.db, ServerKey: h.zernio}
 	enabled, err := service.ConnectionOptions(ctx, actor, workspace)

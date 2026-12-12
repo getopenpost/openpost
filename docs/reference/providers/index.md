@@ -25,6 +25,7 @@ The table below is an implementation and setup inventory. It is not a Hosted ser
 | Google Business | Google OAuth                  | Google-approved provider app                    | Unavailable  | Development and certification paths only; no public Hosted claim.                      |
 | Telegram        | Instance-owned bot            | Bot token, username, and webhook secret         | Unavailable  | Bot mode stays gated until current live certification.                                 |
 | Discord         | OAuth bot or incoming webhook | Bot application for OAuth bot mode              | Built-in     | Users can connect a bot guild or webhook; text and streamed attachments are supported. |
+| Slack           | Bot token and channel ID      | None                                            | Built-in     | Direct setup requires both instance and workspace admin access.                        |
 | dev/null        | SSH private key               | None                                            | Built-in     | Users connect with username + private key; commits are signed on their GitHub account. |
 
 Start with one network. Check that its callback works before you add another. A configured app may still need approval, a valid account grant, current local and live proof, an allowed policy mode, and an enabled runtime control.
@@ -46,14 +47,14 @@ OpenPost loads the effective registry at startup. Restart OpenPost after you cha
 
 If connection or publishing fails, use [Provider Troubleshooting](troubleshooting.md) to collect diagnostics and map common OAuth, permission, media URL, and publishing errors to the right fix.
 
-## Self-hosted publishing through Zernio
+## Publishing through Zernio
 
-The tables on this page describe direct connections. An instance admin can configure [one Zernio key](../configuration/environment-variables.md#zernio-publishing), a profile and allowed networks for a workspace they administer. Members with connection rights choose **Continue with Zernio** and authorize the destination in their browser. The OpenPost server verifies the sign-in with Zernio. The account keeps its network name and reports `publishing_backend: "zernio"`. Each destination uses the matching connection for delivery. OpenPost records success after Zernio confirms that destination.
+The tables on this page describe direct connections. On Hosted and self-hosted instances, an instance admin can configure [one Zernio key](../configuration/environment-variables.md#zernio-publishing), a profile and allowed networks for a workspace they administer. Members with connection rights choose **Continue with Zernio** and authorize the destination in their browser. The OpenPost server verifies the sign-in with Zernio. The account keeps its network name and reports `publishing_backend: "zernio"`. Each destination uses the matching connection for delivery. OpenPost records success after Zernio confirms that destination.
 
 - Facebook Pages, Threads, LinkedIn, X, Google Business and Discord support text or a single JPEG or PNG. Existing Bluesky and Telegram connections have the same limits. Use direct connections for new Bluesky and Telegram accounts.
 - Instagram and Pinterest require one image. Pinterest also requires a board ID.
 - YouTube and TikTok require one MP4 and an explicit audience or visibility choice.
-- Slack supports channel text through Zernio or a direct bot token configured by the instance admin.
+- Slack supports channel text through Zernio or a [direct bot connection](https://openpo.st/docs/self-hosting/integrations/slack).
 - Existing Snapchat connections support Saved Story photos and Spotlight videos on eligible Public Profiles. Snap currently blocks new Zernio connections.
 - WhatsApp Business supports message replies only, within the 24-hour service window.
 

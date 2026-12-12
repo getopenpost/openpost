@@ -12,8 +12,8 @@ import (
 	"github.com/openpost/backend/internal/services/publishingconnections"
 )
 
-const adminConnectionAccess = "Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace."
-const memberConnectionAccess = "Self-hosted only. Requires a browser session with permission to connect accounts in the configured workspace."
+const adminConnectionAccess = "Requires an instance administrator signed in through a browser with admin access to the selected workspace."
+const memberConnectionAccess = "Requires a browser session with permission to connect accounts in the configured workspace."
 
 type ZernioWorkspaceInput struct {
 	WorkspaceID string `query:"workspace_id" required:"true"`

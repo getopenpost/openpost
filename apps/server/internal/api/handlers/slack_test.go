@@ -38,27 +38,37 @@ func TestSlackBotSetupAndScheduling(t *testing.T) {
 	providers["slack"] = &slackTestProvider{}
 	runtime, err := providerreadiness.NewConfigurationCatalog(providerreadiness.OperatorRuntimeApps(apps, providerreadiness.ProviderEnvironmentProduction))
 	require.NoError(t, err)
-	readiness := providerreadiness.NewService(providerreadiness.NewRepository(db), providerreadiness.ServiceOptions{Configurations: runtime, DefaultControl: providerreadiness.RuntimeControlStateEnabled})
+	readiness := providerreadiness.NewService(providerreadiness.NewRepository(db), providerreadiness.ServiceOptions{ManagedProduction: true, Configurations: runtime, DefaultControl: providerreadiness.RuntimeControlStateEnabled})
 	encryptor := crypto.NewTokenEncryptor("test-master-key")
 	h := NewOAuthHandler(db, encryptor, providers, browserSessionTestAuthenticator(), false, "")
 	h.SetProviderReadiness(readiness)
-	h.selfHostedConnections = true
 	h.ListProviders(api)
 	h.RegisterSlack(api)
-	response := publicationApplicationRequest(ctx, t, e, http.MethodGet, "/api/v1/accounts/providers?workspace_id=ws-1", nil)
-	require.Equal(t, 200, response.Code)
-	var infos []ProviderInfo
-	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &infos))
-	var found bool
-	for _, p := range infos {
-		if p.Platform == "slack" {
-			found = true
-			require.True(t, p.Readiness.Connectable, "%+v", p.Readiness)
+	h.registerZernio(api, &zernioStub{})
+	setupSignIn(t, e, []string{"slack"})
+	slackOption := func() ProviderInfo {
+		t.Helper()
+		response := publicationApplicationRequest(ctx, t, e, http.MethodGet, "/api/v1/accounts/providers?workspace_id=ws-1", nil)
+		require.Equal(t, http.StatusOK, response.Code)
+		var infos []ProviderInfo
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &infos))
+		var options []ProviderInfo
+		for _, p := range infos {
+			if p.Platform == "slack" {
+				options = append(options, p)
+			}
 		}
+		require.Len(t, options, 1)
+		return options[0]
 	}
-	require.True(t, found)
+	admin := slackOption()
+	require.True(t, admin.Readiness.Connectable, "%+v", admin.Readiness)
+	require.Equal(t, "bot", admin.AuthMode)
+	require.True(t, admin.ZernioAvailable)
+	require.True(t, admin.ZernioManage)
 	const token = "xoxb-unit-fake"
-	saved := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/slack/channel", map[string]string{"workspace_id": "ws-1", "bot_token": token, "channel_id": "C1234567"})
+	input := map[string]string{"workspace_id": "ws-1", "bot_token": token, "channel_id": "C1234567"}
+	saved := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/slack/channel", input)
 	require.NotContains(t, saved.Body.String(), token)
 	require.Equal(t, 200, saved.Code, saved.Body.String())
 	var account models.SocialAccount
@@ -73,6 +83,16 @@ func TestSlackBotSetupAndScheduling(t *testing.T) {
 	decrypted, err := encryptor.Decrypt(grant.AccessTokenEnc)
 	require.NoError(t, err)
 	require.Equal(t, token, decrypted)
+	_, err = db.ExecContext(ctx, "UPDATE workspace_members SET role='editor' WHERE user_id='user-1' AND workspace_id='ws-1'")
+	require.NoError(t, err)
+	member := slackOption()
+	require.Equal(t, "zernio", member.AuthMode)
+	require.True(t, member.ZernioAvailable)
+	require.False(t, member.ZernioManage)
+	denied := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/slack/channel", input)
+	require.Equal(t, http.StatusForbidden, denied.Code)
+	require.NotContains(t, denied.Body.String(), token)
+
 	handler := NewPublicationHandler(db, testAuthenticator{}, nil)
 	handler.SetProviderReadiness(readiness)
 	handler.RegisterRoutes(api)

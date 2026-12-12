@@ -125,7 +125,7 @@ func (s *Service) SetProvider(platformName string, publisher platform.Publisher)
 	s.providers[platformName] = publisher
 }
 
-// SetConnectionPublisher installs the self-hosted publishing backend resolver.
+// SetConnectionPublisher installs the workspace publishing connection resolver.
 func (s *Service) SetConnectionPublisher(resolve func(context.Context, models.SocialAccount) (platform.Publisher, error)) {
 	s.connectionPublisher = resolve
 }

@@ -21,7 +21,6 @@ type eventCheckpoint struct {
 	BootstrapCursor string
 	Initialized     bool
 	HistoryCursor   string
-	HistoryComplete bool
 }
 
 // collectorSafetyPoll bounds the collector's sleep. Foreground activity and
@@ -164,17 +163,31 @@ func providerRetryDelay(failure error, fallback time.Duration) time.Duration {
 	return fallback
 }
 
+const messageCollectionPages = 4
+
 func (s *Service) syncIncremental(ctx context.Context, account models.SocialAccount, provider Provider, incremental platform.IncrementalMessagingAdapter, token string) error {
 	var checkpoint eventCheckpoint
-	if err := s.db.NewRaw(`SELECT cursor,bootstrap_cursor,initialized,history_cursor,history_complete FROM message_event_checkpoints WHERE social_account_id=?`, account.ID).Scan(ctx, &checkpoint); err != nil {
+	if err := s.db.NewRaw(`SELECT cursor,bootstrap_cursor,initialized,history_cursor FROM message_event_checkpoints WHERE social_account_id=?`, account.ID).Scan(ctx, &checkpoint); err != nil {
 		return err
 	}
-	if !checkpoint.Initialized {
-		return s.bootstrapMessageEvents(ctx, account, provider, incremental, token, checkpoint)
+	if checkpoint.Initialized {
+		return s.collectMessageEvents(ctx, account, incremental, token, checkpoint.Cursor, messageCollectionPages)
 	}
 
-	for range 4 {
-		events, err := incremental.FetchMessageEvents(ctx, token, platform.FetchMessageEventsRequest{AccountID: account.AccountID, Cursor: checkpoint.Cursor, Limit: 20})
+	// Zernio returns changed conversations independently of older discovery
+	// pages. After the first snapshot, poll changes first and reserve one page
+	// for discovery. Native Bluesky must finish discovery before replaying logs.
+	if account.PublishingBackend == models.PublishingBackendZernio && checkpoint.HistoryCursor != "" {
+		if err := s.collectMessageEvents(ctx, account, incremental, token, checkpoint.Cursor, messageCollectionPages-1); err != nil {
+			return err
+		}
+	}
+	return s.bootstrapMessageEvents(ctx, account, provider, incremental, token, checkpoint)
+}
+
+func (s *Service) collectMessageEvents(ctx context.Context, account models.SocialAccount, incremental platform.IncrementalMessagingAdapter, token, cursor string, pages int) error {
+	for range pages {
+		events, err := incremental.FetchMessageEvents(ctx, token, platform.FetchMessageEventsRequest{AccountID: account.AccountID, Cursor: cursor, Limit: 20})
 		if err != nil {
 			return err
 		}
@@ -185,7 +198,7 @@ func (s *Service) syncIncremental(ctx context.Context, account models.SocialAcco
 			return err
 		}
 		if events.NextCursor != "" {
-			checkpoint.Cursor = events.NextCursor
+			cursor = events.NextCursor
 		}
 		if !events.HasMore {
 			return nil
@@ -206,7 +219,6 @@ func (s *Service) bootstrapMessageEvents(ctx context.Context, account models.Soc
 		if _, err = s.db.NewRaw(`UPDATE message_event_checkpoints SET bootstrap_cursor=? WHERE social_account_id=? AND bootstrap_cursor=''`, head.NextCursor, account.ID).Exec(ctx); err != nil {
 			return err
 		}
-		checkpoint.BootstrapCursor = head.NextCursor
 	}
 	snapshot, err := provider.FetchMessages(ctx, token, platform.FetchMessagesRequest{AccountID: account.AccountID, Cursor: checkpoint.HistoryCursor, Limit: 100})
 	if err != nil {
@@ -216,12 +228,16 @@ func (s *Service) bootstrapMessageEvents(ctx context.Context, account models.Soc
 		if err := organizationguard.LockWorkspace(txCtx, tx, account.WorkspaceID); err != nil {
 			return err
 		}
-		// persist owner is transaction-local; checkpoint and inbox cannot diverge.
 		if _, err := s.persistSnapshotWithDB(txCtx, tx, account, snapshot); err != nil {
 			return err
 		}
 		complete := snapshot.NextCursor == ""
-		if _, err = tx.NewRaw(`UPDATE message_event_checkpoints SET history_cursor=?,history_complete=?,initialized=?,cursor=? WHERE social_account_id=?`, snapshot.NextCursor, complete, complete, checkpoint.BootstrapCursor, account.ID).Exec(txCtx); err != nil {
+		// Seed the event cursor only on the first snapshot. Later discovery
+		// pages must preserve any event progress already committed.
+		if _, err = tx.NewRaw(`UPDATE message_event_checkpoints
+			SET history_cursor=?,history_complete=?,initialized=?,
+			    cursor=CASE WHEN history_cursor='' THEN bootstrap_cursor ELSE cursor END
+			WHERE social_account_id=?`, snapshot.NextCursor, complete, complete, account.ID).Exec(txCtx); err != nil {
 			return err
 		}
 		return nil

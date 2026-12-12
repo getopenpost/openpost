@@ -131,7 +131,7 @@ func (f *Features) projectConversations(ctx context.Context, page conversationPa
 	return result, nil
 }
 
-// History is newest first. Collect every change since the event checkpoint
+// History is newest first. Collect messages sent since the event checkpoint
 // and look back far enough to find the inbound message that opens replies.
 // Older messages are loaded separately by the inbox history job.
 func (f *Features) recentHistory(ctx context.Context, conversationID string, since time.Time) (platform.FetchMessageHistoryResult, error) {
@@ -140,6 +140,7 @@ func (f *Features) recentHistory(ctx context.Context, conversationID string, sin
 	window := f.MessagingSupport().ReplyWindow
 	needsInbound := window > 0
 	reachedCheckpoint := since.IsZero()
+	deletionsOnly := false
 	cutoff := time.Now().Add(-window)
 	seen := make(map[string]bool)
 	for len(seen) < 100 && !seen[request.Cursor] {
@@ -148,8 +149,11 @@ func (f *Features) recentHistory(ctx context.Context, conversationID string, sin
 		if err != nil {
 			return platform.FetchMessageHistoryResult{}, err
 		}
-		result.Messages = append(result.Messages, page.Messages...)
 		result.DeletedMessages = append(result.DeletedMessages, page.DeletedMessages...)
+		if deletionsOnly {
+			return result, nil
+		}
+		result.Messages = append(result.Messages, page.Messages...)
 		for _, m := range page.Messages {
 			// A missing timestamp cannot establish either time boundary.
 			if m.RemoteCreatedAt.IsZero() {
@@ -162,8 +166,17 @@ func (f *Features) recentHistory(ctx context.Context, conversationID string, sin
 				reachedCheckpoint = true
 			}
 		}
-		if page.NextCursor == "" || (reachedCheckpoint && !needsInbound) {
+		if page.NextCursor == "" {
 			return result, nil
+		}
+		if reachedCheckpoint && !needsInbound {
+			if since.IsZero() {
+				return result, nil
+			}
+			// Zernio sorts by send time, even for newly deleted messages.
+			// Check one more page on incremental sync without replaying
+			// older retained messages as incoming events.
+			deletionsOnly = true
 		}
 		request.Cursor = page.NextCursor
 	}

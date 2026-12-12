@@ -2,7 +2,7 @@
 	import { ditherSurface } from '@openpost/dither';
 	import { Button } from '@openpost/ui/components/button';
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
-	import { captures, captureSrcset } from '../_captures';
+	import { screenshotSources } from '../_captures';
 	import ThemeImage from './ThemeImage.svelte';
 	import { reveal, STAGGER_MS } from './motion/reveal';
 
@@ -52,11 +52,10 @@
 				<div class="capture">
 					<!-- Size the whole image, including the part cropped out of the card. -->
 					<ThemeImage
-						lightSrc={captures[editor.key].light}
-						darkSrc={captures[editor.key].dark}
-						lightSrcset={captureSrcset(editor.key, 'light', 2880)}
-						darkSrcset={captureSrcset(editor.key, 'dark', 2880)}
-						sizes="auto, (max-width: 560px) calc((100vw - 4rem) / 0.3), (max-width: 860px) calc(200vw - 8rem), min(100vw, 72rem)"
+						{...screenshotSources(
+							editor.key,
+							'auto, (max-width: 560px) calc((100vw - 4rem) / 0.3), (max-width: 860px) calc(200vw - 8rem), min(100vw, 72rem)'
+						)}
 						alt={editor.alt}
 						loading="lazy"
 						width={2880}

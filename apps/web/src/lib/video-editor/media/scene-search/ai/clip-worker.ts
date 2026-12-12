@@ -10,6 +10,7 @@ import {
 	type Processor,
 	type PreTrainedModel
 } from '@huggingface/transformers';
+import { createProgressReporter, listenForEmbeddingMessages } from './embedding-worker-messages';
 
 const MODEL_ID = 'Xenova/clip-vit-base-patch32';
 
@@ -44,67 +45,6 @@ export type ClipEmbedRequest =
 	| { type: 'embed-images'; blobs: Blob[] }
 	| { type: 'embed-text'; texts: string[] };
 
-type ClipWorkerInboundMessage =
-	| { type: 'init' }
-	| (ClipEmbedRequest & { id: number })
-	| { type: 'dispose' };
-
-type ClipWorkerRawRecord = Record<
-	string,
-	string | number | boolean | Blob[] | string[] | undefined
->;
-
-function isString(value: unknown): value is string {
-	return typeof value === 'string';
-}
-
-function isNumber(value: unknown): value is number {
-	return typeof value === 'number';
-}
-
-function isRecord(value: unknown): value is ClipWorkerRawRecord {
-	return typeof value === 'object' && value !== null;
-}
-
-function parseMessageId(value: unknown): number {
-	return isNumber(value) ? value : 0;
-}
-
-function parseBlobArray(value: unknown): Blob[] {
-	if (!Array.isArray(value)) return [];
-	return value.filter((entry): entry is Blob => entry instanceof Blob);
-}
-
-function parseStringArray(value: unknown): string[] {
-	if (!Array.isArray(value)) return [];
-	// SAFETY: Array.isArray guard above ensures `value` is an array, so `unknown[]` is the safe narrow.
-	return (value as unknown[]).filter(isString);
-}
-
-function parseInboundMessage(data: unknown): ClipWorkerInboundMessage | null {
-	if (!isRecord(data) || !isString(data.type)) return null;
-	switch (data.type) {
-		case 'init':
-			return { type: 'init' };
-		case 'embed-images':
-			return {
-				type: 'embed-images',
-				id: parseMessageId(data.id),
-				blobs: parseBlobArray(data.blobs)
-			};
-		case 'embed-text':
-			return {
-				type: 'embed-text',
-				id: parseMessageId(data.id),
-				texts: parseStringArray(data.texts)
-			};
-		case 'dispose':
-			return { type: 'dispose' };
-		default:
-			return null;
-	}
-}
-
 function post(msg: ClipWorkerOutboundMessage): void {
 	self.postMessage(msg);
 }
@@ -120,16 +60,7 @@ async function loadModel(): Promise<void> {
 	const thisGen = ++loadGeneration;
 
 	try {
-		let lastPct = 0;
-		const onProgress = (info: { status?: string; total?: number; loaded?: number }) => {
-			if (info.status === 'progress' && info.total && info.loaded) {
-				const pct = (info.loaded / info.total) * 100;
-				if (pct - lastPct > 2) {
-					lastPct = pct;
-					post({ type: 'progress', percent: Math.round(pct) });
-				}
-			}
-		};
+		const onProgress = createProgressReporter(post);
 
 		const [loadedTokenizer, loadedProcessor, loadedTextModel, loadedVisionModel] =
 			await Promise.all([
@@ -249,33 +180,18 @@ async function embedTexts(id: number, texts: string[]): Promise<void> {
 	}
 }
 
-self.addEventListener('message', (event: MessageEvent) => {
-	const parsed = parseInboundMessage(event.data);
-	if (!parsed) return;
-
-	if (parsed.type === 'init') {
-		void loadModel();
-		return;
-	}
-
-	if (parsed.type === 'embed-images') {
-		void embedImages(parsed.id, parsed.blobs);
-		return;
-	}
-
-	if (parsed.type === 'embed-text') {
-		void embedTexts(parsed.id, parsed.texts);
-		return;
-	}
-
-	if (parsed.type === 'dispose') {
+listenForEmbeddingMessages({
+	init: loadModel,
+	textCommand: 'embed-text',
+	embedText: embedTexts,
+	embedImages,
+	dispose() {
 		disposed = true;
 		tokenizer = null;
 		processor = null;
 		textModel = null;
 		visionModel = null;
 		loading = false;
-		return;
 	}
 });
 /* eslint-enable @typescript-eslint/no-explicit-any */

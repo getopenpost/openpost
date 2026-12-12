@@ -1,3 +1,4 @@
+import { fitSourceSize } from './page-dimensions';
 import {
 	blankImageEditorDocument,
 	cloneImageEditorDocument,
@@ -668,14 +669,6 @@ async function imageDimensions(blob: Blob, signal?: AbortSignal): Promise<PixelS
 	} catch {
 		throw new Error(m.image_editor_public_image_open_failed());
 	}
-}
-
-function fitSourceSize(width: number, height: number): PixelSize {
-	const scale = Math.min(1, 4096 / width, 4096 / height, Math.sqrt(25_000_000 / (width * height)));
-	return {
-		width: Math.max(64, Math.round(width * scale)),
-		height: Math.max(64, Math.round(height * scale))
-	};
 }
 
 async function opfsDirectory(create: boolean): Promise<FileSystemDirectoryHandle | null> {

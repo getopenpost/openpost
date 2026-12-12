@@ -115,20 +115,29 @@
 		controller.abort();
 		copy.dispose();
 	});
-	// A normal link, including a linked draft in the list, can leave this
-	// editor before the autosave delay has elapsed.
+	// Only resume the most recent request. A failed save keeps the writer open.
+	let requestedNavigation: (() => void) | undefined;
+	function settleNavigation(saved: boolean) {
+		const resume = requestedNavigation;
+		requestedNavigation = undefined;
+		if (saved && !controller.signal.aborted) resume?.();
+	}
 	beforeNavigate((navigation) => {
-		if (navigation.shallow || (!copy.dirty && !(working && !suggesting))) return;
+		const writingPost = working && !suggesting;
+		if (navigation.shallow || (!copy.dirty && !writingPost)) return;
 		if (navigation.willUnload) {
 			if (copy.dirty && !copy.local) navigation.cancel();
 			return;
 		}
 		const target = navigation.to?.url;
 		if (!target) return;
+		const delta = navigation.type === 'popstate' ? navigation.delta : undefined;
 		navigation.cancel();
-		void finish().then((saved) => {
-			if (saved && !controller.signal.aborted) void goto(target);
-		});
+		requestedNavigation = () => {
+			if (delta) history.go(delta);
+			else void goto(target);
+		};
+		if (!writingPost) void copy.flush().then((saved) => settleNavigation(Boolean(saved)));
 	});
 	export async function finish() {
 		if ((working && !suggesting) || reading) return false;
@@ -137,16 +146,23 @@
 	async function done() {
 		if (await finish()) close();
 	}
-	async function run(task: () => Promise<void>) {
+	// A successful write returns its editor transition. Wait to leave until it commits.
+	async function run(task: () => Promise<void | (() => void)>) {
 		if (working) return;
 		working = true;
 		error = '';
 		try {
-			await task();
+			const transition = await task();
+			if (transition && !controller.signal.aborted) {
+				working = false;
+				transition();
+				settleNavigation(true);
+			}
 		} catch (cause) {
 			if (!controller.signal.aborted && !pendingSuggestion?.signal.aborted)
 				error = toUserMessage(cause, m.scratchpad_failed());
 		} finally {
+			if (!suggesting) requestedNavigation = undefined;
 			working = false;
 			suggesting = false;
 			pendingSuggestion = undefined;
@@ -215,7 +231,7 @@
 			const saved = await saveNote(next, note?.id);
 			if (controller.signal.aborted) return;
 			if (!note) cacheResponse('');
-			open(saved, 'draft');
+			return () => open(saved, 'draft');
 		});
 	}
 	function createPost() {
@@ -226,7 +242,7 @@
 			await postDraft(saved);
 			if (!controller.signal.aborted) {
 				showToast(m.scratchpad_saved_draft(), 'success');
-				close();
+				return close;
 			}
 		});
 	}
@@ -687,7 +703,7 @@
 					onclick={() =>
 						run(async () => {
 							await copy.remove();
-							discard();
+							return discard;
 						})}>{m.common_delete()}</Button
 				>
 				<Button variant="ghost" size="sm" onclick={() => (removing = false)}

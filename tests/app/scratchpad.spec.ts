@@ -638,6 +638,7 @@ test("saving a draft locks suggested edits until the handoff finishes", async ({
     await pending;
     try {
       await expect(action).toBeDisabled({ timeout: 1500 });
+      await page.getByRole("link", { name: "Posts", exact: true }).click();
     } finally {
       release();
     }
@@ -794,4 +795,66 @@ test("an adaptation saves an excerpt before focus leaves the field", async ({ pa
     )
     .toBe("Start with a story.");
   await expect(field).toBeFocused();
+});
+
+test("a link clicked during draft handoff opens after the draft is saved", async ({
+  page,
+  request,
+}) => {
+  const auth = await registerUser(request, `handoff-link-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Atelier");
+  await authenticatePage(page, auth.token);
+  await page.goto("/ideate");
+  const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
+  await input.fill("Keep the writing");
+  await input.press("Enter");
+  await page.getByRole("button", { name: "Start draft", exact: true }).click();
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/v1/scratchpad/*/draft", async (route) => {
+    await wait;
+    await route.continue();
+  });
+  const pending = page.waitForRequest((r) => r.url().endsWith("/draft") && r.method() === "POST");
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await pending;
+  try {
+    await page.getByRole("link", { name: "Posts", exact: true }).click();
+    await expect(page).toHaveURL(/\/ideate$/);
+  } finally {
+    release();
+  }
+  await expect(page).toHaveURL(/\/publications$/);
+  const posts = await request.get("/api/v1/publications?workspace_id=" + workspace.id, {
+    headers: { Authorization: "Bearer " + auth.token },
+  });
+  expect(await posts.json()).toMatchObject([{ source_text: "Keep the writing", status: "draft" }]);
+});
+
+test("Back from a dirty writer preserves Forward history", async ({ page, request }) => {
+  const auth = await registerUser(request, `back-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Atelier");
+  await authenticatePage(page, auth.token);
+  await page.goto("/publications");
+  await page.locator('a[href="/ideate"]:visible').first().click();
+  await expect(page).toHaveURL(/\/ideate$/);
+  const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
+  await input.fill("Initial idea");
+  await input.press("Enter");
+  await page.getByRole("button", { name: "Start draft", exact: true }).click();
+  const draft = page.getByRole("textbox", { name: "Draft text", exact: true });
+  await draft.fill("Newer words");
+  await page.evaluate(() => history.back());
+  await expect(page).toHaveURL(/\/publications$/);
+  // The URL changes during the cancelled Back, before the saved navigation completes.
+  await expect(page.getByRole("heading", { name: "Posts", exact: true })).toBeVisible();
+  const notes = await request.get("/api/v1/scratchpad?workspace_id=" + workspace.id, {
+    headers: { Authorization: "Bearer " + auth.token },
+  });
+  expect((await notes.json()).items).toMatchObject([{ draft_text: "Newer words" }]);
+  await page.evaluate(() => history.forward());
+  await expect(page).toHaveURL(/\/ideate$/);
+  await expect(draft).toHaveValue("Newer words");
 });

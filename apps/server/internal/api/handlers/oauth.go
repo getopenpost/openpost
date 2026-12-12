@@ -268,9 +268,10 @@ type MastodonServerInfo struct {
 }
 
 type ProviderInfo struct {
+	ZernioManage              bool                                  `json:"zernio_manage,omitempty" doc:"May manage this workspace's Zernio key and network permissions."`
 	ZernioServerKey           bool                                  `json:"zernio_server_key,omitempty" doc:"This workspace can use a server-managed Zernio key."`
-	ZernioAvailable           bool                                  `json:"zernio_available,omitempty" doc:"The signed-in instance administrator can import destinations through Zernio in this workspace."`
-	ZernioConfigured          bool                                  `json:"zernio_configured,omitempty" doc:"This workspace has saved a Zernio API key."`
+	ZernioAvailable           bool                                  `json:"zernio_available,omitempty" doc:"The signed-in workspace member may connect this network through Zernio."`
+	ZernioConfigured          bool                                  `json:"zernio_configured,omitempty" doc:"This workspace has configured a Zernio API key."`
 	Platform                  string                                `json:"platform" doc:"Provider key"`
 	InstallationID            string                                `json:"installation_id,omitempty" doc:"Operator installation used for a custom connector"`
 	DisplayName               string                                `json:"display_name" doc:"Human-readable provider name"`

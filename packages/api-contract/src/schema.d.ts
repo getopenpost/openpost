@@ -358,8 +358,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
+        /**
+         * Read Zernio settings
+         * @description Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.
+         */
+        get: operations["get-zernio-settings"];
+        /**
+         * Set the Zernio profile and enabled networks
+         * @description Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.
+         */
+        put: operations["configure-zernio"];
         post?: never;
         /**
          * Remove the Zernio key and disconnect its accounts
@@ -371,7 +379,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/accounts/zernio/discover": {
+    "/accounts/zernio/complete": {
         parameters: {
             query?: never;
             header?: never;
@@ -381,17 +389,17 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Find accounts available through Zernio
-         * @description Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.
+         * Verify the result of a Zernio sign-in
+         * @description Self-hosted only. Requires a browser session with permission to connect accounts in the configured workspace.
          */
-        post: operations["discover-zernio-accounts"];
+        post: operations["complete-zernio"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/accounts/zernio/import": {
+    "/accounts/zernio/connect": {
         parameters: {
             query?: never;
             header?: never;
@@ -401,10 +409,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Connect selected accounts through Zernio
+         * Start a social sign-in through Zernio
+         * @description Self-hosted only. Requires a browser session with permission to connect accounts in the configured workspace.
+         */
+        post: operations["connect-zernio"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/zernio/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List accessible Zernio profiles
          * @description Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.
          */
-        post: operations["import-zernio-accounts"];
+        post: operations["list-zernio-profiles"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7322,13 +7350,6 @@ export interface components {
             workspace_id: string;
             /** @description Name of the joined workspace */
             workspace_name: string;
-        };
-        Account: {
-            connected: boolean;
-            id: string;
-            platform: string;
-            social_account_id?: string;
-            username: string;
         };
         AccountConnectionResponse: {
             /**
@@ -14451,10 +14472,12 @@ export interface components {
             readiness: components["schemas"]["Decision"];
             /** @description Provider launch status: available, needs_configuration, or planned */
             status?: string;
-            /** @description The signed-in instance administrator can import destinations through Zernio in this workspace. */
+            /** @description The signed-in workspace member may connect this network through Zernio. */
             zernio_available?: boolean;
-            /** @description This workspace has saved a Zernio API key. */
+            /** @description This workspace has configured a Zernio API key. */
             zernio_configured?: boolean;
+            /** @description May manage this workspace's Zernio key and network permissions. */
+            zernio_manage?: boolean;
             /** @description This workspace can use a server-managed Zernio key. */
             zernio_server_key?: boolean;
         };
@@ -19261,37 +19284,88 @@ export interface components {
             event_type: "dm.received" | "dm.sent";
             workspace_id: string;
         };
-        ZernioAccountsOutputBody: {
+        ZernioCompleteInputBody: {
             /**
              * Format: uri
              * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/api/v1/schemas/ZernioAccountsOutputBody.json
+             * @example https://example.com/api/v1/schemas/ZernioCompleteInputBody.json
              */
             readonly $schema?: string;
-            accounts: components["schemas"]["Account"][];
+            /** Format: uuid */
+            state: string;
         };
-        ZernioDiscoverInputBody: {
+        ZernioConfigureInputBody: {
             /**
              * Format: uri
              * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/api/v1/schemas/ZernioDiscoverInputBody.json
+             * @example https://example.com/api/v1/schemas/ZernioConfigureInputBody.json
              */
             readonly $schema?: string;
-            /** @description Omit to use the server key or the key saved for this workspace. */
+            /** @description Omit to use the server key or existing workspace key. */
+            api_key?: string;
+            /** @description Networks available for new sign-ins. An empty list turns off new connections. */
+            platforms: string[];
+            /** @description Select an accessible profile, or omit to create a dedicated profile on first setup. */
+            profile_id?: string;
+            workspace_id: string;
+        };
+        ZernioConnectInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ZernioConnectInputBody.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            login_method?: "instagram_login" | "facebook_login";
+            platform: string;
+            workspace_id: string;
+        };
+        ZernioConnectOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ZernioConnectOutputBody.json
+             */
+            readonly $schema?: string;
+            auth_url: string;
+        };
+        ZernioProfile: {
+            id: string;
+            name: string;
+        };
+        ZernioProfilesInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ZernioProfilesInputBody.json
+             */
+            readonly $schema?: string;
             api_key?: string;
             workspace_id: string;
         };
-        ZernioImportInputBody: {
+        ZernioProfilesOutputBody: {
             /**
              * Format: uri
              * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/api/v1/schemas/ZernioImportInputBody.json
+             * @example https://example.com/api/v1/schemas/ZernioProfilesOutputBody.json
              */
             readonly $schema?: string;
-            account_ids: string[];
-            /** @description Omit to use the server key or the key saved for this workspace. */
-            api_key?: string;
-            workspace_id: string;
+            profiles: components["schemas"]["ZernioProfile"][];
+        };
+        ZernioSettings: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ZernioSettings.json
+             */
+            readonly $schema?: string;
+            configured: boolean;
+            enabled_platforms: string[];
+            platforms: string[];
+            profile_id?: string;
+            profile_name?: string;
+            server_key: boolean;
         };
     };
     responses: never;
@@ -20486,7 +20560,7 @@ export interface operations {
             };
         };
     };
-    "disconnect-zernio": {
+    "get-zernio-settings": {
         parameters: {
             query: {
                 workspace_id: string;
@@ -20497,71 +20571,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    "discover-zernio-accounts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ZernioDiscoverInputBody"];
-            };
-        };
-        responses: {
             /** @description OK */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ZernioAccountsOutputBody"];
+                    "application/json": components["schemas"]["ZernioSettings"];
                 };
             };
             /** @description Bad Request */
@@ -20620,7 +20636,7 @@ export interface operations {
             };
         };
     };
-    "import-zernio-accounts": {
+    "configure-zernio": {
         parameters: {
             query?: never;
             header?: never;
@@ -20629,7 +20645,157 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ZernioImportInputBody"];
+                "application/json": components["schemas"]["ZernioConfigureInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "disconnect-zernio": {
+        parameters: {
+            query: {
+                workspace_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "complete-zernio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ZernioCompleteInputBody"];
             };
         };
         responses: {
@@ -20639,7 +20805,164 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ZernioAccountsOutputBody"];
+                    "application/json": components["schemas"]["AccountConnectionResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "connect-zernio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ZernioConnectInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZernioConnectOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-zernio-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ZernioProfilesInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZernioProfilesOutputBody"];
                 };
             };
             /** @description Bad Request */

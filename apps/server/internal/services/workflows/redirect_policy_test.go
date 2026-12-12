@@ -10,12 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type redirectTestTransport func(*http.Request) (*http.Response, error)
-
-func (f redirectTestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	return f(req)
-}
-
 func redirectTo(location string) *http.Response {
 	return &http.Response{
 		StatusCode: http.StatusFound,
@@ -37,9 +31,9 @@ func okResponse(body string) *http.Response {
 // netguard validation DNS-free.
 func TestSourceFetchRefusesCredentialedCrossHostRedirect(t *testing.T) {
 	t.Parallel()
-	s, _ := workflowTestService(t, nil)
+	s := NewService(nil, nil, nil)
 	calls := 0
-	s.client = &http.Client{Transport: redirectTestTransport(func(req *http.Request) (*http.Response, error) {
+	s.client = &http.Client{Transport: responseTransport(func(req *http.Request) (*http.Response, error) {
 		calls++
 		resp := redirectTo("https://9.9.9.9/other")
 		resp.Request = req
@@ -53,8 +47,8 @@ func TestSourceFetchRefusesCredentialedCrossHostRedirect(t *testing.T) {
 
 func TestSourceFetchAllowsSameHostHTTPSRedirect(t *testing.T) {
 	t.Parallel()
-	s, _ := workflowTestService(t, nil)
-	s.client = &http.Client{Transport: redirectTestTransport(func(req *http.Request) (*http.Response, error) {
+	s := NewService(nil, nil, nil)
+	s.client = &http.Client{Transport: responseTransport(func(req *http.Request) (*http.Response, error) {
 		var resp *http.Response
 		if req.URL.Path == "/b" {
 			resp = okResponse("release notes")
@@ -84,7 +78,7 @@ func TestHTTPRequestRefusesCredentialedCrossHostRedirect(t *testing.T) {
 	require.NoError(t, err)
 
 	calls := 0
-	s.client = &http.Client{Transport: redirectTestTransport(func(req *http.Request) (*http.Response, error) {
+	s.client = &http.Client{Transport: responseTransport(func(req *http.Request) (*http.Response, error) {
 		calls++
 		resp := redirectTo("https://9.9.9.9/other")
 		resp.Request = req

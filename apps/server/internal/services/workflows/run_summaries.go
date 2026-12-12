@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
@@ -36,22 +35,15 @@ type WorkflowStepSummary struct {
 }
 
 func (s *Service) RunSummaries(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, workflowID string) ([]WorkflowRunSummary, error) {
-	if _, err := s.authorize(ctx, actor, workspaceID, workspaceaccess.LevelRead); err != nil {
-		return nil, err
-	}
-	records := []runRecord{}
-	query := s.db.NewSelect().Model(&records).
-		Column("id", "workflow_id", "workspace_id", "workflow_name", "workflow_revision", "mode", "state", "revision", "definition_json", "current_step_id", "error", "wake_at", "created_at", "updated_at").
-		Where("workspace_id = ?", workspaceID).Order("created_at DESC").Limit(50)
-	if workflowID != "" {
-		query = query.Where("workflow_id = ?", workflowID)
-	}
 	// Extract only the status fields before crossing the database boundary. Keep
 	// result order and JSON value types, including legacy null result lists.
-	query = query.ColumnExpr(`(SELECT COALESCE(jsonb_agg(CASE WHEN jsonb_typeof(value) = 'object'
+	query := s.db.NewSelect().
+		Column("id", "workflow_id", "workspace_id", "workflow_name", "workflow_revision", "mode", "state", "revision", "definition_json", "current_step_id", "error", "wake_at", "created_at", "updated_at").
+		ColumnExpr(`(SELECT COALESCE(jsonb_agg(CASE WHEN jsonb_typeof(value) = 'object'
    THEN jsonb_build_object('step_id', value->'step_id', 'state', value->'state') ELSE value END ORDER BY position), '[]'::jsonb)
    FROM jsonb_array_elements(CASE WHEN jsonb_typeof(results_json) = 'null' THEN '[]'::jsonb ELSE results_json END) WITH ORDINALITY AS result(value, position)) AS results_json`)
-	if err := query.Scan(ctx); err != nil {
+	records, err := s.listRuns(ctx, actor, workspaceID, workflowID, query)
+	if err != nil {
 		return nil, err
 	}
 	result := make([]WorkflowRunSummary, 0, len(records))
@@ -69,14 +61,4 @@ func (s *Service) RunSummaries(ctx context.Context, actor workspaceaccess.ActorF
 		result = append(result, run)
 	}
 	return result, nil
-}
-
-// marshalStepResults encodes step results for results_json. Provider and model
-// output can carry NUL characters, which jsonb cannot store, so they are dropped.
-func marshalStepResults(results any) ([]byte, error) {
-	raw, err := json.Marshal(results)
-	if err != nil {
-		return nil, err
-	}
-	return database.StripJSONNUL(raw), nil
 }

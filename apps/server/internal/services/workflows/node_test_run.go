@@ -23,18 +23,11 @@ func (s *Service) TestNode(ctx context.Context, actor workspaceaccess.ActorFacts
 	if err != nil {
 		return Run{}, err
 	}
-	record, err := s.loadWorkflow(ctx, workspaceID, id)
+	record, draft, err := s.loadDraft(ctx, workspaceID, id, request.ExpectedRevision)
 	if err != nil {
 		return Run{}, err
 	}
-	if record.Revision != request.ExpectedRevision {
-		return Run{}, ErrConflict
-	}
-	workflow, err := decodeWorkflow(record)
-	if err != nil {
-		return Run{}, err
-	}
-	step := findStep(workflow.Definition.Steps, request.StepID)
+	step := findStep(draft.Steps, func(step Step) bool { return step.ID == request.StepID })
 	if step == nil {
 		return Run{}, ErrNotFound
 	}
@@ -60,22 +53,11 @@ func (s *Service) TestNode(ctx context.Context, actor workspaceaccess.ActorFacts
 	prepared := StepResult{StepID: step.ID, Kind: step.Kind, Name: step.Name, State: StateRunning, Inputs: inputs, Output: map[string]any{}, StartedAt: time.Now().UTC()}
 
 	source, _ := request.Data["source"].(map[string]any)
-	return s.admitRun(ctx, record, definition, authority, ModeTest, source, runSeed{results: []StepResult{prepared}})
-}
-
-func findStep(steps []Step, id string) *Step {
-	for _, step := range steps {
-		if step.ID == id {
-			return &step
-		}
-		if match := findStep(step.Then, id); match != nil {
-			return match
-		}
-		if match := findStep(step.Else, id); match != nil {
-			return match
-		}
+	sourceJSON, err := json.Marshal(source)
+	if err != nil {
+		return Run{}, err
 	}
-	return nil
+	return s.admitRun(ctx, record, definition, authority, ModeTest, string(sourceJSON), runSeed{results: []StepResult{prepared}})
 }
 
 // Scope consists only of explicitly supplied input data for this test.

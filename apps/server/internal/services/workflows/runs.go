@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/google/uuid"
@@ -27,25 +28,18 @@ func (s *Service) Start(ctx context.Context, actor workspaceaccess.ActorFacts, w
 	if mode != ModeLive && mode != ModePreview {
 		return Run{}, invalid("choose preview or live execution")
 	}
-	record, err := s.loadWorkflow(ctx, workspaceID, id)
+	record, def, err := s.loadDraft(ctx, workspaceID, id, expected)
 	if err != nil {
 		return Run{}, err
 	}
-	if record.Revision != expected {
-		return Run{}, ErrConflict
-	}
-	item, err := decodeWorkflow(record)
-	if err != nil {
-		return Run{}, err
-	}
-	if err := Validate(item.Definition, true); err != nil {
+	if err := Validate(def, true); err != nil {
 		return Run{}, err
 	}
 	data, err := json.Marshal(source)
 	if err != nil || len(data) > 64*1024 {
 		return Run{}, invalid("sample is too large")
 	}
-	return s.admitRun(ctx, record, item.Definition, authority, mode, source, runSeed{})
+	return s.admitRun(ctx, record, def, authority, mode, string(data), runSeed{})
 }
 
 // runSeed starts a run part-way through its snapshot. A zero seed runs every
@@ -56,21 +50,18 @@ type runSeed struct {
 	revision  int
 }
 
-func (s *Service) admitRun(ctx context.Context, record workflowRecord, definition Definition, authority workspaceaccess.StoredAuthority, mode string, source map[string]any, seed runSeed) (Run, error) {
+func (s *Service) admitRun(ctx context.Context, record workflowRecord, definition Definition, authority workspaceaccess.StoredAuthority, mode, sourceJSON string, seed runSeed) (Run, error) {
 	workspaceID := record.WorkspaceID
 	var run runRecord
-	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := organizationguard.LockWorkspace(ctx, tx, workspaceID); err != nil {
-			return err
-		}
-		count, err := tx.NewSelect().Model((*runRecord)(nil)).Where("workspace_id = ? AND state IN (?)", workspaceID, bun.List([]string{StateQueued, StateRunning, StateWaiting, StateApproval})).Count(ctx)
+	err := organizationguard.WithWorkspace(ctx, s.db, workspaceID, func(ctx context.Context, tx bun.IDB) error {
+		count, err := tx.NewSelect().Model((*runRecord)(nil)).Where("workspace_id = ? AND state IN (?)", workspaceID, bun.List(activeRunStates)).Count(ctx)
 		if err != nil {
 			return err
 		}
 		if count >= maxActiveRuns {
 			return invalid("workspace has reached 1000 active workflow runs")
 		}
-		run, err = s.createSeededRun(ctx, tx, record, definition, authority, mode, source, seed)
+		run, err = createRun(ctx, tx, record, definition, authority, mode, sourceJSON, seed)
 		return err
 	})
 	if err != nil {
@@ -79,11 +70,7 @@ func (s *Service) admitRun(ctx context.Context, record workflowRecord, definitio
 	return decodeRun(run)
 }
 
-func (s *Service) createRun(ctx context.Context, db bun.IDB, workflow workflowRecord, def Definition, authority workspaceaccess.StoredAuthority, mode string, source map[string]any) (runRecord, error) {
-	return s.createSeededRun(ctx, db, workflow, def, authority, mode, source, runSeed{})
-}
-
-func (s *Service) createSeededRun(ctx context.Context, db bun.IDB, workflow workflowRecord, def Definition, authority workspaceaccess.StoredAuthority, mode string, source map[string]any, seed runSeed) (runRecord, error) {
+func createRun(ctx context.Context, db bun.IDB, workflow workflowRecord, def Definition, authority workspaceaccess.StoredAuthority, mode, sourceJSON string, seed runSeed) (runRecord, error) {
 	now := time.Now().UTC()
 	definitionJSON, err := json.Marshal(def)
 	if err != nil {
@@ -93,23 +80,17 @@ func (s *Service) createSeededRun(ctx context.Context, db bun.IDB, workflow work
 	if err != nil {
 		return runRecord{}, err
 	}
-	sourceJSON, err := json.Marshal(source)
+	if seed.remaining == nil {
+		seed.remaining = def.Steps
+	}
+	stepsJSON, err := json.Marshal(seed.remaining)
 	if err != nil {
 		return runRecord{}, err
 	}
-	remaining := def.Steps
-	if seed.remaining != nil {
-		remaining = seed.remaining
+	if seed.results == nil {
+		seed.results = []StepResult{}
 	}
-	stepsJSON, err := json.Marshal(remaining)
-	if err != nil {
-		return runRecord{}, err
-	}
-	results := seed.results
-	if results == nil {
-		results = []StepResult{}
-	}
-	resultsJSON, err := marshalStepResults(results)
+	resultsJSON, err := marshalStepResults(seed.results)
 	if err != nil {
 		return runRecord{}, err
 	}
@@ -120,22 +101,36 @@ func (s *Service) createSeededRun(ctx context.Context, db bun.IDB, workflow work
 			revision = workflow.PublishedRevision
 		}
 	}
-	record := runRecord{ID: uuid.NewString(), WorkflowID: workflow.ID, WorkspaceID: workflow.WorkspaceID, WorkflowName: workflow.Name, WorkflowRevision: revision, Mode: mode, State: StateQueued, Revision: 1, DefinitionJSON: string(definitionJSON), AuthorityJSON: string(authorityJSON), SourceJSON: string(sourceJSON), RemainingJSON: string(stepsJSON), ResultsJSON: string(resultsJSON), CreatedAt: now, UpdatedAt: now}
+	record := runRecord{
+		ID: uuid.NewString(), WorkflowID: workflow.ID, WorkspaceID: workflow.WorkspaceID,
+		WorkflowName: workflow.Name, WorkflowRevision: revision, Mode: mode, State: StateQueued, Revision: 1,
+		DefinitionJSON: string(definitionJSON), AuthorityJSON: string(authorityJSON), SourceJSON: sourceJSON,
+		RemainingJSON: string(stepsJSON), ResultsJSON: string(resultsJSON), CreatedAt: now, UpdatedAt: now,
+	}
 	if _, err := db.NewInsert().Model(&record).Exec(ctx); err != nil {
 		return record, err
 	}
 	return record, enqueueRun(ctx, db, record, now)
 }
-func (s *Service) Runs(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, workflowID string) ([]Run, error) {
+
+func (s *Service) listRuns(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, workflowID string, query *bun.SelectQuery) ([]runRecord, error) {
 	if _, err := s.authorize(ctx, actor, workspaceID, workspaceaccess.LevelRead); err != nil {
 		return nil, err
 	}
-	records := []runRecord{}
-	query := s.db.NewSelect().Model(&records).Where("workspace_id = ?", workspaceID).Order("created_at DESC").Limit(50)
+	var records []runRecord
+	query = query.Model(&records).Where("workspace_id = ?", workspaceID).Order("created_at DESC").Limit(50)
 	if workflowID != "" {
 		query = query.Where("workflow_id = ?", workflowID)
 	}
 	if err := query.Scan(ctx); err != nil {
+		return nil, err
+	}
+	return records, nil
+}
+
+func (s *Service) Runs(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, workflowID string) ([]Run, error) {
+	records, err := s.listRuns(ctx, actor, workspaceID, workflowID, s.db.NewSelect())
+	if err != nil {
 		return nil, err
 	}
 	result := make([]Run, 0, len(records))
@@ -148,50 +143,47 @@ func (s *Service) Runs(ctx context.Context, actor workspaceaccess.ActorFacts, wo
 	}
 	return result, nil
 }
+
 func (s *Service) GetRun(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, id string) (Run, error) {
 	if _, err := s.authorize(ctx, actor, workspaceID, workspaceaccess.LevelRead); err != nil {
 		return Run{}, err
 	}
-	var record runRecord
-	err := s.db.NewSelect().Model(&record).Where("id = ? AND workspace_id = ?", id, workspaceID).Scan(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Run{}, ErrNotFound
-	}
+	record, err := s.loadRun(ctx, workspaceID, id)
 	if err != nil {
 		return Run{}, err
 	}
 	return decodeRun(record)
 }
+
+func (s *Service) loadRun(ctx context.Context, workspaceID, id string) (runRecord, error) {
+	var record runRecord
+	err := s.db.NewSelect().Model(&record).Where("id = ? AND workspace_id = ?", id, workspaceID).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return record, ErrNotFound
+	}
+	return record, err
+}
+
 func (s *Service) Cancel(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, id string, expected int) (Run, error) {
 	if _, err := s.authorize(ctx, actor, workspaceID, workspaceaccess.LevelAdminister); err != nil {
 		return Run{}, err
 	}
 	var cancelled runRecord
-	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := organizationguard.LockWorkspace(ctx, tx, workspaceID); err != nil {
-			return err
-		}
-		err := tx.NewUpdate().Model(&cancelled).Set("state = ?, revision = revision + 1, wake_at = NULL, updated_at = ?", StateCancelled, time.Now().UTC()).
-			Where("id = ? AND workspace_id = ? AND revision = ? AND state IN (?)", id, workspaceID, expected, bun.List([]string{StateQueued, StateRunning, StateWaiting, StateApproval})).Returning("*").Scan(ctx)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrState
-		}
+	err := organizationguard.WithWorkspace(ctx, s.db, workspaceID, func(ctx context.Context, tx bun.IDB) error {
+		runs, err := s.cancelActiveRuns(ctx, tx, workspaceID, tx.NewUpdate().Where("id = ? AND revision = ?", id, expected))
 		if err != nil {
 			return err
 		}
-		// The returned row is the one just cancelled; its stored results still
-		// describe the parked step, which is what notice resolution needs.
-		if step, ok := parkedApproval(decodeRunResults(cancelled)); ok {
-			return s.enqueueApprovalNotice(ctx, tx, cancelled, step.StepID, "resolved")
+		if len(runs) != 1 {
+			return ErrState
 		}
+		cancelled = runs[0]
 		return nil
 	})
 	if err != nil {
 		return Run{}, err
 	}
-	// Cancelling is also how an approval is declined, so the approvers must
-	// hear that their wait is over. Today they hear nothing at all.
-	s.resolveApprovalNoticesAfterDecision(ctx, cancelled)
+	s.tryApprovalNotice(ctx, cancelled, "resolved")
 	if stopper, ok := s.actions.(ReplyStopper); ok {
 		authority, err := s.authorize(ctx, actor, workspaceID, workspaceaccess.LevelAdminister)
 		if err != nil {
@@ -205,17 +197,24 @@ func (s *Service) Cancel(ctx context.Context, actor workspaceaccess.ActorFacts, 
 	return s.GetRun(ctx, actor, workspaceID, id)
 }
 
+func findResult(results []StepResult, stepID string) *StepResult {
+	for i := range results {
+		if results[i].StepID == stepID {
+			return &results[i]
+		}
+	}
+	return nil
+}
+
 // Approve binds approval to the current native publication revision. The next
 // scheduling command receives that revision and rejects intervening edits.
-// Deciding a parked approval is its own level: a client is trusted with the
-// decision without being trusted to administer the workspace.
 func (s *Service) Approve(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, id string, expected, publicationRevision int, replyText ...string) (Run, error) {
 	authority, err := s.authorize(ctx, actor, workspaceID, workspaceaccess.LevelApprove)
 	if err != nil {
 		return Run{}, err
 	}
-	var record runRecord
-	if err := s.db.NewSelect().Model(&record).Where("id = ? AND workspace_id = ?", id, workspaceID).Scan(ctx); err != nil {
+	record, err := s.loadRun(ctx, workspaceID, id)
+	if err != nil {
 		return Run{}, ErrNotFound
 	}
 	if record.State != StateApproval || record.Revision != expected {
@@ -225,67 +224,81 @@ func (s *Service) Approve(ctx context.Context, actor workspaceaccess.ActorFacts,
 	if err != nil {
 		return Run{}, err
 	}
-	index := -1
-	for i, step := range run.Steps {
-		if step.StepID == record.CurrentStepID {
-			index = i
-			break
-		}
-	}
-	if index < 0 {
+	step := findResult(run.Steps, record.CurrentStepID)
+	if step == nil {
 		return Run{}, ErrState
 	}
-	step := run.Steps[index]
 	if s.actions == nil {
 		return Run{}, errors.New("native workflow actions are unavailable")
 	}
-	if step.Kind == KindCommentReply || step.Kind == KindPrivateReply {
-		return s.approveCommentReply(ctx, actor, authority, record, run, index, replyText)
+	if isCommentReply(step.Kind) {
+		if _, err := s.authorize(ctx, actor, workspaceID, workspaceaccess.LevelAdminister); err != nil {
+			return Run{}, err
+		}
+		inputs := map[string]any{}
+		maps.Copy(inputs, step.Inputs)
+		inputs["approved"] = true
+		inputs["workflow_id"] = record.WorkflowID
+		if len(replyText) > 0 {
+			inputs["text"] = replyText[0]
+		}
+		effect, err := s.actions.Execute(ctx, EffectRequest{Kind: step.Kind, Inputs: inputs, Authority: authority, RunID: id, StepID: step.StepID})
+		if err != nil {
+			return Run{}, err
+		}
+		if effect.Stop {
+			return s.Cancel(ctx, actor, workspaceID, id, expected)
+		}
+		// The native receipt must confirm delivery before this step can advance.
+		step.Inputs["text"] = effect.Output["text"]
+		step.Output = effect.Output
+		step.State = StateQueued
+	} else {
+		inputs := map[string]any{"publication_id": step.Inputs["publication_id"], "revision": publicationRevision}
+		approved, err := s.actions.Execute(ctx, EffectRequest{Kind: KindApproval, Inputs: inputs, Authority: authority, RunID: id, StepID: step.StepID, ExpiresAt: record.CreatedAt.Add(MaxRunAge)})
+		if err != nil {
+			return Run{}, err
+		}
+		now := time.Now().UTC()
+		step.Output = approved.Output
+		step.Output["approved_by"] = actor.UserID
+		step.State = StateSucceeded
+		step.CompletedAt = &now
 	}
-
-	inputs := map[string]any{"publication_id": step.Inputs["publication_id"], "revision": publicationRevision}
-	if s.actions == nil {
-		return Run{}, errors.New("native workflow actions are unavailable")
-	}
-	approved, err := s.actions.Execute(ctx, EffectRequest{Kind: KindApproval, Inputs: inputs, Authority: authority, RunID: id, StepID: step.StepID, ExpiresAt: record.CreatedAt.Add(MaxRunAge)})
-	if err != nil {
-		return Run{}, err
-	}
-	if err := s.resumeApprovedRun(ctx, record, run, index, approved, actor.UserID); err != nil {
+	if err := s.resumeApprovedRun(ctx, record, run.Steps, step.State == StateSucceeded); err != nil {
 		return Run{}, err
 	}
 	return s.GetRun(ctx, actor, workspaceID, id)
 }
-func (s *Service) resumeApprovedRun(ctx context.Context, record runRecord, run Run, index int, approved EffectResult, reviewerID string) error {
-	id, workspaceID, expected := record.ID, record.WorkspaceID, record.Revision
-	step := run.Steps[index]
-	now := time.Now().UTC()
-	approved.Output["approved_by"] = reviewerID
-	step.Output = approved.Output
-	step.State = StateSucceeded
-	step.CompletedAt = &now
-	run.Steps[index] = step
-	resultsJSON, err := marshalStepResults(run.Steps)
+
+func (s *Service) resumeApprovedRun(ctx context.Context, record runRecord, results []StepResult, advance bool) error {
+	resultsJSON, err := marshalStepResults(results)
 	if err != nil {
 		return err
 	}
-	var remaining []Step
-	if err := json.Unmarshal([]byte(record.RemainingJSON), &remaining); err != nil {
-		return err
-	}
-	if len(remaining) == 0 || remaining[0].ID != step.StepID {
-		return ErrState
-	}
-	remainingJSON, err := json.Marshal(remaining[1:])
-	if err != nil {
-		return err
-	}
-	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := organizationguard.LockWorkspace(ctx, tx, workspaceID); err != nil {
+	var remainingJSON []byte
+	if advance {
+		var remaining []Step
+		if err := json.Unmarshal([]byte(record.RemainingJSON), &remaining); err != nil {
 			return err
 		}
-		result, err := tx.NewUpdate().Model((*runRecord)(nil)).Set("state = ?, results_json = ?, remaining_json = ?, current_step_id = '', revision = revision + 1, updated_at = ?", StateQueued, string(resultsJSON), string(remainingJSON), now).
-			Where("id = ? AND workspace_id = ? AND revision = ? AND state = ?", id, workspaceID, expected, StateApproval).Exec(ctx)
+		if len(remaining) == 0 || remaining[0].ID != record.CurrentStepID {
+			return ErrState
+		}
+		remainingJSON, err = json.Marshal(remaining[1:])
+		if err != nil {
+			return err
+		}
+	}
+	now := time.Now().UTC()
+	err = organizationguard.WithWorkspace(ctx, s.db, record.WorkspaceID, func(ctx context.Context, tx bun.IDB) error {
+		update := tx.NewUpdate().Model((*runRecord)(nil)).
+			Set("state = ?, results_json = ?, revision = revision + 1, updated_at = ?", StateQueued, string(resultsJSON), now).
+			Where("id = ? AND workspace_id = ? AND revision = ? AND state = ?", record.ID, record.WorkspaceID, record.Revision, StateApproval)
+		if advance {
+			update = update.Set("remaining_json = ?, current_step_id = ''", string(remainingJSON))
+		}
+		result, err := update.Exec(ctx)
 		if err != nil {
 			return err
 		}
@@ -293,7 +306,7 @@ func (s *Service) resumeApprovedRun(ctx context.Context, record runRecord, run R
 			return ErrState
 		}
 		record.Revision++
-		if err := s.enqueueApprovalNotice(ctx, tx, record, step.StepID, "resolved"); err != nil {
+		if err := s.enqueueApprovalNotice(ctx, tx, record, record.CurrentStepID, "resolved"); err != nil {
 			return err
 		}
 		return enqueueRun(ctx, tx, record, now)
@@ -301,11 +314,18 @@ func (s *Service) resumeApprovedRun(ctx context.Context, record runRecord, run R
 	if err != nil {
 		return err
 	}
-	// The other approvers are still holding an item that says the wait is open,
-	// with a button that would now answer ErrState. Resolving it is a courtesy
-	// that must not undo a committed decision, so it runs after the commit.
-	s.resolveApprovalNoticesAfterDecision(ctx, record)
+	s.tryApprovalNotice(ctx, record, "resolved")
 	return nil
+}
+
+// marshalStepResults encodes step results for results_json. Provider and model
+// output can carry NUL characters, which jsonb cannot store, so they are dropped.
+func marshalStepResults(results []StepResult) ([]byte, error) {
+	raw, err := json.Marshal(results)
+	if err != nil {
+		return nil, err
+	}
+	return database.StripJSONNUL(raw), nil
 }
 
 func decodeRun(record runRecord) (Run, error) {
@@ -324,75 +344,25 @@ func decodeRun(record runRecord) (Run, error) {
 // CancelCommentReplyRuns is the internal workflow half of Inbox takeover. The
 // engagement owner supplies only runs holding native claims for that comment.
 func (s *Service) CancelCommentReplyRuns(ctx context.Context, tx bun.Tx, workspaceID string, ids []string) error {
+	_, err := s.cancelActiveRuns(ctx, tx, workspaceID, tx.NewUpdate().Where("id IN (?)", bun.List(ids)))
+	return err
+}
+
+func (s *Service) cancelActiveRuns(ctx context.Context, tx bun.IDB, workspaceID string, update *bun.UpdateQuery) ([]runRecord, error) {
 	var runs []runRecord
-	if err := tx.NewSelect().Model(&runs).Where("workspace_id = ? AND id IN (?) AND state IN (?)", workspaceID, bun.List(ids), bun.List([]string{StateQueued, StateRunning, StateWaiting, StateApproval})).Scan(ctx); err != nil {
-		return err
+	err := update.Model((*runRecord)(nil)).
+		Set("state = ?, revision = revision + 1, wake_at = NULL, updated_at = ?", StateCancelled, time.Now().UTC()).
+		Where("workspace_id = ? AND state IN (?)", workspaceID, bun.List(activeRunStates)).
+		Returning("id, workspace_id, current_step_id, results_json").Scan(ctx, &runs)
+	if err != nil {
+		return nil, err
 	}
 	for _, run := range runs {
-		if _, err := tx.NewUpdate().Model(&run).Set("state = ?, revision = revision + 1, wake_at = NULL,updated_at = ?", StateCancelled, time.Now().UTC()).WherePK().Exec(ctx); err != nil {
-			return err
-		}
 		if step, ok := parkedApproval(decodeRunResults(run)); ok {
-			run.State = StateCancelled
 			if err := s.enqueueApprovalNotice(ctx, tx, run, step.StepID, "resolved"); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
-	return nil
-}
-
-func (s *Service) approveCommentReply(ctx context.Context, actor workspaceaccess.ActorFacts, authority workspaceaccess.StoredAuthority, record runRecord, run Run, index int, replyText []string) (Run, error) {
-	id, workspaceID, expected := record.ID, record.WorkspaceID, record.Revision
-	step := run.Steps[index]
-
-	if _, err := s.authorize(ctx, actor, workspaceID, workspaceaccess.LevelAdminister); err != nil {
-		return Run{}, err
-	}
-	inputs := map[string]any{}
-	for key, value := range step.Inputs {
-		inputs[key] = value
-	}
-	inputs["approved"] = true
-	inputs["workflow_id"] = record.WorkflowID
-	if len(replyText) > 0 {
-		inputs["text"] = replyText[0]
-	}
-	effect, err := s.actions.Execute(ctx, EffectRequest{Kind: step.Kind, Inputs: inputs, Authority: authority, RunID: id, StepID: step.StepID})
-	if err != nil {
-		return Run{}, err
-	}
-	if effect.Stop {
-		return s.Cancel(ctx, actor, workspaceID, id, expected)
-	}
-	step.Inputs["text"] = effect.Output["text"]
-	step.Output = effect.Output
-	step.State = StateQueued
-	run.Steps[index] = step
-	raw, err := marshalStepResults(run.Steps)
-	if err != nil {
-		return Run{}, err
-	}
-	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := organizationguard.LockWorkspace(ctx, tx, workspaceID); err != nil {
-			return err
-		}
-		updated, err := tx.NewUpdate().Model((*runRecord)(nil)).Set("state = ?, results_json = ?, revision = revision + 1, updated_at = ?", StateQueued, string(raw), time.Now().UTC()).Where("id = ? AND workspace_id = ? AND revision = ? AND state = ?", id, workspaceID, expected, StateApproval).Exec(ctx)
-		if err != nil {
-			return err
-		}
-		if n, _ := updated.RowsAffected(); n != 1 {
-			return ErrState
-		}
-		record.Revision++
-		if err := s.enqueueApprovalNotice(ctx, tx, record, step.StepID, "resolved"); err != nil {
-			return err
-		}
-		return enqueueRun(ctx, tx, record, time.Now().UTC())
-	})
-	if err != nil {
-		return Run{}, err
-	}
-	s.resolveApprovalNoticesAfterDecision(ctx, record)
-	return s.GetRun(ctx, actor, workspaceID, id)
+	return runs, nil
 }

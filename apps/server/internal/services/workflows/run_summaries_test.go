@@ -13,7 +13,7 @@ import (
 
 func TestRunSummariesPreserveStoredHistoryAndBoundaries(t *testing.T) {
 	t.Parallel()
-	s, actor := workflowTestServiceWithDB(t, nil, newWorkflowSchemaTestDB(t))
+	s, actor := workflowTestService(t, nil)
 	workflow := saveTestWorkflow(t, s, actor, []Step{{ID: "draft", Kind: KindDraft, Inputs: map[string]Value{"text": literal("Original")}}})
 	definition, err := json.Marshal(workflow.Definition)
 	require.NoError(t, err)
@@ -61,7 +61,7 @@ func TestRunSummariesPreserveStoredHistoryAndBoundaries(t *testing.T) {
 
 func TestRunSummariesKeepJSONStatusTypesAndOrder(t *testing.T) {
 	t.Parallel()
-	s, actor := workflowTestServiceWithDB(t, nil, newWorkflowSchemaTestDB(t))
+	s, actor := workflowTestService(t, nil)
 	workflow := saveTestWorkflow(t, s, actor, []Step{{ID: "draft", Kind: KindDraft, Inputs: map[string]Value{"text": literal("Test")}}})
 	run, err := s.Start(t.Context(), actor, "ws", workflow.ID, ModePreview, nil, workflow.Revision)
 	require.NoError(t, err)
@@ -93,7 +93,7 @@ func TestRunSummariesKeepJSONStatusTypesAndOrder(t *testing.T) {
 	}
 
 	// jsonb cannot hold NUL; step results drop it before they are stored.
-	stored, err := marshalStepResults([]map[string]any{{"step_id": "雪\x00", "state": "succeeded", "output": map[string]string{"body": "a\x00b"}}})
+	stored, err := marshalStepResults([]StepResult{{StepID: "雪\x00", State: "succeeded", Output: map[string]any{"body": "a\x00b"}}})
 	require.NoError(t, err)
 	_, err = s.db.NewUpdate().Model((*runRecord)(nil)).Set("results_json = ?", string(stored)).Where("id = ?", run.ID).Exec(t.Context())
 	require.NoError(t, err)

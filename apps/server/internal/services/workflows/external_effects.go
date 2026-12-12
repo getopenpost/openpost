@@ -51,10 +51,7 @@ func (s *Service) externalEffect(ctx context.Context, record runRecord, step Ste
 	now := time.Now().UTC()
 	effect := externalEffectRecord{RunID: record.ID, StepID: step.ID, WorkspaceID: record.WorkspaceID, Kind: step.Kind, State: StateRunning, OutputJSON: "{}", CreatedAt: now, UpdatedAt: now}
 	var claimed bool
-	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := organizationguard.LockWorkspace(ctx, tx, record.WorkspaceID); err != nil {
-			return err
-		}
+	err := organizationguard.WithWorkspace(ctx, s.db, record.WorkspaceID, func(ctx context.Context, tx bun.IDB) error {
 		active, err := tx.NewSelect().Model((*runRecord)(nil)).Where("id = ? AND state = ? AND lease_token = ?", record.ID, StateRunning, record.LeaseToken).Exists(ctx)
 		if err != nil {
 			return err
@@ -158,10 +155,7 @@ func (s *Service) reserveAIUsage(ctx context.Context, usage *usageRecord) error 
 	if !s.aiEnabled {
 		return errors.New("workflow AI is disabled")
 	}
-	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := organizationguard.LockWorkspace(ctx, tx, usage.WorkspaceID); err != nil {
-			return err
-		}
+	return organizationguard.WithWorkspace(ctx, s.db, usage.WorkspaceID, func(ctx context.Context, tx bun.IDB) error {
 		if s.aiMonthlyCalls > 0 {
 			now := usage.CreatedAt
 			month := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)

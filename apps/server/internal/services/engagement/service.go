@@ -1714,20 +1714,11 @@ func (s *Service) SetEngagementState(ctx context.Context, actor Actor, workspace
 				query = query.Set("archived_at = NULL")
 			}
 		}
-		_, err = query.Exec(txCtx)
-		if err != nil {
-			return err
-		}
 		var items []models.EngagementItem
-		if err = tx.NewSelect().Model(&items).Where("workspace_id=? AND id IN (?)", workspaceID, bun.List(ids)).Scan(txCtx); err != nil {
+		if err = query.Returning("id, deleted_at").Scan(txCtx, &items); err != nil {
 			return err
 		}
-		for _, item := range items {
-			if err = appendEngagementChange(txCtx, tx, item); err != nil {
-				return err
-			}
-		}
-		return nil
+		return recordEngagementStateChanges(txCtx, tx, actor, workspaceID, items, read != nil && *read)
 	})
 }
 

@@ -10,6 +10,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/inboxchanges"
+	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/textsearch"
@@ -234,7 +235,13 @@ func (s *Service) SetConversationState(ctx context.Context, actor Actor, workspa
 		if rows == 0 {
 			return ErrNotFound
 		}
-		return inboxchanges.Append(txCtx, tx, workspaceID, inboxchanges.Change{Kind: "conversation", ConversationID: conversationID})
+		if err := inboxchanges.Append(txCtx, tx, workspaceID, inboxchanges.Change{Kind: "conversation", ConversationID: conversationID}); err != nil {
+			return err
+		}
+		if read != nil && *read {
+			return notifications.MarkConversationRead(txCtx, tx, actor.UserID, workspaceID, conversationID)
+		}
+		return nil
 	})
 }
 

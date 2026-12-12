@@ -67,7 +67,6 @@ type PendingEvent = {
   properties: Record<string, unknown>;
 };
 
-type PendingPageView = { pathname: string };
 type PendingException = { error: Error; properties: Record<string, unknown> };
 type BrowserCaptureEvent = {
   event: string;
@@ -83,41 +82,26 @@ const resizeObserverDeliveryWarnings = new Set([
 ]);
 const contentlessScriptErrors = new Set(["script error", "script error."]);
 
-function warningMessageOf(value: unknown): string | null {
-  if (typeof value === "string") return value;
-  if (value instanceof Error) return value.message ?? null;
-  if (typeof DOMException !== "undefined" && value instanceof DOMException) {
-    return value.message ?? null;
-  }
-  return null;
+function isErrorObject(value: unknown): value is Error | DOMException {
+  return (
+    value instanceof Error || (typeof DOMException !== "undefined" && value instanceof DOMException)
+  );
 }
 
-/**
- * Benign browser delivery noise with no actionable stack: ResizeObserver
- * undelivered-notification warnings, and contentless cross-origin
- * "Script error." reports. Both lack stacks, so PostHog fuses them into one
- * noisy issue across unrelated routes. Drop them at every capture entry
- * point; real failures always carry an error object or a stack.
- *
- * ResizeObserver warnings are never real app throws, so they are dropped
- * whether they arrive as a bare message or attached to an error object.
- * "Script error." is only dropped when contentless (a bare string with no
- * error object); a real Error with a stack is still captured.
- */
+// ResizeObserver warnings are delivery noise even with an error object.
+// Only drop a cross-origin "Script error." when it has no error object.
 function isResizeObserverWarning(value: unknown): boolean {
-  const message = warningMessageOf(value);
-  return !!message && resizeObserverDeliveryWarnings.has(message.trim());
-}
-
-function isContentlessScriptError(value: unknown): boolean {
-  if (typeof value !== "string") return false;
-  return contentlessScriptErrors.has(value.trim().toLowerCase());
+  const message = isErrorObject(value) ? value.message : value;
+  return typeof message === "string" && resizeObserverDeliveryWarnings.has(message.trim());
 }
 
 function isBenignBrowserWarning(value: unknown): boolean {
-  if (isResizeObserverWarning(value)) return true;
-  return isContentlessScriptError(value);
+  return (
+    isResizeObserverWarning(value) ||
+    (typeof value === "string" && contentlessScriptErrors.has(value.trim().toLowerCase()))
+  );
 }
+
 const telemetryPreferenceVersion = "v1";
 const telemetryPreferenceMaxAgeSeconds = 365 * 24 * 60 * 60;
 
@@ -135,7 +119,6 @@ export class BrowserTelemetry {
   private sdkLoadAttempts = 0;
   private sdkRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private configured = false;
-  private configResolved = false;
   private disabled = false;
   private config: BrowserTelemetryConfig | null = null;
   private preference: TelemetryPreferenceStatus = "unavailable";
@@ -144,7 +127,7 @@ export class BrowserTelemetry {
   private pendingUserID: string | null = null;
   private pendingInstanceAdmin = false;
   private pendingEvents: PendingEvent[] = [];
-  private pendingPageViews: PendingPageView[] = [];
+  private pendingPageViews: string[] = [];
   private pendingExceptions: PendingException[] = [];
   private capturedErrors = new WeakSet<object>();
   private currentPagePath: string | null = null;
@@ -165,6 +148,21 @@ export class BrowserTelemetry {
     return this.loadedSDK;
   }
 
+  // Only for best-effort calls. Identity failures must still disable capture.
+  private trySDK(action: (sdk: BrowserSDK) => void): void {
+    try {
+      action(this.sdk);
+    } catch {
+      // Optional telemetry cannot change product outcomes.
+    }
+  }
+
+  private get consentedMode() {
+    return this.preference === "persistent" || this.preference === "cookieless"
+      ? this.preference
+      : undefined;
+  }
+
   private loadSDK(): void {
     if (this.loadingSDK || typeof this.sdkSource !== "function" || this.sdkLoadAttempts >= 4)
       return;
@@ -177,11 +175,7 @@ export class BrowserTelemetry {
       .catch(() => {
         // Only consented activity remains buffered. A temporary failed download
         // must not discard the intent events that make conversion measurable.
-        if (
-          this.sdkLoadAttempts < 4 &&
-          !this.disabled &&
-          (this.preference === "persistent" || this.preference === "cookieless")
-        ) {
+        if (this.sdkLoadAttempts < 4 && !this.disabled && this.consentedMode) {
           this.sdkRetryTimer = setTimeout(
             () => {
               this.sdkRetryTimer = null;
@@ -203,11 +197,8 @@ export class BrowserTelemetry {
 
   private canQueueCapture(): boolean {
     return (
-      !this.configResolved ||
-      Boolean(
-        (this.loadingSDK || this.sdkRetryTimer !== null) &&
-        (this.preference === "persistent" || this.preference === "cookieless"),
-      )
+      !this.config ||
+      Boolean(this.consentedMode && (this.loadingSDK || this.sdkRetryTimer !== null))
     );
   }
 
@@ -215,14 +206,11 @@ export class BrowserTelemetry {
     if (!this.runtimeAvailable()) return;
     this.cancelSDKRetry();
     if (!this.loadingSDK) this.sdkLoadAttempts = 0;
-    this.configResolved = true;
     this.config = config;
     if (!config.enabled || !config.projectToken?.trim() || !config.apiHost?.trim()) {
       this.disabled = true;
       this.setPreferenceStatus("unavailable");
-      this.pendingEvents = [];
-      this.pendingPageViews = [];
-      this.pendingExceptions = [];
+      this.clearPendingCapture();
       if (this.configured) this.stopSDKCapture();
       return;
     }
@@ -232,16 +220,10 @@ export class BrowserTelemetry {
       ? "off"
       : (this.preferenceStore.read() ?? "undecided");
     this.setPreferenceStatus(preference);
-    if (preference === "off") {
+    if (preference === "off" || preference === "undecided") {
       this.disabled = true;
       if (this.configured) this.stopSDKCapture();
-      this.preferenceStore.clearSDKState(config.projectToken.trim());
-      this.clearPendingCapture();
-      return;
-    }
-    if (preference === "undecided") {
-      this.disabled = true;
-      if (this.configured) this.stopSDKCapture();
+      if (preference === "off") this.preferenceStore.clearSDKState(config.projectToken.trim());
       this.clearPendingCapture();
       return;
     }
@@ -296,16 +278,7 @@ export class BrowserTelemetry {
         preference === "persistent" && config.surface === "app" ? "identified_only" : "never",
       respect_dnt: true,
     });
-    this.sdk.register(
-      compactProperties({
-        surface: config.surface,
-        environment: config.environment,
-        edition: config.edition,
-        version: config.version,
-        revision: config.revision,
-        analytics_mode: preference,
-      }),
-    );
+    this.sdk.register(this.deploymentProperties(config, preference));
     this.configured = true;
     this.disabled = false;
 
@@ -314,26 +287,15 @@ export class BrowserTelemetry {
         isInstanceAdmin: this.pendingInstanceAdmin,
       });
     }
-    for (const event of this.pendingEvents.splice(0)) {
-      try {
-        this.sdk.capture(event.name, event.properties);
-      } catch {
-        /* Optional telemetry cannot change product outcomes. */
-      }
+    for (const { name, properties } of this.pendingEvents.splice(0)) {
+      this.trySDK((sdk) => sdk.capture(name, properties));
     }
     const pendingPageViews = this.pendingPageViews.splice(0);
-    for (const pageView of pendingPageViews) {
-      this.capturePageView(pageView.pathname);
-    }
-    for (const exception of this.pendingExceptions.splice(0)) {
-      try {
-        this.sdk.captureException(exception.error, {
-          ...this.deploymentProperties(),
-          ...exception.properties,
-        });
-      } catch {
-        /* Optional telemetry. */
-      }
+    for (const pathname of pendingPageViews) this.capturePageView(pathname);
+    for (const { error, properties } of this.pendingExceptions.splice(0)) {
+      this.trySDK((sdk) =>
+        sdk.captureException(error, { ...this.deploymentProperties(), ...properties }),
+      );
     }
     if (this.requestedPagePath && pendingPageViews.length === 0) {
       this.capturePageView(this.requestedPagePath);
@@ -354,11 +316,7 @@ export class BrowserTelemetry {
         this.pendingEvents.push({ name, properties });
       return;
     }
-    try {
-      this.sdk.capture(name, properties);
-    } catch {
-      /* Optional telemetry cannot change product outcomes. */
-    }
+    this.trySDK((sdk) => sdk.capture(name, properties));
   }
 
   capturePageView(pathname: string, _title?: string): void {
@@ -369,25 +327,19 @@ export class BrowserTelemetry {
     if (this.disabled) return;
     if (!this.configured) {
       if (this.canQueueCapture() && this.pendingPageViews.length < maxPendingEvents) {
-        this.pendingPageViews.push({ pathname });
+        this.pendingPageViews.push(pathname);
       }
       return;
     }
     this.previousPagePath = this.currentPagePath;
     this.currentPagePath = path;
-    try {
-      this.sdk.capture("$pageview", {
-        $current_url: `${window.location.origin}${path}`,
-        path,
-      });
-    } catch {
-      /* Optional page tracking. */
-    }
+    this.trySDK((sdk) =>
+      sdk.capture("$pageview", { $current_url: `${window.location.origin}${path}`, path }),
+    );
   }
 
   private sanitizeBrowserEvent(event: BrowserCaptureEvent | null): BrowserCaptureEvent | null {
-    if (this.disabled || (this.preference !== "persistent" && this.preference !== "cookieless"))
-      return null;
+    if (this.disabled || !this.consentedMode) return null;
     if (!event?.properties) return event;
     const fallbackPath = this.currentPagePath ?? "/unknown";
     const currentPath = routeTemplateForEvent(event.properties, this.routeTemplates, fallbackPath);
@@ -465,27 +417,23 @@ export class BrowserTelemetry {
     this.restoreDeploymentProperties();
   }
 
-  private deploymentProperties(): Record<string, unknown> {
+  private deploymentProperties(
+    config = this.config,
+    mode = this.consentedMode,
+  ): Record<string, unknown> {
     return compactProperties({
-      surface: this.config?.surface,
-      environment: this.config?.environment,
-      edition: this.config?.edition,
-      version: this.config?.version,
-      revision: this.config?.revision,
-      analytics_mode:
-        this.preference === "persistent" || this.preference === "cookieless"
-          ? this.preference
-          : undefined,
+      surface: config?.surface,
+      environment: config?.environment,
+      edition: config?.edition,
+      version: config?.version,
+      revision: config?.revision,
+      analytics_mode: mode,
     });
   }
 
   private restoreDeploymentProperties(): void {
     if (!this.configured) return;
-    try {
-      this.sdk.register(this.deploymentProperties());
-    } catch {
-      // Identity flows must survive SDK registration failures.
-    }
+    this.trySDK((sdk) => sdk.register(this.deploymentProperties()));
   }
 
   captureException(error: unknown, properties: Record<string, unknown> = {}): void {
@@ -508,11 +456,7 @@ export class BrowserTelemetry {
       }
       return;
     }
-    try {
-      this.sdk.captureException(sanitized, compacted);
-    } catch {
-      /* Never capture a telemetry failure through itself. */
-    }
+    this.trySDK((sdk) => sdk.captureException(sanitized, compacted));
   }
 
   requestHeaders(): Record<string, string> {
@@ -530,11 +474,8 @@ export class BrowserTelemetry {
   }
 
   private stopSDKCapture(): void {
-    try {
-      this.sdk.opt_out_capturing();
-    } catch {
-      // The before_send guard also prevents capture after local disablement.
-    }
+    // The before_send guard also prevents capture after local disablement.
+    this.trySDK((sdk) => sdk.opt_out_capturing());
   }
 
   preferenceStatus(): TelemetryPreferenceStatus {
@@ -553,11 +494,7 @@ export class BrowserTelemetry {
       // alone only clears identity and would leave queued batches to flush.
       this.clearPendingCapture();
       this.stopSDKCapture();
-      try {
-        this.sdk.reset();
-      } catch {
-        /* Consent revocation must complete even if SDK storage fails. */
-      }
+      this.trySDK((sdk) => sdk.reset());
       if (this.config?.projectToken) {
         this.preferenceStore.clearSDKState(this.config.projectToken.trim());
       }
@@ -681,7 +618,6 @@ function formatConsoleErrorArg(value: unknown): string {
   if (typeof value === "number" || typeof value === "boolean" || value == null) {
     return String(value);
   }
-  if (value instanceof Error) return `${value.name}: ${value.message}`;
   try {
     const serialized = JSON.stringify(value);
     return typeof serialized === "string" ? serialized : "[unserializable]";
@@ -706,19 +642,11 @@ export function installConsoleErrorBridge(
   const bridged = (...args: unknown[]) => {
     original.apply(target, args);
     if (capturing || args.length === 0) return;
-    const [first, ...rest] = args;
-    const originalError = args.find(
-      (value) =>
-        value instanceof Error ||
-        (typeof DOMException !== "undefined" && value instanceof DOMException),
-    );
+    const originalError = args.find(isErrorObject);
     if (originalError && isResizeObserverWarning(originalError)) return;
     const error =
       originalError ??
-      new Error(
-        [formatConsoleErrorArg(first), ...rest.map(formatConsoleErrorArg)].join(" ").trim() ||
-          "Console error",
-      );
+      new Error(args.map(formatConsoleErrorArg).join(" ").trim() || "Console error");
     if (!originalError && isBenignBrowserWarning(error.message)) return;
     capturing = true;
     try {
@@ -749,7 +677,7 @@ export function installGlobalErrorCapture(): () => void {
   };
   const onUnhandledRejection = (event: PromiseRejectionEvent) => {
     if (event.defaultPrevented) return;
-    if (isResizeObserverWarning(event.reason) || isContentlessScriptError(event.reason)) return;
+    if (isBenignBrowserWarning(event.reason)) return;
     captureClientException(event.reason, {
       error_boundary: "unhandled_rejection",
       ...chunkFailureDiagnostics(event.reason),
@@ -941,7 +869,7 @@ function sanitizeSDKProperties(
  * application identifiers (distinct IDs, session/window IDs, workspace or
  * job IDs) are intentionally absent: they have separate privacy policies.
  */
-const clickIdentifierDenylist = [
+const clickIdentifiers = [
   "fbclid",
   "gclid",
   "gclsrc",
@@ -960,24 +888,10 @@ const clickIdentifierDenylist = [
   "sccid",
   "irclid",
   "_kx",
-  "$initial_fbclid",
-  "$initial_gclid",
-  "$initial_gclsrc",
-  "$initial_dclid",
-  "$initial_gbraid",
-  "$initial_wbraid",
-  "$initial_msclkid",
-  "$initial_ttclid",
-  "$initial_twclid",
-  "$initial_li_fat_id",
-  "$initial_igshid",
-  "$initial_mc_cid",
-  "$initial_rdt_cid",
-  "$initial_kx",
-  "$initial_epik",
-  "$initial_qclid",
-  "$initial_sccid",
-  "$initial_irclid",
+];
+const clickIdentifierDenylist = [
+  ...clickIdentifiers,
+  ...clickIdentifiers.map((key) => (key === "_kx" ? "$initial_kx" : `$initial_${key}`)),
 ];
 
 function looksLikeURL(value: string): boolean {
@@ -1123,7 +1037,7 @@ function scrubStackURL(value: string): string {
 function scrubSensitiveText(value: string): string {
   return value
     .replace(/([?&](?:token|code|secret|key|signature|state)=)[^&\s)]+/gi, "$1[redacted]")
-    .replace(/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/gi, "Bearer [redacted]")
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [redacted]")
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[redacted-email]");
 }
 

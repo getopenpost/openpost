@@ -6,7 +6,7 @@ import {
   isChunkLoadError,
   isUnsupportedBrowserError,
   type ChunkRecoveryBudget,
-  type ManualRecoveryInfo,
+  type ChunkRecoveryOptions,
 } from "./chunk-recovery";
 
 const staleMessage =
@@ -14,40 +14,37 @@ const staleMessage =
 const firefoxStaleMessage =
   "error loading dynamically imported module: https://openpo.st/_app/immutable/chunks/C_lq0IyJ.js";
 
-function fakeRuntime(overrides: Record<string, unknown> = {}) {
-  const budget: { current: ChunkRecoveryBudget | null; writes: ChunkRecoveryBudget[] } = {
-    current: null,
-    writes: [],
+const oldAsset = "/_app/immutable/chunks/old.js";
+const noURL = "Failed to fetch dynamically imported module";
+const safariMessage = "Importing a module script failed.";
+const lookbehind = new SyntaxError("Invalid regular expression: invalid group specifier name");
+
+// A new document gets its own controller, but reloads share session storage.
+function session(options: ChunkRecoveryOptions = {}) {
+  let budget: ChunkRecoveryBudget | null = null;
+  const scheduleReload = vi.fn();
+  const notifyManual = vi.fn();
+  const open = (overrides: ChunkRecoveryOptions = {}) =>
+    createChunkRecovery({
+      online: () => true,
+      fetchAssetStatus: async (path) => (path === oldAsset ? 404 : null),
+      loadBudget: () => budget,
+      saveBudget: (next) => {
+        budget = next;
+      },
+      scheduleReload,
+      notifyManual,
+      ...options,
+      ...overrides,
+    });
+  return {
+    open,
+    scheduleReload,
+    notifyManual,
+    get budget() {
+      return budget;
+    },
   };
-  const state = {
-    reloads: [] as number[],
-    manuals: [] as ManualRecoveryInfo[],
-    statusByPath: new Map<string, number | null>(),
-    throwOnStorage: false,
-    online: true,
-    budget,
-  };
-  const runtime = {
-    online: () => state.online,
-    fetchAssetStatus: async (pathname: string) => state.statusByPath.get(pathname) ?? null,
-    loadBudget: () => {
-      if (state.throwOnStorage) throw new Error("Storage unavailable");
-      return state.budget.current;
-    },
-    saveBudget: (next: ChunkRecoveryBudget) => {
-      if (state.throwOnStorage) throw new Error("Storage unavailable");
-      state.budget.current = next;
-      state.budget.writes.push(next);
-    },
-    scheduleReload: (delayMs: number) => {
-      state.reloads.push(delayMs);
-    },
-    notifyManual: (info: ManualRecoveryInfo) => {
-      state.manuals.push(info);
-    },
-    ...overrides,
-  };
-  return { runtime, state };
 }
 
 describe("chunk failure classification", () => {
@@ -62,7 +59,6 @@ describe("chunk failure classification", () => {
   });
 
   it("never routes unsupported-browser syntax failures to recovery", () => {
-    const lookbehind = new SyntaxError("Invalid regular expression: invalid group specifier name");
     expect(isUnsupportedBrowserError(lookbehind)).toBe(true);
     expect(isUnsupportedBrowserError(new TypeError(staleMessage))).toBe(false);
   });
@@ -90,11 +86,7 @@ describe("chunk failure classification", () => {
     expect(chunkFailureDiagnostics(firefoxStaleMessage)).toEqual({
       chunk_asset: "/_app/immutable/chunks/C_lq0IyJ.js",
     });
-    expect(
-      chunkFailureDiagnostics(
-        new SyntaxError("Invalid regular expression: invalid group specifier name"),
-      ),
-    ).toEqual({ unsupported_browser: "true" });
+    expect(chunkFailureDiagnostics(lookbehind)).toEqual({ unsupported_browser: "true" });
     expect(chunkFailureDiagnostics(new Error("Cannot read properties of undefined"))).toEqual({});
     expect(chunkFailureDiagnostics({ status: 500 })).toEqual({});
   });
@@ -102,349 +94,183 @@ describe("chunk failure classification", () => {
 
 describe("bounded chunk recovery", () => {
   it("makes one recovery decision when one failure arrives through every source", async () => {
-    const { runtime, state } = fakeRuntime();
-    state.statusByPath.set("/_app/immutable/chunks/old.js", 404);
-    const controller = createChunkRecovery(runtime);
+    const tab = session();
+    const controller = tab.open();
     const error = new TypeError(staleMessage);
-
-    const [first, second, third] = await Promise.all([
+    const decisions = await Promise.all([
       controller.recover(error),
       controller.recover(error),
       controller.recover(new TypeError(staleMessage)),
     ]);
-
-    expect(first.kind).toBe("reloaded");
-    expect(second.kind).toBe("reloaded");
-    expect(third.kind).toBe("reloaded");
-    expect(state.reloads).toHaveLength(1);
-    expect(state.budget.current).toEqual({
-      total: 1,
-      perAsset: { "/_app/immutable/chunks/old.js": 1 },
-    });
+    expect(decisions.map(({ kind }) => kind)).toEqual(["reloaded", "reloaded", "reloaded"]);
+    expect(tab.scheduleReload).toHaveBeenCalledOnce();
+    expect(tab.budget).toEqual({ total: 1, perAsset: { [oldAsset]: 1 } });
   });
 
   it("bounds persistent failures across documents and assets", async () => {
-    // Each simulated document gets its own controller but shares the
-    // persisted budget, mirroring real reloads across documents.
-    const shared: { current: ChunkRecoveryBudget | null } = { current: null };
-    const statuses = new Map([
-      ["/_app/immutable/chunks/a.js", 200],
-      ["/_app/immutable/chunks/b.js", 200],
-    ]);
-    const document = () => {
-      const { runtime, state } = fakeRuntime({
-        loadBudget: () => shared.current,
-        saveBudget: (next: ChunkRecoveryBudget) => {
-          shared.current = next;
-        },
-      });
-      state.statusByPath = statuses;
-      return { controller: createChunkRecovery(runtime), state };
-    };
-
-    const first = document();
-    expect(
-      (
-        await first.controller.recover(
-          new TypeError("Failed to fetch dynamically imported module: /_app/immutable/chunks/a.js"),
-        )
-      ).kind,
-    ).toBe("reloaded");
-    // Same document, same failure: single-flight, not a second reload.
-    expect(
-      (
-        await first.controller.recover(
-          new TypeError("Failed to fetch dynamically imported module: /_app/immutable/chunks/a.js"),
-        )
-      ).kind,
-    ).toBe("reloaded");
-    expect(first.state.reloads).toHaveLength(1);
+    const a = "/_app/immutable/chunks/a.js";
+    const b = "/_app/immutable/chunks/b.js";
+    const tab = session({ fetchAssetStatus: async (path) => ([a, b].includes(path) ? 200 : null) });
+    const error = (path: string) => new TypeError(`${noURL}: ${path}`);
+    const first = tab.open();
+    expect(await first.recover(error(a))).toMatchObject({ kind: "reloaded" });
+    expect(await first.recover(error(a))).toMatchObject({ kind: "reloaded" });
+    expect(tab.scheduleReload).toHaveBeenCalledOnce();
     // A failed document cannot claim recovery merely because navigation continues.
-    first.controller.markHealthyNavigation();
+    first.markHealthyNavigation();
 
-    // A second transient failure can recover; persistent failures still stop.
-    const second = document();
-    expect(
-      (
-        await second.controller.recover(
-          new TypeError("Failed to fetch dynamically imported module: /_app/immutable/chunks/a.js"),
-        )
-      ).kind,
-    ).toBe("reloaded");
-
-    const third = document();
-    expect(
-      (
-        await third.controller.recover(
-          new TypeError("Failed to fetch dynamically imported module: /_app/immutable/chunks/a.js"),
-        )
-      ).kind,
-    ).toBe("reloaded");
-
-    const fourth = document();
-    const repeat = await fourth.controller.recover(
-      new TypeError("Failed to fetch dynamically imported module: /_app/immutable/chunks/a.js"),
-    );
-    expect(repeat.kind).toBe("manual");
-    expect(repeat).toMatchObject({ reason: "budget-exhausted" });
-
-    const otherAsset = document();
-    expect(
-      (
-        await otherAsset.controller.recover(
-          new TypeError("Failed to fetch dynamically imported module: /_app/immutable/chunks/b.js"),
-        )
-      ).kind,
-    ).toBe("manual");
-    expect(shared.current).toEqual({
-      total: 3,
-      perAsset: { "/_app/immutable/chunks/a.js": 3 },
-    });
+    for (const attempt of [2, 3]) {
+      expect(await tab.open().recover(error(a))).toMatchObject({ kind: "reloaded", attempt });
+    }
+    for (const path of [a, b]) {
+      expect(await tab.open().recover(error(path))).toMatchObject({
+        kind: "manual",
+        reason: "budget-exhausted",
+      });
+    }
+    expect(tab.budget).toEqual({ total: 3, perAsset: { [a]: 3 } });
   });
 
   it("reloads a missing asset only once until the route succeeds", async () => {
-    const shared: { current: ChunkRecoveryBudget | null } = { current: null };
-    const document = () => {
-      const { runtime } = fakeRuntime({
-        loadBudget: () => shared.current,
-        saveBudget: (next: ChunkRecoveryBudget) => {
-          shared.current = next;
-        },
-      });
-      return createChunkRecovery({ ...runtime, fetchAssetStatus: async () => 404 });
-    };
-    const error = () =>
-      new TypeError("Failed to fetch dynamically imported module: /_app/immutable/chunks/old.js");
-
-    expect((await document().recover(error())).kind).toBe("reloaded");
-    expect(await document().recover(error())).toMatchObject({
+    const tab = session();
+    const error = () => new TypeError(`${noURL}: ${oldAsset}`);
+    expect((await tab.open().recover(error())).kind).toBe("reloaded");
+    expect(await tab.open().recover(error())).toMatchObject({
       kind: "manual",
       reason: "budget-exhausted",
     });
   });
 
   it("allows the same served asset to recover again after a healthy route", async () => {
-    const shared: { current: ChunkRecoveryBudget | null } = { current: null };
-    const document = () => {
-      const { runtime, state } = fakeRuntime({
-        loadBudget: () => shared.current,
-        saveBudget: (next: ChunkRecoveryBudget) => {
-          shared.current = next;
+    const path = "/_app/immutable/nodes/detail.js";
+    const tab = session({ fetchAssetStatus: async (asset) => (asset === path ? 200 : null) });
+    const error = () => new TypeError(`${noURL}: ${path}`);
+    expect((await tab.open().recover(error())).kind).toBe("reloaded");
+    tab.open().markHealthyNavigation();
+    expect(tab.budget).toEqual({ total: 0, perAsset: {} });
+    expect((await tab.open().recover(error())).kind).toBe("reloaded");
+    expect(tab.scheduleReload).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["offline", staleMessage, { online: () => false }],
+    [
+      "unpersistable",
+      staleMessage,
+      {
+        loadBudget: () => {
+          throw new Error("Storage unavailable");
         },
+      },
+    ],
+    ["probe-failed", staleMessage, { fetchAssetStatus: async () => null }],
+    ["same-build", noURL, { runningBuild: "abc", fetchCurrentBuild: async () => "abc" }],
+    ["unclassified", noURL, {}],
+  ] as const)(
+    "shows manual recovery without reloading for %s",
+    async (reason, message, options) => {
+      const tab = session(options);
+      expect(await tab.open().recover(new TypeError(message))).toMatchObject({
+        kind: "manual",
+        reason,
       });
-      state.statusByPath.set("/_app/immutable/nodes/detail.js", 200);
-      return { controller: createChunkRecovery(runtime), state };
-    };
-    const error = () =>
-      new TypeError("Failed to fetch dynamically imported module: /_app/immutable/nodes/detail.js");
-
-    const first = document();
-    expect((await first.controller.recover(error())).kind).toBe("reloaded");
-
-    const healthy = document();
-    healthy.controller.markHealthyNavigation();
-    expect(shared.current).toEqual({ total: 0, perAsset: {} });
-
-    const later = document();
-    expect((await later.controller.recover(error())).kind).toBe("reloaded");
-    expect(later.state.reloads).toHaveLength(1);
-  });
-
-  it("shows manual recovery instead of reloading when storage is unavailable", async () => {
-    const { runtime, state } = fakeRuntime();
-    state.throwOnStorage = true;
-    state.statusByPath.set("/_app/immutable/chunks/old.js", 404);
-    const controller = createChunkRecovery(runtime);
-
-    const decision = await controller.recover(new TypeError(staleMessage));
-    expect(decision.kind).toBe("manual");
-    expect(decision).toMatchObject({ reason: "unpersistable" });
-    expect(state.reloads).toHaveLength(0);
-    expect(state.manuals).toHaveLength(1);
-  });
+      expect(tab.scheduleReload).not.toHaveBeenCalled();
+      expect(tab.notifyManual).toHaveBeenCalledOnce();
+    },
+  );
 
   it("reports a failed reload separately from unavailable storage", async () => {
-    const { runtime, state } = fakeRuntime({
+    const tab = session({
       scheduleReload: () => {
         throw new Error("Navigation blocked");
       },
     });
-    state.statusByPath.set("/_app/immutable/chunks/old.js", 404);
-    const controller = createChunkRecovery(runtime);
-
-    const decision = await controller.recover(new TypeError(staleMessage));
-    expect(decision).toMatchObject({
+    const info = { assetPath: oldAsset, reason: "reload-failed", probeStatus: null };
+    expect(await tab.open().recover(new TypeError(staleMessage))).toEqual({
       kind: "manual",
-      reason: "reload-failed",
-      assetPath: "/_app/immutable/chunks/old.js",
+      ...info,
     });
-    expect(state.manuals).toEqual([
-      { assetPath: "/_app/immutable/chunks/old.js", reason: "reload-failed", probeStatus: null },
-    ]);
-  });
-
-  it("keeps offline, same-build, and unclassified failures visible without reloading", async () => {
-    const offline = fakeRuntime();
-    offline.state.statusByPath.set("/_app/immutable/chunks/old.js", 404);
-    offline.state.online = false;
-    const offlineDecision = await createChunkRecovery(offline.runtime).recover(
-      new TypeError(staleMessage),
-    );
-    expect(offlineDecision).toMatchObject({ kind: "manual", reason: "offline" });
-
-    const sameBuild = fakeRuntime({
-      runningBuild: "abc",
-      fetchCurrentBuild: async () => "abc",
-    });
-    const sameBuildDecision = await createChunkRecovery(sameBuild.runtime).recover(
-      new TypeError("Failed to fetch dynamically imported module"),
-    );
-    expect(sameBuildDecision).toMatchObject({ kind: "manual", reason: "same-build" });
-
-    const unclassified = fakeRuntime();
-    const unclassifiedDecision = await createChunkRecovery(unclassified.runtime).recover(
-      new TypeError("Failed to fetch dynamically imported module"),
-    );
-    expect(unclassifiedDecision).toMatchObject({ kind: "manual", reason: "unclassified" });
-
-    expect(offline.state.reloads).toHaveLength(0);
-    expect(sameBuild.state.reloads).toHaveLength(0);
-    expect(unclassified.state.reloads).toHaveLength(0);
+    expect(tab.notifyManual.mock.calls).toEqual([[info]]);
   });
 
   it("reloads on a verified build change and protects dirty editors", async () => {
-    const mismatched = fakeRuntime({
-      runningBuild: "build-a",
-      fetchCurrentBuild: async () => "build-b",
-    });
-    const reload = await createChunkRecovery(mismatched.runtime).recover(
-      new TypeError("Failed to fetch dynamically imported module"),
-    );
-    expect(reload.kind).toBe("reloaded");
-    expect(mismatched.state.reloads).toHaveLength(1);
-
     const fetchCurrentBuild = vi.fn(async () => "build-b");
-    const dirty = fakeRuntime({
-      runningBuild: "build-a",
-      canAutoReload: () => false,
-      fetchCurrentBuild,
+    const tab = session({ runningBuild: "build-a", fetchCurrentBuild });
+    const dirty = tab.open({ canAutoReload: () => false });
+    expect(await dirty.recover(new TypeError(staleMessage))).toMatchObject({
+      kind: "manual",
+      reason: "manual-policy",
     });
-    dirty.state.statusByPath.set("/_app/immutable/chunks/old.js", 404);
-    const gated = await createChunkRecovery(dirty.runtime).recover(new TypeError(staleMessage));
-    expect(gated).toMatchObject({ kind: "manual", reason: "manual-policy" });
-    expect(dirty.state.reloads).toHaveLength(0);
+    expect(tab.scheduleReload).not.toHaveBeenCalled();
     expect(fetchCurrentBuild).not.toHaveBeenCalled();
-  });
 
-  it("treats a missing asset as deployment skew and an unprobed failure as unknown", async () => {
-    const gone = fakeRuntime();
-    gone.state.statusByPath.set("/_app/immutable/chunks/old.js", 404);
-    expect(
-      (await createChunkRecovery(gone.runtime).recover(new TypeError(staleMessage))).kind,
-    ).toBe("reloaded");
-
-    const unknown = fakeRuntime();
-    unknown.state.statusByPath.set("/_app/immutable/chunks/old.js", null);
-    const decision = await createChunkRecovery(unknown.runtime).recover(
-      new TypeError(staleMessage),
-    );
-    expect(decision).toMatchObject({ kind: "manual", reason: "probe-failed" });
-    expect(unknown.state.reloads).toHaveLength(0);
+    expect((await tab.open().recover(new TypeError(noURL))).kind).toBe("reloaded");
+    expect(tab.scheduleReload).toHaveBeenCalledOnce();
   });
 
   it("reloads URL-less failures once per running build after a verified deployment change", async () => {
-    const urlLess = () => new TypeError("Importing a module script failed.");
-    const shared: { current: ChunkRecoveryBudget | null } = { current: null };
-    const document = (runningBuild: string) => {
-      const { runtime, state } = fakeRuntime({
-        runningBuild,
-        checkForUpdate: async () => true,
-        loadBudget: () => shared.current,
-        saveBudget: (next: ChunkRecoveryBudget) => {
-          shared.current = next;
-        },
-      });
-      return { controller: createChunkRecovery(runtime), state };
-    };
-
-    expect((await document("rev-a").controller.recover(urlLess())).kind).toBe("reloaded");
-    // Same running build, same evidence: the pair budget is spent.
-    const repeat = await document("rev-a").controller.recover(urlLess());
-    expect(repeat.kind).toBe("manual");
-    expect(repeat).toMatchObject({ reason: "budget-exhausted" });
-    // A later running build that goes stale gets its own single attempt.
-    expect((await document("rev-b").controller.recover(urlLess())).kind).toBe("reloaded");
-    expect(shared.current).toEqual({
+    const tab = session({ checkForUpdate: async () => true });
+    const recover = (runningBuild: string) =>
+      tab.open({ runningBuild }).recover(new TypeError(safariMessage));
+    expect((await recover("rev-a")).kind).toBe("reloaded");
+    expect(await recover("rev-a")).toMatchObject({ kind: "manual", reason: "budget-exhausted" });
+    expect((await recover("rev-b")).kind).toBe("reloaded");
+    expect(tab.budget).toEqual({
       total: 2,
       perAsset: { "stale-update:rev-a": 1, "stale-update:rev-b": 1 },
     });
   });
 
-  it("keeps the explicit retry when the deployment check reports no change", async () => {
-    const checkForUpdate = vi.fn(async () => false);
-    const { runtime, state } = fakeRuntime({ checkForUpdate });
-    const decision = await createChunkRecovery(runtime).recover(
-      new TypeError("Importing a module script failed."),
-    );
-    expect(decision).toMatchObject({ kind: "manual", reason: "same-build" });
+  it.each<[string, () => Promise<boolean | null>]>([
+    ["same-build", async () => false],
+    ["unclassified", async () => null],
+    ["unclassified", async () => Promise.reject(new Error("offline"))],
+  ])("keeps manual retry for a %s deployment check (%#)", async (reason, check) => {
+    const checkForUpdate = vi.fn(check);
+    const tab = session({ checkForUpdate });
+    expect(await tab.open().recover(new TypeError(safariMessage))).toMatchObject({
+      kind: "manual",
+      reason,
+    });
     expect(checkForUpdate).toHaveBeenCalledOnce();
-    expect(state.reloads).toHaveLength(0);
+    expect(tab.scheduleReload).not.toHaveBeenCalled();
   });
 
-  it("stays unclassified when the deployment check itself fails", async () => {
-    for (const checkForUpdate of [
-      async () => null,
-      async () => Promise.reject(new Error("offline")),
-    ]) {
-      const { runtime, state } = fakeRuntime({ checkForUpdate });
-      const decision = await createChunkRecovery(runtime).recover(
-        new TypeError("Importing a module script failed."),
-      );
-      expect(decision).toMatchObject({ kind: "manual", reason: "unclassified" });
-      expect(state.reloads).toHaveLength(0);
-    }
-  });
-
-  it("never consults the deployment check when an asset probe applies", async () => {
+  it("reloads a missing asset without consulting the deployment check", async () => {
     const checkForUpdate = vi.fn(async () => true);
-    const { runtime, state } = fakeRuntime({ checkForUpdate });
-    state.statusByPath.set("/_app/immutable/chunks/old.js", 404);
-    const decision = await createChunkRecovery(runtime).recover(new TypeError(staleMessage));
-    expect(decision.kind).toBe("reloaded");
+    const tab = session({ checkForUpdate });
+    expect((await tab.open().recover(new TypeError(staleMessage))).kind).toBe("reloaded");
     expect(checkForUpdate).not.toHaveBeenCalled();
   });
 
   it("ignores lookbehind syntax failures instead of reloading the same bytes", async () => {
-    const { runtime, state } = fakeRuntime();
-    const decision = await createChunkRecovery(runtime).recover(
-      new SyntaxError("Invalid regular expression: invalid group specifier name"),
-    );
-    expect(decision).toMatchObject({ kind: "ignored", reason: "unsupported-browser" });
-    expect(state.reloads).toHaveLength(0);
-    expect(state.manuals).toHaveLength(0);
+    const tab = session();
+    expect(await tab.open().recover(lookbehind)).toMatchObject({
+      kind: "ignored",
+      reason: "unsupported-browser",
+    });
+    expect(tab.scheduleReload).not.toHaveBeenCalled();
+    expect(tab.notifyManual).not.toHaveBeenCalled();
   });
 
   it("never cancels the preload event, so rejected imports stay rejected", async () => {
     const target = new EventTarget();
-    const previousWindow = (globalThis as { window?: unknown }).window;
-    (globalThis as { window?: unknown }).window = target;
+    vi.stubGlobal("window", target);
+    const tab = session();
+    const controller = tab.open();
+    const dispose = controller.install();
     try {
-      const { runtime, state } = fakeRuntime();
-      state.statusByPath.set("/_app/immutable/chunks/old.js", 404);
-      const dispose = createChunkRecovery(runtime).install();
-      const event = new Event("vite:preloadError", { cancelable: true });
-      (event as Event & { payload?: unknown }).payload = new TypeError(staleMessage);
+      const event = Object.assign(new Event("vite:preloadError", { cancelable: true }), {
+        payload: new TypeError(staleMessage),
+      });
       const preventDefault = vi.spyOn(event, "preventDefault");
       target.dispatchEvent(event);
-      await vi.waitFor(() => expect(state.reloads).toHaveLength(1));
-      // Recovery proceeds separately while the rejection stays intact for
-      // SvelteKit's error boundary.
+      await vi.waitFor(() => expect(tab.scheduleReload).toHaveBeenCalledOnce());
       expect(preventDefault).not.toHaveBeenCalled();
       expect(event.defaultPrevented).toBe(false);
-      dispose();
     } finally {
-      if (previousWindow === undefined) delete (globalThis as { window?: unknown }).window;
-      else (globalThis as { window?: unknown }).window = previousWindow;
+      dispose();
+      vi.unstubAllGlobals();
     }
   });
 });

@@ -38,7 +38,9 @@ export function useComposerDraft(
   publication: Publication,
   initialPendingAttachments: readonly PendingAttachment[],
 ) {
-  const editorDirty = useRef(initialPendingAttachments.length > 0);
+  const hasInitialAttachments = initialPendingAttachments.length > 0;
+  const editorDirty = useRef(false);
+  const generation = useRef<AbortController | null>(null);
   const [snapshot, setSnapshot] = useState(publication);
   const [body, setBody] = useState(() => bodyFromPublication(publication));
   const [canonicalTextEdits, setCanonicalTextEdits] = useState<Record<string, PostTextValue>>({});
@@ -77,7 +79,7 @@ export function useComposerDraft(
   }
 
   useEffect(() => {
-    if (editorDirty.current) return;
+    if (editorDirty.current || hasInitialAttachments) return;
     // Refresh all authored fields with the same response as the revision.
     setSnapshot(publication);
     setBody(bodyFromPublication(publication));
@@ -93,15 +95,25 @@ export function useComposerDraft(
       ...attachmentsFromPublication(publication),
       ...current.filter((attachment) => !attachment.mediaId),
     ]);
-  }, [publication]);
+  }, [publication, hasInitialAttachments]);
 
-  function markEditorDirty() {
+  function beginGeneration(mode: "automatic" | "manual") {
+    if (mode === "automatic" && editorDirty.current) return null;
+    generation.current?.abort();
+    generation.current = new AbortController();
+    return generation.current.signal;
+  }
+
+  function markEditorDirty(acceptedGeneration?: AbortSignal) {
     editorDirty.current = true;
+    if (generation.current?.signal !== acceptedGeneration) generation.current?.abort();
+    generation.current = null;
   }
 
   return {
     snapshot,
     acceptSnapshot,
+    beginGeneration,
     markEditorDirty,
     body,
     setBody,

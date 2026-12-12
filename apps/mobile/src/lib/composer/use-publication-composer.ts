@@ -32,19 +32,14 @@ export function usePublicationComposer({
   const [actionError, setActionError] = useState<string | null>(null);
   const { snapshot, selectionTouched, selectedAccounts, selectedSocialSetId, markEditorDirty } =
     draft;
-  const {
-    activeSetId: activeSocialSetId,
-    selectedIds,
-    selectable: destinationIds,
-  } = publicationDestinations(
+  const destinations = publicationDestinations(
     accounts.data,
     socialSets.data,
     selectionTouched ? selectedAccounts : null,
     selectedSocialSetId,
     snapshot.renditions,
   );
-  // Filtering an existing rendition out of the picker must not issue a DELETE on save.
-  const activeAccounts = selectionTouched ? selectedAccounts : new Set(selectedIds);
+  const { selectedIds, selectable: destinationIds } = destinations;
 
   function applySocialSet(setId: string, ids: string[]) {
     markEditorDirty();
@@ -55,7 +50,7 @@ export function usePublicationComposer({
   }
 
   function toggleAccount(accountId: string) {
-    const next = new Set(activeAccounts);
+    const next = new Set(selectedIds);
     if (next.has(accountId)) next.delete(accountId);
     else next.add(accountId);
     applySocialSet("", [...next]);
@@ -74,9 +69,7 @@ export function usePublicationComposer({
   const readiness = useComposerReadiness(draft, accounts.data, destinationIds);
   const persist = composerPersistence({
     draft,
-    destinationIds,
-    activeAccounts,
-    activeSocialSetId,
+    destinations,
     readiness,
     resolveAttachments: media.resolveAttachments,
   });
@@ -105,8 +98,10 @@ export function usePublicationComposer({
     actionError,
     destinations: {
       selectedIds,
+      resolved: destinations.resolved,
+      hasSavedWhatsApp: destinations.unavailable.some((row) => row.platform === "whatsapp"),
       hasDestinations: destinationIds.length > 0,
-      activeSocialSetId,
+      activeSocialSetId: destinations.activeSetId,
       toggleAccount,
       applySocialSet,
     },

@@ -68,7 +68,7 @@ export function useIdeateBuild(workspaceId: string, params: IdeateEntry) {
     activeSetId,
     selectedIds: fullSelection,
     selectable: accountIds,
-  } = publicationDestinations(accounts.data, sets.data, selected, socialSetId);
+  } = publicationDestinations(accounts.data, sets.data, selected, socialSetId, undefined, "none");
   const summarySetName = sets.data?.find((set) => set.id === activeSetId)?.name;
   const disabled = busy || uploading || running || restoring;
   const options = build?.state === "ready" ? (build.result?.options ?? []) : [];

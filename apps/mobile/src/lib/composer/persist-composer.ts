@@ -2,6 +2,7 @@ import { errorMessage, type Api } from "@/lib/api/client";
 import { publicationContentUpdate } from "@/lib/publication-content";
 import { mobileRenditionInput } from "@/lib/publication-renditions";
 import { resolveDestinationCapabilities } from "@/lib/destination-readiness";
+import type { publicationDestinations } from "@/lib/destination-selection";
 import type { Publication } from "@/lib/query-cache";
 import { requireCurrentQueryActor } from "@/lib/query-session";
 import { workspaceScopeIsCurrent, type EditorMutationScope } from "./scope";
@@ -27,18 +28,14 @@ function receivedPublication(data: Publication | undefined, fallback: string): P
 
 export function composerPersistence({
   draft,
-  destinationIds,
-  activeAccounts,
-  activeSocialSetId,
+  destinations,
   resolveAttachments,
   readiness,
 }: {
   draft: ComposerDraft;
-  destinationIds: string[];
-  activeAccounts: ReadonlySet<string>;
-  activeSocialSetId: string;
+  destinations: ReturnType<typeof publicationDestinations>;
   resolveAttachments: ComposerAttachments["resolveAttachments"];
-  readiness: ComposerReadiness;
+  readiness: Pick<ComposerReadiness, "computeReadinessInput" | "selectedImageIDs">;
 }) {
   const {
     body,
@@ -59,6 +56,9 @@ export function composerPersistence({
   ): Promise<{ publication: Publication; mediaIds: string[] }> {
     requireCurrentQueryActor(scope);
     markEditorDirty();
+    // A pending catalogue can look like an empty replacement set. Never start a partial save.
+    if (!destinations.resolved) throw new Error("Wait for destinations to load before saving.");
+    const { selectable: destinationIds, activeSetId: activeSocialSetId } = destinations;
     let saved = snapshot;
     const media = await resolveAttachments(scope, requestApi);
     requireCurrentQueryActor(scope);
@@ -83,10 +83,8 @@ export function composerPersistence({
       mimeType: item.mimeType,
       altText: altOverrides.get(item.mediaId),
     }));
-    // Only ids the workspace can still publish to reach the upsert: the
-    // server lists only active accounts, and rejects inactive ids with a
-
-    // Unavailable accounts stay visible, but only active accounts can be upserted.
+    // Removal follows the full selection, including unavailable rows skipped by the upsert.
+    const activeAccounts = new Set(destinations.selectedIds);
     const removed = (saved.renditions ?? []).filter(
       (rendition) =>
         rendition.social_account_id && !activeAccounts.has(rendition.social_account_id),

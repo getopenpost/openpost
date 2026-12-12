@@ -179,7 +179,7 @@
       "category": "Drafts, schedules, publications, and automation",
       "owner": "Managed OpenPost service",
       "purpose": "Draft, adapt, schedule, publish, and automate the customer content and destinations selected by the user.",
-      "includes": "Post and thread text, segments, destination settings, schedules, renditions, prompts, social sets, repost rules, publication state, and provider identifiers for published results.",
+      "includes": "Scratchpad notes, saved links, excerpts and attribution, tentative dates, voice examples and corrections, post and thread text, segments, destination settings, schedules, renditions, prompts, social sets, repost rules, publication state, and provider identifiers for published results.",
       "duration": "Until the user deletes the item or its workspace or personal account is deleted. Published-result metadata and failed history have no general age-based purge.",
       "deletion_trigger": "Item deletion where offered, workspace deletion, or completed deletion of the owning personal account and workspace.",
       "exceptions": "Content already sent to a social network remains under that network's controls. Shared-workspace content can remain after the user leaves or transfers ownership.",
@@ -187,6 +187,8 @@
         "apps/server/internal/models/models.go",
         "apps/server/internal/api/handlers/publications.go",
         "apps/server/internal/services/reposts/runtime.go",
+        "apps/server/internal/services/scratchpad/service.go",
+        "apps/server/internal/services/voiceprofiles/types.go",
         "apps/server/internal/api/handlers/account_lifecycle.go"
       ]
     },
@@ -1492,6 +1494,42 @@
       "duration": "Until the tab changes or site data is cleared.",
       "necessity": "functional",
       "source_refs": ["apps/web/src/lib/stores/publication-view.svelte.ts"]
+    },
+    {
+      "id": "local-create-view",
+      "technology": "localStorage",
+      "owner": "OpenPost Create",
+      "identifier_kind": "prefix",
+      "identifier": "openpost:create:view:",
+      "purpose": "Remembers whether you chose Board, Gallery or Week in Create.",
+      "scope": "Application origin, separated by signed-in user and workspace.",
+      "duration": "Until you change the view or clear site data.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/scratchpad/scratchpad.svelte"]
+    },
+    {
+      "id": "local-scratchpad-discovery",
+      "technology": "localStorage",
+      "owner": "OpenPost Create",
+      "identifier_kind": "prefix",
+      "identifier": "openpost:scratchpad:",
+      "purpose": "Keeps the identifier of your Brainstorm request so you can return to its suggestions after closing the tab.",
+      "scope": "Application origin, separated by signed-in user and workspace.",
+      "duration": "Until you save or dismiss the suggestions, replace the request, or clear site data.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/scratchpad/scratchpad.svelte"]
+    },
+    {
+      "id": "session-scratchpad-input",
+      "technology": "sessionStorage",
+      "owner": "OpenPost Create",
+      "identifier_kind": "prefix",
+      "identifier": "openpost:scratchpad:",
+      "purpose": "Keeps unfinished text, the original author's name, the inspiration setting and whether you brought a previous idea into Scratchpad.",
+      "scope": "Application origin and browser tab, separated by signed-in user and workspace.",
+      "duration": "Unfinished input clears when you save it. The import marker and any remaining input last until you close the tab or clear site data.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/scratchpad/scratchpad.svelte"]
     },
     {
       "id": "session-ideate-recovery",

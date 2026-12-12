@@ -36,12 +36,13 @@ type Service struct {
 }
 
 type Settings struct {
-	Platforms        []string `json:"platforms" nullable:"false"`
-	EnabledPlatforms []string `json:"enabled_platforms" nullable:"false"`
-	ProfileID        string   `json:"profile_id,omitempty"`
-	ProfileName      string   `json:"profile_name,omitempty"`
-	Configured       bool     `json:"configured"`
-	ServerKey        bool     `json:"server_key"`
+	Platforms               []string `json:"platforms" nullable:"false"`
+	EnabledPlatforms        []string `json:"enabled_platforms" nullable:"false"`
+	ProfileID               string   `json:"profile_id,omitempty"`
+	ProfileName             string   `json:"profile_name,omitempty"`
+	ExistingProfileRequired bool     `json:"existing_profile_required,omitempty" doc:"Choose one of the workspace's previously connected profiles before enabling sign-in."`
+	Configured              bool     `json:"configured"`
+	ServerKey               bool     `json:"server_key"`
 }
 
 func (s Service) Settings(ctx context.Context, actor workspaceaccess.ActorFacts, workspace string) (Settings, error) {
@@ -52,7 +53,38 @@ func (s Service) Settings(ctx context.Context, actor workspaceaccess.ActorFacts,
 	if err != nil {
 		return Settings{}, err
 	}
-	return Settings{Platforms: zernio.ConnectionPlatforms(), EnabledPlatforms: append([]string{}, c.EnabledPlatforms...), ProfileID: c.ProfileID, ProfileName: c.ProfileName, Configured: c.configured(), ServerKey: s.ServerKey.ForWorkspace(workspace) != ""}, nil
+	ids, err := c.loginProfiles(ctx, s.DB)
+	if err != nil {
+		return Settings{}, err
+	}
+	if len(ids) == 1 {
+		c.ProfileID = ids[0]
+	}
+	return Settings{
+		Platforms:        zernio.ConnectionPlatforms(),
+		EnabledPlatforms: append([]string{}, c.EnabledPlatforms...),
+		ProfileID:        c.ProfileID, ProfileName: c.ProfileName,
+		ExistingProfileRequired: len(ids) > 1,
+		Configured:              c.configured(), ServerKey: s.ServerKey.ForWorkspace(workspace) != "",
+	}, nil
+}
+
+// Imports predate the workspace login profile. Disconnected accounts still
+// reserve their original profiles, but retired rows can have no profile left.
+// Only Configure persists a choice and enables sign-ins.
+func (c connection) loginProfiles(ctx context.Context, db bun.IDB) ([]string, error) {
+	if c.ProfileID != "" {
+		return []string{c.ProfileID}, nil
+	}
+	if c.ID == "" {
+		return nil, nil
+	}
+	var ids []string
+	err := db.NewSelect().Model((*models.SocialAccount)(nil)).
+		ColumnExpr("DISTINCT capability_state_json->>'zernio_profile_id'").
+		Where("workspace_id = ? AND publishing_connection_id = ?", c.WorkspaceID, c.ID).
+		Where("capability_state_json->>'zernio_profile_id' <> ''").Scan(ctx, &ids)
+	return ids, err
 }
 
 func (c connection) configured() bool {
@@ -83,6 +115,7 @@ type configuration struct {
 	identity zernio.Identity
 	key      string
 	profiles []zernio.Profile
+	loginIDs []string
 }
 
 func (s Service) Profiles(ctx context.Context, actor workspaceaccess.ActorFacts, workspace, key string) ([]zernio.Profile, error) {
@@ -90,10 +123,20 @@ func (s Service) Profiles(ctx context.Context, actor workspaceaccess.ActorFacts,
 	if err != nil {
 		return nil, err
 	}
-	if err = AuthorizeManagement(ctx, s.DB, actor, workspace); err != nil {
-		return nil, err
+	if len(setup.loginIDs) == 0 {
+		return setup.profiles, nil
 	}
-	return setup.profiles, nil
+	var profiles []zernio.Profile
+	for _, p := range setup.profiles {
+		if slices.Contains(setup.loginIDs, p.ID) {
+			profiles = append(profiles, p)
+		}
+	}
+	// An empty list offers profile creation, which is invalid for a reservation.
+	if len(profiles) == 0 {
+		return nil, ErrConflict
+	}
+	return profiles, nil
 }
 
 func (s Service) configurationKey(c connection, workspace, key string) (string, error) {
@@ -138,7 +181,16 @@ func (s Service) prepare(ctx context.Context, actor workspaceaccess.ActorFacts, 
 			return configuration{}, ErrDiscovery
 		}
 	}
-	return configuration{c, identity, key, profiles}, nil
+	ids, err := c.loginProfiles(ctx, s.DB)
+	if err != nil {
+		return configuration{}, err
+	}
+	// Discovery may outlive the admin grant. Recheck before returning the
+	// inventory or making any further provider calls, including creation.
+	if err := AuthorizeManagement(ctx, s.DB, actor, workspace); err != nil {
+		return configuration{}, err
+	}
+	return configuration{before: c, identity: identity, key: key, profiles: profiles, loginIDs: ids}, nil
 }
 
 func (c connection) matches(identity zernio.Identity) bool {
@@ -165,11 +217,11 @@ func (s Service) providerError(ctx context.Context, c connection, key string, er
 }
 
 func (s Service) chooseProfile(ctx context.Context, workspace, id string, setup configuration) (zernio.Profile, error) {
-	if setup.before.ProfileID != "" {
-		if id != "" && id != setup.before.ProfileID {
-			return zernio.Profile{}, ErrConflict
-		}
-		id = setup.before.ProfileID
+	if id == "" && len(setup.loginIDs) == 1 {
+		id = setup.loginIDs[0]
+	}
+	if len(setup.loginIDs) > 0 && !slices.Contains(setup.loginIDs, id) {
+		return zernio.Profile{}, ErrConflict
 	}
 	if id != "" {
 		for _, p := range setup.profiles {
@@ -248,11 +300,11 @@ func (s Service) Configure(ctx context.Context, actor workspaceaccess.ActorFacts
 	if err != nil {
 		return err
 	}
-	chosen, err := s.chooseProfile(ctx, workspace, profile, setup)
+	verified, err := s.verifyBoundAccounts(ctx, setup)
 	if err != nil {
 		return err
 	}
-	verified, err := s.verifyBoundAccounts(ctx, setup)
+	chosen, err := s.chooseProfile(ctx, workspace, profile, setup)
 	if err != nil {
 		return err
 	}
@@ -266,7 +318,7 @@ func (s Service) Configure(ctx context.Context, actor workspaceaccess.ActorFacts
 		if err := setup.before.checkCurrent(ctx, tx, workspace); err != nil {
 			return err
 		}
-		if err := checkProfileOwnership(ctx, tx, workspace, chosen.ID); err != nil {
+		if err := checkProfileOwnership(ctx, tx, workspace, chosen.ID, verified); err != nil {
 			return err
 		}
 		c := setup.before
@@ -282,13 +334,18 @@ func (s Service) Configure(ctx context.Context, actor workspaceaccess.ActorFacts
 	})
 }
 
-// An older connection may have bound accounts before profile_id existed.
-// Their immutable identities reserve that profile even after disconnect.
-func checkProfileOwnership(ctx context.Context, tx bun.Tx, workspace, profile string) error {
+// The unique index reserves the login profile. Check historical bindings too,
+// including accounts outside the chosen profile and disconnected accounts.
+func checkProfileOwnership(ctx context.Context, tx bun.Tx, workspace, profile string, verified []zernio.Destination) error {
+	ids := []string{profile}
+	for _, d := range verified {
+		if !slices.Contains(ids, d.ProfileID) {
+			ids = append(ids, d.ProfileID)
+		}
+	}
 	conflict, err := tx.NewSelect().Model((*models.SocialAccount)(nil)).
-		Where("publishing_backend = ?", backend).
-		Where(`(workspace_id = ? AND capability_state_json->>'zernio_profile_id' IS DISTINCT FROM ?)
-            OR (workspace_id <> ? AND capability_state_json->>'zernio_profile_id' = ?)`, workspace, profile, workspace, profile).Exists(ctx)
+		Where("publishing_backend = ? AND workspace_id <> ?", backend, workspace).
+		Where("capability_state_json->>'zernio_profile_id' IN (?)", bun.List(ids)).Exists(ctx)
 	if err != nil {
 		return err
 	}
@@ -338,6 +395,9 @@ func (s Service) verifyBoundAccounts(ctx context.Context, setup configuration) (
 		profile, err := accountProfile(a)
 		if err != nil {
 			return nil, err
+		}
+		if !slices.ContainsFunc(setup.profiles, func(p zernio.Profile) bool { return p.ID == profile }) {
+			return nil, ErrConflict
 		}
 		req := zernio.Connection{Status: "connected", ProfileID: profile, Platform: a.Platform, AccountIDs: []string{a.BackendAccountID}}
 		identity, found, err := s.Client.ConnectedAccounts(ctx, setup.key, req)

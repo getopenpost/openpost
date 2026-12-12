@@ -51,6 +51,8 @@
 	const fromServer = $derived(settings?.server_key ?? serverKey);
 	const saved = $derived(settings?.configured ?? configured);
 	const needsKey = $derived(!fromServer && (!saved || replacing));
+	const existingProfileRequired = $derived(settings?.existing_profile_required ?? false);
+	const missingRequiredProfile = $derived(existingProfileRequired && !profileID);
 
 	onMount(() => {
 		void load();
@@ -104,6 +106,7 @@
 	// upstream errors here, since an intermediary can echo the request body.
 	async function update(action: 'profiles' | 'save') {
 		if (!settings || pending || !current()) return;
+		if (action === 'save' && missingRequiredProfile) return;
 		error = '';
 		if (needsKey && !key.trim()) {
 			keyField?.focus();
@@ -128,7 +131,7 @@
 					signal: controller.signal
 				});
 				if (!current()) return;
-				if (!data) {
+				if (!data || (existingProfileRequired && !data.profiles.length)) {
 					error = m.accounts_zernio_profiles_failed();
 					return;
 				}
@@ -289,20 +292,26 @@
 									error = '';
 								}}
 							/>
-							<Button
-								variant="link"
-								class="px-0"
-								type="button"
-								disabled={!!pending}
-								onclick={resetProfiles}>{m.accounts_zernio_new_profile()}</Button
-							>
+							{#if !existingProfileRequired}
+								<Button
+									variant="link"
+									class="px-0"
+									type="button"
+									disabled={!!pending}
+									onclick={resetProfiles}>{m.accounts_zernio_new_profile()}</Button
+								>
+							{/if}
 						{/snippet}
 					</FormField>
 				{:else if profiles}
 					<p class="text-sm">{m.accounts_zernio_no_profiles()}</p>
 				{:else}
 					<div class="flex flex-wrap items-center justify-between gap-x-2 text-sm">
-						<span>{m.accounts_zernio_new_profile()}</span>
+						<span>
+							{existingProfileRequired
+								? m.accounts_zernio_choose_profile()
+								: m.accounts_zernio_new_profile()}
+						</span>
 						<Button
 							type="button"
 							variant="link"
@@ -365,7 +374,7 @@
 					<Button type="button" variant="outline" disabled={pending === 'save'} onclick={onClose}
 						>{m.common_cancel()}</Button
 					>
-					<Button type="submit" disabled={!!pending}
+					<Button type="submit" disabled={!!pending || missingRequiredProfile}
 						>{pending === 'save' ? m.common_saving() : m.common_save()}</Button
 					>
 				</Dialog.Footer>

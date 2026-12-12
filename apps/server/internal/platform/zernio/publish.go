@@ -55,13 +55,23 @@ func settingsMatch(req *platform.PublishRequest) bool {
 	return len(parsed) == 0 && len(req.Settings) == 0 || reflect.DeepEqual(parsed, req.Settings)
 }
 
+// A null reset is absent, just as in capabilities.ZernioSettingsIssues.
+func hasMediaSettings(settings map[string]any) bool {
+	for _, value := range settings {
+		if value != nil {
+			return true
+		}
+	}
+	return false
+}
+
 func supportedFile(file platform.UploadMediaRequest) bool {
-	return file.Reader != nil && file.Size > 0 && file.ThumbnailReader == nil && file.CaptionReader == nil && len(file.Settings) == 0
+	return file.Reader != nil && file.Size > 0 && file.ThumbnailReader == nil && file.CaptionReader == nil && !hasMediaSettings(file.Settings)
 }
 
 func validate(network string, req *platform.PublishRequest, media []platform.UploadMediaRequest) error {
 	if len(media) > 1 || len(req.Media) > len(media) || len(req.PlatformMediaIDs) != 0 || req.ReplyToID != "" ||
-		len(req.MediaSettings) > len(media) || (len(req.MediaSettings) == 1 && len(req.MediaSettings[0]) > 0) || len(req.MediaAltTexts) > len(media) {
+		len(req.MediaSettings) > len(media) || (len(req.MediaSettings) == 1 && hasMediaSettings(req.MediaSettings[0])) || len(req.MediaAltTexts) > len(media) {
 		return errUnsupported
 	}
 	if !settingsMatch(req) {

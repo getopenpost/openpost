@@ -131,45 +131,51 @@ func (f *Features) projectConversations(ctx context.Context, page conversationPa
 	return result, nil
 }
 
+type messageHistory struct {
+	platform.FetchMessageHistoryResult
+	oldest, latestInbound time.Time
+}
+
+func (h messageHistory) reachesBefore(boundary time.Time) bool {
+	return !h.oldest.IsZero() && h.oldest.Before(boundary)
+}
+
 // History is newest first. Collect messages sent since the event checkpoint
 // and look back far enough to find the inbound message that opens replies.
 // Older messages are loaded separately by the inbox history job.
-func (f *Features) recentHistory(ctx context.Context, conversationID string, since time.Time) (platform.FetchMessageHistoryResult, error) {
+func (f *Features) recentHistory(ctx context.Context, conversationID string, since time.Time) (messageHistory, error) {
 	request := platform.FetchMessageHistoryRequest{AccountID: f.user, ConversationID: conversationID, Limit: 100}
-	var result platform.FetchMessageHistoryResult
+	var result messageHistory
 	window := f.MessagingSupport().ReplyWindow
-	needsInbound := window > 0
-	reachedCheckpoint := since.IsZero()
 	deletionsOnly := false
 	cutoff := time.Now().Add(-window)
 	seen := make(map[string]bool)
-	for len(seen) < 100 && !seen[request.Cursor] {
+	for len(seen) < 100 {
 		seen[request.Cursor] = true
-		page, err := f.FetchMessageHistory(ctx, "", request)
+		page, err := f.messageHistoryPage(ctx, request)
 		if err != nil {
-			return platform.FetchMessageHistoryResult{}, err
+			return messageHistory{}, err
+		}
+		if page.NextCursor != "" && seen[page.NextCursor] {
+			return messageHistory{}, errResponse
 		}
 		result.DeletedMessages = append(result.DeletedMessages, page.DeletedMessages...)
 		if deletionsOnly {
 			return result, nil
 		}
 		result.Messages = append(result.Messages, page.Messages...)
-		for _, m := range page.Messages {
-			// A missing timestamp cannot establish either time boundary.
-			if m.RemoteCreatedAt.IsZero() {
-				continue
-			}
-			if m.Direction == "inbound" || m.RemoteCreatedAt.Before(cutoff) {
-				needsInbound = false
-			}
-			if m.RemoteCreatedAt.Before(since) {
-				reachedCheckpoint = true
-			}
+		if result.oldest.IsZero() || page.reachesBefore(result.oldest) {
+			result.oldest = page.oldest
+		}
+		if page.latestInbound.After(result.latestInbound) {
+			result.latestInbound = page.latestInbound
 		}
 		if page.NextCursor == "" {
 			return result, nil
 		}
-		if reachedCheckpoint && !needsInbound {
+		reachedCheckpoint := since.IsZero() || result.reachesBefore(since)
+		windowResolved := window == 0 || !result.latestInbound.IsZero() || result.reachesBefore(cutoff)
+		if reachedCheckpoint && windowResolved {
 			if since.IsZero() {
 				return result, nil
 			}
@@ -181,10 +187,10 @@ func (f *Features) recentHistory(ctx context.Context, conversationID string, sin
 		request.Cursor = page.NextCursor
 	}
 	// Never advance the event checkpoint after a cycle or an incomplete burst.
-	return platform.FetchMessageHistoryResult{}, errResponse
+	return messageHistory{}, errResponse
 }
 
-func (c conversation) project(history platform.FetchMessageHistoryResult, window time.Duration) platform.ProviderConversation {
+func (c conversation) project(history messageHistory, window time.Duration) platform.ProviderConversation {
 	messages := history.Messages
 	// The cached snippet can still refer to a removed message. Use only a
 	// retained body from this newest-first history page when it has deletions.
@@ -203,20 +209,24 @@ func (c conversation) project(history platform.FetchMessageHistoryResult, window
 	if len(messages) > 0 {
 		out.LastRemoteMessageID = messages[0].ID
 	}
-	for _, m := range messages {
-		if m.Direction == "inbound" && window > 0 && m.RemoteCreatedAt.Add(window).After(out.ReplyWindowExpiresAt) {
-			out.ReplyWindowExpiresAt = m.RemoteCreatedAt.Add(window)
-		}
+	if window > 0 && !history.latestInbound.IsZero() {
+		out.ReplyWindowExpiresAt = history.latestInbound.Add(window)
 	}
 	return out
 }
 
 func (f *Features) FetchMessageHistory(ctx context.Context, _ string, input platform.FetchMessageHistoryRequest) (platform.FetchMessageHistoryResult, error) {
-	var result platform.FetchMessageHistoryResult
+	page, err := f.messageHistoryPage(ctx, input)
+	return page.FetchMessageHistoryResult, err
+}
+
+func (f *Features) messageHistoryPage(ctx context.Context, input platform.FetchMessageHistoryRequest) (messageHistory, error) {
+	var result messageHistory
 	if !f.MessagingSupport().Enabled || input.AccountID != f.user || !identifier.MatchString(input.ConversationID) {
 		return result, ErrForbidden
 	}
-	q := url.Values{"sort": {"sent-desc"}, "limit": {strconv.Itoa(min(100, max(1, input.Limit)))}}
+	limit := min(100, max(1, input.Limit))
+	q := url.Values{"sort": {"sent-desc"}, "limit": {strconv.Itoa(limit)}}
 	if input.Cursor != "" {
 		q.Set("cursor", input.Cursor)
 	}
@@ -227,12 +237,17 @@ func (f *Features) FetchMessageHistory(ctx context.Context, _ string, input plat
 	if err := f.get(ctx, "/conversations/"+input.ConversationID+"/messages?"+q.Encode(), &page); err != nil {
 		return result, err
 	}
-	if page.Data == nil || page.Pagination == nil || !page.Pagination.valid(input.Cursor) {
+	if page.Data == nil || len(page.Data) > limit || page.Pagination == nil || !page.Pagination.valid(input.Cursor) {
 		return result, errResponse
 	}
 	for _, m := range page.Data {
 		if !m.belongsTo(f, input.ConversationID) {
-			return platform.FetchMessageHistoryResult{}, errResponse
+			return messageHistory{}, errResponse
+		}
+		// Deleted messages still establish how far back sent-desc has read.
+		// Only retained inbound messages can open a reply window.
+		if !m.CreatedAt.IsZero() && (result.oldest.IsZero() || m.CreatedAt.Before(result.oldest)) {
+			result.oldest = m.CreatedAt
 		}
 		if m.IsDeleted || m.ContentNotRetained {
 			result.DeletedMessages = append(result.DeletedMessages, platform.DeletedProviderMessage{ConversationID: m.ConversationID, MessageID: m.ID})
@@ -240,7 +255,10 @@ func (f *Features) FetchMessageHistory(ctx context.Context, _ string, input plat
 		}
 		item, err := m.project()
 		if err != nil {
-			return platform.FetchMessageHistoryResult{}, err
+			return messageHistory{}, err
+		}
+		if item.Direction == "inbound" && item.RemoteCreatedAt.After(result.latestInbound) {
+			result.latestInbound = item.RemoteCreatedAt
 		}
 		result.Messages = append(result.Messages, item)
 	}

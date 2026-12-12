@@ -110,8 +110,11 @@ func TestZernioVideoSizeAndConsent(t *testing.T) {
 	input.Segments[0].Media[0].Size++
 	require.False(t, ResolveZernio("tiktok", input).Compatible)
 	input.Segments[0].Media[0].Size--
-	input.Settings["express_consent_given"] = "true"
-	require.False(t, ResolveZernio("tiktok", input).Compatible)
+	for _, field := range []string{"express_consent_given", "content_preview_confirmed"} {
+		input.Settings[field] = "true"
+		require.False(t, ResolveZernio("tiktok", input).Compatible, field)
+		input.Settings[field] = true
+	}
 }
 
 func TestZernioJoinsOnlySharedSourceSegments(t *testing.T) {

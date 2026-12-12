@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import sdk from "../packages/sdk/package.json" with { type: "json" };
 import { escapeXML, writeSvgs } from "./readme-svg.mjs";
 import { ditherThreshold } from "../packages/dither/src/paint.ts";
@@ -30,7 +31,16 @@ const COLORS = {
     dark: ["#3c3214", "#ffd45c", "#fff7d6", "#211900"],
   },
 };
-const BADGE_NAMES = Object.keys(COLORS);
+// Label, chip width, light fill, dark fill, and ink. Go's mark is the full wordmark.
+const STACK = {
+  svelte: ["SvelteKit", 94, "#ffddd0", "#ff996e", "#6a2408"],
+  typescript: ["TypeScript", 104, "#d9eaff", "#94c4ff", "#133562"],
+  go: ["Go", 57, "#c5f3fc", "#63d9ef", "#073946"],
+  postgresql: ["PostgreSQL", 111, "#d9e5f4", "#aeccec", "#163451"],
+  expo: ["Expo", 71, "#e4e0ff", "#bcb2ff", "#292055"],
+  bun: ["Bun", 64, "#f7e9db", "#f5d2af", "#452b1d"],
+};
+const BADGE_NAMES = [...Object.keys(COLORS), ...Object.keys(STACK)];
 
 function usage() {
   return "usage: bun scripts/generate-readme-badges.mjs [--repo owner/name] [--output-dir assets/badges]";
@@ -206,8 +216,27 @@ function ditherPattern() {
   return `<pattern id="dither" width="8" height="28" patternUnits="userSpaceOnUse">${rects.join("")}</pattern>`;
 }
 
+function renderStackBadge(kind, mode) {
+  const [name, width, light, dark, ink] = STACK[kind];
+  const wordmark = kind === "go";
+  const size = wordmark ? width - 16 : 18;
+  const icon = readFileSync(new URL(`../assets/logos/${kind}.svg`, import.meta.url), "utf8")
+    .trim()
+    .replace(
+      "<svg ",
+      `<svg x="8" y="${(28 - size) / 2}" width="${size}" height="${size}" fill="${ink}" `,
+    );
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="28" viewBox="0 0 ${width} 28" role="img" aria-label="${name}">
+  <defs>${ditherPattern()}</defs>
+  <rect width="${width}" height="28" rx="6" fill="${mode === "dark" ? dark : light}"/>
+  <rect x=".5" y=".5" width="${width - 1}" height="27" rx="5.5" fill="url(#dither)" stroke="${ink}" stroke-opacity=".15"/>
+  ${icon}${wordmark ? "" : `<text x="32" y="14" fill="${ink}" font-family="Geist,Arial,sans-serif" font-size="12" font-weight="700" dominant-baseline="middle">${name}</text>`}
+</svg>`;
+}
+
 export function renderBadge(kind, value, mode, detail) {
   if (!BADGE_NAMES.includes(kind)) throw new Error(`Unknown badge: ${kind}`);
+  if (Object.hasOwn(STACK, kind)) return renderStackBadge(kind, mode);
   const displayValue = String(value);
   const suffix = detail ? ` (${detail})` : "";
   const titleValue = displayValue + suffix;

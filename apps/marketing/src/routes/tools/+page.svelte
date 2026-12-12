@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { ArrowRight, Search, ShieldCheck } from '@lucide/svelte';
-	import { Input } from '@openpost/ui/components/input';
-	import { Button } from '@openpost/ui/components/button';
+	import { ArrowRight, ShieldCheck } from '@lucide/svelte';
+	import DirectoryControls from '../_components/DirectoryControls.svelte';
+	import PageHero from '../_components/PageHero.svelte';
 	import HeroAccent from '../_components/HeroAccent.svelte';
 	import ToolThumbnail from './ToolThumbnail.svelte';
 	import { tools, getToolCategory } from '../_marketing';
@@ -12,7 +12,7 @@
 		'Video',
 		'Audio',
 		'Previews',
-		'Convert',
+		'Image converters',
 		'Writing & planning',
 		'Extensions'
 	] as const;
@@ -25,7 +25,6 @@
 		['paste-image', 'Paste an image from your clipboard and download it as a file.'],
 		['logo-maker', 'Choose an icon and colors. Download your logo as PNG or SVG.'],
 		['quick-cut', 'Trim and join compatible video segments without re-encoding.'],
-		['image-converter', 'Convert PNG, JPEG, and WebP images at their original size.'],
 		['video-converter', 'Change video containers and codecs on your device.'],
 		['mp4-to-mkv', 'Move compatible MP4 tracks into a Matroska container.'],
 		['mkv-to-mp4', 'Save the primary MKV tracks in an MP4 container.'],
@@ -51,14 +50,22 @@
 		'social-media-video-editor',
 		'post-preview-generator'
 	];
-	const directoryTools = [...tools].sort(
-		(a, b) => Number(featured.includes(b.slug)) - Number(featured.includes(a.slug))
-	);
+	const imageConversionSummary = 'Convert PNG, JPEG, and WebP images at their original size.';
+	const directoryTools = tools
+		.map((tool) => {
+			const group = getToolCategory(tool.slug);
+			return {
+				...tool,
+				category: group === 'Convert' ? 'Image converters' : group,
+				summary: tool.slug === 'image-converter' ? imageConversionSummary : summaries.get(tool.slug)
+			};
+		})
+		.sort((a, b) => Number(featured.includes(b.slug)) - Number(featured.includes(a.slug)));
 	const filtered = $derived(
 		directoryTools.filter(
 			(tool) =>
-				(category === 'All tools' || getToolCategory(tool.slug) === category) &&
-				`${tool.name} ${tool.slug.replaceAll('-', ' ')} ${tool.description} ${summaries.get(tool.slug) ?? ''}`
+				(category === 'All tools' || tool.category === category) &&
+				`${tool.name} ${tool.slug.replaceAll('-', ' ')} ${tool.description} ${tool.summary ?? ''}`
 					.toLowerCase()
 					.includes(query.trim().toLowerCase())
 		)
@@ -66,68 +73,48 @@
 </script>
 
 <section class="tools-directory marketing-shell" aria-labelledby="tools-title">
-	<header>
-		<h1 id="tools-title" class="marketing-title">
-			Free tools.<br /><HeroAccent>For your next post.</HeroAccent>
-		</h1>
-		<p class="intro">
-			Preview a post, split a thread, format LinkedIn text, or edit your media. Start with a tool,
-			then continue your draft in OpenPost when you are ready to publish.
-		</p>
-		<p class="privacy">
-			<ShieldCheck size={18} aria-hidden="true" /> No account required. Media tools run on your device,
-			with no watermark or paid download.
-		</p>
-	</header>
-	<div class="directory-controls">
-		<div class="search-field">
-			<Search size={18} aria-hidden="true" /><Input
-				aria-label="Search free tools"
-				type="search"
-				bind:value={query}
-				placeholder="Search tools, formats, or tasks"
-			/>
-		</div>
-		<div class="categories" role="group" aria-label="Filter tools by category">
-			{#each categories as item (item)}
-				<Button
-					class="focus-ring"
-					variant={category === item ? 'secondary' : 'ghost'}
-					aria-pressed={category === item}
-					onclick={() => (category = item)}>{item}</Button
-				>
-			{/each}
-		</div>
-	</div>
-	<p class="result-count" role="status">
-		{filtered.length}
-		{filtered.length === 1 ? 'tool' : 'tools'}
-	</p>
+	<PageHero align="start" titleId="tools-title">
+		{#snippet title()}Free tools for <HeroAccent>social posts</HeroAccent>{/snippet}
+		{#snippet lead()}
+			<p>Preview a post, split a thread, or edit media without an account.</p>
+			<p class="privacy">
+				<ShieldCheck size={18} aria-hidden="true" /> Media tools run on your device. Downloads are free
+				and have no watermark.
+			</p>
+		{/snippet}
+	</PageHero>
+	<DirectoryControls kind="tool" {categories} bind:category bind:query count={filtered.length} />
 	{#each categories.slice(1) as group (group)}
-		{@const entries = filtered.filter((tool) => getToolCategory(tool.slug) === group)}
+		{@const entries = filtered.filter((tool) => tool.category === group)}
 		{#if entries.length}
 			<section
 				class="tool-group"
 				id={group === 'Extensions' ? 'extensions' : undefined}
 				aria-label={group}
 			>
-				<h2>{group === 'Convert' ? 'Image converters' : group}</h2>
+				<h2>{group}</h2>
+				{#if group === 'Image converters'}
+					<p class="group-description">{imageConversionSummary}</p>
+				{/if}
 				<div
 					class="tool-grid"
 					class:extension-grid={group === 'Extensions'}
-					class:illustrated={['Images', 'Video', 'Audio', 'Convert', 'Extensions'].includes(group)}
+					class:illustrated={[
+						'Images',
+						'Video',
+						'Audio',
+						'Image converters',
+						'Extensions'
+					].includes(group)}
 				>
 					{#each entries as tool (tool.slug)}
 						<a class="tool-card focus-ring" href={`/tools/${tool.slug}`}>
 							<div class="tool-visual"><ToolThumbnail slug={tool.slug} /></div>
 							<div class="tool-copy">
 								<h3>{tool.name}</h3>
-								<p>
-									{summaries.get(tool.slug) ??
-										(group === 'Convert'
-											? 'Change formats without resizing your image.'
-											: tool.description)}
-								</p>
+								{#if group !== 'Image converters'}
+									<p>{tool.summary ?? tool.description}</p>
+								{/if}
 							</div>
 							<ArrowRight class="tool-arrow" size={18} aria-hidden="true" />
 						</a>
@@ -136,35 +123,11 @@
 			</section>
 		{/if}
 	{/each}
-	{#if !filtered.length}
-		<div class="empty">
-			<h2>No tools match that search.</h2>
-			<p>Try a format such as PNG, or choose another category.</p>
-			<Button
-				variant="outline"
-				onclick={() => {
-					query = '';
-					category = 'All tools';
-				}}>Show all tools</Button
-			>
-		</div>
-	{/if}
 </section>
 
 <style>
 	.tools-directory {
-		padding-block: 48px 80px;
-	}
-	header {
-		max-width: 800px;
-		padding-bottom: 36px;
-	}
-	.intro {
-		margin-top: 24px;
-		max-width: 62ch;
-		color: var(--muted-foreground);
-		font-size: 18px;
-		line-height: 1.6;
+		padding-bottom: 80px;
 	}
 	.privacy {
 		display: flex;
@@ -179,46 +142,20 @@
 		flex-shrink: 0;
 		margin-top: 2px;
 	}
-	.directory-controls {
-		border-block: 1px solid var(--border);
-		padding-block: 20px;
-		display: grid;
-		gap: 16px;
-	}
-	.search-field {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		max-width: 520px;
-	}
-	.search-field :global(svg) {
-		flex-shrink: 0;
-		color: var(--muted-foreground);
-	}
-	.categories {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px;
-	}
-	.categories :global(button:focus-visible) {
-		outline: 2px solid var(--ring);
-		outline-offset: 4px;
-	}
-	.result-count {
-		margin-block: 16px 28px;
-		font-size: 13px;
-		color: var(--muted-foreground);
-	}
 	.tool-group {
-		margin-bottom: 48px;
+		margin-top: 40px;
+	}
+	.group-description {
+		margin-top: 8px;
+		color: var(--muted-foreground);
 	}
 	.tool-group > h2 {
 		font-size: 23px;
 		letter-spacing: -0.02em;
 		font-weight: 600;
-		margin-bottom: 20px;
 	}
 	.tool-grid {
+		margin-top: 20px;
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
 		gap: 16px;
@@ -341,16 +278,5 @@
 		.extension-grid .tool-copy {
 			padding: 20px;
 		}
-	}
-	.empty {
-		padding-block: 32px;
-	}
-	.empty h2 {
-		font-size: 22px;
-		font-weight: 600;
-	}
-	.empty p {
-		margin-block: 12px 24px;
-		color: var(--muted-foreground);
 	}
 </style>

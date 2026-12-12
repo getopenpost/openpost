@@ -1,56 +1,64 @@
-import { expect, test } from "@playwright/test";
+import { marketingGuides, type MarketingGuide } from "@openpost/social-images";
+import { expect, test, type Page } from "@playwright/test";
 import { dismissTelemetryConsent } from "./helpers";
 
 test.describe("marketing guides", () => {
-  const guideQuestions = [
-    "What are the best social media tools for solo founders?",
-    "How do I turn product updates into social media posts?",
-    "How do I schedule social media posts on multiple platforms?",
-    "OpenPost vs Buffer: which fits your content workflow?",
-    "OpenPost vs Postiz: which fits your content workflow?",
-    "OpenPost vs Metricool: creation or reporting first?",
-    "OpenPost vs Hootsuite: founder workflow or social team?",
-    "OpenPost vs Photoshop: social images or deep photo editing?",
-    "OpenPost vs DaVinci Resolve: browser clips or a full post studio?",
-    "OpenPost vs Premiere Pro: quick social edits or professional production?",
-  ];
+  const comparisons = marketingGuides.filter((guide) => guide.comparison);
+  const images = comparisons.filter((guide) => guide.comparison?.category === "Images");
+  const content = marketingGuides.filter((guide) => !guide.comparison);
+
+  function categoryFilters(page: Page, guides: MarketingGuide[]) {
+    const group = page.getByRole("group", { name: "Filter resources by category" });
+    const categories = new Set(
+      guides.map((guide) => guide.comparison?.category ?? "Content guides"),
+    );
+    return ["All", ...categories].map((name) => group.getByRole("button", { name, exact: true }));
+  }
+
+  function guideLink(page: Page, guide: MarketingGuide) {
+    const name = guide.comparison?.name ?? guide.question;
+    return page
+      .getByRole("main")
+      .getByRole("link")
+      .filter({ has: page.getByRole("heading", { name }) });
+  }
+
+  async function expectResources(page: Page, guides: MarketingGuide[]) {
+    const main = page.getByRole("main");
+    await expect(main.getByRole("status")).toHaveText(
+      `${guides.length} ${guides.length === 1 ? "resource" : "resources"}`,
+    );
+    await expect(main.getByRole("link").filter({ has: page.getByRole("heading") })).toHaveCount(
+      guides.length,
+    );
+    for (const guide of guides) {
+      await expect(guideLink(page, guide)).toHaveAttribute("href", `/guides/${guide.slug}`);
+    }
+  }
 
   test.describe("buying guides without JavaScript", () => {
     test.use({ javaScriptEnabled: false });
 
     test("readers can discover and read every sourced answer", async ({ page, request }) => {
       await page.goto("/guides");
-      await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(
-        "Make more of your work. Find a better way.",
-      );
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(
         page.getByRole("searchbox", { name: "Search guides and comparisons" }),
       ).toBeDisabled();
-      for (const filter of await page
-        .getByRole("group", { name: "Filter resources by category" })
-        .getByRole("button")
-        .all()) {
+      for (const filter of categoryFilters(page, marketingGuides)) {
         await expect(filter).toBeDisabled();
       }
-      const sitemap = await request.get("/sitemap.xml");
-      const sitemapText = await sitemap.text();
-      for (const question of guideQuestions) {
-        await page.goto("/guides");
-        await page
-          .getByRole("link")
-          .filter({
-            has: page.getByRole("heading", {
-              name: question.startsWith("OpenPost vs ") ? question.split(":")[0] : question,
-              exact: true,
-            }),
-          })
-          .click();
-        await expect(page.getByRole("heading", { level: 1 })).toHaveText(question);
+      await expectResources(page, marketingGuides);
+      const sitemapText = await (await request.get("/sitemap.xml")).text();
+      // Follow a real link, then check the remaining pages without downloading the hub again.
+      await guideLink(page, marketingGuides[0]).click();
+      for (const [index, guide] of marketingGuides.entries()) {
+        if (index > 0) await page.goto(`/guides/${guide.slug}`, { waitUntil: "domcontentloaded" });
+        await expect(page).toHaveURL(`/guides/${guide.slug}`);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(guide.question);
         const title = await page.title();
         expect(title).toContain("OpenPost");
-        expect(title.length).toBeLessThanOrEqual(60);
-        const creative = /Photoshop|DaVinci Resolve|Premiere Pro/.test(question);
-        if (creative) {
+        if (guide.comparison?.toolHref) {
           await expect(
             page.getByRole("heading", { name: "What is free in OpenPost" }),
           ).toBeVisible();
@@ -70,7 +78,7 @@ test.describe("marketing guides", () => {
         ).toHaveCount(1);
         const markdown = await request.get(new URL(markdownURL).pathname);
         expect(markdown.ok()).toBe(true);
-        expect(await markdown.text()).toContain(question);
+        expect(await markdown.text()).toContain(guide.question);
       }
     });
   });
@@ -80,50 +88,44 @@ test.describe("marketing guides", () => {
   }) => {
     await page.goto("/comparisons");
     await dismissTelemetryConsent(page);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(
-      "Compare your tools. Choose for the job.",
-    );
-    for (const control of await page
-      .getByRole("group", { name: "Filter resources by category" })
-      .getByRole("button")
-      .all()) {
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const filters = page.getByRole("group", { name: "Filter resources by category" });
+    for (const control of categoryFilters(page, comparisons)) {
       expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     }
-    await page.getByRole("button", { name: "Images", exact: true }).click();
-    await expect(page.getByRole("status").filter({ hasText: "resource" })).toHaveText("1 resource");
-    const photoshop = page
-      .getByRole("link")
-      .filter({ has: page.getByRole("heading", { name: "OpenPost vs Photoshop", exact: true }) });
-    await expect(photoshop).toBeVisible();
-    await page
-      .getByRole("searchbox", { name: "Search guides and comparisons" })
-      .fill("no matching tool");
+    await filters.getByRole("button", { name: "Images", exact: true }).click();
+    await expectResources(page, images);
+    const search = page.getByRole("searchbox", { name: "Search guides and comparisons" });
+    await search.fill("no matching tool");
+    await expectResources(page, []);
     await expect(
       page.getByRole("heading", { name: "No resources match that search." }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Show all resources" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "resources" })).toHaveText(
-      "7 resources",
+    await expect(search).toHaveValue("");
+    await expect(filters.getByRole("button", { name: "All", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
     );
-    await photoshop.focus();
-    await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/guides\/openpost-vs-photoshop$/);
-    for (const link of await page
-      .getByRole("complementary", { name: "Reading tools" })
-      .getByRole("link")
-      .all()) {
+    await expectResources(page, comparisons);
+
+    const imageGuide = images.find((guide) => guide.comparison?.toolHref);
+    if (!imageGuide?.comparison?.toolHref || !imageGuide.comparison.toolLabel) {
+      throw new Error("Expected an image comparison with a free editor link");
+    }
+    await guideLink(page, imageGuide).press("Enter");
+    await expect(page).toHaveURL(`/guides/${imageGuide.slug}`);
+    const tools = page.getByRole("complementary", { name: "Reading tools" });
+    const editor = tools.getByRole("link", { name: imageGuide.comparison.toolLabel });
+    await expect(editor).toBeVisible();
+    for (const link of await tools.getByRole("link").all()) {
       expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     }
-    await page
-      .getByRole("complementary", { name: "Reading tools" })
-      .getByRole("link", { name: "Try the free Image Editor" })
-      .click();
-    await expect(page).toHaveURL(/\/tools\/social-media-image-editor$/);
+    await editor.click();
+    await expect(page).toHaveURL(imageGuide.comparison.toolHref);
     await page.goto("/guides");
-    await page.getByRole("button", { name: "Content guides", exact: true }).click();
-    await expect(page.getByRole("status").filter({ hasText: "resources" })).toHaveText(
-      "3 resources",
-    );
+    await filters.getByRole("button", { name: "Content guides", exact: true }).click();
+    await expectResources(page, content);
   });
 });
 

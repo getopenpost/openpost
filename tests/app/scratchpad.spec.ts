@@ -675,3 +675,38 @@ test("undo covers the whole week after a partial plan is retried", async ({ page
     "",
   ]);
 });
+
+test("quick voice setup preserves another writer's example on retry", async ({ page, request }) => {
+  const auth = await registerUser(request, `voice-conflict-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Atelier");
+  const headers = { Authorization: "Bearer " + auth.token };
+  const profiles = async () =>
+    (await request.get("/api/v1/voice-profiles?workspace_id=" + workspace.id, { headers })).json();
+  const [original] = await profiles();
+  await authenticatePage(page, auth.token);
+  await page.goto("/voice-profiles");
+  const field = page.getByLabel("Your post", { exact: true });
+  const mine = "I spent Tuesday timing our exports.";
+  const theirs = "It started with a customer question.";
+  await field.fill(mine);
+  const update = await request.put("/api/v1/voice-profiles/" + original.id, {
+    headers,
+    data: {
+      workspace_id: workspace.id,
+      name: original.name,
+      expected_revision: original.revision,
+      definition: { ...original.definition, examples: [{ text: theirs, why_it_fits: "" }] },
+    },
+  });
+  expect(update.ok()).toBe(true);
+  const save = page.getByRole("button", { name: "Save to voice", exact: true });
+  await save.click();
+  await expect(page.getByText(/This voice changed elsewhere/)).toBeVisible();
+  await expect(field).toHaveValue(mine);
+  await save.click();
+  await expect
+    .poll(profiles)
+    .toMatchObject([
+      { id: original.id, definition: { examples: [{ text: theirs }, { text: mine }] } },
+    ]);
+});

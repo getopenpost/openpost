@@ -91,13 +91,19 @@
 	}
 
 	// Workspaces start with an empty default. Teach that same voice so assignments survive.
+	let retryVoiceId = $derived.by(() => {
+		void workspaceId;
+		return '';
+	});
 	const starter = $derived(
-		voices.length === 1 &&
-			voices[0]?.is_default &&
-			!voices[0].definition.examples?.length &&
-			!voices[0].definition.corrections?.length
-			? voices[0]
-			: undefined
+		retryVoiceId
+			? voices.find((voice) => voice.id === retryVoiceId)
+			: voices.length === 1 &&
+				  voices[0]?.is_default &&
+				  !voices[0].definition.examples?.length &&
+				  !voices[0].definition.corrections?.length
+				? voices[0]
+				: undefined
 	);
 	let starterName = $state('');
 	let starterText = $state('');
@@ -114,12 +120,16 @@
 		error = '';
 		try {
 			const voice = starter;
+			if (retryVoiceId && !voice) throw { status: 404 };
+			const examples = voice?.definition.examples ?? [];
 			const body = {
 				workspace_id: workspace,
 				name: starterName.trim() || voice?.name || m.create_voice_default_name(),
 				definition: {
 					...voice?.definition,
-					examples: [{ text, platform: starterPlatform, why_it_fits: '' }]
+					examples: examples.some((example) => example.text === text)
+						? examples
+						: [...examples, { text, platform: starterPlatform, why_it_fits: '' }]
 				}
 			};
 			const result = voice
@@ -133,11 +143,21 @@
 				workspace !== workspaceCtx.currentWorkspace?.id
 			)
 				return;
+			if (result.response.status === 409 && voice) {
+				retryVoiceId = voice.id;
+				const latest = await profiles.refetch();
+				if (workspace !== workspaceId) return;
+				if (latest.error) throw latest.error;
+				if (!latest.data?.some((candidate) => candidate.id === voice.id)) throw { status: 404 };
+				error = m.create_voice_start_conflict();
+				return;
+			}
 			if (result.error || !result.data) {
 				throw { detail: result.error?.detail, status: result.response.status };
 			}
 			await queryClient.invalidateQueries({ queryKey: voiceProfileQueryKeys.list(workspace) });
 			if (workspace !== workspaceId) return;
+			retryVoiceId = '';
 			starterText = '';
 			starterName = '';
 			starterPlatform = undefined;
@@ -278,7 +298,10 @@
 				<div class="flex flex-wrap items-center gap-3">
 					<Button
 						type="submit"
-						disabled={busy || !starterText.trim() || starterTooLong}
+						disabled={busy ||
+							!starterText.trim() ||
+							starterTooLong ||
+							Boolean(retryVoiceId && !starter)}
 						aria-busy={busy}
 						>{starter ? m.create_voice_remember_save() : m.ideate_voice_create()}</Button
 					>

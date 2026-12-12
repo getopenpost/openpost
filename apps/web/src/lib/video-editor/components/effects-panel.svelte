@@ -60,7 +60,7 @@
 	} from '#lib/video-editor/effects/effect-presets.ts';
 	import {
 		removeKeyframe,
-		setAnimatedProperty,
+		setAnimatedProperties,
 		setKeyframe
 	} from '#lib/video-editor/timeline/actions/keyframes.ts';
 	import {
@@ -380,6 +380,24 @@
 		return timelineStore.currentFrame - item.from;
 	}
 
+	function applyGpuParam(
+		id: string,
+		effect: GpuEffect,
+		paramName: string,
+		value: GpuParamValue
+	): boolean {
+		const property = getGpuEffectKeyframeProperty(effect, paramName);
+		const encoded = property ? effectKeyframeValue(effect, paramName, value) : null;
+		return property && encoded !== null && effectRelativeFrame() !== null
+			? setAnimatedProperties(
+					id,
+					timelineStore.currentFrame,
+					{ [property]: encoded },
+					() => autoKeyframeStore.recording
+				)
+			: setGpuEffectParam(id, effect.id, paramName, value);
+	}
+
 	function commitGpuParam(effect: GpuEffect, paramName: string, value: GpuParamValue): void {
 		if (withRealEffect(effect, (real) => commitGpuParam(real, paramName, value))) return;
 		clearCurveDraft();
@@ -392,19 +410,7 @@
 			}
 			return;
 		}
-		const property = getGpuEffectKeyframeProperty(effect, paramName);
-		const encoded = property ? effectKeyframeValue(effect, paramName, value) : null;
-		const updated =
-			property && encoded !== null && effectRelativeFrame() !== null
-				? setAnimatedProperty(
-						itemId,
-						property,
-						timelineStore.currentFrame,
-						encoded,
-						autoKeyframeStore.recording
-					)
-				: setGpuEffectParam(itemId, effect.id, paramName, value);
-		if (updated) onedit();
+		if (applyGpuParam(itemId, effect, paramName, value)) onedit();
 	}
 
 	function commitGpuParams(effect: GpuEffect, updates: Record<string, GpuParamValue>): void {
@@ -418,19 +424,7 @@
 		const apply = (): boolean => {
 			let changed = false;
 			for (const [paramName, value] of Object.entries(updates)) {
-				const property = getGpuEffectKeyframeProperty(effect, paramName);
-				const encoded = property ? effectKeyframeValue(effect, paramName, value) : null;
-				const updated =
-					property && encoded !== null && effectRelativeFrame() !== null
-						? setAnimatedProperty(
-								itemId,
-								property,
-								timelineStore.currentFrame,
-								encoded,
-								autoKeyframeStore.recording
-							)
-						: setGpuEffectParam(itemId, effect.id, paramName, value);
-				changed = updated || changed;
+				if (applyGpuParam(itemId, effect, paramName, value)) changed = true;
 			}
 			return changed;
 		};

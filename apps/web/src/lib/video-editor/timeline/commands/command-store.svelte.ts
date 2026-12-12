@@ -1,13 +1,4 @@
-/**
- * Undo/redo history over timeline snapshots.
- *
- * `execute` is the core API: capture before → run action → capture after →
- * push an entry only if state actually changed. Redo clears on new actions.
- * Drag-style gestures call `addUndoEntry` with a pre-captured snapshot.
- *
- * Ported from FreeCut (MIT) — timeline-command-store.ts, single root context
- * (v1 has no compositions).
- */
+/** Timeline history per sequence. Ported from FreeCut (MIT), timeline-command-store.ts. */
 
 import { createLogger } from '@openpost/editor-shared/workspace';
 import { timelineStore } from '../stores/timeline-store.svelte';
@@ -21,7 +12,7 @@ class CommandHistory {
 	undoStack = $state<CommandEntry[]>([]);
 	redoStack = $state<CommandEntry[]>([]);
 	private activeContext = 'root';
-	private atomicDepth = 0;
+	private executing = false;
 	private readonly playheadListeners = new Set<(frame: number) => void>();
 	private readonly contextHistory = new Map<
 		string,
@@ -60,27 +51,12 @@ class CommandHistory {
 		return this.redoStack.length > 0;
 	}
 
-	execute<T>(command: TimelineCommand, action: () => T): T {
-		return this.executeAtomic(command, action);
-	}
-
-	/** Collapse any nested timeline commands into one undoable transaction. */
-	executeAtomic<T>(
-		command: TimelineCommand,
-		action: () => T,
-		commitWhen?: (result: T) => boolean
-	): T {
-		if (this.atomicDepth > 0) {
-			this.atomicDepth += 1;
-			try {
-				return action();
-			} finally {
-				this.atomicDepth -= 1;
-			}
-		}
+	/** Only the outermost command captures snapshots and decides whether to commit. */
+	execute<T>(command: TimelineCommand, action: () => T, commitWhen?: (result: T) => boolean): T {
+		if (this.executing) return action();
 		const beforeSnapshot = captureSnapshot();
 		const beforeKeyframeSelection = keyframeSelectionStore.snapshotSelection();
-		this.atomicDepth = 1;
+		this.executing = true;
 		let result: T;
 		try {
 			result = action();
@@ -89,18 +65,14 @@ class CommandHistory {
 			keyframeSelectionStore.restoreSelection(beforeKeyframeSelection);
 			throw error;
 		} finally {
-			this.atomicDepth = 0;
+			this.executing = false;
 		}
 		if (commitWhen && !commitWhen(result)) {
 			restoreSnapshot(beforeSnapshot, captureSnapshot().sequenceRegistry);
 			keyframeSelectionStore.restoreSelection(beforeKeyframeSelection);
 			return result;
 		}
-		this.reconcilePlayhead(beforeSnapshot.items);
-		const afterSnapshot = captureSnapshot();
-		if (!snapshotsEqual(beforeSnapshot, afterSnapshot)) {
-			this.push(command, beforeSnapshot, afterSnapshot);
-		}
+		this.addUndoEntry(command, beforeSnapshot);
 		return result;
 	}
 
@@ -162,7 +134,7 @@ class CommandHistory {
 		this.redoStack = [];
 		this.contextHistory.clear();
 		this.activeContext = 'root';
-		this.atomicDepth = 0;
+		this.executing = false;
 	}
 
 	setActiveContext(context: string | null): void {
@@ -207,7 +179,6 @@ class CommandHistory {
 
 export const commandHistory = new CommandHistory();
 
-/** Convenience wrapper matching FreeCut's `execute` action helper. */
 export function execute<T>(
 	commandType: string,
 	action: () => T,
@@ -216,14 +187,7 @@ export function execute<T>(
 	return commandHistory.execute({ type: commandType, payload }, action);
 }
 
-/** Run several command-producing actions as one undo entry. */
-export function executeAtomic<T>(
-	commandType: string,
-	action: () => T,
-	payload?: Record<string, CommandPayloadValue>
-): T {
-	return commandHistory.executeAtomic({ type: commandType, payload }, action);
-}
+export { execute as executeAtomic };
 
 /** Roll back the whole transaction when any nested action reports failure. */
 export function executeAtomicBoolean(
@@ -231,5 +195,5 @@ export function executeAtomicBoolean(
 	action: () => boolean,
 	payload?: Record<string, CommandPayloadValue>
 ): boolean {
-	return commandHistory.executeAtomic({ type: commandType, payload }, action, Boolean);
+	return commandHistory.execute({ type: commandType, payload }, action, Boolean);
 }

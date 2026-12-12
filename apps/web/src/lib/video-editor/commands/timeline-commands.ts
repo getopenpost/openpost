@@ -21,7 +21,7 @@ import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import {
 	addAdjustmentLayer,
 	addTransformController,
-	addTextItem,
+	addTextItemAtFrame,
 	removeMarker,
 	setCurrentFrame,
 	setInPoint,
@@ -792,7 +792,7 @@ const addTextCommand = defineEditorCommand({
 	scope: 'timeline',
 	args: noArgs,
 	run: (ctx) => {
-		const id = addTextItem(m.video_editor_text_default_label());
+		const id = addTextItemAtFrame(m.video_editor_text_default_label());
 		updateSelection(ctx, () => editorSelection.selectItem(id));
 		return { ok: true, changed: true, itemId: id };
 	}

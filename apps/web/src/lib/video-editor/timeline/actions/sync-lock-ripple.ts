@@ -20,20 +20,6 @@ export interface TimeInterval {
 	end: number;
 }
 
-export interface SyncLockPreviewUpdate {
-	id: string;
-	from?: number;
-	durationInFrames?: number;
-	hidden?: boolean;
-}
-
-interface PreviewTrackItemState {
-	id: string;
-	trackId: string;
-	from: number;
-	durationInFrames: number;
-}
-
 function uniqueIds(ids: string[]): string[] {
 	return Array.from(new Set(ids));
 }
@@ -80,144 +66,6 @@ function candidateTrackIdsFromState(
 	return [...trackIds];
 }
 
-function setPreviewUpdate(
-	updatesById: Map<string, SyncLockPreviewUpdate>,
-	itemId: string,
-	updates: Omit<SyncLockPreviewUpdate, 'id'>
-): void {
-	updatesById.set(itemId, {
-		...(updatesById.get(itemId) ?? { id: itemId }),
-		...updates
-	});
-}
-
-function removedIntervalPreviewUpdatesForTrack(
-	trackItems: TimelineItem[],
-	intervals: TimeInterval[]
-): SyncLockPreviewUpdate[] {
-	let previewItems: PreviewTrackItemState[] = trackItems
-		.map(({ id, trackId, from, durationInFrames }) => ({
-			id,
-			trackId,
-			from,
-			durationInFrames
-		}))
-		.sort((left, right) => left.from - right.from);
-	const updatesById = new Map<string, SyncLockPreviewUpdate>();
-	let removedFrames = 0;
-
-	for (const interval of normalizeRippleIntervals(intervals)) {
-		const currentInterval = {
-			start: interval.start - removedFrames,
-			end: interval.end - removedFrames
-		};
-		const intervalLength = currentInterval.end - currentInterval.start;
-		if (intervalLength <= 0) continue;
-		const nextPreviewItems: PreviewTrackItemState[] = [];
-
-		for (const item of previewItems) {
-			const itemEnd = item.from + item.durationInFrames;
-			if (itemEnd <= currentInterval.start) {
-				nextPreviewItems.push(item);
-				continue;
-			}
-			if (item.from >= currentInterval.end) {
-				const updated = {
-					...item,
-					from: Math.max(0, item.from - intervalLength)
-				};
-				nextPreviewItems.push(updated);
-				setPreviewUpdate(updatesById, item.id, { from: updated.from });
-				continue;
-			}
-
-			const startsBeforeInterval = item.from < currentInterval.start;
-			const endsAfterInterval = itemEnd > currentInterval.end;
-			if (!startsBeforeInterval && !endsAfterInterval) {
-				setPreviewUpdate(updatesById, item.id, { hidden: true });
-				continue;
-			}
-			if (startsBeforeInterval && endsAfterInterval) {
-				const updated = {
-					...item,
-					durationInFrames: Math.max(1, item.durationInFrames - intervalLength)
-				};
-				nextPreviewItems.push(updated);
-				setPreviewUpdate(updatesById, item.id, {
-					durationInFrames: updated.durationInFrames
-				});
-				continue;
-			}
-			if (startsBeforeInterval) {
-				const updated = {
-					...item,
-					durationInFrames: Math.max(1, currentInterval.start - item.from)
-				};
-				nextPreviewItems.push(updated);
-				setPreviewUpdate(updatesById, item.id, {
-					durationInFrames: updated.durationInFrames
-				});
-				continue;
-			}
-
-			const updated = {
-				...item,
-				from: currentInterval.start,
-				durationInFrames: Math.max(1, itemEnd - currentInterval.end)
-			};
-			nextPreviewItems.push(updated);
-			setPreviewUpdate(updatesById, item.id, {
-				from: updated.from,
-				durationInFrames: updated.durationInFrames
-			});
-		}
-		previewItems = nextPreviewItems.sort((left, right) => left.from - right.from);
-		removedFrames += intervalLength;
-	}
-	return [...updatesById.values()];
-}
-
-function insertedGapPreviewUpdatesForTrack(
-	trackItems: TimelineItem[],
-	cutFrame: number,
-	amount: number
-): SyncLockPreviewUpdate[] {
-	const updatesById = new Map<string, SyncLockPreviewUpdate>();
-	for (const item of trackItems) {
-		const itemEnd = item.from + item.durationInFrames;
-		if (itemEnd <= cutFrame) continue;
-		if (item.from >= cutFrame) {
-			setPreviewUpdate(updatesById, item.id, { from: item.from + amount });
-			continue;
-		}
-		setPreviewUpdate(updatesById, item.id, {
-			durationInFrames: item.durationInFrames + amount
-		});
-	}
-	return [...updatesById.values()];
-}
-
-function buildRemovedIntervalPreviewUpdatesForSyncLockedTracks(params: {
-	items: TimelineItem[];
-	tracks: TimelineTrack[];
-	editedTrackIds: ReadonlySet<string>;
-	intervals: TimeInterval[];
-}): SyncLockPreviewUpdate[] {
-	const intervals = normalizeRippleIntervals(params.intervals);
-	if (intervals.length === 0) return [];
-	const candidateTrackIds = candidateTrackIdsFromState(
-		params.items,
-		params.tracks,
-		params.editedTrackIds
-	);
-	return candidateTrackIds.flatMap((trackId) =>
-		removedIntervalPreviewUpdatesForTrack(
-			params.items.filter((item) => item.trackId === trackId),
-			intervals
-		)
-	);
-}
-
 /** Content a ripple removal cuts from one clip on a sync-locked track. */
 export interface SyncLockCut {
 	itemId: string;
@@ -235,39 +83,31 @@ export function syncLockCutsForRemovedIntervals(params: {
 	editedTrackIds: ReadonlySet<string>;
 	intervals: TimeInterval[];
 }): SyncLockCut[] {
-	const itemById = new Map(params.items.map((item) => [item.id, item]));
-	return buildRemovedIntervalPreviewUpdatesForSyncLockedTracks(params).flatMap((update) => {
-		const item = itemById.get(update.id);
-		if (!item) return [];
-		const frames = update.hidden
-			? item.durationInFrames
-			: item.durationInFrames - (update.durationInFrames ?? item.durationInFrames);
-		return frames > 0 ? [{ itemId: item.id, label: item.label, frames }] : [];
-	});
-}
-
-export function buildInsertedGapPreviewUpdatesForSyncLockedTracks(params: {
-	items: TimelineItem[];
-	tracks: TimelineTrack[];
-	editedTrackIds: ReadonlySet<string>;
-	cutFrame: number;
-	amount: number;
-}): SyncLockPreviewUpdate[] {
-	const cutFrame = Math.max(0, Math.round(params.cutFrame));
-	const amount = Math.max(0, Math.round(params.amount));
-	if (amount === 0) return [];
-	const candidateTrackIds = candidateTrackIdsFromState(
-		params.items,
-		params.tracks,
-		params.editedTrackIds
-	);
-	return candidateTrackIds.flatMap((trackId) =>
-		insertedGapPreviewUpdatesForTrack(
-			params.items.filter((item) => item.trackId === trackId),
-			cutFrame,
-			amount
-		)
-	);
+	const intervals = normalizeRippleIntervals(params.intervals);
+	if (!intervals.length) return [];
+	const tracks = candidateTrackIdsFromState(params.items, params.tracks, params.editedTrackIds);
+	const itemsByTrack = Map.groupBy(params.items, (item) => item.trackId);
+	const cuts: SyncLockCut[] = [];
+	// Merged intervals never overlap. Measure in the original timeline so earlier
+	// cuts cannot shift either edge of a later one.
+	for (const trackId of tracks) {
+		const items = itemsByTrack.get(trackId);
+		if (!items) continue;
+		items.sort((a, b) => a.from - b.from);
+		let first = 0;
+		for (const item of items) {
+			while (first < intervals.length && intervals[first]!.end <= item.from) first++;
+			const end = item.from + item.durationInFrames;
+			let frames = 0;
+			for (let i = first; i < intervals.length; i++) {
+				const interval = intervals[i]!;
+				if (interval.start >= end) break;
+				frames += Math.min(end, interval.end) - Math.max(item.from, interval.start);
+			}
+			if (frames > 0) cuts.push({ itemId: item.id, label: item.label, frames });
+		}
+	}
+	return cuts;
 }
 
 function splitItemWithBookkeeping(
@@ -339,48 +179,23 @@ function removeItemsOnTrackInterval(
 	for (const overlappingItem of overlapping) {
 		const current = timelineStore.itemById.get(overlappingItem.id);
 		if (!current || current.trackId !== trackId) continue;
-		const itemEnd = current.from + current.durationInFrames;
-		const startsBeforeInterval = current.from < interval.start;
-		const endsAfterInterval = itemEnd > interval.end;
-
-		if (!startsBeforeInterval && !endsAfterInterval) {
-			timelineStore._removeItems([current.id]);
-			removedIds.push(current.id);
-			continue;
-		}
-		if (startsBeforeInterval && endsAfterInterval) {
-			const splitAtStart = splitItemWithBookkeeping(
-				current.id,
-				interval.start,
-				preservedLinkedGroups
-			);
-			if (!splitAtStart) continue;
-			affectedIds.push(splitAtStart.leftItem.id, splitAtStart.rightItem.id);
-			const splitAtEnd = splitItemWithBookkeeping(
-				splitAtStart.rightItem.id,
-				interval.end,
-				preservedLinkedGroups
-			);
-			if (!splitAtEnd) continue;
-			timelineStore._removeItems([splitAtEnd.leftItem.id]);
-			removedIds.push(splitAtEnd.leftItem.id);
-			affectedIds.push(splitAtEnd.rightItem.id);
-			continue;
-		}
-		if (startsBeforeInterval) {
+		let removed = current;
+		const endsAfterInterval = current.from + current.durationInFrames > interval.end;
+		if (current.from < interval.start) {
 			const split = splitItemWithBookkeeping(current.id, interval.start, preservedLinkedGroups);
 			if (!split) continue;
-			timelineStore._removeItems([split.rightItem.id]);
-			removedIds.push(split.rightItem.id);
 			affectedIds.push(split.leftItem.id);
-			continue;
+			removed = split.rightItem;
+			if (endsAfterInterval) affectedIds.push(removed.id);
 		}
-
-		const split = splitItemWithBookkeeping(current.id, interval.end, preservedLinkedGroups);
-		if (!split) continue;
-		timelineStore._removeItems([split.leftItem.id]);
-		removedIds.push(split.leftItem.id);
-		affectedIds.push(split.rightItem.id);
+		if (endsAfterInterval) {
+			const split = splitItemWithBookkeeping(removed.id, interval.end, preservedLinkedGroups);
+			if (!split) continue;
+			affectedIds.push(split.rightItem.id);
+			removed = split.leftItem;
+		}
+		timelineStore._removeItems([removed.id]);
+		removedIds.push(removed.id);
 	}
 	return {
 		affectedIds: uniqueIds(affectedIds),

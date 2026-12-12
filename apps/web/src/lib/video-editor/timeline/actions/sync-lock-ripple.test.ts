@@ -3,7 +3,7 @@ import type { TimelineItem, TimelineTrack } from '../../project/types';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { transitionsStore } from './transitions-store.svelte';
 import {
-	buildInsertedGapPreviewUpdatesForSyncLockedTracks,
+	syncLockCutsForRemovedIntervals,
 	propagateInsertedGapToSyncLockedTracks,
 	propagateRemovedIntervalsToSyncLockedTracks
 } from './sync-lock-ripple';
@@ -56,12 +56,11 @@ describe('sync-lock ripple previews', () => {
 			track('audio', { parentTrackId: 'group' })
 		];
 		expect(
-			buildInsertedGapPreviewUpdatesForSyncLockedTracks({
+			syncLockCutsForRemovedIntervals({
 				items: [item({ id: 'audio', trackId: 'audio', from: 60 })],
 				tracks,
 				editedTrackIds: new Set(['video']),
-				cutFrame: 30,
-				amount: 15
+				intervals: [{ start: 60, end: 75 }]
 			})
 		).toEqual([]);
 	});

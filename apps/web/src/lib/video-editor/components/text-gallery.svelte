@@ -9,7 +9,10 @@
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import { videoLibrary } from '#lib/video-editor/library/library-store.svelte.ts';
 	import type { LibraryEntry } from '#lib/video-editor/library/types.ts';
-	import { addTextItem, addTextTemplateItem } from '#lib/video-editor/timeline/actions/items.ts';
+	import {
+		addTextItemAtFrame,
+		addTextTemplateItem
+	} from '#lib/video-editor/timeline/actions/items.ts';
 	import { applyTextStylePreset } from '#lib/video-editor/timeline/actions/text-layout.ts';
 	import {
 		clearGeneratedItemDragData,
@@ -142,7 +145,7 @@
 
 	async function activate(item: TextItem): Promise<void> {
 		if (item.kind === 'add') {
-			oninserted(addTextItem(m.video_editor_text_default_label()));
+			oninserted(addTextItemAtFrame(m.video_editor_text_default_label()));
 			return;
 		}
 		if (item.entry) {

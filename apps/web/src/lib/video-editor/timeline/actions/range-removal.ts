@@ -22,7 +22,7 @@ import {
 	normalizeRippleIntervals,
 	propagateRemovedIntervalsToSyncLockedTracks
 } from './sync-lock-ripple';
-import { effectiveMediaTracks } from '../utils/track-groups';
+import { effectiveMediaTracks, lockedMediaTrackIds } from '../utils/track-groups';
 import { isTrackSyncLockEnabled } from '../utils/track-sync-lock';
 
 import type { SourceRange } from '../source-range';
@@ -124,11 +124,7 @@ export function removeTranscriptItemRanges(rangesByItemId: ItemSourceRanges): Ra
 		const timelineFps = timelineStore.fps;
 		const initialItems = timelineStore.items;
 
-		const lockedTrackIds = new Set(
-			effectiveMediaTracks(timelineStore.tracks)
-				.filter((track) => track.locked)
-				.map((track) => track.id)
-		);
+		const lockedTrackIds = lockedMediaTrackIds(timelineStore.tracks);
 		const anchorIds = [...new Set(itemIds)];
 		const rangesForItem = (item: TimelineItem): readonly SourceRange[] =>
 			rangesByItemId[item.id] ?? [];

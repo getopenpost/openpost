@@ -1,0 +1,237 @@
+package publishingconnections
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/platform/zernio"
+	"github.com/openpost/backend/internal/services/organizationguard"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/uptrace/bun"
+)
+
+const challengeType = "zernio_connect"
+
+type login struct {
+	Workspace, Binding, Profile, Network, RemoteID string
+	Generation                                     int64
+}
+
+// The state alone cannot be redeemed from another session, even by the same
+// user. Neither the session credential nor the URL token is stored in the row.
+func challengeID(actor workspaceaccess.ActorFacts, state string) string {
+	digest := sha256.Sum256([]byte(actor.SessionID + "\x00" + state))
+	return hex.EncodeToString(digest[:])
+}
+
+func authorizeConnect(ctx context.Context, db bun.IDB, actor workspaceaccess.ActorFacts, workspace string) error {
+	if actor.SessionID == "" || actor.TokenID != "" || actor.CredentialWorkspaceID != "" || actor.ExternalInstallationID != "" {
+		return ErrLogin
+	}
+	decision, err := workspaceaccess.NewAuthorizer(db).Authorize(ctx, workspace, actor, workspaceaccess.LevelConnect)
+	if err != nil {
+		return err
+	}
+	if !decision.Allowed {
+		return ErrLogin
+	}
+	return nil
+}
+
+func (s Service) loginKey(ctx context.Context, actor workspaceaccess.ActorFacts, workspace, network string) (connection, string, error) {
+	if err := authorizeConnect(ctx, s.DB, actor, workspace); err != nil {
+		return connection{}, "", err
+	}
+	c, err := load(ctx, s.DB, workspace)
+	if err != nil {
+		return connection{}, "", err
+	}
+	if c.ProfileID == "" || !slices.Contains(c.EnabledPlatforms, network) || !slices.Contains(zernio.ConnectionPlatforms(), network) {
+		return connection{}, "", ErrLogin
+	}
+	key, err := s.key(c)
+	return c, key, err
+}
+
+func callbackURL(base, state string) (string, error) {
+	u, err := url.Parse(base)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return "", ErrLogin
+	}
+	local := u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1"
+	if u.Scheme != "https" && (u.Scheme != "http" || !local) {
+		return "", ErrLogin
+	}
+	u = u.JoinPath("accounts")
+	u.RawQuery = url.Values{"zernio_state": {state}}.Encode()
+	return u.String(), nil
+}
+
+func validLaunch(remote zernio.Connection, network, profile, key string) bool {
+	return remote.Platform == network && remote.ProfileID == profile && remote.ID != "" && remote.Status == "awaiting_authorization" &&
+		remote.AuthURL != "" && !strings.Contains(remote.AuthURL, key) && !strings.Contains(remote.ID, key)
+}
+
+func (s Service) Start(ctx context.Context, actor workspaceaccess.ActorFacts, workspace, network, method, base string) (string, error) {
+	if method != "" && (network != "instagram" || (method != "instagram_login" && method != "facebook_login")) {
+		return "", ErrSelection
+	}
+	c, key, err := s.loginKey(ctx, actor, workspace, network)
+	if err != nil {
+		return "", err
+	}
+	state := uuid.NewString()
+	redirect, err := callbackURL(base, state)
+	if err != nil {
+		return "", err
+	}
+	remote, err := s.Client.StartConnection(ctx, key, zernio.ConnectionInput{Platform: network, ProfileID: c.ProfileID, LoginMethod: method, RedirectURL: redirect})
+	if err != nil {
+		return "", s.providerError(ctx, c, key, err)
+	}
+	if !validLaunch(remote, network, c.ProfileID, key) {
+		return "", ErrDiscovery
+	}
+	now := time.Now().UTC()
+	expires := now.Add(30 * time.Minute)
+	if !remote.ExpiresAt.IsZero() && remote.ExpiresAt.Before(expires) {
+		expires = remote.ExpiresAt
+	}
+	if !expires.After(now) {
+		return "", ErrState
+	}
+	payload, _ := json.Marshal(login{Workspace: workspace, Binding: c.ID, Profile: c.ProfileID, Network: network, RemoteID: remote.ID, Generation: c.Generation})
+	pending := models.AuthChallenge{ID: challengeID(actor, state), UserID: actor.UserID, Type: challengeType, ExpiresAt: expires, CreatedAt: now, Payload: string(payload)}
+	err = organizationguard.WithWorkspace(ctx, s.DB, workspace, func(ctx context.Context, tx bun.IDB) error {
+		if err := authorizeConnect(ctx, tx, actor, workspace); err != nil {
+			return err
+		}
+		if err := c.checkCurrent(ctx, tx, workspace); err != nil {
+			return err
+		}
+		_, err := tx.NewInsert().Model(&pending).Exec(ctx)
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	return remote.AuthURL, nil
+}
+
+func (s Service) pending(ctx context.Context, actor workspaceaccess.ActorFacts, state string) (login, error) {
+	var challenge models.AuthChallenge
+	err := s.DB.NewSelect().Model(&challenge).Where("id = ? AND type = ? AND user_id = ? AND expires_at > CURRENT_TIMESTAMP", challengeID(actor, state), challengeType, actor.UserID).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return login{}, ErrState
+	}
+	if err != nil {
+		return login{}, err
+	}
+	var l login
+	if json.Unmarshal([]byte(challenge.Payload), &l) != nil || l.RemoteID == "" {
+		return login{}, ErrState
+	}
+	return l, nil
+}
+
+func consumeLogin(ctx context.Context, tx bun.Tx, actor workspaceaccess.ActorFacts, state string) error {
+	// Only a successful bind consumes state. Racing callbacks cannot bind
+	// twice, and a pending read or temporary provider outage is retryable.
+	result, err := tx.NewDelete().Model((*models.AuthChallenge)(nil)).
+		Where("id = ? AND type = ? AND user_id = ? AND expires_at > CURRENT_TIMESTAMP", challengeID(actor, state), challengeType, actor.UserID).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		return ErrState
+	}
+	return nil
+}
+
+func (s Service) Complete(ctx context.Context, actor workspaceaccess.ActorFacts, state string) ([]*models.SocialAccount, error) {
+	l, err := s.pending(ctx, actor, state)
+	if err != nil {
+		return nil, err
+	}
+	c, key, err := s.loginKey(ctx, actor, l.Workspace, l.Network)
+	if err != nil {
+		return nil, err
+	}
+	if c.ID != l.Binding || c.ProfileID != l.Profile || c.Generation != l.Generation {
+		return nil, ErrState
+	}
+	destinations, err := s.confirm(ctx, l, c, key)
+	if err != nil {
+		return nil, err
+	}
+	var accounts []*models.SocialAccount
+	err = s.DB.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := organizationguard.LockWorkspace(ctx, tx, l.Workspace); err != nil {
+			return err
+		}
+		if err := authorizeConnect(ctx, tx, actor, l.Workspace); err != nil {
+			return err
+		}
+		if err := c.checkCurrent(ctx, tx, l.Workspace); err != nil {
+			return err
+		}
+		if err := consumeLogin(ctx, tx, actor, state); err != nil {
+			return err
+		}
+		accounts, err = c.match(ctx, tx, destinations, key, false)
+		if err != nil {
+			return err
+		}
+		if len(accounts) != len(destinations) {
+			return ErrSelection
+		}
+		return s.Saver.SavePublishingAccounts(ctx, tx, actor, l.Workspace, accounts)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return accounts, nil
+}
+
+func (s Service) confirm(ctx context.Context, l login, c connection, key string) ([]zernio.Destination, error) {
+	remote, err := s.Client.GetConnection(ctx, key, l.RemoteID)
+	if err != nil {
+		return nil, s.providerError(ctx, c, key, err)
+	}
+	if remote.ID != l.RemoteID || remote.ProfileID != l.Profile || remote.Platform != l.Network {
+		return nil, ErrState
+	}
+	switch remote.Status {
+	case "awaiting_authorization", "awaiting_selection":
+		return nil, ErrPending
+	case "connected":
+		if len(remote.AccountIDs) == 0 {
+			return nil, ErrState
+		}
+	default:
+		return nil, ErrState
+	}
+	identity, ds, err := s.Client.ConnectedAccounts(ctx, key, remote)
+	if err != nil {
+		return nil, s.providerError(ctx, c, key, err)
+	}
+	if !c.matches(identity) || len(ds) != len(remote.AccountIDs) {
+		return nil, ErrConflict
+	}
+	for _, d := range ds {
+		if d.Platform != l.Network || d.ProfileID != l.Profile || !slices.Contains(remote.AccountIDs, d.ID) {
+			return nil, ErrConflict
+		}
+	}
+	return ds, nil
+}

@@ -40,6 +40,14 @@ export function effectiveMediaTracks(tracks: readonly TimelineTrack[]): Timeline
 	return mediaTracks(tracks).map((track) => ({ ...track, ...effectiveTrackState(track, tracks) }));
 }
 
+export function lockedMediaTrackIds(tracks: readonly TimelineTrack[]): Set<string> {
+	return new Set(
+		effectiveMediaTracks(tracks)
+			.filter((track) => track.locked)
+			.map((track) => track.id)
+	);
+}
+
 export function isTrackEffectivelyLocked(
 	trackId: string,
 	tracks: readonly TimelineTrack[]

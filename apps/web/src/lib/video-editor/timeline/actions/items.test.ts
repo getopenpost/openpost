@@ -241,7 +241,7 @@ describe('timeline gap closing actions', () => {
 	});
 });
 
-describe('addTextItem', () => {
+describe('linked clip edits', () => {
 	beforeEach(() => {
 		timelineStore.__resetForTesting();
 		timelineStore._setTracks(createDefaultTracks());

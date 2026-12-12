@@ -9,7 +9,6 @@ export function localToolPath(root, env = process.env) {
   const current = env.PATH ?? "";
   if (env.CI || env.DEVENV_ROOT === root) return current;
   let bin = path.join(root, ".devenv/profile/bin");
-  let preferProfile = true;
   if (!existsSync(bin)) {
     const git = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
       cwd: root,
@@ -31,11 +30,21 @@ export function localToolPath(root, env = process.env) {
       )
     )
       return current;
-    // A change to the root service config should not override the user's tools.
-    preferProfile = matches("devenv.nix");
+    if (!matches("devenv.nix")) {
+      // Service changes can select different binaries. Only promote the exact
+      // Bun version pinned by this checkout, since it also runs script tests.
+      const bun = path.join(bin, "bun");
+      const { packageManager } = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
+      const version = spawnSync(bun, ["--version"], { encoding: "utf8" });
+      const paths = current.split(path.delimiter);
+      if (version.status === 0 && packageManager === `bun@${version.stdout.trim()}`) {
+        paths.unshift(path.dirname(realpathSync(bun)));
+      }
+      return [...new Set([...paths, bin])].join(path.delimiter);
+    }
   }
   if (current.split(path.delimiter).includes(bin)) return current;
-  return (preferProfile ? [bin, current] : [current, bin]).join(path.delimiter);
+  return [bin, current].join(path.delimiter);
 }
 
 export function serverToolProblem() {

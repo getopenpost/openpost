@@ -42,19 +42,15 @@
 
 <section class="marketing-shell section-pad open-source" aria-labelledby="open-source-heading">
 	<div class="section-head" use:reveal>
-		<h2 id="open-source-heading" class="section-heading">Built in the open</h2>
-		<p class="section-lead">
-			OpenPost is open source. Read the code, run it on your own server, and talk to the person who
-			builds it.
-		</p>
+		<h2 id="open-source-heading" class="section-heading">OpenPost is open source.</h2>
 	</div>
 
 	<div class="grid">
 		<article class="panel stars" aria-labelledby="open-source-stars" use:reveal>
 			<div class="stars-head">
 				<div>
-					<h3 id="open-source-stars">The code is public</h3>
-					<p>Every line is on GitHub under AGPL-3.0.</p>
+					<h3 id="open-source-stars">OpenPost on GitHub</h3>
+					<p>Licensed under AGPL-3.0.</p>
 				</div>
 				<Button href={githubUrl} target="_blank" rel="noreferrer" variant="outline" size="lg">
 					<Github aria-hidden="true" /> Star on GitHub
@@ -80,11 +76,10 @@
 				use:ditherSurface
 				use:reveal={{ delay: STAGGER_MS }}
 			>
-				<h3 id="open-source-self-host">
-					Run it yourself for {selfHostedDeploymentSummary.softwareFee}
-				</h3>
+				<h3 id="open-source-self-host">Run OpenPost on your server</h3>
 				<p>
-					Self-hosting has no software fee. You pay for your infrastructure and provider API use.
+					The software costs {selfHostedDeploymentSummary.softwareFee}. You pay for infrastructure
+					and provider API use.
 				</p>
 				<div class="terminal">
 					<div class="terminal-bar">
@@ -120,9 +115,9 @@
 					<span class="badge" aria-hidden="true">
 						<PostizSocialLogo platform="discord" class="badge-logo" />
 					</span>
-					<h3 id="open-source-discord">Talk to us on Discord</h3>
+					<h3 id="open-source-discord">Ask the developer</h3>
 				</div>
-				<p>Rodrigo, who builds OpenPost, answers there himself.</p>
+				<p>Rodrigo builds OpenPost and answers questions on Discord.</p>
 				<div>
 					<Button
 						href={discordCommunityUrl}
@@ -131,7 +126,7 @@
 						size="lg"
 						class="marketing-cta"
 					>
-						Join the Discord
+						Join Discord
 						<ArrowUpRight class="size-4" aria-hidden="true" />
 					</Button>
 				</div>

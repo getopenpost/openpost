@@ -75,9 +75,9 @@
 	);
 </script>
 
-<article class="feature-row" class:flip class:wide aria-labelledby={id}>
+<article {id} class="feature-row" class:flip class:wide aria-labelledby="{id}-title">
 	<div class="copy" use:reveal>
-		<h3 {id}>{title}</h3>
+		<h3 id="{id}-title">{title}</h3>
 		<p>{text}</p>
 		<ul>
 			{#each points as point (point)}
@@ -112,6 +112,7 @@
 
 <style>
 	.feature-row {
+		scroll-margin-top: 6rem;
 		display: grid;
 		grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
 		align-items: center;
@@ -131,8 +132,9 @@
 		text-wrap: balance;
 	}
 	p {
-		margin-top: 18px;
+		margin-top: 16px;
 		max-width: 44ch;
+		text-wrap: pretty;
 		color: var(--muted-foreground);
 		font-size: 17px;
 		line-height: 1.6;
@@ -140,7 +142,7 @@
 	ul {
 		display: grid;
 		gap: 10px;
-		margin: 24px 0 12px;
+		margin: 20px 0 8px;
 		padding: 0;
 		list-style: none;
 	}
@@ -163,7 +165,7 @@
 		grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
 	}
 	.visual {
-		--pad: 44px;
+		--pad: clamp(24px, 3.5vw, 44px);
 		--line: 1px solid color-mix(in oklab, currentColor 20%, transparent);
 		--fade: 64px;
 		position: relative;
@@ -239,13 +241,21 @@
 		.feature-row.wide,
 		.feature-row.wide.flip {
 			grid-template-columns: minmax(0, 1fr);
-			gap: 28px;
+			gap: 20px;
 		}
 		.feature-row.flip .copy {
 			order: 0;
 		}
 		h3 {
 			font-size: 30px;
+		}
+		p {
+			margin-top: 12px;
+			font-size: 16px;
+		}
+		ul {
+			gap: 8px;
+			margin-top: 16px;
 		}
 		.visual {
 			--pad: 20px;

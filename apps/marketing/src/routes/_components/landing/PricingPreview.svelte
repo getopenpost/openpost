@@ -27,7 +27,7 @@
 <style>
 	/* Shorter than section-pad: the whole section stays within one desktop screen. */
 	.pricing-preview {
-		padding-block: clamp(4rem, 6vw, 5.5rem);
+		padding-block: clamp(4rem, 6vw, 5.5rem) 0;
 	}
 	.preview-foot {
 		display: flex;

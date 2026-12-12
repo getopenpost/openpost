@@ -10,6 +10,7 @@ import {
 import {
   authenticatePage,
   composerDestinations,
+  createPublication,
   createWorkspace,
   openComposerPlatformSettings,
   registerUser,
@@ -18,12 +19,44 @@ import {
 import { readFile } from "node:fs/promises";
 
 test.describe("integration settings", () => {
-  async function openDiscordPublication(
-    page: Page,
-    request: APIRequestContext,
-    width: number,
-    scheme: "light" | "dark",
-  ) {
+  test("a first Slack connection opens the composer with that channel selected", async ({
+    page,
+    request,
+  }) => {
+    const email = `channel-${randomUUID()}@example.com`;
+    const { token } = await registerUser(request, email);
+    execute(`UPDATE users SET is_admin = TRUE WHERE email = '${email}'`);
+    const workspace = await createWorkspace(request, token, "Local accounts");
+    await authenticatePage(page, token);
+    const channel = randomUUID();
+    await page.route("/api/v1/accounts/slack/channel", async (route) => {
+      execute(`INSERT INTO social_accounts
+        (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active)
+        VALUES ('${channel}','${workspace.id}','updates','slack','C0123456789','#updates','',true)`);
+      await route.fulfill({
+        json: {
+          workspace_id: workspace.id,
+          account_id: channel,
+          account_ids: [channel],
+          open_fresh_composer: true,
+        },
+      });
+    });
+    await page.goto("/accounts");
+    const slack = page
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("heading", { name: "Slack", exact: true }) });
+    await slack.getByRole("button", { name: "Connect", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Connect a Slack channel" });
+    await dialog.getByLabel("Channel ID").fill("C0123456789");
+    await dialog.getByLabel("Slack bot token").fill("offline-placeholder");
+    await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+    await expect(
+      composerDestinations(page).getByRole("tab", { name: /updates, Slack/ }),
+    ).toBeVisible();
+  });
+
+  async function openDiscordPublication(page: Page, request: APIRequestContext) {
     const { token } = await registerUser(request, `bot-settings-${randomUUID()}@example.com`);
     const workspace = await createWorkspace(request, token, "Integration settings");
     const accountID = randomUUID();
@@ -32,18 +65,16 @@ test.describe("integration settings", () => {
        capability_state_json, is_active)
       VALUES ('${accountID}', '${workspace.id}', 'discord-test', 'discord', 'guild-test',
       'Test server', '\\x00', '{"connection_type":"bot"}', true);`);
-    const created = await request.post("/api/v1/publications", {
-      headers: { Authorization: `Bearer ${token}` },
-      data: {
-        workspace_id: workspace.id,
+    const publication = await createPublication(
+      request,
+      token,
+      workspace.id,
+      "A clearly labelled local test draft.",
+      {
         title: "Integration settings check",
-        source_text: "A clearly labelled local test draft.",
-        content_profile: "short_text",
         social_account_ids: [accountID],
       },
-    });
-    expect(created.ok(), await created.text()).toBe(true);
-    const publication = await created.json();
+    );
     await page.route(`**/api/v1/accounts/${accountID}/publishing-options/**`, (route) =>
       route.fulfill({
         json: {
@@ -55,16 +86,16 @@ test.describe("integration settings", () => {
       }),
     );
     await authenticatePage(page, token);
-    await page.addInitScript((value) => localStorage.setItem("mode-watcher-mode", value), scheme);
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(() => localStorage.setItem("mode-watcher-mode", "light"));
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/publications/${publication.id}`);
   }
 
   test(`Discord Social Set defaults persist at 1440px in light`, async ({ page, request }) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    await openDiscordPublication(page, request, 1440, "light");
+    await openDiscordPublication(page, request);
     const dialog = page.getByRole("dialog", { name: "Discord settings", exact: true });
     await page.getByTestId("composer-account-control").click();
     await page.getByRole("button", { name: "Manage Social Sets", exact: true }).click();

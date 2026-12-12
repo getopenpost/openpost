@@ -114,7 +114,7 @@ type PublicationOptions = {
 } & Partial<
   Pick<
     components["schemas"]["CreatePublicationBody"],
-    "title" | "segments" | "renditions" | "intent" | "creation_preset"
+    "title" | "segments" | "renditions" | "social_account_ids" | "intent" | "creation_preset"
   >
 >;
 

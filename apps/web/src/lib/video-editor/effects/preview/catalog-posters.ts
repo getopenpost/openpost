@@ -5,6 +5,11 @@ import { BUILT_IN_EFFECT_PRESETS } from '../effect-presets';
 import { GPU_EFFECT_CATALOG } from '../gpu/registry';
 import { previewKey } from './preview-key';
 
+export const BACKGROUND_POSTERS = BACKGROUND_PRESETS.map(({ id, background }) => ({
+	id: `background-${id}`,
+	background
+}));
+
 export const EFFECT_POSTERS = [
 	...GPU_EFFECT_CATALOG.map((effect) => ({
 		id: effect.id,
@@ -21,9 +26,9 @@ export function catalogPosterUrl(id: string): string {
 }
 
 const backgrounds = new Map(
-	BACKGROUND_PRESETS.map((preset) => [
+	BACKGROUND_POSTERS.map((preset) => [
 		JSON.stringify(preset.background),
-		catalogPosterUrl(`background-${preset.id}`)
+		catalogPosterUrl(preset.id)
 	])
 );
 const effects = new Map(

@@ -63,6 +63,7 @@
       "detection": { "type": "fileExists", "pattern": "scripts/tasks.mjs" },
       "entryPoints": [
         "scripts/**/*.{js,mjs,ts}",
+        "apps/web/scripts/render-video-editor-posters.ts",
         "apps/marketing/scripts/sync-provider-reference-limits.mjs",
       ],
       "entryPointRole": "support",

@@ -85,23 +85,6 @@
     display: none;
   }
 
-  .instagram-page {
-    width: 100%;
-    min-height: 100dvh;
-  }
-
-  .account-row {
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    gap: 0.65rem;
-  }
-
-  .account-row > span {
-    display: grid;
-    min-width: 0;
-  }
-
   .account-row strong,
   .account-row small {
     overflow: hidden;

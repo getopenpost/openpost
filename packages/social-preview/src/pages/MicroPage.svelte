@@ -170,11 +170,6 @@
   }
 
   .micro-page {
-    width: 100%;
-    min-height: 100dvh;
-  }
-
-  .micro-page {
     display: grid;
     grid-template-columns: minmax(12rem, 17.25rem) minmax(0, 37.5rem) minmax(18rem, 22rem);
     justify-content: center;
@@ -412,20 +407,6 @@
     padding: 0.8rem 1rem 1rem;
     font-size: 0.75rem;
     text-decoration: none;
-  }
-
-  .context-post > i {
-    display: grid;
-    width: 2.5rem;
-    height: 2.5rem;
-    flex: 0 0 auto;
-    place-items: center;
-    border-radius: 50%;
-    background: var(--avatar-tone);
-    color: #fff;
-    font-size: 0.78rem;
-    font-style: normal;
-    font-weight: 700;
   }
 
   .context-post > div {

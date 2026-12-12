@@ -10,9 +10,8 @@
   import Video from "@lucide/svelte/icons/video";
   import Bookmark from "@lucide/svelte/icons/bookmark";
   import MessageCircle from "@lucide/svelte/icons/message-circle";
-  import PreviewAvatar from "../PreviewAvatar.svelte";
   import SocialPreview from "../SocialPreview.svelte";
-  import { brand, search, bottom } from "./PageChrome.svelte";
+  import { brand, search, bottom, profile } from "./PageChrome.svelte";
   import "./page-shell.css";
   import type { PageShellProps } from "./types";
 
@@ -23,13 +22,7 @@
   <div class="mastodon-layout">
     <aside class="mastodon-compose" aria-hidden="true">
       {@render brand(model.platform)}{@render search("Search")}
-      <div class="profile">
-        <PreviewAvatar identity={model.identity} size={40} /><span
-          ><strong>{model.identity.displayName}</strong><small
-            >@{model.identity.handle.replace(/^@/u, "")}</small
-          ></span
-        >
-      </div>
+      {@render profile(model.identity, 40)}
       <div class="compose-text">What's on your mind?</div>
       <div class="compose-tools"><Plus /><span>Publish!</span></div>
     </aside>
@@ -64,48 +57,6 @@
     --page-muted: light-dark(#606984, #9baec8);
     --page-border: light-dark(#d9e1e8, #393f4f);
     --page-soft: var(--page-surface);
-  }
-
-  .profile {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 32px;
-  }
-
-  .profile span {
-    min-width: 0;
-    display: grid;
-  }
-
-  .profile strong {
-    overflow-wrap: anywhere;
-  }
-
-  .profile small {
-    color: var(--native-muted);
-  }
-
-  @container social-page (max-width: 40rem) {
-    .mastodon :global(.bottom) {
-      display: flex;
-      align-items: center;
-      justify-content: space-around;
-      min-height: 56px;
-      position: sticky;
-      bottom: 0;
-      background: var(--native-panel);
-      border-top: 1px solid var(--native-border);
-    }
-
-    .mastodon :global(.brand) {
-      font-size: 19px;
-    }
-
-    .mastodon :global(.brand svg) {
-      width: 27px;
-      height: 27px;
-    }
   }
 
   .mastodon {
@@ -145,7 +96,7 @@
     border-radius: 4px;
   }
 
-  .mastodon-compose .profile {
+  .mastodon-compose :global(.profile) {
     margin-bottom: 16px;
   }
 
@@ -219,12 +170,6 @@
 
   .mastodon-feed :global(.micro-preview.platform-mastodon) {
     background: var(--native-panel);
-  }
-
-  @container social-page (max-width: 40rem) {
-    .mastodon :global(.bottom) {
-      margin-top: auto;
-    }
   }
 
   @container social-page (max-width: 68rem) {

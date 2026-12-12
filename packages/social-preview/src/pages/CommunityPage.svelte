@@ -256,26 +256,6 @@
   }
 
   @container social-page (max-width: 40rem) {
-    :is(.reddit, .lemmy, .piefed) :global(.bottom) {
-      display: flex;
-      align-items: center;
-      justify-content: space-around;
-      min-height: 56px;
-      position: sticky;
-      bottom: 0;
-      background: var(--native-panel);
-      border-top: 1px solid var(--native-border);
-    }
-
-    :is(.reddit, .lemmy, .piefed) :global(.brand) {
-      font-size: 19px;
-    }
-
-    :is(.reddit, .lemmy, .piefed) :global(.brand svg) {
-      width: 27px;
-      height: 27px;
-    }
-
     .forum-links {
       display: none;
     }
@@ -303,16 +283,10 @@
     .forum-topbar .top-icons {
       gap: 12px;
     }
-  }
 
-  @container social-page (max-width: 40rem) {
     .reddit {
       display: flex;
       flex-direction: column;
-    }
-
-    :is(.reddit, .lemmy, .piefed) :global(.bottom) {
-      margin-top: auto;
     }
   }
 </style>

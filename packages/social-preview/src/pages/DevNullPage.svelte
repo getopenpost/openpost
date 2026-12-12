@@ -348,26 +348,9 @@
   }
 
   @container social-page (max-width: 40rem) {
-    .devnull :global(.bottom) {
-      display: flex;
-      align-items: center;
-      justify-content: space-around;
-      min-height: 56px;
-      position: sticky;
-      bottom: 0;
-      background: var(--native-panel);
-      border-top: 1px solid var(--native-border);
-    }
-  }
-
-  @container social-page (max-width: 40rem) {
     .devnull-page {
       display: flex;
       flex-direction: column;
-    }
-
-    .devnull :global(.bottom) {
-      margin-top: auto;
     }
   }
 </style>

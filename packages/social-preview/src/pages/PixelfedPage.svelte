@@ -6,9 +6,8 @@
   import Bell from "@lucide/svelte/icons/bell";
   import Compass from "@lucide/svelte/icons/compass";
   import Bookmark from "@lucide/svelte/icons/bookmark";
-  import PreviewAvatar from "../PreviewAvatar.svelte";
   import SocialPreview from "../SocialPreview.svelte";
-  import { brand, search, bottom } from "./PageChrome.svelte";
+  import { brand, search, bottom, profile } from "./PageChrome.svelte";
   import "./page-shell.css";
   import type { PageShellProps } from "./types";
 
@@ -30,13 +29,7 @@
       <SocialPreview {model} {scheme} />
     </section>
     <aside class="photo-sidebar" aria-hidden="true">
-      <div class="profile">
-        <PreviewAvatar identity={model.identity} size={44} /><span
-          ><strong>{model.identity.displayName}</strong><small
-            >@{model.identity.handle.replace(/^@/u, "")}</small
-          ></span
-        >
-      </div>
+      {@render profile(model.identity, 44)}
       <h2>Discover</h2>
       <p>Explore photos from the community</p>
       <div class="side-row"><Compass /><strong>Explore</strong></div>
@@ -95,28 +88,8 @@
     padding-top: 12px;
   }
 
-  .profile {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 32px;
-  }
-
-  .profile span {
-    min-width: 0;
-    display: grid;
-  }
-
-  .profile strong {
-    overflow-wrap: anywhere;
-  }
-
-  .profile small,
   .photo-sidebar p {
     color: var(--native-muted);
-  }
-
-  .photo-sidebar p {
     margin: 10px 0;
   }
 
@@ -141,17 +114,6 @@
   }
 
   @container social-page (max-width: 40rem) {
-    .pixelfed :global(.bottom) {
-      display: flex;
-      align-items: center;
-      justify-content: space-around;
-      min-height: 56px;
-      position: sticky;
-      bottom: 0;
-      background: var(--native-panel);
-      border-top: 1px solid var(--native-border);
-    }
-
     .photo-layout {
       display: block;
       padding: 0;
@@ -167,24 +129,9 @@
       display: none;
     }
 
-    .pixelfed :global(.brand) {
-      font-size: 19px;
-    }
-
-    .pixelfed :global(.brand svg) {
-      width: 27px;
-      height: 27px;
-    }
-  }
-
-  @container social-page (max-width: 40rem) {
     .pixelfed {
       display: flex;
       flex-direction: column;
-    }
-
-    .pixelfed :global(.bottom) {
-      margin-top: auto;
     }
   }
 </style>

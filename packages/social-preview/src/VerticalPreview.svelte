@@ -2,8 +2,7 @@
   import { previewEditing } from "./editing";
   import { VideoPlayback } from "./video-playback.svelte";
   import PreviewVideo from "./PreviewVideo.svelte";
-  import ChevronLeft from "@lucide/svelte/icons/chevron-left";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import MediaNavigation from "./MediaNavigation.svelte";
   import Heart from "@lucide/svelte/icons/heart";
   import MoreHorizontal from "@lucide/svelte/icons/ellipsis";
   import Music2 from "@lucide/svelte/icons/music-2";
@@ -52,10 +51,6 @@
   const playerLabel = $derived(
     `${platform === "youtube" ? "YouTube" : platform[0]?.toUpperCase() + platform.slice(1)} ${model.format} player`,
   );
-
-  function go(delta: number) {
-    currentIndex = Math.min(Math.max(safeIndex + delta, 0), media.length - 1);
-  }
 </script>
 
 <div
@@ -131,26 +126,12 @@
     </div>
   {/if}
 
-  {#if media.length > 1}
-    <button
-      type="button"
-      class="media-nav previous"
-      aria-label="Previous media"
-      onclick={() => go(-1)}
-      disabled={safeIndex === 0}
-    >
-      <ChevronLeft />
-    </button>
-    <button
-      type="button"
-      class="media-nav next"
-      aria-label="Next media"
-      onclick={() => go(1)}
-      disabled={safeIndex === media.length - 1}
-    >
-      <ChevronRight />
-    </button>
-  {/if}
+  <MediaNavigation
+    vertical
+    index={safeIndex}
+    count={media.length}
+    onselect={(index) => (currentIndex = index)}
+  />
 
   {#if isStory}
     <div class="story-reply">
@@ -347,48 +328,9 @@
     margin-left: auto;
   }
 
-  .player-heading .volume :global(svg) {
-    width: 1.3rem;
-    height: 1.3rem;
-  }
-
   .player-heading :global(svg) {
     width: 1.3rem;
     height: 1.3rem;
-  }
-
-  .media-nav {
-    position: absolute;
-    z-index: 3;
-    top: 50%;
-    display: grid;
-    width: 2.75rem;
-    height: 2.75rem;
-    translate: 0 -50%;
-    place-items: center;
-    border: 0;
-    border-radius: 50%;
-    background: rgb(0 0 0 / 40%);
-    color: white;
-    cursor: pointer;
-  }
-
-  .media-nav.previous {
-    left: 0.4rem;
-  }
-
-  .media-nav.next {
-    right: 0.4rem;
-  }
-
-  .media-nav:disabled {
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  .media-nav:focus-visible {
-    outline: 2px solid white;
-    outline-offset: 2px;
   }
 
   .story-reply {

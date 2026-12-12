@@ -77,11 +77,6 @@
 
 <style>
   .discord-page {
-    width: 100%;
-    min-height: 100dvh;
-  }
-
-  .discord-page {
     display: grid;
     grid-template-columns: 4.5rem 15rem minmax(0, 1fr) 15rem;
     background: var(--page-surface);

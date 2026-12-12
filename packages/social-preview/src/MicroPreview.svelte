@@ -4,12 +4,7 @@
   import Globe2 from "@lucide/svelte/icons/globe-2";
   import LockKeyhole from "@lucide/svelte/icons/lock-keyhole";
   import MoreHorizontal from "@lucide/svelte/icons/ellipsis";
-  import type {
-    PreviewMedia,
-    PreviewModel,
-    PreviewPlatform,
-    PreviewSegment,
-  } from "./model";
+  import type { PreviewModel, PreviewPlatform, PreviewSegment } from "./model";
   import PreviewActions from "./PreviewActions.svelte";
   import PreviewAttachment from "./PreviewAttachment.svelte";
   import PreviewAvatar from "./PreviewAvatar.svelte";
@@ -39,23 +34,9 @@
     model.format === "thread" && model.segments.length > 1,
   );
 
-  function mediaForSegment(
-    segment: PreviewSegment,
-    index: number,
-  ): PreviewMedia[] {
-    return segment.media ?? (index === 0 ? model.media : []);
-  }
-
-  /** /dev/null names every commit by its short hash. The preview model has no
-   * server id, so derive a stable one from the commit body with FNV-1a: the
-   * same text always hashes to the same 7 lowercase hex characters, and an
-   * empty body keeps a fixed placeholder. Only read for platform "devnull". */
-  const DEVNULL_EMPTY_COMMIT_HASH = "0000000";
-
+  // The preview has no server ID, so derive a stable seven-digit hash with FNV-1a.
   function devnullCommitHash(text: string): string {
-    if (!text) {
-      return DEVNULL_EMPTY_COMMIT_HASH;
-    }
+    if (!text) return "0000000";
     let hash = 0x811c9dc5;
     for (let index = 0; index < text.length; index += 1) {
       hash ^= text.charCodeAt(index);
@@ -84,22 +65,20 @@
 
 {#snippet contentWarning(warning: string, segmentId: string)}
   {@const warningHidden = revealedWarnings[segmentId] !== warning}
-  {#if warning}
-    <div class="content-warning">
-      <div>
-        <strong>{warning}</strong>
-        <span>Content warning</span>
-      </div>
-      <button
-        type="button"
-        aria-expanded={!warningHidden}
-        onclick={() =>
-          (revealedWarnings[segmentId] = warningHidden ? warning : undefined)}
-      >
-        {warningHidden ? "Show more" : "Hide"}
-      </button>
+  <div class="content-warning">
+    <div>
+      <strong>{warning}</strong>
+      <span>Content warning</span>
     </div>
-  {/if}
+    <button
+      type="button"
+      aria-expanded={!warningHidden}
+      onclick={() =>
+        (revealedWarnings[segmentId] = warningHidden ? warning : undefined)}
+    >
+      {warningHidden ? "Show more" : "Hide"}
+    </button>
+  </div>
 {/snippet}
 
 {#snippet postBody(segment: PreviewSegment, index: number)}
@@ -112,7 +91,7 @@
     {#if editing()?.text}<div class="post-text">{@render editing()!.text(segment)}</div>{:else if segment.text}<p class="post-text" dir="auto"><RichText text={segment.text} {platform} mentions={segment.mentions} /></p>{/if}
     {#if card}<PreviewAttachment {card} {platform} {segment} />{/if}
     {#if poll}<PreviewPollView {poll} {platform} {segment} />{/if}
-    {@const segmentMedia = mediaForSegment(segment, index)}
+    {@const segmentMedia = segment.media ?? (index === 0 ? model.media : [])}
     {#if segmentMedia.length > 0}
       <PreviewMediaView
         media={segmentMedia}
@@ -146,13 +125,7 @@
       <div class="avatar-column">
         <PreviewAvatar
           identity={model.identity}
-          size={platform === "mastodon"
-            ? 40
-            : platform === "threads"
-              ? 36
-              : platform === "x" || platform === "devnull"
-                ? 40
-                : 42}
+          size={platform === "threads" ? 36 : platform === "bluesky" ? 42 : 40}
         />
         {#if isThread && index < model.segments.length - 1}<span
             class="thread-line"
@@ -160,32 +133,25 @@
           ></span>{/if}
       </div>
 
-      {#if platform === "mastodon"}
-        <div class="mastodon-post">
-          <header>
-            {@render authorMeta()}
+      <div class={platform === "mastodon" ? "mastodon-post" : "post-column"}>
+        <header>
+          {@render authorMeta()}
+          {#if platform === "mastodon"}
             <div class="post-time">
               {@render mastodonVisibility()}
               <span>{model.createdAtLabel}</span>
             </div>
-          </header>
-          {@render postBody(segment, index)}
-          <PreviewActions {platform} {compact} />
-        </div>
-      {:else}
-        <div class="post-column">
-          <header>
-            {@render authorMeta()}
+          {:else}
             {#if platform === "devnull"}
               {@const hash = devnullCommitHash(segment.text)}
               <span class="commit-hash" title={"Commit " + hash}>{hash}</span>
             {/if}
             <MoreHorizontal class="more" aria-hidden="true" />
-          </header>
-          {@render postBody(segment, index)}
-          <PreviewActions {platform} {compact} />
-        </div>
-      {/if}
+          {/if}
+        </header>
+        {@render postBody(segment, index)}
+        <PreviewActions {platform} {compact} />
+      </div>
     </section>
   {/each}
 </article>
@@ -528,10 +494,6 @@
     font-weight: 600;
   }
 
-  .platform-bluesky .content-warning span {
-    font-size: 0.72rem;
-  }
-
   .platform-bluesky .content-warning button {
     min-height: 1.75rem;
     border-radius: 0.375rem;
@@ -601,7 +563,6 @@
   }
 
   .platform-mastodon .name-line {
-    display: flex;
     font-size: 0.9375rem;
     line-height: 1.46;
   }
@@ -643,7 +604,6 @@
   .platform-mastodon .thread-line {
     top: 2.75rem;
     bottom: -1.15rem;
-    background: var(--native-border);
   }
 
   /* The real gallery clips into radius-4 with 8px content gaps. */

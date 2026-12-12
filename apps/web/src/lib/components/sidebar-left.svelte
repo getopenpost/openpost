@@ -146,7 +146,7 @@
 			case 'analytics':
 				return m.common_analytics();
 			case 'ideate':
-				return m.common_ideas();
+				return m.common_create();
 			case 'communications':
 				return m.common_inbox();
 			case 'media':

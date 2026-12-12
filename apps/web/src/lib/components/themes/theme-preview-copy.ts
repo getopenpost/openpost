@@ -192,7 +192,7 @@ export function themePreviewCopy(locale: Locale = getLocale()): ThemePreviewCopy
 			{ label: m.common_posts({}, options), role: 'publications' },
 			{ label: m.common_inbox({}, options), role: 'communications' },
 			{ label: m.common_analytics({}, options), role: 'analytics' },
-			{ label: m.common_ideas({}, options), role: 'sparkles' },
+			{ label: m.common_create({}, options), role: 'sparkles' },
 			{ label: m.nav_studio({}, options), role: 'editors' },
 			{ label: m.common_media({}, options), role: 'media' },
 			{ label: m.nav_automations({}, options), role: 'repeat' }

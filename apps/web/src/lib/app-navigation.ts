@@ -90,7 +90,7 @@ export const primaryNavigation: PrimaryNavigationItem[] = [
 	},
 	{
 		id: 'ideate',
-		label: 'Ideas',
+		label: 'Create',
 		href: '/ideate',
 		family: 'ideate',
 		mobile: false

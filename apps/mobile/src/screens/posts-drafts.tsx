@@ -31,6 +31,7 @@ import { relativeTime } from "@/lib/format";
 import { errorHaptic, selectionHaptic, successHaptic } from "@/lib/haptics";
 import { attachmentSizeError, type PendingAttachment } from "@/lib/media";
 import { CAMERA_PERMISSION_MESSAGE, pickMedia } from "@/lib/media-picker";
+import { sendScratchpadEntry, sharedSource } from "@/lib/scratchpad";
 import { stashPendingAttachments, stashSharedFiles } from "@/lib/share";
 import { cacheCreatedPublication, invalidatePublicationData } from "@/lib/query-cache";
 import { queryKeys } from "@/lib/query-policy";
@@ -212,7 +213,11 @@ export default function DraftsScreen({ navigation }: { navigation?: React.ReactN
   }
 
   useEffect(() => {
-    if (!hasShareIntent || handledShare.current) return;
+    if (!hasShareIntent) {
+      handledShare.current = false;
+      return;
+    }
+    if (handledShare.current) return;
     if (!canEdit || !workspaces.data?.[0]?.id) return;
     handledShare.current = true;
 
@@ -222,8 +227,9 @@ export default function DraftsScreen({ navigation }: { navigation?: React.ReactN
     if (files.length > 0) stashSharedFiles(files);
 
     resetShareIntent();
-    void (async () => {
-      const scope = captureWorkspaceQueryScope(currentWorkspaceId());
+    const scope = captureWorkspaceQueryScope(currentWorkspaceId());
+    const makeDraft = async () => {
+      if (!workspaceQueryScopeIsCurrent(scope, getWorkspaceId())) return;
       try {
         const { publication: draft } = await createDraft.mutateAsync({
           scope,
@@ -241,7 +247,24 @@ export default function DraftsScreen({ navigation }: { navigation?: React.ReactN
         setCaptureError("Could not create a draft from the shared content");
         void errorHaptic();
       }
-    })();
+    };
+    if (files.length || !sharedText) {
+      void makeDraft();
+      return;
+    }
+    const source = sharedSource(shareIntent.text ?? "", shareIntent.webUrl ?? "");
+    Alert.alert("Save shared content", "Scratchpad keeps the source separate from your writing.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Create draft", onPress: () => void makeDraft() },
+      {
+        text: "Scratchpad",
+        onPress: () => {
+          if (!workspaceQueryScopeIsCurrent(scope, getWorkspaceId())) return;
+          const entry = sendScratchpadEntry(scope.workspaceId, source);
+          router.push({ pathname: "/scratchpad", params: { entry } });
+        },
+      },
+    ]);
   }, [
     hasShareIntent,
     shareIntent,

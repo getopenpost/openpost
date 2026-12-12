@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { linkDraft } from '#lib/scratchpad/client.ts';
+	import { showToast } from '#lib/toast.ts';
 	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { onDestroy, tick, untrack } from 'svelte';
@@ -383,7 +385,16 @@
 				await ideate.entry.apply(option, media);
 				if (current()) ideate.open = false;
 			} else {
+				const origin = ideate.entry?.scratchpad;
 				const draft = await commitPublicationOption(buildId, option.id, rendered, option, revision);
+				if (origin && current()) {
+					try {
+						await linkDraft(workspace, draft.publication_id, '', origin);
+					} catch {
+						// Committing a build succeeded. Do not retry it when only linking failed.
+						if (current()) showToast(m.scratchpad_link_failed(), 'warning');
+					}
+				}
 				if (current()) {
 					ideate.open = false;
 					await goto(resolveAppPath(draft.href));

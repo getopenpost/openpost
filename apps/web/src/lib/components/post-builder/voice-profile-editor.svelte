@@ -3,6 +3,9 @@
 	the profile ID so each voice starts from its own saved values.
 -->
 <script lang="ts">
+	import Disclosure from '#lib/components/disclosure.svelte';
+	import VoicePublishedExamples from './voice-published-examples.svelte';
+	import { getPlatformName } from '#lib/utils.ts';
 	import { untrack } from 'svelte';
 	import { voiceProfileQueryKeys, type VoiceProfile } from '@openpost/query-catalog';
 	import { client } from '#lib/api/client.ts';
@@ -42,8 +45,24 @@
 	let formality = $state(initial?.definition.formality ?? '');
 	let vocabulary = $state(initial?.definition.vocabulary?.join('\n') ?? '');
 	let avoidances = $state(initial?.definition.forbidden_phrases?.join('\n') ?? '');
-	let examples = $state<string[]>(
-		initial?.definition.examples?.map((example) => example.text) ?? []
+	let examples = $state(
+		(initial?.definition.examples ?? []).map(({ text, platform, why_it_fits }) => ({
+			text,
+			platform,
+			why_it_fits: why_it_fits ?? ''
+		}))
+	);
+	let corrections = $state(
+		(initial?.definition.corrections ?? []).map(({ original, preferred, lesson }) => ({
+			original,
+			preferred,
+			lesson: lesson ?? ''
+		}))
+	);
+	let picking = $state(false);
+	const invalid = $derived(
+		examples.some(({ text }) => !text.trim() || Array.from(text.trim()).length > 4000) ||
+			corrections.some(({ original, preferred }) => !original.trim() || !preferred.trim())
 	);
 	let makeDefault = $state(false);
 	let busy = $state(false);
@@ -57,10 +76,10 @@
 	}
 
 	async function save() {
-		if (!canEdit || !name.trim() || busy) return;
+		if (!canEdit || !name.trim() || busy || invalid) return;
 		const workspace = workspaceId;
 		const session = captureQueryMutationSession();
-		const current = profile;
+		const current = initial;
 		busy = true;
 		error = '';
 		const definition = {
@@ -72,9 +91,8 @@
 			formality: formality.trim(),
 			vocabulary: lines(vocabulary),
 			forbidden_phrases: lines(avoidances),
-			examples: examples
-				.map((text, i) => ({ ...current?.definition.examples?.[i], text: text.trim() }))
-				.filter((example) => example.text)
+			examples,
+			corrections
 		};
 		try {
 			const result = current
@@ -154,61 +172,181 @@
 			disabled={!canEdit || busy}
 		/></label
 	>
-	<label class="grid gap-1.5 text-sm font-medium sm:col-span-2"
-		>{m.ideate_voice_identity()}<Textarea
-			bind:value={identity}
-			rows={2}
-			disabled={!canEdit || busy}
-		/></label
-	>
-	<label class="grid gap-1.5 text-sm font-medium sm:col-span-2"
-		>{m.ideate_voice_guidance()}<Textarea
-			bind:value={guidance}
-			rows={3}
-			placeholder={m.ideate_voice_guidance_placeholder()}
-			disabled={!canEdit || busy}
-		/></label
-	>
-	<label class="grid gap-1.5 text-sm font-medium"
-		>{m.ideate_voice_humor()}<Input bind:value={humor} disabled={!canEdit || busy} /></label
-	>
-	<label class="grid gap-1.5 text-sm font-medium"
-		>{m.ideate_voice_formality()}<Input bind:value={formality} disabled={!canEdit || busy} /></label
-	>
-	<label class="grid gap-1.5 text-sm font-medium"
-		>{m.ideate_voice_words()}<Textarea
-			bind:value={vocabulary}
-			rows={3}
-			disabled={!canEdit || busy}
-		/></label
-	>
-	<label class="grid gap-1.5 text-sm font-medium"
-		>{m.ideate_voice_avoid()}<Textarea
-			bind:value={avoidances}
-			rows={3}
-			disabled={!canEdit || busy}
-		/></label
-	>
-	<div class="grid gap-3 sm:col-span-2">
-		<p class="text-sm font-medium">{m.ideate_voice_examples()}</p>
-		{#each examples as text, i (i)}<label class="grid gap-1.5 text-xs font-medium"
-				>{m.ideate_voice_example_number({ number: i + 1 })}<Textarea
-					value={text}
+
+	<section class="grid min-w-0 gap-3 sm:col-span-2">
+		<h3 class="text-sm font-medium">{m.ideate_voice_examples()}</h3>
+		{#if canEdit}
+			<div class="flex flex-wrap gap-2">
+				<Button
+					type="button"
+					variant="outline"
+					aria-expanded={picking}
+					disabled={busy || (!picking && examples.length >= 20)}
+					onclick={() => (picking = !picking)}>{m.voice_choose_published()}</Button
+				>
+				<Button
+					type="button"
+					variant="outline"
+					disabled={busy || examples.length >= 20}
+					onclick={() => {
+						picking = false;
+						examples.push({ text: '', platform: undefined, why_it_fits: '' });
+					}}>{m.ideate_voice_add_example()}</Button
+				>
+			</div>
+			{#if picking}
+				<VoicePublishedExamples
+					{workspaceId}
+					selected={examples.map(({ text }) => text.trim())}
+					disabled={busy || examples.length >= 20}
+					onPick={(text, platform) => {
+						examples.push({ text, platform, why_it_fits: '' });
+						picking = false;
+					}}
+				/>
+			{/if}
+		{/if}
+		{#each examples as example, i (example)}
+			<div class="grid min-w-0 gap-2">
+				<div class="flex items-center justify-between gap-2">
+					<label class="text-sm font-medium" for={'voice-example-' + i}>
+						{m.ideate_voice_example_number({ number: i + 1 })}
+						{#if example.platform}
+							· {getPlatformName(example.platform)}{/if}
+					</label>
+					{#if canEdit}
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							disabled={busy}
+							aria-label={m.voice_remove_example({ number: i + 1 })}
+							onclick={() => examples.splice(i, 1)}>{m.common_remove()}</Button
+						>
+					{/if}
+				</div>
+				<Textarea
+					id={'voice-example-' + i}
+					bind:value={example.text}
 					rows={4}
-					oninput={(event) =>
-						(examples = examples.map((value, index) =>
-							index === i ? event.currentTarget.value : value
-						))}
+					required
+					dir="auto"
+					disabled={!canEdit || busy}
+				/>
+				{#if Array.from(example.text.trim()).length > 4000}
+					<InlineNotice tone="error" message={m.voice_pick_excerpt()} />
+				{/if}
+				<Input
+					bind:value={example.why_it_fits}
+					maxlength={500}
+					aria-label={m.voice_example_reason()}
+					placeholder={m.voice_example_reason()}
+					disabled={!canEdit || busy}
+				/>
+			</div>
+		{/each}
+	</section>
+	<section class="grid min-w-0 gap-3 sm:col-span-2">
+		<h3 class="text-sm font-medium">{m.voice_preferences()}</h3>
+		{#each corrections as edit, i (edit)}
+			<div class="grid min-w-0 gap-2 sm:grid-cols-2">
+				<label class="grid gap-1.5 text-sm font-medium"
+					>{m.voice_original()}
+					<Textarea
+						bind:value={edit.original}
+						rows={2}
+						required
+						dir="auto"
+						maxlength={3000}
+						disabled={!canEdit || busy}
+					/>
+				</label>
+				<label class="grid gap-1.5 text-sm font-medium"
+					>{m.voice_preferred()}
+					<Textarea
+						bind:value={edit.preferred}
+						rows={2}
+						required
+						dir="auto"
+						maxlength={3000}
+						disabled={!canEdit || busy}
+					/>
+				</label>
+				<div class="flex flex-wrap items-center gap-2 sm:col-span-2">
+					<Input
+						class="min-w-44 flex-1"
+						bind:value={edit.lesson}
+						maxlength={600}
+						aria-label={m.voice_lesson()}
+						placeholder={m.voice_lesson()}
+						disabled={!canEdit || busy}
+					/>
+					{#if canEdit}
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							disabled={busy}
+							aria-label={m.voice_remove_edit({ number: i + 1 })}
+							onclick={() => corrections.splice(i, 1)}>{m.common_remove()}</Button
+						>
+					{/if}
+				</div>
+			</div>
+		{/each}
+		{#if canEdit}
+			<Button
+				class="w-fit"
+				type="button"
+				variant="outline"
+				disabled={busy || corrections.length >= 20}
+				onclick={() => corrections.push({ original: '', preferred: '', lesson: '' })}
+				>{m.voice_add_preference()}</Button
+			>
+		{/if}
+	</section>
+	<Disclosure class="sm:col-span-2" summary={m.common_advanced()}>
+		<div class="grid gap-4 sm:grid-cols-2">
+			<label class="grid gap-1.5 text-sm font-medium sm:col-span-2"
+				>{m.ideate_voice_identity()}<Textarea
+					bind:value={identity}
+					rows={2}
 					disabled={!canEdit || busy}
 				/></label
-			>{/each}<Button
-			type="button"
-			variant="outline"
-			class="w-fit"
-			disabled={!canEdit || busy || examples.length >= 12}
-			onclick={() => (examples = [...examples, ''])}>{m.ideate_voice_add_example()}</Button
-		>
-	</div>
+			>
+			<label class="grid gap-1.5 text-sm font-medium sm:col-span-2"
+				>{m.ideate_voice_guidance()}<Textarea
+					bind:value={guidance}
+					rows={3}
+					placeholder={m.ideate_voice_guidance_placeholder()}
+					disabled={!canEdit || busy}
+				/></label
+			>
+			<label class="grid gap-1.5 text-sm font-medium"
+				>{m.ideate_voice_humor()}<Input bind:value={humor} disabled={!canEdit || busy} /></label
+			>
+			<label class="grid gap-1.5 text-sm font-medium"
+				>{m.ideate_voice_formality()}<Input
+					bind:value={formality}
+					disabled={!canEdit || busy}
+				/></label
+			>
+			<label class="grid gap-1.5 text-sm font-medium"
+				>{m.ideate_voice_words()}<Textarea
+					bind:value={vocabulary}
+					rows={3}
+					disabled={!canEdit || busy}
+				/></label
+			>
+			<label class="grid gap-1.5 text-sm font-medium"
+				>{m.ideate_voice_avoid()}<Textarea
+					bind:value={avoidances}
+					rows={3}
+					disabled={!canEdit || busy}
+				/></label
+			>
+		</div>
+	</Disclosure>
 	{#if profile?.is_default}
 		<p class="text-sm text-muted-foreground sm:col-span-2">{m.ideate_voice_default_note()}</p>
 	{:else}
@@ -221,7 +359,7 @@
 		>
 	{/if}
 	<div class="flex flex-wrap items-center gap-3 sm:col-span-2">
-		<Button type="submit" disabled={!canEdit || busy || !name.trim()} aria-busy={busy}
+		<Button type="submit" disabled={!canEdit || busy || !name.trim() || invalid} aria-busy={busy}
 			>{profile ? m.common_save() : m.ideate_voice_create()}</Button
 		>
 	</div>

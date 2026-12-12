@@ -289,9 +289,15 @@ export interface PublicationDiscoveryRequest {
 	limit: number;
 }
 
+interface BackgroundDiscovery {
+	id?: string;
+	remember: (id: string) => void;
+}
+
 export async function discoverPublicationOpportunities(
 	input: PublicationDiscoveryRequest,
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	background?: BackgroundDiscovery
 ): Promise<{ opportunities: PublicationOpportunity[] }> {
 	const run = await awaitPlanningRun<{
 		result?: { opportunities: PublicationOpportunity[] };
@@ -303,7 +309,8 @@ export async function discoverPublicationOpportunities(
 				params: { path: { id } },
 				signal: transportSignal
 			}),
-		signal
+		signal,
+		background
 	);
 	return { opportunities: run.result?.opportunities ?? [] };
 }
@@ -335,8 +342,8 @@ interface PlanningRun {
 }
 
 /**
- * Starts a background planning run and polls it until it settles. Aborting
- * cancels the run on the server so it stops using AI quota.
+ * An explicit cancellation stops a planning run. Scratchpad can instead
+ * detach its reader on navigation and resume the same run by ID.
  */
 async function awaitPlanningRun<T>(
 	path: string,
@@ -345,24 +352,30 @@ async function awaitPlanningRun<T>(
 		id: string,
 		signal: AbortSignal
 	) => Promise<{ data?: unknown; error?: unknown; response: Response }>,
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	background?: BackgroundDiscovery
 ): Promise<PlanningRun & T> {
-	let run = await apiMutationRequest<PlanningRun & T>(
-		path,
-		{
-			method: 'POST',
-			headers: { 'Idempotency-Key': crypto.randomUUID() },
-			body: JSON.stringify(input)
-		},
-		signal
-	);
-	const runPath = `${path}/${encodeURIComponent(run.id)}`;
+	let run = background?.id
+		? undefined
+		: await apiMutationRequest<PlanningRun & T>(
+				path,
+				{
+					method: 'POST',
+					headers: { 'Idempotency-Key': crypto.randomUUID() },
+					body: JSON.stringify(input)
+				},
+				signal
+			);
+	const id = run?.id ?? background?.id;
+	if (!id) throw new ApiProblem(502, '');
+	if (run) background?.remember(id);
+	const runPath = `${path}/${encodeURIComponent(id)}`;
 	try {
-		while (run.state === 'queued' || run.state === 'running') {
-			await abortableDelay(PLANNING_RUN_POLL_MS, signal);
+		while (!run || run.state === 'queued' || run.state === 'running') {
+			if (run) await abortableDelay(PLANNING_RUN_POLL_MS, signal);
 			const { data, error, response } = await queryTransportRequest(
 				signal ?? new AbortController().signal,
-				(transportSignal) => read(run.id, transportSignal)
+				(transportSignal) => read(id, transportSignal)
 			);
 			if (error || !data) {
 				throw postBuilderRequestError(
@@ -375,7 +388,7 @@ async function awaitPlanningRun<T>(
 			run = data as PlanningRun & T;
 		}
 	} catch (cause) {
-		if (signal?.aborted) {
+		if (signal?.aborted && !background) {
 			void apiMutationRequest(`${runPath}/cancel`, { method: 'POST' }).catch(() => undefined);
 		}
 		throw cause;

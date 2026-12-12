@@ -51,7 +51,7 @@
 			case 'analytics':
 				return m.common_analytics();
 			case 'ideate':
-				return m.common_ideas();
+				return m.common_create();
 			case 'studio':
 				return m.nav_studio();
 			case 'media':

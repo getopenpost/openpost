@@ -37,7 +37,8 @@ function stubBrowserNetwork(): void {
 // test files share module instances, so load a fresh copy after the stub.
 stubBrowserNetwork();
 vi.resetModules();
-const { planPublicationAngles, PLANNING_RUN_POLL_MS } = await import('./client.ts');
+const { planPublicationAngles, discoverPublicationOpportunities, PLANNING_RUN_POLL_MS } =
+	await import('./client.ts');
 
 const buildRequest = { workspace_id: 'ws-1', idea: 'Launch', account_ids: ['account-1'] };
 
@@ -70,6 +71,29 @@ describe('planning runs', () => {
 		expect(requests[0].idempotencyKey).toBeTruthy();
 	});
 
+	it('resumes Scratchpad after navigation without cancelling or starting another paid run', async () => {
+		const input = { workspace_id: 'ws-1', platforms: ['linkedin'], limit: 4 };
+		replies.push({ id: 'existing', state: 'running' }, { id: 'existing', state: 'ready' });
+		let id = '';
+		const controller = new AbortController();
+		const result = discoverPublicationOpportunities(input, controller.signal, {
+			remember: (value) => {
+				id = value;
+			}
+		});
+		const stopped = expect(result).rejects.toMatchObject({ name: 'AbortError' });
+		await vi.advanceTimersByTimeAsync(1);
+		controller.abort();
+		await stopped;
+		expect(id).toBe('existing');
+		const resumed = discoverPublicationOpportunities(input, undefined, { id, remember: () => {} });
+		await vi.advanceTimersByTimeAsync(PLANNING_RUN_POLL_MS);
+		await expect(resumed).resolves.toEqual({ opportunities: [] });
+		expect(requests.map((request) => request.method + ' ' + request.url)).toEqual([
+			'POST /api/v1/publication-opportunities/discover',
+			'GET /api/v1/publication-opportunities/discover/existing'
+		]);
+	});
 	it('reports the stored failure message', async () => {
 		replies.push(
 			{ id: 'run-1', state: 'queued' },

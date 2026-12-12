@@ -110,26 +110,40 @@
 	let starterPlatform = $state<string | undefined>();
 	let starterPicking = $state(false);
 	const starterTooLong = $derived(Array.from(starterText.trim()).length > 4000);
+	const starterExamples = $derived(starter?.definition.examples ?? []);
+	const alreadySaved = $derived(
+		starterExamples.some((example) => example.text === starterText.trim())
+	);
+	const starterFull = $derived(starterExamples.length >= 20 && !alreadySaved);
+	const missingStarter = $derived(Boolean(retryVoiceId && !starter));
+	const chooseReplacement = $derived(missingStarter && voices.length > 0);
+	const canSaveStarter = $derived(
+		canEdit &&
+			!busy &&
+			Boolean(starterText.trim()) &&
+			!starterTooLong &&
+			!starterFull &&
+			!chooseReplacement
+	);
 
 	async function createStarter() {
 		const text = starterText.trim();
-		if (!canEdit || busy || !text || starterTooLong) return;
+		if (!canSaveStarter) return;
 		const workspace = workspaceId;
 		const session = captureQueryMutationSession();
 		busy = true;
 		error = '';
 		try {
 			const voice = starter;
-			if (retryVoiceId && !voice) throw { status: 404 };
-			const examples = voice?.definition.examples ?? [];
+
 			const body = {
 				workspace_id: workspace,
 				name: starterName.trim() || voice?.name || m.create_voice_default_name(),
 				definition: {
 					...voice?.definition,
-					examples: examples.some((example) => example.text === text)
-						? examples
-						: [...examples, { text, platform: starterPlatform, why_it_fits: '' }]
+					examples: alreadySaved
+						? starterExamples
+						: [...starterExamples, { text, platform: starterPlatform, why_it_fits: '' }]
 				}
 			};
 			const result = voice
@@ -143,13 +157,12 @@
 				workspace !== workspaceCtx.currentWorkspace?.id
 			)
 				return;
-			if (result.response.status === 409 && voice) {
+			if (voice && (result.response.status === 409 || result.response.status === 404)) {
 				retryVoiceId = voice.id;
 				const latest = await profiles.refetch();
 				if (workspace !== workspaceId) return;
 				if (latest.error) throw latest.error;
-				if (!latest.data?.some((candidate) => candidate.id === voice.id)) throw { status: 404 };
-				error = m.create_voice_start_conflict();
+				if (starter && !starterFull) error = m.create_voice_start_conflict();
 				return;
 			}
 			if (result.error || !result.data) {
@@ -233,7 +246,7 @@
 			<PageLoading layout="list" items={3} label={m.common_loading()} />
 		{:else if voices.length === 0 && !canEdit}
 			<EmptyState themeIconRole="edit" title={m.ideate_voice_empty()} variant="dashed" />
-		{:else if canEdit && !profiles.error && (voices.length === 0 || starter)}
+		{:else if canEdit && (!profiles.error || retryVoiceId) && (voices.length === 0 || starter || missingStarter)}
 			<form
 				class="grid max-w-2xl gap-4 rounded-xl border p-4 sm:p-6"
 				aria-labelledby="voice-start-heading"
@@ -295,23 +308,41 @@
 						disabled={busy}
 					/>
 				</label>
-				<div class="flex flex-wrap items-center gap-3">
-					<Button
-						type="submit"
-						disabled={busy ||
-							!starterText.trim() ||
-							starterTooLong ||
-							Boolean(retryVoiceId && !starter)}
-						aria-busy={busy}
-						>{starter ? m.create_voice_remember_save() : m.ideate_voice_create()}</Button
-					>
-					<Button
-						type="button"
-						variant="ghost"
-						disabled={busy}
-						onclick={() => (editing = starter?.id ?? 'new')}>{m.create_voice_start_full()}</Button
-					>
-				</div>
+				{#if missingStarter}
+					<InlineNotice tone="warning" message={m.create_voice_start_missing()}>
+						{#snippet actions()}
+							{#each voices as voice (voice.id)}
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									disabled={busy}
+									onclick={() => {
+										starterName = '';
+										retryVoiceId = voice.id;
+										error = '';
+									}}>{m.create_voice_start_use({ name: voice.name })}</Button
+								>
+							{/each}
+						{/snippet}
+					</InlineNotice>
+				{:else if starterFull}
+					<InlineNotice tone="warning" message={m.create_voice_start_full_examples()} />
+				{/if}
+				{#if !chooseReplacement}
+					<div class="flex flex-wrap items-center gap-3">
+						<Button type="submit" disabled={!canSaveStarter} aria-busy={busy}
+							>{starter ? m.create_voice_remember_save() : m.ideate_voice_create()}</Button
+						>
+						<Button
+							type="button"
+							variant={starterFull ? 'outline' : 'ghost'}
+							disabled={busy}
+							onclick={() => (editing = starter?.id ?? 'new')}
+							>{starterFull ? m.create_voice_start_manage() : m.create_voice_start_full()}</Button
+						>
+					</div>
+				{/if}
 			</form>
 		{:else}
 			<section class="grid gap-2" aria-labelledby="voice-list-heading">

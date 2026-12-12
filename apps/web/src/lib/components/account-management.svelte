@@ -26,6 +26,7 @@
 	import OAuthConfirmDialog from '#lib/components/oauth-confirm-dialog.svelte';
 	import AccountSlackDialog from './account-slack-dialog.svelte';
 	import AccountZernioDialog from './account-zernio-dialog.svelte';
+	import ZernioMark from './zernio-mark.svelte';
 	import FediverseConnectDialog from '#lib/components/fediverse-connect-dialog.svelte';
 	import TelegramConnectionDialog from '#lib/components/telegram-connection-dialog.svelte';
 	import AppToast from '#lib/components/app-toast.svelte';
@@ -1807,6 +1808,26 @@
 													</DropdownMenu.Content>
 												</DropdownMenu.Root>{/if}
 										</div>
+										{#if account.is_active && account.publishing_backend === 'zernio' && !account.capability_checked_at}
+											{#if canConnectWorkspace && zernioProvider}
+												<InlineNotice tone="warning" size="compact">
+													<p>{m.accounts_zernio_check_connection()}</p>
+													<Button
+														variant="link"
+														class="mt-1 h-auto min-h-9 px-0 text-current"
+														onclick={openZernio}
+													>
+														{m.common_reconnect_account()}
+													</Button>
+												</InlineNotice>
+											{:else}
+												<InlineNotice
+													tone="warning"
+													size="compact"
+													message={m.accounts_zernio_ask_admin()}
+												/>
+											{/if}
+										{/if}
 										{#if accountServer(account) || !account.is_active}
 											<div
 												class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
@@ -1903,7 +1924,13 @@
 						/>
 					{/if}
 					{#if zernioProvider}
-						<Button variant="outline" class="min-h-11 sm:min-h-9" size="sm" onclick={openZernio}>
+						<Button
+							variant="outline"
+							class="min-h-11 w-full gap-2 sm:min-h-9 sm:w-auto"
+							size="sm"
+							onclick={openZernio}
+						>
+							<ZernioMark />
 							{m.accounts_zernio_available()}
 						</Button>
 					{/if}

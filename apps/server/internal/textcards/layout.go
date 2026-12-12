@@ -100,7 +100,7 @@ func Layout(body, outputProfile string) ([]Page, error) {
 	}
 	height := Height(outputProfile)
 	available := height - 460
-	paragraphs := strings.Split(strings.TrimSpace(body), "\n")
+	paragraphs := splitParagraphs(strings.TrimSpace(body))
 	for size := 64; size >= 36; size -= 4 {
 		perPage := available / lineHeight(size)
 		limit := perPage
@@ -124,8 +124,22 @@ func Layout(body, outputProfile string) ([]Page, error) {
 
 func lineHeight(size int) int { return size * 14 / 10 }
 
+// The bidi shaper stops at the first Unicode class B separator. Give it and
+// the line wrapper the same paragraph, counting CRLF as a single break.
+var paragraphBreaks = strings.NewReplacer(
+	"\r\n", "\n", "\r", "\n", "\x1c", "\n", "\x1d", "\n", "\x1e", "\n",
+	"\u0085", "\n", "\u2029", "\n",
+)
+
+func splitParagraphs(value string) []string {
+	if strings.ContainsAny(value, "\r\x1c\x1d\x1e\u0085\u2029") {
+		value = paragraphBreaks.Replace(value)
+	}
+	return strings.Split(value, "\n")
+}
+
 func wrapText(value string, faces fontMap, size, width int) []line {
-	return wrapParagraphs(strings.Split(value, "\n"), faces, size, width, math.MaxInt)
+	return wrapParagraphs(splitParagraphs(value), faces, size, width, math.MaxInt)
 }
 
 // Each paragraph, even a blank one, needs at least one line. Stop shaping a

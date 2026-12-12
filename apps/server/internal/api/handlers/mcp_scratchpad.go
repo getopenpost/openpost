@@ -2,10 +2,12 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/openpost/backend/internal/services/scratchpad"
 	"github.com/openpost/backend/internal/services/voiceprofiles"
+	"github.com/uptrace/bun"
 )
 
 const (
@@ -200,8 +202,14 @@ type mcpWritingVoice struct {
 }
 
 func (h *MCPHandler) writingContext(ctx context.Context, userID string, in mcpWritingInput) (mcpWritingBrief, error) {
+	return loadWritingBrief(ctx, h.db, userID, in)
+}
+
+// loadWritingBrief is the shared writing context for MCP clients and server
+// suggestions. Callers check Workspace edit access first.
+func loadWritingBrief(ctx context.Context, db *bun.DB, userID string, in mcpWritingInput) (mcpWritingBrief, error) {
 	brief := mcpWritingBrief{Inspiration: []mcpWritingReference{}, Gaps: []string{}}
-	service := scratchpad.New(h.db)
+	service := scratchpad.New(db)
 	actor := workspaceActor(ctx, userID)
 	refs := in.ReferenceIDs
 	if in.ItemID != "" {
@@ -233,7 +241,7 @@ func (h *MCPHandler) writingContext(ctx context.Context, userID string, in mcpWr
 	if strings.TrimSpace(brief.AuthorNotes) == "" && strings.TrimSpace(brief.DraftText) == "" {
 		brief.Gaps = append(brief.Gaps, "Ask what happened to the author before making first-person claims.")
 	}
-	voices, err := resolveWritingVoices(ctx, voiceprofiles.New(h.db), in)
+	voices, err := resolveWritingVoices(ctx, voiceprofiles.New(db), in)
 	if err != nil {
 		return brief, voiceProfileError(err)
 	}
@@ -252,6 +260,10 @@ func resolveWritingVoices(ctx context.Context, service *voiceprofiles.Service, i
 		voice := voiceprofiles.EffectiveProfile{Source: voiceprofiles.ResolutionWorkspaceDefault}
 		if in.VoiceProfileID == "" {
 			voice.Profile, err = service.Default(ctx, in.WorkspaceID)
+			// A new workspace need not have created its first voice yet.
+			if errors.Is(err, voiceprofiles.ErrDefaultRequired) {
+				return []mcpWritingVoice{}, nil
+			}
 		} else {
 			voice.Profile, err = service.Get(ctx, in.WorkspaceID, in.VoiceProfileID)
 			voice.Source = voiceprofiles.ResolutionPublicationOverride

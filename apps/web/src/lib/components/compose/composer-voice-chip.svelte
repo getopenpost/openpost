@@ -92,6 +92,7 @@
 					</DropdownMenu.RadioItem>
 				{/each}
 			</DropdownMenu.RadioGroup>
+			<p class="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">{m.create_voice_chip_scope()}</p>
 		</DropdownMenu.Group>
 		<DropdownMenu.Separator />
 		<DropdownMenu.Item>

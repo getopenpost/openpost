@@ -12,24 +12,23 @@
 
 <div class="editor-launcher">
 	<div class="editor-action">
-		<h2>{isVideo ? 'Your next video starts here.' : 'What will you make today?'}</h2>
-		<p>
+		<h2>
 			{isVideo
-				? 'Import a clip or record something new. Trim it, add captions, and make it yours.'
-				: 'Start with a photo, a template, or a blank page. Add your words and make it yours.'}
-		</p>
+				? 'Import a clip or record a video'
+				: 'Start with a photo, template, or blank canvas'}
+		</h2>
 		<Button
 			href={url}
 			size="lg"
 			onclick={() =>
 				captureTelemetryEvent('public editor opened', { editor, source: 'marketing_tool' })}
-			>{isVideo ? 'Open OpenPost Video Editor' : 'Open the free editor'}<ArrowRight
+			>{isVideo ? 'Open video editor' : 'Open image editor'}<ArrowRight
 				data-icon="inline-end"
 			/></Button
 		><small
 			>{isVideo
 				? 'Beta. Full editing in desktop Chrome or Edge.'
-				: 'No account. No watermark. Works on mobile too.'}</small
+				: 'Works on mobile. No account required.'}</small
 		>
 	</div>
 	<img
@@ -55,20 +54,16 @@
 		padding: clamp(24px, 4vw, 40px);
 	}
 	h2 {
+		margin-bottom: 24px;
 		font-size: 26px;
 		font-weight: 550;
 		letter-spacing: -0.025em;
 		line-height: 1.25;
 	}
-	p {
-		margin-block: 16px 24px;
-		max-width: 54ch;
-		line-height: 1.7;
-	}
 	small {
 		display: block;
 		margin-top: 14px;
-		font-size: 12px;
+		font-size: 14px;
 		line-height: 1.6;
 	}
 	img {

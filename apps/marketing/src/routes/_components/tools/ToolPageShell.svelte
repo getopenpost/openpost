@@ -1,9 +1,7 @@
 <script lang="ts">
-	import { ArrowLeft, ArrowRight, Check } from '@lucide/svelte';
+	import { ArrowLeft, ArrowRight } from '@lucide/svelte';
 	import type { Snippet } from 'svelte';
 	import { Button } from '@openpost/ui/components/button';
-	import HeroAccent from '../HeroAccent.svelte';
-	import ThemeImage from '../ThemeImage.svelte';
 	import {
 		managedSignupUrl,
 		managedTrialNote,
@@ -76,7 +74,7 @@
 					</div>
 				</section>
 				<section>
-					<h2>Keep making</h2>
+					<h2>Related tools</h2>
 					<div class="related-tools">
 						{#each related as tool (tool.slug)}<a class="focus-ring" href={`/tools/${tool.slug}`}
 								>{tool.name}<ArrowRight size={16} /></a
@@ -92,23 +90,10 @@
 				data-agent-exclude="application-cta"
 			>
 				<div class="promo-content">
-					<div class="promo-brand">
-						<ThemeImage
-							lightSrc="/assets/brand/logo.svg"
-							darkSrc="/assets/brand/logo-dark.svg"
-							alt=""
-							width={24}
-							height={24}
-						/><span>OpenPost</span>
-					</div>
-					<h2>A good post.<br /><HeroAccent>Then another.</HeroAccent></h2>
-					<p>Keep your ideas, images, videos, and schedule in one place.</p>
-					<ul>
-						<li><Check size={16} /> Write with a little AI help</li>
-						<li><Check size={16} /> Edit images and videos</li>
-						<li><Check size={16} /> Plan your week of posts</li>
-					</ul>
-					<Button href={managedSignupUrl}>Try OpenPost <ArrowRight data-icon="inline-end" /></Button
+					<h2>Schedule your posts</h2>
+					<p>Save drafts and plan when each post goes live in the OpenPost calendar.</p>
+					<Button variant="outline" href={managedSignupUrl}
+						>Try OpenPost <ArrowRight data-icon="inline-end" /></Button
 					>
 					<small>{managedTrialNote}</small>
 				</div>
@@ -164,7 +149,7 @@
 		min-width: 0;
 	}
 	.privacy-note {
-		font-size: 12px;
+		font-size: 14px;
 		line-height: 1.7;
 		color: var(--muted-foreground);
 		margin-top: 16px;
@@ -217,15 +202,7 @@
 	.promo-content {
 		padding: 28px;
 	}
-	.promo-brand {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		font-weight: 550;
-		font-size: 17px;
-	}
 	.tool-promo h2 {
-		margin-top: 32px;
 		font-size: 32px;
 		line-height: 1.16;
 		font-weight: 550;
@@ -233,27 +210,13 @@
 	}
 	.tool-promo p {
 		margin-block: 20px;
-		font-size: 15px;
-		line-height: 1.7;
-	}
-	.tool-promo ul {
-		display: grid;
-		gap: 12px;
-		margin-bottom: 28px;
-	}
-	.tool-promo li {
-		display: flex;
-		gap: 8px;
-		align-items: center;
-		font-size: 13px;
-	}
-	.tool-promo li :global(svg) {
-		flex-shrink: 0;
+		font-size: 16px;
+		line-height: 1.6;
 	}
 	.tool-promo small {
 		display: block;
 		margin-top: 12px;
-		font-size: 11px;
+		font-size: 13px;
 		line-height: 1.6;
 	}
 	.promo-preview {

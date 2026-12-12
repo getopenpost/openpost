@@ -1,9 +1,7 @@
 <script lang="ts">
-	import { ArrowRight, Search } from '@lucide/svelte';
+	import { ArrowRight } from '@lucide/svelte';
 	import { marketingGuides, type MarketingGuide } from '@openpost/social-images';
-	import { onMount } from 'svelte';
-	import { Input } from '@openpost/ui/components/input';
-	import { Button } from '@openpost/ui/components/button';
+	import DirectoryControls from '../_components/DirectoryControls.svelte';
 	import HeroAccent from '../_components/HeroAccent.svelte';
 	import PageHero from '../_components/PageHero.svelte';
 	import { reveal, STAGGER_MS } from '../_components/motion/reveal';
@@ -12,10 +10,6 @@
 	const categories = ['All', 'Publishing', 'Images', 'Video', 'Content guides'] as const;
 	let category = $state<string>('All');
 	let query = $state('');
-	let ready = $state(false);
-	onMount(() => {
-		ready = true;
-	});
 	const groupOf = (guide: MarketingGuide) => guide.comparison?.category ?? 'Content guides';
 	const entries = $derived(
 		marketingGuides.filter((guide) => collection === 'all' || guide.comparison)
@@ -37,13 +31,11 @@
 			{
 				id: 'content-guides',
 				title: 'Guides',
-				lead: 'Step-by-step answers for planning, writing, and scheduling posts.',
 				guides: listed.filter((guide) => !guide.comparison)
 			},
 			{
 				id: 'comparisons',
 				title: 'Comparisons',
-				lead: 'Costs, limits, and when the other tool is the better choice. Competitor facts link to official sources.',
 				guides: listed.filter((guide) => guide.comparison)
 			}
 		].filter((group) => group.guides.length)
@@ -65,15 +57,21 @@
 		align="start"
 		titleId="directory-title"
 		lead={collection === 'comparisons'
-			? 'Publishing, images, and video. See what each tool costs, where it fits, and when the other option is better.'
-			: 'Practical content guides and tool comparisons. Start with what you need to make, edit, or share.'}
+			? 'Compare costs and limits for publishing and editing. Check the official sources and see when another tool fits better.'
+			: 'Plan, write, and schedule posts. Compare publishing tools and editors.'}
 	>
-		{#snippet title()}{collection === 'comparisons'
-				? 'Compare your tools.'
-				: 'Make more of your work.'}<br /><HeroAccent
-				>{collection === 'comparisons' ? 'Choose for the job.' : 'Find a better way.'}</HeroAccent
-			>{/snippet}
+		{#snippet title()}
+			{collection === 'comparisons' ? 'OpenPost' : 'Guides and'}
+			<HeroAccent>comparisons</HeroAccent>
+		{/snippet}
 	</PageHero>
+	<DirectoryControls
+		kind="resource"
+		categories={categories.filter((item) => collection === 'all' || item !== 'Content guides')}
+		bind:category
+		bind:query
+		count={filtered.length}
+	/>
 
 	{#if featured}
 		<a class="featured focus-ring" href={'/guides/' + featured.slug}>
@@ -95,38 +93,9 @@
 		</a>
 	{/if}
 
-	<div class="controls">
-		<div class="search">
-			<Search size={18} aria-hidden="true" /><Input
-				aria-label="Search guides and comparisons"
-				type="search"
-				disabled={!ready}
-				bind:value={query}
-				placeholder="Search a tool or a task"
-			/>
-		</div>
-		<div class="categories" role="group" aria-label="Filter resources by category">
-			{#each categories.filter((item) => collection === 'all' || item !== 'Content guides') as item (item)}
-				<Button
-					variant={category === item ? 'secondary' : 'ghost'}
-					aria-pressed={category === item}
-					disabled={!ready}
-					onclick={() => (category = item)}>{item}</Button
-				>
-			{/each}
-		</div>
-		<p class="count" role="status">
-			{filtered.length}
-			{filtered.length === 1 ? 'resource' : 'resources'}
-		</p>
-	</div>
-
 	{#each groups as group (group.id)}
 		<section class="resource-group" aria-labelledby={`${group.id}-title`}>
-			<div class="group-heading">
-				<h2 id={`${group.id}-title`}>{group.title}</h2>
-				<p>{group.lead}</p>
-			</div>
+			<h2 id={`${group.id}-title`}>{group.title}</h2>
 			<div
 				class="resource-grid"
 				class:wide={group.id === 'content-guides'}
@@ -154,22 +123,8 @@
 			</div>
 		</section>
 	{/each}
-	{#if !filtered.length}<div class="empty">
-			<h2>No resources match that search.</h2>
-			<p>Try a tool name or choose another category.</p>
-			<Button
-				variant="outline"
-				onclick={() => {
-					query = '';
-					category = 'All';
-				}}>Show all resources</Button
-			>
-		</div>{/if}
-
 	<aside class="directory-footer" aria-label="More resources">
-		<p>
-			Our local editors are free and need no account. Try one on your own work before you switch.
-		</p>
+		<p>Edit images and videos for free without an account.</p>
 		<div class="footer-links">
 			<a class="focus-ring marketing-link" href="/tools"
 				>Explore free tools <ArrowRight size={16} aria-hidden="true" /></a
@@ -186,6 +141,7 @@
 		padding-bottom: clamp(4rem, 8vw, 6.5rem);
 	}
 	.featured {
+		margin-top: 32px;
 		display: grid;
 		grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
 		overflow: hidden;
@@ -237,64 +193,14 @@
 		font-weight: 600;
 		color: var(--primary);
 	}
-	.controls {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 12px 20px;
-		margin-top: clamp(48px, 6vw, 72px);
-		padding-bottom: 20px;
-		border-bottom: 1px solid var(--border);
-	}
-	.search {
-		position: relative;
-		flex: 1 1 280px;
-		max-width: 400px;
-	}
-	.search > :global(svg) {
-		position: absolute;
-		top: 14px;
-		left: 14px;
-		color: var(--muted-foreground);
-	}
-	.search :global(input) {
-		padding-left: 42px;
-		min-height: 46px;
-		font-size: 16px;
-	}
-	.categories {
-		display: flex;
-		gap: 4px;
-		min-width: 0;
-	}
-	.categories :global(button) {
-		min-height: 44px;
-		flex: none;
-	}
-	.count {
-		margin-left: auto;
-		font-size: 14px;
-		color: var(--muted-foreground);
-	}
 	.resource-group {
 		margin-top: clamp(40px, 5vw, 64px);
 	}
-	.group-heading {
-		display: grid;
-		gap: 8px;
-		margin-bottom: 28px;
-	}
-	.group-heading h2,
-	.empty h2 {
+	.resource-group > h2 {
+		margin-bottom: 24px;
 		font-size: clamp(26px, 2.6vw, 34px);
 		font-weight: 550;
 		letter-spacing: -0.03em;
-	}
-	.group-heading p {
-		max-width: 52ch;
-		font-size: 17px;
-		line-height: 1.6;
-		color: var(--muted-foreground);
 	}
 	/* A wrapping row: each card takes 1/--cols of the row, never narrower than --min, and the
 	   cards in a short last row grow to fill it. Cards in one row share the tallest height. */
@@ -370,13 +276,6 @@
 		font-weight: 600;
 		color: var(--foreground);
 	}
-	.empty {
-		padding-block: 56px;
-	}
-	.empty p {
-		margin-block: 12px 24px;
-		color: var(--muted-foreground);
-	}
 	.directory-footer {
 		display: flex;
 		flex-wrap: wrap;
@@ -407,26 +306,6 @@
 		}
 	}
 	@media (max-width: 639px) {
-		.controls {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr);
-		}
-		.search {
-			max-width: none;
-		}
-		/* One swipeable row; the padding keeps focus rings inside the scroller. */
-		.categories {
-			overflow-x: auto;
-			scrollbar-width: none;
-			margin-inline: -6px;
-			padding: 6px;
-		}
-		.categories::-webkit-scrollbar {
-			display: none;
-		}
-		.count {
-			margin-left: 0;
-		}
 		.featured-visual {
 			min-height: 220px;
 		}

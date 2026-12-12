@@ -43,9 +43,6 @@
 					· {readingMinutes(data.guide)} min read
 				</p>
 				<p class="marketing-copy mt-6">{data.guide.answer}</p>
-				<p class="mt-6 max-w-3xl text-sm leading-6 text-muted-foreground">
-					Written by the team behind OpenPost. See the linked sources when comparing tools.
-				</p>
 			</div>
 			<div class="hero-visual">
 				<GuideVisual guide={data.guide} />
@@ -122,31 +119,14 @@
 						{/each}
 					</ul>
 				</section>
-				<div class="mt-8">
-					<Button href={data.guide.next.href} size="lg">{data.guide.next.label}</Button>
-				</div>
+				{#if data.guide.next.href !== data.guide.comparison?.toolHref}
+					<div class="mt-8">
+						<Button href={data.guide.next.href} size="lg">{data.guide.next.label}</Button>
+					</div>
+				{/if}
 			</div>
 			<aside class="guide-sidebar" aria-label="Reading tools">
-				<nav aria-label="On this page" class="sidebar-section">
-					<h2 class="text-sm font-semibold">On this page</h2>
-					<ul class="mt-3">
-						{#each data.guide.sections as section, i (section.title)}
-							<li><a class="sidebar-link focus-ring" href={'#section-' + i}>{section.title}</a></li>
-						{/each}
-						<li><a class="sidebar-link focus-ring" href="#sources-title">Sources</a></li>
-					</ul>
-				</nav>
 				<div class="sidebar-section">
-					<h2 class="text-sm font-semibold">
-						{data.guide.comparison?.toolHref
-							? 'Make something. Try it free.'
-							: 'Start with your next post.'}
-					</h2>
-					<p class="mt-3 text-sm leading-6 text-muted-foreground">
-						{data.guide.comparison?.toolHref
-							? 'Local editing needs no account or subscription. Keep publishing plans separate.'
-							: 'Try our free editors and previews before choosing a publishing plan.'}
-					</p>
 					<a
 						class="sidebar-link focus-ring text-primary"
 						href={data.guide.comparison?.toolHref ?? '/tools'}
@@ -156,7 +136,19 @@
 							aria-hidden="true"
 						/>
 					</a>
+					<p class="text-sm leading-6 text-muted-foreground">
+						You can edit locally without an account or subscription.
+					</p>
 				</div>
+				<nav aria-label="On this page" class="sidebar-section">
+					<h2 class="text-sm font-semibold">On this page</h2>
+					<ul class="mt-3">
+						{#each data.guide.sections as section, i (section.title)}
+							<li><a class="sidebar-link focus-ring" href={'#section-' + i}>{section.title}</a></li>
+						{/each}
+						<li><a class="sidebar-link focus-ring" href="#sources-title">Sources</a></li>
+					</ul>
+				</nav>
 				<nav aria-label="Related resources" class="sidebar-section">
 					<h2 class="text-sm font-semibold">Related resources</h2>
 					<ul class="mt-4 space-y-3">

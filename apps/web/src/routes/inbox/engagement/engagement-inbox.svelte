@@ -1,12 +1,3 @@
-<!--
-	Direction — Communications / Engagement
-	Intent: A scan-first triage queue for people managing replies across several accounts.
-	World: Existing OpenPost application shell, typography, controls, and neutral surfaces.
-	Density: One compact row per comment; actions appear on hover, focus or the active row.
-	Composition: Post groups, newest question first; author, time and text lead, actions follow.
-	Responsive: One column at every width; actions stay visible on touch screens.
-	Keyboard: j/k move, r replies, e archives, Cmd/Ctrl+Enter sends.
--->
 <script lang="ts">
 	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { formatShortcut } from '#lib/shortcuts.ts';
@@ -28,7 +19,6 @@
 	import { createInfiniteQuery } from '@tanstack/svelte-query';
 	import { onDestroy, tick } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
-	import { accountFilterLabel, accountName } from '#lib/account-filter-label.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { inboxSendOperation } from '#lib/inbox-send-operation.ts';
 	import { client } from '#lib/api/client.ts';
@@ -48,31 +38,29 @@
 		triageCommand
 	} from '#lib/inbox-triage.ts';
 	import { formatSocialAccountName, getPlatformKey, getPlatformName } from '#lib/utils.ts';
+	import InboxToolbar from '../inbox-toolbar.svelte';
 	import InboxUpdates from '#lib/components/inbox-updates.svelte';
 	import InboxCollectionIssues, {
 		type CollectionIssue
 	} from '#lib/components/inbox-collection-issues.svelte';
-	import InboxReadSwitch from '#lib/components/inbox-read-switch.svelte';
 	import PageContainer from '#lib/components/page-container.svelte';
-	import CommunicationsNavigation from '#lib/components/communications-navigation.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import { showToast as notify } from '#lib/toast.ts';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
-	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import * as Popover from '#lib/components/ui/popover/index.ts';
-	import * as Select from '#lib/components/ui/select/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import DestinationOptionCombobox from '#lib/components/destination-option-combobox.svelte';
 	import { allFeatureEffectiveDisabled, collectiveDisabledReason } from '#lib/feature-disabled.ts';
 	import {
 		fetchKeepingScroll,
 		inboxAccounts,
+		accountName,
+		inboxRefresh,
+		initialInboxFilters,
+		type InboxFilters,
 		inboxViewGuard,
 		knownPlatforms,
 		relativeClock,
@@ -97,19 +85,20 @@
 	/** The Workspace this instance belongs to; the page remounts it on a switch. */
 	let { workspaceId }: { workspaceId: string } = $props();
 
-	let refreshing = $state(false);
-	let refreshSequence = 0;
-	let unreadOnly = $state(true);
-	let archived = $state(false);
-	let platformFilter = $state('');
-	let kindFilter = $state<'' | 'comment' | 'mention' | 'review'>('');
-	let searchInput = $state('');
+	let filters = $state.raw(initialInboxFilters);
+	const {
+		platform: platformFilter,
+		accountId: accountFilter,
+		archived,
+		unreadOnly
+	} = $derived(filters);
+	const kindFilter = $derived.by((): 'comment' | 'review' | undefined => {
+		const kind = page.url.searchParams.get('kind');
+		return kind === 'comment' || kind === 'review' ? kind : undefined;
+	});
 	let searchQuery = $state('');
-	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 	let selectedPublication = $state.raw<Publication | null>(null);
 	let publicationQuerySearch = $state('');
-	let publicationSearchTimer: ReturnType<typeof setTimeout> | undefined;
-	let accountFilter = $state('');
 	let publicationFilter = $state('');
 	let replyItemId = $state('');
 	let replyBody = $state('');
@@ -126,13 +115,10 @@
 	const sentReplies = new SvelteMap<string, string>();
 
 	const engagementFilters = $derived({
-		kind: kindFilter || undefined,
-		platform: platformFilter,
-		accountId: accountFilter,
+		...filters,
+		kind: kindFilter,
 		publicationId: publicationFilter,
 		search: searchQuery,
-		unreadOnly,
-		archived,
 		limit: 100
 	});
 	const engagementQuery = createInfiniteQuery(() =>
@@ -143,6 +129,7 @@
 	const accounts = $derived(inboxAccountState.accounts);
 	const engagementFeatures = $derived(inboxAccountState.features);
 	const viewGuard = inboxViewGuard(() => workspaceId, engagementViewKey);
+	const refreshState = inboxRefresh('engagement', viewGuard, showToast);
 	const publicationQuery = createInfiniteQuery(() =>
 		inboxPublicationsQueryOptions(inboxQueryAPI, workspaceId, {
 			search: publicationQuerySearch,
@@ -150,10 +137,7 @@
 		})
 	);
 	const items = $derived(
-		appendUniqueByID(
-			[],
-			(engagementQuery.data?.pages ?? []).flatMap((page) => page.items ?? [])
-		)
+		uniqueByID((engagementQuery.data?.pages ?? []).flatMap((page) => page.items ?? []))
 	);
 	const syncStates = $derived(engagementQuery.data?.pages[0]?.sync_states ?? []);
 	const nextCursor = $derived(engagementQuery.data?.pages.at(-1)?.next_cursor ?? '');
@@ -182,10 +166,7 @@
 			: ''
 	);
 	const publications = $derived(
-		appendUniqueByID(
-			[],
-			(publicationQuery.data?.pages ?? []).flatMap((page) => page.items)
-		)
+		uniqueByID((publicationQuery.data?.pages ?? []).flatMap((page) => page.items))
 	);
 	const publicationCursor = $derived(publicationQuery.data?.pages.at(-1)?.nextCursor ?? '');
 	const publicationLoading = $derived(
@@ -216,9 +197,6 @@
 	);
 	const showEngagementDisabledNotice = $derived(engagementAllDisabled && items.length > 0);
 	const platformOptions = $derived(knownPlatforms(items, accounts));
-	const activeFilterCount = $derived(
-		[platformFilter, accountFilter, publicationFilter, archived].filter(Boolean).length
-	);
 	const confirmPlatformName = $derived(
 		confirmItem ? getPlatformName(confirmItem.platform) : m.engagement_heading()
 	);
@@ -228,12 +206,7 @@
 				!['ok', 'pending', 'unsupported'].includes(state.status) &&
 				(!kindFilter ||
 					!state.feed ||
-					state.feed ===
-						(kindFilter === 'comment'
-							? 'comments'
-							: kindFilter === 'mention'
-								? 'mentions'
-								: 'reviews')) &&
+					state.feed === (kindFilter === 'comment' ? 'comments' : 'reviews')) &&
 				(!platformFilter || state.platform === platformFilter) &&
 				(!accountFilter || state.social_account_id === accountFilter)
 		)
@@ -300,7 +273,7 @@
 						group.kind === 'reconnect'
 							? { label: m.common_manage_accounts(), href: '/settings?tab=accounts' }
 							: group.kind === 'retry' || group.kind === 'investigate'
-								? { label: m.engagement_refresh(), onclick: refresh, disabled: refreshing }
+								? { label: m.engagement_refresh(), onclick: refresh, disabled: refreshState.busy }
 								: undefined
 				};
 			})
@@ -349,17 +322,6 @@
 		return [{ value: '', label: m.common_all_posts() }, ...options];
 	});
 
-	onDestroy(() => {
-		if (publicationSearchTimer) clearTimeout(publicationSearchTimer);
-		if (searchTimer) clearTimeout(searchTimer);
-	});
-
-	$effect(() => {
-		const kind = page.url.searchParams.get('kind');
-		const nextKind = kind === 'comment' || kind === 'review' ? kind : '';
-		if (kindFilter !== nextKind) kindFilter = nextKind;
-	});
-
 	$effect(() => {
 		const nextViewKey = engagementViewKey();
 		if (nextViewKey === appliedActionViewKey) return;
@@ -368,21 +330,21 @@
 		actionInFlight = '';
 	});
 
-	function searchPublications(search: string) {
-		if (publicationSearchTimer) clearTimeout(publicationSearchTimer);
-		publicationSearchTimer = setTimeout(() => {
-			publicationQuerySearch = search;
-			publicationSearchTimer = undefined;
-		}, 250);
+	function delayedSearch(apply: (query: string) => void) {
+		let timer: ReturnType<typeof setTimeout>;
+		onDestroy(() => clearTimeout(timer));
+		return (query: string) => {
+			clearTimeout(timer);
+			if (!query) apply('');
+			else timer = setTimeout(() => apply(query), 250);
+		};
 	}
+	const searchPublications = delayedSearch((query) => (publicationQuerySearch = query));
+	const searchInbox = delayedSearch((query) => (searchQuery = query));
 
-	function searchInbox(value: string) {
-		searchInput = value;
-		if (searchTimer) clearTimeout(searchTimer);
-		searchTimer = setTimeout(() => {
-			searchQuery = value.trim();
-			searchTimer = undefined;
-		}, 250);
+	function changeFilters(next: InboxFilters) {
+		if (next.search !== filters.search) searchInbox(next.search.trim());
+		filters = next;
 	}
 
 	function selectPublication(value: string) {
@@ -390,8 +352,8 @@
 		selectedPublication = publications.find((publication) => publication.id === value) ?? null;
 	}
 
-	function appendUniqueByID<T extends { id: string }>(current: T[], incoming: T[]): T[] {
-		return [...new Map([...current, ...incoming].map((item) => [item.id, item])).values()];
+	function uniqueByID<T extends { id: string }>(items: T[]): T[] {
+		return [...new Map(items.map((item) => [item.id, item])).values()];
 	}
 
 	function rowElement(id: string) {
@@ -406,43 +368,8 @@
 		);
 	}
 
-	async function refresh() {
-		if (!workspaceId || engagementAllDisabled) return;
-		const view = captureEngagementMutationView('', unreadOnly);
-		const sequence = ++refreshSequence;
-		refreshing = true;
-		const {
-			data,
-			error: apiError,
-			response
-		} = await client.POST('/engagement/refresh', {
-			body: { workspace_id: view.workspaceID }
-		});
-		const sessionIsCurrent = settleQueryMutationSession(view.session, response);
-		if (sequence === refreshSequence) refreshing = false;
-		if (!sessionIsCurrent) return;
-		const failed = apiError || data?.status === 'failed';
-		const unavailable = data?.status === 'unavailable';
-		if (viewGuard.isCurrent(view)) {
-			showToast(
-				unavailable
-					? m.engagement_refresh_unavailable()
-					: failed
-						? m.engagement_refresh_failed()
-						: m.engagement_refresh_queued(),
-				failed || unavailable ? 'error' : 'success'
-			);
-		}
-		if (!failed && !unavailable) {
-			await reconcileQueryMutation(queryClient, view.session, {
-				invalidate: [
-					{
-						queryKey: inboxQueryKeys.engagementRoot(view.workspaceID),
-						refetchType: 'none'
-					}
-				]
-			});
-		}
+	function refresh() {
+		if (!engagementAllDisabled) return refreshState.run();
 	}
 
 	async function markAllMatchingRead() {
@@ -453,7 +380,7 @@
 			platform: platformFilter,
 			account_id: accountFilter,
 			publication_id: publicationFilter,
-			kind: kindFilter || undefined,
+			kind: kindFilter,
 			search: searchQuery || undefined,
 			archived
 		};
@@ -684,16 +611,7 @@
 	}
 
 	function engagementViewKey() {
-		return JSON.stringify([
-			workspaceId,
-			platformFilter,
-			kindFilter,
-			accountFilter,
-			publicationFilter,
-			searchQuery,
-			unreadOnly,
-			archived
-		]);
+		return JSON.stringify([workspaceId, engagementFilters]);
 	}
 
 	function captureEngagementMutationView(
@@ -982,12 +900,12 @@
 				class="hidden sm:inline-flex"
 				aria-label={m.engagement_refresh()}
 				onclick={refresh}
-				disabled={refreshing || !workspaceId || engagementAllDisabled}
+				disabled={refreshState.busy || !workspaceId || engagementAllDisabled}
 				data-testid="engagement-refresh"
 			>
 				<ThemeIcon
 					role="refresh"
-					class={refreshing ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
+					class={refreshState.busy ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
 				/>
 			</Button>
 			<DropdownMenu.Root>
@@ -1016,7 +934,7 @@
 					{/if}
 					<DropdownMenu.Item
 						class="min-h-11"
-						disabled={refreshing || engagementAllDisabled}
+						disabled={refreshState.busy || engagementAllDisabled}
 						onSelect={() => void refresh()}
 					>
 						<ThemeIcon role="refresh" class="size-4" />{m.engagement_refresh()}
@@ -1034,205 +952,44 @@
 	{/snippet}
 
 	{#snippet navigation()}
-		<div class="space-y-3">
-			<CommunicationsNavigation
-				active={kindFilter === 'comment' ? 'comments' : kindFilter === 'review' ? 'reviews' : 'all'}
-			/>
-			<div class="flex min-w-0 flex-wrap items-center gap-2">
-				<div class="relative min-w-0 flex-1 basis-36 sm:max-w-72">
-					<Input
-						type="search"
-						value={searchInput}
-						oninput={(event) => searchInbox(event.currentTarget.value)}
-						placeholder={m.engagement_search_placeholder()}
-						aria-label={m.engagement_search_placeholder()}
-						class="h-11 sm:h-9 [&::-webkit-search-cancel-button]:hidden {searchInput ? 'pe-9' : ''}"
-						data-testid="engagement-search"
-					/>
-					{#if searchInput}
-						<Button
-							type="button"
-							variant="ghost"
-							size="icon-sm"
-							class="absolute end-1 top-1/2 size-7 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-							aria-label={m.posts_clear_search()}
-							onclick={() => searchInbox('')}
-						>
-							<ThemeIcon role="close" class="size-3.5" />
-						</Button>
-					{/if}
-				</div>
-				<InboxReadSwitch {unreadOnly} onchange={(next) => (unreadOnly = next)} />
-				<Popover.Root>
-					<Popover.Trigger>
-						{#snippet child({ props })}
-							<Button
-								{...props}
-								variant="outline"
-								class="h-11 max-sm:min-w-11 max-sm:px-3 sm:h-9"
-								aria-label={activeFilterCount
-									? m.engagement_filter_button_active({ count: activeFilterCount })
-									: m.common_filters()}
-							>
-								<ThemeIcon role="filter" class="size-4" />
-								<span class="max-sm:sr-only">{m.common_filters()}</span>
-								{#if activeFilterCount}
-									<span
-										class="min-w-5 rounded-full bg-muted px-1.5 text-xs text-foreground tabular-nums"
-										aria-hidden="true">{activeFilterCount}</span
-									>
-								{/if}
-							</Button>
-						{/snippet}
-					</Popover.Trigger>
-					<Popover.Content align="start" class="w-80 max-w-[calc(100vw-1rem)]">
-						<div class="grid gap-3">
-							<div class="grid gap-1.5">
-								<span
-									class="text-xs font-medium text-muted-foreground"
-									id="engagement-platform-label">{m.engagement_filter_platform()}</span
-								>
-								<Select.Root
-									type="single"
-									value={platformFilter || 'all'}
-									onValueChange={(value) => {
-										platformFilter = value === 'all' ? '' : value;
-										const selectedAccount = accounts.find(
-											(account) => account.id === accountFilter
-										);
-										if (
-											selectedAccount &&
-											platformFilter &&
-											selectedAccount.platform !== platformFilter
-										) {
-											accountFilter = '';
-										}
-									}}
-								>
-									<Select.Trigger
-										class="h-11 w-full text-sm sm:h-9"
-										aria-labelledby="engagement-platform-label"
-									>
-										{platformFilter ? getPlatformName(platformFilter) : m.common_all_networks()}
-									</Select.Trigger>
-									<Select.Content>
-										<Select.Item value="all">{m.common_all_networks()}</Select.Item>
-										{#each platformOptions as provider (provider)}
-											<Select.Item value={provider}>{getPlatformName(provider)}</Select.Item>
-										{/each}
-									</Select.Content>
-								</Select.Root>
-							</div>
-							<div class="grid gap-1.5">
-								<span class="text-xs font-medium text-muted-foreground">{m.common_account()}</span>
-								<Select.Root
-									type="single"
-									value={accountFilter || 'all'}
-									onValueChange={(value) => (accountFilter = value === 'all' ? '' : value)}
-								>
-									<Select.Trigger
-										class="h-11 w-full text-sm sm:h-9"
-										aria-label={accountFilterLabel(
-											accounts.find((account) => account.id === accountFilter)
-										)}
-									>
-										{#if accountFilter}
-											{@const selectedAccount = accounts.find(
-												(account) => account.id === accountFilter
-											)}
-											{#if selectedAccount}
-												<SocialAccountIdentity
-													name={accountName(selectedAccount)}
-													platform={selectedAccount.platform}
-													avatarUrl={selectedAccount.account_avatar_url}
-													size="sm"
-												/>
-											{:else}
-												{m.common_all_accounts()}
-											{/if}
-										{:else}
-											{m.common_all_accounts()}
-										{/if}
-									</Select.Trigger>
-									<Select.Content class="w-72 max-w-[calc(100vw-1rem)]">
-										<Select.Item value="all" class="min-h-11">
-											{m.common_all_accounts()}
-										</Select.Item>
-										{#each accounts.filter((account) => !platformFilter || account.platform === platformFilter) as account (account.id)}
-											<Select.Item value={account.id} class="min-h-12 py-2">
-												<SocialAccountIdentity
-													name={accountName(account)}
-													platform={account.platform}
-													avatarUrl={account.account_avatar_url}
-												/>
-											</Select.Item>
-										{/each}
-									</Select.Content>
-								</Select.Root>
-							</div>
-							<div class="grid gap-1.5">
-								<label
-									for="engagement-publication-filter"
-									class="text-xs font-medium text-muted-foreground">{m.common_post()}</label
-								>
-								<DestinationOptionCombobox
-									id="engagement-publication-filter"
-									value={publicationFilter}
-									label={m.common_all_posts()}
-									placeholder={m.common_all_posts()}
-									searchPlaceholder={m.common_search_posts()}
-									emptyLabel={m.engagement_no_posts_found()}
-									loadingLabel={m.common_loading()}
-									options={publicationOptions}
-									loading={publicationLoading}
-									hasMore={Boolean(publicationCursor)}
-									loadMoreLabel={m.engagement_load_older_posts()}
-									error={publicationError}
-									retryLabel={m.common_retry()}
-									class="h-11 w-full text-sm sm:h-9"
-									onValueChange={selectPublication}
-									onSearch={searchPublications}
-									onLoadMore={() => void publicationQuery.fetchNextPage()}
-									onRetry={() => void publicationQuery.refetch()}
-								/>
-							</div>
-							<label
-								tabindex="-1"
-								class="flex min-h-11 items-center gap-2 border-t pt-2 text-sm sm:min-h-9"
-							>
-								<Checkbox bind:checked={archived} />
-								{m.engagement_archived()}
-							</label>
-						</div>
-					</Popover.Content>
-				</Popover.Root>
-				<Button
-					href="/grow"
-					variant="ghost"
-					size="sm"
-					class="ms-auto hidden h-11 sm:inline-flex sm:h-9"
-					data-testid="inbox-find-people"
+		<InboxToolbar
+			{accounts}
+			{platformOptions}
+			{filters}
+			onchange={changeFilters}
+			active={kindFilter === 'comment' ? 'comments' : kindFilter === 'review' ? 'reviews' : 'all'}
+			postFiltered={Boolean(publicationFilter)}
+		>
+			<div class="grid gap-1.5">
+				<label for="engagement-publication-filter" class="text-xs font-medium text-muted-foreground"
+					>{m.common_post()}</label
 				>
-					<ThemeIcon role="users" class="size-4" />
-					{m.grow_find_people()}
-				</Button>
+				<DestinationOptionCombobox
+					id="engagement-publication-filter"
+					value={publicationFilter}
+					label={m.common_all_posts()}
+					placeholder={m.common_all_posts()}
+					searchPlaceholder={m.common_search_posts()}
+					emptyLabel={m.engagement_no_posts_found()}
+					loadingLabel={m.common_loading()}
+					options={publicationOptions}
+					loading={publicationLoading}
+					hasMore={Boolean(publicationCursor)}
+					loadMoreLabel={m.engagement_load_older_posts()}
+					error={publicationError}
+					retryLabel={m.common_retry()}
+					class="h-11 w-full text-sm sm:h-9"
+					onValueChange={selectPublication}
+					onSearch={searchPublications}
+					onLoadMore={() => void publicationQuery.fetchNextPage()}
+					onRetry={() => void publicationQuery.refetch()}
+				/>
 			</div>
-		</div>
+		</InboxToolbar>
 	{/snippet}
 
 	<div class="space-y-4">
-		<InboxUpdates
-			{workspaceId}
-			view="comments"
-			viewKey={JSON.stringify([
-				platformFilter,
-				accountFilter,
-				publicationFilter,
-				searchQuery,
-				unreadOnly,
-				archived
-			])}
-		/>
+		<InboxUpdates {workspaceId} view="comments" viewKey={engagementViewKey()} />
 		{#if backgroundError}
 			<InboxRetryNotice message={backgroundError} onretry={retryReads} />
 		{/if}
@@ -1266,10 +1023,7 @@
 					themeIconRole="communications"
 					title={m.engagement_search_empty_title({ query: searchQuery })}
 					actionLabel={m.posts_clear_search()}
-					onAction={() => {
-						searchInput = '';
-						searchQuery = '';
-					}}
+					onAction={() => changeFilters({ ...filters, search: '' })}
 					variant="muted"
 				/>
 			{:else if unreadOnly}
@@ -1277,7 +1031,7 @@
 					themeIconRole="communications"
 					title={m.common_you_re_all_caught_up()}
 					actionLabel={m.engagement_empty_show_all()}
-					onAction={() => (unreadOnly = false)}
+					onAction={() => changeFilters({ ...filters, unreadOnly: false })}
 					variant="muted"
 				/>
 			{:else}

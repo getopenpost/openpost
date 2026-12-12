@@ -38,7 +38,7 @@
 			data-state={active === tab.id ? 'active' : 'inactive'}
 			data-cuelume-toggle="toggle"
 			onclick={(event) => navigate(event, tab.href)}
-			class="relative inline-flex min-h-11 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+			class="relative inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:text-foreground max-sm:px-1.5!"
 			aria-current={active === tab.id ? 'page' : undefined}
 			aria-label={tab.count
 				? m.nav_unread_label({ label: tab.label, count: tab.count })

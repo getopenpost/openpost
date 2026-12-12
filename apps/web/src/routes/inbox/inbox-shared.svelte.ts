@@ -1,19 +1,42 @@
 import {
 	accountFeaturesQueryOptions,
+	inboxQueryKeys,
 	workspaceAccountsQueryOptions
 } from '@openpost/query-catalog';
-import { tick } from 'svelte';
+import { client, type SocialAccount } from '#lib/api/client.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { formatSocialAccountName } from '#lib/utils.ts';
+import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
+import { onDestroy, tick } from 'svelte';
 import { createQuery, type InfiniteData, type QueryKey } from '@tanstack/svelte-query';
 import { queryAPI } from '#lib/query/api.ts';
 import { queryClient } from '#lib/query/client.ts';
 import { featureQueryAPI } from '#lib/query/features.ts';
 import {
 	captureQueryMutationSession,
+	settleQueryMutationSession,
 	queryMutationSessionIsCurrent,
 	type QueryMutationSession
 } from '#lib/query/authorization-boundary.ts';
 
-/** The Workspace's connected accounts and their feature switches, which every inbox filters and gates by. */
+export const initialInboxFilters = {
+	platform: '',
+	accountId: '',
+	search: '',
+	unreadOnly: true,
+	archived: false
+};
+export type InboxFilters = typeof initialInboxFilters;
+
+export function accountName(account: SocialAccount): string {
+	return (
+		formatSocialAccountName(account.account_username, account.platform) ||
+		account.slug ||
+		account.account_id ||
+		account.platform
+	);
+}
+
 export function inboxAccounts(workspaceId: () => string) {
 	const accountsQuery = createQuery(() => workspaceAccountsQueryOptions(queryAPI, workspaceId()));
 	const accounts = $derived(accountsQuery.data ?? []);
@@ -40,7 +63,6 @@ export function inboxAccounts(workspaceId: () => string) {
 	};
 }
 
-/** Platforms offered by the network filter: connected accounts plus any found in the loaded rows. */
 export function knownPlatforms(
 	rows: readonly { platform: string }[],
 	accounts: readonly { platform: string }[]
@@ -48,7 +70,6 @@ export function knownPlatforms(
 	return [...new Set([...rows, ...accounts].map((entry) => entry.platform))].sort();
 }
 
-/** The current time for relative labels, refreshed every 30 seconds while the component is mounted. */
 export function relativeClock() {
 	let now = $state(Date.now());
 	$effect(() => {
@@ -74,6 +95,10 @@ export interface InboxView {
  * view the person has moved on to.
  */
 export function inboxViewGuard(workspaceId: () => string, viewKey: () => string) {
+	let mounted = true;
+	onDestroy(() => {
+		mounted = false;
+	});
 	return {
 		capture(): InboxView {
 			return {
@@ -84,10 +109,69 @@ export function inboxViewGuard(workspaceId: () => string, viewKey: () => string)
 		},
 		isCurrent(view: InboxView) {
 			return (
+				mounted &&
 				view.workspaceID === workspaceId() &&
 				view.viewKey === viewKey() &&
 				queryMutationSessionIsCurrent(view.session)
 			);
+		}
+	};
+}
+
+const refreshSources = {
+	messages: {
+		url: '/messages/refresh',
+		root: inboxQueryKeys.conversationsRoot,
+		queued: m.messaging_refresh_queued,
+		unavailable: m.messaging_refresh_unavailable,
+		failed: m.messaging_refresh_failed
+	},
+	engagement: {
+		url: '/engagement/refresh',
+		root: inboxQueryKeys.engagementRoot,
+		queued: m.engagement_refresh_queued,
+		unavailable: m.engagement_refresh_unavailable,
+		failed: m.engagement_refresh_failed
+	}
+} as const;
+
+export function inboxRefresh(
+	channel: keyof typeof refreshSources,
+	guard: ReturnType<typeof inboxViewGuard>,
+	notify: (message: string, tone: 'success' | 'error') => void
+) {
+	let busy = $state(false);
+	const source = refreshSources[channel];
+
+	async function run(conversationID = '') {
+		const view = guard.capture();
+		if (busy || !view.workspaceID) return;
+		busy = true;
+		try {
+			const result = await client
+				.POST(source.url, { body: { workspace_id: view.workspaceID } })
+				.catch(() => undefined);
+			if (result && !settleQueryMutationSession(view.session, result.response)) return;
+			const status = result?.data?.status;
+			if (!result || result.error || status === 'failed' || status === 'unavailable') {
+				const reason = status === 'unavailable' ? source.unavailable : source.failed;
+				if (guard.isCurrent(view)) notify(reason(), 'error');
+				return;
+			}
+			if (guard.isCurrent(view)) notify(source.queued(), 'success');
+			const roots: QueryKey[] = [source.root(view.workspaceID)];
+			if (conversationID) roots.push(inboxQueryKeys.messagesRoot(view.workspaceID, conversationID));
+			await reconcileQueryMutation(queryClient, view.session, {
+				invalidate: roots.map((queryKey) => ({ queryKey, refetchType: 'none' }))
+			});
+		} finally {
+			busy = false;
+		}
+	}
+	return {
+		run,
+		get busy() {
+			return busy;
 		}
 	};
 }
@@ -100,7 +184,6 @@ export function updateInfinitePages<Page>(queryKey: QueryKey, updatePage: (page:
 
 export type ScrollAnchor = { id: string; top: number };
 
-/** The first row visible in `root`, identified by `attribute`, and where it sits on screen. */
 export function captureScrollAnchor(
 	root: HTMLElement | Window | undefined,
 	attribute: string
@@ -120,7 +203,6 @@ export function captureScrollAnchor(
 	return null;
 }
 
-/** Scrolls `root` so the anchored row returns to where it was before rows were added above it. */
 export function restoreScrollAnchor(
 	root: HTMLElement | Window | undefined,
 	attribute: string,
@@ -135,7 +217,6 @@ export function restoreScrollAnchor(
 	else root.scrollBy({ top: offset });
 }
 
-/** Loads the next page while keeping the row the person was reading in place. */
 export async function fetchKeepingScroll(
 	root: () => HTMLElement | Window | undefined,
 	attribute: string,

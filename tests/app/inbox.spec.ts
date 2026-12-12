@@ -3,6 +3,47 @@ import { expect, test } from "@playwright/test";
 import { authenticatePage, createWorkspace, registerUser, createPublication } from "./helpers";
 import { execute } from "./database";
 
+test("Inbox refresh recovers offline and ignores errors after leaving Messages", async ({
+  page,
+  request,
+}) => {
+  const { token } = await registerUser(request, `refresh-${randomUUID()}@example.com`);
+  await createWorkspace(request, token, "Refresh workspace");
+  await authenticatePage(page, token);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const pending = Promise.withResolvers<void>();
+  await page.route("**/api/v1/messages/refresh", async (route) => {
+    await pending.promise;
+    await route.abort();
+  });
+  await page.route("**/api/v1/engagement/refresh", (route) =>
+    route.fulfill({ json: { status: "queued", queued: 1, job_ids: [] } }),
+  );
+  await page.route("**/api/v1/engagement/refresh", (route) => route.abort(), { times: 1 });
+  await page.goto("/inbox/messages");
+  const started = page.waitForRequest("**/api/v1/messages/refresh");
+  await page.getByRole("button", { name: "Refresh messages", exact: true }).click();
+  await started;
+  await page
+    .getByTestId("communications-navigation")
+    .getByRole("link", { name: "All", exact: true })
+    .click();
+  await expect(page.getByRole("button", { name: "Refresh activity", exact: true })).toBeVisible();
+  const failed = page.waitForEvent("requestfailed", (req) =>
+    req.url().endsWith("/messages/refresh"),
+  );
+  pending.resolve();
+  await failed;
+  const refresh = page.getByRole("button", { name: "Refresh activity", exact: true });
+  await refresh.click();
+  await expect(page.getByText("Couldn’t refresh activity. Try again.")).toBeVisible();
+  await refresh.click();
+  await expect(page.getByText("Checking for new activity.")).toBeVisible();
+  await expect(page.getByText("Couldn’t refresh messages. Try again.")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test.describe("inbox bulk read", () => {
   test("mark all matching read", async ({ page, request }) => {
     const { token } = await registerUser(request, `bulk-read-${randomUUID()}@example.com`);
@@ -41,7 +82,6 @@ test.describe("inbox bulk read", () => {
     await button.focus();
     await page.keyboard.press("Enter");
     await expect(page.getByText("Marked 137 matching items as read.")).toBeVisible();
-    // Nothing matches any more, so the action leaves the header.
     await expect(button).toHaveCount(0);
     expect(attempts).toBe(2);
     expect(errors).toEqual([]);
@@ -102,7 +142,6 @@ test.describe("inbox mentions and reviews", () => {
     await expect(
       page.locator("section").filter({ has: mentionRow }).locator("[data-engagement-id]"),
     ).toHaveCount(1);
-    // The kind filter is the Reviews page tab on the calm Inbox surface.
     await page
       .getByTestId("communications-navigation")
       .getByRole("link", { name: "Reviews", exact: true })
@@ -192,9 +231,7 @@ test.describe("inbox Meta recovery", () => {
     await expect(popup.getByRole("button", { name: "Refresh activity", exact: true })).toHaveCount(
       0,
     );
-    await expect(
-      popup.getByText("OpenPost will retry collection for 1 post.", { exact: true }),
-    ).toHaveCount(0);
+    await expect(popup.getByText("We’ll check 1 post again.", { exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(trigger).toBeFocused();
     // This checks presentation of the recovered read model; the public HTTP/job

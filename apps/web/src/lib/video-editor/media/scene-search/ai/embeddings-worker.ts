@@ -1,5 +1,6 @@
 // Ported from FreeCut (MIT).
 import { pipeline, env, type FeatureExtractionPipeline } from '@huggingface/transformers';
+import { createProgressReporter, listenForEmbeddingMessages } from './embedding-worker-messages';
 
 const MODEL_ID = 'Xenova/all-MiniLM-L6-v2';
 
@@ -27,53 +28,6 @@ export type EmbeddingsOutboundMessage =
 
 export type TextEmbedRequest = { type: 'embed'; texts: string[] };
 
-type EmbeddingsInboundMessage =
-	| { type: 'init' }
-	| (TextEmbedRequest & { id: number })
-	| { type: 'dispose' };
-
-type EmbeddingsRawRecord = Record<string, string | number | string[] | undefined>;
-
-function isString(value: unknown): value is string {
-	return typeof value === 'string';
-}
-
-function isNumber(value: unknown): value is number {
-	return typeof value === 'number';
-}
-
-function isRecord(value: unknown): value is EmbeddingsRawRecord {
-	return typeof value === 'object' && value !== null;
-}
-
-function parseMessageId(value: unknown): number {
-	return isNumber(value) ? value : 0;
-}
-
-function parseStringArray(value: unknown): string[] {
-	if (!Array.isArray(value)) return [];
-	// SAFETY: Array.isArray guard above ensures `value` is an array, so `unknown[]` is the safe narrow.
-	return (value as unknown[]).filter(isString);
-}
-
-function parseInboundMessage(data: unknown): EmbeddingsInboundMessage | null {
-	if (!isRecord(data) || !isString(data.type)) return null;
-	switch (data.type) {
-		case 'init':
-			return { type: 'init' };
-		case 'embed':
-			return {
-				type: 'embed',
-				id: parseMessageId(data.id),
-				texts: parseStringArray(data.texts)
-			};
-		case 'dispose':
-			return { type: 'dispose' };
-		default:
-			return null;
-	}
-}
-
 function post(msg: EmbeddingsOutboundMessage): void {
 	self.postMessage(msg);
 }
@@ -89,18 +43,9 @@ async function loadModel(): Promise<void> {
 	const thisGen = ++loadGeneration;
 
 	try {
-		let lastPct = 0;
 		const loaded = await pipeline('feature-extraction', MODEL_ID, {
 			dtype: 'q8',
-			progress_callback: (info: { status?: string; total?: number; loaded?: number }) => {
-				if (info.status === 'progress' && info.total && info.loaded) {
-					const pct = (info.loaded / info.total) * 100;
-					if (pct - lastPct > 2) {
-						lastPct = pct;
-						post({ type: 'progress', percent: Math.round(pct) });
-					}
-				}
-			}
+			progress_callback: createProgressReporter(post)
 		});
 
 		if (disposed || thisGen !== loadGeneration) {
@@ -144,24 +89,13 @@ async function embedBatch(id: number, texts: string[]): Promise<void> {
 	}
 }
 
-self.addEventListener('message', (event: MessageEvent) => {
-	const parsed = parseInboundMessage(event.data);
-	if (!parsed) return;
-
-	if (parsed.type === 'init') {
-		void loadModel();
-		return;
-	}
-
-	if (parsed.type === 'embed') {
-		void embedBatch(parsed.id, parsed.texts);
-		return;
-	}
-
-	if (parsed.type === 'dispose') {
+listenForEmbeddingMessages({
+	init: loadModel,
+	textCommand: 'embed',
+	embedText: embedBatch,
+	dispose() {
 		disposed = true;
 		extractor = null;
 		loading = false;
-		return;
 	}
 });

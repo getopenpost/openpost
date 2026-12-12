@@ -31,8 +31,7 @@ export function createPosterQueue<Frame extends object>(perFrame: number) {
 		if (scheduled || !jobs.size) return;
 		scheduled = true;
 		const run = () => void drain();
-		// oxlint-disable-next-line anti-slop/no-runtime-typeof -- SSR and unit tests may not expose the optional browser scheduler.
-		if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+		if ('requestAnimationFrame' in globalThis) requestAnimationFrame(run);
 		else queueMicrotask(run);
 	}
 

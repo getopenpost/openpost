@@ -3,6 +3,7 @@ package zernio
 import (
 	"context"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"strings"
 	"testing"
@@ -61,6 +62,8 @@ func TestPublishAndReconcile(t *testing.T) {
 	)
 	p := mock(t, steps...).Publisher("secret", "instagram", "dest", nil)
 	req, media := imageRequest()
+	req.MediaSettings = []map[string]any{{"first_comment": nil}}
+	media[0].Settings = req.MediaSettings[0]
 	req.SetWriteFence(func(result platform.PublishResult) error {
 		require.False(t, begun)
 		require.Equal(t, platform.PublishRetryNever, result.RetrySafety)
@@ -132,7 +135,10 @@ func TestRejectUnsupportedSettingsAndMediaBeforeUpload(t *testing.T) {
 			r.Settings = map[string]any{"first_comment": "text"}
 		},
 		func(r *platform.PublishRequest, _ []platform.UploadMediaRequest) {
-			r.MediaSettings = []map[string]any{{"user_tags": "text"}}
+			r.MediaSettings = []map[string]any{{"first_comment": nil, "user_tags": "text"}}
+		},
+		func(_ *platform.PublishRequest, m []platform.UploadMediaRequest) {
+			m[0].Settings = map[string]any{"first_comment": "text"}
 		},
 		func(r *platform.PublishRequest, _ []platform.UploadMediaRequest) { r.OutputProfile = "instagram.story" },
 		func(_ *platform.PublishRequest, m []platform.UploadMediaRequest) { m[0].Size = 8*1024*1024 + 1 },
@@ -146,6 +152,44 @@ func TestRejectUnsupportedSettingsAndMediaBeforeUpload(t *testing.T) {
 	req, media := imageRequest()
 	_, err := p.PublishWithMedia(t.Context(), "", "", req, append(media, media...))
 	require.Error(t, err)
+}
+
+func TestTikTokConsentAndUploadAtVideoLimit(t *testing.T) {
+	const size = 100 << 20
+	req := &platform.PublishRequest{
+		Profile: "short_video", OutputProfile: "tiktok.video", Content: "Orchard", IdempotencyKey: "pw_operation",
+		Settings: map[string]any{"privacy_level": "SELF_ONLY", "content_preview_confirmed": true, "express_consent_given": true},
+	}
+	media := []platform.UploadMediaRequest{{
+		Reader: io.LimitReader(rand.NewChaCha8([32]byte{}), size), MimeType: "video/mp4",
+		Size: size, Width: 1080, Height: 1920, DurationMS: 15000,
+	}}
+	for _, field := range []string{"express_consent_given", "content_preview_confirmed"} {
+		req.Settings[field] = "true"
+		p := mock(t).Publisher("secret", "tiktok", "dest", nil).(platform.DirectMediaPublisher)
+		_, err := p.PublishWithMedia(t.Context(), "", "", req, media)
+		require.ErrorIs(t, err, errUnsupported, field)
+		req.Settings[field] = true
+	}
+
+	upload := uploadSteps(t)
+	upload[0].check = func(r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		require.JSONEq(t, `{"filename":"video.mp4","contentType":"video/mp4","size":104857600}`, string(body))
+	}
+	upload[1].check = func(r *http.Request) {
+		require.Equal(t, int64(size), r.ContentLength)
+		n, err := io.Copy(io.Discard, r.Body)
+		require.NoError(t, err)
+		require.Equal(t, int64(size), n)
+	}
+	limits := exchange{request: "GET /v2/accounts/dest/publishing-limits?mediaType=video", status: 200, body: `{"platform":"tiktok","canPostMore":true,"privacyLevels":[{"value":"SELF_ONLY"}],"postingLimits":{"maxVideoDurationSec":60}}`}
+	steps := append([]exchange{limits}, upload...)
+	c := mock(t, append(steps, exchange{request: "POST /v2/posts", status: 201, body: `{"id":"42","platforms":[]}`})...)
+	result, err := c.Publisher("secret", "tiktok", "dest", nil).(platform.DirectMediaPublisher).PublishWithMedia(t.Context(), "", "", req, media)
+	require.NoError(t, err)
+	require.Equal(t, platform.PublishSubmissionPending, result.SubmissionState)
 }
 
 func TestAuthorizationAndStorageIsolation(t *testing.T) {

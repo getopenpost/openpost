@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { files, writes, resetFileSystem } from "../../tests/fixtures/file-system";
-import { mockSecureStore } from "./testing/secure-store";
+import { mockSecureStore } from "../../tests/fixtures/secure-store";
 
 const posts: string[] = [];
 let beginUploadError = false;

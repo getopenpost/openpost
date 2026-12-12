@@ -8,8 +8,13 @@ import {
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { synchronizeSession, type SessionSynchronizer } from "./session";
-import { bootstrap as authenticatedBootstrap } from "./testing/bootstrap";
-import { mockSecureStore, SERVER_KEY, TOKEN_KEY, WORKSPACE_KEY } from "./testing/secure-store";
+import { bootstrap as authenticatedBootstrap } from "../../tests/fixtures/bootstrap";
+import {
+  mockSecureStore,
+  SERVER_KEY,
+  TOKEN_KEY,
+  WORKSPACE_KEY,
+} from "../../tests/fixtures/secure-store";
 
 const { values: storedIdentity, pause } = mockSecureStore();
 

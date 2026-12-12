@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 
+import { sharedVideoFixture } from "./ci-plan.mjs";
 import {
   changedReleasePaths,
   classifyReleasePath,
@@ -207,6 +208,21 @@ export function affectedSelection(args, root) {
       continue;
     }
 
+    // Provider facts cross the server, public catalogue and generated reference pages.
+    if (
+      file.startsWith("apps/server/internal/providerlimits/") ||
+      file.startsWith("packages/platform-text/src/") ||
+      file.startsWith("docs/reference/providers/") ||
+      file === "apps/server/internal/capabilities/capabilities.go" ||
+      file === "apps/server/internal/api/handlers/oauth.go" ||
+      file === "apps/marketing/src/routes/_marketing.ts" ||
+      file === "apps/marketing/scripts/sync-provider-reference-limits.mjs" ||
+      file === "scripts/provider-catalog-facts.mjs" ||
+      file === "scripts/check-platform-text-conformance.mjs"
+    ) {
+      extraChecks.add("provider-facts");
+    }
+
     // Changelog and docs-only files never require code compilation or test suites.
     if (file.startsWith("changes/") || file === "CHANGELOG.md") {
       extraChecks.add("changelog");
@@ -245,7 +261,7 @@ export function affectedSelection(args, root) {
       if (!file.endsWith("_test.go")) needsContracts = true;
       continue;
     }
-    if (file.startsWith("apps/web/")) {
+    if (file.startsWith("apps/web/") || file === sharedVideoFixture) {
       scopes.add("frontend");
       if (file === "apps/web/openapi.json") needsContracts = true;
       if (file.startsWith("apps/web/src/lib/") || file.startsWith("apps/web/messages/")) {

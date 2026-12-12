@@ -159,12 +159,12 @@ X direct-message inbox support has its own OAuth 2.0 credentials, separate from 
 
 ## Zernio publishing
 
-An instance admin who also administers the workspace can [import selected accounts](/self-hosting/integrations/zernio) using one API key. Direct connections remain the default.
+An instance admin who also administers the workspace can [enable sign-in through Zernio](/self-hosting/integrations/zernio). Use one key per workspace and keep it out of `OPENPOST_PROVIDER_APPS`.
 
-- **In the app**, open **Accounts → Import from Zernio**. OpenPost encrypts the key with `OPENPOST_ENCRYPTION_KEY` when you import accounts.
-- **In Docker Compose**, set `OPENPOST_ZERNIO_WORKSPACE_ID` and either `OPENPOST_ZERNIO_API_KEY` or `OPENPOST_ZERNIO_API_KEY_FILE`. Recreate the container, then import the accounts in **Accounts**. The server key takes precedence during import for that workspace only.
+- **In OpenPost**, open **Accounts → Set up Zernio** and enter the key. OpenPost encrypts it with `OPENPOST_ENCRYPTION_KEY` when you save.
+- **In Docker Compose**, set `OPENPOST_ZERNIO_WORKSPACE_ID` and either `OPENPOST_ZERNIO_API_KEY` or `OPENPOST_ZERNIO_API_KEY_FILE`. Recreate the container and open **Accounts → Manage Zernio**. Saving replaces any in-app key for that workspace with a fingerprint of the server key.
 
-Keep the key out of `OPENPOST_PROVIDER_APPS`. A server key stays in the environment or mounted file. When you rotate it, import an account again to confirm access before scheduled publishing resumes.
+Select an existing profile or let OpenPost create one with an unscoped key. Check **Allowed networks** and choose **Save**. Members can now sign in to those networks from **Accounts**. After rotating a server key, recreate the container and save the settings again to verify access.
 
 ## MCP tools
 

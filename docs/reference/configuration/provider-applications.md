@@ -19,7 +19,7 @@ Provider console access, app review, callback registration, and the client crede
 
 OpenPost does not use the edition setting to remove the encrypted database API. An instance administrator on either edition can manage database fallback rows. On the Hosted service, an operator-owned environment entry remains authoritative, so an instance administrator cannot replace it through the database API.
 
-For self-hosted [Zernio publishing](environment-variables.md#zernio-publishing), the instance admin sets a workspace key in **Accounts** or the server environment. It uses no OAuth app or callback. A workspace role alone cannot add an integration key.
+For self-hosted [Zernio publishing](environment-variables.md#zernio-publishing), an instance admin with workspace admin access sets one workspace key in **Accounts** or the server environment, chooses a profile and enables networks. Members sign in through Zernio without a separate provider app in OpenPost. OpenPost builds the return URL from `OPENPOST_APP_URL`. Members cannot supply a redirect URL.
 
 ## Where to configure an app
 

@@ -33,7 +33,7 @@ Select a post to open it. A draft or scheduled post opens in the composer. A pub
 | **Outcome needs reconciliation** | The network did not confirm whether it published. Check the network before you retry. |
 | **Manual review required**       | Check the network yourself, then decide whether to retry.                             |
 
-A post can publish on some accounts and fail on others. The **Destinations** list shows which, so you only fix the ones that need it.
+Check **Destinations** before retrying. The same post can succeed on one account and fail on another.
 
 ## Retry a failed destination
 
@@ -48,8 +48,7 @@ A post can publish on some accounts and fail on others. The **Destinations** lis
     composer.
   </Step>
   <Step title="Choose Retry account.">
-    OpenPost shows **Destination retry queued.** and sends only that account. Accounts that already
-    published are left alone.
+    Look for **Destination retry queued.** OpenPost retries only the selected account.
   </Step>
 </Steps>
 
@@ -62,14 +61,14 @@ When you need help, choose **Copy diagnostic report** and paste it into your sup
 Open the **⋯** menu on any post in the list:
 
 - **View** or **Edit** opens it.
-- **Duplicate as draft** copies its text, media, and accounts into a new draft. Handy for a recurring format.
+- **Duplicate as draft** copies the text, media, and accounts into a new draft.
 - **Copy link** copies the OpenPost link; **Copy post link** copies the live post's address on the network.
 - **Delete** removes a draft or scheduled post. For a published post, **Remove from OpenPost** deletes it from OpenPost only. The post stays on the networks; delete it there if you need to.
 
 ## If something goes wrong
 
 - **If a post is missing,** check that the workspace switcher shows the right workspace, then clear the search.
-- **If a scheduled post is still Scheduled after its time,** it is about to send. Refresh in a minute.
+- If a post still shows **Scheduled** after its time, refresh in a minute and check **Destinations**.
 - **If every account failed with the same reason,** fix it once, for example by reconnecting, and retry each account.
 
 <WhatsNext>

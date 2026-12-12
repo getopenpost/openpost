@@ -4,24 +4,26 @@ description: Run previews, test single nodes, and start live runs safely.
 icon: FlaskConical
 ---
 
-Start with **Run preview** to check fields and branches. Fetch real source data or test a single node when you need to verify an integration.
+Use **Run preview** to check fields and branches with sample data. **Test node** can contact a real service. **Run live** can create posts even when automatic runs are paused.
 
 ## Preview the path
 
-**Run preview** resolves your fields and conditions using example outputs for native actions. It creates no posts, invokes no AI generation, queues no replies, and skips waits and approvals. Metric values, HTTP responses, and AI decisions in a preview are examples.
+Check which branch runs and what each field contains. Previews use example outputs for built-in actions, metrics, HTTP responses, and AI decisions. They skip waits and approvals and never create posts, generate AI content, or queue replies.
 
 ## Test one node
 
-**Test node** makes a real call for the selected HTTP, feed, or AI node, or executes a data transformation. Later steps do not run. It uses the data shown in the inspector and records the result in run history. HTTP writes can change the remote service, and AI calls record usage. Node tests require a workspace administrator.
+Workspace admins can use **Test node** to run a data transformation or make a real HTTP, feed, or AI call. Check the inspector input first. HTTP writes can change data on the remote service, and AI calls record usage.
 
-**Fetch an example** reads the source without starting a run or advancing which future items will start runs.
+OpenPost records the result in run history and skips later steps.
+
+**Fetch an example** reads the source without starting a run or changing which items the trigger picks up next.
 
 ## Start a live run
 
-**Run live** performs the saved draft's configured actions using the sample input currently shown. Use it only when you intend those actions to occur. It can create posts or queue work even while automatic runs are paused.
+Check the sample input and the actions in your saved workflow draft. Choose **Run live** only when you want those actions to run, including any posts or jobs they create.
 
 ## Activate automatic runs
 
-[Activate the workflow](/workflows/triggers#activate-or-pause) once previews look right. Publishing activates the saved definition for future trigger events; it does not publish a social post by itself.
+[Publish the workflow](/workflows/triggers#activate-or-pause) to use the saved steps for future events. Activation alone does not publish a social post.
 
 Use [Inspect and stop runs](/workflows/runs) to inspect the result and [Review and schedule posts](/workflows/review-and-schedule) when the run reaches approval.

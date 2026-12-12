@@ -15,13 +15,14 @@ full: true
 ## Connect in three steps
 
 <Steps>
-  <Step title="Pick your assistant below." />
+  <Step title="Open the setup guide for your assistant below." />
   <Step title="Sign in and choose what it may do.">
-    Start with read access (`mcp:read`). Grant full access (`mcp:full`) for drafts and changes.
+    For MCP, request `mcp:read` to review schedules. OAuth defaults to `mcp:full` if you omit the
+    scope. Full access also allows edits, drafts, and publishing within your permissions.
   </Step>
   <Step title="Check the connection.">
-    Ask it to list your workspaces, then review one schedule without changes. For a first write, ask
-    for an unpublished draft and inspect it in OpenPost before scheduling.
+    Ask the assistant to list your workspaces and review one schedule without changes. If you grant
+    write access, ask for an unpublished draft and check it in OpenPost before scheduling.
   </Step>
 </Steps>
 
@@ -83,7 +84,8 @@ full: true
   <FeatureTile href="/mcp/hermes" mark="/docs/clients/hermes.png" title="Hermes Agent" />
 </FeatureTiles>
 
-Use `https://app.openpo.st/mcp` unless the client has a strict tool limit, then use `https://app.openpo.st/mcp/code`. Self-hosted: use your own public HTTPS origin, or the local bridge for a private instance. See [Connect with MCP](/mcp/mcp-guide#connect-a-self-hosted-instance). Cloud connectors cannot reach `localhost` or a private network address.
+- On Hosted, use `https://app.openpo.st/mcp`. If your client limits the number of tools, use `https://app.openpo.st/mcp/code`.
+- For a [self-hosted instance](/mcp/mcp-guide#connect-a-self-hosted-instance), use your public HTTPS origin or the local bridge for a private instance. Cloud connectors cannot reach `localhost` or a private network address.
 
 ## Choose a connection
 

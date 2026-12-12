@@ -87,6 +87,7 @@ const checks = {
   "provider-facts": stage("provider facts", [
     bun("scripts/provider-catalog-facts.mjs"),
     bun("scripts/check-platform-text-conformance.mjs"),
+    bun("apps/marketing/scripts/sync-provider-reference-limits.mjs", "--check"),
   ]),
   "plan-catalog": stage("plan catalog", [
     bun("scripts/plan-catalog.mjs", "--check"),

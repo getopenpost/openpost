@@ -3,7 +3,6 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import { affectedSelection } from "./affected-checks.mjs";
@@ -33,6 +32,7 @@ function fixtureRepository() {
       schema_version: 1,
       surfaces: {
         application: { description: "Server application", prefixes: ["apps/server/"] },
+        browser: { description: "Application browser suite", prefixes: ["tests/app/"] },
         tooling: { description: "Repository scripts", prefixes: ["scripts/"] },
         sdk: { description: "Published SDK", prefixes: ["packages/sdk/"] },
         "release-notes": { description: "Changelog fragments", prefixes: ["changes/"] },
@@ -53,10 +53,11 @@ function fixtureRepository() {
   git("tag", "v9.3.1");
 
   const change = (file, contents) => write(file, contents);
-  change("apps/server/internal/feature.go", "package internal\n");
+  change("apps/server/internal/providerlimits/x.go", "package providerlimits\n");
   change("scripts/example.mjs", "export {};\n");
   change("scripts/example.test.mjs", 'import test from "node:test";\n');
   change("packages/sdk/src/client.ts", "export {};\n");
+  change("tests/app/fixtures/product-screenshots/study-sos-demo.mp4", "updated video");
   change("changes/123.md", "### Fixed\n\n- Fixture fix.\n");
   return root;
 }
@@ -72,18 +73,17 @@ test("routes a release range to scoped checks without blanket fallback", (t) => 
   assert.deepEqual(
     plan.files,
     [
-      "apps/server/internal/feature.go",
+      "apps/server/internal/providerlimits/x.go",
       "changes/123.md",
       "packages/sdk/src/client.ts",
       "scripts/example.mjs",
       "scripts/example.test.mjs",
+      "tests/app/fixtures/product-screenshots/study-sos-demo.mp4",
     ].sort(),
   );
-  assert.deepEqual(plan.scopes, ["backend"]);
-  assert.deepEqual(plan.goPackages, ["./internal"]);
-  // Server changes require contract checks, SDK changes are npm packages, and
-  // the fragment only refreshes the changelog.
-  assert.deepEqual(plan.extraChecks, ["changelog", "contracts", "npm-packages"]);
+  assert.deepEqual(plan.scopes, ["backend", "frontend"]);
+  assert.deepEqual(plan.goPackages, ["./internal/providerlimits"]);
+  assert.deepEqual(plan.extraChecks, ["changelog", "contracts", "npm-packages", "provider-facts"]);
   assert.deepEqual(plan.scriptTests, ["scripts/example.test.mjs"]);
 });
 

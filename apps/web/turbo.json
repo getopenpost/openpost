@@ -6,16 +6,32 @@
 			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/posthog-source-maps.ts"]
 		},
 		"test": {
-			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/posthog-source-maps.ts"]
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/scripts/posthog-source-maps.ts",
+				"$TURBO_ROOT$/tests/app/fixtures/product-screenshots/study-sos-demo.mp4"
+			]
 		},
 		"test:server": {
-			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/posthog-source-maps.ts"]
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/scripts/posthog-source-maps.ts",
+				"$TURBO_ROOT$/tests/app/fixtures/product-screenshots/study-sos-demo.mp4"
+			]
 		},
 		"test:browser": {
-			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/posthog-source-maps.ts"]
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/scripts/posthog-source-maps.ts",
+				"$TURBO_ROOT$/tests/app/fixtures/product-screenshots/study-sos-demo.mp4"
+			]
 		},
 		"test:production": {
-			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/posthog-source-maps.ts"]
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/scripts/posthog-source-maps.ts",
+				"$TURBO_ROOT$/tests/app/fixtures/product-screenshots/study-sos-demo.mp4"
+			]
 		},
 		"build": {
 			"inputs": [

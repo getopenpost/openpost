@@ -5,15 +5,17 @@
 // generated regions sit between provider-limits markers, and --check fails
 // when a region is stale. Public palette, layout and copy voice are unchanged;
 // only where the numbers come from changes.
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getPlatform } from '../src/routes/_marketing.ts';
 import {
 	PLATFORM_LIMITS,
 	X_PREMIUM_CHAR_LIMIT
 } from '../../../packages/platform-text/src/index.ts';
 
+const check = process.argv.includes('--check');
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(scriptDir, '../../..');
 
@@ -22,31 +24,53 @@ const formatDate = (iso) =>
 	new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', {
 		day: 'numeric',
 		month: 'long',
-		year: 'numeric'
+		year: 'numeric',
+		timeZone: 'UTC'
 	});
 
 async function providerSource(file) {
 	return readFile(path.join(root, 'apps/server/internal/providerlimits', file), 'utf8');
 }
 
-function verifiedDate(source, file) {
-	const match = /Verified (\d{4}-\d{2}-\d{2})/.exec(source);
-	if (!match) throw new Error(`verified date is missing in providerlimits/${file}`);
+function verifiedDate(source, reference) {
+	const line = source.split('\n').find((line) => line.includes(`against ${reference}`));
+	const match = /Verified (\d{4}-\d{2}-\d{2})/.exec(line ?? '');
+	if (!match) throw new Error(`verified date is missing for ${reference}`);
 	return formatDate(match[1]);
 }
 
-function goProduct(source, name, unit) {
-	const match = new RegExp(`${name}\\s*=\\s*(\\d+) ${unit}`).exec(source);
+function goLimit(source, name, unit = 1) {
+	const match = new RegExp(
+		`^\\s*(?:const\\s+)?${name}\\s*=\\s*([\\d_]+(?:\\s*\\*\\s*[\\d_]+)*)\\s*$`,
+		'm'
+	).exec(source);
 	if (!match) throw new Error(`${name} declaration is missing in providerlimits`);
-	return Number(match[1]);
+	return (
+		match[1]
+			.replaceAll('_', '')
+			.split('*')
+			.reduce((value, factor) => value * Number(factor), 1) / unit
+	);
 }
 
 const xSource = await providerSource('x.go');
 const instagramSource = await providerSource('instagram.go');
-const standardGib = goProduct(xSource, 'XPostVideoMaxBytes', '\\* 1024 \\* 1024 \\* 1024');
-const standardMinutes = goProduct(xSource, 'XPostVideoMaxDurationSeconds', '\\* 60');
-const premiumGib = goProduct(xSource, 'XPremiumPostVideoMaxBytes', '\\* 1024 \\* 1024 \\* 1024');
-const premiumMinutes = goProduct(xSource, 'XPremiumPostVideoMaxDurationSeconds', '\\* 60');
+const standardGib = goLimit(xSource, 'XPostVideoMaxBytes', 1024 ** 3);
+const standardMinutes = goLimit(xSource, 'XPostVideoMaxDurationSeconds', 60);
+const premiumGib = goLimit(xSource, 'XPremiumPostVideoMaxBytes', 1024 ** 3);
+const premiumMinutes = goLimit(xSource, 'XPremiumPostVideoMaxDurationSeconds', 60);
+const instagramAltText = goLimit(instagramSource, 'InstagramAltTextMaxCharacters');
+
+if (check) {
+	const video = getPlatform('x')?.limits.find((limit) => limit.startsWith('Video:'));
+	for (const claim of [
+		`${standardMinutes} minutes and ${standardGib} GiB standard`,
+		`${premiumMinutes} minutes and ${premiumGib} GiB subscribed`
+	]) {
+		if (!video?.includes(` ${claim}`))
+			throw new Error(`X marketing video limits must state ${claim}`);
+	}
+}
 
 const standardText = PLATFORM_LIMITS.x.charLimit;
 const premiumText = X_PREMIUM_CHAR_LIMIT;
@@ -61,7 +85,7 @@ const blocks = [
 			`| Standard, unknown, or stale tier | ${formatCount(standardText)} weighted characters | ${formatCount(standardMinutes)} minutes | ${standardGib} GiB |`,
 			`| Basic, Premium, or Premium+ | ${formatCount(premiumText)} weighted characters | ${formatCount(premiumMinutes)} minutes | ${premiumGib} GiB |`,
 			'',
-			`Text limits come from the capability catalogue for the standard and subscribed X tiers; video caps come from the provider limits. Provider documentation verified ${verifiedDate(xSource, 'x.go')}; see the links below.`
+			`Text limits come from the capability catalogue for the standard and subscribed X tiers; video caps come from the provider limits. Provider documentation verified ${verifiedDate(xSource, "X's media documentation")}; see the links below.`
 		].join('\n')
 	},
 	{
@@ -72,7 +96,7 @@ const blocks = [
 			`| Feed, carousel, Reel | ${formatCount(instagramCaption)} characters |`,
 			'| Story | No caption |',
 			'',
-			`Caption limits come from the capability catalogue. Meta documents publishing in the [Content Publishing guide](https://developers.facebook.com/documentation/instagram-platform/content-publishing) (verified there ${verifiedDate(instagramSource, 'instagram.go')}).`
+			`Caption limits come from the capability catalogue. Meta documents publishing in the [Content Publishing guide](https://developers.facebook.com/documentation/instagram-platform/content-publishing) (verified there ${verifiedDate(instagramSource, "Meta's Content Publishing guide")}). Alt text on image posts is limited to ${formatCount(instagramAltText)} characters, per Meta's [IG User Media reference](https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media) (verified ${verifiedDate(instagramSource, "Meta's IG User Media")}).`
 		].join('\n')
 	}
 ];
@@ -81,12 +105,14 @@ const stale = [];
 // The repository format gate owns the final table layout, so the generator
 // formats its own output. Otherwise the committed file and the generated
 // expectation disagree on cell padding and the check reports a false stale.
-function formatFile(file) {
-	const status = spawnSync('bunx', ['oxfmt', '--write', file], {
+function formatFile(file, source) {
+	const result = spawnSync('bunx', ['oxfmt', `--stdin-filepath=${file}`], {
 		cwd: root,
-		stdio: 'ignore'
-	}).status;
-	if (status !== 0) throw new Error(`Failed to format ${file}`);
+		input: source,
+		encoding: 'utf8'
+	});
+	if (result.status !== 0) throw new Error(`Failed to format ${file}: ${result.stderr}`);
+	return result.stdout;
 }
 
 for (const { file, block } of blocks) {
@@ -96,24 +122,14 @@ for (const { file, block } of blocks) {
 	if (!pattern.test(source)) {
 		throw new Error(`${file} has no provider-limits markers`);
 	}
-	const next = source.replace(pattern, `$1\n${block}\n$2`);
-	if (process.argv.includes('--check')) {
-		if (next === source) continue;
-		const probe = `${absolute}.probe.md`;
-		await writeFile(probe, next);
-		try {
-			formatFile(probe);
-			if ((await readFile(probe, 'utf8')) !== source) stale.push(file);
-		} finally {
-			await rm(probe, { force: true });
-		}
+	const next = formatFile(file, source.replace(pattern, `$1\n${block}\n$2`));
+	if (next === source) continue;
+	if (check) {
+		stale.push(file);
 		continue;
 	}
-	if (next !== source) {
-		await writeFile(absolute, next);
-		formatFile(absolute);
-		console.log(`Updated provider limits -> ${file}`);
-	}
+	await writeFile(absolute, next);
+	console.log(`Updated provider limits -> ${file}`);
 }
 
 if (stale.length > 0) {

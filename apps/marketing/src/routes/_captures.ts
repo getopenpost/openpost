@@ -36,6 +36,10 @@ export const captures = {
 		darkSrcset:
 			'/assets/screenshots/video-editor-dark-768.webp 768w, /assets/screenshots/video-editor-dark-1536.webp 1536w'
 	},
+	calendar: {
+		light: '/assets/screenshots/calendar-light.webp',
+		dark: '/assets/screenshots/calendar-dark.webp'
+	},
 	'calendar-detail': {
 		light: '/assets/screenshots/calendar-detail-light.webp',
 		dark: '/assets/screenshots/calendar-detail-dark.webp',
@@ -105,4 +109,15 @@ export function captureSrcset(name: CaptureName, theme: 'light' | 'dark', fullWi
 	const capture: Capture = captures[name];
 	const narrower = theme === 'light' ? capture.lightSrcset : capture.darkSrcset;
 	return [narrower, `${capture[theme]} ${fullWidth}w`].filter(Boolean).join(', ');
+}
+
+export function screenshotSources(name: CaptureName, sizes: string) {
+	const capture: Capture = captures[name];
+	return {
+		lightSrc: capture.light,
+		darkSrc: capture.dark,
+		lightSrcset: capture.lightSrcset && captureSrcset(name, 'light', 2880),
+		darkSrcset: capture.darkSrcset && captureSrcset(name, 'dark', 2880),
+		sizes: capture.lightSrcset ? sizes : undefined
+	};
 }

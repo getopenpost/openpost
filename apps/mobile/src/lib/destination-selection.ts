@@ -40,7 +40,7 @@ export type StoredDestinationRendition = {
   platform?: string | null;
 };
 
-export type UnavailableDestination = {
+type UnavailableDestination = {
   accountId: string;
   platform: string;
 };

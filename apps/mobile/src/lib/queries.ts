@@ -34,7 +34,7 @@ export function useAnalytics(filters: AnalyticsFilters) {
   );
 }
 
-export type MobileWorkspace = Pick<Workspace, "id" | "name" | "avatar_url" | "color">;
+type MobileWorkspace = Pick<Workspace, "id" | "name" | "avatar_url" | "color">;
 
 export type MobileAccount = Pick<
   SocialAccount,
@@ -115,7 +115,7 @@ export function accountsOptions(workspaceId: string) {
   });
 }
 
-export function socialSetsOptions(workspaceId: string) {
+function socialSetsOptions(workspaceId: string) {
   return queryOptions({
     ...workspaceSocialSetsQueryOptions(mobileQueryAPI, workspaceId),
     select: (data) =>

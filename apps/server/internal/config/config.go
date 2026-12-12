@@ -558,6 +558,9 @@ func resolveMediaURL(mediaURL, publicURL string) string {
 
 func providerAppsFromLegacyConfig(cfg *Config) []platform.AppConfig {
 	apps := []platform.AppConfig{{Provider: "bluesky"}, {Provider: "devnull"}, {Provider: "discord"}, {Provider: "peertube"}, {Provider: "lemmy"}, {Provider: "piefed"}}
+	if cfg.Edition == EditionSelfHost {
+		apps = append(apps, platform.AppConfig{Provider: "slack"})
+	}
 	if cfg.TwitterClientID != "" || cfg.XOAuth2ClientID != "" {
 		apps = append(apps, platform.AppConfig{
 			Provider:           "x",

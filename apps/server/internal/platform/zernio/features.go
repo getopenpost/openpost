@@ -120,7 +120,9 @@ func (p pagination) valid(previous string) bool {
 func (f *Features) AnalyticsSupport() platform.AnalyticsSupport {
 	if f.state.Analytics == read {
 		switch f.network {
-		case "instagram", "facebook", "linkedin", "twitter", "threads", "bluesky", "tiktok", "youtube", "pinterest":
+		case "googlebusiness":
+			return platform.AnalyticsSupport{Account: true}
+		case "instagram", "facebook", "linkedin", "twitter", "threads", "bluesky", "tiktok", "youtube", "pinterest", "snapchat":
 			return platform.AnalyticsSupport{Account: true, Content: true}
 		}
 	}
@@ -153,11 +155,11 @@ func (f *Features) MessagingSupport() platform.MessagingSupport {
 	}
 	support := platform.MessagingSupport{Enabled: true, CanSend: f.state.Messages == write, RequiresOptIn: true, ConversationModel: "direct_message"}
 	switch f.network {
-	case "instagram", "facebook":
+	case "instagram", "facebook", "whatsapp":
 		support.ReplyWindow = 24 * time.Hour
 	case "tiktok":
 		support.ReplyWindow = 48 * time.Hour
-	case "twitter", "bluesky", "telegram":
+	case "twitter", "bluesky", "telegram", "slack":
 	default:
 		return platform.MessagingSupport{}
 	}

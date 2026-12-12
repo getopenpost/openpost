@@ -102,7 +102,7 @@ func (s *Service) collectionCadence(ctx context.Context, account models.SocialAc
 		return fallback
 	}
 	if account.PublishingConnectionID != "" {
-		return max(time.Minute, fallback)
+		return time.Minute
 	}
 	if account.Platform == "bluesky" {
 		var focused bool
@@ -217,7 +217,7 @@ func (s *Service) bootstrapMessageEvents(ctx context.Context, account models.Soc
 			return err
 		}
 		// persist owner is transaction-local; checkpoint and inbox cannot diverge.
-		if _, err := s.persistConversationsWithDB(txCtx, tx, account, snapshot.Conversations); err != nil {
+		if _, err := s.persistSnapshotWithDB(txCtx, tx, account, snapshot); err != nil {
 			return err
 		}
 		complete := snapshot.NextCursor == ""

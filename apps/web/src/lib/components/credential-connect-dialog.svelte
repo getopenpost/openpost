@@ -77,6 +77,7 @@
 			{#if description}<Dialog.Description>{description}</Dialog.Description>{/if}
 		</Dialog.Header>
 		<form
+			data-feedback-redact
 			class="space-y-4"
 			novalidate
 			onsubmit={(event) => {

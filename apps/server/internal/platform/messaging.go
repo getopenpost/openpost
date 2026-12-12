@@ -58,8 +58,9 @@ type FetchMessagesRequest struct {
 	Limit             int
 }
 type FetchMessagesResult struct {
-	Conversations []ProviderConversation
-	NextCursor    string
+	DeletedMessages []DeletedProviderMessage
+	Conversations   []ProviderConversation
+	NextCursor      string
 }
 type SendMessageRequest struct {
 	AccountID            string

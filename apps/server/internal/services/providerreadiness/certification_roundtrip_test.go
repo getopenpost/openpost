@@ -27,7 +27,7 @@ func TestCertificationRoundTrip(t *testing.T) {
 	}{
 		{"telegram", models.ContentProfileShortText, []Operation{OperationPublishImmediate, OperationPublishScheduled, OperationObservation, OperationAnalytics}},
 		{"pinterest", models.ContentProfileImagePost, []Operation{OperationPublishImmediate, OperationPublishScheduled, OperationDiscover, OperationAnalytics}},
-		{"googlebusiness", models.ContentProfileShortText, []Operation{OperationPublishImmediate, OperationPublishScheduled}},
+		{"googlebusiness", models.ContentProfileShortText, []Operation{OperationPublishImmediate, OperationPublishScheduled, OperationAnalytics}},
 	}
 	for _, provider := range providers {
 		for _, deployment := range deployments {

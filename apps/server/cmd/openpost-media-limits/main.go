@@ -49,7 +49,9 @@ Sizes are exact bytes, durations are seconds, and attachment counts apply to eac
 | --- | --- | --- | --- | --- | --- | --- |
 `)
 	seenRows := make(map[string]bool)
-	catalog := slices.Clone(capabilities.All())
+	catalog := slices.DeleteFunc(slices.Clone(capabilities.All()), func(c capabilities.Capability) bool {
+		return c.Provider == capabilities.ProviderSnapchat
+	})
 	providers := make(map[string]bool)
 	for _, native := range capabilities.All() {
 		if providers[native.Provider] {
@@ -57,7 +59,7 @@ Sizes are exact bytes, durations are seconds, and attachment counts apply to eac
 		}
 		providers[native.Provider] = true
 		for _, c := range capabilities.ZernioCatalog(native.Provider) {
-			if c.Provider == capabilities.ProviderYouTube {
+			if c.Provider == capabilities.ProviderYouTube || c.Provider == capabilities.ProviderSnapchat {
 				c.Label += " via Zernio"
 			} else {
 				c.Label = capabilities.ProviderDisplayName(c.Provider) + " via Zernio"

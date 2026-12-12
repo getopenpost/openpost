@@ -401,6 +401,8 @@ func (h *CapabilityResolverHandler) resolveAccountEntry(
 	// projectTextCards owns the copy that keeps shared media safe.
 	accountSegments := append([]capabilities.ResolveSegment(nil), segments...)
 	accountSegments = segmentsWithDestinationFields(accountSegments, input.Body.Settings[account.ID])
+	// Account segments customize the source posts. Only the persisted
+	// rendition knows its output count after applying the join strategy.
 	resolveInput := capabilities.ResolveInput{
 		Intent:                 input.Body.Intent,
 		CreationPreset:         input.Body.CreationPreset,

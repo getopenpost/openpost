@@ -309,7 +309,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 		handlers.WithProviderAppFrontendURL(deps.FrontendURL),
 	).RegisterRoutes(api)
 	handlers.NewTelegramConnectionHandler(deps.DB, deps.Authenticator, deps.BotIngressService, deps.TelegramService, deps.Entitlement).RegisterRoutes(api)
-	handlers.NewCapabilityHandler().RegisterRoutes(api)
+	handlers.NewCapabilityHandler(deps.Edition == config.EditionSelfHost).RegisterRoutes(api)
 	handlers.NewLinkPreviewHandler(deps.Authenticator).RegisterRoutes(api)
 	publications := deps.PublicationHandlers
 	if publications == nil {
@@ -458,7 +458,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	oauthHandler.SetTokenSource(deps.TokenSource)
 	oauthHandler.SetAccountAvatarStorage(deps.MediaStorage)
 	if deps.Edition == config.EditionSelfHost {
-		oauthHandler.EnableZernio(api, deps.Zernio)
+		oauthHandler.RegisterSelfHostedConnections(api, deps.Zernio)
 	}
 	oauthHandler.ListProviders(api)
 	oauthHandler.ConnectConnector(api)

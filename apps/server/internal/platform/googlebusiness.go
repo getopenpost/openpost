@@ -41,7 +41,7 @@ import (
 //     so content analytics stay unsupported and failed analytics empties are
 //     never cached as measurements.
 //
-// GBP remains behind capability flags: analytics report unsupported,
+// GBP remains behind capability flags: location analytics require separate certification,
 // reviews use their own permission gate, and composer capabilities require app review with an
 // unavailable reason until Google API access and live certification exist.
 const (

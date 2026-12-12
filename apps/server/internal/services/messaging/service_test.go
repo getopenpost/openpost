@@ -21,12 +21,13 @@ type testToken struct{}
 func (testToken) GetValidAccessToken(context.Context, string) (string, error) { return "token", nil }
 
 type testProvider struct {
-	fetch func() (platform.FetchMessagesResult, error)
-	send  func(context.Context) (platform.SendMessageResult, error)
+	window time.Duration
+	fetch  func() (platform.FetchMessagesResult, error)
+	send   func(context.Context) (platform.SendMessageResult, error)
 }
 
-func (testProvider) MessagingSupport() platform.MessagingSupport {
-	return platform.MessagingSupport{Enabled: true, CanSend: true}
+func (p testProvider) MessagingSupport() platform.MessagingSupport {
+	return platform.MessagingSupport{Enabled: true, CanSend: true, ReplyWindow: p.window}
 }
 func (p testProvider) FetchMessages(context.Context, string, platform.FetchMessagesRequest) (platform.FetchMessagesResult, error) {
 	if p.fetch != nil {
@@ -136,7 +137,7 @@ func TestUnreadAndArchiveSurviveIncomingCollection(t *testing.T) {
 	page, err := s.ListConversations(t.Context(), actor, ConversationQuery{WorkspaceID: "workspace", UnreadOnly: true, Archived: true})
 	require.NoError(t, err)
 	require.Len(t, page.Items, 1, "mark unread must restore an unread indicator")
-	_, err = s.persistConversations(t.Context(), account, []platform.ProviderConversation{{ID: "remote-thread", LastMessageAt: s.now(), Messages: []platform.ProviderMessage{{ID: "incoming", Direction: "inbound", Body: "new reply", RemoteCreatedAt: s.now()}}}})
+	_, err = s.persistSnapshot(t.Context(), account, platform.FetchMessagesResult{Conversations: []platform.ProviderConversation{{ID: "remote-thread", LastMessageAt: s.now(), Messages: []platform.ProviderMessage{{ID: "incoming", Direction: "inbound", Body: "new reply", RemoteCreatedAt: s.now()}}}}})
 	require.NoError(t, err)
 	page, err = s.ListConversations(t.Context(), actor, ConversationQuery{WorkspaceID: "workspace", UnreadOnly: true})
 	require.NoError(t, err)
@@ -215,4 +216,61 @@ func TestForegroundEntryWakesColdAccountAndCoalescesDevices(t *testing.T) {
 		count, err := db.NewSelect().Model((*models.Job)(nil)).Where("type=?", JobTypeMessagesSync).Count(t.Context())
 		return err == nil && count == 1
 	}, 2*time.Second, 10*time.Millisecond)
+}
+
+func TestReplyWindowRequiresInboundEvidence(t *testing.T) {
+	t.Parallel()
+	s, db, _, actor := messagingFixture(t)
+	s.SetProvider("bluesky", testProvider{window: 24 * time.Hour})
+	_, err := s.QueueMessage(t.Context(), actor, "conversation", "Hello", "")
+	require.ErrorContains(t, err, "reply window")
+	now := time.Now()
+	_, err = db.NewUpdate().Model((*models.Conversation)(nil)).Set("messaging_window_expires_at = ?", now.Add(time.Hour)).Where("id = ?", "conversation").Exec(t.Context())
+	require.NoError(t, err)
+	queued, err := s.QueueMessage(t.Context(), actor, "conversation", "Hello", "")
+	require.NoError(t, err)
+	s.now = func() time.Time { return now.Add(2 * time.Hour) }
+	require.ErrorContains(t, s.sendMessage(t.Context(), queued.ID), "reply window")
+}
+
+func TestSnapshotDeletesOldMessageAndKeepsRetainedNeighbor(t *testing.T) {
+	t.Parallel()
+	s, db, account, _ := messagingFixture(t)
+	ctx := t.Context()
+	old := platform.ProviderMessage{ID: "old", Direction: "inbound", Body: "removed", RemoteCreatedAt: s.now(), Attachments: []platform.MessageAttachment{{Type: "image", Name: "secret.png"}}}
+	retained := platform.ProviderMessage{ID: "retained", Direction: "inbound", Body: "still here", RemoteCreatedAt: s.now()}
+	remote := platform.ProviderConversation{ID: "remote-thread", LastMessageAt: s.now(), LastRemoteMessageID: "old", LastMessagePreview: old.Body, Messages: []platform.ProviderMessage{old}}
+	page := platform.FetchMessagesResult{Conversations: []platform.ProviderConversation{remote}}
+	provider := testProvider{fetch: func() (platform.FetchMessagesResult, error) { return page, nil }}
+	collect := func() {
+		_, err := s.collectMessages(ctx, account, provider, "", messageSyncProgress{backfillComplete: true})
+		require.NoError(t, err)
+	}
+	collect()
+	page.DeletedMessages = []platform.DeletedProviderMessage{{ConversationID: remote.ID, MessageID: old.ID}}
+	page.Conversations[0].Messages = []platform.ProviderMessage{retained}
+	collect()
+	page.DeletedMessages = nil
+	page.Conversations[0] = remote
+	collect()
+	var rows []models.DirectMessage
+	require.NoError(t, db.NewSelect().Model(&rows).Where("conversation_id=?", "conversation").Order("remote_message_id").Scan(ctx))
+	require.Len(t, rows, 2)
+	require.False(t, rows[0].DeletedAt.IsZero())
+	require.Empty(t, rows[0].Body)
+	require.JSONEq(t, "[]", rows[0].AttachmentsJSON)
+	require.Equal(t, retained.Body, rows[1].Body)
+	var preview string
+	require.NoError(t, db.NewRaw("SELECT last_message_preview FROM conversations WHERE id='conversation'").Scan(ctx, &preview))
+	require.Empty(t, preview)
+}
+
+func TestConnectionForegroundCadence(t *testing.T) {
+	t.Parallel()
+	s, _, account, actor := messagingFixture(t)
+	s.SetProvider("bluesky", testProvider{})
+	account.PublishingConnectionID = "connection"
+	require.Equal(t, 15*time.Minute, s.collectionCadence(t.Context(), account, 15*time.Minute))
+	require.NoError(t, s.Heartbeat(t.Context(), actor, Activity{WorkspaceID: "workspace", ClientID: "phone", View: "conversation", ConversationID: "conversation"}))
+	require.Equal(t, time.Minute, s.collectionCadence(t.Context(), account, 15*time.Minute))
 }

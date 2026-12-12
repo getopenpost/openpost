@@ -14,7 +14,7 @@ import (
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
-const zernioAccess = "Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace."
+const adminConnectionAccess = "Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace."
 
 type ZernioDiscoverInput struct {
 	Body struct {
@@ -43,9 +43,9 @@ type ZernioAccountsOutput struct {
 
 // Huma includes rejected values (even the entire body for malformed JSON)
 // in validation details. Suppress those details only on credential routes.
-type zernioAPI struct{ huma.API }
+type credentialAPI struct{ huma.API }
 
-func (api zernioAPI) Transform(ctx huma.Context, status string, body any) (any, error) {
+func (api credentialAPI) Transform(ctx huma.Context, status string, body any) (any, error) {
 	switch problem := body.(type) {
 	case *ErrorModel:
 		problem.Errors = nil
@@ -60,13 +60,13 @@ func (h *OAuthHandler) RegisterZernio(api huma.API) {
 }
 
 func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections.Discoverer) {
-	api = zernioAPI{api}
+	api = credentialAPI{api}
 	auth := huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}
 	service := publishingconnections.Service{ServerKey: h.zernio, DB: h.db, Encryptor: h.crypto, Saver: h.accountSaver, Client: client}
 	huma.Register(api, huma.Operation{
 		OperationID: "discover-zernio-accounts", Method: http.MethodPost, Path: "/accounts/zernio/discover",
 		Summary: "Find accounts available through Zernio", Tags: []string{tagAccounts},
-		Description: zernioAccess,
+		Description: adminConnectionAccess,
 		Middlewares: auth, MaxBodyBytes: 16384, Errors: []int{400, 403, 409, 502},
 	}, func(ctx context.Context, input *ZernioDiscoverInput) (*ZernioAccountsOutput, error) {
 		actor := workspaceActor(ctx, middleware.GetUserID(ctx))
@@ -75,7 +75,7 @@ func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections
 	huma.Register(api, huma.Operation{
 		OperationID: "import-zernio-accounts", Method: http.MethodPost, Path: "/accounts/zernio/import",
 		Summary: "Connect selected accounts through Zernio", Tags: []string{tagAccounts},
-		Description: zernioAccess,
+		Description: adminConnectionAccess,
 		Middlewares: auth, MaxBodyBytes: 65536, Errors: []int{400, 403, 409, 502},
 	}, func(ctx context.Context, input *ZernioImportInput) (*ZernioAccountsOutput, error) {
 		actor := workspaceActor(ctx, middleware.GetUserID(ctx))
@@ -84,7 +84,7 @@ func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections
 	huma.Register(api, huma.Operation{
 		OperationID: "disconnect-zernio", Method: http.MethodDelete, Path: "/accounts/zernio",
 		Summary: "Remove the Zernio key and disconnect its accounts", Tags: []string{tagAccounts},
-		Description: zernioAccess,
+		Description: adminConnectionAccess,
 		Middlewares: auth, DefaultStatus: http.StatusNoContent, Errors: []int{400, 403},
 	}, func(ctx context.Context, input *ZernioDisconnectInput) (*struct{}, error) {
 		workspaceID := strings.TrimSpace(input.WorkspaceID)

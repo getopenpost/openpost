@@ -422,7 +422,7 @@ func (s *Service) resolveSegmentText(
 		settings[field], destination[field] = caption, caption
 	}
 	delete(settings, posttext.NativeSettingsKey)
-	if projection != nil {
+	if projection != nil && (account.PublishingConnectionID == "" || len(projection.Spans) > 0) {
 		settings[posttext.NativeSettingsKey] = projection
 	}
 	merged, err := normalizedSettings(mergePublisherSettings(destination, settings))

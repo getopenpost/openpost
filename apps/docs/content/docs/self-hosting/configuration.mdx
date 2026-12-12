@@ -4,7 +4,7 @@ description: Learn which settings live in your environment and which you can cha
 icon: Settings2
 ---
 
-OpenPost reads environment variables before it opens the database. Instance admins can manage other server settings in **Settings → Advanced → Configuration** and [Zernio publishing](#zernio-publishing) in **Accounts**.
+OpenPost reads environment variables before it opens the database. Instance admins can manage other server settings in **Settings → Instance → Configuration** and [Zernio publishing](#zernio-publishing) in **Accounts**.
 
 ## How configuration works
 
@@ -16,9 +16,9 @@ docker compose up -d --force-recreate openpost
 
 Most variables also accept a `_FILE` companion, such as `OPENPOST_JWT_SECRET_FILE=/run/secrets/openpost-jwt-secret`, which reads the value from a mounted file. A direct variable wins over its `_FILE` companion, so leave the direct one unset. `META_GRAPH_API_VERSION` and `LINKEDIN_API_VERSION` are read directly and have no `_FILE` form.
 
-Settings in **Advanced → Configuration** follow this order, highest first:
+Settings in **Instance → Configuration** follow this order, highest first:
 
-1. A value saved in **Settings → Advanced → Configuration**. It overrides the environment.
+1. A value saved in **Settings → Instance → Configuration**. It overrides the environment.
 2. The environment variable or its `_FILE` companion.
 3. The built-in default.
 
@@ -122,7 +122,7 @@ A provider app is the developer app that identifies your OpenPost instance to a 
 <Tabs group="provider-apps">
   <Tab title="Settings form">
 
-Sign in as the instance administrator, open **Settings → Advanced → Configuration → Provider apps**, choose the provider, and enter its client ID, client secret and redirect URI. Save, then restart OpenPost. The form covers X, LinkedIn, Threads, Facebook Pages, Instagram (including direct login), YouTube, TikTok and Mastodon. Mastodon also needs the instance URL. Saved secrets are encrypted.
+Sign in as the instance administrator, open **Settings → Instance → Configuration → Provider apps**, choose the provider, and enter its client ID, client secret and redirect URI. Save, then restart OpenPost. The form covers X, LinkedIn, Threads, Facebook Pages, Instagram (including direct login), YouTube, TikTok and Mastodon. Mastodon also needs the instance URL. Saved secrets are encrypted.
 
   </Tab>
   <Tab title="Environment JSON">
@@ -159,7 +159,7 @@ X direct-message inbox support has its own OAuth 2.0 credentials, separate from 
 
 ## Zernio publishing
 
-An instance admin who also administers the workspace can [import selected accounts across 12 networks](/self-hosting/integrations/zernio) using one API key. Direct connections remain the default.
+An instance admin who also administers the workspace can [import selected accounts](/self-hosting/integrations/zernio) using one API key. Direct connections remain the default.
 
 - **In the app**, open **Accounts → Import from Zernio**. OpenPost encrypts the key with `OPENPOST_ENCRYPTION_KEY` when you import accounts.
 - **In Docker Compose**, set `OPENPOST_ZERNIO_WORKSPACE_ID` and either `OPENPOST_ZERNIO_API_KEY` or `OPENPOST_ZERNIO_API_KEY_FILE`. Recreate the container, then import the accounts in **Accounts**. The server key takes precedence during import for that workspace only.

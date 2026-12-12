@@ -35,6 +35,7 @@ type providerFeatureSupport struct {
 }
 
 var providerFeatureTable = map[string]providerFeatureSupport{
+	providerSlack:     {},
 	providerX:         {adapterAnalytics: true, seedAnalytics: true, engagement: true},
 	providerBluesky:   {adapterAnalytics: true, seedAnalytics: true, engagement: true},
 	providerMastodon:  {adapterAnalytics: true, seedAnalytics: true, engagement: true},
@@ -70,10 +71,9 @@ var providerFeatureTable = map[string]providerFeatureSupport{
 	// stays behind provider access and certification. Keep the seed false and
 	// let the runtime readiness gates decide; see the type comment.
 	providerPinterest: {adapterAnalytics: true, seedAnalytics: false, engagement: false},
-	// The GoogleBusiness adapter does not implement AnalyticsAdapter: Google
-	// offers no per-post insights for local posts. It declares no engagement
-	// support.
-	providerGoogleBusiness: {adapterAnalytics: false, seedAnalytics: false, engagement: false},
+	// Location performance requires its own live certification. Reviews
+	// and local posts have independent approval and no per-post analytics.
+	providerGoogleBusiness: {adapterAnalytics: true, seedAnalytics: false, engagement: false},
 	providerDevNull:        {adapterAnalytics: true, seedAnalytics: true, engagement: true},
 }
 

@@ -112,6 +112,8 @@ export function providerDescription(provider: ProviderEntry): string {
 			return m.accounts_provider_threads();
 		case 'bluesky':
 			return m.accounts_provider_bluesky();
+		case 'slack':
+			return m.accounts_provider_slack();
 		case 'discord':
 			return m.accounts_provider_discord();
 		case 'linkedin':

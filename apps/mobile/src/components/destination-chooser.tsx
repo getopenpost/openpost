@@ -8,6 +8,7 @@ import { ThemeIcon } from "@/components/theme-icon";
 import { BodyText, Button, ContentSection, TextField } from "@/components/ui";
 import {
   filterDestinationAccounts,
+  isPublicationDestination,
   orderedSocialSets,
   reconcileDestinationSelection,
 } from "@/lib/destination-selection";
@@ -17,6 +18,7 @@ import { useNativeTheme, withAlpha } from "@/theme";
 export type DestinationChooserAccount = {
   id: string;
   platform: string;
+  publishing_backend?: string | null;
   account_username?: string | null;
   alias?: string | null;
   account_avatar_url?: string | null;
@@ -68,13 +70,14 @@ function resolveDestinationCatalogue({
   selectedIds,
   renditions,
 }: Pick<ChooserProps, "accounts" | "socialSets" | "selectedIds" | "renditions">) {
-  const hasAccounts = accounts.data !== undefined;
+  const destinations = accounts.data?.filter(isPublicationDestination);
+  const hasAccounts = destinations !== undefined;
   const hasSets = socialSets.data !== undefined;
   const hasCachedData = hasAccounts || hasSets;
   const paused = accounts.fetchStatus === "paused" || socialSets.fetchStatus === "paused";
   const failed = accounts.isError || socialSets.isError;
   return {
-    accounts: accounts.data ?? [],
+    accounts: destinations ?? [],
     sets: orderedSocialSets(socialSets.data ?? []),
     hasAccounts,
     pending: (!hasAccounts && accounts.isPending) || (!hasSets && socialSets.isPending),
@@ -85,8 +88,8 @@ function resolveDestinationCatalogue({
       : hasCachedData
         ? "Could not refresh every destination. Current destinations remain visible."
         : "Could not load your Social Sets and accounts.",
-    unavailable: accounts.data
-      ? reconcileDestinationSelection(selectedIds, accounts.data, renditions).unavailable
+    unavailable: destinations
+      ? reconcileDestinationSelection(selectedIds, destinations, renditions).unavailable
       : [],
     retry: () => {
       void accounts.refetch();
@@ -371,7 +374,10 @@ function DestinationAccountRow({
                 account.alias ?? "",
               )}
             </Text>
-            <BodyText>{platformLabel(account.platform)}</BodyText>
+            <BodyText>
+              {platformLabel(account.platform)}
+              {account.publishing_backend === "zernio" ? " via Zernio" : ""}
+            </BodyText>
             {note}
           </View>
         </Pressable>

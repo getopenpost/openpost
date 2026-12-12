@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { takePendingAttachments } from "@/lib/share";
-import { reconcileDestinationSelection } from "@/lib/destination-selection";
+import {
+  isPublicationDestination,
+  reconcileDestinationSelection,
+} from "@/lib/destination-selection";
 import { selectionHaptic } from "@/lib/haptics";
 import type { useAccounts, useSocialSets } from "@/lib/queries";
 import type { Publication } from "@/lib/query-cache";
@@ -35,7 +38,7 @@ export function usePublicationComposer({
   const defaultSet = socialSets.data?.find((set) => set.is_default) ?? socialSets.data?.[0];
   const defaultIds =
     defaultSet?.accounts?.map((row) => row.social_account_id) ??
-    accounts.data?.map((account) => account.id) ??
+    accounts.data?.filter(isPublicationDestination).map((account) => account.id) ??
     [];
   const activeAccounts = selectionTouched ? selectedAccounts : new Set(defaultIds);
   const activeSocialSetId = selectionTouched

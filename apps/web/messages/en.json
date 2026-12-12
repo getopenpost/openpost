@@ -8220,6 +8220,7 @@
 	"create_work_shorten": "Shorten",
 	"create_work_detach": "Remove reference",
 	"create_work_keep": "Keep edit",
+	"create_work_source_limit": "Remove a source before adding another. Each draft can have up to 32.",
 	"create_work_sources": "Sources",
 	"create_work_search": "Search sources",
 	"create_work_save_source": "Save source",

@@ -15,7 +15,7 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { showToast } from '#lib/toast.ts';
-	import { editInput, saveNote, postDraft, removeNote } from './client.ts';
+	import { editInput, saveNote, postDraft } from './client.ts';
 	import { isInspiration } from './plan.ts';
 	import { workingCopy } from './working-copy.svelte.ts';
 	import RememberEdit from './remember-edit.svelte';
@@ -64,6 +64,9 @@
 	let error = $state('');
 	let response = $state('');
 	let selectSource = $state(false);
+	let editingExcerpt = $state(false);
+	const maxSources = 32;
+	const fullSources = $derived((form.reference_ids?.length ?? 0) >= maxSources);
 	let filter = $state('');
 	let teach = $state(false);
 	let details = $state(false);
@@ -158,6 +161,8 @@
 	}
 	function toggleSource(id: string) {
 		const refs = form.reference_ids ?? [];
+		if (fullSources && !refs.includes(id)) return;
+		pendingSuggestion?.abort();
 		form.reference_ids = refs.includes(id) ? refs.filter((k) => k !== id) : [...refs, id];
 		selectSource = false;
 		filter = '';
@@ -191,6 +196,14 @@
 		}
 	}
 	function useSource(note?: ScratchpadItem) {
+		if (
+			note?.reference_ids &&
+			note.reference_ids.length >= maxSources &&
+			!note.reference_ids.includes(initial.id)
+		) {
+			error = m.create_work_source_limit();
+			return;
+		}
 		void run(async () => {
 			if (!(await copy.flush())) return;
 			const next = note
@@ -438,7 +451,7 @@
 					<Button
 						variant="secondary"
 						size="sm"
-						disabled={working || !form.draft_text?.trim()}
+						disabled={working || !(form.draft_text?.trim() || form.text?.trim())}
 						onclick={() => suggest(hasExample ? 'adapt' : 'write')}
 					>
 						<ThemeIcon role="sparkles" class="size-4" />{working
@@ -463,7 +476,9 @@
 					><ThemeIcon role="link" class="size-4" />{m.create_work_sources()}</Button
 				>
 			</div>
-			{#if selectSource}
+			{#if selectSource && fullSources}
+				<p class="text-sm text-muted-foreground">{m.create_work_source_limit()}</p>
+			{:else if selectSource}
 				<div class="grid min-w-0 gap-2 rounded-lg border p-2">
 					<Input
 						type="search"
@@ -560,26 +575,29 @@
 				<strong class="truncate font-medium">{sourceLabel(item)}</strong>
 				<span class="text-xs text-muted-foreground">{m.scratchpad_source_only()}</span>
 			</div>
-			{#if form.source_excerpt}
+			{#if form.source_excerpt && !editingExcerpt}
 				<p class="max-h-52 overflow-auto wrap-anywhere whitespace-pre-line" dir="auto">
 					{form.source_excerpt}
 				</p>
 			{:else}
-				<p>{m.scratchpad_blank_source()}</p>
-				{#if form.source_url}<Button
-						size="sm"
-						class="justify-self-start"
-						variant="outline"
-						onclick={readLink}
-						disabled={reading}>{reading ? m.common_loading() : m.scratchpad_preview()}</Button
-					>{/if}
+				{#if !form.source_excerpt}<p>{m.scratchpad_blank_source()}</p>
+					{#if form.source_url}<Button
+							size="sm"
+							class="justify-self-start"
+							variant="outline"
+							onclick={readLink}
+							disabled={reading}>{reading ? m.common_loading() : m.scratchpad_preview()}</Button
+						>{/if}
+				{/if}
 				<Textarea
 					aria-label={m.scratchpad_quote()}
 					placeholder={m.scratchpad_reference_hint()}
 					rows={2}
 					maxlength={50000}
 					disabled={reading}
-					onchange={(e) => {
+					value={form.source_excerpt ?? ''}
+					oninput={(e) => {
+						editingExcerpt = true;
 						form.source_excerpt = e.currentTarget.value;
 						copy.changed();
 					}}
@@ -622,6 +640,7 @@
 				placeholder={m.scratchpad_note()}
 				maxlength={50000}
 				rows={4}
+				disabled={working}
 				bind:value={form.text}
 				oninput={() => queueMicrotask(copy.changed)}
 			/>
@@ -629,6 +648,7 @@
 				type="url"
 				aria-label={m.scratchpad_source()}
 				placeholder={m.scratchpad_source()}
+				disabled={working}
 				bind:value={form.source_url}
 				oninput={() => queueMicrotask(copy.changed)}
 			/>
@@ -636,6 +656,7 @@
 				<Input
 					aria-label={m.scratchpad_author()}
 					placeholder={m.scratchpad_author()}
+					disabled={working}
 					bind:value={form.source_author}
 					maxlength={500}
 					oninput={() => queueMicrotask(copy.changed)}
@@ -644,6 +665,7 @@
 					aria-label={m.scratchpad_quote()}
 					placeholder={m.scratchpad_reference_hint()}
 					rows={4}
+					disabled={working}
 					bind:value={form.source_excerpt}
 					maxlength={50000}
 					oninput={() => queueMicrotask(copy.changed)}
@@ -661,14 +683,11 @@
 				<Button
 					variant="destructive"
 					size="sm"
-					disabled={working || copy.saving}
+					disabled={working || copy.saving || reading}
 					onclick={() =>
 						run(async () => {
-							const saved = await copy.flush();
-							if (saved) {
-								await removeNote(saved);
-								discard();
-							}
+							await copy.remove();
+							discard();
 						})}>{m.common_delete()}</Button
 				>
 				<Button variant="ghost" size="sm" onclick={() => (removing = false)}

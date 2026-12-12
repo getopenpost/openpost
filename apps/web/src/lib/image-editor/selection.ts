@@ -1,4 +1,27 @@
-import type { ImageEditorSelectionMode } from './types';
+import type { ImageEditorSelectionMode, ImageEditorSelectionTool, ImageEditorTool } from './types';
+
+export function isAreaSelectionTool(
+	tool: ImageEditorTool
+): tool is Exclude<ImageEditorSelectionTool, 'select'> {
+	return (
+		tool === 'marquee' ||
+		tool === 'ellipse_marquee' ||
+		tool === 'lasso' ||
+		tool === 'polygonal_lasso' ||
+		tool === 'magic_wand'
+	);
+}
+
+export function isPixelTool(tool: ImageEditorTool) {
+	return (
+		isAreaSelectionTool(tool) ||
+		tool === 'pencil' ||
+		tool === 'eraser' ||
+		tool === 'magic_eraser' ||
+		tool === 'bucket' ||
+		tool === 'gradient'
+	);
+}
 
 export interface SelectionPoint {
 	x: number;

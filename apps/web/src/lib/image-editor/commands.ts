@@ -1,74 +1,7 @@
 import { formatShortcut, shortcutBinding } from '#lib/shortcuts.ts';
 import type { ImageEditorTool } from './types';
 
-export type ImageEditorCommandID =
-	| 'save'
-	| 'save_to_openpost'
-	| 'version_history'
-	| 'create_checkpoint'
-	| 'save_template'
-	| 'resize_design'
-	| 'resize_into_copies'
-	| 'export_project'
-	| 'import_project'
-	| 'export_design'
-	| 'undo'
-	| 'redo'
-	| 'duplicate'
-	| 'group'
-	| 'ungroup'
-	| 'rasterize'
-	| 'merge_down'
-	| 'merge_selected'
-	| 'flatten_page'
-	| 'remove_background'
-	| 'cut_out_subject'
-	| 'fill_page'
-	| 'bring_to_front'
-	| 'bring_forward'
-	| 'send_backward'
-	| 'send_to_back'
-	| 'toggle_visibility'
-	| 'toggle_lock'
-	| 'select_all'
-	| 'deselect'
-	| 'selection_invert'
-	| 'selection_expand'
-	| 'selection_contract'
-	| 'selection_from_layer_alpha'
-	| 'copy'
-	| 'cut'
-	| 'paste'
-	| 'delete'
-	| 'fit_canvas'
-	| 'zoom_100'
-	| 'focus_canvas'
-	| 'toggle_inspector'
-	| 'toggle_snapping'
-	| 'toggle_rulers'
-	| 'toggle_guides'
-	| 'toggle_grid'
-	| 'toggle_snap_grid'
-	| 'clear_guides'
-	| 'add_guide'
-	| 'open_help'
-	| 'tool_select'
-	| 'tool_marquee'
-	| 'tool_ellipse_marquee'
-	| 'tool_lasso'
-	| 'tool_polygonal_lasso'
-	| 'tool_magic_wand'
-	| 'tool_crop'
-	| 'tool_eyedropper'
-	| 'tool_text'
-	| 'tool_shape'
-	| 'tool_pencil'
-	| 'tool_eraser'
-	| 'tool_magic_eraser'
-	| 'tool_bucket'
-	| 'tool_gradient'
-	| 'tool_hand'
-	| 'tool_zoom';
+export type ImageEditorCommandID = (typeof commands)[number]['id'];
 
 export type ImageEditorCommandCategory =
 	| 'file'
@@ -128,7 +61,27 @@ export interface ImageEditorCommandDescriptor {
 	audience?: 'all' | 'guest' | 'cloud';
 }
 
-export const IMAGE_EDITOR_COMMANDS: readonly ImageEditorCommandDescriptor[] = [
+function toolCommand<T extends ImageEditorTool>(
+	tool: T,
+	shortcuts: readonly ImageEditorCommandShortcut[],
+	placement: {
+		railSlot: ImageEditorCommandRailSlot;
+		mobileGroup: ImageEditorCommandMobileGroup;
+		availability?: ImageEditorCommandAvailability;
+	}
+) {
+	return {
+		id: `tool_${tool}`,
+		category: 'tools',
+		tool,
+		shortcuts,
+		availability: placement.availability ?? 'editable',
+		railSlot: placement.railSlot,
+		mobileGroup: placement.mobileGroup
+	} as const;
+}
+
+const commands = [
 	{
 		id: 'save',
 		category: 'file',
@@ -492,166 +445,63 @@ export const IMAGE_EDITOR_COMMANDS: readonly ImageEditorCommandDescriptor[] = [
 		availability: 'always',
 		menuOrder: 10
 	},
-	{
-		id: 'tool_select',
-		category: 'tools',
-		shortcuts: [{ key: 'v' }],
-		availability: 'always',
-		tool: 'select',
+	toolCommand('select', [{ key: 'v' }], {
+		railSlot: 'select',
 		mobileGroup: 'select',
-		railSlot: 'select'
-	},
-	{
-		id: 'tool_crop',
-		category: 'tools',
-		shortcuts: [{ key: 'c' }],
-		availability: 'crop_target',
-		tool: 'crop',
+		availability: 'always'
+	}),
+	toolCommand('crop', [{ key: 'c' }], {
+		railSlot: 'crop',
 		mobileGroup: 'retouch',
-		railSlot: 'crop'
-	},
-	{
-		id: 'tool_text',
-		category: 'tools',
-		shortcuts: [{ key: 't' }],
-		availability: 'editable',
-		tool: 'text',
-		mobileGroup: 'draw',
-		railSlot: 'text'
-	},
-	{
-		id: 'tool_shape',
-		category: 'tools',
-		shortcuts: [{ key: 'u' }],
-		availability: 'editable',
-		tool: 'shape',
-		mobileGroup: 'draw',
-		railSlot: 'shape'
-	},
-	{
-		id: 'tool_marquee',
-		category: 'tools',
-		shortcuts: [{ key: 'm' }],
-		availability: 'editable',
-		tool: 'marquee',
+		availability: 'crop_target'
+	}),
+	toolCommand('text', [{ key: 't' }], { railSlot: 'text', mobileGroup: 'draw' }),
+	toolCommand('shape', [{ key: 'u' }], { railSlot: 'shape', mobileGroup: 'draw' }),
+	toolCommand('marquee', [{ key: 'm' }], { railSlot: 'select', mobileGroup: 'select' }),
+	toolCommand('ellipse_marquee', [{ key: 'm', shift: true }], {
+		railSlot: 'select',
+		mobileGroup: 'select'
+	}),
+	toolCommand('lasso', [{ key: 'l' }], { railSlot: 'select', mobileGroup: 'select' }),
+	toolCommand('polygonal_lasso', [{ key: 'l', shift: true }], {
+		railSlot: 'select',
+		mobileGroup: 'select'
+	}),
+	toolCommand('magic_wand', [{ key: 'w' }], { railSlot: 'select', mobileGroup: 'select' }),
+	toolCommand('pencil', [{ key: 'b' }, { key: 'p' }], { railSlot: 'draw', mobileGroup: 'draw' }),
+	toolCommand('eraser', [{ key: 'e' }], { railSlot: 'draw', mobileGroup: 'retouch' }),
+	toolCommand('magic_eraser', [{ key: 'e', shift: true }], {
+		railSlot: 'draw',
+		mobileGroup: 'retouch'
+	}),
+	toolCommand('bucket', [{ key: 'g', shift: true }], { railSlot: 'draw', mobileGroup: 'draw' }),
+	toolCommand('gradient', [{ key: 'g' }], { railSlot: 'draw', mobileGroup: 'draw' }),
+	toolCommand('eyedropper', [{ key: 'i' }], {
+		railSlot: 'eyedropper',
 		mobileGroup: 'select',
-		railSlot: 'select'
-	},
-	{
-		id: 'tool_ellipse_marquee',
-		category: 'tools',
-		shortcuts: [{ key: 'm', shift: true }],
-		availability: 'editable',
-		tool: 'ellipse_marquee',
+		availability: 'always'
+	}),
+	toolCommand('hand', [{ key: 'h' }], {
+		railSlot: 'view',
 		mobileGroup: 'select',
-		railSlot: 'select'
-	},
-	{
-		id: 'tool_lasso',
-		category: 'tools',
-		shortcuts: [{ key: 'l' }],
-		availability: 'editable',
-		tool: 'lasso',
+		availability: 'always'
+	}),
+	toolCommand('zoom', [{ key: 'z' }], {
+		railSlot: 'view',
 		mobileGroup: 'select',
-		railSlot: 'select'
-	},
-	{
-		id: 'tool_polygonal_lasso',
-		category: 'tools',
-		shortcuts: [{ key: 'l', shift: true }],
-		availability: 'editable',
-		tool: 'polygonal_lasso',
-		mobileGroup: 'select',
-		railSlot: 'select'
-	},
-	{
-		id: 'tool_magic_wand',
-		category: 'tools',
-		shortcuts: [{ key: 'w' }],
-		availability: 'editable',
-		tool: 'magic_wand',
-		mobileGroup: 'select',
-		railSlot: 'select'
-	},
-	{
-		id: 'tool_pencil',
-		category: 'tools',
-		shortcuts: [{ key: 'b' }, { key: 'p' }],
-		availability: 'editable',
-		tool: 'pencil',
-		mobileGroup: 'draw',
-		railSlot: 'draw'
-	},
-	{
-		id: 'tool_eraser',
-		category: 'tools',
-		shortcuts: [{ key: 'e' }],
-		availability: 'editable',
-		tool: 'eraser',
-		mobileGroup: 'retouch',
-		railSlot: 'draw'
-	},
-	{
-		id: 'tool_magic_eraser',
-		category: 'tools',
-		shortcuts: [{ key: 'e', shift: true }],
-		availability: 'editable',
-		tool: 'magic_eraser',
-		mobileGroup: 'retouch',
-		railSlot: 'draw'
-	},
-	{
-		id: 'tool_bucket',
-		category: 'tools',
-		shortcuts: [{ key: 'g', shift: true }],
-		availability: 'editable',
-		tool: 'bucket',
-		mobileGroup: 'draw',
-		railSlot: 'draw'
-	},
-	{
-		id: 'tool_gradient',
-		category: 'tools',
-		shortcuts: [{ key: 'g' }],
-		availability: 'editable',
-		tool: 'gradient',
-		mobileGroup: 'draw',
-		railSlot: 'draw'
-	},
-	{
-		id: 'tool_eyedropper',
-		category: 'tools',
-		shortcuts: [{ key: 'i' }],
-		availability: 'always',
-		tool: 'eyedropper',
-		mobileGroup: 'select',
-		railSlot: 'eyedropper'
-	},
-	{
-		id: 'tool_hand',
-		category: 'tools',
-		shortcuts: [{ key: 'h' }],
-		availability: 'always',
-		tool: 'hand',
-		mobileGroup: 'select',
-		railSlot: 'view'
-	},
-	{
-		id: 'tool_zoom',
-		category: 'tools',
-		shortcuts: [{ key: 'z' }],
-		availability: 'always',
-		tool: 'zoom',
-		mobileGroup: 'select',
-		railSlot: 'view'
-	}
+		availability: 'always'
+	})
 ] as const;
 
+export const IMAGE_EDITOR_COMMANDS: readonly ImageEditorCommandDescriptor[] = commands;
+
 const IMAGE_EDITOR_COMMAND_BY_ID = new Map(
-	IMAGE_EDITOR_COMMANDS.map((command) => [command.id, command] as const)
+	commands.map((command) => [command.id, command] as const)
 );
 
-export function imageEditorCommand(id: ImageEditorCommandID): ImageEditorCommandDescriptor {
+export function imageEditorCommand(
+	id: ImageEditorCommandID
+): ImageEditorCommandDescriptor & (typeof commands)[number] {
 	const command = IMAGE_EDITOR_COMMAND_BY_ID.get(id);
 	if (!command) throw new Error(`Unknown Image Editor command: ${id}`);
 	return command;

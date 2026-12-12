@@ -57,6 +57,7 @@ import {
 	translatePixelMaskRegion,
 	translatePixelMask,
 	transformPixelMask,
+	isPixelTool,
 	mergeSelectionIDs,
 	type SelectionBounds,
 	type SelectionPoint,
@@ -1254,21 +1255,7 @@ export class ImageEditorController {
 	}
 
 	selectAll(): void {
-		if (
-			this.document &&
-			[
-				'marquee',
-				'ellipse_marquee',
-				'lasso',
-				'polygonal_lasso',
-				'magic_wand',
-				'pencil',
-				'eraser',
-				'magic_eraser',
-				'bucket',
-				'gradient'
-			].includes(this.activeTool)
-		) {
+		if (this.document && isPixelTool(this.activeTool)) {
 			const mask = new Uint8Array(
 				this.activePageDimensions.width * this.activePageDimensions.height
 			);

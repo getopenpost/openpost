@@ -28,9 +28,6 @@ export async function renderImageEditorGif(
 		readOnly: true,
 		staticCanvas: true,
 		signal,
-		onSelection() {},
-		onTransform() {},
-		onTextChange() {},
 		onMissingMedia() {
 			throw new ImageEditorAnimationError('missing_media');
 		}

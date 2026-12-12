@@ -84,10 +84,7 @@
 			page: currentPage,
 			readOnly: true,
 			staticCanvas: true,
-			renderScale,
-			onSelection() {},
-			onTransform() {},
-			onTextChange() {}
+			renderScale
 		});
 		adapter = next;
 		renderError = false;

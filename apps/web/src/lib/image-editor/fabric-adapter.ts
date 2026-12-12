@@ -37,6 +37,7 @@ import { createGpuCompositor } from '#lib/video-editor/effects/gpu/compositor.ts
 import {
 	boundsIntersect,
 	colorsWithinTolerance,
+	isPixelTool,
 	pixelMaskToSpans,
 	type SelectionBounds,
 	type SelectionPoint
@@ -185,7 +186,7 @@ export interface ImageEditorPixelGrid {
 	centerPixel: Uint8ClampedArray;
 }
 
-interface FabricAdapterOptions {
+interface FabricAdapterOptions extends FabricCallbacks {
 	signal?: AbortSignal;
 	canvas: HTMLCanvasElement;
 	document: ImageEditorDocument;
@@ -195,10 +196,13 @@ interface FabricAdapterOptions {
 	renderScale?: number;
 	selectionColor?: string;
 	handleColor?: string;
-	onSelection(ids: string[]): void;
-	onTransform(id: string, updates: Partial<ImageEditorLayer['transform']>): void;
+}
+
+interface FabricCallbacks {
+	onSelection?(ids: string[]): void;
+	onTransform?(id: string, updates: Partial<ImageEditorLayer['transform']>): void;
 	onAltDuplicate?(entries: Array<{ id: string; transform: ImageEditorLayer['transform'] }>): void;
-	onTextChange(id: string, text: string, edit?: ImageEditorTextEdit): ImageEditorTextValue | void;
+	onTextChange?(id: string, text: string, edit?: ImageEditorTextEdit): ImageEditorTextValue | void;
 	onTextSelectionChange?(id: string, start: number, end: number): void;
 	onTextEditingChange?(editing: boolean): void;
 	onImageDimensions?(id: string, width: number, height: number): void;
@@ -431,7 +435,7 @@ export class OpenPostFabricAdapter {
 	private animationFrameOverrides: Readonly<Record<string, number>> = {};
 	private gifSources = new Map<string, ImageEditorGifInfo & { pixels: ArrayBuffer[] }>();
 	private objectURLs = new Set<string>();
-	private objectByLayerID = new Map<string, FabricObject>();
+	private readonly objectByLayerID = new Map<string, FabricObject>();
 	private decorationsByLayerID = new Map<string, FabricObject[]>();
 	private layerSnapshots = new Map<string, ImageEditorLayer>();
 	private alphaHitMasks = new Map<string, ImageEditorAlphaHitMask>();
@@ -465,18 +469,9 @@ export class OpenPostFabricAdapter {
 	private readonly curvedTextNeedsRefresh = new WeakSet<FabricObject>();
 	private readonly selectionColor: string;
 	private readonly handleColor: string;
-	private onSelection: FabricAdapterOptions['onSelection'];
-	private onTransform: FabricAdapterOptions['onTransform'];
-	private onAltDuplicate: NonNullable<FabricAdapterOptions['onAltDuplicate']>;
-	private onTextChange: FabricAdapterOptions['onTextChange'];
-	private onTextSelectionChange: NonNullable<FabricAdapterOptions['onTextSelectionChange']>;
-	private onTextEditingChange: NonNullable<FabricAdapterOptions['onTextEditingChange']>;
-	private onImageDimensions: NonNullable<FabricAdapterOptions['onImageDimensions']>;
-	private onMissingMedia: NonNullable<FabricAdapterOptions['onMissingMedia']>;
-	private onRenderError: NonNullable<FabricAdapterOptions['onRenderError']>;
-	private onRender: FabricAdapterOptions['onRender'];
+	private readonly callbacks: FabricCallbacks;
 	private publishRenderedFrame = (): void => {
-		this.onRender?.(this.element, this.page.id);
+		this.callbacks.onRender?.(this.element, this.page.id);
 	};
 	private altDuplicatePending = false;
 	private altOriginGhost: FabricObject | null = null;
@@ -492,28 +487,27 @@ export class OpenPostFabricAdapter {
 		edit?: ImageEditorTextEdit;
 	} | null = null;
 
-	constructor(options: FabricAdapterOptions) {
+	constructor({
+		document,
+		page,
+		...options
+	}: FabricAdapterOptions &
+		(
+			| { staticCanvas: true }
+			| Required<Pick<FabricCallbacks, 'onSelection' | 'onTransform' | 'onTextChange'>>
+		)) {
 		this.element = options.canvas;
 		this.signal = options.signal;
-		this.onRender = options.onRender;
-		this.document = options.document;
-		this.page = options.page;
+		this.callbacks = options;
+		this.document = document;
+		this.page = page;
 		this.indexPageLayers();
-		this.backgroundSnapshot = JSON.stringify(imageEditorPageBackground(options.page));
+		this.backgroundSnapshot = JSON.stringify(imageEditorPageBackground(page));
 		this.readOnly = options.readOnly;
 		this.staticMode = Boolean(options.staticCanvas);
 		this.renderScale = Math.max(0.01, options.renderScale ?? 1);
 		this.selectionColor = options.selectionColor || '#f97316';
 		this.handleColor = options.handleColor || '#ffffff';
-		this.onSelection = options.onSelection;
-		this.onTransform = options.onTransform;
-		this.onAltDuplicate = options.onAltDuplicate ?? (() => undefined);
-		this.onTextChange = options.onTextChange;
-		this.onTextSelectionChange = options.onTextSelectionChange ?? (() => undefined);
-		this.onTextEditingChange = options.onTextEditingChange ?? (() => undefined);
-		this.onImageDimensions = options.onImageDimensions ?? (() => undefined);
-		this.onMissingMedia = options.onMissingMedia ?? (() => undefined);
-		this.onRenderError = options.onRenderError ?? (() => undefined);
 	}
 
 	private get pageDimensions(): { width: number; height: number } {
@@ -556,18 +550,10 @@ export class OpenPostFabricAdapter {
 		await this.render(this.document, this.page);
 	}
 
-	async render(document: ImageEditorDocument, page: ImageEditorPage): Promise<void> {
-		if (!this.canvas || !this.fabric) return;
-		this.document = document;
-		this.page = page;
-		this.indexPageLayers();
-		const sequence = ++this.renderSequence;
-		this.renderAbort.abort();
-		this.renderAbort = new AbortController();
-		this.syncing = true;
+	private resetCanvas(canvas: FabricStaticCanvas): void {
 		this.interactiveCanvas()?.discardActiveObject();
 		for (const object of this.objectByLayerID.values()) this.releaseObjectURL(object);
-		this.canvas.clear();
+		canvas.clear();
 		this.altOriginGhost = null;
 		this.altOriginGhostLayerIDs = [];
 		this.revokeObjectURLs();
@@ -577,45 +563,16 @@ export class OpenPostFabricAdapter {
 		this.alphaHitMasks.clear();
 		this.guideObjects = [];
 		this.backgroundObject = null;
-		this.canvas.setDimensions({
-			width: Math.max(
-				1,
-				Math.round(imageEditorPageDimensions(document, page).width * this.renderScale)
-			),
-			height: Math.max(
-				1,
-				Math.round(imageEditorPageDimensions(document, page).height * this.renderScale)
-			)
+		const { width, height } = this.pageDimensions;
+		canvas.setDimensions({
+			width: Math.max(1, Math.round(width * this.renderScale)),
+			height: Math.max(1, Math.round(height * this.renderScale))
 		});
-		if (this.staticMode) this.canvas.setZoom(this.renderScale);
-		this.canvas.backgroundColor = 'transparent';
-		const backgroundObject = await this.createPageBackgroundObject(page);
-		if (sequence !== this.renderSequence) {
-			if (backgroundObject) this.releaseObjectURL(backgroundObject);
-			return;
-		}
-		if (backgroundObject) {
-			this.backgroundObject = backgroundObject;
-			this.canvas.add(backgroundObject);
-		}
-		this.backgroundSnapshot = JSON.stringify(imageEditorPageBackground(page));
-		for (const layer of imageEditorLayerRenderOrder(page.layers)) {
-			const object = await this.createObject(layer);
-			if (sequence !== this.renderSequence) {
-				if (object) this.releaseObjectURL(object);
-				return;
-			}
-			if (!object) continue;
-			this.objectByLayerID.set(layer.id, object);
-			this.layerSnapshots.set(layer.id, layer);
-			this.canvas.add(object);
-			this.refreshDecorations(layer, object);
-		}
-		if (!this.staticMode) this.restoreSelection(this.desiredSelectionIDs);
-		this.flushPendingTextEditing();
-		if (this.staticMode) this.canvas.renderAll();
-		else this.canvas.requestRenderAll();
-		this.syncing = false;
+		if (this.staticMode) canvas.setZoom(this.renderScale);
+	}
+
+	render(document: ImageEditorDocument, page: ImageEditorPage): Promise<void> {
+		return this.renderPage(document, page, true);
 	}
 
 	async sync(
@@ -631,49 +588,52 @@ export class OpenPostFabricAdapter {
 			this.animationFrameOverrides = animation.frameOverrides ?? {};
 		}
 		if (!this.canvas || !this.fabric) return;
-		const dimensionsChanged =
-			imageEditorPageDimensions(document, page).width !== this.pageDimensions.width ||
-			imageEditorPageDimensions(document, page).height !== this.pageDimensions.height;
-		const pageChanged = page.id !== this.page.id;
+		const dimensions = imageEditorPageDimensions(document, page);
+		const previous = this.pageDimensions;
+		const reset =
+			page.id !== this.page.id ||
+			dimensions.width !== previous.width ||
+			dimensions.height !== previous.height;
 		const retainedGIFs = new Set(
 			page.layers.flatMap((layer) => (layer.image?.animation ? [layer.image.media_id] : []))
 		);
 		for (const id of this.gifSources.keys()) if (!retainedGIFs.has(id)) this.gifSources.delete(id);
-		const backgroundChanged =
-			JSON.stringify(imageEditorPageBackground(page)) !== this.backgroundSnapshot;
-		if (dimensionsChanged || pageChanged) {
-			await this.render(document, page);
-			return;
-		}
+		await this.renderPage(document, page, reset);
+	}
 
+	private async renderPage(
+		document: ImageEditorDocument,
+		page: ImageEditorPage,
+		reset: boolean
+	): Promise<void> {
+		if (!this.canvas || !this.fabric) return;
 		const sequence = ++this.renderSequence;
 		this.renderAbort.abort();
 		this.renderAbort = new AbortController();
-		const previousLayers = new Map(this.layerSnapshots);
-		const nextLayerByID = new Map(page.layers.map((layer) => [layer.id, layer] as const));
-		const hierarchyChanged =
-			page.layers.some(
-				(layer) => layer.type === 'group' && this.layerSnapshots.get(layer.id) !== layer
-			) ||
-			[...previousLayers.values()].some(
-				(layer) => layer.type === 'group' && nextLayerByID.get(layer.id) !== layer
-			);
 		this.document = document;
 		this.page = page;
 		this.indexPageLayers();
 		this.syncing = true;
-		const interactiveCanvas = this.interactiveCanvas();
-		const activeObject = interactiveCanvas?.getActiveObject();
-		if (
-			activeObject &&
-			isFabricObjectCollection(activeObject) &&
-			!activeObject.__imageEditorLayerID
-		) {
-			interactiveCanvas?.discardActiveObject();
-		}
-		const nextLayerIDs = new Set(nextLayerByID.keys());
 		try {
-			if (backgroundChanged) {
+			if (reset) {
+				this.resetCanvas(this.canvas);
+			} else {
+				const canvas = this.interactiveCanvas();
+				const active = canvas?.getActiveObject();
+				if (active && isFabricObjectCollection(active) && !active.__imageEditorLayerID)
+					canvas?.discardActiveObject();
+			}
+			const previousLayers = new Map(this.layerSnapshots);
+			const hierarchyChanged =
+				!reset &&
+				(page.layers.some(
+					(layer) => layer.type === 'group' && previousLayers.get(layer.id) !== layer
+				) ||
+					[...previousLayers.values()].some(
+						(layer) => layer.type === 'group' && this.layerByID.get(layer.id) !== layer
+					));
+			const background = JSON.stringify(imageEditorPageBackground(page));
+			if (reset || background !== this.backgroundSnapshot) {
 				if (this.backgroundObject) {
 					this.canvas.remove(this.backgroundObject);
 					this.releaseObjectURL(this.backgroundObject);
@@ -689,16 +649,17 @@ export class OpenPostFabricAdapter {
 					this.backgroundObject = backgroundObject;
 					this.canvas.add(backgroundObject);
 				}
-				this.backgroundSnapshot = JSON.stringify(imageEditorPageBackground(page));
+				this.backgroundSnapshot = background;
 			}
 			for (const [id, object] of this.objectByLayerID) {
-				if (nextLayerIDs.has(id)) continue;
+				if (this.layerByID.has(id)) continue;
 				this.removeLayerObjects(id, object);
 				this.objectByLayerID.delete(id);
 				this.layerSnapshots.delete(id);
 				this.alphaHitMasks.delete(id);
 			}
-			for (const layer of imageEditorLayerRenderOrder(page.layers)) {
+			const orderedLayers = imageEditorLayerRenderOrder(page.layers);
+			for (const layer of orderedLayers) {
 				const previous = this.layerSnapshots.get(layer.id);
 				let object = this.objectByLayerID.get(layer.id);
 				const animationChanged = Boolean(
@@ -761,12 +722,7 @@ export class OpenPostFabricAdapter {
 				}
 				this.layerSnapshots.set(layer.id, layer);
 			}
-			this.objectByLayerID = new Map(
-				imageEditorLayerRenderOrder(page.layers)
-					.map((layer) => [layer.id, this.objectByLayerID.get(layer.id)] as const)
-					.filter((entry): entry is readonly [string, FabricObject] => Boolean(entry[1]))
-			);
-			this.syncObjectOrder();
+			if (!reset) this.syncObjectOrder(orderedLayers);
 			if (!this.staticMode) this.restoreSelection(this.desiredSelectionIDs);
 			this.flushPendingTextEditing();
 			if (this.staticMode) this.canvas.renderAll();
@@ -1239,18 +1195,8 @@ export class OpenPostFabricAdapter {
 		canvas.defaultCursor = areaSelection ? 'crosshair' : textTool ? 'text' : 'default';
 		canvas.hoverCursor = areaSelection ? 'crosshair' : textTool ? 'text' : 'move';
 		for (const object of imageEditorFabricObjects(canvas.getObjects())) {
-			if (!object.__imageEditorLayerID) {
-				object.selectable = false;
-				object.evented = false;
-				continue;
-			}
-			const layer = this.layerByID.get(object.__imageEditorLayerID);
-			const interactive =
-				Boolean(layer) &&
-				!this.readOnly &&
-				!areaSelection &&
-				!this.layerIsLocked(layer!) &&
-				!isEmptyImageEditorPaintLayer(layer!);
+			const layer = object.__imageEditorLayerID && this.layerByID.get(object.__imageEditorLayerID);
+			const interactive = layer ? this.layerInteractionOptions(layer).selectable : false;
 			object.selectable = interactive;
 			object.evented = interactive;
 		}
@@ -1394,7 +1340,7 @@ export class OpenPostFabricAdapter {
 			const pointer = pointerModifiers(event.e);
 			if (this.interactionTool === 'select' && (this.altDuplicatePending || pointer.altKey)) {
 				this.clearAltOriginGhost();
-				this.onAltDuplicate(this.transformEntries(target));
+				this.callbacks.onAltDuplicate?.(this.transformEntries(target));
 				this.altDuplicatePending = false;
 			} else {
 				this.emitTransform(target);
@@ -1404,7 +1350,7 @@ export class OpenPostFabricAdapter {
 		canvas.on('text:selection:changed', (event) => {
 			const target = event.target;
 			if (isEditableFabricText(target) && target.__imageEditorLayerID) {
-				this.onTextSelectionChange(
+				this.callbacks.onTextSelectionChange?.(
 					target.__imageEditorLayerID,
 					target.selectionStart,
 					target.selectionEnd
@@ -1413,11 +1359,11 @@ export class OpenPostFabricAdapter {
 		});
 		canvas.on('text:editing:entered', (event) => {
 			if (isEditableFabricText(event.target)) this.captureTextInput(event.target);
-			this.onTextEditingChange(true);
+			this.callbacks.onTextEditingChange?.(true);
 		});
 		canvas.on('text:editing:exited', () => {
 			this.releaseTextInput();
-			this.onTextEditingChange(false);
+			this.callbacks.onTextEditingChange?.(false);
 		});
 	}
 
@@ -1548,7 +1494,7 @@ export class OpenPostFabricAdapter {
 		if (this.syncing) return;
 		const ids = this.selectedIDs();
 		this.desiredSelectionIDs = ids;
-		this.onSelection(ids);
+		this.callbacks.onSelection?.(ids);
 	}
 
 	private selectedIDs(): string[] {
@@ -1568,7 +1514,7 @@ export class OpenPostFabricAdapter {
 	private emitTransform(target?: FabricObject): void {
 		if (!target || this.syncing) return;
 		for (const entry of this.transformEntries(target)) {
-			this.onTransform(entry.id, entry.transform);
+			this.callbacks.onTransform?.(entry.id, entry.transform);
 		}
 	}
 
@@ -1635,7 +1581,7 @@ export class OpenPostFabricAdapter {
 		const height = Math.max(layer.transform.height, object.height ?? 0);
 		// Report after the current sync finishes; the editor then syncs the saved size back.
 		queueMicrotask(() => {
-			if (!this.disposed) this.onTransform(layerID, { x, width, height });
+			if (!this.disposed) this.callbacks.onTransform?.(layerID, { x, width, height });
 		});
 	}
 
@@ -1644,7 +1590,7 @@ export class OpenPostFabricAdapter {
 		if (!layerID || this.syncing || !target || !isEditableFabricText(target)) return;
 		const edit = this.activeTextInput?.target === target ? this.activeTextInput.edit : undefined;
 		if (this.activeTextInput) this.activeTextInput.edit = undefined;
-		const value = this.onTextChange(layerID, target.text, edit);
+		const value = this.callbacks.onTextChange?.(layerID, target.text, edit);
 		if (value) {
 			this.applyTextRuns(target, value);
 			const layer = this.layerByID.get(layerID);
@@ -1665,10 +1611,10 @@ export class OpenPostFabricAdapter {
 						}
 						this.canvas?.requestRenderAll();
 					})
-					.catch(() => this.onRenderError(layerID));
+					.catch(() => this.callbacks.onRenderError?.(layerID));
 			}
 		}
-		this.onTextSelectionChange(layerID, target.selectionStart, target.selectionEnd);
+		this.callbacks.onTextSelectionChange?.(layerID, target.selectionStart, target.selectionEnd);
 		const layer = this.layerByID.get(layerID);
 		if (
 			layer &&
@@ -1887,7 +1833,7 @@ export class OpenPostFabricAdapter {
 			return image;
 		} catch {
 			if (objectURL) this.revokeObjectURL(objectURL);
-			if (!signal.aborted) this.onMissingMedia(mediaID, layerID);
+			if (!signal.aborted) this.callbacks.onMissingMedia?.(mediaID, layerID);
 			return null;
 		}
 	}
@@ -2068,7 +2014,7 @@ export class OpenPostFabricAdapter {
 			} catch {
 				if (signal.aborted) return null;
 				if (layer.text.font_asset_id && (!layer.text.curve || layer.text.curve.type === 'none'))
-					this.onMissingMedia(layer.text.font_asset_id, layer.id);
+					this.callbacks.onMissingMedia?.(layer.text.font_asset_id, layer.id);
 			}
 			if (signal.aborted) return null;
 			await this.ensureTextFontReady(layer.text);
@@ -2080,20 +2026,7 @@ export class OpenPostFabricAdapter {
 			const textOptions = {
 				...options,
 				width: layer.transform.width,
-				fontFamily: imageEditorTextFontFamily(layer.text),
-				fontWeight: layer.text.font_weight,
-				fontStyle: layer.text.font_style,
-				underline: layer.text.underline,
-				linethrough: layer.text.strike,
-				splitByGrapheme: layer.text.wrap === 'character',
-				fontSize: layer.text.font_size,
-				fill: layer.text.color,
-				textAlign: layer.text.align,
-				lineHeight: layer.text.line_height,
-				charSpacing: layer.text.letter_spacing * 10,
-				stroke: layer.text.stroke_color,
-				strokeWidth: layer.text.stroke_width,
-				backgroundColor: layer.text.highlight_color
+				...textStyle(layer.text)
 			};
 			if (pathData && curve) {
 				const path = new this.fabric.Path(pathData, {
@@ -2215,7 +2148,7 @@ export class OpenPostFabricAdapter {
 			if (layer.image.intrinsic_pending) {
 				queueMicrotask(() => {
 					if (sequence === this.renderSequence && !this.signal?.aborted)
-						this.onImageDimensions(layer.id, sourceWidth, sourceHeight);
+						this.callbacks.onImageDimensions?.(layer.id, sourceWidth, sourceHeight);
 				});
 			}
 			const geometry =
@@ -2260,7 +2193,7 @@ export class OpenPostFabricAdapter {
 			rendered = await abortable(
 				renderCurvedText(layer.text, textObject, {
 					onMissingFont: (assetID) => {
-						if (!signal.aborted) this.onMissingMedia(assetID, layer.id);
+						if (!signal.aborted) this.callbacks.onMissingMedia?.(assetID, layer.id);
 					}
 				}),
 				signal,
@@ -2367,89 +2300,68 @@ export class OpenPostFabricAdapter {
 				);
 				this.applyImageGrade(image, layer, renderSize);
 			}
-			object.set({
-				...common
-			});
+			object.set(common);
 			this.applyImageGeometry(object, layer);
 			if (!layer.image.lens_effect) this.applyImageFilters(image, layer);
-		} else if (layer.type === 'text' && layer.text) {
-			if (!isEditableFabricText(object)) return;
-			const textObject = object;
-			const text =
-				layer.text.curve && layer.text.curve.type !== 'none'
-					? curvedTextContent(layer.text.text)
-					: layer.text.text;
-			const textChanged = textObject.text !== text;
-			textObject.set({
-				...common,
-				scaleX: 1,
-				scaleY: 1,
-				left: layer.transform.x,
-				top: layer.transform.y,
-				width: layer.transform.width,
-				text,
-				fontFamily: imageEditorTextFontFamily(layer.text),
-				fontWeight: layer.text.font_weight,
-				fontStyle: layer.text.font_style,
-				underline: layer.text.underline,
-				linethrough: layer.text.strike,
-				splitByGrapheme: layer.text.wrap === 'character',
-				fontSize: layer.text.font_size,
-				fill: layer.text.color,
-				textAlign: layer.text.align,
-				lineHeight: layer.text.line_height,
-				charSpacing: layer.text.letter_spacing * 10,
-				stroke: layer.text.stroke_color,
-				strokeWidth: layer.text.stroke_width,
-				backgroundColor: layer.text.highlight_color
-			});
-			this.applyTextRuns(textObject, layer.text);
-			this.reportGrownTextBox(layer, textObject);
-			if (textChanged && textObject.isEditing && textObject.hiddenTextarea) {
-				// Fabric's model setter does not update the input that owns the next canvas edit.
-				textObject.hiddenTextarea.value = text;
-				const length = textGraphemes(text).length;
-				textObject.setSelectionStart(Math.min(textObject.selectionStart, length));
-				textObject.setSelectionEnd(Math.min(textObject.selectionEnd, length));
-				if (this.activeTextInput?.target === textObject) {
-					this.activeTextInput.edit = undefined;
-					this.activeTextInput.compositionRange = null;
-				}
-			}
-		} else if (layer.type === 'shape' && layer.shape) {
-			object.set({
-				...common,
-				scaleX: 1,
-				scaleY: 1,
-				left: layer.transform.x,
-				top: layer.transform.y,
-				width: layer.transform.width,
-				height: layer.transform.height,
-				fill: layer.shape.fill,
-				stroke: layer.shape.stroke,
-				strokeWidth: layer.shape.stroke_width
-			});
-			if (layer.shape.kind === 'rounded_rectangle') {
-				object.set({ rx: layer.shape.radius, ry: layer.shape.radius });
-			} else if (layer.shape.kind === 'ellipse') {
-				object.set({
-					rx: layer.transform.width / 2,
-					ry: layer.transform.height / 2
-				});
-			} else if (layer.shape.kind === 'line') {
-				object.set({ x2: layer.transform.width, y2: 0 });
-				object.set({ left: layer.transform.x, top: layer.transform.y });
-			}
 		} else {
-			object.set({
+			const frame = {
 				...common,
 				scaleX: 1,
 				scaleY: 1,
 				left: layer.transform.x,
 				top: layer.transform.y,
-				width: layer.transform.width,
-				height: layer.transform.height
-			});
+				width: layer.transform.width
+			};
+			if (layer.type === 'text' && layer.text) {
+				if (!isEditableFabricText(object)) return;
+				const text =
+					layer.text.curve && layer.text.curve.type !== 'none'
+						? curvedTextContent(layer.text.text)
+						: layer.text.text;
+				const textChanged = object.text !== text;
+				object.set({
+					...frame,
+					text,
+					...textStyle(layer.text)
+				});
+				this.applyTextRuns(object, layer.text);
+				this.reportGrownTextBox(layer, object);
+				if (textChanged && object.isEditing && object.hiddenTextarea) {
+					// Fabric's model setter does not update the input that owns the next canvas edit.
+					object.hiddenTextarea.value = text;
+					const length = textGraphemes(text).length;
+					object.setSelectionStart(Math.min(object.selectionStart, length));
+					object.setSelectionEnd(Math.min(object.selectionEnd, length));
+					if (this.activeTextInput?.target === object) {
+						this.activeTextInput.edit = undefined;
+						this.activeTextInput.compositionRange = null;
+					}
+				}
+			} else if (layer.type === 'shape' && layer.shape) {
+				object.set({
+					...frame,
+					height: layer.transform.height,
+					fill: layer.shape.fill,
+					stroke: layer.shape.stroke,
+					strokeWidth: layer.shape.stroke_width
+				});
+				if (layer.shape.kind === 'rounded_rectangle') {
+					object.set({ rx: layer.shape.radius, ry: layer.shape.radius });
+				} else if (layer.shape.kind === 'ellipse') {
+					object.set({
+						rx: layer.transform.width / 2,
+						ry: layer.transform.height / 2
+					});
+				} else if (layer.shape.kind === 'line') {
+					object.set({ x2: layer.transform.width, y2: 0 });
+					object.set({ left: layer.transform.x, top: layer.transform.y });
+				}
+			} else {
+				object.set({
+					...frame,
+					height: layer.transform.height
+				});
+			}
 		}
 		this.applyLayerEffects(object, layer);
 		object.setCoords();
@@ -2612,6 +2524,19 @@ export class OpenPostFabricAdapter {
 		for (const decoration of decorations) this.canvas.add(decoration);
 	}
 
+	private decorationOptions(layer: ImageEditorLayer, object: FabricObject, opacity = 1) {
+		return {
+			...decorationTransform(object),
+			width: Math.max(1, object.width ?? layer.transform.width),
+			height: Math.max(1, object.height ?? layer.transform.height),
+			opacity: layer.opacity * opacity,
+			visible: this.layerIsVisible(layer),
+			selectable: false,
+			evented: false,
+			objectCaching: false
+		};
+	}
+
 	private createStrokeDecoration(
 		layer: ImageEditorLayer,
 		object: FabricObject,
@@ -2621,26 +2546,9 @@ export class OpenPostFabricAdapter {
 		if (layer.type === 'image' || layer.type === 'paint' || layer.type === 'text') {
 			return this.createAlphaStrokeDecoration(layer, object, effect);
 		}
-		const width = Math.max(1, object.width ?? layer.transform.width);
-		const height = Math.max(1, object.height ?? layer.transform.height);
-		const decoration: FabricObject = new this.fabric.FabricObject({
-			left: object.left,
-			top: object.top,
-			width,
-			height,
-			scaleX: object.scaleX,
-			scaleY: object.scaleY,
-			angle: object.angle,
-			flipX: object.flipX,
-			flipY: object.flipY,
-			originX: object.originX,
-			originY: object.originY,
-			opacity: layer.opacity * effect.opacity,
-			visible: this.layerIsVisible(layer),
-			selectable: false,
-			evented: false,
-			objectCaching: false
-		});
+		const options = this.decorationOptions(layer, object, effect.opacity);
+		const { width, height } = options;
+		const decoration: FabricObject = new this.fabric.FabricObject(options);
 		const mask = effectiveMask(layer, object);
 		setFabricRenderer(decoration, (context: CanvasRenderingContext2D) => {
 			context.save();
@@ -2671,8 +2579,8 @@ export class OpenPostFabricAdapter {
 		effect: NonNullable<NonNullable<ImageEditorLayer['effects']>['stroke']>
 	): FabricObject | null {
 		if (!this.fabric) return null;
-		const width = Math.max(1, object.width ?? layer.transform.width);
-		const height = Math.max(1, object.height ?? layer.transform.height);
+		const options = this.decorationOptions(layer, object, effect.opacity);
+		const { width, height } = options;
 		const multiplier = Math.min(1, 1024 / Math.max(width, height));
 		const scale = Math.sqrt(
 			Math.max(0.0001, Math.abs((object.scaleX ?? 1) * (object.scaleY ?? 1)))
@@ -2700,24 +2608,7 @@ export class OpenPostFabricAdapter {
 			effect.position,
 			effect.color
 		);
-		const decoration: FabricObject = new this.fabric.FabricObject({
-			left: object.left,
-			top: object.top,
-			width,
-			height,
-			scaleX: object.scaleX,
-			scaleY: object.scaleY,
-			angle: object.angle,
-			flipX: object.flipX,
-			flipY: object.flipY,
-			originX: object.originX,
-			originY: object.originY,
-			opacity: layer.opacity * effect.opacity,
-			visible: this.layerIsVisible(layer),
-			selectable: false,
-			evented: false,
-			objectCaching: false
-		});
+		const decoration: FabricObject = new this.fabric.FabricObject(options);
 		setFabricRenderer(decoration, (context: CanvasRenderingContext2D) => {
 			const renderedWidth = bitmap.width / multiplier;
 			const renderedHeight = bitmap.height / multiplier;
@@ -2738,26 +2629,9 @@ export class OpenPostFabricAdapter {
 		effect: NonNullable<NonNullable<ImageEditorLayer['effects']>['inner_shadow']>
 	): FabricObject | null {
 		if (!this.fabric || layer.shape?.kind === 'line') return null;
-		const width = Math.max(1, object.width ?? layer.transform.width);
-		const height = Math.max(1, object.height ?? layer.transform.height);
-		const decoration: FabricObject = new this.fabric.FabricObject({
-			left: object.left,
-			top: object.top,
-			width,
-			height,
-			scaleX: object.scaleX,
-			scaleY: object.scaleY,
-			angle: object.angle,
-			flipX: object.flipX,
-			flipY: object.flipY,
-			originX: object.originX,
-			originY: object.originY,
-			opacity: layer.opacity,
-			visible: this.layerIsVisible(layer),
-			selectable: false,
-			evented: false,
-			objectCaching: false
-		});
+		const options = this.decorationOptions(layer, object);
+		const { width, height } = options;
+		const decoration: FabricObject = new this.fabric.FabricObject(options);
 		const mask = effectiveMask(layer, object);
 		const offset = shadowOffset(effect);
 		const color = shadowColor(effect);
@@ -2783,28 +2657,16 @@ export class OpenPostFabricAdapter {
 	private syncDecorationTransform(target: FabricObject): void {
 		if (!target.__imageEditorLayerID) return;
 		for (const decoration of this.decorationsByLayerID.get(target.__imageEditorLayerID) ?? []) {
-			decoration.set({
-				left: target.left,
-				top: target.top,
-				width: target.width,
-				height: target.height,
-				scaleX: target.scaleX,
-				scaleY: target.scaleY,
-				angle: target.angle,
-				flipX: target.flipX,
-				flipY: target.flipY,
-				originX: target.originX,
-				originY: target.originY
-			});
+			decoration.set(decorationTransform(target));
 			decoration.setCoords();
 		}
 	}
 
-	private syncObjectOrder(): void {
+	private syncObjectOrder(orderedLayers = imageEditorLayerRenderOrder(this.page.layers)): void {
 		if (!this.canvas) return;
 		if (this.backgroundObject) this.canvas.sendObjectToBack(this.backgroundObject);
 		let index = this.backgroundObject ? 1 : 0;
-		for (const layer of imageEditorLayerRenderOrder(this.page.layers)) {
+		for (const layer of orderedLayers) {
 			const object = this.objectByLayerID.get(layer.id);
 			if (object) this.canvas.moveObjectTo(object, index++);
 			for (const decoration of this.decorationsByLayerID.get(layer.id) ?? []) {
@@ -2832,20 +2694,11 @@ export class OpenPostFabricAdapter {
 	}
 
 	private usesAreaSelection(): boolean {
-		return [
-			'crop',
-			'eyedropper',
-			'marquee',
-			'ellipse_marquee',
-			'lasso',
-			'polygonal_lasso',
-			'magic_wand',
-			'pencil',
-			'eraser',
-			'magic_eraser',
-			'bucket',
-			'gradient'
-		].includes(this.interactionTool);
+		return (
+			this.interactionTool === 'crop' ||
+			this.interactionTool === 'eyedropper' ||
+			isPixelTool(this.interactionTool)
+		);
 	}
 
 	private layerCanBeSelected(layer: ImageEditorLayer): boolean {
@@ -3158,7 +3011,7 @@ export class OpenPostFabricAdapter {
 			image.__imageEditorGradeCanvas
 		);
 		if (!graded) {
-			this.onRenderError(layer.id);
+			this.callbacks.onRenderError?.(layer.id);
 			if (this.staticMode) throw new Error(`Color grading failed for layer ${layer.id}.`);
 			return;
 		}
@@ -3250,7 +3103,7 @@ export class OpenPostFabricAdapter {
 			this.page.color_grade
 		);
 		if (!rendered) {
-			this.onRenderError(this.page.id);
+			this.callbacks.onRenderError?.(this.page.id);
 			if (this.staticMode) throw new Error(`Color grading failed for page ${this.page.id}.`);
 			return;
 		}
@@ -3321,6 +3174,22 @@ interface ImageEditorRenderMask {
 	insetX: number;
 	insetY: number;
 	radius: number;
+}
+
+function decorationTransform(target: FabricObject) {
+	return {
+		left: target.left,
+		top: target.top,
+		width: target.width,
+		height: target.height,
+		scaleX: target.scaleX,
+		scaleY: target.scaleY,
+		angle: target.angle,
+		flipX: target.flipX,
+		flipY: target.flipY,
+		originX: target.originX,
+		originY: target.originY
+	};
 }
 
 function effectiveMask(layer: ImageEditorLayer, object: FabricObject): ImageEditorRenderMask {
@@ -3502,6 +3371,25 @@ function colorWithOpacity(color: string, opacity: number): string {
 	const blue = Number.parseInt(match[1].slice(4, 6), 16);
 	const colorOpacity = match[2] ? Number.parseInt(match[2], 16) / 255 : 1;
 	return `rgba(${red}, ${green}, ${blue}, ${clamp(opacity * colorOpacity, 0, 1)})`;
+}
+
+function textStyle(text: ImageEditorTextValue) {
+	return {
+		fontFamily: imageEditorTextFontFamily(text),
+		fontWeight: text.font_weight,
+		fontStyle: text.font_style,
+		underline: text.underline,
+		linethrough: text.strike,
+		splitByGrapheme: text.wrap === 'character',
+		fontSize: text.font_size,
+		fill: text.color,
+		textAlign: text.align,
+		lineHeight: text.line_height,
+		charSpacing: text.letter_spacing * 10,
+		stroke: text.stroke_color,
+		strokeWidth: text.stroke_width,
+		backgroundColor: text.highlight_color
+	};
 }
 
 function curvedTextContent(text: string): string {

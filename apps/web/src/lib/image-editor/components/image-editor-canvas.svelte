@@ -37,6 +37,8 @@
 		pixelMaskBounds,
 		polygonPixelMask,
 		rectanglePixelMask,
+		isAreaSelectionTool,
+		isPixelTool,
 		type SelectionBounds,
 		type SelectionPoint
 	} from '../selection';
@@ -80,11 +82,10 @@
 		loadLayerAlpha(): boolean;
 	}
 
-	type AreaSelectionTool = Extract<
+	type DragAreaSelectionTool = Exclude<
 		ImageEditorSelectionTool,
-		'marquee' | 'ellipse_marquee' | 'lasso' | 'polygonal_lasso'
+		'select' | 'magic_wand' | 'polygonal_lasso'
 	>;
-	type DragAreaSelectionTool = Exclude<AreaSelectionTool, 'polygonal_lasso'>;
 	type CanvasGestureTool = DragAreaSelectionTool | 'select' | 'pencil' | 'eraser' | 'gradient';
 	interface SelectionGesture {
 		tool: CanvasGestureTool;
@@ -509,28 +510,13 @@
 		}
 	});
 
-	function isAreaSelectionTool(tool = editor.activeTool): tool is AreaSelectionTool | 'magic_wand' {
-		return (
-			tool === 'marquee' ||
-			tool === 'ellipse_marquee' ||
-			tool === 'lasso' ||
-			tool === 'polygonal_lasso' ||
-			tool === 'magic_wand'
-		);
-	}
-
 	function isDragSelectionTool(tool = editor.activeTool): tool is DragAreaSelectionTool {
 		return tool === 'marquee' || tool === 'ellipse_marquee' || tool === 'lasso';
 	}
 
 	function usesCanvasSurface(): boolean {
 		return (
-			isAreaSelectionTool() ||
-			editor.activeTool === 'pencil' ||
-			editor.activeTool === 'eraser' ||
-			editor.activeTool === 'magic_eraser' ||
-			editor.activeTool === 'bucket' ||
-			editor.activeTool === 'gradient' ||
+			isPixelTool(editor.activeTool) ||
 			editor.activeTool === 'eyedropper' ||
 			editor.activeTool === 'zoom'
 		);
@@ -1186,17 +1172,7 @@
 		const startsOnPasteboard =
 			event.currentTarget === viewport && !targetsPasteboardChrome(event.target);
 		if (!startsOnStage && !(startsOnPasteboard && isDragSelectionTool(tool))) return false;
-		if (
-			(!isAreaSelectionTool(tool) &&
-				tool !== 'pencil' &&
-				tool !== 'eraser' &&
-				tool !== 'magic_eraser' &&
-				tool !== 'bucket' &&
-				tool !== 'gradient' &&
-				tool !== 'eyedropper') ||
-			!adapter ||
-			event.button !== 0
-		)
+		if ((!isPixelTool(tool) && tool !== 'eyedropper') || !adapter || event.button !== 0)
 			return false;
 		const point = documentPoint(event, startsOnStage ? 'reject' : 'allow');
 		if (!point) return false;
@@ -2465,7 +2441,7 @@
 				</Button>
 			</div>
 		{/if}
-		{#if isAreaSelectionTool() || editor.activeTool === 'pencil' || editor.activeTool === 'eraser' || editor.activeTool === 'magic_eraser' || editor.activeTool === 'bucket' || editor.activeTool === 'gradient'}
+		{#if isPixelTool(editor.activeTool)}
 			<div
 				class="absolute bottom-3 left-1/2 z-30 flex max-h-[calc(100%-1.5rem)] w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-start gap-0.5 overflow-y-auto rounded-lg border border-[var(--editor-border)] bg-[color-mix(in_oklch,var(--editor-canvas)_88%,transparent)] p-1 text-[var(--editor-text)] shadow-lg backdrop-blur sm:top-3 sm:bottom-auto [&>*]:max-w-full [&>*]:shrink-0 [@media(pointer:coarse)]:[&_button]:min-h-11 [@media(pointer:coarse)]:[&_button]:min-w-11"
 				data-testid="image-editor-selection-options"
@@ -2514,7 +2490,7 @@
 						{m.image_editor_polygonal_lasso_help()}
 					</span>
 				{/if}
-				{#if isAreaSelectionTool()}
+				{#if isAreaSelectionTool(editor.activeTool)}
 					<div
 						class="flex flex-wrap items-center gap-0.5"
 						role="group"

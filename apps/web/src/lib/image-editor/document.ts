@@ -447,26 +447,7 @@ export function validateImageEditorDocument(document: ImageEditorDocument): stri
 							!Number.isFinite(span.width) ||
 							span.width <= 0
 					) ||
-					(layer.paint.kind === 'gradient' &&
-						(!layer.paint.gradient ||
-							!['linear', 'radial', 'angle', 'reflected', 'diamond'].includes(
-								layer.paint.gradient.type
-							) ||
-							![
-								layer.paint.gradient.start.x,
-								layer.paint.gradient.start.y,
-								layer.paint.gradient.end.x,
-								layer.paint.gradient.end.y
-							].every(Number.isFinite) ||
-							layer.paint.gradient.stops.length < 2 ||
-							layer.paint.gradient.stops.length > 32 ||
-							layer.paint.gradient.stops.some(
-								(stop) =>
-									!Number.isFinite(stop.offset) ||
-									stop.offset < 0 ||
-									stop.offset > 1 ||
-									!HEX_COLOR.test(stop.color)
-							))))
+					(layer.paint.kind === 'gradient' && !imageEditorGradientIsValid(layer.paint.gradient)))
 			) {
 				errors.push(`${layer.name} has invalid paint data.`);
 			}

@@ -74,91 +74,39 @@ function finiteNumber(value: ShellStorageValue | undefined): number | undefined 
 }
 
 function booleanValue(value: ShellStorageValue | undefined): boolean | undefined {
-	if (value === true) return true;
-	if (value === false) return false;
-	return undefined;
+	return value === true || value === false ? value : undefined;
 }
 
 function stringValue(value: ShellStorageValue | undefined): string | undefined {
 	return String(value) === value ? String(value) : undefined;
 }
 
-function selectionMode(value: ShellStorageValue | undefined): ImageEditorSelectionMode | undefined {
-	switch (stringValue(value)) {
-		case 'replace':
-			return 'replace';
-		case 'add':
-			return 'add';
-		case 'subtract':
-			return 'subtract';
-		case 'intersect':
-			return 'intersect';
-		case 'toggle':
-			return 'toggle';
-		default:
-			return undefined;
-	}
-}
-
-function eyedropperTarget(
-	value: ShellStorageValue | undefined
-): ImageEditorColorTarget | undefined {
-	switch (stringValue(value)) {
-		case 'foreground':
-			return 'foreground';
-		case 'selected_fill':
-			return 'selected_fill';
-		case 'selected_stroke':
-			return 'selected_stroke';
-		case 'page_background':
-			return 'page_background';
-		default:
-			return undefined;
-	}
-}
-
-function gradientType(value: ShellStorageValue | undefined): ImageEditorGradientType | undefined {
-	switch (stringValue(value)) {
-		case 'linear':
-			return 'linear';
-		case 'radial':
-			return 'radial';
-		case 'angle':
-			return 'angle';
-		case 'reflected':
-			return 'reflected';
-		case 'diamond':
-			return 'diamond';
-		default:
-			return undefined;
-	}
-}
-
-function gridSize(value: ShellStorageValue | undefined): ImageEditorViewPreferences['gridSize'] {
-	switch (finiteNumber(value)) {
-		case 10:
-			return 10;
-		case 25:
-			return 25;
-		case 50:
-			return 50;
-		case 100:
-			return 100;
-		case 200:
-			return 200;
-		default:
-			return undefined;
-	}
+function choice<T extends string | number>(
+	value: ShellStorageValue | undefined,
+	options: readonly T[]
+): T | undefined {
+	return options.find((option) => option === value);
 }
 
 export function parseImageEditorToolPreferences(source: string): ImageEditorToolPreferences {
 	const values = parseEntries(source);
 	return {
-		selectionMode: selectionMode(values.get('selectionMode')),
+		selectionMode: choice(values.get('selectionMode'), [
+			'replace',
+			'add',
+			'subtract',
+			'intersect',
+			'toggle'
+		]),
 		magicSelectTolerance: finiteNumber(values.get('magicSelectTolerance')),
 		magicSelectContiguous: booleanValue(values.get('magicSelectContiguous')),
 		sampleAllLayers: booleanValue(values.get('sampleAllLayers')),
-		eyedropperTarget: eyedropperTarget(values.get('eyedropperTarget')),
+		eyedropperTarget: choice(values.get('eyedropperTarget'), [
+			'foreground',
+			'selected_fill',
+			'selected_stroke',
+			'page_background'
+		]),
 		pencilSize: finiteNumber(values.get('pencilSize')),
 		pencilRoughness: finiteNumber(values.get('pencilRoughness')),
 		pencilSmoothing: finiteNumber(values.get('pencilSmoothing')),
@@ -169,7 +117,13 @@ export function parseImageEditorToolPreferences(source: string): ImageEditorTool
 		bucketTolerance: finiteNumber(values.get('bucketTolerance')),
 		bucketContiguous: booleanValue(values.get('bucketContiguous')),
 		paintOpacity: finiteNumber(values.get('paintOpacity')),
-		gradientType: gradientType(values.get('gradientType')),
+		gradientType: choice(values.get('gradientType'), [
+			'linear',
+			'radial',
+			'angle',
+			'reflected',
+			'diamond'
+		]),
 		gradientReverse: booleanValue(values.get('gradientReverse'))
 	};
 }
@@ -192,7 +146,7 @@ export function parseImageEditorViewPreferences(source: string): ImageEditorView
 		guides: booleanValue(values.get('guides')),
 		grid: booleanValue(values.get('grid')),
 		snapToGrid: booleanValue(values.get('snapToGrid')),
-		gridSize: gridSize(values.get('gridSize'))
+		gridSize: choice(values.get('gridSize'), [10, 25, 50, 100, 200])
 	};
 }
 
@@ -220,10 +174,9 @@ export function parseImageEditorExportResumeLedger(source: string): ImageEditorE
 
 export function parseImageEditorTabMessage(value: ShellStorageValue): ImageEditorTabMessage {
 	const fields = valueEntries(value);
-	const typeValue = stringValue(fields.get('type'));
 	return {
 		tabID: stringValue(fields.get('tabID')),
-		type: typeValue === 'editing' || typeValue === 'saved' ? typeValue : undefined,
+		type: choice(fields.get('type'), ['editing', 'saved']),
 		revision: finiteNumber(fields.get('revision'))
 	};
 }

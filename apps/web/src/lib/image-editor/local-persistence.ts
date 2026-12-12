@@ -74,7 +74,7 @@ export function isLocalImageEditorDesignID(value: string): boolean {
 	return value.startsWith(LOCAL_DESIGN_PREFIX);
 }
 
-export async function openImageEditorDatabase(): Promise<IDBDatabase> {
+async function openImageEditorDatabase(): Promise<IDBDatabase> {
 	return await new Promise((resolve, reject) => {
 		const request = indexedDB.open(IMAGE_EDITOR_DB_NAME, DB_VERSION);
 		request.onupgradeneeded = () => {
@@ -104,6 +104,25 @@ export async function openImageEditorDatabase(): Promise<IDBDatabase> {
 	});
 }
 
+export async function imageEditorStoreRequest<T>(
+	name: typeof GUEST_DESIGN_STORE | typeof GUEST_MEDIA_STORE | typeof IMAGE_EDITOR_RECOVERY_STORE,
+	mode: 'readonly' | 'readwrite',
+	operation: (store: IDBObjectStore) => IDBRequest<T>
+): Promise<T> {
+	const db = await openImageEditorDatabase();
+	try {
+		return await new Promise<T>((resolve, reject) => {
+			const transaction = db.transaction(name, mode);
+			const request = operation(transaction.objectStore(name));
+			transaction.oncomplete = () => resolve(request.result);
+			transaction.onerror = () => reject(request.error ?? transaction.error);
+			transaction.onabort = () => reject(transaction.error);
+		});
+	} finally {
+		db.close();
+	}
+}
+
 export async function requestGuestImageEditorPersistence(): Promise<boolean | undefined> {
 	if (!navigator.storage?.persist) return undefined;
 	try {
@@ -113,34 +132,10 @@ export async function requestGuestImageEditorPersistence(): Promise<boolean | un
 	}
 }
 
-export async function createGuestImageEditorDesign(
-	preset: ImageEditorPreset,
-	title: string
+async function createGuestDesign(
+	document: ImageEditorDocument
 ): Promise<ImageEditorDocumentResponse> {
 	const now = new Date().toISOString();
-	const record: LocalImageEditorDesign = {
-		id: `${LOCAL_DESIGN_PREFIX}${crypto.randomUUID()}`,
-		revision: 1,
-		created_at: now,
-		updated_at: now,
-		document: { ...blankImageEditorDocument(preset), title }
-	};
-	await putGuestDesign(record);
-	return guestDesignResponse(record);
-}
-
-export async function createGuestImageEditorDesignFromTemplate(
-	template: ImageEditorTemplate,
-	title: string
-): Promise<ImageEditorDocumentResponse> {
-	const now = new Date().toISOString();
-	const document = cloneImageEditorDocument(template.document);
-	document.title = title;
-	document.brand_kit_id = undefined;
-	document.brand_kit_revision = 0;
-	document.pages = document.pages.map((page, index) =>
-		cloneImageEditorPage(page, page.name || `Page ${index + 1}`)
-	);
 	const record: LocalImageEditorDesign = {
 		id: `${LOCAL_DESIGN_PREFIX}${crypto.randomUUID()}`,
 		revision: 1,
@@ -152,10 +147,30 @@ export async function createGuestImageEditorDesignFromTemplate(
 	return guestDesignResponse(record);
 }
 
+export async function createGuestImageEditorDesign(
+	preset: ImageEditorPreset,
+	title: string
+): Promise<ImageEditorDocumentResponse> {
+	return createGuestDesign({ ...blankImageEditorDocument(preset), title });
+}
+
+export async function createGuestImageEditorDesignFromTemplate(
+	template: ImageEditorTemplate,
+	title: string
+): Promise<ImageEditorDocumentResponse> {
+	const document = cloneImageEditorDocument(template.document);
+	document.title = title;
+	document.brand_kit_id = undefined;
+	document.brand_kit_revision = 0;
+	document.pages = document.pages.map((page, index) =>
+		cloneImageEditorPage(page, page.name || `Page ${index + 1}`)
+	);
+	return createGuestDesign(document);
+}
+
 export async function createGuestImageEditorDesignFromDocument(
 	document: ImageEditorDocument
 ): Promise<ImageEditorDocumentResponse> {
-	const now = new Date().toISOString();
 	const imported = cloneImageEditorDocument(document);
 	imported.brand_kit_id = undefined;
 	imported.brand_kit_revision = 0;
@@ -163,15 +178,7 @@ export async function createGuestImageEditorDesignFromDocument(
 		page.preview_media_id = undefined;
 		page.latest_export_media_id = undefined;
 	}
-	const record: LocalImageEditorDesign = {
-		id: `${LOCAL_DESIGN_PREFIX}${crypto.randomUUID()}`,
-		revision: 1,
-		created_at: now,
-		updated_at: now,
-		document: imported
-	};
-	await putGuestDesign(record);
-	return guestDesignResponse(record);
+	return createGuestDesign(imported);
 }
 
 export async function createGuestImageEditorDesignFromImage(
@@ -298,14 +305,17 @@ export async function warmGuestImageEditorPreviewMedia(
 export async function deleteGuestImageEditorDesign(id: string): Promise<void> {
 	const media = await listGuestMediaRecords(id);
 	const db = await openImageEditorDatabase();
-	await new Promise<void>((resolve, reject) => {
-		const transaction = db.transaction([GUEST_DESIGN_STORE, GUEST_MEDIA_STORE], 'readwrite');
-		transaction.objectStore(GUEST_DESIGN_STORE).delete(id);
-		for (const item of media) transaction.objectStore(GUEST_MEDIA_STORE).delete(item.id);
-		transaction.oncomplete = () => resolve();
-		transaction.onerror = () => reject(transaction.error);
-	});
-	db.close();
+	try {
+		await new Promise<void>((resolve, reject) => {
+			const transaction = db.transaction([GUEST_DESIGN_STORE, GUEST_MEDIA_STORE], 'readwrite');
+			transaction.objectStore(GUEST_DESIGN_STORE).delete(id);
+			for (const item of media) transaction.objectStore(GUEST_MEDIA_STORE).delete(item.id);
+			transaction.oncomplete = () => resolve();
+			transaction.onerror = transaction.onabort = () => reject(transaction.error);
+		});
+	} finally {
+		db.close();
+	}
 	await Promise.all(
 		media.map(async (item) => {
 			releaseLocalImageEditorMedia(item.id);
@@ -428,37 +438,22 @@ async function storeGuestAsset(
 		record.storage = 'opfs';
 		record.blob = undefined;
 	}
-	const db = await openImageEditorDatabase();
 	try {
-		await new Promise<void>((resolve, reject) => {
-			const transaction = db.transaction(GUEST_MEDIA_STORE, 'readwrite');
-			transaction.objectStore(GUEST_MEDIA_STORE).put(record);
-			transaction.oncomplete = () => resolve();
-			transaction.onerror = () => reject(transaction.error);
-		});
+		await imageEditorStoreRequest(GUEST_MEDIA_STORE, 'readwrite', (store) => store.put(record));
 	} catch (cause) {
 		if (record.storage === 'opfs') await removeOPFSFile(id);
 		throw cause;
-	} finally {
-		db.close();
 	}
 	if (mediaGeneration === localImageEditorMediaGeneration(designID))
 		registerLocalImageEditorMedia(id, file, designID);
 	return guestMediaItem(record);
 }
 
-async function getGuestImageEditorMediaBlob(mediaID: string): Promise<Blob> {
+async function loadGuestMedia(mediaID: string) {
 	const record = await getGuestMediaRecord(mediaID);
-	if (!record) throw new Error(m.image_editor_public_image_missing());
-	const mediaGeneration = localImageEditorMediaGeneration(record.design_id);
-	const blob = await guestMediaBlob(record);
-	if (!blob) throw new Error(m.image_editor_public_image_missing());
-	if (
-		mediaGeneration === localImageEditorMediaGeneration(record.design_id) &&
-		!localImageEditorMediaURL(mediaID)
-	)
-		registerLocalImageEditorMedia(mediaID, blob, record.design_id);
-	return blob;
+	const blob = record && (await guestMediaBlob(record));
+	if (!record || !blob) throw new Error(m.image_editor_public_image_missing());
+	return { record, blob };
 }
 
 export async function getGuestImageEditorMediaForMigration(mediaID: string): Promise<{
@@ -468,10 +463,9 @@ export async function getGuestImageEditorMediaForMigration(mediaID: string): Pro
 	provenance?: StockMediaProvenance;
 	assetKind: 'brand_font' | 'library';
 }> {
-	const record = await getGuestMediaRecord(mediaID);
-	if (!record) throw new Error(m.image_editor_public_image_missing());
+	const { record, blob } = await loadGuestMedia(mediaID);
 	return {
-		blob: await getGuestImageEditorMediaBlob(mediaID),
+		blob,
 		name: record.name,
 		mimeType: record.mime_type,
 		provenance: record.provenance,
@@ -545,57 +539,21 @@ export function replaceGuestImageEditorMediaIDs(
 }
 
 async function putGuestDesign(record: LocalImageEditorDesign): Promise<void> {
-	const db = await openImageEditorDatabase();
-	await new Promise<void>((resolve, reject) => {
-		const transaction = db.transaction(GUEST_DESIGN_STORE, 'readwrite');
-		transaction.objectStore(GUEST_DESIGN_STORE).put(record);
-		transaction.oncomplete = () => resolve();
-		transaction.onerror = () => reject(transaction.error);
-	});
-	db.close();
+	await imageEditorStoreRequest(GUEST_DESIGN_STORE, 'readwrite', (store) => store.put(record));
 }
 
-async function getGuestDesign(id: string): Promise<LocalImageEditorDesign | null> {
-	const db = await openImageEditorDatabase();
-	const record = await new Promise<LocalImageEditorDesign | undefined>((resolve, reject) => {
-		const request: IDBRequest<LocalImageEditorDesign | undefined> = db
-			.transaction(GUEST_DESIGN_STORE)
-			.objectStore(GUEST_DESIGN_STORE)
-			.get(id);
-		request.onsuccess = () => resolve(request.result);
-		request.onerror = () => reject(request.error);
-	});
-	db.close();
-	return record ?? null;
+function getGuestDesign(id: string): Promise<LocalImageEditorDesign | undefined> {
+	return imageEditorStoreRequest(GUEST_DESIGN_STORE, 'readonly', (store) => store.get(id));
 }
 
-async function listGuestMediaRecords(designID: string): Promise<LocalImageEditorMedia[]> {
-	const db = await openImageEditorDatabase();
-	const records = await new Promise<LocalImageEditorMedia[]>((resolve, reject) => {
-		const index = db
-			.transaction(GUEST_MEDIA_STORE)
-			.objectStore(GUEST_MEDIA_STORE)
-			.index('design_id');
-		const request: IDBRequest<LocalImageEditorMedia[]> = index.getAll(designID);
-		request.onsuccess = () => resolve(request.result ?? []);
-		request.onerror = () => reject(request.error);
-	});
-	db.close();
-	return records;
+function listGuestMediaRecords(designID: string): Promise<LocalImageEditorMedia[]> {
+	return imageEditorStoreRequest(GUEST_MEDIA_STORE, 'readonly', (store) =>
+		store.index('design_id').getAll(designID)
+	);
 }
 
-async function getGuestMediaRecord(id: string): Promise<LocalImageEditorMedia | null> {
-	const db = await openImageEditorDatabase();
-	const record = await new Promise<LocalImageEditorMedia | undefined>((resolve, reject) => {
-		const request: IDBRequest<LocalImageEditorMedia | undefined> = db
-			.transaction(GUEST_MEDIA_STORE)
-			.objectStore(GUEST_MEDIA_STORE)
-			.get(id);
-		request.onsuccess = () => resolve(request.result);
-		request.onerror = () => reject(request.error);
-	});
-	db.close();
-	return record ?? null;
+function getGuestMediaRecord(id: string): Promise<LocalImageEditorMedia | undefined> {
+	return imageEditorStoreRequest(GUEST_MEDIA_STORE, 'readonly', (store) => store.get(id));
 }
 
 async function warmGuestImageEditorMedia(document: ImageEditorDocument): Promise<string[]> {
@@ -622,7 +580,7 @@ async function warmGuestImageEditorMedia(document: ImageEditorDocument): Promise
 		)
 			continue;
 		try {
-			const blob = await getGuestImageEditorMediaBlob(text.font_asset_id);
+			const { blob } = await loadGuestMedia(text.font_asset_id);
 			await loadImageEditorTextFont(text, blob);
 		} catch {
 			missing.add(text.font_asset_id);
@@ -632,16 +590,20 @@ async function warmGuestImageEditorMedia(document: ImageEditorDocument): Promise
 }
 
 async function warmGuestMediaRecord(record: LocalImageEditorMedia): Promise<void> {
-	if (localImageEditorMediaURL(record.id)) return;
-	const mediaGeneration = localImageEditorMediaGeneration(record.design_id);
-	const blob = await guestMediaBlob(record);
-	if (blob && mediaGeneration === localImageEditorMediaGeneration(record.design_id))
-		registerLocalImageEditorMedia(record.id, blob, record.design_id);
+	if (!localImageEditorMediaURL(record.id)) await guestMediaBlob(record);
 }
 
 async function guestMediaBlob(record: LocalImageEditorMedia): Promise<Blob | null> {
-	if (record.storage === 'indexeddb') return record.blob ?? null;
-	return await readOPFSFile(record.id);
+	const generation = localImageEditorMediaGeneration(record.design_id);
+	const blob =
+		record.storage === 'indexeddb' ? (record.blob ?? null) : await readOPFSFile(record.id);
+	if (
+		blob &&
+		generation === localImageEditorMediaGeneration(record.design_id) &&
+		!localImageEditorMediaURL(record.id)
+	)
+		registerLocalImageEditorMedia(record.id, blob, record.design_id);
+	return blob;
 }
 
 function guestDesignResponse(record: LocalImageEditorDesign): ImageEditorDocumentResponse {

@@ -117,8 +117,7 @@
 	import {
 		IMAGE_EDITOR_ALIGN_ACTIONS,
 		imageEditorAlignActionEnabled,
-		runImageEditorAlignAction,
-		type ImageEditorAlignAction
+		runImageEditorAlignAction
 	} from '../layer-align';
 	import { m } from '#lib/paraglide/messages.js';
 	import { startImageEditorMetric } from '../telemetry';
@@ -136,7 +135,7 @@
 		type ImageEditorCompactMenuCategory,
 		type ImageEditorCommandDescriptor,
 		type ImageEditorCommandID,
-		type ImageEditorCommandRailSlot
+		type ImageEditorCommandMobileGroup
 	} from '../commands';
 	import {
 		createImageEditorProjectArchive,
@@ -414,22 +413,18 @@
 	let pixelSelectionActions = $state.raw<PixelSelectionActions | null>(null);
 	let statusAnnouncement = $state('');
 	let suppressSavedAnnouncementUntil = 0;
-	type SelectSlotTool = Extract<
-		ImageEditorTool,
-		'select' | 'marquee' | 'ellipse_marquee' | 'lasso' | 'polygonal_lasso' | 'magic_wand'
-	>;
-	type DrawSlotTool = Extract<
-		ImageEditorTool,
-		'pencil' | 'eraser' | 'magic_eraser' | 'bucket' | 'gradient'
-	>;
-	type ViewSlotTool = Extract<ImageEditorTool, 'hand' | 'zoom'>;
-	let selectSlotTool = $state<SelectSlotTool>('select');
-	let drawSlotTool = $state<DrawSlotTool>('pencil');
-	let viewSlotTool = $state<ViewSlotTool>('hand');
+	type RailFamilySlot = 'select' | 'draw' | 'view';
+	const railTools = $state<Record<RailFamilySlot, ImageEditorTool>>({
+		select: 'select',
+		draw: 'pencil',
+		view: 'hand'
+	});
 	let shapeSlotKind = $state<'rectangle' | 'rounded_rectangle' | 'ellipse' | 'line'>('rectangle');
-	let mobileSelectTool = $state<ImageEditorTool>('select');
-	let mobileDrawTool = $state<ImageEditorTool>('pencil');
-	let mobileRetouchTool = $state<ImageEditorTool>('eraser');
+	const mobileTools = $state<Record<ImageEditorCommandMobileGroup, ImageEditorTool>>({
+		select: 'select',
+		draw: 'pencil',
+		retouch: 'eraser'
+	});
 	let inspectorPanelWidth = $state(320);
 	let layersPanelHeight = $state(160);
 	let layersPanelUserSized = $state(false);
@@ -542,23 +537,14 @@
 			const tools = parseImageEditorToolPreferences(
 				localStorage.getItem('openpost-image-editor-tools-v1') || '{}'
 			);
-			if (
-				tools.selectionMode &&
-				['replace', 'add', 'subtract', 'intersect'].includes(tools.selectionMode)
-			)
+			if (tools.selectionMode && tools.selectionMode !== 'toggle')
 				editor.selectionMode = tools.selectionMode;
 			if (tools.magicSelectTolerance !== undefined)
 				editor.magicSelectTolerance = Math.max(0, Math.min(255, tools.magicSelectTolerance));
 			if (tools.magicSelectContiguous !== undefined)
 				editor.magicSelectContiguous = tools.magicSelectContiguous;
 			if (tools.sampleAllLayers !== undefined) editor.sampleAllLayers = tools.sampleAllLayers;
-			if (
-				tools.eyedropperTarget &&
-				['foreground', 'selected_fill', 'selected_stroke', 'page_background'].includes(
-					tools.eyedropperTarget
-				)
-			)
-				editor.eyedropperTarget = tools.eyedropperTarget;
+			if (tools.eyedropperTarget) editor.eyedropperTarget = tools.eyedropperTarget;
 			if (tools.pencilSize !== undefined)
 				editor.pencilSize = Math.max(1, Math.min(512, tools.pencilSize));
 			if (tools.pencilRoughness !== undefined)
@@ -577,14 +563,10 @@
 			if (tools.bucketContiguous !== undefined) editor.bucketContiguous = tools.bucketContiguous;
 			if (tools.paintOpacity !== undefined)
 				editor.paintOpacity = Math.max(0, Math.min(1, tools.paintOpacity));
-			if (
-				tools.gradientType &&
-				['linear', 'radial', 'angle', 'reflected', 'diamond'].includes(tools.gradientType)
-			)
-				editor.gradientType = tools.gradientType;
+			if (tools.gradientType) editor.gradientType = tools.gradientType;
 			if (tools.gradientReverse !== undefined) editor.gradientReverse = tools.gradientReverse;
 		} catch {
-			// Invalid tool preferences fall back to tested defaults.
+			// Ignore corrupt or unavailable local storage.
 		} finally {
 			toolPreferencesReady = true;
 		}
@@ -1522,10 +1504,6 @@
 
 	function setTool(tool: ImageEditorTool): void {
 		if (editor.floatingPixelSelection) editor.commitFloatingPixelSelection();
-		if (tool === 'shape') {
-			insertShape(shapeSlotKind);
-			return;
-		}
 		if (
 			tool === 'crop' &&
 			!editor.selectedLayers.some(
@@ -1536,29 +1514,10 @@
 		assetOverlayOpen = false;
 		editor.activeTool = tool;
 		editor.backgroundImagePickerActive = false;
-		if (
-			[
-				'select',
-				'marquee',
-				'ellipse_marquee',
-				'lasso',
-				'polygonal_lasso',
-				'magic_wand',
-				'eyedropper',
-				'hand'
-			].includes(tool)
-		) {
-			mobileSelectTool = tool;
-		}
-		if (['text', 'pencil', 'bucket', 'gradient'].includes(tool)) mobileDrawTool = tool;
-		if (['crop', 'eraser', 'magic_eraser'].includes(tool)) mobileRetouchTool = tool;
-		if (isSelectSlotTool(tool)) selectSlotTool = tool;
-		if (isDrawSlotTool(tool)) drawSlotTool = tool;
-		if (isViewSlotTool(tool)) viewSlotTool = tool;
-		if (tool === 'image' || tool === 'camera') {
-			editor.leftPanel = 'media';
-			if (window.innerWidth < 1024) mobileSheet = 'assets';
-		}
+		const command = IMAGE_EDITOR_COMMANDS.find((candidate) => candidate.tool === tool);
+		const slot = command?.railSlot;
+		if (slot === 'select' || slot === 'draw' || slot === 'view') railTools[slot] = tool;
+		if (command?.mobileGroup && tool !== 'zoom') mobileTools[command.mobileGroup] = tool;
 	}
 
 	function insertShape(kind: typeof shapeSlotKind): void {
@@ -1803,7 +1762,10 @@
 			statusAnnouncement = commandDisabledReason(command);
 			return;
 		}
-		commandHandlers[command]();
+		const descriptor = imageEditorCommand(command);
+		if (descriptor.category !== 'tools') commandHandlers[descriptor.id]();
+		else if (descriptor.tool === 'shape') insertShape(shapeSlotKind);
+		else setTool(descriptor.tool);
 	}
 
 	const commandHandlers = {
@@ -1863,25 +1825,8 @@
 		toggle_snap_grid: () => setViewOption('snapToGrid', !editor.snapToGrid),
 		clear_guides: () => editor.clearGuides(),
 		add_guide: () => (guideDialogOpen = true),
-		open_help: () => (helpDialogOpen = true),
-		tool_select: () => setTool('select'),
-		tool_marquee: () => setTool('marquee'),
-		tool_ellipse_marquee: () => setTool('ellipse_marquee'),
-		tool_lasso: () => setTool('lasso'),
-		tool_polygonal_lasso: () => setTool('polygonal_lasso'),
-		tool_magic_wand: () => setTool('magic_wand'),
-		tool_crop: () => setTool('crop'),
-		tool_eyedropper: () => setTool('eyedropper'),
-		tool_text: () => setTool('text'),
-		tool_shape: () => insertShape(shapeSlotKind),
-		tool_pencil: () => setTool('pencil'),
-		tool_eraser: () => setTool('eraser'),
-		tool_magic_eraser: () => setTool('magic_eraser'),
-		tool_bucket: () => setTool('bucket'),
-		tool_gradient: () => setTool('gradient'),
-		tool_hand: () => setTool('hand'),
-		tool_zoom: () => setTool('zoom')
-	} satisfies Record<ImageEditorCommandID, () => void>;
+		open_help: () => (helpDialogOpen = true)
+	} satisfies Record<Exclude<ImageEditorCommandID, `tool_${string}`>, () => void>;
 
 	provideColorPickerPalette({
 		get brandColors() {
@@ -1896,14 +1841,14 @@
 	});
 
 	provideImageEditorCommands({
-		execute: (id) => executeEditorCommand(id),
-		enabled: (id) => commandEnabled(id),
-		label: (id) => commandMenuLabel(id),
-		shortcut: (id) => commandShortcut(id),
+		execute: executeEditorCommand,
+		enabled: commandEnabled,
+		label: commandMenuLabel,
+		shortcut: commandShortcut,
 		disabledReason: (id) => (commandEnabled(id) ? '' : commandDisabledReason(id))
 	});
 
-	// Help lists only commands that have a shortcut, grouped like the menubar.
+	const compactCommands = imageEditorCommandsForCompactMenu();
 	const shortcutHelpGroups = (['file', 'edit', 'layer', 'select', 'view', 'tools'] as const)
 		.map((category) => ({
 			category,
@@ -1912,12 +1857,6 @@
 			)
 		}))
 		.filter((group) => group.commands.length > 0);
-
-	const layerAlignActions = IMAGE_EDITOR_ALIGN_ACTIONS;
-	const layerAlignEnabled = (action: ImageEditorAlignAction) =>
-		imageEditorAlignActionEnabled(editor, action);
-	const runLayerAlignAction = (action: ImageEditorAlignAction) =>
-		runImageEditorAlignAction(editor, action);
 
 	function commandEnabled(id: ImageEditorCommandID): boolean {
 		if (isRasterCommand(id))
@@ -2029,7 +1968,6 @@
 		return '';
 	}
 
-	// The command palette lists this design's commands first.
 	$effect(() =>
 		registerCommandProvider(
 			'image-editor',
@@ -2057,81 +1995,81 @@
 	}
 
 	function commandShortcut(id: ImageEditorCommandID): string {
-		const command = IMAGE_EDITOR_COMMANDS.find((candidate) => candidate.id === id);
-		return command ? imageEditorShortcutLabel(command) : '';
+		return imageEditorShortcutLabel(imageEditorCommand(id));
 	}
 
+	const commandLabels = {
+		save: m.common_save,
+		save_to_openpost: m.common_save_to_openpost,
+		version_history: m.common_version_history,
+		create_checkpoint: m.common_create_checkpoint,
+		save_template: m.image_editor_save_template,
+		resize_design: m.image_editor_resize_design,
+		resize_into_copies: m.image_editor_magic_resize_command,
+		export_project: m.image_editor_export_project,
+		import_project: m.image_editor_import_project,
+		export_design: m.common_export,
+		undo: m.common_undo,
+		redo: m.common_redo,
+		duplicate: m.common_duplicate,
+		group: m.image_editor_group,
+		ungroup: m.image_editor_ungroup,
+		rasterize: m.image_editor_rasterize,
+		merge_down: m.image_editor_merge_down,
+		merge_selected: m.image_editor_merge_selected,
+		flatten_page: m.image_editor_flatten_page,
+		remove_background: m.common_remove_background,
+		cut_out_subject: m.image_editor_cut_out_subject,
+		fill_page: m.image_editor_fill_page,
+		bring_to_front: m.image_editor_bring_front,
+		bring_forward: m.image_editor_bring_forward,
+		send_backward: m.image_editor_send_backward,
+		send_to_back: m.image_editor_send_back,
+		toggle_visibility: m.common_hide,
+		toggle_lock: m.image_editor_lock,
+		select_all: m.common_select_all,
+		deselect: m.image_editor_deselect_pixels,
+		selection_invert: m.image_editor_selection_invert,
+		selection_expand: m.image_editor_selection_expand,
+		selection_contract: m.image_editor_selection_contract,
+		selection_from_layer_alpha: m.image_editor_selection_from_layer_alpha,
+		copy: m.common_copy,
+		cut: m.common_cut,
+		paste: m.common_paste,
+		delete: m.common_delete,
+		fit_canvas: m.image_editor_fit_canvas,
+		zoom_100: m.common_zoom_to_100,
+		focus_canvas: m.image_editor_focused_canvas,
+		toggle_inspector: m.image_editor_toggle_inspector,
+		toggle_snapping: m.image_editor_snapping,
+		toggle_rulers: m.image_editor_rulers,
+		toggle_guides: m.image_editor_guides,
+		toggle_grid: m.video_editor_background_preset_pattern_grid,
+		toggle_snap_grid: m.image_editor_snap_grid,
+		clear_guides: m.image_editor_clear_guides,
+		add_guide: m.image_editor_add_guide_ellipsis,
+		open_help: m.image_editor_help_open,
+		tool_select: m.image_editor_select_objects,
+		tool_marquee: m.image_editor_rectangle_select,
+		tool_ellipse_marquee: m.image_editor_ellipse_select,
+		tool_lasso: m.image_editor_lasso_select,
+		tool_polygonal_lasso: m.image_editor_polygonal_lasso_select,
+		tool_magic_wand: m.image_editor_magic_select,
+		tool_crop: m.image_editor_crop,
+		tool_eyedropper: m.image_editor_eyedropper,
+		tool_text: m.video_editor_tool_text,
+		tool_shape: m.image_editor_shape_kind,
+		tool_pencil: m.image_editor_pencil,
+		tool_eraser: m.image_editor_erase,
+		tool_magic_eraser: m.image_editor_magic_erase,
+		tool_bucket: m.image_editor_paint_bucket,
+		tool_gradient: m.common_gradient,
+		tool_hand: m.image_editor_hand,
+		tool_zoom: m.common_zoom
+	} satisfies Record<ImageEditorCommandID, () => string>;
+
 	function commandLabel(id: ImageEditorCommandID): string {
-		const labels = {
-			save: m.common_save(),
-			save_to_openpost: m.common_save_to_openpost(),
-			version_history: m.common_version_history(),
-			create_checkpoint: m.common_create_checkpoint(),
-			save_template: m.image_editor_save_template(),
-			resize_design: m.image_editor_resize_design(),
-			resize_into_copies: m.image_editor_magic_resize_command(),
-			export_project: m.image_editor_export_project(),
-			import_project: m.image_editor_import_project(),
-			export_design: m.common_export(),
-			undo: m.common_undo(),
-			redo: m.common_redo(),
-			duplicate: m.common_duplicate(),
-			group: m.image_editor_group(),
-			ungroup: m.image_editor_ungroup(),
-			rasterize: m.image_editor_rasterize(),
-			merge_down: m.image_editor_merge_down(),
-			merge_selected: m.image_editor_merge_selected(),
-			flatten_page: m.image_editor_flatten_page(),
-			remove_background: m.common_remove_background(),
-			cut_out_subject: m.image_editor_cut_out_subject(),
-			fill_page: m.image_editor_fill_page(),
-			bring_to_front: m.image_editor_bring_front(),
-			bring_forward: m.image_editor_bring_forward(),
-			send_backward: m.image_editor_send_backward(),
-			send_to_back: m.image_editor_send_back(),
-			toggle_visibility: m.common_hide(),
-			toggle_lock: m.image_editor_lock(),
-			select_all: m.common_select_all(),
-			deselect: m.image_editor_deselect_pixels(),
-			selection_invert: m.image_editor_selection_invert(),
-			selection_expand: m.image_editor_selection_expand(),
-			selection_contract: m.image_editor_selection_contract(),
-			selection_from_layer_alpha: m.image_editor_selection_from_layer_alpha(),
-			copy: m.common_copy(),
-			cut: m.common_cut(),
-			paste: m.common_paste(),
-			delete: m.common_delete(),
-			fit_canvas: m.image_editor_fit_canvas(),
-			zoom_100: m.common_zoom_to_100(),
-			focus_canvas: m.image_editor_focused_canvas(),
-			toggle_inspector: m.image_editor_toggle_inspector(),
-			toggle_snapping: m.image_editor_snapping(),
-			toggle_rulers: m.image_editor_rulers(),
-			toggle_guides: m.image_editor_guides(),
-			toggle_grid: m.video_editor_background_preset_pattern_grid(),
-			toggle_snap_grid: m.image_editor_snap_grid(),
-			clear_guides: m.image_editor_clear_guides(),
-			add_guide: m.image_editor_add_guide_ellipsis(),
-			open_help: m.image_editor_help_open(),
-			tool_select: m.image_editor_select_objects(),
-			tool_marquee: m.image_editor_rectangle_select(),
-			tool_ellipse_marquee: m.image_editor_ellipse_select(),
-			tool_lasso: m.image_editor_lasso_select(),
-			tool_polygonal_lasso: m.image_editor_polygonal_lasso_select(),
-			tool_magic_wand: m.image_editor_magic_select(),
-			tool_crop: m.image_editor_crop(),
-			tool_eyedropper: m.image_editor_eyedropper(),
-			tool_text: m.video_editor_tool_text(),
-			tool_shape: m.image_editor_shape_kind(),
-			tool_pencil: m.image_editor_pencil(),
-			tool_eraser: m.image_editor_erase(),
-			tool_magic_eraser: m.image_editor_magic_erase(),
-			tool_bucket: m.image_editor_paint_bucket(),
-			tool_gradient: m.common_gradient(),
-			tool_hand: m.image_editor_hand(),
-			tool_zoom: m.common_zoom()
-		} satisfies Record<ImageEditorCommandID, string>;
-		return labels[id];
+		return commandLabels[id]();
 	}
 
 	function commandVisible(command: ImageEditorCommandDescriptor): boolean {
@@ -2177,7 +2115,7 @@
 		return commandLabel(id);
 	}
 
-	function compactCommandCategoryLabel(category: CompactMenuSection): string {
+	function commandCategoryLabel(category: CompactMenuSection): string {
 		if (category === 'file') return m.image_editor_file();
 		if (category === 'view') return m.image_editor_view();
 		if (category === 'help') return m.common_help();
@@ -2467,7 +2405,6 @@
 		['tool_crop', { kind: 'protected', role: 'editor-crop' }],
 		['tool_eyedropper', { kind: 'protected', role: 'editor-eyedropper' }],
 		['tool_text', { kind: 'protected', role: 'editor-text' }],
-		// Vector shape tool glyph (see icons/MIGRATION.md).
 		['tool_shape', { kind: 'protected', role: 'editor-shapes' }],
 		['tool_pencil', { kind: 'theme', role: 'edit' }],
 		['tool_bucket', { kind: 'protected', role: 'editor-fill' }],
@@ -2482,49 +2419,6 @@
 		slot: command.railSlot!,
 		command
 	}));
-
-	function mobileToolCommands(group: 'select' | 'draw' | 'retouch') {
-		return imageEditorCommandsForMobileGroup(group);
-	}
-
-	function railSlotCommands(slot: ImageEditorCommandRailSlot) {
-		return imageEditorCommandsForRailSlot(slot);
-	}
-
-	type RailFamilySlot = 'select' | 'draw' | 'view';
-
-	function railSlotTool(slot: RailFamilySlot): ImageEditorTool {
-		if (slot === 'select') return selectSlotTool;
-		if (slot === 'draw') return drawSlotTool;
-		return viewSlotTool;
-	}
-
-	function railSlotActive(slot: RailFamilySlot, tool: ImageEditorTool): boolean {
-		return railSlotCommands(slot).some((command) => command.tool === tool);
-	}
-
-	function commandTool(command: ImageEditorCommandDescriptor): ImageEditorTool {
-		return command.tool ?? 'select';
-	}
-
-	function isSelectSlotTool(tool: ImageEditorTool): tool is SelectSlotTool {
-		return [
-			'select',
-			'marquee',
-			'ellipse_marquee',
-			'lasso',
-			'polygonal_lasso',
-			'magic_wand'
-		].includes(tool);
-	}
-
-	function isDrawSlotTool(tool: ImageEditorTool): tool is DrawSlotTool {
-		return ['pencil', 'eraser', 'magic_eraser', 'bucket', 'gradient'].includes(tool);
-	}
-
-	function isViewSlotTool(tool: ImageEditorTool): tool is ViewSlotTool {
-		return tool === 'hand' || tool === 'zoom';
-	}
 </script>
 
 <svelte:head><title>{editor.document?.title ?? initial.document.title}</title></svelte:head>
@@ -2537,13 +2431,109 @@
 	{/if}
 {/snippet}
 
+{#snippet toolMenu(commands: ImageEditorCommandDescriptor[], showReason: boolean)}
+	{#each commands as command (command.id)}
+		{@const CommandIcon = commandIcons.get(command.id) ?? fallbackToolGlyph}
+		<DropdownMenu.Item
+			onclick={() => executeEditorCommand(command.id)}
+			disabled={!commandEnabled(command.id)}
+			reason={showReason ? commandDisabledReason(command.id) || undefined : undefined}
+		>
+			{@render toolGlyph(CommandIcon)}{commandLabel(command.id)}
+			<span class="ms-auto text-xs text-muted-foreground">{commandShortcut(command.id)}</span>
+		</DropdownMenu.Item>
+	{/each}
+{/snippet}
+
+{#snippet mobileToolFamily(group: ImageEditorCommandMobileGroup, label: string, glyph: ToolGlyph)}
+	{@const commands = imageEditorCommandsForMobileGroup(group)}
+	<ToolFamilyButton
+		{label}
+		active={editor.activeTool !== 'zoom' &&
+			editor.activeTool !== 'shape' &&
+			commands.some((command) => command.tool === editor.activeTool)}
+		disabled={group === 'retouch' && !editor.canEdit}
+		layout="bottom"
+		onclick={() => setTool(mobileTools[group])}
+	>
+		{#snippet icon()}
+			{@render toolGlyph(glyph)}
+			<span class="max-w-full truncate">{label}</span>
+		{/snippet}
+		{#snippet menu()}
+			{@render toolMenu(commands, true)}
+			{#if group === 'retouch'}
+				<DropdownMenu.Item
+					onclick={() => removeBackground()}
+					disabled={!editor.selectedLayers[0]?.image}
+				>
+					<ProtectedIcon icon="editor-effects" />{m.common_remove_background()}
+				</DropdownMenu.Item>
+
+				<DropdownMenu.Item
+					onclick={() => removeBackground(false, true)}
+					disabled={!editor.selectedLayers[0]?.image}
+				>
+					<ProtectedIcon icon="editor-effects" />{m.image_editor_cut_out_subject()}
+				</DropdownMenu.Item>
+			{/if}
+		{/snippet}
+	</ToolFamilyButton>
+{/snippet}
+
+{#snippet shapeTool(id: ImageEditorCommandID, layout: 'rail' | 'bottom')}
+	<ToolFamilyButton
+		label={commandLabel(id)}
+		active={editor.activeTool === 'shape'}
+		disabled={!commandEnabled(id)}
+		reason={commandDisabledReason(id)}
+		shortcut={layout === 'rail' ? commandShortcut(id) : ''}
+		{layout}
+		onclick={() => executeEditorCommand(id)}
+	>
+		{#snippet icon()}
+			{#if shapeSlotKind === 'line'}
+				<ProtectedIcon icon="editor-path" />
+			{:else if shapeSlotKind === 'rounded_rectangle'}
+				<ProtectedIcon icon="editor-shape-rounded-rectangle" />
+			{:else if shapeSlotKind === 'ellipse'}
+				<ProtectedIcon icon="editor-shape-ellipse" />
+			{:else}
+				<ProtectedIcon icon="editor-shape-rectangle" />
+			{/if}
+			{#if layout === 'bottom'}
+				<span class="max-w-full truncate">{commandLabel(id)}</span>
+			{/if}
+		{/snippet}
+		{#snippet menu()}
+			<DropdownMenu.Item onclick={() => insertShape('rectangle')}>
+				<ProtectedIcon icon="editor-shape-rectangle" />
+				{m.common_rectangle()}
+				<span class="ms-auto text-xs text-muted-foreground">U</span>
+			</DropdownMenu.Item>
+			<DropdownMenu.Item onclick={() => insertShape('rounded_rectangle')}>
+				<ProtectedIcon icon="editor-shape-rounded-rectangle" />
+				{m.image_editor_rounded_rectangle()}
+			</DropdownMenu.Item>
+			<DropdownMenu.Item onclick={() => insertShape('ellipse')}>
+				<ProtectedIcon icon="editor-shape-ellipse" />
+				{m.common_ellipse()}
+			</DropdownMenu.Item>
+			<DropdownMenu.Item onclick={() => insertShape('line')}>
+				<ProtectedIcon icon="editor-path" />
+				{m.image_editor_line()}
+			</DropdownMenu.Item>
+		{/snippet}
+	</ToolFamilyButton>
+{/snippet}
+
 {#snippet railSlotFamily(slot: RailFamilySlot, layout: 'rail' | 'bottom')}
-	{@const commands = railSlotCommands(slot)}
-	{@const current = commands.find((command) => command.tool === railSlotTool(slot)) ?? commands[0]!}
+	{@const commands = imageEditorCommandsForRailSlot(slot)}
+	{@const current = commands.find((command) => command.tool === railTools[slot]) ?? commands[0]!}
 	{@const CurrentIcon = commandIcons.get(current.id) ?? fallbackToolGlyph}
 	<ToolFamilyButton
 		label={commandLabel(current.id)}
-		active={railSlotActive(slot, editor.activeTool)}
+		active={commands.some((command) => command.tool === editor.activeTool)}
 		disabled={!commandEnabled(current.id)}
 		reason={commandDisabledReason(current.id)}
 		shortcut={layout === 'rail' ? commandShortcut(current.id) : ''}
@@ -2557,16 +2547,7 @@
 			{/if}
 		{/snippet}
 		{#snippet menu()}
-			{#each commands as command (command.id)}
-				{@const CommandIcon = commandIcons.get(command.id) ?? fallbackToolGlyph}
-				<DropdownMenu.Item
-					onclick={() => executeEditorCommand(command.id)}
-					disabled={!commandEnabled(command.id)}
-				>
-					{@render toolGlyph(CommandIcon)}{commandLabel(command.id)}
-					<span class="ms-auto text-xs text-muted-foreground">{commandShortcut(command.id)}</span>
-				</DropdownMenu.Item>
-			{/each}
+			{@render toolMenu(commands, false)}
 		{/snippet}
 	</ToolFamilyButton>
 {/snippet}
@@ -2645,87 +2626,49 @@
 					{/each}
 				</EditorTitleMenu>
 				{#if desktopViewport.current}
-					<Menubar.Menu value="edit">
-						<Menubar.Trigger>{m.image_editor_edit()}</Menubar.Trigger>
-						<Menubar.Content class="min-w-44">
-							{#each imageEditorCommandsForCategory('edit') as command (command.id)}
-								{#if command.separatorBefore}<Menubar.Separator />{/if}
-								<Menubar.Item
-									onSelect={() => executeEditorCommand(command.id)}
-									disabled={!commandEnabled(command.id)}
-									reason={commandDisabledReason(command.id) || undefined}
-								>
-									{commandMenuLabel(command.id)}
-									<Menubar.Shortcut>{commandShortcut(command.id)}</Menubar.Shortcut>
-								</Menubar.Item>
-							{/each}
-						</Menubar.Content>
-					</Menubar.Menu>
-					<Menubar.Menu value="layer">
-						<Menubar.Trigger>{m.image_editor_layer()}</Menubar.Trigger>
-						<Menubar.Content class="min-w-48">
-							{#each imageEditorCommandsForCategory('layer') as command (command.id)}
-								{#if command.separatorBefore}<Menubar.Separator />{/if}
-								{#if command.id === 'fill_page'}
-									<Menubar.Sub>
-										<Menubar.SubTrigger disabled={!editor.canEdit || !editor.selectedLayers.length}
-											>{m.image_editor_align()}</Menubar.SubTrigger
-										>
-										<Menubar.SubContent class="min-w-44">
-											{#each layerAlignActions as action (action.id)}
-												{#if action.separatorBefore}<Menubar.Separator />{/if}
-												<Menubar.Item
-													disabled={!layerAlignEnabled(action)}
-													onSelect={() => runLayerAlignAction(action)}
-												>
-													<ProtectedIcon icon={action.icon} />{action.label()}
-												</Menubar.Item>
-											{/each}
-										</Menubar.SubContent>
-									</Menubar.Sub>
-								{/if}
-								<Menubar.Item
-									onSelect={() => executeEditorCommand(command.id)}
-									disabled={!commandEnabled(command.id)}
-									reason={commandDisabledReason(command.id) || undefined}
-								>
-									{commandMenuLabel(command.id)}
-									<Menubar.Shortcut>{commandShortcut(command.id)}</Menubar.Shortcut>
-								</Menubar.Item>
-							{/each}
-						</Menubar.Content>
-					</Menubar.Menu>
-					<Menubar.Menu value="select">
-						<Menubar.Trigger>{m.image_editor_select()}</Menubar.Trigger>
-						<Menubar.Content class="min-w-48">
-							{#each imageEditorCommandsForCategory('select') as command (command.id)}
-								{#if command.separatorBefore}<Menubar.Separator />{/if}
-								<Menubar.Item
-									onSelect={() => executeEditorCommand(command.id)}
-									disabled={!commandEnabled(command.id)}
-									reason={commandDisabledReason(command.id) || undefined}
-								>
-									{commandLabel(command.id)}
-									<Menubar.Shortcut>{commandShortcut(command.id)}</Menubar.Shortcut>
-								</Menubar.Item>
-							{/each}
-						</Menubar.Content>
-					</Menubar.Menu>
-					<Menubar.Menu value="tools">
-						<Menubar.Trigger>{m.common_tools()}</Menubar.Trigger>
-						<Menubar.Content class="min-w-52">
-							{#each imageEditorCommandsForCategory('tools') as command (command.id)}
-								<Menubar.Item
-									onSelect={() => executeEditorCommand(command.id)}
-									disabled={!commandEnabled(command.id)}
-									reason={commandDisabledReason(command.id) || undefined}
-								>
-									{commandLabel(command.id)}
-									<Menubar.Shortcut>{commandShortcut(command.id)}</Menubar.Shortcut>
-								</Menubar.Item>
-							{/each}
-						</Menubar.Content>
-					</Menubar.Menu>
+					{#each IMAGE_EDITOR_COMPACT_MENU_CATEGORIES as category (category)}
+						<Menubar.Menu value={category}>
+							<Menubar.Trigger>{commandCategoryLabel(category)}</Menubar.Trigger>
+							<Menubar.Content
+								class={category === 'edit'
+									? 'min-w-44'
+									: category === 'tools'
+										? 'min-w-52'
+										: 'min-w-48'}
+							>
+								{#each imageEditorCommandsForCategory(category) as command (command.id)}
+									{#if command.separatorBefore}<Menubar.Separator />{/if}
+									{#if command.id === 'fill_page'}
+										<Menubar.Sub>
+											<Menubar.SubTrigger
+												disabled={!editor.canEdit || !editor.selectedLayers.length}
+												>{m.image_editor_align()}</Menubar.SubTrigger
+											>
+											<Menubar.SubContent class="min-w-44">
+												{#each IMAGE_EDITOR_ALIGN_ACTIONS as action (action.id)}
+													{#if action.separatorBefore}<Menubar.Separator />{/if}
+													<Menubar.Item
+														disabled={!imageEditorAlignActionEnabled(editor, action)}
+														onSelect={() => runImageEditorAlignAction(editor, action)}
+													>
+														<ProtectedIcon icon={action.icon} />{action.label()}
+													</Menubar.Item>
+												{/each}
+											</Menubar.SubContent>
+										</Menubar.Sub>
+									{/if}
+									<Menubar.Item
+										onSelect={() => executeEditorCommand(command.id)}
+										disabled={!commandEnabled(command.id)}
+										reason={commandDisabledReason(command.id) || undefined}
+									>
+										{commandMenuLabel(command.id)}
+										<Menubar.Shortcut>{commandShortcut(command.id)}</Menubar.Shortcut>
+									</Menubar.Item>
+								{/each}
+							</Menubar.Content>
+						</Menubar.Menu>
+					{/each}
 					<Menubar.Menu value="view">
 						<Menubar.Trigger>{m.image_editor_view()}</Menubar.Trigger>
 						<Menubar.Content class="min-w-48">
@@ -2952,10 +2895,8 @@
 							>
 								<ThemeIcon role="chevron-left" />{m.common_back()}
 							</DropdownMenu.Item>
-							<DropdownMenu.Label
-								>{compactCommandCategoryLabel(compactMenuSection)}</DropdownMenu.Label
-							>
-							{#each (compactMenuSection === 'file' || compactMenuSection === 'view' || compactMenuSection === 'help' ? imageEditorCommandsForCategory(compactMenuSection) : imageEditorCommandsForCompactMenu().filter((command) => command.category === compactMenuSection))
+							<DropdownMenu.Label>{commandCategoryLabel(compactMenuSection)}</DropdownMenu.Label>
+							{#each (compactMenuSection === 'file' || compactMenuSection === 'view' || compactMenuSection === 'help' ? imageEditorCommandsForCategory(compactMenuSection) : compactCommands.filter((command) => command.category === compactMenuSection))
 								.filter(commandVisible)
 								.filter((command) => command.id !== 'version_history') as command (command.id)}
 								{#if command.separatorBefore}<DropdownMenu.Separator />{/if}
@@ -3014,10 +2955,7 @@
 									closeOnSelect={false}
 									onSelect={() => openCompactMenuSection(category)}
 								>
-									{compactCommandCategoryLabel(category)}<ThemeIcon
-										role="chevron-right"
-										class="ms-auto"
-									/>
+									{commandCategoryLabel(category)}<ThemeIcon role="chevron-right" class="ms-auto" />
 								</DropdownMenu.Item>
 							{/each}
 							<DropdownMenu.Item
@@ -3261,45 +3199,7 @@
 				{#if railSlot.slot === 'select' || railSlot.slot === 'draw' || railSlot.slot === 'view'}
 					{@render railSlotFamily(railSlot.slot, 'rail')}
 				{:else if railSlot.slot === 'shape'}
-					<ToolFamilyButton
-						label={commandLabel(railSlot.command.id)}
-						active={editor.activeTool === 'shape'}
-						disabled={!commandEnabled(railSlot.command.id)}
-						reason={commandDisabledReason(railSlot.command.id)}
-						shortcut={commandShortcut(railSlot.command.id)}
-						onclick={() => executeEditorCommand(railSlot.command.id)}
-					>
-						{#snippet icon()}
-							{#if shapeSlotKind === 'line'}
-								<ProtectedIcon icon="editor-path" />
-							{:else if shapeSlotKind === 'rounded_rectangle'}
-								<ProtectedIcon icon="editor-shape-rounded-rectangle" />
-							{:else if shapeSlotKind === 'ellipse'}
-								<ProtectedIcon icon="editor-shape-ellipse" />
-							{:else}
-								<ProtectedIcon icon="editor-shape-rectangle" />
-							{/if}
-						{/snippet}
-						{#snippet menu()}
-							<DropdownMenu.Item onclick={() => insertShape('rectangle')}>
-								<ProtectedIcon icon="editor-shape-rectangle" />
-								{m.common_rectangle()}
-								<span class="ms-auto text-xs text-muted-foreground">U</span>
-							</DropdownMenu.Item>
-							<DropdownMenu.Item onclick={() => insertShape('rounded_rectangle')}>
-								<ProtectedIcon icon="editor-shape-rounded-rectangle" />
-								{m.image_editor_rounded_rectangle()}
-							</DropdownMenu.Item>
-							<DropdownMenu.Item onclick={() => insertShape('ellipse')}>
-								<ProtectedIcon icon="editor-shape-ellipse" />
-								{m.common_ellipse()}
-							</DropdownMenu.Item>
-							<DropdownMenu.Item onclick={() => insertShape('line')}>
-								<ProtectedIcon icon="editor-path" />
-								{m.image_editor_line()}
-							</DropdownMenu.Item>
-						{/snippet}
-					</ToolFamilyButton>
+					{@render shapeTool(railSlot.command.id, 'rail')}
 				{:else}
 					{@const ToolIcon = commandIcons.get(railSlot.command.id) ?? fallbackToolGlyph}
 					<Tip
@@ -3314,14 +3214,12 @@
 							<!-- aria-disabled keeps the reason reachable on hover and focus. -->
 							<Button
 								{...props}
-								variant={editor.activeTool === commandTool(railSlot.command)
-									? 'secondary'
-									: 'ghost'}
+								variant={editor.activeTool === railSlot.command.tool ? 'secondary' : 'ghost'}
 								size="icon-sm"
 								class="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
 								onclick={() => executeEditorCommand(railSlot.command.id)}
 								aria-label={commandLabel(railSlot.command.id)}
-								aria-pressed={editor.activeTool === commandTool(railSlot.command)}
+								aria-pressed={editor.activeTool === railSlot.command.tool}
 								aria-disabled={!commandEnabled(railSlot.command.id)}
 							>
 								{@render toolGlyph(ToolIcon)}
@@ -3519,101 +3417,15 @@
 			<ThemeIcon role="layout" />
 			<span class="max-w-full truncate">{m.common_add()}</span>
 		</Button>
-		<ToolFamilyButton
-			label={m.image_editor_select()}
-			active={[
-				'select',
-				'marquee',
-				'ellipse_marquee',
-				'lasso',
-				'polygonal_lasso',
-				'magic_wand',
-				'eyedropper',
-				'hand'
-			].includes(editor.activeTool)}
-			layout="bottom"
-			onclick={() => setTool(mobileSelectTool)}
-		>
-			{#snippet icon()}
-				<ProtectedIcon icon="editor-select" />
-				<span class="max-w-full truncate">{m.image_editor_select()}</span>
-			{/snippet}
-			{#snippet menu()}
-				{#each mobileToolCommands('select') as command (command.id)}
-					{@const Icon = commandIcons.get(command.id) ?? fallbackToolGlyph}
-					<DropdownMenu.Item
-						onclick={() => executeEditorCommand(command.id)}
-						disabled={!commandEnabled(command.id)}
-						reason={commandDisabledReason(command.id) || undefined}
-					>
-						{@render toolGlyph(Icon)}{commandLabel(command.id)}
-						<span class="ms-auto text-xs text-muted-foreground">{commandShortcut(command.id)}</span>
-					</DropdownMenu.Item>
-				{/each}
-			{/snippet}
-		</ToolFamilyButton>
-		<ToolFamilyButton
-			label={m.common_draw()}
-			active={['text', 'pencil', 'bucket', 'gradient'].includes(editor.activeTool)}
-			layout="bottom"
-			onclick={() => setTool(mobileDrawTool)}
-		>
-			{#snippet icon()}
-				<ThemeIcon role="edit" />
-				<span class="max-w-full truncate">{m.common_draw()}</span>
-			{/snippet}
-			{#snippet menu()}
-				{#each mobileToolCommands('draw') as command (command.id)}
-					{@const Icon = commandIcons.get(command.id) ?? fallbackToolGlyph}
-					<DropdownMenu.Item
-						onclick={() => executeEditorCommand(command.id)}
-						disabled={!commandEnabled(command.id)}
-						reason={commandDisabledReason(command.id) || undefined}
-					>
-						{@render toolGlyph(Icon)}{commandLabel(command.id)}
-						<span class="ms-auto text-xs text-muted-foreground">{commandShortcut(command.id)}</span>
-					</DropdownMenu.Item>
-				{/each}
-			{/snippet}
-		</ToolFamilyButton>
-		<ToolFamilyButton
-			label={m.image_editor_retouch()}
-			active={['crop', 'eraser', 'magic_eraser'].includes(editor.activeTool)}
-			disabled={!editor.canEdit}
-			layout="bottom"
-			onclick={() => setTool(mobileRetouchTool)}
-		>
-			{#snippet icon()}
-				<ProtectedIcon icon="editor-erase" />
-				<span class="max-w-full truncate">{m.image_editor_retouch()}</span>
-			{/snippet}
-			{#snippet menu()}
-				{#each mobileToolCommands('retouch') as command (command.id)}
-					{@const Icon = commandIcons.get(command.id) ?? fallbackToolGlyph}
-					<DropdownMenu.Item
-						onclick={() => executeEditorCommand(command.id)}
-						disabled={!commandEnabled(command.id)}
-						reason={commandDisabledReason(command.id) || undefined}
-					>
-						{@render toolGlyph(Icon)}{commandLabel(command.id)}
-						<span class="ms-auto text-xs text-muted-foreground">{commandShortcut(command.id)}</span>
-					</DropdownMenu.Item>
-				{/each}
-				<DropdownMenu.Item
-					onclick={() => removeBackground()}
-					disabled={!editor.selectedLayers[0]?.image}
-				>
-					<ProtectedIcon icon="editor-effects" />{m.common_remove_background()}
-				</DropdownMenu.Item>
-
-				<DropdownMenu.Item
-					onclick={() => removeBackground(false, true)}
-					disabled={!editor.selectedLayers[0]?.image}
-				>
-					<ProtectedIcon icon="editor-effects" />{m.image_editor_cut_out_subject()}
-				</DropdownMenu.Item>
-			{/snippet}
-		</ToolFamilyButton>
+		{@render mobileToolFamily('select', m.image_editor_select(), {
+			kind: 'protected',
+			role: 'editor-select'
+		})}
+		{@render mobileToolFamily('draw', m.common_draw(), { kind: 'theme', role: 'edit' })}
+		{@render mobileToolFamily('retouch', m.image_editor_retouch(), {
+			kind: 'protected',
+			role: 'editor-erase'
+		})}
 		<Button
 			variant={mobileSheet === 'layers' ? 'secondary' : 'ghost'}
 			class="h-12 min-w-0 flex-1 flex-col gap-0 px-0 text-xs"
@@ -3647,46 +3459,7 @@
 			{#if railSlot.slot === 'select' || railSlot.slot === 'draw' || railSlot.slot === 'view'}
 				{@render railSlotFamily(railSlot.slot, 'bottom')}
 			{:else if railSlot.slot === 'shape'}
-				<ToolFamilyButton
-					label={commandLabel(railSlot.command.id)}
-					active={editor.activeTool === 'shape'}
-					disabled={!commandEnabled(railSlot.command.id)}
-					reason={commandDisabledReason(railSlot.command.id)}
-					layout="bottom"
-					onclick={() => executeEditorCommand(railSlot.command.id)}
-				>
-					{#snippet icon()}
-						{#if shapeSlotKind === 'line'}
-							<ProtectedIcon icon="editor-path" />
-						{:else if shapeSlotKind === 'rounded_rectangle'}
-							<ProtectedIcon icon="editor-shape-rounded-rectangle" />
-						{:else if shapeSlotKind === 'ellipse'}
-							<ProtectedIcon icon="editor-shape-ellipse" />
-						{:else}
-							<ProtectedIcon icon="editor-shape-rectangle" />
-						{/if}
-						<span class="max-w-full truncate">{commandLabel(railSlot.command.id)}</span>
-					{/snippet}
-					{#snippet menu()}
-						<DropdownMenu.Item onclick={() => insertShape('rectangle')}>
-							<ProtectedIcon icon="editor-shape-rectangle" />
-							{m.common_rectangle()}
-							<span class="ms-auto text-xs text-muted-foreground">U</span>
-						</DropdownMenu.Item>
-						<DropdownMenu.Item onclick={() => insertShape('rounded_rectangle')}>
-							<ProtectedIcon icon="editor-shape-rounded-rectangle" />
-							{m.image_editor_rounded_rectangle()}
-						</DropdownMenu.Item>
-						<DropdownMenu.Item onclick={() => insertShape('ellipse')}>
-							<ProtectedIcon icon="editor-shape-ellipse" />
-							{m.common_ellipse()}
-						</DropdownMenu.Item>
-						<DropdownMenu.Item onclick={() => insertShape('line')}>
-							<ProtectedIcon icon="editor-path" />
-							{m.image_editor_line()}
-						</DropdownMenu.Item>
-					{/snippet}
-				</ToolFamilyButton>
+				{@render shapeTool(railSlot.command.id, 'bottom')}
 			{:else}
 				{@const ToolIcon = commandIcons.get(railSlot.command.id) ?? fallbackToolGlyph}
 				<Tip
@@ -3698,7 +3471,7 @@
 					{#snippet trigger(props)}
 						<Button
 							{...props}
-							variant={editor.activeTool === commandTool(railSlot.command) ? 'secondary' : 'ghost'}
+							variant={editor.activeTool === railSlot.command.tool ? 'secondary' : 'ghost'}
 							class="h-12 w-16 shrink-0 snap-start flex-col gap-0 px-0 text-xs aria-disabled:opacity-50 md:h-12"
 							onclick={() => executeEditorCommand(railSlot.command.id)}
 							aria-disabled={!commandEnabled(railSlot.command.id)}
@@ -3906,7 +3679,7 @@
 			<div class="mt-2 grid max-h-72 gap-3 overflow-y-auto">
 				{#each shortcutHelpGroups as group (group.category)}
 					<section>
-						<h3 class="text-xs font-medium">{compactCommandCategoryLabel(group.category)}</h3>
+						<h3 class="text-xs font-medium">{commandCategoryLabel(group.category)}</h3>
 						<dl class="mt-1 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
 							{#each group.commands as command (command.id)}
 								<dt class="text-muted-foreground">{commandLabel(command.id)}</dt>

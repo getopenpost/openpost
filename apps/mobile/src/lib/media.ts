@@ -1,3 +1,4 @@
+import type { components } from "@openpost/api-contract";
 import { getServer } from "./server";
 import { serverHeadersForUrl } from "./server-headers";
 import { nativeTelemetry } from "./telemetry";
@@ -193,36 +194,7 @@ export async function uploadAttachment(
   if (error || !session)
     throw new Error(await errorMessage(response, "Upload failed to start", error));
 
-  if (!session.deduped && session.upload.mode === "multipart" && session.upload.multipart) {
-    await uploadMultipartFile({
-      client,
-      workspaceId,
-      sessionId: session.media_id,
-      fileUri: file.uri,
-      size,
-      plan: session.upload.multipart,
-    });
-  } else if (!session.deduped) {
-    const server = getServer();
-    const proxyHeaders = serverHeadersForUrl(
-      session.upload.url,
-      server?.baseUrl ?? "",
-      server?.headers ?? [],
-    );
-    const uploadResult = await FileSystem.uploadAsync(session.upload.url, file.uri, {
-      httpMethod: session.upload.method.toUpperCase() as "PUT" | "POST",
-      uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
-      followRedirects: Object.keys(proxyHeaders).length === 0,
-      headers: {
-        ...session.upload.headers,
-        ...proxyHeaders,
-      },
-    });
-    if (uploadResult.status < 200 || uploadResult.status >= 300) {
-      throw new Error(`Upload failed (${uploadResult.status})`);
-    }
-  }
-
+  await uploadSessionFile(client, workspaceId, session, file.uri, size, "Upload failed");
   await completeUpload(client, workspaceId, session.media_id);
 
   if (apiRequestIdentityIsCurrent(identity))
@@ -231,4 +203,40 @@ export async function uploadAttachment(
       source: file.localId.startsWith("camera:") ? "camera" : "upload",
     });
   return session.media_id;
+}
+
+// Library attachments and Project Assets share the transfer, but finalize differently.
+export async function uploadSessionFile(
+  client: Api,
+  workspaceId: string,
+  session: components["schemas"]["CreateMediaUploadSessionResponse"],
+  fileUri: string,
+  size: number,
+  failureMessage: string,
+): Promise<void> {
+  if (session.deduped) return;
+  const { upload } = session;
+  if (upload.mode === "multipart" && upload.multipart) {
+    return uploadMultipartFile({
+      client,
+      workspaceId,
+      sessionId: session.media_id,
+      fileUri,
+      size,
+      plan: upload.multipart,
+    });
+  }
+  const server = getServer();
+  const proxyHeaders = serverHeadersForUrl(
+    upload.url,
+    server?.baseUrl ?? "",
+    server?.headers ?? [],
+  );
+  const { status } = await FileSystem.uploadAsync(upload.url, fileUri, {
+    httpMethod: upload.method.toUpperCase() as "PUT" | "POST",
+    uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+    followRedirects: Object.keys(proxyHeaders).length === 0,
+    headers: { ...upload.headers, ...proxyHeaders },
+  });
+  if (status < 200 || status >= 300) throw new Error(`${failureMessage} (${status})`);
 }

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import type { AppBootstrap } from "@openpost/query-catalog";
+import { OpenPostQueryError } from "@openpost/query-catalog";
 
 import { createAppBootstrapReader, type AppBootstrapTransport } from "./app-bootstrap-reader";
-import { OpenPostQueryError } from "./query-policy";
+import { bootstrap } from "./testing/bootstrap";
 
 describe("mobile application bootstrap", () => {
   test("uses one request when the server supports application bootstrap", async () => {
@@ -177,63 +177,5 @@ function transport(overrides: Partial<AppBootstrapTransport>): AppBootstrapTrans
     listWorkspaces: async () => ({ data: bootstrap().workspaces }),
     getWorkspaceSettings: async () => ({ data: bootstrap().selected_workspace_settings }),
     ...overrides,
-  };
-}
-
-function bootstrap(): AppBootstrap {
-  return {
-    authenticated: true,
-    selected_workspace_id: "workspace-1",
-    selected_workspace_settings: {
-      avatar_url: "",
-      approver_review_only: false,
-      color: "#000000",
-      media_cleanup_days: 14,
-      name: "Workspace",
-      random_delay_minutes: 0,
-      require_client_review: false,
-      slot_end_hour: 17,
-      slot_interval_minutes: 60,
-      slot_start_hour: 9,
-      timezone: "UTC",
-      week_start: 1,
-    },
-    user: {
-      avatar_url: "",
-      composer_experience: "unified",
-      created_at: "2026-09-01T00:00:00Z",
-      display_name: "User",
-      email: "user@example.com",
-      email_verified: true,
-      has_password: true,
-      id: "user-1",
-      is_admin: false,
-      is_managed: false,
-      legal_acceptance_required: false,
-      password_usable: true,
-      public_profile_enabled: false,
-      public_profile_visible_fields: null,
-      username: "user",
-    },
-    workspaces: [
-      {
-        avatar_url: "",
-        can_edit: true,
-        can_connect: true,
-        can_approve: true,
-        review_only_access: false,
-        color: "#000000",
-        created_at: "2026-09-01T00:00:00Z",
-        id: "workspace-1",
-        name: "Workspace",
-        organization_id: "organization-1",
-        organization_name: "Organization",
-        organization_role: "owner",
-        role: "admin",
-        sso_authenticated: true,
-        sso_identity_linked: true,
-        sso_required: false,
-      },
-    ],
   };
 }

@@ -15,7 +15,7 @@
 		sharedNumber,
 		sharedValue
 	} from '#lib/video-editor/inspector/resolved-at-playhead.ts';
-	import { executeAtomic } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+	import { execute } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import PropertyKeyframeButton from '../property-keyframe-button.svelte';
 
@@ -68,7 +68,7 @@
 				patch: { blendMode: mode === 'normal' ? undefined : mode }
 			}));
 		if (updates.length === 0) return;
-		executeAtomic('SET_ITEM_BLEND_MODE', () => timelineStore._updateItems(updates));
+		execute('SET_ITEM_BLEND_MODE', () => timelineStore._updateItems(updates));
 		onedit();
 	}
 

@@ -15,7 +15,7 @@
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 	import { setAnimatedProperties } from '#lib/video-editor/timeline/actions/keyframes.ts';
-	import { executeAtomic } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+	import { execute } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
 	import { autoKeyframeStore } from '#lib/video-editor/timeline/stores/auto-keyframe-store.svelte.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import PropertyKeyframeButton from '../property-keyframe-button.svelte';
@@ -62,7 +62,7 @@
 	function resetAnchor(): void {
 		if (locked) return;
 		let changed = false;
-		executeAtomic('RESET_CLIP_ANCHOR', () => {
+		execute('RESET_CLIP_ANCHOR', () => {
 			for (const item of items) {
 				const value = box(item);
 				changed =
@@ -80,7 +80,7 @@
 	function toggleFlip(property: 'flipHorizontal' | 'flipVertical'): void {
 		if (locked) return;
 		const enabled = items.every((item) => item.transform?.[property] === true);
-		executeAtomic('FLIP_CLIPS', () =>
+		execute('FLIP_CLIPS', () =>
 			timelineStore._updateItems(
 				items.map((item) => ({
 					id: item.id,

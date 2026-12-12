@@ -10,7 +10,7 @@ import type {
 	TimelineTrack,
 	TimelineTransition
 } from '../project/types';
-import { commandHistory, execute, executeAtomic } from '../timeline/commands/command-store.svelte';
+import { commandHistory, execute } from '../timeline/commands/command-store.svelte';
 import { cloneTransformParent } from '../timeline/clone-transform-parent';
 import { ensureOpenTrackForRange } from '../timeline/actions/track-placement';
 import {
@@ -678,7 +678,7 @@ export function deleteSequences(compositionIds: string[]): string[] {
 	if (sequenceStore.activeSequenceId && targets.includes(sequenceStore.activeSequenceId)) {
 		if (!switchSequence(null)) return [];
 	}
-	return executeAtomic('DELETE_SEQUENCES', () => {
+	return execute('DELETE_SEQUENCES', () => {
 		const removed = targets.filter((id) => sequenceStore.deleteCompositionAndReferences(id));
 		for (const id of removed) commandHistory.removeContext(id);
 		return removed;

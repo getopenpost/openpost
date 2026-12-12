@@ -5,7 +5,7 @@ import { timelineStore } from '../stores/timeline-store.svelte';
 import { expandSelectionWithLinkedItems } from '../utils/linked-items';
 import { snapshotTimelineState } from '../utils/state-snapshot.svelte';
 import type { TimelineActionResult } from './clip-edits';
-import { executeAtomic } from '../commands/command-store.svelte';
+import { execute } from '../commands/command-store.svelte';
 import { ensureOpenTrackForRange } from './track-placement';
 
 /**
@@ -30,7 +30,7 @@ function pasteTrackId(activeTrackId: string | null): string | null {
 
 function pasteTimelineItemClipboard(activeTrackId: string | null): string[] {
 	if (!itemClipboardStore.hasItems) return [];
-	return executeAtomic('PASTE_ITEMS', () => {
+	return execute('PASTE_ITEMS', () => {
 		const items = planTimelineClipboardPaste({
 			clipboard: itemClipboardStore.items.map((item) => snapshotTimelineState(item)),
 			currentFrame: timelineStore.currentFrame,

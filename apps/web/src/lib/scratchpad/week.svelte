@@ -16,8 +16,21 @@
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { toUserMessage } from '#lib/errors.ts';
+	import { untrack } from 'svelte';
+	import { auth } from '#lib/stores/auth.ts';
 	import { moveNotes, saveNote, type DayChange } from './client.ts';
-	import { weekDates, proposeDates, splitCapture, isWorkday } from './plan.ts';
+	import type { createCollection } from './collection.svelte.ts';
+	import {
+		weekDates,
+		weekday,
+		proposeDates,
+		planCandidates,
+		splitCapture,
+		parseWeekPreferences,
+		type Proposal,
+		type WeekPreferences
+	} from './plan.ts';
+	import WeekPreferencesMenu from './week-preferences.svelte';
 
 	let {
 		workspaceId,
@@ -25,14 +38,16 @@
 		notes,
 		title,
 		selecting = $bindable(),
-		linkDraft
+		linkDraft,
+		drafts = []
 	}: {
 		workspaceId: string;
 		active: boolean;
 		notes: ScratchpadItem[];
 		title: (item: ScratchpadItem) => string;
 		selecting?: { id: string; label: string; publication?: boolean };
-		linkDraft: (id: string, date: string) => Promise<void>;
+		linkDraft: (id: string, date: string) => Promise<ScratchpadItem | undefined>;
+		drafts?: ReturnType<typeof createCollection>['drafts'];
 	} = $props();
 	let page = $state<number>();
 	let day = $state('');
@@ -40,16 +55,41 @@
 	let hover = $state('');
 	let busy = $state(false);
 	let error = $state('');
-	let proposal = $state.raw<DayChange[]>();
+	let proposal = $state.raw<Proposal[]>();
+	// Keep the revision returned by each write. Undo must never adopt a newer edit.
 	let undo = $state.raw<DayChange[]>();
+	// Planning preferences belong to this person in this workspace and stay on this device.
+	const preferencesKey = untrack(
+		() => `openpost:create:week:${$auth.user?.id ?? ''}:${workspaceId}`
+	);
+	let preferences = $state.raw<WeekPreferences>(parseWeekPreferences(readPreferences()));
+	function readPreferences() {
+		try {
+			return localStorage.getItem(preferencesKey);
+		} catch {
+			return null;
+		}
+	}
+	function choosePreferences(next: WeekPreferences) {
+		preferences = next;
+		try {
+			localStorage.setItem(preferencesKey, JSON.stringify(next));
+		} catch {
+			/* Preferences are optional. */
+		}
+	}
 	let weekRoot: HTMLElement;
 	const zone = $derived(workspaceCtx.settings.timezone || 'UTC');
 	const now = $derived(today(zone).toString());
-	// On weekends, open the coming workweek, with Today still one tap away.
+	// After the last posting day, open the coming week, with Today still one tap away.
 	const start = $derived(workspaceCtx.weekStartsOn);
 	const offset = $derived(
 		page ??
-			(weekDates(now, 0, start).some((d) => d.toString() >= now && isWorkday(d.toString())) ? 0 : 1)
+			(weekDates(now, 0, start).some(
+				(d) => d.toString() >= now && preferences.days.includes(weekday(d.toString()))
+			)
+				? 0
+				: 1)
 	);
 	const dates = $derived(weekDates(now, offset, start));
 	const calendar = createQuery(() => ({
@@ -85,6 +125,109 @@
 			parseDate(date).toDate('UTC')
 		);
 	const find = (id: string) => notes.find((n) => n.id === id);
+	const findDraft = (id: string) => drafts.find((d) => d.id === id);
+	const draftTitle = (post: NonNullable<ReturnType<typeof findDraft>>) =>
+		post.source_text.trim() || post.title.trim() || m.common_untitled_post();
+	function proposalTitle(choice: Proposal) {
+		const post = choice.draft ? findDraft(choice.id) : undefined;
+		if (post) return draftTitle(post);
+		const n = choice.draft ? undefined : find(choice.id);
+		return n ? title(n) : '';
+	}
+	const weekdayOptions = $derived(
+		dates.map((d) => ({
+			value: weekday(d.toString()),
+			label: dateLabel(d.toString(), { weekday: 'narrow' }),
+			name: dateLabel(d.toString(), { weekday: 'long' })
+		}))
+	);
+	const busyDays = $derived(
+		dates.filter(
+			(d) => planned(d.toString()).length || commitments.some((c) => c.date === d.toString())
+		).length
+	);
+	function propose() {
+		const fixed = new Set(commitments.map((c) => c.id));
+		proposal = proposeDates({
+			notes,
+			candidates: planCandidates(
+				notes,
+				drafts.filter((d) => !fixed.has(d.id))
+			),
+			dates: dates.map((d) => d.toString()),
+			today: now,
+			scheduled: commitments.map((c) => c.date),
+			preferences
+		});
+	}
+	// A proposal is only kept as it was shown. Anything changed elsewhere is left for review.
+	function isStale(choice: Proposal) {
+		if (choice.draft)
+			return !findDraft(choice.id) || notes.some((n) => n.publication_id === choice.id);
+		const n = find(choice.id);
+		return !n || n.revision !== choice.expected_revision || Boolean(n.planned_date);
+	}
+	async function keep(changes: Proposal[]) {
+		if (busy) return;
+		const stale = changes.filter(isStale);
+		if (stale.length) {
+			proposal = changes.filter((c) => !stale.includes(c));
+			error = m.create_week_changed();
+			return;
+		}
+		busy = true;
+		error = '';
+		const previous = new Map(notes.map((n) => [n.id, n.planned_date]));
+		const landed: DayChange[] = [];
+		let left = changes;
+		try {
+			const moves = changes.flatMap((c) =>
+				c.draft
+					? []
+					: [
+							{
+								id: c.id,
+								planned_date: c.planned_date,
+								expected_revision: c.expected_revision ?? 0
+							}
+						]
+			);
+			if (moves.length) {
+				const items = await moveNotes(workspaceId, moves);
+				landed.push(
+					...items.map((n) => ({
+						id: n.id,
+						expected_revision: n.revision,
+						planned_date: previous.get(n.id) ?? ''
+					}))
+				);
+				left = left.filter((c) => c.draft);
+			}
+			for (const c of changes.filter((c) => c.draft)) {
+				const linked = await linkDraft(c.id, c.planned_date);
+				if (!linked) throw new Error(m.scratchpad_failed());
+				landed.push({ id: linked.id, expected_revision: linked.revision, planned_date: '' });
+				left = left.filter((x) => x !== c);
+			}
+			undo = landed;
+			reset();
+			selecting = undefined;
+			showToast(m.scratchpad_planned(), 'success');
+		} catch (cause) {
+			const partial = landed.length > 0;
+			if (partial) undo = landed;
+			proposal = left;
+			error = partial ? m.create_week_partial() : toUserMessage(cause, m.scratchpad_failed());
+		} finally {
+			busy = false;
+		}
+	}
+	function revert(changes: DayChange[]) {
+		return perform(async () => {
+			if (changes.length) await moveNotes(workspaceId, changes);
+			undo = undefined;
+		});
+	}
 	const planned = (date: string) => notes.filter((n) => n.planned_date === date);
 	function reset() {
 		day = '';
@@ -119,18 +262,16 @@
 			busy = false;
 		}
 	}
-	function commit(changes: DayChange[], revert = false) {
+	function commit(changes: DayChange[]) {
 		const previous = new Map(notes.map((n) => [n.id, n.planned_date]));
 		return perform(async () => {
 			const items = await moveNotes(workspaceId, changes);
-			undo = revert
-				? undefined
-				: items.map((n) => ({
-						id: n.id,
-						expected_revision: n.revision,
-						planned_date: previous.get(n.id) ?? ''
-					}));
-			if (!revert) showToast(m.scratchpad_planned(), 'success');
+			undo = items.map((n) => ({
+				id: n.id,
+				expected_revision: n.revision,
+				planned_date: previous.get(n.id) ?? ''
+			}));
+			showToast(m.scratchpad_planned(), 'success');
 		});
 	}
 	function choose(date: string, selected = selecting) {
@@ -141,8 +282,9 @@
 		}
 		if (selected.publication) {
 			void perform(async () => {
-				await linkDraft(selected.id, date);
-				undo = undefined;
+				const linked = await linkDraft(selected.id, date);
+				if (!linked) throw new Error(m.scratchpad_failed());
+				undo = [{ id: linked.id, expected_revision: linked.revision, planned_date: '' }];
 			});
 			return;
 		}
@@ -189,7 +331,7 @@
 					variant="ghost"
 					size="sm"
 					disabled={busy}
-					onclick={() => undo && commit(undo, true)}>{m.scratchpad_undo()}</Button
+					onclick={() => undo && revert(undo)}>{m.scratchpad_undo()}</Button
 				>{/if}
 			{#if selecting || proposal || day}<Button
 					variant="ghost"
@@ -199,17 +341,12 @@
 						reset();
 					}}>{m.common_cancel()}</Button
 				>
-			{:else}<Button
-					size="sm"
-					disabled={calendar.isPending || !!calendar.error}
-					onclick={() => {
-						proposal = proposeDates(
-							notes,
-							dates.map((d) => d.toString()),
-							now,
-							commitments.map((c) => c.date)
-						);
-					}}><ThemeIcon role="sparkles" class="size-4" />{m.scratchpad_plan_week()}</Button
+			{:else}<WeekPreferencesMenu
+					{preferences}
+					days={weekdayOptions}
+					onchange={choosePreferences}
+				/><Button size="sm" disabled={calendar.isPending || !!calendar.error} onclick={propose}
+					><ThemeIcon role="sparkles" class="size-4" />{m.scratchpad_plan_week()}</Button
 				>{/if}
 		</div>
 	</div>
@@ -219,19 +356,21 @@
 			{@const saved = planned(key)}
 			{@const posts = commitments.filter((c) => c.date === key)}
 			{@const suggestion = proposal?.find((p) => p.planned_date === key)}
-			{@const first = saved[0] ?? (suggestion && find(suggestion.id))}
+			{@const first = saved[0]}
 			{@const label =
 				saved.length > 1
 					? m.scratchpad_day_more({ count: saved.length })
 					: first
 						? title(first)
-						: ''}
+						: suggestion
+							? proposalTitle(suggestion)
+							: ''}
 			<button
 				type="button"
 				data-scratch-day={key}
 				class={[
 					'flex min-h-20 min-w-0 flex-col items-center rounded-lg border p-1 text-start transition-colors hover:border-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none sm:min-h-24 sm:items-start sm:p-2',
-					first ? 'bg-accent text-accent-foreground' : 'border-transparent bg-muted/60',
+					label ? 'bg-accent text-accent-foreground' : 'border-transparent bg-muted/60',
 					suggestion && 'border-dashed border-primary',
 					(day === key || hover === key) && 'ring-2 ring-ring'
 				]}
@@ -292,16 +431,18 @@
 	{:else if proposal}
 		<div class="grid gap-2 rounded-lg bg-muted/50 p-3 text-sm">
 			{#if proposal.length}<strong>{m.scratchpad_plan_preview()}</strong>
-				<p class="text-sm text-muted-foreground">{m.scratchpad_week_spacing()}</p>
+				<p class="text-sm text-muted-foreground">
+					{m.create_week_spacing({ goal: preferences.goal })}
+				</p>
 				{#each proposal as choice (choice.id)}
-					{@const n = find(choice.id)}
-					{#if n}<div class="flex items-center gap-3">
+					{@const label = proposalTitle(choice)}
+					{#if label}<div class="flex items-center gap-3">
 							<Input
 								type="date"
 								class="w-36 shrink-0"
 								min={now}
 								value={choice.planned_date}
-								aria-label={m.scratchpad_adjust({ title: title(n) })}
+								aria-label={m.scratchpad_adjust({ title: label })}
 								onchange={(e) => {
 									const planned_date = e.currentTarget.value;
 									if (!planned_date || planned_date < now) {
@@ -312,7 +453,7 @@
 										p.id === choice.id ? { ...p, planned_date } : p
 									);
 								}}
-							/><span class="min-w-0 flex-1 truncate" dir="auto">{title(n)}</span><Button
+							/><span class="min-w-0 flex-1 truncate" dir="auto">{label}</span><Button
 								variant="ghost"
 								size="icon-sm"
 								aria-label={m.common_remove()}
@@ -323,16 +464,16 @@
 				{/each}
 				<div class="flex flex-wrap items-center justify-between gap-2">
 					<p class="text-sm text-muted-foreground">{m.scratchpad_week_hint()}</p>
-					<Button size="sm" disabled={busy} onclick={() => proposal && commit(proposal)}
+					<Button size="sm" disabled={busy} onclick={() => proposal && keep(proposal)}
 						>{m.scratchpad_keep()}</Button
 					>
 				</div>
 			{:else}<p>
-					{dates.filter(
-						(d) => planned(d.toString()).length || commitments.some((c) => c.date === d.toString())
-					).length >= 3
-						? m.scratchpad_week_full()
-						: m.scratchpad_empty_week()}
+					{busyDays >= preferences.goal
+						? m.create_week_goal_met()
+						: planCandidates(notes, drafts).length
+							? m.create_week_no_days()
+							: m.scratchpad_empty_week()}
 				</p>{/if}
 		</div>
 	{:else if day}

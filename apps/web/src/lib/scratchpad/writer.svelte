@@ -188,7 +188,7 @@
 	async function readLink() {
 		const url = form.source_url;
 		const excerpt = form.source_excerpt;
-		if (!url || reading) return;
+		if (!url || reading || working) return;
 		const current = () =>
 			!controller.signal.aborted && form.source_url === url && form.source_excerpt === excerpt;
 		reading = true;
@@ -313,7 +313,7 @@
 			e.stopPropagation();
 			if (suggestion) suggestion = undefined;
 			else if (selectSource) selectSource = false;
-			else if (removing) removing = false;
+			else if (removing && !working) removing = false;
 			else void done();
 		}
 	}}
@@ -356,8 +356,13 @@
 	{#if copy.error}
 		<InlineNotice tone="error" message={copy.error}>
 			{#snippet actions()}
-				<Button size="sm" variant="ghost" onclick={() => copy.flush()}>{m.common_retry()}</Button>
-				<Button size="sm" variant="ghost" onclick={discard} disabled={copy.saving}
+				<Button
+					size="sm"
+					variant="ghost"
+					disabled={working || copy.saving}
+					onclick={() => copy.flush()}>{m.common_retry()}</Button
+				>
+				<Button size="sm" variant="ghost" onclick={discard} disabled={working || copy.saving}
 					>{m.create_work_revert()}</Button
 				>
 			{/snippet}
@@ -602,7 +607,8 @@
 							class="justify-self-start"
 							variant="outline"
 							onclick={readLink}
-							disabled={reading}>{reading ? m.common_loading() : m.scratchpad_preview()}</Button
+							disabled={reading || working}
+							>{reading ? m.common_loading() : m.scratchpad_preview()}</Button
 						>{/if}
 				{/if}
 				<Textarea
@@ -610,7 +616,7 @@
 					placeholder={m.scratchpad_reference_hint()}
 					rows={2}
 					maxlength={50000}
-					disabled={reading}
+					disabled={reading || working}
 					value={form.source_excerpt ?? ''}
 					oninput={(e) => {
 						editingExcerpt = true;
@@ -687,7 +693,7 @@
 					oninput={() => queueMicrotask(copy.changed)}
 				/>
 				{#if form.source_url && !form.source_excerpt}
-					<Button size="sm" variant="outline" onclick={readLink} disabled={reading}
+					<Button size="sm" variant="outline" onclick={readLink} disabled={reading || working}
 						>{reading ? m.common_loading() : m.scratchpad_preview()}</Button
 					>
 				{/if}
@@ -706,7 +712,7 @@
 							return discard;
 						})}>{m.common_delete()}</Button
 				>
-				<Button variant="ghost" size="sm" onclick={() => (removing = false)}
+				<Button variant="ghost" size="sm" disabled={working} onclick={() => (removing = false)}
 					>{m.common_cancel()}</Button
 				>
 			{:else}

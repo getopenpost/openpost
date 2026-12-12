@@ -14,7 +14,8 @@ export function workingCopy(initial: ScratchpadItem, owner: string) {
 	let saving = $state(false);
 	let error = $state('');
 	let protectedLocally = $state(false);
-	let timer: ReturnType<typeof setTimeout>;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let deleting = false;
 	let active: Promise<void> | undefined;
 	let sequence = 0;
 	let closed = false;
@@ -35,12 +36,15 @@ export function workingCopy(initial: ScratchpadItem, owner: string) {
 		}
 		protectedLocally = false;
 	}
+	function scheduleSave() {
+		clearTimeout(timer);
+		if (!closed && !deleting) timer = setTimeout(() => void flush(), 700);
+	}
 	function changed() {
 		dirty = true;
 		sequence++;
 		protect();
-		clearTimeout(timer);
-		timer = setTimeout(() => void flush(), 700);
+		scheduleSave();
 	}
 	function restore() {
 		try {
@@ -74,7 +78,7 @@ export function workingCopy(initial: ScratchpadItem, owner: string) {
 		saving = true;
 		error = '';
 		try {
-			while (dirty && !closed) {
+			while (dirty && !closed && !deleting) {
 				const version = sequence;
 				const request = $state.snapshot(form);
 				base = await saveNote(request, initial.id);
@@ -90,7 +94,9 @@ export function workingCopy(initial: ScratchpadItem, owner: string) {
 		}
 	}
 	async function flush() {
+		if (deleting || closed) return;
 		clearTimeout(timer);
+		timer = undefined;
 		if (!active && dirty)
 			active = drain().finally(() => {
 				active = undefined;
@@ -117,9 +123,18 @@ export function workingCopy(initial: ScratchpadItem, owner: string) {
 		changed,
 		flush,
 		async remove() {
+			const pending = timer !== undefined;
+			deleting = true;
 			clearTimeout(timer);
-			await active;
-			await removeNote(base);
+			timer = undefined;
+			try {
+				await active;
+				await removeNote(base);
+			} catch (cause) {
+				deleting = false;
+				if (pending && dirty) scheduleSave();
+				throw cause;
+			}
 		},
 		dispose() {
 			closed = true;

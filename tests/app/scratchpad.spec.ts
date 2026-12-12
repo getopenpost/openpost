@@ -952,3 +952,132 @@ for (const conflict of ["full", "deleted"] as const) {
     ]);
   });
 }
+
+test("View note survives a failed Scratchpad load", async ({ page, request }) => {
+  const auth = await registerUser(request, `view-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Studio");
+  const headers = { Authorization: "Bearer " + auth.token };
+  const response = await request.post("/api/v1/scratchpad", {
+    headers,
+    data: { workspace_id: workspace.id, text: "", source_excerpt: "Saved example" },
+  });
+  expect(response.ok()).toBe(true);
+  const note = await response.json();
+  await authenticatePage(page, auth.token);
+  const path = "**/api/v1/scratchpad?*";
+  await page.route(path, (r) =>
+    r.fulfill({ status: 400, json: { detail: "Could not load notes." } }),
+  );
+  await page.goto("/ideate#scratch-" + note.id);
+  const retry = page.getByRole("button", { name: "Try again", exact: true });
+  await expect(retry).toBeVisible({ timeout: 15000 });
+  await page.unroute(path);
+  await retry.click();
+  await expect(page.getByRole("region", { name: "Adapt", exact: true })).toContainText(
+    "Saved example",
+  );
+});
+
+test("switching to Board during capture offers to resume the requested rewrite", async ({
+  page,
+  request,
+}) => {
+  const auth = await registerUser(request, `board-${randomUUID()}@example.com`);
+  await createWorkspace(request, auth.token, "Studio");
+  await authenticatePage(page, auth.token);
+  await page.goto("/ideate");
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/v1/scratchpad", async (route) => {
+    await wait;
+    await route.continue();
+  });
+  await page.route("**/api/v1/scratchpad/suggest", (route) =>
+    route.fulfill({ json: { text: "Resumed suggestion", example_count: 0 } }),
+  );
+  const pending = page.waitForRequest(
+    (r) => r.url().endsWith("/scratchpad") && r.method() === "POST",
+  );
+  await page.getByRole("textbox", { name: "Add to Scratchpad" }).fill("Slow note");
+  await page.getByRole("button", { name: "Write like me", exact: true }).click();
+  await pending;
+  const board = page.getByRole("button", { name: "Board", exact: true });
+  try {
+    await board.click();
+  } finally {
+    release();
+  }
+  const resume = page.getByRole("button", { name: "Resume draft", exact: true });
+  await expect(resume).toBeVisible();
+  await expect(board).toHaveAttribute("aria-pressed", "true");
+  await resume.click();
+  await expect(page.getByText("Resumed suggestion", { exact: true })).toBeVisible();
+});
+
+for (const action of ["deletion", "adaptation"] as const) {
+  test(
+    "an in-flight " + action + " locks the source and a failed request restores editing",
+    async ({ page, request }) => {
+      const auth = await registerUser(request, `source-lock-${randomUUID()}@example.com`);
+      const workspace = await createWorkspace(request, auth.token, "Atelier");
+      const headers = { Authorization: "Bearer " + auth.token };
+      const path = "/api/v1/scratchpad";
+      const saved = await request.post(path, {
+        headers,
+        data: { workspace_id: workspace.id, text: "", source_url: "https://example.com/essay" },
+      });
+      expect(saved.ok()).toBe(true);
+      const note = await saved.json();
+      await authenticatePage(page, auth.token);
+      await page.goto("/ideate");
+      const button = (name: string) => page.getByRole("button", { name, exact: true });
+      const field = (name: string) => page.getByRole("textbox", { name, exact: true });
+      const deleting = action === "deletion";
+      await button(deleting ? "Edit note" : "Adapt").click();
+      let release!: () => void;
+      const wait = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const method = deleting ? "DELETE" : "POST";
+      const pathPattern = deleting
+        ? "**/api/v1/scratchpad/" + note.id + "?*"
+        : "**/api/v1/scratchpad";
+      await page.route(pathPattern, async (route) => {
+        await wait;
+        await route.fulfill({ status: 503, json: { detail: "Try later." } });
+      });
+      const pending = page.waitForRequest((r) => r.url().includes(path) && r.method() === method);
+      if (deleting) {
+        await button("Delete note").click();
+        await field("Working note").fill("Recent edits");
+        await button("Delete").click();
+      } else {
+        await field("Add your take").fill("My version");
+        await button("Start draft").click();
+      }
+      await pending;
+      try {
+        await expect.soft(field("Saved excerpt")).toBeDisabled({ timeout: 1500 });
+        await expect.soft(button("Get link preview")).toBeDisabled({ timeout: 1500 });
+      } finally {
+        release();
+      }
+      await expect(field("Saved excerpt")).toBeEditable();
+      await expect(button("Get link preview")).toBeEnabled();
+      if (deleting) {
+        await expect
+          .poll(
+            async () =>
+              (
+                await (
+                  await request.get(path + "?workspace_id=" + workspace.id, { headers })
+                ).json()
+              ).items[0].text,
+          )
+          .toBe("Recent edits");
+      }
+    },
+  );
+}

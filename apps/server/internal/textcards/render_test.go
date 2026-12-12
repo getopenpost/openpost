@@ -233,6 +233,20 @@ func TestLayoutPaginatesWithoutDroppingTextAndBoundsWork(t *testing.T) {
 	require.ErrorContains(t, err, "2200")
 }
 
+func TestRenderPreservesTextAcrossParagraphSeparators(t *testing.T) {
+	t.Parallel()
+	render := func(body string) []byte {
+		t.Helper()
+		images, err := Render(t.Context(), body, "instagram.feed", DefaultStyle, Identity{}, nil, 0)
+		require.NoError(t, err)
+		require.Len(t, images, 1)
+		return images[0].JPEG
+	}
+	want := render("Olá\n\n日本語\nمرحبا\n🚀\none\ntwo\nthree\nfour")
+	got := render("Olá\r\n\r\n日本語\u2029مرحبا\u0085🚀\rone\x1ctwo\x1dthree\x1efour")
+	require.True(t, bytes.Equal(want, got), "each paragraph and blank line should render as with LF")
+}
+
 func TestLayoutCountsBlankLinesAtCarouselLimit(t *testing.T) {
 	t.Parallel()
 	// At the minimum size, feed cards fit 17 lines and stories fit 29.

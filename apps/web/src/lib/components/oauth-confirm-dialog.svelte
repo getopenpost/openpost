@@ -49,7 +49,7 @@
 				{:else if instagram}
 					{m.accounts_instagram_choose_method()}
 				{:else if zernio && native}
-					{m.accounts_callback_choose_one({ platform: title })}
+					{m.accounts_choose_connection_method()}
 				{:else if zernio}
 					{m.accounts_zernio_connect_description({ platform: title })}
 				{:else}

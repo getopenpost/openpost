@@ -5,35 +5,15 @@
 	import { cn } from '#lib/utils.ts';
 
 	interface Props {
-		/**
-		 * Accessible name for the search field. Also the default placeholder,
-		 * so callers pass one message key for both unless they differ.
-		 */
 		label: string;
-		/** Live-bound query text. */
 		value?: string;
 		placeholder?: string;
-		/**
-		 * Submit semantics for applied-search lists. When set, the field renders
-		 * inside a form with a submit button and Enter submits (IME-safe). Leave
-		 * undefined for live filtering through `bind:value` alone.
-		 */
+		/** Omit for live filtering. Applied searches submit on Enter outside IME composition. */
 		onsubmit?: () => void;
-		/** Accessible name of the submit button; defaults to `label`. */
 		submitLabel?: string;
-		/**
-		 * Clearing has effects beyond the field, such as re-running an applied
-		 * search. When set, an explicit clear button replaces the native search
-		 * cancel affordance so the effect is discoverable.
-		 */
 		onclear?: () => void;
-		/** Accessible name of the clear button; defaults to `label`. */
 		clearLabel?: string;
-		/**
-		 * Overrides explicit clear-button visibility. Defaults to a non-empty
-		 * field; applied-search callers keep it visible while a submitted query
-		 * still filters, even after the field itself is emptied.
-		 */
+		/** A submitted query may still filter results after the field is emptied. */
 		clearVisible?: boolean;
 		class?: string;
 	}
@@ -51,11 +31,7 @@
 	}: Props = $props();
 
 	const clearShown = $derived(clearVisible ?? value !== '');
-	const fieldClass = $derived(cn('ps-9', onclear && 'pe-10'));
-
-	function submit() {
-		onsubmit?.();
-	}
+	const fieldClass = $derived(cn('ps-9', onclear && clearShown && 'pe-10'));
 </script>
 
 {#snippet field()}
@@ -73,7 +49,7 @@
 			if (!onsubmit) return;
 			if (event.key === 'Enter' && !event.isComposing) {
 				event.preventDefault();
-				submit();
+				onsubmit?.();
 			}
 		}}
 	/>
@@ -84,7 +60,7 @@
 			size="icon-sm"
 			class="absolute end-0.5 top-1/2 -translate-y-1/2"
 			aria-label={clearLabel}
-			onclick={() => onclear?.()}
+			onclick={onclear}
 		>
 			<ThemeIcon role="close" class="size-4" />
 		</Button>
@@ -96,7 +72,7 @@
 		class={cn('flex min-w-0 flex-1 gap-2', className)}
 		onsubmit={(event) => {
 			event.preventDefault();
-			submit();
+			onsubmit?.();
 		}}
 	>
 		<div class={cn('relative min-w-0 flex-1', onclear && 'list-search-field')}>
@@ -113,7 +89,6 @@
 {/if}
 
 <style>
-	/* The explicit clear button replaces the native cancel affordance. */
 	.list-search-field :global(input::-webkit-search-cancel-button) {
 		display: none;
 	}

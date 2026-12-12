@@ -12,10 +12,8 @@
 	import { tick } from 'svelte';
 	import type { Attachment as SvelteAttachment } from 'svelte/attachments';
 	import { resolve } from '$app/paths';
-	import { accountFilterLabel, accountName } from '#lib/account-filter-label.ts';
 	import { inboxSendOperation } from '#lib/inbox-send-operation.ts';
 	import { auth } from '#lib/stores/auth.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
 	import { client } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/types.js';
 	import { queryClient } from '#lib/query/client.ts';
@@ -27,11 +25,10 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { toUserMessage } from '#lib/errors.ts';
-	import InboxReadSwitch from '#lib/components/inbox-read-switch.svelte';
 	import { getPlatformName } from '#lib/utils.ts';
+	import InboxToolbar from '../inbox-toolbar.svelte';
 	import InboxUpdates from '#lib/components/inbox-updates.svelte';
 	import PageContainer from '#lib/components/page-container.svelte';
-	import CommunicationsNavigation from '#lib/components/communications-navigation.svelte';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -39,17 +36,17 @@
 		type CollectionIssue
 	} from '#lib/components/inbox-collection-issues.svelte';
 	import { dismissToast, showToast as notify } from '#lib/toast.ts';
-	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import * as Popover from '#lib/components/ui/popover/index.ts';
-	import * as Select from '#lib/components/ui/select/index.ts';
 	import { allFeatureEffectiveDisabled, collectiveDisabledReason } from '#lib/feature-disabled.ts';
 	import {
 		captureScrollAnchor,
 		fetchKeepingScroll,
 		inboxAccounts,
+		accountName,
+		inboxRefresh,
+		initialInboxFilters,
+		type InboxFilters,
 		inboxViewGuard,
 		knownPlatforms,
 		relativeClock,
@@ -63,7 +60,6 @@
 
 	type Conversation = components['schemas']['Conversation'];
 	type DirectMessage = components['schemas']['DirectMessage'];
-	type SocialAccount = components['schemas']['AccountResponse'];
 	type Attachment = { type: string; url: string; name?: string; thumbnail?: string };
 	type AttachmentJSONValue =
 		| string
@@ -93,30 +89,27 @@
 	let hasNewMessages = $state(false);
 	let appliedLatestMessageId = '';
 	let updateAnchor: ScrollAnchor | null = null;
-	let refreshing = $state(false);
 	let sending = $state(false);
-	let refreshSequence = 0;
 	let sendSequence = 0;
 	let replyBody = $state('');
-	let archived = $state(false);
-	let search = $state('');
-	let unreadOnly = $state(true);
+	let filters = $state.raw(initialInboxFilters);
+	const {
+		platform: platformFilter,
+		accountId: accountFilter,
+		archived,
+		unreadOnly,
+		search
+	} = $derived(filters);
 	let sendUncertain = $state(false);
 	let retryingMessageId = $state('');
 	let collectingHistory = $state(false);
-	let platformFilter = $state('');
-	let accountFilter = $state('');
 	let toastId: string | number | undefined;
 	const clock = relativeClock();
 
 	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 	const querySelectedID = $derived(loadedWorkspace === workspaceId ? selectedId : '');
 	const conversationFilters = $derived({
-		search: loadedWorkspace === workspaceId ? search : '',
-		unreadOnly: loadedWorkspace === workspaceId && unreadOnly,
-		platform: loadedWorkspace === workspaceId ? platformFilter : '',
-		accountId: loadedWorkspace === workspaceId ? accountFilter : '',
-		archived: loadedWorkspace === workspaceId ? archived : false,
+		...(loadedWorkspace === workspaceId ? filters : { ...initialInboxFilters, unreadOnly: false }),
 		limit: 100
 	});
 	const conversationsQuery = createInfiniteQuery(() =>
@@ -127,17 +120,11 @@
 	const accounts = $derived(inboxAccountState.accounts);
 	const messagingFeatures = $derived(inboxAccountState.features);
 	const viewGuard = inboxViewGuard(() => workspaceId, conversationViewKey);
+	const refreshState = inboxRefresh('messages', viewGuard, showToast);
 	const messageQuery = createInfiniteQuery(() =>
 		messagesQueryOptions(inboxQueryAPI, workspaceId, querySelectedID, { limit: 200 })
 	);
-	const conversations = $derived(
-		sortConversations(
-			(conversationsQuery.data?.pages ?? []).reduce<Conversation[]>(
-				(current, page) => appendConversations(current, page.items ?? []),
-				[]
-			)
-		)
-	);
+	const conversations = $derived(combineConversations(conversationsQuery.data?.pages ?? []));
 	const messages = $derived(combineMessagePages(messageQuery.data?.pages ?? []));
 	const syncStates = $derived(conversationsQuery.data?.pages[0]?.sync_states ?? []);
 	const platformOptions = $derived(knownPlatforms(conversations, accounts));
@@ -215,7 +202,7 @@
 					action:
 						state.status === 'permission_required'
 							? { label: m.feature_disabled_open_details(), href: '/settings?tab=accounts' }
-							: { label: m.messaging_refresh(), onclick: refresh, disabled: refreshing }
+							: { label: m.messaging_refresh(), onclick: refresh, disabled: refreshState.busy }
 				};
 			})
 	);
@@ -230,10 +217,7 @@
 		accounts.length > 0 && allFeatureEffectiveDisabled(messagingFeatures, 'messaging')
 	);
 	const hasConversationFilters = $derived(
-		Boolean(platformFilter || accountFilter || archived || unreadOnly)
-	);
-	const activeFilterCount = $derived(
-		[platformFilter, accountFilter, archived].filter(Boolean).length
+		Boolean(platformFilter || accountFilter || archived || unreadOnly || search)
 	);
 	const messagingReason = $derived(
 		collectiveDisabledReason(messagingFeatures, 'messaging', {
@@ -285,22 +269,17 @@
 		if (atLatestMessage) hasNewMessages = false;
 	}
 
-	function appendConversations(current: Conversation[], incoming: Conversation[]) {
-		const byID = new Map(current.map((conversation) => [conversation.id, conversation]));
-		for (const conversation of incoming) {
-			const existing = byID.get(conversation.id);
-			if (
-				!existing ||
-				new Date(conversation.updated_at).getTime() > new Date(existing.updated_at).getTime()
-			) {
-				byID.set(conversation.id, conversation);
+	function combineConversations(pages: ConversationPage[]) {
+		const byID = new Map<string, Conversation>();
+		for (const page of pages) {
+			for (const conversation of page.items ?? []) {
+				const existing = byID.get(conversation.id);
+				if (!existing || Date.parse(conversation.updated_at) > Date.parse(existing.updated_at)) {
+					byID.set(conversation.id, conversation);
+				}
 			}
 		}
-		return [...byID.values()];
-	}
-
-	function sortConversations(items: Conversation[]) {
-		return [...items].sort((left, right) => {
+		return [...byID.values()].sort((left, right) => {
 			const leftTime = new Date(left.last_message_at || left.created_at).getTime();
 			const rightTime = new Date(right.last_message_at || right.created_at).getTime();
 			return rightTime - leftTime || right.id.localeCompare(left.id);
@@ -329,12 +308,8 @@
 		selectedFallback = undefined;
 	}
 
-	function clearConversationFilters() {
-		platformFilter = '';
-		accountFilter = '';
-		archived = false;
-		search = '';
-		unreadOnly = false;
+	function changeFilters(next: InboxFilters) {
+		filters = next;
 		clearSelectedConversation();
 	}
 
@@ -583,51 +558,8 @@
 		}
 	}
 
-	async function refresh() {
-		if (!workspaceId || messagingAllDisabled) return;
-		const view = captureConversationMutationView(selectedId);
-		const sequence = ++refreshSequence;
-		refreshing = true;
-		const {
-			data,
-			error: apiError,
-			response
-		} = await client.POST('/messages/refresh', {
-			body: { workspace_id: view.workspaceID }
-		});
-		const sessionIsCurrent = settleQueryMutationSession(view.session, response);
-		if (sequence === refreshSequence) refreshing = false;
-		if (!sessionIsCurrent) return;
-		const failed = apiError || data?.status === 'failed';
-		const unavailable = data?.status === 'unavailable';
-		if (viewGuard.isCurrent(view)) {
-			showToast(
-				unavailable
-					? m.messaging_refresh_unavailable()
-					: failed
-						? m.messaging_refresh_failed()
-						: m.messaging_refresh_queued(),
-				failed || unavailable ? 'error' : 'success'
-			);
-		}
-		if (!failed && !unavailable) {
-			await reconcileQueryMutation(queryClient, view.session, {
-				invalidate: [
-					{
-						queryKey: inboxQueryKeys.conversationsRoot(view.workspaceID),
-						refetchType: 'none'
-					},
-					...(view.conversationID
-						? [
-								{
-									queryKey: inboxQueryKeys.messagesRoot(view.workspaceID, view.conversationID),
-									refetchType: 'none' as const
-								}
-							]
-						: [])
-				]
-			});
-		}
+	function refresh() {
+		if (!messagingAllDisabled) return refreshState.run(selectedId);
 	}
 
 	type ConversationQueryKey = ReturnType<typeof inboxQueryKeys.conversations>;
@@ -638,14 +570,7 @@
 	}
 
 	function conversationViewKey() {
-		return JSON.stringify([
-			workspaceId,
-			platformFilter,
-			accountFilter,
-			archived,
-			search,
-			unreadOnly
-		]);
+		return JSON.stringify([workspaceId, conversationFilters]);
 	}
 
 	function captureConversationMutationView(conversationID: string): ConversationMutationView {
@@ -786,84 +711,6 @@
 	<title>{m.common_inbox()} · {appBranding.profile.display_name}</title>
 </svelte:head>
 
-{#snippet conversationFilterControls()}
-	<div class="grid gap-4">
-		<Select.Root
-			type="single"
-			value={platformFilter || 'all'}
-			onValueChange={(value) => {
-				platformFilter = value === 'all' ? '' : value;
-				clearSelectedConversation();
-				const selectedAccount = accounts.find((account) => account.id === accountFilter);
-				if (selectedAccount && platformFilter && selectedAccount.platform !== platformFilter) {
-					accountFilter = '';
-				}
-			}}
-		>
-			<Select.Trigger class="h-11 w-full sm:h-9" aria-label={m.common_all_networks()}>
-				{platformFilter ? getPlatformName(platformFilter) : m.common_all_networks()}
-			</Select.Trigger>
-			<Select.Content>
-				<Select.Item value="all">{m.common_all_networks()}</Select.Item>
-				{#each platformOptions as provider (provider)}
-					<Select.Item value={provider}>{getPlatformName(provider)}</Select.Item>
-				{/each}
-			</Select.Content>
-		</Select.Root>
-		<Select.Root
-			type="single"
-			value={accountFilter || 'all'}
-			onValueChange={(value) => {
-				accountFilter = value === 'all' ? '' : value;
-				clearSelectedConversation();
-			}}
-		>
-			<Select.Trigger
-				class="h-11 w-full sm:h-9"
-				aria-label={accountFilterLabel(accounts.find((account) => account.id === accountFilter))}
-			>
-				{#if accountFilter}
-					{@const selectedAccount = accounts.find((account) => account.id === accountFilter)}
-					{#if selectedAccount}
-						<SocialAccountIdentity
-							name={accountName(selectedAccount)}
-							platform={selectedAccount.platform}
-							avatarUrl={selectedAccount.account_avatar_url}
-							size="sm"
-						/>
-					{:else}
-						{m.common_all_accounts()}
-					{/if}
-				{:else}
-					{m.common_all_accounts()}
-				{/if}
-			</Select.Trigger>
-			<Select.Content class="w-72 max-w-[calc(100vw-1rem)]">
-				<Select.Item value="all" class="min-h-11">{m.common_all_accounts()}</Select.Item>
-				{#each accounts.filter((account) => !platformFilter || account.platform === platformFilter) as account (account.id)}
-					<Select.Item value={account.id} class="min-h-12 py-2">
-						<SocialAccountIdentity
-							name={accountName(account)}
-							platform={account.platform}
-							avatarUrl={account.account_avatar_url}
-						/>
-					</Select.Item>
-				{/each}
-			</Select.Content>
-		</Select.Root>
-		<label class="flex min-h-11 items-center gap-2 text-sm">
-			<Checkbox
-				checked={archived}
-				onCheckedChange={(checked) => {
-					archived = checked;
-					clearSelectedConversation();
-				}}
-			/>
-			{m.engagement_archived()}
-		</label>
-	</div>
-{/snippet}
-
 <PageContainer
 	title={m.common_inbox()}
 	themeIconRole="communications"
@@ -883,93 +730,24 @@
 			size="icon-sm"
 			aria-label={m.messaging_refresh()}
 			onclick={refresh}
-			disabled={refreshing || !workspaceId || messagingAllDisabled}
+			disabled={refreshState.busy || !workspaceId || messagingAllDisabled}
 			data-testid="messages-refresh"
 		>
 			<ThemeIcon
 				role="refresh"
-				class={refreshing ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
+				class={refreshState.busy ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
 			/>
 		</Button>
 	{/snippet}
 
 	{#snippet navigation()}
-		<div class="space-y-3">
-			<CommunicationsNavigation active="messages" />
-			<div class="flex min-w-0 flex-wrap items-center gap-2">
-				<div class="relative min-w-0 flex-1 basis-36 sm:max-w-72">
-					<Input
-						type="search"
-						value={search}
-						oninput={(event) => {
-							search = event.currentTarget.value;
-							clearSelectedConversation();
-						}}
-						placeholder={m.messages_search()}
-						aria-label={m.messages_search()}
-						class="h-11 sm:h-9 [&::-webkit-search-cancel-button]:hidden {search ? 'pe-9' : ''}"
-					/>
-					{#if search}
-						<Button
-							type="button"
-							variant="ghost"
-							size="icon-sm"
-							class="absolute end-1 top-1/2 size-7 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-							aria-label={m.posts_clear_search()}
-							onclick={() => {
-								search = '';
-								clearSelectedConversation();
-							}}
-						>
-							<ThemeIcon role="close" class="size-3.5" />
-						</Button>
-					{/if}
-				</div>
-				<InboxReadSwitch
-					{unreadOnly}
-					onchange={(next) => {
-						unreadOnly = next;
-						clearSelectedConversation();
-					}}
-				/>
-				<Popover.Root>
-					<Popover.Trigger>
-						{#snippet child({ props })}
-							<Button
-								{...props}
-								variant="outline"
-								class="h-11 max-sm:min-w-11 max-sm:px-3 sm:h-9"
-								aria-label={activeFilterCount
-									? m.engagement_filter_button_active({ count: activeFilterCount })
-									: m.common_filters()}
-							>
-								<ThemeIcon role="filter" class="size-4" />
-								<span class="max-sm:sr-only">{m.common_filters()}</span>
-								{#if activeFilterCount}
-									<span
-										class="min-w-5 rounded-full bg-muted px-1.5 text-xs text-foreground tabular-nums"
-										aria-hidden="true">{activeFilterCount}</span
-									>
-								{/if}
-							</Button>
-						{/snippet}
-					</Popover.Trigger>
-					<Popover.Content align="start" class="w-80 max-w-[calc(100vw-1rem)]">
-						{@render conversationFilterControls()}
-					</Popover.Content>
-				</Popover.Root>
-				<Button
-					href="/grow"
-					variant="ghost"
-					size="sm"
-					class="ms-auto hidden h-11 sm:inline-flex sm:h-9"
-					data-testid="inbox-find-people"
-				>
-					<ThemeIcon role="users" class="size-4" />
-					{m.grow_find_people()}
-				</Button>
-			</div>
-		</div>
+		<InboxToolbar
+			active="messages"
+			{accounts}
+			{platformOptions}
+			{filters}
+			onchange={changeFilters}
+		/>
 	{/snippet}
 
 	<div class="flex min-h-0 flex-1 flex-col gap-5">
@@ -1004,7 +782,7 @@
 				themeIconRole="inbox"
 				title={m.common_you_re_all_caught_up()}
 				actionLabel={m.messages_empty_show_all()}
-				onAction={() => (unreadOnly = false)}
+				onAction={() => changeFilters({ ...filters, unreadOnly: false })}
 				variant="muted"
 			/>
 		{:else if conversationsQuery.data && conversations.length === 0 && hasConversationFilters && accounts.length > 0}
@@ -1012,7 +790,7 @@
 				themeIconRole="inbox"
 				title={archived ? m.messages_archived_empty_title() : m.messages_filtered_empty_title()}
 				actionLabel={m.common_clear_filters()}
-				onAction={clearConversationFilters}
+				onAction={() => changeFilters({ ...initialInboxFilters, unreadOnly: false })}
 				variant="muted"
 			/>
 		{:else if conversationsQuery.data && conversations.length === 0}

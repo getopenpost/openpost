@@ -12664,6 +12664,8 @@ export interface components {
             item_id?: string;
             /** @description Tentative date YYYY-MM-DD for a new item. Existing plans are preserved. */
             planned_date?: string;
+            /** @description Return a conflict if another item already links this draft. Use when planning an unlinked draft. */
+            require_unlinked?: boolean;
             workspace_id: string;
         };
         ListImageEditorDesignsOutputBody: {

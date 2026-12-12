@@ -640,3 +640,38 @@ test("saving a draft locks suggested edits until the handoff finishes", async ({
     await action.click();
   }
 });
+
+test("undo covers the whole week after a partial plan is retried", async ({ page, request }) => {
+  await page.clock.setFixedTime(new Date("2026-09-14T12:00:00Z"));
+  const auth = await registerUser(request, `partial-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Studio");
+  const draft = await createPublication(request, auth.token, workspace.id, "Pricing news");
+  const headers = { Authorization: "Bearer " + auth.token };
+  await request.post("/api/v1/scratchpad", {
+    headers,
+    data: { workspace_id: workspace.id, text: "Export results" },
+  });
+  await authenticatePage(page, auth.token);
+  await page.route(
+    "**/api/v1/scratchpad/drafts/" + draft.id,
+    (route) => route.fulfill({ status: 503, json: { detail: "Try later" } }),
+    { times: 1 },
+  );
+  await page.goto("/ideas");
+  const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  await click("Week");
+  await click("Plan week");
+  await click("Keep plan");
+  await expect(page.getByText("Some days were planned.", { exact: false })).toBeVisible();
+  await click("Keep plan");
+  const undo = page.waitForResponse(
+    (r) => r.url().endsWith("/scratchpad/plan") && r.request().method() === "PUT",
+  );
+  await click("Undo plan");
+  expect((await undo).ok()).toBe(true);
+  const list = await request.get("/api/v1/scratchpad?workspace_id=" + workspace.id, { headers });
+  expect((await list.json()).items.map((n: { planned_date: string }) => n.planned_date)).toEqual([
+    "",
+    "",
+  ]);
+});

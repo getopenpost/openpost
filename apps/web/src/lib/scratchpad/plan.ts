@@ -76,19 +76,18 @@ export function proposeDates({
 	scheduled?: string[];
 	preferences?: WeekPreferences;
 }) {
-	const occupied = new Set(
-		notes
-			.map((note) => note.planned_date)
-			.concat(scheduled)
-			.filter((d) => dates.includes(d))
-	);
+	const booked = notes
+		.map((note) => note.planned_date)
+		.concat(scheduled)
+		.filter((d) => dates.includes(d));
+	const occupied = new Set(booked);
 	const slots = dates.filter(
 		(date) => preferences.days.includes(weekday(date)) && date >= today && !occupied.has(date)
 	);
 	const proposals: Proposal[] = [];
 	const available = [...candidates];
 	// Space posts across the chosen days, keeping existing plans in place.
-	while (available.length && slots.length && occupied.size < preferences.goal) {
+	while (available.length && slots.length && booked.length + proposals.length < preferences.goal) {
 		const distance = (date: string) =>
 			Math.min(...Array.from(occupied, (d) => Math.abs(dates.indexOf(date) - dates.indexOf(d))));
 		slots.sort((a, b) => distance(b) - distance(a));

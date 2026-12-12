@@ -72,9 +72,9 @@ test("changed files route to their CI paths", () => {
       off: ["frontend", "image"],
     },
     {
-      name: "mobile API contract changes",
+      name: "API contract changes also check mobile and CLI projections",
       files: ["apps/web/openapi.json"],
-      on: ["android"],
+      on: ["android", "cli"],
       off: [],
     },
     {

@@ -68,6 +68,10 @@
 	type Editor = { note: ScratchpadItem; mode: 'draft' | 'adapt' | 'note'; startAI?: boolean };
 	let current = $state.raw<Editor>();
 	let editorVersion = 0;
+	let interrupted = $state<{ id: string; startAI: boolean }>();
+	const savedDraft = $derived(
+		interrupted && notes.find((note) => note.id === interrupted?.id && !note.publication_id)
+	);
 	let writer = $state<Writer>();
 	const resumeKey = 'openpost:writing:' + owner;
 	function close() {
@@ -81,6 +85,7 @@
 	}
 	function open(note: ScratchpadItem, mode: Editor['mode'], startAI = false) {
 		editorVersion++;
+		if (interrupted?.id === note.id) interrupted = undefined;
 		current = { note, mode, startAI };
 		view = 'write';
 		selecting = undefined;
@@ -91,10 +96,10 @@
 			/* Recovery is optional. */
 		}
 	}
-	async function select(note: ScratchpadItem, mode: Editor['mode']) {
+	async function select(note: ScratchpadItem, mode: Editor['mode'], startAI = false) {
 		if (writer && !(await writer.finish())) return;
 		const latest = notes.find((n) => n.id === note.id);
-		if (latest) open(latest, mode);
+		if (latest && !controller.signal.aborted) open(latest, mode, startAI);
 	}
 	async function chooseView(next: View, selection?: typeof selecting) {
 		if (writer && !(await writer.finish())) return;
@@ -235,10 +240,12 @@
 			return;
 		}
 		if (loadingCollection || target === focused) return;
+		const n = notes.find((row) => 'scratch-' + row.id === target);
+		// A failed notes request must leave the handoff available for Retry.
+		if (!n && !collection.drafts.some((draft) => 'scratch-' + draft.id === target)) return;
 		search = '';
 		focused = target;
 		filter = 'recent';
-		const n = notes.find((row) => 'scratch-' + row.id === target);
 		if (n && !n.publication_id) {
 			void select(n, isInspiration(n) ? 'adapt' : 'draft');
 			return;
@@ -271,7 +278,7 @@
 							source_excerpt: parsed.text
 						}
 					: kind === 'write' || kind === 'assist'
-						? { text }
+						? { text, draft_text: text }
 						: parsed),
 				media_ids: media ? [media.id] : []
 			});
@@ -294,7 +301,11 @@
 				opportunities = [];
 				rememberRun('');
 			}
-			if (startedAt !== editorVersion) return;
+			if (startedAt !== editorVersion) {
+				if (kind === 'write' || kind === 'assist')
+					interrupted = { id: saved.id, startAI: kind === 'assist' };
+				return;
+			}
 			search = '';
 			filter = 'recent';
 			if (kind === 'write' || kind === 'assist') open(saved, 'draft', kind === 'assist');
@@ -594,6 +605,23 @@
 			</section>
 		{/if}
 	{/snippet}
+	{#if savedDraft && interrupted}
+		{@const draft = savedDraft}
+		{@const startAI = interrupted.startAI}
+		<InlineNotice
+			tone="success"
+			size="compact"
+			message={m.scratchpad_saved_draft()}
+			onDismiss={() => (interrupted = undefined)}
+			dismissLabel={m.common_dismiss()}
+		>
+			{#snippet actions()}
+				<Button size="sm" variant="ghost" onclick={() => select(draft, 'draft', startAI)}
+					>{m.sidebar_resume_draft_action()}</Button
+				>
+			{/snippet}
+		</InlineNotice>
+	{/if}
 	{#if view !== 'write'}{@render captureForm()}{/if}
 
 	{#if loadingCollection}

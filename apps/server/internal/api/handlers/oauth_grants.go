@@ -94,7 +94,7 @@ func prepareDisconnect(ctx context.Context, tx bun.Tx, account models.SocialAcco
 		}
 	}
 	if account.PublishingConnectionID != "" {
-		return publishingconnections.AuthorizeManagement(ctx, tx, workspaceActor(ctx, middleware.GetUserID(ctx)), account.WorkspaceID)
+		return publishingconnections.PrepareDisconnect(ctx, tx, workspaceActor(ctx, middleware.GetUserID(ctx)), account)
 	}
 	if err := lockActiveAccountGrant(ctx, tx, account); err != nil {
 		return err

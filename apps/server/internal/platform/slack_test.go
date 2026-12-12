@@ -78,6 +78,9 @@ func TestSlackDoesNotRepeatAmbiguousWrites(t *testing.T) {
 		{`{"ok":false,"error":"fatal_error"}`, false},
 		{`{"ok":false,"error":"xoxb-unit-token"}`, false},
 		{`{"ok":false,"error":"not_in_channel"}`, true},
+		{`{"ok":false,"error":"restricted_action_read_only_channel"}`, true},
+		{`{"ok":false,"error":"restricted_action_thread_only_channel"}`, true},
+		{`{"ok":false,"error":"ekm_access_denied"}`, true},
 		{`{"ok":false,"error":"invalid_auth"}`, true},
 	} {
 		calls := 0

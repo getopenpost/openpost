@@ -210,28 +210,6 @@
 				"required": ["workspace_id", "workspace_name", "role", "accepted"],
 				"type": "object"
 			},
-			"Account": {
-				"additionalProperties": false,
-				"properties": {
-					"connected": {
-						"type": "boolean"
-					},
-					"id": {
-						"type": "string"
-					},
-					"platform": {
-						"type": "string"
-					},
-					"social_account_id": {
-						"type": "string"
-					},
-					"username": {
-						"type": "string"
-					}
-				},
-				"required": ["platform", "id", "username", "connected"],
-				"type": "object"
-			},
 			"AccountConnectionResponse": {
 				"additionalProperties": false,
 				"properties": {
@@ -17148,11 +17126,15 @@
 						"type": "string"
 					},
 					"zernio_available": {
-						"description": "The signed-in instance administrator can import destinations through Zernio in this workspace.",
+						"description": "The signed-in workspace member may connect this network through Zernio.",
 						"type": "boolean"
 					},
 					"zernio_configured": {
-						"description": "This workspace has saved a Zernio API key.",
+						"description": "This workspace has configured a Zernio API key.",
+						"type": "boolean"
+					},
+					"zernio_manage": {
+						"description": "May manage this workspace's Zernio key and network permissions.",
 						"type": "boolean"
 					},
 					"zernio_server_key": {
@@ -29170,38 +29152,133 @@
 				"required": ["workspace_id", "event_type", "event_limit"],
 				"type": "object"
 			},
-			"ZernioAccountsOutputBody": {
+			"ZernioCompleteInputBody": {
 				"additionalProperties": false,
 				"properties": {
 					"$schema": {
 						"description": "A URL to the JSON Schema for this object.",
-						"examples": ["https://example.com/api/v1/schemas/ZernioAccountsOutputBody.json"],
+						"examples": ["https://example.com/api/v1/schemas/ZernioCompleteInputBody.json"],
 						"format": "uri",
 						"readOnly": true,
 						"type": "string"
 					},
-					"accounts": {
-						"items": {
-							"$ref": "#/components/schemas/Account"
-						},
-						"type": "array"
+					"state": {
+						"format": "uuid",
+						"maxLength": 36,
+						"minLength": 36,
+						"type": "string"
 					}
 				},
-				"required": ["accounts"],
+				"required": ["state"],
 				"type": "object"
 			},
-			"ZernioDiscoverInputBody": {
+			"ZernioConfigureInputBody": {
 				"additionalProperties": false,
 				"properties": {
 					"$schema": {
 						"description": "A URL to the JSON Schema for this object.",
-						"examples": ["https://example.com/api/v1/schemas/ZernioDiscoverInputBody.json"],
+						"examples": ["https://example.com/api/v1/schemas/ZernioConfigureInputBody.json"],
 						"format": "uri",
 						"readOnly": true,
 						"type": "string"
 					},
 					"api_key": {
-						"description": "Omit to use the server key or the key saved for this workspace.",
+						"description": "Omit to use the server key or existing workspace key.",
+						"maxLength": 4096,
+						"minLength": 1,
+						"type": "string",
+						"writeOnly": true
+					},
+					"platforms": {
+						"description": "Networks available for new sign-ins. An empty list turns off new connections.",
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"uniqueItems": true
+					},
+					"profile_id": {
+						"description": "Select an accessible profile, or omit to create a dedicated profile on first setup.",
+						"maxLength": 128,
+						"minLength": 1,
+						"type": "string"
+					},
+					"workspace_id": {
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id", "platforms"],
+				"type": "object"
+			},
+			"ZernioConnectInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/ZernioConnectInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"login_method": {
+						"enum": ["instagram_login", "facebook_login"],
+						"type": "string"
+					},
+					"platform": {
+						"maxLength": 64,
+						"minLength": 1,
+						"type": "string"
+					},
+					"workspace_id": {
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id", "platform"],
+				"type": "object"
+			},
+			"ZernioConnectOutputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/ZernioConnectOutputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"auth_url": {
+						"type": "string"
+					}
+				},
+				"required": ["auth_url"],
+				"type": "object"
+			},
+			"ZernioProfile": {
+				"additionalProperties": false,
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					}
+				},
+				"required": ["id", "name"],
+				"type": "object"
+			},
+			"ZernioProfilesInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/ZernioProfilesInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"api_key": {
 						"maxLength": 4096,
 						"minLength": 1,
 						"type": "string",
@@ -29215,37 +29292,62 @@
 				"required": ["workspace_id"],
 				"type": "object"
 			},
-			"ZernioImportInputBody": {
+			"ZernioProfilesOutputBody": {
 				"additionalProperties": false,
 				"properties": {
 					"$schema": {
 						"description": "A URL to the JSON Schema for this object.",
-						"examples": ["https://example.com/api/v1/schemas/ZernioImportInputBody.json"],
+						"examples": ["https://example.com/api/v1/schemas/ZernioProfilesOutputBody.json"],
 						"format": "uri",
 						"readOnly": true,
 						"type": "string"
 					},
-					"account_ids": {
+					"profiles": {
+						"items": {
+							"$ref": "#/components/schemas/ZernioProfile"
+						},
+						"type": "array"
+					}
+				},
+				"required": ["profiles"],
+				"type": "object"
+			},
+			"ZernioSettings": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/ZernioSettings.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"configured": {
+						"type": "boolean"
+					},
+					"enabled_platforms": {
 						"items": {
 							"type": "string"
 						},
-						"minItems": 1,
-						"type": "array",
-						"uniqueItems": true
+						"type": "array"
 					},
-					"api_key": {
-						"description": "Omit to use the server key or the key saved for this workspace.",
-						"maxLength": 4096,
-						"minLength": 1,
-						"type": "string",
-						"writeOnly": true
+					"platforms": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
 					},
-					"workspace_id": {
-						"minLength": 1,
+					"profile_id": {
 						"type": "string"
+					},
+					"profile_name": {
+						"type": "string"
+					},
+					"server_key": {
+						"type": "boolean"
 					}
 				},
-				"required": ["workspace_id", "account_ids"],
+				"required": ["platforms", "enabled_platforms", "configured", "server_key"],
 				"type": "object"
 			}
 		},
@@ -30770,6 +30872,16 @@
 						},
 						"description": "Forbidden"
 					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -30789,32 +30901,41 @@
 							}
 						},
 						"description": "Internal Server Error"
+					},
+					"502": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Gateway"
 					}
 				},
 				"summary": "Remove the Zernio key and disconnect its accounts",
 				"tags": ["Accounts"]
-			}
-		},
-		"/accounts/zernio/discover": {
-			"post": {
+			},
+			"get": {
 				"description": "Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
-				"operationId": "discover-zernio-accounts",
-				"requestBody": {
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/ZernioDiscoverInputBody"
-							}
+				"operationId": "get-zernio-settings",
+				"parameters": [
+					{
+						"explode": false,
+						"in": "query",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"type": "string"
 						}
-					},
-					"required": true
-				},
+					}
+				],
 				"responses": {
 					"200": {
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/ZernioAccountsOutputBody"
+									"$ref": "#/components/schemas/ZernioSettings"
 								}
 							}
 						},
@@ -30881,19 +31002,100 @@
 						"description": "Bad Gateway"
 					}
 				},
-				"summary": "Find accounts available through Zernio",
+				"summary": "Read Zernio settings",
+				"tags": ["Accounts"]
+			},
+			"put": {
+				"description": "Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
+				"operationId": "configure-zernio",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ZernioConfigureInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"204": {
+						"description": "No Content"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"502": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Gateway"
+					}
+				},
+				"summary": "Set the Zernio profile and enabled networks",
 				"tags": ["Accounts"]
 			}
 		},
-		"/accounts/zernio/import": {
+		"/accounts/zernio/complete": {
 			"post": {
-				"description": "Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
-				"operationId": "import-zernio-accounts",
+				"description": "Self-hosted only. Requires a browser session with permission to connect accounts in the configured workspace.",
+				"operationId": "complete-zernio",
 				"requestBody": {
 					"content": {
 						"application/json": {
 							"schema": {
-								"$ref": "#/components/schemas/ZernioImportInputBody"
+								"$ref": "#/components/schemas/ZernioCompleteInputBody"
 							}
 						}
 					},
@@ -30904,7 +31106,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/ZernioAccountsOutputBody"
+									"$ref": "#/components/schemas/AccountConnectionResponse"
 								}
 							}
 						},
@@ -30971,7 +31173,194 @@
 						"description": "Bad Gateway"
 					}
 				},
-				"summary": "Connect selected accounts through Zernio",
+				"summary": "Verify the result of a Zernio sign-in",
+				"tags": ["Accounts"]
+			}
+		},
+		"/accounts/zernio/connect": {
+			"post": {
+				"description": "Self-hosted only. Requires a browser session with permission to connect accounts in the configured workspace.",
+				"operationId": "connect-zernio",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ZernioConnectInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ZernioConnectOutputBody"
+								}
+							}
+						},
+						"description": "OK",
+						"headers": {
+							"Cache-Control": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"502": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Gateway"
+					}
+				},
+				"summary": "Start a social sign-in through Zernio",
+				"tags": ["Accounts"]
+			}
+		},
+		"/accounts/zernio/profiles": {
+			"post": {
+				"description": "Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
+				"operationId": "list-zernio-profiles",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ZernioProfilesInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ZernioProfilesOutputBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"502": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Gateway"
+					}
+				},
+				"summary": "List accessible Zernio profiles",
 				"tags": ["Accounts"]
 			}
 		},

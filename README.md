@@ -171,6 +171,9 @@ A multitrack timeline with beat-synced cuts, captions, animations, transitions, 
 - Telegram
 - Pinterest
 - Google Business
+- [Slack](https://openpo.st/docs/self-hosting/integrations/slack) on self-hosted servers
+- [WhatsApp Business](https://openpo.st/docs/self-hosting/integrations/whatsapp) for replies on self-hosted servers
+- [Snapchat](https://openpo.st/docs/self-hosting/integrations/snapchat) for eligible Public Profiles already connected through Zernio
 
 Posting formats, inbox features, and analytics vary by platform. Some integrations need provider app approval or publicly reachable media URLs.
 [Connect accounts](https://openpo.st/docs/guides/accounts) · [Integration requirements](https://openpo.st/docs/self-hosting/integrations)
@@ -235,13 +238,18 @@ Run OpenPost with Docker Compose: one container with PostgreSQL included and loc
   </a>
 </p>
 
-**Optional connections through [Zernio](https://openpo.st/docs/self-hosting/integrations/zernio).** Native connections remain the default. On a self-hosted instance, an instance admin can add one API key in Docker Compose or **Accounts → Import from Zernio**, then choose which accounts to share with a workspace. Schedule posts in OpenPost alongside direct connections.
+**Optional connections through [Zernio](https://openpo.st/docs/self-hosting/integrations/zernio).** Direct connections remain the default. On a self-hosted server, an instance admin who also administers the workspace can set one API key in OpenPost or Docker Compose, choose a profile and enable networks.
 
-- Text or one photo on Facebook Pages, Threads, LinkedIn, X, Bluesky, Google Business, Discord and Telegram
+Editors, approvers and admins with permission to connect accounts choose **Accounts → Connect → Continue with Zernio** and sign in to the network. OpenPost verifies the connection automatically. Members need no Zernio key or dashboard access.
+
+Members with publishing access can schedule posts on 11 of the 12 networks that support new sign-ins through Zernio.
+
+- Text or one photo on Facebook Pages, Threads, LinkedIn, X, Google Business and Discord
 - One feed photo on Instagram or one image Pin on Pinterest
 - One MP4 video on YouTube or TikTok
 - Text in a [Slack channel](https://openpo.st/docs/self-hosting/integrations/slack), with a direct Slack bot connection also available
-- Saved Stories and Spotlight for eligible Snapchat Public Profiles. Snap currently blocks new Zernio connections.
+
+For new Bluesky and Telegram accounts, use direct connections. Existing connections to those networks through Zernio still support text or one photo. Eligible Snapchat Public Profiles already connected through Zernio support Saved Stories and Spotlight. Snap currently blocks new Zernio connections.
 
 Enable analytics, comments, reviews and message replies per account [where supported](https://openpo.st/docs/self-hosting/integrations/zernio#enable-analytics-and-inbox-features). WhatsApp Business supports replies to existing conversations within 24 hours.
 

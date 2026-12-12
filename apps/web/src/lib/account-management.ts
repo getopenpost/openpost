@@ -2,6 +2,7 @@ import type { Workspace } from '#lib/api/client.ts';
 
 export type AccountManagementFeedback = {
 	message: string;
+	retry?: () => void;
 	tone: 'error' | 'success' | 'warning' | 'info';
 };
 export type AccountManagementLinks = {

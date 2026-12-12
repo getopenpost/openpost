@@ -12,24 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestDiscoverMixedNetworks(t *testing.T) {
-	c := mock(t,
-		exchange{request: "GET /v2/auth/verify", status: 200, body: verified},
-		exchange{request: "GET /v2/accounts?limit=100", status: 200, body: `{"pagination":{"hasMore":false},"data":[
-		{"id":"social","profileId":"p","platformUserId":"did:plc:abc","username":"sky","platform":"bluesky","status":"connected","isEnabled":true,"isActive":true,"platformStatus":"active"},
-		{"id":"tweet","profileId":"p","platformUserId":"123","username":"birds","platform":"twitter","status":"connected","isEnabled":true,"isActive":true,"platformStatus":"active"},
-		{"id":"room","profileId":"p","platformUserId":"123","username":"team","platform":"unavailable","status":"connected","isEnabled":true,"isActive":true,"platformStatus":"active"}]}`},
-		exchange{request: "GET /v2/accounts/social/health", status: 200, body: `{"id":"social","profileId":"p","platform":"bluesky","status":"healthy","canPost":true,"tokenValid":true}`},
-		exchange{request: "GET /v2/accounts/tweet/health", status: 200, body: `{"id":"tweet","profileId":"p","platform":"twitter","status":"healthy","canPost":true,"tokenValid":true}`},
-	)
-	_, accounts, err := c.Discover(t.Context(), "secret")
-	require.NoError(t, err)
-	require.Equal(t, []Destination{
-		{ID: "social", ProfileID: "p", PlatformUserID: "did:plc:abc", Username: "sky", Platform: "bluesky", Features: FeatureAccess{Comments: write, Messages: write}},
-		{ID: "tweet", ProfileID: "p", PlatformUserID: "123", Username: "birds", Platform: "x", Features: FeatureAccess{Comments: write, Messages: write}},
-	}, accounts)
-}
-
 func TestTextDestinations(t *testing.T) {
 	for _, tt := range []struct{ network, wire, content, postID, link string }{
 		{"x", "twitter", "Hello", "123", "https://x.com/sky/status/123"},

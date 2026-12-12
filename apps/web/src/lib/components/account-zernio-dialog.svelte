@@ -1,16 +1,21 @@
 <script lang="ts">
-	import { onDestroy, tick } from 'svelte';
+	import { PlatformGlyph } from '@openpost/social-preview';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import { client } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/types.js';
 	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Input } from '@openpost/ui/components/input';
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
-	import AccountPickerList from './account-picker/list.svelte';
-	import AccountPickerRow from './account-picker/row.svelte';
+	import { showToast } from '#lib/toast.ts';
+	import { getPlatformColor, getPlatformName } from '#lib/utils.ts';
+	import AppSelect, { type AppSelectOption } from './app-select.svelte';
 	import DestructiveConfirmDialog from './destructive-confirm-dialog.svelte';
 	import FormField from './form-field.svelte';
 	import InlineNotice from './inline-notice.svelte';
+	import PlatformIcon from './platform-icon.svelte';
+	import YouTubeBrand from './youtube-brand.svelte';
 	import ZernioMark from './zernio-mark.svelte';
 
 	let {
@@ -27,128 +32,151 @@
 		configured: boolean;
 		isCurrent: () => boolean;
 		onClose: () => void;
-		onChange: (importedIDs?: string[]) => Promise<void>;
+		onChange: (ids?: string[]) => Promise<void>;
 		onRefresh: () => Promise<void>;
 	} = $props();
 
-	// Keep the credential inside this dialog. Discovery is a direct POST so the
-	// request and candidate list never enter either of the query caches.
-	let key = $state('');
-	let replacing = $state(false);
-	const useSaved = $derived(configured && !replacing && !serverKey);
 	const controller = new AbortController();
-	type Discovery = NonNullable<Awaited<ReturnType<typeof discover>>['data']>;
-	let candidates = $state.raw<Discovery['accounts'] | null>(null);
-	const hasChoices = $derived(candidates?.some((account) => !account.connected || !useSaved));
+	let settings = $state.raw<components['schemas']['ZernioSettings']>();
 	let selected = $state<string[]>([]);
-	let pending = $state(false);
-	let error = $state('');
+	let profiles = $state.raw<AppSelectOption[]>();
+	let profileID = $state('');
+	let key = $state('');
+	let keyField = $state<HTMLInputElement | null>(null);
+	let replacing = $state(false);
 	let confirmRemoval = $state(false);
-	let step: HTMLDivElement;
+	let pending = $state<'load' | 'profiles' | 'save' | null>('load');
+	let error = $state('');
+	let profileError = $state('');
+	const fromServer = $derived(settings?.server_key ?? serverKey);
+	const saved = $derived(settings?.configured ?? configured);
+	const needsKey = $derived(!fromServer && (!saved || replacing));
+
+	onMount(() => {
+		void load();
+	});
 	onDestroy(() => controller.abort());
 
-	function credentials() {
-		return serverKey || useSaved
-			? { workspace_id: workspaceID }
-			: { workspace_id: workspaceID, api_key: key.trim() };
+	function current() {
+		return !controller.signal.aborted && isCurrent();
 	}
 
-	function discover() {
-		return client.POST('/accounts/zernio/discover', {
-			body: credentials(),
-			signal: controller.signal,
-			cache: 'no-store'
-		});
-	}
-
-	async function submit(event: SubmitEvent) {
-		event.preventDefault();
-		if (pending || !isCurrent()) return;
+	async function load() {
+		if (!current()) return;
+		pending = 'load';
 		error = '';
-		if (!serverKey && !useSaved && !key.trim()) {
-			error = m.accounts_field_required();
-			return;
-		}
-		pending = true;
 		try {
-			if (!candidates) {
-				const { data, response } = await discover();
-				if ((useSaved || serverKey) && (data || response.status === 400)) await onRefresh();
-				if (!isCurrent() || controller.signal.aborted) return;
-				if (!data) {
-					error =
-						response.status === 409
-							? m.accounts_zernio_conflict()
-							: m.accounts_zernio_discover_failed();
-					return;
-				}
-				candidates = data.accounts;
-				await tick();
-				step.focus();
-				return;
-			}
-			if (!selected.length) {
-				error = m.accounts_zernio_select();
-				return;
-			}
-			const {
-				data,
-				response,
-				error: problem
-			} = await client.POST('/accounts/zernio/import', {
-				body: { ...credentials(), account_ids: selected },
+			const { data } = await client.GET('/accounts/zernio', {
+				params: { query: { workspace_id: workspaceID } },
+				signal: controller.signal,
 				cache: 'no-store'
 			});
+			if (!current()) return;
 			if (!data) {
-				if ((useSaved || serverKey) && response.status === 400) await onRefresh();
-				if (problem?.code === 'social_account_limit') error = m.accounts_zernio_limit();
-				else if (response.status === 409) error = m.accounts_zernio_conflict();
-				else error = m.accounts_zernio_import_failed();
+				error = m.accounts_zernio_load_failed();
+				return;
+			}
+			settings = data;
+			selected = data.platforms.filter((platform) => data.enabled_platforms.includes(platform));
+		} catch {
+			error = m.accounts_zernio_load_failed();
+		} finally {
+			pending = null;
+		}
+	}
+
+	function resetProfiles() {
+		profiles = undefined;
+		profileID = '';
+		error = '';
+		profileError = '';
+	}
+
+	async function replaceKey(replace: boolean) {
+		replacing = replace;
+		key = '';
+		resetProfiles();
+		await tick();
+		keyField?.focus();
+	}
+
+	// Credentials stay in the form and go directly to the server. Never display
+	// upstream errors here, since an intermediary can echo the request body.
+	async function update(action: 'profiles' | 'save') {
+		if (!settings || pending || !current()) return;
+		error = '';
+		if (needsKey && !key.trim()) {
+			keyField?.focus();
+			error = m.common_this_field_is_required();
+			return;
+		}
+		if (action === 'save' && profiles?.length && !profileID) {
+			profileError = m.accounts_zernio_choose_profile();
+			document.getElementById('zernio-profile')?.focus();
+			return;
+		}
+		const credentials = {
+			workspace_id: workspaceID,
+			...(needsKey && { api_key: key.trim() })
+		};
+		pending = action;
+		try {
+			if (action === 'profiles') {
+				const { data } = await client.POST('/accounts/zernio/profiles', {
+					body: credentials,
+					cache: 'no-store',
+					signal: controller.signal
+				});
+				if (!current()) return;
+				if (!data) {
+					error = m.accounts_zernio_profiles_failed();
+					return;
+				}
+				const byName = Map.groupBy(data.profiles, (profile) => profile.name);
+				profiles = data.profiles.map(({ id, name }) => ({
+					value: id,
+					label: byName.get(name)?.length === 1 ? name : `${name} · ${id}`
+				}));
+				return;
+			}
+			const profile = settings.profile_id || profileID;
+			const { response } = await client.PUT('/accounts/zernio', {
+				body: { ...credentials, ...(profile && { profile_id: profile }), platforms: selected },
+				cache: 'no-store'
+			});
+			if (!current()) return;
+			if (!response.ok) {
+				error =
+					response.status === 409 ? m.accounts_zernio_conflict() : m.accounts_zernio_save_failed();
+				if (!needsKey && response.status === 400) await onRefresh();
 				return;
 			}
 			key = '';
-			await onChange(
-				data.accounts.flatMap((account) =>
-					account.platform !== 'whatsapp' &&
-					selected.includes(account.id) &&
-					account.social_account_id
-						? [account.social_account_id]
-						: []
-				)
-			);
+			await onChange([]);
+			showToast(m.settings_saved(), 'success');
 		} catch {
-			// A provider or proxy error can echo credentials.
-			error = candidates ? m.accounts_zernio_import_failed() : m.accounts_zernio_discover_failed();
+			error =
+				action === 'profiles'
+					? m.accounts_zernio_profiles_failed()
+					: m.accounts_zernio_save_failed();
 		} finally {
-			pending = false;
+			pending = null;
 		}
 	}
 
 	async function removeKey() {
-		if (!isCurrent()) return { ok: false };
+		if (!current() || fromServer || !saved) return { ok: false };
 		try {
-			const result = await client.DELETE('/accounts/zernio', {
+			const { response } = await client.DELETE('/accounts/zernio', {
 				params: { query: { workspace_id: workspaceID } }
 			});
-			if (result.error) return { ok: false, message: m.accounts_zernio_remove_failed() };
-			await onChange();
+			if (!response.ok || !current())
+				return { ok: false, message: m.accounts_zernio_remove_failed() };
+			await onChange([]);
 			return { ok: true, successMessage: m.accounts_zernio_removed() };
 		} catch {
 			return { ok: false, message: m.accounts_zernio_remove_failed() };
 		}
-	}
-
-	async function back() {
-		if (candidates) {
-			candidates = null;
-			selected = [];
-		} else {
-			replacing = false;
-			key = '';
-		}
-		error = '';
-		await tick();
-		step.focus();
 	}
 </script>
 
@@ -159,96 +187,37 @@
 	}}
 >
 	<Dialog.Content
-		class="sm:max-w-md"
-		aria-busy={pending}
-		showCloseButton={!pending}
-		escapeKeydownBehavior={pending ? 'ignore' : 'close'}
-		interactOutsideBehavior={pending ? 'ignore' : 'close'}
+		class="sm:max-w-lg"
+		mobileLayout="sheet"
+		aria-busy={!!pending}
+		showCloseButton={pending !== 'save'}
+		escapeKeydownBehavior={pending === 'save' ? 'ignore' : 'close'}
+		interactOutsideBehavior={pending === 'save' ? 'ignore' : 'close'}
 	>
 		<Dialog.Header>
 			<Dialog.Title class="flex items-center gap-2 pe-9">
 				<ZernioMark />
 				{m.accounts_zernio_available()}
 			</Dialog.Title>
-			<Dialog.Description>
-				{#if candidates}
-					{#if hasChoices}
-						{m.accounts_zernio_select()}
-					{:else if candidates.length}
-						{m.accounts_zernio_all_connected()}
-					{:else}
-						{m.accounts_zernio_empty()}
-					{/if}
-				{:else if serverKey}
-					{m.accounts_zernio_server_key()}
-				{:else if useSaved}
-					{m.accounts_zernio_saved()}
-				{:else}
-					{m.accounts_zernio_description()}
-				{/if}
-			</Dialog.Description>
+			<Dialog.Description>{m.accounts_zernio_description()}</Dialog.Description>
 		</Dialog.Header>
-		<form onsubmit={submit} class="min-w-0 space-y-4" autocomplete="off" data-feedback-redact>
-			<div bind:this={step} tabindex="-1" class="space-y-3">
-				{#if candidates}
-					{#if candidates.length}
-						<AccountPickerList
-							accounts={candidates}
-							columns="single"
-							searchText={(item) => `${item.username} ${getPlatformName(item.platform)}`}
-						>
-							{#snippet children(account)}
-								<AccountPickerRow
-									name={formatSocialAccountName(account.username, account.platform)}
-									platform={account.platform}
-									detail={account.connected
-										? m.accounts_zernio_connected()
-										: account.platform === 'whatsapp'
-											? m.accounts_messages_only()
-											: ''}
-									selected={selected.includes(account.id)}
-									disabled={pending || (account.connected && useSaved)}
-									onToggle={() => {
-										error = '';
-										selected = selected.includes(account.id)
-											? selected.filter((id) => id !== account.id)
-											: [...selected, account.id];
-									}}
-									class="rounded-md px-2 py-1 hover:bg-accent"
-								/>
-							{/snippet}
-						</AccountPickerList>
-					{/if}
-					{#if replacing}
-						<p class="text-sm text-muted-foreground">{m.accounts_zernio_replace_hint()}</p>
-					{/if}
-				{:else if useSaved}
-					<div class="flex flex-wrap gap-2">
-						<Button
-							variant="outline"
-							type="button"
-							disabled={pending}
-							onclick={async () => {
-								error = '';
-								replacing = true;
-								await tick();
-								step.querySelector('input')?.focus();
-							}}>{m.accounts_zernio_replace()}</Button
-						>
-						<Button
-							variant="destructive"
-							type="button"
-							disabled={pending}
-							onclick={() => (confirmRemoval = true)}>{m.accounts_zernio_remove()}</Button
-						>
-					</div>
-				{:else if !serverKey}
+		{#if settings}
+			<form
+				onsubmit={(event) => {
+					event.preventDefault();
+					void update('save');
+				}}
+				class="min-w-0 space-y-4"
+				autocomplete="off"
+				data-feedback-redact
+			>
+				{#if fromServer}
+					<p class="text-sm">{m.accounts_zernio_server_key()}</p>
+				{:else if needsKey}
 					<FormField
 						id="zernio-api-key"
 						label={m.accounts_zernio_key()}
-						description={replacing
-							? m.accounts_zernio_replace_hint()
-							: m.accounts_zernio_key_hint()}
+						description={replacing ? m.accounts_zernio_replace_hint() : undefined}
 					>
 						{#snippet children({ id, describedBy })}
 							<Input
@@ -259,36 +228,157 @@
 								autocapitalize="none"
 								spellcheck="false"
 								required
-								disabled={pending}
+								disabled={!!pending}
+								bind:ref={keyField}
 								bind:value={key}
+								oninput={resetProfiles}
 							/>
 						{/snippet}
 					</FormField>
-				{/if}
-			</div>
-			{#if error}<InlineNotice tone="error" message={error} />{/if}
-			<Dialog.Footer>
-				{#if candidates || replacing}
-					<Button type="button" variant="outline" disabled={pending} onclick={back}
-						>{m.common_back()}</Button
-					>
+					{#if replacing}
+						<Button
+							variant="outline"
+							type="button"
+							disabled={!!pending}
+							onclick={() => replaceKey(false)}>{m.common_back()}</Button
+						>
+					{/if}
 				{:else}
-					<Button type="button" variant="outline" disabled={pending} onclick={onClose}
+					<div class="space-y-2">
+						<p class="text-sm">{m.accounts_zernio_saved()}</p>
+						<div class="flex flex-wrap gap-2">
+							<Button
+								variant="outline"
+								type="button"
+								disabled={!!pending}
+								onclick={() => replaceKey(true)}>{m.accounts_zernio_replace()}</Button
+							>
+							<Button
+								variant="ghost"
+								class="text-destructive"
+								type="button"
+								disabled={!!pending}
+								onclick={() => (confirmRemoval = true)}>{m.accounts_zernio_remove()}</Button
+							>
+						</div>
+					</div>
+				{/if}
+				{#if settings.profile_id}
+					<p class="text-sm wrap-anywhere">
+						<span class="font-medium">{m.common_profile()}</span> · {settings.profile_name ||
+							settings.profile_id}
+					</p>
+				{:else if profiles?.length}
+					<FormField
+						id="zernio-profile"
+						label={m.common_profile()}
+						error={profileError}
+						touched={!!profileError}
+					>
+						{#snippet children({ id, describedBy, invalid })}
+							<AppSelect
+								{id}
+								ariaDescribedBy={describedBy}
+								ariaInvalid={invalid}
+								bind:value={profileID}
+								options={profiles ?? []}
+								placeholder={m.accounts_zernio_choose_profile()}
+								disabled={!!pending}
+								onValueChange={() => {
+									profileError = '';
+									error = '';
+								}}
+							/>
+							<Button
+								variant="link"
+								class="px-0"
+								type="button"
+								disabled={!!pending}
+								onclick={resetProfiles}>{m.accounts_zernio_new_profile()}</Button
+							>
+						{/snippet}
+					</FormField>
+				{:else if profiles}
+					<p class="text-sm">{m.accounts_zernio_no_profiles()}</p>
+				{:else}
+					<div class="flex flex-wrap items-center justify-between gap-x-2 text-sm">
+						<span>{m.accounts_zernio_new_profile()}</span>
+						<Button
+							type="button"
+							variant="link"
+							class="px-0"
+							disabled={!!pending}
+							onclick={() => update('profiles')}
+						>
+							{pending === 'profiles' ? m.common_loading() : m.accounts_zernio_use_existing()}
+						</Button>
+					</div>
+				{/if}
+				<fieldset class="min-w-0 space-y-1">
+					<legend class="text-sm font-medium">{m.accounts_zernio_networks()}</legend>
+					<div class="grid gap-x-2 min-[320px]:grid-cols-2">
+						{#each settings.platforms as platform (platform)}
+							{@const name = getPlatformName(platform)}
+							<label
+								class="flex min-h-11 cursor-pointer items-center gap-1 rounded-md text-sm hover:bg-accent min-[380px]:gap-2 min-[380px]:px-2"
+							>
+								<Checkbox
+									aria-label={name}
+									checked={selected.includes(platform)}
+									disabled={!!pending}
+									onCheckedChange={(checked) => {
+										selected = checked
+											? [...selected, platform]
+											: selected.filter((item) => item !== platform);
+									}}
+								/>
+								{#if platform === 'youtube'}
+									<YouTubeBrand />
+								{:else}
+									<span
+										class={`flex size-6 shrink-0 items-center justify-center rounded-full ${getPlatformColor(platform)}`}
+									>
+										{#if platform === 'googlebusiness'}
+											<PlatformGlyph platform="googlebusiness" class="size-3.5 text-white" />
+										{:else}
+											<PlatformIcon {platform} class="size-3.5 text-white" />
+										{/if}
+									</span>
+								{/if}
+								<span
+									>{name}
+									{#if platform === 'whatsapp'}
+										<span class="block text-xs text-muted-foreground"
+											>{m.accounts_messages_only()}</span
+										>
+									{/if}
+								</span>
+							</label>
+						{/each}
+					</div>
+					{#if !selected.length}
+						<p class="text-xs text-muted-foreground">{m.accounts_zernio_none_enabled()}</p>
+					{/if}
+				</fieldset>
+				{#if error}<InlineNotice tone="error" message={error} />{/if}
+				<Dialog.Footer>
+					<Button type="button" variant="outline" disabled={pending === 'save'} onclick={onClose}
 						>{m.common_cancel()}</Button
 					>
-				{/if}
-				{#if !candidates || hasChoices}
-					<Button type="submit" disabled={pending}>
-						{pending
-							? m.common_loading()
-							: candidates
-								? m.accounts_zernio_import()
-								: m.accounts_zernio_discover()}
-					</Button>
-				{/if}
-			</Dialog.Footer>
-		</form>
-
+					<Button type="submit" disabled={!!pending}
+						>{pending === 'save' ? m.common_saving() : m.common_save()}</Button
+					>
+				</Dialog.Footer>
+			</form>
+		{:else if error}
+			<InlineNotice tone="error" message={error}>
+				{#snippet actions()}
+					<Button variant="outline" type="button" onclick={load}>{m.common_retry()}</Button>
+				{/snippet}
+			</InlineNotice>
+		{:else}
+			<p role="status">{m.common_loading()}</p>
+		{/if}
 		<DestructiveConfirmDialog
 			bind:open={confirmRemoval}
 			title={m.accounts_zernio_remove_title()}

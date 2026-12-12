@@ -18,7 +18,7 @@ If the network shows **Admin setup required**, a self-hosted administrator must 
 
 Open **Posts → Failed** and select the post. Each failed account shows the network's reason. Fix it, for example by reconnecting the account or changing the media, then choose **Retry account**. Accounts that already published are not posted again. See [Retry a failed destination](/guides/posts#retry-a-failed-destination).
 
-For accounts marked **via Zernio**, check Zernio and the destination profile before trying again after a timeout. OpenPost checks for a result when it has a post ID. If delivery is uncertain, it stops sending to avoid a duplicate. Ask your instance admin to [check the key and account access](/self-hosting/integrations/zernio#troubleshoot) if the account needs to reconnect.
+For accounts marked **via Zernio**, check the destination profile and ask your instance admin to verify delivery in Zernio before retrying a timed-out post. OpenPost checks for a result when it has a post ID. If delivery is uncertain, it stops sending to avoid a duplicate. Ask your instance admin to [check the key and account access](/self-hosting/integrations/zernio#troubleshoot) if the account needs to reconnect.
 
 If the post is still **Scheduled**, it has not failed. Check its time and the workspace **Timezone** in **Settings → General**.
 

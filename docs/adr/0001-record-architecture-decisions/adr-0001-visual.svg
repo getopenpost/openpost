@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1250" viewBox="0 0 2000 1250" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif">
+<defs>
+<marker id="a-neutral" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+<marker id="a-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/></marker>
+<marker id="a-good" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#15803d"/></marker>
+</defs>
+<rect width="2000" height="1250" fill="#ffffff"/>
+<text x="40" y="58" font-size="34" font-weight="700" fill="#0f172a">0001  Record architecture decisions in public</text>
+<text x="40" y="92" font-size="20" fill="#475569">Left: where decisions live today. Right: an ADR with explanation and diagram before implementation.</text>
+<rect x="37.5" y="150" width="950" height="1062.5" rx="16" fill="#fff7f7" stroke="#b91c1c" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="57.5" y="186" font-size="24" font-weight="700" fill="#b91c1c">TODAY</text>
+<rect x="1012.5" y="150" width="950" height="1062.5" rx="16" fill="#f6fdf8" stroke="#15803d" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="1032.5" y="186" font-size="24" font-weight="700" fill="#15803d">PROPOSED</text>
+<line x1="268.75" y1="312.5" x2="268.75" y2="387.5" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="425" y1="268.75" x2="625" y2="268.75" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="268.75" y1="512.5" x2="268.75" y2="600" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="268.75" y1="700" x2="268.75" y2="800" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="425" y1="856.25" x2="625" y2="856.25" stroke="#b91c1c" stroke-width="3" marker-end="url(#a-bad)"/>
+<line x1="1362.5" y1="268.75" x2="1562.5" y2="268.75" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="1731.25" y1="325" x2="1731.25" y2="412.5" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="1562.5" y1="462.5" x2="1362.5" y2="462.5" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="1218.75" y1="512.5" x2="1218.75" y2="612.5" stroke="#15803d" stroke-width="3" marker-end="url(#a-good)"/>
+<line x1="1562.5" y1="662.5" x2="1362.5" y2="662.5" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="1218.75" y1="712.5" x2="1218.75" y2="812.5" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<rect x="112.5" y="225" width="312.5" height="87.5" rx="10" fill="#e0e7ff" stroke="#3730a3" stroke-width="2.5"/>
+<text x="268.75" y="275.75" font-size="19" text-anchor="middle" fill="#1e1b4b" font-weight="700">Maintainer + agents</text>
+<rect x="112.5" y="387.5" width="312.5" height="125" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2.5"/>
+<text x="268.75" y="433" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">GitHub issues</text>
+<text x="268.75" y="457" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">plans, priorities</text>
+<text x="268.75" y="481" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">and discussion</text>
+<rect x="625" y="200" width="312.5" height="137.5" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2.5"/>
+<text x="781.25" y="251.75" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">docs/specs</text>
+<text x="781.25" y="275.75" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">build plans, no</text>
+<text x="781.25" y="299.75" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">rejected options</text>
+<rect x="112.5" y="600" width="312.5" height="100" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
+<text x="268.75" y="645" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">Commit to main</text>
+<text x="268.75" y="669" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">and release</text>
+<rect x="112.5" y="800" width="312.5" height="112.5" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
+<text x="268.75" y="851.25" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">Release notes</text>
+<text x="268.75" y="875.25" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">after latest moved</text>
+<rect x="625" y="800" width="312.5" height="112.5" rx="10" fill="#e0e7ff" stroke="#3730a3" stroke-width="2.5"/>
+<text x="781.25" y="851.25" font-size="19" text-anchor="middle" fill="#1e1b4b" font-weight="700">Contributors and</text>
+<text x="781.25" y="875.25" font-size="17" text-anchor="middle" fill="#1e1b4b" font-weight="400">self-hosters</text>
+<rect x="112.5" y="1025" width="825" height="125" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2.5"/>
+<text x="525" y="1082.5" font-size="19" text-anchor="middle" fill="#7f1d1d" font-weight="700">No single place to see or question a decision</text>
+<text x="525" y="1106.5" font-size="17" text-anchor="middle" fill="#7f1d1d" font-weight="400">before it reaches every install</text>
+<rect x="1075" y="225" width="287.5" height="87.5" rx="10" fill="#e0e7ff" stroke="#3730a3" stroke-width="2.5"/>
+<text x="1218.75" y="275.75" font-size="19" text-anchor="middle" fill="#1e1b4b" font-weight="700">Issue or idea</text>
+<rect x="1562.5" y="212.5" width="337.5" height="112.5" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
+<text x="1731.25" y="251.75" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">Proposed ADR</text>
+<text x="1731.25" y="275.75" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">record + explained</text>
+<text x="1731.25" y="299.75" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">+ diagram</text>
+<rect x="1562.5" y="412.5" width="337.5" height="100" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2.5"/>
+<text x="1731.25" y="457.5" font-size="19" text-anchor="middle" fill="#78350f" font-weight="700">pushback</text>
+<text x="1731.25" y="481.5" font-size="17" text-anchor="middle" fill="#78350f" font-weight="400">challenges it</text>
+<rect x="1075" y="412.5" width="287.5" height="100" rx="10" fill="#e0e7ff" stroke="#3730a3" stroke-width="2.5"/>
+<text x="1218.75" y="457.5" font-size="19" text-anchor="middle" fill="#1e1b4b" font-weight="700">Maintainer</text>
+<text x="1218.75" y="481.5" font-size="17" text-anchor="middle" fill="#1e1b4b" font-weight="400">accepts or rejects</text>
+<rect x="1075" y="612.5" width="287.5" height="100" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
+<text x="1218.75" y="657.5" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">Implementation PRs</text>
+<text x="1218.75" y="681.5" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">reference the ADR</text>
+<rect x="1562.5" y="612.5" width="337.5" height="100" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
+<text x="1731.25" y="657.5" font-size="19" text-anchor="middle" fill="#14532d" font-weight="700">Agents check</text>
+<text x="1731.25" y="681.5" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">docs/adr/ first</text>
+<rect x="1075" y="812.5" width="287.5" height="112.5" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
+<text x="1218.75" y="863.75" font-size="19" text-anchor="middle" fill="#14532d" font-weight="700">Confirmation</text>
+<text x="1218.75" y="887.75" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">links to evidence</text>
+<rect x="1562.5" y="812.5" width="337.5" height="112.5" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
+<text x="1731.25" y="851.75" font-size="19" text-anchor="middle" fill="#14532d" font-weight="700">Contributors and</text>
+<text x="1731.25" y="875.75" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">self-hosters read</text>
+<text x="1731.25" y="899.75" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">it before release</text>
+<rect x="1075" y="1025" width="825" height="125" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
+<text x="1487.5" y="1082.5" font-size="19" text-anchor="middle" fill="#14532d" font-weight="700">Decisions are public, reviewable and checked</text>
+<text x="1487.5" y="1106.5" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">before and after they ship</text>
+<rect x="222.35" y="335" width="92.8" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="268.75" y="355" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">plans in</text>
+<rect x="478.6" y="253.75" width="92.8" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="525" y="273.75" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">specs in</text>
+<rect x="231.95" y="735" width="73.6" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="268.75" y="755" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">writes</text>
+<rect x="478.6" y="841.25" width="92.8" height="28" rx="6" fill="#ffffff" stroke="#b91c1c" stroke-width="1.5"/>
+<text x="525" y="861.25" font-size="17" text-anchor="middle" fill="#b91c1c" font-weight="600">too late</text>
+<rect x="1430.5" y="253.75" width="64" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="1462.5" y="273.75" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">write</text>
+<rect x="1680.05" y="353.75" width="102.39999999999999" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="1731.25" y="373.75" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">challenge</text>
+<rect x="1420.9" y="447.5" width="83.2" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="1462.5" y="467.5" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">verdict</text>
+<rect x="1172.35" y="547.5" width="92.8" height="28" rx="6" fill="#ffffff" stroke="#15803d" stroke-width="1.5"/>
+<text x="1218.75" y="567.5" font-size="17" text-anchor="middle" fill="#15803d" font-weight="600">accepted</text>
+<rect x="1181.95" y="747.5" width="73.6" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="1218.75" y="767.5" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">proves</text>
+</svg>

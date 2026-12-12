@@ -16,8 +16,8 @@ import (
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/telemetry"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
-	"github.com/uptrace/bun"
 )
 
 type actionFunc func(context.Context, EffectRequest) (EffectResult, error)
@@ -32,11 +32,7 @@ func (f responseTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 
 func workflowTestService(t testing.TB, actions Actions) (*Service, workspaceaccess.ActorFacts) {
 	t.Helper()
-	return workflowTestServiceWithDB(t, actions, newWorkflowSchemaTestDB(t))
-}
-
-func workflowTestServiceWithDB(t testing.TB, actions Actions, db *bun.DB) (*Service, workspaceaccess.ActorFacts) {
-	t.Helper()
+	db := testdb.New(t)
 	now := time.Now().UTC()
 	for _, row := range []any{
 		&models.User{ID: "user", Email: "workflow@example.com", PasswordHash: "hash", CreatedAt: now},
@@ -478,9 +474,9 @@ func TestSourceAdmitsAvailableCapacityAndKeepsRemainingEvents(t *testing.T) {
 
 func TestConditionMatchesTypedOutputAgainstAuthoredScalarText(t *testing.T) {
 	t.Parallel()
+	s, actor := workflowTestService(t, nil)
 	for _, value := range []any{float64(10), true} {
 		t.Run(fmt.Sprint(value), func(t *testing.T) {
-			s, actor := workflowTestService(t, nil)
 			workflow := saveTestWorkflow(t, s, actor, []Step{{ID: "compare", Kind: KindCondition, Inputs: map[string]Value{"left": reference("source.value"), "operator": literal("equals"), "right": literal(fmt.Sprint(value))}, Then: []Step{{ID: "matched", Kind: KindDraft, Inputs: map[string]Value{"text": literal("Matched")}}}}})
 			run, err := s.Start(t.Context(), actor, "ws", workflow.ID, ModePreview, map[string]any{"value": value}, workflow.Revision)
 			require.NoError(t, err)
@@ -535,22 +531,28 @@ func TestWorkflowRejectsBrokenTokensBeforeStarting(t *testing.T) {
 	}
 }
 
-func TestWorkflowTransformsFeedItemsBeforeCreatingContent(t *testing.T) {
-	t.Parallel()
-	s, actor := workflowTestService(t, nil)
-	item := saveTestWorkflow(t, s, actor, []Step{
-		{ID: "parse", Kind: "parse_json", Inputs: map[string]Value{"text": reference("source.body")}},
-		{ID: "limit", Kind: "list_limit", Inputs: map[string]Value{"items": reference("parse.data"), "limit": literal(2)}},
-		{ID: "code", Kind: "code", Inputs: map[string]Value{"data": reference("limit.items"), "code": literal("return { text: input.map(item => item.title).join(' | ') };")}},
-		{ID: "draft", Kind: KindDraft, Inputs: map[string]Value{"text": reference("code.data.text")}},
-	})
-	run, err := s.Start(t.Context(), actor, "ws", item.ID, ModePreview, map[string]any{"body": `[{"title":"Release"},{"title":"Behind the scenes"},{"title":"Later"}]`}, item.Revision)
+func previewSteps(t *testing.T, s *Service, actor workspaceaccess.ActorFacts, steps []Step, source map[string]any) Run {
+	t.Helper()
+	workflow := saveTestWorkflow(t, s, actor, steps)
+	run, err := s.Start(t.Context(), actor, "ws", workflow.ID, ModePreview, source, workflow.Revision)
 	require.NoError(t, err)
-	for range 4 {
+	for range steps {
 		runJob(t, s, run.ID)
 	}
 	result, err := s.GetRun(t.Context(), actor, "ws", run.ID)
 	require.NoError(t, err)
+	return result
+}
+
+func TestWorkflowTransformsFeedItemsBeforeCreatingContent(t *testing.T) {
+	t.Parallel()
+	s, actor := workflowTestService(t, nil)
+	result := previewSteps(t, s, actor, []Step{
+		{ID: "parse", Kind: "parse_json", Inputs: map[string]Value{"text": reference("source.body")}},
+		{ID: "limit", Kind: "list_limit", Inputs: map[string]Value{"items": reference("parse.data"), "limit": literal(2)}},
+		{ID: "code", Kind: "code", Inputs: map[string]Value{"data": reference("limit.items"), "code": literal("return { text: input.map(item => item.title).join(' | ') };")}},
+		{ID: "draft", Kind: KindDraft, Inputs: map[string]Value{"text": reference("code.data.text")}},
+	}, map[string]any{"body": `[{"title":"Release"},{"title":"Behind the scenes"},{"title":"Later"}]`})
 	require.Equal(t, StateSucceeded, result.State, result.Error)
 	require.Equal(t, "Release | Behind the scenes", result.Steps[3].Inputs["text"])
 }
@@ -558,24 +560,17 @@ func TestWorkflowTransformsFeedItemsBeforeCreatingContent(t *testing.T) {
 func TestLiteralKeyReferencesRemainDistinctThroughSavedExecution(t *testing.T) {
 	t.Parallel()
 	s, actor := workflowTestService(t, nil)
-	workflow := saveTestWorkflow(t, s, actor, []Step{
+	result := previewSteps(t, s, actor, []Step{
 		{ID: "values", Kind: KindFields, Inputs: map[string]Value{"fields": literal(map[string]any{
 			"literal": `{{source["a.b"]}}`, "local.dot": `{{source["a.b"]}}`, "nested": "{{source.a.b}}",
 			"escaped": `{{source["quote\"key"]}}`, "array": `{{source.items[0]["x.y"]}}`,
 		})}},
 		{ID: "joined", Kind: KindMerge, Inputs: map[string]Value{"first": reference(`source["object.key"]`), "second": reference("source.legacy key")}},
 		{ID: "previous", Kind: KindFields, Inputs: map[string]Value{"fields": literal(map[string]any{"copied": `{{values["literal"]}}`, "copied_dot": `{{values["local.dot"]}}`})}},
-	})
-	run, err := s.Start(t.Context(), actor, "ws", workflow.ID, ModePreview, map[string]any{
+	}, map[string]any{
 		"a.b": "DOT", "a": map[string]any{"b": "NEST"}, "quote\"key": "ESCAPED",
 		"items": []any{map[string]any{"x.y": "ARRAY"}}, "object.key": map[string]any{"kept": 42}, "legacy key": map[string]any{"added": true},
-	}, workflow.Revision)
-	require.NoError(t, err)
-	runJob(t, s, run.ID)
-	runJob(t, s, run.ID)
-	runJob(t, s, run.ID)
-	result, err := s.GetRun(t.Context(), actor, "ws", run.ID)
-	require.NoError(t, err)
+	})
 	require.Equal(t, StateSucceeded, result.State, result.Error)
 	require.Equal(t, map[string]any{"literal": "DOT", "local.dot": "DOT", "nested": "NEST", "escaped": "ESCAPED", "array": "ARRAY"}, result.Steps[0].Output)
 	require.Equal(t, map[string]any{"kept": float64(42), "added": true}, result.Steps[1].Output["data"])
@@ -584,6 +579,7 @@ func TestLiteralKeyReferencesRemainDistinctThroughSavedExecution(t *testing.T) {
 
 func TestSortRequiresOneComparableFieldTypeThroughSavedExecution(t *testing.T) {
 	t.Parallel()
+	s, actor := workflowTestService(t, nil)
 	mixed := []any{
 		map[string]any{"name": "A", "rank": 2},
 		map[string]any{"name": "B", "rank": 10},
@@ -591,16 +587,10 @@ func TestSortRequiresOneComparableFieldTypeThroughSavedExecution(t *testing.T) {
 	}
 	for _, order := range [][]int{{0, 1, 2}, {1, 2, 0}, {2, 0, 1}, {0, 2, 1}, {2, 1, 0}, {1, 0, 2}} {
 		t.Run(fmt.Sprint(order), func(t *testing.T) {
-			s, actor := workflowTestService(t, nil)
 			items := []any{mixed[order[0]], mixed[order[1]], mixed[order[2]]}
-			workflow := saveTestWorkflow(t, s, actor, []Step{{ID: "sorted", Kind: KindSort, Inputs: map[string]Value{
+			result := previewSteps(t, s, actor, []Step{{ID: "sorted", Kind: KindSort, Inputs: map[string]Value{
 				"items": literal(items), "field": literal("rank"), "direction": literal("ascending"),
-			}}})
-			run, err := s.Start(t.Context(), actor, "ws", workflow.ID, ModePreview, nil, workflow.Revision)
-			require.NoError(t, err)
-			runJob(t, s, run.ID)
-			result, err := s.GetRun(t.Context(), actor, "ws", run.ID)
-			require.NoError(t, err)
+			}}}, nil)
 			require.Equal(t, StateFailed, result.State)
 			require.Contains(t, result.Error, `field "rank" mixes text and numbers`)
 			require.Contains(t, result.Error, "use one type for every item")
@@ -619,19 +609,13 @@ func TestSortRequiresOneComparableFieldTypeThroughSavedExecution(t *testing.T) {
 		{"text descending", []any{"2", "10", "11"}, "descending", []any{"A", "C", "B"}},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
-			s, actor := workflowTestService(t, nil)
 			items := make([]any, len(scenario.ranks))
 			for i, rank := range scenario.ranks {
 				items[i] = map[string]any{"name": string(rune('A' + i)), "rank": rank}
 			}
-			workflow := saveTestWorkflow(t, s, actor, []Step{{ID: "sorted", Kind: KindSort, Inputs: map[string]Value{
+			result := previewSteps(t, s, actor, []Step{{ID: "sorted", Kind: KindSort, Inputs: map[string]Value{
 				"items": literal(items), "field": literal("rank"), "direction": literal(scenario.direction),
-			}}})
-			run, err := s.Start(t.Context(), actor, "ws", workflow.ID, ModePreview, nil, workflow.Revision)
-			require.NoError(t, err)
-			runJob(t, s, run.ID)
-			result, err := s.GetRun(t.Context(), actor, "ws", run.ID)
-			require.NoError(t, err)
+			}}}, nil)
 			require.Equal(t, StateSucceeded, result.State, result.Error)
 			var names []any
 			for _, item := range result.Steps[0].Output["items"].([]any) {
@@ -644,6 +628,7 @@ func TestSortRequiresOneComparableFieldTypeThroughSavedExecution(t *testing.T) {
 
 func TestFilterDistinguishesNullFromMissingThroughSavedExecution(t *testing.T) {
 	t.Parallel()
+	s, actor := workflowTestService(t, nil)
 	for _, scenario := range []struct {
 		name      string
 		item      map[string]any
@@ -654,15 +639,9 @@ func TestFilterDistinguishesNullFromMissingThroughSavedExecution(t *testing.T) {
 		{"numeric recovery", map[string]any{"value": 2}, ""},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
-			s, actor := workflowTestService(t, nil)
-			workflow := saveTestWorkflow(t, s, actor, []Step{{ID: "filtered", Kind: KindFilter, Inputs: map[string]Value{
+			result := previewSteps(t, s, actor, []Step{{ID: "filtered", Kind: KindFilter, Inputs: map[string]Value{
 				"items": literal([]any{scenario.item}), "field": literal("value"), "operator": literal("equals"), "right": literal(2),
-			}}})
-			run, err := s.Start(t.Context(), actor, "ws", workflow.ID, ModePreview, nil, workflow.Revision)
-			require.NoError(t, err)
-			runJob(t, s, run.ID)
-			result, err := s.GetRun(t.Context(), actor, "ws", run.ID)
-			require.NoError(t, err)
+			}}}, nil)
 			if scenario.wantError != "" {
 				require.Equal(t, StateFailed, result.State)
 				require.Equal(t, scenario.wantError, result.Error)
@@ -674,15 +653,9 @@ func TestFilterDistinguishesNullFromMissingThroughSavedExecution(t *testing.T) {
 		})
 	}
 	t.Run("existing null array equality", func(t *testing.T) {
-		s, actor := workflowTestService(t, nil)
-		workflow := saveTestWorkflow(t, s, actor, []Step{{ID: "compare", Kind: KindCondition, Inputs: map[string]Value{
+		result := previewSteps(t, s, actor, []Step{{ID: "compare", Kind: KindCondition, Inputs: map[string]Value{
 			"left": reference("source.values.0"), "operator": literal("equals"), "right": reference("source.values.1"),
-		}}})
-		run, err := s.Start(t.Context(), actor, "ws", workflow.ID, ModePreview, map[string]any{"values": []any{nil, nil}}, workflow.Revision)
-		require.NoError(t, err)
-		runJob(t, s, run.ID)
-		result, err := s.GetRun(t.Context(), actor, "ws", run.ID)
-		require.NoError(t, err)
+		}}}, map[string]any{"values": []any{nil, nil}})
 		require.Equal(t, StateSucceeded, result.State, result.Error)
 		require.Equal(t, true, result.Steps[0].Output["matched"])
 	})

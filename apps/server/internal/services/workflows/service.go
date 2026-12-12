@@ -44,8 +44,6 @@ func NewService(db *bun.DB, actions Actions, encryptor *servicecrypto.TokenEncry
 
 func (s *Service) SetTelemetry(recorder telemetry.Recorder) { s.telemetry = recorder }
 
-// SetNotificationService enables approval notifications. A workflow service
-// without one still runs; it simply stays silent at the approval transitions.
 func (s *Service) SetNotificationService(service *notifications.Service) {
 	s.notifications = service
 }
@@ -66,7 +64,7 @@ func (s *Service) List(ctx context.Context, actor workspaceaccess.ActorFacts, wo
 		return nil, err
 	}
 	records := []workflowRecord{}
-	if err := s.db.NewSelect().Model(&records).Where("workspace_id = ?", workspaceID).Order("updated_at DESC").Limit(100).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&records).Where("workspace_id = ?", workspaceID).Order("updated_at DESC").Limit(maxWorkflows).Scan(ctx); err != nil {
 		return nil, err
 	}
 	lastRuns, err := s.lastLiveRuns(ctx, workspaceID)
@@ -127,10 +125,7 @@ func (s *Service) Save(ctx context.Context, actor workspaceaccess.ActorFacts, wo
 	if err != nil {
 		return Workflow{}, err
 	}
-	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := organizationguard.LockWorkspace(ctx, tx, workspaceID); err != nil {
-			return err
-		}
+	err = organizationguard.WithWorkspace(ctx, s.db, workspaceID, func(ctx context.Context, tx bun.IDB) error {
 		if err := validateConnection(ctx, tx, workspaceID, input.Definition.Source.ConnectionID); err != nil {
 			return err
 		}
@@ -182,21 +177,14 @@ func (s *Service) Publish(ctx context.Context, actor workspaceaccess.ActorFacts,
 	if err != nil {
 		return Workflow{}, err
 	}
-	record, err := s.loadWorkflow(ctx, workspaceID, id)
+	record, def, err := s.loadDraft(ctx, workspaceID, id, expected)
 	if err != nil {
 		return Workflow{}, err
 	}
-	if record.Revision != expected {
-		return Workflow{}, ErrConflict
-	}
-	item, err := decodeWorkflow(record)
-	if err != nil {
+	if err := Validate(def, true); err != nil {
 		return Workflow{}, err
 	}
-	if err := Validate(item.Definition, true); err != nil {
-		return Workflow{}, err
-	}
-	if err := s.activateWorkflow(ctx, record, item.Definition, authority); err != nil {
+	if err := s.activateWorkflow(ctx, record, def, authority); err != nil {
 		return Workflow{}, err
 	}
 	return s.Get(ctx, actor, workspaceID, id)
@@ -227,10 +215,7 @@ func (s *Service) activateWorkflow(ctx context.Context, record workflowRecord, d
 			return invalid(err.Error())
 		}
 	}
-	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := organizationguard.LockWorkspace(ctx, tx, workspaceID); err != nil {
-			return err
-		}
+	err = organizationguard.WithWorkspace(ctx, s.db, workspaceID, func(ctx context.Context, tx bun.IDB) error {
 		if err := validateConnection(ctx, tx, workspaceID, definition.Source.ConnectionID); err != nil {
 			return err
 		}
@@ -275,10 +260,7 @@ func (s *Service) Delete(ctx context.Context, actor workspaceaccess.ActorFacts, 
 	if _, err := s.authorize(ctx, actor, workspaceID, workspaceaccess.LevelAdminister); err != nil {
 		return err
 	}
-	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := organizationguard.LockWorkspace(ctx, tx, workspaceID); err != nil {
-			return err
-		}
+	return organizationguard.WithWorkspace(ctx, s.db, workspaceID, func(ctx context.Context, tx bun.IDB) error {
 		var record workflowRecord
 		err := tx.NewSelect().Model(&record).Where("id = ? AND workspace_id = ?", id, workspaceID).Scan(ctx)
 		if err != nil {
@@ -287,7 +269,7 @@ func (s *Service) Delete(ctx context.Context, actor workspaceaccess.ActorFacts, 
 		if record.Enabled {
 			return ErrState
 		}
-		active, err := tx.NewSelect().Model((*runRecord)(nil)).Where("workflow_id = ? AND state IN (?)", id, bun.List([]string{StateQueued, StateRunning, StateWaiting, StateApproval})).Exists(ctx)
+		active, err := tx.NewSelect().Model((*runRecord)(nil)).Where("workflow_id = ? AND state IN (?)", id, bun.List(activeRunStates)).Exists(ctx)
 		if err != nil {
 			return err
 		}
@@ -307,6 +289,19 @@ func (s *Service) loadWorkflow(ctx context.Context, workspaceID, id string) (wor
 	}
 	return record, err
 }
+
+func (s *Service) loadDraft(ctx context.Context, workspaceID, id string, expected int) (workflowRecord, Definition, error) {
+	record, err := s.loadWorkflow(ctx, workspaceID, id)
+	if err != nil {
+		return record, Definition{}, err
+	}
+	if record.Revision != expected {
+		return record, Definition{}, ErrConflict
+	}
+	item, err := decodeWorkflow(record)
+	return record, item.Definition, err
+}
+
 func decodeWorkflow(record workflowRecord) (Workflow, error) {
 	item := Workflow{ID: record.ID, WorkspaceID: record.WorkspaceID, Name: record.Name, Description: record.Description, Revision: record.Revision, PublishedRevision: record.PublishedRevision, Enabled: record.Enabled, SourceError: record.SourceError, LastCheckedAt: record.LastCheckedAt, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt}
 	if err := json.Unmarshal([]byte(record.DraftJSON), &item.Definition); err != nil {
@@ -323,18 +318,20 @@ func decodeWorkflow(record workflowRecord) (Workflow, error) {
 // SetActions is called during application assembly, before the worker starts.
 func (s *Service) SetActions(actions Actions) { s.actions = actions }
 
-func recordSourceBaseline(ctx context.Context, tx bun.Tx, id, fingerprint, sourceKind string, baseline []SourceItem, now time.Time) error {
-	for _, sourceItem := range baseline {
-		key, err := sourceEventKey(sourceKind, sourceItem.ID)
+func recordSourceBaseline(ctx context.Context, tx bun.IDB, id, fingerprint, sourceKind string, baseline []SourceItem, now time.Time) error {
+	if len(baseline) == 0 {
+		return nil
+	}
+	events := make([]eventRecord, len(baseline))
+	for i, item := range baseline {
+		key, err := sourceEventKey(sourceKind, item.ID)
 		if err != nil {
 			return err
 		}
-		event := eventRecord{WorkflowID: id, SourceFingerprint: fingerprint, EventKey: key, CreatedAt: now}
-		if _, err := tx.NewInsert().Model(&event).On("CONFLICT DO NOTHING").Exec(ctx); err != nil {
-			return err
-		}
+		events[i] = eventRecord{WorkflowID: id, SourceFingerprint: fingerprint, EventKey: key, CreatedAt: now}
 	}
-	return nil
+	_, err := tx.NewInsert().Model(&events).On("CONFLICT DO NOTHING").Exec(ctx)
+	return err
 }
 
 func (s *Service) SetAI(generator ai.Generator, model string) {
@@ -376,7 +373,11 @@ func (s *Service) StopReplies(ctx context.Context, actor workspaceaccess.ActorFa
 	if err != nil {
 		return Workflow{}, err
 	}
-	if err := s.cancelWorkflowReplyRuns(ctx, workspaceID, id); err != nil {
+	err = organizationguard.WithWorkspace(ctx, s.db, workspaceID, func(ctx context.Context, tx bun.IDB) error {
+		_, err := s.cancelActiveRuns(ctx, tx, workspaceID, tx.NewUpdate().Where("workflow_id = ?", id))
+		return err
+	})
+	if err != nil {
 		return Workflow{}, err
 	}
 	if stopper, ok := s.actions.(ReplyStopper); ok {
@@ -400,20 +401,4 @@ func (s *Service) validateCommentAutomation(ctx context.Context, authority works
 
 func workflowSourceInitialized(record workflowRecord, definition Definition, fingerprint string) bool {
 	return record.SourceInitialized && record.SourceFingerprint == fingerprint && (record.Enabled || definition.Source.Kind != "comment_received")
-}
-
-func (s *Service) cancelWorkflowReplyRuns(ctx context.Context, workspaceID, workflowID string) error {
-	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := organizationguard.LockWorkspace(ctx, tx, workspaceID); err != nil {
-			return err
-		}
-		var ids []string
-		if err := tx.NewSelect().Model((*runRecord)(nil)).Column("id").Where("workflow_id = ? AND workspace_id = ? AND state IN (?)", workflowID, workspaceID, bun.List([]string{StateQueued, StateRunning, StateWaiting, StateApproval})).Scan(ctx, &ids); err != nil {
-			return err
-		}
-		if len(ids) == 0 {
-			return nil
-		}
-		return s.CancelCommentReplyRuns(ctx, tx, workspaceID, ids)
-	})
 }

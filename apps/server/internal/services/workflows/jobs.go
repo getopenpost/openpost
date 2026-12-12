@@ -38,9 +38,9 @@ func (s *Service) HandleJob(ctx context.Context, kind, payload string) error {
 	if kind == jobregistry.TypeWorkflowSweep {
 		return s.sweep(ctx)
 	}
-	decoded, err := decodeJobPayload(payload)
-	if err != nil {
-		return err
+	var decoded map[string]string
+	if err := json.Unmarshal([]byte(payload), &decoded); err != nil {
+		return fmt.Errorf("decode workflow job: %w", err)
 	}
 	switch kind {
 	case jobregistry.TypeWorkflowApprovalNotice:
@@ -70,7 +70,7 @@ func (s *Service) HandleJob(ctx context.Context, kind, payload string) error {
 func (s *Service) sweep(ctx context.Context) error {
 	now := time.Now().UTC()
 	records := []workflowRecord{}
-	if err := s.db.NewSelect().Model(&records).Where("enabled = ? AND (last_checked_at IS NULL OR last_checked_at <= ?)", true, now.Add(-SourceInterval)).Order("last_checked_at ASC").Limit(100).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&records).Column("id", "workspace_id").Where("enabled = ? AND (last_checked_at IS NULL OR last_checked_at <= ?)", true, now.Add(-SourceInterval)).Order("last_checked_at ASC").Limit(100).Scan(ctx); err != nil {
 		return err
 	}
 	for _, record := range records {
@@ -85,7 +85,7 @@ func (s *Service) sweep(ctx context.Context) error {
 	// Recover a run whose checkpoint committed but whose queue job exhausted
 	// infrastructure retries. Native effects retain the same idempotency key.
 	runs := []runRecord{}
-	if err := s.db.NewSelect().Model(&runs).Where("state IN (?)", bun.List([]string{StateQueued, StateRunning, StateWaiting})).Where("(wake_at IS NULL OR wake_at <= ?) AND (lease_until IS NULL OR lease_until <= ?)", now, now).Order("updated_at ASC").Limit(100).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&runs).Column("id", "workspace_id", "revision").Where("state IN (?)", bun.List([]string{StateQueued, StateRunning, StateWaiting})).Where("(wake_at IS NULL OR wake_at <= ?) AND (lease_until IS NULL OR lease_until <= ?)", now, now).Order("updated_at ASC").Limit(100).Scan(ctx); err != nil {
 		return err
 	}
 	for _, run := range runs {
@@ -98,23 +98,18 @@ func (s *Service) sweep(ctx context.Context) error {
 }
 
 func (s *Service) expireApprovals(ctx context.Context, now time.Time) error {
-	// Reminders go first: a wait that is about to expire should be mentioned
-	// before it does, not after.
 	if err := s.remindApprovals(ctx, now); err != nil {
-		// A reminder that cannot be computed must not stop expiries, which are
-		// the transitions that actually change state.
 		log.Printf("Failed to send approval reminders: %v", err)
 	}
 	expiring := []runRecord{}
-	if err := s.db.NewSelect().Model(&expiring).Where("state = ? AND created_at < ?", StateApproval, now.Add(-MaxRunAge)).Limit(100).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&expiring).
+		Column("id", "workspace_id", "workflow_id", "mode", "revision", "current_step_id", "results_json", "authority_json").
+		Where("state = ? AND created_at < ?", StateApproval, now.Add(-MaxRunAge)).Limit(100).Scan(ctx); err != nil {
 		return err
 	}
 	for _, run := range expiring {
 		expired, err := s.expireApprovalWait(ctx, run, now)
 		if err != nil {
-			// One run that cannot be expired must not hold up the rest of the
-			// batch. Before this, a single poisoned row stopped every other
-			// wait from expiring, every minute, forever.
 			log.Printf("Failed to expire approval run %s: %v", run.ID, err)
 			continue
 		}
@@ -191,10 +186,7 @@ func (s *Service) readPolledSource(ctx context.Context, record workflowRecord, s
 
 func (s *Service) commitSourcePoll(ctx context.Context, record workflowRecord, def Definition, authority workspaceaccess.StoredAuthority, leaseUntil time.Time, items []SourceItem, nextPage int) error {
 	now, id := time.Now().UTC(), record.ID
-	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := organizationguard.LockWorkspace(ctx, tx, record.WorkspaceID); err != nil {
-			return err
-		}
+	return organizationguard.WithWorkspace(ctx, s.db, record.WorkspaceID, func(ctx context.Context, tx bun.IDB) error {
 		current, err := tx.NewUpdate().Model((*workflowRecord)(nil)).Set("source_initialized = ?, source_error = '', last_checked_at = ?, source_page = ?, poll_lease_until = NULL", true, now, nextPage).
 			Where("id = ? AND enabled = ? AND published_revision = ? AND poll_lease_until = ?", id, true, record.PublishedRevision, leaseUntil).Exec(ctx)
 		if err != nil {
@@ -203,25 +195,30 @@ func (s *Service) commitSourcePoll(ctx context.Context, record workflowRecord, d
 		if n, _ := current.RowsAffected(); n != 1 {
 			return nil
 		}
-		active, err := tx.NewSelect().Model((*runRecord)(nil)).Where("workspace_id = ? AND state IN (?)", record.WorkspaceID, bun.List([]string{StateQueued, StateRunning, StateWaiting, StateApproval})).Count(ctx)
+		active, err := tx.NewSelect().Model((*runRecord)(nil)).Where("workspace_id = ? AND state IN (?)", record.WorkspaceID, bun.List(activeRunStates)).Count(ctx)
 		if err != nil {
 			return err
 		}
-		capped, err := commentDailyLimitReached(ctx, tx, record, def, now)
-		if err != nil || capped {
-			return err
+		// The workspace lock serializes admission, so count today's runs once.
+		remaining := int64(len(items))
+		if def.Source.Kind == "comment_received" {
+			count, err := tx.NewSelect().Model((*runRecord)(nil)).Where("workflow_id = ? AND mode = ? AND created_at >= ?", record.ID, ModeLive, now.Truncate(24*time.Hour)).Count(ctx)
+			if err != nil {
+				return err
+			}
+			remaining = int64(def.Source.DailyLimit) - count
 		}
 
 		// Admit oldest first so a feed's newest-first presentation does not reverse
 		// the order in which its posts reach the publication queue.
-		for i := len(items) - 1; i >= 0; i-- {
+		for i := len(items) - 1; i >= 0 && remaining > 0; i-- {
 			item := items[i]
-			if sourceAdmissionAtCapacity(int(active), record) {
+			if active >= maxActiveRuns && record.SourceInitialized {
 				// Keep this page available until its unadmitted events have room to run.
 				_, err := tx.NewUpdate().Model((*workflowRecord)(nil)).Set("source_page = ?, source_error = ?", record.SourcePage, "workspace has reached 1000 active workflow runs").Where("id = ?", id).Exec(ctx)
 				return err
 			}
-			admit, err := s.admitSourceEvent(ctx, tx, record, def, item, now)
+			admit, err := admitSourceEvent(ctx, tx, record, def, item, now)
 			if err != nil {
 				return err
 			}
@@ -229,21 +226,15 @@ func (s *Service) commitSourcePoll(ctx context.Context, record workflowRecord, d
 				continue
 			}
 
-			source, err := sourceItemValues(item)
+			source, err := json.Marshal(item)
 			if err != nil {
 				return err
 			}
-			if _, err := s.createRun(ctx, tx, record, def, authority, ModeLive, source); err != nil {
+			if _, err := createRun(ctx, tx, record, def, authority, ModeLive, string(source), runSeed{}); err != nil {
 				return err
 			}
 			active++
-			capped, err := commentDailyLimitReached(ctx, tx, record, def, now)
-			if err != nil {
-				return err
-			}
-			if capped {
-				break
-			}
+			remaining--
 		}
 		return nil
 	})
@@ -264,25 +255,7 @@ func sourceEventKey(kind, id string) (string, error) {
 	return idempotency.Hash([]string{kind, id})
 }
 
-func sourceItemValues(item SourceItem) (map[string]any, error) {
-	data, err := json.Marshal(item)
-	if err != nil {
-		return nil, err
-	}
-	var source map[string]any
-	err = json.Unmarshal(data, &source)
-	return source, err
-}
-
-func commentDailyLimitReached(ctx context.Context, db bun.IDB, record workflowRecord, def Definition, now time.Time) (bool, error) {
-	if def.Source.Kind != "comment_received" {
-		return false, nil
-	}
-	count, err := db.NewSelect().Model((*runRecord)(nil)).Where("workflow_id = ? AND mode = ? AND created_at >= ?", record.ID, ModeLive, now.Truncate(24*time.Hour)).Count(ctx)
-	return count >= int64(def.Source.DailyLimit), err
-}
-
-func (s *Service) admitSourceEvent(ctx context.Context, tx bun.Tx, record workflowRecord, def Definition, item SourceItem, now time.Time) (bool, error) {
+func admitSourceEvent(ctx context.Context, tx bun.IDB, record workflowRecord, def Definition, item SourceItem, now time.Time) (bool, error) {
 	key, err := sourceEventKey(def.Source.Kind, item.ID)
 	if err != nil {
 		return false, err
@@ -301,17 +274,7 @@ func (s *Service) admitSourceEvent(ctx context.Context, tx bun.Tx, record workfl
 		return false, nil
 	}
 	if def.Source.Kind == "comment_received" {
-		winner, err := s.commentWorkflowWins(ctx, tx, record, item.ID)
-		if err != nil {
-			return false, err
-		}
-		if !winner {
-			return false, nil
-		}
+		return commentWorkflowWins(ctx, tx, record, def.Steps, item.ID)
 	}
 	return true, nil
-}
-
-func sourceAdmissionAtCapacity(active int, record workflowRecord) bool {
-	return active >= maxActiveRuns && record.SourceInitialized
 }

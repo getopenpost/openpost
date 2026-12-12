@@ -49,7 +49,7 @@ test("a new unowned path fails closed", () => {
     ...trackedReleasePaths(),
     "new-release-root.txt",
   ]);
-  assert.ok(problems.includes("unowned tracked path: new-release-root.txt"));
+  assert.deepEqual(problems, ["unowned tracked path: new-release-root.txt"]);
 });
 
 test("removed paths retain their previous release surface", () => {

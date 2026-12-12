@@ -1,47 +1,16 @@
-import { defineRule } from "@oxlint/plugins";
-import type { ESTree } from "@oxlint/plugins";
+import { defineRule, type ESTree } from "@oxlint/plugins";
 
-type Parameter = ESTree.ParamPattern;
-type ParameterOwner =
-  | ESTree.ArrowFunctionExpression
-  | ESTree.Function
-  | ESTree.TSCallSignatureDeclaration
-  | ESTree.TSConstructSignatureDeclaration
-  | ESTree.TSConstructorType
-  | ESTree.TSFunctionType
-  | ESTree.TSMethodSignature;
-
-function parameterAnnotation(parameter: Parameter): ESTree.TSTypeAnnotation | null | undefined {
-  if (parameter.type === "TSParameterProperty") {
-    return parameterAnnotation(parameter.parameter);
-  }
-  if (parameter.type === "RestElement") {
-    return parameter.typeAnnotation ?? parameterAnnotation(parameter.argument);
-  }
-  if (parameter.type === "AssignmentPattern") {
-    return parameter.typeAnnotation ?? parameter.left.typeAnnotation;
-  }
-  return parameter.typeAnnotation;
-}
+import { parameterType, parameterVisitors, type ParameterOwner } from "../shared/parameters.ts";
 
 const UNKNOWN_BOUNDARY_FUNCTION_PREFIXES = ["parse", "safe", "is", "has", "fromUnknown"];
 
 function ownerName(node: ParameterOwner): string {
   if (node.type === "FunctionDeclaration") return node.id?.name ?? "";
-  if (
-    (node.type === "ArrowFunctionExpression" || node.type === "FunctionExpression") &&
-    node.parent.type === "VariableDeclarator" &&
-    node.parent.id.type === "Identifier"
-  ) {
-    return node.parent.id.name;
-  }
-  if (
-    (node.type === "ArrowFunctionExpression" || node.type === "FunctionExpression") &&
-    node.parent.type === "Property" &&
-    node.parent.key.type === "Identifier"
-  ) {
-    return node.parent.key.name;
-  }
+  if (node.type !== "ArrowFunctionExpression" && node.type !== "FunctionExpression") return "";
+  const { parent } = node;
+  if (parent.type === "VariableDeclarator" && parent.id.type === "Identifier")
+    return parent.id.name;
+  if (parent.type === "Property" && parent.key.type === "Identifier") return parent.key.name;
   return "";
 }
 
@@ -50,7 +19,7 @@ function allowsUnknownParameters(node: ParameterOwner): boolean {
   return UNKNOWN_BOUNDARY_FUNCTION_PREFIXES.some((prefix) => name.startsWith(prefix));
 }
 
-function parameterName(parameter: Parameter, sourceText: string): string {
+function parameterName(parameter: ESTree.ParamPattern, sourceText: string): string {
   if (parameter.type === "TSParameterProperty") {
     return parameterName(parameter.parameter, sourceText);
   }
@@ -79,32 +48,19 @@ export const noUnknownParametersRule = defineRule({
     },
   },
   createOnce(context) {
-    const checkParameters = (node: ParameterOwner) => {
+    return parameterVisitors((node) => {
       if (allowsUnknownParameters(node)) return;
       for (const parameter of node.params) {
-        const annotation = parameterAnnotation(parameter);
-        if (annotation?.typeAnnotation.type !== "TSUnknownKeyword") continue;
+        const type = parameterType(parameter);
+        if (type?.type !== "TSUnknownKeyword") continue;
         const name = parameterName(parameter, context.sourceCode.getText(parameter));
         if (name === "cause") continue;
         context.report({
-          node: annotation.typeAnnotation,
+          node: type,
           messageId: "unknownParameter",
           data: { parameter: name },
         });
       }
-    };
-
-    return {
-      ArrowFunctionExpression: checkParameters,
-      FunctionDeclaration: checkParameters,
-      FunctionExpression: checkParameters,
-      TSCallSignatureDeclaration: checkParameters,
-      TSConstructSignatureDeclaration: checkParameters,
-      TSConstructorType: checkParameters,
-      TSDeclareFunction: checkParameters,
-      TSEmptyBodyFunctionExpression: checkParameters,
-      TSFunctionType: checkParameters,
-      TSMethodSignature: checkParameters,
-    };
+    });
   },
 });

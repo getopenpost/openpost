@@ -69,7 +69,7 @@ func (f *Features) FetchMessages(ctx context.Context, _ string, input platform.F
 	if err != nil {
 		return platform.FetchMessagesResult{}, err
 	}
-	return f.projectConversations(ctx, page)
+	return f.projectConversations(ctx, page, time.Time{})
 }
 
 // FetchMessageEvents uses the same durable inbox checkpoint as other event
@@ -89,7 +89,8 @@ func (f *Features) FetchMessageEvents(ctx context.Context, _ string, input platf
 	// A timestamp cannot contain a pipe. Keep the opaque continuation
 	// verbatim, including any delimiters in the continuation itself.
 	since, cursor, _ := strings.Cut(input.Cursor, "|")
-	if _, err := time.Parse(time.RFC3339Nano, since); err != nil {
+	lowerBound, err := time.Parse(time.RFC3339Nano, since)
+	if err != nil {
 		return result, errResponse
 	}
 	page, err := f.conversationPage(ctx, cursor, since, input.Limit)
@@ -102,14 +103,14 @@ func (f *Features) FetchMessageEvents(ctx context.Context, _ string, input platf
 	} else if _, err = time.Parse(time.RFC3339Nano, next); err != nil {
 		return result, errResponse
 	}
-	snapshot, err := f.projectConversations(ctx, page)
+	snapshot, err := f.projectConversations(ctx, page, lowerBound)
 	if err != nil {
 		return result, err
 	}
 	return platform.FetchMessageEventsResult{Conversations: snapshot.Conversations, DeletedMessages: snapshot.DeletedMessages, HasMore: page.Pagination.HasMore, NextCursor: next}, nil
 }
 
-func (f *Features) projectConversations(ctx context.Context, page conversationPage) (platform.FetchMessagesResult, error) {
+func (f *Features) projectConversations(ctx context.Context, page conversationPage, since time.Time) (platform.FetchMessagesResult, error) {
 	var result platform.FetchMessagesResult
 	for _, remote := range page.Data {
 		if !f.matches(remote.AccountID, remote.Platform) {
@@ -119,7 +120,7 @@ func (f *Features) projectConversations(ctx context.Context, page conversationPa
 		if remote.ID == "" || remote.ContentNotRetained {
 			continue
 		}
-		history, err := f.FetchMessageHistory(ctx, "", platform.FetchMessageHistoryRequest{AccountID: f.user, ConversationID: remote.ID, Limit: 100})
+		history, err := f.recentHistory(ctx, remote.ID, since)
 		if err != nil {
 			return platform.FetchMessagesResult{}, err
 		}
@@ -128,6 +129,46 @@ func (f *Features) projectConversations(ctx context.Context, page conversationPa
 	}
 	result.NextCursor = page.Pagination.NextCursor
 	return result, nil
+}
+
+// History is newest first. Collect every change since the event checkpoint
+// and look back far enough to find the inbound message that opens replies.
+// Older messages are loaded separately by the inbox history job.
+func (f *Features) recentHistory(ctx context.Context, conversationID string, since time.Time) (platform.FetchMessageHistoryResult, error) {
+	request := platform.FetchMessageHistoryRequest{AccountID: f.user, ConversationID: conversationID, Limit: 100}
+	var result platform.FetchMessageHistoryResult
+	window := f.MessagingSupport().ReplyWindow
+	needsInbound := window > 0
+	reachedCheckpoint := since.IsZero()
+	cutoff := time.Now().Add(-window)
+	seen := make(map[string]bool)
+	for len(seen) < 100 && !seen[request.Cursor] {
+		seen[request.Cursor] = true
+		page, err := f.FetchMessageHistory(ctx, "", request)
+		if err != nil {
+			return platform.FetchMessageHistoryResult{}, err
+		}
+		result.Messages = append(result.Messages, page.Messages...)
+		result.DeletedMessages = append(result.DeletedMessages, page.DeletedMessages...)
+		for _, m := range page.Messages {
+			// A missing timestamp cannot establish either time boundary.
+			if m.RemoteCreatedAt.IsZero() {
+				continue
+			}
+			if m.Direction == "inbound" || m.RemoteCreatedAt.Before(cutoff) {
+				needsInbound = false
+			}
+			if m.RemoteCreatedAt.Before(since) {
+				reachedCheckpoint = true
+			}
+		}
+		if page.NextCursor == "" || (reachedCheckpoint && !needsInbound) {
+			return result, nil
+		}
+		request.Cursor = page.NextCursor
+	}
+	// Never advance the event checkpoint after a cycle or an incomplete burst.
+	return platform.FetchMessageHistoryResult{}, errResponse
 }
 
 func (c conversation) project(history platform.FetchMessageHistoryResult, window time.Duration) platform.ProviderConversation {

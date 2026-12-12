@@ -4,7 +4,7 @@ description: Let people sign in with OIDC, Google, or a trusted proxy, and keep 
 icon: KeyRound
 ---
 
-An instance administrator turns on one sign-in method for the whole server. Organization administrators can then add their own OIDC providers and rules in **Settings → Advanced → Single sign-on**. Passwords keep working unless an organization requires SSO.
+An instance administrator turns on one sign-in method for the whole server. Organization administrators can then add their own OIDC providers and rules in **Settings → Organization → Single sign-on**. Passwords keep working unless an organization requires SSO.
 
 <BeforeYouStart>
 
@@ -42,7 +42,7 @@ OPENPOST_OIDC_NAME=Company sign-in
   <Step title="Recreate OpenPost and sign out to test.">The login page shows a button named after `OPENPOST_OIDC_NAME`.</Step>
 </Steps>
 
-You can also enter these values in **Settings → Advanced → Configuration → Authentication**. The issuer and client ID must be set together.
+You can also enter these values in **Settings → Instance → Configuration → Authentication**. The issuer and client ID must be set together.
 
 | Variable                            | Default                    | Effect                                                                                                                                          |
 | ----------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -116,7 +116,7 @@ proxy_set_header X-OpenPost-Proxy-Secret $openpost_proxy_secret;
 
 ## Add providers per organization
 
-Organization administrators open **Settings → Advanced → Single sign-on**. **Identity providers** takes an exact issuer URL, client ID and secret, scopes, claim names, and options such as **Create assigned users on first sign-in** and **Require a verified email**. After saving, copy the **Sign-in callback URL** and **Back-channel logout URL** into your identity provider. The issuer must use HTTPS on a public address, and Microsoft Entra needs a tenant-specific issuer.
+Organization administrators open **Settings → Organization → Single sign-on**. **Identity providers** takes an exact issuer URL, client ID and secret, scopes, claim names, and options such as **Create assigned users on first sign-in** and **Require a verified email**. After saving, copy the **Sign-in callback URL** and **Back-channel logout URL** into your identity provider. The issuer must use HTTPS on a public address, and Microsoft Entra needs a tenant-specific issuer.
 
 **Verified domains** sends people to the right provider by their email domain after you add a DNS TXT record. **Access policy** sets **SSO mode** to Disabled, Optional or Required, and controls local passwords and tokens.
 

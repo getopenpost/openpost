@@ -25,7 +25,8 @@ import {
   sendScratchpadEntry,
   type ScratchpadInput,
 } from "@/lib/scratchpad";
-import { scratchpadOptions, writeScratchpad } from "@/lib/scratchpad-api";
+import { scratchpadOptions } from "@/lib/query-api";
+import { writeScratchpad } from "@/lib/scratchpad-api";
 import { useNativeTheme } from "@/theme";
 
 export default function ScratchpadScreen() {

@@ -1,13 +1,7 @@
 import type { components } from '@openpost/api-contract';
-import {
-	openPostQueryKeys,
-	scratchpadKey,
-	scratchpadQueryOptions,
-	type ScratchpadItem
-} from '@openpost/query-catalog';
+import { openPostQueryKeys, scratchpadKey, type ScratchpadItem } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { queryGET } from '#lib/query/transport.ts';
 import { queryClient } from '#lib/query/client.ts';
 import {
 	captureQueryMutationSession,
@@ -19,16 +13,6 @@ import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 
 export type Input = components['schemas']['ScratchpadInput'];
 export type DayChange = components['schemas']['ScratchpadPlanChange'];
-export const notesQuery = (workspaceId: string) =>
-	scratchpadQueryOptions(async (query, signal) => {
-		const result = await queryGET({
-			signal,
-			fallback: m.scratchpad_error(),
-			request: (signal) => client.GET('/scratchpad', { params: { query }, signal })
-		});
-		return result.data;
-	}, workspaceId);
-
 export function editInput(item: ScratchpadItem): Input {
 	const {
 		workspace_id,

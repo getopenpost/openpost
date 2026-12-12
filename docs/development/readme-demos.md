@@ -92,8 +92,8 @@ Blur out motion, and a Warm look with a vignette on an adjustment layer, then pl
 it back. Trimming each head leaves footage before every cut for the transitions.
 GIFs and screen-capture MP4s are silent; the project includes the music track.
 
-Keep the **Demo credits** link beside the demos. It points to the sources, edits, and
-licenses in `tests/app/fixtures/product-demos/README.md`.
+Keep the credits in the README source comment beside the demos. List each source,
+edit, and license in `tests/app/fixtures/product-demos/README.md`.
 
 Other tools considered on 6 October 2026:
 

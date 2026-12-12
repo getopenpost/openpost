@@ -26,6 +26,8 @@ export const SMALLEST_AREA_SIDE = 8;
 // Sharp enough to read text on a laptop screen; the byte budget shrinks it further.
 const LONGEST_SIDE = 2400;
 const CAPTURE_TIMEOUT_MS = 10_000;
+// A font or image that does not load in this time is left out of the picture.
+const RESOURCE_TIMEOUT_MS = 3000;
 
 /** The rectangle between two pointer positions, clamped to the viewport. */
 export function areaBetween(
@@ -56,22 +58,29 @@ export async function captureViewport(): Promise<FeedbackShot | null> {
 	const ratio = Math.min(window.devicePixelRatio || 1, 2, LONGEST_SIDE / Math.max(width, height));
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	try {
-		const { toCanvas } = await import('html-to-image');
-		const drawing = toCanvas(document.documentElement, {
+		const { domToCanvas } = await import('modern-screenshot');
+		const drawing = domToCanvas(document.documentElement, {
 			width,
 			height,
-			canvasWidth: width,
-			canvasHeight: height,
-			pixelRatio: ratio,
-			skipFonts: true,
-			cacheBust: false,
+			scale: ratio,
 			style: {
-				transform: `translate(${-window.scrollX}px, ${-window.scrollY}px)`,
-				transformOrigin: 'top left'
+				overflow: 'hidden',
+				...(window.scrollX || window.scrollY
+					? {
+							transform: `translate(${-window.scrollX}px, ${-window.scrollY}px)`,
+							transformOrigin: 'top left'
+						}
+					: {})
 			},
 			backgroundColor: getComputedStyle(document.documentElement).backgroundColor || '#ffffff',
-			imagePlaceholder: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=',
-			filter: includeFeedbackNode
+			includeStyleProperties: plainStyleProperties(),
+			filter: drawnFilter(width, height),
+			// Scrolled panels are drawn where the person left them.
+			features: { restoreScrollPosition: true },
+			fetch: {
+				placeholderImage: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs='
+			},
+			timeout: RESOURCE_TIMEOUT_MS
 		});
 		const late = new Promise<null>((resolve) => {
 			timer = setTimeout(() => resolve(null), CAPTURE_TIMEOUT_MS);
@@ -84,6 +93,45 @@ export async function captureViewport(): Promise<FeedbackShot | null> {
 	} finally {
 		clearTimeout(timer);
 	}
+}
+
+/**
+ * Every computed property except custom properties. The theme defines hundreds
+ * of `--*` tokens that every element inherits; computed values already resolve
+ * them, and copying them per element made a capture take seconds.
+ */
+function plainStyleProperties() {
+	const computed = getComputedStyle(document.documentElement);
+	const names: string[] = [];
+	for (let index = 0; index < computed.length; index++) {
+		const name = computed[index];
+		if (name && !name.startsWith('--')) names.push(name);
+	}
+	return names;
+}
+
+/**
+ * Leaves out private content and anything inside an element scrolled out of
+ * view. Out-of-view elements keep their own box, so the layout does not move.
+ */
+function drawnFilter(width: number, height: number) {
+	const visible = new Map<Element, boolean>();
+	const inView = (element: Element) => {
+		let answer = visible.get(element);
+		if (answer === undefined) {
+			const box = element.getBoundingClientRect();
+			answer =
+				(box.width === 0 && box.height === 0) ||
+				(box.bottom > 0 && box.right > 0 && box.top < height && box.left < width);
+			visible.set(element, answer);
+		}
+		return answer;
+	};
+	return (node: Node) => {
+		if (!includeFeedbackNode(node)) return false;
+		const parent = node.parentElement;
+		return !parent || parent === document.documentElement || inView(parent);
+	};
 }
 
 /**

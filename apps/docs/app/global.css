@@ -68,7 +68,7 @@ a {
 #nd-sidebar {
   background: var(--color-fd-background);
 }
-#nd-sidebar a[data-active="true"] {
+:is(#nd-sidebar, #nd-sidebar-mobile) a[data-active="true"] {
   color: var(--color-fd-foreground);
 }
 #nd-page {
@@ -151,11 +151,19 @@ a {
     display: none;
   }
 }
+/* Keep the focus ring inside the table of contents' scrolling viewport. */
+[data-toc-popover] :is(button, a):focus-visible {
+  outline-offset: -2px;
+}
 @media (pointer: coarse) {
   button,
   nav a,
-  #nd-sidebar a {
-    min-height: 44px;
+  #nd-sidebar a,
+  #nd-sidebar-mobile a {
+    min-height: var(--theme-touch-target);
+  }
+  [data-toc-popover-content] a {
+    padding-block: calc((var(--theme-touch-target) - 1lh) / 2);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -720,8 +728,9 @@ a {
   #nd-subnav button {
     min-height: 44px;
   }
-  #nd-subnav button {
-    min-width: 44px;
+  #nd-subnav button,
+  #nd-sidebar-mobile button {
+    min-width: var(--theme-touch-target);
   }
 }
 

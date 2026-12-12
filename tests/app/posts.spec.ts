@@ -41,9 +41,14 @@ test.describe("calendar date selection", () => {
     );
     await authenticatePage(page, auth.token);
     await page.goto("/calendar");
-    const width = 1168;
-    await page.setViewportSize({ width, height: 850 });
-    await page.goto("/calendar");
+    await page.setViewportSize({ width: 1168, height: 850 });
+    await expect(
+      page.locator('[data-calendar-day="2026-09-28"] [data-calendar-item]'),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Week", exact: true }).click();
+    await expect(page.locator("[data-calendar-week-item]:visible")).toHaveCount(1);
+    await page.getByRole("button", { name: "Month", exact: true }).click();
+    await page.setViewportSize({ width: 390, height: 850 });
     const picker = page.getByTestId("calendar-date-picker");
     const chosenDate = picker.getByRole("button", { name: "Monday, Sep 28", exact: true });
     await chosenDate.click();
@@ -80,6 +85,68 @@ test.describe("calendar date selection", () => {
     await page.getByRole("button", { name: "Create post", exact: true }).click();
     await expect(page).toHaveURL(/date=2026-10-01/);
     expect(errors).toEqual([]);
+  });
+
+  test.describe("touch tablet", () => {
+    test.use({ hasTouch: true });
+    test("Calendar keeps simultaneous posts reachable in Month and Week", async ({
+      page,
+      request,
+    }) => {
+      await page.clock.setFixedTime(new Date("2026-09-30T12:00:00Z"));
+      await page.setViewportSize({ width: 1024, height: 768 });
+      const auth = await registerUser(request, `busy-week-${randomUUID()}@example.com`);
+      const workspace = await createWorkspace(request, auth.token, "Product updates");
+      const headers = { Authorization: `Bearer ${auth.token}` };
+      expect(
+        (
+          await request.patch(`/api/v1/workspaces/${workspace.id}/settings`, {
+            headers,
+            data: { timezone: "UTC" },
+          })
+        ).ok(),
+      ).toBe(true);
+      const titles = ["A new editor", "Seven improvements", "From the team", "September recap"];
+      for (const title of titles) {
+        const post = await createPublication(request, auth.token, workspace.id, title);
+        execute(
+          `UPDATE publications SET status='published',actual_run_at='2026-09-30 11:58:00+00:00' WHERE id='${post.id}';`,
+        );
+      }
+      await authenticatePage(page, auth.token);
+      await page.goto("/calendar");
+      const drawer = page.getByTestId("calendar-day-drawer");
+      for (const [view, more] of [
+        ["Month", "+1 more"],
+        ["Week", "+3 more"],
+      ]) {
+        await page.getByRole("button", { name: view, exact: true }).click();
+        const overflow = page.getByText(more, { exact: true });
+        const cards = page.locator(
+          "[data-calendar-item]:visible, [data-calendar-week-item]:visible",
+        );
+        await expect(cards.first()).toBeVisible();
+        await expect(overflow).toBeVisible();
+        const card = await cards.last().boundingBox();
+        const moreButton = await overflow.boundingBox();
+        expect(card!.y + card!.height).toBeLessThanOrEqual(moreButton!.y);
+        if (view === "Month") {
+          const day = page.locator('[data-calendar-day="2026-09-30"]');
+          const date = await day.getByRole("button").first().boundingBox();
+          const first = await day.locator("[data-calendar-item]").first().boundingBox();
+          expect(date!.y + date!.height).toBeLessThanOrEqual(first!.y);
+        }
+        await overflow.click();
+        for (const title of titles)
+          await expect(drawer.getByText(title, { exact: true })).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(drawer).toBeHidden();
+      }
+      await page.getByRole("button", { name: "Month", exact: true }).click();
+      const day = page.locator('[data-calendar-day="2026-10-01"]');
+      await day.getByRole("button", { name: /Create post/ }).click();
+      await expect(page).toHaveURL(/date=2026-10-01/);
+    });
   });
 
   test("Calendar marks a scheduled post that needs approval after review becomes required", async ({
@@ -123,11 +190,13 @@ test.describe("calendar date selection", () => {
     expect(enable.ok(), await enable.text()).toBe(true);
 
     await authenticatePage(page, auth.token);
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.setViewportSize({ width: 1220, height: 755 });
+    await page.addInitScript(() => localStorage.setItem("mode-watcher-mode", "dark"));
     await page.goto("/calendar");
     const chip = page
       .locator("[data-calendar-item]")
       .filter({ hasText: "Scheduled before review" });
+    await expect(chip).toBeVisible();
     await expect(chip).toHaveAccessibleName(
       `Scheduled before review was required · ${needsApproval}`,
     );

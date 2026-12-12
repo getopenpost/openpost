@@ -307,7 +307,9 @@
 			: undefined
 	);
 	const calendarTimeIndex = $derived(createCalendarTimeIndex(itemsByDay, viewerTimeZone));
-	const selectedMonthDay = $derived(days.find((day) => day.key === selectedMonthDayKey) ?? null);
+	const selectedMonthDay = $derived(
+		displayDays.find((day) => day.key === selectedMonthDayKey) ?? null
+	);
 	const selectedMonthDayItems = $derived(
 		selectedMonthDay ? (itemsByDay.get(selectedMonthDay.key) ?? []) : []
 	);
@@ -372,7 +374,6 @@
 		});
 	});
 	const weekHours = Array.from({ length: 24 }, (_, hour) => hour);
-	const weekHourHeight = 80;
 	const weekWorkdayStartHour = 8;
 
 	function timeZoneCity(timeZone: string) {
@@ -385,7 +386,8 @@
 		const hour = weekDays.some((day) => day.today)
 			? Math.max(0, currentHour - 1)
 			: weekWorkdayStartHour;
-		node.scrollTop = hour * weekHourHeight;
+		const gutter = node.querySelector<HTMLElement>('[data-week-time-gutter]');
+		if (gutter) node.scrollTop = hour * gutter.offsetHeight;
 	}
 	const selectedWorkspaceLabel = $derived.by(() => {
 		if (selectedWorkspaceIds.length === 0 || selectedWorkspaceIds.length === workspaces.length) {
@@ -1307,7 +1309,12 @@
 		</span>
 	{/snippet}
 	{#snippet chipStatus(item: CalendarItem)}
-		<span class="ms-auto flex shrink-0 items-center gap-1">
+		<span
+			class={cn(
+				'ms-auto flex shrink-0 items-center gap-1 empty:hidden',
+				item.platforms.length > 0 && 'hidden @min-[6rem]/chip:flex'
+			)}
+		>
 			{#if item.status === 'published'}
 				<span class="inline-flex items-center">
 					<ThemeIcon role="lock" class="size-3" />
@@ -1754,12 +1761,12 @@
 					</InlineNotice>
 				{/if}
 				<section
-					class="compact-calendar grid min-w-0 gap-5 xl:hidden @2xl:grid-cols-[minmax(20rem,22rem)_minmax(0,1fr)]"
+					class="compact-calendar grid min-w-0 gap-4"
 					aria-label={viewMode === 'week' ? m.calendar_week_grid() : m.calendar_month_grid()}
 				>
 					<div
 						data-testid="calendar-date-picker"
-						class="compact-calendar -mx-4 self-start border-y bg-card px-1 py-2 sm:mx-0 sm:rounded-lg sm:border sm:px-2"
+						class="-mx-4 self-start border-y bg-card px-1 py-2 sm:mx-0 sm:rounded-lg sm:border sm:px-2"
 					>
 						<div class="grid grid-cols-7">
 							{#each weekdayLabels as label (label)}
@@ -1889,10 +1896,10 @@
 
 				{#if viewMode === 'month'}
 					<section
-						class="month-shell hidden min-w-0 overflow-hidden rounded-lg border bg-card xl:grid"
+						class="month-shell hidden min-w-0 rounded-lg border bg-card"
 						aria-label={m.calendar_month_grid()}
 					>
-						<div class="grid grid-cols-7 border-b bg-card">
+						<div class="sticky top-0 z-10 grid grid-cols-7 rounded-t-lg border-b bg-card">
 							{#each days.slice(0, 7) as day (day.key)}
 								<div
 									class="truncate px-2 py-2.5 text-center text-sm font-medium text-muted-foreground"
@@ -1901,7 +1908,7 @@
 								</div>
 							{/each}
 						</div>
-						<div class="month-grid grid min-h-0 grid-cols-7">
+						<div class="month-grid grid grid-cols-7 overflow-clip rounded-b-lg">
 							{#each days as day (day.key)}
 								{@const dayItems = itemsByDay.get(day.key) ?? []}
 								{@const visibleLimit = plans?.has(day.key) ? monthChipLimit - 1 : monthChipLimit}
@@ -1910,7 +1917,7 @@
 									aria-label={formatAgendaDate(day.date)}
 									data-calendar-day={day.key}
 									class={cn(
-										'group/day relative flex min-h-0 flex-col overflow-hidden border-e border-b bg-card p-2 transition-colors nth-[7n]:border-e-0 nth-last-[-n+7]:border-b-0 motion-reduce:transition-none',
+										'group/day relative flex min-h-16 min-w-0 flex-col border-e border-b bg-card p-1.5 transition-colors nth-[7n]:border-e-0 nth-last-[-n+7]:border-b-0 motion-reduce:transition-none @4xl:p-2 pointer-coarse:px-0.5',
 										(day.outsideMonth || isPastDay(day)) && 'bg-muted/50 text-muted-foreground',
 										dropTargetKey === day.key && 'bg-primary/10 ring-2 ring-primary ring-inset'
 									)}
@@ -1918,7 +1925,7 @@
 									ondragleave={() => onDragLeave(day)}
 									ondrop={(event) => onDrop(event, day)}
 								>
-									<div class="mb-1 flex h-6 items-center">
+									<div class="mb-1 flex min-h-6 items-center">
 										<button
 											type="button"
 											class={cn(
@@ -1935,12 +1942,9 @@
 										{#if !isPastDay(day) && workspaceCtx.currentWorkspace?.can_edit}
 											<button
 												type="button"
-												class="ms-auto grid size-6 place-items-center rounded text-muted-foreground opacity-0 group-focus-within/day:opacity-100 group-hover/day:opacity-100 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-												aria-label={m.calendar_view_day_posts({
-													count: dayItems.length,
-													date: formatAgendaDate(day.date)
-												})}
-												onclick={() => openMonthDay(day)}
+												class="ms-auto grid size-6 place-items-center rounded text-muted-foreground opacity-0 group-focus-within/day:opacity-100 group-hover/day:opacity-100 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:opacity-100"
+												aria-label={`${m.common_create_post()} ${formatAgendaDate(day.date)}`}
+												onclick={() => createPostOnDate(day.date)}
 												><ThemeIcon role="add" class="size-4" /></button
 											>
 										{/if}
@@ -1955,7 +1959,7 @@
 												draggable={item.movable}
 												data-calendar-item
 												class={cn(
-													'month-event @container/chip flex h-6 min-w-0 items-center gap-1.5 rounded-md border bg-card px-1.5 text-start text-xs text-card-foreground shadow-xs transition-colors hover:border-primary/60 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
+													'month-event @container/chip flex h-6 min-w-0 items-center gap-1 overflow-hidden rounded-md border bg-background px-1 text-start text-xs text-card-foreground shadow-xs transition-colors hover:border-primary/60 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none @4xl:px-1.5',
 													draggingKey === item.key && 'opacity-50',
 													reschedulingKey === item.key && 'pointer-events-none opacity-60'
 												)}
@@ -1977,7 +1981,7 @@
 															>+{item.platforms.length - 1}</span
 														>{/if}
 												{/if}
-												<time class="shrink-0 font-medium tabular-nums"
+												<time class="shrink-0 font-medium whitespace-nowrap tabular-nums"
 													>{formatTime(item.occursAt)}</time
 												>
 												{#if activeWorkspaceIds.length > 1}<span
@@ -1985,8 +1989,9 @@
 														style={workspaceDotStyle(item.workspaceId)}
 														aria-hidden="true"
 													></span>{/if}
-												<span class="min-w-0 flex-1 truncate text-muted-foreground" dir="auto"
-													>{item.title}</span
+												<span
+													class="hidden min-w-0 flex-1 truncate text-muted-foreground @min-[6.5rem]/chip:block"
+													dir="auto">{item.title}</span
 												>
 												{@render chipStatus(item)}
 												{#if media?.mime_type.startsWith('image/')}
@@ -1994,7 +1999,7 @@
 														mediaId={media.id}
 														alt=""
 														thumbnailSize="sm"
-														class="size-[1.125rem] shrink-0 rounded-sm object-cover"
+														class="hidden size-[1.125rem] shrink-0 rounded-sm object-cover @min-[7rem]/chip:block"
 													/>
 												{/if}
 											</button>
@@ -2004,7 +2009,7 @@
 									{#if dayItems.length > visibleLimit}
 										<button
 											type="button"
-											class="ms-auto mt-auto rounded px-1 py-0.5 text-xs font-medium text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+											class="ms-auto mt-auto rounded px-1 pt-1.5 pb-0.5 text-xs font-medium text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
 											aria-label={m.calendar_view_day_posts({
 												count: dayItems.length,
 												date: formatAgendaDate(day.date)
@@ -2021,7 +2026,7 @@
 					<section
 						bind:this={weekScrollElement}
 						use:scrollWeekToWorkingHours
-						class="week-shell hidden h-full min-h-[720px] overflow-auto rounded-lg border bg-card xl:block"
+						class="week-shell hidden h-full overflow-auto rounded-lg border bg-card"
 						aria-label={m.calendar_week_grid()}
 					>
 						<div>
@@ -2070,16 +2075,17 @@
 									<div class="grid grid-cols-[4.5rem_repeat(7,minmax(0,1fr))]">
 										<div
 											data-week-time-gutter={hour === 0 ? '' : undefined}
-											class="border-e border-b px-2 pt-1 text-end text-xs text-muted-foreground tabular-nums"
+											class="border-e border-b px-1 pt-1 text-end text-xs whitespace-nowrap text-muted-foreground tabular-nums"
 										>
 											{formatClockHour(hour)}
 										</div>
 										{#each weekDays as day (day.key)}
+											{@const hourItems = itemsForHour(day, hour)}
 											<div
 												role="group"
 												aria-label={`${formatAgendaDate(day.date)} ${formatClockHour(hour)}`}
 												class={cn(
-													'week-hour relative h-20 border-e border-b last:border-e-0',
+													'week-hour relative h-20 border-e border-b last:border-e-0 pointer-coarse:h-[6.25rem]',
 													day.today && 'bg-primary/[0.025]'
 												)}
 											>
@@ -2090,18 +2096,20 @@
 													aria-label={`${m.common_create_post()} ${day.key} ${formatClockHour(hour)}`}
 													onclick={(event) => createPostOnDate(day.date, snappedTime(event, hour))}
 												></button>
-												{#each itemsForHour(day, hour) as item (item.key)}
+
+												{#each hourItems.slice(0, hourItems.length > 2 ? 1 : 2) as item, index (item.key)}
 													<button
 														type="button"
 														data-calendar-week-item
 														class={cn(
-															'@container/chip absolute start-1 end-1 z-10 min-h-9 touch-none rounded-md border px-2 py-1 text-start text-xs shadow-xs transition-[opacity,box-shadow,border-color] hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+															'@container/chip absolute start-1 end-1 z-10 h-[calc(50%-0.25rem)] touch-none rounded-md border px-1 text-start text-xs shadow-xs transition-[opacity,box-shadow,border-color] hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
 															item.movable && 'cursor-grab active:cursor-grabbing',
 															itemTone(item),
 															draggingKey === item.key && 'border-dashed opacity-30 shadow-none',
 															reschedulingKey === item.key && 'pointer-events-none opacity-60'
 														)}
-														style={`top: calc(${(timeParts(item.occursAt).minute / 60) * 100}% + 0.125rem);`}
+														style:top={`calc(${hourItems.length > 1 ? index * 50 : Math.min(50, (timeParts(item.occursAt).minute / 60) * 100)}% + 0.125rem)`}
+														title={`${formatTime(item.occursAt)} · ${itemCardLabel(item)}`}
 														aria-label={itemCardLabel(item)}
 														onpointerdown={(event) => onWeekPointerDown(event, item)}
 														onpointermove={onWeekPointerMove}
@@ -2111,17 +2119,24 @@
 														onkeydown={onWeekItemKeyDown}
 														onclick={(event) => onWeekItemClick(event, item)}
 													>
-														<span class="flex items-center gap-1 font-medium">
+														<span
+															class="flex flex-wrap items-center gap-x-1 font-medium @min-[9rem]/chip:flex-nowrap"
+														>
 															{#if !item.movable}<ThemeIcon
 																	role="lock"
-																	class="size-3 shrink-0"
+																	class="hidden size-3 shrink-0 @min-[5rem]/chip:block"
 																/>{/if}
-															<time class="shrink-0 tabular-nums">{formatTime(item.occursAt)}</time>
+															<time class="shrink-0 whitespace-nowrap tabular-nums"
+																>{formatTime(item.occursAt)}</time
+															>
 															{#if item.review?.prominent}<ProtectedIcon
 																	icon="pending"
-																	class="size-3 shrink-0"
+																	class="hidden size-3 shrink-0 @min-[5rem]/chip:block"
 																/>{/if}
-															<span class="min-w-0 flex-1 truncate">{item.title}</span>
+															<span
+																class="min-w-0 basis-full truncate leading-tight @min-[9rem]/chip:flex-1"
+																dir="auto">{item.title}</span
+															>
 															{#if item.accounts.length > 0}
 																<!-- Decorative avatar stack: the button label already announces the account count. -->
 																<span
@@ -2136,6 +2151,18 @@
 														</span>
 													</button>
 												{/each}
+												{#if hourItems.length > 2}
+													<button
+														type="button"
+														class="absolute start-1 end-1 bottom-0.5 z-10 h-[calc(50%-0.25rem)] rounded-md border bg-muted px-1 text-xs font-medium hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+														aria-label={m.calendar_view_day_posts({
+															count: itemsByDay.get(day.key)?.length ?? 0,
+															date: formatAgendaDate(day.date)
+														})}
+														onclick={() => openMonthDay(day)}
+														>{m.scratchpad_more_day({ count: hourItems.length - 1 })}</button
+													>
+												{/if}
 											</div>
 										{/each}
 									</div>
@@ -2249,22 +2276,25 @@
 </Sheet.Root>
 
 <style>
-	@media (pointer: coarse) {
+	/* Size the grid to the space left by the sidebar. A touch laptop still has room
+	   for a full week. Only narrow calendars need a separate day agenda. */
+	@container (min-width: 42rem) {
 		.compact-calendar {
-			display: grid;
-		}
-		.month-shell,
-		.week-shell {
 			display: none;
 		}
+		.month-shell {
+			display: grid;
+		}
+		.week-shell {
+			display: block;
+		}
 	}
-
 	.month-shell {
-		grid-template-rows: auto minmax(0, 1fr);
+		grid-template-rows: auto 1fr;
 		min-height: 100%;
 	}
 	.month-grid {
-		grid-template-rows: repeat(6, minmax(9.5rem, 1fr));
+		grid-auto-rows: minmax(max-content, auto);
 	}
 	.week-hour {
 		background-image: linear-gradient(

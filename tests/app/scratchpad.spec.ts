@@ -187,3 +187,50 @@ test("Weekly plan leaves Friday's scheduled post and saved excerpts alone", asyn
     { id: post.id, status: "scheduled", scheduled_at: expect.stringMatching(/^2026-09-18T15:00/) },
   ]);
 });
+
+test("Voice examples keep multi-line published writing inside its row and select the whole post", async ({
+  page,
+  request,
+}) => {
+  const auth = await registerUser(request, `voice-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Writing");
+  await authenticatePage(page, auth.token);
+  await page.addInitScript(() => localStorage.setItem("mode-watcher-mode", "dark"));
+  await page.setViewportSize({ width: 1220, height: 755 });
+  const writing = (index: number) =>
+    `Studio update ${index}. We finished the first batch.\n\nIt took three weeks to find the right glaze.\n\nNow we can try a longer run.`;
+  const items = Array.from({ length: 10 }, (_, i) => ({
+    id: "post-" + i,
+    workspace_id: workspace.id,
+    source_text: writing(i),
+    renditions: ["threads", "bluesky", "linkedin"].map((platform) => ({
+      id: platform + i,
+      platform,
+      status: "published",
+      account: { display_name: "Studio" },
+      body: i === 0 && platform === "linkedin" ? "A longer LinkedIn version" : writing(i),
+    })),
+  }));
+  await page.route("**/api/v1/publications?*", (route) => {
+    if (new URL(route.request().url()).searchParams.get("activity_bucket") !== "published")
+      return route.continue();
+    return route.fulfill({ json: items, headers: { "X-Total-Count": String(items.length) } });
+  });
+  await page.goto("/voice-profiles");
+  await page.getByRole("button", { name: "New voice", exact: true }).click();
+  await page.getByRole("button", { name: "Choose from published posts" }).click();
+  const first = page.getByRole("button", { name: /Studio update 0/ });
+  await expect(first).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /A longer LinkedIn version/ })).toBeVisible();
+  for (const width of [1220, 390]) {
+    await page.setViewportSize({ width, height: 755 });
+    const overflow = await first.evaluate((el) => ({
+      vertical: el.scrollHeight - el.clientHeight,
+      horizontal: el.scrollWidth - el.clientWidth,
+    }));
+    expect(overflow.vertical).toBeLessThanOrEqual(1);
+    expect(overflow.horizontal).toBeLessThanOrEqual(1);
+  }
+  await page.getByRole("button", { name: /Studio update 9/ }).click();
+  await expect(page.locator("#voice-example-0")).toHaveValue(writing(9));
+});

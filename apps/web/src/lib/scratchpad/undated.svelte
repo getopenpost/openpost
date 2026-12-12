@@ -111,7 +111,7 @@
 				placeholder={m.common_search()}
 				bind:value={search}
 			/>
-			<div class="grid max-h-64 min-w-0 gap-1 overflow-y-auto">
+			<div class="grid max-h-64 min-w-0 auto-rows-max gap-1 overflow-y-auto">
 				{#each choices.filter((c) => c.label
 						.toLocaleLowerCase()
 						.includes(search.trim().toLocaleLowerCase())) as item (item.id)}

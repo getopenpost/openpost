@@ -6,6 +6,7 @@
 	import { getPlatformName } from '#lib/utils.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
+	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 
 	let {
@@ -17,7 +18,7 @@
 		workspaceId: string;
 		disabled: boolean;
 		selected: string[];
-		onPick: (text: string, platform: string) => void;
+		onPick: (text: string, platform?: string) => void;
 	} = $props();
 
 	let search = $state('');
@@ -28,13 +29,12 @@
 		})
 	);
 	const choices = $derived.by(() => {
-		const seen = new Set<string>();
-		const items = [];
+		// A cross-post is one writing sample. Keep different wording on the same post selectable.
+		const items = new Map<string, { text: string; platforms: Set<string>; labels: Set<string> }>();
 		for (const page of posts.data?.pages ?? []) {
 			for (const post of page.items) {
 				for (const variant of post.renditions ?? []) {
-					if (variant.status !== 'published' || seen.has(variant.id)) continue;
-					seen.add(variant.id);
+					if (variant.status !== 'published') continue;
 					const text = (
 						variant.segments?.length
 							? variant.segments
@@ -43,17 +43,26 @@
 									.join('\n\n')
 							: variant.body
 					).trim();
-					if (text)
-						items.push({
-							id: variant.id,
-							platform: variant.platform,
-							account: variant.account?.display_name,
-							text
-						});
+					if (!text) continue;
+					let item = items.get(text);
+					if (!item) {
+						item = { text, platforms: new Set<string>(), labels: new Set<string>() };
+						items.set(text, item);
+					}
+					item.platforms.add(variant.platform);
+					item.labels.add(
+						[getPlatformName(variant.platform), variant.account?.display_name]
+							.filter(Boolean)
+							.join(' ')
+					);
 				}
 			}
 		}
-		return items;
+		return Array.from(items.values(), ({ text, platforms, labels }) => ({
+			text,
+			platforms: [...platforms],
+			label: [...labels].join(' · ')
+		}));
 	});
 </script>
 
@@ -79,18 +88,25 @@
 			{/snippet}
 		</InlineNotice>
 	{:else}
-		<div class="grid max-h-72 min-w-0 divide-y overflow-y-auto rounded-lg border">
-			{#each choices as item (item.id)}
+		<div class="max-h-80 min-w-0 divide-y overflow-y-auto rounded-lg border bg-card">
+			{#each choices as item (item.text)}
 				<button
 					type="button"
-					class="min-h-11 min-w-0 px-3 py-2 text-start text-sm hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-50"
+					class="grid w-full min-w-0 gap-1 px-3 py-2.5 text-start text-sm hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-50"
 					disabled={disabled || selected.includes(item.text)}
-					onclick={() => onPick(item.text, item.platform)}
+					onclick={() =>
+						onPick(item.text, item.platforms.length === 1 ? item.platforms[0] : undefined)}
 				>
-					<span class="text-xs text-muted-foreground"
-						>{getPlatformName(item.platform)} {item.account ?? ''}</span
+					<span
+						class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
+						title={item.label}
 					>
-					<span class="block [overflow-wrap:anywhere] whitespace-pre-wrap" dir="auto"
+						{#each item.platforms.slice(0, 3) as platform (platform)}
+							<PlatformIcon {platform} class="size-3.5 shrink-0" />
+						{/each}
+						<span class="truncate" dir="auto">{item.label}</span>
+					</span>
+					<span class="line-clamp-3 min-w-0 wrap-anywhere whitespace-normal" dir="auto"
 						>{item.text}</span
 					>
 				</button>

@@ -14,7 +14,7 @@ import type { ComposerDraft } from "./use-composer-draft";
 
 export function useComposerGeneration(
   draft: ComposerDraft,
-  activeAccounts: ReadonlySet<string>,
+  destinationIds: string[],
   buildOnOpen: boolean,
   celebrateOnOpen: boolean,
   captureScope: () => EditorMutationScope,
@@ -42,12 +42,12 @@ export function useComposerGeneration(
       requireCurrentQuerySession(scope);
       const idea = body.trim();
       if (!idea) throw new Error("Jot down an idea first");
-      if (activeAccounts.size === 0) throw new Error("Choose at least one destination");
+      if (destinationIds.length === 0) throw new Error("Choose at least one destination");
       const { data, error, response } = await api().POST("/post-builder/generate", {
         body: {
           workspace_id: scope.workspaceId,
           idea,
-          social_account_ids: [...activeAccounts],
+          social_account_ids: destinationIds,
         },
       });
       if (error || !data)
@@ -115,10 +115,10 @@ export function useComposerGeneration(
   });
 
   useEffect(() => {
-    if (!buildOnOpen || autoBuildStarted.current || activeAccounts.size === 0) return;
+    if (!buildOnOpen || autoBuildStarted.current || destinationIds.length === 0) return;
     autoBuildStarted.current = true;
     generatePost.mutate(captureScope());
-  }, [activeAccounts.size, buildOnOpen, generatePost, captureScope]);
+  }, [destinationIds.length, buildOnOpen, generatePost, captureScope]);
 
   return {
     generatePost: {

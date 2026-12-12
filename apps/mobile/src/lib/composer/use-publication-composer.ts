@@ -1,9 +1,6 @@
 import { useState } from "react";
 import { takePendingAttachments } from "@/lib/share";
-import {
-  isPublicationDestination,
-  reconcileDestinationSelection,
-} from "@/lib/destination-selection";
+import { publicationDestinations } from "@/lib/destination-selection";
 import { selectionHaptic } from "@/lib/haptics";
 import type { useAccounts, useSocialSets } from "@/lib/queries";
 import type { Publication } from "@/lib/query-cache";
@@ -35,20 +32,19 @@ export function usePublicationComposer({
   const [actionError, setActionError] = useState<string | null>(null);
   const { snapshot, selectionTouched, selectedAccounts, selectedSocialSetId, markEditorDirty } =
     draft;
-  const defaultSet = socialSets.data?.find((set) => set.is_default) ?? socialSets.data?.[0];
-  const defaultIds =
-    defaultSet?.accounts?.map((row) => row.social_account_id) ??
-    accounts.data?.filter(isPublicationDestination).map((account) => account.id) ??
-    [];
-  const activeAccounts = selectionTouched ? selectedAccounts : new Set(defaultIds);
-  const activeSocialSetId = selectionTouched
-    ? selectedSocialSetId
-    : (defaultSet?.id ?? selectedSocialSetId);
-  const destinationIds =
-    accounts.data === undefined
-      ? [...activeAccounts]
-      : reconcileDestinationSelection(activeAccounts, accounts.data, snapshot.renditions)
-          .selectable;
+  const {
+    activeSetId: activeSocialSetId,
+    selectedIds,
+    selectable: destinationIds,
+  } = publicationDestinations(
+    accounts.data,
+    socialSets.data,
+    selectionTouched ? selectedAccounts : null,
+    selectedSocialSetId,
+    snapshot.renditions,
+  );
+  // Filtering an existing rendition out of the picker must not issue a DELETE on save.
+  const activeAccounts = selectionTouched ? selectedAccounts : new Set(selectedIds);
 
   function applySocialSet(setId: string, ids: string[]) {
     markEditorDirty();
@@ -86,7 +82,7 @@ export function usePublicationComposer({
   });
   const delivery = useComposerDelivery({
     draft,
-    destinationCount: activeAccounts.size,
+    destinationCount: destinationIds.length,
     captureScope,
     persist,
     readiness,
@@ -94,7 +90,7 @@ export function usePublicationComposer({
   });
   const generation = useComposerGeneration(
     draft,
-    activeAccounts,
+    destinationIds,
     buildOnOpen,
     celebrateOnOpen,
     captureScope,
@@ -108,7 +104,8 @@ export function usePublicationComposer({
     generation,
     actionError,
     destinations: {
-      activeAccounts,
+      selectedIds,
+      hasDestinations: destinationIds.length > 0,
       activeSocialSetId,
       toggleAccount,
       applySocialSet,

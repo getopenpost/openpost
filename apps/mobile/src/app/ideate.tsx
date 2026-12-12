@@ -324,7 +324,7 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
           activeSetId={activeSetId}
           onApplySet={(setId, accountIds) => {
             setSocialSetId(setId);
-            setSelected([...new Set(accountIds)]);
+            setSelected(accountIds);
           }}
           onToggle={(accountId) => {
             setSocialSetId("");

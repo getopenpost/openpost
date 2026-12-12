@@ -7,10 +7,13 @@ import { DelayedQueryPlaceholder, QueryNotice } from "@/components/query-state";
 import { ThemeIcon } from "@/components/theme-icon";
 import { BodyText, Button, ContentSection, TextField } from "@/components/ui";
 import {
+  applySocialSetSelection,
   filterDestinationAccounts,
   isPublicationDestination,
   orderedSocialSets,
   reconcileDestinationSelection,
+  type SocialSetLike,
+  type StoredDestinationRendition,
 } from "@/lib/destination-selection";
 import { accountHandle, platformLabel } from "@/lib/format";
 import { useNativeTheme, withAlpha } from "@/theme";
@@ -24,18 +27,6 @@ export type DestinationChooserAccount = {
   account_avatar_url?: string | null;
 };
 
-export type DestinationChooserSet = {
-  id: string;
-  name?: string | null;
-  is_default?: boolean | null;
-  accounts?: readonly { social_account_id: string }[] | null;
-};
-
-export type DestinationChooserRendition = {
-  social_account_id?: string | null;
-  platform?: string | null;
-};
-
 type CatalogQuery<T> = {
   data: T | undefined;
   isPending: boolean;
@@ -46,11 +37,11 @@ type CatalogQuery<T> = {
 
 type ChooserProps = {
   accounts: CatalogQuery<readonly DestinationChooserAccount[]>;
-  socialSets: CatalogQuery<readonly DestinationChooserSet[]>;
+  socialSets: CatalogQuery<readonly SocialSetLike[]>;
   /** Full selection in the order the user chose, including members whose account is gone. */
   selectedIds: readonly string[];
   activeSetId: string;
-  renditions?: readonly DestinationChooserRendition[] | null;
+  renditions?: readonly StoredDestinationRendition[] | null;
   /** Extra notice shown with the catalog states, e.g. a readiness error. */
   notice?: ReactNode;
   onApplySet: (setId: string, accountIds: string[]) => void;
@@ -88,9 +79,7 @@ function resolveDestinationCatalogue({
       : hasCachedData
         ? "Could not refresh every destination. Current destinations remain visible."
         : "Could not load your Social Sets and accounts.",
-    unavailable: destinations
-      ? reconcileDestinationSelection(selectedIds, destinations, renditions).unavailable
-      : [],
+    ...reconcileDestinationSelection(selectedIds, accounts.data, renditions),
     retry: () => {
       void accounts.refetch();
       void socialSets.refetch();
@@ -99,18 +88,10 @@ function resolveDestinationCatalogue({
 }
 
 export function DestinationChooser(props: ChooserProps) {
-  const { accounts, socialSets, renditions, ...layout } = props;
-  const catalog = resolveDestinationCatalogue({
-    accounts,
-    socialSets,
-    renditions,
-    selectedIds: props.selectedIds,
-  });
-  return <DestinationChooserLayout {...layout} catalog={catalog} />;
+  return <DestinationChooserLayout {...props} catalog={resolveDestinationCatalogue(props)} />;
 }
 
 function DestinationChooserLayout({
-  selectedIds,
   activeSetId,
   notice,
   onApplySet,
@@ -120,7 +101,7 @@ function DestinationChooserLayout({
   rowNote,
   expandedContent,
   catalog,
-}: Omit<ChooserProps, "accounts" | "socialSets" | "renditions"> & {
+}: Omit<ChooserProps, "accounts" | "socialSets" | "renditions" | "selectedIds"> & {
   catalog: ReturnType<typeof resolveDestinationCatalogue>;
 }) {
   const theme = useNativeTheme();
@@ -130,13 +111,13 @@ function DestinationChooserLayout({
   const [contentWidth, setContentWidth] = useState(0);
   const { fontScale } = useWindowDimensions();
   const hasSearch = search.trim().length > 0;
+  const { selectedIds, unavailable } = catalog;
   const visibleAccounts = filterDestinationAccounts(catalog.accounts, search).filter(
     (account) => !selectedOnly || selectedIds.includes(account.id),
   );
   // Inline account editors need the full drawer width. Narrow screens and
   // enlarged text always keep a single reading column.
   const columns = contentWidth >= 720 && fontScale <= 1.2 && !expandedContent ? 2 : 1;
-  const { unavailable } = catalog;
   const accountsLoadedEmpty = catalog.hasAccounts && !catalog.accounts.length;
 
   return (
@@ -160,12 +141,7 @@ function DestinationChooserLayout({
               accessibilityRole="button"
               accessibilityState={{ selected: activeSetId === set.id }}
               hitSlop={8}
-              onPress={() =>
-                onApplySet(
-                  set.id,
-                  (set.accounts ?? []).map((account) => account.social_account_id),
-                )
-              }
+              onPress={() => onApplySet(set.id, applySocialSetSelection(set.accounts ?? []))}
               style={({ pressed }) => [
                 styles.chip,
                 pressed && { opacity: 0.6 },
@@ -229,7 +205,7 @@ function DestinationChooserLayout({
       ) : null}
       {accountsLoadedEmpty && unavailable.length === 0 && !catalog.error ? (
         <ContentSection>
-          <BodyText>No connected accounts. Connect them in the web app first.</BodyText>
+          <BodyText>Connect an eligible account in the web app first.</BodyText>
         </ContentSection>
       ) : (
         <View style={styles.body}>

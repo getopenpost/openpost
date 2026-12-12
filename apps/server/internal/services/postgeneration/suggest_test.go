@@ -65,3 +65,10 @@ func TestSuggestCountsCharactersAndLimitsReferenceText(t *testing.T) {
 	_, err = service.Suggest(t.Context(), SuggestInput{Mode: SuggestWrite, Draft: draft + "á"})
 	require.ErrorIs(t, err, ErrInvalidInput)
 }
+
+func TestSuggestPreservesDashesInLinks(t *testing.T) {
+	service, _ := newShortenService(t, `{"text":"Read this — https://example.com/a–b?name=x—y"}`)
+	result, err := service.Suggest(t.Context(), SuggestInput{Mode: SuggestShorten, Draft: "Read this post at https://example.com/a–b?name=x—y"})
+	require.NoError(t, err)
+	require.Equal(t, "Read this, https://example.com/a–b?name=x—y", result.Text)
+}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -240,18 +241,16 @@ func postGenerationResponseSchema(destinations []promptDestination) *ai.JSONSche
 	}
 }
 
+// Match links as a whole so punctuation cleanup cannot rewrite a path or query.
+var writingPunctuation = regexp.MustCompile(`(?i)https?://[^[:space:]]+| ?[—–] ?`)
+
 func normalizeWritingPunctuation(text string) string {
-	replacer := strings.NewReplacer(
-		" — ", ", ",
-		"— ", ", ",
-		" —", ", ",
-		"—", ", ",
-		" – ", ", ",
-		"– ", ", ",
-		" –", ", ",
-		"–", ", ",
-	)
-	return strings.TrimSpace(replacer.Replace(text))
+	return strings.TrimSpace(writingPunctuation.ReplaceAllStringFunc(text, func(part string) string {
+		if strings.TrimSpace(part) == "—" || strings.TrimSpace(part) == "–" {
+			return ", "
+		}
+		return part
+	}))
 }
 
 func normalizeInput(input Input) (generationPrompt, map[string]normalizedTarget, error) {

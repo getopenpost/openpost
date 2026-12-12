@@ -54,9 +54,9 @@
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { analyticsMetricLabel } from '#lib/analytics-metric-label.ts';
-	import { postReference, createReferenceSaver } from '#lib/scratchpad/save-reference.ts';
+	import { postReference } from '#lib/scratchpad/save-reference.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
-	import { saveNote } from '#lib/scratchpad/client.ts';
+	import { referenceSaver } from '#lib/scratchpad/client.ts';
 	import { showToast } from '#lib/toast.ts';
 
 	import {
@@ -603,7 +603,7 @@
 	let savingInspirationID = $state('');
 
 	/** Keeps the post as Scratchpad inspiration for a follow-up, beside Repurpose. */
-	const saveReference = createReferenceSaver(saveNote);
+	const saveReference = referenceSaver();
 	async function saveInspiration(item: AnalyticsContent, id: string) {
 		const requestedWorkspaceID = currentWorkspaceID;
 		const body = postReference(requestedWorkspaceID, item);

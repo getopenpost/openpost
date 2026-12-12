@@ -30,7 +30,7 @@
 		type GraphViewport,
 		type MarqueeMode
 	} from '#lib/video-editor/timeline/keyframe-editor.ts';
-	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import * as ContextMenu from '@openpost/ui/components/context-menu';
 	import { keyframeSelectionStore } from '#lib/video-editor/timeline/stores/keyframe-selection-store.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
@@ -46,7 +46,7 @@
 	import { buildKeyframePastePlan } from '#lib/video-editor/timeline/keyframe-paste.ts';
 	import { keyframeBlockedRanges } from '#lib/video-editor/timeline/actions/keyframes.ts';
 	import KeyframeContextMenuContent from '../keyframe-context-menu-content.svelte';
-	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	let {
 		item,
 		property,

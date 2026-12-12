@@ -1,14 +1,14 @@
 <script lang="ts">
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Slider } from '#lib/components/ui/slider/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
+	import { Slider } from '@openpost/ui/components/slider';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatBytes } from '#lib/video/constraints.ts';
 	import { videoPreparationErrorMessage } from '#lib/video/errors.ts';
 	import { firstPlatformVideoCodec } from '#lib/video/support.ts';
 	import type { VideoEditRecipe, VideoMetadata } from '#lib/video/types.ts';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import VideoCropOverlay from './video-crop-overlay.svelte';
 

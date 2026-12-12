@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Slider } from '#lib/components/ui/slider/index.ts';
-	import ColorPicker from '#lib/components/color-picker.svelte';
+	import { Input } from '@openpost/ui/components/input';
+	import { Slider } from '@openpost/ui/components/slider';
+	import ColorPicker from '@openpost/ui/components/color-picker';
 	import Disclosure from '#lib/components/disclosure.svelte';
 	import DitherGradient from '#lib/components/dither/dither-gradient.svelte';
 	import { convert } from '@asamuzakjp/css-color';
 	import { themeAccentHue } from './theme-editor-accent';
 	import { themePickerColor } from './theme-editor-color';
-	import * as Select from '#lib/components/ui/select/index.ts';
+	import * as Select from '@openpost/ui/components/select';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale, type Locale } from '#lib/paraglide/runtime.js';
 	import {
@@ -26,7 +26,7 @@
 		type ThemeShellTokens,
 		type ThemeSpacingTokens,
 		type ThemeTypographyRole
-	} from '#lib/themes/index.ts';
+	} from '@openpost/ui/themes/index';
 	import { themeColorGroups, themeComponentGroups } from './theme-editor-fields';
 	import {
 		themeEditorIconPackLabel,

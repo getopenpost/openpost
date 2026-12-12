@@ -9,7 +9,7 @@
 	import { queryClient } from '#lib/query/client.ts';
 	import { postImportQueryAPI } from '#lib/query/post-imports.ts';
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 

@@ -21,12 +21,12 @@
 	} from '#lib/query/authorization-boundary.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { toUserMessage } from '#lib/errors.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { formatSocialAccountLabel } from '#lib/utils.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import VoiceProfileEditor from './voice-profile-editor.svelte';

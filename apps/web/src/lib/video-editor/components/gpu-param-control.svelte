@@ -5,7 +5,7 @@
 	 * SegmentedRow and longer ones a SelectRow, colors a ColorRow. Numbers and
 	 * colors preview through `ondraft` while dragging and commit once.
 	 */
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import {
 		ColorRow,
 		ControlRow,
@@ -14,7 +14,7 @@
 		SelectRow,
 		SwitchRow
 	} from '#lib/components/editor-density/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Input } from '@openpost/ui/components/input';
 	import type {
 		GpuParamSchema,
 		GpuParamValue,
@@ -22,7 +22,7 @@
 	} from '#lib/video-editor/effects/gpu/types.ts';
 	import { gpuOptionLabel, gpuParamLabel } from '#lib/video-editor/effects/gpu/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 
 	let {
 		param,

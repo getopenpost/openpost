@@ -2,11 +2,11 @@
 	import type { SocialAccount } from '#lib/api/client.ts';
 	import AIWorkspaceDialog from '#lib/components/post-builder/ai-workspace-dialog.svelte';
 	import PostOptions from '#lib/components/post-builder/post-options.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Input } from '@openpost/ui/components/input';
+	import { Textarea } from '@openpost/ui/components/textarea';
 	import { m } from '#lib/paraglide/messages.js';
 	import Disclosure from '../disclosure.svelte';
 	import type { ComposerAIBuilder } from './ai-builder.svelte';

@@ -6,13 +6,13 @@
 	 * Adapted from FreeCut (MIT), src/features/settings/components/hotkey-editor.tsx.
 	 */
 	import { onMount } from 'svelte';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { m } from '#lib/paraglide/messages.js';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
 	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import {
 		browserShortcutConflict,
 		createShortcutImportReview,

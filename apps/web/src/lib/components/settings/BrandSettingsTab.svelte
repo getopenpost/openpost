@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { toUserMessage } from '#lib/errors.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import BrandKitEditor from '#lib/image-editor/components/brand-kit-editor.svelte';
 	import { imageEditorQueryAPI, type WebImageEditorQueryData } from '#lib/query/image-editor.ts';
 	import { queryClient } from '#lib/query/client.ts';
@@ -10,7 +10,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		registerSettingsInitialLoad,

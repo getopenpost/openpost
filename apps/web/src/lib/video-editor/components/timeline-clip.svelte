@@ -20,7 +20,7 @@
 -->
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 	import { editorSettings } from '#lib/video-editor/settings/editor-settings.svelte.ts';
 	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';

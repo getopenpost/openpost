@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import { transitionsStore } from '#lib/video-editor/timeline/actions/transitions-store.svelte.ts';
 	import {

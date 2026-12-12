@@ -8,7 +8,7 @@
 	 * end (an enable switch, an overflow menu) and never toggle the section.
 	 */
 	import { untrack, type Snippet } from 'svelte';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { cn } from '#lib/utils.ts';
 	import { rememberSectionOpen, sectionOpen } from './section-state';
 

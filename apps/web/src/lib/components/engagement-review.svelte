@@ -5,7 +5,7 @@
 	import { inboxQueryAPI } from '#lib/query/inbox.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 
 	let { item }: { item: components['schemas']['EngagementItem'] } = $props();

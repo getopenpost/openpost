@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { imageEditorErrorMessage } from '#lib/image-editor/animation-error-message.ts';
 	import { onDestroy, untrack } from 'svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import { useImageEditor } from '../editor.svelte';

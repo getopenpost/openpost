@@ -7,10 +7,10 @@
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
 	} from '#lib/settings-initial-load.svelte.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Input } from '@openpost/ui/components/input';
+	import { Label } from '@openpost/ui/components/label';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
@@ -33,7 +33,7 @@
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import { formatBytes as formatByteSize } from '#lib/byte-size.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 
 	type Phase = 'idle' | 'uploading' | 'confirming' | 'restarting' | 'restarted' | 'timeout';
 

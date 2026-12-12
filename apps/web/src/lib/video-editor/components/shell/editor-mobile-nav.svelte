@@ -1,7 +1,11 @@
 <!-- Phone pane switcher for the Edit workspace, hidden from the lg breakpoint. -->
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '#lib/themes/icons/index.ts';
+	import {
+		ProtectedIcon,
+		ThemeIcon,
+		type ProtectedIconRole
+	} from '@openpost/ui/themes/icons/index';
 	import {
 		leftGroupForPanel,
 		type LeftRailGroup

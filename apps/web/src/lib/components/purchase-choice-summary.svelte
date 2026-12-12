@@ -4,7 +4,7 @@
 	import { purchaseChoiceChangeHref } from '#lib/purchase-choice.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 
 	let {
 		choice,

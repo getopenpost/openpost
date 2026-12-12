@@ -1,16 +1,16 @@
 <script lang="ts">
-	import ColorPicker from '#lib/components/color-picker.svelte';
+	import ColorPicker from '@openpost/ui/components/color-picker';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import ImageEditorFontPicker from '#lib/components/editor-font-picker.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
+	import { Textarea } from '@openpost/ui/components/textarea';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Snippet } from 'svelte';
 	import { hasRegisteredImageEditorTextFont } from '../fonts';
 	import { useImageEditor } from '../editor.svelte';
 	import { textGraphemeOffset, textRunStyleAt, type ImageEditorTextEdit } from '../text-runs';
-	import { ProtectedIcon, type ProtectedIconRole } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, type ProtectedIconRole } from '@openpost/ui/themes/icons/index';
 
 	const editor = useImageEditor();
 	const textScopeID = $props.id();

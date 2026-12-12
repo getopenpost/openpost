@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import type { Snapshot } from '@sveltejs/kit';
@@ -9,9 +9,9 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Tabs, TabsList, TabsTrigger } from '#lib/components/ui/tabs/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { Button } from '@openpost/ui/components/button';
+	import { Tabs, TabsList, TabsTrigger } from '@openpost/ui/components/tabs';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';

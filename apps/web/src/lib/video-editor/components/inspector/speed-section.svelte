@@ -17,7 +17,7 @@
 	import { createPropertyGesture } from '#lib/video-editor/timeline/actions/property-gesture.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import { getSynchronizedLinkedItems } from '#lib/video-editor/timeline/utils/linked-items.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import SpeedRampEditor from '../speed-ramp-editor.svelte';
 
 	let {

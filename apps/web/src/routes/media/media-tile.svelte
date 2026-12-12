@@ -4,8 +4,8 @@
 	keyboard. Keyboard focus rings the whole card.
 -->
 <script lang="ts">
-	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as ContextMenu from '@openpost/ui/components/context-menu';
+	import { Button } from '@openpost/ui/components/button';
 	import MediaThumbnail from '#lib/components/media-thumbnail.svelte';
 	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import ObjectActionsMenu from '#lib/components/object-actions-menu.svelte';
@@ -22,7 +22,7 @@
 	} from '#lib/media-presentation.ts';
 	import type { MediaTag } from '#lib/media-tags.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { cn } from '#lib/utils.ts';
 
 	let {

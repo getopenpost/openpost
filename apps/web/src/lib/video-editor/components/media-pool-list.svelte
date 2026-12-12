@@ -2,7 +2,7 @@
 <script lang="ts">
 	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { UserFacingError, isAbortError, toUserMessage } from '#lib/errors.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
@@ -33,13 +33,13 @@
 		compoundThumbnailSignature
 	} from '#lib/video-editor/sequences/compound-thumbnail.ts';
 	import { showToast } from '#lib/toast.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import * as Popover from '#lib/components/ui/popover/index.ts';
-	import * as Select from '#lib/components/ui/select/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { Button } from '@openpost/ui/components/button';
+	import * as ContextMenu from '@openpost/ui/components/context-menu';
+	import { Input } from '@openpost/ui/components/input';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import * as Popover from '@openpost/ui/components/popover';
+	import * as Select from '@openpost/ui/components/select';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import { canExtractEmbeddedSubtitles } from '#lib/video-editor/media/embedded-subtitle-service.ts';
 	import type { MediaMetadata, ProjectAssetImporter } from '@openpost/editor-shared/media';

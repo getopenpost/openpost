@@ -4,9 +4,9 @@
 -->
 <script lang="ts">
 	import { LazyPanel } from '#lib/components/editor-density/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { projectPresetName } from '#lib/video-editor/project/preset-label.ts';
 	import { PROJECT_PRESETS } from '#lib/video-editor/project/project-presets.ts';
 	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';

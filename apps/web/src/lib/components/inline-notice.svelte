@@ -1,7 +1,11 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '#lib/themes/icons/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import {
+		ProtectedIcon,
+		ThemeIcon,
+		type ProtectedIconRole
+	} from '@openpost/ui/themes/icons/index';
 	import { cn } from '#lib/utils.ts';
 
 	type NoticeTone = 'error' | 'success' | 'warning' | 'info';

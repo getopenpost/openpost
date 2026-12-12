@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { isAbortError } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { onDestroy, onMount } from 'svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
 	import SelectRow from '#lib/components/editor-density/select-row.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';

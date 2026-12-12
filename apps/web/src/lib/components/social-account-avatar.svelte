@@ -1,6 +1,6 @@
 <script lang="ts">
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
-	import * as Avatar from '#lib/components/ui/avatar/index.ts';
+	import * as Avatar from '@openpost/ui/components/avatar';
 	import { cn, getPlatformColor, getPlatformKey } from '#lib/utils.ts';
 	import { monogramFor } from '@openpost/ui/components/avatar/monogram.js';
 

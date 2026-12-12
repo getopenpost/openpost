@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { GpuEffect } from '#lib/video-editor/effects/types.ts';
 	import {

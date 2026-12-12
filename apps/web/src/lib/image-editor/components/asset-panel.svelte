@@ -2,7 +2,7 @@
 	import { onDestroy } from 'svelte';
 	import { inspectImageEditorMediaAnimation } from '../media-ingestion';
 	import { imageEditorErrorMessage } from '#lib/image-editor/animation-error-message.ts';
-	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import * as ContextMenu from '@openpost/ui/components/context-menu';
 	import { useImageEditor } from '../editor.svelte';
 	import { queryImageEditorBrandKit } from '#lib/query/image-editor.ts';
 	import { mediaQueryKeys } from '@openpost/query-catalog';
@@ -16,8 +16,8 @@
 	import { listGuestImageEditorMedia, storeGuestImageEditorMedia } from '../local-persistence';
 	import type { ImageEditorMediaItem } from '../types';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import MediaTagFilter from '#lib/components/media-tag-filter.svelte';
 	import MediaPicker from '#lib/components/media-picker.svelte';
@@ -31,7 +31,7 @@
 	import { listMediaTags, type MediaTag } from '#lib/media-tags.ts';
 	import type { StockAsset } from '#lib/stock-media.ts';
 	import type { StockMediaProvenance } from '#lib/stock-media.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import { writeImageEditorMediaDrag, type ImageEditorMediaDragPayload } from '../media-drag';
 	import BrandAssetsSection from './brand-assets-section.svelte';

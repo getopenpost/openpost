@@ -13,11 +13,11 @@
 <script lang="ts">
 	/** Trash for both storages. Restoring is instant; deleting forever (local only) asks first. */
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Dialog from '@openpost/ui/components/dialog';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { formatRelativeTime } from '#lib/video-editor/project/project-list.ts';
 
 	let {

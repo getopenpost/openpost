@@ -2,17 +2,17 @@
 	import type { ComponentProps, Snippet } from 'svelte';
 	import type { SocialAccount } from '#lib/api/client.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { getPlatformName } from '#lib/utils.ts';
 	import ListSearch from '#lib/components/list-search.svelte';
 	import InboxReadSwitch from './inbox-read-switch.svelte';
 	import CommunicationsNavigation from './communications-navigation.svelte';
 	import { accountName, type InboxFilters } from './inbox-shared.svelte.ts';
 	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import * as Popover from '#lib/components/ui/popover/index.ts';
-	import * as Select from '#lib/components/ui/select/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import * as Popover from '@openpost/ui/components/popover';
+	import * as Select from '@openpost/ui/components/select';
 
 	let {
 		active,

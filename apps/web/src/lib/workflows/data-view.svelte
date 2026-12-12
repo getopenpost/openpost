@@ -1,8 +1,8 @@
 <script lang="ts">
 	/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters -- The inspector renders arbitrary source and node-output JSON, preserving each value's actual type instead of imposing a node schema. */
 	import type { Snippet } from 'svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Tabs from '#lib/components/ui/tabs/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Tabs from '@openpost/ui/components/tabs';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import Choice from './choice.svelte';
 	import { appendReferencePath } from './reference-path';

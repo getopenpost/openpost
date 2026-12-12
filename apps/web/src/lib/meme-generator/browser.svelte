@@ -1,18 +1,18 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
-	import * as Tabs from '#lib/components/ui/tabs/index.ts';
-	import { Badge } from '#lib/components/ui/badge/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
-	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import * as Tabs from '@openpost/ui/components/tabs';
+	import { Badge } from '@openpost/ui/components/badge';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
+	import { Label } from '@openpost/ui/components/label';
+	import { Skeleton } from '@openpost/ui/components/skeleton';
+	import { Textarea } from '@openpost/ui/components/textarea';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { memeGeneratorAPI, memePreviewDataURL } from '#lib/meme-generator/api.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type {
 		MemeGeneratorAPI,
 		MemeSuggestionCandidate,

@@ -2,7 +2,7 @@
 	import AppBrandingRuntime from '#lib/components/app-branding-runtime.svelte';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import './layout.css';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import * as Tooltip from '@openpost/ui/components/tooltip';
 	import PwaManager from '#lib/components/pwa-manager.svelte';
 	import NavigationProgress from '#lib/components/navigation-progress.svelte';
 	import { ModeWatcher } from 'mode-watcher';
@@ -19,7 +19,7 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import AppLoading from '#lib/components/app-loading.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { provideUiMessages } from '@openpost/ui/messages';
@@ -30,7 +30,7 @@
 	import ConnectivityNotice from '#lib/components/connectivity-notice.svelte';
 	import { captureWebReauthGrant } from '#lib/auth/reauth.ts';
 	import { client } from '#lib/api/client.ts';
-	import { Toaster } from '#lib/components/ui/sonner/index.ts';
+	import { Toaster } from '@openpost/ui/components/sonner';
 	import { setUnsavedChanges, UnsavedChangesContext } from '#lib/unsaved-changes.svelte.ts';
 	import { initializeAppTelemetry } from '#lib/telemetry.ts';
 	import {
@@ -39,7 +39,7 @@
 		isEditorRoute,
 		isOrganizationOwnershipSettingsRoute
 	} from '#lib/app-navigation.ts';
-	import TelemetryConsent from '#lib/components/telemetry-consent.svelte';
+	import TelemetryConsent from '@openpost/ui/components/telemetry-consent';
 	import { QueryClientProvider } from '@tanstack/svelte-query';
 	import { queryClient } from '#lib/query/client.ts';
 	import ThemeAppShell from '#lib/components/themes/theme-app-shell.svelte';

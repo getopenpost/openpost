@@ -5,13 +5,13 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { untrack, type Component } from 'svelte';
 	import { fade } from 'svelte/transition';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import * as Popover from '#lib/components/ui/popover/index.ts';
-	import * as Sheet from '#lib/components/ui/sheet/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Tabs, TabsList, TabsTrigger } from '#lib/components/ui/tabs/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import * as Popover from '@openpost/ui/components/popover';
+	import * as Sheet from '@openpost/ui/components/sheet';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
+	import { Tabs, TabsList, TabsTrigger } from '@openpost/ui/components/tabs';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import MediaTagFilter from '#lib/components/media-tag-filter.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
@@ -31,7 +31,7 @@
 		MemeRenderResult,
 		MemeSuggestionCandidate
 	} from '#lib/meme-generator/types.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toUserMessage } from '#lib/errors.ts';
 	import type { VideoConstraint } from '#lib/video/types.ts';

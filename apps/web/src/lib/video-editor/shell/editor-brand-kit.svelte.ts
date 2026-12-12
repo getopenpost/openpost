@@ -10,7 +10,7 @@ import { queryImageEditorBrandKit } from '#lib/query/image-editor.ts';
 import {
 	provideColorPickerPalette,
 	type ColorPickerPreset
-} from '#lib/components/color-picker-context.ts';
+} from '@openpost/ui/components/color-picker-context.js';
 import {
 	provideEditorFontCatalog,
 	type EditorFontSelection

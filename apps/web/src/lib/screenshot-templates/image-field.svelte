@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import MediaPicker from '#lib/components/media-picker.svelte';
 	import { getAuthenticatedMediaByID } from '#lib/media-url.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	let {
 		workspaceId,

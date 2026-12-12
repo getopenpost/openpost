@@ -16,12 +16,12 @@
 	import { getAuthenticatedMediaByID } from '#lib/media-url.ts';
 	import { formatSocialAccountName } from '#lib/utils.ts';
 	import ComposerPreview from '#lib/components/composer-preview.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Textarea } from '@openpost/ui/components/textarea';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { openPreviewWindow, type PreviewWindowSession } from '#lib/preview-window.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	let {
 		option,
 		account,

@@ -3,12 +3,12 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { stockProvidersQueryOptions } from '@openpost/query-catalog';
 	import { mediaQueryAPI } from '#lib/query/media.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Tabs from '#lib/components/ui/tabs/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Tabs from '@openpost/ui/components/tabs';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import type { MediaUploadResult } from '#lib/media-upload-client.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type { VideoConstraint } from '#lib/video/types.ts';
 	import { m } from '#lib/paraglide/messages.js';
 

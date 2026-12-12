@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PurchaseChoiceErrorCode } from '#lib/purchase-choice.ts';
 	import { purchaseChoiceChangeHref } from '#lib/purchase-choice.ts';

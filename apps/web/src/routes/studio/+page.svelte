@@ -15,8 +15,8 @@
 	import { screenshotTemplateAPI } from '#lib/query/screenshot-templates.ts';
 	import { videoProjectQueryAPI } from '#lib/query/video-projects.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
-	import type { ThemeIconRole } from '#lib/themes/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import type { ThemeIconRole } from '@openpost/ui/themes/index';
 
 	type StudioTool = {
 		href:

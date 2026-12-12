@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
+	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import { createDelayedVisibility } from '#lib/query/presentation.svelte.ts';
 
 	type LoadingLayout =

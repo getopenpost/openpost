@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Badge } from '@openpost/ui/components/badge';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { isAdmin }: { isAdmin: boolean } = $props();

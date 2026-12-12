@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { components } from '#lib/api/types.js';
 	import { resolve } from '$app/paths';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import SectionHeading from '#lib/components/section-heading.svelte';
 	import { hasEngagementMeasurement } from '@openpost/query-catalog';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';

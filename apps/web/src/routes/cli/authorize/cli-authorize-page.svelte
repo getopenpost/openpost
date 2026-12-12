@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { goto } from '$app/navigation';
-	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { page, type ReadonlyURL } from '$app/state';
 	import type { Readable } from 'svelte/store';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Badge } from '#lib/components/ui/badge/index.ts';
-	import * as Select from '#lib/components/ui/select/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Badge } from '@openpost/ui/components/badge';
+	import * as Select from '@openpost/ui/components/select';
+	import { Label } from '@openpost/ui/components/label';
+	import { Input } from '@openpost/ui/components/input';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { client } from '#lib/api/client.ts';

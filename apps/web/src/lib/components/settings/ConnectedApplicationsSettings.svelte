@@ -9,8 +9,8 @@
 	import { queryClient } from '#lib/query/client.ts';
 	import { externalApplicationQueryAPI } from '#lib/query/external-applications.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Badge } from '@openpost/ui/components/badge';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import SectionHeader from '#lib/components/section-header.svelte';

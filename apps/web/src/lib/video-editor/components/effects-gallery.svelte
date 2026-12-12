@@ -7,8 +7,8 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { effectCatalog } from '#lib/video-editor/effects/catalog.ts';
 	import { videoLibrary } from '#lib/video-editor/library/library-store.svelte.ts';
 	import type { LibraryEntry } from '#lib/video-editor/library/types.ts';

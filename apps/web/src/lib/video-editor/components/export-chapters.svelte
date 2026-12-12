@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Textarea } from '@openpost/ui/components/textarea';
 	import { writeClipboardText } from '#lib/clipboard.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { chaptersFromMarkers } from '../export/cut-list';

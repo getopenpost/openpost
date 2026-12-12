@@ -1,7 +1,7 @@
 <script lang="ts">
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import * as Command from '#lib/components/ui/command/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import * as Command from '@openpost/ui/components/command';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { formatShortcut } from '#lib/shortcuts.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';

@@ -4,7 +4,7 @@
 	import ReauthDeleteDialog, {
 		type ReauthDeletePreviewSummary
 	} from '#lib/components/reauth-delete-dialog.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { client } from '#lib/api/client.ts';
 	import { organizationQueryKeys, workspaceSettingsQueryKeys } from '@openpost/query-catalog';

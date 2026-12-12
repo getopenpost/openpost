@@ -3,9 +3,9 @@
 	place a brand logo, or add text in a brand text style. Links to Settings > Brand.
 -->
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Dialog from '@openpost/ui/components/dialog';
 	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { useImageEditor } from '../editor.svelte';

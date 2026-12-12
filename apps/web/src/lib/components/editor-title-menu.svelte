@@ -5,9 +5,9 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import * as Menubar from '#lib/components/ui/menubar/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import * as Menubar from '@openpost/ui/components/menubar';
+	import { Input } from '@openpost/ui/components/input';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { cn } from '#lib/utils.ts';
 	import { getEditorMenubar } from './editor-menubar.svelte';
 

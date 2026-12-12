@@ -8,10 +8,10 @@
 	import { queryAPI } from '#lib/query/api.ts';
 	import { postImportQueryAPI } from '#lib/query/post-imports.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '@openpost/ui/components/input';
+	import { Label } from '@openpost/ui/components/label';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import Choice from './choice.svelte';
 	import type { Source } from './api';

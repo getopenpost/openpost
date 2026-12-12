@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Tabs from '#lib/components/ui/tabs/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Slider } from '#lib/components/ui/slider/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Tabs from '@openpost/ui/components/tabs';
+	import { Input } from '@openpost/ui/components/input';
+	import { Slider } from '@openpost/ui/components/slider';
 	import CameraCapture from '#lib/components/camera-capture.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { applyAPIRequestHeaders } from '#lib/api/client.ts';
@@ -13,7 +13,7 @@
 		parseAvatarUploadResponse
 	} from '#lib/avatar-upload-response.ts';
 	import { formatBytes } from '#lib/video/constraints.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {

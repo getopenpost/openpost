@@ -3,8 +3,8 @@
 	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
 	import Logo from '#lib/components/Logo.svelte';
-	import { Card, CardContent, CardDescription, CardHeader } from '#lib/components/ui/card/index.ts';
-	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
+	import { Card, CardContent, CardDescription, CardHeader } from '@openpost/ui/components/card';
+	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import { cn } from '#lib/utils.ts';
 
 	interface Props {

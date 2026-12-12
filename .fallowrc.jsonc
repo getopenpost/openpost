@@ -44,8 +44,7 @@
     "packages/ui/src/lib/components/post-editor.svelte",
     // Same boundary for the dithered charts: `@openpost/ui/components/dither` resolves to dist.
     "packages/ui/src/lib/components/dither/index.ts",
-    // Same boundary for the color picker and the menu and tooltip barrels the
-    // web `ui/*` shims re-export.
+    // These public UI subpaths also resolve to dist.
     "packages/ui/src/lib/components/color-picker.svelte",
     "packages/ui/src/lib/components/{context-menu,dropdown-menu,menubar,tooltip}/index.ts",
     // Published and shared library surfaces.

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import * as Select from '#lib/components/ui/select/index.ts';
+	import * as Select from '@openpost/ui/components/select';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import {
 		getTimezoneLabel,

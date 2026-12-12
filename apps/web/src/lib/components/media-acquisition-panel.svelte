@@ -2,8 +2,8 @@
 	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { untrack } from 'svelte';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import CameraCapture from '#lib/components/camera-capture.svelte';
 	import StockMediaBrowser from '#lib/components/stock-media-browser.svelte';
@@ -29,7 +29,7 @@
 	import type { StockAsset } from '#lib/stock-media.ts';
 	import type { StockMediaProvenance } from '#lib/stock-media.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import ProgressMeter from '#lib/components/progress-meter.svelte';
 
 	type AcquisitionMode = 'device' | 'camera' | 'stock';

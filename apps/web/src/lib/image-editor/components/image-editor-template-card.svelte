@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import TemplatePreview from './template-preview.svelte';
 	import { imageEditorTemplateName } from '../template-name';
 	import type { ImageEditorTemplate } from '../types';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 
 	let {
 		template,

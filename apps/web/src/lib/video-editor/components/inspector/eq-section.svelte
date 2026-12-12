@@ -1,7 +1,7 @@
 <!-- Clip EQ in the inspector: preset, bypass and a curve preview; band editing opens the EQ window. -->
 <script lang="ts">
 	import { EditorSwitch, Section, SelectRow } from '#lib/components/editor-density/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		AUDIO_EQ_PRESETS,
@@ -15,7 +15,7 @@
 		readEqTarget,
 		type EqTarget
 	} from '#lib/video-editor/audio/eq-target.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { eqWindow } from '#lib/video-editor/audio/eq-window.svelte.ts';
 	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 	import { eqPresetLabel } from '../audio-eq/eq-labels';

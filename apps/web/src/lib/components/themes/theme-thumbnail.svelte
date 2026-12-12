@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { ditherSurface } from '@openpost/dither';
-	import { cssFontFamily, type ThemeSchemeManifest } from '#lib/themes/index.ts';
+	import { cssFontFamily, type ThemeSchemeManifest } from '@openpost/ui/themes/index';
 
 	/** A miniature app window painted with one scheme's tokens. Decorative only. */
 	interface Props {

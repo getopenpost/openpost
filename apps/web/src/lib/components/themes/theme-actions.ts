@@ -11,7 +11,7 @@ import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
 import { themeOrganizationThemeOptions, themeSettingsOptions } from '#lib/query/themes.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-import type { ThemeManifest } from '#lib/themes/index.ts';
+import type { ThemeManifest } from '@openpost/ui/themes/index';
 import type { ThemeFontUploadInput } from './theme-editor-types';
 import type { ThemeReference } from './theme-library-model';
 

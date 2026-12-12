@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { toUserMessage } from '#lib/errors.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Tip } from '@openpost/ui/components/tooltip';
+	import { Input } from '@openpost/ui/components/input';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { saveImageEditorEffectPreset, deleteImageEditorEffectPreset } from '../api';

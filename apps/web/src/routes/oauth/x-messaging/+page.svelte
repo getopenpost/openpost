@@ -13,7 +13,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 
 	let mounted = $state(false);
 	let started = false;

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { goto } from '$app/navigation';
-	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { page, type ReadonlyURL } from '$app/state';
@@ -11,11 +11,11 @@
 		externalAuthorizationRequestQueryOptions,
 		workspaceAccountsQueryOptions
 	} from '@openpost/query-catalog';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Badge } from '#lib/components/ui/badge/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
-	import * as Select from '#lib/components/ui/select/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Badge } from '@openpost/ui/components/badge';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Label } from '@openpost/ui/components/label';
+	import * as Select from '@openpost/ui/components/select';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';

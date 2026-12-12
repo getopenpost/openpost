@@ -1,7 +1,7 @@
 <!-- Audio media card poster: the clip's waveform from the shared peaks cache, drawn once visible. -->
 <script lang="ts">
 	import type { MediaMetadata } from '@openpost/editor-shared/media';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import {
 		getWaveform,
 		subscribeWaveform,

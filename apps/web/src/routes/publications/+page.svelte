@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { resolve } from '$app/paths';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { publicationMasonry } from '#lib/publication-masonry.ts';
 	import { publicationPreviewMedia } from '#lib/publication-preview.ts';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Label } from '@openpost/ui/components/label';
 	import BatchScheduleDialog from '#lib/components/batch-schedule-dialog.svelte';
 	import BatchReviewDialog from './batch-review-dialog.svelte';
 	import { canSendForReview, reviewPostLabel } from './batch-review';
@@ -17,9 +17,9 @@
 	import Disclosure from '#lib/components/disclosure.svelte';
 	import ListSearch from '#lib/components/list-search.svelte';
 	import { goto } from '$app/navigation';
-	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
-	import type { ThemeIconRole } from '#lib/themes/index.ts';
-	import type { ProtectedIconRole } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
+	import type { ThemeIconRole } from '@openpost/ui/themes/index';
+	import type { ProtectedIconRole } from '@openpost/ui/themes/icons/index';
 	import { page } from '$app/state';
 	import { onDestroy, untrack } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -32,9 +32,9 @@
 	import { publicationActivityOccurrence } from '#lib/publication-calendar.ts';
 	import { accountCountLabel } from '#lib/calendar/account-count.ts';
 	import { publicationView, isPublicationListTab } from '#lib/stores/publication-view.svelte.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Tabs, TabsList, TabsTrigger, TabsContent } from '#lib/components/ui/tabs/index.ts';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Tabs, TabsList, TabsTrigger, TabsContent } from '@openpost/ui/components/tabs';
+	import * as Tooltip from '@openpost/ui/components/tooltip';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -44,7 +44,7 @@
 	import { buildDeliveryReport } from '#lib/delivery-report.ts';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { createComposerPublicationClient } from '#lib/composer/publication-client.ts';
-	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import * as ContextMenu from '@openpost/ui/components/context-menu';
 	import ObjectActionsMenu from '#lib/components/object-actions-menu.svelte';
 	import ObjectMenuEntries from '#lib/components/object-menu-entries.svelte';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';

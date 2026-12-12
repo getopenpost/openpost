@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
+	import { Button, buttonVariants } from '@openpost/ui/components/button';
+	import { Textarea } from '@openpost/ui/components/textarea';
+	import { Label } from '@openpost/ui/components/label';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import ReorderList from '#lib/components/reorder-list.svelte';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import TextField from './text-field.svelte';
 	import ImageField from './image-field.svelte';

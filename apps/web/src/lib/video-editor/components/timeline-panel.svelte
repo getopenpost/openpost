@@ -47,7 +47,7 @@
 	import { LazyPanel } from '#lib/components/editor-density/index.ts';
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import ColorPicker from '#lib/components/color-picker.svelte';
+	import ColorPicker from '@openpost/ui/components/color-picker';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
@@ -108,8 +108,8 @@
 		resizeAllTracksInList,
 		resizeTrackInList
 	} from '#lib/video-editor/timeline/track-resize.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { Input } from '@openpost/ui/components/input';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import { keyframeClearOptions } from '#lib/video-editor/timeline/actions/keyframes.ts';
 	import type { KeyframeClearProperty } from '#lib/video-editor/timeline/actions/keyframes.ts';
 	import type {
@@ -238,9 +238,9 @@
 	} from '#lib/video-editor/timeline/actions/captions.ts';
 	import { clearActiveMediaDrag } from '#lib/video-editor/media/media-drag.ts';
 	import { mediaPlacement } from '#lib/video-editor/media/media-placement.svelte.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
-	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as ContextMenu from '@openpost/ui/components/context-menu';
+	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
 	import { showToast } from '#lib/toast.ts';
 	let {

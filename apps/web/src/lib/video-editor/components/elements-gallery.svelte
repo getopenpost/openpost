@@ -7,9 +7,9 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import { EditorTabs } from '#lib/components/editor-density/index.ts';
-	import { List as TabsList, Trigger as TabsTrigger } from '#lib/components/ui/tabs/index.ts';
+	import { List as TabsList, Trigger as TabsTrigger } from '@openpost/ui/components/tabs';
 	import { showToast } from '#lib/toast.ts';
 	import { toUserMessage } from '#lib/errors.ts';
 	import type { ProjectAssetImporter } from '@openpost/editor-shared/media';

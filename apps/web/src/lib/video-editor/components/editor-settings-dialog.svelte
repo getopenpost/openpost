@@ -5,17 +5,17 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import { EditorSwitch, SliderRow } from '#lib/components/editor-density/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Slider } from '#lib/components/ui/slider/index.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
+	import { Slider } from '@openpost/ui/components/slider';
+	import * as Dialog from '@openpost/ui/components/dialog';
 	import {
 		INTERFACE_SOUND_THEMES,
 		soundPreferences,
 		type InterfaceSoundTheme
 	} from '#lib/stores/sound-preferences.svelte.ts';
-	import type { ThemeIconRole } from '#lib/themes/index.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import type { ThemeIconRole } from '@openpost/ui/themes/index';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import {

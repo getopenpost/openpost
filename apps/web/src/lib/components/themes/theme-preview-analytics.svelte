@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { BarChart, StatCard } from '@openpost/ui/components/dither';
 	import type { FillVariant } from '@openpost/dither/engine';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type { ThemePreviewCopy } from './theme-preview-copy.js';
 
 	/** The Analytics page on sample data, drawn with the app's own stat cards and chart. */

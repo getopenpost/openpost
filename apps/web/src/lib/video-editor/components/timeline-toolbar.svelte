@@ -7,10 +7,14 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import { mergeProps } from 'bits-ui';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { EditorSlider } from '#lib/components/editor-density/index.ts';
-	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '#lib/themes/icons/index.ts';
+	import {
+		ProtectedIcon,
+		ThemeIcon,
+		type ProtectedIconRole
+	} from '@openpost/ui/themes/icons/index';
 	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
 	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
 	import type { EditorCommandArguments } from '#lib/video-editor/commands/types.ts';

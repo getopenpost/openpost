@@ -1,6 +1,6 @@
 <script lang="ts">
 	import TruncatedText from '#lib/components/truncated-text.svelte';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { publicationMasonry } from '#lib/publication-masonry.ts';
 	import type { components } from '#lib/api/types.js';
 	import type { SocialAccount } from '#lib/api/client.ts';
@@ -10,8 +10,8 @@
 	import { publicationPreviewMedia, publicationPreviewText } from '#lib/publication-preview.ts';
 	import { formatSocialAccountName } from '#lib/utils.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Label } from '@openpost/ui/components/label';
 	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import { SvelteSet } from 'svelte/reactivity';

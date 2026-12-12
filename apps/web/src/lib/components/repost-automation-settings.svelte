@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { components } from '#lib/api/types.js';
@@ -18,14 +18,14 @@
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
 	} from '#lib/settings-initial-load.svelte.ts';
 	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
-	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Input } from '@openpost/ui/components/input';
+	import { Label } from '@openpost/ui/components/label';
+	import * as RadioGroup from '@openpost/ui/components/radio-group';
 	import Disclosure from '#lib/components/disclosure.svelte';
-	import * as Select from '#lib/components/ui/select/index.ts';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import * as Select from '@openpost/ui/components/select';
+	import * as Tooltip from '@openpost/ui/components/tooltip';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
@@ -44,7 +44,7 @@
 	} from '#lib/utils.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 
 	type RepostSettings = components['schemas']['SettingsResponse'];
 	type RepostAccount = components['schemas']['AccountOption'];

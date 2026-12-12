@@ -1,6 +1,6 @@
 import { convert } from '@asamuzakjp/css-color';
-import type { ThemeManifest, ThemeSchemeManifest } from '#lib/themes/contracts.ts';
-import { applyThemeBrandColor } from '#lib/themes/index.ts';
+import type { ThemeManifest, ThemeSchemeManifest } from '@openpost/ui/themes/contracts';
+import { applyThemeBrandColor } from '@openpost/ui/themes/index';
 
 export function themeAccentHue(scheme: ThemeSchemeManifest): number {
 	const hue = convert.colorToOklch(scheme.colors.actionFocal)[2];

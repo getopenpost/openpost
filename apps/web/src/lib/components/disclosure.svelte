@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { HTMLDetailsAttributes } from 'svelte/elements';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
-	import type { ThemeIconRole } from '#lib/themes/contracts.js';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import type { ThemeIconRole } from '@openpost/ui/themes/contracts';
 	import { cn } from '#lib/utils.ts';
 
 	type Props = Omit<HTMLDetailsAttributes, 'open' | 'class'> & {

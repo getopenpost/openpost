@@ -12,7 +12,7 @@
 	} from '#lib/text-cards.ts';
 	import type { ComposerSettings } from './compose/modes';
 	import InlineNotice from './inline-notice.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 
 	let {
 		request,

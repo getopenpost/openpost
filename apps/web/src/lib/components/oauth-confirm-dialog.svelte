@@ -1,6 +1,6 @@
 <script lang="ts">
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Button } from '@openpost/ui/components/button';
 	import type { ProviderInfo } from '#lib/api/client.ts';
 	import { offersInstagramImport, providerReadiness } from './account-presentation';
 	import { resolveAppPath } from '#lib/app-path.ts';

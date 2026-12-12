@@ -1,7 +1,7 @@
 <script lang="ts">
 	import IconTooltip from './icon-tooltip.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Slider } from '#lib/components/ui/slider/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Slider } from '@openpost/ui/components/slider';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -20,8 +20,8 @@
 		ImageEditorGradientValue,
 		ImageEditorPageBackground
 	} from '../types';
-	import ColorPicker from '#lib/components/color-picker.svelte';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import ColorPicker from '@openpost/ui/components/color-picker';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { formatPercent } from '#lib/i18n.ts';
 
 	let { onOpenMedia = () => undefined }: { onOpenMedia?: () => void } = $props();

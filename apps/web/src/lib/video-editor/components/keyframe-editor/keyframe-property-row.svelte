@@ -1,8 +1,8 @@
 <script lang="ts">
 	/** One property in the keyframe editor's property column: lock, label, value, `‹ ◆ ›`. */
 	import { ScrubField } from '#lib/components/editor-density/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 	import { createPropertyGesture } from '#lib/video-editor/timeline/actions/property-gesture.ts';

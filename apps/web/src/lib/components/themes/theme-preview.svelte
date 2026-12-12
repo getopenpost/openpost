@@ -13,7 +13,7 @@
 		type ThemePreviewDocument,
 		type WebThemeRuntime,
 		type WebResolvedTheme
-	} from '#lib/themes/index.ts';
+	} from '@openpost/ui/themes/index';
 	import ThemePreviewSceneContent from './theme-preview-scene.svelte';
 	import type {
 		ThemePreviewScene as ThemePreviewSceneValue,

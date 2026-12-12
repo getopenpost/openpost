@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { Column } from '@tanstack/table-core';
 	import type { components } from '#lib/api/types.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 
 	type InstanceUser = components['schemas']['InstanceUserResponse'];
 

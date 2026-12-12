@@ -1,8 +1,8 @@
 <script lang="ts">
 	import LibraryFavorite from './library-favorite.svelte';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Input } from '@openpost/ui/components/input';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { AnimationPreset } from '#lib/video-editor/project/types.ts';
 	import { applySavedAnimation } from '#lib/video-editor/timeline/actions/saved-animation.ts';

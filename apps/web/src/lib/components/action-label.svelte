@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { ThemeIconRole } from '#lib/themes/contracts.ts';
+	import type { ThemeIconRole } from '@openpost/ui/themes/contracts';
 
 	export interface ActionFace {
 		id: string;
@@ -10,7 +10,7 @@
 </script>
 
 <script lang="ts">
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { TextMorph } from 'torph/svelte';
 	import { onMount } from 'svelte';
 	import { getLocaleTag } from '#lib/i18n.ts';

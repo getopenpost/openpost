@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Input } from '@openpost/ui/components/input';
 	import {
 		Disclosure,
 		EditorSwitch,
@@ -7,11 +7,11 @@
 		SegmentedRow,
 		SliderRow
 	} from '#lib/components/editor-density/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import MotionPresetTile from './motion/motion-preset-tile.svelte';
 	import MotionAppliedRow from './motion/motion-applied-row.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import { setCurrentFrame } from '#lib/video-editor/timeline/actions/items.ts';

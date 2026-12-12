@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { getAuthenticatedMediaByID, getAuthenticatedMediaURL } from '#lib/media-url.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import ComposerMediaActions from './composer-media-actions.svelte';
 
 	interface Props {

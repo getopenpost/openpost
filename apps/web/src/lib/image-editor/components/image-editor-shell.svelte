@@ -8,12 +8,12 @@
 	import { registerCommandProvider } from '#lib/components/command-palette/palette-store.svelte.ts';
 	import { createImageEditorCommandProvider } from '#lib/components/command-palette/image-editor-commands.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import * as Menubar from '#lib/components/ui/menubar/index.ts';
-	import * as Sheet from '#lib/components/ui/sheet/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import * as Menubar from '@openpost/ui/components/menubar';
+	import * as Sheet from '@openpost/ui/components/sheet';
+	import { Tip } from '@openpost/ui/components/tooltip';
+	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import {
 		prepareRasterOperation,
@@ -42,7 +42,7 @@
 	import ImageEditorMagicResizeDialog from './image-editor-magic-resize-dialog.svelte';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { auth } from '#lib/stores/auth.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Input } from '@openpost/ui/components/input';
 	import ImageEditorCanvas from './image-editor-canvas.svelte';
 	import AssetPanel from './asset-panel.svelte';
 	import LayerTree from './layer-tree.svelte';
@@ -107,11 +107,11 @@
 		type QueryMutationSession
 	} from '#lib/query/authorization-boundary.ts';
 	import { editorHandoffReturnURL, loadEditorHandoff } from '#lib/editor-handoff.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
-	import type { ThemeIconRole } from '#lib/themes/contracts.js';
-	import type { ProtectedIconRole } from '#lib/themes/icons/protected-icon.js';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import type { ThemeIconRole } from '@openpost/ui/themes/contracts';
+	import type { ProtectedIconRole } from '@openpost/ui/themes/icons/protected-icon';
 	import { provideImageEditorCommands } from '../command-context';
-	import { provideColorPickerPalette } from '#lib/components/color-picker-context.ts';
+	import { provideColorPickerPalette } from '@openpost/ui/components/color-picker-context.js';
 	import IconTooltip from './icon-tooltip.svelte';
 	import { showToast } from '#lib/toast.ts';
 	import {

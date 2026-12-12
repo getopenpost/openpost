@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import InstanceAdminOverview from '#lib/components/instance-admin-overview.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
@@ -10,7 +10,7 @@
 	import InstanceBackupSettings from './InstanceBackupSettings.svelte';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		adminQueryKeys,

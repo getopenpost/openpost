@@ -16,10 +16,10 @@
 	import { queryClient } from '#lib/query/client.ts';
 	import type { components } from '#lib/api/types.js';
 	import { acquireReauthGrant } from '#lib/auth/reauth.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
-	import * as Select from '#lib/components/ui/select/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
+	import { Label } from '@openpost/ui/components/label';
+	import * as Select from '@openpost/ui/components/select';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import OrganizationDeleteDialog from '#lib/components/organization-delete-dialog.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';

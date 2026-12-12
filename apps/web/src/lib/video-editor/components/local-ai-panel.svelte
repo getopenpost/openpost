@@ -3,13 +3,13 @@
 	import { onDestroy } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Select from '#lib/components/ui/select/index.ts';
-	import { Slider } from '#lib/components/ui/slider/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Select from '@openpost/ui/components/select';
+	import { Slider } from '@openpost/ui/components/slider';
+	import { Textarea } from '@openpost/ui/components/textarea';
 	import { EditorTabs } from '#lib/components/editor-density/index.ts';
-	import { List as TabsList, Trigger as TabsTrigger } from '#lib/components/ui/tabs/index.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { List as TabsList, Trigger as TabsTrigger } from '@openpost/ui/components/tabs';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import {
 		clearActiveMediaDrag,

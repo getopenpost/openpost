@@ -2,9 +2,9 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Snippet } from 'svelte';
 	import { tick } from 'svelte';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import { Button } from '@openpost/ui/components/button';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 
 	type Props = {
 		/** Accessible name for the trigger, e.g. `m.day_posts_actions()`. Always required. */

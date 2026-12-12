@@ -50,6 +50,7 @@ type linkScratchpadDraftInput struct {
 	ID   string `path:"id" doc:"Existing draft post ID"`
 	Body struct {
 		WorkspaceID      string `json:"workspace_id" minLength:"1"`
+		RequireUnlinked  bool   `json:"require_unlinked,omitempty" doc:"Return a conflict if another item already links this draft. Use when planning an unlinked draft."`
 		PlannedDate      string `json:"planned_date,omitempty" doc:"Tentative date YYYY-MM-DD for a new item. Existing plans are preserved."`
 		ItemID           string `json:"item_id,omitempty" doc:"Link the draft to this existing item without changing its planned date."`
 		ExpectedRevision int    `json:"expected_revision,omitempty" minimum:"1" doc:"Required with item_id."`
@@ -111,7 +112,10 @@ func (h *PublicationHandler) RegisterScratchpadRoutes(api huma.API) {
 			if err := h.requireExternalPublicationAccounts(ctx, in.ID); err != nil {
 				return nil, err
 			}
-			item, err := service.LinkDraft(ctx, actor(ctx), in.Body.WorkspaceID, scratchpad.DraftLink{PublicationID: in.ID, ItemID: in.Body.ItemID, ExpectedRevision: in.Body.ExpectedRevision, PlannedDate: in.Body.PlannedDate})
+			item, err := service.LinkDraft(ctx, actor(ctx), in.Body.WorkspaceID, scratchpad.DraftLink{
+				PublicationID: in.ID, ItemID: in.Body.ItemID, ExpectedRevision: in.Body.ExpectedRevision,
+				PlannedDate: in.Body.PlannedDate, RequireUnlinked: in.Body.RequireUnlinked,
+			})
 			return &scratchpadItemOutput{Body: item}, scratchpadError(err)
 		})
 	huma.Register(api, op("create-scratchpad-draft", http.MethodPost, "/{id}/draft", "Create one post draft from draft text only, or return the existing link"),

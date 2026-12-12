@@ -937,7 +937,6 @@ func publicationBuildVoiceSnapshot(profile voiceprofiles.Profile) publicationbui
 		guidance = append(guidance, "Formality: "+definition.Formality)
 	}
 	appendVoiceList("Boundaries", definition.Boundaries)
-	appendVoiceList("Patterns to avoid", definition.DislikedPatterns)
 	for _, correction := range definition.Corrections {
 		line := fmt.Sprintf("Prefer %q instead of %q", correction.Preferred, correction.Original)
 		if correction.Lesson != "" {
@@ -945,9 +944,7 @@ func publicationBuildVoiceSnapshot(profile voiceprofiles.Profile) publicationbui
 		}
 		guidance = append(guidance, line)
 	}
-	for _, answer := range definition.InterviewAnswers {
-		guidance = append(guidance, "Interview answer to "+answer.Question+": "+answer.Answer)
-	}
+	// Interview answers stay private to the profile; no writing surface sends them.
 	examples := make([]publicationbuilder.VoiceExample, 0, len(definition.Examples))
 	for _, example := range definition.Examples {
 		examples = append(examples, publicationbuilder.VoiceExample{

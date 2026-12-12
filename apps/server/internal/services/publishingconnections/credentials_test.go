@@ -3,7 +3,10 @@ package publishingconnections
 import (
 	"context"
 	"encoding/json"
+	"net/url"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/openpost/backend/internal/config"
 	"github.com/openpost/backend/internal/models"
@@ -18,21 +21,77 @@ import (
 	"github.com/uptrace/bun"
 )
 
-type stubDiscovery struct {
+type loginClient struct {
 	identity zernio.Identity
 	accounts []zernio.Destination
 	during   func()
+	finish   func()
+	redirect string
+	result   zernio.Connection
 	err      error
 }
 
-func (d *stubDiscovery) Discover(context.Context, string) (zernio.Identity, []zernio.Destination, error) {
+func (d *loginClient) Profiles(context.Context, string) (zernio.Identity, []zernio.Profile, error) {
 	if d.during != nil {
 		d.during()
 	}
-	return d.identity, d.accounts, d.err
+	return d.identity, []zernio.Profile{{ID: "p1", Name: "One"}, {ID: "p2", Name: "Two"}}, d.err
+}
+func (d *loginClient) CreateProfile(_ context.Context, _, name, external string) (zernio.Profile, error) {
+	return zernio.Profile{ID: "fresh", Name: name, ExternalID: external}, d.err
+}
+func (d *loginClient) StartConnection(_ context.Context, _ string, i zernio.ConnectionInput) (zernio.Connection, error) {
+	d.redirect = i.RedirectURL
+	c := zernio.Connection{ID: "flow", ProfileID: i.ProfileID, Platform: i.Platform, Status: "awaiting_authorization", AuthURL: "https://www.instagram.com/oauth/authorize?state=remote", ExpiresAt: time.Now().Add(time.Hour)}
+	d.result = c
+	d.result.Status = "connected"
+	for _, a := range d.accounts {
+		if a.Platform == i.Platform {
+			d.result.AccountIDs = append(d.result.AccountIDs, a.ID)
+		}
+	}
+	return c, d.err
+}
+func (d *loginClient) GetConnection(context.Context, string, string) (zernio.Connection, error) {
+	return d.result, d.err
+}
+func (d *loginClient) ConnectedAccounts(_ context.Context, _ string, c zernio.Connection) (zernio.Identity, []zernio.Destination, error) {
+	if d.finish != nil {
+		d.finish()
+	}
+	var rows []zernio.Destination
+	for _, a := range d.accounts {
+		if slices.Contains(c.AccountIDs, a.ID) {
+			rows = append(rows, a)
+		}
+	}
+	return d.identity, rows, d.err
 }
 
-func setup(t *testing.T) (Service, workspaceaccess.ActorFacts, *stubDiscovery) {
+func begin(t *testing.T, s Service, actor workspaceaccess.ActorFacts, network string) string {
+	t.Helper()
+	_, err := s.Start(t.Context(), actor, "one", network, "", "https://openpost.test/app")
+	require.NoError(t, err)
+	u, err := url.Parse(s.Client.(*loginClient).redirect)
+	require.NoError(t, err)
+	require.Equal(t, "https://openpost.test/app/accounts", u.Scheme+"://"+u.Host+u.Path)
+	state := u.Query().Get("zernio_state")
+	require.NotEmpty(t, state)
+	return state
+}
+func configure(t *testing.T, s Service, actor workspaceaccess.ActorFacts, key string) []*models.SocialAccount {
+	t.Helper()
+	require.NoError(t, s.Configure(t.Context(), actor, "one", key, "p1", []string{"instagram", "linkedin"}))
+	var rows []*models.SocialAccount
+	for _, network := range []string{"instagram", "linkedin"} {
+		result, err := s.Complete(t.Context(), actor, begin(t, s, actor, network))
+		require.NoError(t, err)
+		rows = append(rows, result...)
+	}
+	return rows
+}
+
+func setup(t *testing.T) (Service, workspaceaccess.ActorFacts, *loginClient) {
 	t.Helper()
 	db, ctx := testdb.New(t), t.Context()
 	for _, row := range []any{
@@ -47,9 +106,9 @@ func setup(t *testing.T) (Service, workspaceaccess.ActorFacts, *stubDiscovery) {
 		require.NoError(t, err)
 	}
 	enc := crypto.NewTokenEncryptor("test-master-key")
-	remote := &stubDiscovery{identity: zernio.Identity{UserID: "owner", WorkspaceID: "remote"}, accounts: []zernio.Destination{
+	remote := &loginClient{identity: zernio.Identity{UserID: "owner", WorkspaceID: "remote"}, accounts: []zernio.Destination{
 		{Platform: "instagram", ID: "z1", ProfileID: "p1", PlatformUserID: "ig1", Username: "ada"},
-		{Platform: "linkedin", ID: "z2", ProfileID: "p2", PlatformUserID: "ig2", Username: "grace"},
+		{Platform: "linkedin", ID: "z2", ProfileID: "p1", PlatformUserID: "ig2", Username: "grace"},
 	}}
 	return Service{DB: db, Encryptor: enc, Saver: account_saver.NewAccountSaver(db, enc), Client: remote}, workspaceaccess.ActorFacts{UserID: "admin", SessionID: "browser-session"}, remote
 }
@@ -69,28 +128,19 @@ func TestZernioCredentialLifecycle(t *testing.T) {
 		require.NoError(t, db.NewSelect().Model(&a).Where("id = ?", id).Scan(ctx))
 		return a
 	}
-	discover, err := s.Discover(ctx, actor, "one", "first-key")
-	require.NoError(t, err)
-	require.Len(t, discover, 2)
-	require.False(t, discover[0].Connected)
 	configured("one", false)
-	for _, ids := range [][]string{{"z1", "fake"}, {"z1", "z1"}, {}} {
-		_, err = s.Import(ctx, actor, "one", "first-key", ids)
-		require.ErrorIs(t, err, ErrSelection)
-		configured("one", false)
-	}
-	imported, err := s.Import(ctx, actor, "one", "first-key", []string{"z1", "z2"})
-	require.NoError(t, err)
+	imported := configure(t, s, actor, "first-key")
+	var err error
 	require.Len(t, imported, 2)
-	a := get(imported[0].SocialAccountID)
-	require.Equal(t, "linkedin", get(imported[1].SocialAccountID).Platform)
+	a := get(imported[0].ID)
+	require.Equal(t, "linkedin", get(imported[1].ID).Platform)
 	require.Equal(t, "linkedin", imported[1].Platform)
 	changed := a
 	changed.Platform = "facebook"
 	_, err = s.credential(ctx, db, changed)
 	require.ErrorIs(t, err, ErrCredential)
 	remote.accounts[0].Platform = "x"
-	_, err = s.Import(ctx, actor, "one", "", []string{"z1"})
+	err = s.Configure(ctx, actor, "one", "", "p1", []string{"instagram", "linkedin"})
 	require.ErrorIs(t, err, ErrConflict)
 	remote.accounts[0].Platform = "instagram"
 	require.Equal(t, "ig1", a.AccountID)
@@ -110,7 +160,7 @@ func TestZernioCredentialLifecycle(t *testing.T) {
 	require.NotContains(t, string(encoded), "z1")
 	configured("one", true)
 	configured("two", false)
-	_, err = s.Discover(ctx, actor, "two", "")
+	_, err = s.Profiles(ctx, actor, "two", "")
 	require.ErrorIs(t, err, ErrCredential)
 	_, err = db.ExecContext(ctx, "UPDATE social_accounts SET workspace_id = 'two' WHERE id = ?", a.ID)
 	require.ErrorContains(t, err, "23503")
@@ -126,7 +176,7 @@ func TestZernioCredentialLifecycle(t *testing.T) {
 		case "instagram":
 			other.AccountID = "ig2"
 		case "account":
-			other.ID = imported[1].SocialAccountID
+			other.ID = imported[1].ID
 		case "connection":
 			other.PublishingConnectionID = ""
 		}
@@ -146,54 +196,58 @@ func TestZernioCredentialLifecycle(t *testing.T) {
 	expected("first-key")
 	for _, identity := range []zernio.Identity{{UserID: "someone", WorkspaceID: "remote"}, {UserID: "owner", WorkspaceID: "different"}} {
 		remote.identity = identity
-		_, err = s.Import(ctx, actor, "one", "other-key", []string{"z1"})
+		err = s.Configure(ctx, actor, "one", "other-key", "p1", []string{"instagram", "linkedin"})
 		require.ErrorIs(t, err, ErrConflict)
 	}
 	remote.identity = zernio.Identity{UserID: "owner", WorkspaceID: "remote"}
 	all := remote.accounts
 	remote.accounts = all[:1]
-	_, err = s.Import(ctx, actor, "one", "other-key", []string{"z1"})
+	err = s.Configure(ctx, actor, "one", "other-key", "p1", []string{"instagram", "linkedin"})
 	require.ErrorIs(t, err, ErrConflict)
 	remote.accounts = all
 	remote.accounts[1].PlatformUserID = "tampered"
-	_, err = s.Import(ctx, actor, "one", "other-key", []string{"z1"})
+	err = s.Configure(ctx, actor, "one", "other-key", "p1", []string{"instagram", "linkedin"})
 	require.ErrorIs(t, err, ErrConflict)
 	remote.accounts[1].PlatformUserID = "ig2"
 	remote.accounts[1].ProfileID = "new-profile"
-	_, err = s.Import(ctx, actor, "one", "other-key", []string{"z2"})
+	err = s.Configure(ctx, actor, "one", "other-key", "p1", []string{"instagram", "linkedin"})
 	require.ErrorIs(t, err, ErrConflict)
-	remote.accounts[1].ProfileID = "p2"
+	remote.accounts[1].ProfileID = "p1"
 	expected("first-key")
 	require.NoError(t, s.markRevoked(ctx, db, a, "first-key"))
 	expected("")
 	configured("one", true)
 	for _, item := range imported {
-		require.NotEmpty(t, get(item.SocialAccountID).ErrorMessage)
+		require.NotEmpty(t, get(item.ID).ErrorMessage)
 	}
-	again, err := s.Import(ctx, actor, "one", "second-key", []string{"z1"})
+	err = s.Configure(ctx, actor, "one", "second-key", "p1", []string{"instagram", "linkedin"})
 	require.NoError(t, err)
-	require.Equal(t, imported[0], again[0])
+	again, err := s.Complete(ctx, actor, begin(t, s, actor, "instagram"))
+	require.NoError(t, err)
+	require.Equal(t, imported[0].ID, again[0].ID)
 	for _, item := range imported {
-		require.Empty(t, get(item.SocialAccountID).ErrorMessage)
+		require.Empty(t, get(item.ID).ErrorMessage)
 	}
 	require.NoError(t, s.markRevoked(ctx, db, a, "first-key"))
 	expected("second-key")
 	remote.during = func() { require.NoError(t, Disconnect(ctx, db, actor, "one")) }
-	_, err = s.Import(ctx, actor, "one", "", []string{"z1"})
+	err = s.Configure(ctx, actor, "one", "", "p1", []string{"instagram", "linkedin"})
 	require.ErrorIs(t, err, ErrConflict)
 	configured("one", false)
 	expected("")
 	for _, item := range imported {
-		require.False(t, get(item.SocialAccountID).IsActive)
+		require.False(t, get(item.ID).IsActive)
 	}
 	remote.during = nil
-	again, err = s.Import(ctx, actor, "one", "third-key", []string{"z1"})
+	err = s.Configure(ctx, actor, "one", "third-key", "p1", []string{"instagram"})
 	require.NoError(t, err)
-	require.Equal(t, imported[0], again[0])
-	require.False(t, get(imported[1].SocialAccountID).IsActive)
+	again, err = s.Complete(ctx, actor, begin(t, s, actor, "instagram"))
+	require.NoError(t, err)
+	require.Equal(t, imported[0].ID, again[0].ID)
+	require.False(t, get(imported[1].ID).IsActive)
 	expected("third-key")
 	remote.err = zernio.ErrUnauthorized
-	_, err = s.Discover(ctx, actor, "one", "")
+	_, err = s.Profiles(ctx, actor, "one", "")
 	require.ErrorIs(t, err, ErrCredential)
 	expected("")
 }
@@ -202,81 +256,57 @@ func TestZernioQuotaAndAuthorizationAreAtomic(t *testing.T) {
 	s, actor, remote := setup(t)
 	ctx := t.Context()
 	s.Saver.SetEntitlement(entitlements.NewStaticService(entitlements.PlanSnapshot{Limits: map[entitlements.LimitKey]int64{entitlements.LimitSocialAccounts: 1}}))
-	_, err := s.Import(ctx, actor, "one", "test-key", []string{"z1", "z2"})
+	remote.accounts[1].Platform = "instagram"
+	require.NoError(t, s.Configure(ctx, actor, "one", "test-key", "p1", []string{"instagram"}))
+	state := begin(t, s, actor, "instagram")
+	_, err := s.Complete(ctx, actor, state)
 	var limit account_saver.SocialAccountLimitError
 	require.ErrorAs(t, err, &limit)
-	saved, err := Configured(ctx, s.DB, "one")
+	count, err := s.DB.NewSelect().Model((*models.SocialAccount)(nil)).Count(ctx)
 	require.NoError(t, err)
-	require.False(t, saved)
+	require.Zero(t, count)
+	remote.accounts = remote.accounts[:1]
 	for range 2 {
-		_, err = s.Import(ctx, actor, "one", "test-key", []string{"z2"})
+		_, err = s.Complete(ctx, actor, begin(t, s, actor, "instagram"))
 		require.NoError(t, err)
 	}
 	remote.during = func() {
 		_, err := s.DB.ExecContext(ctx, "UPDATE workspace_members SET role = 'editor' WHERE workspace_id = 'one'")
 		require.NoError(t, err)
 	}
-	_, err = s.Import(ctx, actor, "one", "replacement", []string{"z2"})
+	err = s.Configure(ctx, actor, "one", "replacement", "p1", []string{"instagram", "linkedin"})
 	require.ErrorIs(t, err, ErrForbidden)
 	require.ErrorIs(t, Disconnect(ctx, s.DB, actor, "one"), ErrForbidden)
 }
 
-func TestZernioImportRechecksInstanceAdminAfterDiscovery(t *testing.T) {
+func TestZernioConfigurationRechecksInstanceAdmin(t *testing.T) {
 	s, actor, remote := setup(t)
 	ctx := t.Context()
 	remote.during = func() {
 		_, err := s.DB.ExecContext(ctx, "UPDATE users SET is_admin = FALSE WHERE id = 'admin'")
 		require.NoError(t, err)
 	}
-	_, err := s.Import(ctx, actor, "one", "test-key", []string{"z1"})
+	err := s.Configure(ctx, actor, "one", "test-key", "p1", []string{"instagram", "linkedin"})
 	require.ErrorIs(t, err, ErrForbidden)
 	saved, err := Configured(ctx, s.DB, "one")
 	require.NoError(t, err)
 	require.False(t, saved)
 }
 
-func TestZernioDiscoveryOnlyRefreshesVerifiedSavedKeyScope(t *testing.T) {
-	s, actor, remote := setup(t)
-	ctx := t.Context()
-	items, err := s.Import(ctx, actor, "one", "saved-key", []string{"z1", "z2"})
-	require.NoError(t, err)
-	remote.accounts = remote.accounts[:1]
-	_, err = s.Discover(ctx, actor, "one", "preview-key")
-	require.NoError(t, err)
-	checked := func() []string {
-		var ids []string
-		require.NoError(t, s.DB.NewSelect().Table("social_accounts").Column("id").Where("capability_checked_at IS NOT NULL").Scan(ctx, &ids))
-		return ids
-	}
-	require.ElementsMatch(t, []string{items[0].SocialAccountID, items[1].SocialAccountID}, checked())
-	discovered, err := s.Discover(ctx, actor, "one", "")
-	require.NoError(t, err)
-	require.Equal(t, items[:1], discovered)
-	require.Equal(t, []string{items[0].SocialAccountID}, checked())
-	remote.accounts = nil
-	_, err = s.Discover(ctx, actor, "one", "")
-	require.NoError(t, err)
-	require.Empty(t, checked())
-	remote.accounts = []zernio.Destination{{Username: "reflected-saved-key"}}
-	_, err = s.Discover(ctx, actor, "one", "")
-	require.ErrorIs(t, err, ErrDiscovery)
-	actor.ExternalInstallationID = "external"
-	_, err = s.Discover(ctx, actor, "one", "")
-	require.ErrorIs(t, err, ErrForbidden)
-}
-
 func TestServerKeyDoesNotLeakAcrossWorkspacesOrSilentlyRetarget(t *testing.T) {
 	s, actor, remote := setup(t)
 	ctx := t.Context()
 	s.ServerKey = config.ZernioKey{WorkspaceID: "one", APIKey: "env-key"}
-	_, err := s.Discover(ctx, actor, "two", "")
+	_, err := s.Profiles(ctx, actor, "two", "")
 	require.ErrorIs(t, err, ErrCredential)
-	_, err = s.Discover(ctx, actor, "one", "override")
+	_, err = s.Profiles(ctx, actor, "one", "override")
 	require.ErrorIs(t, err, ErrCredential)
-	imported, err := s.Import(ctx, actor, "one", "", []string{"z1", "z2"})
+	imported := configure(t, s, actor, "")
+	configured, err := Configured(ctx, s.DB, "one")
 	require.NoError(t, err)
+	require.True(t, configured)
 	var account models.SocialAccount
-	require.NoError(t, s.DB.NewSelect().Model(&account).Where("id=?", imported[0].SocialAccountID).Scan(ctx))
+	require.NoError(t, s.DB.NewSelect().Model(&account).Where("id=?", imported[0].ID).Scan(ctx))
 	c, err := load(ctx, s.DB, "one")
 	require.NoError(t, err)
 	require.Empty(t, c.CredentialEncrypted)
@@ -289,10 +319,10 @@ func TestServerKeyDoesNotLeakAcrossWorkspacesOrSilentlyRetarget(t *testing.T) {
 	require.ErrorIs(t, err, ErrCredential)
 	full := remote.accounts
 	remote.accounts = full[:1]
-	_, err = s.Import(ctx, actor, "one", "", []string{"z1"})
+	err = s.Configure(ctx, actor, "one", "", "p1", []string{"instagram", "linkedin"})
 	require.ErrorIs(t, err, ErrConflict)
 	remote.accounts = full
-	_, err = s.Import(ctx, actor, "one", "", []string{"z1"})
+	err = s.Configure(ctx, actor, "one", "", "p1", []string{"instagram", "linkedin"})
 	require.NoError(t, err)
 	key, err = s.credential(ctx, s.DB, account)
 	require.NoError(t, err)
@@ -300,7 +330,7 @@ func TestServerKeyDoesNotLeakAcrossWorkspacesOrSilentlyRetarget(t *testing.T) {
 	s.ServerKey = config.ZernioKey{}
 	_, err = s.credential(ctx, s.DB, account)
 	require.ErrorIs(t, err, ErrCredential)
-	_, err = s.Import(ctx, actor, "one", "manual-key", []string{"z1"})
+	err = s.Configure(ctx, actor, "one", "manual-key", "p1", []string{"instagram", "linkedin"})
 	require.NoError(t, err)
 	key, err = s.credential(ctx, s.DB, account)
 	require.NoError(t, err)
@@ -311,9 +341,9 @@ func TestZernioFeatureOptInAndRotation(t *testing.T) {
 	s, actor, remote := setup(t)
 	ctx := t.Context()
 	remote.accounts[0].Features = zernio.FeatureAccess{Analytics: "read", Comments: "write", Messages: "write"}
-	rows, err := s.Import(ctx, actor, "one", "first-key", []string{"z1", "z2"})
-	require.NoError(t, err)
-	id := rows[0].SocialAccountID
+	rows := configure(t, s, actor, "first-key")
+	var err error
+	id := rows[0].ID
 	features := accountfeatures.NewService(s.DB, nil, nil)
 	resolve := NewFeatureResolver(s.DB, s.Encryptor, s.ServerKey)
 	features.ConnectionFeatures = resolve
@@ -349,10 +379,10 @@ func TestZernioFeatureOptInAndRotation(t *testing.T) {
 	_, err = features.Read(ctx, "two", actor, []string{id})
 	require.Error(t, err)
 	remote.accounts[0].Features = zernio.FeatureAccess{Comments: "read"}
-	_, err = s.Discover(ctx, actor, "one", "candidate")
+	_, err = s.Profiles(ctx, actor, "one", "candidate")
 	require.NoError(t, err)
 	check("messaging", true)
-	_, err = s.Import(ctx, actor, "one", "replacement", []string{"z2"})
+	err = s.Configure(ctx, actor, "one", "replacement", "p1", []string{"instagram", "linkedin"})
 	require.NoError(t, err)
 	check("messaging", false)
 	check("engagement", true)
@@ -367,23 +397,115 @@ func TestZernioFeatureOptInAndRotation(t *testing.T) {
 func TestRotationPreservesAccessToTemporarilyRestrictedDestination(t *testing.T) {
 	s, actor, remote := setup(t)
 	ctx := t.Context()
-	rows, err := s.Import(ctx, actor, "one", "first-key", []string{"z1", "z2"})
-	require.NoError(t, err)
+	rows := configure(t, s, actor, "first-key")
+	var err error
 	remote.accounts[1].TemporarilyBlocked = true
-	_, err = s.Import(ctx, actor, "one", "replacement", []string{"z2"})
+	_, err = s.Complete(ctx, actor, begin(t, s, actor, "linkedin"))
 	require.ErrorIs(t, err, ErrSelection)
-	_, err = s.Import(ctx, actor, "one", "replacement", []string{"z1"})
+	err = s.Configure(ctx, actor, "one", "replacement", "p1", []string{"instagram", "linkedin"})
 	require.NoError(t, err)
 	var account models.SocialAccount
-	require.NoError(t, s.DB.NewSelect().Model(&account).Where("id=?", rows[1].SocialAccountID).Scan(ctx))
+	require.NoError(t, s.DB.NewSelect().Model(&account).Where("id=?", rows[1].ID).Scan(ctx))
 	require.True(t, account.IsActive)
 	require.True(t, account.CapabilityCheckedAt.IsZero())
 	_, err = s.credential(ctx, s.DB, account)
 	require.ErrorIs(t, err, ErrCredential)
 	remote.accounts[1].TemporarilyBlocked = false
-	_, err = s.Discover(ctx, actor, "one", "")
+	err = s.Configure(ctx, actor, "one", "", "p1", []string{"instagram", "linkedin"})
 	require.NoError(t, err)
 	key, err := s.credential(ctx, s.DB, account)
 	require.NoError(t, err)
 	require.Equal(t, "replacement", key)
+}
+
+func TestZernioMemberSignIn(t *testing.T) {
+	s, admin, remote := setup(t)
+	ctx := t.Context()
+	require.NoError(t, s.Configure(ctx, admin, "one", "first-key", "p1", []string{"instagram"}))
+	require.ErrorIs(t, s.Configure(ctx, admin, "two", "first-key", "p1", []string{"instagram"}), ErrConflict)
+	member := workspaceaccess.ActorFacts{UserID: "member", SessionID: "member-session"}
+	_, err := s.DB.NewInsert().Model(&models.User{ID: member.UserID, Email: "member@example.test"}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = s.DB.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "one", UserID: member.UserID, Role: models.WorkspaceRoleApprover}).Exec(ctx)
+	require.NoError(t, err)
+	options, err := s.ConnectionOptions(ctx, member, "one")
+	require.NoError(t, err)
+	require.Equal(t, []string{"instagram"}, options)
+	state := begin(t, s, member, "instagram")
+	stale := begin(t, s, member, "instagram")
+	_, err = s.DB.ExecContext(ctx, "UPDATE auth_challenges SET expires_at=CURRENT_TIMESTAMP - interval '1 minute' WHERE id=?", challengeID(member, stale))
+	require.NoError(t, err)
+	_, err = s.Complete(ctx, member, stale)
+	require.ErrorIs(t, err, ErrState)
+	different := member
+	different.SessionID = "another-session"
+	for _, other := range []workspaceaccess.ActorFacts{different, admin} {
+		_, err = s.Complete(ctx, other, state)
+		require.ErrorIs(t, err, ErrState)
+	}
+	connected := remote.result
+	remote.result.Status = "awaiting_authorization"
+	_, err = s.Complete(ctx, member, state)
+	require.ErrorIs(t, err, ErrPending)
+	for _, swap := range []func(*zernio.Connection){
+		func(c *zernio.Connection) { c.ID = "other" },
+		func(c *zernio.Connection) { c.ProfileID = "p2" },
+		func(c *zernio.Connection) { c.Platform = "facebook" },
+	} {
+		remote.result = connected
+		swap(&remote.result)
+		_, err = s.Complete(ctx, member, state)
+		require.ErrorIs(t, err, ErrState)
+	}
+	remote.result = connected
+	remote.accounts[0].ProfileID = "p2"
+	_, err = s.Complete(ctx, member, state)
+	require.ErrorIs(t, err, ErrConflict)
+	remote.accounts[0].ProfileID = "p1"
+	rows, err := s.Complete(ctx, member, state)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, "z1", rows[0].BackendAccountID)
+	_, err = s.Complete(ctx, member, state)
+	require.ErrorIs(t, err, ErrState)
+
+	state = begin(t, s, member, "instagram")
+	remote.finish = func() {
+		_, e := s.DB.ExecContext(ctx, "UPDATE workspace_members SET role='viewer' WHERE user_id='member'")
+		require.NoError(t, e)
+	}
+	_, err = s.Complete(ctx, member, state)
+	require.ErrorIs(t, err, ErrLogin)
+	_, err = s.Start(ctx, member, "one", "instagram", "", "https://openpost.test")
+	require.ErrorIs(t, err, ErrLogin)
+}
+
+func TestZernioRestrictSignInOffline(t *testing.T) {
+	s, admin, remote := setup(t)
+	ctx := t.Context()
+	configure(t, s, admin, "first-key")
+	state := begin(t, s, admin, "instagram")
+	remote.err = zernio.ErrForbidden
+	require.NoError(t, s.Configure(ctx, admin, "one", "", "p1", []string{"instagram"}))
+	options, err := s.ConnectionOptions(ctx, admin, "one")
+	require.NoError(t, err)
+	require.Equal(t, []string{"instagram"}, options)
+	_, err = s.Complete(ctx, admin, state)
+	require.ErrorIs(t, err, ErrState)
+	require.NoError(t, s.Configure(ctx, admin, "one", "", "p1", []string{}))
+	options, err = s.ConnectionOptions(ctx, admin, "one")
+	require.NoError(t, err)
+	require.Empty(t, options)
+	require.ErrorIs(t, s.Configure(ctx, admin, "one", "", "p1", []string{"instagram"}), ErrCredential)
+}
+
+func TestZernioCannotClaimLegacyProfile(t *testing.T) {
+	s, admin, _ := setup(t)
+	ctx := t.Context()
+	configure(t, s, admin, "first-key")
+	_, err := s.DB.ExecContext(ctx, "UPDATE publishing_connections SET profile_id='', enabled_platforms='{}' WHERE workspace_id='one'")
+	require.NoError(t, err)
+	require.ErrorIs(t, s.Configure(ctx, admin, "two", "second-key", "p1", []string{"instagram"}), ErrConflict)
+	require.ErrorIs(t, s.Configure(ctx, admin, "one", "", "p2", []string{"instagram"}), ErrConflict)
+	require.NoError(t, s.Configure(ctx, admin, "one", "", "p1", []string{"instagram"}))
 }

@@ -4,11 +4,11 @@ description: Add the networks you post to, choose what OpenPost may do with each
 icon: Link2
 ---
 
-Connect each social account once per workspace. Editors and admins can then select it in the composer. New workspaces start without connected accounts.
+Connect each social account once per workspace, then pick it in the composer. Only members with publishing access can post to it. Other workspaces start with no accounts.
 
 <BeforeYouStart>
 
-- An Admin, Editor, or Approver role in the workspace
+- Permission to connect accounts in the workspace as an editor, approver or admin
 - Sign-in details for the account, and permission to post to the Page, channel, or profile you want
 
 </BeforeYouStart>
@@ -37,12 +37,12 @@ Connect each social account once per workspace. Editors and admins can then sele
     table below.
   </Step>
   <Step title="Check the result.">
-    The account appears under **Connected accounts** with its network and handle. It is now
-    available in the composer's account picker.
+    The account appears under **Connected accounts** with its network and handle. Publishing
+    accounts also appear in the composer's account picker.
   </Step>
 </Steps>
 
-On a self-hosted server, a network marked **Admin setup required** needs your administrator to add that network's app first. See [provider setup](/self-hosting/integrations). People who are not instance admins see **Ask admin** instead.
+On a self-hosted server, a network marked **Admin setup required** needs your administrator to configure a connection method first. See [provider setup](/self-hosting/integrations). People who are not instance admins see **Ask admin** instead.
 
 ## What each network needs
 
@@ -61,15 +61,21 @@ A few networks have extra rules:
 - **Facebook** publishes to Pages, not personal profiles.
 - **TikTok and YouTube** can limit new apps to private posts until the network approves them. OpenPost shows only the options your account allows.
 
-### Accounts imported from Zernio
+### Sign in through Zernio
 
-On a self-hosted server, your instance admin can [import selected accounts from Zernio](/self-hosting/integrations/zernio). [Slack](/self-hosting/integrations/slack) also supports a direct bot connection. WhatsApp Business is available in Messages only. Anyone with publishing access to the workspace can schedule posts to accounts marked **via Zernio**. Check [supported formats](/self-hosting/integrations/zernio#what-you-can-publish) before attaching media. You can [enable analytics, inbox activity and messages](/self-hosting/integrations/zernio#enable-analytics-and-inbox-features) for eligible imported accounts.
+On a self-hosted server, your admin can [enable Zernio](/self-hosting/integrations/zernio) for selected networks. Direct connections remain the default.
 
-If the same profile also has a direct connection, choose one of the two to avoid posting twice. Ask the instance admin to add, reconnect or disconnect an imported account. Optional features and importing existing posts require a direct connection.
+1. In **Accounts**, choose **Connect** next to the network, then **Continue with Zernio**.
+2. Sign in to the network and approve access. Choose the destination if prompted. You need no Zernio account or API key.
+3. Return to OpenPost in the same browser session. OpenPost verifies your sign-in automatically. Check the account marked **via Zernio** under **Connected accounts**.
+
+Check the [supported formats](/self-hosting/integrations/zernio#what-you-can-publish) before scheduling. If the same profile also has a direct connection, choose one to avoid posting twice. [Slack](/self-hosting/integrations/slack) also supports a direct bot connection. [WhatsApp Business](/self-hosting/integrations/whatsapp) appears in Messages only.
+
+You can [enable analytics, inbox activity and messages](/self-hosting/integrations/zernio#enable-analytics-and-inbox-features) per eligible account. Importing posts published outside OpenPost requires a direct connection.
 
 ## Choose what OpenPost may do
 
-Every account can publish. Other features are off until you turn them on, so OpenPost never reads more than you asked for. When an account needs a choice, OpenPost asks you to choose an option before it connects.
+Optional features are off until you turn them on. When an account needs a choice, OpenPost asks you to choose an option before it connects.
 
 Open the **⋯** menu on an account and choose **Account details**. Under **Optional features**, turn on what you want:
 
@@ -78,7 +84,7 @@ Open the **⋯** menu on an account and choose **Account details**. Under **Opti
 - **Direct messages** brings conversations into [Messages](/guides/messages).
 - **Grow** suggests people to follow in [Find people](/guides/find-people). Bluesky and Mastodon only.
 
-A feature the network or your plan does not support stays unavailable, and its tooltip says why. Some need an extra permission; choose **Reconnect account** to grant it. Turning a feature off stops new collection and keeps what was already saved.
+A feature the network or your plan does not support stays unavailable, and its tooltip says why. For a direct connection, choose **Reconnect account** to grant extra permissions. For Zernio, ask your instance admin to check the workspace key. Turning a feature off stops new collection and keeps what was already saved.
 
 ## Import posts you published elsewhere
 
@@ -109,9 +115,9 @@ A busy account can take a few days to catch up, because each network limits how 
 
 ## Reconnect or remove an account
 
-When a network signs OpenPost out, the account shows a warning and posts to it fail until you fix it. Choose **Reconnect account** and sign in again with the same profile. Scheduled posts stay scheduled.
+When a network signs OpenPost out, the account shows a warning and posts to it fail until you fix it. For a direct connection, choose **Reconnect account** and sign in again with the same profile. Scheduled posts stay scheduled. For an account marked **via Zernio**, ask your instance admin to [check access](/self-hosting/integrations/zernio#troubleshoot). Only an instance admin who also administers the workspace can disconnect it.
 
-To stop posting to an account, open its details and remove it:
+To remove a direct connection, open the account details and choose one of these actions.
 
 - **Disconnect this destination** removes one Page or channel and keeps others that share the same sign-in.
 - **Remove connection** removes the sign-in and every destination that uses it.

@@ -943,7 +943,7 @@ func persistPublishingAccount(ctx context.Context, tx bun.Tx, a *models.SocialAc
 		_, err := tx.NewInsert().Model(a).Exec(ctx)
 		return err
 	}
-	result, err := tx.NewUpdate().Model(a).Column("slug", "account_username", "account_avatar_url", "profile_fetched_at", "capability_checked_at", "is_active", "error_message").
+	result, err := tx.NewUpdate().Model(a).Column("slug", "account_username", "account_avatar_url", "profile_fetched_at", "capability_checked_at", "capability_state_json", "is_active", "error_message").
 		WherePK().Where("workspace_id = ? AND publishing_connection_id = ? AND backend_account_id = ? AND account_id = ?", a.WorkspaceID, a.PublishingConnectionID, a.BackendAccountID, a.AccountID).Exec(ctx)
 	if err != nil {
 		return err

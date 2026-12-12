@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -198,32 +199,45 @@ func TestThreadsCarouselFailureDiagnostics(t *testing.T) {
 	for _, tc := range []struct {
 		name, path, diagnostic string
 		item, status           int
+		containerStatus        string
 	}{
-		{"child status", "/v1.0/child-2", "media_item=2 operation=container_status", 2, http.StatusOK},
-		{"carousel creation", "/v1.0/user-1/threads", "operation=create_container", 0, http.StatusBadGateway},
-		{"carousel status", "/v1.0/carousel-1", "operation=container_status", 0, http.StatusOK},
-		{"publication", "/v1.0/user-1/threads_publish", "operation=publish_container", 0, http.StatusBadGateway},
+		{"child status", "/v1.0/child-2", "media_item=2 operation=container_status", 2, http.StatusOK, "ERROR"},
+		{"carousel creation", "/v1.0/user-1/threads", "operation=create_container", 0, http.StatusBadGateway, ""},
+		{"carousel status", "/v1.0/carousel-1", "operation=container_status", 0, http.StatusOK, "EXPIRED"},
+		{"publication", "/v1.0/user-1/threads_publish", "operation=publish_container", 0, http.StatusBadGateway, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			threadsCarouselWithFailingDownloads(t, 0)
+			_, published := threadsCarouselWithFailingDownloads(t, 0)
 			success := httpClient.Transport
 			httpClient.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				if req.URL.Path != tc.path || req.PostFormValue("is_carousel_item") == "true" {
 					return success.RoundTrip(req)
 				}
-				if tc.status == http.StatusOK {
-					return jsonResponse(req, `{"status":"ERROR","error_message":"`+privateMessage+`"}`), nil
+				if tc.containerStatus != "" {
+					return jsonResponse(req, `{"status":"`+tc.containerStatus+`","error_message":"`+privateMessage+`"}`), nil
 				}
 				return jsonResponseWithStatus(req, tc.status, `{"error":{"code":1,"error_subcode":2207052,"fbtrace_id":"trace-1","message":"`+privateMessage+`"}}`), nil
 			})
 
-			_, err := NewThreadsAdapter("", "", "").Publish(t.Context(), "threads-token", "user-1", threadsThreeImageCarousel())
+			request := threadsThreeImageCarousel()
+			entered := false
+			request.SetWriteFence(func(PublishResult) error { entered = true; return nil }, nil)
+			result, err := NewThreadsAdapter("", "", "").Publish(t.Context(), "threads-token", "user-1", request)
 			require.Error(t, err)
 			require.NotContains(t, err.Error(), "secret")
 			require.NotContains(t, err.Error(), "carousel item 0")
 			require.Equal(t, tc.item, FailedMediaItem(err))
+			if tc.path == "/v1.0/user-1/threads_publish" {
+				require.True(t, entered)
+				require.NotEqual(t, PublishSubmissionRejected, result.SubmissionState)
+				require.Equal(t, PublishRetryNever, result.RetrySafety)
+			} else {
+				require.False(t, *published)
+				require.Equal(t, PublishSubmissionRejected, result.SubmissionState)
+				require.False(t, entered)
+			}
 			var providerErr *HTTPError
-			if tc.status == http.StatusOK {
+			if tc.containerStatus != "" {
 				require.NotErrorAs(t, err, &providerErr)
 				require.Equal(t, tc.diagnostic, ProviderErrorDiagnostic(err))
 			} else {
@@ -232,6 +246,40 @@ func TestThreadsCarouselFailureDiagnostics(t *testing.T) {
 				require.Equal(t, "meta:transient:1", providerErr.Code)
 				require.Equal(t, tc.diagnostic+" subcode=2207052 trace_id=trace-1", ProviderErrorDiagnostic(err))
 			}
+		})
+	}
+}
+
+func TestThreadsContainerPollingFailsBeforePublish(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+	}{
+		{"unavailable", http.StatusBadGateway, `{"error":{"code":1,"message":"secret"}}`},
+		{"timeout", http.StatusRequestTimeout, `{}`},
+		{"still processing", http.StatusOK, `{"status":"IN_PROGRESS"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				_, published := threadsCarouselWithFailingDownloads(t, 0)
+				success := httpClient.Transport
+				polls := 0
+				httpClient.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+					if req.URL.Path != "/v1.0/child-2" {
+						return success.RoundTrip(req)
+					}
+					polls++
+					return jsonResponseWithStatus(req, tc.status, tc.body), nil
+				})
+				result, err := NewThreadsAdapter("", "", "").Publish(t.Context(), "threads-token", "user-1", threadsThreeImageCarousel())
+				require.Error(t, err)
+				require.NotContains(t, err.Error(), "secret")
+				require.Equal(t, 10, polls)
+				require.False(t, *published)
+				require.Equal(t, "media_item=2 operation=container_status", ProviderErrorDiagnostic(err))
+				require.Equal(t, PublishSubmissionRejected, result.SubmissionState)
+			})
 		})
 	}
 }

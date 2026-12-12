@@ -15,7 +15,6 @@ import {
 	rippleDeleteItems,
 	setItemSpeed,
 	setItemsVolume,
-	splitAtFrame,
 	splitItemsAtFrame,
 	updateItemProperties
 } from './items';
@@ -70,10 +69,6 @@ export function splitClips(input: {
 	includeLinked: boolean;
 	exact?: boolean;
 }): TimelineActionResult<{ left: string[]; right: string[] }, SplitClipsFailure> {
-	if (input.itemIds.length === 0) {
-		const result = splitAtFrame(input.frame);
-		return result.right.length > 0 ? { ok: true, ...result } : { ok: false, code: 'nothing-split' };
-	}
 	const ids = input.includeLinked
 		? expandSelectionWithLinkedItems(timelineStore.items, [...input.itemIds])
 		: [...input.itemIds];
@@ -88,7 +83,7 @@ export function splitClips(input: {
 		const outside = checked.targets.find((item) => !inside(item, input.frame));
 		if (outside) return { ok: false, code: 'outside-linked', itemId: outside.id };
 	}
-	const result = splitItemsAtFrame(input.frame, ids);
+	const result = splitItemsAtFrame(input.frame, input.itemIds.length ? ids : undefined);
 	if (input.exact && ids.some((id) => !result.left.includes(id)))
 		return { ok: false, code: 'incomplete' };
 	return result.right.length > 0 ? { ok: true, ...result } : { ok: false, code: 'nothing-split' };

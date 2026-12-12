@@ -3,7 +3,7 @@
 import type { CaptionSource, TextStyleFields, TimelineItem } from '../../project/types';
 import { execute } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
-import { effectiveMediaTracks } from '../utils/track-groups';
+import { lockedMediaTrackIds } from '../utils/track-groups';
 
 export interface CaptionConsolidationOptions {
 	clipId?: string;
@@ -123,11 +123,7 @@ export function planCaptionConsolidation(
 export function consolidateCaptionItems(
 	options: CaptionConsolidationOptions = {}
 ): CaptionConsolidationResult {
-	const lockedTrackIds = new Set(
-		effectiveMediaTracks(timelineStore.tracks)
-			.filter((track) => track.locked)
-			.map((track) => track.id)
-	);
+	const lockedTrackIds = lockedMediaTrackIds(timelineStore.tracks);
 	const eligibleItems = timelineStore.items.filter((item) => !lockedTrackIds.has(item.trackId));
 	const plan = planCaptionConsolidation(eligibleItems, options);
 	if (plan.items.length === 0) return { itemIds: [], cuesConsolidated: 0 };

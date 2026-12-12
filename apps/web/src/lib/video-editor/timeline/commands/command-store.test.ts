@@ -190,11 +190,11 @@ describe('failed edit recovery', () => {
 		timelineStore.__resetForTesting();
 		commandHistory.clearHistory();
 	});
-	it.each([execute, executeAtomic])('restores the document when a command throws', (run) => {
+	it('restores the document when a command throws', () => {
 		const item = videoItem();
 		timelineStore._setItems([item]);
 		expect(() =>
-			run('FAIL', () => {
+			execute('FAIL', () => {
 				timelineStore._removeItems([item.id]);
 				throw new Error('edit failed');
 			})

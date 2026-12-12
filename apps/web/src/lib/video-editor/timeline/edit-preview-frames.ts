@@ -1,6 +1,6 @@
 /** Pure frame mapping for edit comparison previews. */
 
-import { frameToSourceSeconds } from '../media/render-plan';
+import type { EditPreviewState } from '../preview/edit-preview-store.svelte';
 import { formatTimelinePreviewTimecode } from '../preview/timeline-preview-scrub';
 import type { TimelineItem } from '../project/types';
 import { getLinkedItems } from './utils/linked-items';
@@ -15,7 +15,8 @@ const VISUAL_TYPES = new Set<TimelineItem['type']>([
 	'subtitle'
 ]);
 
-export function resolveVisualItem(items: TimelineItem[], anchorId: string): TimelineItem | null {
+function resolveVisualItem(items: TimelineItem[], anchorId?: string | null): TimelineItem | null {
+	if (!anchorId) return null;
 	const anchor = items.find((item) => item.id === anchorId);
 	if (!anchor) return null;
 	if (VISUAL_TYPES.has(anchor.type)) return anchor;
@@ -27,96 +28,27 @@ export function resolveVisualItem(items: TimelineItem[], anchorId: string): Time
 export interface EditPreviewPanel {
 	item: TimelineItem | null;
 	frame: number | null;
-	label: string;
+	label: 'IN' | 'OUT' | 'GAP';
 	timecode: string | null;
-	isGap: boolean;
-	isBaseline: boolean;
-	sourceSeconds: number | null;
 }
 
-function panelForOut(
+function panel(
 	item: TimelineItem | null,
+	edge: 'IN' | 'OUT',
 	fps: number,
-	label: string,
-	isBaseline: boolean
+	labelGap = false
 ): EditPreviewPanel {
-	if (!item) {
-		return {
-			item: null,
-			frame: null,
-			label,
-			timecode: null,
-			isGap: true,
-			isBaseline,
-			sourceSeconds: null
-		};
-	}
-	const frame = item.from + item.durationInFrames - 1;
-	const sourceSeconds = frameToSourceSeconds(item, frame, fps);
-	return {
-		item,
-		frame,
-		label,
-		timecode: formatTimelinePreviewTimecode(frame, fps),
-		isGap: false,
-		isBaseline,
-		sourceSeconds
-	};
+	if (!item) return { item, frame: null, label: labelGap ? 'GAP' : edge, timecode: null };
+	const frame = edge === 'IN' ? item.from : item.from + item.durationInFrames - 1;
+	return { item, frame, label: edge, timecode: formatTimelinePreviewTimecode(frame, fps) };
 }
 
-function panelForIn(
-	item: TimelineItem | null,
-	fps: number,
-	label: string,
-	isBaseline: boolean
-): EditPreviewPanel {
-	if (!item) {
-		return {
-			item: null,
-			frame: null,
-			label,
-			timecode: null,
-			isGap: true,
-			isBaseline,
-			sourceSeconds: null
-		};
-	}
-	const frame = item.from;
-	const sourceSeconds = frameToSourceSeconds(item, frame, fps);
-	return {
-		item,
-		frame,
-		label,
-		timecode: formatTimelinePreviewTimecode(frame, fps),
-		isGap: false,
-		isBaseline,
-		sourceSeconds
-	};
-}
-
-function gapPanel(label: string, isBaseline = false): EditPreviewPanel {
-	return {
-		item: null,
-		frame: null,
-		label,
-		timecode: null,
-		isGap: true,
-		isBaseline,
-		sourceSeconds: null
-	};
-}
-
-export function buildRollingPanels(
-	items: TimelineItem[],
-	leftId: string,
-	rightId: string,
+function cutPanels(
+	left: TimelineItem | null,
+	right: TimelineItem | null,
 	fps: number
 ): EditPreviewPanel[] {
-	const left = resolveVisualItem(items, leftId);
-	const right = resolveVisualItem(items, rightId);
-	const leftPanel = left ? panelForOut(left, fps, 'OUT', false) : gapPanel('GAP');
-	const rightPanel = right ? panelForIn(right, fps, 'IN', false) : gapPanel('GAP');
-	return [leftPanel, rightPanel];
+	return [panel(left, 'OUT', fps, true), panel(right, 'IN', fps, true)];
 }
 
 function findNearestNext(items: TimelineItem[], anchor: TimelineItem): TimelineItem | null {
@@ -150,35 +82,23 @@ function findNearestPrev(items: TimelineItem[], anchor: TimelineItem): TimelineI
 	return best;
 }
 
-export function buildRipplePanels(
+function buildRipplePanels(
 	items: TimelineItem[],
 	anchorId: string,
 	handle: 'start' | 'end',
 	fps: number
-): EditPreviewPanel[] {
-	const anchorVisual = resolveVisualItem(items, anchorId);
-	const anchorRaw = items.find((item) => item.id === anchorId) ?? anchorVisual;
-	if (!anchorVisual || !anchorRaw) {
-		return [gapPanel('GAP'), gapPanel('GAP')];
-	}
+) {
+	const anchor = items.find((item) => item.id === anchorId);
+	const visual = resolveVisualItem(items, anchorId);
+	if (!anchor || !visual) return cutPanels(null, null, fps);
 	if (handle === 'end') {
-		const nextRaw = findNearestNext(items, anchorRaw);
-		const nextVisual = nextRaw ? resolveVisualItem(items, nextRaw.id) : null;
-		const isAdjacent = Boolean(
-			nextRaw && nextRaw.from === anchorRaw.from + anchorRaw.durationInFrames
-		);
-		const outPanel = panelForOut(anchorVisual, fps, 'OUT', false);
-		const inPanel =
-			isAdjacent && nextVisual ? panelForIn(nextVisual, fps, 'IN', false) : gapPanel('GAP');
-		return [outPanel, inPanel];
+		const next = findNearestNext(items, anchor);
+		const adjacent = next?.from === anchor.from + anchor.durationInFrames;
+		return cutPanels(visual, adjacent ? resolveVisualItem(items, next.id) : null, fps);
 	}
-	const prevRaw = findNearestPrev(items, anchorRaw);
-	const prevVisual = prevRaw ? resolveVisualItem(items, prevRaw.id) : null;
-	const isAdjacent = Boolean(prevRaw && prevRaw.from + prevRaw.durationInFrames === anchorRaw.from);
-	const outPanel =
-		isAdjacent && prevVisual ? panelForOut(prevVisual, fps, 'OUT', false) : gapPanel('GAP');
-	const inPanel = panelForIn(anchorVisual, fps, 'IN', false);
-	return [outPanel, inPanel];
+	const prev = findNearestPrev(items, anchor);
+	const adjacent = prev && prev.from + prev.durationInFrames === anchor.from;
+	return cutPanels(adjacent ? resolveVisualItem(items, prev.id) : null, visual, fps);
 }
 
 function resolveBaselineVisual(
@@ -194,44 +114,35 @@ function resolveBaselineVisual(
 	return linked.find((item) => VISUAL_TYPES.has(item.type)) ?? null;
 }
 
-export function buildSlipPanels(
+/** First two panels show the edit. Slip and slide also show the original edges. */
+export function buildEditPreviewPanels(
+	state: EditPreviewState,
 	items: TimelineItem[],
-	anchorId: string,
-	baseline: Record<string, TimelineItem>,
 	fps: number
 ): EditPreviewPanel[] {
-	const currentVisual = resolveVisualItem(items, anchorId);
-	const baselineVisual = resolveBaselineVisual(baseline, anchorId);
+	const { kind, anchorId, leftId, rightId, baseline } = state;
+	if (kind === 'rolling') {
+		if (!leftId || !rightId) return [];
+		return cutPanels(resolveVisualItem(items, leftId), resolveVisualItem(items, rightId), fps);
+	}
+	if (!anchorId) return [];
+	if (kind === 'ripple') return buildRipplePanels(items, anchorId, state.handle ?? 'end', fps);
+	if (kind === 'slip') {
+		const current = resolveVisualItem(items, anchorId);
+		const original = resolveBaselineVisual(baseline, anchorId);
+		return [
+			panel(current, 'IN', fps),
+			panel(current, 'OUT', fps),
+			panel(original, 'IN', fps),
+			panel(original, 'OUT', fps)
+		];
+	}
 	return [
-		currentVisual ? panelForIn(currentVisual, fps, 'IN', false) : gapPanel('IN'),
-		currentVisual ? panelForOut(currentVisual, fps, 'OUT', false) : gapPanel('OUT'),
-		baselineVisual ? panelForIn(baselineVisual, fps, 'IN', true) : gapPanel('IN', true),
-		baselineVisual ? panelForOut(baselineVisual, fps, 'OUT', true) : gapPanel('OUT', true)
+		panel(resolveVisualItem(items, leftId), 'OUT', fps),
+		panel(resolveVisualItem(items, rightId), 'IN', fps),
+		panel(leftId ? resolveBaselineVisual(baseline, leftId) : null, 'OUT', fps),
+		panel(rightId ? resolveBaselineVisual(baseline, rightId) : null, 'IN', fps)
 	];
-}
-
-export function buildSlidePanels(
-	items: TimelineItem[],
-	anchorId: string,
-	leftId: string | null | undefined,
-	rightId: string | null | undefined,
-	baseline: Record<string, TimelineItem>,
-	fps: number
-): EditPreviewPanel[] {
-	const leftVisual = leftId ? resolveVisualItem(items, leftId) : null;
-	const rightVisual = rightId ? resolveVisualItem(items, rightId) : null;
-	const baselineLeft = leftId ? resolveBaselineVisual(baseline, leftId) : null;
-	const baselineRight = rightId ? resolveBaselineVisual(baseline, rightId) : null;
-
-	const dynamicLeft = leftVisual ? panelForOut(leftVisual, fps, 'OUT', false) : gapPanel('OUT');
-	const dynamicRight = rightVisual ? panelForIn(rightVisual, fps, 'IN', false) : gapPanel('IN');
-	const staticLeft = baselineLeft
-		? panelForOut(baselineLeft, fps, 'OUT', true)
-		: gapPanel('OUT', true);
-	const staticRight = baselineRight
-		? panelForIn(baselineRight, fps, 'IN', true)
-		: gapPanel('IN', true);
-	return [dynamicLeft, dynamicRight, staticLeft, staticRight];
 }
 
 export function createFittedVirtualItem(

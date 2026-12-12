@@ -1,14 +1,7 @@
 /**
- * Keyframe animation actions and interpolation for timeline items.
- *
- * Keyframe tracks are parallel frame/value arrays stored on the item
- * (`item.keyframes[property]`), so undo/redo captures them through the
- * regular snapshot clone. Frames are relative to item start; interpolation
- * applies the outgoing easing stored on the previous keyframe and clamps
- * outside the keyed range.
- *
- * Ported from FreeCut (MIT) - types/keyframe.ts and
- * features/keyframes/utils/interpolation.ts.
+ * Frames are relative to the item start. Each scalar lane keeps frames, values
+ * and optional metadata in parallel arrays. The outgoing key owns the easing.
+ * Ported from FreeCut (MIT), types/keyframe.ts and features/keyframes/utils/interpolation.ts.
  */
 
 import type {
@@ -28,11 +21,9 @@ import { cloneBackground } from '../../backgrounds/types';
 import { sequenceStore } from '../../sequences/sequence-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { keyframeSelectionStore } from '../stores/keyframe-selection-store.svelte';
-import { commandHistory, execute, executeAtomicBoolean } from '../commands/command-store.svelte';
+import { execute, executeAtomicBoolean } from '../commands/command-store.svelte';
 import { getAnimatablePropertiesForItem } from '../animated-properties';
 import { updateItemProperties } from './items';
-import { captureSnapshot, restoreSnapshot } from '../commands/snapshot.svelte';
-import type { TimelineSnapshot } from '../commands/types';
 import { isFrameInTransitionRegion } from '../edit-constraints';
 import { transitionsStore } from './transitions-store.svelte';
 import {
@@ -70,7 +61,6 @@ import {
 	vectorPropertyKeyframesPatch,
 	vectorKeyframesPatch
 } from '../vector-keyframes';
-import { autoKeyframeStore } from '../stores/auto-keyframe-store.svelte';
 import { isColorGradeTargetEditable } from '#lib/video-editor/effects/color-targets.ts';
 import {
 	buildEffectKeyframeProperty,
@@ -161,7 +151,6 @@ export function canSetKeyframeAt(itemId: string, absoluteFrame: number): boolean
 	return Boolean(item && canWriteKeyframe(item, absoluteFrame - item.from));
 }
 
-/** Insert or replace a keyframe at exactly `frame` as one undoable step. */
 export function setKeyframe(
 	itemId: string,
 	property: KeyframeProperty,
@@ -169,97 +158,11 @@ export function setKeyframe(
 	value: number
 ): boolean {
 	return execute('SET_KEYFRAME', () => {
-		let item = editableKeyframeItem(itemId);
-		if (!item || !canWriteKeyframe(item, frame)) return false;
-		const vector = vectorProxyForItem(item, property);
-		if (vector) {
-			item = vectorItemWithDimensions(item, vector.property);
-			const promoted = promoteItemVectorKeyframes(item, vector.property, frame);
-			if (!promoted) return false;
-			remapPromotedSelection(itemId, promoted.identityRemap);
-			const current =
-				interpolateVector(promoted.keyframes, frame) ?? baseVectorValue(item, vector.property);
-			const keyframes = upsertVectorKeyframe(promoted.keyframes, frame, {
-				...current,
-				[vector.axis]: scalarToVectorComponent(item, vector.property, vector.axis, value)
-			});
-			timelineStore._updateItems([
-				{
-					id: itemId,
-					patch: {
-						transform: item.transform,
-						...vectorPropertyKeyframesPatch(item, vector.property, keyframes)
-					}
-				}
-			]);
-			return true;
-		}
-		const nextKeyframes = upsertTrack(item.keyframes ?? {}, property, frame, value);
-		timelineStore._updateItems([{ id: itemId, patch: { keyframes: nextKeyframes } }]);
-		return true;
+		const item = editableKeyframeItem(itemId);
+		return !!item && writeAnimatedProperties(item, frame, { [property]: value }, () => true);
 	});
 }
 
-/**
- * Commit an inspector or gizmo value using FreeCut's auto-key rules.
- * Existing animation lanes keep receiving keys. The explicit auto-key flag
- * only controls whether a new lane starts.
- */
-export function setAnimatedProperty(
-	itemId: string,
-	property: KeyframeProperty,
-	absoluteFrame: number,
-	value: number,
-	autoKeyEnabled: boolean
-): boolean {
-	return execute('SET_ANIMATED_PROPERTY', () => {
-		let item = editableKeyframeItem(itemId);
-		if (!item) return false;
-		const frameIsInsideItem =
-			absoluteFrame >= item.from && absoluteFrame < item.from + item.durationInFrames;
-		const relativeFrame = absoluteFrame - item.from;
-		const track = item.keyframes?.[property];
-		const vector = vectorProxyForItem(item, property);
-		const hasVector = vector ? Boolean(activeVectorKeyframes(item, vector.property)) : false;
-		// Record mode on either scalar axis starts the coupled vector lane.
-		if (vector && (hasVector || track || autoKeyEnabled || autoKeyframeStore.recording)) {
-			if (!frameIsInsideItem) return false;
-			if (!canWriteKeyframe(item, relativeFrame)) return false;
-			item = vectorItemWithDimensions(item, vector.property);
-			const promoted = promoteItemVectorKeyframes(item, vector.property, relativeFrame);
-			if (!promoted) return false;
-			remapPromotedSelection(itemId, promoted.identityRemap);
-			const current =
-				interpolateVector(promoted.keyframes, relativeFrame) ??
-				baseVectorValue(item, vector.property);
-			const keyframes = upsertVectorKeyframe(promoted.keyframes, relativeFrame, {
-				...current,
-				[vector.axis]: scalarToVectorComponent(item, vector.property, vector.axis, value)
-			});
-			timelineStore._updateItems([
-				{
-					id: itemId,
-					patch: {
-						transform: item.transform,
-						...vectorPropertyKeyframesPatch(item, vector.property, keyframes)
-					}
-				}
-			]);
-			return true;
-		}
-		if (track || autoKeyEnabled) {
-			if (!frameIsInsideItem) return false;
-			if (!canWriteKeyframe(item, relativeFrame)) return false;
-			const nextKeyframes = upsertTrack(item.keyframes ?? {}, property, relativeFrame, value);
-			timelineStore._updateItems([{ id: itemId, patch: { keyframes: nextKeyframes } }]);
-			return true;
-		}
-		timelineStore._updateItems([{ id: itemId, patch: basePropertyPatch(item, property, value) }]);
-		return true;
-	});
-}
-
-/** Commit several inspector or gizmo values as one undo entry. */
 export function setAnimatedProperties(
 	itemId: string,
 	absoluteFrame: number,
@@ -267,7 +170,7 @@ export function setAnimatedProperties(
 	isAutoKeyEnabled: (property: KeyframeProperty) => boolean
 ): boolean {
 	return execute('SET_ANIMATED_PROPERTIES', () =>
-		writeAnimatedProperties(itemId, absoluteFrame, values, isAutoKeyEnabled)
+		updateAnimatedPropertiesLive(itemId, absoluteFrame, values, isAutoKeyEnabled)
 	);
 }
 
@@ -392,17 +295,28 @@ export function setAnimatedGpuEffectParamsOnItems(
 	});
 }
 
-function writeAnimatedProperties(
+export function updateAnimatedPropertiesLive(
 	itemId: string,
 	absoluteFrame: number,
 	values: Partial<Record<KeyframeProperty, number>>,
 	isAutoKeyEnabled: (property: KeyframeProperty) => boolean
 ): boolean {
 	const item = editableKeyframeItem(itemId);
-	if (!item) return false;
+	return (
+		!!item && writeAnimatedProperties(item, absoluteFrame - item.from, values, isAutoKeyEnabled)
+	);
+}
+
+// Existing animation lanes keep receiving keys. Auto-key only starts new lanes.
+function writeAnimatedProperties(
+	item: TimelineItem,
+	relativeFrame: number,
+	values: Partial<Record<KeyframeProperty, number>>,
+	isAutoKeyEnabled: (property: KeyframeProperty) => boolean
+): boolean {
+	const itemId = item.id;
 	let keyframes = item.keyframes;
 	let patch: Partial<TimelineItem> = {};
-	const relativeFrame = absoluteFrame - item.from;
 	const vectorWrites = new Set<VectorKeyframeProperty>();
 	for (const vectorProperty of ['position', 'scale', 'anchor'] as const) {
 		const [xProperty, yProperty] = VECTOR_COMPONENTS[vectorProperty];
@@ -470,41 +384,6 @@ function writeAnimatedProperties(
 	if (keyframes !== item.keyframes) patch.keyframes = keyframes;
 	timelineStore._updateItems([{ id: itemId, patch }]);
 	return true;
-}
-
-/** Update several inspector values during a gesture without growing undo history. */
-export function updateAnimatedPropertiesLive(
-	itemId: string,
-	absoluteFrame: number,
-	values: Partial<Record<KeyframeProperty, number>>,
-	isAutoKeyEnabled: (property: KeyframeProperty) => boolean
-): boolean {
-	return writeAnimatedProperties(itemId, absoluteFrame, values, isAutoKeyEnabled);
-}
-
-/** Capture the start of a live inspector gesture. */
-export function beginAnimatedPropertyEdit(): TimelineSnapshot {
-	return captureSnapshot();
-}
-
-/** Collapse all live inspector writes since `before` into one undo entry. */
-export function commitAnimatedPropertyEdit(
-	before: TimelineSnapshot,
-	itemIds: string[],
-	properties: KeyframeProperty[]
-): void {
-	commandHistory.addUndoEntry(
-		{
-			type: 'SET_ANIMATED_PROPERTIES',
-			payload: { ids: itemIds, properties }
-		},
-		before
-	);
-}
-
-/** Restore the exact pre-gesture state when a live inspector edit is cancelled. */
-export function cancelAnimatedPropertyEdit(before: TimelineSnapshot): void {
-	restoreSnapshot(before);
 }
 
 /**
@@ -614,22 +493,12 @@ export function setKeyframeEasings(
 	return execute('SET_KEYFRAME_EASINGS', () => {
 		const item = editableKeyframeItem(itemId);
 		if (!item || updates.length === 0) return false;
-		type EasingUpdate = (typeof updates)[number];
 		let vectorPatches: Partial<TimelineItem> = {};
-		let scalarKeyframes: ItemKeyframes | undefined = undefined;
 		let workingItem: TimelineItem = item;
-		const vectorUpdates = new Map<VectorKeyframeProperty, EasingUpdate[]>();
-		const scalarUpdates: EasingUpdate[] = [];
-		for (const update of updates) {
-			const vector = activeVectorProxy(workingItem, update.property);
-			if (vector) {
-				const group = vectorUpdates.get(vector.property) ?? [];
-				group.push(update);
-				vectorUpdates.set(vector.property, group);
-			} else {
-				scalarUpdates.push(update);
-			}
-		}
+		const { vectors: vectorUpdates, scalars: scalarUpdates } = partitionKeyframes(
+			updates,
+			(update) => activeVectorProxy(item, update.property)?.property
+		);
 		for (const [vectorProperty, group] of vectorUpdates) {
 			const source = activeVectorKeyframes(workingItem, vectorProperty);
 			if (!source) return false;
@@ -650,15 +519,9 @@ export function setKeyframeEasings(
 				...vectorPropertyKeyframesPatch(workingItem, vectorProperty, next)
 			};
 			workingItem = { ...item, ...vectorPatches };
-			if (scalarKeyframes) {
-				workingItem = { ...workingItem, keyframes: scalarKeyframes };
-			}
 		}
 		if (scalarUpdates.length > 0) {
-			const baseKeyframes: ItemKeyframes = {};
-			const baseSource = vectorPatches.keyframes ?? item.keyframes;
-			if (baseSource) Object.assign(baseKeyframes, baseSource);
-			scalarKeyframes = baseKeyframes;
+			const scalarKeyframes: ItemKeyframes = { ...(vectorPatches.keyframes ?? item.keyframes) };
 			for (const update of scalarUpdates) {
 				const track = scalarKeyframes[update.property];
 				if (!track) return false;
@@ -678,123 +541,88 @@ export function setKeyframeEasings(
 	});
 }
 
-/** Remove the keyframe at exactly `frame`; drops empty tracks. One undoable step. */
 export function removeKeyframe(itemId: string, property: KeyframeProperty, frame: number): boolean {
-	return execute('REMOVE_KEYFRAME', () => {
-		const item = editableKeyframeItem(itemId);
-		const vector = item ? activeVectorProxy(item, property) : null;
-		if (item && vector) {
-			const keyframes = vector.keyframes.filter((keyframe) => keyframe.frame !== frame);
-			if (keyframes.length === vector.keyframes.length) return false;
-			timelineStore._updateItems([
-				{
-					id: itemId,
-					patch: vectorPropertyKeyframesPatch(item, vector.property, keyframes)
-				}
-			]);
-			return true;
-		}
-		const track = item?.keyframes?.[property];
-		if (!item || !track) return false;
-		const index = track.frames.indexOf(frame);
-		if (index === -1) return false;
-		const nextTrack: KeyframeTrack = {
-			frames: withoutIndex(track.frames, index),
-			values: withoutIndex(track.values, index),
-			...(track.ids && { ids: withoutIndex(track.ids, index) }),
-			...(track.easings && { easings: withoutIndex(track.easings, index) }),
-			...(track.easingConfigs && {
-				easingConfigs: withoutIndex(track.easingConfigs, index)
-			}),
-			...(track.sources && { sources: withoutIndex(track.sources, index) })
-		};
-		timelineStore._updateItems([
-			{
-				id: itemId,
-				patch: {
-					keyframes: pruneTrack(item.keyframes ?? {}, property, nextTrack)
-				}
-			}
-		]);
-		return true;
-	});
+	return removeKeyframes(itemId, [{ property, frame }], 'REMOVE_KEYFRAME');
 }
 
 /** Move or edit several keyframes as one collision-safe undo step. */
 export function updateKeyframes(itemId: string, edits: readonly KeyframeEdit[]): boolean {
-	return execute('UPDATE_KEYFRAMES', () => {
+	return editKeyframes(itemId, edits, 'UPDATE_KEYFRAMES');
+}
+
+/** Duplicate keyframes to explicit graph targets, preserving their easing. */
+export function duplicateKeyframes(itemId: string, edits: readonly KeyframeEdit[]): boolean {
+	return editKeyframes(itemId, edits, 'DUPLICATE_KEYFRAMES');
+}
+
+function editKeyframes(
+	itemId: string,
+	edits: readonly KeyframeEdit[],
+	command: 'UPDATE_KEYFRAMES' | 'DUPLICATE_KEYFRAMES'
+): boolean {
+	return execute(command, () => {
 		const item = editableKeyframeItem(itemId);
 		if (!item || edits.length === 0) return false;
-		if (edits.some((edit) => !canWriteKeyframe(item, edit.frame) || !Number.isFinite(edit.value))) {
+		if (edits.some((edit) => !canWriteKeyframe(item, edit.frame) || !Number.isFinite(edit.value)))
 			return false;
-		}
-
-		const vectorEditsByProperty = groupVectorEdits(item, edits);
-		const vectorEdits = new Set([...vectorEditsByProperty.values()].flat());
-		const scalarEdits = edits.filter((edit) => !vectorEdits.has(edit));
+		const { vectors, scalars } = partitionKeyframes(edits, (edit) => vectorForRef(item, edit.ref));
+		const duplicate = command === 'DUPLICATE_KEYFRAMES';
+		const editVector = duplicate ? duplicateVectorKeyframes : updateVectorKeyframes;
 		let patch: Partial<TimelineItem> = {};
 		let workingItem = item;
-		for (const [vectorProperty, propertyEdits] of vectorEditsByProperty) {
-			const source = activeVectorKeyframes(workingItem, vectorProperty);
+		for (const [property, group] of vectors) {
+			const source = activeVectorKeyframes(workingItem, property);
 			if (!source) return false;
-			const keyframes = updateVectorKeyframes(source, propertyEdits, vectorProperty);
-			if (!keyframes) return false;
-			patch = {
-				...patch,
-				...vectorPropertyKeyframesPatch(workingItem, vectorProperty, keyframes)
-			};
+			const keys = editVector(source, group, property);
+			if (!keys) return false;
+			patch = { ...patch, ...vectorPropertyKeyframesPatch(workingItem, property, keys) };
 			workingItem = { ...item, ...patch };
 		}
-
-		const byProperty = Map.groupBy(scalarEdits, (edit) => edit.ref.property);
-		const keyframes: ItemKeyframes = { ...(patch.keyframes ?? item.keyframes) };
-		for (const [property, propertyEdits] of byProperty) {
-			const source = item.keyframes?.[property];
-			if (!source) return false;
-			const track = withCompleteMetadata(source, property);
-			const targets = new Set<number>();
-			const editById = new Map<string, KeyframeEdit>();
-			for (const edit of propertyEdits) {
-				const index = trackEntryAt(track, edit.ref);
-				if (index < 0 || targets.has(edit.frame)) return false;
-				targets.add(edit.frame);
-				const id = track.ids[index];
-				if (!id) return false;
-				editById.set(id, edit);
-			}
-
-			const entries = track.frames.map((frame, index) => {
-				const id = track.ids[index] ?? crypto.randomUUID();
-				const edit = editById.get(id);
-				return {
-					id,
-					frame: edit?.frame ?? frame,
-					value: edit?.value ?? track.values[index] ?? 0,
-					easing: track.easings[index] ?? 'linear',
-					easingConfig: track.easingConfigs[index] ?? null,
-					source: track.sources[index] ?? null,
-					isEdited: edit !== undefined
-				};
-			});
-			const byFrame = new Map<number, (typeof entries)[number]>();
-			for (const entry of entries) {
-				const existing = byFrame.get(entry.frame);
-				if (!existing || entry.isEdited) byFrame.set(entry.frame, entry);
-			}
-			const sorted = [...byFrame.values()].toSorted((left, right) => left.frame - right.frame);
-			keyframes[property] = {
-				frames: sorted.map((entry) => entry.frame),
-				values: sorted.map((entry) => entry.value),
-				ids: sorted.map((entry) => entry.id),
-				easings: sorted.map((entry) => entry.easing),
-				easingConfigs: sorted.map((entry) => entry.easingConfig),
-				sources: sorted.map((entry) => entry.source)
-			};
+		if (scalars.length) {
+			const keyframes = { ...(patch.keyframes ?? item.keyframes) };
+			const editScalar = duplicate ? duplicateScalarKeyframes : updateScalarKeyframes;
+			if (!editScalar(keyframes, scalars)) return false;
+			patch.keyframes = keyframes;
 		}
-		if (scalarEdits.length > 0) patch.keyframes = keyframes;
 		timelineStore._updateItems([{ id: itemId, patch }]);
 		return true;
 	});
+}
+
+function updateScalarKeyframes(
+	keyframes: ItemKeyframes,
+	scalarEdits: readonly KeyframeEdit[]
+): boolean {
+	const byProperty = Map.groupBy(scalarEdits, (edit) => edit.ref.property);
+	for (const [property, propertyEdits] of byProperty) {
+		const source = keyframes[property];
+		if (!source) return false;
+		const track = withCompleteMetadata(source, property);
+		const targets = new Set<number>();
+		const editById = new Map<string, KeyframeEdit>();
+		for (const edit of propertyEdits) {
+			const index = trackEntryAt(track, edit.ref);
+			if (index < 0 || targets.has(edit.frame)) return false;
+			targets.add(edit.frame);
+			const id = track.ids[index];
+			if (!id) return false;
+			editById.set(id, edit);
+		}
+
+		// A moved key replaces an unselected key on the destination frame.
+		const byFrame = new Map<number, number>();
+		track.frames.forEach((frame, index) => {
+			const edit = editById.get(track.ids[index]!);
+			if (edit) {
+				track.frames[index] = edit.frame;
+				track.values[index] = edit.value;
+				byFrame.set(edit.frame, index);
+			} else if (!byFrame.has(frame)) byFrame.set(frame, index);
+		});
+		const sorted = [...byFrame.values()].sort((a, b) => track.frames[a]! - track.frames[b]!);
+		keyframes[property] = trackAtIndexes(track, sorted);
+	}
+	return true;
 }
 
 /** Item-relative frame ranges covered by transitions, where keys cannot be written. */
@@ -893,63 +721,26 @@ export function scaleKeyframes(
 	return commitRetime(itemId, keyframes, preview.frames) ? preview.appliedScale : null;
 }
 
-/** Duplicate keyframes to explicit graph targets, preserving their easing. */
-export function duplicateKeyframes(itemId: string, edits: readonly KeyframeEdit[]): boolean {
-	return execute('DUPLICATE_KEYFRAMES', () => {
-		const item = editableKeyframeItem(itemId);
-		if (!item || edits.length === 0) return false;
-		if (edits.some((edit) => !canWriteKeyframe(item, edit.frame) || !Number.isFinite(edit.value))) {
-			return false;
-		}
-		const vectorEditsByProperty = groupVectorEdits(item, edits);
-		const vectorEdits = new Set([...vectorEditsByProperty.values()].flat());
-		const scalarEdits = edits.filter((edit) => !vectorEdits.has(edit));
-		let patch: Partial<TimelineItem> = {};
-		let workingItem = item;
-		for (const [vectorProperty, propertyEdits] of vectorEditsByProperty) {
-			const source = activeVectorKeyframes(workingItem, vectorProperty);
-			if (!source) return false;
-			const keyframes = duplicateVectorKeyframes(source, propertyEdits, vectorProperty);
-			if (!keyframes) return false;
-			patch = {
-				...patch,
-				...vectorPropertyKeyframesPatch(workingItem, vectorProperty, keyframes)
-			};
-			workingItem = { ...item, ...patch };
-		}
-		let keyframes: ItemKeyframes = { ...(patch.keyframes ?? item.keyframes) };
-		for (const edit of scalarEdits) {
-			const source = keyframes[edit.ref.property];
-			if (!source) return false;
-			const track = withCompleteMetadata(source, edit.ref.property);
-			const sourceIndex = trackEntryAt(track, edit.ref);
-			if (sourceIndex < 0) return false;
-			const targetIndex = track.frames.indexOf(edit.frame);
-			if (targetIndex >= 0) {
-				track.values[targetIndex] = edit.value;
-				track.easings[targetIndex] = track.easings[sourceIndex] ?? 'linear';
-				track.easingConfigs[targetIndex] = track.easingConfigs[sourceIndex] ?? null;
-				track.sources[targetIndex] = track.sources[sourceIndex] ?? null;
-			} else {
-				let insertAt = track.frames.findIndex((frame) => frame > edit.frame);
-				if (insertAt < 0) insertAt = track.frames.length;
-				track.frames.splice(insertAt, 0, edit.frame);
-				track.values.splice(insertAt, 0, edit.value);
-				track.ids.splice(insertAt, 0, crypto.randomUUID());
-				track.easings.splice(insertAt, 0, track.easings[sourceIndex] ?? 'linear');
-				track.easingConfigs.splice(
-					insertAt,
-					0,
-					cloneEasingConfig(track.easingConfigs[sourceIndex] ?? null)
-				);
-				track.sources.splice(insertAt, 0, track.sources[sourceIndex] ?? null);
-			}
-			keyframes = { ...keyframes, [edit.ref.property]: track };
-		}
-		if (scalarEdits.length > 0) patch.keyframes = keyframes;
-		timelineStore._updateItems([{ id: itemId, patch }]);
-		return true;
-	});
+function duplicateScalarKeyframes(
+	keyframes: ItemKeyframes,
+	scalarEdits: readonly KeyframeEdit[]
+): boolean {
+	for (const edit of scalarEdits) {
+		const source = keyframes[edit.ref.property];
+		if (!source) return false;
+		const track = withCompleteMetadata(source, edit.ref.property);
+		const sourceIndex = trackEntryAt(track, edit.ref);
+		if (sourceIndex < 0) return false;
+		const easing = track.easings[sourceIndex] ?? 'linear';
+		const config = track.easingConfigs[sourceIndex] ?? null;
+		const origin = track.sources[sourceIndex] ?? null;
+		const index = upsertScalarValue(track, edit.frame, edit.value);
+		track.easings[index] = easing;
+		track.easingConfigs[index] = cloneEasingConfig(config);
+		track.sources[index] = origin;
+		keyframes[edit.ref.property] = track;
+	}
+	return true;
 }
 
 /** Insert or replace several clipboard keyframes as one undo step. */
@@ -970,17 +761,15 @@ export function insertKeyframes(
 		}
 
 		const refsByInsert = new Map<KeyframeInsert, KeyframeRef>();
-		const vectorInsertsByProperty = new Map<VectorKeyframeProperty, KeyframeInsert[]>();
-		for (const insert of inserts) {
-			const vector = vectorPropertyForComponent(insert.property);
-			if (!vector) continue;
-			if (!insert.vectorGroupId && !activeVectorKeyframes(item, vector.property)) continue;
-			const group = vectorInsertsByProperty.get(vector.property) ?? [];
-			group.push(insert);
-			vectorInsertsByProperty.set(vector.property, group);
-		}
-		const vectorInserts = new Set([...vectorInsertsByProperty.values()].flat());
-		const scalarInserts = inserts.filter((insert) => !vectorInserts.has(insert));
+		const { vectors: vectorInsertsByProperty, scalars: scalarInserts } = partitionKeyframes(
+			inserts,
+			(insert) => {
+				const vector = vectorPropertyForComponent(insert.property);
+				if (!vector || (!insert.vectorGroupId && !activeVectorKeyframes(item, vector.property)))
+					return;
+				return vector.property;
+			}
+		);
 		let patch: Partial<TimelineItem> = {};
 		const writtenVectors = new Map<VectorKeyframeProperty, VectorKeyframe[]>();
 		let workingItem = item;
@@ -1054,20 +843,13 @@ export function insertKeyframes(
 			workingItem = { ...item, ...patch };
 		}
 
-		let keyframes: ItemKeyframes = { ...(patch.keyframes ?? item.keyframes) };
+		const keyframes: ItemKeyframes = { ...(patch.keyframes ?? item.keyframes) };
 		for (const [property, propertyInserts] of Map.groupBy(
 			scalarInserts,
 			(insert) => insert.property
 		)) {
 			const track = withCompleteMetadata(
-				keyframes[property] ?? {
-					frames: [],
-					values: [],
-					ids: [],
-					easings: [],
-					easingConfigs: [],
-					sources: []
-				},
+				keyframes[property] ?? { frames: [], values: [] },
 				property
 			);
 			for (const insert of propertyInserts) {
@@ -1075,17 +857,12 @@ export function insertKeyframes(
 				if (index < 0) {
 					index = track.frames.length;
 					track.frames.push(insert.frame);
-					track.values.push(insert.value);
 					track.ids.push(crypto.randomUUID());
-					track.easings.push(insert.easing ?? 'linear');
-					track.easingConfigs.push(cloneEasingConfig(insert.easingConfig ?? null));
-					track.sources.push(null);
-				} else {
-					track.values[index] = insert.value;
-					track.easings[index] = insert.easing ?? 'linear';
-					track.easingConfigs[index] = cloneEasingConfig(insert.easingConfig ?? null);
-					track.sources[index] = null;
 				}
+				track.values[index] = insert.value;
+				track.easings[index] = insert.easing ?? 'linear';
+				track.easingConfigs[index] = cloneEasingConfig(insert.easingConfig ?? null);
+				track.sources[index] = null;
 				refsByInsert.set(insert, {
 					property,
 					frame: insert.frame,
@@ -1097,17 +874,7 @@ export function insertKeyframes(
 			const indexes = track.frames
 				.map((_, index) => index)
 				.toSorted((left, right) => track.frames[left] - track.frames[right]);
-			keyframes = {
-				...keyframes,
-				[property]: {
-					frames: indexes.map((index) => track.frames[index]),
-					values: indexes.map((index) => track.values[index]),
-					ids: indexes.map((index) => track.ids[index]),
-					easings: indexes.map((index) => track.easings[index]),
-					easingConfigs: indexes.map((index) => track.easingConfigs[index]),
-					sources: indexes.map((index) => track.sources[index])
-				}
-			};
+			keyframes[property] = trackAtIndexes(track, indexes);
 		}
 
 		if (scalarInserts.length > 0) patch.keyframes = keyframes;
@@ -1479,14 +1246,15 @@ function removeKeyframesMatchingSource(
 	});
 }
 
-function trackAtIndexes(track: Required<KeyframeTrack>, indexes: readonly number[]): KeyframeTrack {
+function trackAtIndexes(track: KeyframeTrack, indexes: readonly number[]): KeyframeTrack {
+	const { frames, values, ids, easings, easingConfigs, sources } = track;
 	return {
-		frames: indexes.map((index) => track.frames[index] ?? 0),
-		values: indexes.map((index) => track.values[index] ?? 0),
-		ids: indexes.map((index) => track.ids[index] ?? crypto.randomUUID()),
-		easings: indexes.map((index) => track.easings[index] ?? 'linear'),
-		easingConfigs: indexes.map((index) => track.easingConfigs[index] ?? null),
-		sources: indexes.map((index) => track.sources[index] ?? null)
+		frames: indexes.map((index) => frames[index] ?? 0),
+		values: indexes.map((index) => values[index] ?? 0),
+		...(ids && { ids: indexes.map((index) => ids[index] ?? crypto.randomUUID()) }),
+		...(easings && { easings: indexes.map((index) => easings[index] ?? 'linear') }),
+		...(easingConfigs && { easingConfigs: indexes.map((index) => easingConfigs[index] ?? null) }),
+		...(sources && { sources: indexes.map((index) => sources[index] ?? null) })
 	};
 }
 
@@ -1542,13 +1310,17 @@ function clearKeyframePatch(
 	};
 }
 
-/** Remove an arbitrary selection as one undo step. */
-export function removeKeyframes(itemId: string, refs: readonly KeyframeRef[]): boolean {
-	return execute('REMOVE_KEYFRAMES', () => {
+export function removeKeyframes(
+	itemId: string,
+	refs: readonly KeyframeRef[],
+	command = 'REMOVE_KEYFRAMES'
+): boolean {
+	return execute(command, () => {
 		const item = editableKeyframeItem(itemId);
 		if (!item || refs.length === 0) return false;
-		const vectorRefsByProperty = groupVectorRefs(item, refs);
-		const vectorRefs = new Set([...vectorRefsByProperty.values()].flat());
+		const { vectors: vectorRefsByProperty, scalars: scalarRefs } = partitionKeyframes(refs, (ref) =>
+			vectorForRef(item, ref)
+		);
 		let patch: Partial<TimelineItem> = {};
 		let workingItem = item;
 		for (const [vectorProperty, propertyRefs] of vectorRefsByProperty) {
@@ -1567,7 +1339,6 @@ export function removeKeyframes(itemId: string, refs: readonly KeyframeRef[]): b
 			};
 			workingItem = { ...item, ...patch };
 		}
-		const scalarRefs = refs.filter((ref) => !vectorRefs.has(ref));
 		let keyframes = patch.keyframes ?? item.keyframes;
 		for (const [property, propertyRefs] of Map.groupBy(scalarRefs, (ref) => ref.property)) {
 			const source = keyframes?.[property];
@@ -1577,23 +1348,7 @@ export function removeKeyframes(itemId: string, refs: readonly KeyframeRef[]): b
 			);
 			if (indexes.size === 0) continue;
 			const keep = source.frames.map((_, index) => index).filter((index) => !indexes.has(index));
-			const nextTrack: KeyframeTrack = {
-				frames: keep.map((index) => source.frames[index] ?? 0),
-				values: keep.map((index) => source.values[index] ?? 0),
-				...(source.ids && {
-					ids: keep.map((index) => source.ids?.[index] ?? crypto.randomUUID())
-				}),
-				...(source.easings && {
-					easings: keep.map((index) => source.easings?.[index] ?? 'linear')
-				}),
-				...(source.easingConfigs && {
-					easingConfigs: keep.map((index) => source.easingConfigs?.[index] ?? null)
-				}),
-				...(source.sources && {
-					sources: keep.map((index) => source.sources?.[index] ?? null)
-				})
-			};
-			keyframes = pruneTrack(keyframes ?? {}, property, nextTrack);
+			keyframes = pruneTrack(keyframes ?? {}, property, trackAtIndexes(source, keep));
 		}
 		if (keyframes !== (patch.keyframes ?? item.keyframes)) patch.keyframes = keyframes;
 		if (Object.keys(patch).length === 0) return false;
@@ -1668,34 +1423,30 @@ function activeVectorProxy(
 	return keyframes ? { ...vector, keyframes } : null;
 }
 
-function groupVectorEdits(
-	item: TimelineItem,
-	edits: readonly KeyframeEdit[]
-): Map<VectorKeyframeProperty, KeyframeEdit[]> {
-	const grouped = new Map<VectorKeyframeProperty, KeyframeEdit[]>();
-	for (const edit of edits) {
-		const vector = activeVectorProxy(item, edit.ref.property);
-		if (!vector || !vectorIdForRef(vector.keyframes, edit.ref, vector.property)) continue;
-		const group = grouped.get(vector.property) ?? [];
-		group.push(edit);
-		grouped.set(vector.property, group);
+function partitionKeyframes<T>(
+	entries: readonly T[],
+	vectorFor: (entry: T) => VectorKeyframeProperty | undefined
+) {
+	const vectors = new Map<VectorKeyframeProperty, T[]>();
+	const scalars: T[] = [];
+	for (const entry of entries) {
+		const property = vectorFor(entry);
+		if (!property) {
+			scalars.push(entry);
+			continue;
+		}
+		const group = vectors.get(property);
+		if (group) group.push(entry);
+		else vectors.set(property, [entry]);
 	}
-	return grouped;
+	return { vectors, scalars };
 }
 
-function groupVectorRefs(
-	item: TimelineItem,
-	refs: readonly KeyframeRef[]
-): Map<VectorKeyframeProperty, KeyframeRef[]> {
-	const grouped = new Map<VectorKeyframeProperty, KeyframeRef[]>();
-	for (const ref of refs) {
-		const vector = activeVectorProxy(item, ref.property);
-		if (!vector || !vectorIdForRef(vector.keyframes, ref, vector.property)) continue;
-		const group = grouped.get(vector.property) ?? [];
-		group.push(ref);
-		grouped.set(vector.property, group);
-	}
-	return grouped;
+function vectorForRef(item: TimelineItem, ref: KeyframeRef): VectorKeyframeProperty | undefined {
+	const vector = activeVectorProxy(item, ref.property);
+	return vector && vectorIdForRef(vector.keyframes, ref, vector.property)
+		? vector.property
+		: undefined;
 }
 
 function vectorIdForRef(
@@ -1749,16 +1500,12 @@ function updateVectorKeyframes(
 		for (const edit of group) setVectorComponent(value, edit.ref.property, property, edit.value);
 		edited.set(id, { ...cloneVectorKeyframe(original), frame, value });
 	}
-	const byFrame = new Map<number, { keyframe: VectorKeyframe; edited: boolean }>();
+	const byFrame = new Map<number, VectorKeyframe>();
 	for (const original of source) {
 		const next = edited.get(original.id) ?? cloneVectorKeyframe(original);
-		const isEdited = edited.has(original.id);
-		const existing = byFrame.get(next.frame);
-		if (!existing || isEdited) byFrame.set(next.frame, { keyframe: next, edited: isEdited });
+		if (edited.has(original.id) || !byFrame.has(next.frame)) byFrame.set(next.frame, next);
 	}
-	return [...byFrame.values()]
-		.map((entry) => entry.keyframe)
-		.toSorted((left, right) => left.frame - right.frame);
+	return [...byFrame.values()].sort((left, right) => left.frame - right.frame);
 }
 
 function duplicateVectorKeyframes(
@@ -1819,31 +1566,27 @@ function upsertTrack(
 	frame: number,
 	value: number
 ): ItemKeyframes {
-	const source = keyframes[property];
-	const complete = withCompleteMetadata(source ?? { frames: [], values: [] }, property);
-	const { frames, values, ids, easings, easingConfigs, sources } = complete;
-	const index = frames.indexOf(frame);
-	if (index !== -1) {
+	const track = withCompleteMetadata(keyframes[property] ?? { frames: [], values: [] }, property);
+	upsertScalarValue(track, frame, value);
+	return { ...keyframes, [property]: track };
+}
+
+function upsertScalarValue(track: Required<KeyframeTrack>, frame: number, value: number): number {
+	const { frames, values, ids, easings, easingConfigs, sources } = track;
+	let index = frames.indexOf(frame);
+	if (index >= 0) {
 		values[index] = value;
-	} else {
-		let insertAt = frames.length;
-		for (let i = 0; i < frames.length; i++) {
-			if (frame < frames[i]) {
-				insertAt = i;
-				break;
-			}
-		}
-		frames.splice(insertAt, 0, frame);
-		values.splice(insertAt, 0, value);
-		ids.splice(insertAt, 0, crypto.randomUUID());
-		easings.splice(insertAt, 0, 'linear');
-		easingConfigs.splice(insertAt, 0, null);
-		sources.splice(insertAt, 0, null);
+		return index;
 	}
-	return {
-		...keyframes,
-		[property]: { frames, values, ids, easings, easingConfigs, sources }
-	};
+	index = frames.findIndex((existing) => existing > frame);
+	if (index < 0) index = frames.length;
+	frames.splice(index, 0, frame);
+	values.splice(index, 0, value);
+	ids.splice(index, 0, crypto.randomUUID());
+	easings.splice(index, 0, 'linear');
+	easingConfigs.splice(index, 0, null);
+	sources.splice(index, 0, null);
+	return index;
 }
 
 function withCompleteMetadata(
@@ -1871,10 +1614,6 @@ function pruneTrack(
 	const next: ItemKeyframes = { ...keyframes };
 	delete next[property];
 	return Object.keys(next).length > 0 ? next : undefined;
-}
-
-function withoutIndex<T>(source: T[], index: number): T[] {
-	return [...source.slice(0, index), ...source.slice(index + 1)];
 }
 
 function basePropertyPatch(

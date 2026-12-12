@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
 	KeyframeProperty,
 	KeyframeTrack,
@@ -11,10 +11,8 @@ import { transitionsStore } from './transitions-store.svelte';
 import { editorKeyframes, keyframeIdentity } from '../keyframe-editor';
 import { resolveKeyframedItemAt } from '../animated-properties';
 import { createDefaultTracks } from '../../project/defaults';
+import { animatedPropertyGesture } from '../../inspector/inspector-gestures';
 import {
-	beginAnimatedPropertyEdit,
-	cancelAnimatedPropertyEdit,
-	commitAnimatedPropertyEdit,
 	insertKeyframes,
 	interpolateAt,
 	moveKeyframes,
@@ -24,7 +22,6 @@ import {
 	setAnimatedGpuEffectParamsOnItems,
 	setKeyframe,
 	setKeyframeEasings,
-	updateAnimatedPropertiesLive,
 	updateKeyframes
 } from './keyframes';
 
@@ -431,7 +428,22 @@ describe('interpolateAt', () => {
 	});
 });
 
-describe('setAnimatedProperty', () => {
+describe('animated inspector gestures', () => {
+	let flush: FrameRequestCallback;
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+	function gesture() {
+		vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+			flush = callback;
+			return 1;
+		});
+		return animatedPropertyGesture(
+			{ items: () => [getItem('animated')], onedit: () => {} },
+			(x) => ({ x, y: x / 3 })
+		);
+	}
+
 	beforeEach(() => {
 		timelineStore.__resetForTesting();
 		commandHistory.clearHistory();
@@ -450,12 +462,16 @@ describe('setAnimatedProperty', () => {
 	});
 
 	it('collapses repeated inspector preview writes into one undoable edit', () => {
-		const before = beginAnimatedPropertyEdit();
-		updateAnimatedPropertiesLive('animated', 15, { x: 120, y: 40 }, () => false);
-		updateAnimatedPropertiesLive('animated', 15, { x: 240, y: 80 }, () => false);
+		const edit = gesture();
+		edit.onbegin?.();
+		edit.oninput?.(120);
+		flush(0);
+		expect(getItem('animated').transform).toMatchObject({ x: 120, y: 40 });
+		edit.oninput?.(240);
+		flush(16);
 		expect(commandHistory.undoStack).toHaveLength(0);
 
-		commitAnimatedPropertyEdit(before, ['animated'], ['x', 'y']);
+		edit.oncommit(240);
 		expect(getItem('animated').transform).toMatchObject({ x: 240, y: 80 });
 		expect(commandHistory.undoStack).toHaveLength(1);
 
@@ -465,11 +481,13 @@ describe('setAnimatedProperty', () => {
 	});
 
 	it('restores the pre-gesture state when an inspector scrub is cancelled', () => {
-		const before = beginAnimatedPropertyEdit();
-		updateAnimatedPropertiesLive('animated', 15, { x: 320 }, () => false);
+		const edit = gesture();
+		edit.onbegin?.();
+		edit.oninput?.(320);
+		flush(0);
 		expect(getItem('animated').transform?.x).toBe(320);
 
-		cancelAnimatedPropertyEdit(before);
+		edit.oncancel?.();
 		expect(getItem('animated').transform?.x).toBe(0);
 		expect(commandHistory.undoStack).toHaveLength(0);
 	});

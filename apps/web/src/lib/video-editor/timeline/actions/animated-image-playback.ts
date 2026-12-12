@@ -1,7 +1,7 @@
 import type { TimelineItem } from '../../project/types';
 import { execute } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
-import { effectiveMediaTracks } from '../utils/track-groups';
+import { lockedMediaTrackIds } from '../utils/track-groups';
 
 const MIN_ANIMATED_IMAGE_SPEED = 0.1;
 const MAX_ANIMATED_IMAGE_SPEED = 10;
@@ -18,14 +18,6 @@ function imageTargets(itemIds: readonly string[]): TimelineItem[] {
 		.filter((item): item is TimelineItem => item?.type === 'image');
 }
 
-function lockedTrackIds(): Set<string> {
-	return new Set(
-		effectiveMediaTracks(timelineStore.tracks)
-			.filter((track) => track.locked)
-			.map((track) => track.id)
-	);
-}
-
 /** Change the animation clock without changing the GIF/WebP clip's timeline duration. */
 export function setAnimatedImageSpeedLive(
 	itemIds: readonly string[],
@@ -37,7 +29,7 @@ export function setAnimatedImageSpeedLive(
 		Math.min(MAX_ANIMATED_IMAGE_SPEED, Math.round(speed * 100) / 100)
 	);
 	const targets = imageTargets(itemIds);
-	const lockedIds = lockedTrackIds();
+	const lockedIds = lockedMediaTrackIds(timelineStore.tracks);
 	const locked = targets.filter((item) => lockedIds.has(item.trackId)).length;
 	const noop = targets.filter((item) => Math.abs((item.speed ?? 1) - clamped) < 0.0001).length;
 	if (targets.length === 0 || locked > 0) return { changed: 0, locked, noop };
@@ -48,19 +40,12 @@ export function setAnimatedImageSpeedLive(
 	return { changed: updates.length, locked: 0, noop };
 }
 
-export function setAnimatedImageSpeed(
-	itemIds: readonly string[],
-	speed: number
-): AnimatedImagePlaybackResult {
-	return execute('SET_ANIMATED_IMAGE_SPEED', () => setAnimatedImageSpeedLive(itemIds, speed));
-}
-
 export function setAnimatedImagesReversed(
 	itemIds: readonly string[],
 	isReversed: boolean
 ): AnimatedImagePlaybackResult {
 	const targets = imageTargets(itemIds);
-	const lockedIds = lockedTrackIds();
+	const lockedIds = lockedMediaTrackIds(timelineStore.tracks);
 	const locked = targets.filter((item) => lockedIds.has(item.trackId)).length;
 	const noop = targets.filter((item) => (item.isReversed === true) === isReversed).length;
 	if (targets.length === 0 || locked > 0) return { changed: 0, locked, noop };

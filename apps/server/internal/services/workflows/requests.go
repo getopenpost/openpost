@@ -54,7 +54,7 @@ func (s *Service) request(ctx context.Context, workspaceID, key string, inputs m
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	request, err := prepareHTTPRequest(ctx, key, inputs)
+	request, err := s.prepareHTTPRequest(ctx, key, inputs)
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +70,7 @@ func (s *Service) request(ctx context.Context, workspaceID, key string, inputs m
 			}
 			return errors.New("credentialed redirects must stay on the same HTTPS host")
 		}
-		return netguard.ValidateURL(next.Context(), next.URL, sourceURLPolicy)
+		return netguard.ValidateURL(next.Context(), next.URL, s.urlPolicy)
 	}
 	response, err := client.Do(request)
 	if err != nil {
@@ -92,7 +92,7 @@ func requestTimeout(inputs map[string]any) (time.Duration, error) {
 	return time.Duration(timeout * float64(time.Second)), nil
 }
 
-func prepareHTTPRequest(ctx context.Context, key string, inputs map[string]any) (*http.Request, error) {
+func (s *Service) prepareHTTPRequest(ctx context.Context, key string, inputs map[string]any) (*http.Request, error) {
 	if err := validateInlineCredentials(inputs); err != nil {
 		return nil, err
 	}
@@ -100,7 +100,7 @@ func prepareHTTPRequest(ctx context.Context, key string, inputs map[string]any) 
 	if err != nil || address.User != nil {
 		return nil, errors.New("enter an HTTP or HTTPS URL without credentials")
 	}
-	if err := netguard.ValidateURL(ctx, address, sourceURLPolicy); err != nil {
+	if err := netguard.ValidateURL(ctx, address, s.urlPolicy); err != nil {
 		return nil, errors.New("request URL must resolve to a public HTTP or HTTPS address")
 	}
 	method := textInput(inputs, "method")

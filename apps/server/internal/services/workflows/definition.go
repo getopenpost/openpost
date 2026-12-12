@@ -3,6 +3,7 @@ package workflows
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -87,17 +88,17 @@ func (v *definitionValidator) walk(steps []Step, available map[string]bool, dept
 			}
 			available[step.ID+separator+field] = true
 		}
-		if err := v.walk(step.Then, cloneSet(available), depth+1); err != nil {
+		if err := v.walk(step.Then, maps.Clone(available), depth+1); err != nil {
 			return err
 		}
-		if err := v.walk(step.Else, cloneSet(available), depth+1); err != nil {
+		if err := v.walk(step.Else, maps.Clone(available), depth+1); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 func validateStep(step Step, available map[string]bool, complete bool) error {
-	if !slices.Contains([]string{KindDraft, KindBuild, KindApproval, KindSchedule, KindReply, KindCommentReply, KindPrivateReply, KindCommentHandoff, KindWait, KindCondition, KindMetrics, KindHTTP, KindCode, KindAIText, KindAIDecision, KindFields, KindText, KindJSON, KindFilter, KindSort, KindLimit, KindMerge, KindDate, KindURL, KindFeed}, step.Kind) {
+	if _, supported := requiredInputs[step.Kind]; !supported {
 		return invalid("unsupported step kind")
 	}
 	if len(step.Name) > 100 || len(step.Inputs) > 20 {
@@ -164,27 +165,25 @@ func validateJSONInputs(step Step) error {
 	return nil
 }
 func validateHTTPAuthentication(step Step) error {
-	if step.Kind == KindHTTP {
-		inputs := map[string]any{}
-		for name, binding := range step.Inputs {
-			if binding.Reference == "" {
-				inputs[name] = binding.Literal
-			}
-		}
-		if err := validateInlineCredentials(inputs); err != nil {
-			return invalid(err.Error())
+	if step.Kind != KindHTTP {
+		return nil
+	}
+	inputs := map[string]any{}
+	for name, binding := range step.Inputs {
+		if binding.Reference == "" {
+			inputs[name] = binding.Literal
 		}
 	}
-
-	if step.Kind == KindHTTP && step.Inputs["headers"].Reference == "" {
-		headers, err := stringMap(step.Inputs["headers"].Literal)
-		if err != nil {
-			return invalid(err.Error())
-		}
-		for name := range headers {
-			if secretHeader(name) {
-				return invalid("store authentication in Connections instead of the workflow")
-			}
+	if err := validateInlineCredentials(inputs); err != nil {
+		return invalid(err.Error())
+	}
+	headers, err := stringMap(inputs["headers"])
+	if err != nil {
+		return invalid(err.Error())
+	}
+	for name := range headers {
+		if secretHeader(name) {
+			return invalid("store authentication in Connections instead of the workflow")
 		}
 	}
 	return nil
@@ -195,9 +194,10 @@ func validateBinding(binding Value, available map[string]bool, complete bool) er
 		if binding.Literal != nil {
 			return invalid("a field cannot contain both a value and a reference")
 		}
-		if err := validateReference(binding.Reference, available); complete && err != nil {
-			return err
+		if complete {
+			return validateReference(binding.Reference, available)
 		}
+		return nil
 	}
 	switch value := binding.Literal.(type) {
 	case map[string]any:
@@ -206,21 +206,18 @@ func validateBinding(binding Value, available map[string]bool, complete bool) er
 				return err
 			}
 		}
-		return nil
 	case []any:
 		for _, child := range value {
 			if err := validateBinding(Value{Literal: child}, available, complete); err != nil {
 				return err
 			}
 		}
-		return nil
+	case string:
+		return validateTextBinding(value, available, complete)
 	}
-	text, ok := binding.Literal.(string)
-	if !ok {
-		return nil
-	}
-	return validateTextBinding(text, available, complete)
+	return nil
 }
+
 func validateTextBinding(text string, available map[string]bool, complete bool) error {
 	if len(text) > MaxTextBytes {
 		return invalid("field text is too long")
@@ -257,13 +254,22 @@ func validateRequiredInputs(step Step) error {
 }
 
 func invalid(message string) error { return fmt.Errorf("%w: %s", ErrInvalid, message) }
-func cloneSet(values map[string]bool) map[string]bool {
-	result := make(map[string]bool, len(values))
-	for key, value := range values {
-		result[key] = value
+
+func findStep(steps []Step, matches func(Step) bool) *Step {
+	for _, step := range steps {
+		if matches(step) {
+			return &step
+		}
+		if match := findStep(step.Then, matches); match != nil {
+			return match
+		}
+		if match := findStep(step.Else, matches); match != nil {
+			return match
+		}
 	}
-	return result
+	return nil
 }
+
 func validateReference(ref string, available map[string]bool) error {
 	parts, err := referenceParts(ref)
 	if err != nil {

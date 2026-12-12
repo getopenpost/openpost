@@ -118,12 +118,9 @@ func (s *Service) DeleteConnection(ctx context.Context, actor workspaceaccess.Ac
 	if _, err := s.authorize(ctx, actor, workspaceID, workspaceaccess.LevelAdminister); err != nil {
 		return err
 	}
-	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := organizationguard.LockWorkspace(ctx, tx, workspaceID); err != nil {
-			return err
-		}
+	return organizationguard.WithWorkspace(ctx, s.db, workspaceID, func(ctx context.Context, tx bun.IDB) error {
 		var records []workflowRecord
-		if err := tx.NewSelect().Model(&records).Where("workspace_id = ?", workspaceID).Scan(ctx); err != nil {
+		if err := tx.NewSelect().Model(&records).Column("draft_json", "published_json", "enabled").Where("workspace_id = ?", workspaceID).Scan(ctx); err != nil {
 			return err
 		}
 		for _, record := range records {
@@ -142,7 +139,7 @@ func (s *Service) DeleteConnection(ctx context.Context, actor workspaceaccess.Ac
 			}
 		}
 		var runs []runRecord
-		if err := tx.NewSelect().Model(&runs).Column("definition_json").Where("workspace_id = ? AND state IN (?)", workspaceID, bun.List([]string{StateQueued, StateRunning, StateWaiting, StateApproval})).Scan(ctx); err != nil {
+		if err := tx.NewSelect().Model(&runs).Column("definition_json").Where("workspace_id = ? AND state IN (?)", workspaceID, bun.List(activeRunStates)).Scan(ctx); err != nil {
 			return err
 		}
 		for _, run := range runs {
@@ -190,19 +187,9 @@ func (s *Service) connectionToken(ctx context.Context, workspaceID, id string) (
 }
 
 func definitionUsesConnection(def Definition, id string) bool {
-	if def.Source.ConnectionID == id {
-		return true
-	}
-	var visit func([]Step) bool
-	visit = func(steps []Step) bool {
-		for _, step := range steps {
-			if step.Inputs["connection_id"].Literal == id || visit(step.Then) || visit(step.Else) {
-				return true
-			}
-		}
-		return false
-	}
-	return visit(def.Steps)
+	return def.Source.ConnectionID == id || findStep(def.Steps, func(step Step) bool {
+		return step.Inputs["connection_id"].Literal == id
+	}) != nil
 }
 
 func validateStepConnections(ctx context.Context, db bun.IDB, workspaceID string, steps []Step) error {

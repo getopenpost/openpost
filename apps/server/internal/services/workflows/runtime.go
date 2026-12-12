@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"math"
 	"reflect"
 	"strconv"
@@ -69,11 +68,8 @@ func (s *Service) executeRun(ctx context.Context, id string) error {
 func (s *Service) advanceRun(ctx context.Context, record runRecord, run *Run, remaining []Step, authority workspaceaccess.StoredAuthority) error {
 	step := remaining[0]
 	index, prepared, err := s.prepareRunStep(ctx, record, run, step)
-	if err != nil {
+	if err != nil || !prepared {
 		return err
-	}
-	if !prepared {
-		return nil
 	}
 	result := run.Steps[index]
 	progress := stepProgress{result: result, remaining: remaining[1:], state: StateQueued}
@@ -157,12 +153,8 @@ func (s *Service) finishRunStep(ctx context.Context, record runRecord, results [
 		return err
 	}
 	committed := false
-	var settled runRecord
-	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := organizationguard.LockWorkspace(ctx, tx, record.WorkspaceID); err != nil {
-			return err
-		}
-		var current runRecord
+	var current runRecord
+	err = organizationguard.WithWorkspace(ctx, s.db, record.WorkspaceID, func(ctx context.Context, tx bun.IDB) error {
 		if err := tx.NewSelect().Model(&current).Where("id = ? AND lease_token = ?", record.ID, record.LeaseToken).Scan(ctx); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return nil
@@ -189,38 +181,26 @@ func (s *Service) finishRunStep(ctx context.Context, record runRecord, results [
 		}
 		committed = true
 		current.Revision++
-		current.State = state
 		current.CurrentStepID = currentStep
-		settled = current
-		if state == StateApproval {
-			if err := s.enqueueApprovalNotice(ctx, tx, current, current.CurrentStepID, "waiting"); err != nil {
-				return err
+		switch state {
+		case StateApproval:
+			return s.enqueueApprovalNotice(ctx, tx, current, currentStep, "waiting")
+		case StateQueued, StateWaiting:
+			runAt := time.Now().UTC()
+			if wakeAt != nil {
+				runAt = *wakeAt
 			}
+			return enqueueRun(ctx, tx, current, runAt)
 		}
-		// Queueing the next attempt is durable work that must not outlive a
-		// rollback, so it stays in the transaction. Notifications do not: see
-		// notifyParkedApproval.
-		return s.enqueueNextAttempt(ctx, tx, current, wakeAt)
+		return nil
 	})
 	if err == nil && committed {
 		s.captureFinishedRun(ctx, record, state, len(results))
-		s.notifyParkedApproval(ctx, settled, results)
+		if state == StateApproval {
+			s.tryApprovalNotice(ctx, current, "waiting")
+		}
 	}
 	return err
-}
-
-// enqueueNextAttempt queues a run that still has steps to execute. It stays in
-// the transaction that wrote the state: a job that survived a rollback would
-// execute a transition that never happened.
-func (s *Service) enqueueNextAttempt(ctx context.Context, db bun.IDB, current runRecord, wakeAt *time.Time) error {
-	if current.State != StateQueued && current.State != StateWaiting {
-		return nil
-	}
-	runAt := time.Now().UTC()
-	if wakeAt != nil {
-		runAt = *wakeAt
-	}
-	return enqueueRun(ctx, db, current, runAt)
 }
 
 func number(value any) (float64, error) {
@@ -350,12 +330,4 @@ func previewOutput(step Step, inputs map[string]any) map[string]any {
 		output["observed_at"] = time.Now().UTC().Format(time.RFC3339)
 	}
 	return output
-}
-
-func decodeJobPayload(payload string) (map[string]string, error) {
-	var result map[string]string
-	if err := json.Unmarshal([]byte(payload), &result); err != nil {
-		return nil, fmt.Errorf("decode workflow job: %w", err)
-	}
-	return result, nil
 }

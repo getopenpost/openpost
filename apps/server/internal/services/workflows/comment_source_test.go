@@ -13,7 +13,7 @@ import (
 
 func TestCommentCampaignAdmitsOnlyNewMatchingCommentsOnce(t *testing.T) {
 	t.Parallel()
-	s, actor := workflowTestServiceWithDB(t, nil, newWorkflowSchemaTestDB(t))
+	s, actor := workflowTestService(t, nil)
 	now := time.Now().UTC()
 	_, err := s.db.NewInsert().Model(&models.SocialAccount{ID: "ig", WorkspaceID: "ws", Platform: "instagram", AccountID: "owner", AccessTokenEnc: []byte("test"), CreatedAt: now}).Exec(t.Context())
 	require.NoError(t, err)

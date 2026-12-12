@@ -72,6 +72,7 @@ func TestHTTPResponseRedactsEncodedCredentials(t *testing.T) {
 }
 func TestHTTPRejectsInlineCredentialsBeforeSavingAndResolvedDispatch(t *testing.T) {
 	t.Parallel()
+	s, actor := workflowTestService(t, nil)
 	for _, inputs := range []map[string]any{
 		{"url": "https://8.8.8.8/?access_token=private"},
 		{"url": "https://8.8.8.8/?access_token=&access_token=private"},
@@ -83,7 +84,6 @@ func TestHTTPRejectsInlineCredentialsBeforeSavingAndResolvedDispatch(t *testing.
 		{"url": "https://8.8.8.8/", "headers": map[string]any{"X.API.KEY": "private"}},
 	} {
 		t.Run(inputs["url"].(string), func(t *testing.T) {
-			s, actor := workflowTestService(t, nil)
 			bindings := map[string]Value{"method": literal("POST")}
 			inputs["method"] = "POST"
 			for k, v := range inputs {

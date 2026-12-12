@@ -56,10 +56,10 @@ const (
 	KindFeed           = "read_feed"
 )
 
-// ReminderLead is how long before the deadline a parked approval is mentioned
-// again. An expiry notice alone arrives after everyone has stopped thinking
-// about the draft, which is too late to act on it.
+// ReminderLead is the time before expiry when approval reminders begin.
 const ReminderLead = 72 * time.Hour
+
+var activeRunStates = []string{StateQueued, StateRunning, StateWaiting, StateApproval}
 
 var (
 	ErrNotFound     = errors.New("workflow not found")
@@ -239,6 +239,10 @@ type CommentSourceValidator interface {
 	ValidateCommentSource(context.Context, workspaceaccess.StoredAuthority, Source, []Step) error
 }
 
+func isCommentReply(kind string) bool {
+	return kind == KindCommentReply || kind == KindPrivateReply
+}
+
 func isCommentAction(kind string) bool {
-	return kind == KindCommentReply || kind == KindPrivateReply || kind == KindCommentHandoff
+	return isCommentReply(kind) || kind == KindCommentHandoff
 }

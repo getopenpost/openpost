@@ -46,7 +46,7 @@ func (s *Service) commentItems(ctx context.Context, workspaceID string, source S
 	}
 	items := make([]SourceItem, 0, len(rows))
 	for _, row := range rows {
-		excluded := !commentKeywordMatches(row.Body, source.Keywords, source.MatchMode) || (len(source.ExcludedKeywords) > 0 && commentKeywordMatches(row.Body, source.ExcludedKeywords, source.MatchMode))
+		excluded := !commentTextMatches(row.Body, source)
 		if excluded && record == nil {
 			continue
 		}
@@ -57,6 +57,12 @@ func (s *Service) commentItems(ctx context.Context, workspaceID string, source S
 	}
 	return items, nil
 }
+
+func commentTextMatches(body string, source Source) bool {
+	return commentKeywordMatches(body, source.Keywords, source.MatchMode) &&
+		(len(source.ExcludedKeywords) == 0 || !commentKeywordMatches(body, source.ExcludedKeywords, source.MatchMode))
+}
+
 func commentKeywordMatches(body string, keywords []string, mode string) bool {
 	if len(keywords) == 0 {
 		return true
@@ -87,21 +93,17 @@ func commentKeywordMatches(body string, keywords []string, mode string) bool {
 
 // Resolve overlap before admitting work, so queue timing never decides which
 // campaign answers. Explicit priority wins; equal priority uses older rules.
-func (s *Service) commentWorkflowWins(ctx context.Context, db bun.IDB, current workflowRecord, itemID string) (bool, error) {
+func commentWorkflowWins(ctx context.Context, db bun.IDB, current workflowRecord, steps []Step, itemID string) (bool, error) {
 	var item models.EngagementItem
 	if err := db.NewSelect().Model(&item).Where("id = ? AND workspace_id = ?", itemID, current.WorkspaceID).Scan(ctx); err != nil {
 		return false, err
 	}
+	if !commentResponseSteps(steps) {
+		return true, nil
+	}
 	var candidates []workflowRecord
 	if err := db.NewSelect().Model(&candidates).Where("workspace_id = ? AND enabled = ?", current.WorkspaceID, true).Order("created_at ASC", "id ASC").Limit(maxWorkflows).Scan(ctx); err != nil {
 		return false, err
-	}
-	var own Definition
-	if err := json.Unmarshal([]byte(current.PublishedJSON), &own); err != nil {
-		return false, err
-	}
-	if !commentResponseSteps(own.Steps) {
-		return true, nil
 	}
 	winner := ""
 	priority := 101
@@ -135,24 +137,17 @@ func (s *Service) commentWorkflowWins(ctx context.Context, db bun.IDB, current w
 }
 
 func commentResponseSteps(steps []Step) bool {
-	for _, step := range steps {
-		if step.Kind == KindCommentReply || step.Kind == KindPrivateReply || step.Kind == KindCommentHandoff || commentResponseSteps(step.Then) || commentResponseSteps(step.Else) {
-			return true
-		}
-	}
-	return false
+	return findStep(steps, func(step Step) bool { return isCommentAction(step.Kind) }) != nil
 }
 
 func commentPhraseMatches(body, keyword string) bool {
-	words := strings.FieldsFunc(body, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) && r != '_' })
-	phrase := strings.FieldsFunc(keyword, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) && r != '_' })
-	if len(phrase) == 0 && strings.Contains(body, keyword) {
-		return true
+	split := func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) && r != '_' }
+	words := strings.FieldsFunc(body, split)
+	phrase := strings.FieldsFunc(keyword, split)
+	if len(phrase) == 0 {
+		return strings.Contains(body, keyword)
 	}
-	if len(phrase) > 0 && strings.Contains(" "+strings.Join(words, " ")+" ", " "+strings.Join(phrase, " ")+" ") {
-		return true
-	}
-	return false
+	return strings.Contains(" "+strings.Join(words, " ")+" ", " "+strings.Join(phrase, " ")+" ")
 }
 
 func commentCandidateMatches(ctx context.Context, db bun.IDB, candidate workflowRecord, source Source, item models.EngagementItem) (bool, error) {
@@ -166,10 +161,7 @@ func commentCandidateMatches(ctx context.Context, db bun.IDB, candidate workflow
 		return false, err
 	}
 
-	if !commentKeywordMatches(item.Body, source.Keywords, source.MatchMode) || (len(source.ExcludedKeywords) > 0 && commentKeywordMatches(item.Body, source.ExcludedKeywords, source.MatchMode)) {
-		return false, nil
-	}
-	return true, nil
+	return commentTextMatches(item.Body, source), nil
 }
 
 func commentPostMatches(ctx context.Context, db bun.IDB, source Source, item models.EngagementItem) (bool, error) {

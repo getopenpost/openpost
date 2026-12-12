@@ -16,54 +16,60 @@ func stubGoogleBusinessClient(t *testing.T, handler func(req *http.Request) (*ht
 	httpClient = &http.Client{Transport: roundTripFunc(handler)}
 }
 
-func googleBusinessAccountsPayload() string {
-	return `{"accounts": [
-		{"name": "accounts/111", "accountName": "First brand", "type": "PERSONAL"},
-		{"name": "accounts/222", "accountName": "Second brand", "type": "BUSINESS"}
-	]}`
-}
-
-func googleBusinessLocationsPayload() string {
-	return `{"locations": [
-		{"name": "accounts/111/locations/aaa", "title": "Downtown Store",
-		 "storefrontAddress": {"locality": "Austin", "region": "TX"},
-		 "locationState": {"canOperateLocalPost": true, "isVerified": true, "isPublished": true}},
-		{"name": "accounts/111/locations/bbb", "title": "Closed Outlet",
-		 "locationState": {"canOperateLocalPost": false, "isVerified": true}},
-		{"name": "accounts/111/locations/ccc", "title": "Unverified Kiosk",
-		 "locationState": {"isVerified": false}}
-	]}`
-}
-
 func stubGoogleBusinessDirectory(t *testing.T, secondAccountLocations string) {
 	t.Helper()
 	stubGoogleBusinessClient(t, func(req *http.Request) (*http.Response, error) {
-		switch {
-		case strings.HasSuffix(req.URL.Path, "/v1/accounts"):
-			return jsonResponse(req, googleBusinessAccountsPayload()), nil
-		case strings.Contains(req.URL.Path, "/accounts/111/locations"):
-			return jsonResponse(req, googleBusinessLocationsPayload()), nil
-		case strings.Contains(req.URL.Path, "/accounts/222/locations"):
+		require.Equal(t, "GET", req.Method)
+		q := req.URL.Query()
+		switch req.URL.Host + req.URL.Path {
+		case "mybusinessaccountmanagement.googleapis.com/v1/accounts":
+			require.Equal(t, "20", q.Get("pageSize"))
+			switch q.Get("pageToken") {
+			case "":
+				return jsonResponse(req, `{"accounts":[{"name":"accounts/111"},{"name":"accounts/invalid?x"}],"nextPageToken":"a+b"}`), nil
+			case "a+b":
+				return jsonResponse(req, `{"accounts":[{"name":"accounts/222"}]}`), nil
+			}
+		case "mybusinessbusinessinformation.googleapis.com/v1/accounts/111/locations":
+			require.ElementsMatch(t, []string{"name", "title", "storefrontAddress", "metadata"}, strings.Split(q.Get("readMask"), ","))
+			switch q.Get("pageToken") {
+			case "":
+				return jsonResponse(req, `{"locations": [
+					{"name":"locations/aaa","title":"Downtown Store",
+					 "storefrontAddress":{"locality":"Austin","administrativeArea":"TX"},
+					 "metadata":{"hasVoiceOfMerchant":true}},
+					{"name":"locations/ccc","metadata":{"hasVoiceOfMerchant":false}}
+				], "nextPageToken":"l+b"}`), nil
+			case "l+b":
+				return jsonResponse(req, `{"locations": [
+					{"name":"locations/aaa","metadata":{"hasVoiceOfMerchant":true}},
+					{"name":"locations/bbb","title":"Closed Outlet",
+					 "metadata":{"canOperateLocalPost":false,"hasVoiceOfMerchant":true}}
+				]}`), nil
+			}
+		case "mybusinessbusinessinformation.googleapis.com/v1/accounts/222/locations":
+			require.Empty(t, q.Get("pageToken"))
 			return jsonResponse(req, secondAccountLocations), nil
-		default:
-			t.Fatalf("unexpected Google Business request %s %s", req.Method, req.URL.String())
-			return nil, nil
 		}
+		t.Fatalf("unexpected Google Business request %s %s", req.Method, req.URL.String())
+		return nil, nil
 	})
 }
 
 func TestGoogleBusinessLocationFilteringAcrossAccounts(t *testing.T) {
 	secondAccount := `{"locations": [
-		{"name": "accounts/222/locations/zzz", "title": "Second Brand HQ",
-		 "locationState": {"canOperateLocalPost": true, "isVerified": true}},
-		{"name": "not-a-location", "title": "Malformed",
-		 "locationState": {"canOperateLocalPost": true}}
+		{"name":"locations/zzz","title":"Second Brand HQ","metadata":{"hasVoiceOfMerchant":true}},
+		{"name":"accounts/111/locations/other","metadata":{"hasVoiceOfMerchant":true}},
+		{"name":"locations/bad?query","metadata":{"hasVoiceOfMerchant":true}},
+		{"name":"locations/missing"}
 	]}`
 	stubGoogleBusinessDirectory(t, secondAccount)
 
 	adapter := NewGoogleBusinessAdapter("gbp-client", "gbp-secret", "https://app.test/callback")
 	options, err := adapter.ListAccountSelections(context.Background(), &TokenResult{AccessToken: "access"})
 	require.NoError(t, err)
+	require.Len(t, options, 3)
+	require.Equal(t, "Austin, TX", options[0].Description)
 	ids := make([]string, 0, len(options))
 	for _, option := range options {
 		ids = append(ids, option.ID)
@@ -73,7 +79,14 @@ func TestGoogleBusinessLocationFilteringAcrossAccounts(t *testing.T) {
 		"accounts/111/locations/aaa",
 		"accounts/111/locations/bbb",
 		"accounts/222/locations/zzz",
-	}, ids, "locations supporting local posts or verified reviews are selectable; malformed and unverified-only locations stay excluded")
+	}, ids)
+
+	destinations, err := adapter.ListDestinationOptions(t.Context(), "access", DestinationOptionsInput{})
+	require.NoError(t, err)
+	require.Equal(t, []DestinationOption{
+		{Value: "accounts/111/locations/aaa", Label: "Downtown Store (Austin, TX)"},
+		{Value: "accounts/222/locations/zzz", Label: "Second Brand HQ"},
+	}, destinations["googlebusiness_locations"])
 }
 
 func TestGoogleBusinessOptionsUnknownCursorDoesNotRestartPagination(t *testing.T) {
@@ -99,6 +112,13 @@ func TestGoogleBusinessSelectAccountSeparatesReviewAndPublishingEligibility(t *t
 	require.Equal(t, "Downtown Store", selected.AccountUsername)
 	require.Equal(t, "accounts/111/locations/aaa", selected.Token.Extra["location_id"])
 	require.Equal(t, "business.manage", selected.Token.Extra["scope"])
+	require.Equal(t, "true", selected.CapabilityState["googlebusiness_location_verified"])
+
+	profile, err := adapter.RefreshAccountMetadata(t.Context(), "access", AccountMetadataRequest{AccountID: "accounts/111/locations/aaa"})
+	require.NoError(t, err)
+	require.Equal(t, "accounts/111/locations/aaa", profile.ID)
+	require.Equal(t, "Downtown Store", profile.DisplayName)
+	require.Equal(t, "true", profile.CapabilityState["googlebusiness_location_verified"])
 
 	selected, err = adapter.SelectAccount(context.Background(), token, "accounts/111/locations/bbb")
 	require.NoError(t, err)
@@ -110,6 +130,27 @@ func TestGoogleBusinessSelectAccountSeparatesReviewAndPublishingEligibility(t *t
 
 	_, err = adapter.SelectAccount(context.Background(), token, "not-a-location")
 	require.ErrorContains(t, err, "not a valid location")
+}
+
+func TestGoogleBusinessPublishSavedLocation(t *testing.T) {
+	stubGoogleBusinessClient(t, func(req *http.Request) (*http.Response, error) {
+		switch req.Method + " " + req.URL.Host + req.URL.Path {
+		case "GET mybusinessaccountmanagement.googleapis.com/v1/accounts":
+			return jsonResponse(req, `{"accounts":[{"name":"accounts/123"}]}`), nil
+		case "GET mybusinessbusinessinformation.googleapis.com/v1/accounts/123/locations":
+			return jsonResponse(req, `{"locations":[{"name":"locations/456","metadata":{"hasVoiceOfMerchant":true}}]}`), nil
+		case "POST mybusiness.googleapis.com/v4/accounts/123/locations/456/localPosts":
+			return jsonResponse(req, `{"name":"accounts/123/locations/456/localPosts/789"}`), nil
+		default:
+			t.Fatalf("unexpected Google Business request %s %s", req.Method, req.URL.String())
+			return nil, nil
+		}
+	})
+	result, err := (&GoogleBusinessAdapter{}).Publish(t.Context(), "access", "accounts/123/locations/456", &PublishRequest{
+		Content: "Open today", Profile: "short_text",
+	})
+	require.NoError(t, err)
+	require.Equal(t, "gbplocalpost1:accounts/123/locations/456/localPosts/789", result.ProviderReference)
 }
 
 func TestGoogleBusinessPayloadTopics(t *testing.T) {

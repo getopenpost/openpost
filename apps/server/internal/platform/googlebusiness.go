@@ -26,8 +26,7 @@ import (
 //
 // Reference checklist (TryPost GBP branch, Postiz GMB provider):
 //   - STANDARD, EVENT, and OFFER local post topics.
-//   - Location selection filters on the provider-reported local-post
-//     operability signal across every account in the grant.
+//   - Location selection checks verification across every account in the grant.
 //   - create != published: PROCESSING and SCHEDULED states stay pending with
 //     reconcile-only durability.
 //   - Rejected reviews never become publications.
@@ -59,7 +58,8 @@ const (
 )
 
 var (
-	googleBusinessLocationNamePattern = regexp.MustCompile(`^accounts/[^/]+/locations/[^/]+$`)
+	googleBusinessAccountNamePattern  = regexp.MustCompile(`^accounts/[a-zA-Z0-9_-]+$`)
+	googleBusinessLocationNamePattern = regexp.MustCompile(`^accounts/[a-zA-Z0-9_-]+/locations/[a-zA-Z0-9_-]+$`)
 	googleBusinessPostNamePattern     = regexp.MustCompile(`^accounts/[^/]+/locations/[^/]+/localPosts/[^/]+$`)
 )
 
@@ -166,45 +166,27 @@ func (g *GoogleBusinessAdapter) GetProfile(ctx context.Context, accessToken stri
 }
 
 type googleBusinessAccount struct {
-	Name        string `json:"name"`
-	AccountName string `json:"accountName"`
-	Type        string `json:"type"`
+	Name string `json:"name"`
 }
 
 type googleBusinessLocation struct {
-	Name          string `json:"name"`
-	Title         string `json:"title"`
-	LocationState struct {
+	Name     string `json:"name"`
+	Title    string `json:"title"`
+	Metadata struct {
+		HasVoiceOfMerchant  bool  `json:"hasVoiceOfMerchant"`
 		CanOperateLocalPost *bool `json:"canOperateLocalPost"`
-		IsVerified          bool  `json:"isVerified"`
-		IsPublished         bool  `json:"isPublished"`
-	} `json:"locationState"`
+	} `json:"metadata"`
 	StorefrontAddress struct {
-		Locality string `json:"locality"`
-		Region   string `json:"region"`
+		Locality           string `json:"locality"`
+		AdministrativeArea string `json:"administrativeArea"`
 	} `json:"storefrontAddress"`
-}
-
-// googleBusinessLocationOperable reports whether the provider says a location
-// can receive local posts. The filter is fail-closed: locations that report
-// they cannot operate local posts, or that omit the operability signal, are
-// excluded from selection and from publish-target revalidation. Live
-// certification must confirm the exact locationState field before launch.
-func googleBusinessLocationOperable(location googleBusinessLocation) bool {
-	if !googleBusinessLocationNamePattern.MatchString(strings.TrimSpace(location.Name)) {
-		return false
-	}
-	if location.LocationState.CanOperateLocalPost == nil {
-		return false
-	}
-	return *location.LocationState.CanOperateLocalPost
 }
 
 func (g *GoogleBusinessAdapter) listAccounts(ctx context.Context, accessToken string) ([]googleBusinessAccount, error) {
 	accounts := []googleBusinessAccount{}
 	pageToken := ""
 	for {
-		endpoint := googleBusinessAccountManagementBaseURL + "/accounts?pageSize=50"
+		endpoint := googleBusinessAccountManagementBaseURL + "/accounts?pageSize=20"
 		if pageToken != "" {
 			endpoint += "&pageToken=" + url.QueryEscape(pageToken)
 		}
@@ -220,7 +202,7 @@ func (g *GoogleBusinessAdapter) listAccounts(ctx context.Context, accessToken st
 			return nil, fmt.Errorf("decoding google business accounts: %w", err)
 		}
 		for _, account := range response.Accounts {
-			if strings.TrimSpace(account.Name) != "" {
+			if googleBusinessAccountNamePattern.MatchString(account.Name) {
 				accounts = append(accounts, account)
 			}
 		}
@@ -237,7 +219,7 @@ func (g *GoogleBusinessAdapter) listAccountLocations(ctx context.Context, access
 	for {
 		params := url.Values{}
 		params.Set("pageSize", "100")
-		params.Set("readMask", "name,title,storefrontAddress,locationState")
+		params.Set("readMask", "name,title,storefrontAddress,metadata")
 		if pageToken != "" {
 			params.Set("pageToken", pageToken)
 		}
@@ -253,7 +235,14 @@ func (g *GoogleBusinessAdapter) listAccountLocations(ctx context.Context, access
 		if err := json.Unmarshal(respBody, &response); err != nil {
 			return nil, fmt.Errorf("decoding google business locations: %w", err)
 		}
-		locations = append(locations, response.Locations...)
+		// Business Information v1 returns locations/{id}. Saved accounts,
+		// local posts and reviews use the account-qualified v4 parent.
+		for _, location := range response.Locations {
+			location.Name = accountName + "/" + location.Name
+			if googleBusinessLocationNamePattern.MatchString(location.Name) {
+				locations = append(locations, location)
+			}
+		}
 		if response.NextPageToken == "" || response.NextPageToken == pageToken {
 			return locations, nil
 		}
@@ -285,9 +274,12 @@ func (g *GoogleBusinessAdapter) listGoogleBusinessLocations(ctx context.Context,
 			return nil, err
 		}
 		for _, location := range locations {
-			postable := googleBusinessLocationOperable(location)
-			reviewable := reviews && location.LocationState.IsVerified && googleBusinessLocationNamePattern.MatchString(location.Name)
-			if !postable && !reviewable {
+			// Google no longer populates canOperateLocalPost. Require verified
+			// ownership and still honor an explicit posting restriction.
+			if !location.Metadata.HasVoiceOfMerchant {
+				continue
+			}
+			if allowed := location.Metadata.CanOperateLocalPost; !reviews && allowed != nil && !*allowed {
 				continue
 			}
 			if _, duplicate := seen[location.Name]; duplicate {
@@ -305,7 +297,7 @@ func googleBusinessLocationDescription(location googleBusinessLocation) string {
 	if locality := strings.TrimSpace(location.StorefrontAddress.Locality); locality != "" {
 		parts = append(parts, locality)
 	}
-	if region := strings.TrimSpace(location.StorefrontAddress.Region); region != "" {
+	if region := strings.TrimSpace(location.StorefrontAddress.AdministrativeArea); region != "" {
 		parts = append(parts, region)
 	}
 	return strings.Join(parts, ", ")
@@ -364,7 +356,7 @@ func (g *GoogleBusinessAdapter) SelectAccount(ctx context.Context, token *TokenR
 			AccountAvatarURL: "",
 			Token:            &selectedToken,
 			CapabilityState: map[string]string{
-				"googlebusiness_location_verified": fmt.Sprint(location.LocationState.IsVerified),
+				"googlebusiness_location_verified": fmt.Sprint(location.Metadata.HasVoiceOfMerchant),
 			},
 		}, nil
 	}
@@ -391,7 +383,7 @@ func (g *GoogleBusinessAdapter) RefreshAccountMetadata(ctx context.Context, acce
 			Username:    textutil.FirstNonEmpty(location.Title, location.Name),
 			DisplayName: textutil.FirstNonEmpty(location.Title, location.Name),
 			CapabilityState: map[string]string{
-				"googlebusiness_location_verified": fmt.Sprint(location.LocationState.IsVerified),
+				"googlebusiness_location_verified": fmt.Sprint(location.Metadata.HasVoiceOfMerchant),
 			},
 		}, nil
 	}
@@ -493,8 +485,7 @@ func (g *GoogleBusinessAdapter) ResolveAccountPublishingCapabilities(ctx context
 	}, nil
 }
 
-// ValidatePublishingTarget rechecks that the selected location still reports
-// local-post operability before any provider mutation begins.
+// ValidatePublishingTarget rechecks location access and verification before writing.
 func (g *GoogleBusinessAdapter) ValidatePublishingTarget(ctx context.Context, accessToken, accountID string, settings map[string]interface{}) error {
 	location := textutil.FirstNonEmpty(settingString(settings, "location_id"), strings.TrimSpace(accountID))
 	if !googleBusinessLocationNamePattern.MatchString(location) {

@@ -319,19 +319,20 @@ func sanitizedLifecycleEvent(
 		response.Superseded = delivery.CurrentAttemptCreatedAt.After(event.CreatedAt)
 	}
 	if eventType == lifecycle.EventFailed || status == lifecycle.StatusFailed {
-		currentFailure := lifecycleFailureMatchesCurrent(
-			rendition,
-			delivery,
-			metadata,
-			response.Superseded,
-		)
 		response.Error = &PublicationLifecycleError{
 			Kind:       historyMetadataString(metadata, "error_kind"),
 			Code:       historyMetadataString(metadata, "error_code"),
 			HTTPStatus: historyMetadataInt(metadata, "http_status"),
 			Retryable:  historyMetadataBool(metadata, "retryable"),
 		}
-		if currentFailure {
+		if media, ok := metadata["media_failure"].(map[string]any); ok {
+			response.Error.MediaFailure = &models.ProviderMediaFailure{
+				Operation: historyMetadataString(media, "operation"),
+				Item:      historyMetadataInt(media, "item"),
+				TraceID:   historyMetadataString(media, "trace_id"),
+			}
+		}
+		if lifecycleFailureMatchesCurrent(rendition, delivery, response.Error, response.Superseded) {
 			response.Error.Message = safeCurrentRenditionError(rendition)
 			response.Error.Action = rendition.ErrorAction
 		}
@@ -595,19 +596,20 @@ func safeCurrentRenditionError(rendition models.Rendition) string {
 func lifecycleFailureMatchesCurrent(
 	rendition models.Rendition,
 	delivery models.ProviderDelivery,
-	metadata map[string]any,
+	failure *PublicationLifecycleError,
 	superseded bool,
 ) bool {
 	if superseded || rendition.Status != models.RenditionStatusFailed {
 		return false
 	}
-	if delivery.ID == "" {
-		return true
+	// The publisher saves the same classification on the rendition and event.
+	// Delivery receipts use write outcomes and may append a provider subcode.
+	if rendition.ErrorKind != "" || rendition.ErrorCode != "" {
+		return failure.Kind == rendition.ErrorKind && failure.Code == rendition.ErrorCode
 	}
-	eventKind := historyMetadataString(metadata, "error_kind")
-	eventCode := historyMetadataString(metadata, "error_code")
-	return (eventKind == "" || eventKind == delivery.SafeErrorClass) &&
-		(eventCode == "" || eventCode == delivery.SafeErrorCode)
+	// Older renditions can lack structured errors.
+	return delivery.ID == "" || ((failure.Kind == "" || failure.Kind == delivery.SafeErrorClass) &&
+		(failure.Code == "" || failure.Code == delivery.SafeErrorCode))
 }
 
 func applyStringPublicationHistoryCursor(

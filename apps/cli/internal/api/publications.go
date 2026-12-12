@@ -193,23 +193,28 @@ type MediaSummary struct {
 	PublicURLError       string         `json:"public_url_error,omitempty"`
 }
 
-// ProviderDelivery mirrors ProviderDeliveryResponse: the per-destination
-// delivery attempt state the server reconciles.
+type ProviderMediaFailure struct {
+	Operation string `json:"operation"`
+	Item      int    `json:"item,omitempty"`
+	TraceID   string `json:"trace_id,omitempty"`
+}
+
 type ProviderDelivery struct {
-	TargetKey               string `json:"target_key"`
-	State                   string `json:"state"`
-	CurrentAttemptID        string `json:"current_attempt_id"`
-	CurrentAttemptNumber    int    `json:"current_attempt_number"`
-	CurrentAttemptCreatedAt string `json:"current_attempt_created_at"`
-	RecoveryAction          string `json:"recovery_action"`
-	ErrorKind               string `json:"error_kind,omitempty"`
-	ErrorCode               string `json:"error_code,omitempty"`
-	ErrorHTTPStatus         int    `json:"error_http_status,omitempty"`
-	ExternalID              string `json:"external_id,omitempty"`
-	ExternalURL             string `json:"external_url,omitempty"`
-	LastReconciledAt        string `json:"last_reconciled_at,omitempty"`
-	NextReconciliationAt    string `json:"next_reconciliation_at,omitempty"`
-	TerminalReason          string `json:"terminal_reason,omitempty"`
+	TargetKey               string                `json:"target_key"`
+	State                   string                `json:"state"`
+	CurrentAttemptID        string                `json:"current_attempt_id"`
+	CurrentAttemptNumber    int                   `json:"current_attempt_number"`
+	CurrentAttemptCreatedAt string                `json:"current_attempt_created_at"`
+	RecoveryAction          string                `json:"recovery_action"`
+	ErrorKind               string                `json:"error_kind,omitempty"`
+	ErrorCode               string                `json:"error_code,omitempty"`
+	ErrorHTTPStatus         int                   `json:"error_http_status,omitempty"`
+	MediaFailure            *ProviderMediaFailure `json:"media_failure,omitempty"`
+	ExternalID              string                `json:"external_id,omitempty"`
+	ExternalURL             string                `json:"external_url,omitempty"`
+	LastReconciledAt        string                `json:"last_reconciled_at,omitempty"`
+	NextReconciliationAt    string                `json:"next_reconciliation_at,omitempty"`
+	TerminalReason          string                `json:"terminal_reason,omitempty"`
 }
 
 // RenditionSourceOverride is one caller-authored per-source decision

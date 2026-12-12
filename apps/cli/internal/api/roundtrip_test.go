@@ -227,6 +227,7 @@ const fullPublicationFixture = `{
 				"error_kind": "provider",
 				"error_code": "E_TIMEOUT",
 				"error_http_status": 502,
+				"media_failure": {"operation": "container_status", "item": 7, "trace_id": "ref-7"},
 				"external_id": "ext_1",
 				"external_url": "https://x.com/i/1",
 				"last_reconciled_at": "2026-07-04T21:05:00Z",
@@ -330,8 +331,10 @@ func TestPublicationJSONProjectionMatchesOpenAPI(t *testing.T) {
 	rendition := nestedArrayItem(t, out, "renditions")
 	assertKeysPresent(t, "RenditionResponse", rendition, "publication.renditions[0]")
 	assertKeysPresent(t, "RenditionAccountIdentity", nestedObject(t, rendition, "account"), "publication.renditions[0].account")
-	assertKeysPresent(t, "ProviderDeliveryResponse",
-		nestedObject(t, rendition, "delivery"), "publication.renditions[0].delivery")
+	delivery := nestedObject(t, rendition, "delivery")
+	assertKeysPresent(t, "ProviderDeliveryResponse", delivery, "publication.renditions[0].delivery")
+	assertKeysPresent(t, "ProviderMediaFailure",
+		nestedObject(t, delivery, "media_failure"), "publication.renditions[0].delivery.media_failure")
 
 	segment := nestedArrayItem(t, rendition, "segments")
 	assertKeysPresent(t, "RenditionSegmentResponse", segment,

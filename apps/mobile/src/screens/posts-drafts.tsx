@@ -61,6 +61,12 @@ export default function DraftsScreen({ navigation }: { navigation?: React.ReactN
   const { fontScale } = useWindowDimensions();
   const theme = useNativeTheme();
   const { colors, shape, spacing, typography } = theme.manifest;
+  const captureButton = {
+    flexBasis: 120 * Math.max(fontScale, 1),
+    flexGrow: 1,
+    flexShrink: 1,
+    paddingHorizontal: spacing.small,
+  };
   const queryClient = useQueryClient();
   const [idea, setIdea] = useState("");
   const [image, setImage] = useState<PendingAttachment | null>(null);
@@ -352,26 +358,14 @@ export default function DraftsScreen({ navigation }: { navigation?: React.ReactN
                 />
               </View>
             ) : null}
-            <View
-              style={[
-                styles.captureActions,
-                {
-                  gap: spacing.small,
-                  flexDirection: fontScale >= 1.3 ? "column" : "row",
-                  flexWrap: "nowrap",
-                },
-              ]}
-            >
+            <View style={[styles.captureActions, { gap: spacing.small }]}>
               <Button
                 icon="gallery"
                 title={image ? "Replace image" : "Add image"}
                 intent="ordinary"
                 disabled={createDraft.isPending}
                 onPress={() => void pickImage()}
-                style={{
-                  flex: fontScale >= 1.3 ? 0 : 1,
-                  width: fontScale >= 1.3 ? "100%" : undefined,
-                }}
+                style={captureButton}
               />
               <Button
                 title="Camera"
@@ -379,10 +373,7 @@ export default function DraftsScreen({ navigation }: { navigation?: React.ReactN
                 intent="ordinary"
                 disabled={createDraft.isPending}
                 onPress={() => void pickImage("camera")}
-                style={{
-                  flex: fontScale >= 1.3 ? 0 : 1,
-                  width: fontScale >= 1.3 ? "100%" : undefined,
-                }}
+                style={captureButton}
               />
             </View>
             {captureError ? (
@@ -390,16 +381,7 @@ export default function DraftsScreen({ navigation }: { navigation?: React.ReactN
                 {captureError}
               </BodyText>
             ) : null}
-            <View
-              style={[
-                styles.captureActions,
-                {
-                  gap: spacing.small,
-                  flexDirection: fontScale >= 1.3 ? "column" : "row",
-                  flexWrap: "nowrap",
-                },
-              ]}
-            >
+            <View style={[styles.captureActions, { gap: spacing.small }]}>
               <Button
                 title="Ideate"
                 icon="sparkles"
@@ -407,12 +389,12 @@ export default function DraftsScreen({ navigation }: { navigation?: React.ReactN
                 onPress={() => void quickCapture(true)}
                 disabled={createDraft.isPending}
                 loading={createDraft.isPending}
-                style={{ flex: 1, minWidth: 120 }}
+                style={captureButton}
               />
               <Button
                 title="Write post"
                 intent="ordinary"
-                style={{ flex: 1, minWidth: 120 }}
+                style={captureButton}
                 onPress={() => void quickCapture(false)}
                 disabled={createDraft.isPending || (idea.trim().length === 0 && !image)}
               />
@@ -438,13 +420,10 @@ export default function DraftsScreen({ navigation }: { navigation?: React.ReactN
           />
         ) : null}
         {drafts.isError && hasDraftData ? (
-          <QueryNotice
-            message="Could not refresh drafts. The current list remains visible."
-            retry={() => void drafts.refetch()}
-          />
+          <QueryNotice message="Could not refresh drafts." retry={() => void drafts.refetch()} />
         ) : null}
         {hasDraftData && drafts.fetchStatus === "paused" ? (
-          <QueryNotice message="You are offline. Current drafts remain visible." offline />
+          <QueryNotice message="You are offline. Drafts may be out of date." offline />
         ) : null}
         {list.length === 0 && hasDraftData ? <EmptyState title="No drafts yet" /> : null}
         <View>

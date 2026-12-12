@@ -14,7 +14,10 @@ export function Segments<T extends string>({
 }) {
   const { colors, shape, spacing, typography } = useNativeTheme().manifest;
   return (
-    <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: spacing.small }}>
+    <View
+      accessibilityRole="tablist"
+      style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.small }}
+    >
       {values.map(({ value, label }) => {
         const active = selected === value;
         return (
@@ -29,7 +32,8 @@ export function Segments<T extends string>({
               borderColor: active ? "transparent" : colors.outlineVariant,
               borderRadius: shape.medium,
               borderWidth: 1,
-              flex: 1,
+              flexGrow: 1,
+              paddingHorizontal: spacing.small,
               justifyContent: "center",
               minHeight: 48,
               opacity: pressed ? 0.75 : 1,

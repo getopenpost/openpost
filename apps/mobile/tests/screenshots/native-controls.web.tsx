@@ -7,7 +7,7 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { Modal, ScrollView, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 export function BottomSheetProvider({ children }: PropsWithChildren) {
   return children;
@@ -18,10 +18,14 @@ export function ModalBottomSheet({
   surface,
 }: PropsWithChildren<{ index: number; surface?: ReactNode }>) {
   return index > 0 ? (
-    <View style={[StyleSheet.absoluteFill, { zIndex: 50 }]}>
-      {surface}
-      {children}
-    </View>
+    <Modal transparent>
+      <View style={{ flex: 1, justifyContent: "flex-end" }}>
+        <View>
+          {surface}
+          {children}
+        </View>
+      </View>
+    </Modal>
   ) : null;
 }
 export const KeyboardAwareScrollView = forwardRef<ScrollView, ComponentProps<typeof ScrollView>>(

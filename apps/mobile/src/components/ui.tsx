@@ -199,10 +199,8 @@ export function Button({
   style?: StyleProp<ViewStyle>;
 }) {
   const theme = useNativeTheme();
-  const presentation = actionPresentation(
-    theme.manifest,
-    intent === "quiet" || intent === "link" ? "ordinary" : intent,
-  );
+  const presentation = actionPresentation(theme.manifest, intent);
+  const quiet = intent === "quiet" || intent === "link";
   const inactive = disabled || loading;
   const material = useMemo(
     () =>
@@ -215,7 +213,7 @@ export function Button({
   return (
     <DitherPressable
       radius={buttonRadius(theme.manifest)}
-      textureInk={inactive ? undefined : material?.ink}
+      textureInk={inactive || quiet ? undefined : material?.ink}
       textureOpacity={material?.opacity}
       focusColor={material?.focus ?? theme.manifest.colors.focus}
       accessibilityRole={accessibilityRole}
@@ -234,7 +232,9 @@ export function Button({
         {
           backgroundColor: inactive
             ? theme.manifest.colors.surfaceContainerHigh
-            : presentation.container,
+            : pressed && quiet
+              ? presentation.pressedContainer
+              : presentation.container,
           borderColor: presentation.border,
           borderBottomColor: hasDepth ? presentation.depthColor : presentation.border,
           borderBottomWidth: hasDepth
@@ -251,10 +251,12 @@ export function Button({
         style,
       ]}
     >
-      {() => {
+      {({ pressed }) => {
         const contentColor = inactive
           ? theme.manifest.colors.onSurfaceVariant
-          : (material?.content ?? presentation.content);
+          : pressed && quiet
+            ? presentation.pressedContent
+            : (material?.content ?? presentation.content);
         return loading ? (
           <ActivityIndicator color={contentColor} />
         ) : (

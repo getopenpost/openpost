@@ -12,6 +12,7 @@ appId: com.openpost.app
 - extendedWaitUntil:
     visible: Recent drafts
     timeout: 120000
+- assertVisible: More
 - takeScreenshot: drafts-${SCHEME}
 # Open page captures through their public routes, independently of native
 # tab-bar gesture timing after the development-client launch.
@@ -20,19 +21,30 @@ appId: com.openpost.app
 - extendedWaitUntil:
     visible: October 2026
     timeout: 20000
+- assertVisible: More
 - takeScreenshot: calendar-${SCHEME}
 - openLink: com.openpost.app:///analytics
 - runFlow: open-link-guard.yaml
 - assertVisible: Followers
 - assertVisible: Trends
 - takeScreenshot: analytics-${SCHEME}
+- tapOn: Followers
+- assertVisible: Daily follower change
 - openLink: com.openpost.app:///inbox
 - runFlow: open-link-guard.yaml
 - extendedWaitUntil:
     visible: Chats
     timeout: 20000
 - assertVisible: Activity
+- extendedWaitUntil:
+    visible: "Alex Morgan.*"
+    timeout: 20000
+- assertVisible: More
 - takeScreenshot: inbox-preview-${SCHEME}
+- tapOn: All accounts
+- assertVisible: Filter by account
+- tapOn: "studio.bsky.social · Bluesky"
+- assertNotVisible: Filter by account
 - openLink: com.openpost.app:///drafts
 - runFlow: open-link-guard.yaml
 - extendedWaitUntil:

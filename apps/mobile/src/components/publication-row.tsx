@@ -8,7 +8,7 @@ import { StyleSheet, View } from "react-native";
 import { BodyText, StatusBadge } from "@/components/ui";
 import { ThemeIcon } from "@/components/theme-icon";
 import { useAccounts, type PublicationListItem } from "@/lib/queries";
-import { accountHandle, platformLabel } from "@/lib/format";
+import { accountHandle, platformLabel, STATUS_LABEL } from "@/lib/format";
 import { useNativeTheme } from "@/theme";
 
 function publicationTitle(publication: PublicationListItem) {
@@ -34,22 +34,30 @@ export function PublicationRow({
   const { colors, shape, spacing, typography } = useNativeTheme().manifest;
   const accounts = useAccounts();
   const title = publicationTitle(publication);
-  const platforms = [
-    ...new Set(publication.renditions?.map((rendition) => rendition.platform).filter(Boolean)),
-  ];
-  const seenPlatforms = new Set<string>();
-  const destinations = (publication.renditions ?? []).filter((rendition) => {
-    if (!rendition.platform || seenPlatforms.has(rendition.platform)) return false;
-    seenPlatforms.add(rendition.platform);
-    return true;
-  });
+  const platforms = new Map<string, string | undefined>();
+  for (const { platform, social_account_id } of publication.renditions ?? []) {
+    if (platform && !platforms.has(platform)) platforms.set(platform, social_account_id);
+  }
+  const destinations = Array.from(platforms, ([platform, accountId]) => ({
+    platform,
+    label: platformLabel(platform),
+    account: accounts.data?.find((candidate) => candidate.id === accountId),
+  }));
+  const rowLabel = [
+    title,
+    detail,
+    showStatus && (STATUS_LABEL[publication.status] ?? publication.status),
+    destinations.map(({ label }) => label).join(", "),
+  ]
+    .filter(Boolean)
+    .join(". ");
   const image = publication.media?.find((media) => media.mime_type?.startsWith("image/"));
   return (
     <DitherPressable
       radius={shape.medium}
       focusColor={colors.focus}
       accessibilityRole="button"
-      accessibilityLabel={`${title}. ${detail}. ${platforms.map(platformLabel).join(", ")}${showStatus ? `. ${publication.status}` : ""}`}
+      accessibilityLabel={rowLabel}
       onPress={onPress}
       style={({ pressed }) => [
         {
@@ -76,50 +84,57 @@ export function PublicationRow({
         <NativeText numberOfLines={2} style={[typography.bodyLarge, { color: colors.onSurface }]}>
           {title}
         </NativeText>
-        <BodyText numberOfLines={2}>{detail}</BodyText>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-          {destinations.map((rendition) => {
-            const account = accounts.data?.find(
-              (candidate) => candidate.id === rendition.social_account_id,
-            );
-            if (!account && accounts.data === undefined) {
-              return <PlatformIcon key={rendition.id} platform={rendition.platform!} size={18} />;
-            }
-            return (
-              <View
-                key={rendition.id}
-                style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" }}
-              >
-                <AccountAvatar
-                  name={
-                    account
-                      ? accountHandle(
-                          account.account_username,
-                          platformLabel(rendition.platform!),
-                          rendition.platform!,
-                          account.alias,
-                        )
-                      : platformLabel(rendition.platform!)
-                  }
-                  platform={rendition.platform!}
-                  avatarUrl={account?.account_avatar_url}
-                  size={28}
-                />
-                {platformLabel(rendition.platform!) === "YouTube" ? (
-                  <NativeText
-                    style={[
-                      typography.labelMedium,
-                      { color: colors.onSurfaceVariant, flexShrink: 1 },
-                    ]}
-                  >
-                    YouTube
-                  </NativeText>
-                ) : null}
-              </View>
-            );
-          })}
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: spacing.small,
+          }}
+        >
+          <BodyText>{detail}</BodyText>
+          {showStatus ? <StatusBadge status={publication.status} /> : null}
         </View>
-        {showStatus ? <StatusBadge status={publication.status} /> : null}
+        {destinations.length > 0 && (
+          <View
+            style={{
+              flexDirection: "row",
+              flexWrap: "wrap",
+              alignItems: "center",
+              gap: spacing.small,
+              marginTop: spacing.extraSmall,
+            }}
+          >
+            {destinations.map(({ platform, label, account }) => {
+              if (!account || (destinations.length > 1 && !account.account_avatar_url)) {
+                return <PlatformIcon key={platform} platform={platform} size={16} />;
+              }
+              return (
+                <View
+                  key={platform}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" }}
+                >
+                  <AccountAvatar
+                    name={accountHandle(account.account_username, label, platform, account.alias)}
+                    platform={platform}
+                    avatarUrl={account.account_avatar_url}
+                    size={28}
+                  />
+                  {label === "YouTube" ? (
+                    <NativeText
+                      style={[
+                        typography.labelMedium,
+                        { color: colors.onSurfaceVariant, flexShrink: 1 },
+                      ]}
+                    >
+                      YouTube
+                    </NativeText>
+                  ) : null}
+                </View>
+              );
+            })}
+          </View>
+        )}
       </View>
       <ThemeIcon role="disclosure" size={16} tintColor={colors.onSurfaceVariant} />
     </DitherPressable>

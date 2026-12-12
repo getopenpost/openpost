@@ -40,6 +40,7 @@ type ChooserProps = {
   socialSets: CatalogQuery<readonly SocialSetLike[]>;
   /** Full selection in the order the user chose, including members whose account is gone. */
   selectedIds: readonly string[];
+  allowEmpty?: boolean;
   activeSetId: string;
   renditions?: readonly StoredDestinationRendition[] | null;
   /** Extra notice shown with the catalog states, e.g. a readiness error. */
@@ -93,6 +94,7 @@ export function DestinationChooser(props: ChooserProps) {
 
 function DestinationChooserLayout({
   activeSetId,
+  allowEmpty,
   notice,
   onApplySet,
   onToggle,
@@ -112,6 +114,7 @@ function DestinationChooserLayout({
   const { fontScale } = useWindowDimensions();
   const hasSearch = search.trim().length > 0;
   const { selectedIds, unavailable } = catalog;
+  const needsSelection = !allowEmpty && selectedIds.length === 0;
   const visibleAccounts = filterDestinationAccounts(catalog.accounts, search).filter(
     (account) => !selectedOnly || selectedIds.includes(account.id),
   );
@@ -126,7 +129,7 @@ function DestinationChooserLayout({
         <BodyText style={{ flex: 1 }}>
           {`${selectedIds.length} ${selectedIds.length === 1 ? "destination" : "destinations"} selected`}
         </BodyText>
-        <Button title="Done" onPress={onConfirm} disabled={selectedIds.length === 0} />
+        <Button title="Done" onPress={onConfirm} disabled={needsSelection} />
       </View>
       {catalog.sets.length > 0 ? (
         <ScrollView
@@ -234,7 +237,7 @@ function DestinationChooserLayout({
             })}
           </View>
           {unavailable.length > 0 ? (
-            <BodyText>Disconnected destinations remain selected until you remove them.</BodyText>
+            <BodyText>Unavailable destinations stay selected until you remove them.</BodyText>
           ) : null}
           {unavailable.map((destination) => (
             <View key={destination.accountId}>
@@ -273,18 +276,20 @@ function DestinationChooserLayout({
                       ? `Unavailable destination, ${platformLabel(destination.platform)}`
                       : "Unavailable destination"}
                   </Text>
-                  <BodyText>This account was disconnected. Tap to remove it.</BodyText>
+                  <BodyText>
+                    {destination.platform === "whatsapp"
+                      ? "WhatsApp only supports replies. Tap to remove it."
+                      : "This account was disconnected. Tap to remove it."}
+                  </BodyText>
                 </View>
               </Pressable>
             </View>
           ))}
         </View>
       )}
-      {selectedIds.length === 0 ? (
-        <BodyText>Select at least one destination to continue.</BodyText>
-      ) : null}
+      {needsSelection ? <BodyText>Select at least one destination to continue.</BodyText> : null}
       {visibleAccounts.length + unavailable.length > 5 ? (
-        <Button title="Done" onPress={onConfirm} disabled={selectedIds.length === 0} />
+        <Button title="Done" onPress={onConfirm} disabled={needsSelection} />
       ) : null}
     </View>
   );

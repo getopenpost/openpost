@@ -120,7 +120,9 @@ Design a carousel, remove a background, or cut footage by editing its transcript
   </picture></a>
 </p>
 
-[Image Editor](https://openpo.st/docs/image-editor) · [Video Editor](https://openpo.st/docs/video-editor) · [Screen recorder](https://openpo.st/docs/video-editor/recorder) · [Media library](https://openpo.st/docs/guides/media-library) · [Demo credits](./tests/app/fixtures/product-demos/README.md)
+[Image Editor](https://openpo.st/docs/image-editor) · [Video Editor](https://openpo.st/docs/video-editor) · [Screen recorder](https://openpo.st/docs/video-editor/recorder) · [Media library](https://openpo.st/docs/guides/media-library)
+
+<!-- Demo credits: Lisbon tram footage by jazzcool, trimmed, scaled and muted, via Wikimedia Commons (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/). "Estrela 28" by Terry Kearney (CC0). Sources and edits: ./tests/app/fixtures/product-demos/README.md -->
 
 ## Supported platforms
 
@@ -176,12 +178,26 @@ Features vary by platform. [Connect accounts](https://openpo.st/docs/guides/acco
 
 Build your own integrations with the [REST API](https://openpo.st/docs/api-reference), [TypeScript SDK](https://openpo.st/docs/automate/sdk), [CLI](https://openpo.st/docs/automate/cli), or [n8n](https://openpo.st/docs/automate/n8n).
 
-<a href="https://www.npmjs.com/package/@getopenpost/sdk">
+<p>
+  <a href="https://www.npmjs.com/package/@getopenpost/sdk">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="./assets/badges/sdk-dark.svg">
-      <img src="./assets/badges/sdk-light.svg" alt="TypeScript SDK on npm">
+      <img src="./assets/badges/sdk-light.svg" width="88" alt="TypeScript SDK on npm">
     </picture>
   </a>
+  <a href="https://www.npmjs.com/package/@getopenpost/cli">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/badges/cli-dark.svg">
+      <img src="./assets/badges/cli-light.svg" width="88" alt="OpenPost CLI on npm">
+    </picture>
+  </a>
+  <a href="https://www.npmjs.com/package/@getopenpost/n8n-nodes-openpost">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/badges/n8n-dark.svg">
+      <img src="./assets/badges/n8n-light.svg" width="88" alt="OpenPost nodes for n8n on npm">
+    </picture>
+  </a>
+</p>
 
 ## Get started
 
@@ -212,19 +228,6 @@ Docker Compose runs OpenPost in one container with PostgreSQL and local media st
 </p>
 
 <p>
-  <a href="https://zernio.com/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="./assets/logos/zernio-logo-white.svg">
-      <img src="./assets/logos/zernio-logo.svg" alt="Zernio" width="95" height="20">
-    </picture>
-  </a>
-</p>
-
-[Zernio](https://openpo.st/docs/self-hosting/integrations/zernio) lets you connect many networks with one key, without registering a developer app for each one. Mix native and Zernio connections in the same workspace.
-
-[Configure integrations](https://openpo.st/docs/self-hosting/integrations) · [Backups and upgrades](https://openpo.st/docs/self-hosting/maintenance)
-
-<p>
   <a href="https://openpo.st/docs/self-hosting/"><img src="./assets/logos/docker.svg" alt="Docker Compose" title="Docker Compose" width="32" height="32" align="middle"></a>
   <a href="https://openpo.st/docs/self-hosting/coolify"><img src="./assets/logos/coolify.svg" alt="Coolify" title="Coolify" width="32" height="32" align="middle"></a>
   <a href="https://openpo.st/docs/self-hosting/dokploy"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/logos/dokploy-white.svg"><img src="./assets/logos/dokploy.svg" alt="Dokploy" title="Dokploy" width="32" height="32" align="middle"></picture></a>
@@ -236,6 +239,19 @@ Docker Compose runs OpenPost in one container with PostgreSQL and local media st
   <a href="https://openpo.st/docs/self-hosting/nixos"><img src="./assets/logos/nixos.svg" alt="NixOS" title="NixOS" width="32" height="32" align="middle"></a>
   <a href="https://openpo.st/docs/self-hosting/binary"><img src="./assets/logos/ubuntu.svg" alt="Ubuntu" title="Ubuntu" width="32" height="32" align="middle"></a>
 </p>
+
+[Configure integrations](https://openpo.st/docs/self-hosting/integrations) · [Backups and upgrades](https://openpo.st/docs/self-hosting/maintenance)
+
+<p>
+  <a href="https://zernio.com/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/logos/zernio-logo-white.svg">
+      <img src="./assets/logos/zernio-logo.svg" alt="Zernio" width="95" height="20">
+    </picture>
+  </a>
+</p>
+
+[Zernio](https://openpo.st/docs/self-hosting/integrations/zernio) lets you connect many networks with one key, without registering a developer app for each one. Mix native and Zernio connections in the same workspace.
 
 ## Behind OpenPost
 

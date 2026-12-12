@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
+import cli from "../packages/cli/package.json" with { type: "json" };
+import n8n from "../packages/n8n-nodes-openpost/package.json" with { type: "json" };
 import sdk from "../packages/sdk/package.json" with { type: "json" };
 import { escapeXML, writeSvgs } from "./readme-svg.mjs";
 import { ditherThreshold } from "../packages/dither/src/paint.ts";
 
 const DEFAULT_REPOSITORY = "getopenpost/openpost";
-const NPM_PACKAGES = ["@getopenpost/sdk", "@getopenpost/cli", "@getopenpost/n8n-nodes-openpost"];
+const NPM_PACKAGES = [sdk.name, cli.name, n8n.name];
 // The npm downloads API only serves explicit ranges, so start at the registry
 // epoch and let the API clamp to each package's first published day. One point
 // call per package returns its all-time total.
@@ -25,6 +27,14 @@ const COLORS = {
   sdk: {
     light: ["#eee3ff", "#cfb3fc", "#3c225c", "#250f3f"],
     dark: ["#34254a", "#c5a5f8", "#f7eaff", "#250f3f"],
+  },
+  cli: {
+    light: ["#d9f4f3", "#94dfd8", "#134441", "#0c2d2b"],
+    dark: ["#123a39", "#72d3ca", "#d9faf7", "#0c2d2b"],
+  },
+  n8n: {
+    light: ["#ffe4e9", "#ffafbe", "#661934", "#411022"],
+    dark: ["#492130", "#ff95aa", "#ffe4eb", "#411022"],
   },
   stars: {
     light: ["#fff1bc", "#ffd45c", "#382600", "#201500"],
@@ -260,6 +270,8 @@ if (import.meta.main) {
       ...(await fetchBadgeData(options.repository)),
       license: "AGPL-3.0",
       sdk: "v" + sdk.version,
+      cli: "v" + cli.version,
+      n8n: "v" + n8n.version,
     };
     const downloads = [data.downloadsGithub, data.downloadsNpm, data.downloadsDocker].every(
       Number.isSafeInteger,

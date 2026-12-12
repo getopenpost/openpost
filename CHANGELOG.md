@@ -4,6 +4,35 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.10.0] - 2026-12-12
+
+### Fixed
+
+- The Threads delivery report and CLI post JSON now show which step failed and, when available, the carousel item and provider trace ID. History keeps these details after a successful retry without storing the media URL in the error. A failed container check before publishing no longer suggests the post might have gone live.
+- Fixed an HTTP 400 error that prevented Google Business locations from appearing after sign-in.
+- When a destination requires a specific format, you can choose it in the composer. Zernio uploads ignore thumbnail metadata and cleared options that do not apply.
+- Workspaces that imported accounts from several Zernio profiles can reconnect each destination through its original profile after changing keys. Those profiles remain reserved for the workspace.
+- A post no longer reports a missing optional setting as a choice the network removed.
+- Editing an Instagram draft connected through Zernio no longer switches it to an unsupported carousel format.
+- You can retry an Inbox refresh after losing your connection. A failed refresh no longer shows an error after you leave the page.
+- New Zernio messages arrive while older conversations are still importing. Inbox hides the reply box when a network requires a recent incoming message and there isn’t one.
+- Mobile preserves your edits while destinations load or automatic generation finishes. Saved destinations that are no longer available remain visible until you remove them.
+- Text cards handle Unicode paragraph breaks, including pasted text with blank lines.
+- Send feedback now freezes the page for marking in well under a second instead of about two seconds.
+
+### Added
+
+- Self-hosted instance admins can enable Zernio sign-in for selected networks in workspaces they administer. Members can connect their own accounts in OpenPost without a Zernio key and schedule posts alongside direct connections if they have publishing access.
+- Eligible Zernio accounts can sync analytics, comments, business reviews and conversations, including WhatsApp Business replies. Slack also supports direct channel posting with a bot token.
+- Direct connections support hiding X replies, liking or unliking Bluesky replies and collecting Google Business location metrics with the required permissions.
+
+### Changed
+
+- Start the app and its private database from any checkout with `bun dev`. Run `bun run setup` to prepare browser tests.
+- Posts and Calendar load less attachment data. Generating multi-page text cards takes less time and memory.
+- Before upgrading a self-hosted instance, back up PostgreSQL, local media and the encryption key. To roll back to v9.9.0, restore that backup with v9.9.0.
+- Posts, account settings and editors have shorter instructions. Inbox filters now use the same controls for replies and messages.
+
 ## [9.9.0] - 2026-12-11
 
 ### Added

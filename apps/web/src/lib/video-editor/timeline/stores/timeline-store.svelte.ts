@@ -43,6 +43,7 @@ export interface TimelineSettings {
 }
 
 interface ItemsIndex {
+	items: TimelineItem[];
 	itemsByTrackId: Map<string, TimelineItem[]>;
 	itemById: Map<string, TimelineItem>;
 	maxItemEndFrame: number;
@@ -70,7 +71,7 @@ function buildIndex(items: TimelineItem[], previous?: ItemsIndex): ItemsIndex {
 			if (before) itemsByTrackId.set(trackId, sameItems(before, list));
 		}
 	}
-	return { itemsByTrackId, itemById, maxItemEndFrame };
+	return { items, itemsByTrackId, itemById, maxItemEndFrame };
 }
 
 /** Stretch sequence grade items over the full sequence; returns the input when nothing changes. */
@@ -135,7 +136,7 @@ interface TimelineState {
 	busAudioEq?: AudioEqSettings;
 }
 
-let items = $state.raw<TimelineItem[]>([]);
+let index = $state.raw(buildIndex([]));
 let tracks = $state.raw<TimelineTrack[]>([]);
 let markers = $state.raw<TimelineMarker[]>([]);
 
@@ -159,16 +160,16 @@ const state = $state<TimelineState>({
 	busAudioEq: undefined
 });
 
-let index = $state.raw<ItemsIndex>(buildIndex(items));
-
-/** Publish a new items array atomically and rebuild the lookups once. */
-function publishItems(next: TimelineItem[]): void {
-	items = synchronizeSequenceColorGradeRanges(next);
-	index = buildIndex(
-		items,
-		untrack(() => index)
-	);
+/** Publish the items and their lookups together, including during gestures. */
+function publishIndex(next: ItemsIndex): void {
+	index = next;
 	state.isDirty = true;
+}
+
+function publishItems(next: TimelineItem[]): void {
+	const items = synchronizeSequenceColorGradeRanges(next);
+	const previous = untrack(() => index);
+	publishIndex(buildIndex(items, previous));
 }
 
 /**
@@ -177,7 +178,7 @@ function publishItems(next: TimelineItem[]): void {
  */
 function publishPreviewItems(replacements: ReadonlyMap<string, TimelineItem>): void {
 	if (replacements.size === 0) return;
-	items = replaceItems(items, replacements);
+	const items = replaceItems(index.items, replacements);
 	const itemById = new Map(index.itemById);
 	const itemsByTrackId = new Map(index.itemsByTrackId);
 	let maxItemEndFrame = index.maxItemEndFrame;
@@ -200,8 +201,7 @@ function publishPreviewItems(replacements: ReadonlyMap<string, TimelineItem>): v
 			);
 		}
 	}
-	index = { itemById, itemsByTrackId, maxItemEndFrame };
-	state.isDirty = true;
+	publishIndex({ items, itemById, itemsByTrackId, maxItemEndFrame });
 }
 
 function movedItems(
@@ -234,7 +234,7 @@ function patchedItems(
 
 export const timelineStore = {
 	get items(): TimelineItem[] {
-		return items;
+		return index.items;
 	},
 	get tracks(): TimelineTrack[] {
 		return tracks;
@@ -351,7 +351,7 @@ export const timelineStore = {
 		if (next.masterMuted !== undefined) state.masterMuted = Boolean(next.masterMuted);
 		if ('busAudioEq' in next)
 			state.busAudioEq = next.busAudioEq ? { ...next.busAudioEq } : undefined;
-		publishItems(next.items ?? items);
+		publishItems(next.items ?? index.items);
 	},
 
 	clear(): void {
@@ -395,16 +395,16 @@ export const timelineStore = {
 	},
 
 	_addItem(item: TimelineItem): void {
-		publishItems([...items, item]);
+		publishItems([...index.items, item]);
 	},
 
 	_updateItems(updates: Array<{ id: string; patch: Partial<TimelineItem> }>): void {
-		publishItems(replaceItems(items, patchedItems(updates)));
+		publishItems(replaceItems(index.items, patchedItems(updates)));
 	},
 
 	_removeItems(ids: string[]): void {
 		const remove = new Set(ids);
-		publishItems(items.filter((item) => !remove.has(item.id)));
+		publishItems(index.items.filter((item) => !remove.has(item.id)));
 	},
 
 	_splitItem(
@@ -437,7 +437,7 @@ export const timelineStore = {
 			durationInFrames: leftDuration,
 			originId: item.originId ?? rightItem.originId
 		};
-		let nextItems = items;
+		let nextItems = index.items;
 		if (
 			rightItem.type === 'video' ||
 			rightItem.type === 'audio' ||
@@ -460,7 +460,7 @@ export const timelineStore = {
 			leftItem.sourceEnd = boundaries.left.sourceEnd;
 			rightItem.sourceStart = boundaries.right.sourceStart;
 			rightItem.sourceEnd = boundaries.right.sourceEnd;
-			nextItems = replaceItems(items, new Map([[item.id, leftItem]]));
+			nextItems = replaceItems(index.items, new Map([[item.id, leftItem]]));
 			if (options.synchronizeTranscriptCaptions !== false) {
 				nextItems = synchronizeTranscriptCaptionsAfterSplit(
 					nextItems,
@@ -484,7 +484,7 @@ export const timelineStore = {
 			} else if (rightItem.type === 'lottie') {
 				rightItem.lottiePhaseOffset = (item.lottiePhaseOffset ?? 0) + relative;
 			}
-			nextItems = replaceItems(items, new Map([[item.id, leftItem]]));
+			nextItems = replaceItems(index.items, new Map([[item.id, leftItem]]));
 		}
 		publishItems([...nextItems, rightItem]);
 		return {
@@ -494,7 +494,7 @@ export const timelineStore = {
 	},
 
 	_moveItems(updates: Array<{ id: string; from: number; trackId?: string }>): void {
-		publishItems(replaceItems(items, movedItems(updates)));
+		publishItems(replaceItems(index.items, movedItems(updates)));
 	},
 
 	/** Update gesture drafts without rebuilding whole-project indexes on every pointer frame. */
@@ -509,7 +509,7 @@ export const timelineStore = {
 
 	/** Rebuild exact duration and track indexes once after a gesture draft settles. */
 	_commitPreviewItems(): void {
-		publishItems(items);
+		publishItems(index.items);
 	},
 
 	_setCurrentFrame(frame: number): void {
@@ -591,7 +591,7 @@ export const timelineStore = {
 	__updateItemsForTesting(updates: Array<{ id: string; patch: Partial<TimelineItem> }>): void {
 		publishItems(
 			replaceItems(
-				items,
+				index.items,
 				patchedItems(updates, (item, patch) => ({ ...item, ...patch }))
 			)
 		);

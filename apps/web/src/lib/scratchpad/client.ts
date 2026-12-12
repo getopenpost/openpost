@@ -117,7 +117,7 @@ export function linkDraft(
 		() =>
 			client.POST('/scratchpad/drafts/{id}', {
 				params: { path: { id } },
-				body: { workspace_id, planned_date, ...origin }
+				body: { workspace_id, planned_date, require_unlinked: !origin, ...origin }
 			}),
 		Boolean(origin)
 	);

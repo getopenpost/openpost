@@ -19,7 +19,7 @@ https://app.openpo.st/api/v1
 
 For self-hosting, append `/api/v1` to your public address. Use the API from any language, or for an operation the SDK lacks.
 
-Working with a coding agent? Give it this prompt to write the client in your project's language.
+Use this prompt to have a coding agent write the client in your project's language and stop before publishing or scheduling a real post.
 
 <AgentPrompt>
 
@@ -52,13 +52,13 @@ Stop there. Do not publish or schedule a real post with my credentials until I a
   </Step>
   <Step title="Send it as a bearer token.">
 
+Set `OPENPOST_TOKEN` to the token you copied. For self-hosting, replace the host before running the request.
+
 ```sh
 curl https://app.openpo.st/api/v1/workspaces \
   -H "Authorization: Bearer $OPENPOST_TOKEN" \
   -H "Accept: application/json"
 ```
-
-Set `OPENPOST_TOKEN` to the token you copied. For self-hosting, replace the host.
 
   </Step>
   <Step title="Pick a workspace.">

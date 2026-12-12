@@ -4,21 +4,21 @@ description: Install OpenPost on your own server, confirm it is ready, and keep 
 icon: docker
 ---
 
-One container serves the app, runs background jobs and includes its own PostgreSQL database, with local media storage by default. You can also point OpenPost at your own PostgreSQL. Prefer not to run a server? [OpenPost Hosted](https://app.openpo.st) needs no setup.
+Docker Compose runs the app, background jobs, and PostgreSQL in one container. Media stays on local disk by default. You can also [use your own PostgreSQL](#use-your-own-postgresql) or choose [OpenPost Hosted](https://app.openpo.st) to skip server setup.
 
 ## What you need
 
 <BeforeYouStart>
 
-- A server with Docker and the Compose plugin, or a machine with a PostgreSQL 17 server that can run a [release binary](/self-hosting/binary)
-- An `amd64` or `arm64` machine for Docker, which picks the right image
+- For Docker Compose, an `amd64` or `arm64` server with Docker and the Compose plugin. Docker selects the image for your architecture.
+- For a [release binary](/self-hosting/binary), a compatible machine and access to a PostgreSQL 17 server
 - For a public instance, a domain and an HTTPS [reverse proxy](/self-hosting/reverse-proxy) in front of port `8080`
 
 </BeforeYouStart>
 
-You can test locally first, but set the final public URLs before you connect social accounts, because providers check callbacks and fetch media from them.
+You can test locally first. Set the final public URLs before connecting social accounts so networks can verify callbacks and fetch media.
 
-Have an agent with shell access to the server, such as Claude Code or Codex? Give it this prompt. It follows this page and stops before anything it cannot undo.
+If Claude Code, Codex, or another agent has shell access to your server, use this prompt to install OpenPost and check that it starts.
 
 <AgentPrompt title="Hand this to an agent on your server">
 
@@ -84,7 +84,7 @@ services:
     stop_grace_period: 30s
 ```
 
-The container fixes the ownership of `/data` at start, so the folder needs no `chown`, and it has its own health check. With no `OPENPOST_DATABASE_URL`, it runs a bundled PostgreSQL 17 and keeps its files in `/data/postgres`.
+The container includes a health check and sets ownership of `/data` at startup. You can skip `chown`. Leave `OPENPOST_DATABASE_URL` unset to use the bundled PostgreSQL 17 in `/data/postgres`.
 
 ```sh
 docker compose up -d
@@ -126,7 +126,7 @@ Use `openpost-server-darwin-arm64` on Apple Silicon. A release binary has no bun
 
 <Callout type="warning" title="Keep both secrets">
 
-Back up `.env` with your data, or `/data/secrets/instance.json` if OpenPost generated the secrets, and keep both values identical across restarts, upgrades and restores.
+Back up `.env` with your data. If OpenPost generated the secrets, back up `/data/secrets/instance.json` instead. Keep both values unchanged across restarts, upgrades, and restores.
 
 - `OPENPOST_ENCRYPTION_KEY` encrypts connected-account tokens and secrets saved in the app. If you lose it, those accounts and settings cannot be read and you must reconnect every account. A web-app restore is refused when the key differs.
 - `OPENPOST_JWT_SECRET` signs sign-in sessions and other signed links. If you lose it, everyone is signed out. Stored data is not affected.
@@ -137,13 +137,14 @@ Back up `.env` with your data, or `/data/secrets/instance.json` if OpenPost gene
 
 <Steps>
   <Step title="Check that the server is ready.">
-    Run `curl -fsS http://localhost:8080/api/v1/ready`. Expect `"status":"ready"` and
-    `"database":"ok"`. If it fails, run `docker compose logs --tail=100 openpost` (or `docker logs
-    --tail=100 openpost`) and see [troubleshooting](/self-hosting/maintenance#troubleshoot).
+    Run `curl -fsS http://localhost:8080/api/v1/ready`. Look for `"status":"ready"` and
+    `"database":"ok"`. If either is missing, check the last 100 log lines with `docker compose logs
+    --tail=100 openpost` or `docker logs --tail=100 openpost`. See
+    [troubleshooting](/self-hosting/maintenance#troubleshoot).
   </Step>
   <Step title="Check it through your proxy.">
-    For a public instance, request `https://post.example.com/api/v1/ready` through your [HTTPS
-    proxy](/self-hosting/reverse-proxy), with your own domain.
+    For a public instance, replace the domain in `https://post.example.com/api/v1/ready` with yours.
+    Check for the same response through your [HTTPS proxy](/self-hosting/reverse-proxy).
   </Step>
   <Step title="Create the first account.">
     Open the app and register. The first account becomes the instance administrator. Create a

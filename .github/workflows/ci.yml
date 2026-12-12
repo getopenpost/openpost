@@ -122,9 +122,6 @@ jobs:
           printf '%s  %s\n' "$GITLEAKS_LINUX_X64_SHA256" "$archive" | sha256sum --check --status
           tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - name: Install the standalone mobile app for reachability analysis
-        working-directory: apps/mobile
-        run: bun install --frozen-lockfile
       - run: bun run format:check
       # Reachability analysis loads the app's Vitest config, which extends the
       # generated SvelteKit tsconfig.
@@ -157,10 +154,6 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node: "true"
-      # `bun run fallow` also audits the standalone mobile app.
-      - name: Install the standalone mobile app for dead-code analysis
-        working-directory: apps/mobile
-        run: bun install --frozen-lockfile
       - name: Prepare SvelteKit and translations
         run: |
           bun run --cwd apps/web sync

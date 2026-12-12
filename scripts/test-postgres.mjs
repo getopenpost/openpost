@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { localToolPath } from "./local-tools.mjs";
 
 const defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -32,15 +33,6 @@ export function checkoutTestPostgresUrl(root = defaultRoot) {
   return `postgres://openpost:openpost@127.0.0.1:${port}/openpost?sslmode=disable`;
 }
 
-function profilePathEnv(root = defaultRoot, baseEnv = process.env) {
-  const profileBin = path.join(root, ".devenv", "profile", "bin");
-  if (!existsSync(profileBin)) return baseEnv.PATH ?? "";
-  const current = baseEnv.PATH ?? "";
-  return current.split(path.delimiter).includes(profileBin)
-    ? current
-    : `${profileBin}${path.delimiter}${current}`;
-}
-
 /**
  * Strips ambient `PG*` variables that libpq/pgx inspect via `os.Getenv`,
  * keeping Go's test cache keys stable across shells.
@@ -51,7 +43,7 @@ export function sanitizedTestPostgresEnv(url, { root = defaultRoot, baseEnv = pr
     if (key.startsWith("PG")) continue;
     env[key] = value;
   }
-  env.PATH = profilePathEnv(root, baseEnv);
+  env.PATH = localToolPath(root, baseEnv);
   env.OPENPOST_TEST_POSTGRES_URL = url;
   return env;
 }
@@ -70,35 +62,20 @@ function isReady(url, env) {
  * Honors an already-reachable `OPENPOST_TEST_POSTGRES_URL` (e.g., CI or `devenv up`).
  */
 export function ensureTestPostgres({ root = defaultRoot, quiet = false } = {}) {
-  const baseEnv = { ...process.env, PATH: profilePathEnv(root) };
   const existing = process.env.OPENPOST_TEST_POSTGRES_URL;
-  if (existing && isReady(existing, baseEnv)) {
-    return {
-      url: existing,
-      env: sanitizedTestPostgresEnv(existing, { root }),
-      managed: false,
-    };
+  if (existing) {
+    const env = sanitizedTestPostgresEnv(existing, { root });
+    if (isReady(existing, env)) return { url: existing, env, managed: false };
   }
 
   const port = checkoutTestPostgresPort(root);
   const url = checkoutTestPostgresUrl(root);
-  if (isReady(url, baseEnv)) {
-    return {
-      url,
-      env: sanitizedTestPostgresEnv(url, { root }),
-      managed: true,
-    };
-  }
-
-  const directory = checkoutTestPostgresDir(root);
-  const logFile = `${directory}.log`;
-  const passwordFile = `${directory}.password`;
-  mkdirSync(path.dirname(directory), { recursive: true });
-
-  const runTool = (argv) => {
+  const directory = checkoutTestPostgresDir(path.resolve(root));
+  const env = sanitizedTestPostgresEnv(url, { root });
+  const runTool = (argv, toolEnv = env) => {
     const result = Bun.spawnSync(argv, {
       cwd: root,
-      env: { ...baseEnv, PGPASSWORD: "openpost" },
+      env: toolEnv,
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -109,8 +86,48 @@ export function ensureTestPostgres({ root = defaultRoot, quiet = false } = {}) {
     }
   };
 
+  if (!isReady(url, env)) startTestPostgres(directory, port, env, runTool, quiet);
+
+  // Ports can collide. Verify the listener before creating or using any test database.
+  // The maintenance database exists even on the first run, before openpost is created.
+  const maintenance = new URL(url);
+  maintenance.pathname = "/postgres";
+  const probe = Bun.spawnSync(
+    ["psql", "-X", "-w", "-At", "-d", maintenance.href, "-c", "SHOW data_directory"],
+    {
+      env,
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
+  const actual = probe.stdout.toString().replace(/\r?\n$/, "");
+  if (probe.exitCode !== 0 || actual !== directory) {
+    const reason = probe.exitCode === 0 ? `found ${actual}` : probe.stderr.toString().trim();
+    throw new Error(
+      `Cannot verify PostgreSQL on port ${port} for ${directory}: ${reason}. Free this port or set OPENPOST_TEST_POSTGRES_URL explicitly.`,
+    );
+  }
+
+  const dbCheck = Bun.spawnSync(["psql", url, "-X", "-w", "-tA", "-c", "SELECT 1"], {
+    env,
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+  if (dbCheck.exitCode !== 0) {
+    runTool(["createdb", "-h", "127.0.0.1", "-p", String(port), "-U", "openpost", "openpost"], {
+      ...env,
+      PGPASSWORD: "openpost",
+    });
+  }
+  return { url, env, managed: true };
+}
+
+function startTestPostgres(directory, port, env, runTool, quiet) {
+  const logFile = `${directory}.log`;
+  const passwordFile = `${directory}.password`;
+  mkdirSync(path.dirname(directory), { recursive: true });
+
   if (!existsSync(path.join(directory, "PG_VERSION"))) {
-    rmSync(directory, { recursive: true, force: true });
     writeFileSync(passwordFile, "openpost\n");
     try {
       if (!quiet) console.log(`Initializing local test PostgreSQL on port ${port}...`);
@@ -122,14 +139,13 @@ export function ensureTestPostgres({ root = defaultRoot, quiet = false } = {}) {
     console.log(`Starting local test PostgreSQL on port ${port}...`);
   }
 
-  // Remove a stale pid file only if pg_ctl status says the server is not running.
+  // PostgreSQL owns stale PID recovery.
   const status = Bun.spawnSync(["pg_ctl", "-D", directory, "status"], {
-    env: baseEnv,
+    env,
     stdout: "ignore",
     stderr: "ignore",
   });
   if (status.exitCode !== 0) {
-    rmSync(path.join(directory, "postmaster.pid"), { force: true });
     runTool([
       "pg_ctl",
       "-D",
@@ -153,28 +169,12 @@ export function ensureTestPostgres({ root = defaultRoot, quiet = false } = {}) {
       "start",
     ]);
   }
-
-  // Ensure the admin `openpost` database exists.
-  const dbCheck = Bun.spawnSync(["psql", url, "-X", "-tA", "-c", "SELECT 1"], {
-    env: baseEnv,
-    stdout: "ignore",
-    stderr: "ignore",
-  });
-  if (dbCheck.exitCode !== 0) {
-    runTool(["createdb", "-h", "127.0.0.1", "-p", String(port), "-U", "openpost", "openpost"]);
-  }
-
-  return {
-    url,
-    env: sanitizedTestPostgresEnv(url, { root }),
-    managed: true,
-  };
 }
 
 export function stopTestPostgres({ root = defaultRoot } = {}) {
   const directory = checkoutTestPostgresDir(root);
   if (!existsSync(path.join(directory, "PG_VERSION"))) return false;
-  const baseEnv = { ...process.env, PATH: profilePathEnv(root) };
+  const baseEnv = { ...process.env, PATH: localToolPath(root) };
   const result = Bun.spawnSync(["pg_ctl", "-D", directory, "-m", "fast", "stop"], {
     env: baseEnv,
     stdout: "ignore",

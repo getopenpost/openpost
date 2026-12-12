@@ -14,7 +14,11 @@ Product copy calls these posts and variants. `Publication` and `Rendition` remai
 - Keep every outcome inspectable: draft, scheduled, queued, published, failed, or retrying.
 - Use the same terms, permissions, and workspace boundaries across web, mobile, API, CLI, MCP, Hosted, and self-hosted surfaces.
 - Treat UX consistency as a product requirement. Reuse established patterns and preserve keyboard access, visible focus, readable contrast, reduced motion, localization, and touch targets.
-- Text is part of the design. Every label, hint, and helper line takes space and attention, so usually less is more: cut copy the control or context already explains, keep one explanation per concept (a tooltip or option hint, not also a description underneath), and prefer a short label over a sentence.
+- Treat copy as design. Read every label, hint, tooltip and error in place. Use the fewest words that help someone choose, act or recover. Remove explanations the layout or control already gives. Keep details people need to understand consequences, permissions and limits. Check each screen at phone width for crowding.
+
+## Start in a worktree
+
+Run `bun dev` from the root. Wait for `OpenPost ready` before using its checkout-specific URL. Run `bun run setup` for test dependencies, translations, SvelteKit and Chromium. Root tasks resolve the pinned tools even when a linked checkout has no shell hook. Use `bun run test -- backend` or `bun run test -- e2e-app` for an isolated test database. For direct test commands, see [testing](docs/development/testing.md).
 
 ## Route the work
 

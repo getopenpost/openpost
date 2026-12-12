@@ -1,9 +1,11 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { devAddresses } from "./local-tools.mjs";
 
 // Run against the frontend development server so Vite resolves the renderer's imports.
-const baseURL = process.env.OPENPOST_PREVIEW_URL ?? "http://localhost:5173";
+const root = fileURLToPath(new URL("..", import.meta.url));
+const baseURL = process.env.OPENPOST_PREVIEW_URL ?? devAddresses(root).url;
 const output = fileURLToPath(new URL("../apps/web/static/video-editor-previews/", import.meta.url));
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({

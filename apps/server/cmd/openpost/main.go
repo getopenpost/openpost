@@ -1172,12 +1172,13 @@ func main() {
 
 	var serverErrCh <-chan error
 	if command.role.runsWeb() {
-		log.Println("Starting OpenPost on :" + cfg.Port)
+		address := listenAddress(cfg.Port)
+		log.Println("Starting OpenPost on " + address)
 		log.Println("OpenAPI spec available at http://localhost:" + cfg.Port + "/openapi.json")
 		serverErrors := make(chan error, 1)
 		serverErrCh = serverErrors
 		go func() {
-			serverErrors <- serveHTTP(e, ":"+cfg.Port)
+			serverErrors <- serveHTTP(e, address)
 		}()
 	}
 

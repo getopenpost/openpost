@@ -60,52 +60,34 @@ if [[ -n "$prunable_worktrees" ]]; then
   printf '%s\n' "$prunable_worktrees" | sed 's/^/      /'
 fi
 
-common_git_dir="$(git rev-parse --path-format=absolute --git-common-dir)"
-shared_root="$(dirname "$common_git_dir")"
-shared_state="${shared_root}/.devenv/state"
-pass "Linked worktree dependency caches resolve to ${shared_state}."
-
-if browser_path="$(
-  bun --eval \
-    'import { chromium } from "@playwright/test"; process.stdout.write(chromium.executablePath())' \
+if [[ ! -x node_modules/.bin/playwright || ! -f packages/ui/dist/index.js ]]; then
+  warn "Workspace dependencies are missing or incomplete. Run bun run setup."
+elif browser_path="$(
+  bun --no-install --eval \
+    'import { chromium } from "@playwright/test"; process.stdout.write(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || chromium.executablePath())' \
     2>/dev/null
-)"; then
-  if [[ -x "$browser_path" ]]; then
-    pass "Pinned Playwright Chromium is installed."
-  else
-    warn "Pinned Playwright Chromium is missing; run bun run browser:install."
-  fi
+)" && [[ -x "$browser_path" ]]; then
+  pass "Playwright Chromium is installed."
 else
-  warn "Playwright is unavailable; run bun run browser:install."
+  warn "Playwright Chromium is missing. Run bun run browser:install."
 fi
 
-for command in devenv go bun git; do
-  if command -v "$command" >/dev/null 2>&1; then
-    pass "$command is available."
+for tool in bun git go postgres; do
+  if location="$(command -v "$tool")"; then
+    pass "$tool is available at $location."
   else
-    warn "$command is unavailable."
+    if [[ "$tool" == git ]]; then warn "Git is unavailable."; fi
   fi
 done
 
-if [[ -z "${OPENPOST_TEST_POSTGRES_URL:-}" ]]; then
-  warn "OPENPOST_TEST_POSTGRES_URL is not set; enter the devenv shell so Go tests and application browser suites find PostgreSQL."
+if [[ -n "${1:-}" ]]; then
+  warn "$1"
+elif [[ -n "${OPENPOST_TEST_POSTGRES_URL:-}" ]] && pg_isready -q -t 2 -d "$OPENPOST_TEST_POSTGRES_URL"; then
+  pass "The configured PostgreSQL test server accepts connections."
+elif [[ -n "${CI:-}" ]]; then
+  warn "CI needs OPENPOST_TEST_POSTGRES_URL pointing to a reachable test server."
 else
-  pg_endpoint="${OPENPOST_TEST_POSTGRES_URL#*@}"
-  pg_endpoint="${pg_endpoint%%/*}"
-  pg_host="${pg_endpoint%%:*}"
-  pg_port="${pg_endpoint##*:}"
-  [[ "$pg_port" == "$pg_endpoint" ]] && pg_port=5432
-  if (exec 3<>"/dev/tcp/${pg_host}/${pg_port}") 2>/dev/null; then
-    pass "PostgreSQL accepts connections at ${pg_host}:${pg_port}."
-  else
-    warn "PostgreSQL is not running at ${pg_host}:${pg_port}; start it with devenv up."
-  fi
-fi
-
-if command -v psql >/dev/null 2>&1; then
-  pass "psql is available."
-else
-  warn "psql is unavailable; application browser suites need it to prepare their database."
+  pass "PostgreSQL tools are available. Backend and app browser tests start an isolated server on demand."
 fi
 
 printf '\n'

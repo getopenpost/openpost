@@ -13,6 +13,8 @@ import (
 //go:embed all:public
 var embeddedWeb embed.FS
 
+func listenAddress(port string) string { return ":" + port }
+
 func RegisterSpaRoutes(e *echo.Echo, db *bun.DB, publicURL string, managedEdition, publicProfilesEnabled bool) {
 	webFS, err := fs.Sub(embeddedWeb, "public")
 	if err != nil {

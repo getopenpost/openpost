@@ -33,7 +33,7 @@ that an older parser rejects before the catch executes.
 ## Useful commands
 
 ```bash
-bun run dev -- frontend
+bun dev
 bun run check -- frontend
 bun run lint -- frontend
 bun run test -- frontend

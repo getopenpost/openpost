@@ -5,74 +5,60 @@
 	import Pause from '@lucide/svelte/icons/pause';
 	import Play from '@lucide/svelte/icons/play';
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
-	import { captures, captureSrcset, type CaptureName } from '../_captures';
+	import { screenshotSources } from '../_captures';
 	import { demoVideoUrl } from '../_marketing';
-
-	function responsiveCapture(name: CaptureName) {
-		return {
-			lightSrc: captures[name].light,
-			darkSrc: captures[name].dark,
-			lightSrcset: captureSrcset(name, 'light', 2880),
-			darkSrcset: captureSrcset(name, 'dark', 2880),
-			sizes: '(max-width: 800px) calc(100vw - 32px), 1248px'
-		};
-	}
 
 	const views = [
 		{
 			name: 'Compose',
 			icon: '/assets/brand/features/compose.svg',
-			...responsiveCapture('main'),
+			capture: 'main',
 			alt: 'OpenPost composer with a draft, six social destinations, and scheduling controls',
 			caption: 'Preview each account’s version before you post.'
 		},
 		{
 			name: 'Image Editor',
 			icon: '/assets/brand/features/image-editor.svg',
-			...responsiveCapture('image-editor'),
+			capture: 'image-editor',
 			alt: 'OpenPost Image Editor with a tram photo, editable layers, and color controls',
 			caption: 'Build an image from editable layers.'
 		},
 		{
 			name: 'Video Editor',
 			icon: '/assets/brand/features/video-editor.svg',
-			...responsiveCapture('video-editor'),
+			capture: 'video-editor',
 			alt: 'OpenPost Video Editor with a video preview and multitrack timeline',
 			caption: 'Cut, caption, and finish your video.'
 		},
 		{
 			name: 'Calendar',
 			icon: '/assets/brand/features/calendar.svg',
-			lightSrc: '/assets/screenshots/calendar-light.webp',
-			darkSrc: '/assets/screenshots/calendar-dark.webp',
+			capture: 'calendar',
 			alt: 'OpenPost monthly calendar with scheduled publications',
 			caption: 'See when each post goes out.'
 		},
 		{
 			name: 'Analytics',
 			icon: '/assets/brand/features/analytics.svg',
-			lightSrc: '/assets/screenshots/analytics-light.webp',
-			darkSrc: '/assets/screenshots/analytics-dark.webp',
+			capture: 'analytics',
 			alt: 'OpenPost analytics with account growth and publication results',
 			caption: 'Compare results across accounts.'
 		},
 		{
 			name: 'Media',
 			icon: '/assets/brand/features/media.svg',
-			lightSrc: '/assets/screenshots/media-light.webp',
-			darkSrc: '/assets/screenshots/media-dark.webp',
+			capture: 'media',
 			alt: 'OpenPost media library with saved photos and reusable brand assets',
 			caption: 'Keep your photos, clips, and brand assets together.'
 		},
 		{
 			name: 'Workflows',
 			icon: '/assets/brand/features/workflows.svg',
-			lightSrc: '/assets/screenshots/workflows-light.webp',
-			darkSrc: '/assets/screenshots/workflows-dark.webp',
+			capture: 'workflows',
 			alt: 'OpenPost Workflows sends breaking changes through AI writing, approval, and scheduling, while other releases become shortened drafts with tracking links',
 			caption: 'Announce breaking changes. Save smaller updates for later.'
 		}
-	];
+	] as const;
 	let selected = $state(0);
 	const SLIDE_DURATION_MS = 5_000;
 	let ready = $state(false);
@@ -160,11 +146,7 @@
 	<div class="preview">
 		{#key selected}
 			<ProductScreenshot
-				lightSrc={view.lightSrc}
-				darkSrc={view.darkSrc}
-				lightSrcset={view.lightSrcset}
-				darkSrcset={view.darkSrcset}
-				sizes={view.sizes}
+				{...screenshotSources(view.capture, '(max-width: 800px) calc(100vw - 32px), 1248px')}
 				alt={view.alt}
 				label={view.name}
 				priority={selected === 0}

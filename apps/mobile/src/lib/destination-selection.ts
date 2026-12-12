@@ -83,26 +83,28 @@ export function applySocialSetSelection(accounts: readonly SocialSetAccountLike[
   ];
 }
 
-/** Only an untouched selection uses the default set or, without sets, all accounts. */
+/** Only untouched selections use the marked default. Ideas starts empty without one. */
 export function publicationDestinations(
   accounts: readonly KnownDestination[] | undefined,
   sets: readonly SocialSetLike[] | undefined,
   selected: Iterable<string> | null,
   socialSetId: string,
   renditions?: readonly StoredDestinationRendition[] | null,
+  fallback: "all" | "none" = "all",
 ) {
   // Generation can run on open. Wait for the set list before defaulting to all accounts.
   if (selected === null && sets) {
-    const defaultSet = sets.find((set) => set.is_default) ?? sets[0];
+    const defaultSet = sets.find((set) => set.is_default);
     if (defaultSet) {
       socialSetId = defaultSet.id;
       selected = applySocialSetSelection(defaultSet.accounts ?? []);
     } else {
-      selected = accounts?.map((account) => account.id) ?? [];
+      selected = fallback === "all" ? (accounts?.map((account) => account.id) ?? []) : [];
     }
   }
   return {
     activeSetId: socialSetId,
+    resolved: accounts !== undefined && selected !== null,
     ...reconcileDestinationSelection(selected ?? [], accounts, renditions),
   };
 }
@@ -116,10 +118,8 @@ export function reconcileDestinationSelection(
   const accounts = new Map(known?.map((account) => [account.id, account]));
   const platformByAccount = new Map<string, string>();
   for (const rendition of renditions ?? []) {
-    if (rendition.social_account_id && rendition.platform) {
-      if (!platformByAccount.has(rendition.social_account_id)) {
-        platformByAccount.set(rendition.social_account_id, rendition.platform);
-      }
+    if (rendition.social_account_id && !platformByAccount.has(rendition.social_account_id)) {
+      platformByAccount.set(rendition.social_account_id, rendition.platform ?? "");
     }
   }
   const selectedIds: string[] = [];
@@ -127,12 +127,15 @@ export function reconcileDestinationSelection(
   const unavailable: UnavailableDestination[] = [];
   for (const accountId of new Set(selected)) {
     const account = accounts.get(accountId);
-    const platform = account?.platform ?? platformByAccount.get(accountId) ?? "";
-    if (!isPublicationDestination({ platform })) continue;
+    const savedPlatform = platformByAccount.get(accountId);
+    const platform =
+      savedPlatform === "whatsapp" ? savedPlatform : (account?.platform ?? savedPlatform ?? "");
+    const eligible = isPublicationDestination({ platform });
+    if (!eligible && savedPlatform === undefined) continue;
     selectedIds.push(accountId);
-    if (account) {
+    if (account && eligible) {
       selectable.push(accountId);
-    } else if (known) {
+    } else if (known || !eligible) {
       unavailable.push({ accountId, platform });
     }
   }

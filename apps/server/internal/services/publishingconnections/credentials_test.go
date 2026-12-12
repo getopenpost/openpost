@@ -347,6 +347,64 @@ func TestServerKeyDoesNotLeakAcrossWorkspacesOrSilentlyRetarget(t *testing.T) {
 	require.Equal(t, "manual-key", key)
 }
 
+func TestZernioKeyReplacementWhileRestrictingSignIn(t *testing.T) {
+	for _, tt := range []struct {
+		name                 string
+		fromServer, toServer bool
+	}{
+		{"install server key", false, true},
+		{"rotate server key", true, true},
+		{"switch to in-app key", true, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s, admin, remote := setup(t)
+			ctx := t.Context()
+			original := "original-key"
+			if tt.fromServer {
+				s.ServerKey = config.ZernioKey{WorkspaceID: "one", APIKey: original}
+				original = ""
+			}
+			accounts := configure(t, s, admin, original)
+			before, err := load(ctx, s.DB, "one")
+			require.NoError(t, err)
+			replacement := "replacement-key"
+			if tt.toServer {
+				s.ServerKey = config.ZernioKey{WorkspaceID: "one", APIKey: replacement}
+				replacement = ""
+			} else {
+				s.ServerKey = config.ZernioKey{}
+			}
+			save := func() error {
+				return s.Configure(ctx, admin, "one", replacement, "p1", []string{"instagram"})
+			}
+
+			// Disabling new LinkedIn logins must not drop the active LinkedIn binding.
+			all := remote.accounts
+			remote.accounts = all[:1]
+			require.ErrorIs(t, save(), ErrConflict)
+			unchanged, err := load(ctx, s.DB, "one")
+			require.NoError(t, err)
+			require.Equal(t, before, unchanged)
+
+			remote.accounts = all
+			require.NoError(t, save())
+			after, err := load(ctx, s.DB, "one")
+			require.NoError(t, err)
+			require.Equal(t, []string{"instagram"}, after.EnabledPlatforms)
+			require.Equal(t, s.ServerKey.Fingerprint(), after.ServerKeyFingerprint)
+			if tt.toServer {
+				require.Empty(t, after.CredentialEncrypted)
+			}
+			key, err := s.credential(ctx, s.DB, *accounts[1])
+			require.NoError(t, err)
+			require.Equal(t, "replacement-key", key)
+
+			remote.err = zernio.ErrForbidden
+			require.NoError(t, s.Configure(ctx, admin, "one", "", "p1", nil))
+		})
+	}
+}
+
 func TestZernioFeatureOptInAndRotation(t *testing.T) {
 	s, actor, remote := setup(t)
 	ctx := t.Context()

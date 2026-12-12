@@ -36,6 +36,38 @@ function command(root, program, args) {
   return result.stdout;
 }
 
+export function hashSourceFiles(hash, root, files) {
+  const inputs = files.filter(
+    (file) => !file.endsWith("_test.go") && !/\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file),
+  );
+  // Git lists deleted paths. A missing dependency from go list must fail instead.
+  return hashFiles(hash, root, inputs, { allowDeleted: true });
+}
+
+// Bound open files and buffers, but feed bytes to the hash in path order.
+async function hashFiles(hash, root, inputs, { allowDeleted = false } = {}) {
+  inputs.sort();
+  const batchSize = 64;
+  for (let i = 0; i < inputs.length; i += batchSize) {
+    const batch = inputs.slice(i, i + batchSize);
+    const contents = await Promise.all(
+      batch.map(async (file) => {
+        try {
+          return await readFile(path.join(root, file));
+        } catch (error) {
+          if (allowDeleted && error?.code === "ENOENT") return "<deleted>";
+          throw error;
+        }
+      }),
+    );
+    for (const [index, file] of batch.entries()) {
+      hash.update(file + "\0");
+      hash.update(contents[index]);
+      hash.update("\0");
+    }
+  }
+}
+
 // Deliberately conservative: include all server/CLI files (including embeds),
 // configuration and generator helpers, not just a hand-maintained import list.
 export async function docsInputKey(root, env = process.env) {
@@ -59,18 +91,7 @@ export async function docsInputKey(root, env = process.env) {
   ]);
   const hash = createHash("sha256");
   hash.update("docs-inputs-v2\0");
-  for (const file of [...new Set(files.split("\0").filter(Boolean))]
-    .filter((file) => !file.endsWith("_test.go") && !/\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file))
-    .sort()) {
-    hash.update(file + "\0");
-    try {
-      hash.update(await readFile(path.join(root, file)));
-    } catch (error) {
-      if (error?.code === "ENOENT") hash.update("<deleted>");
-      else throw error;
-    }
-    hash.update("\0");
-  }
+  await hashSourceFiles(hash, root, [...new Set(files.split("\0").filter(Boolean))]);
   for (const directory of ["apps/server", "apps/cli"]) {
     const cwd = path.join(root, directory);
     const go = JSON.parse(command(cwd, "go", ["env", "-json"]));
@@ -97,13 +118,9 @@ export async function docsInputKey(root, env = process.env) {
       if (!packageDirectory || names === undefined || !packageDirectory.startsWith(root + path.sep))
         throw new Error("Unknown local Go dependency");
       for (const name of names.split("|").filter(Boolean))
-        inputs.add(path.join(packageDirectory, name));
+        inputs.add(path.relative(root, path.join(packageDirectory, name)));
     }
-    for (const input of [...inputs].sort()) {
-      hash.update(path.relative(root, input) + "\0");
-      hash.update(await readFile(input));
-      hash.update("\0");
-    }
+    await hashFiles(hash, root, [...inputs]);
     // Go chooses a fresh compiler scratch directory for every env probe.
     // Its prefix-map target is stable and this path never reaches outputs.
     go.GOGCCFLAGS = go.GOGCCFLAGS.replace(

@@ -13,11 +13,12 @@ import (
 
 var (
 	ErrInvalid   = errors.New("invalid Scratchpad input")
-	ErrNotFound  = errors.New("Scratchpad item not found")
-	ErrConflict  = errors.New("Scratchpad item changed, reload it before saving")
-	ErrForbidden = errors.New("Scratchpad requires Workspace editor access")
+	ErrNotFound  = errors.New("could not find the Scratchpad item")
+	ErrConflict  = errors.New("the Scratchpad item changed, reload it before saving")
+	ErrForbidden = errors.New("workspace editor access is required for Scratchpad")
 )
 
+//nolint:revive // Huma uses the type name in the shared OpenAPI schema registry.
 type ScratchpadItem struct {
 	ID             string    `json:"id"`
 	WorkspaceID    string    `json:"workspace_id"`
@@ -36,6 +37,7 @@ type ScratchpadItem struct {
 	UpdatedAt      time.Time `json:"updated_at"`
 }
 
+//nolint:revive // Huma uses the type name in the shared OpenAPI schema registry.
 type ScratchpadInput struct {
 	WorkspaceID      string   `json:"workspace_id" minLength:"1"`
 	Text             string   `json:"text,omitempty" maxLength:"50000" doc:"Working note visible only to Workspace editors and admins"`
@@ -50,12 +52,14 @@ type ScratchpadInput struct {
 	ExpectedRevision int      `json:"expected_revision,omitempty" minimum:"1" doc:"Required when replacing an existing item"`
 }
 
+//nolint:revive // Huma uses the type name in the shared OpenAPI schema registry.
 type ScratchpadPlanChange struct {
 	ID               string `json:"id" minLength:"1"`
 	ExpectedRevision int    `json:"expected_revision" minimum:"1"`
 	PlannedDate      string `json:"planned_date" doc:"YYYY-MM-DD or empty to clear"`
 }
 
+//nolint:revive // Huma uses the type name in the shared OpenAPI schema registry.
 type ScratchpadPage struct {
 	Items []ScratchpadItem `json:"items"`
 	Total int              `json:"total"`
@@ -71,8 +75,14 @@ func validDate(value string) bool {
 	return err == nil && d.Year() > 0
 }
 
+func (in ScratchpadInput) hasContent() bool {
+	return strings.TrimSpace(in.Text) != "" || strings.TrimSpace(in.DraftText) != "" ||
+		in.SourceURL != "" || strings.TrimSpace(in.SourceExcerpt) != "" ||
+		len(in.MediaIDs) > 0 || len(in.ReferenceIDs) > 0
+}
+
 func (in ScratchpadInput) validate(id string) error {
-	if strings.TrimSpace(in.Text) == "" && strings.TrimSpace(in.DraftText) == "" && in.SourceURL == "" && strings.TrimSpace(in.SourceExcerpt) == "" && len(in.MediaIDs) == 0 && len(in.ReferenceIDs) == 0 {
+	if !in.hasContent() {
 		return fmt.Errorf("%w: add a note, draft or source", ErrInvalid)
 	}
 	if !validDate(in.PlannedDate) {
@@ -87,6 +97,10 @@ func (in ScratchpadInput) validate(id string) error {
 	if utf8.RuneCountInString(in.Text) > 50000 || utf8.RuneCountInString(in.DraftText) > 50000 || utf8.RuneCountInString(in.SourceExcerpt) > 50000 || utf8.RuneCountInString(in.SourceAuthor) > 500 || utf8.RuneCountInString(in.SourceURL) > 4096 {
 		return fmt.Errorf("%w: text or attribution exceeds the field limit", ErrInvalid)
 	}
+	return in.validateSourceIDs(id)
+}
+
+func (in ScratchpadInput) validateSourceIDs(id string) error {
 	for _, ids := range [][]string{in.MediaIDs, in.ReferenceIDs} {
 		if len(ids) > 32 {
 			return fmt.Errorf("%w: select up to 32 sources", ErrInvalid)

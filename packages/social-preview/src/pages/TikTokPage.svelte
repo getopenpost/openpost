@@ -49,20 +49,6 @@
 </div>
 
 <style>
-  .tiktok-page {
-    width: 100%;
-    min-height: 100dvh;
-  }
-
-  .tiktok-topbar {
-    position: sticky;
-    z-index: 20;
-    top: 0;
-    display: flex;
-    align-items: center;
-    background: var(--page-surface);
-  }
-
   .tiktok-brand {
     display: flex;
     align-items: center;

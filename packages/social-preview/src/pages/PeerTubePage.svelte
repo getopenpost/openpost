@@ -119,16 +119,6 @@
   }
 
   @container social-page (max-width: 40rem) {
-
-    .peertube :global(.brand) {
-      font-size: 19px;
-    }
-
-    .peertube :global(.brand svg) {
-      width: 27px;
-      height: 27px;
-    }
-
     .peertube :global(.search),
     .publish {
       display: none;

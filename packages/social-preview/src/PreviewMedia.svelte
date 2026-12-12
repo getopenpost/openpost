@@ -3,8 +3,7 @@
   import { previewEditing } from "./editing";
   import PreviewDocument from "./PreviewDocument.svelte";
   import PreviewVideo from "./PreviewVideo.svelte";
-  import ChevronLeft from "@lucide/svelte/icons/chevron-left";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import MediaNavigation from "./MediaNavigation.svelte";
   import FileText from "@lucide/svelte/icons/file-text";
   import Play from "@lucide/svelte/icons/play";
   import type { PreviewMedia, PreviewSegment } from "./model";
@@ -64,18 +63,10 @@
   const visiblePositions = $derived(
     media.slice(positionStart, positionStart + MAX_VISIBLE_POSITION_DOTS),
   );
-  const visibleGridMedia = $derived(media.slice(0, 4));
-  const visibleFacebookMedia = $derived(media.slice(0, 5));
   const galleryMedia = $derived(
     media.filter((item) => item.kind !== "document"),
   );
   const documents = $derived(media.filter((item) => item.kind === "document"));
-  const gridCount = $derived(Math.min(media.length, 4));
-  const facebookCount = $derived(Math.min(media.length, 5));
-
-  function go(delta: number) {
-    currentIndex = Math.min(Math.max(safeIndex + delta, 0), media.length - 1);
-  }
 </script>
 
 {#snippet mediaTile(item: PreviewMedia, extraClass = "", overflow = 0)}
@@ -138,26 +129,11 @@
     {@render mediaTile(active, "carousel-tile")}
     {#if media.length > 1}
       <span class="carousel-count">{safeIndex + 1}/{media.length}</span>
-      {#if safeIndex > 0}
-        <button
-          type="button"
-          class="carousel-button previous"
-          aria-label="Previous media"
-          onclick={() => go(-1)}
-        >
-          <ChevronLeft />
-        </button>
-      {/if}
-      {#if safeIndex < media.length - 1}
-        <button
-          type="button"
-          class="carousel-button next"
-          aria-label="Next media"
-          onclick={() => go(1)}
-        >
-          <ChevronRight />
-        </button>
-      {/if}
+      <MediaNavigation
+        index={safeIndex}
+        count={media.length}
+        onselect={(index) => (currentIndex = index)}
+      />
       <div class="carousel-dots" aria-label="Media position">
         {#each visiblePositions as item, offset (item.id)}
           {@const index = positionStart + offset}
@@ -189,27 +165,20 @@
       </div>
     {/each}
   </div>
-{:else if layout === "facebook"}
-  <div class={["facebook-media", `count-${facebookCount}`, className]}>
-    {#each visibleFacebookMedia as item, index (item.id)}
+{:else if layout === "facebook" || layout === "grid"}
+  {@const tiles = media.slice(0, layout === "facebook" ? 5 : 4)}
+  <div
+    class={[
+      layout === "facebook" ? "facebook-media" : "media-grid",
+      `count-${tiles.length}`,
+      className,
+    ]}
+  >
+    {#each tiles as item, index (item.id)}
       {@render mediaTile(
         item,
         `tile-${index + 1}`,
-        index === visibleFacebookMedia.length - 1
-          ? Math.max(0, media.length - 5)
-          : 0,
-      )}
-    {/each}
-  </div>
-{:else if layout === "grid"}
-  <div class={["media-grid", `count-${gridCount}`, className]}>
-    {#each visibleGridMedia as item, index (item.id)}
-      {@render mediaTile(
-        item,
-        `tile-${index + 1}`,
-        index === visibleGridMedia.length - 1
-          ? Math.max(0, media.length - 4)
-          : 0,
+        index === tiles.length - 1 ? media.length - tiles.length : 0,
       )}
     {/each}
   </div>
@@ -260,7 +229,6 @@
     background: #000;
   }
 
-
   .duration,
   .carousel-count {
     position: absolute;
@@ -302,39 +270,9 @@
     aspect-ratio: var(--carousel-ratio, 1);
   }
 
-  .carousel-button {
-    position: absolute;
-    z-index: 3;
-    top: 50%;
-    display: grid;
-    width: 2.5rem;
-    height: 2.5rem;
-    translate: 0 -50%;
-    place-items: center;
-    border: 0;
-    border-radius: 50%;
-    background: rgb(255 255 255 / 88%);
-    color: #161616;
-    cursor: pointer;
-  }
-
-  .carousel-button.previous {
-    left: 0.6rem;
-  }
-
-  .carousel-button.next {
-    right: 0.6rem;
-  }
-
-  .carousel-button:focus-visible,
   .carousel-dots button:focus-visible {
     outline: 2px solid var(--openpost-preview-accent-instagram);
     outline-offset: 2px;
-  }
-
-  .carousel-button :global(svg) {
-    width: 1.2rem;
-    height: 1.2rem;
   }
 
   .carousel-dots {
@@ -412,6 +350,7 @@
     background: #fff;
   }
 
+  .single-media .media-tile,
   .facebook-media.count-1 .media-tile {
     aspect-ratio: var(--media-ratio);
     max-height: 36rem;
@@ -432,14 +371,14 @@
     grid-column: 1 / 3;
   }
 
-  .facebook-media.count-4,
-  .facebook-media.count-5 {
+  .facebook-media.count-4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: repeat(2, minmax(0, 1fr));
     aspect-ratio: 1;
   }
 
   .facebook-media.count-5 {
+    aspect-ratio: 1;
     grid-template-columns: repeat(6, minmax(0, 1fr));
     grid-template-rows: repeat(2, minmax(0, 1fr));
   }
@@ -465,16 +404,6 @@
     font-weight: 600;
   }
 
-  .single-media .media-tile {
-    aspect-ratio: var(--media-ratio);
-    max-height: 36rem;
-  }
-
-  .single-media.layout-discord {
-    width: min(100%, 32rem);
-    border-radius: 0.5rem;
-  }
-
   .empty-media {
     display: grid;
     min-height: 18rem;
@@ -496,12 +425,6 @@
     font-size: 0.82rem;
   }
 
-  @media (pointer: coarse) {
-    .carousel-button {
-      width: 2.75rem;
-      height: 2.75rem;
-    }
-  }
   .attachment-gallery {
     display: grid;
     gap: 0.35rem;

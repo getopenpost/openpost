@@ -24,7 +24,7 @@
   import { platformNames } from "../model";
   import PlatformGlyph from "../PlatformGlyph.svelte";
   import PreviewAvatar from "../PreviewAvatar.svelte";
-  import type { PreviewModel, PreviewPlatformKey } from "../model";
+  import type { PreviewIdentity, PreviewModel, PreviewPlatformKey } from "../model";
 
   const navIcons = {
     home: Home,
@@ -51,6 +51,7 @@
     ghostRows,
     nativeContextPost,
     followRow,
+    profile,
     mobileNav,
     searchBox,
     brand,
@@ -103,6 +104,14 @@
       {/if}
     </footer>
   </article>
+{/snippet}
+
+{#snippet profile(identity: PreviewIdentity, size: number)}
+  <div class="profile">
+    <PreviewAvatar {identity} {size} /><span
+      ><strong>{identity.displayName}</strong><small>@{identity.handle.replace(/^@/u, "")}</small></span
+    >
+  </div>
 {/snippet}
 
 {#snippet followRow(name: string, account: string, tone: string)}
@@ -218,6 +227,8 @@
     padding: 0.8rem 1rem;
   }
 
+  :global(.preview-page .contact-row > i),
+  :global(.preview-page .context-post > i),
   .native-context-post header > i,
   .follow-row > i {
     display: grid;
@@ -455,6 +466,26 @@
     }
   }
 
+  .profile {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 32px;
+  }
+
+  .profile span {
+    min-width: 0;
+    display: grid;
+  }
+
+  .profile strong {
+    overflow-wrap: anywhere;
+  }
+
+  .profile small {
+    color: var(--native-muted);
+  }
+
   .brand {
     display: flex;
     gap: 8px;
@@ -466,6 +497,17 @@
   :global(.native-page) .brand :global(svg) {
     width: 30px;
     height: 30px;
+  }
+
+  @container social-page (max-width: 40rem) {
+    .brand {
+      font-size: 19px;
+    }
+
+    :global(.native-page) .brand :global(svg) {
+      width: 27px;
+      height: 27px;
+    }
   }
 
   .search {

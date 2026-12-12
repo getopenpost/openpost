@@ -265,6 +265,11 @@ func (s Service) restrictNetworks(ctx context.Context, actor workspaceaccess.Act
 		if c.ProfileID == "" || (profile != "" && c.ProfileID != profile) || len(networks) >= len(c.EnabledPlatforms) {
 			return nil
 		}
+		// An empty form key also selects a newly installed or rotated server
+		// key. Verify it against every active account before saving either change.
+		if s.ServerKey.ForWorkspace(workspace) != "" && c.ServerKeyFingerprint != s.ServerKey.Fingerprint() {
+			return nil
+		}
 		for _, n := range networks {
 			if !slices.Contains(c.EnabledPlatforms, n) {
 				return nil

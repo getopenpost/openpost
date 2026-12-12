@@ -900,7 +900,6 @@ export class OpenPostFabricAdapter {
 	}
 
 	/** The topmost visible, locked, non-group layer painted at a point. */
-	// fallow-ignore-next-line unused-class-member -- called from image-editor-canvas.svelte, which Fallow does not trace.
 	lockedLeafLayerIDAtPoint(point: SelectionPoint): string | null {
 		return this.lockedLeafAtPoint(point)?.id ?? null;
 	}
@@ -1033,7 +1032,6 @@ export class OpenPostFabricAdapter {
 		);
 	}
 
-	// fallow-ignore-next-line unused-class-member -- called from image-editor-canvas and crop-session.svelte.ts, which Fallow does not trace.
 	previewImageLayer(id: string, preview?: ImageEditorLayer): void {
 		if (!this.canvas || this.staticMode) return;
 		const object = this.objectByLayerID.get(id);
@@ -1098,7 +1096,6 @@ export class OpenPostFabricAdapter {
 		return mask;
 	}
 
-	// fallow-ignore-next-line unused-class-member -- called from image-editor-canvas.svelte, which Fallow does not trace.
 	rasterizeLayerAtPoint(
 		id: string,
 		point: SelectionPoint
@@ -1216,7 +1213,6 @@ export class OpenPostFabricAdapter {
 		return Boolean(this.interactiveCanvas()?.findTarget(event).target);
 	}
 
-	// fallow-ignore-next-line unused-class-member -- called from image-editor-canvas.svelte, which Fallow does not trace.
 	enterTextEditing(id: string): void {
 		if (this.readOnly || this.staticMode) return;
 		this.pendingTextEditingID = id;
@@ -1227,7 +1223,6 @@ export class OpenPostFabricAdapter {
 	 * Text tool click on an existing text layer: start editing it with the caret at the
 	 * pointer. Returns false when the pointer is not over an editable text layer.
 	 */
-	// fallow-ignore-next-line unused-class-member -- called from image-editor-canvas.svelte, which Fallow does not trace.
 	editTextAtPointer(event: PointerEvent): boolean {
 		const canvas = this.interactiveCanvas();
 		if (this.readOnly || !canvas) return false;

@@ -91,12 +91,31 @@ beforeEach(() => {
 		.spyOn(client, 'POST')
 		.mockResolvedValue({ data: run, response: new Response() } as never);
 });
-async function openLayout(workflow = initial) {
-	const screen = await render(
+
+function renderEditor(workflow = initial) {
+	return render(
 		Editor,
 		{ initial: workflow, accounts: [], connections: [] },
 		{ wrapper: QueryClientProvider, wrapperProps: { client: queryClient } }
 	);
+}
+
+async function openHistory(summary = run) {
+	// SAFETY: Both history endpoints return typed Run fixtures. A stale summary may precede the detail.
+	vi.mocked(client.GET).mockImplementation(
+		async (path) =>
+			({
+				data: path === '/workflow-run-summaries' ? [summary] : run,
+				response: new Response()
+			}) as never
+	);
+	const screen = await renderEditor();
+	await screen.getByRole('tab', { name: 'Runs', exact: true }).click();
+	return screen;
+}
+
+async function openLayout(workflow = initial) {
+	const screen = await renderEditor(workflow);
 	screen.container.style.height = '850px';
 	const node = screen.container.querySelector<HTMLElement>('.svelte-flow__node[data-id="parse"]')!;
 	await expect.element(node).toBeVisible();
@@ -215,14 +234,7 @@ afterEach(() => {
 });
 
 async function openSample() {
-	const screen = await render(
-		Editor,
-		{ initial, accounts: [], connections: [] },
-		{
-			wrapper: QueryClientProvider,
-			wrapperProps: { client: queryClient }
-		}
-	);
+	const screen = await renderEditor();
 	await screen.getByRole('button', { name: 'Test data', exact: true }).click();
 	return page.getByRole('dialog');
 }
@@ -265,14 +277,7 @@ it.each([{ width: 320, scheme: 'dark' }])(
 );
 
 async function openNodeSample(workflow = initial) {
-	const screen = await render(
-		Editor,
-		{ initial: workflow, accounts: [], connections: [] },
-		{
-			wrapper: QueryClientProvider,
-			wrapperProps: { client: queryClient }
-		}
-	);
+	const screen = await renderEditor(workflow);
 	await screen.getByRole('button', { name: /^Parse sample / }).click();
 	await page.getByRole('button', { name: 'Back to canvas', exact: true }).click();
 	await screen.getByRole('button', { name: 'Test data', exact: true }).click();
@@ -348,20 +353,7 @@ it.each([320, 1280])(
 		await page.viewport(width, 900);
 		const queued: Run = { ...run, mode: 'test', state: 'queued', revision: 1 };
 		run = { ...queued, state: 'succeeded', revision: 2 };
-		// SAFETY: The editor reads only the run list and run detail in this case; both fixtures satisfy their declared response shapes.
-		vi.mocked(client.GET).mockImplementation(
-			async (path) =>
-				({
-					data: path === '/workflow-run-summaries' ? [queued] : run,
-					response: new Response()
-				}) as never
-		);
-		const screen = await render(
-			Editor,
-			{ initial, accounts: [], connections: [] },
-			{ wrapper: QueryClientProvider, wrapperProps: { client: queryClient } }
-		);
-		await screen.getByRole('tab', { name: 'Runs', exact: true }).click();
+		const screen = await openHistory(queued);
 		await screen.getByRole('button', { name: /^Queued/ }).click();
 		await expect.element(screen.getByText('Workflow revision 1 · Test this step')).toBeVisible();
 		await expect.element(screen.getByText('Completed', { exact: true }).last()).toBeVisible();
@@ -422,20 +414,7 @@ it('explains retained child states under a cancelled run', async () => {
 			}
 		]
 	};
-	// SAFETY: Both history endpoints return the complete immutable run fixture; no other GET is used by this case.
-	vi.mocked(client.GET).mockImplementation(
-		async (path) =>
-			({
-				data: path === '/workflow-run-summaries' ? [run] : run,
-				response: new Response()
-			}) as never
-	);
-	const screen = await render(
-		Editor,
-		{ initial, accounts: [], connections: [] },
-		{ wrapper: QueryClientProvider, wrapperProps: { client: queryClient } }
-	);
-	await screen.getByRole('tab', { name: 'Runs', exact: true }).click();
+	const screen = await openHistory();
 	await screen.getByRole('button', { name: /^Cancelled/ }).click();
 	await expect
 		.element(
@@ -525,11 +504,7 @@ it.each(['test', 'preview'] as const)(
 		// SAFETY: This complete immutable Run is the declared response of the public execution fixture.
 		post.mockResolvedValue({ data: run, response: new Response() } as never);
 		const originalRun = structuredClone(run);
-		const screen = await render(
-			Editor,
-			{ initial: workflow, accounts: [], connections: [] },
-			{ wrapper: QueryClientProvider, wrapperProps: { client: queryClient } }
-		);
+		const screen = await renderEditor(workflow);
 		screen.container.style.height = '850px';
 		await screen.getByRole('button', { name: /^Parse sample / }).click();
 		if (mode === 'test')
@@ -581,23 +556,7 @@ it.each([
 	async ({ mode, label, width }) => {
 		await page.viewport(width, 900);
 		run = { ...run, mode, workflow_revision: 7 };
-		// SAFETY: These history requests return the complete typed Run fixture or its list.
-		vi.mocked(client.GET).mockImplementation(
-			async (path) =>
-				({
-					data: path === '/workflow-run-summaries' ? [run] : run,
-					response: new Response()
-				}) as never
-		);
-		const screen = await render(
-			Editor,
-			{ initial, accounts: [], connections: [] },
-			{
-				wrapper: QueryClientProvider,
-				wrapperProps: { client: queryClient }
-			}
-		);
-		await screen.getByRole('tab', { name: 'Runs', exact: true }).click();
+		const screen = await openHistory();
 		const card = screen.getByRole('button', { name: /^Completed/ });
 		await expect.element(card).toBeVisible();
 		await expect.element(card.getByText(label, { exact: true })).toBeVisible();

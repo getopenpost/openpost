@@ -151,10 +151,11 @@ func (h *OAuthHandler) fediverseCapabilityState(ctx context.Context, platformNam
 	return state
 }
 
-func (h *OAuthHandler) EnableZernio(api huma.API, key config.ZernioKey) {
+func (h *OAuthHandler) RegisterSelfHostedConnections(api huma.API, key config.ZernioKey) {
 	h.zernio = key
-	h.zernioAvailable = true
+	h.selfHostedConnections = true
 	h.RegisterZernio(api)
+	h.RegisterSlack(api)
 }
 
 func (h *OAuthHandler) ListProviders(api huma.API) {
@@ -171,7 +172,11 @@ func (h *OAuthHandler) ListProviders(api huma.API) {
 			if err := requireWorkspaceLevel(ctx, h.db, input.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead); err != nil {
 				return nil, err
 			}
-			if h.zernioAvailable && publishingconnections.AuthorizeManagement(ctx, h.db, workspaceActor(ctx, middleware.GetUserID(ctx)), input.WorkspaceID) == nil {
+			if h.selfHostedConnections && publishingconnections.AuthorizeManagement(ctx, h.db, workspaceActor(ctx, middleware.GetUserID(ctx)), input.WorkspaceID) == nil {
+				if _, ok := h.provider("slack"); ok {
+					slack := ProviderInfo{Platform: "slack", DisplayName: "Slack", AuthMode: "bot", Description: "Connect a channel with a Slack bot token.", Capabilities: []string{"Channel messages", "Scheduling"}}
+					infos = append(infos, applyProviderAvailabilityReadiness(ctx, h.readiness, []ProviderInfo{slack})...)
+				}
 				configured, err := publishingconnections.Configured(ctx, h.db, input.WorkspaceID)
 				if err != nil {
 					return nil, huma.Error500InternalServerError("failed to read publishing connections")

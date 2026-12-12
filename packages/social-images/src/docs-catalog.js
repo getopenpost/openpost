@@ -1643,6 +1643,38 @@ export const docsPageCatalog = Object.freeze([
     }
   },
   {
+    "page": "self-hosting/integrations/slack.mdx",
+    "title": "Slack",
+    "description": "Connect a Slack channel to a self-hosted OpenPost workspace with a bot token or Zernio.",
+    "route": "/self-hosting/integrations/slack",
+    "agentRepresentation": {
+      "membership": "ordinary"
+    },
+    "agentDiscovery": {
+      "membership": "unlisted"
+    },
+    "agentCorpus": {
+      "membership": "included",
+      "section": "self-hosting"
+    }
+  },
+  {
+    "page": "self-hosting/integrations/snapchat.mdx",
+    "title": "Snapchat",
+    "description": "Check Public Profile eligibility and prepare a Saved Story or Spotlight for Zernio.",
+    "route": "/self-hosting/integrations/snapchat",
+    "agentRepresentation": {
+      "membership": "ordinary"
+    },
+    "agentDiscovery": {
+      "membership": "unlisted"
+    },
+    "agentCorpus": {
+      "membership": "included",
+      "section": "self-hosting"
+    }
+  },
+  {
     "page": "self-hosting/integrations/telegram.mdx",
     "title": "Telegram",
     "description": "Connect a Telegram channel or group to your self-hosted instance through one instance-owned bot.",
@@ -1707,6 +1739,22 @@ export const docsPageCatalog = Object.freeze([
     }
   },
   {
+    "page": "self-hosting/integrations/whatsapp.mdx",
+    "title": "WhatsApp Business",
+    "description": "Reply to existing WhatsApp Business conversations through Zernio on a self-hosted server.",
+    "route": "/self-hosting/integrations/whatsapp",
+    "agentRepresentation": {
+      "membership": "ordinary"
+    },
+    "agentDiscovery": {
+      "membership": "unlisted"
+    },
+    "agentCorpus": {
+      "membership": "included",
+      "section": "self-hosting"
+    }
+  },
+  {
     "page": "self-hosting/integrations/x.mdx",
     "title": "X",
     "description": "Set up X OAuth 2.0 user authentication so a workspace can publish to X from your instance.",
@@ -1740,8 +1788,8 @@ export const docsPageCatalog = Object.freeze([
   },
   {
     "page": "self-hosting/integrations/zernio.mdx",
-    "title": "Publish through Zernio",
-    "description": "Connect selected accounts from 12 networks with one Zernio key on a self-hosted OpenPost server.",
+    "title": "Connect accounts through Zernio",
+    "description": "Set up publishing, analytics, comments, reviews and messages with one API key on a self-hosted server.",
     "route": "/self-hosting/integrations/zernio",
     "agentRepresentation": {
       "membership": "ordinary"

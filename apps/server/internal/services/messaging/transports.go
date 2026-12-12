@@ -132,7 +132,7 @@ func (s *Service) repairStreamGap(ctx context.Context, account models.SocialAcco
 		if err != nil {
 			return err
 		}
-		if err = s.ApplyProviderEvents(ctx, account.ID, platform.FetchMessageEventsResult{Conversations: snapshot.Conversations}); err != nil {
+		if err = s.ApplyProviderEvents(ctx, account.ID, platform.FetchMessageEventsResult{Conversations: snapshot.Conversations, DeletedMessages: snapshot.DeletedMessages}); err != nil {
 			return err
 		}
 		if snapshot.NextCursor == "" {

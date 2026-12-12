@@ -2,6 +2,7 @@ package zernio
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -112,10 +113,23 @@ func (f *Features) GetReview(ctx context.Context, _ string, account, id string) 
 	return f.review(ctx, http.MethodGet, account, id, nil)
 }
 
+// The review worker only releases a pending write for a definite rejection.
+// Keep the original sentinel for the caller and leave uncertain errors intact.
+func reviewWriteError(err error) error {
+	switch {
+	case errors.Is(err, ErrUnauthorized):
+		return errors.Join(err, platform.NewHTTPError(http.StatusUnauthorized, nil, nil))
+	case errors.Is(err, ErrForbidden):
+		return errors.Join(err, platform.NewHTTPError(http.StatusForbidden, nil, nil))
+	default:
+		return err
+	}
+}
+
 func (f *Features) SetReviewReply(ctx context.Context, _ string, account, id, text string) (inboxactivity.ReviewReply, error) {
 	r, err := f.review(ctx, http.MethodPost, account, id, map[string]string{"text": text})
 	if err != nil {
-		return inboxactivity.ReviewReply{}, err
+		return inboxactivity.ReviewReply{}, reviewWriteError(err)
 	}
 	reply := r.Subject.Review.OwnerReply
 	if reply == nil || reply.Text != text {
@@ -126,11 +140,11 @@ func (f *Features) SetReviewReply(ctx context.Context, _ string, account, id, te
 
 func (f *Features) DeleteReviewReply(ctx context.Context, _ string, account, id string) error {
 	if f.network != "googlebusiness" {
-		return ErrForbidden
+		return reviewWriteError(ErrForbidden)
 	}
 	r, err := f.review(ctx, http.MethodDelete, account, id, nil)
 	if err != nil {
-		return err
+		return reviewWriteError(err)
 	}
 	if r.Subject.Review.OwnerReply != nil {
 		return errResponse

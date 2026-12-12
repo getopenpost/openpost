@@ -10,6 +10,7 @@ const webpQuality = 0.84;
 const images = [
   ...[
     "main",
+    "readme-hero",
     "calendar",
     "analytics",
     "accounts",
@@ -43,6 +44,7 @@ const images = [
     "video-transcript",
     "video-export",
     "connect-instagram",
+    "setup-zernio",
     "connect-bluesky",
     "connect-mastodon",
     "connect-pixelfed",
@@ -61,7 +63,6 @@ const images = [
       width: 2880,
     })),
   ),
-  { name: "readme-hero-dark", width: 2880 },
   ...[768, 1536].flatMap((width) =>
     ["light", "dark"].map((scheme) => ({
       name: `main-${scheme}`,
@@ -89,7 +90,7 @@ const images = [
   ),
 ];
 
-export async function optimizeReadmeImages() {
+export async function optimizeReadmeImages(selection = images) {
   // Honor the same browser override as the app browser suites: some hosts
   // cannot run Playwright's bundled headless shell (missing system
   // libraries) and provide Chromium another way.
@@ -103,7 +104,7 @@ export async function optimizeReadmeImages() {
 
   try {
     const page = await browser.newPage();
-    for (const image of images) {
+    for (const image of selection) {
       const source = await readFile(path.join(screenshotDirectory, `${image.name}.png`));
       const output = await encodeWebp(page, source, image.width);
       await writeFile(
@@ -161,5 +162,9 @@ async function encodeWebp(page, source, maxWidth) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await optimizeReadmeImages();
+  await optimizeReadmeImages(
+    process.argv.includes("--thread")
+      ? images.filter(({ name }) => /^(main|readme-hero)-/.test(name))
+      : images,
+  );
 }

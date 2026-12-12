@@ -35,11 +35,11 @@
 	let {
 		workspaceId,
 		active,
-		notes,
+		notes: tentativeNotes,
 		title,
 		selecting = $bindable(),
 		linkDraft,
-		drafts = []
+		drafts: standaloneDrafts = []
 	}: {
 		workspaceId: string;
 		active: boolean;
@@ -116,6 +116,12 @@
 				: [];
 		})
 	);
+	// A schedule can appear while the draft list still holds the old tentative date.
+	const fixed = $derived(new Set(commitments.map((c) => c.id)));
+	const notes = $derived(
+		tentativeNotes.filter((note) => !note.publication_id || !fixed.has(note.publication_id))
+	);
+	const drafts = $derived(standaloneDrafts.filter((draft) => !fixed.has(draft.id)));
 	const dateLabel = (
 		date: string,
 		options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
@@ -145,13 +151,9 @@
 	);
 	let partialUndo: DayChange[] = [];
 	function propose() {
-		const fixed = new Set(commitments.map((c) => c.id));
 		proposal = proposeDates({
 			notes,
-			candidates: planCandidates(
-				notes,
-				drafts.filter((d) => !fixed.has(d.id))
-			),
+			candidates: planCandidates(notes, drafts),
 			dates: dates.map((d) => d.toString()),
 			today: now,
 			scheduled: commitments.map((c) => c.date),

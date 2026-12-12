@@ -3,6 +3,7 @@ import { execute } from "./database";
 import { expect, test } from "@playwright/test";
 import {
   authenticatePage,
+  createPublication,
   createWorkspace,
   registerUser,
   composerDestinations,
@@ -14,7 +15,7 @@ test.describe("destination order", () => {
   test("composer destination order survives edits, reload and inventory return", async ({
     page,
     request,
-  }, testInfo) => {
+  }) => {
     test.setTimeout(60_000);
     const auth = await registerUser(request, `destination-order-${randomUUID()}@example.com`);
     const workspace = await createWorkspace(request, auth.token, "Destination ordering");
@@ -33,22 +34,13 @@ test.describe("destination order", () => {
     );
     const headers = { Authorization: `Bearer ${auth.token}` };
     let expectedIDs = accounts.map((account) => account.id);
-    const created = await request.post("/api/v1/publications", {
-      headers,
-      data: {
-        workspace_id: workspace.id,
-        title: "Audit destination order",
-        intent: "post",
-        content_profile: "short_text",
-        source_text: "Audit original text",
-        segments: [{ body: "Audit original text" }],
-        renditions: accounts.map((account) => ({
-          social_account_id: account.id,
-        })),
-      },
+    const original = "Audit original text";
+    const publication = await createPublication(request, auth.token, workspace.id, original, {
+      title: "Audit destination order",
+      intent: "post",
+      segments: [{ body: original }],
+      renditions: accounts.map((account) => ({ social_account_id: account.id })),
     });
-    expect(created.ok(), await created.text()).toBe(true);
-    const publication = await created.json();
     const path = `/api/v1/publications/${publication.id}`;
     await page.route("**/api/v1/capabilities/resolve", (route) =>
       route.fulfill({
@@ -178,7 +170,7 @@ test.describe("destination order", () => {
 test.describe("editable previews", () => {
   test.use({ hasTouch: true });
 
-  test(`account previews edit independently`, async ({ page, request }, info) => {
+  test(`account previews edit independently`, async ({ page, request }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width: 1280, height: 1000 });
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
@@ -308,32 +300,22 @@ test.describe("editable previews", () => {
     );
     const headers = { Authorization: `Bearer ${auth.token}` };
     const shared = "Shared introduction https://shared.example/start";
-    const created = await request.post("/api/v1/publications", {
-      headers,
-      data: {
-        workspace_id: workspace.id,
-        title: "Preview flow",
-        content_profile: "short_text",
-        source_text: shared,
-        segments: [
-          {
-            body: shared,
-            settings: {
-              link: {
-                destinations: Object.fromEntries(
-                  accounts.map((account) => [account.id, { mode: "post" }]),
-                ),
-              },
+    const publication = await createPublication(request, auth.token, workspace.id, shared, {
+      title: "Preview flow",
+      segments: [
+        {
+          body: shared,
+          settings: {
+            link: {
+              destinations: Object.fromEntries(
+                accounts.map((account) => [account.id, { mode: "post" }]),
+              ),
             },
           },
-        ],
-        renditions: accounts.map((account) => ({
-          social_account_id: account.id,
-        })),
-      },
+        },
+      ],
+      renditions: accounts.map((account) => ({ social_account_id: account.id })),
     });
-    expect(created.ok(), await created.text()).toBe(true);
-    const publication = await created.json();
     const url = `/publications/${publication.id}?workspace_id=${workspace.id}`;
     await authenticatePage(page, auth.token);
     await page.goto(url);
@@ -667,19 +649,12 @@ test.describe("editable previews", () => {
         },
       }),
     );
-    const created = await request.post("/api/v1/publications", {
-      headers: { Authorization: `Bearer ${auth.token}` },
-      data: {
-        workspace_id: workspace.id,
-        title: "Skipped flow",
-        content_profile: "short_text",
-        source_text: "Shared launch note",
-        segments: [{ body: "Shared launch note" }],
-        renditions: accounts.map((account) => ({ social_account_id: account.id })),
-      },
+    const shared = "Shared launch note";
+    const publication = await createPublication(request, auth.token, workspace.id, shared, {
+      title: "Skipped flow",
+      segments: [{ body: shared }],
+      renditions: accounts.map((account) => ({ social_account_id: account.id })),
     });
-    expect(created.ok(), await created.text()).toBe(true);
-    const publication = await created.json();
     await authenticatePage(page, auth.token);
     await page.goto(`/publications/${publication.id}?workspace_id=${workspace.id}`);
 

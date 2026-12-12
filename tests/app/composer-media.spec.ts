@@ -14,11 +14,10 @@ import { readFile } from "node:fs/promises";
 import { type components } from "@openpost/api-contract";
 
 test.describe("account media", () => {
-  // Real media, capabilities and draft persistence. Synthetic accounts never publish.
   test("account media controls preserve shared attachments and survive reload", async ({
     page,
     request,
-  }, info) => {
+  }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 1280, height: 1000 });
     const errors: string[] = [];
@@ -66,28 +65,22 @@ test.describe("account media", () => {
       expect(response.ok(), await response.text()).toBe(true);
       media.push(await response.json());
     }
-    const created = await request.post("/api/v1/publications", {
-      headers,
-      data: {
-        workspace_id: workspace.id,
-        title: "Account media regression",
-        content_profile: "thread",
-        source_text: "Shared first",
-        segments: [
-          {
-            body: "Shared first",
-            media: [{ media_id: media[0].id, alt_text: "Shared orange photo" }],
-          },
-          {
-            body: "Shared second",
-            media: [{ media_id: media[1].id, alt_text: "Shared green photo" }],
-          },
-        ],
-        renditions: accounts.map((account) => ({ social_account_id: account.id })),
-      },
+    const firstBody = "Shared first";
+    const publication = await createPublication(request, auth.token, workspace.id, firstBody, {
+      title: "Account media regression",
+      contentProfile: "thread",
+      segments: [
+        {
+          body: firstBody,
+          media: [{ media_id: media[0].id, alt_text: "Shared orange photo" }],
+        },
+        {
+          body: "Shared second",
+          media: [{ media_id: media[1].id, alt_text: "Shared green photo" }],
+        },
+      ],
+      renditions: accounts.map((account) => ({ social_account_id: account.id })),
     });
-    expect(created.ok(), await created.text()).toBe(true);
-    const publication = await created.json();
     const read = async () =>
       await (await request.get(`/api/v1/publications/${publication.id}`, { headers })).json();
     const tab = (index: number) => page.locator(`#composer-destination-${accounts[index].id}`);
@@ -168,7 +161,6 @@ test.describe("account media", () => {
           ).segments[0].media,
       )
       .toEqual([]);
-    // Add media always opens acquisition, even with another attachment present.
     await page.getByRole("button", { name: "Add media", exact: true }).click();
     const picker = page.getByRole("dialog");
     await picker.getByRole("tab", { name: "Library", exact: true }).click();
@@ -264,8 +256,6 @@ test.describe("account media", () => {
 });
 
 test.describe("alt text failure", () => {
-  // Automatic captioning is best effort. A provider failure belongs to the media
-  // editor, not to a persistent page toast that covers composer controls.
   test("a failed automatic alt text draft stays inside the media editor", async ({
     page,
     request,
@@ -291,19 +281,13 @@ test.describe("alt text failure", () => {
       },
     });
     expect(uploaded.ok(), await uploaded.text()).toBeTruthy();
-    const created = await request.post("/api/v1/publications", {
-      headers,
-      data: {
-        workspace_id: workspace.id,
-        title: "Alt text failure",
-        content_profile: "image_post",
-        source_text: "A calm launch photo",
-        segments: [{ body: "A calm launch photo" }],
-        renditions: [{ social_account_id: accountID }],
-      },
+    const body = "A calm launch photo";
+    const publication = await createPublication(request, auth.token, workspace.id, body, {
+      title: "Alt text failure",
+      contentProfile: "image_post",
+      segments: [{ body }],
+      renditions: [{ social_account_id: accountID }],
     });
-    expect(created.ok(), await created.text()).toBeTruthy();
-    const publication = await created.json();
     let captionAttempts = 0;
     await page.route("**/api/v1/media/*/alt-text/generate", (route) => {
       captionAttempts += 1;
@@ -325,7 +309,6 @@ test.describe("alt text failure", () => {
     ).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('[data-sonner-toast][data-type="error"]')).toHaveCount(0);
 
-    // The failure must not intercept the composer's own actions.
     await page.locator(`#composer-destination-${accountID}`).click();
     await expect(
       page
@@ -394,19 +377,18 @@ test.describe("cover handoff", () => {
     });
     expect(upload.ok(), await upload.text()).toBeTruthy();
     const video = await upload.json();
-    const created = await request.post("/api/v1/publications", {
-      headers,
-      data: {
-        workspace_id: workspace.id,
+    const publication = await createPublication(
+      request,
+      auth.token,
+      workspace.id,
+      "Keep my actual product demo.",
+      {
         title: "A real product demo",
-        content_profile: "video_post",
-        source_text: "Keep my actual product demo.",
+        contentProfile: "video_post",
         social_account_ids: accounts,
-        media: [{ media_id: video.id }],
+        mediaIDs: [video.id],
       },
-    });
-    expect(created.ok(), await created.text()).toBeTruthy();
-    const publication = await created.json();
+    );
     let control = "media_picker";
     await page.route("**/api/v1/capabilities/resolve", (route) =>
       route.fulfill({
@@ -463,7 +445,7 @@ test.describe("cover handoff", () => {
   test("an edited source frame returns only to its destination cover and survives reload", async ({
     page,
     request,
-  }, testInfo) => {
+  }) => {
     test.setTimeout(180_000);
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -598,7 +580,7 @@ test.describe("media reports", () => {
     test(`saved publication media stays editable (${outputProfile}, ${count}, destination only: ${destinationOnly})`, async ({
       page,
       request,
-    }, testInfo) => {
+    }) => {
       const auth = await registerUser(request, `media-reports-${randomUUID()}@example.com`);
       const workspace = await createWorkspace(request, auth.token, "Media reports");
       const created = await createPublication(

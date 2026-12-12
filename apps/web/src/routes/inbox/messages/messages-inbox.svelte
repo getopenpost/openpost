@@ -22,6 +22,7 @@
 	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
 	import { InboxMessageQueryError, inboxQueryAPI } from '#lib/query/inbox.ts';
 	import { mergeInboxMessages } from '#lib/query/inbox-message-cache.ts';
+	import { notificationInbox } from '#lib/stores/notifications.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocaleTag } from '#lib/i18n.ts';
@@ -354,7 +355,13 @@
 	};
 
 	async function markConversationRead(conversation: Conversation) {
-		if (!workspaceId || conversation.unread_count === 0) return;
+		if (!workspaceId || !workspaceCtx.currentWorkspace?.can_edit) return;
+		// Read state is shared, but another team member cannot clear this actor's bell.
+		if (
+			!conversation.unread_count &&
+			!notificationInbox.mayHaveUnreadMessage(workspaceId, conversation.id)
+		)
+			return;
 		const view = captureConversationMutationView(conversation.id);
 		const { error: apiError, response } = await client.POST('/messages/{conversation_id}/state', {
 			params: { path: { conversation_id: conversation.id } },
@@ -367,6 +374,7 @@
 			}
 			return;
 		}
+		void notificationInbox.reconcileInboxRead(view);
 		const reconciled = await reconcileQueryMutation(queryClient, view.session, {
 			cancel: [{ queryKey: inboxQueryKeys.conversationsRoot(view.workspaceID) }],
 			reconcile: () =>
@@ -471,6 +479,7 @@
 				return;
 			}
 			operation.complete();
+			void notificationInbox.reconcileInboxRead(view);
 			const queryKey = inboxQueryKeys.messages(view.workspaceID, view.conversationID, {
 				limit: 200
 			});

@@ -30,6 +30,62 @@ func notificationsTestDB(t *testing.T) *bun.DB {
 	return db
 }
 
+func TestPublicationResultNotificationDelivery(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		preferences Preferences
+		failed      []string
+		wantInApp   string
+		wantEmails  int64
+	}{
+		{name: "success is quiet by default"},
+		{
+			name:        "success with in-app opt-in",
+			preferences: Preferences{TypePostPublished: {InApp: true, EmailFrequency: EmailFrequencyOff}},
+			wantInApp:   TypePostPublished,
+		},
+		{
+			name:        "success with email only",
+			preferences: Preferences{TypePostPublished: {InApp: false, EmailFrequency: EmailFrequencyImmediate}},
+			wantEmails:  1,
+		},
+		{
+			name:       "partial failure still alerts by default",
+			failed:     []string{"LinkedIn"},
+			wantInApp:  TypePublishFailed,
+			wantEmails: 1,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := t.Context()
+			db := notificationsTestDB(t)
+			service := NewService(db, Options{EmailDelivery: &recordingNotificationSender{}})
+			if tt.preferences != nil {
+				_, err := service.UpdatePreferences(ctx, "user-1", tt.preferences)
+				require.NoError(t, err)
+			}
+			outcome, err := NewPublicationResultOutcome(PublicationResultFacts{
+				RecipientUserID: "user-1", WorkspaceID: "workspace-1", PublicationID: "post-1", DeliveryID: "delivery-1",
+				SuccessfulDestinations: []string{"Bluesky"}, FailedDestinations: tt.failed,
+			})
+			require.NoError(t, err)
+			require.NoError(t, service.Record(ctx, outcome))
+
+			page, err := service.List(ctx, "user-1", "workspace-1", "", "", 10)
+			require.NoError(t, err)
+			if tt.wantInApp == "" {
+				require.Empty(t, page.Items)
+			} else {
+				require.Len(t, page.Items, 1)
+				require.Equal(t, tt.wantInApp, page.Items[0].Type)
+			}
+			jobs, err := db.NewSelect().Model((*models.Job)(nil)).Where("type = ?", JobTypeEmailDelivery).Count(ctx)
+			require.NoError(t, err)
+			require.Equal(t, tt.wantEmails, jobs)
+		})
+	}
+}
+
 func TestOptionalProducerRechecksMuteWhenCreateReplaceOrEndRacesIt(t *testing.T) {
 	for _, action := range []string{"create", "replace", "end"} {
 		t.Run(action, func(t *testing.T) {

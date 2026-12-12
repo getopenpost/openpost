@@ -21,15 +21,23 @@ type topicPolicy struct {
 	materialize func(semanticOutcome) (createInput, error)
 }
 
+type inAppPolicy int
+
+const (
+	inAppOptIn inAppPolicy = iota
+	inAppDefaultOn
+	inAppRequired
+)
+
 var topicCatalogue = []topicPolicy{
-	newOptionalTopic(TypePostReview, "publishing", false, EmailFrequencyImmediate, materializePostReview),
-	newOptionalTopic(TypePostPublished, "publishing", false, EmailFrequencyOff, materializePublicationOutcome),
-	newOptionalTopic(TypePublishFailed, "publishing", true, EmailFrequencyImmediate, materializePublicationOutcome),
-	newOptionalTopic(TypeAccountNeedsAttention, "publishing", true, EmailFrequencyOff, materializeAccountAttentionOutcome),
-	newOptionalTopic(TypeWorkflowApproval, "publishing", false, EmailFrequencyOff, materializeWorkflowApproval),
-	newOptionalTopic(TypeNewEngagement, "conversations", false, EmailFrequencyOff, materializeEngagementOutcome),
-	newOptionalTopic(TypeNewMessage, "conversations", false, EmailFrequencyOff, materializeMessageOutcome),
-	newOptionalTopic(TypeReplyFailed, "conversations", true, EmailFrequencyImmediate, materializeReplyFailedOutcome),
+	newOptionalTopic(TypePostReview, "publishing", inAppDefaultOn, EmailFrequencyImmediate, materializePostReview),
+	newOptionalTopic(TypePostPublished, "publishing", inAppOptIn, EmailFrequencyOff, materializePublicationOutcome),
+	newOptionalTopic(TypePublishFailed, "publishing", inAppRequired, EmailFrequencyImmediate, materializePublicationOutcome),
+	newOptionalTopic(TypeAccountNeedsAttention, "publishing", inAppRequired, EmailFrequencyOff, materializeAccountAttentionOutcome),
+	newOptionalTopic(TypeWorkflowApproval, "publishing", inAppDefaultOn, EmailFrequencyOff, materializeWorkflowApproval),
+	newOptionalTopic(TypeNewEngagement, "conversations", inAppDefaultOn, EmailFrequencyOff, materializeEngagementOutcome),
+	newOptionalTopic(TypeNewMessage, "conversations", inAppDefaultOn, EmailFrequencyOff, materializeMessageOutcome),
+	newOptionalTopic(TypeReplyFailed, "conversations", inAppRequired, EmailFrequencyImmediate, materializeReplyFailedOutcome),
 	newTransactionalTopic(TypeWorkspaceInvite, "workspace", materializeWorkspaceInvitationOutcome),
 	newTransactionalTopic(TypeOwnershipTransfer, "account", materializeOwnershipTransferOutcome),
 	newTransactionalTopic(TypeSecurityAction, "account", materializeRequiredAccountOutcome),
@@ -37,12 +45,12 @@ var topicCatalogue = []topicPolicy{
 	newTransactionalTopic(TypeCriticalBilling, "account", materializeRequiredAccountOutcome),
 }
 
-func newOptionalTopic(id, group string, critical bool, defaultEmail EmailFrequency, materialize func(semanticOutcome) (createInput, error)) topicPolicy {
+func newOptionalTopic(id, group string, inApp inAppPolicy, defaultEmail EmailFrequency, materialize func(semanticOutcome) (createInput, error)) topicPolicy {
 	return topicPolicy{materialize: materialize, definition: TopicDefinition{
 		ID: id, Group: group, PresentationKey: "notifications.event." + id,
-		CriticalInApp: critical, InAppMutable: !critical, EmailMutable: true, MuteApplies: true,
+		CriticalInApp: inApp == inAppRequired, InAppMutable: inApp != inAppRequired, EmailMutable: true, MuteApplies: true,
 		EmailFrequencies:  []EmailFrequency{EmailFrequencyOff, EmailFrequencyImmediate, EmailFrequencyDaily},
-		DefaultPreference: ChannelPreference{InApp: true, EmailFrequency: defaultEmail},
+		DefaultPreference: ChannelPreference{InApp: inApp != inAppOptIn, EmailFrequency: defaultEmail},
 	}}
 }
 

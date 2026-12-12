@@ -6,6 +6,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/inboxchanges"
+	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -38,11 +39,23 @@ func (s *Service) MarkAllRead(ctx context.Context, actor Actor, input Query) (in
 			Where("id IN (?)", matching).Returning("id, deleted_at").Scan(ctx, &changed); err != nil {
 			return err
 		}
-		events := make([]inboxchanges.Change, len(changed))
-		for i, item := range changed {
-			events[i] = inboxchanges.Change{Kind: "engagement", EngagementID: item.ID, Deleted: !item.DeletedAt.IsZero()}
-		}
-		return inboxchanges.Append(ctx, tx, input.WorkspaceID, events...)
+		return recordEngagementStateChanges(ctx, tx, actor, input.WorkspaceID, changed, true)
 	})
 	return len(changed), err
+}
+
+func recordEngagementStateChanges(ctx context.Context, tx bun.Tx, actor Actor, workspaceID string, items []models.EngagementItem, markRead bool) error {
+	events := make([]inboxchanges.Change, len(items))
+	ids := make([]string, len(items))
+	for i, item := range items {
+		events[i] = inboxchanges.Change{Kind: "engagement", EngagementID: item.ID, Deleted: !item.DeletedAt.IsZero()}
+		ids[i] = item.ID
+	}
+	if err := inboxchanges.Append(ctx, tx, workspaceID, events...); err != nil {
+		return err
+	}
+	if markRead {
+		return notifications.MarkEngagementRead(ctx, tx, actor.UserID, workspaceID, ids)
+	}
+	return nil
 }

@@ -94,7 +94,8 @@ test.describe("inbox mentions and reviews", () => {
     request,
   }) => {
     test.setTimeout(180_000);
-    const auth = await registerUser(request, `activity-${randomUUID()}@example.com`);
+    const email = `activity-${randomUUID()}@example.com`;
+    const auth = await registerUser(request, email);
     const workspace = await createWorkspace(request, auth.token, "Account activity");
     const account = randomUUID();
     const blueskyAccount = randomUUID();
@@ -117,6 +118,9 @@ test.describe("inbox mentions and reviews", () => {
       INSERT INTO account_features(social_account_id,workspace_id,feature,enabled,decided_at) VALUES(${quote(account)},${quote(workspace.id)},'engagement',true,CURRENT_TIMESTAMP);
       INSERT INTO engagement_items(id,workspace_id,social_account_id,platform,remote_id,kind,subject_json,body,can_reply,last_seen_at) VALUES(${quote(review)},${quote(workspace.id)},${quote(account)},'googlebusiness','accounts/1/locations/2/reviews/3','review',${quote(subject)},'',true,CURRENT_TIMESTAMP);
       ${[mention, anotherMention].map((id, index) => `INSERT INTO engagement_items(id,workspace_id,social_account_id,platform,remote_id,kind,subject_json,body,author_name,can_reply,last_seen_at) VALUES(${quote(id)},${quote(workspace.id)},${quote(blueskyAccount)},'bluesky',${quote(id)},'mention',${quote(JSON.stringify({ kind: "post", remote_id: id }))},${quote(`Native mention ${index + 1}`)},'Alice',true,CURRENT_TIMESTAMP);`).join("\n")}
+      INSERT INTO user_notifications (id,user_id,workspace_id,type,title,body,payload_json,created_at)
+      SELECT gen_random_uuid(),users.id,${quote(workspace.id)},'new_engagement','New activity','',jsonb_build_object('engagement_id',activity.id),now()
+      FROM users CROSS JOIN (VALUES (${quote(review)}),(${quote(mention)})) AS activity(id) WHERE email=${quote(email)};
     `);
     await authenticatePage(page, auth.token);
     const errors: string[] = [];
@@ -135,6 +139,8 @@ test.describe("inbox mentions and reviews", () => {
     await page.reload();
     const reviewRow = page.locator(`[data-engagement-id="${review}"]`);
     const mentionRow = page.locator(`[data-engagement-id="${mention}"]`);
+    const bell = page.getByTestId("app-sidebar").getByTestId("sidebar-notifications");
+    await expect(bell).toHaveAccessibleName("Notifications, 2 unread");
     await expect(reviewRow.getByRole("heading", { name: "Anonymous reviewer" })).toBeVisible();
     await expect(reviewRow.getByText("Rating without written feedback")).toBeVisible();
     await expect(reviewRow.getByText("Rating: 5/5")).toBeVisible();
@@ -165,6 +171,7 @@ test.describe("inbox mentions and reviews", () => {
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Mark all read", exact: true }).click();
     await expect(page.getByText("Marked 1 matching item as read.")).toBeVisible();
+    await expect(bell).toHaveAccessibleName("Notifications, 1 unread");
     const stored = await request.get(`/api/v1/engagement?workspace_id=${workspace.id}`, {
       headers: { Authorization: `Bearer ${auth.token}` },
     });

@@ -27,6 +27,7 @@
 	import { inboxQueryAPI } from '#lib/query/inbox.ts';
 	import { settleQueryMutationSession } from '#lib/query/authorization-boundary.ts';
 	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
+	import { notificationInbox } from '#lib/stores/notifications.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toUserMessage } from '#lib/errors.ts';
@@ -394,6 +395,7 @@
 			} = await client.POST('/engagement/read', { body: filters });
 			if (!settleQueryMutationSession(view.session, response)) return;
 			if (apiError || !data) throw new Error('bulk read failed');
+			void notificationInbox.reconcileInboxRead(view);
 			await reconcileQueryMutation(queryClient, view.session, {
 				cancel: [{ queryKey: inboxQueryKeys.engagementRoot(view.workspaceID) }],
 				invalidate: [{ queryKey: inboxQueryKeys.engagementRoot(view.workspaceID) }]
@@ -416,7 +418,7 @@
 		item: EngagementItem,
 		state: { read?: boolean; archived?: boolean },
 		announce = true,
-		scope?: EngagementMutationScope
+		scope?: EngagementMutationScope & { action: ProviderAction }
 	) {
 		const view = scope ?? captureEngagementMutationView(item.id, unreadOnly);
 		if (!view.workspaceID || (!scope && engagementAllDisabled)) return false;
@@ -434,6 +436,7 @@
 				if (announce && scopeIsCurrent) showToast(m.engagement_action_failed(), 'error');
 				return false;
 			}
+			if (state.read && scope?.action !== 'reply') void notificationInbox.reconcileInboxRead(view);
 			const reconciled = await reconcileQueryMutation(queryClient, view.session, {
 				cancel: [{ queryKey: inboxQueryKeys.engagementRoot(view.workspaceID) }],
 				reconcile: () => {
@@ -538,6 +541,8 @@
 				return false;
 			}
 			operation.complete();
+			// A queued reply acknowledges the notification even if the separate row update fails.
+			if (action === 'reply') void notificationInbox.reconcileInboxRead(scope);
 			if (item.kind === 'review' && data?.job_id) {
 				updateInfinitePages<EngagementPage>(scope.queryKey, (page) => ({
 					...page,
@@ -576,7 +581,7 @@
 				});
 				if (!reconciled) return false;
 			}
-			const stateUpdated = await setState(item, { read: true }, false, scope);
+			const stateUpdated = await setState(item, { read: true }, false, { ...scope, action });
 			if (!stateUpdated) return false;
 			const message = actionQueuedMessage(action, item.platform);
 			if (announce && message && viewGuard.isCurrent(scope)) {

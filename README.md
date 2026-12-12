@@ -127,29 +127,29 @@ Design a carousel, remove a background, or cut footage by editing its transcript
 ## Supported platforms
 
 <p>
-  <img src="./assets/postiz-socials/Instagram.svg" alt="Instagram" title="Instagram" width="32" height="32" align="middle">
-  <img src="./assets/postiz-socials/Facebook.svg" alt="Facebook" title="Facebook" width="32" height="32" align="middle">
-  <img src="./assets/postiz-socials/Linkedin.svg" alt="LinkedIn" title="LinkedIn" width="32" height="32" align="middle">
-  <img src="./assets/postiz-socials/X.svg" alt="X" title="X" width="32" height="32" align="middle">
-  <img src="./assets/postiz-socials/TikTok.svg" alt="TikTok" title="TikTok" width="32" height="32" align="middle">
-  <img src="./assets/postiz-socials/YouTube.svg" alt="YouTube" title="YouTube" width="32" height="32" align="middle">
-  <img src="./assets/postiz-socials/Threads.svg" alt="Threads" title="Threads" width="32" height="32" align="middle">
-  <img src="./assets/postiz-socials/Bluesky.svg" alt="Bluesky" title="Bluesky" width="32" height="32" align="middle">
-  <img src="./assets/postiz-socials/Mastodon.svg" alt="Mastodon" title="Mastodon" width="32" height="32" align="middle">
-  <img src="./assets/postiz-socials/Pixelfed.svg" alt="Pixelfed" title="Pixelfed" width="32" height="32" align="middle">
-  <img src="./assets/postiz-socials/Peertube.svg" alt="PeerTube" title="PeerTube" width="32" height="32" align="middle">
-  <img src="./assets/postiz-socials/Lemmy.svg" alt="Lemmy" title="Lemmy" width="32" height="32" align="middle">
-  <img src="./assets/postiz-socials/PieFed.svg" alt="PieFed" title="PieFed" width="32" height="32" align="middle">
-  <img src="./assets/postiz-socials/Discord.svg" alt="Discord" title="Discord" width="32" height="32" align="middle">
-  <img src="./assets/postiz-socials/Telegram.svg" alt="Telegram" title="Telegram" width="32" height="32" align="middle">
-  <img src="./assets/postiz-socials/Pinterest.svg" alt="Pinterest" title="Pinterest" width="32" height="32" align="middle">
-  <img src="./assets/postiz-socials/Gmb.svg" alt="Google Business" title="Google Business" width="32" height="32" align="middle">
-  <img src="./assets/postiz-socials/Slack.svg" alt="Slack" width="32" height="32" align="middle">
-  <img src="./assets/logos/whatsapp.svg" alt="WhatsApp Business" width="32" height="32" align="middle">
-  <img src="./assets/logos/snapchat-badge.svg" alt="Snapchat" width="32" height="32" align="middle">
+  <a href="https://openpo.st/docs/self-hosting/integrations/instagram" title="Set up Instagram"><img src="./assets/postiz-socials/Instagram.svg" alt="Instagram" width="32" height="32" align="middle"></a>
+  <a href="https://openpo.st/docs/self-hosting/integrations/facebook" title="Set up Facebook Pages"><img src="./assets/postiz-socials/Facebook.svg" alt="Facebook Pages" width="32" height="32" align="middle"></a>
+  <a href="https://openpo.st/docs/self-hosting/integrations/linkedin" title="Set up LinkedIn"><img src="./assets/postiz-socials/Linkedin.svg" alt="LinkedIn" width="32" height="32" align="middle"></a>
+  <a href="https://openpo.st/docs/self-hosting/integrations/x" title="Set up X"><img src="./assets/postiz-socials/X.svg" alt="X" width="32" height="32" align="middle"></a>
+  <a href="https://openpo.st/docs/self-hosting/integrations/tiktok" title="Set up TikTok"><img src="./assets/postiz-socials/TikTok.svg" alt="TikTok" width="32" height="32" align="middle"></a>
+  <a href="https://openpo.st/docs/self-hosting/integrations/youtube" title="Set up YouTube"><img src="./assets/postiz-socials/YouTube.svg" alt="YouTube" width="32" height="32" align="middle"></a>
+  <a href="https://openpo.st/docs/self-hosting/integrations/threads" title="Set up Threads"><img src="./assets/postiz-socials/Threads.svg" alt="Threads" width="32" height="32" align="middle"></a>
+  <a href="https://openpo.st/docs/self-hosting/integrations/bluesky" title="Set up Bluesky"><img src="./assets/postiz-socials/Bluesky.svg" alt="Bluesky" width="32" height="32" align="middle"></a>
+  <a href="https://openpo.st/docs/self-hosting/integrations/mastodon" title="Set up Mastodon"><img src="./assets/postiz-socials/Mastodon.svg" alt="Mastodon" width="32" height="32" align="middle"></a>
+  <a href="https://openpo.st/docs/self-hosting/integrations/pixelfed" title="Set up Pixelfed"><img src="./assets/postiz-socials/Pixelfed.svg" alt="Pixelfed" width="32" height="32" align="middle"></a>
+  <a href="https://openpo.st/docs/self-hosting/integrations/peertube" title="Set up PeerTube"><img src="./assets/postiz-socials/Peertube.svg" alt="PeerTube" width="32" height="32" align="middle"></a>
+  <a href="https://openpo.st/docs/self-hosting/integrations/lemmy" title="Set up Lemmy"><img src="./assets/postiz-socials/Lemmy.svg" alt="Lemmy" width="32" height="32" align="middle"></a>
+  <a href="https://openpo.st/docs/self-hosting/integrations/piefed" title="Set up PieFed"><img src="./assets/postiz-socials/PieFed.svg" alt="PieFed" width="32" height="32" align="middle"></a>
+  <a href="https://openpo.st/docs/self-hosting/integrations/discord" title="Set up Discord"><img src="./assets/postiz-socials/Discord.svg" alt="Discord" width="32" height="32" align="middle"></a>
+  <a href="https://openpo.st/docs/self-hosting/integrations/telegram" title="Set up Telegram"><img src="./assets/postiz-socials/Telegram.svg" alt="Telegram" width="32" height="32" align="middle"></a>
+  <a href="https://openpo.st/docs/self-hosting/integrations/pinterest" title="Set up Pinterest"><img src="./assets/postiz-socials/Pinterest.svg" alt="Pinterest" width="32" height="32" align="middle"></a>
+  <a href="https://openpo.st/docs/self-hosting/integrations/google-business" title="Set up Google Business"><img src="./assets/postiz-socials/Gmb.svg" alt="Google Business" width="32" height="32" align="middle"></a>
+  <a href="https://openpo.st/docs/self-hosting/integrations/slack" title="Set up Slack"><img src="./assets/postiz-socials/Slack.svg" alt="Slack" width="32" height="32" align="middle"></a>
+  <a href="https://openpo.st/docs/self-hosting/integrations/whatsapp" title="Set up WhatsApp Business"><img src="./assets/logos/whatsapp.svg" alt="WhatsApp Business" width="32" height="32" align="middle"></a>
+  <a href="https://openpo.st/docs/self-hosting/integrations/snapchat" title="Set up Snapchat"><img src="./assets/logos/snapchat-badge.svg" alt="Snapchat" width="32" height="32" align="middle"></a>
 </p>
 
-Instagram, Facebook Pages, LinkedIn, X, TikTok, YouTube, Threads, Bluesky, Mastodon, Pixelfed, PeerTube, Lemmy, PieFed, Discord, Telegram, Pinterest, Google Business, [Slack](https://openpo.st/docs/self-hosting/integrations/slack), [WhatsApp Business](https://openpo.st/docs/self-hosting/integrations/whatsapp) (replies only), and [Snapchat](https://openpo.st/docs/self-hosting/integrations/snapchat) (existing Zernio connections only).
+[Instagram](https://openpo.st/docs/self-hosting/integrations/instagram), [Facebook Pages](https://openpo.st/docs/self-hosting/integrations/facebook), [LinkedIn](https://openpo.st/docs/self-hosting/integrations/linkedin), [X](https://openpo.st/docs/self-hosting/integrations/x), [TikTok](https://openpo.st/docs/self-hosting/integrations/tiktok), [YouTube](https://openpo.st/docs/self-hosting/integrations/youtube), [Threads](https://openpo.st/docs/self-hosting/integrations/threads), [Bluesky](https://openpo.st/docs/self-hosting/integrations/bluesky), [Mastodon](https://openpo.st/docs/self-hosting/integrations/mastodon), [Pixelfed](https://openpo.st/docs/self-hosting/integrations/pixelfed), [PeerTube](https://openpo.st/docs/self-hosting/integrations/peertube), [Lemmy](https://openpo.st/docs/self-hosting/integrations/lemmy), [PieFed](https://openpo.st/docs/self-hosting/integrations/piefed), [Discord](https://openpo.st/docs/self-hosting/integrations/discord), [Telegram](https://openpo.st/docs/self-hosting/integrations/telegram), [Pinterest](https://openpo.st/docs/self-hosting/integrations/pinterest), [Google Business](https://openpo.st/docs/self-hosting/integrations/google-business), [Slack](https://openpo.st/docs/self-hosting/integrations/slack), [WhatsApp Business](https://openpo.st/docs/self-hosting/integrations/whatsapp) (replies only), and [Snapchat](https://openpo.st/docs/self-hosting/integrations/snapchat) (existing Zernio connections only).
 
 Features vary by platform. [Connect accounts](https://openpo.st/docs/guides/accounts) · [Integration requirements](https://openpo.st/docs/self-hosting/integrations)
 

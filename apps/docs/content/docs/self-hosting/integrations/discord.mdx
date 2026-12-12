@@ -1,8 +1,14 @@
 ---
 title: Discord
-description: Connect a Discord channel with a webhook, or install an instance-owned bot that lets a workspace pick channels.
+description: Connect a Discord channel with a webhook, a bot or Zernio.
 icon: discord
 ---
+
+<Callout type="tip" title="Skip the webhook or bot">
+  Send text or a photo to a channel without configuring a bot or webhook. [Connect through Zernio](#connect-through-zernio).
+</Callout>
+
+## Use a webhook or bot
 
 Choose a webhook for one fixed channel, with no developer app. Choose bot mode when a workspace needs to select channels in a Discord server. Bot mode needs a Discord developer application, OAuth setup and administrator readiness records.
 
@@ -12,9 +18,7 @@ Choose a webhook for one fixed channel, with no developer app. Choose bot mode w
 | Channels                 | The one channel bound to the URL | Any channel in the server, chosen when composing         |
 | Provider app in OpenPost | None                             | `OPENPOST_PROVIDER_APPS` entry                           |
 
-If your admin [enabled Zernio](/self-hosting/integrations/zernio#connect-an-account), **Continue with Zernio** also lets you connect a channel for text or single-photo posts.
-
-## What you need
+### What you need
 
 <BeforeYouStart>
 
@@ -24,7 +28,7 @@ If your admin [enabled Zernio](/self-hosting/integrations/zernio#connect-an-acco
 
 </BeforeYouStart>
 
-## Create a channel webhook
+### Create a channel webhook
 
 <Steps>
   <Step title="Open the channel's settings in Discord.">Choose **Integrations → Webhooks**.</Step>
@@ -39,7 +43,7 @@ If your admin [enabled Zernio](/self-hosting/integrations/zernio#connect-an-acco
 
 Discord's [incoming webhook guide](https://docs.discord.com/developers/platform/webhooks) explains this one-way connection.
 
-## Configure the Discord app for bot mode
+### Configure the Discord app for bot mode
 
 <Steps>
   <Step title="Create the application and bot.">
@@ -62,7 +66,7 @@ OpenPost requests the `identify`, `guilds` and `bot` scopes, and the bot permiss
 
 Discord's [bot setup guide](https://docs.discord.com/developers/quick-start/getting-started) and [OAuth2 permissions guide](https://docs.discord.com/developers/platform/oauth2-and-permissions) explain these portal settings.
 
-## Save the credentials in OpenPost
+### Save the credentials in OpenPost
 
 Webhooks need nothing here: the webhook URL goes into the connection dialog and is stored encrypted.
 
@@ -74,7 +78,7 @@ OPENPOST_PROVIDER_APPS=[{"provider":"discord","connection_mode":"bot","client_id
 
 Replace the three values with your own. If you omit `redirect_uri`, OpenPost derives the callback above from `OPENPOST_APP_URL`. Recreate OpenPost with `docker compose up -d --force-recreate openpost`.
 
-## Connect and test
+### Connect and test
 
 <Tabs group="discord-mode">
   <Tab title="Webhook">
@@ -120,7 +124,7 @@ If an attachment fails, check the bot's **Attach Files** permission in that chan
   </Tab>
 </Tabs>
 
-## Mentions and notifications
+### Mentions and notifications
 
 Webhook connections never ping anyone: OpenPost sends `allowed_mentions: { "parse": [] }` for every webhook post.
 
@@ -136,7 +140,7 @@ Suggestions include only what the bot can ping:
 
 Suggestions follow the server's role permissions. Before publishing, OpenPost checks the selected channel, including its permission overrides, and stops the post with a clear error if the bot can no longer ping a selected mention. Permission changes in Discord can take up to a minute to appear in OpenPost.
 
-### API
+#### API
 
 Use `GET /accounts/{account_id}/mentions` to look up Discord targets. Omit the query to list roles and broadcasts, or pass `?query=...` to search. Store the returned target and the UTF-8 byte range of its visible label in the publication segment's `mentions`. Keep the returned `authority` on broadcast targets so the selection stays bound to its Discord server.
 
@@ -148,23 +152,29 @@ The older `mention_policy` setting still works for existing posts and integratio
 | `selected`          | Also allows pings for the IDs in `mention_user_ids` and `mention_role_ids`. The post text must contain `<@user_id>` or `<@&role_id>`. |
 | `everyone`          | Also allows `@everyone` and `@here` anywhere in the text.                                                                             |
 
-## Troubleshoot
+### Troubleshoot
 
-### A webhook stops working
+#### A webhook stops working
 
 Check the channel and webhook in **Integrations → Webhooks**. A deleted or regenerated webhook needs a new connection in OpenPost.
 
-### OpenPost rejects the webhook URL
+#### OpenPost rejects the webhook URL
 
 Paste the complete URL from Discord, including its token. OpenPost accepts Discord's HTTPS webhook hosts and rejects lookalike domains, custom ports and extra URL parts.
 
-### An attachment fails
+#### An attachment fails
 
 Retry with a smaller supported file. For any failed post, open its variant to see the provider error before retrying.
 
-### Bot mode is unavailable or a server is missing
+#### Bot mode is unavailable or a server is missing
 
 Compare the registered redirect with `OPENPOST_APP_URL`, then check the bot token, readiness records and the bot's channel permissions. If a server is not offered, confirm the bot was installed there and the connecting person can manage it.
+
+## Connect through Zernio
+
+In **Accounts**, choose **Connect** for Discord, then **Continue with Zernio**. Choose the channel you want to post to. Mentions in posts sent through Zernio won’t notify anyone.
+
+If the option is missing, ask your instance admin to [enable Discord for this workspace](/self-hosting/integrations/zernio#choose-a-profile-and-allowed-networks).
 
 <WhatsNext>
   <Card

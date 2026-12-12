@@ -1,16 +1,20 @@
 ---
 title: X
-description: Set up X OAuth 2.0 user authentication so a workspace can publish to X from your instance.
+description: Connect your X account with an OAuth 2.0 app or Zernio.
 icon: x
 ---
+
+<Callout type="tip" title="Skip the developer setup">
+  Publish text or one photo without creating an X developer app. [Connect through Zernio](#connect-through-zernio).
+</Callout>
+
+## Use an X app
 
 OpenPost connects X accounts with OAuth 2.0 (Authorization Code with PKCE) and publishes on their behalf. Your X developer app needs the API access and user permissions for the actions you plan to use.
 
 X apps created on or after December 1, 2026 cannot enable OAuth 1.0a, and X retires OAuth 1.0a for existing apps on January 31, 2027. Instances configured with OAuth 1.0a only keep working until then. Add OAuth 2.0 credentials before that date, as described in [Move from OAuth 1.0a](#move-from-oauth-10a).
 
-For text or single-photo posts, you can also [sign in through Zernio](/self-hosting/integrations/zernio#connect-an-account) if your admin enabled it. The steps below cover direct connections.
-
-## What you need
+### What you need
 
 <BeforeYouStart>
 
@@ -20,7 +24,7 @@ For text or single-photo posts, you can also [sign in through Zernio](/self-host
 
 </BeforeYouStart>
 
-## Configure the X app
+### Configure the X app
 
 <Steps>
   <Step title="Create a Project and App.">
@@ -44,7 +48,7 @@ https://post.example.com/api/v1/accounts/x/callback
 
 OpenPost requests the scopes `tweet.read tweet.write users.read media.write like.write offline.access`. They cover the profile, posts, reposts, media upload, liking comments and refresh tokens, so accounts stay connected without signing in again. X explains [developer app permissions](https://docs.x.com/fundamentals/developer-apps) and the [OAuth 2.0 flow](https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code).
 
-## Save the credentials in OpenPost
+### Save the credentials in OpenPost
 
 Set the OAuth 2.0 credentials in the environment and restart OpenPost:
 
@@ -68,7 +72,7 @@ To use `OPENPOST_PROVIDER_APPS` instead, add an entry with `"provider": "x"`, yo
 
 The [provider apps](/self-hosting/configuration#provider-apps) section has the JSON format and says which method wins. An environment entry for X replaces a saved X provider app, so keep all X credentials in the same place.
 
-## Move from OAuth 1.0a
+### Move from OAuth 1.0a
 
 If your instance already connects X with the OAuth 1.0a API Key and Secret (`X_CLIENT_ID` and `X_CLIENT_SECRET`, or `client_id` and `client_secret` for X), keep them and add the OAuth 2.0 Client ID and Secret of the **same** X app next to them:
 
@@ -79,7 +83,7 @@ After a restart, new connections use OAuth 2.0. Each connected account moves to 
 
 Without OAuth 2.0 credentials, OpenPost keeps using OAuth 1.0a and logs a warning at startup. That stops working on January 31, 2027.
 
-## Connect and test
+### Connect and test
 
 <Steps>
   <Step title="Open Accounts and choose X.">Authorize your account.</Step>
@@ -92,19 +96,25 @@ Without OAuth 2.0 credentials, OpenPost keeps using OAuth 1.0a and logs a warnin
   </Step>
 </Steps>
 
-## Troubleshoot
+### Troubleshoot
 
-### OAuth fails
+#### OAuth fails
 
 Check that OAuth 2.0 is set up as a Web App, that the callback matches the configured URL exactly, and that you copied the OAuth 2.0 Client ID and Client Secret, not the API Key pair. If X reports that OAuth 1.0a is not available for your app, set `X_OAUTH2_CLIENT_ID` and `X_OAUTH2_CLIENT_SECRET`.
 
-### OAuth succeeds but a post fails
+#### OAuth succeeds but a post fails
 
 Check the app's permission level, your API plan and the X error returned for that operation. Reconnect after changing permissions.
 
-### Text or video is rejected
+#### Text or video is rejected
 
 OpenPost uses the connected account's subscription tier when X provides it. When the tier is missing or stale, it applies standard limits until it can refresh the profile.
+
+## Connect through Zernio
+
+In **Accounts**, choose **Connect** for X, then **Continue with Zernio**. Authorize the X account you want to post from. Check its handle under **Connected accounts** before scheduling.
+
+If the option is missing, ask your instance admin to [enable X for this workspace](/self-hosting/integrations/zernio#choose-a-profile-and-allowed-networks).
 
 <WhatsNext>
   <Card

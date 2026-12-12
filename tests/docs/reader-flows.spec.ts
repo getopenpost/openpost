@@ -138,18 +138,18 @@ test("social integration directory opens each network setup guide", async ({ pag
   await page.goto("/docs/self-hosting/integrations");
   await expect(page.getByRole("link", { name: "Image credits" })).toHaveCount(0);
   await expect(page.locator("main")).not.toContainText("images from Postiz");
-  // The directory splits direct logins from networks that need a developer app.
   const directory = page.locator("#nd-page table");
-  await expect(directory.getByRole("link")).toHaveCount(socialNetworks.length);
+  await expect(directory.locator("tbody tr")).toHaveCount(socialNetworks.length);
   for (const network of socialNetworks) {
     await expect(directory.locator(`a[href$="/${network}"]`)).toHaveCount(1);
   }
-  await directory.locator(`a[href$="/${socialNetworks[0]}"]`).click();
-  await expect(page).toHaveURL(new RegExp(`/integrations/${socialNetworks[0]}$`));
-  for (const network of socialNetworks) {
-    if (network !== socialNetworks[0]) {
-      await page.goto(`/docs/self-hosting/integrations/${network}`);
-    }
+  await directory.getByRole("link", { name: "Facebook", exact: true }).click();
+  await expect(page).toHaveURL(/\/integrations\/facebook$/);
+  await page.getByRole("link", { name: "Connect through Zernio", exact: true }).first().click();
+  await expect(page.locator("#connect-through-zernio")).toBeInViewport();
+
+  for (const network of [...socialNetworks, "zernio"]) {
+    await page.goto(`/docs/self-hosting/integrations/${network}`);
     // Brand marks are images or inline SVG; either must actually render.
     const icon = page.locator(".docs-title-icon").locator("img, svg").first();
     await expect(icon, network).toBeVisible();

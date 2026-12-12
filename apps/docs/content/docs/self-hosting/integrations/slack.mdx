@@ -1,10 +1,16 @@
 ---
 title: Slack
-description: Connect a Slack channel to a self-hosted OpenPost workspace with a bot token or Zernio.
+description: Send messages to a Slack channel with a bot or Zernio.
 icon: slack
 ---
 
-Use a direct Slack connection to schedule text messages in one public or private channel. To read conversations and reply, choose **Continue with Zernio** when [Zernio is enabled](/self-hosting/integrations/zernio#connect-an-account), select the channel and turn on **Direct messages**.
+<Callout type="tip" title="Skip the bot setup">
+  Connect a channel without entering a bot token or channel ID. [Connect through Zernio](#connect-through-zernio).
+</Callout>
+
+## Connect a Slack bot
+
+Schedule text messages in one public or private channel.
 
 <BeforeYouStart>
 
@@ -12,8 +18,6 @@ Use a direct Slack connection to schedule text messages in one public or private
 - Make sure you can install an app in the Slack workspace and invite the bot to the channel.
 
 </BeforeYouStart>
-
-## Connect a Slack bot
 
 <Steps>
   <Step title="Create the Slack app">
@@ -36,11 +40,17 @@ Use a direct Slack connection to schedule text messages in one public or private
   </Step>
 </Steps>
 
-## Schedule a message
+### Schedule a message
 
 Choose the channel in the composer. Use plain text up to 40,000 characters, without attachments. OpenPost requests a [permalink](https://docs.slack.dev/reference/methods/chat.getPermalink/) after Slack confirms the send. If the result is uncertain, check the channel before trying again.
 
 If the channel cannot connect, check that it is active and the bot is a member. Reinstall the app after changing its scopes. See Slack’s [channel lookup](https://docs.slack.dev/reference/methods/conversations.info/) and [posting permissions](https://docs.slack.dev/reference/methods/chat.postMessage/).
+
+## Connect through Zernio
+
+In **Accounts**, choose **Connect** for Slack, then **Continue with Zernio**. Select a channel. Each connection sends text to one channel. To read conversations and reply, turn on **Direct messages** for that connection.
+
+If the option is missing, ask your instance admin to [enable Slack for this workspace](/self-hosting/integrations/zernio#choose-a-profile-and-allowed-networks).
 
 <WhatsNext>
   <Card
@@ -48,11 +58,5 @@ If the channel cannot connect, check that it is active and the bot is a member. 
     title="Publish a post"
     description="Schedule a message for the connected channel."
     icon="Send"
-  />
-  <Card
-    href="/self-hosting/integrations/zernio"
-    title="Connect through Zernio"
-    description="Enable conversations and replies for a Slack channel."
-    icon="MessagesSquare"
   />
 </WhatsNext>

@@ -31,10 +31,18 @@ type Image struct {
 	Width, Height int
 }
 
+const avatarSize = 78
+
 func Render(ctx context.Context, body, outputProfile string, style Style, identity Identity, avatar image.Image, attachments int) ([]Image, error) {
 	pages, err := Layout(body, outputProfile)
 	if err != nil {
 		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if avatar != nil {
+		avatar = imagethumbnail.Square(avatar, avatarSize)
 	}
 	// Pages are independent and JPEG encoding is single threaded, so a
 	// carousel renders its pages concurrently. Faces are not safe for
@@ -73,7 +81,6 @@ func renderPage(pages []Page, index int, style Style, identity Identity, avatar 
 	// encoder on their RGBA fast paths. NRGBA fell back to per-pixel
 	// interface calls and made one card cost most of a second.
 	canvas := image.NewRGBA(image.Rect(0, 0, Width, page.Height))
-	paintBackground(canvas, style)
 	contentHeight := len(page.lines) * lineHeight(page.size)
 	// The 276px footer reserve keeps the last text baseline clear of the
 	// footer arrow and page counter. 244px left the arrow's head inside the
@@ -89,6 +96,7 @@ func renderPage(pages []Page, index int, style Style, identity Identity, avatar 
 	if style.Appearance == "dark" {
 		ink, muted, paper = parseColor("#f4f4f5"), parseColor("#a1a1aa"), parseColor("#18181b")
 	}
+	paintBackground(canvas, style, card.Inset(radius))
 	if style.Shadow {
 		paintShadow(canvas, card.Add(image.Pt(0, 18)), card, radius, 22, 65)
 	}
@@ -212,13 +220,18 @@ func parseColor(value string) color.NRGBA {
 	return color.NRGBA{R: uint8(rgb >> 16), G: uint8(rgb >> 8), B: uint8(rgb), A: 255}
 }
 
-func paintBackground(canvas *image.RGBA, style Style) {
+func paintBackground(canvas *image.RGBA, style Style, inner image.Rectangle) {
 	from, to := parseColor(style.Color), parseColor(style.ColorEnd)
+	mesh := style.Background == "mesh"
+	if !mesh && style.Background != "gradient" {
+		draw.Draw(canvas, canvas.Bounds(), image.NewUniform(from), image.Point{}, draw.Src)
+		return
+	}
 	height := canvas.Bounds().Dy()
 	// The mesh field sin(5u+3v) and cos(6v-2u) separates into per-column and
 	// per-row terms, so the page needs no per-pixel trigonometry.
 	var sin5u, cos5u, sin2u, cos2u []float64
-	if style.Background == "mesh" {
+	if mesh {
 		sin5u, cos5u, sin2u, cos2u = make([]float64, Width), make([]float64, Width), make([]float64, Width), make([]float64, Width)
 		for x := range Width {
 			u := float64(x) / Width
@@ -226,26 +239,30 @@ func paintBackground(canvas *image.RGBA, style Style) {
 			sin2u[x], cos2u[x] = math.Sincos(u * 2)
 		}
 	}
-	for y := range height {
-		v := float64(y) / float64(height)
-		sin3v, cos3v := math.Sincos(v * 3)
-		sin6v, cos6v := math.Sincos(v * 6)
-		row := canvas.Pix[y*canvas.Stride : y*canvas.Stride+Width*4]
-		for x := range Width {
-			t := 0.0
-			switch style.Background {
-			case "gradient":
-				t = (float64(x)/Width + v) / 2
-			case "mesh":
-				wave := sin5u[x]*cos3v + cos5u[x]*sin3v
-				ripple := cos6v*cos2u[x] + sin6v*sin2u[x]
-				t = min(1, max(0, 0.5+0.3*wave+0.2*ripple))
+	for _, band := range visibleBands(canvas.Bounds(), inner) {
+		for y := band.Min.Y; y < band.Max.Y; y++ {
+			v := float64(y) / float64(height)
+			var sin3v, cos3v, sin6v, cos6v float64
+			if mesh {
+				sin3v, cos3v = math.Sincos(v * 3)
+				sin6v, cos6v = math.Sincos(v * 6)
 			}
-			pixel := row[x*4 : x*4+4 : x*4+4]
-			pixel[0] = uint8(float64(from.R)*(1-t) + float64(to.R)*t)
-			pixel[1] = uint8(float64(from.G)*(1-t) + float64(to.G)*t)
-			pixel[2] = uint8(float64(from.B)*(1-t) + float64(to.B)*t)
-			pixel[3] = 255
+			row := canvas.Pix[y*canvas.Stride : y*canvas.Stride+Width*4]
+			for x := band.Min.X; x < band.Max.X; x++ {
+				var t float64
+				if mesh {
+					wave := sin5u[x]*cos3v + cos5u[x]*sin3v
+					ripple := cos6v*cos2u[x] + sin6v*sin2u[x]
+					t = min(1, max(0, 0.5+0.3*wave+0.2*ripple))
+				} else {
+					t = (float64(x)/Width + v) / 2
+				}
+				pixel := row[x*4 : x*4+4 : x*4+4]
+				pixel[0] = uint8(float64(from.R)*(1-t) + float64(to.R)*t)
+				pixel[1] = uint8(float64(from.G)*(1-t) + float64(to.G)*t)
+				pixel[2] = uint8(float64(from.B)*(1-t) + float64(to.B)*t)
+				pixel[3] = 255
+			}
 		}
 	}
 }
@@ -311,24 +328,23 @@ func paintShadow(canvas *image.RGBA, rect, occluder image.Rectangle, radius int,
 	scaled := image.Rect(local.Min.X/factor, local.Min.Y/factor, (local.Max.X+factor-1)/factor, (local.Max.Y+factor-1)/factor)
 	paintRounded(small, scaled, radius/factor, color.NRGBA{A: alpha})
 	blurred := imaging.Blur(small, sigma/factor)
-	// The card's straight-edged interior hides the shadow, so scale only the
-	// four bands around it. Its rounded corners stay inside these bands.
-	inner := occluder.Inset(radius)
-	bands := []image.Rectangle{
+	for _, band := range visibleBands(region, occluder.Inset(radius)) {
+		xdraw.ApproxBiLinear.Scale(canvas.SubImage(band).(*image.RGBA), region, blurred, blurred.Bounds(), xdraw.Over, nil)
+	}
+}
+
+// The opaque card hides the background and shadow except for the four
+// surrounding bands, which include the rounded corners.
+func visibleBands(region, inner image.Rectangle) []image.Rectangle {
+	inner = inner.Intersect(region)
+	if inner.Empty() {
+		return []image.Rectangle{region}
+	}
+	return []image.Rectangle{
 		image.Rect(region.Min.X, region.Min.Y, region.Max.X, inner.Min.Y),
 		image.Rect(region.Min.X, inner.Max.Y, region.Max.X, region.Max.Y),
 		image.Rect(region.Min.X, inner.Min.Y, inner.Min.X, inner.Max.Y),
 		image.Rect(inner.Max.X, inner.Min.Y, region.Max.X, inner.Max.Y),
-	}
-	if inner.Empty() {
-		bands = []image.Rectangle{region}
-	}
-	for _, band := range bands {
-		band = band.Intersect(region)
-		if band.Empty() {
-			continue
-		}
-		xdraw.ApproxBiLinear.Scale(canvas.SubImage(band).(*image.RGBA), region, blurred, blurred.Bounds(), xdraw.Over, nil)
 	}
 }
 
@@ -346,21 +362,25 @@ func paintArrow(canvas *image.RGBA, x, y int, ink color.NRGBA) {
 	}
 }
 
-func paintAvatar(canvas *image.RGBA, text *lineBuffer, avatar image.Image, name string, faces fontMap, top int, style Style) {
-	avatarRect := image.Rect(136, top+54, 214, top+132)
-	disc, initialInk := avatarPlaceholderColors(style)
-	paintRounded(canvas, avatarRect, 39, disc)
-	if avatar != nil {
-		photo := imagethumbnail.Square(avatar, 78)
-		mask := image.NewAlpha(image.Rect(0, 0, 78, 78))
-		for y := 0; y < 78; y++ {
-			for x := 0; x < 78; x++ {
-				if math.Hypot(float64(x)-38.5, float64(y)-38.5) <= 39 {
-					mask.SetAlpha(x, y, color.Alpha{A: 255})
-				}
+var avatarMask = sync.OnceValue(func() *image.Alpha {
+	mask := image.NewAlpha(image.Rect(0, 0, avatarSize, avatarSize))
+	const center = (avatarSize - 1) / 2.0
+	for y := range avatarSize {
+		for x := range avatarSize {
+			if math.Hypot(float64(x)-center, float64(y)-center) <= avatarSize/2 {
+				mask.SetAlpha(x, y, color.Alpha{A: 255})
 			}
 		}
-		draw.DrawMask(canvas, avatarRect, photo, image.Point{}, mask, image.Point{}, draw.Over)
+	}
+	return mask
+})
+
+func paintAvatar(canvas *image.RGBA, text *lineBuffer, avatar image.Image, name string, faces fontMap, top int, style Style) {
+	avatarRect := image.Rect(136, top+54, 136+avatarSize, top+54+avatarSize)
+	disc, initialInk := avatarPlaceholderColors(style)
+	paintRounded(canvas, avatarRect, avatarSize/2, disc)
+	if avatar != nil {
+		draw.DrawMask(canvas, avatarRect, avatar, image.Point{}, avatarMask(), image.Point{}, draw.Over)
 	} else {
 		letter := "O"
 		if runes := []rune(strings.TrimSpace(name)); len(runes) > 0 {

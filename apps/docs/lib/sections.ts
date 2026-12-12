@@ -47,7 +47,7 @@ const sectionHelp: Record<DocumentationSection["id"], { href: string; label: str
   "api-reference": { href: "/automate/api/reliability", label: "Retries and errors" },
   "self-hosting": {
     href: "/self-hosting/integrations/troubleshooting",
-    label: "Self-hosting troubleshooting",
+    label: "Troubleshoot social connections",
   },
 };
 

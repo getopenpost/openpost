@@ -4,7 +4,14 @@ description: Back up, upgrade, restore and troubleshoot a self-hosted instance, 
 icon: ArchiveRestore
 ---
 
-A complete backup has four parts: the database (accounts, schedules, post state), the media directory (uploaded files), your deployment files (Compose file or unit), and the secrets: `.env`, or `/data/secrets/instance.json` when OpenPost generated them. The bundled PostgreSQL keeps its files in `/data/postgres`, but a copy of that folder is only consistent when the container is stopped. Keep it private and off the server, and test a restore before you rely on it.
+Back up all four parts of your installation.
+
+- The database holds accounts, schedules, and post status. Stop the container before copying the bundled PostgreSQL directory at `/data/postgres` to get a consistent copy.
+- The media directory holds uploaded files. If you use S3, back up the bucket separately.
+- Save your deployment files, such as the Compose file or service unit.
+- Save the secrets in `.env`, or in `/data/secrets/instance.json` if OpenPost generated them.
+
+Keep the backup private and off the server. Test a restore before relying on it.
 
 <Callout type="warning" title="Back up the secrets with the data">
   `OPENPOST_ENCRYPTION_KEY` is not stored in any backup ZIP, and neither is the generated

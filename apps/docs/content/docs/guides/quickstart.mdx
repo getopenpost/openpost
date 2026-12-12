@@ -4,7 +4,7 @@ description: Connect one account, write a post, and queue it for the next open t
 icon: Rocket
 ---
 
-You will end with a post in your queue and know where to check it went out. No posting schedule or other settings are needed first.
+You can queue your first post without setting up a posting schedule.
 
 <BeforeYouStart>
 
@@ -15,43 +15,45 @@ You will end with a post in your queue and know where to check it went out. No p
 
 ## Set up your workspace
 
-On first sign-in, OpenPost asks for a workspace name (a workspace holds your accounts, posts, and media, so use your brand or project name) and your timezone. On OpenPost Hosted you also pick a plan. It then asks what to open by default: **Write a new post** opens the composer, **See what's going on** opens **Posts**. Change this later in [Settings](/guides/settings#preferences).
+On first sign-in, name your workspace and choose your timezone. The workspace holds your accounts, posts, and media, so a brand or project name works well. On OpenPost Hosted, also pick a plan.
+
+Choose what opens when you sign in. **Write a new post** opens the composer. **See what's going on** opens **Posts**. You can change this in [Settings](/guides/settings#preferences).
 
 ## Write and schedule
 
 <Steps>
   <Step title="Open the composer.">
-    Choose **New post** at the top of the sidebar. If you picked **Write a new post** during setup, you are already there.
+    If the composer isn't open, choose **New post** at the top of the sidebar.
   </Step>
   <Step title="Connect an account.">
 
-    With no accounts yet, the account slot at the top of the composer shows **Connect an account**. Choose it, then pick a network.
+    Choose **Connect an account** at the top of the composer and pick a network.
 
-    - **Bluesky, Mastodon and other password or server-based networks** connect inside the dialog. Your text stays where it was. For Bluesky, use an app password, not your account password.
-    - **X, LinkedIn, Threads, Instagram and other networks with their own sign-in page** send you there to approve access. When you come back, the composer opens with the new account selected and restores what you had typed.
+    - For **Bluesky**, enter your handle and an app password. For **Mastodon**, enter your server address and follow the sign-in prompts. Your draft stays in the composer.
+    - For **X**, **LinkedIn**, **Threads**, **Instagram**, and other networks with a sign-in page, approve access there. When you return, the composer restores your text and selects the account.
 
     You can also connect accounts from **Accounts** in the sidebar. See [Connect accounts](/guides/accounts) for each network's requirements.
 
   </Step>
   <Step title="Write the post.">
-    Type in the text area. The preview shows the post on the selected network and the counter tracks its character limit. OpenPost saves as you type; the header shows **Saved**.
+    Type your post and check the preview and character count for your network. OpenPost saves as you type. Look for **Saved** in the header.
   </Step>
   <Step title="Queue it.">
 
-    Choose **Queue next slot** in the top corner. Once OpenPost has found the slot, the button reads **Queue ·** followed by that time, such as tomorrow morning. Before you set a [posting schedule](/guides/scheduling#set-your-posting-times), OpenPost offers 8:00, 12:00 and 18:00 each day in your workspace timezone.
+    Choose **Queue next slot** in the top corner. If OpenPost has already found a time, the button shows **Queue ·** followed by that time. The default [posting schedule](/guides/scheduling#set-your-posting-times) offers 8:00, 12:00 and 18:00 daily in your workspace timezone.
 
-    Want a specific time instead? Open the arrow beside the button and choose **Schedule**, or **Publish now** to send it immediately.
+    To pick a time yourself, open the arrow beside the button and choose **Schedule**. **Publish now** sends the post immediately.
 
   </Step>
 </Steps>
 
-If the button says what is missing instead, such as **Choose at least one account.** or **Fix 2 issues to schedule**, select it to jump to the problem.
+If the button says **Choose at least one account.** or **Fix 2 issues to schedule**, select it to go to the first issue.
 
 ## Check that it went out
 
-Your post now appears under **Up next** in the sidebar and in **Posts → Scheduled**. At its time, OpenPost publishes it and moves it to **Published**. Open the post to see each account's result and a link to the live post.
+Look for the queued post in **Up next** or **Posts → Scheduled**. After its scheduled time, check **Posts → Published**. Open the post to see each account's result and the link to the live post.
 
-If an account shows **Failed**, open the post to read why, fix the cause, and choose **Retry**. Accounts that already published are not posted twice. See [Find and manage posts](/guides/posts#retry-a-failed-destination).
+If an account shows **Failed**, open **Posts → Failed** and select the post. Fix the issue and choose **Retry account**. OpenPost [retries only that account](/guides/posts#retry-a-failed-destination).
 
 <WhatsNext>
   <Card

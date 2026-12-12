@@ -89,7 +89,7 @@ export default function Search(props: SharedProps) {
           Empty={() => (
             <div role="status" className="docs-search-empty">
               <p>No results for “{search.trim()}”.</p>
-              <p>Try a shorter phrase, or start from one of these:</p>
+              <p>Try fewer words or open a popular guide.</p>
               <ul>
                 {popularPages.slice(0, 4).map(({ url, title }) => (
                   <li key={url}>

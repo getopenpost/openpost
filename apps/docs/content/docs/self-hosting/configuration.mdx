@@ -4,11 +4,11 @@ description: Learn which settings live in your environment and which you can cha
 icon: Settings2
 ---
 
-OpenPost reads its configuration from two places. Environment variables set the basics the server needs before it can open its database. Instance administrators manage server settings in **Settings → Advanced → Configuration** and [Zernio publishing](#zernio-publishing) in **Accounts**.
+OpenPost reads environment variables before it opens the database. Instance admins can manage other server settings in **Settings → Advanced → Configuration** and [Zernio publishing](#zernio-publishing) in **Accounts**.
 
 ## How configuration works
 
-The Docker Compose example reads `.env` when the container starts. Keep deployment settings there or in your secret store. Recreate the container after any change, because a plain restart keeps the previous environment:
+Keep deployment settings in `.env` or your secret store. After changing `.env`, recreate the Docker Compose container to load the new values. A restart keeps the previous environment.
 
 ```sh
 docker compose up -d --force-recreate openpost

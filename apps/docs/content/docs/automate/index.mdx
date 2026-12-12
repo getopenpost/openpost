@@ -7,7 +7,7 @@ full: true
 
 <BeforeYouStart>
 
-- An API token, or a signed-in CLI profile
+- A developer token from **Settings → You → Developer access**, or a signed-in CLI profile
 - Access to the workspace you want to automate
 
 </BeforeYouStart>
@@ -19,13 +19,13 @@ full: true
     href="/automate/sdk"
     icon="Braces"
     title="TypeScript SDK"
-    description="JavaScript or TypeScript on Node.js, Bun, or Workers."
+    description="Use JavaScript or TypeScript on Node.js, Bun, or Cloudflare Workers."
   />
   <Card
     href="/automate/api"
     icon="Globe"
     title="HTTP API"
-    description="Any language, over plain HTTP requests."
+    description="Send requests in any language, even for operations the SDK lacks."
   />
   <Card
     href="/automate/cli"
@@ -37,7 +37,7 @@ full: true
     href="/automate/n8n"
     icon="Boxes"
     title="n8n workflows"
-    description="Visual workflows with timers, webhooks, and other nodes."
+    description="Start a visual workflow with an n8n timer or webhook."
   />
 </Cards>
 
@@ -46,19 +46,21 @@ All four use the app's workspace permissions and publishing jobs.
 ## Your first integration
 
 <Steps>
-  <Step title="List the workspaces your credentials can open.">
-    Confirms the token works and shows your workspace IDs.
+  <Step title="List your workspaces.">
+    Check that the response includes your workspace and copy its ID.
   </Step>
-  <Step title="Create an unpublished draft.">Check it in the app before you add scheduling.</Step>
+  <Step title="Create an unpublished draft.">
+    Open **Posts → Drafts** and check the text and accounts.
+  </Step>
   <Step title="Schedule or publish, then check each destination.">
-    Publishing runs in the background. Read each account's result, not only the response.
+    Publishing runs in the background. A successful request alone does not confirm delivery.
   </Step>
 </Steps>
 
-<Callout type="warning" title="Before anything runs unattended">
+<Callout type="warning" title="Prevent duplicate posts">
   Read the retry rules for [the SDK](/automate/sdk/reliability), [the HTTP
-  API](/automate/api/reliability), or [n8n](/automate/n8n/reliability). A retry must not write
-  twice.
+  API](/automate/api/reliability), or [n8n](/automate/n8n/reliability). Check whether the first
+  write succeeded before retrying.
 </Callout>
 
 ## More ways to build
@@ -80,6 +82,6 @@ All four use the app's workspace permissions and publishing jobs.
     href="/mcp"
     mark="/docs/assets/brand/features/automation.svg"
     title="AI assistants"
-    description="Let an assistant work in your workspace."
+    description="Review a schedule or create drafts with an assistant."
   />
 </Cards>

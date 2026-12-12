@@ -59,21 +59,17 @@ export function PageFeedback({
           </>
         ) : null}
         <p className="docs-feedback-thanks" role="status">
-          {rating === "yes" && "Thanks. Glad it helped."}
+          {rating === "yes" && "Thanks for your feedback."}
           {rating === "no" && (
-            <>
-              Thanks for saying so.{" "}
-              <a href={issueUrl} target="_blank" rel="noreferrer">
-                Tell us what was missing
-              </a>
-              , and we will fix the page.
-            </>
+            <a href={issueUrl} target="_blank" rel="noreferrer">
+              Tell us what was missing on GitHub
+            </a>
           )}
         </p>
       </div>
       <nav className="docs-page-links" aria-label="Page help">
         <a href={issueUrl} target="_blank" rel="noreferrer">
-          Report a problem
+          Report a docs issue
         </a>
         {sourcePath ? (
           <a

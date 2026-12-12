@@ -39,9 +39,9 @@ OpenPost serves solo founders and creators who do not want to waste time. Small 
 
 ## Navigation
 
-Desktop: logo, workspace switcher, notifications, New post. Then one list: Posts, Inbox, Analytics, Ideas, Studio, Media, Automations. Unlabeled groups read as an arbitrary split. Below it, Up next shows the scheduled count and the next few slots, then Drafts when enabled. Footer: Accounts, Settings, profile.
+Desktop: logo, workspace switcher, notifications, New post. Then one list: Posts, Inbox, Analytics, Create, Studio, Media, Automations. Unlabeled groups read as an arbitrary split. Below it, Up next shows the scheduled count and the next few slots, then Drafts when enabled. Footer: Accounts, Settings, profile.
 
-Phone: Posts, New, Inbox, More, all labelled. More owns Analytics, Ideas, Studio, Media, Automations, Accounts, Settings, Workspace, and Profile.
+Phone: Posts, New, Inbox, More, all labelled. More owns Analytics, Create, Studio, Media, Automations, Accounts, Settings, Workspace, and Profile.
 
 ⌘K (Ctrl+K elsewhere) opens one command palette everywhere signed in, including the editors: pages, settings tabs, Create actions, posts and the open editor's commands. The sidebar shows it under New post; phones open it from More.
 
@@ -55,6 +55,6 @@ Find people lives under Inbox. Reposts lives under Automations. Posting schedule
 - **Composer**: spacious canvas, live preview beside it on wide screens by default, one primary action. Disabled actions explain themselves.
 - **Posts**: one header row, single-line rows, about ten per screen, no zero counters.
 - **Inbox**: title Inbox, Unread default, search plus one filter popover, All, Comments, Messages, Reviews. Per-account collection problems sit behind one Collection issues control in the header, never one banner per account. A feature the owner turned off is not an issue.
-- **Ideas**: a page, not a launcher. The shell owns one builder so a running build survives navigation; the composer opens the same builder as a dialog.
+- **Create** opens one Scratchpad for working notes, attributed inspiration and existing drafts. Board groups the work, Gallery lets you browse it and Week shows tentative plans alongside scheduled posts. Editors can also place undated work in Calendar and return to it in Create. Save before generating. Keep source excerpts separate from publishable text. The shell owns one builder so generation survives navigation. Scheduling remains explicit.
 - **Analytics**: one sentence, tiles that switch the dithered chart, one coverage line, dashes for unmeasured.
 - **Settings**: left rail. You, Workspace, and Plan. Organization and Instance appear only for people who can use them. Branding merges into one page. Accounts is its own destination. Appearance shows every assignable theme as one grid that applies on click; the app is the preview. Admins open Theme Studio (`/themes`), a standalone page with no sidebar, to build custom themes, set the organization default, and pick each workspace's theme. Search and filters appear only when a list is long enough to need them.

@@ -38,8 +38,9 @@ type VoiceDefinition struct {
 }
 
 type VoiceExample struct {
-	Platform string `json:"platform,omitempty"`
-	Body     string `json:"body"`
+	WhyItFits string `json:"why_it_fits,omitempty"`
+	Platform  string `json:"platform,omitempty"`
+	Body      string `json:"body"`
 }
 
 type VoiceSnapshot struct {

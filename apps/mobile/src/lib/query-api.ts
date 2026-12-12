@@ -201,7 +201,7 @@ async function queryGET<T>(signal: AbortSignal, fallback: string, request: Query
   return { data, response };
 }
 
-async function queryData<T>(
+export async function queryData<T>(
   signal: AbortSignal,
   fallback: string,
   request: QueryRequest<T>,

@@ -1,4 +1,5 @@
 import { useIdeateBuild } from "@/lib/ideate/use-ideate-build";
+import { takeScratchpadEntry } from "@/lib/scratchpad";
 import { useState } from "react";
 import { ActivityIndicator, ScrollView, Switch, View } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
@@ -33,9 +34,11 @@ export default function IdeateScreen() {
 function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
   const params = useLocalSearchParams<{
     idea?: string;
+    scratchpad?: string;
     build?: string;
     attachments?: string;
   }>();
+  const [entry] = useState(() => takeScratchpadEntry(workspaceId, params.scratchpad));
   const { colors, spacing } = useNativeTheme().manifest;
 
   const {
@@ -75,7 +78,7 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
     openDraft,
     cancelBuild,
     retryBuild,
-  } = useIdeateBuild(workspaceId, params);
+  } = useIdeateBuild(workspaceId, entry && "idea" in entry ? entry : params);
   const [contextOpen, setContextOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [destinationsOpen, setDestinationsOpen] = useState(false);

@@ -5967,11 +5967,12 @@
 													<ComposerVoiceChip
 														workspaceId={selectedWorkspaceId}
 														voiceProfileId={ai.aiVoiceProfileID}
-														voiceName={ai.aiVoiceName}
-														onChange={(profile, defaultName) => {
-															ai.aiVoiceProfileID = profile?.id ?? '';
-															ai.aiVoiceName = profile?.name ?? defaultName;
-														}}
+														accounts={selectedAccounts.map((account) => ({
+															id: account.id,
+															label: accountLabel(account)
+														}))}
+														bind:voiceName={ai.aiVoiceName}
+														onChange={(id) => (ai.aiVoiceProfileID = id)}
 													/>
 													<ComposerAIActionButton
 														hasText={Boolean(posts[0]?.content.trim())}

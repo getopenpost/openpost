@@ -1,0 +1,132 @@
+<script lang="ts">
+	import * as Popover from '@openpost/ui/components/popover';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { showToast } from '#lib/toast.ts';
+	import type { createCollection } from './collection.svelte.ts';
+	import { moveNotes, linkDraft } from './client.ts';
+
+	let {
+		collection,
+		workspaceId,
+		today
+	}: { collection: ReturnType<typeof createCollection>; workspaceId: string; today: string } =
+		$props();
+	let open = $state(false);
+	let date = $state('');
+	let error = $state('');
+	let busy = $state(false);
+	let search = $state('');
+	const choices = $derived([
+		...collection.planning
+			.filter((n) => !n.planned_date)
+			.map((n) => ({ id: n.id, label: collection.title(n), revision: n.revision })),
+		...collection.drafts.map((p) => ({
+			id: p.id,
+			label: collection.publicationTitles.get(p.id) ?? m.common_untitled_post(),
+			revision: 0
+		}))
+	]);
+	let selected = $state<(typeof choices)[number]>();
+	function reset() {
+		search = '';
+		date = '';
+		selected = undefined;
+		error = '';
+	}
+	async function save() {
+		if (busy || !selected || !date || date < today) return;
+		busy = true;
+		error = '';
+		try {
+			const { id, revision } = selected;
+			if (revision)
+				await moveNotes(workspaceId, [{ id, expected_revision: revision, planned_date: date }]);
+			else await linkDraft(workspaceId, id, date);
+			open = false;
+			showToast(m.scratchpad_planned(), 'success');
+		} catch (cause) {
+			error = toUserMessage(cause, m.scratchpad_failed());
+		} finally {
+			busy = false;
+		}
+	}
+</script>
+
+<Popover.Root
+	bind:open
+	onOpenChange={(next) => {
+		if (next) reset();
+	}}
+>
+	<Popover.Trigger>
+		{#snippet child({ props })}
+			<Button {...props} variant="ghost" size="sm" disabled={busy}>
+				<ThemeIcon role="file" class="size-4" />{m.scratchpad_undated()}
+				{#if choices.length}<span class="text-xs text-muted-foreground tabular-nums"
+						>{choices.length}</span
+					>{/if}
+			</Button>
+		{/snippet}
+	</Popover.Trigger>
+	<Popover.Content align="end" class="grid w-80 max-w-[calc(100vw-2rem)] gap-3 p-3">
+		<div class="flex items-center justify-between gap-2">
+			<strong class="text-sm">{m.scratchpad_title()}</strong>
+			<Button variant="ghost" size="sm" href={resolveAppPath('/ideate')}
+				>{m.scratchpad_calendar_create()}</Button
+			>
+		</div>
+		{#if error}<InlineNotice tone="error" message={error} />{/if}
+		{#if collection.error}
+			<InlineNotice tone="error" message={m.scratchpad_error()} />
+			<Button variant="outline" onclick={collection.retry}>{m.common_retry()}</Button>
+		{:else if selected}
+			<p class="line-clamp-3 text-sm wrap-anywhere" dir="auto">{selected.label}</p>
+			<Input
+				type="date"
+				min={today}
+				aria-label={m.scratchpad_add_date()}
+				bind:value={date}
+				disabled={busy}
+			/>
+			<p class="text-xs text-muted-foreground">{m.scratchpad_week_hint()}</p>
+			<div class="flex justify-end gap-2">
+				<Button size="sm" variant="ghost" disabled={busy} onclick={reset}
+					>{m.common_cancel()}</Button
+				>
+				<Button size="sm" disabled={busy || !date || date < today} onclick={save}
+					>{m.common_plan()}</Button
+				>
+			</div>
+		{:else if collection.pending}<p class="text-sm">{m.common_loading()}</p>
+		{:else if choices.length}
+			<Input
+				type="search"
+				aria-label={m.common_search()}
+				placeholder={m.common_search()}
+				bind:value={search}
+			/>
+			<div class="grid max-h-64 min-w-0 gap-1 overflow-y-auto">
+				{#each choices.filter((c) => c.label
+						.toLocaleLowerCase()
+						.includes(search.trim().toLocaleLowerCase())) as item (item.id)}
+					<Button
+						size="sm"
+						variant="ghost"
+						class="min-w-0 justify-start"
+						onclick={() => (selected = item)}
+					>
+						<ThemeIcon role="calendar" class="size-4 shrink-0" /><span dir="auto" class="truncate"
+							>{item.label}</span
+						>
+					</Button>
+				{:else}<p class="text-sm text-muted-foreground">{m.scratchpad_no_results()}</p>{/each}
+			</div>
+		{:else}<p class="text-sm text-muted-foreground">{m.scratchpad_none_undated()}</p>{/if}
+	</Popover.Content>
+</Popover.Root>

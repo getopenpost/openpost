@@ -5,6 +5,7 @@ export interface IdeateEntry {
 	contextKey: string;
 	buildId?: string;
 	input?: PublicationBuildRequest;
+	scratchpad?: { item_id: string; expected_revision: number };
 	apply?: (option: PublicationPostOption, media: Record<string, string[]>) => Promise<void>;
 }
 

@@ -91,10 +91,10 @@ OpenPost checks scope and workspace access on every call.
 
 ## Choose a scope
 
-| Scope      | Access                                                                                                                                               |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mcp:read` | Inspect workspaces, accounts, media, posts, schedules, readiness, comments, the Inbox, lifecycle events and open editors. It cannot change anything. |
-| `mcp:full` | Everything in `mcp:read`, plus operations that create, edit, schedule, publish, upload, reply, moderate or edit in an open editor.                   |
+| Scope      | Access                                                                                                                                                                            |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mcp:read` | Inspect workspaces, accounts, media, Scratchpad, writing context, posts, schedules, readiness, comments, the Inbox, lifecycle events and open editors. It cannot change anything. |
+| `mcp:full` | Everything in `mcp:read`, plus operations that create, edit, schedule, publish, upload, reply, moderate or edit in an open editor.                                                |
 
 An OAuth request with no scope defaults to `mcp:full`, so ask for `mcp:read` explicitly for reviews and audits. A read-only connection also sees only the `review_schedule` prompt. Bind the connection or token to one workspace when the assistant does not need the others. A workspace-bound token cannot list or target another workspace.
 

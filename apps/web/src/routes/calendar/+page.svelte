@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { createCollection } from '#lib/scratchpad/collection.svelte.ts';
+	import Undated from '#lib/scratchpad/undated.svelte';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { formatClockHour, formatClockTime } from '#lib/relative-time.ts';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
@@ -147,10 +149,7 @@
 	let pendingCompactFocus = $state('');
 	let selectedMonthDayKey = $state('');
 	let monthDayOpen = $state(false);
-	let monthGridHeight = $state(0);
-	const monthRowHeight = $derived(monthGridHeight / 6);
-	// One-line chips are 22px tall with a 4px gap; a cell spends about 37px on its date row and padding.
-	const monthChipLimit = $derived(Math.max(1, Math.floor((monthRowHeight - 37) / 26)));
+	const monthChipLimit = 3;
 	let calendarContent: HTMLElement | undefined = $state();
 	let filtersTriggerElement = $state<HTMLElement | null>(null);
 	let workspaceFilterTriggerElement = $state<HTMLElement | null>(null);
@@ -294,6 +293,19 @@
 		}
 		return map;
 	});
+	// Tentative dates belong to the current workspace's editors. They have
+	// no delivery time or account and stay out of post counts and filters.
+	const canPlan = $derived(
+		Boolean(
+			workspaceCtx.currentWorkspace?.can_edit && activeWorkspaceIds.includes(viewerWorkspaceId)
+		)
+	);
+	const collection = createCollection(() => (canPlan ? viewerWorkspaceId : ''));
+	const plans = $derived(
+		canPlan && selectedStatus === 'all' && selectedAccountIds === null && selectedPlatform === 'all'
+			? collection.byDay
+			: undefined
+	);
 	const calendarTimeIndex = $derived(createCalendarTimeIndex(itemsByDay, viewerTimeZone));
 	const selectedMonthDay = $derived(days.find((day) => day.key === selectedMonthDayKey) ?? null);
 	const selectedMonthDayItems = $derived(
@@ -1242,6 +1254,28 @@
 	}
 </script>
 
+{#snippet tentative(key: string, compact = false)}
+	{@const notes = plans?.get(key) ?? []}
+	{#each compact ? notes.slice(0, 1) : notes as note (note.id)}
+		{@const label = collection.title(note)}
+		<a
+			href={resolveAppPath('/ideate#scratch-' + encodeURIComponent(note.id))}
+			class={cn(
+				'flex min-w-0 items-center gap-1.5 rounded-md border border-dashed border-muted-foreground/50 text-start text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring',
+				compact ? 'h-6 px-1.5 text-xs' : 'my-2 min-h-11 px-3 py-2 text-sm'
+			)}
+			aria-label={m.scratchpad_planned_label({ title: label })}
+			title={m.scratchpad_planned_label({ title: label })}
+		>
+			<ThemeIcon role="edit" class="size-3 shrink-0" />
+			{#if !compact}<span class="text-xs">{m.scratchpad_tentative()}</span>{/if}
+			<span class="truncate" dir="auto">{label}</span>
+			{#if compact && notes.length > 1}<span class="ms-auto shrink-0">+{notes.length - 1}</span
+				>{/if}
+		</a>
+	{/each}
+{/snippet}
+
 <svelte:head>
 	<title>{m.common_posts()} · {m.common_calendar()} · {appBranding.profile.display_name}</title>
 </svelte:head>
@@ -1300,7 +1334,14 @@
 			<div class="space-y-3">
 				<div class="flex w-full flex-wrap items-center gap-2">
 					<PublicationViewSwitch view="calendar" />
-					<div class="ms-auto flex items-center gap-1">
+					<div class="ms-auto flex flex-wrap items-center justify-end gap-1">
+						{#if canPlan}
+							{#key viewerWorkspaceId}<Undated
+									{collection}
+									workspaceId={viewerWorkspaceId}
+									today={workspaceTodayKey}
+								/>{/key}
+						{/if}
 						<Popover.Root>
 							<Popover.Trigger>
 								{#snippet child({ props })}
@@ -1609,6 +1650,9 @@
 						<Button variant="outline" size="sm" onclick={goToToday}>{m.common_today()}</Button>
 					</div>
 					<div class="flex items-center gap-2 sm:ms-auto">
+						<span class="hidden text-xs text-muted-foreground lg:block" title={viewerTimeZone}
+							>{timeZoneCity(viewerTimeZone)}</span
+						>
 						<div
 							class="inline-flex gap-0.5 rounded-md border border-border/60 bg-muted p-0.5"
 							role="group"
@@ -1751,13 +1795,19 @@
 									<span>{day.date.getDate()}</span>
 
 									<span class="flex h-1 items-center gap-0.5" aria-hidden="true">
+										{#if plans?.has(day.key)}<span
+												class="size-1.5 rounded-full border border-current"
+											></span>{/if}
 										{#each dayItems.slice(0, 3) as item (item.key)}
 											<span class="size-1 rounded-full bg-current"></span>
 										{/each}
 									</span>
 
 									<span class="sr-only" id={`calendar-date-count-${day.key}`}
-										>{formatDayPostCount(dayItems.length)}</span
+										>{formatDayPostCount(dayItems.length)}{#if plans?.has(day.key)}
+											· {m.scratchpad_calendar_items({
+												count: plans.get(day.key)?.length ?? 0
+											})}{/if}</span
 									>
 								</button>
 							{/each}
@@ -1788,7 +1838,8 @@
 								</Button>
 							{/if}
 						</div>
-						{#if compactDayItems.length === 0}
+						{@render tentative(selectedCompactDay.key)}
+						{#if compactDayItems.length === 0 && !plans?.has(selectedCompactDay.key)}
 							<EmptyState
 								themeIconRole="calendar"
 								title={m.calendar_no_posts_on_day()}
@@ -1841,25 +1892,26 @@
 						class="month-shell hidden min-w-0 overflow-hidden rounded-lg border bg-card xl:grid"
 						aria-label={m.calendar_month_grid()}
 					>
-						<div class="grid grid-cols-7 border-b bg-muted/45">
-							{#each weekdayLabels as label (label)}
-								<div class="px-2 py-1.5 text-xs font-medium tracking-normal text-muted-foreground">
-									{label}
+						<div class="grid grid-cols-7 border-b bg-card">
+							{#each days.slice(0, 7) as day (day.key)}
+								<div
+									class="truncate px-2 py-2.5 text-center text-sm font-medium text-muted-foreground"
+								>
+									{formatWorkspaceDate(day.date, { weekday: 'long' })}
 								</div>
 							{/each}
 						</div>
-						<div class="month-grid grid min-h-0 grid-cols-7" bind:clientHeight={monthGridHeight}>
+						<div class="month-grid grid min-h-0 grid-cols-7">
 							{#each days as day (day.key)}
 								{@const dayItems = itemsByDay.get(day.key) ?? []}
-								{@const visibleLimit = dayItems.length === 1 ? 1 : monthChipLimit}
+								{@const visibleLimit = plans?.has(day.key) ? monthChipLimit - 1 : monthChipLimit}
 								<div
 									role="group"
 									aria-label={formatAgendaDate(day.date)}
 									data-calendar-day={day.key}
 									class={cn(
-										'group/day relative flex min-h-0 flex-col overflow-hidden border-e border-b bg-background/70 p-1.5 transition-colors last:border-e-0',
-										day.outsideMonth && 'bg-muted/25 text-muted-foreground',
-										day.today && 'bg-primary/[0.035]',
+										'group/day relative flex min-h-0 flex-col overflow-hidden border-e border-b bg-card p-2 transition-colors nth-[7n]:border-e-0 nth-last-[-n+7]:border-b-0 motion-reduce:transition-none',
+										(day.outsideMonth || isPastDay(day)) && 'bg-muted/50 text-muted-foreground',
 										dropTargetKey === day.key && 'bg-primary/10 ring-2 ring-primary ring-inset'
 									)}
 									ondragover={(event) => onDragOver(event, day)}
@@ -1870,8 +1922,9 @@
 										<button
 											type="button"
 											class={cn(
-												'flex size-6 items-center justify-center rounded-sm text-xs font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-												day.today && 'bg-primary text-primary-foreground'
+												'flex size-6 items-center justify-center rounded-full text-sm font-medium tabular-nums hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+												day.today &&
+													'bg-accent font-semibold text-accent-foreground ring-1 ring-primary/40'
 											)}
 											aria-label={m.calendar_view_day_posts({
 												count: dayItems.length,
@@ -1879,112 +1932,87 @@
 											})}
 											onclick={() => openMonthDay(day)}>{day.date.getDate()}</button
 										>
-										{#if dayItems.length > visibleLimit}
+										{#if !isPastDay(day) && workspaceCtx.currentWorkspace?.can_edit}
 											<button
 												type="button"
-												class="ms-auto rounded-sm px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+												class="ms-auto grid size-6 place-items-center rounded text-muted-foreground opacity-0 group-focus-within/day:opacity-100 group-hover/day:opacity-100 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
 												aria-label={m.calendar_view_day_posts({
 													count: dayItems.length,
 													date: formatAgendaDate(day.date)
 												})}
-												onclick={() => openMonthDay(day)}>+{dayItems.length - visibleLimit}</button
+												onclick={() => openMonthDay(day)}
+												><ThemeIcon role="add" class="size-4" /></button
 											>
 										{/if}
 									</div>
-
-									<div class="min-h-0 flex-1 space-y-1 overflow-hidden">
+									<div class="grid min-w-0 gap-1">
 										{#each dayItems.slice(0, visibleLimit) as item (item.key)}
-											{@const richChip = dayItems.length === 1 && monthRowHeight >= 100}
-											{@const media =
-												richChip && item.publication
-													? publicationPreviewMedia(item.publication)
-													: undefined}
+											{@const media = item.publication
+												? publicationPreviewMedia(item.publication)
+												: undefined}
 											<button
 												type="button"
 												draggable={item.movable}
 												data-calendar-item
 												class={cn(
-													'month-event @container/chip flex w-full flex-col overflow-hidden rounded-sm border px-1.5 text-start text-xs transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-													richChip ? 'gap-0.5 py-1' : 'py-0.5',
-													itemTone(item),
+													'month-event @container/chip flex h-6 min-w-0 items-center gap-1.5 rounded-md border bg-card px-1.5 text-start text-xs text-card-foreground shadow-xs transition-colors hover:border-primary/60 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
 													draggingKey === item.key && 'opacity-50',
 													reschedulingKey === item.key && 'pointer-events-none opacity-60'
 												)}
 												aria-label={itemCardLabel(item)}
+												title={[
+													formatTime(item.occursAt),
+													itemCardLabel(item),
+													itemStatusLabel(item),
+													item.workspaceName
+												].join(' · ')}
 												ondragstart={(event) => onDragStart(event, item)}
 												ondragend={onDragEnd}
 												onclick={() => openItem(item)}
 											>
-												{#if richChip}
-													<span class="flex w-full min-w-0 items-start gap-1.5">
-														{#if media?.mime_type.startsWith('image/')}<MediaPreviewImage
-																mediaId={media.id}
-																alt=""
-																thumbnailSize="sm"
-																class="size-9 shrink-0 rounded-sm object-cover"
-															/>{/if}
-														<span class="line-clamp-2 min-w-0 flex-1 leading-4 font-medium"
-															>{item.title}</span
-														>
-													</span>
-													<span
-														class="flex w-full min-w-0 items-center gap-1 text-xs leading-3 text-current/80"
-													>
-														{#if item.accounts.length > 0}
-															<!-- Decorative avatar stack: the button label already announces the account count. It gives way before the time does. -->
-															<span
-																class="flex min-w-0 shrink items-center -space-x-1 overflow-hidden"
-																aria-hidden="true"
-															>
-																{#each item.accounts.slice(0, 3) as account, index (account.id)}
-																	<span
-																		class={cn(
-																			'flex',
-																			index === 2 && 'hidden @min-[9rem]/chip:flex'
-																		)}>{@render tinyAccountAvatar(account)}</span
-																	>
-																{/each}
-																{#if item.accounts.length > 3}
-																	<span
-																		class="hidden size-5 items-center justify-center rounded-full border border-border bg-muted text-xs font-medium text-muted-foreground ring-1 ring-background @min-[9rem]/chip:flex"
-																	>
-																		+{item.accounts.length - 3}
-																	</span>
-																{/if}
-															</span>
-														{/if}
-														<time class="shrink-0 text-xs font-medium text-current/75 tabular-nums">
-															{formatTime(item.occursAt)}
-														</time>
-														{#if activeWorkspaceIds.length > 1}
-															<span
-																class="size-1.5 shrink-0 rounded-full"
-																style={workspaceDotStyle(item.workspaceId)}
-																aria-hidden="true"
-															></span>
-															<span class="min-w-0 truncate">{item.workspaceName}</span>
-														{/if}
-														{@render chipStatus(item)}
-													</span>
-												{:else}
-													<span class="flex w-full min-w-0 items-center gap-1.5 leading-4">
-														<time class="shrink-0 text-xs font-medium text-current/75 tabular-nums">
-															{formatTime(item.occursAt)}
-														</time>
-														{#if activeWorkspaceIds.length > 1}
-															<span
-																class="size-1.5 shrink-0 rounded-full"
-																style={workspaceDotStyle(item.workspaceId)}
-																aria-hidden="true"
-															></span>
-														{/if}
-														<span class="min-w-0 flex-1 truncate font-medium">{item.title}</span>
-														{@render chipStatus(item)}
-													</span>
+												{#if item.platforms.length}
+													<PlatformIcon platform={item.platforms[0]} class="size-3.5 shrink-0" />
+													{#if item.platforms.length > 1}<span
+															class="-ms-1 hidden shrink-0 text-muted-foreground @min-[8rem]/chip:inline"
+															>+{item.platforms.length - 1}</span
+														>{/if}
+												{/if}
+												<time class="shrink-0 font-medium tabular-nums"
+													>{formatTime(item.occursAt)}</time
+												>
+												{#if activeWorkspaceIds.length > 1}<span
+														class="size-1.5 shrink-0 rounded-full"
+														style={workspaceDotStyle(item.workspaceId)}
+														aria-hidden="true"
+													></span>{/if}
+												<span class="min-w-0 flex-1 truncate text-muted-foreground" dir="auto"
+													>{item.title}</span
+												>
+												{@render chipStatus(item)}
+												{#if media?.mime_type.startsWith('image/')}
+													<MediaPreviewImage
+														mediaId={media.id}
+														alt=""
+														thumbnailSize="sm"
+														class="size-[1.125rem] shrink-0 rounded-sm object-cover"
+													/>
 												{/if}
 											</button>
 										{/each}
+										{@render tentative(day.key, true)}
 									</div>
+									{#if dayItems.length > visibleLimit}
+										<button
+											type="button"
+											class="ms-auto mt-auto rounded px-1 py-0.5 text-xs font-medium text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+											aria-label={m.calendar_view_day_posts({
+												count: dayItems.length,
+												date: formatAgendaDate(day.date)
+											})}
+											onclick={() => openMonthDay(day)}
+											>{m.scratchpad_more_day({ count: dayItems.length - visibleLimit })}</button
+										>
+									{/if}
 								</div>
 							{/each}
 						</div>
@@ -2033,6 +2061,7 @@
 												</Badge>
 											{/if}
 										</div>
+										{@render tentative(day.key, true)}
 									</div>
 								{/each}
 							</div>
@@ -2154,6 +2183,7 @@
 		</Sheet.Header>
 
 		<div class="min-h-0 flex-1 overflow-y-auto px-4 sm:px-5">
+			{#if selectedMonthDay}{@render tentative(selectedMonthDay.key)}{/if}
 			<div class="divide-y">
 				{#each selectedMonthDayItems as item (item.key)}
 					<button
@@ -2231,21 +2261,11 @@
 
 	.month-shell {
 		grid-template-rows: auto minmax(0, 1fr);
-		height: 100%;
-		min-height: 30rem;
-		max-height: min(52rem, calc(100dvh - 16.5rem));
+		min-height: 100%;
 	}
-
 	.month-grid {
-		grid-template-rows: repeat(6, minmax(0, 1fr));
+		grid-template-rows: repeat(6, minmax(9.5rem, 1fr));
 	}
-
-	@media (min-width: 90rem) {
-		.month-shell {
-			max-height: min(52rem, calc(100dvh - 10rem));
-		}
-	}
-
 	.week-hour {
 		background-image: linear-gradient(
 			to bottom,

@@ -36,7 +36,7 @@ The page template renders the title, the description as the lead, the page actio
 2. Name the control, not the engine. Keep engine and model names for self-hosting pages.
 3. Lead with the outcome, then the steps. Move edge cases into a closing `<details>`.
 4. Use human units and plain names (8 GB, JPEG). Keep exact values for the reference.
-5. Say each thing once, where the reader needs it, in the app's words (`apps/web/messages/en.json`): Posts, Calendar, Ideas, Studio, Automations, Accounts.
+5. Say each thing once, where the reader needs it, in the app's words (`apps/web/messages/en.json`): Posts, Calendar, Create, Studio, Automations, Accounts.
 
 ## Components
 

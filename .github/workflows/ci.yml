@@ -360,6 +360,12 @@ jobs:
           else
             bun run test:browser ${{ matrix.shard }}
           fi
+      # The component shards exercise development Svelte. Reuse one full
+      # Chromium installation for the production-only preview regressions.
+      - name: Test production preview playback and timeline edits
+        if: startsWith(matrix.shard, '1/')
+        working-directory: apps/web
+        run: bun run test:production
       - if: failure() && matrix.shard != 'unit'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

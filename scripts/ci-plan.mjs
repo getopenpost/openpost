@@ -13,6 +13,8 @@ import {
 } from "./release-surfaces.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// Also an input to the web Turbo tests and the marketing social preview suite.
+export const sharedVideoFixture = "tests/app/fixtures/product-screenshots/study-sos-demo.mp4";
 
 export function planCI(
   files,
@@ -145,13 +147,13 @@ function planFiltered(files, manifest, { full = false, repositoryRoot = root } =
       web ||
       matches(
         ["apps/web/", ...sharedAssets],
-        ["package.json", "bun.lock", "bunfig.toml", "turbo.json"],
+        ["package.json", "bun.lock", "bunfig.toml", "turbo.json", sharedVideoFixture],
       ),
     marketing:
       full ||
       delivery ||
       consumers.has("marketing") ||
-      files.some((file) => file.startsWith("apps/web/src/lib/")) ||
+      files.some((file) => file.startsWith("apps/web/src/lib/") || file === sharedVideoFixture) ||
       touched.has("marketing") ||
       touched.has("shared-assets"),
     documentation:

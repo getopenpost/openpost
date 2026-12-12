@@ -75,14 +75,24 @@ func (s *Service) platformMediaID(ctx context.Context, target *mediaUploadTarget
 	if resumable {
 		return s.resumablePlatformMediaID(ctx, target, uploader, media, state, settings)
 	}
-	if state.Status == platform.MediaUploadFailed && state.RetryClassification == platform.MediaRetryTerminal {
+	return s.nonResumablePlatformMediaID(ctx, target, media, state, settings)
+}
+
+func (s *Service) nonResumablePlatformMediaID(
+	ctx context.Context,
+	target *mediaUploadTarget,
+	media models.MediaAttachment,
+	previous platform.ResumableMediaUploadState,
+	settings map[string]any,
+) (string, error) {
+	if previous.Status == platform.MediaUploadFailed && previous.RetryClassification == platform.MediaRetryTerminal {
 		return "", &platform.MediaUploadError{
 			RetryClassification: platform.MediaRetryTerminal,
 			Err:                 errors.New("the previous provider media upload ended with an unknown or rejected outcome; OpenPost did not upload it again"),
 		}
 	}
 	id, err := s.uploadRenditionMediaToPlatform(ctx, target, media, settings)
-	state = platform.ResumableMediaUploadState{TotalBytes: media.Size}
+	state := platform.ResumableMediaUploadState{TotalBytes: media.Size}
 	message := ""
 	if err != nil {
 		classification, classified := platform.MediaRetryClassificationForError(err)

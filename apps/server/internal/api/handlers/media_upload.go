@@ -86,10 +86,10 @@ func (h *MediaHandler) rollbackMediaRecord(ctx context.Context, media *models.Me
 	if err != nil {
 		return err
 	}
-	if deleted != 1 && !(allowMissing && deleted == 0) {
-		return fmt.Errorf("roll back media record deleted %d rows", deleted)
+	if deleted == 1 || (allowMissing && deleted == 0) {
+		return h.deleteMediaFiles(rollbackCtx, media)
 	}
-	return h.deleteMediaFiles(rollbackCtx, media)
+	return fmt.Errorf("roll back media record deleted %d rows", deleted)
 }
 
 func (h *MediaHandler) RegisterLegacyRoutes(e *echo.Echo) {

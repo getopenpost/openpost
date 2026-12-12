@@ -2,7 +2,7 @@ import { createQuery } from '@tanstack/svelte-query';
 import { schedulingPublicationsQueryOptions, type ScratchpadItem } from '@openpost/query-catalog';
 import { m } from '#lib/paraglide/messages.js';
 import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
-import { notesQuery } from './client.ts';
+import { notesQuery } from '#lib/query/scratchpad.ts';
 
 // Keep one card per post. Once a linked post leaves Drafts, its plan gives
 // way to the authored schedule. Its source material stays searchable in Create.

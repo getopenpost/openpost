@@ -1,5 +1,6 @@
 import {
   createOpenPostQueryError,
+  scratchpadQueryOptions,
   type OpenPostQueryAPI,
   type AppBrandingQueryAPI,
   type QueryPageResult,
@@ -201,7 +202,7 @@ async function queryGET<T>(signal: AbortSignal, fallback: string, request: Query
   return { data, response };
 }
 
-export async function queryData<T>(
+async function queryData<T>(
   signal: AbortSignal,
   fallback: string,
   request: QueryRequest<T>,
@@ -217,6 +218,17 @@ function queryPage<T>(items: T[], response: Response): QueryPageResult<T> {
     total: Number.isFinite(total) ? total : items.length,
     nextCursor: response.headers.get("X-Next-Cursor") ?? "",
   };
+}
+
+export function scratchpadOptions(workspaceId: string) {
+  return scratchpadQueryOptions(async (query, abortSignal) => {
+    const page = await queryData(abortSignal, "Could not load Scratchpad", (signal) =>
+      api().GET("/scratchpad", { signal, params: { query } }),
+    );
+    if (page.items?.some((item) => item.workspace_id !== workspaceId))
+      throw new Error("These items belong to another Workspace.");
+    return page;
+  }, workspaceId);
 }
 
 export const mobileQueryAPI = createMobileQueryAPI(api);

@@ -1,7 +1,6 @@
 # Refresh the README demos
 
-The README has three scripted captures of the real OpenPost interface: publishing,
-photo design, and video editing. From the repository root, with the project
+The README opens with a [two-post thread](./screenshots.md#refresh-the-readme-thread) and shows two smaller editor demos. The docs also use the publishing video. From the repository root, with the project
 development environment active, run them against the local browser-test app:
 
 ```sh
@@ -13,7 +12,7 @@ and records the scenarios in `tests/capture/product-demos.spec.ts`, `product-dem
 `product-demo-video.ts`. Each scene declares its caption, browser actions, total
 `seconds`, and final `hold` in milliseconds. Edit those scenes to change the story.
 The fixture data is shared with product stills through
-`tests/capture/product-capture-fixtures.ts`.
+`tests/app/product-capture-fixtures.ts`.
 
 The accounts, provider capabilities, schedule response, analytics and inbox are
 sample data. Meme rendering, image editing, video editing and the scheduling
@@ -35,8 +34,7 @@ when a clip exceeds that budget. Check the entire loop before keeping its output
 timeout 600 bun scripts/encode-product-demos.mjs
 ```
 
-The publishing GIF uses the original 1280px width so it stays sharp across the
-desktop README. The editor demos use 768px, because real
+The publishing GIF keeps the original 1280px width. The editor demos use 768px, because real
 photos and footage cost far more bytes than interface pixels. Each clip has one palette.
 Publishing uses 8 frames per second, the video edit 6, and the photo edit 5. Palettes
 use 80 to 128 colors, with per-clip settings in `scripts/encode-product-demos.mjs`.
@@ -63,8 +61,7 @@ timeout 600 bun run capture:product-screenshots
 That command also updates the shared public asset copies. Inspect the generated
 stills alongside the demos before committing them.
 
-Keep the publishing demo near the introduction and the smaller editor demos beside
-their feature descriptions below the feature list. Each demo uses one still-image
+Keep the editor demos side by side where space allows and let them wrap on phones. Each demo uses one still-image
 source with only `(prefers-reduced-motion: reduce)`. GitHub rewrites color-scheme
 queries to match its selected theme and drops other conditions in the same query,
 which can replace an animated demo with a still even when motion is enabled.

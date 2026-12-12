@@ -9,7 +9,7 @@
 			name: 'Compose',
 			icon: '/assets/brand/features/compose.svg',
 			capture: 'main',
-			alt: 'OpenPost composer with a draft, six social destinations, and scheduling controls'
+			alt: 'Two-post thread with a Lisbon tram photo and a live Threads preview'
 		},
 		{
 			name: 'Image Editor',

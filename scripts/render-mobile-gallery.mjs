@@ -1,6 +1,5 @@
-import sharp from "sharp";
-import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
-import { mkdir } from "node:fs/promises";
+import { createCanvas, GlobalFonts, loadImage } from "@napi-rs/canvas";
+import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -20,67 +19,90 @@ const screens = inbox
     ]
   : [
       ["drafts", "Drafts"],
-      ["inbox-preview", "Inbox"],
-      ["ideate", "Ideate"],
       ["calendar", "Calendar"],
+      ["inbox-preview", "Inbox"],
       ["analytics", "Analytics"],
     ];
+const scale = 2;
 const phoneWidth = 320;
-const bezel = 10;
-const screenWidth = phoneWidth - bezel * 2;
-const gutter = 40;
+const gutter = 36;
 const width = screens.length * (phoneWidth + gutter) + gutter;
-const labelHeight = inbox ? 64 : 44;
-const radius = 44;
+const labelHeight = inbox ? 64 : 56;
+const rim = 5;
+const radius = 46;
 
 GlobalFonts.registerFromPath(
   resolve(root, "assets/brand/fonts/Geist-SemiBold.ttf"),
   "OpenPostGallery",
 );
 await mkdir(output, { recursive: true });
+
 for (const scheme of ["light", "dark"]) {
-  const background = { r: 0, g: 0, b: 0, alpha: 0 };
-  const foreground = scheme === "dark" ? "#ede9e5" : "#24201c";
-  const metadata = await sharp(resolve(input, `${screens[0][0]}-${scheme}.png`)).metadata();
-  if (!metadata.width || !metadata.height) throw new Error("Missing iOS capture dimensions");
-  const screenHeight = Math.round((metadata.height / metadata.width) * screenWidth);
-  const phoneHeight = screenHeight + bezel * 2;
+  const dark = scheme === "dark";
+  const captures = screens.map(([name]) => resolve(input, `${name}-${scheme}.png`));
+  const first = await loadImage(captures[0]);
+  const { width: sourceWidth, height: sourceHeight } = first;
+  const screenWidth = phoneWidth - rim * 2;
+  const screenHeight = Math.round((sourceHeight / sourceWidth) * screenWidth);
+  const phoneHeight = screenHeight + rim * 2;
   const height = phoneHeight + labelHeight + gutter * 2;
-  const layers = [];
+  const gallery = createCanvas(width * scale, height * scale);
+  const context = gallery.getContext("2d");
+  context.scale(scale, scale);
+  context.textAlign = "center";
+  context.fillStyle = dark ? "#ede9e5" : "#24201c";
+
   for (const [index, [name, label]] of screens.entries()) {
     const left = gutter + index * (phoneWidth + gutter);
-    const top = gutter;
-    const labelCanvas = createCanvas(phoneWidth, labelHeight);
-    const labelContext = labelCanvas.getContext("2d");
-    labelContext.font = "20px OpenPostGallery";
-    labelContext.fillStyle = foreground;
-    labelContext.textAlign = "center";
-    labelContext.fillText(label, phoneWidth / 2, 22);
+    const top = gutter + labelHeight;
+    context.font = inbox ? "20px OpenPostGallery" : "24px OpenPostGallery";
+    context.fillText(label, left + phoneWidth / 2, gutter + 22);
     if (inbox) {
-      labelContext.font = "12px OpenPostGallery";
-      labelContext.fillText("Sample data", phoneWidth / 2, 42);
+      context.font = "12px OpenPostGallery";
+      context.fillText("Sample data", left + phoneWidth / 2, gutter + 42);
     }
-    const capture = resolve(input, `${name}-${scheme}.png`);
-    const size = await sharp(capture).metadata();
-    if (size.width !== metadata.width || size.height !== metadata.height) {
-      throw new Error(`Inconsistent iOS viewport: ${name}-${scheme}`);
+
+    const capture = index === 0 ? first : await loadImage(captures[index]);
+    if (capture.width !== sourceWidth || capture.height !== sourceHeight) {
+      throw new Error(`Inconsistent viewport: ${name}-${scheme}`);
     }
-    const frameSvg = `<svg width="${phoneWidth}" height="${phoneHeight}"><rect x="1" y="1" width="${phoneWidth - 2}" height="${phoneHeight - 2}" rx="${radius}" fill="#090909" stroke="#57514d" stroke-width="2"/><rect x="5" y="5" width="${phoneWidth - 10}" height="${phoneHeight - 10}" rx="${radius - 4}" fill="none" stroke="#282624"/></svg>`;
-    const mask = Buffer.from(
-      `<svg width="${screenWidth}" height="${screenHeight}"><rect width="${screenWidth}" height="${screenHeight}" rx="${radius - bezel}" fill="white"/></svg>`,
-    );
-    const screen = await sharp(capture)
-      .resize(screenWidth, screenHeight)
-      .composite([{ input: mask, blend: "dest-in" }])
-      .png()
-      .toBuffer();
-    layers.push({ input: Buffer.from(labelCanvas.toBuffer("image/png")), left, top });
-    layers.push({ input: Buffer.from(frameSvg), left, top: top + labelHeight });
-    layers.push({ input: screen, left: left + bezel, top: top + labelHeight + bezel });
+    const phone = createCanvas(phoneWidth * scale, phoneHeight * scale);
+    const frame = phone.getContext("2d");
+    frame.scale(scale, scale);
+    const edge = frame.createLinearGradient(0, 0, phoneWidth, phoneHeight);
+    edge.addColorStop(0, "#bdbdbf");
+    edge.addColorStop(0.18, "#575759");
+    edge.addColorStop(0.65, "#98999b");
+    edge.addColorStop(1, "#454549");
+    frame.beginPath();
+    frame.roundRect(0, 0, phoneWidth, phoneHeight, radius);
+    frame.fillStyle = edge;
+    frame.fill();
+    frame.beginPath();
+    frame.roundRect(1.5, 1.5, phoneWidth - 3, phoneHeight - 3, radius - 1.5);
+    frame.fillStyle = dark ? "#09090a" : "#29292b";
+    frame.fill();
+    frame.beginPath();
+    frame.roundRect(rim, rim, screenWidth, screenHeight, radius - rim);
+    frame.clip();
+    frame.drawImage(capture, rim, rim, screenWidth, screenHeight);
+    if (name === "calendar") {
+      await writeFile(resolve(output, `mobile-preview-${scheme}.png`), await phone.encode("png"));
+    }
+    context.save();
+    context.shadowColor = dark ? "rgba(0,0,0,.32)" : "rgba(48,31,18,.14)";
+    context.shadowOffsetY = 7 * scale;
+    context.shadowBlur = 15 * scale;
+    context.beginPath();
+    context.roundRect(left + 1, top + 1, phoneWidth - 2, phoneHeight - 2, radius);
+    context.fillStyle = "#282828";
+    context.fill();
+    context.restore();
+    context.drawImage(phone, left, top, phoneWidth, phoneHeight);
   }
-  await sharp({ create: { width, height, channels: 4, background } })
-    .composite(layers)
-    .png()
-    .toFile(resolve(output, `mobile-${inbox ? "inbox-" : ""}gallery-${scheme}.png`));
+  await writeFile(
+    resolve(output, `mobile-${inbox ? "inbox-" : ""}gallery-${scheme}.png`),
+    await gallery.encode("png"),
+  );
 }
-console.log("Rendered labelled iOS phone galleries in assets/screenshots.");
+console.log("Rendered labelled phone screenshots in assets/screenshots.");

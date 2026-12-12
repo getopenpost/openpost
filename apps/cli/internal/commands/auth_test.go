@@ -8,8 +8,6 @@ import (
 )
 
 func TestAuthTokenListShowsNeverForTokensWithoutExpiry(t *testing.T) {
-	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
-
 	listed := false
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/api-tokens" {

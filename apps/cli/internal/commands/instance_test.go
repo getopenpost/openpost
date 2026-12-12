@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,11 +11,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/zalando/go-keyring"
 )
 
 func TestInstanceHealthChecksLivenessAndReadiness(t *testing.T) {
-	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
-
 	var paths []string
 	var pathsMu sync.Mutex
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -63,8 +62,6 @@ func TestInstanceHealthChecksLivenessAndReadiness(t *testing.T) {
 }
 
 func TestInstanceHealthFailsWhenReadinessIsNotReady(t *testing.T) {
-	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
-
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -88,8 +85,7 @@ func TestInstanceHealthFailsWhenReadinessIsNotReady(t *testing.T) {
 }
 
 func TestInstanceDiagnosticsWithoutTokenUsesPublicProbes(t *testing.T) {
-	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
-
+	t.Setenv("OPENPOST_TOKEN", "")
 	var paths []string
 	var pathsMu sync.Mutex
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -133,8 +129,6 @@ func TestInstanceDiagnosticsWithoutTokenUsesPublicProbes(t *testing.T) {
 }
 
 func TestInstanceDiagnosticsIncludesRedactedContextAndLogTail(t *testing.T) {
-	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
-
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -198,7 +192,6 @@ func TestInstanceDiagnosticsIncludesRedactedContextAndLogTail(t *testing.T) {
 }
 
 func TestInstanceDiagnosticsResolvesTwitterToCatalogX(t *testing.T) {
-	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -237,29 +230,12 @@ func TestInstanceDiagnosticsResolvesTwitterToCatalogX(t *testing.T) {
 func executeRootCaptureStdout(t *testing.T, args ...string) (string, error) {
 	t.Helper()
 
-	oldStdout := os.Stdout
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("create stdout pipe: %v", err)
-	}
-	os.Stdout = w
-	defer func() {
-		os.Stdout = oldStdout
-		_ = r.Close()
-	}()
-
-	done := make(chan string, 1)
-	go func() {
-		var buf bytes.Buffer
-		_, _ = io.Copy(&buf, r)
-		done <- buf.String()
-	}()
-
+	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
+	keyring.MockInit()
+	var stdout bytes.Buffer
 	root := NewRoot("test")
+	root.SetOut(&stdout)
 	root.SetArgs(args)
-	execErr := root.Execute()
-
-	_ = w.Close()
-	out := <-done
-	return out, execErr
+	err := root.Execute()
+	return stdout.String(), err
 }

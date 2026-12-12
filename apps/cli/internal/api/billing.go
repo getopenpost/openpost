@@ -29,29 +29,19 @@ type BillingURL struct {
 }
 
 func (c *Client) BillingStatus(ctx context.Context, workspaceID string) (*BillingStatus, error) {
-	v := url.Values{}
-	v.Set("workspace_id", workspaceID)
-	return doJSON[BillingStatus](ctx, c, http.MethodGet, "/api/v1/billing/status?"+v.Encode(), nil)
+	return doJSON[BillingStatus](ctx, c, http.MethodGet, "/api/v1/billing/status?workspace_id="+url.QueryEscape(workspaceID), nil)
 }
 
 func (c *Client) CreateBillingCheckout(ctx context.Context, workspaceID, planID, billingPeriod string) (*BillingURL, error) {
-	var out BillingURL
-	if err := c.PostJSON(ctx, "/api/v1/billing/checkout", map[string]string{
+	return doJSON[BillingURL](ctx, c, http.MethodPost, "/api/v1/billing/checkout", map[string]string{
 		"workspace_id":   workspaceID,
 		"plan_id":        planID,
 		"billing_period": billingPeriod,
-	}, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	})
 }
 
 func (c *Client) CreateBillingPortal(ctx context.Context, workspaceID string) (*BillingURL, error) {
-	var out BillingURL
-	if err := c.PostJSON(ctx, "/api/v1/billing/portal", map[string]string{
+	return doJSON[BillingURL](ctx, c, http.MethodPost, "/api/v1/billing/portal", map[string]string{
 		"workspace_id": workspaceID,
-	}, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	})
 }

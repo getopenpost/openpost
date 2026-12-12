@@ -112,11 +112,7 @@ func TestUpdateAccount_WireFormat(t *testing.T) {
 	}
 }
 
-// TestListMedia_WireFormat verifies that ListMedia decodes the
-// server's `{media: [...], total: N}` shape, not a `{body: {media,
-// total}}` envelope. A previous version of this client decoded the
-// body envelope and silently produced a nil slice for real items,
-// making the user believe there was no media.
+// A previous client expected a body envelope and silently returned an empty library.
 func TestListMedia_WireFormat(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -141,10 +137,6 @@ func TestListMedia_WireFormat(t *testing.T) {
 		t.Fatalf("media item wrong: %+v", item)
 	}
 }
-
-// TestListPosts_WireFormat: server returns a raw array of posts.
-
-// TestGetWorkspaceSettings_WireFormat: server returns a flat object.
 
 func TestListAndRevokeAPITokensWireFormat(t *testing.T) {
 	t.Parallel()

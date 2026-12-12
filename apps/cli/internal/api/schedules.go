@@ -55,9 +55,7 @@ type SuggestPostingScheduleOutput struct {
 }
 
 func (c *Client) ListPostingSchedules(ctx context.Context, workspaceID string) ([]PostingSchedule, error) {
-	v := url.Values{}
-	v.Set("workspace_id", workspaceID)
-	return doJSONSlice[PostingSchedule](ctx, c, http.MethodGet, "/api/v1/posting-schedules?"+v.Encode(), nil)
+	return getList[PostingSchedule](ctx, c, "/api/v1/posting-schedules", url.Values{"workspace_id": {workspaceID}})
 }
 
 func (c *Client) CreatePostingSchedule(ctx context.Context, in CreatePostingScheduleInput) (*PostingSchedule, error) {
@@ -73,18 +71,12 @@ func (c *Client) DeletePostingSchedule(ctx context.Context, scheduleID string) e
 }
 
 func (c *Client) SuggestPostingSchedule(ctx context.Context, workspaceID string, postsPerDay int) (*SuggestPostingScheduleOutput, error) {
-	var out SuggestPostingScheduleOutput
-	if err := c.PostJSON(ctx, "/api/v1/posting-schedules/suggest", map[string]any{
+	return doJSON[SuggestPostingScheduleOutput](ctx, c, http.MethodPost, "/api/v1/posting-schedules/suggest", map[string]any{
 		"workspace_id":  workspaceID,
 		"posts_per_day": postsPerDay,
-	}, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	})
 }
 
 func (c *Client) NextAvailableSlot(ctx context.Context, in NextAvailableSlotInput) (*NextAvailableSlotOutput, error) {
-	v := url.Values{}
-	v.Set("workspace_id", in.WorkspaceID)
-	return doJSON[NextAvailableSlotOutput](ctx, c, http.MethodGet, "/api/v1/posting-schedules/next-slot?"+v.Encode(), nil)
+	return doJSON[NextAvailableSlotOutput](ctx, c, http.MethodGet, "/api/v1/posting-schedules/next-slot?workspace_id="+url.QueryEscape(in.WorkspaceID), nil)
 }

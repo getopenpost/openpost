@@ -2,9 +2,11 @@ package commands
 
 import (
 	"bufio"
+	"cmp"
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -28,9 +30,6 @@ type postFlags struct {
 	mediaAlt     []string
 	threadDraft  string
 	randomDelay  int
-	limit        int
-	offset       int
-	status       string
 	force        bool
 }
 
@@ -75,7 +74,7 @@ func newPostCreateCmd() *cobra.Command {
 			if len(segments) > 0 {
 				content = segments[0].Body
 			}
-			accountIDs, accounts, err := resolveAccounts(cmd, client, workspaceID, flags.accounts)
+			accountIDs, accounts, err := resolveAccounts(cmd, client, workspaceID, splitCSV(flags.accounts))
 			if err != nil {
 				return err
 			}
@@ -90,48 +89,48 @@ func newPostCreateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			formatFirst := false
-			for _, name := range formatFlagNames {
-				formatFirst = formatFirst || cmd.Flags().Changed(name)
-			}
-			if formatFirst {
-				return createFormatFirstPost(cmd, cfg, client, workspaceID, flags, segments, content, accountIDs, accounts, scheduledAt, mediaIDs)
-			}
-			intent := "post"
-			profile := "short_text"
-			if flags.threadDraft != "" || len(segments) > 1 {
-				intent = "thread"
-				profile = "thread"
-			}
-			var randomDelay *int
-			if cmd.Flags().Changed("random-delay") {
-				randomDelay = &flags.randomDelay
-			}
-			publication, err := client.CreatePublication(cmd.Context(), api.CreatePublicationInput{
+			input := api.CreatePublicationInput{
 				Segments:           segments,
 				WorkspaceID:        workspaceID,
-				Title:              defaultString(firstLineCLI(content), "Untitled post"),
-				Intent:             intent,
-				CreationPreset:     intent,
-				ContentProfile:     profile,
 				SourceText:         content,
 				ScheduledAt:        scheduledAt,
-				RandomDelayMinutes: randomDelay,
 				SocialAccountIDs:   accountIDs,
-				Media:              publicationMediaInputs(mediaIDs),
-			})
+				RandomDelayMinutes: changedFlag(cmd, "random-delay", flags.randomDelay),
+			}
+			formatFirst := slices.ContainsFunc(formatFlagNames, cmd.Flags().Changed)
+			if formatFirst {
+				applyPostFormat(&input, flags.format, cmd.Flags().Changed("content-profile"), accounts, mediaIDs)
+			} else {
+				input.Title = cmp.Or(firstLineCLI(content), "Untitled post")
+				input.Intent, input.ContentProfile = "post", "short_text"
+				if flags.threadDraft != "" || len(segments) > 1 {
+					input.Intent, input.ContentProfile = "thread", "thread"
+				}
+				input.CreationPreset = input.Intent
+				input.Media = publicationMediaInputs(mediaIDs)
+			}
+			publication, err := client.CreatePublication(cmd.Context(), input)
 			if err != nil {
 				return err
 			}
 			if scheduledAt != nil {
 				if _, err := client.SchedulePublication(cmd.Context(), publication.ID, publication.Revision); err != nil {
+					if formatFirst {
+						return err
+					}
 					return fmt.Errorf("draft created (post %s), but scheduling failed: %w\nRetry scheduling the existing post: openpost post schedule %s --at %s\nDo not rerun post create; it creates another draft", publication.ID, err, publication.ID, scheduledAt.Format(time.RFC3339Nano))
 				}
 				publicationID := publication.ID
 				publication, err = client.GetPublication(cmd.Context(), publicationID)
 				if err != nil {
+					if formatFirst {
+						return err
+					}
 					return fmt.Errorf("post %s created and scheduling accepted, but fetching its status failed: %w\nCheck it with: openpost post view %s", publicationID, err, publicationID)
 				}
+			}
+			if formatFirst {
+				return printPublicationSummary(cfg, publication)
 			}
 			return printPostPublicationSummary(cfg, publication)
 		},
@@ -142,7 +141,7 @@ func newPostCreateCmd() *cobra.Command {
 }
 
 func newPostListCmd() *cobra.Command {
-	var flags postFlags
+	var input api.ListPublicationsInput
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List posts",
@@ -152,32 +151,26 @@ func newPostListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			publications, err := client.ListPublications(cmd.Context(), api.ListPublicationsInput{WorkspaceID: workspaceID, Status: flags.status, ContentProfile: flags.format.profile, Limit: flags.limit, Offset: flags.offset})
+			input.WorkspaceID = workspaceID
+			publications, err := client.ListPublications(cmd.Context(), input)
 			if err != nil {
 				return err
 			}
-			p := printerFrom(cfg)
-			if cfg.AsJSON {
-				return p.PrintJSON(publications)
-			}
-			rows := make([][]string, 0, len(publications))
-			for _, publication := range publications {
-				rows = append(rows, []string{
+			return printList(cfg, publications, []string{"ID", "STATUS", "SCHEDULED", "CONTENT", "ACCOUNTS"}, "", func(publication api.Publication) []string {
+				return []string{
 					publication.ID,
 					publication.Status,
 					scheduleLabel(publication.ScheduledAt),
 					preview(publication.SourceText, 80),
 					strconv.Itoa(len(publication.Renditions)),
-				})
-			}
-			p.Table([]string{"ID", "STATUS", "SCHEDULED", "CONTENT", "ACCOUNTS"}, rows)
-			return nil
+				}
+			})
 		},
 	}
-	cmd.Flags().StringVar(&flags.status, "status", "", "filter by status: draft, scheduled, published, failed")
-	cmd.Flags().StringVar(&flags.format.profile, "content-profile", "", "filter by content profile")
-	cmd.Flags().IntVar(&flags.limit, "limit", 0, "maximum number of posts to return")
-	cmd.Flags().IntVar(&flags.offset, "offset", 0, "number of posts to skip")
+	cmd.Flags().StringVar(&input.Status, "status", "", "filter by status: draft, scheduled, published, failed")
+	cmd.Flags().StringVar(&input.ContentProfile, "content-profile", "", "filter by content profile")
+	cmd.Flags().IntVar(&input.Limit, "limit", 0, "maximum number of posts to return")
+	cmd.Flags().IntVar(&input.Offset, "offset", 0, "number of posts to skip")
 	return cmd
 }
 
@@ -187,11 +180,7 @@ func newPostViewCmd() *cobra.Command {
 		Short: "View a post",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -242,32 +231,29 @@ func newPostUpdateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			in := api.UpdatePublicationInput{ExpectedRevision: current.Revision, Segments: segments, Force: flags.force}
-			changed := len(segments) > 0
+			in := api.UpdatePublicationInput{
+				ExpectedRevision:   current.Revision,
+				Segments:           segments,
+				Force:              flags.force,
+				Title:              changedFlag(cmd, "title", flags.format.title),
+				ContentProfile:     changedFlag(cmd, "content-profile", flags.format.profile),
+				SourceURL:          changedFlag(cmd, "url", flags.format.url),
+				RandomDelayMinutes: changedFlag(cmd, "random-delay", flags.randomDelay),
+			}
+			changed := len(segments) > 0 || in.Title != nil || in.ContentProfile != nil || in.SourceURL != nil || in.RandomDelayMinutes != nil
 			if cmd.Flags().Changed("content") || cmd.Flags().Changed("file") {
 				text, err := contentFromFlags(flags.content, flags.file)
 				if err != nil {
 					return err
 				}
 				in.SourceText = &text
-				title := defaultString(firstLineCLI(text), "Untitled post")
-				in.Title = &title
-				changed = true
-			}
-			if cmd.Flags().Changed("title") {
-				in.Title = &flags.format.title
-				changed = true
-			}
-			if cmd.Flags().Changed("content-profile") {
-				in.ContentProfile = &flags.format.profile
-				changed = true
-			}
-			if cmd.Flags().Changed("url") {
-				in.SourceURL = &flags.format.url
+				if in.Title == nil {
+					in.Title = new(cmp.Or(firstLineCLI(text), "Untitled post"))
+				}
 				changed = true
 			}
 			if cmd.Flags().Changed("accounts") {
-				accountIDs, _, err := resolveAccounts(cmd, client, workspaceID, flags.accounts)
+				accountIDs, _, err := resolveAccounts(cmd, client, workspaceID, splitCSV(flags.accounts))
 				if err != nil {
 					return err
 				}
@@ -293,10 +279,6 @@ func newPostUpdateCmd() *cobra.Command {
 					}
 					in.ScheduledAt = t
 				}
-				changed = true
-			}
-			if cmd.Flags().Changed("random-delay") {
-				in.RandomDelayMinutes = &flags.randomDelay
 				changed = true
 			}
 			if cmd.Flags().Changed("media") {
@@ -347,11 +329,7 @@ func newPostDeleteCmd() *cobra.Command {
 		Short: "Delete a draft or scheduled post",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -373,12 +351,7 @@ func newPostDeleteCmd() *cobra.Command {
 			if _, err := client.DeletePublication(cmd.Context(), args[0], publication.Revision); err != nil {
 				return err
 			}
-			p := printerFrom(cfg)
-			if cfg.AsJSON {
-				return p.PrintJSON(map[string]string{"id": args[0], "status": "deleted"})
-			}
-			p.Printf("Deleted post %s.", args[0])
-			return nil
+			return printerFrom(cfg).Resultf(map[string]string{"id": args[0], "status": "deleted"}, "Deleted post %s.", args[0])
 		},
 	}
 	cmd.Flags().BoolVar(&confirm, "confirm", false, "skip the confirmation prompt")
@@ -399,37 +372,25 @@ func addCreatePostFlags(cmd *cobra.Command, flags *postFlags) {
 }
 
 func postRuntime(cmd *cobra.Command) (*config.Runtime, *api.Client, string, *api.WorkspaceSettings, error) {
-	cfg, err := runtimeFrom(cmd)
-	if err != nil {
-		return nil, nil, "", nil, err
-	}
-	client, err := clientFrom(cfg)
-	if err != nil {
-		return nil, nil, "", nil, err
-	}
-	workspaceID, err := activeWorkspaceID(cmd, client)
+	cfg, client, workspaceID, err := workspaceRuntime(cmd)
 	if err != nil {
 		return nil, nil, "", nil, err
 	}
 	settings, err := client.GetWorkspaceSettings(cmd.Context(), workspaceID)
-	if err != nil {
-		return nil, nil, "", nil, err
-	}
-	return cfg, client, workspaceID, settings, nil
+	return cfg, client, workspaceID, settings, err
 }
 
 func contentFromFlags(content, file string) (string, error) {
 	if file == "" {
 		return content, nil
 	}
+	var data []byte
+	var err error
 	if file == "-" {
-		data, err := io.ReadAll(os.Stdin)
-		if err != nil {
-			return "", err
-		}
-		return strings.TrimSuffix(strings.TrimSuffix(string(data), "\n"), "\r"), nil
+		data, err = io.ReadAll(os.Stdin)
+	} else {
+		data, err = os.ReadFile(file)
 	}
-	data, err := os.ReadFile(file)
 	if err != nil {
 		return "", err
 	}
@@ -482,32 +443,19 @@ func confirmNaturalSchedule(skip bool, t *time.Time, source string) error {
 	if skip || t == nil || source != "natural" {
 		return nil
 	}
-	ok, err := askYesNo(fmt.Sprintf("Schedule for %s? [Y/n] ", t.Format("Jan 02 2006 15:04 MST")), true)
-	if err != nil {
+	fmt.Fprintf(os.Stderr, "Schedule for %s? [Y/n] ", t.Format("Jan 02 2006 15:04 MST"))
+	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	answer := strings.ToLower(strings.TrimSpace(line))
+	if err != nil && answer == "" {
 		return err
 	}
-	if !ok {
+	if answer != "" && answer != "y" && answer != "yes" {
 		return fmt.Errorf("cancelled")
 	}
 	return nil
 }
 
-func askYesNo(prompt string, def bool) (bool, error) {
-	fmt.Fprint(os.Stderr, prompt)
-	reader := bufio.NewReader(os.Stdin)
-	line, err := reader.ReadString('\n')
-	if err != nil && strings.TrimSpace(line) == "" {
-		return false, err
-	}
-	line = strings.ToLower(strings.TrimSpace(line))
-	if line == "" {
-		return def, nil
-	}
-	return line == "y" || line == "yes", nil
-}
-
-func resolveAccounts(cmd *cobra.Command, client *api.Client, workspaceID, csv string) ([]string, []api.SocialAccount, error) {
-	selectors := splitCSV(csv)
+func resolveAccounts(cmd *cobra.Command, client *api.Client, workspaceID string, selectors []string) ([]string, []api.SocialAccount, error) {
 	if len(selectors) == 0 {
 		return nil, nil, nil
 	}
@@ -589,18 +537,13 @@ func splitCSV(csv string) []string {
 }
 
 func printPostPublicationSummary(cfg *config.Runtime, publication *api.Publication) error {
-	p := printerFrom(cfg)
-	if cfg.AsJSON {
-		return p.PrintJSON(publication)
-	}
-	p.Table([]string{"ID", "STATUS", "SCHEDULED", "ACCOUNTS", "MEDIA"}, [][]string{{
+	return printerFrom(cfg).ResultTable(publication, []string{"ID", "STATUS", "SCHEDULED", "ACCOUNTS", "MEDIA"}, [][]string{{
 		publication.ID,
 		publication.Status,
 		scheduleLabel(publication.ScheduledAt),
 		strconv.Itoa(len(publication.Renditions)),
 		strconv.Itoa(len(publication.Media)),
 	}})
-	return nil
 }
 
 func publicationMediaInputs(mediaIDs []string) []api.PublicationMediaInput {
@@ -733,59 +676,30 @@ func addFormatPostFlags(cmd *cobra.Command, flags *postFormatFlags) {
 	cmd.Flags().StringVar(&flags.tiktokPrivacy, "tiktok-privacy", defaultTikTokPrivacy, "TikTok privacy level")
 }
 
-func createFormatFirstPost(cmd *cobra.Command, cfg *config.Runtime, client *api.Client, workspaceID string, flags postFlags, segments []api.PublicationSegmentInput, content string, accountIDs []string, accounts []api.SocialAccount, scheduledAt *time.Time, mediaIDs []string) error {
-	format := flags.format
-	media := make([]api.PublicationMediaInput, 0, len(mediaIDs))
-	for _, mediaID := range mediaIDs {
-		media = append(media, api.PublicationMediaInput{MediaID: mediaID, Role: "attachment"})
+func applyPostFormat(input *api.CreatePublicationInput, format postFormatFlags, explicitProfile bool, accounts []api.SocialAccount, mediaIDs []string) {
+	input.Media = make([]api.PublicationMediaInput, 0, len(mediaIDs))
+	for _, id := range mediaIDs {
+		input.Media = append(input.Media, api.PublicationMediaInput{MediaID: id, Role: "attachment"})
 	}
-	profile := defaultString(format.profile, "short_text")
-	if len(segments) > 1 && !cmd.Flags().Changed("content-profile") {
+	profile := cmp.Or(format.profile, "short_text")
+	if len(input.Segments) > 1 && !explicitProfile {
 		profile = "thread"
 	}
-	sourceText := publicationSourceText(profile, content, format)
-	title := publicationTitle(profile, sourceText, format)
-	versionContent := content
-	if len(segments) > 0 {
-		versionContent = ""
-		sourceText = segments[0].Body
+	input.ContentProfile = profile
+	input.SourceURL = format.url
+	input.Metadata = map[string]any{"created_from": "cli"}
+	content := input.SourceText
+	input.SourceText = publicationSourceText(profile, content, format)
+	input.Title = publicationTitle(profile, input.SourceText, format)
+	if len(input.Segments) > 0 {
+		content = ""
+		input.SourceText = input.Segments[0].Body
 	}
-	versions := buildPublicationRenditions(profile, versionContent, format, accounts, accountIDs, media)
-	if len(segments) > 0 && format.title == "" && format.videoTitle == "" {
-		for i := range versions {
-			versions[i].Title = ""
-			delete(versions[i].Settings, "title")
+	input.Renditions = buildPublicationRenditions(profile, content, format, accounts, input.SocialAccountIDs, input.Media)
+	if len(input.Segments) > 0 && format.title == "" && format.videoTitle == "" {
+		for i := range input.Renditions {
+			input.Renditions[i].Title = ""
+			delete(input.Renditions[i].Settings, "title")
 		}
 	}
-	var randomDelay *int
-	if cmd.Flags().Changed("random-delay") {
-		randomDelay = &flags.randomDelay
-	}
-	publication, err := client.CreatePublication(cmd.Context(), api.CreatePublicationInput{
-		Segments:           segments,
-		WorkspaceID:        workspaceID,
-		Title:              title,
-		ContentProfile:     profile,
-		SourceText:         sourceText,
-		SourceURL:          format.url,
-		ScheduledAt:        scheduledAt,
-		RandomDelayMinutes: randomDelay,
-		SocialAccountIDs:   accountIDs,
-		Media:              media,
-		Renditions:         versions,
-		Metadata:           map[string]interface{}{"created_from": "cli"},
-	})
-	if err != nil {
-		return err
-	}
-	if scheduledAt != nil {
-		if _, err := client.SchedulePublication(cmd.Context(), publication.ID, publication.Revision); err != nil {
-			return err
-		}
-		publication, err = client.GetPublication(cmd.Context(), publication.ID)
-		if err != nil {
-			return err
-		}
-	}
-	return printPublicationSummary(cfg, publication)
 }

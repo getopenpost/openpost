@@ -41,21 +41,10 @@ func newInstanceAddCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			file, err := config.LoadConfig()
-			if err != nil {
-				return err
-			}
-			if file.Profiles == nil {
-				file.Profiles = map[string]config.Profile{}
-			}
 			name := args[0]
-			prof := file.Profiles[name]
-			prof.Instance = normalizeInstanceURL(args[1])
-			file.Profiles[name] = prof
-			if file.CurrentProfile == "" {
-				file.CurrentProfile = name
-			}
-			if err := config.Save(file); err != nil {
+			if err := updateProfile(name, func(prof *config.Profile) {
+				prof.Instance = normalizeInstanceURL(args[1])
+			}); err != nil {
 				return err
 			}
 			printerFrom(cfg).Printf("Saved instance profile %q.", name)
@@ -182,16 +171,12 @@ func newInstanceHealthCmd() *cobra.Command {
 				"ready":    ready.Status,
 				"database": ready.Database,
 			}
-			if cfg.AsJSON {
-				return p.PrintJSON(out)
-			}
-			p.Table([]string{"INSTANCE", "HEALTH", "READY", "DATABASE"}, [][]string{{
+			return p.ResultTable(out, []string{"INSTANCE", "HEALTH", "READY", "DATABASE"}, [][]string{{
 				out["instance"],
 				out["health"],
 				out["ready"],
 				out["database"],
 			}})
-			return nil
 		},
 	}
 }

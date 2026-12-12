@@ -55,14 +55,11 @@ func newAuthLoginCmd() *cobra.Command {
 			var expiresAt time.Time
 			if withToken {
 				token, err = readTokenFromStdin()
-				if err != nil {
-					return err
-				}
 			} else {
-				token, expiresAt, err = runDeviceLogin(cmd.Context(), instance, device || noBrowser, !noBrowser && !device, p)
-				if err != nil {
-					return err
-				}
+				token, expiresAt, err = runDeviceLogin(cmd.Context(), instance, !noBrowser && !device, p)
+			}
+			if err != nil {
+				return err
 			}
 
 			store := auth.NewStore(cfg)
@@ -77,15 +74,11 @@ func newAuthLoginCmd() *cobra.Command {
 			}); err != nil {
 				return err
 			}
-			if cfg.AsJSON {
-				return p.PrintJSON(map[string]any{
-					"profile":    cfg.ProfileName,
-					"instance":   instance,
-					"expires_at": expiresAt,
-				})
-			}
-			p.Printf("Logged in to %s as profile %q.", instance, cfg.ProfileName)
-			return nil
+			return p.Resultf(map[string]any{
+				"profile":    cfg.ProfileName,
+				"instance":   instance,
+				"expires_at": expiresAt,
+			}, "Logged in to %s as profile %q.", instance, cfg.ProfileName)
 		},
 	}
 	cmd.Flags().BoolVar(&device, "device", false, "print the device code and poll without opening a browser")
@@ -119,10 +112,7 @@ func newAuthStatusCmd() *cobra.Command {
 				"last_used":  nil,
 				"expires_at": nil,
 			}
-			if cfg.AsJSON {
-				return p.PrintJSON(status)
-			}
-			p.Table([]string{"PROFILE", "INSTANCE", "TOKEN", "STORE", "LAST USED", "EXPIRES"}, [][]string{{
+			return p.ResultTable(status, []string{"PROFILE", "INSTANCE", "TOKEN", "STORE", "LAST USED", "EXPIRES"}, [][]string{{
 				cfg.ProfileName,
 				emptyDash(cfg.Instance),
 				yesNo(hasToken),
@@ -130,7 +120,6 @@ func newAuthStatusCmd() *cobra.Command {
 				"-",
 				"-",
 			}})
-			return nil
 		},
 	}
 }
@@ -167,11 +156,7 @@ func newAuthTokenCmd() *cobra.Command {
 		Short: "List API tokens",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -179,24 +164,17 @@ func newAuthTokenCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			p := printerFrom(cfg)
-			if cfg.AsJSON {
-				return p.PrintJSON(tokens)
-			}
-			rows := make([][]string, 0, len(tokens))
-			for _, tok := range tokens {
-				rows = append(rows, []string{
+			return printList(cfg, tokens, []string{"ID", "NAME", "PREFIX", "SCOPE", "LAST USED", "EXPIRES", "REVOKED"}, "", func(tok api.Token) []string {
+				return []string{
 					tok.ID,
 					tok.Name,
 					tok.TokenPrefix,
 					tok.Scope,
-					timePtr(tok.LastUsedAt),
-					tokenExpiry(tok.ExpiresAt),
-					timePtr(tok.RevokedAt),
-				})
-			}
-			p.Table([]string{"ID", "NAME", "PREFIX", "SCOPE", "LAST USED", "EXPIRES", "REVOKED"}, rows)
-			return nil
+					tokenTime(tok.LastUsedAt, "-"),
+					tokenTime(tok.ExpiresAt, "never"),
+					tokenTime(tok.RevokedAt, "-"),
+				}
+			})
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
@@ -204,11 +182,7 @@ func newAuthTokenCmd() *cobra.Command {
 		Short: "Revoke an API token",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -237,7 +211,7 @@ func readTokenFromStdin() (string, error) {
 	return token, nil
 }
 
-func runDeviceLogin(ctx context.Context, instance string, printOnly, open bool, p interface{ Printf(string, ...any) }) (string, time.Time, error) {
+func runDeviceLogin(ctx context.Context, instance string, open bool, p interface{ Printf(string, ...any) }) (string, time.Time, error) {
 	client := api.New(instance, "")
 	start, err := client.StartCLIAuth(ctx, api.CLIAuthStartInput{
 		ClientName:      "openpost CLI",
@@ -249,7 +223,7 @@ func runDeviceLogin(ctx context.Context, instance string, printOnly, open bool, 
 		return "", time.Time{}, err
 	}
 	p.Printf("Open %s and enter code %s.", start.VerificationURL, start.UserCode)
-	if open && !printOnly {
+	if open {
 		_ = openURL(ctx, start.VerificationURL)
 	}
 	interval := time.Duration(start.Interval) * time.Second
@@ -305,18 +279,9 @@ func openURL(ctx context.Context, rawURL string) error {
 	return cmd.Start()
 }
 
-// tokenExpiry shows "never" for a token without an expiry. The server omits
-// expires_at only for tokens created to never expire.
-func tokenExpiry(t *time.Time) string {
+func tokenTime(t *time.Time, missing string) string {
 	if t == nil || t.IsZero() {
-		return "never"
-	}
-	return t.UTC().Format(time.RFC3339)
-}
-
-func timePtr(t *time.Time) string {
-	if t == nil || t.IsZero() {
-		return "-"
+		return missing
 	}
 	return t.UTC().Format(time.RFC3339)
 }

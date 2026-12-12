@@ -1,7 +1,6 @@
 package commands
 
 import (
-	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -33,15 +32,7 @@ func newScheduleListCmd() *cobra.Command {
 		Short: "List posting schedule slots",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
-			if err != nil {
-				return err
-			}
-			workspaceID, err := activeWorkspaceID(cmd, client)
+			cfg, client, workspaceID, err := workspaceRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -55,12 +46,8 @@ func newScheduleListCmd() *cobra.Command {
 }
 
 func newScheduleCreateCmd() *cobra.Command {
-	var (
-		day    int
-		hour   int
-		minute int
-		label  string
-	)
+	var day, hour, minute int
+	var label string
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Create a weekly posting schedule slot",
@@ -72,15 +59,7 @@ func newScheduleCreateCmd() *cobra.Command {
 			if err := validateScheduleTime(day, hour, minute); err != nil {
 				return err
 			}
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
-			if err != nil {
-				return err
-			}
-			workspaceID, err := activeWorkspaceID(cmd, client)
+			cfg, client, workspaceID, err := workspaceRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -94,28 +73,18 @@ func newScheduleCreateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if cfg.AsJSON {
-				return printerFrom(cfg).PrintJSON(schedule)
-			}
-			return printPostingSchedules(cfg, []api.PostingSchedule{*schedule})
+			return printPostingSchedule(cfg, schedule)
 		},
 	}
-	cmd.Flags().IntVar(&day, "day", 0, "workspace-local day of week (0=Sunday, 6=Saturday)")
-	cmd.Flags().IntVar(&hour, "hour", 0, "workspace-local hour (0-23)")
-	cmd.Flags().IntVar(&minute, "minute", 0, "workspace-local minute (0-59)")
+	bindScheduleTime(cmd, &day, &hour, &minute)
 	cmd.Flags().StringVar(&label, "label", "", "display label")
 	return cmd
 }
 
 func newScheduleUpdateCmd() *cobra.Command {
-	var (
-		day      int
-		hour     int
-		minute   int
-		label    string
-		active   bool
-		inactive bool
-	)
+	var day, hour, minute int
+	var label string
+	var active, inactive bool
 	cmd := &cobra.Command{
 		Use:   "update <schedule-id>",
 		Short: "Update a posting schedule slot",
@@ -124,41 +93,23 @@ func newScheduleUpdateCmd() *cobra.Command {
 			if active && inactive {
 				return fmt.Errorf("--active and --inactive cannot be used together")
 			}
-			input := api.UpdatePostingScheduleInput{}
-			if cmd.Flags().Changed("day") {
-				if err := validateScheduleTime(day, 0, 0); err != nil {
-					return err
-				}
-				input.DayOfWeek = &day
+			if err := validateScheduleTime(day, hour, minute); err != nil {
+				return err
 			}
-			if cmd.Flags().Changed("hour") {
-				if err := validateScheduleTime(0, hour, 0); err != nil {
-					return err
-				}
-				input.UTCHour = &hour
-			}
-			if cmd.Flags().Changed("minute") {
-				if err := validateScheduleTime(0, 0, minute); err != nil {
-					return err
-				}
-				input.UTCMinute = &minute
-			}
-			if cmd.Flags().Changed("label") {
-				input.Label = &label
+			input := api.UpdatePostingScheduleInput{
+				DayOfWeek: changedFlag(cmd, "day", day),
+				UTCHour:   changedFlag(cmd, "hour", hour),
+				UTCMinute: changedFlag(cmd, "minute", minute),
+				Label:     changedFlag(cmd, "label", label),
 			}
 			if active || inactive {
-				value := active
-				input.IsActive = &value
+				input.IsActive = &active
 			}
 			if input.DayOfWeek == nil && input.UTCHour == nil && input.UTCMinute == nil && input.Label == nil && input.IsActive == nil {
 				return fmt.Errorf("at least one update flag is required")
 			}
 
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -166,15 +117,10 @@ func newScheduleUpdateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if cfg.AsJSON {
-				return printerFrom(cfg).PrintJSON(schedule)
-			}
-			return printPostingSchedules(cfg, []api.PostingSchedule{*schedule})
+			return printPostingSchedule(cfg, schedule)
 		},
 	}
-	cmd.Flags().IntVar(&day, "day", 0, "workspace-local day of week (0=Sunday, 6=Saturday)")
-	cmd.Flags().IntVar(&hour, "hour", 0, "workspace-local hour (0-23)")
-	cmd.Flags().IntVar(&minute, "minute", 0, "workspace-local minute (0-59)")
+	bindScheduleTime(cmd, &day, &hour, &minute)
 	cmd.Flags().StringVar(&label, "label", "", "display label; pass an empty value to clear it")
 	cmd.Flags().BoolVar(&active, "active", false, "enable the slot")
 	cmd.Flags().BoolVar(&inactive, "inactive", false, "disable the slot")
@@ -186,9 +132,7 @@ func newScheduleDeleteCmd() *cobra.Command {
 		"delete <schedule-id>",
 		"Delete a posting schedule slot",
 		"posting schedule",
-		func(ctx context.Context, client *api.Client, id string) error {
-			return client.DeletePostingSchedule(ctx, id)
-		},
+		(*api.Client).DeletePostingSchedule,
 	)
 }
 
@@ -219,7 +163,7 @@ func newScheduleSuggestCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			workspaceID, err := activeWorkspaceID(cmd, client)
+			workspaceID, err := activeWorkspaceID(cmd.Context(), cfg, client)
 			if err != nil {
 				return err
 			}
@@ -227,11 +171,7 @@ func newScheduleSuggestCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if cfg.AsJSON {
-				return printerFrom(cfg).PrintJSON(result)
-			}
-			printerFrom(cfg).Printf("%s", result.Message)
-			return nil
+			return printerFrom(cfg).Resultf(result, "%s", result.Message)
 		},
 	}
 	cmd.Flags().IntVar(&postsPerDay, "posts-per-day", 3, "number of slots to create per day (1-10)")
@@ -244,15 +184,7 @@ func newScheduleNextCmd() *cobra.Command {
 		Short: "Find the next available posting slot",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
-			if err != nil {
-				return err
-			}
-			workspaceID, err := activeWorkspaceID(cmd, client)
+			cfg, client, workspaceID, err := workspaceRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -277,27 +209,29 @@ func newScheduleNextCmd() *cobra.Command {
 	}
 }
 
-func printPostingSchedules(cfg *config.Runtime, schedules []api.PostingSchedule) error {
-	p := printerFrom(cfg)
+func printPostingSchedule(cfg *config.Runtime, schedule *api.PostingSchedule) error {
 	if cfg.AsJSON {
-		return p.PrintJSON(schedules)
+		return printerFrom(cfg).PrintJSON(schedule)
 	}
-	if len(schedules) == 0 {
-		p.Printf("No posting schedule slots are configured for this workspace.")
-		return nil
-	}
-	rows := make([][]string, 0, len(schedules))
-	for _, schedule := range schedules {
-		rows = append(rows, []string{
+	return printPostingSchedules(cfg, []api.PostingSchedule{*schedule})
+}
+
+func printPostingSchedules(cfg *config.Runtime, schedules []api.PostingSchedule) error {
+	return printList(cfg, schedules, []string{"ID", "DAY", "TIME", "LABEL", "ACTIVE"}, "No posting schedule slots are configured for this workspace.", func(schedule api.PostingSchedule) []string {
+		return []string{
 			schedule.ID,
 			scheduleDayName(schedule.LocalDayOfWeek),
 			fmt.Sprintf("%02d:%02d", schedule.LocalHour, schedule.LocalMinute),
 			emptyDash(schedule.Label),
 			yesNo(schedule.IsActive),
-		})
-	}
-	p.Table([]string{"ID", "DAY", "TIME", "LABEL", "ACTIVE"}, rows)
-	return nil
+		}
+	})
+}
+
+func bindScheduleTime(cmd *cobra.Command, day, hour, minute *int) {
+	cmd.Flags().IntVar(day, "day", 0, "workspace-local day of week (0=Sunday, 6=Saturday)")
+	cmd.Flags().IntVar(hour, "hour", 0, "workspace-local hour (0-23)")
+	cmd.Flags().IntVar(minute, "minute", 0, "workspace-local minute (0-59)")
 }
 
 func validateScheduleTime(day, hour, minute int) error {

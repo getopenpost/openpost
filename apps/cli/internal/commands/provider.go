@@ -26,11 +26,7 @@ func newProviderListCmd() *cobra.Command {
 		Short: "List social providers available on the instance",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -38,26 +34,15 @@ func newProviderListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			p := printerFrom(cfg)
-			if cfg.AsJSON {
-				return p.PrintJSON(providers)
-			}
-			if len(providers) == 0 {
-				p.Printf("No social providers are available on this instance.")
-				return nil
-			}
-			rows := make([][]string, 0, len(providers))
-			for _, provider := range providers {
-				rows = append(rows, []string{
+			return printList(cfg, providers, []string{"PROVIDER", "NAME", "AUTH", "CONFIGURED", "STATUS"}, "No social providers are available on this instance.", func(provider api.ProviderInfo) []string {
+				return []string{
 					provider.Platform,
 					emptyDash(provider.DisplayName),
 					emptyDash(provider.AuthMode),
 					yesNo(provider.Configured),
 					emptyDash(provider.Status),
-				})
-			}
-			p.Table([]string{"PROVIDER", "NAME", "AUTH", "CONFIGURED", "STATUS"}, rows)
-			return nil
+				}
+			})
 		},
 	}
 }
@@ -68,15 +53,7 @@ func newProviderReadinessCmd() *cobra.Command {
 		Short: "Inspect provider setup and blocking issues",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
-			if err != nil {
-				return err
-			}
-			workspaceID, err := activeWorkspaceID(cmd, client)
+			cfg, client, workspaceID, err := workspaceRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -84,23 +61,16 @@ func newProviderReadinessCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			p := printerFrom(cfg)
-			if cfg.AsJSON {
-				return p.PrintJSON(providers)
-			}
-			rows := make([][]string, 0, len(providers))
-			for _, provider := range providers {
-				rows = append(rows, []string{
+			return printList(cfg, providers, []string{"PROVIDER", "STATE", "APP", "ACCOUNTS", "BLOCKERS", "NEXT ACTION"}, "", func(provider api.ProviderReadiness) []string {
+				return []string{
 					provider.Provider,
 					provider.State,
 					provider.ConfiguredAppState,
 					strconv.Itoa(provider.ConnectedAccounts),
 					emptyDash(strings.Join(provider.BlockingIssues, ", ")),
 					emptyDash(strings.Join(providerReadinessActions(provider), "; ")),
-				})
-			}
-			p.Table([]string{"PROVIDER", "STATE", "APP", "ACCOUNTS", "BLOCKERS", "NEXT ACTION"}, rows)
-			return nil
+				}
+			})
 		},
 	}
 }
@@ -134,11 +104,7 @@ func newProviderCapabilitiesCmd() *cobra.Command {
 		Short: "List provider publishing capabilities",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}

@@ -478,13 +478,11 @@ func (c *Client) DeleteMedia(ctx context.Context, mediaID string) error {
 }
 
 func (c *Client) UpdateMedia(ctx context.Context, mediaID, altText string) error {
-	return c.PatchJSON(ctx, "/api/v1/media/"+url.PathEscape(mediaID), map[string]string{"alt_text": altText}, nil)
+	return c.do(ctx, http.MethodPatch, "/api/v1/media/"+url.PathEscape(mediaID), map[string]string{"alt_text": altText}, nil)
 }
 
 func (c *Client) GetMediaStorage(ctx context.Context, workspaceID string) (*MediaStorage, error) {
-	v := url.Values{}
-	v.Set("workspace_id", workspaceID)
-	return doJSON[MediaStorage](ctx, c, http.MethodGet, "/api/v1/media/storage?"+v.Encode(), nil)
+	return doJSON[MediaStorage](ctx, c, http.MethodGet, "/api/v1/media/storage?workspace_id="+url.QueryEscape(workspaceID), nil)
 }
 
 func (c *Client) GetMediaUsage(ctx context.Context, mediaID string) (*MediaUsage, error) {

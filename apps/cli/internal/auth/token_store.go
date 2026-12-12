@@ -32,14 +32,7 @@ type Store interface {
 // NewStore uses the keyring unless the user selected file storage or the
 // profile already has a nonempty credential in the file store.
 func NewStore(cfg *config.Runtime) Store {
-	// Heuristic: if the env explicitly opts into insecure storage,
-	// or if a credentials.json already exists with a token for this
-	// profile, prefer the file store. This keeps a previously
-	// explicitly-chosen insecure workflow stable across upgrades.
-	if os.Getenv("OPENPOST_INSECURE_STORAGE") == "1" {
-		return NewInsecureStore(cfg.CredentialPath)
-	}
-	if hasFileToken(cfg.CredentialPath, cfg.ProfileName) {
+	if os.Getenv("OPENPOST_INSECURE_STORAGE") == "1" || hasFileToken(cfg.CredentialPath, cfg.ProfileName) {
 		return NewInsecureStore(cfg.CredentialPath)
 	}
 	return NewKeyringStore()
@@ -57,8 +50,6 @@ func HasToken(cfg *config.Runtime) (storeName string, ok bool) {
 	}
 	return "", false
 }
-
-// ----- keyring -----
 
 type KeyringStore struct{}
 
@@ -82,8 +73,6 @@ func (k *KeyringStore) Delete(profileName string) error {
 	}
 	return nil
 }
-
-// ----- file -----
 
 type InsecureStore struct {
 	path string
@@ -134,9 +123,6 @@ func hasFileToken(path, profileName string) bool {
 	return ok && strings.TrimSpace(token) != ""
 }
 
-// file shim to avoid an import cycle with config (which already has
-// its own load/save — we duplicate the type here intentionally so the
-// auth package doesn't depend on the on-disk shape, only on read+write).
 type fileCreds struct {
 	Profiles map[string]string `json:"profiles"`
 }

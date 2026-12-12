@@ -21,8 +21,16 @@ func runtimeFrom(cmd *cobra.Command) (*config.Runtime, error) {
 	return cfg, nil
 }
 
+// Only explicit flags can clear a stored value or set it to zero.
+func changedFlag[T any](cmd *cobra.Command, name string, value T) *T {
+	if !cmd.Flags().Changed(name) {
+		return nil
+	}
+	return &value
+}
+
 func printerFrom(cfg *config.Runtime) *output.Printer {
-	return output.New(cfg.AsJSON, cfg.Quiet)
+	return &output.Printer{JSON: cfg.AsJSON, Quiet: cfg.Quiet, Out: cfg.Stdout}
 }
 
 func clientFrom(cfg *config.Runtime) (*api.Client, error) {
@@ -45,9 +53,6 @@ func updateProfile(profileName string, mutate func(*config.Profile)) error {
 	file, err := config.LoadConfig()
 	if err != nil {
 		return err
-	}
-	if file.Profiles == nil {
-		file.Profiles = map[string]config.Profile{}
 	}
 	prof := file.Profiles[profileName]
 	mutate(&prof)
@@ -76,20 +81,32 @@ func emptyDash(s string) string {
 	return s
 }
 
-func activeWorkspaceID(cmd *cobra.Command, client *api.Client) (string, error) {
+func authenticatedRuntime(cmd *cobra.Command) (*config.Runtime, *api.Client, error) {
 	cfg, err := runtimeFrom(cmd)
 	if err != nil {
-		return "", err
+		return nil, nil, err
 	}
+	client, err := clientFrom(cfg)
+	return cfg, client, err
+}
+
+func workspaceRuntime(cmd *cobra.Command) (*config.Runtime, *api.Client, string, error) {
+	cfg, client, err := authenticatedRuntime(cmd)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	id, err := activeWorkspaceID(cmd.Context(), cfg, client)
+	return cfg, client, id, err
+}
+
+func activeWorkspaceID(ctx context.Context, cfg *config.Runtime, client *api.Client) (string, error) {
 	if cfg.Workspace == "" {
 		return "", fmt.Errorf("workspace is required: run `openpost workspace use <name-or-id>` or pass --workspace")
 	}
-	if cfg.Workspace == cfg.Profile.WorkspaceID || cfg.Workspace == cfg.Profile.WorkspaceName {
-		if cfg.Profile.WorkspaceID != "" {
-			return cfg.Profile.WorkspaceID, nil
-		}
+	if cfg.Profile.WorkspaceID != "" && (cfg.Workspace == cfg.Profile.WorkspaceID || cfg.Workspace == cfg.Profile.WorkspaceName) {
+		return cfg.Profile.WorkspaceID, nil
 	}
-	return resolveWorkspaceID(cmd.Context(), client, cfg.Workspace)
+	return resolveWorkspaceID(ctx, client, cfg.Workspace)
 }
 
 func confirmMutation(cfg *config.Runtime, prompt string) (bool, error) {
@@ -106,7 +123,7 @@ func newConfirmedDeleteCmd(
 	use string,
 	short string,
 	noun string,
-	deleteItem func(context.Context, *api.Client, string) error,
+	deleteItem func(*api.Client, context.Context, string) error,
 ) *cobra.Command {
 	return &cobra.Command{
 		Use:   use,
@@ -129,14 +146,10 @@ func newConfirmedDeleteCmd(
 			if err != nil {
 				return err
 			}
-			if err := deleteItem(cmd.Context(), client, args[0]); err != nil {
+			if err := deleteItem(client, cmd.Context(), args[0]); err != nil {
 				return err
 			}
-			if cfg.AsJSON {
-				return printerFrom(cfg).PrintJSON(map[string]string{"id": args[0], "status": "deleted"})
-			}
-			printerFrom(cfg).Printf("Deleted %s %s.", noun, args[0])
-			return nil
+			return printerFrom(cfg).Resultf(map[string]string{"id": args[0], "status": "deleted"}, "Deleted %s %s.", noun, args[0])
 		},
 	}
 }
@@ -151,4 +164,22 @@ func resolveWorkspaceID(ctx context.Context, client *api.Client, selector string
 		return "", err
 	}
 	return ws.ID, nil
+}
+
+// JSON keeps the full API records, including null lists and fields omitted from the table.
+func printList[T any](cfg *config.Runtime, items []T, header []string, empty string, row func(T) []string) error {
+	p := printerFrom(cfg)
+	if cfg.AsJSON {
+		return p.PrintJSON(items)
+	}
+	if len(items) == 0 && empty != "" {
+		p.Printf("%s", empty)
+		return nil
+	}
+	rows := make([][]string, len(items))
+	for i, item := range items {
+		rows[i] = row(item)
+	}
+	p.Table(header, rows)
+	return nil
 }

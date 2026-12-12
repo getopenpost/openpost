@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
 
-	"github.com/openpost/cli/internal/accountpicker"
 	"github.com/openpost/cli/internal/api"
 )
 
@@ -38,15 +38,7 @@ func newAccountListCmd() *cobra.Command {
 			"Use the SLUG column as the preferred selector for --accounts and account rename.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
-			if err != nil {
-				return err
-			}
-			workspaceID, err := activeWorkspaceID(cmd, client)
+			cfg, client, workspaceID, err := workspaceRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -55,20 +47,11 @@ func newAccountListCmd() *cobra.Command {
 				return err
 			}
 			if platform != "" {
-				accounts = filterAccountsByPlatform(accounts, platform)
+				accounts = slices.DeleteFunc(accounts, func(a api.SocialAccount) bool { return a.Platform != platform })
 			}
 
-			p := printerFrom(cfg)
-			if cfg.AsJSON {
-				return p.PrintJSON(accounts)
-			}
-			if len(accounts) == 0 {
-				p.Printf("%s", emptyAccountsMessage(platform, cfg.Instance))
-				return nil
-			}
-			rows := make([][]string, 0, len(accounts))
-			for _, acc := range accounts {
-				rows = append(rows, []string{
+			return printList(cfg, accounts, []string{"ID", "SLUG", "PLATFORM", "USERNAME", "LABEL", "INSTANCE", "ACTIVE"}, emptyAccountsMessage(platform, cfg.Instance), func(acc api.SocialAccount) []string {
+				return []string{
 					acc.ID,
 					emptyDash(acc.Slug),
 					acc.Platform,
@@ -76,10 +59,8 @@ func newAccountListCmd() *cobra.Command {
 					emptyDash(acc.Alias),
 					emptyDash(acc.InstanceURL),
 					yesNo(acc.IsActive),
-				})
-			}
-			p.Table([]string{"ID", "SLUG", "PLATFORM", "USERNAME", "LABEL", "INSTANCE", "ACTIVE"}, rows)
-			return nil
+				}
+			})
 		},
 	}
 	cmd.Flags().StringVar(&platform, "platform", "", "filter by platform")
@@ -99,23 +80,11 @@ func newAccountRenameCmd() *cobra.Command {
 			if strings.TrimSpace(slug) == "" {
 				return fmt.Errorf("--slug is required")
 			}
-			cfg, err := runtimeFrom(cmd)
+			cfg, client, workspaceID, err := workspaceRuntime(cmd)
 			if err != nil {
 				return err
 			}
-			client, err := clientFrom(cfg)
-			if err != nil {
-				return err
-			}
-			workspaceID, err := activeWorkspaceID(cmd, client)
-			if err != nil {
-				return err
-			}
-			accounts, err := client.ListAccounts(cmd.Context(), workspaceID)
-			if err != nil {
-				return err
-			}
-			accountIDs, err := accountpicker.Resolve(workspaceID, []string{args[0]}, accounts)
+			accountIDs, _, err := resolveAccounts(cmd, client, workspaceID, []string{args[0]})
 			if err != nil {
 				return err
 			}
@@ -123,12 +92,7 @@ func newAccountRenameCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			p := printerFrom(cfg)
-			if cfg.AsJSON {
-				return p.PrintJSON(account)
-			}
-			p.Printf("Renamed account %s to slug %s.", account.ID, account.Slug)
-			return nil
+			return printerFrom(cfg).Resultf(account, "Renamed account %s to slug %s.", account.ID, account.Slug)
 		},
 	}
 	cmd.Flags().StringVar(&slug, "slug", "", "new account slug")
@@ -142,11 +106,7 @@ func newAccountDisconnectCmd() *cobra.Command {
 		Short: "Disconnect a social account",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -162,35 +122,13 @@ func newAccountDisconnectCmd() *cobra.Command {
 			if err := client.DisconnectAccount(cmd.Context(), accountID); err != nil {
 				return err
 			}
-			p := printerFrom(cfg)
-			if cfg.AsJSON {
-				return p.PrintJSON(map[string]string{"id": accountID, "status": "disconnected"})
-			}
-			p.Printf("Disconnected account %s.", accountID)
-			return nil
+			return printerFrom(cfg).Resultf(map[string]string{"id": accountID, "status": "disconnected"}, "Disconnected account %s.", accountID)
 		},
 	}
 }
 
-// filterAccountsByPlatform returns the accounts whose Platform field
-// matches the given platform. The input slice is reused as the
-// backing array; the call site in account list does not need the
-// original slice afterwards, so the in-place filter is safe.
-func filterAccountsByPlatform(accounts []api.SocialAccount, platform string) []api.SocialAccount {
-	out := accounts[:0]
-	for _, acc := range accounts {
-		if acc.Platform == platform {
-			out = append(out, acc)
-		}
-	}
-	return out
-}
-
-// accountSettingsURL resolves <instance>/settings?tab=accounts. Returns "" when the
-// instance is empty or unparseable so the caller can fall back to a
-// generic message.
 func accountSettingsURL(instance string) string {
-	base := strings.TrimRight(strings.TrimSpace(instance), "/")
+	base := normalizeInstanceURL(instance)
 	if base == "" {
 		return ""
 	}
@@ -204,21 +142,15 @@ func accountSettingsURL(instance string) string {
 	return u.String()
 }
 
-// emptyAccountsMessage is shown by `account list` when the workspace
-// has no matching accounts. It points the user at the web UI so the
-// absence of `account connect` in the CLI is discoverable.
 func emptyAccountsMessage(platform, instance string) string {
-	u := accountSettingsURL(instance)
-	switch {
-	case platform != "" && u != "":
-		return fmt.Sprintf("No %s accounts are connected for this workspace. Connect one in the web UI: %s", platform, u)
-	case platform != "":
-		return fmt.Sprintf("No %s accounts are connected for this workspace. Connect one in the web UI.", platform)
-	case u != "":
-		return fmt.Sprintf("No accounts are connected for this workspace. Connect one in the web UI: %s", u)
-	default:
-		return "No accounts are connected for this workspace. Connect one in the web UI."
+	if platform != "" {
+		platform += " "
 	}
+	message := "No " + platform + "accounts are connected for this workspace. Connect one in the web UI"
+	if u := accountSettingsURL(instance); u != "" {
+		return message + ": " + u
+	}
+	return message + "."
 }
 
 func confirm(prompt string) (bool, error) {
@@ -242,11 +174,7 @@ func newAccountMentionsCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		accounts, err := client.ListAccounts(cmd.Context(), workspaceID)
-		if err != nil {
-			return err
-		}
-		ids, err := accountpicker.Resolve(workspaceID, []string{args[0]}, accounts)
+		ids, _, err := resolveAccounts(cmd, client, workspaceID, []string{args[0]})
 		if err != nil {
 			return err
 		}

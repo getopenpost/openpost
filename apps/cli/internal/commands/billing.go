@@ -28,7 +28,7 @@ func newBillingStatusCmd() *cobra.Command {
 		Short: "Show billing plan and usage for the active workspace",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, client, workspaceID, err := billingRuntime(cmd)
+			cfg, client, workspaceID, err := workspaceRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -49,7 +49,7 @@ func newBillingCheckoutCmd() *cobra.Command {
 		Long:  "Create an OpenPost checkout URL that opens Paddle's embedded payment form. Plan IDs are founder (Solo), team, or agency.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, client, workspaceID, err := billingRuntime(cmd)
+			cfg, client, workspaceID, err := workspaceRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -74,7 +74,7 @@ func newBillingPortalCmd() *cobra.Command {
 		Short: "Open Paddle billing management for the active workspace",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, client, workspaceID, err := billingRuntime(cmd)
+			cfg, client, workspaceID, err := workspaceRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -87,28 +87,8 @@ func newBillingPortalCmd() *cobra.Command {
 	}
 }
 
-func billingRuntime(cmd *cobra.Command) (*config.Runtime, *api.Client, string, error) {
-	cfg, err := runtimeFrom(cmd)
-	if err != nil {
-		return nil, nil, "", err
-	}
-	client, err := clientFrom(cfg)
-	if err != nil {
-		return nil, nil, "", err
-	}
-	workspaceID, err := activeWorkspaceID(cmd, client)
-	if err != nil {
-		return nil, nil, "", err
-	}
-	return cfg, client, workspaceID, nil
-}
-
 func printBillingStatus(cfg *config.Runtime, status *api.BillingStatus) error {
-	p := printerFrom(cfg)
-	if cfg.AsJSON {
-		return p.PrintJSON(status)
-	}
-	p.Table([]string{"KEY", "VALUE"}, [][]string{
+	return printerFrom(cfg).ResultTable(status, []string{"KEY", "VALUE"}, [][]string{
 		{"Workspace", emptyDash(status.WorkspaceID)},
 		{"Provider", emptyDash(status.Provider)},
 		{"Status", emptyDash(status.Status)},
@@ -118,20 +98,14 @@ func printBillingStatus(cfg *config.Runtime, status *api.BillingStatus) error {
 		{"Canceling", yesNo(status.CancelAtPeriodEnd)},
 		{"Usage", emptyDash(strings.Join(billingUsageRatios(status.Limits, status.Usage), ", "))},
 	})
-	return nil
 }
 
 func printBillingURL(cfg *config.Runtime, session *api.BillingURL) error {
-	p := printerFrom(cfg)
-	if cfg.AsJSON {
-		return p.PrintJSON(session)
-	}
-	p.Table([]string{"FIELD", "VALUE"}, [][]string{
+	return printerFrom(cfg).ResultTable(session, []string{"FIELD", "VALUE"}, [][]string{
 		{"ID", emptyDash(session.ID)},
 		{"URL", session.URL},
 		{"Plan", emptyDash(session.PlanID)},
 		{"Billing period", emptyDash(session.BillingPeriod)},
 		{"Trial ends", emptyDash(session.TrialEndsAt)},
 	})
-	return nil
 }

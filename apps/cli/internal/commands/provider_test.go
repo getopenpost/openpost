@@ -9,7 +9,6 @@ import (
 )
 
 func TestProviderReadinessUsesActiveWorkspace(t *testing.T) {
-	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {

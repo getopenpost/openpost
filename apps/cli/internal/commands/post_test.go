@@ -11,7 +11,6 @@ import (
 )
 
 func TestPostUpdateUsesPublicationRevision(t *testing.T) {
-	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
 	var saveBody map[string]any
 	saved := false
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -168,7 +167,6 @@ func TestParseThreadMarkdown(t *testing.T) {
 }
 
 func TestPostCreateScheduleFailureRecovery(t *testing.T) {
-	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
 	creates, schedules := 0, 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -222,7 +220,6 @@ func TestPostCreateScheduleFailureRecovery(t *testing.T) {
 }
 
 func TestPostCreateReportsAcceptedScheduleWhenStatusLookupFails(t *testing.T) {
-	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.Method + " " + r.URL.Path {
@@ -251,7 +248,6 @@ func TestPostCreateReportsAcceptedScheduleWhenStatusLookupFails(t *testing.T) {
 }
 
 func TestPostMediaUpdatePreservesMentionedThreadsAndIndependentVariants(t *testing.T) {
-	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
 	current := `{"id":"post-1","workspace_id":"ws-1","title":"Mentioned thread","source_text":"Hi @alice","content_profile":"thread","status":"draft","revision":7,"segments":[{"id":"source-1","body":"Hi @alice","settings":{"mentions":{"version":1,"spans":[{"start":3,"end":9,"text":"@alice","target":{"provider":"bluesky","kind":"person","id":"did:plc:ewvi7nxzyoun6zhxrhs64oiz"}}]}},"media":[{"id":"old-photo"}]},{"id":"source-2","body":"Keep the thread tail","settings":{},"media":[{"id":"tail-photo"}]}],"renditions":[{"social_account_id":"account-1","platform":"bluesky","output_profile":"bluesky.post","format_locked":false,"body":"Custom @bob","segments":[{"publication_segment_id":"source-1","body_override":"Custom @bob","settings":{"mentions":{"version":1,"spans":[{"start":7,"end":11,"text":"@bob","target":{"provider":"bluesky","kind":"person","id":"did:plc:z72i7hdynmk6r22z27h6tvur"}}]}}}]}]}`
 	var saved map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -343,7 +339,6 @@ func TestPostMediaUpdatePreservesMentionedThreadsAndIndependentVariants(t *testi
 }
 
 func TestSelectedMentionCommandsUseStructuredContracts(t *testing.T) {
-	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
 	const segments = `[{"body":"Hi @alice","settings":{"mentions":{"version":1,"spans":[{"start":3,"end":9,"text":"@alice","target":{"provider":"bluesky","kind":"person","id":"did:plc:ewvi7nxzyoun6zhxrhs64oiz"}}]}}},{"body":"Tail"}]`
 	path := filepath.Join(t.TempDir(), "segments.json")
 	if err := os.WriteFile(path, []byte(segments), 0600); err != nil {

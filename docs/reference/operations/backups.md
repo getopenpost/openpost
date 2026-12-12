@@ -45,12 +45,15 @@ and local media) or an external Postgres with S3-compatible storage.
 
 - The bundled PostgreSQL in `/data/postgres`, or a Postgres dump
 - Local media directory or S3-compatible bucket objects
-- Your `.env` file or secret-management equivalent
+- Your `.env` file or secret-management equivalent, including the original `OPENPOST_ENCRYPTION_KEY`. If OpenPost generated the secrets, save `/data/secrets/instance.json`.
+- The OpenPost release tag and deployment configuration
 - File ownership and permissions for the runtime directories
 
 ## Instance backup
 
-Instance administrators can download a backup ZIP from **Settings → Instance**. It contains every table, exported with `COPY`, and the local media. Restore it into a fresh v8 instance with the same `OPENPOST_ENCRYPTION_KEY`. A v7 backup ZIP restores through the SQLite importer. The server keeps running while the backup is created.
+With local media and the `all` role, instance administrators can download a ZIP from **Settings → Instance → Backup and restore**. OpenPost exports the database tables with `COPY` and includes local media while the server keeps running. The ZIP excludes the encryption key.
+
+Restore into a fresh instance running the same OpenPost release or a compatible newer release. Configure the original `OPENPOST_ENCRYPTION_KEY` before startup. OpenPost rejects a ZIP if it does not recognize every migration in the backup or if the encryption key differs. The SQLite importer handles v7 ZIPs.
 
 ## Self-hosted bundled PostgreSQL and local media
 
@@ -122,8 +125,7 @@ pg_restore \
   "openpost-postgres-20260518.dump"
 ```
 
-Confirm that the same or newer OpenPost migrations have been applied to the restore target before
-you point traffic at it.
+Use the release that created the dump or a compatible newer release. Follow the [migration steps](upgrades.md#external-postgresql) before directing traffic to the restored database.
 
 ## S3-compatible media
 
@@ -148,12 +150,12 @@ custom domains, lifecycle rules, or CORS outside the object data itself.
 
 ## Restore process
 
-1. Stop OpenPost.
+1. Stop OpenPost. For a rollback, select the previous release and its matching pre-upgrade backup.
 2. Restore the database files or Postgres dump.
 3. Restore the media directory or bucket objects.
-4. Restore `.env` or the equivalent secrets source.
+4. Restore the original encryption key and other secrets from `.env`, `/data/secrets/instance.json` or your secret manager.
 5. Fix ownership and permissions.
-6. Start OpenPost.
+6. Start the `all` role, or run `./openpost migrate` once against external PostgreSQL before starting separate `web` and `worker` processes.
 7. Confirm login, media access, and scheduled-post visibility.
 
 ## Automated database restore drill

@@ -35,15 +35,17 @@ type deliveryTarget struct {
 	providerKey   string
 	// refreshable is false for connector-backed and instance-credential
 	// providers, which do not use the account's OAuth token.
-	refreshable bool
-	token       string
-	readiness   writeReadiness
+	refreshable  bool
+	token        string
+	readiness    *writeReadiness
+	baseSettings map[string]any
 }
 
 func (t *deliveryTarget) writeScope(subject, operation string) providerWriteScope {
-	scope := publicationWriteScope(t.authorization, subject, operation)
-	readiness := t.readiness
-	scope.readiness = &readiness
+	scope := providerWriteScope{deliveryTarget: t, subject: subject, operation: operation}
+	if t.authorization != nil {
+		scope.operationID = strings.Join([]string{"authorization", t.authorization.ID, subject, operation}, ":")
+	}
 	return scope
 }
 
@@ -52,9 +54,7 @@ func (t *deliveryTarget) writeScope(subject, operation string) providerWriteScop
 // plan, so a thread never stops half-published on a predictable failure.
 type deliveryPlan struct {
 	*deliveryTarget
-	// baseSettings are the destination settings without the native projection.
-	baseSettings map[string]any
-	segments     []preparedSegment
+	segments []preparedSegment
 	// destinationMedia is every attachment of the rendition, including those
 	// of segments already published, so a retried thread keeps the shape its
 	// settings were validated against.
@@ -148,16 +148,10 @@ func publisherRenditionCapability(account *models.SocialAccount, rendition *mode
 	}
 }
 
-// renditionReadiness resolves the readiness evidence from the rendition's
-// stored settings, the same source the authorization snapshot hashed.
-func (s *Service) renditionReadiness(
-	ctx context.Context,
-	account *models.SocialAccount,
-	rendition *models.Rendition,
-	authorization *models.PublicationAuthorization,
-	intent providerreadiness.ExecutionIntent,
-	connector *connectorTarget,
-) (writeReadiness, error) {
+// prepareReadiness derives the policy from the same settings the plan
+// will use for delivery, before removing any authorship-only fields.
+func (s *Service) prepareReadiness(ctx context.Context, target *deliveryTarget, intent providerreadiness.ExecutionIntent, connector *connectorTarget) error {
+	account, rendition, authorization := target.account, target.rendition, target.authorization
 	readiness := writeReadiness{
 		connectorBacked: connector != nil,
 		capability:      publisherRenditionCapability(account, rendition),
@@ -169,7 +163,7 @@ func (s *Service) renditionReadiness(
 		readiness.capability = connector.capability
 		settingsKind = "connector"
 	} else if s.readiness == nil {
-		return writeReadiness{}, &providerreadiness.NotReadyError{
+		return &providerreadiness.NotReadyError{
 			Decision: providerreadiness.UnavailableDecision(providerreadiness.OperationPublishImmediate),
 		}
 	}
@@ -178,16 +172,18 @@ func (s *Service) renditionReadiness(
 	}
 	settings, err := settingx.DecodePersisted[any](rendition.SettingsJSON, settingsKind+" rendition settings")
 	if err != nil {
-		return writeReadiness{}, err
+		return err
 	}
 	readiness.policyMode = providerreadiness.PublicationPolicyMode(*account, readiness.capability, settings)
 	if authorization != nil && authorization.ProviderPolicyMode != readiness.policyMode {
-		return writeReadiness{}, fmt.Errorf("publication authorization validation failed: provider policy mode changed")
+		return fmt.Errorf("publication authorization validation failed: provider policy mode changed")
 	}
 	if err := s.decideWriteReadiness(ctx, *account, readiness); err != nil {
-		return writeReadiness{}, err
+		return err
 	}
-	return readiness, nil
+	target.readiness = &readiness
+	target.baseSettings = settings
+	return nil
 }
 
 // resolveDeliveryTarget loads the destination account once and resolves its
@@ -207,13 +203,9 @@ func (s *Service) resolveDeliveryTarget(
 	if err != nil {
 		return nil, err
 	}
-	readiness, err := s.renditionReadiness(ctx, account, rendition, authorization, intent, connector)
-	if err != nil {
+	target := &deliveryTarget{publication: publication, rendition: rendition, authorization: authorization, account: account}
+	if err := s.prepareReadiness(ctx, target, intent, connector); err != nil {
 		return nil, err
-	}
-	target := &deliveryTarget{
-		publication: publication, rendition: rendition, authorization: authorization,
-		account: account, readiness: readiness,
 	}
 	switch {
 	case account.PublishingConnectionID != "":
@@ -259,11 +251,7 @@ func (s *Service) buildDeliveryPlan(
 	if err != nil {
 		return nil, err
 	}
-	settings, err := settingx.DecodePersisted[any](rendition.SettingsJSON, "rendition settings")
-	if err != nil {
-		return nil, err
-	}
-	plan := &deliveryPlan{deliveryTarget: target, baseSettings: settings, legacy: len(rows) == 0}
+	plan := &deliveryPlan{deliveryTarget: target, legacy: len(rows) == 0}
 	if plan.baseSettings == nil {
 		plan.baseSettings = map[string]any{}
 	}
@@ -273,12 +261,7 @@ func (s *Service) buildDeliveryPlan(
 	}); err != nil {
 		return nil, err
 	}
-	if plan.legacy {
-		err = s.prepareLegacySegment(ctx, plan)
-	} else {
-		err = s.prepareSegments(ctx, plan, rows)
-	}
-	if err != nil {
+	if err := s.prepareSegments(ctx, plan, rows); err != nil {
 		return nil, err
 	}
 	if plan.account.PublishingConnectionID != "" && len(plan.segments) != 1 {
@@ -296,25 +279,6 @@ func (s *Service) buildDeliveryPlan(
 	return plan, nil
 }
 
-func (s *Service) prepareLegacySegment(ctx context.Context, plan *deliveryPlan) error {
-	media, altTexts, mediaSettings, err := s.loadRenditionMedia(ctx, plan.rendition.ID)
-	if err != nil {
-		return err
-	}
-	plan.destinationMedia = capabilityMedia(media)
-	plan.segments = []preparedSegment{{
-		id:            plan.rendition.ID,
-		body:          plan.rendition.Body,
-		title:         textutil.FirstNonEmptyRaw(plan.rendition.Title, plan.publication.Title),
-		description:   plan.rendition.Description,
-		settings:      maps.Clone(plan.baseSettings),
-		media:         media,
-		altTexts:      altTexts,
-		mediaSettings: mediaSettings,
-	}}
-	return nil
-}
-
 // canonicalSource is a publication segment with its decoded settings.
 type canonicalSource struct {
 	models.PublicationSegment
@@ -322,6 +286,19 @@ type canonicalSource struct {
 }
 
 func (s *Service) prepareSegments(ctx context.Context, plan *deliveryPlan, rows []models.RenditionSegment) error {
+	if plan.legacy {
+		plan.segments = []preparedSegment{{
+			id:            plan.rendition.ID,
+			body:          plan.rendition.Body,
+			title:         textutil.FirstNonEmptyRaw(plan.rendition.Title, plan.publication.Title),
+			description:   plan.rendition.Description,
+			settings:      maps.Clone(plan.baseSettings),
+			media:         []models.MediaAttachment{},
+			altTexts:      []string{},
+			mediaSettings: []map[string]any{},
+		}}
+		return s.loadPlanMedia(ctx, plan)
+	}
 	var canonical []models.PublicationSegment
 	if err := s.db.NewSelect().Model(&canonical).Where("publication_id = ?", plan.publication.ID).Order("position ASC").Scan(ctx); err != nil {
 		return err
@@ -340,32 +317,21 @@ func (s *Service) prepareSegments(ctx context.Context, plan *deliveryPlan, rows 
 	}
 	// A single output that carries several sources joins them into one post.
 	joinedSingle := len(rows) == 1 && len(canonical) > 1
-	// Media of published segments is loaded too: it is not written again, but
-	// it is part of the destination shape that settings are judged against.
-	segmentIDs := make([]string, 0, len(rows))
-	for _, row := range rows {
-		segmentIDs = append(segmentIDs, row.ID)
-	}
-	media, err := s.loadSegmentMedia(ctx, segmentIDs)
-	if err != nil {
-		return err
-	}
-	for _, row := range rows {
-		plan.destinationMedia = append(plan.destinationMedia, capabilityMedia(media[row.ID].attachments)...)
-	}
 	plan.segments = make([]preparedSegment, len(rows))
 	for i := range rows {
-		row := &rows[i]
+		plan.segments[i] = preparedSegment{id: rows[i].ID, row: &rows[i]}
+	}
+	if err := s.loadPlanMedia(ctx, plan); err != nil {
+		return err
+	}
+	for i := range plan.segments {
 		segment := &plan.segments[i]
-		*segment = preparedSegment{id: row.ID, row: row}
 		if segment.published() {
-			if row.ExternalID == "" {
-				return fmt.Errorf("published rendition segment %s is missing its external id", row.ID)
+			if segment.row.ExternalID == "" {
+				return fmt.Errorf("published rendition segment %s is missing its external id", segment.id)
 			}
 			continue
 		}
-		loaded := media[row.ID]
-		segment.media, segment.altTexts, segment.mediaSettings = loaded.attachments, loaded.altTexts, loaded.settings
 		if err := s.resolveSegmentText(plan, segment, canonical, sources, sourceSettings, hasPoll, joinedSingle); err != nil {
 			return s.persistRenditionSegmentOutcome(ctx, segment.row, err)
 		}
@@ -565,18 +531,30 @@ func (s *Service) prepareOutputSettings(ctx context.Context, plan *deliveryPlan,
 	return nil
 }
 
-// segmentMedia is one segment's ordered media with its per-use descriptors.
-type segmentMedia struct {
-	attachments []models.MediaAttachment
-	altTexts    []string
-	settings    []map[string]any
-}
-
-// loadSegmentMedia loads the media of several segments in one query.
-func (s *Service) loadSegmentMedia(ctx context.Context, segmentIDs []string) (map[string]segmentMedia, error) {
-	loaded := make(map[string]segmentMedia, len(segmentIDs))
-	if len(segmentIDs) == 0 {
-		return loaded, nil
+// loadPlanMedia keeps the attachment order and per-use metadata of both
+// storage formats. Published segments still contribute to the destination shape.
+func (s *Service) loadPlanMedia(ctx context.Context, plan *deliveryPlan) error {
+	ids := make([]string, len(plan.segments))
+	segments := make(map[string]*preparedSegment, len(plan.segments))
+	for i := range plan.segments {
+		segment := &plan.segments[i]
+		ids[i] = segment.id
+		segments[segment.id] = segment
+	}
+	query := s.db.NewSelect().
+		ColumnExpr("m.alt_text AS context_alt_text, m.thumbnail_timestamp_ms, ma.*").
+		Join("JOIN media_attachments AS ma ON ma.id = m.media_id")
+	kind := "rendition segment"
+	if plan.legacy {
+		kind = "rendition"
+		query.TableExpr("rendition_media AS m").
+			ColumnExpr("m.rendition_id AS context_segment_id").
+			Where("m.rendition_id = ?", plan.rendition.ID)
+	} else {
+		query.TableExpr("rendition_segment_media AS m").
+			ColumnExpr("m.rendition_segment_id AS context_segment_id, m.settings_json").
+			Where("m.rendition_segment_id IN (?)", bun.List(ids)).
+			Order("m.rendition_segment_id ASC")
 	}
 	var rows []struct {
 		SegmentID            string `bun:"context_segment_id"`
@@ -585,23 +563,16 @@ func (s *Service) loadSegmentMedia(ctx context.Context, segmentIDs []string) (ma
 		SettingsJSON         string `bun:"settings_json"`
 		models.MediaAttachment
 	}
-	if err := s.db.NewSelect().
-		TableExpr("rendition_segment_media AS rsm").
-		ColumnExpr("rsm.rendition_segment_id AS context_segment_id, rsm.alt_text AS context_alt_text, rsm.thumbnail_timestamp_ms, rsm.settings_json").
-		ColumnExpr("ma.*").
-		Join("JOIN media_attachments AS ma ON ma.id = rsm.media_id").
-		Where("rsm.rendition_segment_id IN (?)", bun.List(segmentIDs)).
-		Order("rsm.rendition_segment_id ASC", "rsm.display_order ASC").
-		Scan(ctx, &rows); err != nil {
-		return nil, fmt.Errorf("fetching rendition segment media: %w", err)
+	if err := query.Order("m.display_order ASC").Scan(ctx, &rows); err != nil {
+		return fmt.Errorf("fetching %s media: %w", kind, err)
 	}
 	for _, row := range rows {
-		item := loaded[row.SegmentID]
-		item.attachments = append(item.attachments, row.MediaAttachment)
-		item.altTexts = append(item.altTexts, textutil.FirstNonEmptyRaw(row.AltText, row.MediaAttachment.AltText))
+		segment := segments[row.SegmentID]
+		segment.media = append(segment.media, row.MediaAttachment)
+		segment.altTexts = append(segment.altTexts, textutil.FirstNonEmptyRaw(row.AltText, row.MediaAttachment.AltText))
 		itemSettings, err := settingx.DecodePersisted[any](row.SettingsJSON, "rendition segment media settings")
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if itemSettings == nil {
 			itemSettings = map[string]any{}
@@ -609,39 +580,10 @@ func (s *Service) loadSegmentMedia(ctx context.Context, segmentIDs []string) (ma
 		if row.ThumbnailTimestampMS > 0 {
 			itemSettings["thumbnail_timestamp_ms"] = row.ThumbnailTimestampMS
 		}
-		item.settings = append(item.settings, itemSettings)
-		loaded[row.SegmentID] = item
+		segment.mediaSettings = append(segment.mediaSettings, itemSettings)
 	}
-	return loaded, nil
-}
-
-func (s *Service) loadRenditionMedia(ctx context.Context, renditionID string) ([]models.MediaAttachment, []string, []map[string]any, error) {
-	var rows []struct {
-		AltText              string `bun:"context_alt_text"`
-		ThumbnailTimestampMS int    `bun:"thumbnail_timestamp_ms"`
-		models.MediaAttachment
+	for i := range plan.segments {
+		plan.destinationMedia = append(plan.destinationMedia, capabilityMedia(plan.segments[i].media)...)
 	}
-	if err := s.db.NewSelect().
-		TableExpr("rendition_media AS rm").
-		ColumnExpr("rm.alt_text AS context_alt_text, rm.thumbnail_timestamp_ms").
-		ColumnExpr("ma.*").
-		Join("JOIN media_attachments AS ma ON ma.id = rm.media_id").
-		Where("rm.rendition_id = ?", renditionID).
-		Order("rm.display_order ASC").
-		Scan(ctx, &rows); err != nil {
-		return nil, nil, nil, fmt.Errorf("fetching rendition media: %w", err)
-	}
-	media := make([]models.MediaAttachment, 0, len(rows))
-	altTexts := make([]string, 0, len(rows))
-	settings := make([]map[string]any, 0, len(rows))
-	for _, row := range rows {
-		media = append(media, row.MediaAttachment)
-		altTexts = append(altTexts, textutil.FirstNonEmptyRaw(row.AltText, row.MediaAttachment.AltText))
-		itemSettings := map[string]any{}
-		if row.ThumbnailTimestampMS > 0 {
-			itemSettings["thumbnail_timestamp_ms"] = row.ThumbnailTimestampMS
-		}
-		settings = append(settings, itemSettings)
-	}
-	return media, altTexts, settings, nil
+	return nil
 }

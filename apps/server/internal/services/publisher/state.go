@@ -349,7 +349,7 @@ func collectPublicationNotificationResult(
 }
 
 func publicationNotificationCohort(ctx context.Context, publication *models.Publication) string {
-	if execution, _ := jobExecutionFromContext(ctx); execution.ID != "" {
+	if execution, ok := providerwrite.JobExecutionFromContext(ctx); ok {
 		return "job:" + execution.ID
 	}
 	return fmt.Sprintf("revision:%d", publication.Revision)

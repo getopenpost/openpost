@@ -1,8 +1,11 @@
 <script lang="ts">
 	import { PlatformGlyph } from '@openpost/social-preview';
-	import { onDestroy, onMount, tick } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import { client } from '#lib/api/client.ts';
-	import type { components } from '#lib/api/types.js';
+	import { createQuery } from '@tanstack/svelte-query';
+	import { zernioSettingsQueryOptions } from '@openpost/query-catalog';
+	import { accountCatalogQueryAPI } from '#lib/query/accounts.ts';
+	import { queryClient } from '#lib/query/client.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import * as Dialog from '@openpost/ui/components/dialog';
@@ -37,15 +40,24 @@
 	} = $props();
 
 	const controller = new AbortController();
-	let settings = $state.raw<components['schemas']['ZernioSettings']>();
-	let selected = $state<string[]>([]);
+	const settingsQuery = createQuery(
+		() => ({
+			...zernioSettingsQueryOptions(accountCatalogQueryAPI, workspaceID),
+			enabled: isCurrent()
+		}),
+		() => queryClient
+	);
+	const settings = $derived(settingsQuery.data);
+	let selected = $derived(
+		settings?.platforms.filter((platform) => settings.enabled_platforms.includes(platform)) ?? []
+	);
 	let profiles = $state.raw<AppSelectOption[]>();
 	let profileID = $state('');
 	let key = $state('');
 	let keyField = $state<HTMLInputElement | null>(null);
 	let replacing = $state(false);
 	let confirmRemoval = $state(false);
-	let pending = $state<'load' | 'profiles' | 'save' | null>('load');
+	let pending = $state<'profiles' | 'save' | null>(null);
 	let error = $state('');
 	let profileError = $state('');
 	const fromServer = $derived(settings?.server_key ?? serverKey);
@@ -59,37 +71,10 @@
 	);
 	const missingRequiredProfile = $derived(existingProfileRequired && !profile);
 
-	onMount(() => {
-		void load();
-	});
 	onDestroy(() => controller.abort());
 
 	function current() {
 		return !controller.signal.aborted && isCurrent();
-	}
-
-	async function load() {
-		if (!current()) return;
-		pending = 'load';
-		error = '';
-		try {
-			const { data } = await client.GET('/accounts/zernio', {
-				params: { query: { workspace_id: workspaceID } },
-				signal: controller.signal,
-				cache: 'no-store'
-			});
-			if (!current()) return;
-			if (!data) {
-				error = m.accounts_zernio_load_failed();
-				return;
-			}
-			settings = data;
-			selected = data.platforms.filter((platform) => data.enabled_platforms.includes(platform));
-		} catch {
-			error = m.accounts_zernio_load_failed();
-		} finally {
-			pending = null;
-		}
 	}
 
 	function resetProfiles() {
@@ -201,7 +186,7 @@
 	<Dialog.Content
 		class="sm:max-w-lg"
 		mobileLayout="sheet"
-		aria-busy={!!pending}
+		aria-busy={settingsQuery.isPending || !!pending}
 		showCloseButton={pending !== 'save'}
 		escapeKeydownBehavior={pending === 'save' ? 'ignore' : 'close'}
 		interactOutsideBehavior={pending === 'save' ? 'ignore' : 'close'}
@@ -396,10 +381,12 @@
 					>
 				</Dialog.Footer>
 			</form>
-		{:else if error}
-			<InlineNotice tone="error" message={error}>
+		{:else if settingsQuery.isError}
+			<InlineNotice tone="error" message={m.accounts_zernio_load_failed()}>
 				{#snippet actions()}
-					<Button variant="outline" type="button" onclick={load}>{m.common_retry()}</Button>
+					<Button variant="outline" type="button" onclick={() => settingsQuery.refetch()}
+						>{m.common_retry()}</Button
+					>
 				{/snippet}
 			</InlineNotice>
 		{:else}

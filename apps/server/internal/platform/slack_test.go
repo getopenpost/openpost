@@ -73,7 +73,12 @@ func TestSlackDoesNotRepeatAmbiguousWrites(t *testing.T) {
 		body     string
 		rejected bool
 	}{
-		{"", false}, {`{"ok":true,"channel":"C9876543","ts":"1720000000.123456"}`, false}, {`{"ok":false,"error":"xoxb-unit-token"}`, true},
+		{"", false}, {`{"ok":true,"channel":"C9876543","ts":"1720000000.123456"}`, false},
+		{`{"ok":false,"error":"internal_error"}`, false},
+		{`{"ok":false,"error":"fatal_error"}`, false},
+		{`{"ok":false,"error":"xoxb-unit-token"}`, false},
+		{`{"ok":false,"error":"not_in_channel"}`, true},
+		{`{"ok":false,"error":"invalid_auth"}`, true},
 	} {
 		calls := 0
 		httpClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {

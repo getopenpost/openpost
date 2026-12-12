@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { client } from '#lib/api/client.ts';
+	import type { NormalizedAccountConnection } from '#lib/account-management-route.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import CredentialConnectDialog from './credential-connect-dialog.svelte';
 
@@ -12,7 +13,7 @@
 		workspaceID: string;
 		isCurrent: () => boolean;
 		onClose: () => void;
-		onConnected: (accountIDs: string[]) => Promise<void>;
+		onConnected: (connection: NormalizedAccountConnection) => Promise<void>;
 	} = $props();
 
 	let token = $state('');
@@ -34,7 +35,11 @@
 				return;
 			}
 			token = '';
-			await onConnected(data.account_ids ?? []);
+			await onConnected({
+				workspaceID: data.workspace_id,
+				accountIDs: data.account_ids ?? [],
+				openFreshComposer: data.open_fresh_composer
+			});
 		} catch {
 			// Never render a provider or proxy error containing a submitted credential.
 			error = m.accounts_slack_failed();

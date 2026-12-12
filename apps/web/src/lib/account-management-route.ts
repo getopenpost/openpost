@@ -1,3 +1,4 @@
+import type { components } from '#lib/api/types.js';
 import type {
 	AccountManagementContinuation,
 	AccountManagementFeedback
@@ -183,21 +184,13 @@ export function readFediverseCodeContinuation():
 	}
 }
 
-export interface NormalizedAccountConnection {
-	workspaceID: string;
-	accountIDs: string[];
-	openFreshComposer: boolean;
-}
-
-export function continuationHrefForNormalizedConnection(
-	state: NormalizedAccountConnection
+export function accountConnectionHref(
+	connection: components['schemas']['AccountConnectionResponse']
 ): string {
-	if (state.openFreshComposer) {
-		const q = new URLSearchParams({
-			workspace_id: state.workspaceID,
-			account_ids: state.accountIDs.join(',')
-		});
-		return `/?${q.toString()}`;
-	}
-	return accountManagementReturnHref();
+	if (!connection.open_fresh_composer) return accountManagementReturnHref();
+	const params = new URLSearchParams({
+		workspace_id: connection.workspace_id,
+		account_ids: (connection.account_ids ?? []).join(',')
+	});
+	return `/?${params}`;
 }

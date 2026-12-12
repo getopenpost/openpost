@@ -18,7 +18,7 @@
 	import {
 		accountManagementReturnHref,
 		clearAccountManagementContinuation,
-		continuationHrefForNormalizedConnection
+		accountConnectionHref
 	} from '#lib/account-management-route.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 
@@ -156,15 +156,7 @@
 			}
 
 			viewState = 'loading';
-			await navigate(
-				resolveAppPath(
-					continuationHrefForNormalizedConnection({
-						workspaceID: data.workspace_id,
-						accountIDs: data.account_ids,
-						openFreshComposer: data.open_fresh_composer
-					})
-				)
-			);
+			await navigate(resolveAppPath(accountConnectionHref(data)));
 			clearAccountManagementContinuation();
 		} catch (requestError) {
 			returnToAccounts(selection?.workspace_id ?? '');

@@ -50,9 +50,10 @@ func TestMCPContentWeekJoinsPlansDraftsAndPosts(t *testing.T) {
 	require.Equal(t, "2027-01-10", week["end_date"])
 
 	ids := func(key, field string) []any {
-		var out []any
-		for _, entry := range week[key].([]any) {
-			out = append(out, entry.(map[string]any)[field])
+		entries := week[key].([]any)
+		out := make([]any, len(entries))
+		for i, entry := range entries {
+			out[i] = entry.(map[string]any)[field]
 		}
 		return out
 	}
@@ -64,6 +65,17 @@ func TestMCPContentWeekJoinsPlansDraftsAndPosts(t *testing.T) {
 	require.Equal(t, []any{failed}, ids("failed", "id"))
 	require.Equal(t, []any{linkedDraft, looseDraft}, ids("drafts", "id"), "linked draft is listed once, before unplanned drafts")
 	require.Equal(t, linked["id"], week["drafts"].([]any)[0].(map[string]any)["item_id"])
+
+	// The linked post still supplies the plan's status after its failure is dismissed.
+	_, err = srv.db.NewUpdate().Model((*models.Publication)(nil)).
+		Set("status = ?", models.PublicationStatusFailed).
+		Set("scheduled_at = ?", time.Date(2027, 1, 6, 12, 0, 0, 0, time.UTC)).
+		Set("failure_dismissed_at = ?", time.Date(2027, 1, 6, 13, 0, 0, 0, time.UTC)).
+		Where("id = ?", linkedDraft).Exec(ctx)
+	require.NoError(t, err)
+	week = ok("get_content_week", map[string]any{"workspace_id": "ws-1", "start_date": "2027-01-04"})
+	require.Equal(t, models.PublicationStatusFailed, week["plans"].([]any)[0].(map[string]any)["post_status"])
+	require.Equal(t, []any{failed}, ids("failed", "id"), "dismissed failures stay out of the follow-up list")
 
 	code, _ := mcpToolFailure(t, mcpCallOperation(t, srv, "full", "bad-date", "get_content_week", map[string]any{"workspace_id": "ws-1", "start_date": "2027-13-40"}))
 	require.NotEmpty(t, code)

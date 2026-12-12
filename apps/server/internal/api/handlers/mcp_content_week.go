@@ -102,28 +102,7 @@ func (h *MCPHandler) getContentWeek(ctx context.Context, userID string, args map
 	if err != nil {
 		return nil, mcpErrorFromProblem(scratchpadError(err))
 	}
-	week.Truncated = page.Total > len(page.Items)
-	itemByPost := map[string]string{}
-	for _, item := range page.Items {
-		if item.PublicationID == "" && strings.TrimSpace(item.DraftText) == "" && (strings.TrimSpace(item.Text) == "" || item.SourceURL != "" || item.SourceExcerpt != "") {
-			continue // a saved reference, not something to publish
-		}
-		preview := item.DraftText
-		if strings.TrimSpace(preview) == "" {
-			preview = item.Text
-		}
-		week.Plans = append(week.Plans, mcpWeekPlan{
-			ItemID: item.ID, Revision: item.Revision, PlannedDate: item.PlannedDate, Preview: contentWeekPreview(preview),
-			HasDraftText: strings.TrimSpace(item.DraftText) != "", ReferenceCount: len(item.ReferenceIDs), PublicationID: item.PublicationID,
-		})
-		if item.PublicationID != "" {
-			itemByPost[item.PublicationID] = item.ID
-		}
-	}
-	slices.SortStableFunc(week.Plans, func(a, b mcpWeekPlan) int {
-		return strings.Compare(a.PlannedDate+a.ItemID, b.PlannedDate+b.ItemID)
-	})
-
+	itemByPost := week.addPlans(page)
 	posts, more, err := h.contentWeekPosts(ctx, input.WorkspaceID, start, end, itemByPost)
 	if err != nil {
 		return nil, &mcpError{Code: mcpCodeInternal, Message: "Failed to load the content week"}
@@ -138,14 +117,7 @@ func (h *MCPHandler) getContentWeek(ctx context.Context, userID string, args map
 		publication := posts[i]
 		statusByPost[publication.ID] = publication.Status
 		entry := contentWeekPost(mcpPublicationStatusFromResponse(response), publication, loc, itemByPost[publication.ID])
-		switch {
-		case publication.Status == models.PublicationStatusFailed && contentWeekInRange(publication, start, end):
-			week.Failed = append(week.Failed, entry)
-		case publication.ScheduledAt.IsZero() && (publication.Status == models.PublicationStatusDraft || publication.Status == models.PublicationStatusReady):
-			week.Drafts = append(week.Drafts, entry)
-		case publication.Status != models.PublicationStatusFailed && contentWeekInRange(publication, start, end):
-			week.Scheduled = append(week.Scheduled, entry)
-		}
+		week.addPost(publication, entry, start, end)
 	}
 	for i := range week.Plans {
 		week.Plans[i].PostStatus = statusByPost[week.Plans[i].PublicationID]
@@ -155,6 +127,50 @@ func (h *MCPHandler) getContentWeek(ctx context.Context, userID string, args map
 		"content":           []mcpContent{{Type: "text", Text: "Content week overview. Plan dates are tentative; only scheduled posts are booked."}},
 		"structuredContent": week,
 	}, nil
+}
+
+func (week *mcpContentWeek) addPlans(page scratchpad.Page) map[string]string {
+	week.Truncated = page.Total > len(page.Items)
+	itemByPost := map[string]string{}
+	for _, item := range page.Items {
+		preview := strings.TrimSpace(item.DraftText)
+		hasDraft := preview != ""
+		if !hasDraft {
+			preview = strings.TrimSpace(item.Text)
+			if item.PublicationID == "" && (preview == "" || item.SourceURL != "" || item.SourceExcerpt != "") {
+				continue // A saved reference is not a plan.
+			}
+		}
+		week.Plans = append(week.Plans, mcpWeekPlan{
+			ItemID: item.ID, Revision: item.Revision, PlannedDate: item.PlannedDate, Preview: contentWeekPreview(preview),
+			HasDraftText: hasDraft, ReferenceCount: len(item.ReferenceIDs), PublicationID: item.PublicationID,
+		})
+		if item.PublicationID != "" {
+			itemByPost[item.PublicationID] = item.ID
+		}
+	}
+	slices.SortStableFunc(week.Plans, func(a, b mcpWeekPlan) int {
+		return strings.Compare(a.PlannedDate+a.ItemID, b.PlannedDate+b.ItemID)
+	})
+	return itemByPost
+}
+
+func (week *mcpContentWeek) addPost(publication models.Publication, entry mcpWeekPost, start, end time.Time) {
+	if publication.ScheduledAt.IsZero() && (publication.Status == models.PublicationStatusDraft || publication.Status == models.PublicationStatusReady) {
+		week.Drafts = append(week.Drafts, entry)
+		return
+	}
+	// Linked posts also supply plan status, even outside the week or after dismissal.
+	if !contentWeekInRange(publication, start, end) {
+		return
+	}
+	if publication.Status == models.PublicationStatusFailed {
+		if publication.FailureDismissedAt.IsZero() {
+			week.Failed = append(week.Failed, entry)
+		}
+		return
+	}
+	week.Scheduled = append(week.Scheduled, entry)
 }
 
 // contentWeekPosts returns posts due in [start, end), drafts linked to the week's

@@ -8,6 +8,7 @@ export type AccountManagementURLFeedback = {
 	kind:
 		| 'oauth_cancelled'
 		| 'oauth_failed'
+		| 'zernio_failed'
 		| 'facebook_no_pages'
 		| 'instagram_no_page_linked_account'
 		| 'token_exchange_failed'
@@ -32,10 +33,31 @@ export interface AccountManagementURLState {
 	feedback: AccountManagementURLFeedback | null;
 	workspaceID: string;
 	cleanHref: string;
+	zernioState?: string;
+}
+
+export function isZernioCallback(params: Pick<URLSearchParams, 'has'>): boolean {
+	return params.has('zernio_state') || params.has('connectionId') || params.has('connected');
 }
 
 export function interpretAccountManagementURL(url: URL): AccountManagementURLState {
 	const params = new URLSearchParams(url.searchParams);
+	// A Zernio return may contain profile data and arbitrary provider fields.
+	// Only the opaque OpenPost state participates in completing the connection.
+	if (isZernioCallback(params)) {
+		const states = params.getAll('zernio_state');
+		const state = states.length === 1 ? states[0] : '';
+		const cancelled = ['access_denied', 'cancelled', 'canceled'].includes(
+			params.get('error') ?? ''
+		);
+		const failed = !state.trim() || params.has('error') || params.get('connected') === 'false';
+		return {
+			feedback: failed ? { kind: cancelled ? 'oauth_cancelled' : 'zernio_failed' } : null,
+			workspaceID: '',
+			cleanHref: url.pathname,
+			zernioState: failed ? '' : state
+		};
+	}
 	const oauthStatus = params.get('oauth_status');
 	const oauthReason = params.get('oauth_reason');
 	const hasLegacyError = params.has('error');
@@ -91,6 +113,7 @@ export function presentAccountManagementFeedback(
 	}
 	const messages = {
 		oauth_failed: m.accounts_oauth_failed,
+		zernio_failed: m.accounts_zernio_connect_failed,
 		facebook_no_pages: m.accounts_oauth_facebook_no_pages,
 		instagram_no_page_linked_account: m.accounts_oauth_instagram_no_page_linked_account,
 		token_exchange_failed: m.accounts_oauth_token_exchange_failed,

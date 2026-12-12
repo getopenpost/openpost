@@ -225,20 +225,22 @@ export function providerReadinessMessage(provider: ProviderEntry): string {
 	return readinessStateMessage(providerReadiness(provider).state, providerTitle(provider));
 }
 
-export function offersInstagramImport(provider: ProviderEntry): boolean {
-	return provider.platform === 'instagram' && provider.zernio_available === true;
-}
-
-export function providerCanConnect(provider: ProviderEntry): boolean {
+export function providerHasNativeConnection(provider: ProviderEntry): boolean {
 	return (
+		provider.auth_mode !== 'zernio' &&
 		provider.status !== 'planned' &&
-		(providerReadiness(provider).canProceed || offersInstagramImport(provider))
+		provider.configured &&
+		providerReadiness(provider).canProceed
 	);
 }
 
+export function providerCanConnect(provider: ProviderEntry): boolean {
+	return provider.zernio_available === true || providerHasNativeConnection(provider);
+}
+
 export function providerNeedsAdminSetup(provider: ProviderEntry): boolean {
+	if (provider.zernio_available) return false;
 	if (provider.status === 'planned') return true;
-	if (offersInstagramImport(provider)) return false;
 	const action = providerReadiness(provider).action;
 	return action === 'configure' || action === 'contact_admin';
 }

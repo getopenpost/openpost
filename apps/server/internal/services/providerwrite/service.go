@@ -1058,12 +1058,13 @@ func safeError(err error) (string, string, int) {
 
 func storedAttemptError(attempt *models.ProviderWriteAttempt) error {
 	var err error
-	if attempt.ErrorHTTPStatus > 0 {
+	switch {
+	case attempt.ErrorHTTPStatus > 0:
 		code, subcode := splitStoredProviderErrorCode(attempt.SafeErrorCode)
 		err = &platform.HTTPError{StatusCode: attempt.ErrorHTTPStatus, Code: code, Subcode: subcode}
-	} else if attempt.Status == StatusAmbiguous {
+	case attempt.Status == StatusAmbiguous:
 		err = ErrOutcomeAmbiguous
-	} else {
+	default:
 		err = errors.New("provider write definitely failed")
 	}
 	if detail := attempt.MediaFailure; detail != nil {

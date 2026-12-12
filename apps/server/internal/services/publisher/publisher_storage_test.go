@@ -12,10 +12,8 @@ import (
 )
 
 type fakePublisherStorage struct {
-	opened    []string
-	body      string
-	bodies    map[string]string
-	publicURL string
+	opened []string
+	body   string
 }
 
 func (f *fakePublisherStorage) Driver() string { return "s3" }
@@ -23,34 +21,17 @@ func (f *fakePublisherStorage) Save(context.Context, string, io.Reader) (string,
 	return "", nil
 }
 func (f *fakePublisherStorage) Delete(context.Context, string) error { return nil }
-func (f *fakePublisherStorage) GetURL(id string) string {
-	if f.publicURL == "" {
-		return ""
-	}
-	return strings.TrimRight(f.publicURL, "/") + "/" + id
-}
+func (f *fakePublisherStorage) GetURL(string) string                 { return "" }
 func (f *fakePublisherStorage) Open(_ context.Context, id string) (io.ReadCloser, error) {
 	f.opened = append(f.opened, id)
-	body := f.body
-	if f.bodies != nil {
-		body = f.bodies[id]
-	}
-	return io.NopCloser(strings.NewReader(body)), nil
+	return io.NopCloser(strings.NewReader(f.body)), nil
 }
 
 type fakePublisherAdapter struct {
-	uploadedBody    string
-	uploadCalls     int
-	uploadErr       error
-	uploadErrors    []error
-	publishCalls    int
-	publishErr      error
-	publishErrors   []error
-	preFenceErrors  []error
-	externalID      string
-	externalIDs     []string
-	lastRequest     *platform.PublishRequest
-	publishRequests []*platform.PublishRequest
+	publishCalls int
+	publishErr   error
+	externalID   string
+	lastRequest  *platform.PublishRequest
 }
 
 func (f *fakePublisherAdapter) GenerateAuthURL(string) (string, map[string]string) {
@@ -69,47 +50,25 @@ func (f *fakePublisherAdapter) GetProfile(context.Context, string) (*platform.Us
 	return nil, nil
 }
 func (f *fakePublisherAdapter) UploadMedia(_ context.Context, _, _, _ string, reader io.Reader) (string, error) {
-	f.uploadCalls++
-	body, err := io.ReadAll(reader)
-	if err != nil {
+	if _, err := io.Copy(io.Discard, reader); err != nil {
 		return "", err
-	}
-	f.uploadedBody = string(body)
-	if f.uploadCalls <= len(f.uploadErrors) && f.uploadErrors[f.uploadCalls-1] != nil {
-		return "", f.uploadErrors[f.uploadCalls-1]
-	}
-	if f.uploadErr != nil {
-		return "", f.uploadErr
 	}
 	return "platform-media-id", nil
 }
 func (f *fakePublisherAdapter) Publish(_ context.Context, _, _ string, req *platform.PublishRequest) (platform.PublishResult, error) {
-	callIndex := f.publishCalls
 	f.publishCalls++
-	if callIndex < len(f.preFenceErrors) && f.preFenceErrors[callIndex] != nil {
-		return platform.PublishResult{}, f.preFenceErrors[callIndex]
-	}
 	if err := req.BeginWrite(platform.PublishResult{ProviderState: "fake_publish", RetrySafety: platform.PublishRetryNever}); err != nil {
 		return platform.PublishResult{}, err
 	}
 	f.lastRequest = req
-	requestCopy := *req
-	f.publishRequests = append(f.publishRequests, &requestCopy)
-	if callIndex < len(f.publishErrors) && f.publishErrors[callIndex] != nil {
-		return platform.PublishResult{}, f.publishErrors[callIndex]
-	}
 	if f.publishErr != nil {
 		return platform.PublishResult{}, f.publishErr
 	}
-	if callIndex < len(f.externalIDs) && f.externalIDs[callIndex] != "" {
-		result := platform.AcceptedPublishResult(f.externalIDs[callIndex])
-		return result, req.Checkpoint(result)
+	id := f.externalID
+	if id == "" {
+		id = "external-post-id"
 	}
-	if f.externalID != "" {
-		result := platform.AcceptedPublishResult(f.externalID)
-		return result, req.Checkpoint(result)
-	}
-	result := platform.AcceptedPublishResult("external-post-id")
+	result := platform.AcceptedPublishResult(id)
 	return result, req.Checkpoint(result)
 }
 

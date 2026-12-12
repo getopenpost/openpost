@@ -9,104 +9,67 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/crypto"
-	"github.com/openpost/backend/internal/services/tokenmanager"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
 
-type publisherMediaStateTestServer struct {
-	db        *bun.DB
-	service   *Service
-	storage   *fakePublisherStorage
-	adapter   platform.Adapter
-	encryptor *crypto.TokenEncryptor
+type mediaFixture struct {
+	db          *bun.DB
+	service     *Service
+	storage     *fakePublisherStorage
+	account     models.SocialAccount
+	publication models.Publication
+	rendition   models.Rendition
+	media       models.MediaAttachment
 }
 
-//nolint:unparam // platformName is a test seam; most fixtures use youtube but the helper keeps the caller explicit.
-func newPublisherMediaStateTestServer(t *testing.T, platformName string, adapter platform.Adapter) *publisherMediaStateTestServer {
+func newMediaFixture(t *testing.T, provider, profile, settings string, media models.MediaAttachment) *mediaFixture {
 	t.Helper()
-
+	// These upload tests use stand-alone accounts without OAuth grants or creators.
 	db := testdb.NewNoFK(t)
-
-	encryptor := crypto.NewTokenEncryptor("test-secret-key")
-	encAccess, err := encryptor.Encrypt("access-token")
-	require.NoError(t, err)
-
-	ctx := context.Background()
-	_, err = db.NewInsert().Model(&models.Workspace{ID: "ws-1", Name: "Launch"}).Exec(ctx)
-	require.NoError(t, err)
-	_, err = db.NewInsert().Model(&models.SocialAccount{
-		ID:             "account-1",
-		WorkspaceID:    "ws-1",
-		Platform:       platformName,
-		AccountID:      platformName + "-account",
-		Slug:           platformName + "-account",
-		AccessTokenEnc: encAccess,
-		IsActive:       true,
-		CreatedAt:      time.Now().UTC(),
-	}).Exec(ctx)
-	require.NoError(t, err)
-
-	manager := tokenmanager.NewTokenManager(db, encryptor)
-	manager.SetProvider(platformName, adapter)
 	storage := &fakePublisherStorage{body: "stored-media"}
-	service := NewService(db, manager)
-	service.SetProvider(platformName, adapter)
+	service := NewService(db, nil)
 	service.SetStorage(storage)
-	service.SetMediaStateEncryptor(encryptor)
-	service.SetPublicMediaURL("https://media.openpost.test/media")
-	enableSelfHostedPublisherReadiness(t, db, service, platformName, "account-1")
+	service.SetMediaStateEncryptor(crypto.NewTokenEncryptor("test-secret-key"))
+	service.SetPublicMediaURL("https://media.example/media")
 
-	return &publisherMediaStateTestServer{db: db, service: service, storage: storage, adapter: adapter, encryptor: encryptor}
+	media.WorkspaceID = "ws-1"
+	media.FileHash = "hash-" + media.ID
+	media.Size = int64(len(storage.body))
+	media.ProcessingStatus = "ready"
+	fixture := &mediaFixture{
+		db: db, service: service, storage: storage, media: media,
+		account: models.SocialAccount{
+			ID: "account-1", WorkspaceID: "ws-1", Platform: provider, AccountID: provider + "-account",
+			Slug: provider + "-account", AccessTokenEnc: []byte("test-token"), IsActive: true,
+		},
+		publication: models.Publication{
+			ID: "publication-1", WorkspaceID: "ws-1", CreatedByID: "user-1", Title: "Launch",
+			SourceContent: "Launch", Status: models.PublicationStatusScheduled,
+		},
+		rendition: models.Rendition{
+			ID: "rendition-1", PublicationID: "publication-1", SocialAccountID: "account-1",
+			Platform: provider, Profile: profile, Title: "Launch", Body: "Launch",
+			SettingsJSON: settings, Status: models.RenditionStatusScheduled,
+		},
+	}
+	for _, row := range []any{
+		&models.Workspace{ID: "ws-1", Name: "Launch"}, &fixture.account, &fixture.media, &fixture.publication, &fixture.rendition,
+		&models.RenditionMedia{RenditionID: fixture.rendition.ID, MediaID: media.ID},
+	} {
+		_, err := db.NewInsert().Model(row).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	return fixture
 }
 
-func (s *publisherMediaStateTestServer) seedRenditionWithMedia(t *testing.T, publicationID, renditionID string, media models.MediaAttachment) (models.Publication, models.Rendition, models.SocialAccount) {
+func (f *mediaFixture) upload(t *testing.T, adapter platform.Publisher) (string, error) {
 	t.Helper()
-	if media.ID == "" {
-		media.ID = "media-rendition"
-	}
-	if media.WorkspaceID == "" {
-		media.WorkspaceID = "ws-1"
-	}
-	if media.FilePath == "" {
-		media.FilePath = "media/" + media.ID
-	}
-	// Library uploads are unique per Workspace and content hash.
-	if media.FileHash == "" {
-		media.FileHash = "hash-" + media.ID
-	}
-	if media.MimeType == "" {
-		media.MimeType = "video/mp4"
-	}
-	if media.ProcessingStatus == "" {
-		media.ProcessingStatus = "ready"
-	}
-	if media.Size == 0 {
-		media.Size = int64(len(s.storage.body))
-	}
-	now := time.Now().UTC()
-	publication := models.Publication{
-		ID: publicationID, WorkspaceID: "ws-1", CreatedByID: "user-1", Title: "Launch",
-		SourceContent: "Launch", Status: models.PublicationStatusScheduled, CreatedAt: now, UpdatedAt: now,
-	}
-	rendition := models.Rendition{
-		ID: renditionID, PublicationID: publicationID, SocialAccountID: "account-1",
-		Platform: "youtube", Profile: "video", Title: "Launch", Body: "Launch",
-		SettingsJSON: `{"privacy":"private","category_id":"22"}`, Status: models.RenditionStatusScheduled,
-		CreatedAt: now, UpdatedAt: now,
-	}
-	ctx := context.Background()
-	_, err := s.db.NewInsert().Model(&media).Exec(ctx)
-	require.NoError(t, err)
-	_, err = s.db.NewInsert().Model(&publication).Exec(ctx)
-	require.NoError(t, err)
-	_, err = s.db.NewInsert().Model(&rendition).Exec(ctx)
-	require.NoError(t, err)
-	_, err = s.db.NewInsert().Model(&models.RenditionMedia{RenditionID: renditionID, MediaID: media.ID}).Exec(ctx)
-	require.NoError(t, err)
-	account := models.SocialAccount{ID: "account-1", WorkspaceID: "ws-1", Platform: "youtube", AccountID: "youtube-account"}
-	return publication, rendition, account
+	// Each attempt starts with a fresh target so only persisted state can survive a retry.
+	return f.service.platformMediaID(t.Context(), &mediaUploadTarget{
+		publication: &f.publication, rendition: &f.rendition, account: &f.account, provider: adapter, token: "access-token",
+	}, f.media)
 }
 
 type fakeResumablePublisherAdapter struct {
@@ -160,27 +123,27 @@ func TestPublisherPersistsEncryptedRenditionUploadStateAndResumesAfterInterrupti
 	t.Parallel()
 
 	adapter := &fakeResumablePublisherAdapter{}
-	srv := newPublisherMediaStateTestServer(t, "youtube", adapter)
-	media := models.MediaAttachment{ID: "video-resume", WorkspaceID: "ws-1", FilePath: "uploads/video-resume.mp4", MimeType: "video/mp4", Size: int64(len(srv.storage.body)), ProcessingStatus: "ready"}
-	publication, rendition, account := srv.seedRenditionWithMedia(t, "publication-resume", "rendition-resume", media)
+	srv := newMediaFixture(t, "youtube", "video", `{"privacy":"private","category_id":"22"}`,
+		models.MediaAttachment{ID: "video-resume", FilePath: "uploads/video-resume.mp4", MimeType: "video/mp4"})
+	rendition, media := &srv.rendition, srv.media
 
-	_, err := srv.service.platformMediaID(context.Background(), &mediaUploadTarget{publication: &publication, rendition: &rendition, account: &account, provider: adapter, token: "access-token"}, media)
+	_, err := srv.upload(t, adapter)
 	require.ErrorContains(t, err, "simulated worker interruption")
 	require.Equal(t, 1, adapter.uploadCalls)
 
 	var interrupted models.RenditionMediaDelivery
 	require.NoError(t, srv.db.NewSelect().Model(&interrupted).
 		Where("rendition_id = ? AND media_id = ?", rendition.ID, media.ID).
-		Scan(context.Background()))
+		Scan(t.Context()))
 	require.Equal(t, int64(5), interrupted.UploadedBytes)
 	require.Equal(t, platform.MediaRetrySafeResume, platform.MediaRetryClassification(interrupted.RetryClassification))
 	require.NotEmpty(t, interrupted.SessionStateEnc)
 	require.NotContains(t, string(interrupted.SessionStateEnc), "session-secret")
-	decrypted, err := srv.encryptor.Decrypt(interrupted.SessionStateEnc)
+	decrypted, err := srv.service.mediaStateEncryptor.Decrypt(interrupted.SessionStateEnc)
 	require.NoError(t, err)
 	require.Contains(t, decrypted, "session-secret")
 
-	providerMediaID, err := srv.service.platformMediaID(context.Background(), &mediaUploadTarget{publication: &publication, rendition: &rendition, account: &account, provider: adapter, token: "access-token"}, media)
+	providerMediaID, err := srv.upload(t, adapter)
 	require.NoError(t, err)
 	require.Equal(t, "resumed-provider-media", providerMediaID)
 	require.Equal(t, 2, adapter.uploadCalls)
@@ -191,23 +154,23 @@ func TestPublisherPersistsEncryptedRenditionUploadStateAndResumesAfterInterrupti
 	var completed models.RenditionMediaDelivery
 	require.NoError(t, srv.db.NewSelect().Model(&completed).
 		Where("rendition_id = ? AND media_id = ?", rendition.ID, media.ID).
-		Scan(context.Background()))
+		Scan(t.Context()))
 	require.Equal(t, "resumed-provider-media", completed.ProviderMediaID)
 	require.Equal(t, string(platform.MediaUploadReady), completed.Status)
 	require.Equal(t, string(platform.MediaRetryNone), completed.RetryClassification)
 	require.Empty(t, completed.SessionStateEnc, "completed sessions must not retain bearer-style URLs")
 
 	thumbnail := models.MediaAttachment{ID: "thumbnail-new", WorkspaceID: "ws-1", FileHash: "hash-thumbnail-new", FilePath: "uploads/thumbnail-new.jpg", MimeType: "image/jpeg", Size: int64(len(srv.storage.body)), ProcessingStatus: "ready"}
-	_, err = srv.db.NewInsert().Model(&thumbnail).Exec(context.Background())
+	_, err = srv.db.NewInsert().Model(&thumbnail).Exec(t.Context())
 	require.NoError(t, err)
 	rendition.SettingsJSON = `{"privacy":"private","category_id":"22","thumbnail_media_id":"thumbnail-new"}`
 	_, err = srv.db.NewUpdate().Model((*models.Rendition)(nil)).
 		Set("settings_json = ?", rendition.SettingsJSON).
 		Where("id = ?", rendition.ID).
-		Exec(context.Background())
+		Exec(t.Context())
 	require.NoError(t, err)
 
-	providerMediaID, err = srv.service.platformMediaID(context.Background(), &mediaUploadTarget{publication: &publication, rendition: &rendition, account: &account, provider: adapter, token: "access-token"}, media)
+	providerMediaID, err = srv.upload(t, adapter)
 	require.NoError(t, err)
 	require.Equal(t, "resumed-provider-media", providerMediaID)
 	require.Equal(t, 3, adapter.uploadCalls, "changed related media must invalidate the ready cache")
@@ -215,7 +178,7 @@ func TestPublisherPersistsEncryptedRenditionUploadStateAndResumesAfterInterrupti
 	var relation models.RenditionMediaDeliveryRelation
 	require.NoError(t, srv.db.NewSelect().Model(&relation).
 		Where("rendition_id = ? AND delivery_media_id = ? AND role = ?", rendition.ID, media.ID, "thumbnail").
-		Scan(context.Background()))
+		Scan(t.Context()))
 	require.Equal(t, thumbnail.ID, relation.RelatedMediaID)
 }
 
@@ -232,18 +195,12 @@ func (f *expiringXMediaAdapter) UploadMediaResumable(_ context.Context, _, _ str
 }
 func TestPublisherRefreshesExpiredReadyXMedia(t *testing.T) {
 	adapter := &expiringXMediaAdapter{}
-	srv := newPublisherMediaStateTestServer(t, "x", adapter)
-	media := models.MediaAttachment{ID: "x-expiring", WorkspaceID: "ws-1", FilePath: "uploads/x-expiring.png", MimeType: "image/png", Size: int64(len(srv.storage.body)), ProcessingStatus: "ready"}
-	publication, rendition, account := srv.seedRenditionWithMedia(t, "pub-x-expiring", "rend-x-expiring", media)
-	account.Platform = "x"
-	account.AccountID = "x-account"
-	rendition.Platform = "x"
-	rendition.Profile = "image"
-	rendition.SettingsJSON = "{}"
-	_, updateErr := srv.db.NewUpdate().Model(&rendition).WherePK().Exec(t.Context())
-	require.NoError(t, updateErr)
+	srv := newMediaFixture(t, "x", "image", "{}", models.MediaAttachment{
+		ID: "x-expiring", FilePath: "uploads/x-expiring.png", MimeType: "image/png",
+	})
+	rendition, media := srv.rendition, srv.media
 	upload := func() string {
-		id, err := srv.service.platformMediaID(t.Context(), &mediaUploadTarget{publication: &publication, rendition: &rendition, account: &account, provider: adapter, token: "access-token"}, media)
+		id, err := srv.upload(t, adapter)
 		require.NoError(t, err)
 		return id
 	}

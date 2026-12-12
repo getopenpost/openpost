@@ -127,7 +127,7 @@ type publisherLifecycleTestServer struct {
 	runAt   time.Time
 }
 
-func newPublisherLifecycleTestServer(t *testing.T, adapter *fakePublisherAdapter) *publisherLifecycleTestServer {
+func newPublisherLifecycleTestServer(t *testing.T, adapter platform.Adapter) *publisherLifecycleTestServer {
 	t.Helper()
 
 	db := testdb.NewNoFK(t)
@@ -217,38 +217,25 @@ func (s *publisherLifecycleTestServer) publishPublication(t *testing.T) error {
 }
 
 func (s *publisherLifecycleTestServer) authorizedPublicationJob(t *testing.T) (context.Context, string) {
-	return s.authorizedPublicationJobWithIntent(t, nil, providerreadiness.ExecutionIntentProduction, publicationauth.Actor{
-		Origin: publicationauth.OriginLegacy, UserID: "user-1",
-	})
-}
-
-func (s *publisherLifecycleTestServer) authorizedPublicationJobWithIntent(
-	t *testing.T,
-	targets []publicationauth.JobTarget,
-	intent providerreadiness.ExecutionIntent,
-	actor publicationauth.Actor,
-) (context.Context, string) {
 	t.Helper()
 	ctx := t.Context()
 	count, err := s.db.NewSelect().Model((*models.PublicationAuthorization)(nil)).
 		Where("batch_id = ?", s.batchID).Count(ctx)
 	require.NoError(t, err)
 	if count == 0 {
-		if len(targets) == 0 {
-			targets = []publicationauth.JobTarget{{JobID: s.jobID, RunAt: s.runAt}}
-		}
 		_, _, err = publicationauth.CreateBatch(ctx, s.db, publicationauth.BatchInput{
 			BatchID: s.batchID, PublicationID: "publication-1",
-			Actor:  actor,
+			Actor:  publicationauth.Actor{Origin: publicationauth.OriginLegacy, UserID: "user-1"},
 			Action: publicationauth.ActionPublish, PolicyMode: publicationauth.PolicyScheduled,
-			ExecutionIntent: string(intent), Targets: targets,
+			ExecutionIntent: string(providerreadiness.ExecutionIntentProduction),
+			Targets:         []publicationauth.JobTarget{{JobID: s.jobID, RunAt: s.runAt}},
 		})
 		require.NoError(t, err)
 	}
 	payload, err := json.Marshal(map[string]string{
 		"publication_id": "publication-1", "authorization_batch_id": s.batchID,
 		"authorization_scheduled_at": s.runAt.Format(time.RFC3339Nano),
-		"readiness_intent":           string(intent),
+		"readiness_intent":           string(providerreadiness.ExecutionIntentProduction),
 	})
 	require.NoError(t, err)
 	job := models.Job{ID: s.jobID, Type: "publish_publication", Payload: string(payload), RunAt: s.runAt, Status: "pending"}

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { execute } from "./database";
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { authenticatePage, createWorkspace, registerUser } from "./helpers";
+import { authenticatePage, createPublication, createWorkspace, registerUser } from "./helpers";
 
 test.describe("workflow review recovery", () => {
   const sql = (value: string) => `'${value.replaceAll("'", "''")}'`;
@@ -19,21 +19,17 @@ test.describe("workflow review recovery", () => {
       execute(
         `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES (${sql(account.id)},${sql(workspace.id)},${sql(account.slug)},${sql(account.platform)},${sql(account.id)},'review-founder','\\x00',true);`,
       );
-    const createdPost = await request.post("/api/v1/publications", {
-      headers,
-      data: {
-        workspace_id: workspace.id,
-        content_profile: "text",
+    const publication = await createPublication(
+      request,
+      auth.token,
+      workspace.id,
+      "Review duplicate 東京",
+      {
+        contentProfile: "text",
         creation_preset: "post",
-        title: "Review duplicate 東京",
-        source_text: "Review duplicate 東京",
-        renditions: accounts.map((account) => ({
-          social_account_id: account.id,
-        })),
+        renditions: accounts.map((account) => ({ social_account_id: account.id })),
       },
-    });
-    expect(createdPost.ok(), await createdPost.text()).toBe(true);
-    const publication = await createdPost.json();
+    );
     const definition = {
       schema: 1,
       source: { kind: "manual" },

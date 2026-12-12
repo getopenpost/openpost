@@ -146,6 +146,7 @@ export async function createPublication(
     id: string;
     publication_id?: string;
     revision: number;
+    source_text: string;
   }>;
 }
 
@@ -164,7 +165,6 @@ export async function authenticatePage(page: Page, token: string) {
   await page.addInitScript(() => localStorage.setItem("openpost-landing", "compose"));
 }
 
-/** The composer destination row is a labelled region of destination tabs. */
 export function composerDestinations(page: Page) {
   return page.getByRole("region", { name: "Destinations", exact: true });
 }
@@ -200,7 +200,6 @@ export function editorDocumentMenu(page: Page): Locator {
   return page.getByRole("banner").locator("[data-document-menu]");
 }
 
-/** Renames the open design or project the way a person does: double-click its name, type, Enter. */
 export async function renameDocument(page: Page, name: string): Promise<void> {
   await editorDocumentMenu(page).dblclick();
   const field = page.getByRole("banner").getByRole("textbox");

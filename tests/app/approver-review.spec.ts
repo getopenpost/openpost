@@ -3,7 +3,13 @@ import type { APIRequestContext, Browser, Page, TestInfo } from "@playwright/tes
 import { expect, test } from "@playwright/test";
 import sharp from "sharp";
 import { execute } from "./database";
-import { addWorkspaceMember, authenticatePage, createWorkspace, registerUser } from "./helpers";
+import {
+  addWorkspaceMember,
+  authenticatePage,
+  createPublication,
+  createWorkspace,
+  registerUser,
+} from "./helpers";
 
 type Fixture = {
   ownerToken: string;
@@ -30,25 +36,17 @@ async function reviewWorkspace(request: APIRequestContext, name: string): Promis
   };
 }
 
-async function draft(
+function draft(
   request: APIRequestContext,
   fixture: Fixture,
   text: string,
   mediaIDs: string[] = [],
 ) {
-  const response = await request.post("/api/v1/publications", {
-    headers: { Authorization: `Bearer ${fixture.ownerToken}` },
-    data: {
-      workspace_id: fixture.workspaceID,
-      title: text,
-      content_profile: "short_text",
-      source_text: text,
-      social_account_ids: [fixture.accountID],
-      media: mediaIDs.map((media_id) => ({ media_id })),
-    },
+  return createPublication(request, fixture.ownerToken, fixture.workspaceID, text, {
+    title: text,
+    social_account_ids: [fixture.accountID],
+    mediaIDs,
   });
-  expect(response.ok(), await response.text()).toBe(true);
-  return (await response.json()) as { id: string; revision: number };
 }
 
 async function sendForReview(
@@ -153,7 +151,6 @@ test.describe("approver review", () => {
     await expect(approver).toHaveURL(/\/review(\?|$)/);
     await expect(inboxItem(approver, "Post sent to the client")).toBeVisible();
     const navigation = approver.getByRole("navigation").first();
-    // The sidebar names the destination with the number of posts waiting.
     await expect(
       approver.getByRole("link", { name: "Review, 1 waiting", exact: true }).first(),
     ).toBeVisible();
@@ -225,7 +222,6 @@ test.describe("approver review", () => {
     await expect(inboxItem(approver, "Weekend sale details")).toBeVisible();
     await expect(inboxItem(approver, "New product photo").getByRole("img").first()).toBeVisible();
 
-    // The author edits one post while the approver has the inbox open.
     const sent = await (await request.get(`/api/v1/publications/${edited.id}`, { headers })).json();
     const change = await request.put(`/api/v1/publications/${edited.id}`, {
       headers,
@@ -245,7 +241,6 @@ test.describe("approver review", () => {
     await expect(inboxItem(approver, "New product photo")).toHaveCount(0);
     await expect(inboxItem(approver, "Opening hours reminder")).toHaveCount(0);
 
-    // A fresh read no longer offers the changed post until it is sent again.
     await approver.reload();
     await expect(approver.getByText("Nothing is waiting for your review.")).toBeVisible();
     await approver.context().close();

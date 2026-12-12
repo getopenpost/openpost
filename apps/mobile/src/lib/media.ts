@@ -14,9 +14,6 @@ import {
 } from "./api/client";
 
 export const MAX_MOBILE_ATTACHMENT_COUNT = 10;
-export const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
-export const MAX_VIDEO_ATTACHMENT_BYTES = 16 * 1024 * 1024 * 1024;
-export const MAX_BRAND_FONT_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 export const ORIGINAL_IMAGE_QUALITY = 1;
 
 export interface AttachmentLimits {
@@ -28,10 +25,10 @@ export interface AttachmentLimits {
 // Documented fallback while the served GET /media/storage upload_limits are
 // unavailable (offline, older server, or not yet fetched). The server remains
 // the enforcement boundary and rejects over-limit uploads regardless.
-export const ATTACHMENT_SIZE_LIMITS: AttachmentLimits = {
-  videoBytes: MAX_VIDEO_ATTACHMENT_BYTES,
-  defaultBytes: MAX_ATTACHMENT_BYTES,
-  brandFontBytes: MAX_BRAND_FONT_ATTACHMENT_BYTES,
+const ATTACHMENT_SIZE_LIMITS = {
+  videoBytes: 16 * 1024 * 1024 * 1024,
+  defaultBytes: 50 * 1024 * 1024,
+  brandFontBytes: 10 * 1024 * 1024,
 };
 
 /** Wire shape of the served GET /media/storage upload_limits. */
@@ -61,10 +58,7 @@ export function attachmentLimitsFromStorage(
   return {
     videoBytes: asLimitBytes(served?.video_bytes, ATTACHMENT_SIZE_LIMITS.videoBytes),
     defaultBytes: asLimitBytes(served?.default_bytes, ATTACHMENT_SIZE_LIMITS.defaultBytes),
-    brandFontBytes: asLimitBytes(
-      served?.brand_font_bytes,
-      ATTACHMENT_SIZE_LIMITS.brandFontBytes ?? MAX_BRAND_FONT_ATTACHMENT_BYTES,
-    ),
+    brandFontBytes: asLimitBytes(served?.brand_font_bytes, ATTACHMENT_SIZE_LIMITS.brandFontBytes),
   };
 }
 
@@ -75,7 +69,7 @@ function formatAttachmentLimit(limit: number): string {
   return `${Math.round(limit / (1024 * 1024))} MB`;
 }
 
-export function isVideoAttachment(mimeType: string, filename: string): boolean {
+function isVideoAttachment(mimeType: string, filename: string): boolean {
   if (mimeType.trim().toLowerCase().startsWith("video/")) return true;
   const dot = filename.toLowerCase().lastIndexOf(".");
   if (dot >= 0) {

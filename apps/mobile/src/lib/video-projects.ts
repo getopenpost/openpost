@@ -124,7 +124,7 @@ export async function purgeVideoProjectDeviceData(): Promise<void> {
   await FileSystem.deleteAsync(CAPTURE_QUEUE_DIRECTORY, { idempotent: true });
 }
 
-export class VideoProjectUploadDeferredError extends Error {
+class VideoProjectUploadDeferredError extends Error {
   constructor(readonly reason: "offline" | "wifi_required") {
     super(
       reason === "wifi_required"

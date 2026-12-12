@@ -92,7 +92,7 @@ export function platformKey(platform: string): string {
  * `apps/web/src/lib/utils.ts` (same palette shade, e.g. sky-500 → #0ea5e9);
  * unknown platforms fall back to gray-500.
  */
-export const PLATFORM_COLORS = {
+const PLATFORM_COLORS = {
   slack: "#6b21a8",
   snapchat: "#facc15",
   whatsapp: "#16a34a",
@@ -117,8 +117,6 @@ export const PLATFORM_COLORS = {
   googlebusiness: "#2563eb",
 } as const;
 
-export const PLATFORM_COLOR_FALLBACK = "#6b7280";
-
 export function platformColor(platform: string): string {
   const key = platformKey(platform);
   if (Object.hasOwn(PLATFORM_COLORS, key)) {
@@ -126,7 +124,7 @@ export function platformColor(platform: string): string {
     // so narrowing to its key union cannot yield a missing entry.
     return PLATFORM_COLORS[key as keyof typeof PLATFORM_COLORS];
   }
-  return PLATFORM_COLOR_FALLBACK;
+  return "#6b7280";
 }
 
 export function accountHandle(

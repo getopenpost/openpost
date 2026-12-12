@@ -22,7 +22,12 @@ const scope = rawScope?.startsWith("--") ? undefined : rawScope;
 const options = new Set(rawScope?.startsWith("--") ? [rawScope, ...flags] : flags);
 
 const surfaceScopes = ["frontend", "backend", "cli", "marketing", "docs"];
+const webScopes = ["frontend", "marketing", "docs"];
 const browserScopes = ["e2e", "e2e-app"];
+
+const installWorkspace = bun("install", "--frozen-lockfile");
+const prepareDocsWorkspace = bunRun("--filter", "@openpost/docs", "prepare");
+const generateTranslations = bunRun("--filter", "@openpost/web", "generate:i18n");
 
 // Expo is a separate install. Knip loads its Metro config before the mobile source checks.
 const installMobile = bun("install", "--frozen-lockfile", { cwd: "apps/mobile" });
@@ -63,7 +68,7 @@ const checks = {
   ]),
   "mcp-registry": stage("MCP registry", [bun("scripts/check-mcp-registry.mjs")]),
   docs: stage("documentation policy", [
-    bunRun("--filter", "@openpost/docs", "prepare"),
+    prepareDocsWorkspace,
     bunRun("--filter", "@openpost/docs", "check"),
     bunTest("apps/docs/lib/api-document.test.ts", "apps/docs/lib/search-ranking.test.ts"),
     bun("scripts/check-doc-links.mjs"),
@@ -168,24 +173,16 @@ const policyGroups = [["docs"], ["assets", "reachability"]];
 
 if (import.meta.main) {
   try {
+    const local = ["setup", "dev", "doctor"].includes(command);
+    if (local && (options.has("--help") || rawScope === "-h")) {
+      console.log(localHelp());
+      process.exit(0);
+    }
+    if (local && [...options].some((option) => option !== "--plan")) {
+      throw new Error(localHelp());
+    }
     process.env.PATH = localToolPath(root);
     process.env.GOTOOLCHAIN ??= "auto";
-    const needsServer =
-      command === "setup" || (command === "dev" && (!scope || scope === "backend"));
-    if (needsServer && !options.has("--plan")) {
-      const problem = serverToolProblem();
-      if (problem) {
-        if (process.env.DEVENV_ROOT || !Bun.which("devenv", { PATH: process.env.PATH })) {
-          throw new Error(problem);
-        }
-        console.log("Loading the checkout's pinned tools with Devenv…");
-        process.exit(
-          await spawnTaskProcess(["devenv", "shell", "--", "bun", ...process.argv.slice(1)], {
-            timeoutMs: command === "dev" ? 0 : DEFAULT_STEP_TIMEOUT_MS,
-          }),
-        );
-      }
-    }
     const plan =
       command === "check:affected"
         ? affectedPlan(
@@ -199,6 +196,7 @@ if (import.meta.main) {
     if (options.has("--plan")) {
       console.log(JSON.stringify(publicPlan(plan), null, 2));
     } else {
+      if (command === "setup" || command === "dev") await ensureLocalTools();
       if (plan.affected) console.log(JSON.stringify(publicPlan(plan), null, 2));
       await execute(plan);
       if (plan.command !== "dev" && plan.command !== "doctor") await pruneTurboCache();
@@ -217,29 +215,43 @@ if (import.meta.main) {
   }
 }
 
+async function ensureLocalTools() {
+  let problem;
+  if (scope !== "backend" && !Bun.which("node", { PATH: process.env.PATH }))
+    problem = "Missing Node.js. Install Node.js 24 or use Devenv.";
+  else if (!scope || scope === "backend") problem = serverToolProblem();
+  if (!problem) return;
+  // Loading the entire profile would provision server tools for a web-only checkout.
+  if (
+    webScopes.includes(scope) ||
+    process.env.DEVENV_ROOT ||
+    !Bun.which("devenv", { PATH: process.env.PATH })
+  ) {
+    throw new Error(scope ? problem : `${problem}\nRun bun run setup --help for web-only options.`);
+  }
+  console.log("Loading the checkout's pinned tools with Devenv…");
+  process.exit(
+    await spawnTaskProcess(["devenv", "shell", "--", "bun", ...process.argv.slice(1)], {
+      timeoutMs: command === "dev" ? 0 : DEFAULT_STEP_TIMEOUT_MS,
+    }),
+  );
+}
+
 export function resolvePlan(requestedCommand, requestedScope, args = []) {
   if (!requestedCommand) throw new Error(help());
   switch (requestedCommand) {
-    case "doctor":
-      return plan("doctor", undefined, [
-        [
-          stage("local tools", [
-            commandStep("bash", "scripts/dev-doctor.sh", serverToolProblem() || ""),
-          ]),
-        ],
-      ]);
     case "setup":
-      return plan("setup", undefined, [
-        [
-          stage("development dependencies", [
-            bun("install", "--frozen-lockfile"),
-            bunRun("--filter", "@openpost/web", "generate:i18n"),
-            bunRun("--filter", "@openpost/web", "sync"),
-            commandStep("bunx", "svelte-kit", "sync", { cwd: "apps/marketing" }),
-            bunRun("browser:install"),
-          ]),
-        ],
-      ]);
+    case "doctor": {
+      if (requestedScope && !webScopes.includes(requestedScope))
+        throw unsupported(requestedCommand, requestedScope, webScopes);
+      if (requestedCommand === "setup") return setupPlan(requestedScope);
+      const doctor = bun(
+        "--no-install",
+        "scripts/dev-doctor.mjs",
+        ...(requestedScope ? [requestedScope] : []),
+      );
+      return plan("doctor", requestedScope, [[stage("local tools", [doctor])]]);
+    }
     case "dev":
       return devPlan(requestedScope);
     case "format":
@@ -405,8 +417,22 @@ function affectedPlan(selection) {
   return { ...plan("check:affected", undefined, phases), affected: selection };
 }
 
+function setupPlan(scope) {
+  const steps = [installWorkspace];
+  if (scope === "docs") {
+    steps.push(prepareDocsWorkspace);
+  } else {
+    steps.push(generateTranslations);
+    if (!scope || scope === "frontend") steps.push(bunRun("--filter", "@openpost/web", "sync"));
+    if (!scope || scope === "marketing")
+      steps.push(commandStep("bunx", "svelte-kit", "sync", { cwd: "apps/marketing" }));
+    if (!scope) steps.push(bunRun("browser:install"));
+  }
+  return plan("setup", scope, [[stage("development dependencies", steps)]]);
+}
+
 function devPlan(requestedScope) {
-  const supported = ["frontend", "backend", "marketing", "docs"];
+  const supported = [...webScopes, "backend"];
   if (requestedScope && !supported.includes(requestedScope)) {
     throw unsupported("dev", requestedScope, supported);
   }
@@ -451,7 +477,7 @@ function devPlan(requestedScope) {
   };
   const prepare = existsSync(path.join(root, "node_modules/.bin/turbo"))
     ? bunRun("postinstall")
-    : bun("install", "--frozen-lockfile");
+    : installWorkspace;
   return plan("dev", requestedScope, [
     ...(requestedScope === "backend" ? [] : [[stage("prepare workspace", [prepare])]]),
     requestedScope ? [stages[requestedScope]] : [stages.frontend, stages.backend],
@@ -578,9 +604,7 @@ function checkPlan(requestedScope, { skipContracts = false } = {}) {
   }
 
   const contracts = checks.contracts;
-  const translations = stage("frontend translations", [
-    bunRun("--filter", "@openpost/web", "generate:i18n"),
-  ]);
+  const translations = stage("frontend translations", [generateTranslations]);
   const frontend = stage("frontend types", [
     commandStep("bunx", "turbo", "run", "check", "--filter", "@openpost/web", {
       env: { OPENPOST_CHECK_PREPARED: "1" },
@@ -1104,10 +1128,22 @@ function unsupported(requestedCommand, requestedScope, supported) {
   );
 }
 
+function localHelp() {
+  return [
+    "bun run <setup|dev|doctor> [scope] [--plan]",
+    "Run the full app with bun dev or the API alone with bun dev backend.",
+    "Prepare browser tests with bun run setup. Check tools with bun run doctor.",
+    `For web work, choose a scope (${webScopes.join(", ")}). Use Git, Bun and Node.js 24.`,
+    "For example, run bun run setup docs, bun run doctor docs or bun dev docs.",
+    "Use --plan to print the commands without running them.",
+  ].join("\n");
+}
+
 function help() {
   return [
     "Usage: bun scripts/tasks.mjs <command> [scope] [--plan]",
     "Commands: setup, doctor, dev, format, format:check, lint, fallow, check, test, build, preflight, verify, check:affected",
+    "Local setup and web-only scopes: bun run setup --help",
     "Focused tests: bun run test -- backend <Go packages and flags> or e2e-app <Playwright files and flags>",
     "Affected: bun run check:affected [--base REV] [--plan]",
     `Surface scopes: ${surfaceScopes.join(", ")}`,

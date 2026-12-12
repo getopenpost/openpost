@@ -1,7 +1,12 @@
 # Run OpenPost locally
 
-Install Bun, Git and either Devenv or the local toolchain with Node, Go and PostgreSQL 17.
-Run these commands from a new checkout or linked worktree.
+Install Git and the Bun version pinned in `package.json`. For the full app, use
+Devenv or put Node.js 24, Go and PostgreSQL 17 (including the server tools) on
+your PATH. The server's `go.mod` sets the required Go version. The root commands
+default to `GOTOOLCHAIN=auto` so Go can fetch it.
+
+For frontend, marketing or docs work with just Git, Bun and Node.js, use
+[scoped setup](#prepare-a-single-site) instead.
 
 ```bash
 git clone https://github.com/getopenpost/openpost.git
@@ -26,12 +31,37 @@ encryption keys. To use your own database, keys or storage, run `bun dev backend
 without executing it. Keep credentials there and leave that file untracked.
 Register provider OAuth callbacks for the URL printed by the frontend.
 
+## Prepare a single site
+
+From a fresh checkout, linked worktree or cloud agent, choose one command.
+Each installs the locked workspace dependencies and prepares the shared UI.
+These scopes skip Go, PostgreSQL and the Chromium download.
+
+| Command                   | Additional preparation                                      |
+| ------------------------- | ----------------------------------------------------------- |
+| `bun run setup frontend`  | Generate translations and sync the app with SvelteKit.      |
+| `bun run setup marketing` | Generate translations and sync the marketing site.          |
+| `bun run setup docs`      | Prepare documentation from the checked-in OpenAPI contract. |
+
+Use the same scope with `bun run doctor` to check your tools or `bun dev` to
+start that site. For example, `bun dev docs` starts the documentation server.
+The frontend alone needs a running API for data. Set
+`OPENPOST_DEV_BACKEND_URL` to point it at another development server.
+Use `bun run setup --help` to list scopes and `bun run setup docs --plan`
+to inspect the steps without running them.
+
+`bun run check -- docs` and `bun run check -- marketing` use the JavaScript
+toolchain. `bun run check -- frontend` and `bun run build -- docs` also need
+Go to regenerate contracts. Browser suites need Chromium.
+
 ## Use the pinned tools
 
 Root commands look for the local Devenv profile. A linked worktree can reuse
 the main checkout's binaries when its toolchain inputs match. Database files,
 uploads and environment files stay in the current checkout. If the server
 tools are missing, `bun dev` and `bun run setup` can start Devenv themselves.
+`bun run doctor` shows the resolved versions and paths. It can run before
+dependencies are installed.
 
 If Bun is unavailable, enter the project with `devenv shell` first. For automatic
 shell activation, configure the direnv hook and run `direnv allow` once per checkout.

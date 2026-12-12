@@ -251,6 +251,7 @@ const commands = [
 	},
 	{
 		id: 'remove_background',
+		mobileGroup: 'retouch',
 		category: 'layer',
 		shortcuts: [],
 		availability: 'image_selection',
@@ -258,6 +259,7 @@ const commands = [
 	},
 	{
 		id: 'cut_out_subject',
+		mobileGroup: 'retouch',
 		category: 'layer',
 		shortcuts: [],
 		availability: 'image_selection',
@@ -518,7 +520,9 @@ export function imageEditorCommandsForCategory(
 export function imageEditorCommandsForMobileGroup(
 	group: ImageEditorCommandMobileGroup
 ): ImageEditorCommandDescriptor[] {
-	return IMAGE_EDITOR_COMMANDS.filter((command) => command.mobileGroup === group);
+	return IMAGE_EDITOR_COMMANDS.filter((command) => command.mobileGroup === group).sort(
+		(left, right) => (left.menuOrder ?? 0) - (right.menuOrder ?? 0)
+	);
 }
 
 export const IMAGE_EDITOR_COMPACT_MENU_CATEGORIES = [

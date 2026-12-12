@@ -12,6 +12,34 @@ import { fileURLToPath } from "node:url";
 import { parseGIF } from "gifuct-js";
 
 test.describe("image editor", () => {
+  test("Retouch respects image layer locks on phones", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/image-editor");
+    await page.getByLabel("Open an image", { exact: true }).setInputFiles({
+      name: "photo.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    });
+    const tools = page.getByRole("navigation", { name: "OpenPost Image Editor tools" });
+    for (const locked of [false, true]) {
+      await tools.getByRole("button", { name: "Layers" }).click();
+      const photo = page.getByRole("treeitem").filter({ hasText: "photo" });
+      await photo.click();
+      if (locked) await photo.getByRole("button", { name: /^Lock / }).click();
+      await page.keyboard.press("Escape");
+      await tools.getByRole("button", { name: "Retouch" }).press("ArrowDown");
+      for (const name of ["Remove background", "Cut out subject"]) {
+        await expect(page.getByRole("menuitem", { name: new RegExp(name) })).toBeEnabled({
+          enabled: !locked,
+        });
+      }
+      await page.keyboard.press("Escape");
+    }
+  });
+
   // A public visitor can create a design, keep working across a reload, and
   // export it without an account and without any server write. If local
   // persistence breaks, edits silently vanish; if the public boundary leaks,

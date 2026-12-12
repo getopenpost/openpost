@@ -1924,11 +1924,7 @@
 				)
 			);
 		}
-		if (availability === 'image_selection') {
-			return Boolean(
-				editor.selectedLayers.some((layer) => layer.image && !editor.isLayerLocked(layer.id))
-			);
-		}
+		if (availability === 'image_selection') return Boolean(selectedImage);
 		if (availability === 'project_idle') return !projectBusy;
 		if (availability === 'guides') {
 			return Boolean(
@@ -2285,11 +2281,13 @@
 		}
 	}
 
+	const selectedImage = $derived(
+		editor.selectedLayers.find((layer) => layer.image && !editor.isLayerLocked(layer.id))
+	);
+
 	/** With keepOriginal, the cutout becomes a new layer above the untouched photo. */
 	async function removeBackground(optimizeLarge = false, keepOriginal = false): Promise<void> {
-		const layer = editor.selectedLayers.find(
-			(candidate) => candidate.image && !editor.isLayerLocked(candidate.id)
-		);
+		const layer = selectedImage;
 		if (!layer?.image || backgroundBusy) return;
 		if (layer.image.animation) {
 			backgroundError = m.image_editor_animation_still_only();
@@ -2410,6 +2408,8 @@
 		['tool_bucket', { kind: 'protected', role: 'editor-fill' }],
 		['tool_gradient', { kind: 'protected', role: 'editor-blend' }],
 		['tool_eraser', { kind: 'protected', role: 'editor-erase' }],
+		['remove_background', { kind: 'protected', role: 'editor-effects' }],
+		['cut_out_subject', { kind: 'protected', role: 'editor-effects' }],
 		['tool_magic_eraser', { kind: 'protected', role: 'editor-effects' }],
 		['tool_hand', { kind: 'protected', role: 'editor-pan' }],
 		['tool_zoom', { kind: 'theme', role: 'layout' }]
@@ -2435,7 +2435,7 @@
 	{#each commands as command (command.id)}
 		{@const CommandIcon = commandIcons.get(command.id) ?? fallbackToolGlyph}
 		<DropdownMenu.Item
-			onclick={() => executeEditorCommand(command.id)}
+			onSelect={() => executeEditorCommand(command.id)}
 			disabled={!commandEnabled(command.id)}
 			reason={showReason ? commandDisabledReason(command.id) || undefined : undefined}
 		>
@@ -2462,21 +2462,6 @@
 		{/snippet}
 		{#snippet menu()}
 			{@render toolMenu(commands, true)}
-			{#if group === 'retouch'}
-				<DropdownMenu.Item
-					onclick={() => removeBackground()}
-					disabled={!editor.selectedLayers[0]?.image}
-				>
-					<ProtectedIcon icon="editor-effects" />{m.common_remove_background()}
-				</DropdownMenu.Item>
-
-				<DropdownMenu.Item
-					onclick={() => removeBackground(false, true)}
-					disabled={!editor.selectedLayers[0]?.image}
-				>
-					<ProtectedIcon icon="editor-effects" />{m.image_editor_cut_out_subject()}
-				</DropdownMenu.Item>
-			{/if}
 		{/snippet}
 	</ToolFamilyButton>
 {/snippet}

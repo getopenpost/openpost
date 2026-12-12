@@ -5,14 +5,6 @@ import { DITHER_BUTTON_OPACITY, gradientSvg } from "@openpost/dither";
 // Static README CTAs share the web button geometry and texture strength.
 // Regenerate the checked-in SVGs here when the shared recipe changes.
 
-export const BUTTON_NAMES = [
-  "start-trial",
-  "join-waitlist",
-  "self-host",
-  "report-bug",
-  "join-discord",
-];
-
 const BUTTON_HEIGHT = 36;
 const BUTTON_RADIUS = 8;
 const ICON_SIZE = 16;
@@ -23,46 +15,36 @@ const FONT_SIZE = 14;
 
 // [background, ink] per color scheme. Green/orange/gray match the value side
 // of the README badges; blurple is Discord's brand color tuned for contrast.
-const COLORS = {
-  "start-trial": {
-    light: ["#9ed9ad", "#102117"],
-    dark: ["#72d18d", "#102117"],
-  },
-  "join-waitlist": {
+// textLength keeps the 14px Geist Bold widths when the renderer falls back.
+const BUTTONS = {
+  "get-started": {
+    label: "Get started",
+    labelWidth: 78,
     light: ["#9ed9ad", "#102117"],
     dark: ["#72d18d", "#102117"],
   },
   "self-host": {
+    label: "Get started with self-hosting",
+    labelWidth: 200,
     light: ["#d0d0d0", "#111111"],
     dark: ["#e8e8e8", "#111111"],
   },
   "report-bug": {
+    label: "Report a bug",
+    labelWidth: 88,
     light: ["#f3b77f", "#2a160b"],
     dark: ["#ffad66", "#2a160b"],
   },
   "join-discord": {
+    label: "Join Discord",
+    labelWidth: 86,
     light: ["#aeb4ff", "#1e2150"],
     dark: ["#3d49c6", "#ffffff"],
   },
 };
 
-const LABELS = {
-  "start-trial": "Start a 14-day trial",
-  "join-waitlist": "Join the waitlist",
-  "self-host": "Get started with self-hosting",
-  "report-bug": "Report a bug",
-  "join-discord": "Join Discord",
-};
-
-// Measured at the rendered 14px Geist Bold size. textLength keeps the labels
-// at these bounds when an SVG renderer falls back to Arial or system sans.
-const LABEL_WIDTHS = {
-  "start-trial": 128,
-  "join-waitlist": 108,
-  "self-host": 200,
-  "report-bug": 88,
-  "join-discord": 86,
-};
+export const BUTTON_NAMES = Object.keys(BUTTONS);
+const MODES = ["light", "dark"];
 
 function ditherPattern(height, ink) {
   return `<pattern id="dither" width="8" height="${height}" patternUnits="userSpaceOnUse">${gradientSvg({ length: height, kind: "button", direction: ink === "#ffffff" ? "down" : "up", ink })}</pattern>`;
@@ -89,7 +71,7 @@ const DISCORD_PATH =
 function iconMarkup(kind, x, y, ink) {
   const scale = ICON_SIZE / 24;
   const open = `<g transform="translate(${x} ${y}) scale(${scale.toFixed(4)})">`;
-  if (kind === "start-trial" || kind === "join-waitlist") {
+  if (kind === "get-started") {
     return `${open}<path d="M12 2l2.2 6.6L21 11l-6.8 2.4L12 20l-2.2-6.6L3 11l6.8-2.4z" fill="${ink}"/><path d="M19 1.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" fill="${ink}"/></g>`;
   }
   if (kind === "self-host") {
@@ -105,13 +87,11 @@ function iconMarkup(kind, x, y, ink) {
 }
 
 export function renderButton(kind, mode) {
-  const palette = COLORS[kind]?.[mode];
-  if (!palette) throw new Error(`Unknown button: ${kind} (${mode})`);
-  const [background, ink] = palette;
-  const label = LABELS[kind];
-  if (!label) throw new Error(`Unknown button: ${kind}`);
-  const labelWidth = LABEL_WIDTHS[kind];
-  if (!labelWidth) throw new Error(`Missing label width: ${kind}`);
+  if (!BUTTON_NAMES.includes(kind) || !MODES.includes(mode)) {
+    throw new Error(`Unknown button: ${kind} (${mode})`);
+  }
+  const { label, labelWidth } = BUTTONS[kind];
+  const [background, ink] = BUTTONS[kind][mode];
   const width = PADDING_LEFT + ICON_SIZE + ICON_GAP + labelWidth + PADDING_RIGHT;
   const iconY = (BUTTON_HEIGHT - ICON_SIZE) / 2;
   const textX = PADDING_LEFT + ICON_SIZE + ICON_GAP;
@@ -122,7 +102,7 @@ export async function writeButtons(outputDir) {
   const destination = resolve(outputDir);
   const files = [];
   for (const kind of BUTTON_NAMES) {
-    for (const mode of ["light", "dark"]) {
+    for (const mode of MODES) {
       files.push({
         path: `${destination}/${kind}-${mode}.svg`,
         content: renderButton(kind, mode),

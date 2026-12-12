@@ -21,14 +21,14 @@ Keep the backup private and off the server. Test a restore before relying on it.
 
 ## Back up from the web app
 
-Instance administrators can create and restore a backup without a terminal. Open **Settings → Instance** and find **Backup and restore**.
+Instance administrators can use **Settings → Instance → Backup and restore** with bundled or external PostgreSQL. This requires local media storage and the default `all` role. For restores, set a restart policy such as `unless-stopped`.
 
-- **Download backup** creates one ZIP with every database table and every uploaded media file. The server keeps running, and the ZIP restores into a fresh v8 instance, bundled or external.
-- **Restore this backup** checks the uploaded file first and changes nothing until you type `restore` to confirm. The server then restarts and replaces its data. Restore into a fresh instance with the same `OPENPOST_ENCRYPTION_KEY`. To restore a v7 ZIP, see [Upgrade to v8](/self-hosting/upgrade-to-v8#use-an-external-postgresql-instead).
+- **Download backup** creates a ZIP of the database and uploaded media while the server keeps running. Record the OpenPost release with the ZIP.
+- **Restore this backup** checks the ZIP before you type `restore` to confirm. The server then restarts and replaces its data.
 
-The ZIP contains private instance data, including API tokens and session records. It does not contain environment variables, the Compose file, external services or `OPENPOST_ENCRYPTION_KEY`. A restore is refused when the key differs, because saved provider credentials would be unreadable.
+Restore the ZIP into a fresh instance running the same OpenPost release or a compatible newer release. Set the original `OPENPOST_ENCRYPTION_KEY` before starting it. OpenPost rejects backups with an unknown database migration or a different key. For a v7 ZIP, see [Upgrade to v8](/self-hosting/upgrade-to-v8#use-an-external-postgresql-instead).
 
-This needs local media storage, a single-process server and a restart policy such as `unless-stopped`. With S3 media, back up the bucket separately.
+Keep the ZIP private. It contains API tokens and session records. Save your environment variables, Compose file and any external service backups separately.
 
 <details>
 <summary>Disk space and interrupted restores</summary>
@@ -55,7 +55,7 @@ The repository's `docker-compose.yml` and most platform recipes use an `openpost
 
 ## Back up external PostgreSQL or S3 storage
 
-The data-folder backup does not cover these. The web-app backup includes the database tables but not S3 media. Back them up with their own tools, and keep `.env` with the result.
+The data-folder backup excludes external PostgreSQL and S3. If you use S3, the web-app backup is unavailable. Back up the database and bucket separately, and keep `.env` with the result.
 
 <Tabs group="storage">
   <Tab title="PostgreSQL">
@@ -125,9 +125,13 @@ Stop the service, replace the binary with the new release asset, restore its own
   </Step>
 </Steps>
 
-The `all` process applies database migrations at startup. To go back to the previous image, restore its matching backup too, because an older version may not understand a newer schema.
+The default `all` role applies migrations at startup. With bundled PostgreSQL, the running container locks the database directory. Do not start a second container to run `migrate`. If you run separate `web` and `worker` processes with external PostgreSQL, run `./openpost migrate` once with the new release before starting them.
+
+To roll back, stop OpenPost and restore the previous release with its matching pre-upgrade backup. Switching images alone leaves the upgraded database in place.
 
 ## Restore
+
+For a ZIP, follow the [web-app restore instructions](#back-up-from-the-web-app). For a data-folder or volume backup, use the steps below.
 
 <Steps>
   <Step title="Prepare the new server.">
@@ -135,8 +139,7 @@ The `all` process applies database migrations at startup. To go back to the prev
   </Step>
   <Step title="Restore the files.">
     Extract the archive into an empty folder, or restore the named volume from its backup, while
-    OpenPost is stopped. Put the same `.env` back, with the original secrets. To restore a web-app
-    backup instead, start a fresh instance and upload the ZIP.
+    OpenPost is stopped. Put the same `.env` back, with the original secrets.
   </Step>
   <Step title="Start OpenPost.">
     Run `docker compose up -d`, then `curl -fsS http://localhost:8080/api/v1/ready`.
@@ -233,7 +236,8 @@ Social networks that fetch media need the same public address; see [media downlo
 
 ### A restore is refused
 
-The message `this backup was made with a different encryption key` means the server's `OPENPOST_ENCRYPTION_KEY` differs from the one that made the backup. Put the original key back in `.env`, recreate the container and upload the backup again. A backup from a newer OpenPost version needs that version or later.
+- `this backup was made with a different encryption key` means you need the original `OPENPOST_ENCRYPTION_KEY`. Restore it in `.env` or put the original `/data/secrets/instance.json` back if OpenPost generated it. Recreate the container and upload the ZIP again.
+- `this backup was made by a newer version of OpenPost` means the running release does not recognize the backup's schema. Use the release that created the ZIP or a compatible newer release.
 
 <WhatsNext>
   <Card

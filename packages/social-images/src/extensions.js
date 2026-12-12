@@ -4,7 +4,7 @@ export const browserExtensions = [
     name: "YouTube Localizer",
     title: "YouTube Localizer browser extension - OpenPost",
     description:
-      "Translate video titles, descriptions and thumbnails in YouTube Studio. Generate new thumbnails with your own reference images.",
+      "Translate video titles, descriptions and thumbnail text in YouTube Studio. Use the browser extension to generate thumbnails from reference images.",
     headline: "Make your videos work in more languages.",
     repository: "https://github.com/getopenpost/youtube-localizer",
     chromeStoreUrl: "https://chromewebstore.google.com/detail/gblknofeccibdadogbplgcokneofgcdo",
@@ -33,25 +33,25 @@ export const browserExtensions = [
     tone: "lilac",
     benefits: [
       {
-        title: "Localize in Studio",
-        text: "Choose your languages, select videos in Studio Content and click Localize. The extension checks for missing titles, descriptions and thumbnail text, then generates and saves them while preserving existing translations.",
+        title: "Fill in missing translations",
+        text: "Localize several videos at once. The extension saves missing translations and leaves existing ones untouched.",
       },
       {
         title: "Make your next thumbnail",
-        text: "Keep optional face, brand and style references ready. Generate original thumbnails through Fal, then download them or use them as localization sources.",
+        text: "Generate thumbnails with Fal using optional face, brand or style references. Download the results or use them as the starting point for translations.",
       },
       {
-        title: "Reuse paid work",
-        text: "Batch translations across languages for each video. Prepare each source thumbnail background once, then render translated text locally. Saved results are reused when you retry unfinished work.",
+        title: "Reuse generated images",
+        text: "The extension prepares each thumbnail background once and adds translated text locally for each language. Retries reuse saved results.",
       },
     ],
     setup: [
-      "Install the extension and open Settings.",
-      "Add your text-provider and Fal keys, then choose your target languages and components.",
-      "With YouTube Studio in English, select videos on the Content page and click Localize.",
-      "Wait for confirmed completion. The extension reports any items it could not save and keeps generated results for retry.",
+      "Open the extension’s Settings and enter your API keys for your text provider and Fal.",
+      "Choose your target languages and whether to translate titles, descriptions or thumbnail text.",
+      "Set YouTube Studio to English. On the Content page, select your videos and click Localize.",
+      "Wait for confirmation, then retry any items the extension couldn’t save.",
     ],
-    cost: "The extension is free. AI requests use your own provider keys and their pricing.",
+    cost: "The extension is free. AI requests use your API keys and may incur provider charges.",
     privacy:
       "YouTube Localizer works with your signed-in YouTube Studio session. It has no OpenPost account, backend, analytics or advertising tracking.",
     privacyUpdated: "12 October 2026",
@@ -75,27 +75,29 @@ export const browserExtensions = [
     name: "Feed Limiter",
     title: "Feed Limiter browser extension - OpenPost",
     description:
-      "Pause feeds on X, YouTube, Instagram, TikTok, LinkedIn, Facebook, Reddit, Threads, Bluesky and Pinterest. Set site limits, a shared allowance and allowed hours.",
+      "Pause feeds and set time limits on X, YouTube, Instagram, TikTok, LinkedIn, Facebook, Reddit, Threads, Bluesky and Pinterest with one browser extension.",
     headline: "Less scrolling. Keep the useful parts.",
     repository: "https://github.com/getopenpost/feed-limiter",
     chromeStoreUrl: "https://chromewebstore.google.com/detail/ckiajdbokbecejpammackpihhojjdbke",
     screenshot: "/assets/marketing/extensions/x-timeline-blocker-08db3f799836.webp",
-    screenshotAlt: "A paused X home feed with posting and navigation still available",
+    screenshotAlt:
+      "A five-minute timer replaces the X feed below the post composer in a sample preview",
     screenshotWidth: 1280,
     screenshotHeight: 800,
-    screenshotCaption: "Pause the feed while keeping posting and navigation available.",
+    screenshotCaption:
+      "An earlier version of Feed Limiter in OpenPost’s X preview with sample data.",
     screenshots: [
       {
         src: "/assets/marketing/extensions/feed-limiter-885e055990fe.png",
         alt: "Feed Limiter settings for YouTube feeds and distractions",
-        caption: "Choose which feeds and distractions to pause for each site.",
+        caption: "Example settings for YouTube recommendations, Shorts and comments.",
         width: 1280,
         height: 800,
       },
       {
         src: "/assets/marketing/extensions/feed-limiter-shared-limits-4caa485f92d5.png",
         alt: "Shared allowance and allowed-hours settings",
-        caption: "An example shared allowance and weekday browsing window.",
+        caption: "Example schedule with 20 minutes a day between noon and 1 pm on weekdays.",
         width: 1280,
         height: 800,
       },
@@ -103,22 +105,22 @@ export const browserExtensions = [
     tone: "blue",
     benefits: [
       {
-        title: "Open feeds on purpose",
-        text: "Selected feeds start paused. Choose Browse feed to start your allowance, then pause the session to keep unused time. Each site starts with five minutes per hour.",
+        title: "Start with feeds paused",
+        text: "By default, you get five minutes per hour on each site. The clock starts when you choose to browse. Pause your session to save unused time.",
       },
       {
-        title: "Set limits that fit",
-        text: "Choose hourly, two-hour or daily allowances, add a shared cap across sites, and set allowed days and hours. YouTube has separate controls for Home, Shorts, Subscriptions and player distractions.",
+        title: "Choose what to hide",
+        text: "Limit any combination of YouTube Home, Shorts and Subscriptions. You can also hide suggested videos, comments and live chat.",
       },
       {
-        title: "Keep the useful parts",
-        text: "Direct posts, search, messages and creation tools stay available where the website keeps them separate from feeds. Controls apply to supported desktop websites, not native mobile apps.",
+        title: "Keep posting",
+        text: "Direct posts, search, messages and creation tools stay available where sites separate them from feeds. Limits apply only to desktop websites.",
       },
     ],
     setup: [
-      "Install the extension and open a supported social website.",
-      "Choose Browse feed when you want to start a session.",
-      "Open Settings to set site allowances, a shared cap and allowed hours.",
+      "Open Settings and choose a time limit for each site. Limits can reset hourly, every two hours or daily.",
+      "Optionally, set a shared limit across sites and choose allowed days and hours.",
+      "Open a supported site and choose Browse feed to start a session.",
     ],
     cost: "Free. No extension account, subscription or API keys needed.",
     privacy:

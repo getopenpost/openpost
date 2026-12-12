@@ -1,71 +1,65 @@
 <script lang="ts">
-	import { ArrowLeft, ArrowRight, Github } from '@lucide/svelte';
+	import { ArrowLeft, ArrowRight } from '@lucide/svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { browserExtensions, type BrowserExtension } from '@openpost/social-images';
+
 	let { extension }: { extension: BrowserExtension } = $props();
 	const other = $derived(browserExtensions.find((item) => item.slug !== extension.slug));
+	const instructions = $derived(`${extension.repository}#install`);
 </script>
 
 <section class="extension-page marketing-shell">
-	<a class="back-link focus-ring" href="/tools#extensions"
-		><ArrowLeft size={16} /> Browser extensions</a
-	>
+	<a class="marketing-link focus-ring" href="/tools#extensions">
+		<ArrowLeft size={16} aria-hidden="true" /> Browser extensions
+	</a>
 	<header>
-		<h1>{extension.name}</h1>
-		<p class="description">{extension.description}</p>
-		<div class="install-actions">
-			{#if extension.chromeStoreUrl}
-				<Button class="focus-ring" href={extension.chromeStoreUrl}
-					>Add to Chrome <ArrowRight data-icon="inline-end" /></Button
+		<div>
+			<h1 class="marketing-title marketing-title--compact">{extension.name}</h1>
+			<p class="section-lead">{extension.description}</p>
+			<p>{extension.cost}</p>
+			<div class="links install">
+				<Button
+					class="marketing-cta focus-ring"
+					size="lg"
+					href={extension.chromeStoreUrl || instructions}
 				>
-			{:else}
-				<Button class="focus-ring" href={`${extension.repository}#install`}
-					>Install from GitHub <ArrowRight data-icon="inline-end" /></Button
-				>
-			{/if}
-			{#if extension.firefoxStoreUrl}
-				<Button class="focus-ring" variant="outline" href={extension.firefoxStoreUrl}
-					>Add to Firefox</Button
-				>
-			{/if}
-			<Button class="focus-ring" variant="ghost" href={extension.repository}
-				><Github data-icon="inline-start" /> Source code</Button
-			>
+					{extension.chromeStoreUrl ? 'Add to Chrome' : 'Install from GitHub'}
+					<ArrowRight data-icon="inline-end" aria-hidden="true" />
+				</Button>
+				{#if extension.firefoxStoreUrl}
+					<Button class="focus-ring" variant="outline" href={extension.firefoxStoreUrl}
+						>Add to Firefox</Button
+					>
+				{/if}
+				{#if extension.chromeStoreUrl}
+					<a class="marketing-link focus-ring" href={instructions}>Installation guide</a>
+				{/if}
+			</div>
+			<p class="support">Works in Chrome, Brave, Edge and Firefox.</p>
+			<div class="links">
+				<a class="marketing-link focus-ring" href="#privacy">Privacy policy</a>
+				<a class="marketing-link focus-ring" href={extension.repository}>Source code</a>
+			</div>
 		</div>
-		<p class="browser-support">Works in Chrome, Brave, Edge, and Firefox.</p>
-		<a class="focus-ring text-link" href="#privacy">Privacy policy</a>
+		<figure>
+			<a
+				class="preview focus-ring"
+				class:blue={extension.tone === 'blue'}
+				href={extension.screenshot}
+				aria-label={`View full size: ${extension.screenshotAlt}`}
+			>
+				<img
+					src={extension.screenshot}
+					alt={extension.screenshotAlt}
+					width={extension.screenshotWidth}
+					height={extension.screenshotHeight}
+					fetchpriority="high"
+				/>
+			</a>
+			<figcaption>{extension.screenshotCaption}</figcaption>
+		</figure>
 	</header>
-	<figure class:blue={extension.tone === 'blue'} class:lilac={extension.tone === 'lilac'}>
-		<img
-			src={extension.screenshot}
-			alt={extension.screenshotAlt}
-			width={extension.screenshotWidth}
-			height={extension.screenshotHeight}
-			fetchpriority="high"
-		/>
-	</figure>
-	<p class="screenshot-caption">{extension.screenshotCaption}</p>
-	<section class="settings-gallery" aria-label="Extension settings screenshots">
-		{#each extension.screenshots as screenshot (screenshot.src)}
-			<figure>
-				<a
-					class="focus-ring"
-					href={screenshot.src}
-					aria-label={`View full size: ${screenshot.alt}`}
-				>
-					<img
-						src={screenshot.src}
-						alt={screenshot.alt}
-						width={screenshot.width}
-						height={screenshot.height}
-						loading="lazy"
-					/>
-				</a>
-				<figcaption>{screenshot.caption}</figcaption>
-			</figure>
-		{/each}
-	</section>
-	<div class="extension-details" data-agent-include="tool-explanation">
+	<div data-agent-include="tool-explanation">
 		<section class="benefits" aria-label="What the extension does">
 			{#each extension.benefits as benefit (benefit.title)}
 				<div>
@@ -79,138 +73,116 @@
 			<ol>
 				{#each extension.setup as step (step)}<li>{step}</li>{/each}
 			</ol>
-			<p>{extension.cost}</p>
-			<a class="focus-ring text-link" href={`${extension.repository}#install`}
-				>Installation instructions <ArrowRight size={16} /></a
-			>
+			<div class="faq-list">
+				<details>
+					<summary class="focus-ring">Settings screenshots</summary>
+					<div class="gallery">
+						{#each extension.screenshots as screenshot (screenshot.src)}
+							<figure>
+								<a
+									class="focus-ring"
+									href={screenshot.src}
+									aria-label={`View full size: ${screenshot.alt}`}
+								>
+									<img
+										src={screenshot.src}
+										alt={screenshot.alt}
+										width={screenshot.width}
+										height={screenshot.height}
+										loading="lazy"
+									/>
+								</a>
+								<figcaption>{screenshot.caption}</figcaption>
+							</figure>
+						{/each}
+					</div>
+				</details>
+			</div>
 		</section>
-		<section class="privacy" id="privacy">
+		<section id="privacy">
 			<h2>Privacy policy</h2>
 			<p>
-				Updated {extension.privacyUpdated}. This policy covers {extension.name}, not the OpenPost
-				hosted service.
+				Updated {extension.privacyUpdated}. This policy covers only the {extension.name} extension.
 			</p>
 			<p>{extension.privacy}</p>
 			{#each extension.privacySections as section (section.title)}
 				<h3>{section.title}</h3>
 				<p>{section.text}</p>
 			{/each}
-			<a class="focus-ring text-link" href={`${extension.repository}/issues`}
-				>Contact the project <ArrowRight size={16} /></a
-			>
+			<a class="marketing-link focus-ring" href={`${extension.repository}/issues`}>
+				Contact the project <ArrowRight size={16} aria-hidden="true" />
+			</a>
 		</section>
 		{#if other}
-			<a class="other-extension focus-ring" href={`/tools/${other.slug}`}
-				>{other.name}<ArrowRight size={18} /></a
-			>
+			<a class="other-extension marketing-link focus-ring" href={`/tools/${other.slug}`}>
+				{other.name}<ArrowRight size={18} aria-hidden="true" />
+			</a>
 		{/if}
 	</div>
 </section>
 
 <style>
 	.extension-page {
-		padding-block: 28px 72px;
+		padding-block: 24px 64px;
 	}
-	.back-link {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		min-height: 44px;
-		font-size: 13px;
-		color: var(--muted-foreground);
-		border-radius: 4px;
+	header,
+	.benefits,
+	#privacy {
+		padding-block: clamp(24px, 4vw, 48px);
+		border-bottom: 1px solid var(--border);
+	}
+	.setup {
+		padding-block-start: clamp(24px, 4vw, 48px);
+	}
+	header,
+	.benefits,
+	.gallery {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: clamp(24px, 4vw, 48px);
 	}
 	header {
-		max-width: 840px;
-		padding-block: 32px 36px;
+		align-items: center;
 	}
-	h1 {
-		font-size: clamp(36px, 4vw, 56px);
-		line-height: 1.08;
-		letter-spacing: -0.035em;
-		font-weight: 550;
-		text-wrap: balance;
-	}
-	.description {
-		max-width: 62ch;
-		margin-top: 20px;
-		color: var(--muted-foreground);
-		font-size: 17px;
-		line-height: 1.7;
-	}
-	.install-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 12px;
-		margin-top: 28px;
-	}
-	.install-actions :global(a:focus-visible) {
-		outline: 2px solid var(--ring);
-		outline-offset: 4px;
-	}
-	.browser-support {
+	p,
+	ol {
+		max-width: 72ch;
 		margin-top: 12px;
 		color: var(--muted-foreground);
-		font-size: 13px;
+		line-height: 1.65;
 	}
-	figure {
+	.links {
 		display: flex;
-		justify-content: center;
-		padding: clamp(16px, 4vw, 48px);
-		border-radius: 16px;
-		overflow: hidden;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 8px 20px;
 	}
-	.blue {
-		background: var(--marketing-blue);
+	.install {
+		margin-top: 24px;
 	}
-	.lilac {
+	.support,
+	figcaption {
+		margin-top: 10px;
+		font-size: 14px;
+		color: var(--muted-foreground);
+	}
+	figure a {
+		display: block;
+		border-radius: 12px;
+	}
+	.preview {
+		padding: clamp(12px, 2vw, 28px);
 		background: var(--marketing-lilac);
 	}
-	figure img {
+	.preview.blue {
+		background: var(--marketing-blue);
+	}
+	img {
 		display: block;
-		width: auto;
+		max-width: 100%;
 		height: auto;
-		max-width: min(1100px, 100%);
-		border-radius: 10px;
-	}
-	.screenshot-caption {
-		margin-top: 12px;
-		color: var(--muted-foreground);
-		font-size: 13px;
-	}
-	.extension-details {
-		max-width: 900px;
-	}
-	.settings-gallery {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
-		gap: 24px;
-		margin-top: 32px;
-	}
-	.settings-gallery figure {
-		display: block;
-		padding: 0;
-		border-radius: 0;
-		overflow: visible;
-	}
-	.settings-gallery a {
-		display: block;
-		border-radius: 10px;
-	}
-	.settings-gallery figcaption {
-		margin-top: 12px;
-		font-size: 13px;
-		color: var(--muted-foreground);
-	}
-	.benefits {
-		padding-block: 52px;
-		display: grid;
-		gap: 32px;
-	}
-	.benefits > div {
-		display: grid;
-		grid-template-columns: 230px minmax(0, 1fr);
-		gap: 24px;
+		margin-inline: auto;
+		border-radius: 8px;
 	}
 	h2 {
 		font-size: 23px;
@@ -219,71 +191,39 @@
 		letter-spacing: -0.025em;
 		text-wrap: balance;
 	}
-	.extension-details p,
-	li {
-		font-size: 16px;
-		line-height: 1.8;
-		color: var(--muted-foreground);
-	}
-	.setup,
-	.privacy {
-		border-top: 1px solid var(--border);
-		padding-block: 36px;
-	}
-	.setup ol {
+	ol {
 		list-style: decimal;
-		padding-left: 24px;
-		margin-block: 20px;
+		padding-inline-start: 24px;
 	}
-	li + li {
+	li + li,
+	#privacy a {
 		margin-top: 8px;
 	}
-	.privacy p {
-		margin-top: 16px;
+	.faq-list {
+		margin-top: 24px;
 	}
-	.privacy {
+	.faq-list details .gallery {
+		max-width: none;
+		padding: 6px;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+	}
+	#privacy {
 		scroll-margin-top: 100px;
 	}
-	.privacy h3 {
+	h3 {
 		font-size: 18px;
 		font-weight: 550;
 		margin-top: 24px;
 	}
-	.text-link {
-		display: inline-flex;
-		gap: 8px;
-		align-items: center;
-		min-height: 44px;
-		margin-top: 12px;
-		text-decoration: underline;
-		text-underline-offset: 4px;
-		border-radius: 4px;
-	}
 	.other-extension {
-		display: flex;
-		justify-content: space-between;
-		gap: 16px;
-		border-top: 1px solid var(--border);
-		min-height: 64px;
-		align-items: center;
-		line-height: 1.5;
-		padding-block: 16px;
-		border-radius: 4px;
+		margin-top: 16px;
 	}
-	.text-link :global(svg),
-	.other-extension :global(svg) {
-		flex-shrink: 0;
-	}
-	@media (max-width: 599px) {
+	@media (min-width: 900px) {
 		header {
-			padding-block: 20px 28px;
-		}
-		.benefits > div {
-			grid-template-columns: 1fr;
-			gap: 10px;
+			grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
 		}
 		.benefits {
-			padding-block: 36px;
+			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 	}
 </style>

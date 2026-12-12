@@ -18,7 +18,7 @@ import {
 import { accountHandle, platformLabel } from "@/lib/format";
 import { useNativeTheme, withAlpha } from "@/theme";
 
-export type DestinationChooserAccount = {
+type DestinationChooserAccount = {
   id: string;
   platform: string;
   publishing_backend?: string | null;

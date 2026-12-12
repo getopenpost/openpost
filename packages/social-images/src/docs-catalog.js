@@ -342,8 +342,8 @@ export const docsPageCatalog = Object.freeze([
   },
   {
     "page": "guides/ideas.mdx",
-    "title": "Turn ideas into drafts",
-    "description": "Turn a rough idea, a link, or a changelog into four ready-to-edit post options, or plan a short series.",
+    "title": "Create with Scratchpad",
+    "description": "Save a thought or a post you like, write a draft and plan a week without scheduling anything.",
     "route": "/guides/ideas",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1453,7 +1453,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "self-hosting/integrations/discord.mdx",
     "title": "Discord",
-    "description": "Connect a Discord channel with a webhook, or install an instance-owned bot that lets a workspace pick channels.",
+    "description": "Connect a Discord channel with a webhook, a bot or Zernio.",
     "route": "/self-hosting/integrations/discord",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1469,7 +1469,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "self-hosting/integrations/facebook.mdx",
     "title": "Facebook",
-    "description": "Configure a Meta app and connect a Facebook Page so a workspace can publish to it.",
+    "description": "Connect a Facebook Page with a Meta app or Zernio.",
     "route": "/self-hosting/integrations/facebook",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1485,7 +1485,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "self-hosting/integrations/google-business.mdx",
     "title": "Google Business Profile",
-    "description": "Set up Google Business Profile so a workspace can publish updates and answer reviews.",
+    "description": "Connect a Google Business Profile location with Google OAuth or Zernio.",
     "route": "/self-hosting/integrations/google-business",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1517,7 +1517,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "self-hosting/integrations/instagram.mdx",
     "title": "Instagram",
-    "description": "Connect an Instagram Business or Creator account through Meta or sign in through Zernio for single-image feed posts.",
+    "description": "Connect a professional account with Instagram Login, Facebook Login or Zernio.",
     "route": "/self-hosting/integrations/instagram",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1549,7 +1549,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "self-hosting/integrations/linkedin.mdx",
     "title": "LinkedIn",
-    "description": "Create a LinkedIn app, choose its authentication mode, and connect member profiles and, with approved access, Organization Pages.",
+    "description": "Connect a member profile or Organization Page with a LinkedIn app or Zernio.",
     "route": "/self-hosting/integrations/linkedin",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1613,7 +1613,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "self-hosting/integrations/pinterest.mdx",
     "title": "Pinterest",
-    "description": "Configure a Pinterest app and see the approval and evidence needed before a workspace can publish Pins.",
+    "description": "Publish Pins with an approved Pinterest app or Zernio.",
     "route": "/self-hosting/integrations/pinterest",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1645,7 +1645,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "self-hosting/integrations/slack.mdx",
     "title": "Slack",
-    "description": "Connect a Slack channel to a self-hosted OpenPost workspace with a bot token or Zernio.",
+    "description": "Send messages to a Slack channel with a bot or Zernio.",
     "route": "/self-hosting/integrations/slack",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1693,7 +1693,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "self-hosting/integrations/threads.mdx",
     "title": "Threads",
-    "description": "Create a Threads API app and connect a Threads account so a workspace can publish to it.",
+    "description": "Connect your Threads profile with a Threads app or Zernio.",
     "route": "/self-hosting/integrations/threads",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1709,7 +1709,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "self-hosting/integrations/tiktok.mdx",
     "title": "TikTok",
-    "description": "Configure TikTok Login Kit and the Content Posting API so a workspace can post videos and photos.",
+    "description": "Publish to TikTok with Login Kit and the Content Posting API, or use Zernio.",
     "route": "/self-hosting/integrations/tiktok",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1741,7 +1741,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "self-hosting/integrations/whatsapp.mdx",
     "title": "WhatsApp Business",
-    "description": "Reply to existing WhatsApp Business conversations through Zernio on a self-hosted server.",
+    "description": "Reply to existing WhatsApp Business conversations through Zernio.",
     "route": "/self-hosting/integrations/whatsapp",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1757,7 +1757,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "self-hosting/integrations/x.mdx",
     "title": "X",
-    "description": "Set up X OAuth 2.0 user authentication so a workspace can publish to X from your instance.",
+    "description": "Connect your X account with an OAuth 2.0 app or Zernio.",
     "route": "/self-hosting/integrations/x",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1773,7 +1773,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "self-hosting/integrations/youtube.mdx",
     "title": "YouTube",
-    "description": "Create a Google OAuth client and connect a YouTube channel so a workspace can upload videos.",
+    "description": "Connect a YouTube channel with Google OAuth or Zernio.",
     "route": "/self-hosting/integrations/youtube",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1788,8 +1788,8 @@ export const docsPageCatalog = Object.freeze([
   },
   {
     "page": "self-hosting/integrations/zernio.mdx",
-    "title": "Connect accounts through Zernio",
-    "description": "Enable social sign-in for a self-hosted workspace so members can connect their accounts without handling an API key.",
+    "title": "Zernio",
+    "description": "Let members connect accounts on OpenPost Hosted or your own server without sharing the workspace API key.",
     "route": "/self-hosting/integrations/zernio",
     "agentRepresentation": {
       "membership": "ordinary"

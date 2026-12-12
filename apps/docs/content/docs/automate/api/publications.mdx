@@ -101,7 +101,7 @@ A literal qualified Mastodon address can trigger a mention without a selected to
 
 ## Publish to an account connected through Zernio
 
-On self-hosted instances, a workspace member [connects the account in a browser](/self-hosting/integrations/zernio#connect-an-account). An API token cannot start sign-in or manage the workspace key.
+A workspace member with permission to connect accounts [signs in through a browser](/self-hosting/integrations/zernio#connect-an-account). An API token cannot start sign-in or manage the workspace key.
 
 `GET /accounts` identifies these connections with `publishing_backend: "zernio"`. Use the OpenPost account's `id` as `social_account_id`. The `platform` still names the social network. Leave the backend and the Zernio key out of your post request. WhatsApp Business supports message replies only.
 

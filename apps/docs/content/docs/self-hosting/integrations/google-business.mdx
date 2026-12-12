@@ -1,14 +1,18 @@
 ---
 title: Google Business Profile
-description: Set up Google Business Profile so a workspace can publish updates and answer reviews.
+description: Connect a Google Business Profile location with Google OAuth or Zernio.
 icon: Store
 ---
 
+<Callout type="tip" title="Skip the developer setup">
+  Post a standard update without setting up a Google Cloud project. [Connect through Zernio](#connect-through-zernio).
+</Callout>
+
+## Connect through Google
+
 OpenPost connects Google Business Profile with Google OAuth, then publishes local posts to a location you choose and shows its reviews in Inbox. Google reviews every post after you send it, so a post stays pending until Google decides.
 
-For text or single-photo posts, you can also [sign in through Zernio](/self-hosting/integrations/zernio#connect-an-account) if your admin enabled it. The steps below cover direct connections.
-
-## What you need
+### What you need
 
 <BeforeYouStart>
 
@@ -22,7 +26,7 @@ For text or single-photo posts, you can also [sign in through Zernio](/self-host
 
 OpenPost does not enable Google Business delivery until the app has Google API access and current live certification evidence.
 
-## Configure Google Cloud
+### Configure Google Cloud
 
 <Steps>
   <Step title="Enable the Business Profile APIs.">
@@ -48,7 +52,7 @@ https://www.googleapis.com/auth/userinfo.profile
 https://www.googleapis.com/auth/userinfo.email
 ```
 
-## Save the app in OpenPost
+### Save the app in OpenPost
 
 The provider ID is `googlebusiness`. The settings form does not offer it, so [save these credentials](/self-hosting/configuration#provider-apps) in `OPENPOST_PROVIDER_APPS`, adding the entry to your existing array:
 
@@ -65,7 +69,7 @@ The provider ID is `googlebusiness`. The settings form does not offer it, so [sa
 
 Replace the domain and credentials. If you omit `redirect_uri`, OpenPost derives the same address from `OPENPOST_APP_URL`.
 
-## Connect and test
+### Connect and test
 
 <Steps>
   <Step title="Connect the location.">
@@ -88,13 +92,13 @@ Event and Offer posts add a name (58 characters at most), dates and times, and f
 
 Reviews appear in Inbox under **Reviews**. You can reply there (4,096 UTF-8 bytes at most) or remove your reply. Google accepting a reply does not mean it has approved it for public display. Google offers no per-post insights, so post analytics are unavailable.
 
-## Location analytics
+### Location analytics
 
 For a direct connection, enable the [Business Profile Performance API](https://developers.google.com/my-business/reference/performance/rest/v1/locations/fetchMultiDailyMetricsTimeSeries) in the Google Cloud project. The connected user needs `business.manage` and the operator must verify the analytics operation separately from publishing. For a Zernio connection, allow access to analytics on the key and the location.
 
 Turn on **Analytics** under **Accounts → ⋯ → Account details → Optional features**. The account reports activity such as website clicks, calls and directions requests where available. Google can report some dates later than others. OpenPost keeps the covered period with the numbers.
 
-## Troubleshoot
+### Troubleshoot
 
 | Problem                     | Check                                                                                                                                    |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -102,3 +106,9 @@ Turn on **Analytics** under **Accounts → ⋯ → Account details → Optional 
 | No location appears         | Confirm the Google account manages a verified location, and that Google granted the project Business Profile API access.                 |
 | Connection is unavailable   | Record the provider's [readiness evidence](/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest) as an administrator. |
 | Post stays pending or fails | Wait for Google's review. Check the reason on the post, then duplicate a rejected post to retry.                                         |
+
+## Connect through Zernio
+
+In **Accounts**, choose **Connect** for Google Business Profile, then **Continue with Zernio**. Sign in with the Google account that manages the location. Check the location name before scheduling a text update or a post with one photo.
+
+If the option is missing, ask your instance admin to [enable Google Business Profile for this workspace](/self-hosting/integrations/zernio#choose-a-profile-and-allowed-networks).

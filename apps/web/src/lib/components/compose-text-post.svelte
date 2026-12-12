@@ -100,7 +100,6 @@
 	import SocialSetControl from './social-set-control.svelte';
 	import ComposerRequiredFields from './composer-required-fields.svelte';
 	import ComposerPublishActions from './composer-publish-actions.svelte';
-	import ComposerEditActions from './composer-edit-actions.svelte';
 	import ComposerAIActionButton from './composer-ai-action-button.svelte';
 	import ComposerVoiceChip from './compose/composer-voice-chip.svelte';
 	import ComposerPromptNote from './compose/composer-prompt-note.svelte';
@@ -567,21 +566,13 @@
 	const sidePreviewStorageKey = 'openpost-composer-side-preview';
 	// The side preview is remembered per device; wide containers show it by default.
 	let sidePreviewVisible = $state(readLocalStorage(sidePreviewStorageKey) !== 'off');
-	let wideLayout = $state(false);
-
-	$effect(() => {
-		const query = window.matchMedia('(min-width: 1280px)');
-		const update = () => (wideLayout = query.matches);
-		update();
-		query.addEventListener('change', update);
-		return () => query.removeEventListener('change', update);
-	});
+	const wideLayout = new MediaQuery('min-width: 1280px');
 
 	// Below the side preview's width the preview opens in a sheet instead of a separate window.
 	let compactPreviewOpen = $state(false);
 
 	function showPreview(account?: SocialAccount) {
-		if (wideLayout) {
+		if (wideLayout.current) {
 			if (account) openAccountPreview(account);
 			else toggleSidePreview();
 			return;
@@ -842,7 +833,6 @@
 	);
 	const totalChars = $derived(posts.reduce((sum, p) => sum + p.content.length, 0));
 	const textComposerMode = $derived<ComposerModeKey>(isThread ? 'thread' : 'post');
-	const compatibleAccounts = $derived(accounts);
 	const autoSavesDraft = $derived(!isEditMode || initialPublication?.status === 'draft');
 	const composerWorkspaceStateDirty = $derived(
 		hasPendingPasteMediaUploads ||
@@ -985,6 +975,9 @@
 	const globalIssues = $derived(
 		composerIssues(localBlockers, validationIssues, validationDestinations, targetedRuntimeIssues)
 	);
+	const firstGlobalError = $derived(
+		globalIssues.find((issue) => issue.severity === 'error') ?? null
+	);
 	const visibleGlobalIssues = $derived(hasContent ? globalIssues : []);
 	const accountIssues = $derived.by(() =>
 		Object.fromEntries(
@@ -993,8 +986,12 @@
 				.filter(([, issues]) => issues.length > 0)
 		)
 	);
-	const accountBlockingMessages = $derived(
-		selectedAccounts.flatMap((account) => accountBlockers(account, true, false))
+	// Saved validation issues stay visible but do not gate a new submission.
+	const deliveryAccounts = $derived(
+		selectedAccounts.map((account) => ({
+			account,
+			blockers: accountBlockers(account, true, false)
+		}))
 	);
 	const sharedProviderKeys = $derived(
 		new Set(selectedAccounts.map((account) => getPlatformKey(account.platform)))
@@ -1002,70 +999,58 @@
 	const sharedTextIsYouTubeDescription = $derived(
 		sharedProviderKeys.size === 1 && sharedProviderKeys.has('youtube')
 	);
-	const canSubmitPublication = $derived(
-		!hasPendingPasteMediaUploads &&
-			localBlockers.length === 0 &&
-			accountBlockingMessages.length === 0
-	);
-	const canPublishNow = $derived(
-		canSubmitPublication &&
-			capabilityResolver.capabilityReadinessKnown &&
-			selectedAccounts.every((account) => accountReadiness(account, 'publish_immediate').canProceed)
-	);
-	const canSchedulePublication = $derived(
-		canSubmitPublication &&
-			capabilityResolver.capabilityReadinessKnown &&
-			selectedAccounts.every((account) => accountReadiness(account, 'publish_scheduled').canProceed)
-	);
-	// Everything that stops an operation, in reading order, for tooltips and menu reasons.
-	function blockersFor(operation: 'publish_immediate' | 'publish_scheduled'): string[] {
-		return uniqueIssueMessages([
-			...localBlockers,
-			...selectedAccounts.flatMap((account) => {
-				const network = destinationPlatformName(account);
-				const messages = [...accountBlockers(account, true, false)];
-				const readiness = accountReadiness(account, operation);
-				if (!readiness.canProceed) messages.push(readinessReason(account, readiness));
-				return messages.map((message) =>
-					message.includes(network) ? message : `${network}: ${message}`
-				);
-			})
-		]);
+	type DeliveryOperation = Extract<
+		ProviderReadinessOperation,
+		'publish_immediate' | 'publish_scheduled'
+	>;
+
+	// Use the same readiness decision for the action and its explanation.
+	function deliveryState(operation: DeliveryOperation) {
+		if (!capabilityResolver.capabilityReadinessKnown) return { enabled: false, reasons: [] };
+		const reasons = [...localBlockers];
+		let enabled = !hasPendingPasteMediaUploads && localBlockers.length === 0;
+		for (const { account, blockers } of deliveryAccounts) {
+			const readiness = accountReadiness(account, operation);
+			if (readiness.canProceed && blockers.length === 0) continue;
+			enabled = false;
+			const network = destinationPlatformName(account);
+			const messages = readiness.canProceed
+				? blockers
+				: [...blockers, readinessReason(account, readiness)];
+			for (const message of messages) {
+				reasons.push(message.includes(network) ? message : `${network}: ${message}`);
+			}
+		}
+		return { enabled, reasons: uniqueIssueMessages(reasons) };
 	}
-	const publishBlockers = $derived(
-		canPublishNow || !capabilityResolver.capabilityReadinessKnown
-			? []
-			: blockersFor('publish_immediate')
-	);
+
+	const immediate = $derived(deliveryState('publish_immediate'));
+	const scheduled = $derived(deliveryState('publish_scheduled'));
+	const canQuickSchedule = $derived(scheduled.enabled && selectedWorkspaceSettingsReady);
 	const publishDisabledReason = $derived.by(() => {
 		if (selectedAccounts.length === 0) return m.compose_publish_needs_destination();
 		if (!capabilityResolver.capabilityReadinessKnown) return m.common_loading();
-		if (publishBlockers.length === 1) return publishBlockers[0];
-		if (publishBlockers.length > 1)
-			return m.compose_fix_issues_to_publish({ count: publishBlockers.length });
+		if (immediate.reasons.length === 1) return immediate.reasons[0];
+		if (immediate.reasons.length > 1)
+			return m.compose_fix_issues_to_publish({ count: immediate.reasons.length });
 		return m.compose_publishing_issues();
 	});
-	const primaryBlockedReasons = $derived(
-		canSchedulePublication || !capabilityResolver.capabilityReadinessKnown
-			? []
-			: blockersFor('publish_scheduled')
-	);
 	const scheduleDisabledReason = $derived(
 		selectedAccounts.length === 0
 			? m.compose_schedule_needs_destination()
-			: canSchedulePublication
+			: scheduled.enabled
 				? m.common_loading()
-				: primaryBlockedReasons.length === 1
-					? primaryBlockedReasons[0]
-					: primaryBlockedReasons.length > 1
-						? m.compose_fix_issues_to_schedule({ count: primaryBlockedReasons.length })
+				: scheduled.reasons.length === 1
+					? scheduled.reasons[0]
+					: scheduled.reasons.length > 1
+						? m.compose_fix_issues_to_schedule({ count: scheduled.reasons.length })
 						: m.compose_publishing_issues()
 	);
 
 	const canSaveEditedPost = $derived(
 		hasContent &&
 			selectedAccountIds.length > 0 &&
-			(!(selectedDate && selectedTime) || canSchedulePublication)
+			(!(selectedDate && selectedTime) || scheduled.enabled)
 	);
 
 	const activeVariantAccount = $derived(
@@ -1128,26 +1113,13 @@
 			: sharedTextIsYouTubeDescription
 	);
 
-	const activeEditorContent = $derived(
-		activeVariantAccountId
-			? (getVariantContent(activeVariantAccountId, activePost.key) ?? activePost.content)
-			: activePost.content
-	);
-
 	const editorTargetAccounts = $derived.by(() => {
-		if (activeVariantAccountId) {
-			const activeAccount = accounts.find((a) => a.id === activeVariantAccountId);
-			return activeAccount ? [activeAccount] : [];
-		}
-
+		if (activeVariantAccountId) return activeVariantAccount ? [activeVariantAccount] : [];
 		return selectedAccounts.filter((account) => !variants.has(account.id));
 	});
-
-	const editorLimitAccounts = $derived(editorTargetAccounts);
-
-	const editorPlatformLimits = $derived.by(() => {
-		return uniquePlatformLimits(editorLimitAccounts, capabilityResolver.resolvedCapabilities);
-	});
+	const editorPlatformLimits = $derived(
+		uniquePlatformLimits(editorTargetAccounts, capabilityResolver.resolvedCapabilities)
+	);
 
 	const effectiveRandomDelayMinutes = $derived.by(() => {
 		if (randomDelayOverride === 'default') return workspaceCtx.settings.random_delay_minutes;
@@ -1964,7 +1936,7 @@
 
 	function accountReadiness(
 		account: SocialAccount,
-		operation: Extract<ProviderReadinessOperation, 'publish_immediate' | 'publish_scheduled'>
+		operation: DeliveryOperation
 	): ProviderReadinessPresentation {
 		const resolved = capabilityResolver.resolvedCapabilities[account.id];
 		const decision =
@@ -1999,9 +1971,7 @@
 		]);
 	}
 
-	function operationReadinessBlocker(
-		operation: Extract<ProviderReadinessOperation, 'publish_immediate' | 'publish_scheduled'>
-	): string {
+	function operationReadinessBlocker(operation: DeliveryOperation): string {
 		if (!capabilityResolver.capabilityReadinessKnown) return m.compose_load_readiness_failed();
 		for (const account of selectedAccounts) {
 			const presentation = accountReadiness(account, operation);
@@ -3072,7 +3042,7 @@
 	}
 
 	function selectAllAccounts() {
-		selectedAccountIds = compatibleAccounts.map((account) => account.id);
+		selectedAccountIds = accounts.map((account) => account.id);
 		selectedSocialSetId = '';
 		scheduleAutoSave();
 		capabilityResolver.scheduleCapabilityResolve();
@@ -3607,9 +3577,9 @@
 			return;
 		}
 		if (isSubmitting || isSaving) return;
-		if (isEditMode && !autoSavesDraft) {
+		if (!autoSavesDraft) {
 			if (canSaveEditedPost) void saveEditedPost();
-		} else if (canSchedulePublication && selectedWorkspaceSettingsReady) {
+		} else if (canQuickSchedule) {
 			void quickSchedule();
 		} else {
 			focusFirstBlocker();
@@ -3621,8 +3591,7 @@
 			document.getElementById('post-textarea-0')?.focus();
 			return;
 		}
-		const issue = globalIssues.find((candidate) => candidate.severity === 'error');
-		if (issue) void focusComposerIssue(issue);
+		if (firstGlobalError) void focusComposerIssue(firstGlobalError);
 	}
 
 	async function moveToDrafts() {
@@ -3657,28 +3626,20 @@
 		}
 	}
 
+	function submissionError(): string {
+		if (!selectedWorkspaceId) return m.compose_please_select_workspace();
+		if (!hasContent) return m.compose_please_enter_content();
+		const uploadError = composerMedia.pasteMediaUploadBlocker();
+		if (uploadError) return uploadError;
+		return selectedAccountIds.length === 0 ? m.compose_select_account() : '';
+	}
+
 	async function saveEditedPost(navigateOnSuccess = true): Promise<boolean> {
 		if (!publicationId || !initialPublication) return false;
-		error = '';
+		error = submissionError();
 		success = '';
 
-		if (!selectedWorkspaceId) {
-			error = m.compose_please_select_workspace();
-			return false;
-		}
-		if (!hasContent) {
-			error = m.compose_please_enter_content();
-			return false;
-		}
-		const pasteUploadBlocker = composerMedia.pasteMediaUploadBlocker();
-		if (pasteUploadBlocker) {
-			error = pasteUploadBlocker;
-			return false;
-		}
-		if (selectedAccountIds.length === 0) {
-			error = m.compose_select_account();
-			return false;
-		}
+		if (error) return false;
 		if ((selectedDate && !selectedTime) || (!selectedDate && selectedTime)) {
 			error = m.compose_select_date_time();
 			return false;
@@ -3713,9 +3674,7 @@
 						? operationReadinessBlocker('publish_scheduled')
 						: capabilityResolver.capabilityResolveError || m.compose_load_readiness_failed();
 					if (readinessFailure) {
-						const blockingIssue =
-							globalIssues.find((candidate) => candidate.severity === 'error') ?? null;
-						if (blockingIssue) await focusComposerIssue(blockingIssue);
+						if (firstGlobalError) await focusComposerIssue(firstGlobalError);
 						throw new UserFacingError(readinessFailure);
 					}
 					const blockingIssue = await refreshPublicationValidation(targetPublicationID);
@@ -3756,29 +3715,13 @@
 
 	async function publish(publishNow: boolean = false) {
 		clearAutoSaveTimer();
-		error = '';
+		error = submissionError();
 		success = '';
 		deliveryFeedback = [];
 		publishedNotices = [];
 		deliveryPublicationID = '';
 
-		if (!selectedWorkspaceId) {
-			error = m.compose_please_select_workspace();
-			return;
-		}
-		if (!hasContent) {
-			error = m.compose_please_enter_content();
-			return;
-		}
-		const pasteUploadBlocker = composerMedia.pasteMediaUploadBlocker();
-		if (pasteUploadBlocker) {
-			error = pasteUploadBlocker;
-			return;
-		}
-		if (selectedAccountIds.length === 0) {
-			error = m.compose_select_account();
-			return;
-		}
+		if (error) return;
 		const pollError = configuredPollError();
 		if (pollError) {
 			error = pollError;
@@ -3828,12 +3771,10 @@
 					capabilityResolver.capabilityResolveError || m.compose_load_readiness_failed()
 				);
 			}
-			const readinessBlocker = operationReadinessBlocker(
-				publishNow ? 'publish_immediate' : 'publish_scheduled'
-			);
+			const operation = publishNow ? 'publish_immediate' : 'publish_scheduled';
+			const readinessBlocker = operationReadinessBlocker(operation);
 			if (readinessBlocker) {
-				issueToFocusAfterSubmit =
-					globalIssues.find((candidate) => candidate.severity === 'error') ?? null;
+				issueToFocusAfterSubmit = firstGlobalError;
 				throw new UserFacingError(readinessBlocker);
 			}
 
@@ -3854,11 +3795,10 @@
 				if (blocker) issueToFocusAfterSubmit = firstValidationIssue();
 				const resolvedCurrent = await capabilityResolver.resolveCapabilitiesCurrent();
 				const readinessFailure = resolvedCurrent
-					? operationReadinessBlocker(publishNow ? 'publish_immediate' : 'publish_scheduled')
+					? operationReadinessBlocker(operation)
 					: capabilityResolver.capabilityResolveError || m.compose_load_readiness_failed();
 				if (readinessFailure) {
-					issueToFocusAfterSubmit =
-						globalIssues.find((candidate) => candidate.severity === 'error') ?? null;
+					issueToFocusAfterSubmit = firstGlobalError;
 					throw new UserFacingError(readinessFailure);
 				}
 				const blockingIssue = await refreshPublicationValidation(targetPublicationID);
@@ -4321,14 +4261,9 @@
 	});
 
 	async function quickSchedule() {
-		if (selectedDate && selectedTime) {
-			showScheduleDialog = false;
-			await publish(false);
-			return;
+		if (!selectedDate || !selectedTime) {
+			if (!(await fillNextSlot(true))) return;
 		}
-
-		const didApplySlot = await fillNextSlot(true);
-		if (!didApplySlot) return;
 		showScheduleDialog = false;
 		await publish(false);
 	}
@@ -5122,55 +5057,45 @@
 	{/if}
 {/snippet}
 
-{#snippet editActions(className?: string)}
-	<ComposerEditActions
-		class={className}
-		scheduleLabel={selectedDate && selectedTime ? formatScheduledDisplay() : ''}
-		saving={isSaving}
-		busy={isSaving || isSubmitting}
-		deleting={isDeleting}
-		canSave={canSaveEditedPost}
-		canOpenSchedule={selectedWorkspaceSettingsReady}
-		canPublish={canPublishNow}
-		{publishDisabledReason}
-		onSchedule={openScheduleDialog}
-		onSave={async () => {
-			await saveEditedPost();
-		}}
-		onPublish={() => publish(true)}
-		onMoveToDrafts={lastSavedScheduleAt ? moveToDrafts : undefined}
-		onDelete={requestDraftDelete}
-	/>
-{/snippet}
-
-{#snippet publishActions(className?: string)}
-	<ComposerPublishActions
-		class={className}
-		scheduleLabel={formatScheduledDisplay()}
-		quickScheduleLabel={selectedDate && selectedTime
-			? m.compose_schedule_selected_time({ schedule: formatScheduledDisplay() })
-			: queueSlotLabel
-				? m.compose_queue_at_slot({ schedule: queueSlotLabel })
-				: m.compose_queue_next_slot()}
-		publishLabel={m.compose_publish_now()}
-		moreLabel={m.compose_other_ways_to_publish()}
-		deleteLabel={m.common_delete()}
-		busy={isSubmitting || isSaving || deliveryFeedback.length > 0}
-		deleting={isDeleting}
-		quickScheduleBusy={suggestingSlot}
-		canOpenSchedule={selectedWorkspaceSettingsReady}
-		canQuickSchedule={canSchedulePublication && selectedWorkspaceSettingsReady}
-		canPublish={canPublishNow}
-		quickScheduleDisabledReason={scheduleDisabledReason}
-		{scheduleDisabledReason}
-		{publishDisabledReason}
-		onSchedule={openScheduleDialog}
-		onQuickSchedule={quickSchedule}
-		onPublish={() => publish(true)}
-		onDelete={publicationId ? requestDraftDelete : undefined}
-		blockedReasons={primaryBlockedReasons}
-		onBlocked={focusFirstBlocker}
-	/>
+{#snippet deliveryActions(className?: string)}
+	{#key autoSavesDraft}
+		{@const hasSchedule = selectedDate && selectedTime}
+		{@const scheduleLabel = autoSavesDraft || hasSchedule ? formatScheduledDisplay() : ''}
+		<ComposerPublishActions
+			class={className}
+			{scheduleLabel}
+			busy={isSubmitting || isSaving || (autoSavesDraft && deliveryFeedback.length > 0)}
+			deleting={isDeleting}
+			canOpenSchedule={selectedWorkspaceSettingsReady}
+			canPublish={immediate.enabled}
+			{publishDisabledReason}
+			onSchedule={openScheduleDialog}
+			onPublish={() => publish(true)}
+			onDelete={!autoSavesDraft || publicationId ? requestDraftDelete : undefined}
+			primary={autoSavesDraft
+				? {
+						kind: 'schedule',
+						label: hasSchedule
+							? m.compose_schedule_selected_time({ schedule: scheduleLabel })
+							: queueSlotLabel
+								? m.compose_queue_at_slot({ schedule: queueSlotLabel })
+								: m.compose_queue_next_slot(),
+						busy: suggestingSlot,
+						enabled: canQuickSchedule,
+						disabledReason: scheduleDisabledReason,
+						blockedReasons: scheduled.reasons,
+						onBlocked: focusFirstBlocker,
+						onQuickSchedule: quickSchedule
+					}
+				: {
+						kind: 'edit',
+						saving: isSaving,
+						enabled: canSaveEditedPost,
+						onSave: () => saveEditedPost(),
+						onMoveToDrafts: lastSavedScheduleAt ? moveToDrafts : undefined
+					}}
+		/>
+	{/key}
 {/snippet}
 
 {#if ConnectDialog}
@@ -5304,22 +5229,18 @@
 				<Button
 					variant="ghost"
 					size="icon"
-					class={['text-muted-foreground', !wideLayout && !sidePreviewAccount && 'hidden']}
+					class={['text-muted-foreground', !wideLayout.current && !sidePreviewAccount && 'hidden']}
 					onclick={() => showPreview()}
-					aria-label={wideLayout && sidePreviewVisible
+					aria-label={wideLayout.current && sidePreviewVisible
 						? m.compose_hide_preview()
 						: m.compose_show_preview()}
-					aria-pressed={wideLayout ? sidePreviewVisible : undefined}
+					aria-pressed={wideLayout.current ? sidePreviewVisible : undefined}
 					data-testid="composer-side-preview-toggle"
 				>
 					<ThemeIcon role="eye" class="size-4" />
 				</Button>
 
-				{#if isEditMode && !autoSavesDraft}
-					{@render editActions()}
-				{:else}
-					{@render publishActions()}
-				{/if}
+				{@render deliveryActions()}
 			</div>
 			<DestinationNoticeList
 				notices={publishNotices}
@@ -5342,15 +5263,15 @@
 				externalError={scheduleInputError}
 				suggesting={suggestingSlot}
 				submitting={isSubmitting}
-				canSchedule={canSchedulePublication}
-				blockedReason={canSchedulePublication ? '' : scheduleDisabledReason}
+				canSchedule={scheduled.enabled}
+				blockedReason={scheduled.enabled ? '' : scheduleDisabledReason}
 				bind:randomDelayOverride
 				randomDelayOptions={randomDelaySelectOptions}
 				defaultRandomDelayMinutes={workspaceCtx.settings.random_delay_minutes}
 				onSuggest={suggestNextSlot}
-				submitLabel={isEditMode && !autoSavesDraft ? m.compose_reschedule() : undefined}
+				submitLabel={!autoSavesDraft ? m.compose_reschedule() : undefined}
 				onSchedule={async () => {
-					if (isEditMode && !autoSavesDraft) await saveEditedPost(false);
+					if (!autoSavesDraft) await saveEditedPost(false);
 					else await publish(false);
 				}}
 				onClear={() => (scheduleInputError = '')}
@@ -6137,7 +6058,7 @@
 				{/if}
 			</div>
 		</div>
-		{#if wideLayout && sidePreviewVisible && sidePreviewAccount && !activeVariantAccount}
+		{#if wideLayout.current && sidePreviewVisible && sidePreviewAccount && !activeVariantAccount}
 			{@const sidePreviewModel = previewForAccount(sidePreviewAccount)}
 			<aside
 				class="flex w-[22rem] shrink-0 flex-col border-s bg-muted/20"
@@ -6175,11 +6096,7 @@
 				accountLabels={deliveryAccountLabels}
 				class="mb-2"
 			/>
-			{#if isEditMode && !autoSavesDraft}
-				{@render editActions('w-full')}
-			{:else}
-				{@render publishActions('w-full')}
-			{/if}
+			{@render deliveryActions('w-full')}
 		</div>
 	{/if}
 </div>
@@ -6203,7 +6120,7 @@
 	{/if}
 {/snippet}
 
-{#if !wideLayout && sidePreviewAccount}
+{#if !wideLayout.current && sidePreviewAccount}
 	<Sheet.Root bind:open={compactPreviewOpen}>
 		<Sheet.Content
 			side={desktopComposerControls.current ? 'right' : 'bottom'}

@@ -12,7 +12,7 @@
 		setTransformParent,
 		type SetTransformParentResult
 	} from '#lib/video-editor/timeline/actions/transform-parenting.ts';
-	import { executeAtomic } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+	import { execute } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 
 	let {
@@ -49,7 +49,7 @@
 	function change(parentId: string): void {
 		if (locked) return;
 		error = '';
-		const changed = executeAtomic('SET_TRANSFORM_PARENTS', () => {
+		const changed = execute('SET_TRANSFORM_PARENTS', () => {
 			let any = false;
 			for (const item of items) {
 				if (!parentId) {

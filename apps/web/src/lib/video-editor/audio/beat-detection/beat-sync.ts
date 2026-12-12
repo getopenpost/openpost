@@ -1,6 +1,6 @@
 import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
-import { executeAtomic } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+import { execute } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
 import { effectiveMediaTracks } from '#lib/video-editor/timeline/utils/track-groups.ts';
 import { getSynchronizedLinkedItems } from '#lib/video-editor/timeline/utils/linked-items.ts';
 import {
@@ -251,7 +251,7 @@ export function syncTracksToBeatMarkersAtomic(request: BeatSyncRequest): BeatSyn
 			skippedUnavailable: skippedUnavailable + updates.size
 		};
 	}
-	return executeAtomic('SYNC_CLIPS_TO_BEATS', () => {
+	return execute('SYNC_CLIPS_TO_BEATS', () => {
 		timelineStore._updateItems(plannedUpdates);
 		pruneInvalidTransitions();
 		return { changed: updates.size, skippedLocked, skippedUnavailable };
@@ -280,7 +280,7 @@ export function splitItemOnBeatMarkersAtomic(
 	}).filter((frame) => frame > item.from && frame < item.from + item.durationInFrames);
 	if (frames.length === 0) return 0;
 
-	return executeAtomic('SPLIT_CLIP_ON_BEATS', () => {
+	return execute('SPLIT_CLIP_ON_BEATS', () => {
 		let count = 0;
 		for (const frame of frames.toSorted((left, right) => right - left)) {
 			for (const candidate of linked) {

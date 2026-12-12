@@ -24,7 +24,7 @@
 	import { blurredBackdropOf, reframeItems } from '#lib/video-editor/timeline/actions/reframe.ts';
 	import { setAnimatedProperties } from '#lib/video-editor/timeline/actions/keyframes.ts';
 	import { updateItemProperties } from '#lib/video-editor/timeline/actions/items.ts';
-	import { executeAtomic } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+	import { execute } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
 	import { autoKeyframeStore } from '#lib/video-editor/timeline/stores/auto-keyframe-store.svelte.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import PropertyKeyframeButton from '../property-keyframe-button.svelte';
@@ -126,7 +126,7 @@
 	): void {
 		if (locked) return;
 		let changed = false;
-		executeAtomic(command, () => {
+		execute(command, () => {
 			for (const item of items) {
 				changed =
 					setAnimatedProperties(
@@ -167,7 +167,7 @@
 		if (locked) return;
 		const next = !aspectLocked;
 		let changed = false;
-		executeAtomic('SET_CLIP_ASPECT_LOCK', () => {
+		execute('SET_CLIP_ASPECT_LOCK', () => {
 			for (const item of items) {
 				changed =
 					updateItemProperties(

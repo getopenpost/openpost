@@ -39,7 +39,7 @@
 		updateTextSpan,
 		type TextEffectPresetId
 	} from '#lib/video-editor/timeline/actions/text-layout.ts';
-	import { executeAtomic } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+	import { execute } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
 	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
 	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 	import { compositionControlKey } from '#lib/video-editor/sequences/composition-controls.ts';
@@ -135,7 +135,7 @@
 	function commitAll(patch: Partial<TimelineItem>): void {
 		if (locked) return;
 		let changed = false;
-		executeAtomic('UPDATE_TEXT_STYLE', () => {
+		execute('UPDATE_TEXT_STYLE', () => {
 			for (const item of items) {
 				changed =
 					setItemProperties(
@@ -236,7 +236,7 @@
 
 	function setShadowColor(next: string): void {
 		if (locked) return;
-		executeAtomic('UPDATE_TEXT_STYLE', () =>
+		execute('UPDATE_TEXT_STYLE', () =>
 			timelineStore._updateItems(
 				items.map((item) => ({
 					id: item.id,

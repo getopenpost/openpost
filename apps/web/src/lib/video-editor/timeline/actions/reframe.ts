@@ -5,7 +5,7 @@
 import type { TimelineItem } from '../../project/types';
 import { mediaPool } from '../../media/pool.svelte';
 import { sequenceStore } from '../../sequences/sequence-store.svelte';
-import { executeAtomic } from '../commands/command-store.svelte';
+import { execute } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { isTrackEffectivelyLocked } from '../utils/track-groups';
 import { setAnimatedProperties } from './keyframes';
@@ -121,7 +121,7 @@ export function reframeItems(mode: ReframeMode, itemIds?: readonly string[]): nu
 	};
 	const targets = reframeTargets(itemIds);
 	let changed = 0;
-	executeAtomic('REFRAME_CLIPS', () => {
+	execute('REFRAME_CLIPS', () => {
 		for (const item of targets) {
 			const size = reframeSourceSize(item)!;
 			const box = reframeBox(size, frame, mode === 'fill' ? 'fill' : 'fit');

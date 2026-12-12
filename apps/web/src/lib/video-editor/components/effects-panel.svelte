@@ -39,7 +39,7 @@
 	import GpuCurvesEditor from '#lib/components/editor-color-curves.svelte';
 	import GpuGradientMapPanel from './gpu-gradient-map-panel.svelte';
 	import GpuParamControl from './gpu-param-control.svelte';
-	import { executeAtomic } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+	import { execute } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
 	import GpuPowerWindowPanel from './gpu-power-window-panel.svelte';
 	import GpuQualifierPanel from './gpu-qualifier-panel.svelte';
 	import EffectPicker, { type EffectPickerOption } from './effect-picker.svelte';
@@ -156,7 +156,7 @@
 	/** Runs an edit on the real effect; a pending one is created in the same undo step. */
 	function withRealEffect(effect: GpuEffect, edit: (real: GpuEffect) => void): boolean {
 		if (effect.id !== PENDING_EFFECT_ID) return false;
-		executeAtomic('ADD_EFFECT', () => {
+		execute('ADD_EFFECT', () => {
 			const real = materialize(effect);
 			if (real) edit(real);
 			return real !== null;
@@ -428,7 +428,7 @@
 			}
 			return changed;
 		};
-		if (executeAtomic('SET_GPU_EFFECT_PARAMS', apply)) onedit();
+		if (execute('SET_GPU_EFFECT_PARAMS', apply)) onedit();
 	}
 
 	function draftCurveParams(effect: GpuEffect, params: Record<string, GpuParamValue> | null): void {

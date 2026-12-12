@@ -10,7 +10,7 @@
 import type { KeyframeProperty, TimelineItem } from '../../project/types';
 import { AUDIO_EQ_FIELD_KEYS } from '../../audio/audio-eq-ui';
 import { timelineStore } from '../stores/timeline-store.svelte';
-import { executeAtomic } from '../commands/command-store.svelte';
+import { execute } from '../commands/command-store.svelte';
 import { isTrackEffectivelyLocked } from '../utils/track-groups';
 
 export type ItemAttributesResult =
@@ -144,7 +144,7 @@ function writeAll(
 	updates: Array<{ id: string; patch: Partial<TimelineItem> }>
 ): ItemAttributesResult {
 	if (updates.length === 0) return { status: 'unchanged', itemIds: [] };
-	executeAtomic(commandType, () => timelineStore._updateItems(updates), {
+	execute(commandType, () => timelineStore._updateItems(updates), {
 		ids: updates.map((update) => update.id)
 	});
 	return { status: 'changed', itemIds: updates.map((update) => update.id) };

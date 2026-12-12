@@ -21,7 +21,7 @@ import { inspectorAudioTarget } from '../inspector/inspector-sections';
 import { mediaPool } from '../media/pool.svelte';
 import type { AudioDuckingSettings, CropSettings, TimelineItem } from '../project/types';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
-import { executeAtomic } from '../timeline/commands/command-store.svelte';
+import { execute } from '../timeline/commands/command-store.svelte';
 import { MOTION_PRESETS, type MotionPresetId } from '../timeline/motion-presets';
 import {
 	addEffect,
@@ -126,7 +126,7 @@ const adjustColorCommand = defineEditorCommand({
 			const [effectId, name] = COLOR_CONTROLS[control];
 			byEffect.set(effectId, { ...byEffect.get(effectId), [name]: value });
 		}
-		const ok = executeAtomic('ADJUST_COLOR', () =>
+		const ok = execute('ADJUST_COLOR', () =>
 			ids.every((id) =>
 				[...byEffect].every(([effectId, params]) =>
 					writeEffectParams(timelineStore.itemById.get(id)!, effectId, params)
@@ -165,7 +165,7 @@ const lutCommand = defineEditorCommand({
 			lutData: stored.data,
 			intensity: args.intensity ?? 1
 		};
-		const ok = executeAtomic('APPLY_LUT', () =>
+		const ok = execute('APPLY_LUT', () =>
 			args.itemIds.every((id) => {
 				const item = timelineStore.itemById.get(id)!;
 				const existing = item.effects?.find((effect) => effect.effectId === 'gpu-lut');
@@ -283,7 +283,7 @@ const duckingCommand = defineEditorCommand({
 	run: (_ctx, args) => {
 		const targets = audioTargets(args.itemIds);
 		if (targets.length === 0) return rejected();
-		executeAtomic('UPDATE_CLIP_AUDIO_DUCKING', () => {
+		execute('UPDATE_CLIP_AUDIO_DUCKING', () => {
 			for (const item of targets) {
 				const current = normalizeAudioDucking(item.audioDucking);
 				let ducking: AudioDuckingSettings | undefined;
@@ -318,7 +318,7 @@ const noiseReductionCommand = defineEditorCommand({
 	run: (_ctx, args) => {
 		const targets = audioTargets(args.itemIds);
 		if (targets.length === 0) return rejected();
-		executeAtomic('UPDATE_NOISE_REDUCTION', () => {
+		execute('UPDATE_NOISE_REDUCTION', () => {
 			for (const item of targets)
 				updateItemProperties(item.id, {
 					audioNoiseReductionEnabled: args.enabled,

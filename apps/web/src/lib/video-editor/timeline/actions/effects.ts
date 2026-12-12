@@ -25,7 +25,7 @@ import {
 } from '#lib/video-editor/effects/color-grade.ts';
 import { removeEffectKeyframes } from '#lib/video-editor/effects/effect-keyframes.ts';
 import { timelineStore } from '../stores/timeline-store.svelte';
-import { execute, executeAtomic } from '../commands/command-store.svelte';
+import { execute } from '../commands/command-store.svelte';
 import { addAdjustmentLayer, type AddAdjustmentLayerOptions } from './items';
 import { isColorGradeTargetEditable } from '#lib/video-editor/effects/color-targets.ts';
 
@@ -124,7 +124,7 @@ export function addAdjustmentLayerWithEffects(
 	templates: readonly EffectTemplate[],
 	options: AddAdjustmentLayerOptions = {}
 ): string {
-	return executeAtomic('ADD_ADJUSTMENT_LAYER_WITH_EFFECTS', () => {
+	return execute('ADD_ADJUSTMENT_LAYER_WITH_EFFECTS', () => {
 		const itemId = addAdjustmentLayer(label, options);
 		if (templates.length > 0 && !addEffectTemplates([itemId], templates)) {
 			throw new Error('The adjustment effect stack could not be created.');

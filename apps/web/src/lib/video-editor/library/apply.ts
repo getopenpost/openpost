@@ -12,7 +12,7 @@ import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { videoLibrary } from './library-store.svelte';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
-import { executeAtomic } from '../timeline/commands/command-store.svelte';
+import { execute } from '../timeline/commands/command-store.svelte';
 import { m } from '#lib/paraglide/messages.js';
 
 interface LibraryApplyOptions {
@@ -70,7 +70,7 @@ async function applyRecipe(entry: LibraryEntry, options: LibraryApplyOptions): P
 						: undefined
 				)
 			];
-		executeAtomic('APPLY_LIBRARY_TEXT_STYLE', () => {
+		execute('APPLY_LIBRARY_TEXT_STYLE', () => {
 			for (const id of texts)
 				applyTextStylePreset(
 					id,

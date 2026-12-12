@@ -16,7 +16,7 @@ import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { cloneProjectDocument } from '../project/project-clone';
 import { mediaPool } from '../media/pool.svelte';
 import { importCollectedFont, importCopiedFile, resolveMediaBlob } from '../media/import.svelte';
-import { executeAtomic } from '../timeline/commands/command-store.svelte';
+import { execute } from '../timeline/commands/command-store.svelte';
 import { ensureOpenTrackForRange } from '../timeline/actions/track-placement';
 import { nestSequence } from '../sequences/sequence-actions';
 import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
@@ -168,7 +168,7 @@ export async function applyLibraryTextStyle(
 	] as const;
 	const patch = Object.fromEntries(fields.map((field) => [field, source[field]]));
 	beforeCommit?.();
-	executeAtomic('APPLY_LIBRARY_TEXT_STYLE', () => {
+	execute('APPLY_LIBRARY_TEXT_STYLE', () => {
 		for (const id of targets) {
 			const item = timelineStore.itemById.get(id);
 			if (
@@ -225,7 +225,7 @@ export async function insertLibrarySelection(
 			throw new Error('The drop position is no longer available.');
 	}
 	beforeCommit?.();
-	return executeAtomic('INSERT_LIBRARY_ITEM', () => {
+	return execute('INSERT_LIBRARY_ITEM', () => {
 		for (const composition of timeline.compositions ?? [])
 			sequenceStore.addComposition(composition);
 		if (timeline.items.length === 1 && project.metadata.fps === timelineStore.fps) {

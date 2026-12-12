@@ -1,6 +1,6 @@
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { TimelineItem, TimelineTrack } from '../project/types';
-import { execute, executeAtomic } from '../timeline/commands/command-store.svelte';
+import { execute } from '../timeline/commands/command-store.svelte';
 import { linkItems } from '../timeline/actions/items';
 import { insertMediaAtFrame } from '../timeline/actions/insert-media';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
@@ -92,7 +92,7 @@ export function insertGeneratedAudioForText(
 		throw new Error('The source text item is no longer available.');
 	}
 
-	return executeAtomic('INSERT_LINKED_TEXT_AUDIO', () => {
+	return execute('INSERT_LINKED_TEXT_AUDIO', () => {
 		const audioItemId = insertMediaAtFrame(media, source.from);
 		if (!linkItems([sourceTextItemId, audioItemId])) {
 			throw new Error('The generated audio could not be linked to its source text.');

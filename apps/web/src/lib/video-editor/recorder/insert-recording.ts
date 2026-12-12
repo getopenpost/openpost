@@ -1,6 +1,6 @@
 import { createLogger } from '@openpost/editor-shared/workspace';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
-import { executeAtomic } from '../timeline/commands/command-store.svelte';
+import { execute } from '../timeline/commands/command-store.svelte';
 import type { TimelineItem, TimelineTrack } from '../project/types';
 import { importGeneratedVideo, importRecordedAudio } from '../media/import.svelte';
 import { rollbackNewGeneratedMedia } from '../media/import.svelte';
@@ -144,7 +144,7 @@ export async function insertRecordingArtifacts(
 	// One atomic timeline transaction for all clips/tracks
 	try {
 		if (!isCurrent()) throw new Error('Recording destination changed');
-		return executeAtomic('INSERT_RECORDING', () => {
+		return execute('INSERT_RECORDING', () => {
 			const itemIds: string[] = [];
 			const tracks = [...timelineStore.tracks];
 			const items = [...timelineStore.items];

@@ -23,7 +23,7 @@ import {
 	getCompositionControlCandidates
 } from '../sequences/composition-controls';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
-import { executeAtomic } from '../timeline/commands/command-store.svelte';
+import { execute } from '../timeline/commands/command-store.svelte';
 import {
 	addMarker,
 	removeMarker,
@@ -78,7 +78,7 @@ const setRangeCommand = defineEditorCommand({
 		return start === null || end === null || start < end || m.video_editor_source_marks_needed();
 	},
 	run: (_ctx, args) => {
-		executeAtomic('SET_IN_OUT', () => {
+		execute('SET_IN_OUT', () => {
 			if (args.inFrame !== undefined) setInPoint(args.inFrame);
 			if (args.outFrame !== undefined) setOutPoint(args.outFrame);
 		});
@@ -118,7 +118,7 @@ const setMarkerCommand = defineEditorCommand({
 		if (args.frame !== undefined) patch.frame = args.frame;
 		if (args.label !== undefined) patch.label = args.label;
 		if (args.color !== undefined) patch.color = args.color;
-		const markerId = executeAtomic('SET_MARKER', () => {
+		const markerId = execute('SET_MARKER', () => {
 			const id = args.markerId ?? addMarker(args.frame ?? 0);
 			updateMarker(id, patch);
 			return id;
@@ -137,7 +137,7 @@ const deleteMarkersCommand = defineEditorCommand({
 		args.markerIds.every((id) => timelineStore.markers.some((marker) => marker.id === id)) ||
 		m.video_editor_command_reason_select_marker(),
 	run: (_ctx, args) => {
-		executeAtomic('REMOVE_MARKERS', () => {
+		execute('REMOVE_MARKERS', () => {
 			for (const id of args.markerIds) removeMarker(id);
 		});
 		return { ok: true as const, changed: true, markerIds: args.markerIds };
@@ -190,7 +190,7 @@ const placeTemplateCommand = defineEditorCommand({
 	run: (_ctx, args) => {
 		const resolved = controlOverrides(args.compositionId, args.fields ?? {}, undefined);
 		if ('error' in resolved) return commandFailure('invalid-field', resolved.error);
-		const itemIds = executeAtomic('INSERT_TEMPLATE', () => {
+		const itemIds = execute('INSERT_TEMPLATE', () => {
 			const ids = nestSequence(args.compositionId, args.frame, args.trackId);
 			const visual = ids.find((id) => templateItem(id));
 			if (visual && Object.keys(resolved.overrides).length > 0)

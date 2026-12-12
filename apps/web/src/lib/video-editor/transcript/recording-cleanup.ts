@@ -5,7 +5,7 @@ import { findLinkedAudioCompanion } from '../audio/transition-crossfade';
 import { mediaPool } from '../media/pool.svelte';
 import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
 import { updateItemProperties } from '../timeline/actions/items';
-import { executeAtomic } from '../timeline/commands/command-store.svelte';
+import { execute } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import type { TimelineItem } from '../project/types';
 
@@ -48,7 +48,7 @@ function treatVoice(itemIds: Iterable<string>, treatment: VoiceTreatment): numbe
 
 /** Clean voice or remove background noise on clips, as one undoable edit. */
 export function applyVoiceTreatment(itemIds: readonly string[], treatment: VoiceTreatment): number {
-	return executeAtomic('TREAT_VOICE', () =>
+	return execute('TREAT_VOICE', () =>
 		treatVoice(recordingAnalysisItemIds(timelineStore.items, itemIds), treatment)
 	);
 }

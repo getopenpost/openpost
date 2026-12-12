@@ -114,12 +114,17 @@ func TestMCPContentWeekRespectsAccountGrants(t *testing.T) {
 		t.Helper()
 		return mcpStructuredContent(t, mcpCallOperation(t, srv, token, name, name, args))
 	}
-	created := call("full", "create_post", map[string]any{"workspace_id": "ws-1", "content_profile": "short_text", "source_text": "Release", "social_account_ids": []string{"account-1"}})
-	id := created["post"].(map[string]any)["id"].(string)
-	_, err = srv.db.NewUpdate().Model((*models.Publication)(nil)).Set("status = ?", models.PublicationStatusFailed).Set("scheduled_at = ?", time.Date(2027, 1, 6, 12, 0, 0, 0, time.UTC)).Where("id = ?", id).Exec(ctx)
-	require.NoError(t, err)
-	_, err = srv.db.NewUpdate().Model((*models.Rendition)(nil)).Set("status = ?", models.RenditionStatusFailed).Where("publication_id = ?", id).Exec(ctx)
-	require.NoError(t, err)
+	failedPost := func(account string) string {
+		t.Helper()
+		created := call("full", "create_post", map[string]any{"workspace_id": "ws-1", "content_profile": "short_text", "source_text": "Release", "social_account_ids": []string{account}})
+		id := created["post"].(map[string]any)["id"].(string)
+		_, err := srv.db.NewUpdate().Model((*models.Publication)(nil)).Set("status = ?", models.PublicationStatusFailed).Set("scheduled_at = ?", time.Date(2027, 1, 6, 12, 0, 0, 0, time.UTC)).Where("id = ?", id).Exec(ctx)
+		require.NoError(t, err)
+		_, err = srv.db.NewUpdate().Model((*models.Rendition)(nil)).Set("status = ?", models.RenditionStatusFailed).Where("publication_id = ?", id).Exec(ctx)
+		require.NoError(t, err)
+		return id
+	}
+	id := failedPost("account-1")
 	week := func(token string) map[string]any {
 		t.Helper()
 		posts := call(token, "get_content_week", map[string]any{"workspace_id": "ws-1", "start_date": "2027-01-04"})["failed"].([]any)
@@ -136,6 +141,39 @@ func TestMCPContentWeekRespectsAccountGrants(t *testing.T) {
 	_, err = srv.db.NewInsert().Model(&models.ExternalAppAccountGrant{InstallationID: "installation-1", WorkspaceID: "ws-1", SocialAccountID: "account-1"}).Exec(ctx)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, week("limited")["failed_variant_count"])
+
+	// More posts must not trigger more lookups, even for a mix of allowed and hidden accounts.
+	hook := &countingQueryHook{}
+	srv.db.AddQueryHook(hook)
+	read := func(name string, count int) (map[string]any, int32) {
+		t.Helper()
+		args := map[string]any{"workspace_id": "ws-1"}
+		key := "posts"
+		if name == "get_content_week" {
+			args["start_date"] = "2027-01-04"
+			key = "failed"
+		}
+		hook.queries.Store(0)
+		posts := call("limited", name, args)[key].([]any)
+		cost := hook.queries.Load()
+		require.Len(t, posts, count)
+		failures := map[string]any{}
+		for _, raw := range posts {
+			row := raw.(map[string]any)
+			failures[row["id"].(string)] = row["failed_variant_count"]
+		}
+		return failures, cost
+	}
+	_, oneList := read("list_posts", 1)
+	_, oneWeek := read("get_content_week", 1)
+	seedAccount(t, srv.db, "second", "ws-1", "")
+	hidden := failedPost("second")
+	visible := failedPost("account-1")
+	listFailures, manyList := read("list_posts", 3)
+	weekFailures, manyWeek := read("get_content_week", 3)
+	require.Equal(t, map[string]any{id: float64(1), visible: float64(1), hidden: float64(0)}, listFailures)
+	require.Equal(t, map[string]any{id: float64(1), visible: float64(1), hidden: nil}, weekFailures)
+	require.Equal(t, []int32{oneList, oneWeek}, []int32{manyList, manyWeek}, "list and week queries must stay constant")
 }
 
 func TestMCPPostReceiptSurvivesAccountGrantReadFailure(t *testing.T) {

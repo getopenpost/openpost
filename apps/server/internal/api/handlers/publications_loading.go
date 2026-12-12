@@ -452,21 +452,39 @@ func (h *PublicationHandler) filterExternalPublicationRenditions(ctx context.Con
 	if publication == nil || len(publication.Renditions) == 0 {
 		return nil
 	}
-	accountIDs := make([]string, 0, len(publication.Renditions))
-	for _, rendition := range publication.Renditions {
-		accountIDs = append(accountIDs, rendition.SocialAccountID)
-	}
-	allowed, err := grantedExternalAccountIDs(ctx, h.db, publication.WorkspaceID, accountIDs)
-	if err != nil || allowed == nil {
+	page := []PublicationResponse{*publication}
+	if err := h.filterExternalPublicationPage(ctx, page); err != nil {
 		return err
 	}
-	filtered := publication.Renditions[:0]
-	for _, rendition := range publication.Renditions {
-		if _, ok := allowed[rendition.SocialAccountID]; ok {
-			filtered = append(filtered, rendition)
+	publication.Renditions = page[0].Renditions
+	return nil
+}
+
+// Resolve installation grants once per workspace page, before any summaries are built.
+func (h *PublicationHandler) filterExternalPublicationPage(ctx context.Context, page []PublicationResponse) error {
+	if len(page) == 0 || middleware.GetInstallationID(ctx) == "" {
+		return nil
+	}
+	workspaceID := page[0].WorkspaceID
+	var accountIDs []string
+	for i := range page {
+		if page[i].WorkspaceID != workspaceID {
+			return newProblem(http.StatusInternalServerError, problemAccountGrantsUnverified, "cannot apply account grants across workspaces")
+		}
+		for _, rendition := range page[i].Renditions {
+			accountIDs = append(accountIDs, rendition.SocialAccountID)
 		}
 	}
-	publication.Renditions = filtered
+	allowed, err := grantedExternalAccountIDs(ctx, h.db, workspaceID, uniqueNonEmpty(accountIDs))
+	if err != nil {
+		return err
+	}
+	for i := range page {
+		page[i].Renditions = slices.DeleteFunc(page[i].Renditions, func(r publicationservice.RenditionResponse) bool {
+			_, ok := allowed[r.SocialAccountID]
+			return !ok
+		})
+	}
 	return nil
 }
 

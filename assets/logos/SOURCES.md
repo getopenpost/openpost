@@ -2,6 +2,13 @@
 
 Brand names and logos belong to their respective owners.
 
+Zernio's [brand kit](https://zernio.com/press) provides the
+[standalone mark](https://zernio.com/brand/mark-primary.svg) (`zernio.svg`),
+[primary wordmark](https://zernio.com/brand/logo-primary.svg) (`zernio-logo.svg`) and
+[white wordmark](https://zernio.com/brand/logo-white.svg) (`zernio-logo-white.svg`).
+Keep these SVGs unchanged and separate from text and other logos. Leave at least
+the height of the wordmark's "Z" clear on all sides.
+
 `youtube.svg` preserves the paths, colors and clear space of the official full-color
 icon downloaded from [YouTube's brand site](https://brand.youtube/youtube-icon/) on
 2 November 2026. The supplied Illustrator artwork was converted to SVG without

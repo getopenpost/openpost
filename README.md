@@ -217,12 +217,23 @@ Hosted signups are temporarily on a waitlist while we finish the remaining socia
 
 Run OpenPost with Docker Compose: one container with PostgreSQL included and local media storage. You can also bring your own PostgreSQL 17. Upgrading from v7? See [Upgrade to v8](https://openpo.st/docs/self-hosting/upgrade-to-v8).
 
-<a href="https://openpo.st/docs/self-hosting/">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/buttons/self-host-dark.svg">
-    <img src="./assets/buttons/self-host-light.svg" alt="Get started with self-hosting" height="36">
-  </picture>
-</a>
+<p>
+  <a href="https://openpo.st/docs/self-hosting/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/buttons/self-host-dark.svg">
+      <img src="./assets/buttons/self-host-light.svg" alt="Get started with self-hosting" height="36">
+    </picture>
+  </a>
+</p>
+
+<p>
+  <a href="https://zernio.com/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/logos/zernio-logo-white.svg">
+      <img src="./assets/logos/zernio-logo.svg" alt="Zernio" height="20">
+    </picture>
+  </a>
+</p>
 
 **Optional connections through [Zernio](https://openpo.st/docs/self-hosting/integrations/zernio).** Native connections remain the default. On a self-hosted instance, an instance admin can add one API key in Docker Compose or **Accounts → Import from Zernio**, then choose which accounts to share with a workspace. Schedule posts in OpenPost alongside direct connections.
 

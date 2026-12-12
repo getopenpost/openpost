@@ -17641,6 +17641,9 @@
 					"kind": {
 						"type": "string"
 					},
+					"media_failure": {
+						"$ref": "#/components/schemas/ProviderMediaFailure"
+					},
 					"message": {
 						"type": "string"
 					},

@@ -14680,6 +14680,7 @@ export interface components {
             /** Format: int64 */
             http_status?: number;
             kind?: string;
+            media_failure?: components["schemas"]["ProviderMediaFailure"];
             message?: string;
             retryable: boolean;
         };

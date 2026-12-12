@@ -296,12 +296,29 @@ test.describe("post list and details", () => {
     );
     await page.goto("/publications?tab=failed");
     await page.getByRole("button", { name: "Copy diagnostic report" }).click();
-    const report = await page.evaluate(() => navigator.clipboard.readText());
-    expect(report).toContain("2207052");
+    let report = "";
+    await expect
+      .poll(async () => {
+        report = await page.evaluate(() => navigator.clipboard.readText());
+        return report;
+      })
+      .toContain("2207052");
     expect(report).toContain("media_item=7");
     expect(report).toContain("create_container");
     expect(report).toContain("fb-7");
     expect(report).not.toContain("private.jpg");
+
+    execute(`
+      UPDATE publications SET status='published', actual_run_at=CURRENT_TIMESTAMP WHERE id='${post.id}';
+      INSERT INTO publication_lifecycle_events(id, workspace_id, publication_id, type, status, metadata_json)
+      VALUES ('${randomUUID()}', '${workspace.id}', '${post.id}', 'failed', 'failed',
+        '{"error_code":"meta:media_download_failed:1:2207052","media_failure":{"operation":"create_container","item":7,"trace_id":"fb-7"}}');
+    `);
+    await page.goto(`/publications/${post.id}`);
+    const failure = page.getByRole("listitem").filter({ hasText: "Provider delivery failed" });
+    await expect(failure).toContainText("2207052");
+    await failure.getByText("Delivery details", { exact: true }).click();
+    await expect(failure.getByText(/media_item=7.*fb-7/)).toBeVisible();
   });
 
   test("published records show a confirmed local removal action", async ({ page, request }) => {

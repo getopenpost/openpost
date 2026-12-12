@@ -17,10 +17,37 @@ import (
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/services/tokenmanager"
 	"github.com/openpost/backend/internal/services/transactionalmail"
+	"github.com/openpost/backend/internal/telemetry"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
+
+func TestPublishMediaFailureStaysInHistoryOnly(t *testing.T) {
+	t.Parallel()
+	srv := newPublisherLifecycleTestServer(t, &fakePublisherAdapter{publishErr: &platform.MediaItemError{
+		Index: 7, Operation: platform.MediaItemCreateContainer, Err: &platform.HTTPError{
+			StatusCode: 400, Code: platform.MetaMediaDownloadFailedCode, Subcode: "2207052", TraceID: "fb-7",
+		},
+	}})
+	recorder := &telemetry.MemoryRecorder{}
+	srv.service.SetTelemetry(recorder)
+	require.NoError(t, srv.publishPublication(t))
+
+	events := srv.lifecycleEvents(t)
+	requireLifecycleTypes(t, events, lifecycle.EventProviderProcessing, lifecycle.EventFailed)
+	var metadata struct {
+		MediaFailure *models.ProviderMediaFailure `json:"media_failure"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(events[1].MetadataJSON), &metadata))
+	require.Equal(t, &models.ProviderMediaFailure{Operation: "create_container", Item: 7, TraceID: "fb-7"}, metadata.MediaFailure)
+	require.Len(t, recorder.Events, 1)
+	require.Equal(t, telemetry.EventRenditionFailed, recorder.Events[0].Name)
+	require.NotContains(t, recorder.Events[0].Properties, "media_failure")
+	properties, err := json.Marshal(recorder.Events[0].Properties)
+	require.NoError(t, err)
+	require.NotContains(t, string(properties), "fb-7")
+}
 
 func TestHandlePublishPublicationJobRecordsAmbiguousFailureWithoutRetry(t *testing.T) {
 	t.Parallel()

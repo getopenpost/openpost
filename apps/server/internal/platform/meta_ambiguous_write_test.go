@@ -466,3 +466,64 @@ func TestMetaClientErrorKeepsDefiniteRejectionRetrySafe(t *testing.T) {
 		})
 	}
 }
+
+func TestThreadsWriteRecoveryUsesPublishBoundaryAndProviderStatus(t *testing.T) {
+	for _, tc := range []struct {
+		name, operation     string
+		deliveryState, code string
+		httpStatus          int
+	}{
+		{"creation failed", "create_container", providerwrite.DeliveryRejected, "1", http.StatusBadGateway},
+		{"publish failed with rate limit code", "publish_container", providerwrite.DeliveryManualResolution, "4", http.StatusBadGateway},
+		{"publish timed out with auth code", "publish_container", providerwrite.DeliveryManualResolution, "190", http.StatusRequestTimeout},
+		{"publish returned no id", "publish_container", providerwrite.DeliveryManualResolution, "", http.StatusOK},
+		{"publish refused", "publish_container", providerwrite.DeliveryRejected, "4", http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			scenario := metaWriteScenario{
+				provider: "threads", account: "user-1",
+				request: platform.PublishRequest{Content: "Reply", ReplyToID: "previous-part"},
+				answers: func(t *testing.T, status int) func(*http.Request, url.Values) (int, string) {
+					return func(r *http.Request, form url.Values) (int, string) {
+						switch r.URL.Path {
+						case "/v1.0/user-1/threads":
+							require.Equal(t, "previous-part", form.Get("reply_to_id"))
+							if tc.operation != "create_container" {
+								return http.StatusOK, `{"id":"container-1"}`
+							}
+						case "/v1.0/container-1":
+							return http.StatusOK, `{"status":"FINISHED"}`
+						case "/v1.0/user-1/threads_publish":
+							require.Equal(t, "container-1", form.Get("creation_id"))
+							if status == http.StatusOK {
+								return status, `{}`
+							}
+						default:
+							t.Fatalf("unexpected request %s", r.URL.Path)
+						}
+						return status, `{"error":{"code":` + tc.code + `,"message":"secret","fbtrace_id":"trace-1"}}`
+					}
+				},
+			}
+			run := runMetaWrite(t, scenario, tc.httpStatus)
+			require.Error(t, run.err)
+			delivery := run.delivery(t)
+			detail := &models.ProviderMediaFailure{Operation: tc.operation}
+			if tc.code != "" {
+				detail.TraceID = "trace-1"
+			}
+			require.Equal(t, detail, delivery.MediaFailure)
+			require.Equal(t, tc.deliveryState, delivery.State)
+			if tc.deliveryState == providerwrite.DeliveryRejected {
+				require.NoError(t, run.manualRetry(t))
+				return
+			}
+			if tc.code != "" {
+				require.Equal(t, tc.httpStatus, delivery.ErrorHTTPStatus)
+			}
+			require.ErrorIs(t, run.manualRetry(t), lifecycle.ErrRetryNeedsRecovery)
+			require.True(t, providerwrite.IsAmbiguous(run.executeAgain(t)))
+			require.Equal(t, 1, run.graph.writes["threads_publish"])
+		})
+	}
+}

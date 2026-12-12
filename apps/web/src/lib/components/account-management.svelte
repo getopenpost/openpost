@@ -43,7 +43,7 @@
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '#lib/app-path.ts';
-	import { continuationHrefForNormalizedConnection } from '#lib/account-management-route.ts';
+	import { accountConnectionHref } from '#lib/account-management-route.ts';
 	import {
 		accountContextLabel,
 		accountDisplayName,
@@ -968,6 +968,20 @@
 		fediverseModalOpen = true;
 	}
 
+	async function finishConnection(
+		request: ConnectionRequest,
+		data: components['schemas']['AccountConnectionResponse'] | undefined,
+		close: () => void
+	) {
+		const current = () => isCurrentConnectionRequest(request);
+		await refreshAccountsAfterMutation(request.workspaceID, request.identity, current);
+		if (!current()) return;
+		close();
+		onAccountsChanged();
+		if (onConnected) onConnected(data?.account_ids ?? []);
+		else if (data?.open_fresh_composer) await goto(resolveAppPath(accountConnectionHref(data)));
+	}
+
 	async function submitFediverseLogin() {
 		if (!fediverseInstance.trim() || !fediverseUsername.trim() || !fediversePassword.trim()) {
 			fediverseError = m.accounts_fediverse_fields_required();
@@ -1004,30 +1018,11 @@
 				fediverseConnectionID = data.connection_id;
 				return;
 			}
-			await refreshAccountsAfterMutation(workspaceID, request.identity, isCurrentRequest);
-			if (!isCurrentRequest()) return;
-			fediverseModalOpen = false;
-			if (onConnected) {
-				onAccountsChanged();
-				onConnected(data?.account_ids ?? []);
-				return;
-			}
-			if (data?.open_fresh_composer) {
-				await goto(
-					resolveAppPath(
-						continuationHrefForNormalizedConnection({
-							workspaceID: data.workspace_id,
-							accountIDs: data.account_ids ?? [],
-							openFreshComposer: data.open_fresh_composer
-						})
-					)
-				);
-				return;
-			}
-			onAccountsChanged();
+			await finishConnection(request, data, () => {
+				fediverseModalOpen = false;
+			});
 		} catch (e) {
 			if (!isCurrentRequest()) return;
-			// The dialog that caused the failure is its only surface.
 			fediverseError = toUserMessage(e, m.accounts_login_failed());
 		} finally {
 			if (isCurrentRequest()) fediverseLoading = false;
@@ -1041,7 +1036,6 @@
 		}
 		const request = beginConnectionRequest();
 		if (!request) return;
-		const workspaceID = request.workspaceID;
 		const isCurrentRequest = () => isCurrentConnectionRequest(request);
 		fediverseLoading = true;
 		fediverseError = '';
@@ -1054,27 +1048,9 @@
 				}
 			);
 			if (err) throw new Error(m.accounts_login_failed(), { cause: err });
-			await refreshAccountsAfterMutation(workspaceID, request.identity, isCurrentRequest);
-			if (!isCurrentRequest()) return;
-			fediverseModalOpen = false;
-			if (onConnected) {
-				onAccountsChanged();
-				onConnected(data?.account_ids ?? []);
-				return;
-			}
-			if (data?.open_fresh_composer) {
-				await goto(
-					resolveAppPath(
-						continuationHrefForNormalizedConnection({
-							workspaceID: data.workspace_id,
-							accountIDs: data.account_ids ?? [],
-							openFreshComposer: data.open_fresh_composer
-						})
-					)
-				);
-				return;
-			}
-			onAccountsChanged();
+			await finishConnection(request, data, () => {
+				fediverseModalOpen = false;
+			});
 		} catch (e) {
 			if (!isCurrentRequest()) return;
 			fediverseError = toUserMessage(e, m.accounts_login_failed());
@@ -1083,7 +1059,7 @@
 		}
 	}
 
-	async function connectBluesky() {
+	function connectBluesky() {
 		if (!selectedWorkspaceId) {
 			showToast(m.accounts_create_workspace_first());
 			return;
@@ -1129,30 +1105,11 @@
 				}
 			});
 			if (err) throw new Error(m.accounts_login_failed(), { cause: err });
-			await refreshAccountsAfterMutation(workspaceID, request.identity, isCurrentRequest);
-			if (!isCurrentRequest()) return;
-			blueskyModalOpen = false;
-			if (onConnected) {
-				onAccountsChanged();
-				onConnected(data?.account_ids ?? []);
-				return;
-			}
-			if (data?.open_fresh_composer) {
-				await goto(
-					resolveAppPath(
-						continuationHrefForNormalizedConnection({
-							workspaceID: data.workspace_id,
-							accountIDs: data.account_ids ?? [],
-							openFreshComposer: data.open_fresh_composer
-						})
-					)
-				);
-				return;
-			}
-			onAccountsChanged();
+			await finishConnection(request, data, () => {
+				blueskyModalOpen = false;
+			});
 		} catch (e) {
 			if (!isCurrentRequest()) return;
-			// The dialog that caused the failure is its only surface.
 			blueskyError = toUserMessage(e, m.accounts_login_failed());
 		} finally {
 			if (isCurrentRequest()) blueskyLoading = false;
@@ -1181,31 +1138,12 @@
 				}
 			});
 			if (err) throw new Error(m.accounts_login_failed(), { cause: err });
-			await refreshAccountsAfterMutation(workspaceID, request.identity, isCurrentRequest);
-			if (!isCurrentRequest()) return;
-			devnullModalOpen = false;
-			devnullPrivateKey = '';
-			if (onConnected) {
-				onAccountsChanged();
-				onConnected(data?.account_ids ?? []);
-				return;
-			}
-			if (data?.open_fresh_composer) {
-				await goto(
-					resolveAppPath(
-						continuationHrefForNormalizedConnection({
-							workspaceID: data.workspace_id,
-							accountIDs: data.account_ids ?? [],
-							openFreshComposer: data.open_fresh_composer
-						})
-					)
-				);
-				return;
-			}
-			onAccountsChanged();
+			await finishConnection(request, data, () => {
+				devnullModalOpen = false;
+				devnullPrivateKey = '';
+			});
 		} catch (e) {
 			if (!isCurrentRequest()) return;
-			// The dialog that caused the failure is its only surface.
 			devnullError = toUserMessage(e, m.accounts_login_failed());
 		} finally {
 			if (isCurrentRequest()) devnullLoading = false;
@@ -1247,27 +1185,9 @@
 				}
 			});
 			if (err) throw new Error(m.accounts_connect_failed(), { cause: err });
-			await refreshAccountsAfterMutation(workspaceID, request.identity, isCurrentRequest);
-			if (!isCurrentRequest()) return;
-			discordModalOpen = false;
-			if (onConnected) {
-				onAccountsChanged();
-				onConnected(data?.account_ids ?? []);
-				return;
-			}
-			if (data?.open_fresh_composer) {
-				await goto(
-					resolveAppPath(
-						continuationHrefForNormalizedConnection({
-							workspaceID: data.workspace_id,
-							accountIDs: data.account_ids ?? [],
-							openFreshComposer: data.open_fresh_composer
-						})
-					)
-				);
-				return;
-			}
-			onAccountsChanged();
+			await finishConnection(request, data, () => {
+				discordModalOpen = false;
+			});
 		} catch (requestError) {
 			if (!isCurrentRequest()) return;
 			discordError = connectErrorMessage(
@@ -2111,18 +2031,7 @@
 		workspaceID={request.workspaceID}
 		isCurrent={() => isCurrentConnectionRequest(request)}
 		onClose={() => (slackRequest = null)}
-		onConnected={async (connection) => {
-			if (!actorIsCurrent(request.identity)) return;
-			const current = () => isCurrentConnectionRequest(request);
-			await refreshAccountsAfterMutation(request.workspaceID, request.identity, current);
-			if (!current()) return;
-			slackRequest = null;
-			onAccountsChanged();
-			if (onConnected) onConnected(connection.accountIDs);
-			else if (connection.openFreshComposer) {
-				await goto(resolveAppPath(continuationHrefForNormalizedConnection(connection)));
-			}
-		}}
+		onConnected={(connection) => finishConnection(request, connection, () => (slackRequest = null))}
 	/>
 {/if}
 {#if zernioRequest && zernioProvider && canConnectWorkspace && $auth.user?.id === zernioRequest.identity.userID}

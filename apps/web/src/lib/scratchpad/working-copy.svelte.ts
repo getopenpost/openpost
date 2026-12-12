@@ -2,7 +2,7 @@ import type { ScratchpadItem } from '@openpost/query-catalog';
 import { untrack } from 'svelte';
 import { m } from '#lib/paraglide/messages.js';
 import { toUserMessage } from '#lib/errors.ts';
-import { editInput, saveNote, type Input } from './client.ts';
+import { editInput, removeNote, saveNote, type Input } from './client.ts';
 
 // Persist only the author’s work in this tab. The saved revision travels
 // with it. A remote edit can never silently inherit an older tab's copy.
@@ -47,6 +47,7 @@ export function workingCopy(initial: ScratchpadItem, owner: string) {
 			const raw = sessionStorage.getItem(key);
 			if (!raw) return;
 			const saved: Input = JSON.parse(raw);
+			saved.source_url = saved.source_url?.trim() ?? '';
 			if (saved.workspace_id !== initial.workspace_id || !saved.expected_revision) return;
 			form = saved;
 			if (saved.expected_revision !== initial.revision) {
@@ -115,6 +116,11 @@ export function workingCopy(initial: ScratchpadItem, owner: string) {
 		},
 		changed,
 		flush,
+		async remove() {
+			clearTimeout(timer);
+			await active;
+			await removeNote(base);
+		},
 		dispose() {
 			closed = true;
 			clearTimeout(timer);

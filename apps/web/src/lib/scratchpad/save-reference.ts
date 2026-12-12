@@ -13,7 +13,9 @@ function publicURL(value?: string) {
 	try {
 		const url = new URL(value ?? '');
 		return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password
-			? url.href
+			? url.href.length <= 4096
+				? url.href
+				: ''
 			: '';
 	} catch {
 		return '';
@@ -21,7 +23,7 @@ function publicURL(value?: string) {
 }
 
 function reference(workspace_id: string, excerpt: string, url?: string): Input | null {
-	const source_excerpt = excerpt.trim();
+	const source_excerpt = Array.from(excerpt.trim()).slice(0, 50000).join('');
 	const source_url = publicURL(url);
 	if (!workspace_id || (!source_excerpt && !source_url)) return null;
 	// Only the public words and link. No author, handle or note text is copied.
@@ -47,19 +49,24 @@ type Receipt = Pick<ScratchpadItem, 'id'>;
 
 // Each page owns its in-flight requests and receipts. Never keep source
 // contents or share saved state with another page session.
-export function createReferenceSaver(save: (input: Input) => Promise<Receipt>) {
-	const requests = new Map<string, Promise<Receipt>>();
+export function createReferenceSaver(
+	save: (input: Input) => Promise<Receipt>,
+	exists: (workspace: string, id: string) => Promise<boolean>
+) {
+	const pending = new Map<string, Promise<Receipt>>();
+	const saved = new Map<string, string>();
 	return (key: string, body: Input) => {
 		const id = JSON.stringify([body.workspace_id, key]);
-		const existing = requests.get(id);
+		const existing = pending.get(id);
 		if (existing) return existing;
-		const request = save(body)
-			.then(({ id }) => ({ id }))
-			.catch((error) => {
-				requests.delete(id);
-				throw error;
-			});
-		requests.set(id, request);
+		const request = (async () => {
+			const prior = saved.get(id);
+			if (prior && (await exists(body.workspace_id, prior))) return { id: prior };
+			const note = await save(body);
+			saved.set(id, note.id);
+			return { id: note.id };
+		})().finally(() => pending.delete(id));
+		pending.set(id, request);
 		return request;
 	};
 }

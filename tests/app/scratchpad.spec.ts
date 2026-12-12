@@ -418,6 +418,9 @@ test("typing during a slow suggestion leaves the newer draft in place", async ({
   await expect(page.getByRole("button", { name: "Shorten", exact: true })).toBeEnabled();
   await expect(page.getByText("An outdated suggestion")).toHaveCount(0);
   await expect(draft).toHaveValue("The export now takes 19 seconds.");
+  await draft.clear();
+  await expect(page.getByRole("button", { name: "Write like me", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Shorten", exact: true })).toBeDisabled();
 });
 
 test("public comments and performance rows save as sources without overlapping results", async ({
@@ -438,6 +441,8 @@ test("public comments and performance rows save as sources without overlapping r
   await page.route("**/api/v1/engagement/refresh", (r) =>
     r.fulfill({ json: { status: "queued", queued: 0, job_ids: [] } }),
   );
+  await page.goto("/ideas");
+  await page.getByRole("button", { name: "Week", exact: true }).click();
   await page.goto("/inbox/engagement");
   await page.getByRole("button", { name: "More actions for Alex" }).click();
   await page.getByRole("menuitem", { name: "Save as reference" }).click();
@@ -676,6 +681,59 @@ test("undo covers the whole week after a partial plan is retried", async ({ page
   ]);
 });
 
+test("an invalid local URL cannot trap a saved note in the editor", async ({ page, request }) => {
+  const auth = await registerUser(request, `delete-${randomUUID()}@example.com`);
+  await createWorkspace(request, auth.token, "Studio");
+  await authenticatePage(page, auth.token);
+  await page.goto("/ideas");
+  const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
+  await input.fill("Delete this idea");
+  await input.press("Enter");
+  const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  await click("Edit note");
+  await page.getByRole("textbox", { name: "Saved link" }).fill("not-a-url");
+  await click("Delete note");
+  await click("Delete");
+  await expect(page.getByText("Delete this idea", { exact: true })).toHaveCount(0);
+  await expect(input).toBeVisible();
+});
+
+test("a slow capture never replaces the writer opened afterwards", async ({ page, request }) => {
+  const auth = await registerUser(request, `capture-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Studio");
+  await request.post("/api/v1/scratchpad", {
+    headers: { Authorization: "Bearer " + auth.token },
+    data: { workspace_id: workspace.id, text: "Existing note" },
+  });
+  await authenticatePage(page, auth.token);
+  await page.goto("/ideas");
+  const start = page.getByRole("article").getByRole("button", { name: "Start draft", exact: true });
+  await expect(start).toBeVisible();
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/v1/scratchpad", async (route) => {
+    await wait;
+    await route.continue();
+  });
+  const pending = page.waitForRequest(
+    (r) => r.url().endsWith("/scratchpad") && r.method() === "POST",
+  );
+  await page.getByRole("textbox", { name: "Add to Scratchpad" }).fill("Slow note");
+  await page.getByRole("button", { name: "Write like me", exact: true }).click();
+  await pending;
+  const editor = page.getByRole("textbox", { name: "Draft text", exact: true });
+  try {
+    await start.click();
+    await editor.fill("Keep editing this one");
+  } finally {
+    release();
+  }
+  await expect(page.locator("article").filter({ hasText: "Slow note" })).toBeVisible();
+  await expect(editor).toHaveValue("Keep editing this one");
+});
+
 test("quick voice setup preserves another writer's example on retry", async ({ page, request }) => {
   const auth = await registerUser(request, `voice-conflict-${randomUUID()}@example.com`);
   const workspace = await createWorkspace(request, auth.token, "Atelier");
@@ -709,4 +767,31 @@ test("quick voice setup preserves another writer's example on retry", async ({ p
     .toMatchObject([
       { id: original.id, definition: { examples: [{ text: theirs }, { text: mine }] } },
     ]);
+});
+
+test("an adaptation saves an excerpt before focus leaves the field", async ({ page, request }) => {
+  const auth = await registerUser(request, `excerpt-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Studio");
+  const headers = { Authorization: "Bearer " + auth.token };
+  const saved = await request.post("/api/v1/scratchpad", {
+    headers,
+    data: { workspace_id: workspace.id, text: "", source_url: "https://example.com/essay" },
+  });
+  expect(saved.ok()).toBe(true);
+  await authenticatePage(page, auth.token);
+  await page.goto("/ideas");
+  await page.getByRole("button", { name: "Adapt", exact: true }).click();
+  const field = page.getByRole("textbox", { name: "Saved excerpt" });
+  await field.fill("Start with a story.");
+  await expect
+    .poll(
+      async () =>
+        (
+          await (
+            await request.get("/api/v1/scratchpad?workspace_id=" + workspace.id, { headers })
+          ).json()
+        ).items[0].source_excerpt,
+    )
+    .toBe("Start with a story.");
+  await expect(field).toBeFocused();
 });

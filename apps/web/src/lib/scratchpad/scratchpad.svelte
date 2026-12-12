@@ -67,9 +67,11 @@
 	let view = $state<View>('write');
 	type Editor = { note: ScratchpadItem; mode: 'draft' | 'adapt' | 'note'; startAI?: boolean };
 	let current = $state.raw<Editor>();
+	let editorVersion = 0;
 	let writer = $state<Writer>();
 	const resumeKey = 'openpost:writing:' + owner;
 	function close() {
+		editorVersion++;
 		current = undefined;
 		try {
 			sessionStorage.removeItem(resumeKey);
@@ -78,6 +80,7 @@
 		}
 	}
 	function open(note: ScratchpadItem, mode: Editor['mode'], startAI = false) {
+		editorVersion++;
 		current = { note, mode, startAI };
 		view = 'write';
 		selecting = undefined;
@@ -236,8 +239,10 @@
 		focused = target;
 		filter = 'recent';
 		const n = notes.find((row) => 'scratch-' + row.id === target);
-		if (n && !n.publication_id && view === 'write')
+		if (n && !n.publication_id) {
 			void select(n, isInspiration(n) ? 'adapt' : 'draft');
+			return;
+		}
 		void tick().then(() => document.getElementById(target)?.focus());
 	});
 	async function add(
@@ -246,6 +251,7 @@
 		kind: 'capture' | 'import' | 'suggestion' | 'write' | 'assist' = 'capture'
 	) {
 		if (busy || (!text.trim() && !file)) return;
+		const startedAt = editorVersion;
 		busy = true;
 		failure = '';
 		try {
@@ -288,6 +294,7 @@
 				opportunities = [];
 				rememberRun('');
 			}
+			if (startedAt !== editorVersion) return;
 			search = '';
 			filter = 'recent';
 			if (kind === 'write' || kind === 'assist') open(saved, 'draft', kind === 'assist');

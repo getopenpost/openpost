@@ -48,9 +48,9 @@
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import { showToast as notify } from '#lib/toast.ts';
 	import { goto } from '$app/navigation';
-	import { commentReference, createReferenceSaver } from '#lib/scratchpad/save-reference.ts';
+	import { commentReference } from '#lib/scratchpad/save-reference.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
-	import { saveNote } from '#lib/scratchpad/client.ts';
+	import { referenceSaver } from '#lib/scratchpad/client.ts';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
@@ -648,7 +648,7 @@
 	let savingReferenceID = $state('');
 
 	/** Saves the public words of a comment, never its author, as a Scratchpad reference. */
-	const saveReference = createReferenceSaver(saveNote);
+	const saveReference = referenceSaver();
 	async function saveCommentReference(item: EngagementItem) {
 		const requestedWorkspaceID = workspaceId;
 		const body = commentReference(requestedWorkspaceID, item);
@@ -1288,6 +1288,7 @@
 								<DropdownMenu.Item
 									class="min-h-9"
 									disabled={savingReferenceID === item.id}
+									reason={savingReferenceID === item.id ? m.common_saving() : undefined}
 									onSelect={() => void saveCommentReference(item)}
 									data-testid={`engagement-save-reference-${item.id}`}
 								>

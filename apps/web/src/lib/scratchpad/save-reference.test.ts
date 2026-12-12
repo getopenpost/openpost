@@ -63,10 +63,22 @@ describe('source capture', () => {
 		);
 	});
 
+	it('limits excerpts by Unicode character after including the title', () => {
+		const saved = postReference('studio', { title: 'T', excerpt: '🍋'.repeat(50000) });
+		expect(Array.from(saved!.source_excerpt!).length).toBe(50000);
+		expect(saved!.source_excerpt!.endsWith('🍋')).toBe(true);
+	});
+	it('saves again when a previously saved reference was deleted', async () => {
+		saveNote.mockResolvedValueOnce({ id: 'removed' }).mockResolvedValueOnce({ id: 'new' });
+		const save = createReferenceSaver(saveNote, async () => false);
+		const body = commentReference('studio', comment)!;
+		await save('comment:1', body);
+		expect(await save('comment:1', body)).toEqual({ id: 'new' });
+	});
 	it('saves a source once across double clicks and repeat clicks', async () => {
 		let finish!: (value: { id: string }) => void;
 		saveNote.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
-		const saveReference = createReferenceSaver(saveNote);
+		const saveReference = createReferenceSaver(saveNote, async () => true);
 		const body = commentReference('studio', comment)!;
 		const first = saveReference('comment:1', body);
 		const second = saveReference('comment:1', body);
@@ -79,7 +91,7 @@ describe('source capture', () => {
 
 	it('lets a failed save be retried', async () => {
 		saveNote.mockRejectedValueOnce(new Error('nope')).mockResolvedValueOnce({ id: 'n2' });
-		const saveReference = createReferenceSaver(saveNote);
+		const saveReference = createReferenceSaver(saveNote, async () => true);
 		const body = commentReference('studio', comment)!;
 		await expect(saveReference('comment:2', body)).rejects.toThrow('nope');
 		expect(await saveReference('comment:2', body)).toEqual({ id: 'n2' });

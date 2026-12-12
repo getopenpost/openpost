@@ -274,6 +274,23 @@ test("mobile sidebar closes with Escape and restores its trigger", async ({ page
   await expect(trigger).toBeFocused();
 });
 
+test("Escape closes mobile contents and returns focus from a section link", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/docs/guides/quickstart");
+  const contents = page.locator("[data-toc-popover]");
+  const trigger = contents.getByRole("button");
+  const panel = contents.locator("[data-toc-popover-content]");
+  await trigger.press("Enter");
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Tab");
+  await expect(panel.getByRole("link").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect(panel).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
 test("phones switch sections from the header and list each section once", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });

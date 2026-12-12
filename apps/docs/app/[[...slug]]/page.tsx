@@ -10,6 +10,8 @@ import { source, documentationIcon } from "@/lib/source";
 import { openapi } from "@/lib/openapi";
 import { operationDocument } from "@/lib/api-document";
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/page";
+import { TOC, TOCProvider } from "fumadocs-ui/layouts/docs/page/slots/toc";
+import { ContentsPopover } from "@/components/contents-popover";
 import {
   DocumentationMarkdownCopyButton as MarkdownCopyButton,
   DocumentationPre,
@@ -61,6 +63,7 @@ export default async function Page({ params }: Props) {
       full={isHome || page.data.full}
       footer={{ enabled: !isHome }}
       tableOfContentPopover={{ enabled: !isHome }}
+      slots={{ toc: { provider: TOCProvider, main: TOC, popover: ContentsPopover } }}
       tabIndex={-1}
     >
       {isHome ? (

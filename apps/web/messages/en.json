@@ -7363,6 +7363,7 @@
 	"accounts_zernio_disconnect_body": "Disconnect {account} from OpenPost. The workspace keeps its Zernio key and other accounts stay connected.",
 	"accounts_zernio_disconnected": "{account} was disconnected from OpenPost.",
 	"accounts_zernio_check_connection": "Check the account and API key in Zernio.",
+	"accounts_zernio_ask_admin": "Ask an instance admin to reconnect this Zernio account.",
 	"inbox_updates_reconnecting": "Inbox updates are reconnecting. Your saved messages remain available.",
 	"messages_new_messages": "New messages",
 	"messages_sent_status": "Sent",

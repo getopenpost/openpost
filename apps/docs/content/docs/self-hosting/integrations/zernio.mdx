@@ -32,9 +32,18 @@ Use a JPEG or PNG up to 8 MB, or an MP4 up to 100 MB. Smaller [account and forma
 
 [WhatsApp Business](/self-hosting/integrations/whatsapp) appears in Messages only. Use direct connections for other formats and importing past posts where supported. Mastodon, Pixelfed, PeerTube, Lemmy and PieFed use direct connections only.
 
+## Create a scoped key
+
+In [Zernio Console → API Keys](https://zernio.com/dashboard/console-api-keys), choose **Create key** and name it for the OpenPost workspace.
+
+1. Choose **Read and write** so OpenPost can publish.
+2. Turn off **All profiles** and select only the profiles this workspace should use.
+3. Turn off **All features**. Enable **Accounts** and **Publishing**. Add **Analytics**, **Engagement** or **Messages** only for the [optional features](#enable-analytics-and-inbox-features) you need. Leave **Admin** and **Billing** off.
+4. Choose **Create key**. Copy the key into OpenPost or your server secret store before closing the dialog.
+
 ## Choose where to keep the key
 
-One key can cover several networks and accounts in one workspace. Connecting the accounts in Zernio comes first. You can skip creating your own developer apps for these destinations.
+One key can cover several networks and accounts in one workspace. You can skip creating your own developer apps for accounts already connected in Zernio.
 
 ### In OpenPost
 

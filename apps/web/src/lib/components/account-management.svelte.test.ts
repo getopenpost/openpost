@@ -6,6 +6,7 @@ import { queryClient } from '#lib/query/client.ts';
 import { auth } from '#lib/stores/auth.ts';
 import { userProfileDefaults } from '#lib/test-fixtures/user-profile.ts';
 import AccountManagement from './account-management.svelte';
+import '../../routes/layout.css';
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -178,6 +179,26 @@ it('keeps native Instagram sign-in options when Zernio is unavailable', async ()
 	await expect
 		.element(page.getByRole('button', { name: /Import from Zernio/ }))
 		.not.toBeInTheDocument();
+});
+
+it('keeps native Instagram sign-in first and all connection choices in view on a small phone', async () => {
+	await page.viewport(320, 568);
+	try {
+		await openInstagram({ native: true });
+		const dialog = page.getByRole('dialog', { name: 'Connect Instagram' });
+		await expect.element(viaZernio()).toBeVisible();
+		await expect
+			.element(dialog.getByRole('button', { name: /Continue with Instagram/ }))
+			.toHaveFocus();
+		await expect
+			.element(dialog.getByRole('button', { name: /Continue with Facebook/ }))
+			.toBeEnabled();
+		const panel = dialog.element();
+		expect(panel.scrollHeight).toBeLessThanOrEqual(panel.clientHeight);
+		expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
+	} finally {
+		await page.viewport(1280, 800);
+	}
 });
 
 it('offers one workspace import alongside native Bluesky sign-in', async () => {
@@ -443,7 +464,11 @@ it('confirms workspace key removal even without active accounts', async () => {
 	expect(onConnected).not.toHaveBeenCalled();
 });
 
-async function openImportedAccount(instanceAdmin: boolean, platform = 'instagram') {
+async function renderImportedAccount(
+	instanceAdmin: boolean,
+	platform = 'instagram',
+	verified = true
+) {
 	const workspace = setupWorkspace(instanceAdmin);
 	const account = {
 		id: 'local',
@@ -451,6 +476,7 @@ async function openImportedAccount(instanceAdmin: boolean, platform = 'instagram
 		platform,
 		account_username: 'orchard',
 		publishing_backend: 'zernio',
+		capability_checked_at: verified ? '2026-12-10T12:00:00Z' : undefined,
 		is_active: true,
 		grant_destination_count: 1
 	};
@@ -477,6 +503,7 @@ async function openImportedAccount(instanceAdmin: boolean, platform = 'instagram
 								auth_mode: 'oauth',
 								status: 'available',
 								configured: true,
+								zernio_configured: instanceAdmin,
 								zernio_available: instanceAdmin
 							}
 						]
@@ -497,12 +524,26 @@ async function openImportedAccount(instanceAdmin: boolean, platform = 'instagram
 		.element(card)
 		.toHaveTextContent(platform === 'x' ? 'X via Zernio' : 'Instagram via Zernio');
 	const actions = card.getByRole('button', { name: /Actions for/ });
-	await actions.click();
-	return { get, remove, actions };
+	return { get, remove, actions, card };
 }
 
+it('offers a connection repair only to the instance admin after a Zernio rejection', async () => {
+	const { card } = await renderImportedAccount(true, 'instagram', false);
+	await card.getByRole('button', { name: 'Reconnect account' }).click();
+	await expect.element(page.getByRole('button', { name: 'Replace key' })).toBeVisible();
+});
+
+it('tells workspace admins who can restore a rejected connection without exposing key actions', async () => {
+	const { card } = await renderImportedAccount(false, 'instagram', false);
+	await expect.element(card).toHaveTextContent(/Ask an instance admin to reconnect/);
+	await expect
+		.element(card.getByRole('button', { name: 'Reconnect account' }))
+		.not.toBeInTheDocument();
+});
+
 it('lets a workspace admin inspect an imported account without disconnecting it', async () => {
-	await openImportedAccount(false);
+	const { actions } = await renderImportedAccount(false);
+	await actions.click();
 	await expect
 		.element(page.getByRole('button', { name: /Import from Zernio/ }))
 		.not.toBeInTheDocument();
@@ -513,7 +554,8 @@ it('lets a workspace admin inspect an imported account without disconnecting it'
 });
 
 it('keeps individual Zernio disconnect separate from key removal and native settings', async () => {
-	const { get, remove, actions } = await openImportedAccount(true, 'x');
+	const { get, remove, actions } = await renderImportedAccount(true, 'x');
+	await actions.click();
 	await expect
 		.element(page.getByRole('menuitem', { name: 'Manage X messaging' }))
 		.not.toBeInTheDocument();

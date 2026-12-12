@@ -11,6 +11,7 @@
 	import DestructiveConfirmDialog from './destructive-confirm-dialog.svelte';
 	import FormField from './form-field.svelte';
 	import InlineNotice from './inline-notice.svelte';
+	import ZernioMark from './zernio-mark.svelte';
 
 	let {
 		workspaceID,
@@ -165,7 +166,10 @@
 		interactOutsideBehavior={pending ? 'ignore' : 'close'}
 	>
 		<Dialog.Header>
-			<Dialog.Title>{m.accounts_zernio_available()}</Dialog.Title>
+			<Dialog.Title class="flex items-center gap-2 pe-9">
+				<ZernioMark />
+				{m.accounts_zernio_available()}
+			</Dialog.Title>
 			<Dialog.Description>
 				{#if candidates}
 					{#if hasChoices}

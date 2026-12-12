@@ -5,35 +5,38 @@
 	import Pause from '@lucide/svelte/icons/pause';
 	import Play from '@lucide/svelte/icons/play';
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
+	import { captures, captureSrcset, type CaptureName } from '../_captures';
 	import { demoVideoUrl } from '../_marketing';
+
+	function responsiveCapture(name: CaptureName) {
+		return {
+			lightSrc: captures[name].light,
+			darkSrc: captures[name].dark,
+			lightSrcset: captureSrcset(name, 'light', 2880),
+			darkSrcset: captureSrcset(name, 'dark', 2880),
+			sizes: '(max-width: 800px) calc(100vw - 32px), 1248px'
+		};
+	}
 
 	const views = [
 		{
 			name: 'Compose',
 			icon: '/assets/brand/features/compose.svg',
-			lightSrc: '/assets/screenshots/main-light.webp',
-			darkSrc: '/assets/screenshots/main-dark.webp',
-			lightSrcset:
-				'/assets/screenshots/main-light-768.webp 768w, /assets/screenshots/main-light-1536.webp 1536w, /assets/screenshots/main-light.webp 2880w',
-			darkSrcset:
-				'/assets/screenshots/main-dark-768.webp 768w, /assets/screenshots/main-dark-1536.webp 1536w, /assets/screenshots/main-dark.webp 2880w',
-			sizes: '(max-width: 800px) calc(100vw - 32px), 1248px',
+			...responsiveCapture('main'),
 			alt: 'OpenPost composer with a draft, six social destinations, and scheduling controls',
 			caption: 'Preview each account’s version before you post.'
 		},
 		{
 			name: 'Image Editor',
 			icon: '/assets/brand/features/image-editor.svg',
-			lightSrc: '/assets/screenshots/image-editor-light.webp',
-			darkSrc: '/assets/screenshots/image-editor-dark.webp',
+			...responsiveCapture('image-editor'),
 			alt: 'OpenPost Image Editor with a tram photo, editable layers, and color controls',
 			caption: 'Build an image from editable layers.'
 		},
 		{
 			name: 'Video Editor',
 			icon: '/assets/brand/features/video-editor.svg',
-			lightSrc: '/assets/screenshots/video-editor-light.webp',
-			darkSrc: '/assets/screenshots/video-editor-dark.webp',
+			...responsiveCapture('video-editor'),
 			alt: 'OpenPost Video Editor with a video preview and multitrack timeline',
 			caption: 'Cut, caption, and finish your video.'
 		},
@@ -77,6 +80,7 @@
 	let reducedMotion = $state(false);
 	let hovered = $state(false);
 	let visible = $state(false);
+	let pageHidden = $state(false);
 	let progress = $state(0);
 	let container: HTMLDivElement;
 	const view = $derived(views[selected]);
@@ -88,6 +92,7 @@
 
 	onMount(() => {
 		ready = true;
+		pageHidden = document.hidden;
 		const motion = matchMedia('(prefers-reduced-motion: reduce)');
 		const updateMotion = () => {
 			reducedMotion = motion.matches;
@@ -98,22 +103,27 @@
 			visible = entry.isIntersecting;
 		});
 		observer.observe(container);
+		return () => {
+			observer.disconnect();
+			motion.removeEventListener('change', updateMotion);
+		};
+	});
+
+	$effect(() => {
+		if (!visible || pageHidden || paused || hovered || reducedMotion) return;
 		let lastTick = performance.now();
 		const timer = window.setInterval(() => {
 			const now = performance.now();
 			const elapsed = now - lastTick;
 			lastTick = now;
-			if (paused || hovered || reducedMotion || !visible || document.hidden) return;
 			progress += elapsed / SLIDE_DURATION_MS;
 			if (progress >= 1) select((selected + 1) % views.length);
 		}, 50);
-		return () => {
-			clearInterval(timer);
-			observer.disconnect();
-			motion.removeEventListener('change', updateMotion);
-		};
+		return () => clearInterval(timer);
 	});
 </script>
+
+<svelte:document onvisibilitychange={() => (pageHidden = document.hidden)} />
 
 <div
 	data-dither-panel

@@ -1,43 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
 	computeImageGeometry,
-	type ImageEditorImageGeometry,
 	imageEditorScreenZoom,
 	imageEditorPixelGrid,
 	OpenPostFabricAdapter,
 	snapImageEditorPoint,
 	snapImageEditorResize
 } from './fabric-adapter';
-import type { ImageEditorDocument, ImageEditorLayer, ImageEditorPage } from './types';
+import { blankImageEditorDocument, defaultImageAdjustments, defaultTransform } from './document';
+import type { ImageEditorLayer } from './types';
 
 // SAFETY: the adapter constructor only stores this element; tests that mount Fabric use browser tests.
 const TEST_CANVAS = {} as HTMLCanvasElement;
-
-function pageFixture(layers: ImageEditorLayer[] = []): ImageEditorPage {
-	return {
-		id: 'page',
-		name: 'Page 1',
-		background_color: '#ffffff',
-		layers
-	};
-}
-
-function documentFixture(page: ImageEditorPage = pageFixture()): ImageEditorDocument {
-	return {
-		schema_version: 1,
-		title: 'Test image',
-		preset_key: 'square',
-		width_px: 1080,
-		height_px: 1080,
-		brand_kit_revision: 0,
-		export_defaults: {
-			format: 'png',
-			quality: 0.9,
-			matte_color: '#ffffff'
-		},
-		pages: [page]
-	};
-}
 
 function adapterInternals<T extends object>(adapter: OpenPostFabricAdapter): T {
 	// SAFETY: named test contracts expose only the adapter members exercised by each focused test.
@@ -68,45 +42,16 @@ function imageLayer(
 		visible: true,
 		locked: false,
 		opacity: 1,
-		transform: {
-			x: 40,
-			y: 80,
-			width,
-			height,
-			rotation: 0,
-			flip_x: false,
-			flip_y: false
-		},
+		transform: defaultTransform(width, height, 40, 80),
 		image: {
 			media_id: 'media-image',
 			source_width: 1920,
 			source_height: 1080,
 			fit,
 			crop: { x: 0, y: 0, width: 1, height: 1 },
-			adjustments: {
-				brightness: 0,
-				contrast: 0,
-				saturation: 0,
-				temperature: 0,
-				tint: 0,
-				vibrance: 0,
-				hue: 0,
-				exposure: 0,
-				highlights: 0,
-				shadows: 0,
-				blur: 0
-			}
+			adjustments: defaultImageAdjustments()
 		}
 	};
-}
-
-interface ImageObjectFixture extends ImageEditorImageGeometry {
-	__imageEditorSourceWidth: number;
-	__imageEditorSourceHeight: number;
-	filters?: never[];
-	set(updates: Partial<ImageObjectFixture>): void;
-	setCoords(): void;
-	applyFilters(): void;
 }
 
 describe('OpenPost Image Editor image geometry', () => {
@@ -174,11 +119,18 @@ describe('OpenPost Image Editor rotation gestures', () => {
 			bindEvents(): void;
 		}
 
-		const page = pageFixture();
+		const document = blankImageEditorDocument({
+			key: 'square',
+			name: 'Square',
+			width_px: 1080,
+			height_px: 1080,
+			default_format: 'png',
+			profiles: []
+		});
 		const adapter = new OpenPostFabricAdapter({
 			canvas: TEST_CANVAS,
-			document: documentFixture(page),
-			page,
+			document,
+			page: document.pages[0],
 			readOnly: false,
 			onSelection: () => undefined,
 			onTransform: () => undefined,

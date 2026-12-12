@@ -88,9 +88,6 @@ export async function renderImageEditorPage(
 		page,
 		readOnly: true,
 		staticCanvas: true,
-		onSelection() {},
-		onTransform() {},
-		onTextChange() {},
 		onMissingMedia() {
 			throw new Error(m.image_editor_export_missing_media());
 		}
@@ -184,10 +181,7 @@ export async function renderImageEditorPreview(
 		page,
 		readOnly: true,
 		staticCanvas: true,
-		renderScale,
-		onSelection() {},
-		onTransform() {},
-		onTextChange() {}
+		renderScale
 	});
 	const finishProfile = startProfileSpan('Image Editor', 'Render preview');
 	try {

@@ -5,7 +5,7 @@ import {
   TOKEN_KEY,
   WORKSPACE_KEY,
   TRANSACTION_KEY,
-} from "../testing/secure-store";
+} from "../../../tests/fixtures/secure-store";
 
 const { values, secureStore, pause, failWrite } = mockSecureStore();
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
-import { mockSecureStore, SERVER_KEY, TOKEN_KEY } from "./testing/secure-store";
+import { mockSecureStore, SERVER_KEY, TOKEN_KEY } from "../../tests/fixtures/secure-store";
 
 const { values, pause, failWrite } = mockSecureStore();
 

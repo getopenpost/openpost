@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { OpenPostQueryError } from "@openpost/query-catalog";
 
 import { createAppBootstrapReader, type AppBootstrapTransport } from "./app-bootstrap-reader";
-import { bootstrap } from "./testing/bootstrap";
+import { bootstrap } from "../../tests/fixtures/bootstrap";
 
 describe("mobile application bootstrap", () => {
   test("uses one request when the server supports application bootstrap", async () => {

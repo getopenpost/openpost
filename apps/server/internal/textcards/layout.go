@@ -3,6 +3,7 @@ package textcards
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"sync"
@@ -99,47 +100,51 @@ func Layout(body, outputProfile string) ([]Page, error) {
 	}
 	height := Height(outputProfile)
 	available := height - 460
-	var lines []line
-	size := 64
-	for ; size >= 36; size -= 4 {
-		lines = wrapText(strings.TrimSpace(body), faces, size, textWidth)
-		if len(lines)*lineHeight(size) <= available {
-			break
+	paragraphs := strings.Split(strings.TrimSpace(body), "\n")
+	for size := 64; size >= 36; size -= 4 {
+		perPage := available / lineHeight(size)
+		limit := perPage
+		if size == 36 {
+			limit *= 10
 		}
+		lines := wrapParagraphs(paragraphs, faces, size, textWidth, limit)
+		if lines == nil {
+			continue
+		}
+		pages := make([]Page, 0, (len(lines)+perPage-1)/perPage)
+		for len(lines) > 0 {
+			count := min(perPage, len(lines))
+			pages = append(pages, Page{lines: lines[:count], size: size, Height: height})
+			lines = lines[count:]
+		}
+		return pages, nil
 	}
-	if size < 36 {
-		size = 36
-	}
-	perPage := max(1, available/lineHeight(size))
-	if len(lines) > perPage*10 {
-		return nil, fmt.Errorf("text needs more than 10 images; remove blank lines or shorten this variant")
-	}
-	pages := make([]Page, 0, (len(lines)+perPage-1)/perPage)
-	for len(lines) > 0 {
-		count := min(perPage, len(lines))
-		pages = append(pages, Page{lines: lines[:count], size: size, Height: height})
-		lines = lines[count:]
-	}
-	if len(pages) == 0 {
-		pages = append(pages, Page{size: size, Height: height})
-	}
-	return pages, nil
+	return nil, fmt.Errorf("text needs more than 10 images; remove blank lines or shorten this variant")
 }
 
 func lineHeight(size int) int { return size * 14 / 10 }
 
 func wrapText(value string, faces fontMap, size, width int) []line {
+	return wrapParagraphs(strings.Split(value, "\n"), faces, size, width, math.MaxInt)
+}
+
+// Each paragraph, even a blank one, needs at least one line. Stop shaping a
+// candidate size as soon as the remaining paragraphs cannot fit.
+func wrapParagraphs(paragraphs []string, faces fontMap, size, width, limit int) []line {
 	var lines []line
-	for _, paragraph := range strings.Split(value, "\n") {
+	var segmenter shaping.Segmenter
+	var shaper shaping.HarfbuzzShaper
+	for i, paragraph := range paragraphs {
+		if len(lines)+len(paragraphs)-i > limit {
+			return nil
+		}
 		if paragraph == "" {
 			lines = append(lines, line{})
 			continue
 		}
 		text := []rune(paragraph)
 		input := shaping.Input{Text: text, RunEnd: len(text), Size: fixed.I(size)}
-		var segmenter shaping.Segmenter
 		inputs := segmenter.Split(input, faces)
-		var shaper shaping.HarfbuzzShaper
 		runs := make(shaping.Line, len(inputs))
 		for i, input := range inputs {
 			runs[i] = shaper.Shape(input)
@@ -148,6 +153,9 @@ func wrapText(value string, faces fontMap, size, width int) []line {
 		var wrapper shaping.LineWrapper
 		wrapper.Prepare(shaping.WrapConfig{Direction: runs[0].Direction}, text, shaping.NewSliceIterator(runs))
 		for {
+			if len(lines) == limit {
+				return nil
+			}
 			wrapped, done := wrapper.WrapNextLine(width)
 			visual := append(shaping.Line(nil), wrapped.Line...)
 			sort.SliceStable(visual, func(i, j int) bool { return visual[i].VisualIndex < visual[j].VisualIndex })

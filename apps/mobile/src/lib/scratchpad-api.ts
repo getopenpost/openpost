@@ -1,4 +1,4 @@
-import { scratchpadQueryOptions, type ScratchpadItem } from "@openpost/query-catalog";
+import type { ScratchpadItem } from "@openpost/query-catalog";
 import {
   api,
   apiRequestIdentityIsCurrent,
@@ -6,19 +6,7 @@ import {
   errorMessage,
   settleApiUnauthorized,
 } from "./api/client";
-import { queryData } from "./query-api";
 import type { ScratchpadInput } from "./scratchpad";
-
-export function scratchpadOptions(workspaceId: string) {
-  return scratchpadQueryOptions(async (query, abortSignal) => {
-    const page = await queryData(abortSignal, "Could not load Scratchpad", (signal) =>
-      api().GET("/scratchpad", { signal, params: { query } }),
-    );
-    if (page.items?.some((item) => item.workspace_id !== workspaceId))
-      throw new Error("These items belong to another Workspace.");
-    return page;
-  }, workspaceId);
-}
 
 export async function writeScratchpad(input: ScratchpadInput, id?: string, startDraft = false) {
   const identity = captureApiRequestIdentity();

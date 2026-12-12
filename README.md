@@ -41,6 +41,15 @@
 </p>
 
 <p align="center">
+  <a href="https://svelte.dev/docs/kit"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/badges/svelte-dark.svg"><img src="./assets/badges/svelte-light.svg" alt="SvelteKit" height="28"></picture></a>
+  <a href="https://www.typescriptlang.org/"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/badges/typescript-dark.svg"><img src="./assets/badges/typescript-light.svg" alt="TypeScript" height="28"></picture></a>
+  <a href="https://go.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/badges/go-dark.svg"><img src="./assets/badges/go-light.svg" alt="Go" height="28"></picture></a>
+  <a href="https://www.postgresql.org/"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/badges/postgresql-dark.svg"><img src="./assets/badges/postgresql-light.svg" alt="PostgreSQL" height="28"></picture></a>
+  <a href="https://expo.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/badges/expo-dark.svg"><img src="./assets/badges/expo-light.svg" alt="Expo" height="28"></picture></a>
+  <a href="https://bun.sh/"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/badges/bun-dark.svg"><img src="./assets/badges/bun-light.svg" alt="Bun" height="28"></picture></a>
+</p>
+
+<p align="center">
   <a href="#openpost-hosted"><strong>Get started</strong></a> ·
   <a href="#self-host"><strong>Self-host</strong></a> ·
   <a href="#what-you-can-do"><strong>Features</strong></a> ·
@@ -111,9 +120,7 @@ Design a carousel, remove a background, or cut footage by editing its transcript
   </picture></a>
 </p>
 
-[Image Editor](https://openpo.st/docs/image-editor) · [Video Editor](https://openpo.st/docs/video-editor) · [Screen recorder](https://openpo.st/docs/video-editor/recorder) · [Media library](https://openpo.st/docs/guides/media-library)
-
-<sub>Footage cut from Lisbon tram videos by jazzcool, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>, via Wikimedia Commons. Photo "Estrela 28" by Terry Kearney, CC0. <a href="./tests/app/fixtures/product-demos/README.md">Sources</a>.</sub>
+[Image Editor](https://openpo.st/docs/image-editor) · [Video Editor](https://openpo.st/docs/video-editor) · [Screen recorder](https://openpo.st/docs/video-editor/recorder) · [Media library](https://openpo.st/docs/guides/media-library) · [Demo credits](./tests/app/fixtures/product-demos/README.md)
 
 ## Supported platforms
 
@@ -237,9 +244,9 @@ Docker Compose runs OpenPost in one container with PostgreSQL and local media st
 Hey, I'm [Rodrigo Dias](https://rgo.pt). I build OpenPost in Porto, Portugal, and teach computer science on YouTube. If something takes too many clicks, tell me where.
 
 <p>
-  <a href="https://www.linkedin.com/in/rodrgds/"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/buttons/follow-linkedin-dark.svg"><img src="./assets/buttons/follow-linkedin-light.svg" alt="Follow Rodrigo on LinkedIn" height="36"></picture></a>
+  <a href="https://url.rgo.pt/linkedin"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/buttons/follow-linkedin-dark.svg"><img src="./assets/buttons/follow-linkedin-light.svg" alt="Follow Rodrigo on LinkedIn" height="36"></picture></a>
   <a href="https://url.rgo.pt/x"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/buttons/follow-x-dark.svg"><img src="./assets/buttons/follow-x-light.svg" alt="Follow Rodrigo on X" height="36"></picture></a>
-  <a href="https://www.youtube.com/@rodrgds"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/buttons/youtube-dark.svg"><img src="./assets/buttons/youtube-light.svg" alt="Watch Rodrigo on YouTube" height="36"></picture></a>
+  <a href="https://url.rgo.pt/youtube"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/buttons/youtube-dark.svg"><img src="./assets/buttons/youtube-light.svg" alt="Watch Rodrigo on YouTube" height="36"></picture></a>
 </p>
 
 ## Community and contributing
@@ -259,7 +266,7 @@ Ask a question on Discord, improve the docs, or send a pull request. For larger 
   </picture>
 </a>
 
-OpenPost uses Go, SvelteKit, and Expo. Start with the [contributing guide](./.github/CONTRIBUTING.md) and [development setup](https://openpo.st/docs/development/setup).
+Start with the [contributing guide](./.github/CONTRIBUTING.md) and [development setup](https://openpo.st/docs/development/setup).
 
 <!-- star-history:start -->
 <picture>

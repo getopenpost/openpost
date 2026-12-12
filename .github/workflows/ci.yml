@@ -371,19 +371,20 @@ jobs:
     name: Canonical frontend build
     needs: plan
     if: needs.plan.outputs.application == 'true'
-    # Matches the browser jobs that run the cgo E2E server built here.
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
         with:
-          go: "true"
-          go-cache-save: "true"
           node: "true"
           turbo-cache-save: "true"
+          posthog: "true"
       - name: Build the canonical application artifact and source maps
         env:
+          # Only postinstall populates the shared cache. The revision-specific
+          # web build travels as frontend-public, never as an install input.
+          TURBO_CACHE: "local:r"
           POSTHOG_SOURCEMAPS_ENABLED: ${{ github.event_name == 'push' && secrets.POSTHOG_PERSONAL_API_KEY != '' && vars.POSTHOG_PROJECT_ID != '' && '1' || '0' }}
           POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
           POSTHOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
@@ -398,8 +399,29 @@ jobs:
           compression-level: 1
           if-no-files-found: error
           retention-days: 14
-      # Browser shards start this one dev-tagged server against the downloaded
-      # frontend-public artifact instead of compiling Go again per shard.
+
+  # The dev server reads frontend-public at runtime. Compile it alongside
+  # the web build on the same Ubuntu version as the browser runners.
+  e2e-server:
+    name: Application browser server
+    needs: plan
+    if: needs.plan.outputs.application == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            /.github/actions/setup/
+            /package.json
+            /apps/server/
+            /apps/cli/go.sum
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/setup
+        with:
+          go: "true"
+          go-cache-save: "true"
+          install: "false"
       - name: Build the E2E server once
         working-directory: apps/server
         run: go build -tags dev -buildvcs=false -o "$RUNNER_TEMP/e2e/openpost-e2e" ./cmd/openpost
@@ -437,6 +459,7 @@ jobs:
         with:
           go: "true"
           node: "true"
+          posthog: "true"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/docs-inputs
@@ -573,8 +596,8 @@ jobs:
 
   browser-app:
     name: Application browser suite (${{ matrix.suite }})
-    needs: [plan, frontend-build]
-    if: ${{ !cancelled() && needs.plan.outputs.application == 'true' && needs.frontend-build.result == 'success' }}
+    needs: [plan, frontend-build, e2e-server]
+    if: ${{ !cancelled() && needs.plan.outputs.application == 'true' && needs.frontend-build.result == 'success' && needs.e2e-server.result == 'success' }}
     permissions:
       actions: read
       contents: read
@@ -648,8 +671,8 @@ jobs:
 
   browser-handoff:
     name: Application tool handoff suite
-    needs: [plan, frontend-build, public-site]
-    if: ${{ !cancelled() && needs.plan.outputs.application == 'true' && needs.frontend-build.result == 'success' && needs.public-site.result == 'success' }}
+    needs: [plan, frontend-build, e2e-server, public-site]
+    if: ${{ !cancelled() && needs.plan.outputs.application == 'true' && needs.frontend-build.result == 'success' && needs.e2e-server.result == 'success' && needs.public-site.result == 'success' }}
     permissions:
       actions: read
       contents: read
@@ -960,7 +983,7 @@ jobs:
 
   image:
     name: Production image (linux/${{ matrix.arch }})
-    needs: [plan, frontend-build]
+    needs: [plan, frontend-build, e2e-server]
     if: needs.plan.outputs.image == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -1115,6 +1138,12 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            /.github/actions/setup/
+            /package.json
+            /scripts/ci-artifacts.mjs
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           install: "false"
@@ -1191,6 +1220,7 @@ jobs:
         hosted-data-plane,
         frontend-tests,
         frontend-build,
+        e2e-server,
         public-site,
         public-site-proof,
         browser-app,

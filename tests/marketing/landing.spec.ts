@@ -66,9 +66,10 @@ test.describe("landing page", () => {
       "href",
       /app\.openpo\.st\/register\?plan=founder/,
     );
-    await expect(
-      page.getByRole("link", { name: "Watch the product tour", exact: true }),
-    ).toHaveAttribute("href", /youtube\.com\/watch/);
+    await expect(page.getByRole("link", { name: "Watch demo", exact: true })).toHaveAttribute(
+      "href",
+      /youtube\.com\/watch/,
+    );
     await page.locator("summary").filter({ hasText: "How does the free trial work?" }).click();
     await expect(
       page.getByRole("region", { name: "A few questions." }).locator("details[open]"),

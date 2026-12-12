@@ -9,9 +9,11 @@
 package config
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -54,14 +56,13 @@ type Config struct {
 	Profiles       map[string]Profile `toml:"profiles"`
 }
 
-// Runtime is the effective resolved view for a single command
-// invocation. It is what every subcommand reads.
 type Runtime struct {
+	Stdout         io.Writer
 	ProfileName    string
 	Profile        Profile
 	Instance       string
 	Workspace      string // resolved name or id; subcommands can pass through to API
-	Token          string // resolved token (from flag, env, or keyring)
+	Token          string // flag or environment only
 	AsJSON         bool
 	Quiet          bool
 	Yes            bool
@@ -70,11 +71,10 @@ type Runtime struct {
 	CredentialPath string
 }
 
-// ctxKey is unexported so other packages can't accidentally collide
-// with our config value in cobra.Command contexts.
 type ctxKey struct{}
 
 func AttachTo(cmd *cobra.Command, cfg *Runtime) {
+	cfg.Stdout = cmd.OutOrStdout()
 	cmd.SetContext(context.WithValue(cmd.Context(), ctxKey{}, cfg))
 }
 
@@ -82,10 +82,8 @@ func FromCommand(cmd *cobra.Command) *Runtime {
 	if cmd == nil || cmd.Context() == nil {
 		return nil
 	}
-	if v, ok := cmd.Context().Value(ctxKey{}).(*Runtime); ok {
-		return v
-	}
-	return nil
+	cfg, _ := cmd.Context().Value(ctxKey{}).(*Runtime)
+	return cfg
 }
 
 // Load resolves precedence, loads the config file from disk, and
@@ -98,46 +96,33 @@ func Load(overrides FlagOverrides) (*Runtime, error) {
 		return nil, err
 	}
 
-	credPath, err := credentialsPath()
+	cfg, err := readConfig(path)
 	if err != nil {
 		return nil, err
 	}
 
-	cfg, err := LoadConfig()
-	if err != nil {
-		return nil, err
-	}
-
-	profileName := pickString(overrides.Profile, os.Getenv("OPENPOST_PROFILE"), cfg.CurrentProfile)
-	if profileName == "" {
-		profileName = "default"
-	}
+	profileName := cmp.Or(overrides.Profile, os.Getenv("OPENPOST_PROFILE"), cfg.CurrentProfile, "default")
 
 	prof, ok := cfg.Profiles[profileName]
-	if !ok && profileName == "default" {
-		// first-run convenience: implicit empty default profile
-		prof = Profile{}
-	} else if !ok {
+	if !ok && profileName != "default" {
 		return nil, fmt.Errorf("profile %q not found in %s", profileName, path)
 	}
 
 	rt := &Runtime{
 		ProfileName:    profileName,
 		Profile:        prof,
-		Instance:       pickString(overrides.Instance, os.Getenv("OPENPOST_INSTANCE"), prof.Instance),
-		Workspace:      pickString(overrides.Workspace, os.Getenv("OPENPOST_WORKSPACE"), firstNonEmpty(prof.WorkspaceName, prof.WorkspaceID)),
-		Token:          pickString(overrides.Token, os.Getenv("OPENPOST_TOKEN"), ""),
+		Instance:       cmp.Or(overrides.Instance, os.Getenv("OPENPOST_INSTANCE"), prof.Instance),
+		Workspace:      cmp.Or(overrides.Workspace, os.Getenv("OPENPOST_WORKSPACE"), prof.WorkspaceName, prof.WorkspaceID),
+		Token:          cmp.Or(overrides.Token, os.Getenv("OPENPOST_TOKEN")),
 		AsJSON:         overrides.AsJSON || envBool("OPENPOST_OUTPUT_JSON") || prof.Output == "json",
 		Quiet:          overrides.Quiet || envBool("OPENPOST_QUIET"),
 		Yes:            overrides.Yes || envBool("OPENPOST_YES"),
 		NoColor:        overrides.NoColor || envBool("OPENPOST_NO_COLOR") || os.Getenv("NO_COLOR") != "",
 		ConfigPath:     path,
-		CredentialPath: credPath,
+		CredentialPath: filepath.Join(filepath.Dir(path), "credentials.json"),
 	}
 
-	if rt.Instance != "" {
-		rt.Instance = strings.TrimRight(rt.Instance, "/")
-	}
+	rt.Instance = strings.TrimRight(rt.Instance, "/")
 	return rt, nil
 }
 
@@ -148,6 +133,10 @@ func LoadConfig() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	return readConfig(path)
+}
+
+func readConfig(path string) (Config, error) {
 	cfg := Config{Profiles: map[string]Profile{}}
 	if data, err := os.ReadFile(path); err == nil {
 		if err := toml.Unmarshal(data, &cfg); err != nil {
@@ -184,40 +173,15 @@ func Save(cfg Config) error {
 	if err := f.Chmod(0600); err != nil {
 		return err
 	}
-	enc := toml.NewEncoder(f)
-	return enc.Encode(cfg)
-}
-
-func pickString(flagVal, envVal, fileVal string) string {
-	if flagVal != "" {
-		return flagVal
-	}
-	if envVal != "" {
-		return envVal
-	}
-	return fileVal
-}
-
-func firstNonEmpty(vals ...string) string {
-	for _, v := range vals {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
+	return toml.NewEncoder(f).Encode(cfg)
 }
 
 func envBool(key string) bool {
 	v := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
-	if v == "" {
-		return false
-	}
-	b, err := strconv.ParseBool(v)
-	return err == nil && b
+	b, _ := strconv.ParseBool(v)
+	return b
 }
 
-// configPath returns ~/.config/openpost/config.toml, honouring
-// XDG_CONFIG_HOME and Windows equivalents.
 func configPath() (string, error) {
 	if dir := os.Getenv("OPENPOST_CONFIG_DIR"); dir != "" {
 		return filepath.Join(dir, "config.toml"), nil
@@ -229,17 +193,4 @@ func configPath() (string, error) {
 	return filepath.Join(base, "openpost", "config.toml"), nil
 }
 
-// credentialsPath is the insecure-storage fallback for tokens.
-func credentialsPath() (string, error) {
-	if dir := os.Getenv("OPENPOST_CONFIG_DIR"); dir != "" {
-		return filepath.Join(dir, "credentials.json"), nil
-	}
-	base, err := os.UserConfigDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(base, "openpost", "credentials.json"), nil
-}
-
-// Platform is exposed for diagnostics.
 func Platform() string { return runtime.GOOS + "/" + runtime.GOARCH }

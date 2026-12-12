@@ -1,11 +1,6 @@
 package api
 
-import (
-	"context"
-	"net/http"
-	"net/url"
-	"strconv"
-)
+import "context"
 
 type Job struct {
 	ID            string `json:"id"`
@@ -29,22 +24,7 @@ type ListJobsInput struct {
 }
 
 func (c *Client) ListJobs(ctx context.Context, in ListJobsInput) ([]Job, error) {
-	v := url.Values{}
-	if in.Status != "" {
-		v.Set("status", in.Status)
-	}
-	if in.Limit > 0 {
-		v.Set("limit", strconv.Itoa(in.Limit))
-	}
-	if in.Offset > 0 {
-		v.Set("offset", strconv.Itoa(in.Offset))
-	}
-	if in.WorkspaceID != "" {
-		v.Set("workspace_id", in.WorkspaceID)
-	}
-	path := "/api/v1/jobs"
-	if encoded := v.Encode(); encoded != "" {
-		path += "?" + encoded
-	}
-	return doJSONSlice[Job](ctx, c, http.MethodGet, path, nil)
+	return getList[Job](ctx, c, "/api/v1/jobs", listQuery(in.Limit, in.Offset, map[string]string{
+		"status": in.Status, "workspace_id": in.WorkspaceID,
+	}))
 }

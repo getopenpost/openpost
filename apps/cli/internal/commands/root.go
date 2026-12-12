@@ -12,16 +12,7 @@ import (
 func NewRoot(version string) *cobra.Command {
 	api.SetVersion(version)
 
-	var (
-		profileName string
-		instance    string
-		workspace   string
-		token       string
-		asJSON      bool
-		quiet       bool
-		yes         bool
-		noColor     bool
-	)
+	var flags config.FlagOverrides
 
 	root := &cobra.Command{
 		Use:           "openpost",
@@ -31,16 +22,7 @@ func NewRoot(version string) *cobra.Command {
 		SilenceErrors: true,
 		Version:       version,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := config.Load(config.FlagOverrides{
-				Profile:   profileName,
-				Instance:  instance,
-				Workspace: workspace,
-				Token:     token,
-				AsJSON:    asJSON,
-				Quiet:     quiet,
-				Yes:       yes,
-				NoColor:   noColor,
-			})
+			cfg, err := config.Load(flags)
 			if err != nil {
 				return err
 			}
@@ -51,14 +33,14 @@ func NewRoot(version string) *cobra.Command {
 	root.SetVersionTemplate("openpost {{.Version}}\n")
 
 	pf := root.PersistentFlags()
-	pf.StringVar(&profileName, "profile", "", "profile name from config (default: $OPENPOST_PROFILE or 'default')")
-	pf.StringVar(&instance, "instance", "", "OpenPost instance URL (default: profile or $OPENPOST_INSTANCE)")
-	pf.StringVar(&workspace, "workspace", "", "workspace name or ID (default: profile or $OPENPOST_WORKSPACE)")
-	pf.StringVar(&token, "token", "", "API token override (default: keyring or $OPENPOST_TOKEN)")
-	pf.BoolVar(&asJSON, "json", false, "emit machine-readable JSON instead of tables/prose")
-	pf.BoolVar(&quiet, "quiet", false, "suppress non-error output")
-	pf.BoolVar(&yes, "yes", false, "skip interactive confirmations")
-	pf.BoolVar(&noColor, "no-color", false, "disable ANSI colors")
+	pf.StringVar(&flags.Profile, "profile", "", "profile name from config (default: $OPENPOST_PROFILE or 'default')")
+	pf.StringVar(&flags.Instance, "instance", "", "OpenPost instance URL (default: profile or $OPENPOST_INSTANCE)")
+	pf.StringVar(&flags.Workspace, "workspace", "", "workspace name or ID (default: profile or $OPENPOST_WORKSPACE)")
+	pf.StringVar(&flags.Token, "token", "", "API token override (default: keyring or $OPENPOST_TOKEN)")
+	pf.BoolVar(&flags.AsJSON, "json", false, "emit machine-readable JSON instead of tables/prose")
+	pf.BoolVar(&flags.Quiet, "quiet", false, "suppress non-error output")
+	pf.BoolVar(&flags.Yes, "yes", false, "skip interactive confirmations")
+	pf.BoolVar(&flags.NoColor, "no-color", false, "disable ANSI colors")
 
 	root.AddCommand(newAuthCmd())
 	root.AddCommand(newInstanceCmd())

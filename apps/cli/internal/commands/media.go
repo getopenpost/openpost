@@ -1,7 +1,6 @@
 package commands
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -10,7 +9,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/openpost/cli/internal/accountpicker"
 	"github.com/openpost/cli/internal/api"
 )
 
@@ -39,26 +37,18 @@ func newMediaUpdateCmd() *cobra.Command {
 			if !cmd.Flags().Changed("alt") {
 				return fmt.Errorf("--alt is required; pass an empty value to clear alt text")
 			}
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}
 			if err := client.UpdateMedia(cmd.Context(), args[0], altText); err != nil {
 				return err
 			}
-			if cfg.AsJSON {
-				return printerFrom(cfg).PrintJSON(map[string]string{
-					"id":       args[0],
-					"alt_text": altText,
-					"status":   "updated",
-				})
-			}
-			printerFrom(cfg).Printf("Updated alt text for media %s.", args[0])
-			return nil
+			return printerFrom(cfg).Resultf(map[string]string{
+				"id":       args[0],
+				"alt_text": altText,
+				"status":   "updated",
+			}, "Updated alt text for media %s.", args[0])
 		},
 	}
 	cmd.Flags().StringVar(&altText, "alt", "", "alt text; pass an empty value to clear it")
@@ -71,11 +61,7 @@ func newMediaUsageCmd() *cobra.Command {
 		Short: "List content that uses a media attachment",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -113,15 +99,7 @@ func newMediaStorageCmd() *cobra.Command {
 		Short: "Show media storage usage",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
-			if err != nil {
-				return err
-			}
-			workspaceID, err := activeWorkspaceID(cmd, client)
+			cfg, client, workspaceID, err := workspaceRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -129,11 +107,7 @@ func newMediaStorageCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			p := printerFrom(cfg)
-			if cfg.AsJSON {
-				return p.PrintJSON(storage)
-			}
-			p.Table(
+			return printerFrom(cfg).ResultTable(storage,
 				[]string{"USED BYTES", "ASSETS", "INTERNAL BYTES", "LIMIT BYTES", "DIRECT UPLOAD"},
 				[][]string{{
 					strconv.FormatInt(storage.UsedBytes, 10),
@@ -143,7 +117,6 @@ func newMediaStorageCmd() *cobra.Command {
 					yesNo(storage.DirectUploadSupported),
 				}},
 			)
-			return nil
 		},
 	}
 }
@@ -153,9 +126,7 @@ func newMediaDeleteCmd() *cobra.Command {
 		"delete <media-id>",
 		"Delete an unused media attachment",
 		"media",
-		func(ctx context.Context, client *api.Client, id string) error {
-			return client.DeleteMedia(ctx, id)
-		},
+		(*api.Client).DeleteMedia,
 	)
 }
 
@@ -167,15 +138,7 @@ func newMediaUploadCmd() *cobra.Command {
 		Short: "Upload a media file",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
-			if err != nil {
-				return err
-			}
-			workspaceID, err := activeWorkspaceID(cmd, client)
+			cfg, client, workspaceID, err := workspaceRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -191,16 +154,11 @@ func newMediaUploadCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			p := printerFrom(cfg)
-			if cfg.AsJSON {
-				return p.PrintJSON(media)
-			}
-			p.Table([]string{"ID", "URL", "ALT"}, [][]string{{
+			return printerFrom(cfg).ResultTable(media, []string{"ID", "URL", "ALT"}, [][]string{{
 				media.ID,
 				media.URL,
 				emptyDash(media.AltText),
 			}})
-			return nil
 		},
 	}
 	cmd.Flags().StringVar(&altText, "alt", "", "alt text for the uploaded media")
@@ -215,15 +173,7 @@ func newMediaListCmd() *cobra.Command {
 		Short: "List media attachments",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
-			if err != nil {
-				return err
-			}
-			workspaceID, err := activeWorkspaceID(cmd, client)
+			cfg, client, workspaceID, err := workspaceRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -231,26 +181,15 @@ func newMediaListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			p := printerFrom(cfg)
-			if cfg.AsJSON {
-				return p.PrintJSON(media)
-			}
-			if len(media) == 0 {
-				p.Printf("No media has been uploaded for this workspace.")
-				return nil
-			}
-			rows := make([][]string, 0, len(media))
-			for _, item := range media {
-				rows = append(rows, []string{
+			return printList(cfg, media, []string{"ID", "FILENAME", "SIZE", "ALT", "CREATED"}, "No media has been uploaded for this workspace.", func(item api.MediaListItem) []string {
+				return []string{
 					item.ID,
 					emptyDash(item.OriginalFilename),
 					strconv.FormatInt(item.Size, 10),
 					emptyDash(item.AltText),
 					emptyDash(item.CreatedAt),
-				})
-			}
-			p.Table([]string{"ID", "FILENAME", "SIZE", "ALT", "CREATED"}, rows)
-			return nil
+				}
+			})
 		},
 	}
 	cmd.Flags().IntVar(&limit, "limit", 0, "maximum number of media items to return")
@@ -264,18 +203,11 @@ func newMediaPrepareCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		accounts, err := client.ListAccounts(cmd.Context(), workspaceID)
+		ids, _, err := resolveAccounts(cmd, client, workspaceID, []string{account})
 		if err != nil {
 			return err
 		}
-		ids, err := accountpicker.Resolve(workspaceID, []string{account}, accounts)
-		if err != nil {
-			return err
-		}
-		input := api.PrepareMediaImageInput{AccountID: ids[0], OutputProfile: format}
-		if cmd.Flags().Changed("alt") {
-			input.AltText = &alt
-		}
+		input := api.PrepareMediaImageInput{AccountID: ids[0], OutputProfile: format, AltText: changedFlag(cmd, "alt", alt)}
 		if strings.TrimSpace(settingsFile) != "" {
 			data, err := contentFromFlags("", settingsFile)
 			if err != nil {
@@ -289,11 +221,7 @@ func newMediaPrepareCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		if cfg.AsJSON {
-			return printerFrom(cfg).PrintJSON(result)
-		}
-		printerFrom(cfg).Printf("Ready image copy: %s. Attach this media ID explicitly. Original retained.", result.Media.ID)
-		return nil
+		return printerFrom(cfg).Resultf(result, "Ready image copy: %s. Attach this media ID explicitly. Original retained.", result.Media.ID)
 	}}
 	cmd.Flags().StringVar(&account, "account", "", "Connected account ID or slug")
 	cmd.Flags().StringVar(&format, "output-profile", "", "Explicit destination format from capabilities")

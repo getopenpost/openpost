@@ -1,20 +1,4 @@
-// Package schedule parses human-friendly --schedule inputs and returns
-// a time.Time in the user's resolved timezone.
-//
-// The precedence for choosing a timezone on ambiguous input is:
-//  1. explicit offset/zone in the string itself (e.g. "tomorrow 2pm Europe/Lisbon" or RFC3339 with offset)
-//  2. --timezone flag supplied to the command
-//  3. workspace timezone (caller passes it in Options.WorkspaceTimezone)
-//  4. profile timezone (config)
-//  5. local machine timezone (last-resort fallback)
-//
-// Ambiguous input is treated as an error rather than a silent guess:
-//   - "tomorrow"        → error (no time)
-//   - "2pm"             → today at 14:00 if future, else tomorrow at 14:00
-//   - "03/04/2026 ..."  → parsed as day-first (DD/MM/YYYY) and a warning printed
-//
-// The parser is intentionally conservative: for a CLI that controls
-// real posts, an unexplained guess is worse than a clear error.
+// Package schedule parses CLI schedule input in the workspace or profile timezone.
 package schedule
 
 import (
@@ -28,7 +12,6 @@ import (
 	"github.com/markusmobius/go-dateparser"
 )
 
-// Options is the input to Parse.
 type Options struct {
 	Now               time.Time      // when the user typed it (for "2pm")
 	DefaultLocation   *time.Location // flag or profile timezone
@@ -36,7 +19,6 @@ type Options struct {
 	AllowPast         bool           // permit times in the past (for testing/back-dating)
 }
 
-// Result is the output of Parse.
 type Result struct {
 	Time     time.Time
 	Source   string // "absolute" | "natural" | "alias"
@@ -44,14 +26,6 @@ type Result struct {
 	Warning  string
 }
 
-// Pre-defined aliases. "now" schedules for the next minute so it ends
-// up in the same publish-at-time slot as "schedule for now".
-var aliases = map[string]time.Duration{
-	"now":   0,
-	"draft": -1, // sentinel: caller interprets as "no schedule" (omits scheduled_at)
-}
-
-// RFC3339 with offset is the strictest; try it first.
 var rfc3339 = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:?\d{2})$`)
 
 // Parse resolves the input. Returns an error for unparseable or
@@ -62,13 +36,10 @@ func Parse(input string, opts Options) (Result, error) {
 		return Result{}, errors.New("empty schedule string")
 	}
 
-	// 1) Draft sentinel: caller should treat as no schedule.
-	if _, ok := aliases[strings.ToLower(input)]; ok && strings.ToLower(input) == "draft" {
+	if strings.ToLower(input) == "draft" {
 		return Result{Source: "alias", Original: input}, nil
 	}
 
-	// 2) "now" → the next 1-minute boundary from now (so a publish
-	// worker can pick it up on its next tick).
 	if strings.EqualFold(input, "now") {
 		now := opts.Now
 		if now.IsZero() {
@@ -77,19 +48,21 @@ func Parse(input string, opts Options) (Result, error) {
 		return Result{Time: now.Truncate(time.Minute).Add(time.Minute), Source: "alias", Original: input}, nil
 	}
 
-	// 3) Strict RFC3339.
+	result := func(t time.Time, source string) (Result, error) {
+		if !opts.AllowPast && !opts.Now.IsZero() && t.Before(opts.Now) {
+			return Result{}, fmt.Errorf("scheduled time %s is in the past", t.Format(time.RFC3339))
+		}
+		return Result{Time: t, Source: source, Original: input}, nil
+	}
+
 	if rfc3339.MatchString(input) {
 		t, err := time.Parse(time.RFC3339, input)
 		if err != nil {
 			return Result{}, fmt.Errorf("invalid RFC3339 timestamp: %w", err)
 		}
-		if !opts.AllowPast && t.Before(opts.Now) && !opts.Now.IsZero() {
-			return Result{}, fmt.Errorf("scheduled time %s is in the past", t.Format(time.RFC3339))
-		}
-		return Result{Time: t, Source: "absolute", Original: input}, nil
+		return result(t, "absolute")
 	}
 
-	// 4) Common absolute formats (no timezone — use resolved loc).
 	absoluteLayouts := []string{
 		"2006-01-02 15:04",
 		"2006-01-02 15:04:05",
@@ -102,21 +75,14 @@ func Parse(input string, opts Options) (Result, error) {
 	loc := pickLocation(opts)
 	for _, layout := range absoluteLayouts {
 		if t, err := time.ParseInLocation(layout, input, loc); err == nil {
-			if !opts.AllowPast && t.Before(opts.Now) && !opts.Now.IsZero() {
-				return Result{}, fmt.Errorf("scheduled time %s is in the past", t.Format(time.RFC3339))
-			}
-			return Result{Time: t, Source: "absolute", Original: input}, nil
+			return result(t, "absolute")
 		}
 	}
 
 	if t, ok := parseNextWeekday(input, opts.Now, loc); ok {
-		if !opts.AllowPast && t.Before(opts.Now) && !opts.Now.IsZero() {
-			return Result{}, fmt.Errorf("scheduled time %s is in the past", t.Format(time.RFC3339))
-		}
-		return Result{Time: t, Source: "natural", Original: input}, nil
+		return result(t, "natural")
 	}
 
-	// 5) Natural-language: "tomorrow 2pm", "in 3 hours", "next monday 9am".
 	cfg := &dateparser.Configuration{
 		CurrentTime:         opts.Now,
 		DefaultTimezone:     loc,
@@ -126,17 +92,11 @@ func Parse(input string, opts Options) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("could not parse %q: %w", input, err)
 	}
-	t := parsed.Time
-
-	// "tomorrow" with no time is a common mistake: reject it.
 	if lower := strings.ToLower(input); lower == "tomorrow" || lower == "today" {
 		return Result{}, fmt.Errorf("%q has no time; use something like --schedule \"%s 2pm\"", input, lower)
 	}
 
-	if !opts.AllowPast && t.Before(opts.Now) && !opts.Now.IsZero() {
-		return Result{}, fmt.Errorf("scheduled time %s is in the past", t.Format(time.RFC3339))
-	}
-	return Result{Time: t, Source: "natural", Original: input}, nil
+	return result(parsed.Time, "natural")
 }
 
 func pickLocation(opts Options) *time.Location {
@@ -154,7 +114,7 @@ func pickLocation(opts Options) *time.Location {
 var nextWeekday = regexp.MustCompile(`(?i)^next\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$`)
 
 func parseNextWeekday(input string, now time.Time, loc *time.Location) (time.Time, bool) {
-	m := nextWeekday.FindStringSubmatch(strings.TrimSpace(input))
+	m := nextWeekday.FindStringSubmatch(input)
 	if m == nil {
 		return time.Time{}, false
 	}

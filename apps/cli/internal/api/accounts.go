@@ -41,7 +41,7 @@ type UpdateAccountInput struct {
 }
 
 func (c *Client) ListAccounts(ctx context.Context, workspaceID string) ([]SocialAccount, error) {
-	return doJSONSlice[SocialAccount](ctx, c, http.MethodGet, "/api/v1/accounts?workspace_id="+url.QueryEscape(workspaceID), nil)
+	return getList[SocialAccount](ctx, c, "/api/v1/accounts", url.Values{"workspace_id": {workspaceID}})
 }
 
 func (c *Client) UpdateAccount(ctx context.Context, accountID string, in UpdateAccountInput) (*SocialAccount, error) {

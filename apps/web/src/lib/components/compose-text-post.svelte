@@ -679,9 +679,9 @@
 	const textCardResults = new SvelteMap<string, TextCardResult>();
 	let textCardNoticeDismissed = $state(false);
 	let savedCardPreviews = $state<Record<string, TextCardResult>>({});
-	// Renditions whose stored text-card images back savedCardPreviews. Kept so
-	// the preview keys can be recomputed once capability defaults resolve.
-	let savedCardRenditions: Publication['renditions'] | undefined;
+	// Preserve authored destinations and rebuild text-card previews when the
+	// account capabilities arrive after the draft.
+	let savedRenditions: Publication['renditions'] | undefined;
 	let segmentSettingsByPost = $state<Record<string, Record<string, ComposerSettings>>>({});
 	let mediaSettingsByAccount = $state<Record<string, Record<string, ComposerSettings>>>({});
 	let mediaPickerOpen = $state(false);
@@ -1702,7 +1702,7 @@
 	// publications still match the preview request key.
 	function refreshSavedTextCardPreviews(): void {
 		const previews: Record<string, TextCardResult> = {};
-		for (const rendition of savedCardRenditions ?? []) {
+		for (const rendition of savedRenditions ?? []) {
 			const account = selectedAccounts.find(
 				(candidate) => candidate.id === rendition.social_account_id
 			);
@@ -2495,6 +2495,7 @@
 		reviewState = publication.review_state ?? '';
 		lastInitializedPublicationId = publication.id;
 		selectedWorkspaceId = publication.workspace_id;
+		savedRenditions = publication.renditions;
 		selectedAccountIds = (publication.renditions ?? []).map(
 			(rendition) => rendition.social_account_id
 		);
@@ -2567,7 +2568,6 @@
 		hydrateCanonicalSettings(publication);
 		if ((publication.renditions ?? []).length === 0)
 			await applyDefaultSocialSet(publication.workspace_id);
-		savedCardRenditions = publication.renditions;
 		refreshSavedTextCardPreviews();
 		if (resolveAfter) await capabilityResolver.resolveCapabilities();
 		lastSavedSnapshot = getSaveSnapshot();
@@ -2946,19 +2946,24 @@
 				return;
 			}
 
-			const nextAccounts = data.filter((account) => account.platform !== 'whatsapp');
-			const nextCompatibleAccounts = nextAccounts;
-			accounts = nextAccounts;
+			// A full draft save replaces all variants. Keep an existing invalid
+			// variant visible until the author removes it, but never default to it.
+			accounts = data.filter(
+				(account) =>
+					account.platform !== 'whatsapp' ||
+					(selectionToPreserve?.includes(account.id) &&
+						savedRenditions?.some((row) => row.social_account_id === account.id))
+			);
 			if (selectionToPreserve && selectionToPreserve.length > 0) {
-				const validIds = nextCompatibleAccounts.map((account) => account.id);
+				const validIds = accounts.map((account) => account.id);
 				selectedAccountIds = selectionToPreserve.filter((id) => validIds.includes(id));
 				if (announceSelection && selectedAccountIds.length === selectionToPreserve.length) {
 					onHandoffSelected?.();
 				}
 			} else {
-				selectedAccountIds = nextCompatibleAccounts.map((account) => account.id);
+				selectedAccountIds = accounts.map((account) => account.id);
 			}
-			sanitizeSelectedAccounts(nextCompatibleAccounts);
+			sanitizeSelectedAccounts(accounts);
 		} catch (e) {
 			if (
 				composerDestroyed ||
@@ -3327,7 +3332,7 @@
 			publicationId = savedPublicationId;
 			revision = saved.revision;
 			reviewState = saved.review_state ?? '';
-			savedCardRenditions = saved.renditions;
+			savedRenditions = saved.renditions;
 			refreshSavedTextCardPreviews();
 			draftConflict = null;
 			lastSavedSnapshot = snapshot;
@@ -3505,7 +3510,7 @@
 		publicationId = saved.id;
 		revision = saved.revision;
 		reviewState = saved.review_state ?? '';
-		savedCardRenditions = saved.renditions;
+		savedRenditions = saved.renditions;
 		refreshSavedTextCardPreviews();
 		lastSavedSnapshot = getSaveSnapshot();
 		draftConflict = null;

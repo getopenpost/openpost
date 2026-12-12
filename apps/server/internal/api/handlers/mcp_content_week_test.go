@@ -84,3 +84,42 @@ func TestMCPContentWeekJoinsPlansDraftsAndPosts(t *testing.T) {
 	_, message := mcpToolFailure(t, mcpCallOperation(t, srv, "full", "viewer", "get_content_week", map[string]any{"workspace_id": "ws-1", "start_date": "2027-01-04"}))
 	require.Contains(t, message, "edit access")
 }
+
+func TestMCPContentWeekRespectsAccountGrants(t *testing.T) {
+	t.Parallel()
+	srv := newMCPTestServer(t)
+	seedFKInstallation(t, srv.db)
+	ctx := t.Context()
+	_, err := srv.db.NewInsert().Model(&models.ExternalAppWorkspaceGrant{InstallationID: "installation-1", WorkspaceID: "ws-1"}).Exec(ctx)
+	require.NoError(t, err)
+	srv.handler.auth = mcpScopeAuthenticator{
+		"full":    {UserID: "user-1", WorkspaceID: "ws-1", Scope: "mcp:full"},
+		"limited": {UserID: "user-1", WorkspaceID: "ws-1", Scope: "mcp:full", InstallationID: "installation-1"},
+	}
+	call := func(token, name string, args map[string]any) map[string]any {
+		t.Helper()
+		return mcpStructuredContent(t, mcpCallOperation(t, srv, token, name, name, args))
+	}
+	created := call("full", "create_post", map[string]any{"workspace_id": "ws-1", "content_profile": "short_text", "source_text": "Release", "social_account_ids": []string{"account-1"}})
+	id := created["post"].(map[string]any)["id"].(string)
+	_, err = srv.db.NewUpdate().Model((*models.Publication)(nil)).Set("status = ?", models.PublicationStatusFailed).Set("scheduled_at = ?", time.Date(2027, 1, 6, 12, 0, 0, 0, time.UTC)).Where("id = ?", id).Exec(ctx)
+	require.NoError(t, err)
+	_, err = srv.db.NewUpdate().Model((*models.Rendition)(nil)).Set("status = ?", models.RenditionStatusFailed).Where("publication_id = ?", id).Exec(ctx)
+	require.NoError(t, err)
+	week := func(token string) map[string]any {
+		t.Helper()
+		posts := call(token, "get_content_week", map[string]any{"workspace_id": "ws-1", "start_date": "2027-01-04"})["failed"].([]any)
+		require.Len(t, posts, 1)
+		return posts[0].(map[string]any)
+	}
+	require.EqualValues(t, 1, week("full")["failed_variant_count"])
+	require.NotContains(t, week("limited"), "failed_variant_count")
+	list := call("limited", "list_posts", map[string]any{"workspace_id": "ws-1"})["posts"].([]any)
+	require.Len(t, list, 1)
+	require.EqualValues(t, 0, list[0].(map[string]any)["failed_variant_count"])
+	post := call("limited", "get_post", map[string]any{"post_id": id, "detail": "summary"})["post"].(map[string]any)
+	require.EqualValues(t, 0, post["failed_variant_count"])
+	_, err = srv.db.NewInsert().Model(&models.ExternalAppAccountGrant{InstallationID: "installation-1", WorkspaceID: "ws-1", SocialAccountID: "account-1"}).Exec(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, week("limited")["failed_variant_count"])
+}

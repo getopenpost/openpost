@@ -34,19 +34,12 @@ function registrationHash(seed: string): number {
   return hash;
 }
 
-function registrationClientIP(seed: string): string {
-  const hash = registrationHash(seed);
-  return `198.18.${(hash >>> 8) & 255}.${hash & 255 || 1}`;
-}
-
-function registrationUsername(seed: string): string {
-  return `e2e-${registrationHash(seed).toString(36)}`;
-}
-
 export async function registerUser(request: APIRequestContext, email: string) {
+  const hash = registrationHash(email);
+  const clientIP = `198.18.${(hash >>> 8) & 255}.${hash & 255 || 1}`;
   const register = await request.post("/api/v1/auth/register", {
-    headers: { "X-Forwarded-For": registrationClientIP(email) },
-    data: { email, username: registrationUsername(email), password },
+    headers: { "X-Forwarded-For": clientIP },
+    data: { email, username: `e2e-${hash.toString(36)}`, password },
   });
   if (!register.ok()) {
     throw new Error(`registration failed with ${register.status()}: ${await register.text()}`);
@@ -151,18 +144,20 @@ export async function createPublication(
 }
 
 export async function authenticatePage(page: Page, token: string) {
-  await page.context().addCookies([
-    {
-      name: "openpost_session",
-      value: token,
-      domain: "127.0.0.1",
-      path: "/",
-      httpOnly: true,
-      sameSite: "Lax",
-    },
+  await Promise.all([
+    page.context().addCookies([
+      {
+        name: "openpost_session",
+        value: token,
+        domain: "127.0.0.1",
+        path: "/",
+        httpOnly: true,
+        sameSite: "Lax",
+      },
+    ]),
+    // Most suites exercise the composer at `/`. Posts entry has its own coverage.
+    page.addInitScript(() => localStorage.setItem("openpost-landing", "compose")),
   ]);
-  // Most suites exercise the composer at `/`. Posts entry has its own coverage.
-  await page.addInitScript(() => localStorage.setItem("openpost-landing", "compose"));
 }
 
 export function composerDestinations(page: Page) {

@@ -33,7 +33,7 @@
 	import { queryClient } from '#lib/query/client.ts';
 	import Disclosure from '#lib/components/disclosure.svelte';
 
-	type FeedbackCategory = 'bug' | 'idea' | 'question';
+	type FeedbackCategory = 'bug' | 'idea';
 	// Send feedback first freezes the page as a picture, then lets the person
 	// drag over the part they mean, and only then opens the form. Nothing
 	// leaves the browser until they send it.
@@ -54,7 +54,6 @@
 	let includeScreenshot = $state(false);
 	let screenshotDataURL = $state('');
 	let screenshotPreview = $state('');
-	let screenshotBytes = $state(0);
 	let screenshotError = $state('');
 	let includeDiagnostics = $state(false);
 	let diagnosticsPreview = $state<FeedbackDiagnosticsSnapshot | null>(null);
@@ -162,7 +161,6 @@
 		screenshotError = '';
 		screenshotDataURL = encoded.dataURL;
 		screenshotPreview = closeUp(marked, shot, area);
-		screenshotBytes = encoded.bytes;
 		includeScreenshot = true;
 	}
 
@@ -170,7 +168,6 @@
 		includeScreenshot = false;
 		screenshotDataURL = '';
 		screenshotPreview = '';
-		screenshotBytes = 0;
 	}
 
 	function diagnosticsSnapshot() {
@@ -238,13 +235,13 @@
 
 <Dialog.Root open={dialogOpen} onOpenChange={handleOpenChange}>
 	<Dialog.Content
-		class="max-h-[min(90dvh,48rem)] overflow-y-auto sm:max-w-xl"
+		mobileLayout="fullscreen"
+		class="flex flex-col overflow-y-auto sm:max-w-xl"
 		data-feedback-ignore
 		overlayProps={{ 'data-feedback-ignore': '' }}
 	>
 		<Dialog.Header>
 			<Dialog.Title>{m.feedback_open()}</Dialog.Title>
-			<Dialog.Description>{m.feedback_description()}</Dialog.Description>
 		</Dialog.Header>
 		{#if config && feedbackConfigQuery.isError}
 			<InlineNotice
@@ -311,132 +308,112 @@
 			</div>
 		{:else}
 			<form
-				class="space-y-5"
+				class="flex min-h-0 flex-1 flex-col gap-3"
 				onsubmit={(event) => {
 					event.preventDefault();
 					void submit();
 				}}
 			>
-				<p class="rounded-md border bg-muted/35 px-3 py-2 text-sm font-medium">
-					{m.feedback_recipient({ recipient: config.recipient || '' })}
-				</p>
-
-				<fieldset class="space-y-2">
-					<legend class="text-sm font-medium">{m.media_type()}</legend>
+				<div class="-mx-1 min-h-0 space-y-4 overflow-y-auto overscroll-contain px-1 py-1">
 					<RadioGroup.Root
-						class="grid grid-cols-3 gap-2"
+						class="grid grid-cols-2 gap-2"
 						value={category}
 						onValueChange={(value) => (category = value as FeedbackCategory)}
 						aria-label={m.media_type()}
 					>
-						{#each [['bug', m.feedback_category_bug()], ['idea', m.feedback_category_idea()], ['question', m.common_question()]] as option (option[0])}
+						{#each [['bug', m.feedback_category_bug()], ['idea', m.feedback_category_idea()]] as option (option[0])}
 							<label
 								class={[
-									'relative flex min-h-11 cursor-pointer items-center justify-center rounded-md border px-3 text-sm has-[[data-slot=radio-group-item]:focus-visible]:ring-2 has-[[data-slot=radio-group-item]:focus-visible]:ring-ring has-[[data-slot=radio-group-item]:focus-visible]:outline-none',
+									'relative flex min-h-10 cursor-pointer items-center justify-center rounded-md border px-3 text-sm has-[[data-slot=radio-group-item]:focus-visible]:ring-2 has-[[data-slot=radio-group-item]:focus-visible]:ring-ring has-[[data-slot=radio-group-item]:focus-visible]:outline-none',
 									category === option[0] && 'border-primary bg-primary/8 text-primary'
 								]}
 							>
-								<!-- The radio item stays focusable for keyboard users but must not
-									occupy flex layout: twMerge keeps the primitive's size/position
-									classes alongside sr-only, which pushed the label text off-center. -->
 								<RadioGroup.Item
-									class="peer absolute m-0 size-0 border-0 p-0 opacity-0"
+									class="absolute inset-0 m-0 size-full cursor-pointer border-0 p-0 opacity-0 after:hidden"
 									value={option[0]}
 									aria-label={option[1]}
 								/>{option[1]}
 							</label>
 						{/each}
 					</RadioGroup.Root>
-				</fieldset>
 
-				<label class="block space-y-2">
-					<span class="text-sm font-medium">{m.feedback_message()}</span>
 					<Textarea
 						class="min-h-28"
 						bind:value={message}
 						maxlength={config.max_message_characters}
 						placeholder={m.feedback_message_placeholder()}
+						aria-label={m.feedback_message()}
 						required
 					/>
-				</label>
 
-				{#if includeScreenshot && screenshotDataURL}
+					{#if includeScreenshot && screenshotDataURL}
+						<div class="space-y-2">
+							<div class="overflow-hidden rounded-md border bg-muted">
+								<img
+									src={screenshotPreview || screenshotDataURL}
+									alt={m.feedback_screenshot()}
+									class="max-h-[min(21dvh,13rem)] w-full object-contain"
+								/>
+							</div>
+							<div class="flex flex-wrap items-center gap-2">
+								<Button type="button" variant="outline" size="sm" onclick={markAgain}>
+									{m.feedback_mark_again()}
+								</Button>
+								<Button type="button" variant="ghost" size="sm" onclick={clearScreenshot}>
+									{m.feedback_screenshot_remove()}
+								</Button>
+							</div>
+							<p class="text-xs leading-5 text-muted-foreground">
+								{m.feedback_screenshot_privacy()}
+							</p>
+						</div>
+					{:else if shot}
+						<Button type="button" variant="outline" size="sm" onclick={applyScreenshot}>
+							{m.feedback_screenshot()}
+						</Button>
+					{/if}
+					{#if screenshotError}
+						<p class="text-xs text-destructive">{screenshotError}</p>
+					{/if}
+
 					<div class="space-y-2">
-						<div class="overflow-hidden rounded-md border bg-muted">
-							<img
-								src={screenshotPreview || screenshotDataURL}
-								alt={m.feedback_screenshot()}
-								class="max-h-52 w-full object-contain"
+						<label class="flex cursor-pointer items-start gap-3">
+							<Checkbox
+								class="mt-0.5"
+								bind:checked={includeDiagnostics}
+								onCheckedChange={() => {
+									diagnosticsPreview = includeDiagnostics ? diagnosticsSnapshot() : null;
+								}}
 							/>
-						</div>
-						<div class="flex flex-wrap items-center gap-2">
-							<Button type="button" variant="outline" size="sm" onclick={markAgain}>
-								{m.feedback_mark_again()}
-							</Button>
-							<Button type="button" variant="ghost" size="sm" onclick={clearScreenshot}>
-								{m.feedback_screenshot_remove()}
-							</Button>
-							<span class="ms-auto text-xs text-muted-foreground">
-								{Math.ceil(screenshotBytes / 1024)} KB
+							<span>
+								<span class="block text-sm font-medium">{m.feedback_diagnostics()}</span>
+								<span class="mt-0.5 block text-xs leading-5 text-muted-foreground">
+									{#if recentProblems > 0}
+										{m.feedback_diagnostics_recent({ count: recentProblems })}
+									{:else}
+										{m.feedback_diagnostics_summary()}
+									{/if}
+								</span>
 							</span>
-						</div>
-						<p class="text-xs leading-5 text-muted-foreground">
-							{m.feedback_screenshot_privacy()}
-						</p>
+						</label>
+						{#if includeDiagnostics && diagnosticsPreview}
+							<Disclosure
+								summary={m.feedback_diagnostics_preview()}
+								class="ms-7 rounded-md bg-muted/45 p-2 text-xs"
+							>
+								<pre
+									class="mt-2 max-h-40 overflow-auto break-all whitespace-pre-wrap">{JSON.stringify(
+										diagnosticsPreview,
+										null,
+										2
+									)}</pre>
+							</Disclosure>
+						{/if}
 					</div>
-				{:else if shot}
-					<Button type="button" variant="outline" size="sm" onclick={applyScreenshot}>
-						{m.feedback_screenshot()}
-					</Button>
-				{/if}
-				{#if screenshotError}
-					<p class="text-xs text-destructive">{screenshotError}</p>
-				{/if}
 
-				<div class="space-y-3 rounded-md border p-3">
-					<label class="flex cursor-pointer items-start gap-3">
-						<Checkbox
-							class="mt-0.5"
-							bind:checked={includeDiagnostics}
-							onCheckedChange={() => {
-								diagnosticsPreview = includeDiagnostics ? diagnosticsSnapshot() : null;
-							}}
-						/>
-						<span>
-							<span class="block text-sm font-medium">{m.feedback_diagnostics()}</span>
-							<span class="mt-1 block text-xs leading-5 text-muted-foreground">
-								{m.feedback_diagnostics_help()}
-							</span>
-						</span>
-					</label>
-					{#if recentProblems > 0}
-						<p class="text-xs font-medium">
-							{m.feedback_diagnostics_recent({ count: recentProblems })}
-						</p>
-					{/if}
-					<ul class="list-disc space-y-1 ps-5 text-xs text-muted-foreground">
-						{#each config.diagnostic_categories as diagnostic (diagnostic)}
-							<li>{diagnostic}</li>
-						{/each}
-					</ul>
-					{#if includeDiagnostics && diagnosticsPreview}
-						<Disclosure
-							summary={m.feedback_diagnostics_preview()}
-							class="rounded-md bg-muted/45 p-2 text-xs"
-						>
-							<pre
-								class="mt-2 max-h-40 overflow-auto break-all whitespace-pre-wrap">{JSON.stringify(
-									diagnosticsPreview,
-									null,
-									2
-								)}</pre>
-						</Disclosure>
-					{/if}
+					{#if error}<InlineNotice tone="error" message={error} />{/if}
 				</div>
-
-				{#if error}<InlineNotice tone="error" message={error} />{/if}
-
-				<Dialog.Footer>
+				<Dialog.Footer class="shrink-0 flex-row justify-end">
 					<Button type="button" variant="outline" onclick={() => ui.closeFeedback()}>
 						{m.common_cancel()}
 					</Button>

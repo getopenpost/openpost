@@ -19,8 +19,11 @@ test("send feedback marks part of the page before the form opens", async ({ page
       },
     }),
   );
-  let submitted: { screenshot?: { data: string }; diagnostics?: { failed_requests: unknown[] } } =
-    {};
+  let submitted: {
+    category?: string;
+    screenshot?: { data: string };
+    diagnostics?: { failed_requests: unknown[] };
+  } = {};
   await page.route("**/api/v1/feedback", (route) => {
     submitted = route.request().postDataJSON();
     return route.fulfill({
@@ -56,10 +59,25 @@ test("send feedback marks part of the page before the form opens", async ({ page
   await page.keyboard.press("Escape");
   await expect(form).toBeVisible();
 
-  await form.getByRole("textbox").fill("The list jumps when I scroll.");
+  await expect(form.getByRole("radio", { name: "Bug", exact: true })).toBeChecked();
+  await form.getByRole("radio", { name: "Idea", exact: true }).click();
+  await expect(form.getByRole("radio", { name: "Idea", exact: true })).toBeChecked();
+  await form.getByRole("textbox").fill("Remember where I stopped scrolling.");
+  await expect(form.getByRole("textbox")).toBeInViewport({ ratio: 1 });
+
   await form.getByRole("checkbox", { name: /Include diagnostics/ }).click();
-  await form.getByRole("button", { name: "Send report" }).click();
+  const send = form.getByRole("button", { name: "Send report" });
+  await expect(send).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 390, height: 710 });
+  await expect(send).toBeInViewport({ ratio: 1 });
+  await send.click();
   await expect(form.getByText("Report received")).toBeVisible();
+  expect(submitted.category).toBe("idea");
   expect(submitted.screenshot?.data.length).toBeGreaterThan(1000);
   expect(submitted.diagnostics?.failed_requests.length).toBeGreaterThan(0);
+  await form.getByRole("button", { name: "Send another" }).click();
+  await form.getByRole("textbox").fill("A date was missing.");
+  await send.click();
+  await expect(form.getByText("Report received")).toBeVisible();
+  expect(submitted).toEqual({ category: "bug", message: "A date was missing." });
 });

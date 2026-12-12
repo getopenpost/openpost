@@ -1,10 +1,12 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/stretchr/testify/require"
 )
@@ -134,4 +136,35 @@ func TestMCPContentWeekRespectsAccountGrants(t *testing.T) {
 	_, err = srv.db.NewInsert().Model(&models.ExternalAppAccountGrant{InstallationID: "installation-1", WorkspaceID: "ws-1", SocialAccountID: "account-1"}).Exec(ctx)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, week("limited")["failed_variant_count"])
+}
+
+func TestMCPPostReceiptSurvivesAccountGrantReadFailure(t *testing.T) {
+	t.Parallel()
+	srv := newMCPTestServer(t)
+	seedFKInstallation(t, srv.db)
+	ctx := context.WithValue(t.Context(), middleware.InstallationIDKey, "installation-1")
+	_, err := srv.db.NewInsert().Model(&models.ExternalAppWorkspaceGrant{InstallationID: "installation-1", WorkspaceID: "ws-1"}).Exec(ctx)
+	require.NoError(t, err)
+	srv.handler.auth = mcpScopeAuthenticator{"full": {UserID: "user-1", WorkspaceID: "ws-1", Scope: "mcp:full"}}
+	created := mcpStructuredContent(t, mcpCallOperation(t, srv, "full", "create", "create_post", map[string]any{"workspace_id": "ws-1", "content_profile": "short_text", "source_text": "PRIVATE", "social_account_ids": []string{"account-1"}}))
+	id := created["post"].(map[string]any)["id"].(string)
+	// Lose only the grant lookup after the publication was committed.
+	_, err = srv.db.ExecContext(ctx, "ALTER TABLE external_app_account_grants RENAME TO unavailable_grants")
+	require.NoError(t, err)
+	_, readErr := srv.handler.getPublication(ctx, "user-1", map[string]any{"post_id": id})
+	require.NotNil(t, readErr)
+	require.Equal(t, "failed to check account grants", readErr.Message)
+	_, validationErr := srv.handler.mcpPostResult(ctx, "user-1", id, "Post publish validated", "", map[string]any{"dry_run": true})
+	require.NotNil(t, validationErr)
+	for _, job := range []string{"", "job-42"} {
+		result, rpcErr := srv.handler.mcpPostResult(ctx, "user-1", id, "Post changed", job, map[string]any{"detail": "full"})
+		require.Nil(t, rpcErr)
+		require.Equal(t, map[string]any{
+			"post":   map[string]any{"id": id, "committed": true, "details_unavailable": true},
+			"job_id": job,
+		}, result.(map[string]any)["structuredContent"])
+		encoded, err := json.Marshal(result)
+		require.NoError(t, err)
+		require.NotContains(t, string(encoded), "PRIVATE")
+	}
 }

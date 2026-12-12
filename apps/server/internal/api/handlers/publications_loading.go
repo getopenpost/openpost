@@ -19,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/services/publicationauth"
 	publicationservice "github.com/openpost/backend/internal/services/publications"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/textcards"
 	"github.com/uptrace/bun"
 )
 
@@ -112,29 +113,26 @@ func (h *PublicationHandler) loadRenditionSegmentMediaWithDB(
 	db bun.IDB,
 	segmentIDs []string,
 ) (map[string][]MediaSummary, error) {
-	out := map[string][]MediaSummary{}
 	if len(segmentIDs) == 0 {
-		return out, nil
+		return map[string][]MediaSummary{}, nil
 	}
-	var rows []struct {
-		RenditionSegmentID   string `bun:"rendition_segment_id"`
-		Role                 string `bun:"role"`
-		DisplayOrder         int    `bun:"display_order"`
-		AltText              string `bun:"context_alt_text"`
-		ThumbnailTimestampMS int    `bun:"thumbnail_timestamp_ms"`
-		SettingsJSON         string `bun:"settings_json"`
-		models.MediaAttachment
-	}
-	if err := db.NewSelect().
+	query := db.NewSelect().
 		TableExpr("rendition_segment_media AS rsm").
+		Where("rsm.rendition_segment_id IN (?)", bun.List(segmentIDs))
+	return scanRenditionSegmentMedia(ctx, query)
+}
+
+func scanRenditionSegmentMedia(ctx context.Context, query *bun.SelectQuery) (map[string][]MediaSummary, error) {
+	var rows []renditionSegmentMediaListRow
+	if err := query.
 		ColumnExpr("rsm.rendition_segment_id, rsm.role, rsm.display_order, rsm.alt_text AS context_alt_text, rsm.thumbnail_timestamp_ms, rsm.settings_json").
-		ColumnExpr("m.*").
+		ColumnExpr(publicationMediaSummaryColumns).
 		Join("JOIN media_attachments AS m ON m.id = rsm.media_id").
-		Where("rsm.rendition_segment_id IN (?)", bun.List(segmentIDs)).
 		Order("rsm.rendition_segment_id ASC", "rsm.display_order ASC").
 		Scan(ctx, &rows); err != nil {
 		return nil, huma.Error500InternalServerError("failed to load rendition segment media")
 	}
+	out := map[string][]MediaSummary{}
 	for _, row := range rows {
 		item := mediaSummary(
 			row.MediaAttachment,
@@ -143,9 +141,8 @@ func (h *PublicationHandler) loadRenditionSegmentMediaWithDB(
 			row.AltText,
 			row.ThumbnailTimestampMS,
 		)
-		_ = json.Unmarshal([]byte(row.SettingsJSON), &item.Settings)
-		if row.Role == "text_card" {
-			item.Settings = nil
+		if row.Role != textcards.MediaRole {
+			_ = json.Unmarshal([]byte(row.SettingsJSON), &item.Settings)
 		}
 		out[row.RenditionSegmentID] = append(out[row.RenditionSegmentID], item)
 	}

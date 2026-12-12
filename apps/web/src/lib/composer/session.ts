@@ -290,11 +290,10 @@ export class ComposerSession {
 
 	edit(draft: PublicationDraft): void {
 		this.#requireActive();
-		this.#draft = structuredClone(
+		this.#draft =
 			this.#snapshot.publicationId && this.#draft
 				? mergeServerAssignedDraftIdentity(draft, this.#draft)
-				: draft
-		);
+				: structuredClone(draft);
 		this.#draftVersion += 1;
 		this.#patch({ dirty: true, validationIssues: [], error: null });
 	}

@@ -162,9 +162,7 @@ function InboxContent({ workspaceId }: { workspaceId: string }) {
       if (!apiRequestIdentityIsCurrent(identity)) return;
       await queryClient.invalidateQueries({ queryKey: inboxQueryKeys.engagementRoot(workspaceId) });
       if (apiRequestIdentityIsCurrent(identity))
-        setBulkNotice(
-          `${result.updated_count} matching items marked read for everyone in this Workspace.`,
-        );
+        setBulkNotice(`Marked ${result.updated_count} as read for everyone in this Workspace.`);
     } catch (cause) {
       if (apiRequestIdentityIsCurrent(identity))
         setError(cause instanceof Error ? cause.message : "Could not mark comments read");
@@ -183,7 +181,9 @@ function InboxContent({ workspaceId }: { workspaceId: string }) {
     router.push({ pathname: "/inbox/comment/[id]", params: { id: comment.id } });
   }
   const header = (
-    <View style={{ gap: 12, paddingHorizontal: spacing.large, paddingBottom: 12 }}>
+    <View
+      style={{ gap: spacing.small, paddingHorizontal: spacing.large, paddingBottom: spacing.small }}
+    >
       <Segments
         values={[
           { value: "chats", label: "Chats" },
@@ -206,15 +206,26 @@ function InboxContent({ workspaceId }: { workspaceId: string }) {
           clearButtonMode="while-editing"
         />
       ) : null}
-      <InboxStatusTabs
-        values={[
-          { value: "all", label: "All" },
-          { value: "unread", label: "Unread" },
-          { value: "archived", label: "Archived" },
-        ]}
-        selected={filter}
-        onSelect={setFilter}
-      />
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: spacing.small,
+        }}
+      >
+        <InboxStatusTabs
+          values={[
+            { value: "all", label: "All" },
+            { value: "unread", label: "Unread" },
+            { value: "archived", label: "Archived" },
+          ]}
+          selected={filter}
+          onSelect={setFilter}
+        />
+        <AccountFilter accounts={accounts.data ?? []} value={accountId} onChange={setAccountId} />
+      </View>
       {view === "comments" ? (
         <InboxStatusTabs
           values={[
@@ -227,20 +238,20 @@ function InboxContent({ workspaceId }: { workspaceId: string }) {
           onSelect={setKind}
         />
       ) : null}
-      <AccountFilter accounts={accounts.data ?? []} value={accountId} onChange={setAccountId} />
       {accounts.data?.some((account) => account.id === accountId && account.platform === "x") ? (
         <XMessagingRecovery accountId={accountId} workspaceId={workspaceId} />
       ) : null}
       {view === "comments" && canEdit ? (
         <View style={{ gap: 8 }}>
           <Button
-            title="Mark all matching read"
+            title="Mark all matching as read"
             intent="ordinary"
-            disabled={bulkReading}
+            loading={bulkReading}
             onPress={() => void markAllRead()}
           />
-          <BodyText>Read status is shared by everyone in this Workspace.</BodyText>
-          {bulkNotice ? <BodyText accessibilityLiveRegion="polite">{bulkNotice}</BodyText> : null}
+          <BodyText accessibilityLiveRegion="polite">
+            {bulkNotice || "This marks items as read for everyone in this Workspace."}
+          </BodyText>
         </View>
       ) : null}
       {undo && canEdit ? (
@@ -323,8 +334,8 @@ function InboxContent({ workspaceId }: { workspaceId: string }) {
             ) : null}
             <BodyText style={[typography.labelMedium]}>
               {successfulAt
-                ? `Last successful collection: ${new Date(successfulAt).toLocaleString()}. Networks may deliver updates later.`
-                : "No successful collection recorded. Showing stored items."}
+                ? `Last synced ${new Date(successfulAt).toLocaleString()}. Network updates may arrive later.`
+                : "No sync recorded yet. Showing saved items."}
             </BodyText>
           </View>
         }
@@ -344,109 +355,100 @@ function InboxContent({ workspaceId }: { workspaceId: string }) {
                         : "No activity yet"
               }
               body={
-                view === "chats"
-                  ? "Conversations from enabled accounts appear here. Availability depends on the network and account permissions."
-                  : "Comments, incoming mentions and business reviews from enabled accounts appear here."
+                query
+                  ? "Try another name or message."
+                  : accountId || filter !== "all" || (view === "comments" && kind)
+                    ? "Try a different filter."
+                    : view === "chats"
+                      ? "Chats appear here when the network and account allow messaging."
+                      : "Comments, mentions and business reviews appear here."
               }
             />
           ) : null
         }
-        renderItem={({ item }) =>
-          "counterpart_name" in item ? (
-            <SwipeableRow
-              enabled={canEdit}
-              actionLabel={filter === "archived" ? "Reopen" : "Archive"}
-              onAction={() =>
-                void updateArchive("chat", item.id, filter !== "archived", !!item.archived_at)
-              }
-            >
-              <View style={{ paddingHorizontal: spacing.large }}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${item.counterpart_name || item.counterpart_handle}, ${item.unread_count} unread, ${platformLabel(item.platform)}, received by ${accountName(item.social_account_id)}, ${item.last_message_preview || "No messages"}`}
-                  onPress={() => openChat(item)}
-                  style={({ pressed }) => ({
-                    flex: 1,
-                    flexDirection: "row",
-                    gap: 12,
-                    paddingVertical: 12,
-                    alignItems: "center",
-                    opacity: pressed ? 0.6 : 1,
-                  })}
-                >
-                  <AccountAvatar
-                    name={item.counterpart_name || item.counterpart_handle}
-                    platform={item.platform}
-                    avatarUrl={item.counterpart_avatar_url}
-                    size={44}
-                  />
-                  <View style={{ flex: 1, gap: 3 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                      <ContentTitle numberOfLines={1} style={{ flex: 1 }}>
-                        {item.counterpart_name || item.counterpart_handle || "Conversation"}
-                      </ContentTitle>
-                      <BodyText>{relativeTime(item.last_message_at)}</BodyText>
-                      {item.unread_count ? <UnreadBadge count={item.unread_count} /> : null}
-                    </View>
-                    <BodyText
+        renderItem={({ item }) => {
+          const chat = "counterpart_name" in item;
+          const name = chat
+            ? item.counterpart_name || item.counterpart_handle || "Conversation"
+            : activityAuthor(item);
+          const time = relativeTime(
+            chat ? item.last_message_at : item.remote_created_at || item.created_at,
+          );
+          const account = accountName(item.social_account_id);
+          const context = chat ? account : activityContext(item);
+          const body = chat
+            ? item.last_message_preview || "No messages"
+            : item.body || (item.kind === "review" ? "Rating without written feedback" : "");
+          const unread = chat ? item.unread_count > 0 : !item.read_at;
+          const archived = chat ? filter === "archived" : !!item.archived_at;
+          const actionLabel = archived ? "Reopen" : "Archive";
+          const toggleArchive = () =>
+            void updateArchive(chat ? "chat" : "comment", item.id, !archived, !!item.archived_at);
+          return (
+            <SwipeableRow enabled={canEdit} actionLabel={actionLabel} onAction={toggleArchive}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={[
+                  name,
+                  unread && (chat ? `${item.unread_count} unread` : "unread"),
+                  time,
+                  platformLabel(item.platform),
+                  `received by ${account}`,
+                  body,
+                  !chat && context,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+                accessibilityActions={
+                  canEdit ? [{ name: "archive", label: actionLabel }] : undefined
+                }
+                onAccessibilityAction={({ nativeEvent }) => {
+                  if (nativeEvent.actionName === "archive") toggleArchive();
+                }}
+                onPress={() => (chat ? openChat(item) : openComment(item))}
+                style={({ pressed }) => ({
+                  flexDirection: "row",
+                  gap: spacing.medium,
+                  paddingHorizontal: spacing.large,
+                  paddingVertical: spacing.medium,
+                  opacity: pressed ? 0.6 : 1,
+                })}
+              >
+                <AccountAvatar
+                  name={name}
+                  platform={item.platform}
+                  avatarUrl={chat ? item.counterpart_avatar_url : item.author_avatar_url}
+                  size={44}
+                />
+                <View style={{ flex: 1, gap: spacing.extraSmall }}>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      columnGap: spacing.small,
+                    }}
+                  >
+                    <ContentTitle
                       numberOfLines={2}
-                      style={item.unread_count ? { color: colors.onSurface } : null}
+                      style={{ flexGrow: 1, flexShrink: 1, flexBasis: 112 }}
                     >
-                      {item.last_message_preview || "No messages"}
-                    </BodyText>
-                    <BodyText numberOfLines={1}>{accountName(item.social_account_id)}</BodyText>
+                      {name}
+                    </ContentTitle>
+                    {unread ? <UnreadBadge count={chat ? item.unread_count : undefined} /> : null}
+                    <BodyText style={typography.labelMedium}>{time}</BodyText>
                   </View>
-                </Pressable>
-              </View>
-            </SwipeableRow>
-          ) : (
-            <SwipeableRow
-              enabled={canEdit}
-              actionLabel={item.archived_at ? "Reopen" : "Archive"}
-              onAction={() =>
-                void updateArchive("comment", item.id, !item.archived_at, !!item.archived_at)
-              }
-            >
-              <View style={{ paddingHorizontal: spacing.large }}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${activityAuthor(item)}${item.read_at ? "" : ", unread"}, ${platformLabel(item.platform)}, received by ${accountName(item.social_account_id)}, ${item.body ? `${item.body}, ` : ""}${activityContext(item)}`}
-                  onPress={() => openComment(item)}
-                  style={({ pressed }) => ({
-                    flexDirection: "row",
-                    gap: 12,
-                    paddingVertical: 12,
-                    opacity: pressed ? 0.6 : 1,
-                  })}
-                >
-                  <AccountAvatar
-                    name={activityAuthor(item)}
-                    platform={item.platform}
-                    avatarUrl={item.author_avatar_url}
-                    size={36}
-                  />
-                  <View style={{ flex: 1, gap: 3 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                      <ContentTitle numberOfLines={1} style={{ flex: 1 }}>
-                        {activityAuthor(item)}
-                      </ContentTitle>
-                      <BodyText>{relativeTime(item.remote_created_at || item.created_at)}</BodyText>
-                      {item.read_at ? null : <UnreadBadge />}
-                    </View>
-                    <BodyText
-                      numberOfLines={2}
-                      style={item.read_at ? null : { color: colors.onSurface }}
-                    >
-                      {item.body ||
-                        (item.kind === "review" ? "Rating without written feedback" : "")}
+                  {body ? (
+                    <BodyText numberOfLines={2} style={unread ? { color: colors.onSurface } : null}>
+                      {body}
                     </BodyText>
-                    <BodyText numberOfLines={1}>{activityContext(item)}</BodyText>
-                  </View>
-                </Pressable>
-              </View>
+                  ) : null}
+                  <BodyText numberOfLines={1}>{context}</BodyText>
+                </View>
+              </Pressable>
             </SwipeableRow>
-          )
-        }
+          );
+        }}
       />
     </Screen>
   );

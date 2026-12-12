@@ -147,6 +147,8 @@ export default function QueueScreen({ navigation }: { navigation?: React.ReactNo
   const refreshing = scheduled.isRefetching || failed.isRefetching;
   const hasScheduledData = scheduled.data !== undefined;
   const hasFailedData = failed.data !== undefined;
+  const failedCount = failed.data?.length ?? 0;
+  const offline = scheduled.fetchStatus === "paused" || failed.fetchStatus === "paused";
   const coldPending = initialQueryBoundaryPending([
     {
       hasData: hasScheduledData,
@@ -185,11 +187,7 @@ export default function QueueScreen({ navigation }: { navigation?: React.ReactNo
           />
         }
       >
-        <DelayedQueryPlaceholder
-          pending={coldPending}
-          shape="list"
-          offline={scheduled.fetchStatus === "paused" || failed.fetchStatus === "paused"}
-        />
+        <DelayedQueryPlaceholder pending={coldPending} shape="list" offline={offline} />
         {actionError ? (
           <BodyText
             accessibilityRole="alert"
@@ -199,16 +197,13 @@ export default function QueueScreen({ navigation }: { navigation?: React.ReactNo
           </BodyText>
         ) : null}
 
-        {!coldPending ? (
-          <Section title="Failed" count={failed.data?.length ?? 0}>
+        {!coldPending && offline ? (
+          <QueryNotice message="You are offline. The queue may be out of date." offline />
+        ) : null}
+        {!coldPending && (failedCount > 0 || failed.isError) ? (
+          <Section title="Failed" count={failedCount}>
             {failed.isError ? (
               <QueryError query={failed} label="failed posts" hasData={hasFailedData} />
-            ) : null}
-            {hasFailedData && failed.fetchStatus === "paused" ? (
-              <QueryNotice
-                message="You are offline. Current failed posts remain visible."
-                offline
-              />
             ) : null}
             {(failed.data ?? []).map((publication) => (
               <FailedCard
@@ -226,9 +221,6 @@ export default function QueueScreen({ navigation }: { navigation?: React.ReactNo
                 }
               />
             ))}
-            {(failed.data?.length ?? 0) === 0 && hasFailedData ? (
-              <BodyText>No failed posts</BodyText>
-            ) : null}
           </Section>
         ) : null}
 
@@ -236,12 +228,6 @@ export default function QueueScreen({ navigation }: { navigation?: React.ReactNo
           <Section title="Upcoming" count={scheduled.data?.length ?? 0}>
             {scheduled.isError ? (
               <QueryError query={scheduled} label="scheduled posts" hasData={hasScheduledData} />
-            ) : null}
-            {hasScheduledData && scheduled.fetchStatus === "paused" ? (
-              <QueryNotice
-                message="You are offline. Current scheduled posts remain visible."
-                offline
-              />
             ) : null}
             {(scheduled.data ?? []).map((publication) => (
               <QueueRow key={publication.id} publication={publication} />
@@ -300,10 +286,7 @@ function QueryError({
   const message =
     query.error instanceof Error ? query.error.message : "Check your connection and try again.";
   return hasData ? (
-    <QueryNotice
-      message={`Could not refresh ${label}. The current list remains visible.`}
-      retry={() => void query.refetch()}
-    />
+    <QueryNotice message={`Could not refresh ${label}.`} retry={() => void query.refetch()} />
   ) : (
     <InitialQueryError
       title={`Could not load ${label}`}

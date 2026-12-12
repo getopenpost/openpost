@@ -31,13 +31,21 @@ const WEEKDAYS = [
   ["S", "Saturday"],
 ] as const;
 
+function dateLabel(date: Date) {
+  return date.toLocaleDateString("en", { weekday: "long", month: "long", day: "numeric" });
+}
+
 export default function CalendarScreen({ navigation }: { navigation?: React.ReactNode } = {}) {
   const theme = useNativeTheme();
   const { width, fontScale } = useWindowDimensions();
-  const stackedMonthControls = width < 360 || fontScale >= 1.3;
   const { colors, shape, spacing, typography } = theme.manifest;
-  const today = useMemo(() => new Date(), []);
-  const [selectedDate, setSelectedDate] = useState(() => today);
+  const daySize = Math.max(36, typography.bodyMedium.lineHeight * fontScale + 8);
+  const gridMinWidth = WEEKDAYS.length * (daySize + 8);
+  const narrow =
+    width < gridMinWidth + 2 * (spacing.large + spacing.small + StyleSheet.hairlineWidth);
+  const stackedMonthControls = narrow || fontScale >= 1.3;
+  const today = dayKey(new Date());
+  const [selectedDate, setSelectedDate] = useState(() => new Date());
   const month = useMemo(
     () => new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1),
     [selectedDate],
@@ -53,7 +61,6 @@ export default function CalendarScreen({ navigation }: { navigation?: React.Reac
     for (const publication of publications.data ?? []) {
       const date = calendarOccurrence(publication);
       if (!date) continue;
-      if (publication.status === "draft" || publication.status === "ready") continue;
       const key = dayKey(date);
       const list = map.get(key) ?? [];
       list.push({
@@ -69,13 +76,6 @@ export default function CalendarScreen({ navigation }: { navigation?: React.Reac
   const weeks = useMemo(() => calendarWeeks(month), [month]);
 
   const selectedItems = byDay.get(selectedDay) ?? [];
-  const selectedDayTitle = selectedDay
-    ? new Date(`${selectedDay}T12:00:00`).toLocaleDateString("en", {
-        weekday: "long",
-        month: "long",
-        day: "numeric",
-      })
-    : "Select a day";
   const hasData = publications.data !== undefined;
   const coldPending = !hasData && publications.isPending;
 
@@ -126,21 +126,28 @@ export default function CalendarScreen({ navigation }: { navigation?: React.Reac
         ) : null}
         {publications.isError && hasData ? (
           <QueryNotice
-            message="Could not refresh the calendar. Current dates remain visible."
+            message="Could not refresh the calendar."
             retry={() => void publications.refetch()}
           />
         ) : null}
         {hasData && publications.fetchStatus === "paused" ? (
-          <QueryNotice message="You are offline. Current calendar dates remain visible." offline />
+          <QueryNotice message="You are offline. Calendar entries may be out of date." offline />
         ) : null}
 
         {hasData ? (
           <>
-            <DitherPanel style={{ padding: spacing.small }}>
+            <DitherPanel
+              style={{
+                marginHorizontal: narrow ? spacing.extraSmall - spacing.large : 0,
+                paddingHorizontal: narrow ? 0 : spacing.small,
+                paddingVertical: spacing.small,
+                gap: spacing.small,
+              }}
+            >
               <View
                 style={[
                   styles.header,
-                  { paddingBottom: spacing.small },
+                  narrow && { paddingHorizontal: spacing.small },
                   stackedMonthControls && {
                     flexDirection: "column",
                     alignItems: "flex-start",
@@ -176,16 +183,11 @@ export default function CalendarScreen({ navigation }: { navigation?: React.Reac
                 </View>
               </View>
 
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={width < 360 || fontScale >= 1.3}
-              >
+              <ScrollView horizontal contentContainerStyle={{ flexGrow: 1 }}>
                 <View
                   style={{
-                    width: Math.max(
-                      7 * Math.max(44, typography.bodyMedium.lineHeight * fontScale + 16),
-                      width - spacing.large * 2 - spacing.small * 2,
-                    ),
+                    flexGrow: 1,
+                    minWidth: gridMinWidth,
                   }}
                 >
                   <View style={styles.weekdays}>
@@ -215,17 +217,13 @@ export default function CalendarScreen({ navigation }: { navigation?: React.Reac
                           }
                           const key = dayKey(date);
                           const items = byDay.get(key) ?? [];
-                          const isToday = key === dayKey(today);
+                          const isToday = key === today;
                           const isSelected = key === selectedDay;
                           return (
                             <Pressable
                               key={key}
                               accessibilityRole="button"
-                              accessibilityLabel={`${date.toLocaleDateString("en", {
-                                weekday: "long",
-                                month: "long",
-                                day: "numeric",
-                              })}. ${items.length === 0 ? "Nothing planned" : `${items.length} planned`}`}
+                              accessibilityLabel={`${isToday ? "Today, " : ""}${dateLabel(date)}. ${items.length === 1 ? "1 post" : `${items.length} posts`}`}
                               accessibilityState={{ selected: isSelected }}
                               onPress={() => setSelectedDate(date)}
                               style={({ pressed }) => [styles.cell, pressed && { opacity: 0.6 }]}
@@ -233,17 +231,7 @@ export default function CalendarScreen({ navigation }: { navigation?: React.Reac
                               <View
                                 style={[
                                   styles.dayCircle,
-                                  {
-                                    width: Math.max(
-                                      38,
-                                      typography.bodyMedium.lineHeight * fontScale + 8,
-                                    ),
-                                    height: Math.max(
-                                      38,
-                                      typography.bodyMedium.lineHeight * fontScale + 8,
-                                    ),
-                                  },
-                                  { borderRadius: shape.full },
+                                  { width: daySize, height: daySize, borderRadius: shape.full },
                                   isSelected && {
                                     backgroundColor: colors.primary,
                                   },
@@ -291,8 +279,8 @@ export default function CalendarScreen({ navigation }: { navigation?: React.Reac
                 </View>
               </ScrollView>
             </DitherPanel>
-            <ContentSection style={[styles.daySheet, { gap: spacing.medium }]}>
-              <ContentTitle>{selectedDayTitle}</ContentTitle>
+            <ContentSection>
+              <ContentTitle>{dateLabel(selectedDate)}</ContentTitle>
               {selectedItems.length === 0 ? (
                 <View style={{ gap: spacing.medium, alignItems: "flex-start" }}>
                   <Text style={[typography.bodyLarge, { color: colors.onSurfaceVariant }]}>
@@ -364,11 +352,9 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     paddingVertical: 3,
-    minHeight: 54,
+    minHeight: 48,
   },
   dayCircle: {
-    width: 38,
-    height: 38,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -382,14 +368,5 @@ const styles = StyleSheet.create({
     width: 4,
     height: 4,
     borderRadius: 2,
-  },
-  daySheet: {
-    marginTop: 16,
-  },
-  itemRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 6,
-    gap: 10,
   },
 });

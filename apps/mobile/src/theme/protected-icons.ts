@@ -36,5 +36,6 @@ const PROTECTED_SYMBOLS: Readonly<Record<NativeProtectedIconRole, PlatformSymbol
 };
 
 export function resolveNativeProtectedIcon(role: NativeProtectedIconRole): PlatformSymbolName {
-  return PROTECTED_SYMBOLS[role];
+  const symbol = PROTECTED_SYMBOLS[role];
+  return { ...symbol, web: symbol.android };
 }

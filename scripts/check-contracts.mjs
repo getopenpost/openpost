@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { docsInputKey } from "./docs-input-cache.mjs";
+import { docsInputKey, hashSourceFiles } from "./docs-input-cache.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cacheFile = path.join(root, ".turbo", "contracts-check-cache.json");
@@ -52,8 +52,9 @@ const snapshotPathspecs = [
   "go.work.sum",
 ];
 
+const files = snapshotFiles();
 const currentHashes = await generatedHashes(root);
-const fastKey = await computeFastContractsKey(currentHashes).catch(() => null);
+const fastKey = await computeFastContractsKey(files, currentHashes).catch(() => null);
 
 if (fastKey && process.env.OPENPOST_CONTRACTS_FORCE !== "1" && (await hasCacheHit(fastKey))) {
   console.log(
@@ -69,7 +70,7 @@ const docsKey = await docsInputKey(root).catch(() => null);
 const snapshot = await mkdtemp(path.join(os.tmpdir(), "openpost-contracts-"));
 let changed;
 try {
-  await copySourceSnapshot(snapshot);
+  await copySourceSnapshot(snapshot, files);
   const childEnv = {
     ...env,
     OPENPOST_DOCS_INPUT_CACHE_DIR: path.join(root, ".turbo", "docs-inputs"),
@@ -97,33 +98,22 @@ console.log(
   "Generated API, shared TypeScript, docs, CLI, and selected automation contracts are current.",
 );
 
-async function computeFastContractsKey(outputs) {
+function snapshotFiles() {
   const listed = spawnSync(
     "git",
     ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", ...snapshotPathspecs],
     { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
   );
-  if (listed.status !== 0) return null;
-  const files = [...new Set(listed.stdout.split("\0").filter(Boolean))]
-    .filter((file) => !file.endsWith("_test.go") && !/\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file))
-    .sort();
+  if (listed.status !== 0) throw new Error("Failed to list source files for contract check");
+  return [...new Set(listed.stdout.split("\0").filter(Boolean))].filter(
+    (file) => !file.endsWith("_test.go"),
+  );
+}
+
+async function computeFastContractsKey(files, outputs) {
   const hash = createHash("sha256");
   hash.update("contracts-check-v2\0");
-  const contents = await Promise.all(
-    files.map(async (file) => {
-      try {
-        return [file, await readFile(path.join(root, file))];
-      } catch (error) {
-        if (error?.code === "ENOENT") return [file, Buffer.from("<deleted>")];
-        throw error;
-      }
-    }),
-  );
-  for (const [file, data] of contents) {
-    hash.update(file + "\0");
-    hash.update(data);
-    hash.update("\0");
-  }
+  await hashSourceFiles(hash, root, files);
   for (const file of generatedPaths) {
     hash.update(`${file}=${outputs.get(file) ?? "null"}\0`);
   }
@@ -150,16 +140,7 @@ async function writeCacheHit(key) {
   }
 }
 
-async function copySourceSnapshot(destination) {
-  const listed = spawnSync(
-    "git",
-    ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", ...snapshotPathspecs],
-    { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-  );
-  if (listed.status !== 0) throw new Error("Failed to list source files for contract check");
-  const files = [...new Set(listed.stdout.split("\0").filter(Boolean))].filter(
-    (file) => !file.endsWith("_test.go"),
-  );
+async function copySourceSnapshot(destination, files) {
   const dirs = new Set(files.map((file) => path.dirname(path.join(destination, file))));
   await Promise.all([...dirs].map((dir) => mkdir(dir, { recursive: true })));
 

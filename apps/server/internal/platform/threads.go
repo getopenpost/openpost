@@ -213,13 +213,30 @@ func (t *ThreadsAdapter) UploadMedia(_ context.Context, _ string, _ string, _ st
 }
 
 func (t *ThreadsAdapter) Publish(ctx context.Context, accessToken, userID string, req *PublishRequest) (PublishResult, error) {
-	result, err := executePublishWrite(req, MediaItemPublishContainer, func() (string, error) {
-		return t.publish(ctx, accessToken, userID, req)
+	// Only threads_publish can make this part public. A failed or interrupted
+	// container preparation must leave the write fence unentered.
+	containerID, err := t.prepareContainer(ctx, accessToken, userID, req)
+	if err != nil {
+		return PublishResult{SubmissionState: PublishSubmissionRejected, RetrySafety: PublishRetrySafe}, normalizeMetaPublishError(err)
+	}
+	return executePublishWrite(req, MediaItemPublishContainer, func() (string, error) {
+		id, err := t.publishContainer(ctx, accessToken, userID, containerID)
+		return id, normalizeThreadsPublishError(err)
 	})
-	return result, normalizeMetaPublishError(err)
 }
 
-func (t *ThreadsAdapter) publish(ctx context.Context, accessToken, userID string, req *PublishRequest) (string, error) {
+func (t *ThreadsAdapter) prepareContainer(ctx context.Context, accessToken, userID string, req *PublishRequest) (string, error) {
+	containerID, err := t.createPostContainer(ctx, accessToken, userID, req)
+	if err != nil {
+		return "", err
+	}
+	if err := t.waitForContainerReady(ctx, accessToken, containerID); err != nil {
+		return "", &MediaItemError{Operation: MediaItemContainerStatus, Err: err}
+	}
+	return containerID, nil
+}
+
+func (t *ThreadsAdapter) createPostContainer(ctx context.Context, accessToken, userID string, req *PublishRequest) (string, error) {
 	if len(req.PlatformMediaIDs) != len(req.Media) {
 		return "", fmt.Errorf("threads media publishing requires media metadata")
 	}
@@ -227,11 +244,7 @@ func (t *ThreadsAdapter) publish(ctx context.Context, accessToken, userID string
 		if len(req.PlatformMediaIDs) > 20 {
 			return "", fmt.Errorf("threads carousel requires 2-20 media items")
 		}
-		containerID, err := t.createCarouselContainer(ctx, accessToken, userID, req)
-		if err != nil {
-			return "", err
-		}
-		return t.publishContainer(ctx, accessToken, userID, containerID)
+		return t.createCarouselContainer(ctx, accessToken, userID, req)
 	}
 
 	isVideo := false
@@ -244,12 +257,7 @@ func (t *ThreadsAdapter) publish(ctx context.Context, accessToken, userID string
 		}
 	}
 
-	containerID, err := t.createContainer(ctx, accessToken, userID, req.Content, mediaURL, isVideo, req)
-	if err != nil {
-		return "", err
-	}
-
-	return t.publishContainer(ctx, accessToken, userID, containerID)
+	return t.createContainer(ctx, accessToken, userID, req.Content, mediaURL, isVideo, req)
 }
 
 func (t *ThreadsAdapter) createCarouselContainer(ctx context.Context, accessToken, userID string, req *PublishRequest) (string, error) {
@@ -402,7 +410,7 @@ func (t *ThreadsAdapter) ResolveContentURL(ctx context.Context, accessToken, _ s
 
 func (t *ThreadsAdapter) ReplyToComment(ctx context.Context, accessToken, userID, commentID, message string) (string, error) {
 	req := &PublishRequest{Content: strings.TrimSpace(message), ReplyToID: commentID}
-	containerID, err := t.createContainer(ctx, accessToken, userID, req.Content, "", false, req)
+	containerID, err := t.prepareContainer(ctx, accessToken, userID, req)
 	if err != nil {
 		return "", err
 	}
@@ -750,10 +758,6 @@ func (t *ThreadsAdapter) postContainer(ctx context.Context, userID string, paylo
 }
 
 func (t *ThreadsAdapter) publishContainer(ctx context.Context, accessToken, userID, creationID string) (string, error) {
-	if err := t.waitForContainerReady(ctx, accessToken, creationID); err != nil {
-		return "", &MediaItemError{Operation: MediaItemContainerStatus, Err: err}
-	}
-
 	publishURL := "https://graph.threads.net/v1.0/" + userID + "/threads_publish"
 
 	payload := map[string]string{
@@ -771,6 +775,9 @@ func (t *ThreadsAdapter) publishContainer(ctx context.Context, accessToken, user
 	}
 	if err := json.Unmarshal(respBody, &publishResp); err != nil {
 		return "", &MediaItemError{Operation: MediaItemPublishContainer, Err: fmt.Errorf("decoding threads publish: %w", err)}
+	}
+	if strings.TrimSpace(publishResp.ID) == "" {
+		return "", &MediaItemError{Operation: MediaItemPublishContainer, Err: errors.New("decoding threads publish: missing id")}
 	}
 
 	return publishResp.ID, nil

@@ -163,6 +163,21 @@ func firstSafeProviderCode(candidates []any) string {
 	return ""
 }
 
+// A recovery code such as a rate limit cannot prove that threads_publish
+// was refused. The write fence uses the HTTP status to decide replay safety.
+func normalizeThreadsPublishError(err error) error {
+	var providerErr *HTTPError
+	if !errors.As(err, &providerErr) {
+		return err
+	}
+	status := providerErr.providerHTTPStatus()
+	err = normalizeMetaPublishError(err)
+	if isMetaServerStatus(status) {
+		providerErr.StatusCode = status
+	}
+	return err
+}
+
 func normalizeMetaPublishError(err error) error {
 	var providerErr *HTTPError
 	if !errors.As(err, &providerErr) {

@@ -34,12 +34,17 @@ type Service struct {
 	db             *bun.DB
 	actions        Actions
 	encryptor      *servicecrypto.TokenEncryptor
+	urlPolicy      netguard.URLPolicy
 	client         *http.Client
 	notifications  *notifications.Service
 }
 
 func NewService(db *bun.DB, actions Actions, encryptor *servicecrypto.TokenEncryptor) *Service {
-	return &Service{aiEnabled: true, aiMonthlyCalls: 1000, db: db, actions: actions, encryptor: encryptor, client: netguard.NewHTTPClient(25*time.Second, sourceURLPolicy)}
+	policy := netguard.URLPolicy{Label: "workflow source", AllowedSchemes: []string{"https", "http"}}
+	return &Service{
+		aiEnabled: true, aiMonthlyCalls: 1000, db: db, actions: actions, encryptor: encryptor,
+		urlPolicy: policy, client: netguard.NewHTTPClient(25*time.Second, policy),
+	}
 }
 
 func (s *Service) SetTelemetry(recorder telemetry.Recorder) { s.telemetry = recorder }

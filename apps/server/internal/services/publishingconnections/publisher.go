@@ -37,8 +37,8 @@ func NewFeatureResolver(db bun.IDB, enc *crypto.TokenEncryptor, serverKey config
 
 func featureResolver(db bun.IDB, s Service, client *zernio.Client) platform.FeatureResolver {
 	return func(account models.SocialAccount) platform.ConnectionFeatures {
-		var state zernio.AccountState
-		if account.PublishingBackend != backend || account.BackendAccountID == "" || json.Unmarshal([]byte(account.CapabilityState), &state) != nil || state.ProfileID == "" {
+		state := zernio.AccountState{ProfileID: account.BackendProfileID}
+		if account.PublishingBackend != backend || account.BackendAccountID == "" || state.ProfileID == "" || json.Unmarshal([]byte(account.CapabilityState), &state.FeatureAccess) != nil {
 			return nil
 		}
 		return client.Features(account.Platform, account.BackendAccountID, account.AccountID, state, func(ctx context.Context) (string, error) {

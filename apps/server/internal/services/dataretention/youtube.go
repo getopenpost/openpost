@@ -23,14 +23,20 @@ import (
 // OpenPost does not rely on the longer authorized-statistics exception.
 const YouTubeCacheAge = 22 * 24 * time.Hour
 
+const retiredYouTubePrefix = "retired-youtube:"
+
+func IsRetiredYouTubeIdentity(id string) bool {
+	return strings.HasPrefix(id, retiredYouTubePrefix)
+}
+
 // RetiredYouTubeIdentity lets a reconnect restore the same local destination or
 // comment without retaining its provider identifier after access is revoked.
 func RetiredYouTubeIdentity(workspaceID, channelID string) string {
-	if strings.HasPrefix(channelID, "retired-youtube:") {
+	if IsRetiredYouTubeIdentity(channelID) {
 		return channelID
 	}
 	digest := sha256.Sum256([]byte(workspaceID + "\x00" + channelID))
-	return fmt.Sprintf("retired-youtube:%x", digest)
+	return fmt.Sprintf(retiredYouTubePrefix+"%x", digest)
 }
 
 // PurgeYouTube removes expired fetched data, or all fetched data for one

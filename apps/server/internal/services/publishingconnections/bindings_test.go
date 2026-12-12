@@ -74,5 +74,6 @@ func TestZernioReconnectRetiredYouTubeChannel(t *testing.T) {
 	require.True(t, restored.IsActive)
 	require.Equal(t, channel.PlatformUserID, restored.AccountID)
 	require.Equal(t, "updated", restored.AccountUsername)
-	require.JSONEq(t, `{"zernio_profile_id":"p1","zernio_analytics":"read"}`, restored.CapabilityState)
+	require.Equal(t, "p1", restored.BackendProfileID)
+	require.JSONEq(t, `{"zernio_analytics":"read"}`, restored.CapabilityState)
 }

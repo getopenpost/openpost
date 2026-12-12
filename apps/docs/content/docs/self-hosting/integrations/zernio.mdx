@@ -16,7 +16,7 @@ Direct connections remain the default. If your admin has already enabled your ne
 
 </BeforeYouStart>
 
-Each workspace uses one [Zernio API v2 key](https://docs.zernio.com/v2) and one Zernio profile. A profile groups accounts in Zernio. OpenPost does not list or import the social accounts already in that profile.
+Each workspace uses one [Zernio API v2 key](https://docs.zernio.com/v2) and one Zernio profile for sign-in at a time. A profile groups accounts in Zernio. OpenPost does not list or import the social accounts already in that profile.
 
 ### Create a workspace key
 
@@ -55,10 +55,10 @@ Open **Accounts → Manage Zernio**. When you save, the server key replaces any 
 
 ### Choose a profile and allowed networks
 
-1. On first setup, choose **Use existing profile** or **New profile for this workspace**. Each profile belongs to one workspace. Once you save, you cannot switch profiles, even if you remove the key.
+1. On first setup, choose **Use existing profile** or **New profile for this workspace**. Saving reserves the profile for this workspace, even if you later remove the key.
 2. Under **Allowed networks**, check each network members may connect, then choose **Save**. An empty checklist allows no new connections. Clearing a network later leaves existing accounts connected.
 
-If you previously imported accounts from several profiles, choose one of those profiles for new sign-ins. Your key still needs access to every active account. Existing posts keep their original destinations.
+New workspaces keep the profile they chose. If you imported accounts from several profiles in an earlier version, you can switch sign-in between those profiles. To reconnect a destination, select its original profile and save before the member signs in. Your key must cover every active account. Existing posts keep their original destinations.
 
 The 12 browser sign-in options are Discord, Facebook, Google Business, Instagram, LinkedIn, Pinterest, Slack, Threads, TikTok, WhatsApp Business, X and YouTube. WhatsApp Business supports message replies only.
 

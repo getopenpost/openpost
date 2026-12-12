@@ -1,0 +1,74 @@
+package handlers
+
+import (
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/openpost/backend/internal/models"
+	"github.com/stretchr/testify/require"
+)
+
+func TestMCPContentWeekJoinsPlansDraftsAndPosts(t *testing.T) {
+	t.Parallel()
+	srv := newMCPTestServer(t)
+	srv.handler.auth = mcpScopeAuthenticator{"full": {UserID: "user-1", WorkspaceID: "ws-1", Scope: "mcp:full"}}
+	ctx := t.Context()
+	_, err := srv.db.NewUpdate().Model((*models.Workspace)(nil)).Set("timezone = ?", "America/New_York").Where("id = ?", "ws-1").Exec(ctx)
+	require.NoError(t, err)
+	ok := func(name string, args map[string]any) map[string]any {
+		t.Helper()
+		return mcpStructuredContent(t, mcpCallOperation(t, srv, "full", name, name, args))
+	}
+	post := func(text, status string, scheduledAt time.Time) string {
+		t.Helper()
+		id := ok("create_post", map[string]any{"workspace_id": "ws-1", "content_profile": "short_text", "source_text": text})["post"].(map[string]any)["id"].(string)
+		q := srv.db.NewUpdate().Model((*models.Publication)(nil)).Set("status = ?", status).Where("id = ?", id)
+		if !scheduledAt.IsZero() {
+			q = q.Set("scheduled_at = ?", scheduledAt)
+		}
+		_, err := q.Exec(ctx)
+		require.NoError(t, err)
+		return id
+	}
+	scheduled := post("Launch thread", models.PublicationStatusScheduled, time.Date(2027, 1, 5, 15, 0, 0, 0, time.UTC))
+	post("Sunday evening locally", models.PublicationStatusScheduled, time.Date(2027, 1, 4, 3, 0, 0, 0, time.UTC))
+	failed := post("Broken upload", models.PublicationStatusFailed, time.Date(2027, 1, 7, 12, 0, 0, 0, time.UTC))
+	linkedDraft := post("Customer story draft", models.PublicationStatusDraft, time.Time{})
+	looseDraft := post("Loose idea draft", models.PublicationStatusDraft, time.Time{})
+
+	reference := ok("create_scratchpad_item", map[string]any{"workspace_id": "ws-1", "text": "An annotation about the example", "source_url": "https://unavailable.invalid/a", "source_excerpt": "PRIVATE-EXCERPT", "planned_date": "2027-01-05"})
+	plan := ok("create_scratchpad_item", map[string]any{"workspace_id": "ws-1", "text": "Pricing change notes", "draft_text": "We changed pricing.", "source_excerpt": "PRIVATE-EXCERPT", "planned_date": "2027-01-08", "reference_ids": []any{reference["id"]}})
+	linked := ok("link_scratchpad_draft", map[string]any{"workspace_id": "ws-1", "post_id": linkedDraft, "planned_date": "2027-01-06"})
+	ok("create_scratchpad_item", map[string]any{"workspace_id": "ws-1", "text": "Next week", "planned_date": "2027-01-11"})
+
+	week := ok("get_content_week", map[string]any{"workspace_id": "ws-1", "start_date": "2027-01-04"})
+	raw, err := json.Marshal(week)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "PRIVATE-EXCERPT")
+	require.Equal(t, "America/New_York", week["timezone"])
+	require.Equal(t, "2027-01-10", week["end_date"])
+
+	ids := func(key, field string) []any {
+		var out []any
+		for _, entry := range week[key].([]any) {
+			out = append(out, entry.(map[string]any)[field])
+		}
+		return out
+	}
+	require.Equal(t, []any{linked["id"], plan["id"]}, ids("plans", "item_id"), "pure references and other weeks are not plan candidates")
+	require.Equal(t, linkedDraft, week["plans"].([]any)[0].(map[string]any)["publication_id"])
+	require.Equal(t, true, week["plans"].([]any)[1].(map[string]any)["has_draft_text"])
+	require.Equal(t, []any{scheduled}, ids("scheduled", "id"))
+	require.Equal(t, "2027-01-05", week["scheduled"].([]any)[0].(map[string]any)["local_date"])
+	require.Equal(t, []any{failed}, ids("failed", "id"))
+	require.Equal(t, []any{linkedDraft, looseDraft}, ids("drafts", "id"), "linked draft is listed once, before unplanned drafts")
+	require.Equal(t, linked["id"], week["drafts"].([]any)[0].(map[string]any)["item_id"])
+
+	code, _ := mcpToolFailure(t, mcpCallOperation(t, srv, "full", "bad-date", "get_content_week", map[string]any{"workspace_id": "ws-1", "start_date": "2027-13-40"}))
+	require.NotEmpty(t, code)
+	_, err = srv.db.NewUpdate().Model((*models.WorkspaceMember)(nil)).Set("role = ?", models.WorkspaceRoleViewer).Where("workspace_id = ? AND user_id = ?", "ws-1", "user-1").Exec(ctx)
+	require.NoError(t, err)
+	_, message := mcpToolFailure(t, mcpCallOperation(t, srv, "full", "viewer", "get_content_week", map[string]any{"workspace_id": "ws-1", "start_date": "2027-01-04"}))
+	require.Contains(t, message, "edit access")
+}

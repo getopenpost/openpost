@@ -59,9 +59,8 @@
 	// Keep the revision returned by each write. Undo must never adopt a newer edit.
 	let undo = $state.raw<DayChange[]>();
 	// Planning preferences belong to this person in this workspace and stay on this device.
-	const preferencesKey = untrack(
-		() => `openpost:create:week:${$auth.user?.id ?? ''}:${workspaceId}`
-	);
+	const preferencesKey =
+		'openpost:create:week:' + untrack(() => `${$auth.user?.id ?? ''}:${workspaceId}`);
 	let preferences = $state.raw<WeekPreferences>(parseWeekPreferences(readPreferences()));
 	function readPreferences() {
 		try {

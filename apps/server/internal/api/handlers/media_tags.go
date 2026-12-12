@@ -410,63 +410,16 @@ func (h *ImageEditorHandler) createTemplate(ctx context.Context, input *CreateIm
 	if _, err := h.requireAccess(ctx, input.Body.WorkspaceID, true); err != nil {
 		return nil, err
 	}
-	if err := h.validateMediaReferences(ctx, input.Body.WorkspaceID, input.Body.Document.Pages); err != nil {
+	template := models.DesignTemplate{WorkspaceID: input.Body.WorkspaceID}
+	if err := h.saveTemplate(ctx, &template, input.Body.Document, input.Body.Name, input.Body.Category, input.Body.PreviewMediaID); err != nil {
 		return nil, err
 	}
-	if err := h.validateOptionalWorkspaceMedia(ctx, input.Body.WorkspaceID, input.Body.PreviewMediaID); err != nil {
-		return nil, err
-	}
-	snapshot, err := json.Marshal(input.Body.Document)
-	if err != nil {
-		return nil, huma.Error400BadRequest("invalid OpenPost Image Editor template")
-	}
-	now := time.Now().UTC()
-	template := &models.DesignTemplate{
-		ID:             uuid.NewString(),
-		WorkspaceID:    input.Body.WorkspaceID,
-		CreatedByID:    middleware.GetUserID(ctx),
-		Name:           strings.TrimSpace(input.Body.Name),
-		Category:       strings.TrimSpace(input.Body.Category),
-		PresetKey:      input.Body.Document.PresetKey,
-		SchemaVersion:  imageEditorSchemaVersion,
-		SnapshotJSON:   string(snapshot),
-		PreviewMediaID: strings.TrimSpace(input.Body.PreviewMediaID),
-		CreatedAt:      now,
-		UpdatedAt:      now,
-	}
-	if template.Name == "" {
-		return nil, huma.Error400BadRequest("template name is required")
-	}
-	ids := imageEditorMediaIDs(input.Body.Document.Pages)
-	if err := h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		if _, err := tx.NewInsert().Model(template).Exec(txCtx); err != nil {
-			return err
-		}
-		if len(ids) == 0 {
-			return nil
-		}
-		refs := make([]models.DesignTemplateMediaReference, 0, len(ids))
-		for _, mediaID := range ids {
-			refs = append(refs, models.DesignTemplateMediaReference{
-				DesignTemplateID: template.ID,
-				MediaID:          mediaID,
-				CreatedAt:        now,
-			})
-		}
-		_, err := tx.NewInsert().Model(&refs).Exec(txCtx)
-		return err
-	}); err != nil {
-		return nil, huma.Error500InternalServerError("failed to create OpenPost Image Editor template")
-	}
-	return &CreateImageEditorTemplateOutput{Body: templateResponse(*template, input.Body.Document)}, nil
+	return &CreateImageEditorTemplateOutput{Body: templateResponse(template, input.Body.Document)}, nil
 }
 
-func (h *ImageEditorHandler) updateTemplate(ctx context.Context, input *UpdateImageEditorTemplateInput) (*UpdateImageEditorTemplateOutput, error) {
-	if strings.HasPrefix(input.PathID, "builtin-") {
-		return nil, huma.Error403Forbidden("built-in templates cannot be replaced")
-	}
+func (h *ImageEditorHandler) loadEditableTemplate(ctx context.Context, id string) (*models.DesignTemplate, error) {
 	var template models.DesignTemplate
-	err := h.db.NewSelect().Model(&template).Where("id = ?", input.PathID).Scan(ctx)
+	err := h.db.NewSelect().Model(&template).Where("id = ?", id).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, huma.Error404NotFound("OpenPost Image Editor template not found")
 	}
@@ -476,68 +429,85 @@ func (h *ImageEditorHandler) updateTemplate(ctx context.Context, input *UpdateIm
 	if _, err := h.requireAccess(ctx, template.WorkspaceID, true); err != nil {
 		return nil, err
 	}
+	return &template, nil
+}
+
+func (h *ImageEditorHandler) updateTemplate(ctx context.Context, input *UpdateImageEditorTemplateInput) (*UpdateImageEditorTemplateOutput, error) {
+	if strings.HasPrefix(input.PathID, "builtin-") {
+		return nil, huma.Error403Forbidden("built-in templates cannot be replaced")
+	}
+	template, err := h.loadEditableTemplate(ctx, input.PathID)
+	if err != nil {
+		return nil, err
+	}
 	if err := validateImageEditorPayload(input.Body.Document); err != nil {
 		return nil, huma.Error400BadRequest(err.Error())
 	}
-	if err := h.validateMediaReferences(ctx, template.WorkspaceID, input.Body.Document.Pages); err != nil {
+	if err := h.saveTemplate(ctx, template, input.Body.Document, input.Body.Name, input.Body.Category, input.Body.PreviewMediaID); err != nil {
 		return nil, err
 	}
-	if err := h.validateOptionalWorkspaceMedia(ctx, template.WorkspaceID, input.Body.PreviewMediaID); err != nil {
-		return nil, err
+	return &UpdateImageEditorTemplateOutput{Body: templateResponse(*template, input.Body.Document)}, nil
+}
+
+func (h *ImageEditorHandler) saveTemplate(ctx context.Context, template *models.DesignTemplate, document ImageEditorDocumentPayload, name, category, previewID string) error {
+	if err := h.validateMediaReferences(ctx, template.WorkspaceID, document.Pages); err != nil {
+		return err
 	}
-	snapshot, err := json.Marshal(input.Body.Document)
+	if err := h.validateOptionalWorkspaceMedia(ctx, template.WorkspaceID, previewID); err != nil {
+		return err
+	}
+	snapshot, err := json.Marshal(document)
 	if err != nil {
-		return nil, huma.Error400BadRequest("invalid OpenPost Image Editor template")
+		return huma.Error400BadRequest("invalid OpenPost Image Editor template")
 	}
-	name := strings.TrimSpace(input.Body.Name)
-	if name == "" {
-		return nil, huma.Error400BadRequest("template name is required")
+	template.Name = strings.TrimSpace(name)
+	if template.Name == "" {
+		return huma.Error400BadRequest("template name is required")
 	}
-	now := time.Now().UTC()
-	ids := imageEditorMediaIDs(input.Body.Document.Pages)
-	err = h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		if _, err := tx.NewUpdate().Model(&template).
-			Set("name = ?", name).
-			Set("category = ?", strings.TrimSpace(input.Body.Category)).
-			Set("preset_key = ?", input.Body.Document.PresetKey).
-			Set("schema_version = ?", imageEditorSchemaVersion).
-			Set("snapshot_json = ?", string(snapshot)).
-			Set("preview_media_id = NULLIF(?, '')", strings.TrimSpace(input.Body.PreviewMediaID)).
-			Set("updated_at = ?", now).
-			WherePK().
-			Exec(txCtx); err != nil {
-			return err
-		}
-		if _, err := tx.NewDelete().Model((*models.DesignTemplateMediaReference)(nil)).
-			Where("design_template_id = ?", template.ID).
-			Exec(txCtx); err != nil {
-			return err
+	template.Category = strings.TrimSpace(category)
+	template.PresetKey = document.PresetKey
+	template.SchemaVersion = imageEditorSchemaVersion
+	template.SnapshotJSON = string(snapshot)
+	template.PreviewMediaID = strings.TrimSpace(previewID)
+	template.UpdatedAt = time.Now().UTC()
+	creating := template.ID == ""
+	ids := imageEditorMediaIDs(document.Pages)
+	err = h.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if creating {
+			template.ID = uuid.NewString()
+			template.CreatedByID = middleware.GetUserID(ctx)
+			template.CreatedAt = template.UpdatedAt
+			if _, err := tx.NewInsert().Model(template).Exec(ctx); err != nil {
+				return err
+			}
+		} else {
+			if _, err := tx.NewUpdate().Model(template).
+				Column("name", "category", "preset_key", "schema_version", "snapshot_json", "preview_media_id", "updated_at").
+				WherePK().Exec(ctx); err != nil {
+				return err
+			}
+			if _, err := tx.NewDelete().Model((*models.DesignTemplateMediaReference)(nil)).
+				Where("design_template_id = ?", template.ID).Exec(ctx); err != nil {
+				return err
+			}
 		}
 		if len(ids) == 0 {
 			return nil
 		}
-		refs := make([]models.DesignTemplateMediaReference, 0, len(ids))
-		for _, mediaID := range ids {
-			refs = append(refs, models.DesignTemplateMediaReference{
-				DesignTemplateID: template.ID,
-				MediaID:          mediaID,
-				CreatedAt:        now,
-			})
+		refs := make([]models.DesignTemplateMediaReference, len(ids))
+		for i, id := range ids {
+			refs[i] = models.DesignTemplateMediaReference{DesignTemplateID: template.ID, MediaID: id, CreatedAt: template.UpdatedAt}
 		}
-		_, err := tx.NewInsert().Model(&refs).Exec(txCtx)
+		_, err := tx.NewInsert().Model(&refs).Exec(ctx)
 		return err
 	})
 	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to replace OpenPost Image Editor template")
+		if creating {
+			return huma.Error500InternalServerError("failed to create OpenPost Image Editor template")
+		}
+		return huma.Error500InternalServerError("failed to replace OpenPost Image Editor template")
 	}
-	template.Name = name
-	template.Category = strings.TrimSpace(input.Body.Category)
-	template.PresetKey = input.Body.Document.PresetKey
-	template.SchemaVersion = imageEditorSchemaVersion
-	template.SnapshotJSON = string(snapshot)
-	template.PreviewMediaID = strings.TrimSpace(input.Body.PreviewMediaID)
-	template.UpdatedAt = now
-	return &UpdateImageEditorTemplateOutput{Body: templateResponse(template, input.Body.Document)}, nil
+	return nil
 }
 
 func (h *ImageEditorHandler) validateOptionalWorkspaceMedia(ctx context.Context, workspaceID, mediaID string) error {
@@ -561,23 +531,16 @@ func (h *ImageEditorHandler) deleteTemplate(ctx context.Context, input *DeleteIm
 	if strings.HasPrefix(input.PathID, "builtin-") {
 		return nil, huma.Error403Forbidden("built-in templates cannot be deleted")
 	}
-	var template models.DesignTemplate
-	err := h.db.NewSelect().Model(&template).Where("id = ?", input.PathID).Scan(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, huma.Error404NotFound("OpenPost Image Editor template not found")
-	}
+	template, err := h.loadEditableTemplate(ctx, input.PathID)
 	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to load OpenPost Image Editor template")
-	}
-	if _, err := h.requireAccess(ctx, template.WorkspaceID, true); err != nil {
 		return nil, err
 	}
-	if _, err := h.db.NewDelete().Model(&template).WherePK().Exec(ctx); err != nil {
+	if _, err := h.db.NewDelete().Model(template).WherePK().Exec(ctx); err != nil {
 		return nil, huma.Error500InternalServerError("failed to delete OpenPost Image Editor template")
 	}
-	return &DeleteImageEditorTemplateOutput{Body: struct {
-		Deleted bool `json:"deleted"`
-	}{Deleted: true}}, nil
+	out := &DeleteImageEditorTemplateOutput{}
+	out.Body.Deleted = true
+	return out, nil
 }
 
 func (h *ImageEditorHandler) instantiateTemplate(ctx context.Context, input *InstantiateImageEditorTemplateInput) (*InstantiateImageEditorTemplateOutput, error) {
@@ -711,31 +674,19 @@ func (h *ImageEditorHandler) updateBrandKit(ctx context.Context, input *UpdateIm
 	}
 	var kit models.BrandKit
 	err = h.db.NewSelect().Model(&kit).Where("workspace_id = ?", input.Body.WorkspaceID).Scan(ctx)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		kit = models.BrandKit{
-			ID:              uuid.NewString(),
-			WorkspaceID:     input.Body.WorkspaceID,
-			Name:            name,
-			Revision:        1,
-			ColorsJSON:      string(colorsJSON),
-			TextStylesJSON:  string(textStylesJSON),
-			BackgroundsJSON: string(backgroundsJSON),
-			LogosJSON:       string(logosJSON),
-			CreatedAt:       now,
-			UpdatedAt:       now,
-		}
-	case err != nil:
+	creating := errors.Is(err, sql.ErrNoRows)
+	if creating {
+		kit = models.BrandKit{ID: uuid.NewString(), WorkspaceID: input.Body.WorkspaceID, CreatedAt: now}
+	} else if err != nil {
 		return nil, huma.Error500InternalServerError("failed to load OpenPost Image Editor brand kit")
-	default:
-		kit.Name = name
-		kit.Revision++
-		kit.ColorsJSON = string(colorsJSON)
-		kit.TextStylesJSON = string(textStylesJSON)
-		kit.BackgroundsJSON = string(backgroundsJSON)
-		kit.LogosJSON = string(logosJSON)
-		kit.UpdatedAt = now
 	}
+	kit.Name = name
+	kit.Revision++
+	kit.ColorsJSON = string(colorsJSON)
+	kit.TextStylesJSON = string(textStylesJSON)
+	kit.BackgroundsJSON = string(backgroundsJSON)
+	kit.LogosJSON = string(logosJSON)
+	kit.UpdatedAt = now
 	incomingFontIDs := make(map[string]struct{}, len(input.Body.Fonts))
 	for _, font := range input.Body.Fonts {
 		incomingFontIDs[font.MediaID] = struct{}{}
@@ -748,7 +699,7 @@ func (h *ImageEditorHandler) updateBrandKit(ctx context.Context, input *UpdateIm
 			return nil, huma.Error400BadRequest("brand text styles must reference a font kept in the brand kit")
 		}
 	}
-	if !kit.CreatedAt.Equal(now) {
+	if !creating {
 		var existingFonts []models.BrandFont
 		if err := h.db.NewSelect().Model(&existingFonts).Where("brand_kit_id = ?", kit.ID).Scan(ctx); err != nil {
 			return nil, huma.Error500InternalServerError("failed to validate existing brand fonts")
@@ -778,7 +729,7 @@ func (h *ImageEditorHandler) updateBrandKit(ctx context.Context, input *UpdateIm
 		}
 	}
 	err = h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		if kit.CreatedAt.Equal(now) {
+		if creating {
 			if _, err := tx.NewInsert().Model(&kit).Exec(txCtx); err != nil {
 				return err
 			}

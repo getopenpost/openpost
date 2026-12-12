@@ -18,27 +18,28 @@ import (
 	"github.com/openpost/backend/internal/services/mediastore"
 )
 
-func (h *MediaHandler) serveMedia(c echo.Context) error {
-	mediaID := c.Param("id")
+func (h *MediaHandler) mediaFileHandler(allowTrashPreview bool, serve func(echo.Context, *models.MediaAttachment) error) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		mediaID := c.Param("id")
+		// Threads needs an extension on the URL, but it isn't part of the stored ID.
+		if dot := strings.LastIndex(mediaID, "."); dot > 0 {
+			mediaID = mediaID[:dot]
+		}
+		var media models.MediaAttachment
+		if err := h.db.NewSelect().Model(&media).Where("id = ?", mediaID).Scan(c.Request().Context()); err != nil {
+			return c.JSON(http.StatusNotFound, map[string]string{fieldError: errMediaNotFound})
+		}
+		if err := h.authorizeMediaAccess(c, &media); err != nil {
+			return err
+		}
+		if !media.TrashedAt.IsZero() && !(allowTrashPreview && c.QueryParam("trash") == "1") {
+			return c.JSON(http.StatusGone, map[string]string{fieldError: "media was deleted"})
+		}
+		return serve(c, &media)
+	}
+}
 
-	// Strip file extension if present (e.g., "abc123.jpg" -> "abc123")
-	// Media IDs in the database are UUIDs without extensions, but Threads
-	// requires URLs with extensions for content-type detection.
-	if dotIdx := strings.LastIndex(mediaID, "."); dotIdx > 0 {
-		mediaID = mediaID[:dotIdx]
-	}
-
-	media := new(models.MediaAttachment)
-	if err := h.db.NewSelect().Model(media).Where("id = ?", mediaID).Scan(c.Request().Context()); err != nil {
-		return c.JSON(http.StatusNotFound, map[string]string{fieldError: errMediaNotFound})
-	}
-	if err := h.authorizeMediaAccess(c, media); err != nil {
-		return err
-	}
-	if !media.TrashedAt.IsZero() {
-		return c.JSON(http.StatusGone, map[string]string{fieldError: "media was deleted"})
-	}
-
+func (h *MediaHandler) serveMedia(c echo.Context, media *models.MediaAttachment) error {
 	contentType := setMediaResponseHeaders(c.Response().Header(), media.MimeType, media.OriginalFilename)
 	if redirected, err := h.redirectToStoredObject(c, media.FilePath, contentType); redirected || err != nil {
 		return err
@@ -135,45 +136,16 @@ func storedObjectError(c echo.Context, err error, missing string) error {
 	return echo.NewHTTPError(http.StatusInternalServerError, map[string]string{fieldError: "failed to read media file"}).SetInternal(err)
 }
 
-func (h *MediaHandler) serveThumbnailSize(c echo.Context) error {
-	mediaID := c.Param("id")
-
-	// Strip file extension if present (e.g., "abc123.jpg" -> "abc123")
-	if dotIdx := strings.LastIndex(mediaID, "."); dotIdx > 0 {
-		mediaID = mediaID[:dotIdx]
-	}
-
-	size := c.Param("size")
-	if size == "" {
-		size = "md"
-	}
-
-	media := new(models.MediaAttachment)
-	if err := h.db.NewSelect().Model(media).Where("id = ?", mediaID).Scan(c.Request().Context()); err != nil {
-		return c.JSON(http.StatusNotFound, map[string]string{fieldError: errMediaNotFound})
-	}
-	if err := h.authorizeMediaAccess(c, media); err != nil {
-		return err
-	}
-	if !media.TrashedAt.IsZero() && c.QueryParam("trash") != "1" {
-		return c.JSON(http.StatusGone, map[string]string{fieldError: "media was deleted"})
-	}
-
+func (h *MediaHandler) serveThumbnailSize(c echo.Context, media *models.MediaAttachment) error {
 	var thumbs Thumbnails
 	if media.ThumbnailsJSON != "" {
 		_ = json.Unmarshal([]byte(media.ThumbnailsJSON), &thumbs)
 	}
 
-	var thumbFilename string
-	switch size {
-	case "sm":
+	thumbFilename := thumbs.MD
+	if c.Param("size") == "sm" {
 		thumbFilename = thumbs.SM
-	case "md":
-		thumbFilename = thumbs.MD
-	default:
-		thumbFilename = thumbs.MD
 	}
-
 	if thumbFilename == "" {
 		return c.JSON(http.StatusNotFound, map[string]string{fieldError: "thumbnail not found"})
 	}
@@ -183,21 +155,7 @@ func (h *MediaHandler) serveThumbnailSize(c echo.Context) error {
 	return h.serveStoredObject(c, thumbFilename, contentType, time.Time{}, "thumbnail file not found")
 }
 
-func (h *MediaHandler) serveVideoPoster(c echo.Context) error {
-	mediaID := c.Param("id")
-	if dotIdx := strings.LastIndex(mediaID, "."); dotIdx > 0 {
-		mediaID = mediaID[:dotIdx]
-	}
-	media := new(models.MediaAttachment)
-	if err := h.db.NewSelect().Model(media).Where("id = ?", mediaID).Scan(c.Request().Context()); err != nil {
-		return c.JSON(http.StatusNotFound, map[string]string{fieldError: errMediaNotFound})
-	}
-	if err := h.authorizeMediaAccess(c, media); err != nil {
-		return err
-	}
-	if !media.TrashedAt.IsZero() && c.QueryParam("trash") != "1" {
-		return c.JSON(http.StatusGone, map[string]string{fieldError: "media was deleted"})
-	}
+func (h *MediaHandler) serveVideoPoster(c echo.Context, media *models.MediaAttachment) error {
 	if strings.TrimSpace(media.ThumbnailObjectKey) == "" {
 		return c.JSON(http.StatusNotFound, map[string]string{fieldError: "video poster not found"})
 	}

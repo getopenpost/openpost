@@ -11,16 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/danielgtaylor/huma/v2"
-	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
-	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/mediastore"
-	"github.com/openpost/backend/internal/services/usage"
 	"github.com/stretchr/testify/require"
 )
 
@@ -226,15 +222,8 @@ func TestMultipartUploadRoutesRequireMediaWriteScope(t *testing.T) {
 
 func TestMultipartUploadAbortAndExpiryReleaseStorage(t *testing.T) {
 	t.Parallel()
-	base := newMCPTestServer(t)
 	storage := newFakeMultipartStorage()
-	handler := NewMediaHandler(base.db, storage, nil, testAuthenticator{}, nil)
-	handler.SetEntitlement(entitlements.NewSelfHostedService())
-	e := echo.New()
-	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Multipart", "1"))
-	handler.RegisterRoutes(api)
-	handler.RegisterLegacyRoutes(e)
-	srv := &mediaDirectUploadTestServer{echo: e, db: base.db, handler: handler, usage: usage.NewService(base.db)}
+	srv := newMediaDirectUploadTestServer(t, storage, entitlements.NewSelfHostedService())
 
 	cancelled := createMultipartSession(t, srv, true)
 	cancelledRow := loadUploadRow(t, srv, cancelled.MediaID)
@@ -254,16 +243,16 @@ func TestMultipartUploadAbortAndExpiryReleaseStorage(t *testing.T) {
 
 	expired := createMultipartSession(t, srv, true)
 	expiredRow := loadUploadRow(t, srv, expired.MediaID)
-	_, err := base.db.NewUpdate().Model((*models.MediaAttachment)(nil)).Set("created_at = ?", time.Now().UTC().Add(-7*time.Hour)).Where("id = ?", expired.MediaID).Exec(t.Context())
+	_, err := srv.db.NewUpdate().Model((*models.MediaAttachment)(nil)).Set("created_at = ?", time.Now().UTC().Add(-7*time.Hour)).Where("id = ?", expired.MediaID).Exec(t.Context())
 	require.NoError(t, err)
 	code, _ = signParts(t, srv, expired.MediaID, "ws-1", 1)
 	require.Equal(t, http.StatusGone, code)
 	require.NotContains(t, storage.aborted, expiredRow.MultipartUploadID, "expiry leaves the abort to durable cleanup")
 
-	lifecycle := medialifecycle.NewService(base.db, nil)
+	lifecycle := medialifecycle.NewService(srv.db, nil)
 	require.NoError(t, lifecycle.Sweep(t.Context(), "ws-1", time.Now().UTC().Add(25*time.Hour)))
 	var jobs []models.Job
-	require.NoError(t, base.db.NewSelect().Model(&jobs).Where("type = ?", "storage_delete").Scan(t.Context()))
+	require.NoError(t, srv.db.NewSelect().Model(&jobs).Where("type = ?", "storage_delete").Scan(t.Context()))
 	aborts := map[string]string{}
 	for _, job := range jobs {
 		var payload struct {

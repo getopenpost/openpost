@@ -73,24 +73,9 @@ func (h *MediaHandler) deleteMediaFiles(ctx context.Context, media *models.Media
 	return nil
 }
 
-func (h *MediaHandler) reconcileFailedMediaInsert(ctx context.Context, media *models.MediaAttachment) error {
-	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mediaUploadCleanupTimeout)
-	defer cancel()
-	result, err := h.db.NewDelete().Model(media).WherePK().Exec(cleanupCtx)
-	if err != nil {
-		return err
-	}
-	deleted, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if deleted > 1 {
-		return fmt.Errorf("reconcile failed media insert deleted %d rows", deleted)
-	}
-	return h.deleteMediaFiles(cleanupCtx, media)
-}
-
-func (h *MediaHandler) rollbackMediaRecord(ctx context.Context, media *models.MediaAttachment) error {
+// A failed insert may have left no row. After a confirmed insert, delete the
+// files only if this rollback removed the row.
+func (h *MediaHandler) rollbackMediaRecord(ctx context.Context, media *models.MediaAttachment, allowMissing bool) error {
 	rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mediaUploadCleanupTimeout)
 	defer cancel()
 	result, err := h.db.NewDelete().Model(media).WherePK().Exec(rollbackCtx)
@@ -101,7 +86,7 @@ func (h *MediaHandler) rollbackMediaRecord(ctx context.Context, media *models.Me
 	if err != nil {
 		return err
 	}
-	if deleted != 1 {
+	if deleted != 1 && !(allowMissing && deleted == 0) {
 		return fmt.Errorf("roll back media record deleted %d rows", deleted)
 	}
 	return h.deleteMediaFiles(rollbackCtx, media)
@@ -127,12 +112,10 @@ func (h *MediaHandler) RegisterLegacyRoutes(e *echo.Echo) {
 		uploadSessionContentAuth,
 	)
 	e.GET("/api/v1/media/metadata", h.mediaMetadata, uploadAuth)
-	e.GET("/media/:id", h.serveMedia, h.optionalMediaAuth())
-	e.HEAD("/media/:id", h.serveMedia, h.optionalMediaAuth())
-	e.GET("/media/:id/thumb/:size", h.serveThumbnailSize, h.optionalMediaAuth())
-	e.HEAD("/media/:id/thumb/:size", h.serveThumbnailSize, h.optionalMediaAuth())
-	e.GET("/media/:id/poster", h.serveVideoPoster, h.optionalMediaAuth())
-	e.HEAD("/media/:id/poster", h.serveVideoPoster, h.optionalMediaAuth())
+	read := []string{http.MethodGet, http.MethodHead}
+	e.Match(read, "/media/:id", h.mediaFileHandler(false, h.serveMedia), h.optionalMediaAuth())
+	e.Match(read, "/media/:id/thumb/:size", h.mediaFileHandler(true, h.serveThumbnailSize), h.optionalMediaAuth())
+	e.Match(read, "/media/:id/poster", h.mediaFileHandler(true, h.serveVideoPoster), h.optionalMediaAuth())
 }
 
 // Multipart fields may follow the file. Bound parsing before FormValue can
@@ -307,6 +290,38 @@ func (h *MediaHandler) batchUploadMedia(c echo.Context) error {
 	})
 }
 
+func (h *MediaHandler) normalizeUploadMetadata(ctx context.Context, input *mediaUploadBytesInput) error {
+	var err error
+	input.Source, input.AssetKind, err = normalizeMediaProvenance(input.Source, input.AssetKind)
+	if err != nil {
+		return err
+	}
+	input.TagID, err = h.resolveMediaUploadTag(ctx, input.WorkspaceID, input.TagID, input.AssetKind)
+	if err != nil {
+		return errors.New(err.Error())
+	}
+	input.RetentionClass, err = medialifecycle.NormalizeRetention(input.RetentionClass, input.AssetKind, input.TagID != "")
+	return err
+}
+
+func (h *MediaHandler) prepareReaderUpload(ctx context.Context, input *mediaUploadBytesInput) (int64, error) {
+	input.Filename = cleanUploadFilename(input.Filename)
+	if input.Filename == "" {
+		return 0, errors.New("filename is required")
+	}
+	if err := h.normalizeUploadMetadata(ctx, input); err != nil {
+		return 0, err
+	}
+	if err := validateStockUploadProvenance(input.Source, input.StockProvenance); err != nil {
+		return 0, err
+	}
+	limit := mediaUploadSizeLimit(input.AssetKind, input.Filename, input.DeclaredMimeType)
+	if input.Size > limit {
+		return 0, errors.New(mediaUploadSizeError(limit))
+	}
+	return limit, nil
+}
+
 func (h *MediaHandler) processUpload(ctx context.Context, workspaceID string, fileHeader *multipart.FileHeader, metadata mediaUploadBytesInput) (map[string]interface{}, error) {
 	file, err := fileHeader.Open()
 	if err != nil {
@@ -315,33 +330,15 @@ func (h *MediaHandler) processUpload(ctx context.Context, workspaceID string, fi
 	defer file.Close()
 
 	metadata.WorkspaceID = workspaceID
-	metadata.Filename = cleanUploadFilename(fileHeader.Filename)
-	if metadata.Filename == "" {
-		return nil, errors.New("filename is required")
-	}
+	metadata.Filename = fileHeader.Filename
 	metadata.DeclaredMimeType = fileHeader.Header.Get("Content-Type")
 	metadata.Size = fileHeader.Size
-	source, assetKind, err := normalizeMediaProvenance(metadata.Source, metadata.AssetKind)
+	sizeLimit, err := h.prepareReaderUpload(ctx, &metadata)
 	if err != nil {
 		return nil, err
-	}
-	metadata.TagID, err = h.resolveMediaUploadTag(ctx, workspaceID, metadata.TagID, assetKind)
-	if err != nil {
-		return nil, errors.New(err.Error())
-	}
-	metadata.RetentionClass, err = medialifecycle.NormalizeRetention(metadata.RetentionClass, assetKind, metadata.TagID != "")
-	if err != nil {
-		return nil, err
-	}
-	if err := validateStockUploadProvenance(source, metadata.StockProvenance); err != nil {
-		return nil, err
-	}
-	sizeLimit := mediaUploadSizeLimit(assetKind, metadata.Filename, metadata.DeclaredMimeType)
-	if metadata.Size > sizeLimit {
-		return nil, errors.New(mediaUploadSizeError(sizeLimit))
 	}
 	if metadata.Size > MaxBufferedMediaUploadBytes {
-		return h.processStreamUpload(ctx, metadata, source, assetKind, file, sizeLimit)
+		return h.processStreamUpload(ctx, metadata, file, sizeLimit)
 	}
 
 	content, err := io.ReadAll(io.LimitReader(file, sizeLimit+1))
@@ -365,32 +362,14 @@ func (h *MediaHandler) processUploadStream(
 	metadata mediaUploadBytesInput,
 ) (map[string]interface{}, error) {
 	metadata.WorkspaceID = workspaceID
-	metadata.Filename = cleanUploadFilename(filename)
-	if metadata.Filename == "" {
-		return nil, errors.New("filename is required")
-	}
+	metadata.Filename = filename
 	metadata.DeclaredMimeType = declaredMimeType
 	metadata.Size = size
-	source, assetKind, err := normalizeMediaProvenance(metadata.Source, metadata.AssetKind)
+	sizeLimit, err := h.prepareReaderUpload(ctx, &metadata)
 	if err != nil {
 		return nil, err
 	}
-	metadata.TagID, err = h.resolveMediaUploadTag(ctx, workspaceID, metadata.TagID, assetKind)
-	if err != nil {
-		return nil, errors.New(err.Error())
-	}
-	metadata.RetentionClass, err = medialifecycle.NormalizeRetention(metadata.RetentionClass, assetKind, metadata.TagID != "")
-	if err != nil {
-		return nil, err
-	}
-	if err := validateStockUploadProvenance(source, metadata.StockProvenance); err != nil {
-		return nil, err
-	}
-	sizeLimit := mediaUploadSizeLimit(assetKind, metadata.Filename, metadata.DeclaredMimeType)
-	if metadata.Size > sizeLimit {
-		return nil, errors.New(mediaUploadSizeError(sizeLimit))
-	}
-	if assetKind == "brand_font" {
+	if metadata.AssetKind == "brand_font" {
 		content, err := io.ReadAll(io.LimitReader(reader, sizeLimit+1))
 		if err != nil {
 			return nil, errors.New("failed to read font")
@@ -401,32 +380,23 @@ func (h *MediaHandler) processUploadStream(
 		metadata.Content = content
 		return h.processUploadBytes(ctx, metadata)
 	}
-	return h.processStreamUpload(ctx, metadata, source, assetKind, reader, sizeLimit)
+	return h.processStreamUpload(ctx, metadata, reader, sizeLimit)
 }
 
 //nolint:gocyclo // Streaming validation, hashing, deduplication, analysis, persistence, and usage accounting form one ordered pipeline.
 func (h *MediaHandler) processStreamUpload(
 	ctx context.Context,
 	input mediaUploadBytesInput,
-	source string,
-	assetKind string,
 	reader io.Reader,
 	sizeLimit int64,
 ) (map[string]interface{}, error) {
-	input.Filename = cleanUploadFilename(input.Filename)
-	if input.Filename == "" {
-		return nil, errors.New("filename is required")
-	}
 	if input.Size <= 0 {
 		return nil, errors.New("file size is invalid")
-	}
-	if input.Size > sizeLimit {
-		return nil, errors.New(mediaUploadSizeError(sizeLimit))
 	}
 	if err := h.validateMediaProvenanceReferences(ctx, input.WorkspaceID, input.ParentMediaID, input.DesignDocumentID, input.DesignPageID); err != nil {
 		return nil, errors.New(err.Error())
 	}
-	if !isInternalMediaAssetKind(assetKind) {
+	if !isInternalMediaAssetKind(input.AssetKind) {
 		if err := h.checkUploadQuota(ctx, input.WorkspaceID, input.Size); err != nil {
 			return nil, err
 		}
@@ -441,7 +411,7 @@ func (h *MediaHandler) processStreamUpload(
 	if len(prefix) == 0 {
 		return nil, errors.New("file is empty")
 	}
-	if err := validateMediaAssetContent(assetKind, input.Filename, input.DeclaredMimeType, prefix); err != nil {
+	if err := validateMediaAssetContent(input.AssetKind, input.Filename, input.DeclaredMimeType, prefix); err != nil {
 		return nil, err
 	}
 	mimeType := detectedMediaMimeType(prefix, input.DeclaredMimeType)
@@ -486,96 +456,19 @@ func (h *MediaHandler) processStreamUpload(
 		}
 	}
 	fileHash := hex.EncodeToString(hasher.Sum(nil))
-	if mediaSourceSupportsDeduplication(source) && assetKind == "library" {
+	if mediaUploadSupportsDeduplication(input.Source, input.AssetKind) {
 		if existing, found, duplicateErr := h.findDuplicateMedia(ctx, input.WorkspaceID, fileHash, mediaID); duplicateErr != nil {
 			_ = mediastore.DeleteForCleanup(ctx, h.storage, objectKey)
 			return nil, duplicateErr
 		} else if found {
-			if err := h.persistStockMediaProvenance(ctx, existing.ID, input.StockProvenance); err != nil {
-				_ = mediastore.DeleteForCleanup(ctx, h.storage, objectKey)
-				return nil, err
-			}
-			if err := h.addMediaTag(ctx, input.TagID, existing.ID); err != nil {
-				_ = mediastore.DeleteForCleanup(ctx, h.storage, objectKey)
-				return nil, errors.New(err.Error())
-			}
+			result, err := h.reuseUploadedMedia(ctx, input, existing)
 			_ = mediastore.DeleteForCleanup(ctx, h.storage, objectKey)
-			return mediaUploadMap(existing, true), nil
+			return result, err
 		}
 	}
 
-	media := &models.MediaAttachment{
-		ID:                 mediaID,
-		WorkspaceID:        input.WorkspaceID,
-		FilePath:           savedPath,
-		StorageType:        h.storage.Driver(),
-		MimeType:           mimeType,
-		ProcessingStatus:   mediaReadyStatus,
-		ProcessingProgress: 100,
-		Size:               counter.count,
-		OriginalFilename:   input.Filename,
-		FileHash:           fileHash,
-		AltText:            input.AltText,
-		Source:             source,
-		AssetKind:          assetKind,
-		RetentionClass:     input.RetentionClass,
-		ParentMediaID:      strings.TrimSpace(input.ParentMediaID),
-		DesignDocumentID:   strings.TrimSpace(input.DesignDocumentID),
-		DesignPageID:       strings.TrimSpace(input.DesignPageID),
-		DominantType:       dominantMediaType(mimeType),
-		AnalysisStatus:     mediaanalysis.AnalysisStatusReady,
-		LastUsedAt:         time.Now().UTC(),
-	}
-	if mediaanalysis.IsTimeBased(mimeType) && h.video != nil {
-		media.ProcessingStatus = mediaProcessingStatus
-		media.ProcessingProgress = 0
-		media.AnalysisStatus = mediaanalysis.AnalysisStatusPending
-	}
-
-	if err := h.insertAdmittedMedia(ctx, media); err != nil {
-		if mediaSourceSupportsDeduplication(source) && assetKind == "library" {
-			if existing, found, duplicateErr := h.findDuplicateMedia(ctx, input.WorkspaceID, fileHash, media.ID); duplicateErr == nil && found {
-				if cleanupErr := h.reconcileFailedMediaInsert(ctx, media); cleanupErr != nil {
-					log.Printf("failed to reconcile deduplicated streaming upload %s: %v", media.ID, cleanupErr)
-					return nil, errors.New("failed to reconcile media record")
-				}
-				if provenanceErr := h.persistStockMediaProvenance(ctx, existing.ID, input.StockProvenance); provenanceErr != nil {
-					return nil, provenanceErr
-				}
-				if tagErr := h.addMediaTag(ctx, input.TagID, existing.ID); tagErr != nil {
-					return nil, errors.New(tagErr.Error())
-				}
-				return mediaUploadMap(existing, true), nil
-			}
-		}
-		if cleanupErr := h.reconcileFailedMediaInsert(ctx, media); cleanupErr != nil {
-			log.Printf("failed to reconcile streaming media insertion failure for %s: %v", media.ID, cleanupErr)
-		}
-		return nil, errors.New("failed to save media record")
-	}
-	if input.OnCreated != nil {
-		input.OnCreated(*media)
-	}
-	if err := h.addMediaTag(ctx, input.TagID, media.ID); err != nil {
-		if rollbackErr := h.rollbackMediaRecord(ctx, media); rollbackErr != nil {
-			log.Printf("failed to roll back streaming media after tag assignment failure for %s: %v", media.ID, rollbackErr)
-		}
-		return nil, errors.New(err.Error())
-	}
-	if err := h.persistStockMediaProvenance(ctx, media.ID, input.StockProvenance); err != nil {
-		if rollbackErr := h.rollbackMediaRecord(ctx, media); rollbackErr != nil {
-			log.Printf("failed to roll back streaming media after provenance persistence failure for %s: %v", media.ID, rollbackErr)
-		}
-		return nil, errors.New("failed to save stock media provenance")
-	}
-	if err := refreshPublicMediaState(ctx, h.db, h.publicMedia, media); err != nil {
-		log.Printf("failed to persist public URL verification for media %s: %v", media.ID, err)
-	}
-	if mediaanalysis.IsTimeBased(mimeType) && h.video != nil {
-		h.enqueueVideoAnalysis(ctx, media.ID)
-	}
-
-	return mediaUploadMap(*media, false), nil
+	media := h.newUploadedMedia(input, mediaID, savedPath, mimeType, fileHash)
+	return h.saveUploadedMedia(ctx, input, media)
 }
 
 //nolint:gocyclo // Upload validation, analysis, storage, and deduplication form one ordered pipeline.
@@ -587,27 +480,16 @@ func (h *MediaHandler) processUploadBytes(ctx context.Context, input mediaUpload
 	if input.Size < 0 {
 		return nil, errors.New("file size is invalid")
 	}
-	if int64(len(input.Content)) != input.Size {
-		input.Size = int64(len(input.Content))
-	}
+	input.Size = int64(len(input.Content))
 
-	source, assetKind, err := normalizeMediaProvenance(input.Source, input.AssetKind)
-	if err != nil {
+	if err := h.normalizeUploadMetadata(ctx, &input); err != nil {
 		return nil, err
 	}
-	input.TagID, err = h.resolveMediaUploadTag(ctx, input.WorkspaceID, input.TagID, assetKind)
-	if err != nil {
-		return nil, errors.New(err.Error())
-	}
-	input.RetentionClass, err = medialifecycle.NormalizeRetention(input.RetentionClass, assetKind, input.TagID != "")
-	if err != nil {
-		return nil, err
-	}
-	sizeLimit := mediaUploadSizeLimit(assetKind, input.Filename, input.DeclaredMimeType)
+	sizeLimit := mediaUploadSizeLimit(input.AssetKind, input.Filename, input.DeclaredMimeType)
 	if input.Size > sizeLimit {
 		return nil, errors.New(mediaUploadSizeError(sizeLimit))
 	}
-	if err := validateMediaAssetContent(assetKind, input.Filename, input.DeclaredMimeType, input.Content); err != nil {
+	if err := validateMediaAssetContent(input.AssetKind, input.Filename, input.DeclaredMimeType, input.Content); err != nil {
 		return nil, err
 	}
 	if err := h.validateMediaProvenanceReferences(ctx, input.WorkspaceID, input.ParentMediaID, input.DesignDocumentID, input.DesignPageID); err != nil {
@@ -625,7 +507,7 @@ func (h *MediaHandler) processUploadBytes(ctx context.Context, input mediaUpload
 	}
 
 	if input.PreparedImage != nil {
-		if source != "image_fit" || !input.PreparedImage.Matches(input.Content, mimeType) {
+		if input.Source != "image_fit" || !input.PreparedImage.Matches(input.Content, mimeType) {
 			return nil, errors.New("invalid image preparation receipt")
 		}
 	} else if err := validateMediaImageContent(mimeType, input.Content); err != nil {
@@ -634,12 +516,12 @@ func (h *MediaHandler) processUploadBytes(ctx context.Context, input mediaUpload
 
 	var existing models.MediaAttachment
 	if input.StableID != "" {
-		if _, err := uuid.Parse(input.StableID); err != nil || source != "image_generation" || input.TagID != "" || input.StockProvenance != nil {
+		if _, err := uuid.Parse(input.StableID); err != nil || input.Source != "image_generation" || input.TagID != "" || input.StockProvenance != nil {
 			return nil, errors.New("invalid durable image import")
 		}
 		err := h.db.NewSelect().Model(&existing).Where("id = ?", input.StableID).Scan(ctx)
 		if err == nil {
-			if existing.WorkspaceID != input.WorkspaceID || existing.Source != source || existing.FileHash != fileHash || !existing.TrashedAt.IsZero() {
+			if existing.WorkspaceID != input.WorkspaceID || existing.Source != input.Source || existing.FileHash != fileHash || !existing.TrashedAt.IsZero() {
 				return nil, errors.New("durable image import conflicts with stored media")
 			}
 			return mediaUploadMap(existing, true), nil
@@ -648,23 +530,17 @@ func (h *MediaHandler) processUploadBytes(ctx context.Context, input mediaUpload
 			return nil, err
 		}
 	}
-	if mediaSourceSupportsDeduplication(source) && assetKind == "library" {
+	if mediaUploadSupportsDeduplication(input.Source, input.AssetKind) {
 		if existing, found, duplicateErr := h.findDuplicateMedia(ctx, input.WorkspaceID, fileHash, ""); duplicateErr != nil {
 			return nil, duplicateErr
 		} else if found {
 			if err := h.repairDimensionlessDirectUploadDuplicate(ctx, &existing, input.Content); err != nil {
 				return nil, errors.New("failed to prepare duplicate image metadata")
 			}
-			if err := h.persistStockMediaProvenance(ctx, existing.ID, input.StockProvenance); err != nil {
-				return nil, err
-			}
-			if err := h.addMediaTag(ctx, input.TagID, existing.ID); err != nil {
-				return nil, errors.New(err.Error())
-			}
-			return mediaUploadMap(existing, true), nil
+			return h.reuseUploadedMedia(ctx, input, existing)
 		}
 	}
-	if !isInternalMediaAssetKind(assetKind) {
+	if !isInternalMediaAssetKind(input.AssetKind) {
 		if err := h.checkUploadQuota(ctx, input.WorkspaceID, input.Size); err != nil {
 			return nil, err
 		}
@@ -683,27 +559,7 @@ func (h *MediaHandler) processUploadBytes(ctx context.Context, input mediaUpload
 		return nil, errors.New("failed to save media")
 	}
 
-	media := &models.MediaAttachment{
-		ID:                 mediaID,
-		WorkspaceID:        input.WorkspaceID,
-		FilePath:           savedPath,
-		StorageType:        h.storage.Driver(),
-		MimeType:           mimeType,
-		ProcessingStatus:   mediaReadyStatus,
-		ProcessingProgress: 100,
-		Size:               input.Size,
-		OriginalFilename:   input.Filename,
-		FileHash:           fileHash,
-		AltText:            input.AltText,
-		Source:             source,
-		AssetKind:          assetKind,
-		RetentionClass:     input.RetentionClass,
-		ParentMediaID:      strings.TrimSpace(input.ParentMediaID),
-		DesignDocumentID:   strings.TrimSpace(input.DesignDocumentID),
-		DesignPageID:       strings.TrimSpace(input.DesignPageID),
-		LastUsedAt:         time.Now().UTC(),
-	}
-
+	media := h.newUploadedMedia(input, mediaID, savedPath, mimeType, fileHash)
 	width, height := 0, 0
 	var thumbnails Thumbnails
 
@@ -723,48 +579,87 @@ func (h *MediaHandler) processUploadBytes(ctx context.Context, input mediaUpload
 			media.ThumbnailsJSON = string(thumbsJSON)
 		}
 	}
-	media.DominantType = dominantMediaType(mimeType)
+	return h.saveUploadedMedia(ctx, input, media)
+}
+
+func (h *MediaHandler) newUploadedMedia(input mediaUploadBytesInput, mediaID, savedPath, mimeType, fileHash string) *models.MediaAttachment {
+	return &models.MediaAttachment{
+		ID:                 mediaID,
+		WorkspaceID:        input.WorkspaceID,
+		FilePath:           savedPath,
+		StorageType:        h.storage.Driver(),
+		MimeType:           mimeType,
+		ProcessingStatus:   mediaReadyStatus,
+		ProcessingProgress: 100,
+		Size:               input.Size,
+		OriginalFilename:   input.Filename,
+		FileHash:           fileHash,
+		AltText:            input.AltText,
+		Source:             input.Source,
+		AssetKind:          input.AssetKind,
+		RetentionClass:     input.RetentionClass,
+		ParentMediaID:      strings.TrimSpace(input.ParentMediaID),
+		DesignDocumentID:   strings.TrimSpace(input.DesignDocumentID),
+		DesignPageID:       strings.TrimSpace(input.DesignPageID),
+		LastUsedAt:         time.Now().UTC(),
+	}
+}
+
+func (h *MediaHandler) reuseUploadedMedia(ctx context.Context, input mediaUploadBytesInput, existing models.MediaAttachment) (map[string]interface{}, error) {
+	if err := h.persistStockMediaProvenance(ctx, existing.ID, input.StockProvenance); err != nil {
+		return nil, err
+	}
+	if err := h.addMediaTag(ctx, input.TagID, existing.ID); err != nil {
+		return nil, errors.New(err.Error())
+	}
+	return mediaUploadMap(existing, true), nil
+}
+
+func (h *MediaHandler) recoverFailedMediaInsert(ctx context.Context, input mediaUploadBytesInput, media *models.MediaAttachment) (map[string]interface{}, error) {
+	var existing models.MediaAttachment
+	var found bool
+	var lookupErr error
+	if mediaUploadSupportsDeduplication(media.Source, media.AssetKind) {
+		existing, found, lookupErr = h.findDuplicateMedia(ctx, media.WorkspaceID, media.FileHash, media.ID)
+	}
+	cleanupErr := h.rollbackMediaRecord(ctx, media, true)
+	if cleanupErr != nil {
+		log.Printf("failed to reconcile media insertion failure for %s: %v", media.ID, cleanupErr)
+	}
+	if lookupErr != nil || !found {
+		return nil, errors.New("failed to save media record")
+	}
+	if cleanupErr != nil {
+		return nil, errors.New("failed to reconcile media record")
+	}
+	return h.reuseUploadedMedia(ctx, input, existing)
+}
+
+func (h *MediaHandler) saveUploadedMedia(ctx context.Context, input mediaUploadBytesInput, media *models.MediaAttachment) (map[string]interface{}, error) {
+	media.DominantType = dominantMediaType(media.MimeType)
 	media.AspectRatio = mediaAspectRatio(media.Width, media.Height)
 	media.AnalysisStatus = mediaanalysis.AnalysisStatusReady
-	if mediaanalysis.IsTimeBased(mimeType) && h.video != nil {
+	analyze := mediaanalysis.IsTimeBased(media.MimeType) && h.video != nil
+	if analyze {
 		media.ProcessingStatus = mediaProcessingStatus
 		media.ProcessingProgress = 0
 		media.AnalysisStatus = mediaanalysis.AnalysisStatusPending
 	}
 
-	insertErr := h.insertAdmittedMedia(ctx, media)
-	if insertErr != nil {
-		if mediaSourceSupportsDeduplication(source) && assetKind == "library" {
-			if existing, found, duplicateErr := h.findDuplicateMedia(ctx, input.WorkspaceID, fileHash, media.ID); duplicateErr == nil && found {
-				if cleanupErr := h.reconcileFailedMediaInsert(ctx, media); cleanupErr != nil {
-					log.Printf("failed to reconcile deduplicated upload %s: %v", media.ID, cleanupErr)
-					return nil, errors.New("failed to reconcile media record")
-				}
-				if provenanceErr := h.persistStockMediaProvenance(ctx, existing.ID, input.StockProvenance); provenanceErr != nil {
-					return nil, provenanceErr
-				}
-				if tagErr := h.addMediaTag(ctx, input.TagID, existing.ID); tagErr != nil {
-					return nil, errors.New(tagErr.Error())
-				}
-				return mediaUploadMap(existing, true), nil
-			}
-		}
-		if cleanupErr := h.reconcileFailedMediaInsert(ctx, media); cleanupErr != nil {
-			log.Printf("failed to reconcile media insertion failure for %s: %v", media.ID, cleanupErr)
-		}
-		return nil, errors.New("failed to save media record")
+	if err := h.insertAdmittedMedia(ctx, media); err != nil {
+		return h.recoverFailedMediaInsert(ctx, input, media)
 	}
 	if input.OnCreated != nil {
 		input.OnCreated(*media)
 	}
 	if err := h.addMediaTag(ctx, input.TagID, media.ID); err != nil {
-		if rollbackErr := h.rollbackMediaRecord(ctx, media); rollbackErr != nil {
+		if rollbackErr := h.rollbackMediaRecord(ctx, media, false); rollbackErr != nil {
 			log.Printf("failed to roll back media after tag assignment failure for %s: %v", media.ID, rollbackErr)
 		}
 		return nil, errors.New(err.Error())
 	}
 	if err := h.persistStockMediaProvenance(ctx, media.ID, input.StockProvenance); err != nil {
-		if rollbackErr := h.rollbackMediaRecord(ctx, media); rollbackErr != nil {
+		if rollbackErr := h.rollbackMediaRecord(ctx, media, false); rollbackErr != nil {
 			log.Printf("failed to roll back media after provenance persistence failure for %s: %v", media.ID, rollbackErr)
 		}
 		return nil, errors.New("failed to save stock media provenance")
@@ -772,7 +667,7 @@ func (h *MediaHandler) processUploadBytes(ctx context.Context, input mediaUpload
 	if err := refreshPublicMediaState(ctx, h.db, h.publicMedia, media); err != nil {
 		log.Printf("failed to persist public URL verification for media %s: %v", media.ID, err)
 	}
-	if mediaanalysis.IsTimeBased(mimeType) {
+	if analyze {
 		h.enqueueVideoAnalysis(ctx, media.ID)
 	}
 

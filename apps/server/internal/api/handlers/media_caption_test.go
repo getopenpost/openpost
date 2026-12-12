@@ -4,11 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"sync"
 	"testing"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -18,7 +16,6 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/imagecaption"
 	"github.com/openpost/backend/internal/services/mediastore"
-	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -30,45 +27,18 @@ func (f captionerFunc) Caption(ctx context.Context, input imagecaption.Input) (i
 }
 
 type recordingCaptionStorage struct {
-	mu      sync.Mutex
-	objects map[string][]byte
-	opens   []string
+	mediaMemoryStorage
+	opens []string
 }
 
-func (s *recordingCaptionStorage) Driver() string { return "test" }
-
-func (s *recordingCaptionStorage) Save(_ context.Context, id string, reader io.Reader) (string, error) {
-	data, err := io.ReadAll(reader)
-	if err != nil {
-		return "", err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.objects == nil {
-		s.objects = make(map[string][]byte)
-	}
-	s.objects[id] = data
-	return id, nil
-}
-
-func (s *recordingCaptionStorage) Delete(_ context.Context, id string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.objects, id)
-	return nil
-}
-
+func (s *recordingCaptionStorage) Driver() string          { return "test" }
 func (s *recordingCaptionStorage) GetURL(id string) string { return "/media/" + id }
 
-func (s *recordingCaptionStorage) Open(_ context.Context, id string) (io.ReadCloser, error) {
+func (s *recordingCaptionStorage) Open(ctx context.Context, id string) (io.ReadCloser, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.opens = append(s.opens, id)
-	data, ok := s.objects[id]
-	if !ok {
-		return nil, errors.New("object not found")
-	}
-	return io.NopCloser(bytes.NewReader(data)), nil
+	s.mu.Unlock()
+	return s.mediaMemoryStorage.Open(ctx, id)
 }
 
 func (s *recordingCaptionStorage) openedKeys() []string {
@@ -86,21 +56,12 @@ type mediaCaptionTestServer struct {
 func newMediaCaptionTestServer(t *testing.T, captioner imagecaption.Captioner) *mediaCaptionTestServer {
 	t.Helper()
 
-	db := testdb.New(t)
-	_, err := db.NewInsert().Model(&models.Workspace{ID: "ws-1", Name: "Launch"}).Exec(t.Context())
-	require.NoError(t, err)
-	seedHandlerUsers(t, db, "user-1")
-	_, err = db.NewInsert().Model(&models.WorkspaceMember{
-		WorkspaceID: "ws-1",
-		UserID:      "user-1",
-		Role:        models.WorkspaceRoleAdmin,
-	}).Exec(t.Context())
-	require.NoError(t, err)
-
-	storage := &recordingCaptionStorage{objects: map[string][]byte{
+	db := newMediaTestDB(t, "ws-1", models.WorkspaceRoleAdmin)
+	storage := &recordingCaptionStorage{}
+	storage.objects = map[string][]byte{
 		"md-image-1.jpg": []byte("bounded-medium-thumbnail"),
 		"image-1.png":    []byte("original-image-must-not-be-opened"),
-	}}
+	}
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	handler := NewMediaHandler(db, storage, nil, testAuthenticator{}, nil)

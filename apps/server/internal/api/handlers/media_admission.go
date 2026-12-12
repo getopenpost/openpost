@@ -469,10 +469,10 @@ func defaultMediaRetentionClass(value string) string {
 	return medialifecycle.RetentionLibrary
 }
 
-func mediaSourceSupportsDeduplication(source string) bool {
+func mediaUploadSupportsDeduplication(source, assetKind string) bool {
 	switch source {
 	case "upload", "video_editor_source", "stock_import":
-		return true
+		return assetKind == "library"
 	default:
 		return false
 	}

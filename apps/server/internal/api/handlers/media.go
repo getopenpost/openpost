@@ -325,10 +325,6 @@ type BatchDeleteMediaOutput struct {
 	}
 }
 
-func mediaBatchDeletionAlreadyComplete(media models.MediaAttachment) bool {
-	return !media.TrashedAt.IsZero()
-}
-
 type UpdateMediaFavoriteInput struct {
 	PathID string `path:"id" doc:"Media ID"`
 }

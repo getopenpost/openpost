@@ -26,7 +26,6 @@ import (
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/memegeneration"
 	"github.com/openpost/backend/internal/services/publicurl"
-	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -122,15 +121,13 @@ func (f memeSuggesterFunc) Suggest(ctx context.Context, input memegeneration.Inp
 	return f(ctx, input)
 }
 
-type memeMemoryStorage struct {
-	mu             sync.Mutex
-	objects        map[string][]byte
-	afterFirstSave func()
-	saveOnce       sync.Once
+type mediaMemoryStorage struct {
+	mu      sync.Mutex
+	objects map[string][]byte
 }
 
-func (s *memeMemoryStorage) Driver() string { return "local" }
-func (s *memeMemoryStorage) Save(_ context.Context, id string, reader io.Reader) (string, error) {
+func (s *mediaMemoryStorage) Driver() string { return "local" }
+func (s *mediaMemoryStorage) Save(_ context.Context, id string, reader io.Reader) (string, error) {
 	data, err := io.ReadAll(reader)
 	if err != nil {
 		return "", err
@@ -141,21 +138,18 @@ func (s *memeMemoryStorage) Save(_ context.Context, id string, reader io.Reader)
 		s.objects = make(map[string][]byte)
 	}
 	s.objects[id] = data
-	if s.afterFirstSave != nil {
-		s.saveOnce.Do(s.afterFirstSave)
-	}
 	return id, nil
 }
-func (s *memeMemoryStorage) Delete(_ context.Context, id string) error {
+func (s *mediaMemoryStorage) Delete(_ context.Context, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.objects, id)
 	return nil
 }
-func (s *memeMemoryStorage) GetURL(id string) string {
+func (s *mediaMemoryStorage) GetURL(id string) string {
 	return "https://cdn.openpost.test/media/" + id
 }
-func (s *memeMemoryStorage) Open(_ context.Context, id string) (io.ReadCloser, error) {
+func (s *mediaMemoryStorage) Open(_ context.Context, id string) (io.ReadCloser, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	data, ok := s.objects[id]
@@ -177,23 +171,14 @@ type memeHandlerTestServer struct {
 	provider     *memeProviderStub
 	mediaHandler *MediaHandler
 	handler      *MemeHandler
-	storage      *memeMemoryStorage
+	storage      *mediaMemoryStorage
 }
 
 func newMemeHandlerTestServer(t *testing.T, suggester memegeneration.Suggester) *memeHandlerTestServer {
 	t.Helper()
 
-	db := testdb.New(t)
-	_, err := db.NewInsert().Model(&models.User{ID: "user-1", Email: "user@example.com"}).Exec(t.Context())
-	require.NoError(t, err)
-	_, err = db.NewInsert().Model(&models.Workspace{ID: "ws-1", Name: "Launch"}).Exec(t.Context())
-	require.NoError(t, err)
-	_, err = db.NewInsert().Model(&models.WorkspaceMember{
-		WorkspaceID: "ws-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin,
-	}).Exec(t.Context())
-	require.NoError(t, err)
-
-	storage := &memeMemoryStorage{objects: make(map[string][]byte)}
+	db := newMediaTestDB(t, "ws-1", models.WorkspaceRoleAdmin)
+	storage := &mediaMemoryStorage{objects: make(map[string][]byte)}
 	mediaHandler := NewMediaHandler(db, storage, nil, testAuthenticator{}, nil)
 	mediaHandler.SetPublicURLVerifier(memePublicVerifierFunc(func(_ context.Context, rawURL string) publicurl.Result {
 		return publicurl.Result{Ready: strings.HasPrefix(rawURL, "https://"), CheckedAt: time.Now().UTC(), StatusCode: http.StatusOK}
@@ -437,7 +422,7 @@ func TestMemeSuggestionsAnswerWithinTheirDeadline(t *testing.T) {
 	require.Less(t, time.Since(started), 5*time.Second)
 }
 
-var _ mediastore.BlobStorage = (*memeMemoryStorage)(nil)
+var _ mediastore.BlobStorage = (*mediaMemoryStorage)(nil)
 
 func TestMemeRenderRetainsGIFOverlayAndParent(t *testing.T) {
 	t.Parallel()

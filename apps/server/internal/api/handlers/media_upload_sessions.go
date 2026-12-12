@@ -547,7 +547,7 @@ func (h *MediaHandler) checkDirectUploadQuota(ctx context.Context, workspaceID s
 }
 
 func (h *MediaHandler) deduplicateDirectMediaUpload(ctx context.Context, workspaceID, fileHash string, media models.MediaAttachment, inspectedContent []byte) (MediaUploadResult, bool, error) {
-	if !directMediaUploadSupportsDeduplication(media) {
+	if !mediaUploadSupportsDeduplication(media.Source, media.AssetKind) {
 		return MediaUploadResult{}, false, nil
 	}
 	existing, found, err := h.findDuplicateMedia(ctx, workspaceID, fileHash, media.ID)
@@ -589,7 +589,7 @@ func (h *MediaHandler) resolveDirectUploadDeduplication(
 	media models.MediaAttachment,
 	inspectedContent []byte,
 ) (MediaUploadResult, bool) {
-	if !directMediaUploadSupportsDeduplication(media) {
+	if !mediaUploadSupportsDeduplication(media.Source, media.AssetKind) {
 		return MediaUploadResult{}, false
 	}
 	existing, found, err := h.findDuplicateMedia(ctx, workspaceID, fileHash, media.ID)
@@ -649,10 +649,6 @@ func (h *MediaHandler) repairDimensionlessDirectUploadDuplicate(
 		return fmt.Errorf("duplicate image is no longer publishable")
 	}
 	return nil
-}
-
-func directMediaUploadSupportsDeduplication(media models.MediaAttachment) bool {
-	return mediaSourceSupportsDeduplication(media.Source) && media.AssetKind == "library"
 }
 
 func (h *MediaHandler) loadDirectMediaUpload(ctx context.Context, userID, workspaceID, mediaID string) (models.MediaAttachment, error) {

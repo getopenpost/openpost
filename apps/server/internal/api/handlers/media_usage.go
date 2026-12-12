@@ -19,7 +19,7 @@ type mediaUsageSummary struct {
 }
 
 func (h *MediaHandler) mediaUsageSummary(ctx context.Context, workspaceID, mediaID string) (mediaUsageSummary, error) {
-	summaries, err := h.mediaUsageSummaries(ctx, workspaceID, []string{mediaID})
+	summaries, err := mediaUsageSummariesWithDB(ctx, h.db, workspaceID, []string{mediaID})
 	return summaries[mediaID], err
 }
 
@@ -57,11 +57,24 @@ func (h *MediaHandler) mediaTagsByMedia(ctx context.Context, mediaIDs []string) 
 	return tags, nil
 }
 
-func (h *MediaHandler) mediaUsageSummaries(ctx context.Context, workspaceID string, mediaIDs []string) (map[string]mediaUsageSummary, error) {
-	return mediaUsageSummariesWithDB(ctx, h.db, workspaceID, mediaIDs)
-}
+// A post counts once per media item even when several segments or destinations use it.
+const mediaPublicationReferences = `
+	SELECT media_id, publication_id FROM publication_assets WHERE media_id IN (?0)
+	UNION
+	SELECT m.media_id, s.publication_id
+	FROM publication_segment_media m JOIN publication_segments s ON s.id = m.segment_id
+	WHERE m.media_id IN (?0)
+	UNION
+	SELECT m.media_id, r.publication_id
+	FROM rendition_media m JOIN renditions r ON r.id = m.rendition_id
+	WHERE m.media_id IN (?0)
+	UNION
+	SELECT m.media_id, r.publication_id
+	FROM rendition_segment_media m
+	JOIN rendition_segments s ON s.id = m.rendition_segment_id
+	JOIN renditions r ON r.id = s.rendition_id
+	WHERE m.media_id IN (?0)`
 
-//nolint:gocyclo // Usage aggregation intentionally checks every independent reference surface.
 func mediaUsageSummariesWithDB(ctx context.Context, db bun.IDB, workspaceID string, mediaIDs []string) (map[string]mediaUsageSummary, error) {
 	summaries := make(map[string]mediaUsageSummary, len(mediaIDs))
 	for _, mediaID := range mediaIDs {
@@ -70,38 +83,15 @@ func mediaUsageSummariesWithDB(ctx context.Context, db bun.IDB, workspaceID stri
 	if len(mediaIDs) == 0 {
 		return summaries, nil
 	}
-	// Count distinct posts in SQL without transferring every reference. Group by
-	// stored status so the existing Unicode-aware status normalization still applies.
+	// Group by stored status so Go still handles Unicode case and whitespace.
 	var publicationRows []mediaPublicationUsageRow
-	err := db.NewRaw(`
+	if err := db.NewRaw(`
 		SELECT reference.media_id, publication.status, COUNT(*) AS usage_count
-		FROM (
-			SELECT asset.media_id, asset.publication_id
-			FROM publication_assets asset
-			WHERE asset.media_id IN (?)
-			UNION
-			SELECT segment_media.media_id, segment.publication_id
-			FROM publication_segment_media segment_media
-			JOIN publication_segments segment ON segment.id = segment_media.segment_id
-			WHERE segment_media.media_id IN (?)
-			UNION
-			SELECT rendition_media.media_id, rendition.publication_id
-			FROM rendition_media
-			JOIN renditions rendition ON rendition.id = rendition_media.rendition_id
-			WHERE rendition_media.media_id IN (?)
-			UNION
-			SELECT segment_media.media_id, rendition.publication_id
-			FROM rendition_segment_media segment_media
-			JOIN rendition_segments segment ON segment.id = segment_media.rendition_segment_id
-			JOIN renditions rendition ON rendition.id = segment.rendition_id
-			WHERE segment_media.media_id IN (?)
-		) AS reference
+		FROM (`+mediaPublicationReferences+`) AS reference
 		JOIN publications publication ON publication.id = reference.publication_id
-		WHERE publication.workspace_id = ?
-		GROUP BY reference.media_id, publication.status`,
-		bun.List(mediaIDs), bun.List(mediaIDs), bun.List(mediaIDs), bun.List(mediaIDs), workspaceID,
-	).Scan(ctx, &publicationRows)
-	if err != nil {
+		WHERE publication.workspace_id = ?1
+		GROUP BY reference.media_id, publication.status`, bun.List(mediaIDs), workspaceID,
+	).Scan(ctx, &publicationRows); err != nil {
 		return nil, err
 	}
 	for _, row := range publicationRows {
@@ -113,70 +103,42 @@ func mediaUsageSummariesWithDB(ctx context.Context, db bun.IDB, workspaceID stri
 		summaries[row.MediaID] = summary
 	}
 
-	blockingQueries := []string{
-		`SELECT media_id, COUNT(*) AS usage_count FROM screenshot_template_media_references WHERE media_id IN (?) GROUP BY media_id`,
-		`SELECT media_id, COUNT(*) AS usage_count FROM screenshot_template_recipe_media_references WHERE media_id IN (?) GROUP BY media_id`,
-		`SELECT r.media_id, COUNT(*) AS usage_count
-			FROM design_media_references r
-			JOIN design_documents d ON d.id = r.design_document_id
-			WHERE r.media_id IN (?) AND d.deleted_at IS NULL
-			GROUP BY r.media_id`,
-		`SELECT r.media_id, COUNT(*) AS usage_count
-			FROM design_revision_media_references r
-			JOIN design_revisions v ON v.id = r.revision_id
-			JOIN design_documents d ON d.id = v.design_document_id
-			WHERE r.media_id IN (?) AND d.deleted_at IS NULL
-			GROUP BY r.media_id`,
-		`SELECT r.media_id, COUNT(*) AS usage_count
-			FROM design_template_media_references r
-			WHERE r.media_id IN (?) GROUP BY r.media_id`,
-		`SELECT media_id, COUNT(*) AS usage_count FROM brand_fonts
-			WHERE media_id IN (?) GROUP BY media_id`,
+	// Each stored reference blocks deletion, including separate preview and export slots.
+	var blocking []struct {
+		MediaID string
+		Count   int
 	}
-	for _, query := range blockingQueries {
-		var rows []struct {
-			MediaID string `bun:"media_id"`
-			Count   int    `bun:"usage_count"`
-		}
-		if err := db.NewRaw(query, bun.List(mediaIDs)).Scan(ctx, &rows); err != nil {
-			return nil, err
-		}
-		for _, row := range rows {
-			summary := summaries[row.MediaID]
-			summary.Total += row.Count
-			summary.Blocking += row.Count
-			summaries[row.MediaID] = summary
-		}
+	if err := db.NewRaw(`
+		SELECT media_id, COUNT(*) AS count FROM (
+			SELECT media_id FROM screenshot_template_media_references WHERE media_id IN (?0)
+			UNION ALL SELECT media_id FROM screenshot_template_recipe_media_references WHERE media_id IN (?0)
+			UNION ALL SELECT r.media_id FROM design_media_references r
+				JOIN design_documents d ON d.id = r.design_document_id
+				WHERE r.media_id IN (?0) AND d.deleted_at IS NULL
+			UNION ALL SELECT r.media_id FROM design_revision_media_references r
+				JOIN design_revisions v ON v.id = r.revision_id
+				JOIN design_documents d ON d.id = v.design_document_id
+				WHERE r.media_id IN (?0) AND d.deleted_at IS NULL
+			UNION ALL SELECT media_id FROM design_template_media_references WHERE media_id IN (?0)
+			UNION ALL SELECT media_id FROM brand_fonts WHERE media_id IN (?0)
+			UNION ALL SELECT cover_preview_media_id FROM design_documents
+				WHERE cover_preview_media_id IN (?0) AND deleted_at IS NULL
+			UNION ALL SELECT p.preview_media_id FROM design_pages p
+				JOIN design_documents d ON d.id = p.design_document_id
+				WHERE p.preview_media_id IN (?0) AND d.deleted_at IS NULL
+			UNION ALL SELECT p.latest_export_media_id FROM design_pages p
+				JOIN design_documents d ON d.id = p.design_document_id
+				WHERE p.latest_export_media_id IN (?0) AND d.deleted_at IS NULL
+			UNION ALL SELECT preview_media_id FROM design_templates WHERE preview_media_id IN (?0)
+		) AS reference GROUP BY media_id`, bun.List(mediaIDs)).Scan(ctx, &blocking); err != nil {
+		return nil, err
 	}
-	directReferenceQueries := []string{
-		`SELECT cover_preview_media_id AS media_id, COUNT(*) AS usage_count
-			FROM design_documents WHERE cover_preview_media_id IN (?) AND deleted_at IS NULL
-			GROUP BY cover_preview_media_id`,
-		`SELECT p.preview_media_id AS media_id, COUNT(*) AS usage_count
-			FROM design_pages p JOIN design_documents d ON d.id = p.design_document_id
-			WHERE p.preview_media_id IN (?) AND d.deleted_at IS NULL GROUP BY p.preview_media_id`,
-		`SELECT p.latest_export_media_id AS media_id, COUNT(*) AS usage_count
-			FROM design_pages p JOIN design_documents d ON d.id = p.design_document_id
-			WHERE p.latest_export_media_id IN (?) AND d.deleted_at IS NULL GROUP BY p.latest_export_media_id`,
-		`SELECT preview_media_id AS media_id, COUNT(*) AS usage_count
-			FROM design_templates WHERE preview_media_id IN (?) GROUP BY preview_media_id`,
+	for _, row := range blocking {
+		summary := summaries[row.MediaID]
+		summary.Total += row.Count
+		summary.Blocking += row.Count
+		summaries[row.MediaID] = summary
 	}
-	for _, query := range directReferenceQueries {
-		var rows []struct {
-			MediaID string `bun:"media_id"`
-			Count   int    `bun:"usage_count"`
-		}
-		if err := db.NewRaw(query, bun.List(mediaIDs)).Scan(ctx, &rows); err != nil {
-			return nil, err
-		}
-		for _, row := range rows {
-			summary := summaries[row.MediaID]
-			summary.Total += row.Count
-			summary.Blocking += row.Count
-			summaries[row.MediaID] = summary
-		}
-	}
-
 	return summaries, nil
 }
 
@@ -190,176 +152,54 @@ func (h *MediaHandler) publicationsUsingMedia(ctx context.Context, workspaceID, 
 	err := h.db.NewSelect().
 		Model(&publications).
 		ModelTableExpr("publications AS publication").
-		Join(`JOIN (
-			SELECT asset.publication_id
-			FROM publication_assets asset
-			WHERE asset.media_id = ?
-			UNION
-			SELECT segment.publication_id
-			FROM publication_segment_media segment_media
-			JOIN publication_segments segment ON segment.id = segment_media.segment_id
-			WHERE segment_media.media_id = ?
-			UNION
-			SELECT rendition.publication_id
-			FROM rendition_media rendition_media_item
-			JOIN renditions rendition ON rendition.id = rendition_media_item.rendition_id
-			WHERE rendition_media_item.media_id = ?
-			UNION
-			SELECT rendition.publication_id
-			FROM rendition_segment_media segment_media
-			JOIN rendition_segments segment ON segment.id = segment_media.rendition_segment_id
-			JOIN renditions rendition ON rendition.id = segment.rendition_id
-			WHERE segment_media.media_id = ?
-		) AS reference ON reference.publication_id = publication.id`, mediaID, mediaID, mediaID, mediaID).
+		Join("JOIN ("+mediaPublicationReferences+") AS reference ON reference.publication_id = publication.id", mediaID).
 		Where("publication.workspace_id = ?", workspaceID).
 		Order("publication.updated_at DESC", "publication.id ASC").
 		Scan(ctx)
 	return publications, err
 }
 
-//nolint:gocyclo // Each usage type has distinct labels and destination metadata.
 func (h *MediaHandler) nonPublicationMediaUsage(ctx context.Context, workspaceID, mediaID string) ([]MediaUsageItem, error) {
-	usage := []MediaUsageItem{}
-	var screenshots []struct {
-		ID    string
-		Title string
-		Kind  string
-	}
-	if err := h.db.NewRaw(`SELECT d.id, d.title, 'screenshot_template' AS kind
- FROM screenshot_template_media_references r JOIN screenshot_template_designs d ON d.id = r.design_id
- WHERE r.media_id = ? AND d.workspace_id = ?
- UNION ALL SELECT recipe.media_id AS id, recipe.template_name AS title, 'screenshot_template_export' AS kind
- FROM screenshot_template_recipe_media_references r JOIN media_generation_recipes recipe ON recipe.media_id = r.export_media_id
- WHERE r.media_id = ? AND recipe.workspace_id = ?`, mediaID, workspaceID, mediaID, workspaceID).Scan(ctx, &screenshots); err != nil {
-		return nil, err
-	}
-	for _, item := range screenshots {
-		usage = append(usage, MediaUsageItem{Kind: item.Kind, ID: item.ID, Label: item.Title, Status: "editable"})
-	}
-
-	var designs []struct {
-		ID    string `bun:"id"`
-		Title string `bun:"title"`
-	}
-	if err := h.db.NewSelect().
-		TableExpr("design_media_references AS r").
-		ColumnExpr("DISTINCT d.id").
-		ColumnExpr("d.title").
-		Join("JOIN design_documents AS d ON d.id = r.design_document_id").
-		Where("r.media_id = ? AND d.workspace_id = ? AND d.deleted_at IS NULL", mediaID, workspaceID).
-		Scan(ctx, &designs); err != nil {
-		return nil, err
-	}
-	for _, design := range designs {
-		usage = append(usage, MediaUsageItem{Kind: "design", ID: design.ID, Label: design.Title, Status: "editable"})
-	}
-	var versionDesigns []struct {
-		ID    string `bun:"id"`
-		Title string `bun:"title"`
-	}
-	if err := h.db.NewSelect().
-		TableExpr("design_revision_media_references AS reference").
-		ColumnExpr("DISTINCT document.id").
-		ColumnExpr("document.title").
-		Join("JOIN design_revisions AS revision ON revision.id = reference.revision_id").
-		Join("JOIN design_documents AS document ON document.id = revision.design_document_id").
-		Where("reference.media_id = ? AND document.workspace_id = ? AND document.deleted_at IS NULL", mediaID, workspaceID).
-		Scan(ctx, &versionDesigns); err != nil {
-		return nil, err
-	}
-	for _, design := range versionDesigns {
-		usage = append(usage, MediaUsageItem{
-			Kind: "design_version", ID: design.ID, Label: design.Title, Status: "recovery version",
-		})
-	}
-	var previewDesigns []struct {
-		ID    string `bun:"id"`
-		Title string `bun:"title"`
-	}
-	if err := h.db.NewSelect().
-		TableExpr("design_documents AS d").
-		ColumnExpr("d.id, d.title").
-		Where("d.cover_preview_media_id = ? AND d.workspace_id = ? AND d.deleted_at IS NULL", mediaID, workspaceID).
-		Scan(ctx, &previewDesigns); err != nil {
-		return nil, err
-	}
-	for _, design := range previewDesigns {
-		usage = append(usage, MediaUsageItem{Kind: "design_preview", ID: design.ID, Label: design.Title})
-	}
-	var designPages []struct {
-		ID       string `bun:"id"`
-		Name     string `bun:"name"`
-		DesignID string `bun:"design_id"`
-		Title    string `bun:"title"`
-	}
-	if err := h.db.NewSelect().
-		TableExpr("design_pages AS page").
-		ColumnExpr("page.id, page.name, document.id AS design_id, document.title").
-		Join("JOIN design_documents AS document ON document.id = page.design_document_id").
-		Where("document.workspace_id = ? AND document.deleted_at IS NULL", workspaceID).
-		Where("(page.preview_media_id = ? OR page.latest_export_media_id = ?)", mediaID, mediaID).
-		Scan(ctx, &designPages); err != nil {
-		return nil, err
-	}
-	for _, page := range designPages {
-		usage = append(usage, MediaUsageItem{
-			Kind:  "design_page_export",
-			ID:    page.ID,
-			Label: page.Title + " · " + page.Name,
-		})
-	}
-
-	var templates []struct {
-		ID   string `bun:"id"`
-		Name string `bun:"name"`
-	}
-	if err := h.db.NewSelect().
-		TableExpr("design_template_media_references AS r").
-		ColumnExpr("DISTINCT t.id").
-		ColumnExpr("t.name").
-		Join("JOIN design_templates AS t ON t.id = r.design_template_id").
-		Where("r.media_id = ? AND t.workspace_id = ?", mediaID, workspaceID).
-		Scan(ctx, &templates); err != nil {
-		return nil, err
-	}
-	for _, template := range templates {
-		usage = append(usage, MediaUsageItem{Kind: "template", ID: template.ID, Label: template.Name})
-	}
-	var templatePreviews []struct {
-		ID   string `bun:"id"`
-		Name string `bun:"name"`
-	}
-	if err := h.db.NewSelect().
-		TableExpr("design_templates AS template").
-		ColumnExpr("template.id, template.name").
-		Where("template.preview_media_id = ? AND template.workspace_id = ?", mediaID, workspaceID).
-		Scan(ctx, &templatePreviews); err != nil {
-		return nil, err
-	}
-	for _, template := range templatePreviews {
-		usage = append(usage, MediaUsageItem{
-			Kind:  "template_preview",
-			ID:    template.ID,
-			Label: template.Name,
-		})
-	}
-
-	var brandFonts []struct {
-		ID     string `bun:"id"`
-		Family string `bun:"family"`
-	}
-	if err := h.db.NewSelect().
-		TableExpr("brand_fonts AS f").
-		ColumnExpr("f.id, f.family").
-		Join("JOIN brand_kits AS k ON k.id = f.brand_kit_id").
-		Where("f.media_id = ? AND k.workspace_id = ?", mediaID, workspaceID).
-		Scan(ctx, &brandFonts); err != nil {
-		return nil, err
-	}
-	for _, font := range brandFonts {
-		usage = append(usage, MediaUsageItem{Kind: "brand_font", ID: font.ID, Label: font.Family})
-	}
-	return usage, nil
+	var usage []MediaUsageItem
+	err := h.db.NewRaw(`
+		SELECT kind, id, label, status FROM (
+			SELECT 1 AS position, 'screenshot_template' AS kind, d.id, d.title AS label, 'editable' AS status
+			FROM screenshot_template_media_references r JOIN screenshot_template_designs d ON d.id = r.design_id
+			WHERE r.media_id = ?0 AND d.workspace_id = ?1
+			UNION ALL
+			SELECT 2, 'screenshot_template_export', recipe.media_id, recipe.template_name, 'editable'
+			FROM screenshot_template_recipe_media_references r JOIN media_generation_recipes recipe ON recipe.media_id = r.export_media_id
+			WHERE r.media_id = ?0 AND recipe.workspace_id = ?1
+			UNION ALL
+			SELECT DISTINCT 3, 'design', d.id, d.title, 'editable'
+			FROM design_media_references r JOIN design_documents d ON d.id = r.design_document_id
+			WHERE r.media_id = ?0 AND d.workspace_id = ?1 AND d.deleted_at IS NULL
+			UNION ALL
+			SELECT DISTINCT 4, 'design_version', d.id, d.title, 'recovery version'
+			FROM design_revision_media_references r
+			JOIN design_revisions v ON v.id = r.revision_id
+			JOIN design_documents d ON d.id = v.design_document_id
+			WHERE r.media_id = ?0 AND d.workspace_id = ?1 AND d.deleted_at IS NULL
+			UNION ALL
+			SELECT 5, 'design_preview', id, title, '' FROM design_documents
+			WHERE cover_preview_media_id = ?0 AND workspace_id = ?1 AND deleted_at IS NULL
+			UNION ALL
+			SELECT 6, 'design_page_export', p.id, d.title || ' · ' || p.name, ''
+			FROM design_pages p JOIN design_documents d ON d.id = p.design_document_id
+			WHERE (p.preview_media_id = ?0 OR p.latest_export_media_id = ?0) AND d.workspace_id = ?1 AND d.deleted_at IS NULL
+			UNION ALL
+			SELECT DISTINCT 7, 'template', t.id, t.name, ''
+			FROM design_template_media_references r JOIN design_templates t ON t.id = r.design_template_id
+			WHERE r.media_id = ?0 AND t.workspace_id = ?1
+			UNION ALL
+			SELECT 8, 'template_preview', id, name, '' FROM design_templates
+			WHERE preview_media_id = ?0 AND workspace_id = ?1
+			UNION ALL
+			SELECT 9, 'brand_font', f.id, f.family, ''
+			FROM brand_fonts f JOIN brand_kits k ON k.id = f.brand_kit_id
+			WHERE f.media_id = ?0 AND k.workspace_id = ?1
+		) AS usage ORDER BY position`, mediaID, workspaceID).Scan(ctx, &usage)
+	return usage, err
 }
 
 func (h *MediaHandler) mediaMetadata(c echo.Context) error {

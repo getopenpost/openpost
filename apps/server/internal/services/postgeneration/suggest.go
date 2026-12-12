@@ -93,53 +93,9 @@ Modes:
 Never use em dashes or en dashes. Return only data that matches the supplied JSON Schema.`
 
 func (s *Service) Suggest(ctx context.Context, input SuggestInput) (SuggestResult, error) {
-	prompt := suggestPrompt{
-		Mode:             input.Mode,
-		AuthorNotes:      strings.TrimSpace(input.Notes),
-		CurrentDraft:     strings.TrimSpace(input.Draft),
-		Voice:            input.Voice,
-		UntrustedSources: []SuggestSource{},
-	}
-	if utf8.RuneCountInString(prompt.AuthorNotes) > maxSuggestNotesLength || utf8.RuneCountInString(prompt.CurrentDraft) > maxGeneratedLength || len(input.Sources) > maxSuggestSources {
-		return SuggestResult{}, ErrInvalidInput
-	}
-	// Budget the chosen excerpt first. Long secondary references must not crowd it out.
-	hasPrimary := false
-	remaining := maxSuggestContext
-	for _, primary := range []bool{true, false} {
-		for _, source := range input.Sources {
-			if source.Primary != primary || remaining == 0 {
-				continue
-			}
-			source.Excerpt = textutil.TruncateRunes(source.Excerpt, min(remaining, maxSuggestExcerpt))
-			remaining -= utf8.RuneCountInString(source.Excerpt)
-			source.Note = textutil.TruncateRunes(source.Note, min(remaining, maxSuggestExcerpt))
-			remaining -= utf8.RuneCountInString(source.Note)
-			if source.Excerpt == "" && source.Note == "" {
-				continue
-			}
-			hasPrimary = hasPrimary || (primary && source.Excerpt != "")
-			prompt.UntrustedSources = append(prompt.UntrustedSources, source)
-		}
-	}
-	switch input.Mode {
-	case SuggestWrite:
-		if prompt.AuthorNotes == "" && prompt.CurrentDraft == "" {
-			return SuggestResult{}, ErrInvalidInput
-		}
-	case SuggestShorten:
-		if prompt.CurrentDraft == "" {
-			return SuggestResult{}, ErrInvalidInput
-		}
-	case SuggestAdapt:
-		if prompt.AuthorNotes == "" && prompt.CurrentDraft == "" {
-			return SuggestResult{}, ErrInvalidInput
-		}
-		if !hasPrimary {
-			return SuggestResult{}, ErrAdaptNeedsSource
-		}
-	default:
-		return SuggestResult{}, ErrInvalidInput
+	prompt, err := buildSuggestPrompt(input)
+	if err != nil {
+		return SuggestResult{}, err
 	}
 	payload, err := json.Marshal(prompt)
 	if err != nil {
@@ -173,6 +129,61 @@ func (s *Service) Suggest(ctx context.Context, input SuggestInput) (SuggestResul
 		model = s.model
 	}
 	return SuggestResult{Text: text, Model: model}, nil
+}
+
+func buildSuggestPrompt(input SuggestInput) (suggestPrompt, error) {
+	prompt := suggestPrompt{
+		Mode:         input.Mode,
+		AuthorNotes:  strings.TrimSpace(input.Notes),
+		CurrentDraft: strings.TrimSpace(input.Draft),
+		Voice:        input.Voice,
+	}
+	if utf8.RuneCountInString(prompt.AuthorNotes) > maxSuggestNotesLength || utf8.RuneCountInString(prompt.CurrentDraft) > maxGeneratedLength || len(input.Sources) > maxSuggestSources {
+		return suggestPrompt{}, ErrInvalidInput
+	}
+	if prompt.AuthorNotes == "" && prompt.CurrentDraft == "" {
+		return suggestPrompt{}, ErrInvalidInput
+	}
+	var hasPrimary bool
+	prompt.UntrustedSources, hasPrimary = boundedSuggestSources(input.Sources)
+	switch input.Mode {
+	case SuggestWrite:
+	case SuggestShorten:
+		if prompt.CurrentDraft == "" {
+			return suggestPrompt{}, ErrInvalidInput
+		}
+	case SuggestAdapt:
+		if !hasPrimary {
+			return suggestPrompt{}, ErrAdaptNeedsSource
+		}
+	default:
+		return suggestPrompt{}, ErrInvalidInput
+	}
+	return prompt, nil
+}
+
+func boundedSuggestSources(sources []SuggestSource) ([]SuggestSource, bool) {
+	bounded := make([]SuggestSource, 0, len(sources))
+	// Budget the chosen excerpt first. Long secondary references must not crowd it out.
+	hasPrimary := false
+	remaining := maxSuggestContext
+	for _, primary := range []bool{true, false} {
+		for _, source := range sources {
+			if source.Primary != primary || remaining == 0 {
+				continue
+			}
+			source.Excerpt = textutil.TruncateRunes(source.Excerpt, min(remaining, maxSuggestExcerpt))
+			remaining -= utf8.RuneCountInString(source.Excerpt)
+			source.Note = textutil.TruncateRunes(source.Note, min(remaining, maxSuggestExcerpt))
+			remaining -= utf8.RuneCountInString(source.Note)
+			if source.Excerpt == "" && source.Note == "" {
+				continue
+			}
+			hasPrimary = hasPrimary || (primary && source.Excerpt != "")
+			bounded = append(bounded, source)
+		}
+	}
+	return bounded, hasPrimary
 }
 
 func suggestResponseSchema() *ai.JSONSchema {

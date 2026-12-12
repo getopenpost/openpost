@@ -1,12 +1,13 @@
 import { ALL_FORMATS, AudioSampleSink, BlobSource, EncodedPacketSink, Input } from 'mediabunny';
 import { Chunker } from '../lib/chunker';
 import { downmixToMono, resampleTo16kHz } from '@openpost/editor-shared/transcript';
-import type { MainThreadMessage, PCMChunk } from '@openpost/editor-shared/transcript';
+import { postMain } from './transcription-worker';
+import type { PCMChunk } from '@openpost/editor-shared/transcript';
 import { ensureAc3DecoderForCodec, isAc3AudioCodec } from '@openpost/editor-shared/media';
 
 let port: MessagePort | null = null;
-let whisperQueueSize = 0;
-let whisperQueueWaiter: (() => void) | null = null;
+let transcriptionQueueSize = 0;
+let transcriptionQueueWaiter: (() => void) | null = null;
 let paused = false;
 let pauseWaiter: (() => void) | null = null;
 let startDecoding: (() => void) | null = null;
@@ -30,10 +31,10 @@ self.onmessage = async (event: MessageEvent<DecoderWorkerMessage>) => {
 	if (message.type === 'port' && message.port) {
 		port = message.port;
 		port.onmessage = (portEvent: MessageEvent<number>) => {
-			whisperQueueSize = portEvent.data;
-			if (whisperQueueSize < 3 && whisperQueueWaiter) {
-				whisperQueueWaiter();
-				whisperQueueWaiter = null;
+			transcriptionQueueSize = portEvent.data;
+			if (transcriptionQueueSize < 3 && transcriptionQueueWaiter) {
+				transcriptionQueueWaiter();
+				transcriptionQueueWaiter = null;
 			}
 		};
 		return;
@@ -126,8 +127,8 @@ async function run(
 			for await (const sample of new AudioSampleSink(audioTrack).samples(sourceStart, sourceEnd)) {
 				try {
 					if (paused) await awaitResume();
-					while (whisperQueueSize >= 3) {
-						await new Promise<void>((resolve) => (whisperQueueWaiter = resolve));
+					while (transcriptionQueueSize >= 3) {
+						await new Promise<void>((resolve) => (transcriptionQueueWaiter = resolve));
 					}
 					const channels: Float32Array[] = [];
 					for (let channel = 0; channel < sample.numberOfChannels; channel += 1) {
@@ -254,12 +255,12 @@ async function run(
 				await awaitResume();
 			}
 
-			while (decoder.decodeQueueSize > 10 || whisperQueueSize >= 3) {
+			while (decoder.decodeQueueSize > 10 || transcriptionQueueSize >= 3) {
 				await new Promise<void>((resolve) => {
 					if (decoder.decodeQueueSize > 10) {
 						decoder.addEventListener('dequeue', () => resolve(), { once: true });
 					} else {
-						whisperQueueWaiter = resolve;
+						transcriptionQueueWaiter = resolve;
 					}
 				});
 			}
@@ -283,8 +284,4 @@ async function run(
 	} finally {
 		input.dispose();
 	}
-}
-
-function postMain(message: MainThreadMessage): void {
-	self.postMessage(message);
 }

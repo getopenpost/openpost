@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -57,7 +58,7 @@ func (h *MediaHandler) listMedia(ctx context.Context, input *ListMediaInput) (*L
 	for i := range media {
 		mediaIDs[i] = media[i].ID
 	}
-	usageByMedia, err := h.mediaUsageSummaries(ctx, input.WorkspaceID, mediaIDs)
+	usageByMedia, err := mediaUsageSummariesWithDB(ctx, h.db, input.WorkspaceID, mediaIDs)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to check media usage")
 	}
@@ -68,10 +69,10 @@ func (h *MediaHandler) listMedia(ctx context.Context, input *ListMediaInput) (*L
 
 	result := h.presentMediaList(media, usageByMedia, tagsByMedia)
 
-	return &ListMediaOutput{Body: struct {
-		Media []MediaListItem `json:"media" doc:"Media attachments"`
-		Total int             `json:"total" doc:"Total count matching filter"`
-	}{Media: result, Total: total}}, nil
+	out := &ListMediaOutput{}
+	out.Body.Media = result
+	out.Body.Total = total
+	return out, nil
 }
 
 func (h *MediaHandler) buildListMediaQuery(input *ListMediaInput) (*bun.SelectQuery, error) {
@@ -324,26 +325,17 @@ func (h *MediaHandler) presentMediaList(media []models.MediaAttachment, usageByM
 			PublicURLCheckedAt: formatMediaTime(m.PublicURLCheckedAt),
 			PublicURLStatus:    m.PublicURLStatus,
 			PublicURLError:     m.PublicURLError,
-			Source:             m.Source,
-			AssetKind:          m.AssetKind,
+			Source:             cmp.Or(m.Source, "upload"),
+			AssetKind:          cmp.Or(m.AssetKind, "library"),
 			ParentMediaID:      m.ParentMediaID,
 			DesignDocumentID:   m.DesignDocumentID,
 			DesignPageID:       m.DesignPageID,
 			Tags:               tagsByMedia[m.ID],
-			RetentionClass:     m.RetentionClass,
+			RetentionClass:     cmp.Or(m.RetentionClass, medialifecycle.RetentionLibrary),
 			LastUsedAt:         formatMediaTime(m.LastUsedAt),
 			TrashedAt:          formatMediaTime(m.TrashedAt),
 			PurgeAfter:         formatMediaTime(m.PurgeAfter),
 			TrashReason:        m.TrashReason,
-		}
-		if result[i].Source == "" {
-			result[i].Source = "upload"
-		}
-		if result[i].AssetKind == "" {
-			result[i].AssetKind = "library"
-		}
-		if result[i].RetentionClass == "" {
-			result[i].RetentionClass = medialifecycle.RetentionLibrary
 		}
 		switch {
 		case thumbs.SM != "":
@@ -383,10 +375,7 @@ func (h *MediaHandler) getMediaStorage(ctx context.Context, input *GetMediaStora
 	out.Body.AssetCount = storageUsage.AssetCount
 	out.Body.InternalBytes = storageUsage.InternalBytes
 	out.Body.DirectUploadSupported = h.supportsUploadSessions()
-	// Publish the enforced ceilings through the same rules the upload
-	// admission applies, so clients validate against the server instead of
-	// restating its constants. Representative inputs select each branch of
-	// mediaUploadSizeLimit by construction.
+	// Representative inputs select each branch of the upload admission rules.
 	out.Body.UploadLimits = MediaUploadLimits{
 		DefaultBytes:   mediaUploadSizeLimit("", "upload.bin", "application/octet-stream"),
 		VideoBytes:     mediaUploadSizeLimit("", "upload.mp4", "video/mp4"),
@@ -395,22 +384,22 @@ func (h *MediaHandler) getMediaStorage(ctx context.Context, input *GetMediaStora
 	return out, nil
 }
 
-func (h *MediaHandler) getMediaUsage(ctx context.Context, input *GetMediaUsageInput) (*GetMediaUsageOutput, error) {
-	userID := middleware.GetUserID(ctx)
-
+func (h *MediaHandler) loadLibraryMedia(ctx context.Context, id string, level workspaceaccess.Level) (models.MediaAttachment, error) {
 	var media models.MediaAttachment
-	err := h.db.NewSelect().Model(&media).Where("id = ?", input.PathID).Scan(ctx)
-	if err != nil {
+	if err := h.db.NewSelect().Model(&media).Where("id = ?", id).Scan(ctx); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, huma.Error404NotFound(errMediaNotFound)
+			return media, huma.Error404NotFound(errMediaNotFound)
 		}
-		return nil, huma.Error500InternalServerError("failed to fetch media")
+		return media, huma.Error500InternalServerError("failed to fetch media")
 	}
+	return media, requireWorkspaceLevel(ctx, h.db, media.WorkspaceID, middleware.GetUserID(ctx), level)
+}
 
-	if err := requireWorkspaceLevel(ctx, h.db, media.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
+func (h *MediaHandler) getMediaUsage(ctx context.Context, input *GetMediaUsageInput) (*GetMediaUsageOutput, error) {
+	media, err := h.loadLibraryMedia(ctx, input.PathID, workspaceaccess.LevelRead)
+	if err != nil {
 		return nil, err
 	}
-
 	publications, err := h.publicationsUsingMedia(ctx, media.WorkspaceID, input.PathID)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to fetch usage")
@@ -445,58 +434,47 @@ func (h *MediaHandler) getMediaUsage(ctx context.Context, input *GetMediaUsageIn
 	}
 	usage = append(usage, otherUsage...)
 
-	return &GetMediaUsageOutput{Body: struct {
-		Usage []MediaUsageItem `json:"usage" doc:"Publications and reusable assets using this media"`
-		Count int              `json:"count" doc:"Number of objects using this media"`
-	}{Usage: usage, Count: len(usage)}}, nil
+	out := &GetMediaUsageOutput{}
+	out.Body.Usage = usage
+	out.Body.Count = len(usage)
+	return out, nil
 }
 
 func (h *MediaHandler) deleteMedia(ctx context.Context, input *DeleteMediaInput) (*DeleteMediaOutput, error) {
-	userID := middleware.GetUserID(ctx)
-
-	var media models.MediaAttachment
-	err := h.db.NewSelect().Model(&media).Where("id = ?", input.PathID).Scan(ctx)
+	media, err := h.loadLibraryMedia(ctx, input.PathID, workspaceaccess.LevelEdit)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, huma.Error404NotFound(errMediaNotFound)
-		}
-		return nil, huma.Error500InternalServerError("failed to fetch media")
-	}
-
-	if err := requireWorkspaceLevel(ctx, h.db, media.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return nil, err
 	}
+	if err := h.trashMedia(ctx, media); err != nil {
+		return nil, err
+	}
+	out := &DeleteMediaOutput{}
+	out.Body.Message = "media moved to Trash"
+	return out, nil
+}
 
-	usage, err := h.mediaUsageSummary(ctx, media.WorkspaceID, input.PathID)
+func (h *MediaHandler) trashMedia(ctx context.Context, media models.MediaAttachment) error {
+	usage, err := h.mediaUsageSummary(ctx, media.WorkspaceID, media.ID)
 	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to check usage")
+		return huma.Error500InternalServerError("failed to check usage")
 	}
 	if usage.Blocking > 0 {
-		return nil, huma.Error400BadRequest("cannot delete media while it is used by a draft, design, template, or brand kit")
+		return huma.Error400BadRequest("cannot delete media while it is used by a draft, design, template, or brand kit")
 	}
 
 	trashed, err := medialifecycle.NewService(h.db, h.storage).TrashManual(ctx, media.ID, media.WorkspaceID)
 	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to move media to Trash")
+		return huma.Error500InternalServerError("failed to move media to Trash")
 	}
 	if !trashed {
-		return nil, huma.Error400BadRequest("This media is used by a scheduled or in-progress post. Remove it from those posts, then delete it.")
+		return huma.Error400BadRequest("This media is used by a scheduled or in-progress post. Remove it from those posts, then delete it.")
 	}
-
-	return &DeleteMediaOutput{Body: struct {
-		Message string `json:"message" doc:"Success message"`
-	}{Message: "media moved to Trash"}}, nil
+	return nil
 }
 
 func (h *MediaHandler) restoreMedia(ctx context.Context, input *RestoreMediaInput) (*RestoreMediaOutput, error) {
-	var media models.MediaAttachment
-	if err := h.db.NewSelect().Model(&media).Where("id = ?", input.PathID).Scan(ctx); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, huma.Error404NotFound(errMediaNotFound)
-		}
-		return nil, huma.Error500InternalServerError("failed to fetch media")
-	}
-	if err := requireWorkspaceLevel(ctx, h.db, media.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit); err != nil {
+	media, err := h.loadLibraryMedia(ctx, input.PathID, workspaceaccess.LevelEdit)
+	if err != nil {
 		return nil, err
 	}
 	restored, err := medialifecycle.NewService(h.db, h.storage).Restore(ctx, media.ID, media.WorkspaceID)
@@ -506,14 +484,12 @@ func (h *MediaHandler) restoreMedia(ctx context.Context, input *RestoreMediaInpu
 	if !restored {
 		return nil, huma.Error400BadRequest("media is not in Trash")
 	}
-	return &RestoreMediaOutput{Body: struct {
-		Message string `json:"message" doc:"Success message"`
-	}{Message: "media restored"}}, nil
+	out := &RestoreMediaOutput{}
+	out.Body.Message = "media restored"
+	return out, nil
 }
 
 func (h *MediaHandler) batchDeleteMedia(ctx context.Context, input *BatchDeleteMediaInput) (*BatchDeleteMediaOutput, error) {
-	userID := middleware.GetUserID(ctx)
-
 	if len(input.Body.MediaIDs) == 0 {
 		return nil, huma.Error400BadRequest("Select at least one media item.")
 	}
@@ -522,73 +498,37 @@ func (h *MediaHandler) batchDeleteMedia(ctx context.Context, input *BatchDeleteM
 		return nil, huma.Error400BadRequest("You can change at most 100 media items at once. Select fewer items and try again.")
 	}
 
-	deleted := 0
-	failedIDs := []string{}
-
+	out := &BatchDeleteMediaOutput{}
+	out.Body.FailedIDs = []string{}
 	for _, mediaID := range input.Body.MediaIDs {
-		var media models.MediaAttachment
-		err := h.db.NewSelect().Model(&media).Where("id = ?", mediaID).Scan(ctx)
+		media, err := h.loadLibraryMedia(ctx, mediaID, workspaceaccess.LevelEdit)
+		// Replaying a batch after a lost response succeeds for items already in Trash.
+		if err == nil && media.TrashedAt.IsZero() {
+			err = h.trashMedia(ctx, media)
+		}
 		if err != nil {
-			failedIDs = append(failedIDs, mediaID)
+			out.Body.FailedIDs = append(out.Body.FailedIDs, mediaID)
 			continue
 		}
-
-		if err := requireWorkspaceLevel(ctx, h.db, media.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
-			failedIDs = append(failedIDs, mediaID)
-			continue
-		}
-		if mediaBatchDeletionAlreadyComplete(media) {
-			// Replays after a lost response are successful when the requested state already holds.
-			deleted++
-			continue
-		}
-
-		usage, err := h.mediaUsageSummary(ctx, media.WorkspaceID, mediaID)
-		if err != nil || usage.Blocking > 0 {
-			failedIDs = append(failedIDs, mediaID)
-			continue
-		}
-
-		trashed, err := medialifecycle.NewService(h.db, h.storage).TrashManual(ctx, media.ID, media.WorkspaceID)
-		if err != nil || !trashed {
-			failedIDs = append(failedIDs, mediaID)
-			continue
-		}
-
-		deleted++
+		out.Body.Deleted++
 	}
-
-	return &BatchDeleteMediaOutput{Body: struct {
-		Deleted   int      `json:"deleted" doc:"Number of media deleted"`
-		FailedIDs []string `json:"failed_ids" doc:"IDs that could not be deleted (in use)"`
-	}{Deleted: deleted, FailedIDs: failedIDs}}, nil
+	return out, nil
 }
 
 func (h *MediaHandler) updateMediaFavorite(ctx context.Context, input *UpdateMediaFavoriteInput) (*UpdateMediaFavoriteOutput, error) {
-	userID := middleware.GetUserID(ctx)
-
-	var media models.MediaAttachment
-	err := h.db.NewSelect().Model(&media).Where("id = ?", input.PathID).Scan(ctx)
+	media, err := h.loadLibraryMedia(ctx, input.PathID, workspaceaccess.LevelEdit)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, huma.Error404NotFound(errMediaNotFound)
-		}
-		return nil, huma.Error500InternalServerError("failed to fetch media")
-	}
-
-	if err := requireWorkspaceLevel(ctx, h.db, media.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return nil, err
 	}
-
 	favorite := !media.IsFavorite
 	updated, err := applyMediaUpdateWithDB(ctx, h.db, media, &favorite, nil, nil)
 	if err != nil {
 		return nil, err
 	}
 
-	return &UpdateMediaFavoriteOutput{Body: struct {
-		IsFavorite bool `json:"is_favorite" doc:"Updated favorite status"`
-	}{IsFavorite: updated.IsFavorite}}, nil
+	out := &UpdateMediaFavoriteOutput{}
+	out.Body.IsFavorite = updated.IsFavorite
+	return out, nil
 }
 
 func applyMediaUpdateWithDB(
@@ -630,21 +570,10 @@ func applyMediaUpdateWithDB(
 }
 
 func (h *MediaHandler) updateMedia(ctx context.Context, input *UpdateMediaInput) (*UpdateMediaOutput, error) {
-	userID := middleware.GetUserID(ctx)
-
-	var media models.MediaAttachment
-	err := h.db.NewSelect().Model(&media).Where("id = ?", input.PathID).Scan(ctx)
+	media, err := h.loadLibraryMedia(ctx, input.PathID, workspaceaccess.LevelEdit)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, huma.Error404NotFound(errMediaNotFound)
-		}
-		return nil, huma.Error500InternalServerError("failed to fetch media")
-	}
-
-	if err := requireWorkspaceLevel(ctx, h.db, media.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return nil, err
 	}
-
 	if input.Body.AltText == nil && input.Body.OriginalFilename == nil {
 		return nil, huma.Error400BadRequest("alt_text or original_filename is required")
 	}
@@ -652,20 +581,14 @@ func (h *MediaHandler) updateMedia(ctx context.Context, input *UpdateMediaInput)
 		return nil, err
 	}
 
-	return &UpdateMediaOutput{Body: struct {
-		Message string `json:"message" doc:"Success message"`
-	}{Message: "media updated successfully"}}, nil
+	out := &UpdateMediaOutput{}
+	out.Body.Message = "media updated successfully"
+	return out, nil
 }
 
 func (h *MediaHandler) retryMediaAnalysis(ctx context.Context, input *RetryMediaAnalysisInput) (*RetryMediaAnalysisOutput, error) {
-	var media models.MediaAttachment
-	if err := h.db.NewSelect().Model(&media).Where("id = ?", input.PathID).Scan(ctx); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, huma.Error404NotFound(errMediaNotFound)
-		}
-		return nil, huma.Error500InternalServerError("failed to fetch media")
-	}
-	if err := requireWorkspaceLevel(ctx, h.db, media.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit); err != nil {
+	media, err := h.loadLibraryMedia(ctx, input.PathID, workspaceaccess.LevelEdit)
+	if err != nil {
 		return nil, err
 	}
 	if !strings.HasPrefix(media.MimeType, "video/") {
@@ -687,15 +610,11 @@ func (h *MediaHandler) retryMediaAnalysis(ctx context.Context, input *RetryMedia
 	if err := h.video.EnqueueAnalysis(ctx, media.ID); err != nil {
 		return nil, huma.Error500InternalServerError("failed to queue video analysis")
 	}
-	return &RetryMediaAnalysisOutput{Body: struct {
-		MediaID          string `json:"media_id" doc:"Media ID"`
-		ProcessingStatus string `json:"processing_status" doc:"Current processing status"`
-		AnalysisStatus   string `json:"analysis_status" doc:"Current analysis status"`
-	}{
-		MediaID:          media.ID,
-		ProcessingStatus: mediaProcessingStatus,
-		AnalysisStatus:   mediaanalysis.AnalysisStatusPending,
-	}}, nil
+	out := &RetryMediaAnalysisOutput{}
+	out.Body.MediaID = media.ID
+	out.Body.ProcessingStatus = mediaProcessingStatus
+	out.Body.AnalysisStatus = mediaanalysis.AnalysisStatusPending
+	return out, nil
 }
 
 func (h *MediaHandler) resolveMediaUploadTag(ctx context.Context, workspaceID, requestedTagID, assetKind string) (string, error) {

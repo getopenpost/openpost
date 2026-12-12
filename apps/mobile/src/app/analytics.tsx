@@ -18,33 +18,24 @@ import {
   AnalyticsAccountPerformance,
   AnalyticsCoverage,
   AnalyticsPostResult,
+  countLabel,
+  metricNumber,
   type AnalyticsPost,
 } from "@/components/analytics-results";
 import { useState } from "react";
-import {
-  Platform,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Platform, RefreshControl, ScrollView, useWindowDimensions, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 
 import { BottomDrawer } from "@/components/bottom-drawer";
 import { trendBars } from "@/lib/analytics-chart";
-import { DitherPanel } from "@/components/dither-panel";
+import { DitherPressable } from "@/components/dither-pressable";
+import { Segments } from "@/components/segments";
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
 import { BodyText, Button, ContentTitle, EmptyState, Screen } from "@/components/ui";
 import { DestinationChooser } from "@/components/destination-chooser";
 import { accountHandle, platformLabel } from "@/lib/format";
 import { useWorkspaceId, useWorkspaceCapabilities } from "@/lib/queries";
 import { useNativeTheme } from "@/theme";
-
-const number = new Intl.NumberFormat("en", {
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
 
 export default function AnalyticsScreen() {
   const workspaceId = useWorkspaceId();
@@ -55,7 +46,8 @@ function AnalyticsDashboard() {
   const workspaceId = useWorkspaceId();
   const canRepurpose = useWorkspaceCapabilities()?.can_edit === true;
   const { colors, spacing } = useNativeTheme().manifest;
-  const [trend, setTrend] = useState<"visibility" | "engagement" | "followers">("visibility");
+  const { width, fontScale } = useWindowDimensions();
+  const [trend, setTrend] = useState<Trend>("visibility");
   const [sort, setSort] = useState<AnalyticsSort>("visibility");
   const [coverageOpen, setCoverageOpen] = useState(false);
   const [selectedPost, setSelectedPost] = useState<AnalyticsPost | null>(null);
@@ -63,6 +55,7 @@ function AnalyticsDashboard() {
 
   const scope = useAnalyticsScope(sort);
   const { query, overview, accountIds, range, selectedAccount } = scope;
+  const compact = width / fontScale < 310 || Boolean(range.from || selectedAccount);
   const error = query.error instanceof Error ? query.error.message : "Try again.";
   function openPost(reference: AnalyticsPost["reference"]) {
     if (reference.publication_id)
@@ -97,33 +90,31 @@ function AnalyticsDashboard() {
       <View
         style={{
           paddingHorizontal: spacing.large,
+          flexDirection: "row",
+          flexWrap: "wrap",
           gap: spacing.small,
           paddingBottom: spacing.small,
         }}
       >
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: spacing.small,
-          }}
-        >
-          <Button
-            style={{ flex: 1 }}
-            title={scope.selectedRangeLabel}
-            intent="ordinary"
-            accessibilityHint="Choose the analytics date range"
-            onPress={scope.openDateRange}
-          />
-          <Button
-            title="Measurement details"
-            icon="info"
-            display="icon"
-            intent="quiet"
-            onPress={() => setCoverageOpen(true)}
-          />
-        </View>
         <Button
+          style={{
+            flex: compact ? undefined : 1,
+            width: compact ? "100%" : undefined,
+            paddingHorizontal: spacing.small,
+          }}
+          title={scope.selectedRangeLabel}
+          intent="quiet"
+          icon="calendar"
+          accessibilityHint="Choose the analytics date range"
+          onPress={scope.openDateRange}
+        />
+        <Button
+          style={{
+            flex: compact ? undefined : 1.4,
+            width: compact ? "100%" : undefined,
+            paddingHorizontal: spacing.small,
+          }}
+          icon="account"
           title={
             selectedAccount
               ? `${platformLabel(selectedAccount.platform)} · ${accountHandle(selectedAccount.username, platformLabel(selectedAccount.platform), selectedAccount.platform)}${selectedAccount.status === "inactive" ? " · Inactive" : ""}`
@@ -177,84 +168,28 @@ function AnalyticsDashboard() {
         {overview ? (
           <>
             {actionError ? <BodyText accessibilityRole="alert">{actionError}</BodyText> : null}
-            <View style={styles.metrics}>
-              <Metric
-                label="Visibility"
-                value={
-                  overview.summary.visibility?.measured
-                    ? number.format(overview.summary.visibility.value)
-                    : "No data"
-                }
-                detail={`${overview.summary.visibility?.measured ?? 0} of ${overview.content_total} outputs measured`}
-              />
-              <Metric
-                label="Posts"
-                value={number.format(overview.publication_total)}
-                detail={`${overview.summary.published} published ${overview.summary.published === 1 ? "output" : "outputs"}`}
-              />
-              <Metric
-                label="Followers"
-                value={
-                  overview.summary.followers.measured
-                    ? number.format(overview.summary.followers.value)
-                    : "No data"
-                }
-                detail={`${overview.summary.followers.measured} of ${accountIds.length || (overview.accounts?.length ?? 0)} accounts`}
-                delta={overview.summary.followers.delta}
-              />
-              <Metric
-                label="Engagement"
-                value={
-                  overview.summary.engagement.measured
-                    ? number.format(overview.summary.engagement.value)
-                    : "No data"
-                }
-                detail={`${overview.summary.engagement.measured} of ${overview.content_total} outputs`}
-              />
-            </View>
-            <View style={{ gap: spacing.small }}>
-              <ContentTitle>Trends</ContentTitle>
-              <View style={styles.actions}>
-                {(["visibility", "engagement", "followers"] as const).map((metric) => (
-                  <Button
-                    key={metric}
-                    title={metric[0].toUpperCase() + metric.slice(1)}
-                    intent={trend === metric ? "primary" : "ordinary"}
-                    accessibilityState={{ selected: trend === metric }}
-                    onPress={() => setTrend(metric)}
-                    style={styles.filter}
-                  />
-                ))}
-              </View>
-              <TrendChart
-                points={overview.trends[trend] ?? []}
-                metric={trend}
-                measured={(overview.summary[trend]?.measured ?? 0) > 0}
-              />
-            </View>
+            <AnalyticsTrends
+              overview={overview}
+              trend={trend}
+              onSelect={setTrend}
+              onDetails={() => setCoverageOpen(true)}
+              accountCount={accountIds.length || (overview.accounts?.length ?? 0)}
+            />
             <AnalyticsAccountPerformance
               overview={overview}
               onSelect={(id) => scope.applyAccounts([id])}
             />
             <View style={{ gap: spacing.small }}>
               <ContentTitle>Top posts</ContentTitle>
-              <View style={styles.actions}>
-                {(["visibility", "engagement", "newest"] as const).map((value) => (
-                  <Button
-                    key={value}
-                    title={
-                      value === "newest"
-                        ? "Newest"
-                        : value === "visibility"
-                          ? "Visibility"
-                          : "Engagement"
-                    }
-                    intent={sort === value ? "primary" : "ordinary"}
-                    accessibilityState={{ selected: sort === value }}
-                    onPress={() => setSort(value)}
-                  />
-                ))}
-              </View>
+              <Segments<AnalyticsSort>
+                values={[
+                  { value: "visibility", label: "Visibility" },
+                  { value: "engagement", label: "Engagement" },
+                  { value: "newest", label: "Newest" },
+                ]}
+                selected={sort}
+                onSelect={setSort}
+              />
               {(overview.highlights ?? []).map((post, index) => (
                 <AnalyticsPostResult
                   key={post.reference.rendition_id}
@@ -303,7 +238,7 @@ function AnalyticsDashboard() {
       <BottomDrawer
         open={coverageOpen}
         onDismiss={() => setCoverageOpen(false)}
-        title="Visibility coverage"
+        title="How metrics are measured"
       >
         {overview ? (
           <View style={{ padding: spacing.large }}>
@@ -326,7 +261,7 @@ function AnalyticsDashboard() {
             </BodyText>
             {Object.entries(selectedPost.metrics).map(([metric, value]) => (
               <BodyText key={metric}>
-                {metric.replaceAll("_", " ")}: {number.format(value)}
+                {metric.replaceAll("_", " ")}: {metricNumber(value)}
                 {selectedPost.metric_metadata?.[metric]?.unit &&
                 selectedPost.metric_metadata?.[metric].unit !== "count"
                   ? ` ${selectedPost.metric_metadata?.[metric].unit.replaceAll("_", " ")}`
@@ -334,7 +269,7 @@ function AnalyticsDashboard() {
               </BodyText>
             ))}
             {!Object.keys(selectedPost.metrics).length ? (
-              <BodyText>No platform measurements for this output.</BodyText>
+              <BodyText>No platform measurements for this variant.</BodyText>
             ) : null}
             {selectedPost.error_message ? <BodyText>{selectedPost.error_message}</BodyText> : null}
             <Button
@@ -488,122 +423,235 @@ function AnalyticsAccountDrawer({ scope }: { scope: AnalyticsScope }) {
   );
 }
 
-function Metric({
-  label,
-  value,
-  detail,
-  delta,
+const metrics = ["visibility", "engagement", "followers"] as const;
+type Trend = (typeof metrics)[number];
+
+function AnalyticsTrends({
+  overview,
+  trend,
+  onSelect,
+  onDetails,
+  accountCount,
 }: {
-  label: string;
-  value: string;
-  detail: string;
-  delta?: number;
+  overview: AnalyticsOverview;
+  trend: Trend;
+  onSelect: (trend: Trend) => void;
+  onDetails: () => void;
+  accountCount: number;
 }) {
   const { colors, spacing, typography } = useNativeTheme().manifest;
-  const { fontScale } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
+  const stacked =
+    (width - spacing.large * 2) / metrics.length < typography.labelLarge.fontSize * fontScale * 7.5;
+  const delta = overview.summary.followers?.delta;
+  const change = delta == null ? "" : `${delta > 0 ? "+" : ""}${metricNumber(delta)}`;
+  const measured = overview.summary[trend]?.measured ?? 0;
+  const coverage =
+    trend === "followers"
+      ? countLabel(accountCount, "account")
+      : countLabel(overview.content_total, "variant");
   return (
-    <View
-      style={{
-        flexGrow: 1,
-        flexBasis: fontScale >= 1.3 ? "100%" : "45%",
-        minWidth: 140,
-        gap: spacing.extraSmall,
-        paddingVertical: spacing.small,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: colors.outlineVariant,
-      }}
-    >
-      <BodyText>{label}</BodyText>
-      <Text style={[typography.headlineLarge, { color: colors.onSurface }]}>{value}</Text>
-      <BodyText>{detail}</BodyText>
-      {delta !== undefined ? (
-        <BodyText style={{ color: delta >= 0 ? colors.onSuccess : colors.error }}>
-          {delta > 0 ? "+" : ""}
-          {number.format(delta)}
+    <View style={{ gap: spacing.small }}>
+      <View
+        style={{
+          flexDirection: "row",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: spacing.small,
+        }}
+      >
+        <ContentTitle>Trends</ContentTitle>
+        <BodyText style={{ flexShrink: 1 }}>
+          {countLabel(overview.publication_total, "post", metricNumber)} ·{" "}
+          {countLabel(overview.summary.published, "published variant")}
         </BodyText>
-      ) : null}
+      </View>
+      <View accessibilityRole="tablist" style={{ flexDirection: stacked ? "column" : "row" }}>
+        {metrics.map((metric) => {
+          const selected = metric === trend;
+          const label = metric[0].toUpperCase() + metric.slice(1);
+          const summary = overview.summary[metric];
+          const value = summary?.measured ? metricNumber(summary.value) : undefined;
+          return (
+            <DitherPressable
+              key={metric}
+              radius={0}
+              focusColor={colors.focus}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              accessibilityLabel={label}
+              accessibilityValue={{ text: value ?? "No data" }}
+              accessibilityHint="Show daily changes"
+              onPress={() => onSelect(metric)}
+              style={({ pressed }) => ({
+                flex: stacked ? undefined : 1,
+                flexDirection: stacked ? "row" : "column",
+                justifyContent: stacked ? "space-between" : "center",
+                paddingHorizontal: stacked ? spacing.small : 0,
+                alignItems: "center",
+                flexWrap: stacked ? "wrap" : "nowrap",
+                paddingVertical: spacing.small,
+                gap: spacing.extraSmall,
+                minHeight: 48,
+                borderBottomWidth: 2,
+                borderBottomColor: selected ? colors.primary : colors.outlineVariant,
+                opacity: pressed ? 0.7 : 1,
+              })}
+            >
+              <Text
+                style={[
+                  typography.labelLarge,
+                  { color: selected ? colors.onSurface : colors.onSurfaceVariant },
+                ]}
+              >
+                {label}
+              </Text>
+              <Text
+                style={[
+                  stacked ? typography.titleMedium : typography.headlineLarge,
+                  { color: colors.onSurface, fontVariant: ["tabular-nums"] },
+                ]}
+              >
+                {value ?? "–"}
+              </Text>
+            </DitherPressable>
+          );
+        })}
+      </View>
+      <TrendChart
+        points={overview.trends[trend] ?? []}
+        metric={trend}
+        measured={measured > 0}
+        change={trend === "followers" ? change : ""}
+      />
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          columnGap: spacing.small,
+        }}
+      >
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[typography.labelMedium, { color: colors.onSurfaceVariant, flexShrink: 1 }]}
+        >
+          {measured} of {coverage} measured
+        </Text>
+        <DitherPressable
+          radius={0}
+          focusColor={colors.focus}
+          accessibilityRole="button"
+          accessibilityLabel="Measurement details"
+          onPress={onDetails}
+          style={{ minHeight: 48, justifyContent: "center" }}
+        >
+          <Text style={[typography.labelLarge, { color: colors.primary }]}>How it’s measured</Text>
+        </DitherPressable>
+      </View>
     </View>
   );
 }
+
+const trendDate = new Intl.DateTimeFormat("en", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
 
 function TrendChart({
   points,
   measured,
   metric,
+  change,
 }: {
-  metric: "visibility" | "engagement" | "followers";
+  change: string;
+  metric: Trend;
   points: NonNullable<AnalyticsOverview["trends"]["visibility"]>;
   measured: boolean;
 }) {
   const { colors, typography, spacing, decoration } = useNativeTheme().manifest;
-  const { width } = useWindowDimensions();
-  const chartWidth = Math.max(1, width - spacing.large * 4);
+  const [chartWidth, setChartWidth] = useState(0);
   const chartHeight = 144;
-  const maximum = Math.max(0, ...points.map((point) => point.value));
-  const minimum = Math.min(0, ...points.map((point) => point.value));
-  const chart = trendBars(
-    points.map((point) => point.value),
-    chartWidth,
-    chartHeight,
-  );
+  if (!measured || !points.length)
+    return (
+      <BodyText>
+        {change && measured ? `${change} followers overall. ` : ""}No daily {metric} data in this
+        period.
+      </BodyText>
+    );
+  const values = points.map((point) => point.value);
+  const maximum = Math.max(0, ...values);
+  const minimum = Math.min(0, ...values);
+  const chart = trendBars(values, chartWidth, chartHeight);
   const strip = gradientSvg({
     length: chartHeight,
     kind: "button",
     ink: colors.onSurface,
   });
-  // The native theme adapter projects the web chart1 through chart5 palette here.
   const chartColor = decoration.celebration[0];
   const bars = chart.bars
     .map(
       (bar) =>
-        `<rect x="${bar.x}" y="${bar.y}" width="${bar.width}" height="${bar.height}" fill="${chartColor}"/><rect x="${bar.x}" y="${bar.y}" width="${bar.width}" height="${bar.height}" fill="url(#bars)" opacity="0.16"/>`,
+        `<rect x="${bar.x}" y="${bar.y}" width="${bar.width}" height="${bar.height}" rx="1.5" fill="${chartColor}"/><rect x="${bar.x}" y="${bar.y}" width="${bar.width}" height="${bar.height}" rx="1.5" fill="url(#bars)" opacity="0.16"/>`,
     )
     .join("");
   const xml = `<svg xmlns="http://www.w3.org/2000/svg" width="${chartWidth}" height="${chartHeight}"><defs><pattern id="bars" width="8" height="${chartHeight}" patternUnits="userSpaceOnUse">${strip}</pattern></defs>${bars}<line x1="0" y1="${chart.baseline}" x2="${chartWidth}" y2="${chart.baseline}" stroke="${colors.outlineVariant}"/></svg>`;
   return (
-    <DitherPanel>
-      <BodyText>
-        {metric === "followers"
-          ? "Daily follower change"
-          : `${metric === "visibility" ? "Visibility" : "Engagement"} snapshot change per day`}
-      </BodyText>
-      {!measured || !points.length ? (
-        <BodyText>No {metric} measurements in this period.</BodyText>
-      ) : (
-        <>
-          <View
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel={`${metric} by day. ${points.map((point) => `${point.date}: ${point.value}`).join(". ")}`}
-          >
-            <BodyText>{number.format(maximum)}</BodyText>
-            <SvgXml xml={xml} width="100%" height={chartHeight} />
-            {minimum < 0 ? <BodyText>{number.format(minimum)}</BodyText> : null}
-            <View
-              style={{
-                flexDirection: "row",
-                justifyContent: "space-between",
-                flexWrap: "wrap",
-                gap: spacing.small,
-                paddingTop: spacing.small,
-              }}
-            >
-              <Text style={[typography.labelMedium, { color: colors.onSurfaceVariant }]}>
-                {points[0].date}
-              </Text>
-              <Text style={[typography.labelMedium, { color: colors.onSurfaceVariant }]}>
-                {points.at(-1)?.date}
-              </Text>
-            </View>
-          </View>
-        </>
-      )}
-    </DitherPanel>
+    <View style={{ gap: spacing.small, paddingTop: spacing.small }}>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+        }}
+      >
+        <ContentTitle>
+          {metric === "followers" ? "Daily follower change" : `Daily change in ${metric}`}
+        </ContentTitle>
+        {change ? <BodyText>{change} overall</BodyText> : null}
+      </View>
+      <View
+        onLayout={(event) => setChartWidth(event.nativeEvent.layout.width)}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={`${metric} by day. ${points.map((point) => `${point.date}: ${point.value}`).join(". ")}`}
+      >
+        <Text style={[typography.labelMedium, { color: colors.onSurfaceVariant }]}>
+          {metricNumber(maximum)}
+        </Text>
+        {chartWidth ? (
+          <SvgXml xml={xml} width="100%" height={chartHeight} />
+        ) : (
+          <View style={{ height: chartHeight }} />
+        )}
+        {minimum < 0 ? (
+          <Text style={[typography.labelMedium, { color: colors.onSurfaceVariant }]}>
+            {metricNumber(minimum)}
+          </Text>
+        ) : null}
+        <View
+          style={{
+            flexDirection: "row",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: spacing.small,
+            paddingTop: spacing.small,
+          }}
+        >
+          <Text style={[typography.labelMedium, { color: colors.onSurfaceVariant }]}>
+            {trendDate.format(analyticsPickerDate(points[0].date))}
+          </Text>
+          {points.length > 1 ? (
+            <Text style={[typography.labelMedium, { color: colors.onSurfaceVariant }]}>
+              {trendDate.format(analyticsPickerDate(points[points.length - 1].date))}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+    </View>
   );
 }
-
-const styles = StyleSheet.create({
-  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  filter: { flex: 1, minWidth: 90 },
-  metrics: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-});

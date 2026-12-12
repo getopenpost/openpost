@@ -7,16 +7,28 @@ import { useNativeTheme } from "@/theme";
 import { accountHandle, platformLabel } from "@/lib/format";
 
 export type AnalyticsPost = NonNullable<AnalyticsOverview["content"]>[number];
-const number = new Intl.NumberFormat("en", {
+export const metricNumber = new Intl.NumberFormat("en", {
   notation: "compact",
   maximumFractionDigits: 1,
-});
-export const visibilityBasisLabel = (basis: string) =>
-  basis === "post_displays"
-    ? "post impressions"
-    : basis === "video_views"
-      ? "video views"
-      : "content views";
+}).format;
+
+export function countLabel(
+  count: number,
+  label: string,
+  format: (value: number) => string = String,
+) {
+  return `${format(count)} ${label}${count === 1 ? "" : "s"}`;
+}
+
+function visibilityLabel({ basis, value }: NonNullable<AnalyticsPost["visibility"]>) {
+  const name =
+    basis === "post_displays"
+      ? "post impression"
+      : basis === "video_views"
+        ? "video view"
+        : "content view";
+  return countLabel(value, name, metricNumber);
+}
 
 export function AnalyticsAccountPerformance({
   overview,
@@ -61,38 +73,37 @@ export function AnalyticsAccountPerformance({
                   )}
                 </ContentTitle>
                 <BodyText>
-                  {platformLabel(account.platform)} · {account.publication_count} posts ·{" "}
-                  {account.published} outputs
+                  {platformLabel(account.platform)} ·{" "}
+                  {countLabel(account.publication_count, "post")} ·{" "}
+                  {countLabel(account.published, "published variant")}
                 </BodyText>
-                {account.status === "inactive" ? <BodyText>Inactive</BodyText> : null}
               </View>
             </View>
             <BodyText>
               Visibility{" "}
-              {account.visibility.measured
-                ? number.format(account.visibility.value)
-                : "unavailable"}{" "}
+              {account.visibility.measured ? metricNumber(account.visibility.value) : "unavailable"}{" "}
               · Engagement{" "}
-              {account.engagement.measured
-                ? number.format(account.engagement.value)
-                : "unavailable"}
+              {account.engagement.measured ? metricNumber(account.engagement.value) : "unavailable"}
             </BodyText>
             <BodyText>
               {account.followers === undefined
                 ? "Followers unavailable"
-                : `${number.format(account.followers)} followers`}
+                : countLabel(account.followers, "follower", metricNumber)}
               {account.follower_delta === undefined
                 ? ""
-                : ` · ${account.follower_delta > 0 ? "+" : ""}${number.format(account.follower_delta)} change`}
+                : ` · Change ${account.follower_delta > 0 ? "+" : ""}${metricNumber(account.follower_delta)}`}
             </BodyText>
             {account.status !== "ok" ? (
               <BodyText>Status: {account.status.replaceAll("_", " ")}</BodyText>
             ) : null}
-            <Button
-              title="Show this account"
-              intent="quiet"
-              onPress={() => onSelect(account.account_id)}
-            />
+            {(overview.accounts?.length ?? 0) > 1 ? (
+              <Button
+                title="Show only this account"
+                accessibilityHint={`Show results only for ${account.username} on ${platformLabel(account.platform)}`}
+                intent="quiet"
+                onPress={() => onSelect(account.account_id)}
+              />
+            ) : null}
           </ContentSection>
         ))
       )}
@@ -110,6 +121,7 @@ export function AnalyticsPostResult({
   onInspect: (post: AnalyticsPost) => void;
 }) {
   const { colors } = useNativeTheme().manifest;
+  const title = post.title || post.excerpt || "Untitled post";
   return (
     <ContentSection
       style={{
@@ -119,25 +131,24 @@ export function AnalyticsPostResult({
     >
       <ContentTitle numberOfLines={2}>
         {rank ? `${rank}. ` : ""}
-        {post.title || post.excerpt || "Untitled post"}
+        {title}
       </ContentTitle>
       <BodyText>
         {platformLabel(post.platform)} ·{" "}
         {accountHandle(post.username, platformLabel(post.platform), post.platform)}
       </BodyText>
       <BodyText>
-        {post.visibility
-          ? `${number.format(post.visibility.value)} visibility`
-          : "Visibility unavailable"}{" "}
-        ·{" "}
+        {post.visibility ? visibilityLabel(post.visibility) : "Visibility unavailable"} ·{" "}
         {hasEngagementMeasurement(post)
-          ? `${number.format(post.engagement)} engagements`
+          ? countLabel(post.engagement, "engagement", metricNumber)
           : "Engagement unavailable"}
       </BodyText>
-      {post.visibility ? (
-        <BodyText>Based on {visibilityBasisLabel(post.visibility.basis)}.</BodyText>
-      ) : null}
-      <Button title="View results and actions" intent="quiet" onPress={() => onInspect(post)} />
+      <Button
+        title="View results"
+        accessibilityHint={`Open results for ${title}`}
+        intent="quiet"
+        onPress={() => onInspect(post)}
+      />
     </ContentSection>
   );
 }
@@ -147,21 +158,21 @@ export function AnalyticsCoverage({ overview }: { overview: AnalyticsOverview })
   return (
     <View style={{ gap: spacing.medium }}>
       <BodyText>
-        Visibility counts platform-reported content displays or video plays, including repeats. It
-        is not unique people or completed reads.
+        Visibility counts displays or plays, including repeats. It does not measure unique viewers
+        or completed reads.
       </BodyText>
       <BodyText>
-        Each output uses post impressions when available, otherwise views. YouTube uses video views,
-        never thumbnail or ad impressions.
+        OpenPost uses impressions when available, otherwise views. YouTube counts video views and
+        excludes thumbnail and ad impressions.
       </BodyText>
       <BodyText>
-        {overview.summary.visibility?.measured ?? 0} of {overview.content_total} outputs have
-        visibility measurements.
+        Visibility measured for {overview.summary.visibility?.measured ?? 0} of{" "}
+        {countLabel(overview.content_total, "variant")}.
       </BodyText>
       {(overview.visibility_breakdown ?? []).map((item) => (
         <BodyText key={`${item.platform}:${item.metric}:${item.basis}`}>
-          {platformLabel(item.platform)}: {number.format(item.value)}{" "}
-          {visibilityBasisLabel(item.basis)} from {item.measured} outputs.
+          {platformLabel(item.platform)}: {visibilityLabel(item)} from{" "}
+          {countLabel(item.measured, "variant")}.
         </BodyText>
       ))}
       {(overview.performance ?? [])
@@ -169,13 +180,13 @@ export function AnalyticsCoverage({ overview }: { overview: AnalyticsOverview })
         .map((account) => (
           <BodyText key={account.account_id}>
             {platformLabel(account.platform)} · {account.username}:{" "}
-            {account.published - account.visibility.measured} outputs without visibility
-            measurements.
+            {countLabel(account.published - account.visibility.measured, "variant")} without
+            visibility data.
           </BodyText>
         ))}
       <BodyText>
-        Dates select posts published in the period. Outcomes are their saved lifetime totals.
-        Follower changes and daily snapshot changes are separate measurements.
+        Totals cover the lifetime of posts published in the selected period. Trends show changes
+        between daily snapshots. Follower changes are measured separately.
       </BodyText>
     </View>
   );

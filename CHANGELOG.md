@@ -4,6 +4,27 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.11.0] - 2026-12-12
+
+### Added
+
+- Create brings ideas, saved links, notes and drafts together. Pair an example with your own story, preview a week of tentative dates and create a draft when the text is ready.
+- Share text or a link into Scratchpad on mobile. MCP assistants can find inspiration, read an account's writing preferences and plan a week with your approval.
+- Open a full image or browse attachments from the post composer. Edit a photo and replace it in place without losing its alt text.
+- Hosted instance admins who also administer the workspace can now connect Slack bots and enable Zernio for selected networks.
+
+### Changed
+
+- Calendar shows compact post previews and tentative plans. Choose **No date** to give a note a day without scheduling delivery.
+- Voice profiles now start with posts you choose and edits you want remembered. The composer shows which voice each selected account uses.
+- Post published alerts are now opt-in. Existing notification preferences are unchanged.
+- On mobile, switch between visibility, engagement, and followers above the chart. The calendar fits narrow screens, and Inbox filters now use a single account picker.
+
+### Fixed
+
+- The All tab shows the full image, including tall screenshots. Account previews keep each network's layout.
+- Reading or replying in Inbox clears the matching unread alert for you.
+
 ## [9.10.0] - 2026-12-12
 
 ### Fixed

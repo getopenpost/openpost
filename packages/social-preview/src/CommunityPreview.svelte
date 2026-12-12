@@ -26,9 +26,7 @@
     const raw = model.subtitle?.trim();
     if (!raw) return "";
     const bare = raw.replace(/^[r!]?\/?/u, "");
-    if (platform === "reddit") return `r/${bare}`;
-    if (platform === "lemmy" || platform === "piefed") return `!${bare}`;
-    return raw;
+    return (platform === "reddit" ? "r/" : "!") + bare;
   });
   const authorLabel = $derived(
     platform === "reddit"
@@ -36,6 +34,16 @@
       : model.identity.displayName,
   );
 </script>
+
+{#snippet byline(size: number)}
+  <PreviewAvatar identity={model.identity} {size} />
+  {#if communityLabel}
+    <span class="community-name" dir="auto">{communityLabel}</span>
+  {/if}
+  <span class="created-by">by</span>
+  <bdi class="author-name">{authorLabel}</bdi>
+  <span class="published-time">{model.createdAtLabel}</span>
+{/snippet}
 
 <article
   class={["community-preview", `platform-${platform}`, compact && "compact"]}
@@ -56,32 +64,16 @@
       >
     </header>
   {:else if platform === "lemmy"}
-    <!-- Lemmy: one small created line with the community, creator, and the
-         published time pushed to the right end of the row. -->
     <header class="created-line">
-      <PreviewAvatar identity={model.identity} size={21} />
-      {#if communityLabel}
-        <span class="community-name" dir="auto">{communityLabel}</span>
-      {/if}
-      <span class="created-by">by</span>
-      <bdi class="author-name">{authorLabel}</bdi>
-      <span class="published-time">{model.createdAtLabel}</span>
+      {@render byline(21)}
     </header>
   {/if}
 
   <h2 dir="auto">{#if editing()?.title}{@render editing()!.title!(title, primary)}{:else}{title}{/if}</h2>
 
   {#if platform === "piefed"}
-    <!-- PieFed: the title comes first, then the small author line with the
-         community, creator, and inline published time. -->
     <div class="created-line">
-      <PreviewAvatar identity={model.identity} size={20} />
-      {#if communityLabel}
-        <span class="community-name" dir="auto">{communityLabel}</span>
-      {/if}
-      <span class="created-by">by</span>
-      <bdi class="author-name">{authorLabel}</bdi>
-      <span class="published-time">{model.createdAtLabel}</span>
+      {@render byline(20)}
     </div>
   {/if}
 

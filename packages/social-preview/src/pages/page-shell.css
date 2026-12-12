@@ -5,6 +5,86 @@
  * they replace; page-owned element rules skip the nested post preview.
  */
 
+.preview-page
+  :is(
+    .micro-page,
+    .facebook-page,
+    .linkedin-page,
+    .instagram-page,
+    .youtube-page,
+    .tiktok-page,
+    .discord-page
+  ) {
+  width: 100%;
+  min-height: 100dvh;
+}
+
+.preview-page :is(.facebook-topbar, .linkedin-topbar, .tiktok-topbar, .youtube-topbar) {
+  position: sticky;
+  z-index: 20;
+  top: 0;
+  display: flex;
+  align-items: center;
+  background: var(--page-surface);
+}
+
+.preview-page :is(.facebook-composer, .linkedin-composer) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  border: 1px solid var(--page-border);
+  border-radius: 0.5rem;
+  background: var(--page-surface);
+  padding: 0.75rem 1rem;
+}
+
+.preview-page :is(.facebook-composer, .linkedin-composer) > span:not(:where(.preview-avatar)) {
+  min-height: 2.8rem;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  border: 1px solid var(--page-muted);
+  border-radius: 999px;
+  color: var(--page-muted);
+  padding: 0 1rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.preview-page :is(.facebook-composer, .linkedin-composer) footer {
+  display: flex;
+  width: 100%;
+  justify-content: space-around;
+  border-top: 1px solid var(--page-border);
+  padding-top: 0.6rem;
+}
+
+.preview-page :is(.facebook-composer, .linkedin-composer) footer b {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--page-muted);
+  font-size: 0.68rem;
+}
+
+.preview-page :is(.facebook-composer, .linkedin-composer) footer svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.preview-page .account-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.preview-page .account-row > span:not(:where(.preview-avatar)) {
+  display: grid;
+  min-width: 0;
+}
+
 .preview-page .identity-name {
   display: flex;
   min-width: 0;
@@ -159,6 +239,18 @@
 }
 
 @container social-page (max-width: 40rem) {
+  .preview-page .native-page .bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    min-height: 56px;
+    position: sticky;
+    bottom: 0;
+    margin-top: auto;
+    background: var(--native-panel);
+    border-top: 1px solid var(--native-border);
+  }
+
   .native-page .topbar {
     min-height: 58px;
     padding: 10px 12px;

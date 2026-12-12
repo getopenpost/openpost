@@ -141,26 +141,6 @@
   }
 
   @container social-page (max-width: 40rem) {
-    .pinterest :global(.bottom) {
-      display: flex;
-      align-items: center;
-      justify-content: space-around;
-      min-height: 56px;
-      position: sticky;
-      bottom: 0;
-      background: var(--native-panel);
-      border-top: 1px solid var(--native-border);
-    }
-
-    .pinterest :global(.brand) {
-      font-size: 19px;
-    }
-
-    .pinterest :global(.brand svg) {
-      width: 27px;
-      height: 27px;
-    }
-
     .desktop {
       display: none;
     }
@@ -178,16 +158,10 @@
     .pinterest-topbar :global(.search) {
       min-height: 40px;
     }
-  }
 
-  @container social-page (max-width: 40rem) {
     .pinterest {
       display: flex;
       flex-direction: column;
-    }
-
-    .pinterest :global(.bottom) {
-      margin-top: auto;
     }
   }
 </style>

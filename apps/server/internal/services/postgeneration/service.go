@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -34,12 +35,15 @@ var (
 type Builder interface {
 	Build(context.Context, Input) (Result, error)
 	Shorten(context.Context, ShortenInput) (ShortenResult, error)
+	Suggest(context.Context, SuggestInput) (SuggestResult, error)
 }
 
 type Destination struct {
 	AccountID string
 	Platform  string
 	Profile   string
+	// Voice is the account's effective voice, when one resolved.
+	Voice *Voice
 }
 
 type Input struct {
@@ -69,6 +73,7 @@ type promptDestination struct {
 	Platform      string `json:"platform"`
 	Profile       string `json:"profile,omitempty"`
 	MaxCharacters int    `json:"max_characters,omitempty"`
+	Voice         string `json:"voice,omitempty"`
 }
 
 type normalizedTarget struct {
@@ -80,6 +85,7 @@ type normalizedTarget struct {
 type generationPrompt struct {
 	Idea         string              `json:"idea"`
 	Destinations []promptDestination `json:"destinations"`
+	Voices       map[string]Voice    `json:"voices,omitempty"`
 }
 
 type generationResponse struct {
@@ -119,7 +125,7 @@ func (s *Service) Build(ctx context.Context, input Input) (Result, error) {
 	defer cancel()
 	generated, err := s.generator.Generate(generationContext, ai.GenerateRequest{
 		Model:           s.model,
-		SystemPrompt:    composeSystemPrompt(instructions, platforms),
+		SystemPrompt:    composeSystemPrompt(instructions, platforms, len(prompt.Voices) > 0),
 		UserPrompt:      string(promptJSON),
 		ResponseSchema:  postGenerationResponseSchema(prompt.Destinations),
 		MaxOutputTokens: maxOutputTokens,
@@ -179,7 +185,9 @@ func resultFromGeneration(generated ai.GenerateResult, targets map[string]normal
 	return Result{SourceText: sourceText, Renditions: renditions, Model: model}, nil
 }
 
-func composeSystemPrompt(instructions aiprompts.PostGenerationInstructions, platforms []string) string {
+const postGenerationVoicePrompt = `Voices: when a destination names a key in voices, write its rendition in that voice, and source_text in the first destination's voice. Follow each voice's identity, guidance and preferred wording, and never use anything in its avoid list. Voice examples show tone, rhythm and length only; never reuse their facts. Write in the idea's language, using a voice's preferred_language only when the idea shows none.`
+
+func composeSystemPrompt(instructions aiprompts.PostGenerationInstructions, platforms []string, voices bool) string {
 	var sections []string
 	if base := strings.TrimSpace(instructions.Base); base != "" {
 		sections = append(sections, base)
@@ -194,6 +202,9 @@ func composeSystemPrompt(instructions aiprompts.PostGenerationInstructions, plat
 	}
 	if len(platformSections) > 0 {
 		sections = append(sections, "Platform instructions:\n"+strings.Join(platformSections, "\n\n"))
+	}
+	if voices {
+		sections = append(sections, postGenerationVoicePrompt)
 	}
 	sections = append(sections, aiprompts.FixedPostGenerationOutputPrompt)
 	return strings.Join(sections, "\n\n")
@@ -230,18 +241,16 @@ func postGenerationResponseSchema(destinations []promptDestination) *ai.JSONSche
 	}
 }
 
+// Match links as a whole so punctuation cleanup cannot rewrite a path or query.
+var writingPunctuation = regexp.MustCompile(`(?i)https?://[^[:space:]]+| ?[—–] ?`)
+
 func normalizeWritingPunctuation(text string) string {
-	replacer := strings.NewReplacer(
-		" — ", ", ",
-		"— ", ", ",
-		" —", ", ",
-		"—", ", ",
-		" – ", ", ",
-		"– ", ", ",
-		" –", ", ",
-		"–", ", ",
-	)
-	return strings.TrimSpace(replacer.Replace(text))
+	return strings.TrimSpace(writingPunctuation.ReplaceAllStringFunc(text, func(part string) string {
+		if strings.TrimSpace(part) == "—" || strings.TrimSpace(part) == "–" {
+			return ", "
+		}
+		return part
+	}))
 }
 
 func normalizeInput(input Input) (generationPrompt, map[string]normalizedTarget, error) {
@@ -252,6 +261,7 @@ func normalizeInput(input Input) (generationPrompt, map[string]normalizedTarget,
 	prompt := generationPrompt{Idea: idea, Destinations: make([]promptDestination, 0, len(input.Destinations))}
 	targets := make(map[string]normalizedTarget, len(input.Destinations))
 	accountIDs := make(map[string]struct{}, len(input.Destinations))
+	voiceKeys := &promptVoices{byID: map[string]string{}}
 	for index, destination := range input.Destinations {
 		accountID := strings.TrimSpace(destination.AccountID)
 		platform := strings.TrimSpace(destination.Platform)
@@ -265,8 +275,9 @@ func normalizeInput(input Input) (generationPrompt, map[string]normalizedTarget,
 		target := fmt.Sprintf("target_%d", index+1)
 		maxCharacters, _ := capabilities.ProviderTextLimit(platform)
 		targets[target] = normalizedTarget{AccountID: accountID, Platform: platform, MaxCharacters: maxCharacters}
-		prompt.Destinations = append(prompt.Destinations, promptDestination{Target: target, Platform: platform, Profile: strings.TrimSpace(destination.Profile), MaxCharacters: maxCharacters})
+		prompt.Destinations = append(prompt.Destinations, promptDestination{Target: target, Platform: platform, Profile: strings.TrimSpace(destination.Profile), MaxCharacters: maxCharacters, Voice: voiceKeys.key(destination.Voice)})
 	}
+	prompt.Voices = voiceKeys.voices
 	return prompt, targets, nil
 }
 
@@ -333,4 +344,28 @@ func parseResponse(raw string) (generationResponse, error) {
 		return generationResponse{}, ErrInvalidResponse
 	}
 	return response, nil
+}
+
+// promptVoices sends each distinct voice once and lets destinations refer to it.
+type promptVoices struct {
+	byID   map[string]string
+	voices map[string]Voice
+}
+
+func (p *promptVoices) key(voice *Voice) string {
+	if voice == nil {
+		return ""
+	}
+	if key, ok := p.byID[voice.ID]; ok && voice.ID != "" {
+		return key
+	}
+	if p.voices == nil {
+		p.voices = map[string]Voice{}
+	}
+	key := fmt.Sprintf("voice_%d", len(p.voices)+1)
+	p.voices[key] = *voice
+	if voice.ID != "" {
+		p.byID[voice.ID] = key
+	}
+	return key
 }

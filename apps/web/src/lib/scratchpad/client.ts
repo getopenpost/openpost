@@ -1,6 +1,8 @@
 import type { components } from '@openpost/api-contract';
 import { openPostQueryKeys, scratchpadKey, type ScratchpadItem } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
+import { notesQuery } from '#lib/query/scratchpad.ts';
+import { createReferenceSaver } from './save-reference.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { queryClient } from '#lib/query/client.ts';
 import {
@@ -80,6 +82,12 @@ export async function saveNote(body: Input, id?: string) {
 	if (!item) throw new Error(m.scratchpad_failed());
 	return item;
 }
+export function referenceSaver() {
+	return createReferenceSaver(saveNote, async (workspaceId, id) => {
+		const notes = await queryClient.fetchQuery({ ...notesQuery(workspaceId), staleTime: 0 });
+		return notes.some((note) => note.id === id);
+	});
+}
 export async function postDraft(item: ScratchpadItem) {
 	const { id, workspace_id, revision } = item;
 	return change(
@@ -117,7 +125,7 @@ export function linkDraft(
 		() =>
 			client.POST('/scratchpad/drafts/{id}', {
 				params: { path: { id } },
-				body: { workspace_id, planned_date, ...origin }
+				body: { workspace_id, planned_date, require_unlinked: !origin, ...origin }
 			}),
 		Boolean(origin)
 	);

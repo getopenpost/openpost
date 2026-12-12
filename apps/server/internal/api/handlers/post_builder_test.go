@@ -13,6 +13,9 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/postgeneration"
+	"github.com/openpost/backend/internal/services/scratchpad"
+	"github.com/openpost/backend/internal/services/voiceprofiles"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -22,6 +25,103 @@ type postBuilderFunc func(context.Context, postgeneration.Input) (postgeneration
 
 func (f postBuilderFunc) Build(ctx context.Context, input postgeneration.Input) (postgeneration.Result, error) {
 	return f(ctx, input)
+}
+
+// recordingPostBuilder captures the inputs the handler sends to the AI service.
+type recordingPostBuilder struct {
+	built     []postgeneration.Input
+	suggested []postgeneration.SuggestInput
+}
+
+func (b *recordingPostBuilder) Build(_ context.Context, input postgeneration.Input) (postgeneration.Result, error) {
+	b.built = append(b.built, input)
+	renditions := make([]postgeneration.Rendition, 0, len(input.Destinations))
+	for _, destination := range input.Destinations {
+		renditions = append(renditions, postgeneration.Rendition{AccountID: destination.AccountID, Body: "Shipped"})
+	}
+	return postgeneration.Result{SourceText: "Shipped", Renditions: renditions, Model: "test"}, nil
+}
+
+func (*recordingPostBuilder) Shorten(context.Context, postgeneration.ShortenInput) (postgeneration.ShortenResult, error) {
+	return postgeneration.ShortenResult{}, nil
+}
+
+func (b *recordingPostBuilder) Suggest(_ context.Context, input postgeneration.SuggestInput) (postgeneration.SuggestResult, error) {
+	b.suggested = append(b.suggested, input)
+	return postgeneration.SuggestResult{Text: "Exports take 3 seconds now.", Model: "test"}, nil
+}
+
+func TestSuggestScratchpadDraftUsesItemVoiceWithoutPrivateAnswers(t *testing.T) {
+	t.Parallel()
+	builder := &recordingPostBuilder{}
+	server := newPostBuilderTestServer(t, builder)
+	voice, err := voiceprofiles.New(server.db).Create(t.Context(), voiceprofiles.CreateInput{
+		WorkspaceID: "ws-1", CreatedByID: "user-1", Name: "Founder",
+		Definition: voiceprofiles.Definition{
+			Examples:         []voiceprofiles.Example{{Text: "We shipped in a day."}, {Text: "Small fix, big relief."}},
+			Corrections:      []voiceprofiles.Correction{{Original: "flawless", Preferred: "works"}},
+			InterviewAnswers: []voiceprofiles.InterviewAnswer{{Question: "Salary?", Answer: "private-answer"}},
+		},
+	})
+	require.NoError(t, err)
+	item, err := scratchpad.New(server.db).Create(t.Context(), workspaceaccess.ActorFacts{UserID: "user-1"}, scratchpad.ScratchpadInput{
+		WorkspaceID: "ws-1", Text: "Exports now take 3 seconds.", SourceAuthor: "Avery", SourceExcerpt: "We have 40 customers.", VoiceProfileID: voice.ID,
+	})
+	require.NoError(t, err)
+
+	stale := server.post(t, "/api/v1/scratchpad/suggest", map[string]any{"workspace_id": "ws-1", "item_id": item.ID, "expected_revision": item.Revision + 1, "text": "", "mode": "write"})
+	require.Equal(t, http.StatusConflict, stale.Code, stale.Body.String())
+	require.Empty(t, builder.suggested)
+
+	response := server.post(t, "/api/v1/scratchpad/suggest", map[string]any{"workspace_id": "ws-1", "item_id": item.ID, "expected_revision": item.Revision, "text": "Faster exports", "mode": "adapt"})
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	var suggestion SuggestScratchpadDraftOutput
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &suggestion.Body))
+	require.Equal(t, "Exports take 3 seconds now.", suggestion.Body.Text)
+	require.Equal(t, voice.ID, suggestion.Body.VoiceProfileID)
+	require.Equal(t, "Founder", suggestion.Body.VoiceName)
+	require.Equal(t, 2, suggestion.Body.ExampleCount)
+	require.Len(t, builder.suggested, 1)
+	sent := builder.suggested[0]
+	require.Equal(t, postgeneration.SuggestAdapt, sent.Mode)
+	require.Equal(t, "Exports now take 3 seconds.", sent.Notes)
+	require.Equal(t, "Faster exports", sent.Draft)
+	require.Equal(t, []postgeneration.SuggestSource{{Primary: true, Excerpt: "We have 40 customers."}}, sent.Sources)
+	require.Contains(t, sent.Voice.Guidance, `Prefer "works" instead of "flawless"`)
+	require.NotContains(t, sent.Voice.Guidance, "private-answer")
+}
+
+func TestAdaptLinkedSource(t *testing.T) {
+	t.Parallel()
+	builder := &recordingPostBuilder{}
+	server := newPostBuilderTestServer(t, builder)
+	service := scratchpad.New(server.db)
+	actor := workspaceaccess.ActorFacts{UserID: "user-1"}
+	ref, err := service.Create(t.Context(), actor, scratchpad.ScratchpadInput{WorkspaceID: "ws-1", SourceExcerpt: "We have 40 customers.", SourceAuthor: "Avery"})
+	require.NoError(t, err)
+	note, err := service.Create(t.Context(), actor, scratchpad.ScratchpadInput{WorkspaceID: "ws-1", Text: "My real story", ReferenceIDs: []string{ref.ID}})
+	require.NoError(t, err)
+	response := server.post(t, "/api/v1/scratchpad/suggest", map[string]any{"workspace_id": "ws-1", "item_id": note.ID, "expected_revision": note.Revision, "text": "My real story", "mode": "adapt"})
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	require.Equal(t, []postgeneration.SuggestSource{{Primary: true, Excerpt: "We have 40 customers."}}, builder.suggested[0].Sources)
+}
+
+func TestGeneratePostUsesAccountAssignedVoice(t *testing.T) {
+	t.Parallel()
+	builder := &recordingPostBuilder{}
+	server := newPostBuilderTestServer(t, builder)
+	voices := voiceprofiles.New(server.db)
+	_, err := voices.Create(t.Context(), voiceprofiles.CreateInput{WorkspaceID: "ws-1", CreatedByID: "user-1", Name: "Workspace default"})
+	require.NoError(t, err)
+	voice, err := voices.Create(t.Context(), voiceprofiles.CreateInput{WorkspaceID: "ws-1", CreatedByID: "user-1", Name: "Founder"})
+	require.NoError(t, err)
+	_, err = voices.AssignAccount(t.Context(), voiceprofiles.AssignmentInput{WorkspaceID: "ws-1", AccountID: "account-x", VoiceProfileID: voice.ID})
+	require.NoError(t, err)
+
+	response := server.request(t, []string{"account-x"})
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	require.Len(t, builder.built, 1)
+	require.Equal(t, "Founder", builder.built[0].Destinations[0].Voice.Name)
 }
 
 func TestGeneratePostRejectsAccountFromAnotherWorkspaceBeforeGeneration(t *testing.T) {
@@ -46,6 +146,10 @@ func (f postBuilderFunc) Shorten(context.Context, postgeneration.ShortenInput) (
 	return postgeneration.ShortenResult{}, nil
 }
 
+func (f postBuilderFunc) Suggest(context.Context, postgeneration.SuggestInput) (postgeneration.SuggestResult, error) {
+	return postgeneration.SuggestResult{}, nil
+}
+
 func newPostBuilderTestServer(t *testing.T, builder postgeneration.Builder) *postBuilderTestServer {
 	t.Helper()
 	db := testdb.New(t)
@@ -68,11 +172,16 @@ func newPostBuilderTestServer(t *testing.T, builder postgeneration.Builder) *pos
 
 func (s *postBuilderTestServer) request(t *testing.T, accountIDs []string) *httptest.ResponseRecorder {
 	t.Helper()
-	var body bytes.Buffer
-	require.NoError(t, json.NewEncoder(&body).Encode(map[string]any{
+	return s.post(t, "/api/v1/post-builder/generate", map[string]any{
 		"workspace_id": "ws-1", "idea": "Shipped offline drafts", "social_account_ids": accountIDs,
-	}))
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/post-builder/generate", &body)
+	})
+}
+
+func (s *postBuilderTestServer) post(t *testing.T, path string, payload map[string]any) *httptest.ResponseRecorder {
+	t.Helper()
+	var body bytes.Buffer
+	require.NoError(t, json.NewEncoder(&body).Encode(payload))
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, &body)
 	request.Header.Set("Authorization", "Bearer web-token")
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()

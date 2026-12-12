@@ -13,7 +13,7 @@ Assistants discover the exact input schema from the server, so this page is for 
 | Group                                                              | Tools |
 | ------------------------------------------------------------------ | ----- |
 | [Workspaces and accounts](#workspaces-and-accounts)                | 5     |
-| [Scratchpad and writing](#scratchpad-and-writing)                  | 8     |
+| [Scratchpad and writing](#scratchpad-and-writing)                  | 9     |
 | [Posts](#posts)                                                    | 12    |
 | [Delivery and results](#delivery-and-results)                      | 5     |
 | [Comments and Inbox](#comments-and-inbox)                          | 10    |
@@ -90,16 +90,28 @@ Access: Read.
 
 Workspace editors and admins can save inspiration, write in the right voice and plan a week. A tentative date never schedules a post.
 
-| Tool                                                  | Access | What it does                                                                                      |
-| ----------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------- |
-| [`list_scratchpad`](#list_scratchpad)                 | Read   | Search unfinished work, saved inspiration or a planned week.                                      |
-| [`get_scratchpad_item`](#get_scratchpad_item)         | Read   | Returns the full note, draft, attributed source and revision for editing.                         |
-| [`get_writing_context`](#get_writing_context)         | Read   | Write like me using stored voice profiles, examples, corrections and optional Scratchpad sources. |
-| [`create_scratchpad_item`](#create_scratchpad_item)   | Full   | Save a thought, link or inspiration for Workspace editors.                                        |
-| [`update_scratchpad_item`](#update_scratchpad_item)   | Full   | Update only the supplied fields on the current revision.                                          |
-| [`plan_scratchpad`](#plan_scratchpad)                 | Full   | Set tentative dates for selected items after approval.                                            |
-| [`link_scratchpad_draft`](#link_scratchpad_draft)     | Full   | Plan an existing post draft without changing it.                                                  |
-| [`create_scratchpad_draft`](#create_scratchpad_draft) | Full   | On explicit request, create an unpublished post from draft_text only.                             |
+| Tool                                                  | Access | What it does                                                                                                                                           |
+| ----------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`get_content_week`](#get_content_week)               | Read   | Overview of one local week for Workspace editors: tentative Scratchpad plans, draft options, scheduled posts and failed posts, with IDs for follow-up. |
+| [`list_scratchpad`](#list_scratchpad)                 | Read   | Search unfinished work, saved inspiration or a planned week.                                                                                           |
+| [`get_scratchpad_item`](#get_scratchpad_item)         | Read   | Returns the full note, draft, attributed source and revision for editing.                                                                              |
+| [`get_writing_context`](#get_writing_context)         | Read   | Write like me using stored voice profiles, examples, corrections and optional Scratchpad sources.                                                      |
+| [`create_scratchpad_item`](#create_scratchpad_item)   | Full   | Save a thought, link or inspiration for Workspace editors.                                                                                             |
+| [`update_scratchpad_item`](#update_scratchpad_item)   | Full   | Update only the supplied fields on the current revision.                                                                                               |
+| [`plan_scratchpad`](#plan_scratchpad)                 | Full   | Set tentative dates for selected items after approval.                                                                                                 |
+| [`link_scratchpad_draft`](#link_scratchpad_draft)     | Full   | Plan an existing post draft without changing it.                                                                                                       |
+| [`create_scratchpad_draft`](#create_scratchpad_draft) | Full   | On explicit request, create an unpublished post from draft_text only.                                                                                  |
+
+### get_content_week
+
+**Review a content week.** Overview of one local week for Workspace editors: tentative Scratchpad plans, draft options, scheduled posts and failed posts, with IDs for follow-up. Read-only and bounded: short previews only, no saved source excerpts and no provider calls. Use get_writing_context before drafting, get_post for delivery detail and plan_scratchpad to change dates. Returns structured operation data in the structured result.
+
+Access: Read.
+
+| Argument                  | Type   | Description                                                                            |
+| ------------------------- | ------ | -------------------------------------------------------------------------------------- |
+| `start_date` (required)   | string | First local day of the week (YYYY-MM-DD) in the Workspace timezone. Covers seven days. |
+| `workspace_id` (required) | string |                                                                                        |
 
 ### list_scratchpad
 

@@ -383,10 +383,8 @@ func (h *PublicationHandler) listPublications(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		for index := range page.Publications {
-			if err := h.filterExternalPublicationRenditions(ctx, &page.Publications[index]); err != nil {
-				return nil, err
-			}
+		if err := h.filterExternalPublicationPage(ctx, page.Publications); err != nil {
+			return nil, err
 		}
 		return &PublicationListOutput{
 			TotalCount: page.TotalCount, Limit: page.Limit, Offset: page.Offset,

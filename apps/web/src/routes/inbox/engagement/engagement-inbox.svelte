@@ -47,6 +47,10 @@
 	import PageContainer from '#lib/components/page-container.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import { showToast as notify } from '#lib/toast.ts';
+	import { goto } from '$app/navigation';
+	import { commentReference } from '#lib/scratchpad/save-reference.ts';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { referenceSaver } from '#lib/scratchpad/client.ts';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
@@ -639,6 +643,31 @@
 
 	function showToast(message: string, tone: 'success' | 'error', undo?: () => void) {
 		notify(message, tone, undo ? { actionLabel: m.common_undo(), onAction: undo } : undefined);
+	}
+
+	let savingReferenceID = $state('');
+
+	/** Saves the public words of a comment, never its author, as a Scratchpad reference. */
+	const saveReference = referenceSaver();
+	async function saveCommentReference(item: EngagementItem) {
+		const requestedWorkspaceID = workspaceId;
+		const body = commentReference(requestedWorkspaceID, item);
+		if (!body || !workspaceCtx.currentWorkspace?.can_edit) return;
+		savingReferenceID = item.id;
+		try {
+			const note = await saveReference(`engagement:${item.id}`, body);
+			if (workspaceId !== requestedWorkspaceID) return;
+			notify(m.create_follow_saved(), 'success', {
+				actionLabel: m.create_follow_view(),
+				onAction: () => void goto(resolveAppPath(`/ideate#scratch-${note.id}`))
+			});
+		} catch (cause) {
+			if (cause instanceof DOMException && cause.name === 'AbortError') return;
+			if (workspaceId === requestedWorkspaceID)
+				notify(toUserMessage(cause, m.create_follow_failed()), 'error');
+		} finally {
+			if (savingReferenceID === item.id) savingReferenceID = '';
+		}
 	}
 
 	function requestProviderAction(item: EngagementItem, action: 'hide' | 'delete' | 'delete_reply') {
@@ -1255,6 +1284,19 @@
 								{archived ? m.common_restore() : m.engagement_archive()}
 								<DropdownMenu.Shortcut>E</DropdownMenu.Shortcut>
 							</DropdownMenu.Item>
+							{#if workspaceCtx.currentWorkspace?.can_edit && commentReference(workspaceId, item)}
+								<DropdownMenu.Item
+									class="min-h-9"
+									disabled={savingReferenceID === item.id}
+									reason={savingReferenceID === item.id ? m.common_saving() : undefined}
+									onSelect={() => void saveCommentReference(item)}
+									data-testid={`engagement-save-reference-${item.id}`}
+								>
+									<ThemeIcon role="idea" class="size-4" />{savingReferenceID === item.id
+										? m.common_saving()
+										: m.create_follow_save_comment()}
+								</DropdownMenu.Item>
+							{/if}
 							{#if item.can_hide && !item.hidden && !isDeleted}
 								<DropdownMenu.Item
 									class="min-h-9"

@@ -111,6 +111,8 @@ func TestGeneratePostUsesAccountAssignedVoice(t *testing.T) {
 	builder := &recordingPostBuilder{}
 	server := newPostBuilderTestServer(t, builder)
 	voices := voiceprofiles.New(server.db)
+	_, err := voices.Create(t.Context(), voiceprofiles.CreateInput{WorkspaceID: "ws-1", CreatedByID: "user-1", Name: "Workspace default"})
+	require.NoError(t, err)
 	voice, err := voices.Create(t.Context(), voiceprofiles.CreateInput{WorkspaceID: "ws-1", CreatedByID: "user-1", Name: "Founder"})
 	require.NoError(t, err)
 	_, err = voices.AssignAccount(t.Context(), voiceprofiles.AssignmentInput{WorkspaceID: "ws-1", AccountID: "account-x", VoiceProfileID: voice.ID})

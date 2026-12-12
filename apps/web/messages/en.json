@@ -8203,6 +8203,7 @@
 	"create_voice_edits_count": "{count} edits",
 	"create_voice_no_examples": "No examples yet",
 	"create_voice_default_name": "My voice",
+	"create_voice_start_conflict": "This voice changed elsewhere. Review the latest voice or save again to add your example.",
 	"create_voice_start_title": "Start with a post you wrote",
 	"create_voice_start_body": "Choose a post you wrote or paste a sample. You can add more later.",
 	"create_voice_start_example": "Your post",

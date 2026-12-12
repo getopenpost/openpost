@@ -686,7 +686,7 @@ test.describe("product screenshot capture", () => {
         .getByRole("button", { name: "Connect", exact: true })
         .click();
       const dialog = page.getByRole("dialog", { name: "Connect Instagram" });
-      await expect(dialog.getByRole("button", { name: /Import from Zernio/ })).toBeVisible();
+      await expect(dialog.getByRole("button", { name: /Continue with Zernio/ })).toBeVisible();
       await page.evaluate(async () => {
         await document.fonts.ready;
       });

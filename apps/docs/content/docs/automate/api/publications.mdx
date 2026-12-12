@@ -99,9 +99,11 @@ When you edit, omitted metadata keeps existing selections and `spans: []` remove
 
 A literal qualified Mastodon address can trigger a mention without a selected token. Validation blocks publishing while a draft has unsupported mention choices.
 
-## Publish to an account imported from Zernio
+## Publish to an account connected through Zernio
 
-On self-hosted instances, `GET /accounts` identifies imported accounts with `publishing_backend: "zernio"`. Use the OpenPost account's `id` as `social_account_id`. The `platform` still names the social network. Leave the backend and the Zernio key out of your post request. An instance admin [sets up the connection](/self-hosting/integrations/zernio) in a browser.
+On self-hosted instances, a workspace member [connects the account in a browser](/self-hosting/integrations/zernio#connect-an-account). An API token cannot start sign-in or manage the workspace key.
+
+`GET /accounts` identifies these connections with `publishing_backend: "zernio"`. Use the OpenPost account's `id` as `social_account_id`. The `platform` still names the social network. Leave the backend and the Zernio key out of your post request. WhatsApp Business supports message replies only.
 
 Use the account's resolved formats and settings. For example, an Instagram feed photo uses `image_post` with `instagram.feed`, one JPEG or PNG and no text card settings. Pinterest needs a numeric `board_id` string. YouTube needs a title and `privacy`. TikTok needs `privacy_level` plus `content_preview_confirmed` and `express_consent_given` from the person publishing the video.
 

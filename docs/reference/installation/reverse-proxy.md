@@ -98,7 +98,7 @@ S3-compatible deployments send files up to 5 GB directly to the bucket. Larger f
 
 ## Social network callback URLs
 
-Update your social network apps to use your public domain:
+For direct connections, configure your social network apps to use your public domain.
 
 - `https://openpost.example.com/api/v1/accounts/x/callback`
 - `https://openpost.example.com/api/v1/accounts/linkedin/callback`
@@ -109,6 +109,8 @@ Update your social network apps to use your public domain:
 - `https://openpost.example.com/api/v1/accounts/youtube/callback`
 
 Mastodon uses `urn:ietf:wg:oauth:2.0:oob` by default, so you usually do not add a Mastodon callback URL unless you override `MASTODON_REDIRECT_URI`.
+
+For Zernio sign-in, OpenPost builds the return URL from `OPENPOST_APP_URL`. Forward `/accounts` with its query string intact. No provider callback registration is needed for this connection.
 
 ## Social networks that fetch media
 

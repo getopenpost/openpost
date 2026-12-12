@@ -1517,7 +1517,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "self-hosting/integrations/instagram.mdx",
     "title": "Instagram",
-    "description": "Connect an Instagram Business or Creator account through Meta, or import it from Zernio for single-image feed posts.",
+    "description": "Connect an Instagram Business or Creator account through Meta or sign in through Zernio for single-image feed posts.",
     "route": "/self-hosting/integrations/instagram",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1789,7 +1789,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "self-hosting/integrations/zernio.mdx",
     "title": "Connect accounts through Zernio",
-    "description": "Set up publishing, analytics, comments, reviews and messages with one API key on a self-hosted server.",
+    "description": "Enable social sign-in for a self-hosted workspace so members can connect their accounts without handling an API key.",
     "route": "/self-hosting/integrations/zernio",
     "agentRepresentation": {
       "membership": "ordinary"

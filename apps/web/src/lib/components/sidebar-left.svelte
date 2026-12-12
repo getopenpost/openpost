@@ -345,7 +345,7 @@
 					/>
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>
-			<NotificationBell compact tipSide={sidebar.state === 'collapsed' ? 'right' : 'bottom'} />
+			<NotificationBell />
 		</div>
 
 		{#if workspaceCtx.currentWorkspace?.can_edit}

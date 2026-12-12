@@ -1,6 +1,5 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { DITHER_BUTTON_OPACITY, gradientSvg } from "@openpost/dither";
+import { escapeXML, MODES, writeSvgs } from "./readme-svg.mjs";
+import { DITHER_BUTTON_OPACITY, gradientSvg } from "../packages/dither/src/paint.ts";
 
 // Static README CTAs share the web button geometry and texture strength.
 // Regenerate the checked-in SVGs here when the shared recipe changes.
@@ -44,24 +43,8 @@ const BUTTONS = {
 };
 
 export const BUTTON_NAMES = Object.keys(BUTTONS);
-const MODES = ["light", "dark"];
-
 function ditherPattern(height, ink) {
   return `<pattern id="dither" width="8" height="${height}" patternUnits="userSpaceOnUse">${gradientSvg({ length: height, kind: "button", direction: ink === "#ffffff" ? "down" : "up", ink })}</pattern>`;
-}
-
-function escapeXML(value) {
-  return String(value).replace(
-    /[&<>"']/g,
-    (character) =>
-      ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&apos;",
-      })[character],
-  );
 }
 
 // Icons draw in a 24x24 box, except Discord which reuses its brand mark.
@@ -98,27 +81,11 @@ export function renderButton(kind, mode) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${BUTTON_HEIGHT}" viewBox="0 0 ${width} ${BUTTON_HEIGHT}" role="img" aria-label="${escapeXML(label)}" shape-rendering="crispEdges"><defs><clipPath id="button-clip"><rect width="${width}" height="${BUTTON_HEIGHT}" rx="${BUTTON_RADIUS}"/></clipPath>${ditherPattern(BUTTON_HEIGHT, ink)}</defs><g clip-path="url(#button-clip)"><rect width="${width}" height="${BUTTON_HEIGHT}" fill="${background}"/><rect width="${width}" height="${BUTTON_HEIGHT}" fill="url(#dither)" opacity="${DITHER_BUTTON_OPACITY}"/></g><rect x='0.5' y='0.5' width='${width - 1}' height='${BUTTON_HEIGHT - 1}' rx='${BUTTON_RADIUS - 0.5}' fill='none' stroke='#000' stroke-opacity='0.12'/>${iconMarkup(kind, PADDING_LEFT, iconY, ink)}<text x="${textX}" y="${BUTTON_HEIGHT / 2 + 0.5}" textLength="${labelWidth}" lengthAdjust="spacingAndGlyphs" fill="${ink}" font-family="Geist,Arial,sans-serif" font-size="${FONT_SIZE}" font-weight="700" dominant-baseline="middle">${escapeXML(label)}</text></svg>`;
 }
 
-export async function writeButtons(outputDir) {
-  const destination = resolve(outputDir);
-  const files = [];
-  for (const kind of BUTTON_NAMES) {
-    for (const mode of MODES) {
-      files.push({
-        path: `${destination}/${kind}-${mode}.svg`,
-        content: renderButton(kind, mode),
-      });
-    }
-  }
-  await mkdir(destination, { recursive: true });
-  await Promise.all(files.map(({ path, content }) => writeFile(path, `${content}\n`, "utf8")));
-  return files.map(({ path }) => path);
-}
-
 if (import.meta.main) {
   try {
     const outputDir = process.argv[2] ?? "assets/buttons";
-    const paths = await writeButtons(outputDir);
-    console.log(`Wrote ${paths.length} README buttons to ${outputDir}/.`);
+    const count = await writeSvgs(outputDir, BUTTON_NAMES, renderButton);
+    console.log(`Wrote ${count} README buttons to ${outputDir}/.`);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);

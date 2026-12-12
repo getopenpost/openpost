@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { escapeXML, writeSvgs } from "./readme-svg.mjs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ditherThreshold } from "../packages/dither/src/paint.ts";
@@ -191,20 +191,6 @@ async function fetchNpmDownloads(fetchImpl = fetch) {
   return bodies.map((body) => body.downloads);
 }
 
-function escapeXML(value) {
-  return String(value).replace(
-    /[&<>"']/g,
-    (character) =>
-      ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&apos;",
-      })[character],
-  );
-}
-
 function textWidth(value) {
   return Math.max(28, [...String(value)].length * 7.2 + 16);
 }
@@ -255,29 +241,6 @@ export function renderBadge(kind, value, mode, detail) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(width)}" height="28" viewBox="0 0 ${Math.ceil(width)} 28" role="img" aria-labelledby="title desc" shape-rendering="crispEdges"><title id="title">${escapeXML(label)}: ${escapeXML(titleValue)}</title><desc id="desc">${escapeXML(description)}</desc><defs><clipPath id="badge-clip"><rect width="${Math.ceil(width)}" height="28" rx="6"/></clipPath>${ditherPattern()}</defs><g clip-path="url(#badge-clip)"><rect width="${Math.ceil(width)}" height="28" fill="${labelBackground}"/><rect x="${valueX}" width="${valueWidth}" height="28" fill="${valueBackground}"/><rect x="${valueX}" width="${valueWidth}" height="28" fill="url(#dither)"/></g><rect x='0.5' y='0.5' width='${Math.ceil(width) - 1}' height='27' rx='5.5' fill='none' stroke='#000' stroke-opacity='0.12'/><g fill="${labelInk}" font-family="Geist,Arial,sans-serif" font-size="12" font-weight="600" dominant-baseline="middle"><text x="8" y="14">${escapeXML(label)}</text></g>${valueMarkup}</svg>`;
 }
 
-async function writeBadges(data, outputDir) {
-  const destination = resolve(outputDir);
-  const files = [];
-  const detailFor = (kind) =>
-    kind === "downloads" &&
-    Number.isSafeInteger(data.downloadsGithub) &&
-    Number.isSafeInteger(data.downloadsNpm) &&
-    Number.isSafeInteger(data.downloadsDocker)
-      ? `GitHub ${data.downloadsGithub} + npm ${data.downloadsNpm} + Docker ${data.downloadsDocker}`
-      : undefined;
-  for (const kind of BADGE_NAMES) {
-    for (const mode of ["light", "dark"]) {
-      files.push({
-        path: `${destination}/${kind}-${mode}.svg`,
-        content: renderBadge(kind, data[kind], mode, detailFor(kind)),
-      });
-    }
-  }
-  await mkdir(destination, { recursive: true });
-  await Promise.all(files.map(({ path, content }) => writeFile(path, `${content}\n`, "utf8")));
-  return files.map(({ path }) => path);
-}
-
 if (import.meta.main) {
   try {
     const options = parseArguments(process.argv.slice(2));
@@ -289,8 +252,15 @@ if (import.meta.main) {
       ...(await fetchBadgeData(options.repository)),
       translations: formatTranslations(translationCoverage(catalogs, baseLocale)),
     };
-    await writeBadges(data, options.outputDir);
-    console.log(`Updated ${BADGE_NAMES.length * 2} README badges for ${options.repository}.`);
+    const downloads = [data.downloadsGithub, data.downloadsNpm, data.downloadsDocker].every(
+      Number.isSafeInteger,
+    )
+      ? `GitHub ${data.downloadsGithub} + npm ${data.downloadsNpm} + Docker ${data.downloadsDocker}`
+      : undefined;
+    const count = await writeSvgs(options.outputDir, BADGE_NAMES, (kind, mode) =>
+      renderBadge(kind, data[kind], mode, kind === "downloads" ? downloads : undefined),
+    );
+    console.log(`Updated ${count} README badges for ${options.repository}.`);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);

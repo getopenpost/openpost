@@ -4860,6 +4860,11 @@
 		<div class="relative h-full w-full" tabindex="-1" data-composer-media-id={media.id}>
 			{@render display()}
 			<ComposerMediaActions
+				overlay
+				onEdit={sourceIndexes.length === 1 && editorHandoff.canEditImage(media.id)
+					? () => editorHandoff.editImage(sourceIndexes[0], media.id)
+					: undefined}
+				editBusy={editorHandoff.editingMediaId === media.id}
 				mediaId={media.id}
 				altTexts={editorMediaAltTexts}
 				altTextMaxLength={activeAltTextMaxLength}
@@ -5686,6 +5691,8 @@
 												onfocusin={() => setActivePost(index)}
 											>
 												<ComposerMediaGrid
+													editor={editorHandoff}
+													postIndex={index}
 													mediaIds={getEditorMediaIdsForPost(source)}
 													mediaCount={getEditorMediaIdsForPost(source).length +
 														composerMedia.visiblePasteMediaUploads(source).length}
@@ -5863,6 +5870,8 @@
 											{/if}
 
 											<ComposerMediaGrid
+												editor={editorHandoff}
+												postIndex={i}
 												mediaIds={editorMediaIds}
 												mediaCount={editorMediaCount}
 												altTexts={editorMediaAltTexts}

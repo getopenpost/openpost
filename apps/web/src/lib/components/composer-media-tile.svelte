@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { getAuthenticatedMediaByID, getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { m } from '#lib/paraglide/messages.js';
 	import ComposerMediaActions from './composer-media-actions.svelte';
 
 	interface Props {
@@ -13,6 +14,9 @@
 		captioningIds: Set<string>;
 		failedCaptionIds: Set<string>;
 		editing: boolean;
+		onPreview: (button: HTMLButtonElement) => void;
+		onEdit?: () => void;
+		editBusy: boolean;
 		isVideoMedia: (mediaId: string) => boolean;
 		onRemoveMedia: (mediaIndex: number) => void;
 		onAltText: (mediaId: string, alt: string) => void;
@@ -31,6 +35,9 @@
 		captioningIds,
 		failedCaptionIds,
 		editing,
+		onPreview,
+		onEdit,
+		editBusy,
 		isVideoMedia,
 		onRemoveMedia,
 		onAltText,
@@ -60,7 +67,9 @@
 <div
 	tabindex="-1"
 	data-composer-media-id={mediaId}
-	class="group/media relative overflow-hidden rounded-lg {isFirstOfThree ? 'col-span-2' : ''}"
+	class="relative min-w-0 self-start rounded-lg focus-visible:outline-ring {isFirstOfThree
+		? 'col-span-2'
+		: ''}"
 >
 	{#if missing}
 		<div
@@ -75,7 +84,9 @@
 		<video
 			src={originalURL}
 			poster={posterURL}
-			class="{mediaCount === 1 ? 'aspect-video' : 'aspect-square'} w-full object-cover"
+			class="{mediaCount === 1
+				? 'aspect-video'
+				: 'aspect-square'} w-full rounded-lg bg-muted/40 object-contain"
 			controls
 			muted
 			playsinline
@@ -83,12 +94,24 @@
 			onerror={() => (missing = true)}
 		></video>
 	{:else}
-		<img
-			src={showingThumbnail ? thumbURL : originalURL}
-			alt={altTexts.get(mediaId) || ''}
-			class="{mediaCount === 1 ? 'aspect-video' : 'aspect-square'} w-full object-cover"
-			onerror={handleImageError}
-		/>
+		<button
+			type="button"
+			class={[
+				'flex w-full cursor-zoom-in items-center justify-center overflow-hidden rounded-lg bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+				mediaCount > 1 && (isFirstOfThree ? 'aspect-[2/1]' : 'aspect-square')
+			]}
+			aria-label={m.compose_image_preview()}
+			onclick={(event) => onPreview(event.currentTarget)}
+		>
+			<img
+				src={showingThumbnail ? thumbURL : originalURL}
+				alt={altTexts.get(mediaId) || ''}
+				class={mediaCount === 1
+					? 'h-auto max-h-[min(48dvh,28rem)] max-w-full object-contain'
+					: 'size-full object-contain'}
+				onerror={handleImageError}
+			/>
+		</button>
 	{/if}
 	<ComposerMediaActions
 		{mediaId}
@@ -97,6 +120,8 @@
 		{captioningIds}
 		{failedCaptionIds}
 		{editing}
+		{editBusy}
+		onEdit={missing ? undefined : onEdit}
 		{onAltText}
 		{onToggleAlt}
 		{onRetryCaption}

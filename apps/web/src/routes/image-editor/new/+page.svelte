@@ -36,10 +36,7 @@
 	import { imageEditorQueryAPI, type WebImageEditorQueryData } from '#lib/query/image-editor.ts';
 	import { editorHandoffReturnURL } from '#lib/editor-handoff.ts';
 
-	interface ImageEditorSize {
-		width: number;
-		height: number;
-	}
+	import { fitSourceSize } from '#lib/image-editor/page-dimensions.ts';
 
 	interface CreationView {
 		readonly session: QueryMutationSession;
@@ -257,20 +254,6 @@
 		} finally {
 			if (view.sequence === creationSequence) creating = '';
 		}
-	}
-
-	function fitSourceSize(width: number, height: number): ImageEditorSize {
-		if (width < 1 || height < 1) return { width: 1080, height: 1080 };
-		const scale = Math.min(
-			1,
-			4096 / width,
-			4096 / height,
-			Math.sqrt(25_000_000 / (width * height))
-		);
-		return {
-			width: Math.max(64, Math.round(width * scale)),
-			height: Math.max(64, Math.round(height * scale))
-		};
 	}
 
 	function designPath(id: string): string {

@@ -19,7 +19,7 @@
 				'/assets/screenshots/main-dark-768.webp 768w, /assets/screenshots/main-dark-1536.webp 1536w, /assets/screenshots/main-dark.webp 2880w',
 			sizes: '(max-width: 800px) calc(100vw - 32px), 1248px',
 			alt: 'OpenPost composer with a draft, six social destinations, and scheduling controls',
-			caption: 'Turn your next idea into a post.'
+			caption: 'Preview each account’s version before you post.'
 		},
 		{
 			name: 'Image Editor',
@@ -43,7 +43,7 @@
 			lightSrc: '/assets/screenshots/calendar-light.webp',
 			darkSrc: '/assets/screenshots/calendar-dark.webp',
 			alt: 'OpenPost monthly calendar with scheduled publications',
-			caption: 'Keep the week in view.'
+			caption: 'See when each post goes out.'
 		},
 		{
 			name: 'Analytics',
@@ -51,7 +51,7 @@
 			lightSrc: '/assets/screenshots/analytics-light.webp',
 			darkSrc: '/assets/screenshots/analytics-dark.webp',
 			alt: 'OpenPost analytics with account growth and publication results',
-			caption: 'Check the results from your connected accounts.'
+			caption: 'Compare results across accounts.'
 		},
 		{
 			name: 'Media',
@@ -191,22 +191,22 @@
 	.view-picker {
 		display: grid;
 		grid-template-columns: repeat(7, minmax(0, 1fr));
-		gap: 0;
-		padding: 0;
 	}
 	.view-picker button {
 		position: relative;
-		flex-direction: column;
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		gap: 8px;
 		min-height: 44px;
-		padding: 16px 4px;
+		padding: 16px 2px;
 		border-radius: 0;
 		font-size: 13px;
 		color: var(--muted-foreground);
 		cursor: pointer;
+	}
+	.view-picker button:focus-visible {
+		box-shadow: inset 0 0 0 2px var(--ring);
 	}
 	.view-picker button:hover,
 	.view-picker button[aria-pressed='true'] {
@@ -227,6 +227,7 @@
 		padding: 12px 20px;
 	}
 	.tour-footer p {
+		flex: 1;
 		font-size: 14px;
 		color: var(--muted-foreground);
 	}
@@ -256,37 +257,46 @@
 		align-items: center;
 		gap: 6px;
 		min-height: 44px;
-		font-size: 12px;
+		font-size: 13px;
 		cursor: pointer;
 		border-radius: 5px;
 		padding-inline: 8px;
 	}
-	.tour-footer p {
-		flex: 1;
+	@media (max-width: 960px) {
+		.view-picker button {
+			flex-direction: column;
+			gap: 4px;
+			padding-block: 10px;
+			line-height: 1.3;
+		}
 	}
 	@media (max-width: 600px) {
 		.view-picker {
-			grid-template-columns: repeat(4, minmax(0, 1fr));
-		}
-		.tour-footer p {
-			flex-basis: 100%;
-		}
-		.view-picker {
-			gap: 4px;
-			padding: 8px;
+			display: flex;
+			flex-wrap: wrap;
 		}
 		.view-picker button {
-			position: relative;
-			flex-direction: column;
-			padding-inline: 8px;
-			font-size: 12px;
+			flex: 1 0 25%;
 		}
 		.view-picker img {
 			width: 20px;
 			height: 20px;
 		}
 		.tour-footer {
-			padding: 12px;
+			gap: 4px 8px;
+			padding: 12px 12px 4px;
+		}
+		.tour-footer p {
+			flex-basis: 100%;
+		}
+		.tour-playback {
+			min-width: 44px;
+			justify-content: center;
+		}
+	}
+	@media (max-width: 380px) {
+		.tour-playback span {
+			display: none;
 		}
 	}
 </style>

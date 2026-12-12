@@ -10,8 +10,8 @@
 			key: 'image-editor',
 			name: 'Image Editor',
 			tone: 'lilac',
-			title: 'Design an image you can keep editing.',
-			description: 'Make one graphic or a whole carousel, then export it or attach it to a post.',
+			title: 'Design images and carousels.',
+			description: 'Keep each layer editable. Export the result or attach it to a post.',
 			href: '/tools/social-media-image-editor',
 			light: '/assets/screenshots/image-editor-light.webp',
 			dark: '/assets/screenshots/image-editor-dark.webp',
@@ -22,8 +22,9 @@
 			key: 'video-editor',
 			name: 'Video Editor',
 			tone: 'blue',
-			title: 'Record, cut and caption a video.',
-			description: 'Capture your screen, camera and mic, then edit it on a multitrack timeline.',
+			title: 'Record and edit video.',
+			description:
+				'Capture your screen, camera, and mic. Cut clips and add captions on a multitrack timeline.',
 			href: '/tools/social-media-video-editor',
 			light: '/assets/screenshots/video-editor-light.webp',
 			dark: '/assets/screenshots/video-editor-dark.webp',
@@ -39,8 +40,8 @@
 	aria-labelledby="studio-title"
 >
 	<div class="section-head" use:reveal>
-		<h2 id="studio-title" class="section-heading">Make the media right here.</h2>
-		<p class="section-lead">Free in your browser. No account, no watermark.</p>
+		<h2 id="studio-title" class="section-heading">Free image and video editors.</h2>
+		<p class="section-lead">Edit in your browser. No account, no watermark.</p>
 	</div>
 	<div class="editors">
 		{#each editors as editor, index (editor.key)}
@@ -78,6 +79,9 @@
 </section>
 
 <style>
+	.product-details {
+		scroll-margin-top: 4rem;
+	}
 	.editors {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));

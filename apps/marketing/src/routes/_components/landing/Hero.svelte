@@ -33,18 +33,23 @@
 				You build the business.<br /><span>We’ll help you <HeroAccent>share it.</HeroAccent></span>
 			</h1>
 			<p class="enter enter-solid" style="--enter-index: 1">
-				Write posts, edit your media, and plan what goes out.<br class="desktop-break" /> One workspace
-				for every channel.
+				Turn one update into social posts. Adjust the text, media, and schedule for each account.
 			</p>
 			<div class="hero-actions enter" style="--enter-index: 2">
-				<Button href={managedSignupUrl} size="lg" class="marketing-cta"
+				<Button
+					href={managedSignupUrl}
+					size="lg"
+					class="marketing-cta"
+					aria-describedby="trial-terms"
 					>Start your free trial <ArrowRight data-icon="inline-end" /></Button
 				>
 				<a href={demoVideoUrl} class="focus-ring marketing-link" target="_blank" rel="noreferrer"
-					><Play size={16} aria-hidden="true" /> See it in action</a
+					><Play size={16} aria-hidden="true" /> Watch demo</a
 				>
 			</div>
-			<div class="trial-note enter" style="--enter-index: 3">{managedTrialNote}</div>
+			<div id="trial-terms" class="trial-note enter" style="--enter-index: 3">
+				{managedTrialNote}
+			</div>
 		</div>
 		<!-- Painted from the first frame: an image that fades in from nothing delays the largest paint. -->
 		<div class="tour-stage enter enter-solid" style="--enter-index: 4">
@@ -75,7 +80,7 @@
 		overflow-x: clip;
 	}
 	.landing-hero {
-		padding-top: 64px;
+		padding-top: clamp(40px, 5vh, 64px);
 	}
 	.tour-stage {
 		position: relative;
@@ -83,7 +88,7 @@
 	}
 	.hero-intro {
 		text-align: center;
-		margin-bottom: 96px;
+		margin-bottom: 104px;
 	}
 	.hero-intro h1 {
 		max-width: none;
@@ -92,7 +97,9 @@
 		color: var(--marketing-soft-ink);
 	}
 	.hero-intro > p {
-		margin-top: 24px;
+		max-width: 46ch;
+		margin: 24px auto 0;
+		text-wrap: balance;
 		font-size: 18px;
 		line-height: 1.65;
 		color: var(--muted-foreground);
@@ -160,31 +167,42 @@
 			transform: none;
 		}
 	}
-	@media (max-width: 760px) {
-		.landing-hero {
-			padding-top: 40px;
-		}
-		.hero-intro {
-			margin-bottom: 64px;
-		}
-		.hero-intro > p {
-			font-size: 16px;
-		}
-		.hero-actions {
-			gap: 12px;
-			flex-wrap: wrap;
-		}
+	@media (max-width: 1040px) {
 		.platform-strip {
 			justify-content: center;
 			gap: 12px;
-			padding-bottom: 32px;
 		}
 		.platform-marks {
 			justify-content: center;
 			gap: 8px;
 		}
-		.desktop-break {
+	}
+	@media (max-width: 760px) {
+		.hero-intro > p {
+			font-size: 16px;
+			line-height: 1.5;
+		}
+		.hero-actions {
+			flex-wrap: wrap;
+			gap: 8px 16px;
+			margin-top: 20px;
+		}
+		.platform-strip {
+			padding-block: 24px;
+		}
+	}
+	@media (max-width: 380px) {
+		.hero-intro h1 {
+			font-size: max(1.7rem, 8.6vw);
+		}
+		.hero-actions :global(.marketing-cta) {
+			padding-inline: 12px;
+		}
+		.hero-actions :global(.marketing-cta svg) {
 			display: none;
+		}
+		.hero-actions {
+			column-gap: 12px;
 		}
 	}
 </style>

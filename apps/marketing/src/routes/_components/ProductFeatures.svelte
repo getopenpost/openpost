@@ -35,8 +35,9 @@
 	const rows = [
 		{
 			id: 'feature-plan',
-			title: 'Plan the week in one calendar.',
-			text: 'See every scheduled post across your channels, then fill the gaps without opening another tab.',
+			label: 'Calendar',
+			title: 'Plan your week.',
+			text: 'See all your scheduled posts on one calendar and spot gaps across channels.',
 			points: [
 				'Pick a time or the next free queue slot',
 				'Stagger posts across accounts',
@@ -56,11 +57,12 @@
 		},
 		{
 			id: 'feature-write',
-			title: 'Start with an idea. Or find one.',
-			text: 'Write it yourself or explore ideas with AI. Then adjust the post for each account before it goes out.',
+			label: 'Writing',
+			title: 'Write for each channel.',
+			text: 'Start with a launch, a lesson, or a rough note. Write the post yourself or ask AI for ideas.',
 			points: [
-				'Generate ideas and compare drafts',
-				'See each draft as the post it would become',
+				'Compare drafts side by side',
+				'Preview each account’s version',
 				'Save account groups as Social Sets'
 			],
 			href: 'https://openpo.st/docs/guides/ideas',
@@ -70,19 +72,20 @@
 				'ideas',
 				2880,
 				1920,
-				'A draft post in OpenPost Ideas, shown as the Facebook post it would become, with a Use this post button',
+				'OpenPost Ideas showing a Facebook draft with a Use this post button',
 				{ x: 634, y: 426, w: 1045, h: 772, open: 'bottom' },
 				{ x: 634, y: 426, w: 676, h: 772, open: 'right' }
 			)
 		},
 		{
 			id: 'feature-analytics',
+			label: 'Analytics',
 			title: 'See what people respond to.',
-			text: 'Follow views, reach, and engagement from your connected platforms in one place.',
+			text: 'Track views, reach, and engagement where each network reports them.',
 			points: [
-				'Compare how each post did',
-				'Track how your audience changes',
-				'Start a new draft from an old post'
+				'Compare posts and accounts',
+				'Track follower growth',
+				'Turn a past post into a new draft'
 			],
 			href: 'https://openpo.st/docs/guides/analytics',
 			link: 'Explore analytics',
@@ -98,12 +101,13 @@
 		},
 		{
 			id: 'feature-workflows',
-			title: 'Turn updates into posts with Workflows.',
-			text: 'A GitHub release, an RSS feed, or a schedule becomes a draft, ready for you to review.',
+			label: 'Workflows',
+			title: 'Automate the first draft.',
+			text: 'Use Workflows to draft posts from GitHub releases, RSS feeds, or scheduled prompts.',
 			points: [
-				'Build on a visual canvas',
+				'Connect steps on a visual canvas',
 				'Add AI, conditions, and HTTP requests',
-				'Review each post before it goes out'
+				'Review drafts before publishing'
 			],
 			href: 'https://openpo.st/docs/workflows',
 			link: 'Build your first workflow',
@@ -120,12 +124,13 @@
 		},
 		{
 			id: 'feature-inbox',
-			title: 'Answer everyone from one inbox.',
-			text: 'Reply to comments and messages from supported connected accounts in one place.',
+			label: 'Inbox',
+			title: 'Reply from one inbox.',
+			text: 'Answer comments and direct messages from supported accounts.',
 			points: [
-				'Comments and messages, grouped by post',
-				'Filter to what is still unread',
-				'Reply without opening each network'
+				'Read comments with the original post',
+				'Filter by account or unread status',
+				'Search comments by name or text'
 			],
 			href: 'https://openpo.st/docs/guides/inbox',
 			link: 'See inbox support',
@@ -144,28 +149,28 @@
 	const extras: { title: string; text: string; href: string; link: string; icon: Component }[] = [
 		{
 			title: 'Your media library',
-			text: 'Images, videos, fonts, and brand assets with tags and collections, ready to attach.',
+			text: 'Organize images, videos, fonts, and brand assets with tags and collections.',
 			href: 'https://openpo.st/docs/guides/media-library',
 			link: 'Organize your media',
 			icon: Images
 		},
 		{
 			title: 'Grow your network',
-			text: 'Find people to follow on Bluesky and Mastodon, with mutual connections shown.',
+			text: 'Find people your network follows on Bluesky and Mastodon.',
 			href: 'https://openpo.st/docs/guides/find-people',
 			link: 'Explore Grow',
 			icon: UserPlus
 		},
 		{
 			title: 'Auto repost',
-			text: 'Give a post another turn, with delays, engagement rules, and per-post overrides.',
+			text: 'Set repost delays and engagement rules. Change them for any post.',
 			href: 'https://openpo.st/docs/workflows/runs#reposts',
 			link: 'Set repost rules',
 			icon: Repeat2
 		},
 		{
 			title: 'Meme maker',
-			text: 'Pick a template, write the captions, and swap in your images. Save it to Media or add it to a post.',
+			text: 'Add images and captions to a template. Save to Media or attach it to a post.',
 			href: 'https://openpo.st/docs/guides/media-library#add-media-to-a-post',
 			link: 'Make a meme',
 			icon: Laugh
@@ -179,7 +184,7 @@
 		},
 		{
 			title: 'Teams and security',
-			text: 'Separate workspaces and roles, passkeys, two-factor sign-in, and session controls.',
+			text: 'Manage workspace roles, passkeys, two-factor sign-in, and active sessions.',
 			href: 'https://openpo.st/docs/guides/workspaces',
 			link: 'Explore account security',
 			icon: ShieldCheck
@@ -196,7 +201,12 @@
 		<h2 id="features-title" class="section-heading">
 			From the first idea to the next conversation.
 		</h2>
-		<p class="section-lead">Write, schedule, publish, and follow up, all in one workspace.</p>
+		<nav aria-label="Product features">
+			{#each rows as row (row.id)}
+				<a class="focus-ring marketing-link" href={`#${row.id}`}>{row.label}</a>
+			{/each}
+			<a class="focus-ring marketing-link" href="#product">Free editors</a>
+		</nav>
 	</div>
 	<div class="rows">
 		{#each rows as row, index (row.id)}
@@ -223,6 +233,12 @@
 <style>
 	.product-features {
 		scroll-margin-top: 4rem;
+		padding-block-end: 0;
+	}
+	nav {
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: 24px;
 	}
 	.rows {
 		display: grid;
@@ -278,6 +294,12 @@
 		}
 	}
 	@media (max-width: 600px) {
+		nav {
+			display: grid;
+			grid-template-columns: repeat(3, max-content);
+			justify-items: start;
+			column-gap: clamp(12px, 5vw, 24px);
+		}
 		.extras ul {
 			grid-template-columns: minmax(0, 1fr);
 			gap: 28px;

@@ -5,9 +5,9 @@
 	import { reveal } from '../motion/reveal';
 </script>
 
-<section class="mid-cta marketing-shell section-pad" aria-labelledby="mid-cta-title">
+<section class="mid-cta marketing-shell" aria-labelledby="mid-cta-title">
 	<div class="band" data-dither-panel use:ditherSurface use:reveal={{ kind: 'zoom' }}>
-		<h2 id="mid-cta-title">Plan your first week today.</h2>
+		<h2 id="mid-cta-title">Schedule your first post.</h2>
 		<div class="actions">
 			<Button size="lg" class="marketing-cta" href={managedSignupUrl}>Start your free trial</Button>
 			<p class="note">{managedTrialNote}</p>
@@ -21,7 +21,7 @@
 		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 2rem 4rem;
-		min-height: 18rem;
+		min-height: 15rem;
 		padding: clamp(2rem, 5vw, 4.5rem);
 		border-radius: 2rem;
 		background-color: var(--marketing-mint);

@@ -118,6 +118,12 @@
 			.sort((a, b) => a.occursAt.localeCompare(b.occursAt))
 	);
 	const dayEntries = $derived(entries.filter((entry) => entry.date === agendaDate.toString()));
+	function postCountLabel(count: number) {
+		return count === 1
+			? m.activity_thread_post_one({ count })
+			: m.calendar_day_posts_summary({ count });
+	}
+
 	const postsPerDay = $derived.by(() => {
 		const counts = new Map<string, number>();
 		for (const entry of entries) {
@@ -324,7 +330,7 @@
 						>
 							{#snippet day({ day })}
 								{@const count = postsPerDay.get(day.toString()) ?? 0}
-								<Tip label={count ? m.calendar_day_posts_summary({ count }) : ''}>
+								<Tip label={count ? postCountLabel(count) : ''}>
 									{#snippet trigger(tipProps)}
 										<Day
 											{...tipProps}
@@ -347,14 +353,7 @@
 					aria-label={agendaDateLabel}
 					class="mx-3 flex min-w-0 flex-col rounded-lg border bg-card p-3 sm:mx-0 sm:p-4"
 				>
-					<div class="flex items-baseline justify-between gap-3">
-						<h2 class="text-sm font-medium">{agendaDateLabel}</h2>
-						{#if postsQuery.data}<span class="shrink-0 text-xs text-muted-foreground"
-								>{dayEntries.length === 1
-									? m.activity_thread_post_one({ count: 1 })
-									: m.calendar_day_posts_summary({ count: dayEntries.length })}</span
-							>{/if}
-					</div>
+					<h2 class="text-sm font-medium">{agendaDateLabel}</h2>
 					{#if isPastDay}
 						<p class="mt-2 text-sm text-muted-foreground">{m.compose_schedule_future()}</p>
 					{:else}
@@ -416,7 +415,9 @@
 						</div>
 					{/if}
 					<div class="mt-4 min-h-0 border-t pt-3">
-						<h3 class="mb-1 text-sm font-medium">{m.common_posts()}</h3>
+						{#if dayEntries.length}
+							<h3 class="mb-1 text-sm font-medium">{postCountLabel(dayEntries.length)}</h3>
+						{/if}
 						{#if postsQuery.isError}
 							<InlineNotice tone="error" message={m.calendar_failed_load()} />
 							<Button variant="ghost" size="sm" onclick={() => postsQuery.refetch()}

@@ -122,7 +122,6 @@
 		return Boolean(account.provider_installation_id);
 	}
 
-	let embedded = true;
 	let selectedWorkspaceId = $derived(workspace?.id ?? '');
 	let canEditWorkspace = $derived(workspace?.can_edit ?? false);
 	// Connecting an account is its own capability: a client may do it without
@@ -1643,7 +1642,7 @@
 {/if}
 
 {#if feedback}
-	<div class={embedded ? 'mb-6' : 'mx-auto w-full max-w-6xl px-4 pt-5 sm:px-6 lg:px-8'}>
+	<div class="mb-6">
 		<InlineNotice
 			tone={feedback.tone}
 			message={feedback.message}
@@ -1663,177 +1662,169 @@
 		{loading}
 		loadingLayout="sections"
 		loadingMessage={m.common_loading()}
-		{embedded}
+		embedded
 	>
-		<div class={embedded ? 'min-w-0' : 'grid min-w-0 gap-8 lg:grid-cols-[13rem_minmax(0,1fr)]'}>
-			<div class:min-w-0={!embedded} class="min-w-0">
-				{#if !workspaces || workspaces.length === 0}
-					<EmptyState
-						themeIconRole="users"
-						title={m.accounts_no_workspaces_title()}
-						actionLabel={m.common_create_workspace()}
-						actionHref={links.createWorkspaceHref}
-						variant="muted"
+		{#if !workspaces || workspaces.length === 0}
+			<EmptyState
+				themeIconRole="users"
+				title={m.accounts_no_workspaces_title()}
+				actionLabel={m.common_create_workspace()}
+				actionHref={links.createWorkspaceHref}
+				variant="muted"
+			/>
+		{:else}
+			{#if error}
+				<InlineNotice
+					tone="error"
+					message={error}
+					dismissLabel={m.common_dismiss()}
+					onDismiss={() => (error = '')}
+					class="mb-6"
+				/>
+			{/if}
+
+			{#if !accountsReady || accounts.length || accountsLoadError || !canConnectWorkspace}
+				<section class="mb-10">
+					<SectionHeader
+						title={m.common_connected_accounts()}
+						description={accountsLoadError && !accountsReady
+							? undefined
+							: m.accounts_connection_summary({
+									count: accounts.length,
+									workspace: selectedWorkspaceName
+								})}
+						class="mb-4"
 					/>
-				{:else}
-					{#if error}
-						<InlineNotice
-							tone="error"
-							message={error}
-							dismissLabel={m.common_dismiss()}
-							onDismiss={() => (error = '')}
-							class="mb-6"
-						/>
-					{/if}
 
-					<!-- Connected Accounts -->
-					<div class={accountsReady && accounts.length === 0 ? '' : 'mb-10'}>
-						{#if !(accountsReady && accounts.length === 0)}<SectionHeader
-								title={m.common_connected_accounts()}
-								description={accountsLoadError && !accountsReady
-									? undefined
-									: m.accounts_connection_summary({
-											count: accounts.length,
-											workspace: selectedWorkspaceName
-										})}
-								class="mb-4"
-							/>{/if}
-
-						{#if accountsLoadError}
-							<div data-testid="accounts-load-error">
-								<InlineNotice
-									tone={accountsReady ? 'warning' : 'error'}
-									message={accountsLoadError}
-								>
-									{#snippet actions()}
-										<Button
-											variant="outline"
-											size="sm"
-											onclick={() => void loadAccounts()}
-											disabled={accountsLoading}
-										>
-											{m.common_retry()}
-										</Button>
-									{/snippet}
-								</InlineNotice>
-							</div>
-						{/if}
-						{#if accountsLoading && !accountsReady}
-							<PageLoading layout="grid" label={m.common_loading()} items={3} />
-						{:else if accountsReady}
-							<div
-								class="grid gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-2 xl:grid-cols-3"
-							>
-								{#each accounts as account (account.id)}
-									<article
-										data-testid={`account-card-${account.id}`}
-										class="flex flex-col gap-3 bg-background p-4"
+					{#if accountsLoadError}
+						<div data-testid="accounts-load-error">
+							<InlineNotice tone={accountsReady ? 'warning' : 'error'} message={accountsLoadError}>
+								{#snippet actions()}
+									<Button
+										variant="outline"
+										size="sm"
+										onclick={() => void loadAccounts()}
+										disabled={accountsLoading}
 									>
-										<div class="flex items-start gap-3">
-											<div class="flex min-w-0 flex-1 flex-wrap items-start gap-x-2 gap-y-1">
-												<h3 class="min-w-0 flex-1">
-													<SocialAccountIdentity
-														name={accountDisplayName(account)}
-														platform={account.platform}
-														platformLabel={accountPlatformName(account, providerEntries)}
-														avatarUrl={account.account_avatar_url}
-														size="lg"
-													/>
-												</h3>
-												<div class="flex shrink-0 items-center gap-2 pt-0.5">
-													{#if isConnectorAccount(account)}
-														<Badge
-															class="shrink-0 rounded-full border-border bg-muted text-xs whitespace-nowrap text-muted-foreground shadow-none"
-														>
-															{m.accounts_custom_connector()}
-														</Badge>
-													{/if}
-													{#if !account.is_active}
-														<Tip label={m.accounts_connection_paused()}>
-															{#snippet trigger(tipProps)}
-																<span
-																	{...tipProps}
-																	tabindex="-1"
-																	role="img"
-																	class="size-1.5 rounded-full bg-amber-500"
-																	aria-label={m.accounts_connection_paused()}
-																></span>
-															{/snippet}
-														</Tip>
-													{/if}
-												</div>
-											</div>
-											{#if canEditWorkspace || (canConnectWorkspace && hasXMessaging(account))}<DropdownMenu.Root
-												>
-													<DropdownMenu.Trigger>
-														{#snippet child({ props })}
-															<Button
-																{...props}
-																variant="ghost"
-																size="icon-sm"
-																class="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
-																aria-label={m.accounts_actions_for({
-																	account: accountContextLabel(account, providerEntries)
-																})}
-															>
-																<ThemeIcon role="more-horizontal" class="size-4" />
-															</Button>
-														{/snippet}
-													</DropdownMenu.Trigger>
-													<DropdownMenu.Content align="end" class="w-64">
-														{#if hasXMessaging(account)}
-															<DropdownMenu.Item onclick={() => openEditAccount(account)}
-																>{m.x_messaging_manage()}</DropdownMenu.Item
-															>
-														{/if}
-														<DropdownMenu.Item onclick={() => openEditAccount(account)}
-															>{m.accounts_details()}</DropdownMenu.Item
-														>
-														{#if canRemoveAccount(account)}<DropdownMenu.Separator />
-															{#each accountRemovalKinds(account) as kind (kind)}
-																<DropdownMenu.Item
-																	variant="destructive"
-																	onclick={() => requestAccountRemoval(account, kind)}
-																>
-																	{accountRemovalActionLabel(account, kind)}
-																</DropdownMenu.Item>
-															{/each}{/if}
-													</DropdownMenu.Content>
-												</DropdownMenu.Root>{/if}
-										</div>
-										{#if accountServer(account) || !account.is_active}
-											<div
-												class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
-											>
-												{#if accountServer(account)}
-													<span class="truncate"
-														>{m.accounts_server()}: {accountServer(account)}</span
+										{m.common_retry()}
+									</Button>
+								{/snippet}
+							</InlineNotice>
+						</div>
+					{/if}
+					{#if accountsLoading && !accountsReady}
+						<PageLoading layout="grid" label={m.common_loading()} items={3} />
+					{:else if accounts.length}
+						<div
+							class="grid gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-2 xl:grid-cols-3"
+						>
+							{#each accounts as account (account.id)}
+								<article
+									data-testid={`account-card-${account.id}`}
+									class="flex flex-col gap-3 bg-background p-4"
+								>
+									<div class="flex items-start gap-3">
+										<div class="flex min-w-0 flex-1 flex-wrap items-start gap-x-2 gap-y-1">
+											<h3 class="min-w-0 flex-1">
+												<SocialAccountIdentity
+													name={accountDisplayName(account)}
+													platform={account.platform}
+													platformLabel={accountPlatformName(account, providerEntries)}
+													avatarUrl={account.account_avatar_url}
+													size="lg"
+												/>
+											</h3>
+											<div class="flex shrink-0 items-center gap-2 pt-0.5">
+												{#if isConnectorAccount(account)}
+													<Badge
+														class="shrink-0 rounded-full border-border bg-muted text-xs whitespace-nowrap text-muted-foreground shadow-none"
 													>
+														{m.accounts_custom_connector()}
+													</Badge>
 												{/if}
 												{#if !account.is_active}
-													<span class="text-amber-700 dark:text-amber-300"
-														>{m.accounts_connection_paused()}</span
-													>
+													<Tip label={m.accounts_connection_paused()}>
+														{#snippet trigger(tipProps)}
+															<span
+																{...tipProps}
+																tabindex="-1"
+																role="img"
+																class="size-1.5 rounded-full bg-amber-500"
+																aria-label={m.accounts_connection_paused()}
+															></span>
+														{/snippet}
+													</Tip>
 												{/if}
 											</div>
-										{/if}
-									</article>
-								{/each}
-							</div>
-						{/if}
-					</div>
-
-					{#if canConnectWorkspace}
-						{@render connectSection()}
+										</div>
+										{#if canEditWorkspace || (canConnectWorkspace && hasXMessaging(account))}<DropdownMenu.Root
+											>
+												<DropdownMenu.Trigger>
+													{#snippet child({ props })}
+														<Button
+															{...props}
+															variant="ghost"
+															size="icon-sm"
+															class="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
+															aria-label={m.accounts_actions_for({
+																account: accountContextLabel(account, providerEntries)
+															})}
+														>
+															<ThemeIcon role="more-horizontal" class="size-4" />
+														</Button>
+													{/snippet}
+												</DropdownMenu.Trigger>
+												<DropdownMenu.Content align="end" class="w-64">
+													{#if hasXMessaging(account)}
+														<DropdownMenu.Item onclick={() => openEditAccount(account)}
+															>{m.x_messaging_manage()}</DropdownMenu.Item
+														>
+													{/if}
+													<DropdownMenu.Item onclick={() => openEditAccount(account)}
+														>{m.accounts_details()}</DropdownMenu.Item
+													>
+													{#if canRemoveAccount(account)}<DropdownMenu.Separator />
+														{#each accountRemovalKinds(account) as kind (kind)}
+															<DropdownMenu.Item
+																variant="destructive"
+																onclick={() => requestAccountRemoval(account, kind)}
+															>
+																{accountRemovalActionLabel(account, kind)}
+															</DropdownMenu.Item>
+														{/each}{/if}
+												</DropdownMenu.Content>
+											</DropdownMenu.Root>{/if}
+									</div>
+									{#if accountServer(account) || !account.is_active}
+										<div
+											class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
+										>
+											{#if accountServer(account)}
+												<span class="truncate">{m.accounts_server()}: {accountServer(account)}</span
+												>
+											{/if}
+											{#if !account.is_active}
+												<span class="text-amber-700 dark:text-amber-300"
+													>{m.accounts_connection_paused()}</span
+												>
+											{/if}
+										</div>
+									{/if}
+								</article>
+							{/each}
+						</div>
 					{/if}
-				{/if}
-			</div>
-		</div>
+				</section>
+			{/if}
+
+			{#if canConnectWorkspace}
+				{@render connectSection()}
+			{/if}
+		{/if}
 	</PageContainer>
 {/if}
 
 {#snippet connectSection()}
-	<!-- Connect a Platform -->
 	<div>
 		<SectionHeader title={m.accounts_add_channel()} class="mb-4" />
 
@@ -2255,11 +2246,8 @@
 >
 	{#snippet intro()}
 		{#if discordBotConfigured}
-			<div class="space-y-3 rounded-md border p-4">
-				<div class="space-y-1">
-					<p class="font-medium">{m.accounts_connect_discord_bot()}</p>
-					<p class="text-sm text-muted-foreground">{m.accounts_discord_bot_description()}</p>
-				</div>
+			<div class="space-y-3">
+				<p class="text-sm text-muted-foreground">{m.accounts_discord_bot_description()}</p>
 				<Button class="w-full" type="button" onclick={connectDiscordBot}>
 					{m.accounts_connect_discord_bot()}
 				</Button>
@@ -2279,7 +2267,7 @@
 	>
 		<Sheet.Header class="shrink-0 border-b px-4 py-4 pe-16 text-start sm:px-5">
 			<Sheet.Title>{m.accounts_details()}</Sheet.Title>
-			<Sheet.Description>
+			<Sheet.Description class="sr-only">
 				{m.accounts_details_description()}
 			</Sheet.Description>
 		</Sheet.Header>
@@ -2422,11 +2410,11 @@
 
 					<Disclosure summary={m.accounts_developer_shortcut()} boxed class="bg-muted/10">
 						<div class="space-y-3 border-t px-3 py-3">
-							<p class="text-xs leading-5 text-muted-foreground">
-								{m.accounts_shortcut_example()}
-								<code class="rounded bg-muted px-1 py-0.5 break-all"
+							<p class="space-y-1 text-xs leading-5 text-muted-foreground">
+								<span class="block">{m.accounts_shortcut_example()}</span>
+								<code class="block rounded bg-muted px-1 py-0.5 break-all"
 									>openpost post create --accounts {editAccountSlug || 'main-x'}</code
-								>.
+								>
 							</p>
 							<div class="space-y-2">
 								<Label for="account-slug">{m.accounts_shortcut()}</Label>
@@ -2436,9 +2424,10 @@
 									bind:value={editAccountSlug}
 									placeholder="main-x"
 									pattern={accountSlugPattern}
+									aria-describedby="account-slug-hint"
 									required
 								/>
-								<p class="text-xs text-muted-foreground">
+								<p id="account-slug-hint" class="text-xs text-muted-foreground">
 									{m.accounts_shortcut_hint()}
 								</p>
 							</div>

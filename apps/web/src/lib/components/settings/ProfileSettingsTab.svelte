@@ -513,7 +513,7 @@
 			</div>
 			<fieldset class="space-y-3">
 				<legend class="text-sm font-medium">{m.settings_public_profile_fields()}</legend>
-				<p class="text-sm text-muted-foreground">
+				<p id="profile-public-description" class="text-sm text-muted-foreground">
 					{m.settings_public_profile_fields_description()}
 				</p>
 				<div class="grid gap-x-4 sm:grid-cols-2">

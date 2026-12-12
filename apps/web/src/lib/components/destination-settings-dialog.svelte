@@ -556,14 +556,14 @@
 					</p>
 				{/if}
 			{/if}
-			<Dialog.Description>
-				{account
-					? m.compose_account_settings_body({ account: accountName })
-					: m.compose_platform_settings_body()}
-				{#if scopeLabel}
-					<span class="mt-1 block font-medium text-foreground">{scopeLabel}</span>
-				{/if}
-			</Dialog.Description>
+			{#if account || scopeLabel}
+				<Dialog.Description>
+					{#if account}{m.compose_account_settings_scope()}{/if}
+					{#if scopeLabel}
+						<span class="block font-medium text-foreground">{scopeLabel}</span>
+					{/if}
+				</Dialog.Description>
+			{/if}
 		</Dialog.Header>
 
 		<div class="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">

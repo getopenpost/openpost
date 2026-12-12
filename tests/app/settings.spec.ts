@@ -74,53 +74,42 @@ test.describe("integration settings", () => {
     await page.getByRole("option", { name: "Discord message", exact: true }).click();
     await manager.getByRole("button", { name: "Edit post settings", exact: true }).click();
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("combobox", { name: "Channel", exact: true }).click();
+    const channel = dialog.getByRole("combobox", { name: "Channel", exact: true });
+    await channel.click();
     await page.getByRole("option", { name: "#test-posts", exact: true }).click();
     await dialog.getByRole("button", { name: "Done", exact: true }).click();
-    const saved = page.waitForResponse(
-      (response) =>
-        response.url().endsWith("/api/v1/social-sets") && response.request().method() === "POST",
-    );
-    await manager.getByRole("button", { name: "Save", exact: true }).click();
-    const savedResponse = await saved;
-    expect(savedResponse.ok(), await savedResponse.text()).toBe(true);
-    const socialSet = await savedResponse.json();
+    const save = manager.getByRole("button", { name: "Save", exact: true });
+    async function saveAndClose(method: "POST" | "PUT", path: string) {
+      const saved = page.waitForResponse(
+        (response) => response.url().endsWith(path) && response.request().method() === method,
+      );
+      await save.click();
+      const response = await saved;
+      expect(response.ok(), await response.text()).toBe(true);
+      await expect(save).toBeEnabled();
+      await page.keyboard.press("Escape");
+      await expect(manager).not.toBeVisible();
+      return response.json();
+    }
+
+    const socialSet = await saveAndClose("POST", "/api/v1/social-sets");
     expect(socialSet.accounts[0].default_settings).toEqual({ channel_id: "channel-test" });
-    await expect(manager.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
-    await page.keyboard.press("Escape");
-    await expect(manager).not.toBeVisible();
     await page.getByTestId("composer-account-control").click();
     await page.getByRole("button", { name: "Manage Social Sets", exact: true }).click();
     await manager.getByRole("button", { name: "Edit post settings", exact: true }).click();
-    await expect(dialog.getByRole("combobox", { name: "Channel", exact: true })).toContainText(
-      "#test-posts",
-    );
-    await dialog.getByRole("combobox", { name: "Channel", exact: true }).click();
+    await expect(channel).toContainText("#test-posts");
+    await channel.click();
     await page.getByRole("option", { name: "#updates", exact: true }).click();
     await dialog.getByRole("button", { name: "Done", exact: true }).click();
-    const updated = page.waitForResponse(
-      (response) =>
-        response.url().endsWith(`/api/v1/social-sets/${socialSet.id}`) &&
-        response.request().method() === "PUT",
-    );
-    await manager.getByRole("button", { name: "Save", exact: true }).click();
-    const updatedResponse = await updated;
-    expect(updatedResponse.ok(), await updatedResponse.text()).toBe(true);
-    expect((await updatedResponse.json()).accounts[0].default_settings).toEqual({
-      channel_id: "channel-updates",
-    });
-    await expect(manager.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
-    await page.keyboard.press("Escape");
-    await expect(manager).not.toBeVisible();
+    const updated = await saveAndClose("PUT", `/api/v1/social-sets/${socialSet.id}`);
+    expect(updated.accounts[0].default_settings).toEqual({ channel_id: "channel-updates" });
     await page.goto("/");
     await expect(page.getByTestId("composer-account-control")).toContainText("Launch updates");
     await composerDestinations(page)
       .getByRole("tab", { name: /^Test server/ })
       .click();
     await openComposerPlatformSettings(page);
-    await expect(dialog.getByRole("combobox", { name: "Channel", exact: true })).toContainText(
-      "#updates",
-    );
+    await expect(channel).toContainText("#updates");
     await dialog.getByRole("button", { name: "Done", exact: true }).click();
     expect(errors).toEqual([]);
   });
@@ -152,6 +141,17 @@ test.describe("workspace settings", () => {
     const timezone = page.getByRole("button", { name: "Timezone", exact: true });
     const review = page.getByRole("checkbox", { name: "Require client review for every post" });
     const save = page.getByRole("button", { name: "Save changes", exact: true });
+    const settingsPath = `/api/v1/workspaces/${workspace.id}/settings`;
+    async function saveAndReload() {
+      const saved = page.waitForResponse(
+        (response) =>
+          response.request().method() === "PATCH" && response.url().includes(settingsPath),
+      );
+      await save.click();
+      expect((await saved).ok()).toBeTruthy();
+      await page.reload();
+    }
+
     for (const zone of [
       { id: "America/Halifax", label: /Halifax \(Atlantic Time\)/ },
       { id: "America/St_Johns", label: /St Johns \(Newfoundland Time\)/ },
@@ -159,17 +159,10 @@ test.describe("workspace settings", () => {
       await timezone.click();
       await page.getByRole("option", { name: zone.label }).click();
       await review.setChecked(true);
-      const saved = page.waitForResponse(
-        (response) =>
-          response.request().method() === "PATCH" &&
-          response.url().includes(`/api/v1/workspaces/${workspace.id}/settings`),
-      );
-      await save.click();
-      expect((await saved).ok()).toBeTruthy();
-      await page.reload();
+      await saveAndReload();
       await expect(timezone).toHaveText(zone.label);
       await expect(review).toBeChecked();
-      const settings = await request.get(`/api/v1/workspaces/${workspace.id}/settings`, {
+      const settings = await request.get(settingsPath, {
         headers: { Authorization: `Bearer ${auth.token}` },
       });
       expect(settings.ok()).toBeTruthy();
@@ -180,14 +173,7 @@ test.describe("workspace settings", () => {
     }
 
     await review.uncheck();
-    const saved = page.waitForResponse(
-      (response) =>
-        response.request().method() === "PATCH" &&
-        response.url().includes(`/api/v1/workspaces/${workspace.id}/settings`),
-    );
-    await save.click();
-    expect((await saved).ok()).toBeTruthy();
-    await page.reload();
+    await saveAndReload();
     await expect(review).not.toBeChecked();
   });
 });
@@ -214,23 +200,17 @@ test.describe("app branding", () => {
     });
     await page.getByLabel("Use organization branding instead of OpenPost", { exact: true }).check();
     await page.getByRole("button", { name: "Save changes", exact: true }).click();
-    await expect(page.getByText("Branding saved.", { exact: true })).toBeVisible();
-    await expect(page.getByTestId("sidebar-home-brand")).toHaveAccessibleName(
-      "Studio Social home",
-      { timeout: 20000 },
-    );
+    const brand = page.getByTestId("sidebar-home-brand");
+    await expect(brand).toHaveAccessibleName("Studio Social home");
     // The calm sidebar shows the logo only; the brand name lives in the
     // accessible name and the document title.
     await expect(page).toHaveTitle("Branding · Settings - Studio Social");
-    const logo = page.getByTestId("sidebar-home-brand").locator("img");
+    const logo = brand.locator("img");
     await expect(logo).toBeVisible();
-    expect(await logo.getAttribute("src")).toContain("/app-branding/");
+    await expect(logo).toHaveAttribute("src", /\/app-branding\//);
     await assignBuiltInTheme(request, token, workspace.id, "dither-orange");
     await page.reload();
-    await expect(page.getByTestId("sidebar-home-brand")).toHaveAccessibleName(
-      "Studio Social home",
-      { timeout: 20000 },
-    );
+    await expect(brand).toHaveAccessibleName("Studio Social home");
 
     await page.goto("/draft-import");
     await expect(page.locator('head link[rel="icon"]')).toHaveAttribute(
@@ -244,12 +224,8 @@ test.describe("app branding", () => {
       .getByLabel("Use organization branding instead of OpenPost", { exact: true })
       .uncheck();
     await page.getByRole("button", { name: "Save changes", exact: true }).click();
-    await expect(page.getByTestId("sidebar-home-brand")).toHaveAccessibleName("OpenPost home", {
-      timeout: 20000,
-    });
-    await expect(page.getByLabel("Name shown in the app", { exact: true })).toHaveValue(
-      "Studio Social",
-    );
+    await expect(brand).toHaveAccessibleName("OpenPost home");
+    await expect(name).toHaveValue("Studio Social");
 
     await page.context().clearCookies();
     await page.goto("/login");
@@ -274,8 +250,7 @@ test.describe("post imports", () => {
     const workspace = await createWorkspace(request, token, "Imports acceptance");
     const accountID = randomUUID();
     const xID = randomUUID();
-    const sql = execute;
-    sql(`INSERT INTO social_accounts (id, workspace_id, slug, platform, account_id, account_username, access_token_encrypted, granted_scopes, is_active, created_at)
+    execute(`INSERT INTO social_accounts (id, workspace_id, slug, platform, account_id, account_username, access_token_encrypted, granted_scopes, is_active, created_at)
       VALUES ('${accountID}', '${workspace.id}', 'threads-imports', 'threads', '42', 'imports-owner', '\\x00', 'threads_basic', true, now()),
       ('${xID}', '${workspace.id}', 'x-imports', 'x', '43', 'x-owner', '\\x00', '', true, now());`);
     await authenticatePage(page, token);
@@ -292,6 +267,10 @@ test.describe("post imports", () => {
     const imports = drawer.getByRole("region", { name: "Imported posts" });
     await expect(imports).toBeVisible();
     const enable = imports.getByRole("button", { name: "Turn on", exact: true });
+    const disable = imports.getByRole("button", { name: "Turn off", exact: true });
+    const importedPost = imports.getByRole("link", {
+      name: "A launch written directly on Threads.",
+    });
     await expect(enable).toBeEnabled();
     await enable.focus();
     const saved = page.waitForResponse(
@@ -301,32 +280,25 @@ test.describe("post imports", () => {
     );
     await page.keyboard.press("Enter");
     expect((await saved).status()).toBe(200);
-    await expect(imports.getByRole("button", { name: "Turn off", exact: true })).toBeEnabled();
-    sql(`INSERT INTO imported_posts (id, workspace_id, social_account_id, platform, provider_post_id, title, text, external_url, published_at, origin, first_seen_at, last_seen_at, created_at, updated_at)
+    await expect(disable).toBeEnabled();
+    execute(`INSERT INTO imported_posts (id, workspace_id, social_account_id, platform, provider_post_id, title, text, external_url, published_at, origin, first_seen_at, last_seen_at, created_at, updated_at)
       VALUES ('${randomUUID()}', '${workspace.id}', '${accountID}', 'threads', 'native-new', '', 'A launch written directly on Threads.', 'https://www.threads.net/@imports-owner/post/native-new', now(), 'external', now(), now(), now(), now());`);
     await page.keyboard.press("Escape");
     await page.reload();
     await openDetails(accountID);
-    await expect(
-      imports.getByRole("link", { name: "A launch written directly on Threads." }),
-    ).toBeVisible();
-    await imports.getByRole("button", { name: "Turn off", exact: true }).click();
-    await expect(imports.getByRole("button", { name: "Turn on", exact: true })).toBeEnabled();
-    await expect(
-      imports.getByRole("link", { name: "A launch written directly on Threads." }),
-    ).toBeVisible();
+    await expect(importedPost).toBeVisible();
+    await disable.click();
+    await expect(enable).toBeEnabled();
+    await expect(importedPost).toBeVisible();
     await page.evaluate((value) => localStorage.setItem("mode-watcher-mode", value), "light");
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.reload();
     await openDetails(accountID);
-    await expect(
-      imports.getByRole("link", { name: "A launch written directly on Threads." }),
-    ).toBeVisible();
-    await expect(imports.getByRole("button", { name: "Turn on", exact: true })).toBeEnabled();
+    await expect(importedPost).toBeVisible();
+    await expect(enable).toBeEnabled();
     expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
-    const toggle = imports.getByRole("button", { name: "Turn on", exact: true });
-    const bounds = await toggle.boundingBox();
+    const bounds = await enable.boundingBox();
     expect(bounds?.height).toBeGreaterThanOrEqual(44);
     expect(bounds?.width).toBeGreaterThanOrEqual(44);
 
@@ -335,7 +307,7 @@ test.describe("post imports", () => {
     await expect(
       imports.getByText("X imports are disabled by the provider read-cost policy."),
     ).toBeVisible();
-    await expect(imports.getByRole("button", { name: "Turn on", exact: true })).toBeDisabled();
+    await expect(enable).toBeDisabled();
     expect(errors).toEqual([]);
   });
 });

@@ -499,7 +499,7 @@
 				</div>
 
 				{#if workspaceID && cloudDesignsQuery.isError}<div class="mt-3" role="alert">
-						<p class="text-sm text-destructive">{m.image_editor_public_load_failed()}</p>
+						<p class="text-sm text-destructive">{m.image_editor_cloud_designs_load_failed()}</p>
 						<Button variant="ghost" onclick={() => cloudDesignsQuery.refetch()}
 							>{m.common_retry()}</Button
 						>
@@ -603,7 +603,7 @@
 						</p>{/if}
 					{#if trashedDesignsQuery.isError}<InlineNotice
 							tone="error"
-							message={m.image_editor_public_load_failed()}
+							message={m.image_editor_trash_load_failed()}
 						>
 							{#snippet actions()}<Button
 									variant="outline"

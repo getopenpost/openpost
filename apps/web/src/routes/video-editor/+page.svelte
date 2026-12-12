@@ -592,7 +592,7 @@
 <div
 	class="video-editor-theme flex min-h-dvh flex-col bg-[var(--video-editor-canvas)] text-[var(--video-editor-text)]"
 >
-	<EditorStart title={m.editor_start_video_title()} description="">
+	<EditorStart title={m.editor_start_video_title()}>
 		{#snippet center()}
 			{#if gate.state === 'ready'}<WorkspaceIndicator {gate} />{/if}
 		{/snippet}
@@ -610,12 +610,18 @@
 				<Tip
 					label={gate.state !== 'ready'
 						? m.video_editor_project_bundle_folder_required()
-						: m.video_editor_project_import()}
+						: operation
+							? m.video_editor_command_reason_busy()
+							: ''}
 					side="bottom"
 				>
 					{#snippet trigger(props)}
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-						<span {...props} class="inline-flex" tabindex={gate.state !== 'ready' ? 0 : undefined}>
+						<span
+							{...props}
+							class="inline-flex"
+							tabindex={gate.state !== 'ready' || operation ? 0 : undefined}
+						>
 							<Button
 								variant="outline"
 								class="max-sm:size-9 max-sm:px-0"
@@ -655,7 +661,7 @@
 					width={4}
 					height={3}
 					custom
-					detail={m.common_custom_size()}
+					detail={`${m.image_editor_width()} × ${m.common_height()}`}
 					onclick={() => openNewVideo('custom')}
 				/>
 			</div>
@@ -711,16 +717,16 @@
 			{/if}
 			{#if loading}
 				<PageLoading label={m.editors_loading()} />
-			{:else if entries.length === 0}
-				<p class="py-10 text-center text-sm text-[var(--video-editor-muted)]">
-					{m.video_editor_projects_none()}
-				</p>
-			{:else}
+			{:else if entries.length > 0}
 				<ProjectList
 					{entries}
 					busyKey={operation ? operation.key : null}
 					actions={workspaceId ? listActions : { ...listActions, moveToCloud: undefined }}
 				/>
+			{:else if !showGate && !cloudError && !projectCatalog.error}
+				<p class="py-10 text-center text-sm text-[var(--video-editor-muted)]">
+					{m.video_editor_projects_none()}
+				</p>
 			{/if}
 
 			{#if showGate}

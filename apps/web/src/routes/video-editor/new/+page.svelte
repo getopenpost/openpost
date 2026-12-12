@@ -150,7 +150,9 @@
 <div
 	class="video-editor-theme flex min-h-dvh flex-col bg-[var(--video-editor-canvas)] text-[var(--video-editor-text)]"
 >
-	<StudioToolHeader tool={m.video_editor_quick_trim_title()} />
+	<StudioToolHeader
+		tool={request.quickTrim ? m.video_editor_quick_trim_title() : m.editor_start_video_title()}
+	/>
 
 	<main class="flex flex-1 flex-col items-center justify-center px-4 py-10">
 		{#if !storageReady}
@@ -175,10 +177,15 @@
 				<ThemeIcon role="video" class="size-8 text-[var(--video-editor-muted)]" />
 				<div class="space-y-1">
 					<h1 id="quick-trim-title" class="text-lg font-semibold">
-						{m.video_editor_quick_trim_title()}
+						{m.video_editor_quick_trim_drop()}
 					</h1>
+					<p class="text-sm text-[var(--video-editor-muted)]">
+						{m.video_editor_quick_trim_multiple()}
+					</p>
 				</div>
-				<Button onclick={() => fileInput?.click()}>{m.video_editor_quick_trim_choose()}</Button>
+				<Button onclick={() => fileInput?.click()}
+					>{m.video_editor_quick_trim_choose_files()}</Button
+				>
 				<Input
 					bind:ref={fileInput}
 					class="hidden"

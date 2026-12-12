@@ -344,7 +344,7 @@
 	{/snippet}
 
 	{#snippet navigation()}
-		<div class="flex items-center gap-2 pb-4">
+		<div class="flex flex-col gap-2 pb-4 min-[420px]:flex-row min-[420px]:items-center">
 			<ListSearch bind:value={search} label={m.prompts_search()} class="min-w-0 flex-1" />
 			<Select.Root
 				type="single"
@@ -358,7 +358,7 @@
 			>
 				<Select.Trigger
 					bind:ref={categoryFilter}
-					class="w-36 shrink-0 sm:w-48"
+					class="w-full shrink-0 min-[420px]:w-36 sm:w-48"
 					aria-label={m.common_category()}
 				>
 					<span class="truncate">
@@ -391,19 +391,22 @@
 				aria-label={m.compose_writing_prompt()}
 				aria-live="polite"
 			>
-				<SectionHeading level={2} size="section">{m.compose_writing_prompt()}</SectionHeading>
-				<p class="mt-2 text-sm leading-relaxed whitespace-pre-wrap" dir="auto">
+				<p class="text-sm leading-relaxed whitespace-pre-wrap" dir="auto">
 					{randomPrompt.text}
 				</p>
 				{#if randomPrompt.example}
 					<div class="mt-3 border-t pt-3">
-						<h3 class="text-xs font-medium text-muted-foreground">{m.prompts_example_label()}</h3>
+						<p class="text-xs font-medium text-muted-foreground">{m.prompts_example_label()}</p>
 						<p class="mt-2 text-sm leading-relaxed whitespace-pre-wrap" dir="auto">
 							{randomPrompt.example}
 						</p>
 					</div>
 				{/if}
-				<Button class="mt-3 gap-2" onclick={() => randomPrompt && usePrompt(randomPrompt)}>
+				<Button
+					variant="outline"
+					class="mt-3 gap-2"
+					onclick={() => randomPrompt && usePrompt(randomPrompt)}
+				>
 					<ThemeIcon role="add" class="size-4" />{m.common_new_post()}
 				</Button>
 			</section>
@@ -441,14 +444,7 @@
 				size="lg"
 			/>
 		{:else if hasPromptData && prompts.length === 0}
-			<EmptyState
-				themeIconRole="idea"
-				title={m.prompts_empty()}
-				actionLabel={m.prompts_add()}
-				onAction={() => openPromptEditor(null)}
-				variant="dashed"
-				size="lg"
-			/>
+			<EmptyState themeIconRole="idea" title={m.prompts_empty()} variant="dashed" size="lg" />
 		{:else if hasPromptData}
 			{@const groupedPrompts = prompts.reduce(
 				(acc, prompt) => {
@@ -533,6 +529,7 @@
 		>
 			<Dialog.Content
 				bind:ref={editorContent}
+				aria-describedby={undefined}
 				onCloseAutoFocus={restorePromptEditorFocus}
 				class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
 			>
@@ -543,10 +540,7 @@
 					}}
 				>
 					<Dialog.Header>
-						<Dialog.Title
-							>{editingPrompt ? m.prompts_edit_title() : m.prompts_add_title()}</Dialog.Title
-						>
-						<Dialog.Description>{m.prompts_description()}</Dialog.Description>
+						<Dialog.Title>{editingPrompt ? m.prompts_edit_title() : m.prompts_add()}</Dialog.Title>
 					</Dialog.Header>
 					<div class="space-y-4 py-4">
 						<div class="space-y-2">
@@ -562,11 +556,14 @@
 							<label class="text-sm font-medium" for="prompt-example">{m.prompts_example()}</label>
 							<Textarea
 								id="prompt-example"
+								aria-describedby="prompt-example-hint"
 								bind:value={newPromptExample}
 								placeholder={m.prompts_example_placeholder()}
 								rows={4}
 							/>
-							<p class="text-xs text-muted-foreground">{m.prompts_example_hint()}</p>
+							<p id="prompt-example-hint" class="text-xs text-muted-foreground">
+								{m.prompts_example_preview_hint()}
+							</p>
 						</div>
 						<div class="space-y-2">
 							<label class="text-sm font-medium" for="prompt-category">{m.common_category()}</label>

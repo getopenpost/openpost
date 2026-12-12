@@ -73,11 +73,11 @@
 	// them here to show the client which ones were skipped and why.
 	let changedReviews = $state<PublicationReview[]>([]);
 	const changed = $derived(new Set(changedReviews.map((review) => review.id)));
-	let busy = $state(''),
+	let busy = $state(false),
 		error = $state(''),
 		notices = $state<string[]>([]),
-		feedback = $state<Record<string, string>>({}),
 		confirmOpen = $state(false);
+	const feedback = $state<Record<string, string>>({});
 	$effect(() => {
 		void workspaceId;
 		untrack(() => {
@@ -93,11 +93,15 @@
 		const ids = new Set(listed.map((item) => item.id));
 		return [...listed, ...changedReviews.filter((review) => !ids.has(review.id))];
 	});
-	const approvable = $derived(items.filter((item) => item.current && !changed.has(item.id)));
+	const approvable = $derived(items.filter(canApprove));
 	const status = $derived(
 		inbox.error instanceof OpenPostQueryError ? inbox.error.status : undefined
 	);
 	const duration = $derived(prefersReducedMotion.current ? 0 : 200);
+
+	function canApprove(review: PublicationReview) {
+		return review.current && !changed.has(review.id);
+	}
 
 	function sentLine(review: PublicationReview) {
 		const date = new Intl.DateTimeFormat(getLocaleTag(), {
@@ -128,7 +132,7 @@
 		if (decision === 'changes_requested' && !text.trim()) return;
 		const current = scope(),
 			workspace = workspaceId;
-		busy = review.id;
+		busy = true;
 		error = '';
 		try {
 			const result = await client.PUT('/publications/{id}/reviews/{review_id}', {
@@ -140,7 +144,7 @@
 		} catch (cause) {
 			if (current()) error = cause instanceof Error ? cause.message : m.review_failed();
 		} finally {
-			if (current()) busy = '';
+			if (current()) busy = false;
 		}
 		await reconcile(workspace);
 	}
@@ -151,7 +155,7 @@
 			workspace = workspaceId,
 			targets = approvable;
 		confirmOpen = false;
-		busy = 'all';
+		busy = true;
 		error = '';
 		notices = [];
 		const summary = await approveReviews(targets, async (chunk) => {
@@ -174,7 +178,7 @@
 				summary.unavailable ? m.review_inbox_unavailable({ count: summary.unavailable }) : '',
 				summary.failed ? m.review_inbox_failed_items({ count: summary.failed }) : ''
 			].filter(Boolean);
-			busy = '';
+			busy = false;
 		}
 		await reconcile(workspace);
 	}
@@ -182,39 +186,86 @@
 
 <svelte:head><title>{m.nav_review()}</title></svelte:head>
 
+{#snippet reviewList()}
+	<ul class="grid gap-4">
+		{#each items as review (review.id)}
+			{@const canDecide = canApprove(review)}
+			<!-- On wide screens the decision stays beside the preview while a long post scrolls. -->
+			<li
+				class="grid gap-4 rounded-lg border bg-card p-4 lg:grid-cols-[minmax(0,1fr)_18rem] lg:grid-rows-[auto_1fr] lg:gap-x-6"
+				animate:flip={{ duration }}
+				out:fade={{ duration }}
+			>
+				<div class="grid content-start gap-2 lg:col-start-2 lg:row-start-1">
+					<p class="text-sm text-muted-foreground">{sentLine(review)}</p>
+					{#if review.note}<p class="text-sm whitespace-pre-wrap">{review.note}</p>{/if}
+					{#if !canDecide}
+						<InlineNotice tone="warning" message={m.review_changed_after_sent()} />
+					{/if}
+				</div>
+				<div class="min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+					<PublicationReviewPreview publication={review.snapshot} accounts={accounts.data ?? []} />
+				</div>
+				{#if canDecide}
+					<div
+						class="grid content-start gap-3 lg:sticky lg:top-4 lg:col-start-2 lg:row-start-2 lg:self-start"
+					>
+						<label class="grid gap-2 text-sm"
+							>{m.review_feedback()}<Textarea
+								bind:value={feedback[review.id]}
+								maxlength={4000}
+								disabled={busy}
+							/></label
+						>
+						<div class="flex flex-wrap gap-2 lg:grid">
+							<Button
+								class="min-h-11 sm:min-h-9"
+								onclick={() => void decide(review, 'approved')}
+								disabled={busy}>{m.review_approve()}</Button
+							><Button
+								class="min-h-11 sm:min-h-9"
+								variant="outline"
+								onclick={() => void decide(review, 'changes_requested')}
+								disabled={busy || !feedback[review.id]?.trim()}>{m.review_request_changes()}</Button
+							>
+						</div>
+					</div>
+				{/if}
+			</li>
+		{/each}
+	</ul>
+	{#if inbox.data?.has_more}
+		<p class="text-sm text-muted-foreground">{m.review_inbox_has_more()}</p>
+	{/if}
+{/snippet}
+
 <PageContainer
 	title={m.nav_review()}
-	description={m.review_inbox_description()}
+	description={!inbox.error && approvable.length ? m.review_inbox_description() : undefined}
 	themeIconRole="check"
 	loading={!workspaceId || inbox.isPending}
 	loadingLayout="list"
 >
 	{#snippet actions()}
 		{#if approvable.length > 1}
-			<Button onclick={() => (confirmOpen = true)} disabled={Boolean(busy)}
-				>{m.review_approve_all()}</Button
-			>
+			<Button onclick={() => (confirmOpen = true)} disabled={busy}>{m.review_approve_all()}</Button>
 		{/if}
 	{/snippet}
 	<div class="grid w-full max-w-5xl gap-4">
 		{#if error}<InlineNotice tone="error" message={error} />{/if}
 		{#each notices as notice (notice)}<InlineNotice tone="info" message={notice} />{/each}
-		{#if inbox.error}
-			{#if status === 403}
-				<EmptyState themeIconRole="lock" title={m.review_inbox_forbidden()} />
-			{:else if status === 503}
-				<EmptyState themeIconRole="lock" title={m.review_inbox_disabled()} />
-			{:else}
-				<InlineNotice
-					tone="error"
-					message={inbox.error instanceof Error
-						? inbox.error.message
-						: m.review_inbox_load_failed()}
-				/>
-				<div>
-					<Button variant="outline" onclick={() => void inbox.refetch()}>{m.common_retry()}</Button>
-				</div>
-			{/if}
+		{#if status === 403}
+			<EmptyState themeIconRole="lock" title={m.review_inbox_forbidden()} />
+		{:else if status === 503}
+			<EmptyState themeIconRole="lock" title={m.review_inbox_disabled()} />
+		{:else if inbox.error}
+			<InlineNotice
+				tone="error"
+				message={inbox.error instanceof Error ? inbox.error.message : m.review_inbox_load_failed()}
+			/>
+			<div>
+				<Button variant="outline" onclick={() => void inbox.refetch()}>{m.common_retry()}</Button>
+			</div>
 		{:else if items.length === 0}
 			<EmptyState
 				themeIconRole="check"
@@ -222,64 +273,7 @@
 				description={m.review_inbox_empty_description()}
 			/>
 		{:else}
-			<ul class="grid gap-4">
-				{#each items as review (review.id)}
-					{@const isChanged = changed.has(review.id) || !review.current}
-					<!-- On wide screens the decision stays beside the preview while a long post scrolls. -->
-					<li
-						class="grid gap-4 rounded-lg border bg-card p-4 lg:grid-cols-[minmax(0,1fr)_18rem] lg:grid-rows-[auto_1fr] lg:gap-x-6"
-						animate:flip={{ duration }}
-						out:fade={{ duration }}
-					>
-						<div class="grid content-start gap-2 lg:col-start-2 lg:row-start-1">
-							<p class="text-sm text-muted-foreground">
-								{sentLine(review)}
-							</p>
-							{#if review.note}<p class="text-sm whitespace-pre-wrap">{review.note}</p>{/if}
-							{#if isChanged}
-								<InlineNotice tone="warning" message={m.review_changed_after_sent()} />
-							{/if}
-						</div>
-						<div class="min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1">
-							<PublicationReviewPreview
-								publication={review.snapshot}
-								accounts={accounts.data ?? []}
-							/>
-						</div>
-						{#if !isChanged}
-							<div
-								class="grid content-start gap-3 lg:sticky lg:top-4 lg:col-start-2 lg:row-start-2 lg:self-start"
-							>
-								<label class="grid gap-2 text-sm"
-									>{m.review_feedback()}<Textarea
-										value={feedback[review.id] ?? ''}
-										oninput={(event) =>
-											(feedback = { ...feedback, [review.id]: event.currentTarget.value })}
-										maxlength={4000}
-										disabled={Boolean(busy)}
-									/></label
-								>
-								<div class="flex flex-wrap gap-2 lg:grid">
-									<Button
-										class="min-h-11 sm:min-h-9"
-										onclick={() => void decide(review, 'approved')}
-										disabled={Boolean(busy)}>{m.review_approve()}</Button
-									><Button
-										class="min-h-11 sm:min-h-9"
-										variant="outline"
-										onclick={() => void decide(review, 'changes_requested')}
-										disabled={Boolean(busy) || !(feedback[review.id] ?? '').trim()}
-										>{m.review_request_changes()}</Button
-									>
-								</div>
-							</div>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-			{#if inbox.data?.has_more}<p class="text-sm text-muted-foreground">
-					{m.review_inbox_has_more()}
-				</p>{/if}
+			{@render reviewList()}
 		{/if}
 	</div>
 </PageContainer>
@@ -294,9 +288,7 @@
 		</Dialog.Header>
 		<Dialog.Footer>
 			<Button variant="outline" onclick={() => (confirmOpen = false)}>{m.common_cancel()}</Button>
-			<Button onclick={() => void approveAll()} disabled={Boolean(busy)}
-				>{m.review_approve_all()}</Button
-			>
+			<Button onclick={() => void approveAll()} disabled={busy}>{m.review_approve_all()}</Button>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

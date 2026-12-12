@@ -215,8 +215,11 @@
 		align="start"
 		class="max-h-[min(72dvh,42rem)] w-[min(92vw,30rem)] overflow-y-auto p-0"
 	>
-		<div class="border-b p-4">
+		<div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
 			<h3 class="font-medium">{m.composer_repost_settings()}</h3>
+			<Button href="/workflows/reposts" variant="link" size="sm">
+				{m.workflows_title()}<ThemeIcon role="arrow-right" class="size-4" />
+			</Button>
 		</div>
 
 		<RadioGroup.Root
@@ -225,25 +228,18 @@
 			onValueChange={(mode) => setMode(mode as RepostOverride['mode'])}
 			aria-label={m.composer_repost_settings()}
 		>
-			{#each [['inherit', m.composer_repost_default(), m.composer_repost_default_body()], ['off', m.composer_repost_never(), m.composer_repost_never_body()], ['custom', m.composer_repost_custom(), m.composer_repost_custom_body()]] as option (option[0])}
+			{#each [['inherit', m.composer_repost_default()], ['off', m.composer_repost_never()], ['custom', m.composer_repost_custom()]] as [mode, label] (mode)}
 				<label
 					class={[
-						'flex min-h-11 cursor-pointer items-start gap-3 rounded-md border p-3',
-						value.mode === option[0] && 'border-primary bg-primary/5'
+						'flex min-h-11 cursor-pointer items-center gap-3 rounded-md border px-3 py-2 text-sm font-medium',
+						value.mode === mode && 'border-primary bg-primary/5'
 					]}
 				>
-					<RadioGroup.Item value={option[0]} class="mt-0.5" />
-					<span>
-						<span class="block text-sm font-medium">{option[1]}</span>
-						<span class="block text-xs leading-5 text-muted-foreground">{option[2]}</span>
-					</span>
+					<RadioGroup.Item value={mode} />
+					{label}
 				</label>
 			{/each}
 		</RadioGroup.Root>
-
-		<Button href="/workflows/reposts" variant="link" class="mx-4 mb-3">
-			{m.workflows_title()}<ThemeIcon role="arrow-right" class="size-4" />
-		</Button>
 
 		{#if value.mode === 'custom' && value.rule}
 			<div class="space-y-5 border-t p-4">

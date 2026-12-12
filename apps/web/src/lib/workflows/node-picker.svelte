@@ -147,9 +147,6 @@
 							>
 						</button>
 					{/each}
-					{#if !recipeEntries.length}<p class="p-4 text-sm text-muted-foreground">
-							{m.workflows_no_match()}
-						</p>{/if}
 				{:else if group === 'triggers'}{#each sources as kind}<button
 							type="button"
 							class="flex min-h-14 w-full items-center gap-3 rounded-lg px-3 py-3 text-start text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
@@ -168,9 +165,10 @@
 									>{entry.description}</span
 								></span
 							></button
-						>{/each}{#if !entries.length}<p class="p-4 text-sm text-muted-foreground">
-							{m.workflows_no_match()}
-						</p>{/if}{/if}
+						>{/each}{/if}
+				{#if !(group === 'recipes' ? recipeEntries : group === 'triggers' ? sources : entries).length}
+					<p class="p-4 text-sm text-muted-foreground">{m.workflows_no_match()}</p>
+				{/if}
 			</div>
 		</aside>
 	</Sheet.Content>

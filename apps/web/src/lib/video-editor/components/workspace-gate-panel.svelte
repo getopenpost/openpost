@@ -51,7 +51,7 @@
 			{unavailableCopy.body}
 		</p>
 		<div class="mt-4 flex flex-wrap justify-center gap-2">
-			<Button onclick={() => location.reload()}>{m.video_editor_gate_reload()}</Button>
+			<Button onclick={() => location.reload()}>{m.settings_backup_reload()}</Button>
 			<Button variant="outline" onclick={() => history.back()}>{m.video_editor_go_back()}</Button>
 		</div>
 	</div>
@@ -70,7 +70,7 @@
 			class={variant === 'inline' ? 'text-base font-semibold' : 'mt-3 text-sm font-semibold'}
 		>
 			{gate.state === 'pick'
-				? m.video_editor_gate_pick_title()
+				? m.video_editor_workspace_folder()
 				: m.video_editor_gate_reconnect_title()}
 		</svelte:element>
 		<p

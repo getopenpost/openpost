@@ -103,10 +103,6 @@
 	$effect(() => reportAPITokensInitialLoad(apiTokensLoading && !apiTokensReady));
 	$effect(() => reportMCPActivityInitialLoad(mcpActivityLoading && !mcpActivityReady));
 
-	function notify(message: string, tone: 'success' | 'error' = 'success') {
-		showToast(message, tone);
-	}
-
 	function resetAPITokenCopyFeedback(): void {
 		clearTimeout(apiTokenCopyResetTimer);
 		apiTokenCopyState = 'idle';
@@ -326,16 +322,14 @@
 			await writeClipboardText(token);
 			if (!isCurrentRequest()) return;
 			apiTokenCopyState = 'copied';
-			apiTokenError = '';
 			clearTimeout(apiTokenCopyResetTimer);
 			apiTokenCopyResetTimer = setTimeout(() => {
 				if (isCurrentRequest()) apiTokenCopyState = 'idle';
 			}, apiTokenCopySuccessLifetime);
-			notify(m.settings_token_copy_success());
 		} catch {
 			if (!isCurrentRequest()) return;
+			clearTimeout(apiTokenCopyResetTimer);
 			apiTokenCopyState = 'failed';
-			apiTokenError = m.settings_token_copy_failed();
 		}
 	}
 
@@ -367,7 +361,7 @@
 				activeDeveloperUserID !== userID
 			)
 				return false;
-			notify(m.settings_token_revoked());
+			showToast(m.settings_token_revoked(), 'success');
 			return true;
 		} catch (e) {
 			if (
@@ -683,7 +677,7 @@
 			announce={false}
 			onclick={copyCreatedAPIToken}
 		/>
-		<p class="sr-only" aria-live="polite">
+		<p class={apiTokenCopyState === 'failed' ? 'mt-2' : 'sr-only'} aria-live="polite">
 			{apiTokenCopyState === 'copied'
 				? m.settings_token_copy_success()
 				: apiTokenCopyState === 'failed'

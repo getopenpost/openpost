@@ -314,9 +314,13 @@
 			<div class="flex items-center justify-between gap-3">
 				<div bind:this={deleteReturnFocus} tabindex="-1" class="min-w-0 outline-none">
 					<Sheet.Title class="truncate text-base font-semibold">{formattedDate}</Sheet.Title>
-					<Sheet.Description class="mt-1 text-sm">
-						{m.calendar_day_posts_summary({ count: posts.length })}
-					</Sheet.Description>
+					{#if posts.length}
+						<Sheet.Description class="mt-1 text-sm">
+							{posts.length === 1
+								? m.activity_thread_post_one({ count: 1 })
+								: m.calendar_day_posts_summary({ count: posts.length })}
+						</Sheet.Description>
+					{/if}
 				</div>
 				{#if isFutureDay}
 					<Button size="sm" onclick={handleNewPost}>
@@ -330,44 +334,6 @@
 		<div class="min-h-0 flex-1 overflow-y-auto px-4 py-2 sm:px-5">
 			{#if loading && !postsDataReady}
 				<PageLoading layout="list" label={m.common_loading()} items={3} />
-			{:else if error && !postsDataReady}
-				<InlineNotice tone="error" message={error} class="my-4">
-					{#snippet actions()}
-						<Button
-							variant="outline"
-							size="sm"
-							onclick={() => loadPosts(dateStr, currentWorkspaceId, true)}
-						>
-							{m.common_retry()}
-						</Button>
-					{/snippet}
-				</InlineNotice>
-			{:else if posts.length === 0}
-				{#if loading}
-					<span class="sr-only" role="status">{m.common_loading()}</span>
-				{/if}
-				{#if error}
-					<InlineNotice tone="error" message={error} class="my-4">
-						{#snippet actions()}
-							<Button
-								variant="outline"
-								size="sm"
-								onclick={() => loadPosts(dateStr, currentWorkspaceId, true)}
-							>
-								{m.common_retry()}
-							</Button>
-						{/snippet}
-					</InlineNotice>
-				{/if}
-				<EmptyState
-					themeIconRole="calendar"
-					title={m.day_posts_empty()}
-					actionLabel={isFutureDay ? m.common_new_post() : undefined}
-					onAction={isFutureDay ? handleNewPost : undefined}
-					headingLevel={3}
-					size="sm"
-					variant="muted"
-				/>
 			{:else}
 				{#if loading}
 					<span class="sr-only" role="status">{m.common_loading()}</span>
@@ -385,6 +351,16 @@
 						{/snippet}
 					</InlineNotice>
 				{/if}
+			{/if}
+			{#if postsDataReady && posts.length === 0}
+				<EmptyState
+					themeIconRole="calendar"
+					title={m.calendar_no_posts_on_day()}
+					headingLevel={3}
+					size="sm"
+					variant="muted"
+				/>
+			{:else if posts.length}
 				<div class="divide-y">
 					{#each posts as post (post.id)}
 						{@const destinations = post.renditions ?? []}

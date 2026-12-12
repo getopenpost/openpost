@@ -279,11 +279,9 @@
 		: invitation
 			? m.invite_landing_heading({ workspace: invitation.workspace_name })
 			: m.auth_login_heading()}
-	description={needsMfa
-		? m.auth_login_mfa_description()
-		: invitation
-			? m.invite_login_description({ inviter: invitation.inviter_name })
-			: undefined}
+	description={!needsMfa && invitation
+		? m.invite_login_description({ inviter: invitation.inviter_name })
+		: undefined}
 	logoHref="/"
 >
 	{#if error}

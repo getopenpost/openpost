@@ -95,6 +95,13 @@
 				? m.media_lifecycle_trash_body()
 				: ''
 	);
+	const searchResults = $derived(
+		discovery.appliedSearch && library.list.isSuccess && !library.list.isPlaceholderData
+			? library.total === 1
+				? m.media_search_result_one({ query: discovery.appliedSearch })
+				: m.common_results_for({ count: library.total, query: discovery.appliedSearch })
+			: ''
+	);
 
 	export const snapshot: Snapshot<MediaDiscoverySnapshot> = {
 		capture: () => library.snapshot(actorID),
@@ -430,11 +437,13 @@
 	{#if lifecycleNote}
 		<p class="pb-3 text-sm text-muted-foreground">{lifecycleNote}</p>
 	{/if}
-	{#if discovery.appliedSearch && library.list.isSuccess && !library.list.isPlaceholderData}
-		<p class="pb-3 text-sm text-muted-foreground" role="status" data-testid="media-result-count">
-			{library.total === 1
-				? m.media_search_result_one({ query: discovery.appliedSearch })
-				: m.common_results_for({ count: library.total, query: discovery.appliedSearch })}
+	{#if searchResults && library.items.length > 0}
+		<p
+			class="pb-3 text-sm wrap-anywhere text-muted-foreground"
+			role="status"
+			data-testid="media-result-count"
+		>
+			{searchResults}
 		</p>
 	{/if}
 
@@ -555,14 +564,20 @@
 		</InlineNotice>
 	{:else if library.items.length === 0 && library.list.data}
 		{#if library.filtered}
-			<EmptyState
-				themeIconRole="search"
-				title={m.media_empty_filtered_title()}
-				actionLabel={m.media_show_all()}
-				onAction={() => library.resetFilters()}
-				variant="dashed"
-				size="lg"
-			/>
+			<div
+				class="wrap-anywhere"
+				role="status"
+				data-testid={searchResults ? 'media-result-count' : undefined}
+			>
+				<EmptyState
+					themeIconRole="search"
+					title={searchResults || m.media_empty_filtered_title()}
+					actionLabel={m.common_clear_filters()}
+					onAction={() => library.resetFilters()}
+					variant="dashed"
+					size="lg"
+				/>
+			</div>
 		{:else if library.discovery.page > 0 && library.total > 0}
 			<EmptyState
 				themeIconRole="image"

@@ -706,20 +706,15 @@
 										disabled={!settings.can_manage}
 										aria-label={m.repost_threshold_mode()}
 									>
-										{#each [['all', m.repost_require_all(), m.repost_require_all_body()], ['any', m.repost_require_any(), m.repost_require_any_body()]] as option (option[0])}
+										{#each [['all', m.repost_require_all_body()], ['any', m.repost_require_any_body()]] as [value, label] (value)}
 											<label
 												class={[
-													'flex min-h-11 cursor-pointer items-start gap-3 rounded-md border p-3',
-													policy.rule.threshold_mode === option[0] && 'border-primary bg-primary/5'
+													'flex min-h-11 cursor-pointer items-center gap-3 rounded-md border px-3 py-2',
+													policy.rule.threshold_mode === value && 'border-primary bg-primary/5'
 												]}
 											>
-												<RadioGroup.Item value={option[0]} class="mt-0.5" />
-												<span>
-													<span class="block text-sm font-medium">{option[1]}</span>
-													<span class="block text-xs leading-5 text-muted-foreground"
-														>{option[2]}</span
-													>
-												</span>
+												<RadioGroup.Item {value} />
+												<span class="text-sm font-medium">{label}</span>
 											</label>
 										{/each}
 									</RadioGroup.Root>

@@ -45,22 +45,17 @@
 	let options = $derived(selection?.options ?? []);
 	let allowsMultiple = $derived(platform === 'linkedin');
 	let selectedCount = $derived(allowsMultiple ? selectedIds.length : selectedId ? 1 : 0);
-	let shellTitle = $derived(
-		viewState === 'selection'
-			? m.accounts_callback_choose_heading({ platform: platformName })
-			: viewState === 'error'
-				? m.accounts_callback_attention_heading()
-				: viewState === 'loading'
-					? m.accounts_callback_finishing()
-					: m.accounts_callback_attention_heading()
-	);
-	let shellDescription = $derived(
-		viewState === 'selection'
-			? m.accounts_callback_choose_description()
-			: viewState === 'error'
-				? m.accounts_callback_attention_description()
-				: m.accounts_callback_finalizing_description({ platform: platformName })
-	);
+	let shellTitle = $derived.by(() => {
+		if (viewState === 'error') return m.accounts_callback_attention_heading();
+		if (viewState === 'loading') {
+			return loadingSelection
+				? m.accounts_callback_loading_choices()
+				: m.accounts_callback_finishing();
+		}
+		return allowsMultiple
+			? m.accounts_callback_choose_many_heading({ platform: platformName })
+			: m.accounts_callback_choose_heading({ platform: platformName });
+	});
 	let expiresAtLabel = $derived.by(() => {
 		if (!selection?.expires_at) return '';
 		const expiresAt = new Date(selection.expires_at);
@@ -219,29 +214,25 @@
 </script>
 
 <svelte:head>
-	<title>{appBranding.title(m.accounts_callback_title())}</title>
+	<title>{appBranding.title(m.accounts_page_title())}</title>
 </svelte:head>
 
 <StandaloneShell
 	title={shellTitle}
-	description={shellDescription}
+	description={viewState === 'selection' && allowsMultiple
+		? m.accounts_callback_linkedin_selection()
+		: undefined}
 	maxWidth="lg"
 	loading={viewState === 'loading'}
-	loadingLabel={loadingSelection
-		? m.accounts_callback_loading_choices()
-		: m.accounts_callback_finishing()}
+	loadingLabel={shellTitle}
 >
 	{#if viewState === 'selection'}
 		<form class="space-y-5" onsubmit={(event) => event.preventDefault()}>
-			<p class="text-sm text-muted-foreground">
-				{#if allowsMultiple}
-					{m.accounts_callback_choose_many({ platform: platformName })}
-				{:else if expiresAtLabel}
+			{#if expiresAtLabel}
+				<p class="text-sm text-muted-foreground">
 					{m.accounts_callback_expires({ date: expiresAtLabel })}
-				{:else}
-					{m.accounts_callback_choose_one({ platform: platformName })}
-				{/if}
-			</p>
+				</p>
+			{/if}
 
 			{#snippet optionCard(option: SelectionOption, multiple: boolean)}
 				<label

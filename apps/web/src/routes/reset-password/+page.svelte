@@ -124,7 +124,6 @@
 					bind:value={newPassword}
 					minlength={PASSWORD_MIN_CHARACTERS}
 					autocomplete="new-password"
-					placeholder={m.auth_password_min_placeholder()}
 					required
 					onblur={() => (newPasswordTouched = true)}
 					aria-invalid={Boolean(newPasswordTouched && newPasswordError)}

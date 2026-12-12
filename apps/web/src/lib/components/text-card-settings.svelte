@@ -74,11 +74,11 @@
 		<Disclosure summary={m.text_card_customize()}>
 			<div class="grid gap-4 pt-2 sm:grid-cols-2">
 				<div class="space-y-2">
-					<Label for="text-card-appearance">{m.text_card_appearance()}</Label>
+					<Label for="text-card-appearance">{m.common_appearance()}</Label>
 					<AppSelect
 						id="text-card-appearance"
 						value={String(values.text_card_appearance ?? 'light')}
-						ariaLabel={m.text_card_appearance()}
+						ariaLabel={m.common_appearance()}
 						options={[
 							{ value: 'light', label: m.sidebar_appearance_light() },
 							{ value: 'dark', label: m.common_dark() }

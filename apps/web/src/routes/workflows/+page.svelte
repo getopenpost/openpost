@@ -434,12 +434,12 @@
 					}}
 				/>{/if}
 		{:else}
-			<div class="flex flex-wrap items-center justify-between gap-3">
+			<div class="flex flex-col gap-3 sm:flex-row sm:items-start">
 				<Disclosure
 					summary={m.repost_heading()}
 					boxed
 					bind:open={repostHistoryOpen}
-					class="min-w-0 flex-1"
+					class="min-w-0 sm:flex-1"
 				>
 					<div class="px-4 pb-4">
 						{#if repostHistoryOpen}
@@ -447,7 +447,7 @@
 						{/if}
 					</div>
 				</Disclosure>
-				<div class="w-48 shrink-0">
+				<div class="sm:w-48 sm:shrink-0">
 					<Choice
 						label={m.workflows_run_filter()}
 						value={runFilter}

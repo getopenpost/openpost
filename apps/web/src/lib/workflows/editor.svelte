@@ -644,7 +644,7 @@
 				{@render historyButton(m.common_undo(), !history.length, undo, 'undo')}
 				{@render historyButton(m.common_redo(), !future.length, redo, 'redo')}
 			</div>
-			<div class="flex items-center gap-2">
+			<div class="flex flex-wrap items-center gap-2">
 				{#if sourceKind === 'comment_received' || record.has_comment_replies}<Tip
 						label={canAdmin ? '' : m.tip_admins_only()}
 					>
@@ -732,15 +732,17 @@
 							>
 								<GraphPreview definition={run.definition} {run} /><span
 									class="mt-2 block text-sm font-medium">{runStateLabel(run.state)}</span
-								><span class="mt-1 block text-xs text-muted-foreground">
-									{run.mode === 'preview'
-										? m.compose_preview()
-										: run.mode === 'test'
-											? m.workflows_test_node()
-											: m.workflows_live()}</span
-								><span class="block text-xs text-muted-foreground"
-									>{m.workflows_run_revision({ revision: run.workflow_revision })}</span
-								><span class="block text-xs text-muted-foreground"
+								><span class="mt-1 flex flex-wrap gap-x-1 text-xs text-muted-foreground">
+									<span
+										>{run.mode === 'preview'
+											? m.compose_preview()
+											: run.mode === 'test'
+												? m.workflows_test_node()
+												: m.workflows_live()}</span
+									>
+									<span>·</span>
+									<span>{m.workflows_run_revision({ revision: run.workflow_revision })}</span>
+								</span><span class="block text-xs text-muted-foreground"
 									>{new Date(run.created_at).toLocaleString()}</span
 								>{#if run.state === 'failed' && run.error}<span
 										class="mt-1 line-clamp-2 block text-xs text-destructive"
@@ -980,30 +982,35 @@
 							</span>
 						{/if}
 
-						<span class="shrink-0 px-2 text-xs text-muted-foreground sm:px-0" aria-live="polite">
-							{saving
-								? m.common_saving()
-								: dirty
-									? m.common_unsaved_changes()
-									: m.image_editor_saved()}
-						</span>
+						{#if panel !== 'runs'}<span
+								class="shrink-0 px-2 text-xs text-muted-foreground sm:px-0"
+								aria-live="polite"
+							>
+								{saving
+									? m.common_saving()
+									: dirty
+										? m.common_unsaved_changes()
+										: m.image_editor_saved()}
+							</span>{/if}
 					</div>
-					<Tip label={adminOnlyReason}>
-						{#snippet trigger(tipProps)}
-							<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
-							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-							<span {...tipProps} tabindex={adminOnlyReason ? 0 : undefined} class="inline-flex">
-								<Button
-									size="sm"
-									variant="outline"
-									disabled={busy || !!adminOnlyReason || panel === 'runs'}
-									onclick={() => (canTestNode ? executeNode() : action('preview'))}
-								>
-									{canTestNode ? m.workflows_test_node() : m.workflows_run_preview()}
-								</Button>
-							</span>
-						{/snippet}
-					</Tip>
+					{#if panel === 'configure' || (panel === 'test' && canTestNode)}
+						<Tip label={adminOnlyReason}>
+							{#snippet trigger(tipProps)}
+								<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
+								<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+								<span {...tipProps} tabindex={adminOnlyReason ? 0 : undefined} class="inline-flex">
+									<Button
+										size="sm"
+										variant="outline"
+										disabled={busy || !!adminOnlyReason}
+										onclick={() => (canTestNode ? executeNode() : action('preview'))}
+									>
+										{canTestNode ? m.workflows_test_node() : m.workflows_run_preview()}
+									</Button>
+								</span>
+							{/snippet}
+						</Tip>
+					{/if}
 					<Button
 						variant="ghost"
 						size="icon-sm"
@@ -1057,14 +1064,17 @@
 										error = '';
 										sampleRejected = false;
 									}}
-								/>{#if doc.definition.source.kind !== 'manual'}<Button
-										variant="outline"
-										disabled={busy}
-										onclick={() => action('sample')}>{m.workflows_fetch_sample()}</Button
-									>{/if}<Button
-									disabled={!canEdit || busy || saving}
-									onclick={() => action('preview')}>{m.workflows_run_preview()}</Button
-								>
+								/>
+								<div class="flex flex-wrap gap-2">
+									{#if doc.definition.source.kind !== 'manual'}<Button
+											variant="outline"
+											disabled={busy}
+											onclick={() => action('sample')}>{m.workflows_fetch_sample()}</Button
+										>{/if}<Button
+										disabled={!canEdit || busy || saving}
+										onclick={() => action('preview')}>{m.workflows_run_preview()}</Button
+									>
+								</div>
 								<Disclosure summary={m.workflows_live()} class="border-t pt-4">
 									<p class="my-3 text-sm leading-6 text-muted-foreground">
 										{m.workflows_live_help()}

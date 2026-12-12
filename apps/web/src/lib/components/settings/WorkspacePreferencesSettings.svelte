@@ -11,7 +11,6 @@
 	import SectionHeader from '#lib/components/section-header.svelte';
 	import SettingsSaveBar from '#lib/components/settings-save-bar.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { workspaceDeletionPreviewQueryOptions } from '@openpost/query-catalog';
 	import { toUserMessage } from '#lib/errors.ts';
@@ -181,19 +180,10 @@
 						<span class="font-normal text-muted-foreground">({m.common_optional()})</span>
 					</p>
 					<div class="flex flex-wrap gap-2">
-						<Tip label={m.settings_workspace_image_hint()}>
-							{#snippet trigger(tipProps)}
-								<Button
-									{...tipProps}
-									type="button"
-									variant="outline"
-									onclick={() => (imagePickerOpen = true)}
-								>
-									<ThemeIcon role="image" class="size-4" />
-									{m.settings_change_workspace_image()}
-								</Button>
-							{/snippet}
-						</Tip>
+						<Button type="button" variant="outline" onclick={() => (imagePickerOpen = true)}>
+							<ThemeIcon role="image" class="size-4" />
+							{m.settings_change_workspace_image()}
+						</Button>
 						{#if workspaceCtx.settings.avatar_url}
 							<Button
 								type="button"

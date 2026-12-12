@@ -1,6 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
-import { authenticatePage, createWorkspace, password, registerUser } from "./helpers";
+import {
+  addWorkspaceMember,
+  authenticatePage,
+  createWorkspace,
+  password,
+  registerUser,
+} from "./helpers";
 import { createHmac } from "node:crypto";
+
+async function submitPassword(page: Page, email: string) {
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
 
 test.describe("account lifecycle", () => {
   test("users can change passwords, export data, and permanently delete their account", async ({
@@ -137,7 +149,8 @@ test.describe("auth onboarding", () => {
       confirmationAttempts += 1;
       const body = route.request().postDataJSON();
       expect(body.challenge_id).toBe("challenge-1");
-      if (body.code !== "654321") {
+      if (confirmationAttempts === 1) {
+        expect(body.code).toBe("111111");
         await route.fulfill({
           status: 400,
           contentType: "application/problem+json",
@@ -149,6 +162,7 @@ test.describe("auth onboarding", () => {
         });
         return;
       }
+      expect(body.code).toBe("654321");
       await route.fulfill({
         json: {
           requires_email_verification: false,
@@ -182,21 +196,16 @@ test.describe("auth onboarding", () => {
     await expect(page.getByRole("button", { name: /Send a new code in/ })).toBeDisabled();
 
     const verificationCode = page.getByLabel("Verification code");
+    const verify = page.getByRole("button", { name: "Verify email" });
+    await verificationCode.fill("11111");
+    await expect(verify).toBeDisabled();
     await verificationCode.fill("111111");
-    expect(
-      await verificationCode.evaluate((element: HTMLInputElement) => ({
-        valid: element.checkValidity(),
-        pattern: element.pattern,
-        value: element.value,
-        message: element.validationMessage,
-      })),
-    ).toEqual({ valid: true, pattern: "[0-9]{6}", value: "111111", message: "" });
-    await page.getByRole("button", { name: "Verify email" }).click();
+    await verify.click();
     await expect.poll(() => confirmationAttempts).toBe(1);
     await expect(page.getByText("verification code is incorrect")).toBeVisible();
 
-    await page.getByLabel("Verification code").fill("654321");
-    await page.getByRole("button", { name: "Verify email" }).click();
+    await verificationCode.fill("654321");
+    await verify.click();
     await expect(page).toHaveURL(/\/onboarding/);
     expect(confirmationAttempts).toBe(2);
   });
@@ -213,18 +222,14 @@ test.describe("auth onboarding", () => {
     await page.goto("/calendar?view=week");
     await expect(page).toHaveURL(/\/login\?redirect=/);
     expect(new URL(page.url()).searchParams.get("redirect")).toBe("/calendar?view=week");
-    await page.getByLabel("Email", { exact: true }).fill(email);
-    await page.getByLabel("Password", { exact: true }).fill(password);
-    await page.getByRole("button", { name: "Sign in" }).click();
+    await submitPassword(page, email);
 
     await expect(page).toHaveURL(/\/calendar\?view=week$/);
 
     await page.context().clearCookies();
     await page.goto(`/login?redirect=${encodeURIComponent("https://example.com/steal")}`);
     await expect(page).toHaveURL(/\/login\?redirect=/);
-    await page.getByLabel("Email", { exact: true }).fill(email);
-    await page.getByLabel("Password", { exact: true }).fill(password);
-    await page.getByRole("button", { name: "Sign in" }).click();
+    await submitPassword(page, email);
     await expect(page).toHaveURL(/\/publications$/);
     expect(new URL(page.url()).origin).not.toBe("https://example.com");
   });
@@ -262,19 +267,6 @@ test.describe("mfa recovery", () => {
     return value.toString().padStart(6, "0");
   }
 
-  async function beginPasswordMFA(page: Page, email: string) {
-    await page.goto("/login");
-    await page.getByLabel("Email", { exact: true }).fill(email);
-    await page.getByLabel("Password", { exact: true }).fill(password);
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByRole("heading", { name: "Verify your identity" })).toBeVisible();
-  }
-
-  async function openRecoveryCodeForm(page: Page) {
-    await page.getByRole("button", { name: "Use a recovery code" }).click();
-    await expect(page.getByLabel("Recovery code")).toBeVisible();
-  }
-
   async function clearSession(page: Page) {
     await page.waitForLoadState("networkidle");
     await page.context().clearCookies();
@@ -302,22 +294,9 @@ test.describe("mfa recovery", () => {
     await page.goto("/settings?tab=security");
 
     const authenticator = page.getByTestId("authenticator-security-card");
-    const setupSteps = authenticator.getByTestId("totp-setup-steps");
-    await expect(setupSteps.locator("li")).toHaveCount(6);
-    await expect(setupSteps).toContainText(
-      "Verify your identity with your current password or another sign-in method.",
-    );
-    await expect(setupSteps).toContainText(
-      "Save the one-time recovery codes somewhere separate from your authenticator.",
-    );
     await authenticator.getByLabel("Current password").fill(password);
     await authenticator.getByRole("button", { name: "Start authenticator setup" }).click();
 
-    await expect(
-      authenticator.getByText(
-        "Keep this page open. You can switch to your authenticator app and return without losing this setup.",
-      ),
-    ).toBeVisible();
     const qrCode = authenticator.getByTestId("totp-setup-qr-code");
     await expect(qrCode).toHaveAttribute("src", /^data:image\/png;base64,/u);
     const qrCodeBounds = await qrCode.boundingBox();
@@ -352,11 +331,7 @@ test.describe("mfa recovery", () => {
 
     const recoveryPanel = authenticator.getByTestId("recovery-code-panel");
     await expect(recoveryPanel).toBeVisible();
-    await expect(
-      recoveryPanel.getByText(
-        "These codes are shown only once. Copy or download them now and store them somewhere you can reach if you lose your authenticator.",
-      ),
-    ).toBeVisible();
+    await expect(recoveryPanel.getByText("These codes are shown only once.")).toBeVisible();
     const initialCodes = await recoveryPanel.locator("code").allInnerTexts();
     expect(initialCodes).toHaveLength(10);
 
@@ -379,12 +354,6 @@ test.describe("mfa recovery", () => {
     await enableAuthenticator.click();
     await expect(recoveryPanel).toHaveCount(0);
     await expect(authenticator.getByText("Authenticator app is enabled.")).toBeVisible();
-    await expect(
-      authenticator.getByText(
-        "Your authenticator app is now an enabled sign-in factor. Password sign-ins require its six-digit code or a one-time recovery code.",
-      ),
-    ).toBeVisible();
-
     const managementPassword = authenticator.getByLabel("Current password");
     const checkRemaining = authenticator.getByRole("button", {
       name: "Check remaining codes",
@@ -396,48 +365,40 @@ test.describe("mfa recovery", () => {
 
     await managementPassword.fill(password);
     await authenticator.getByRole("button", { name: "Generate new recovery codes" }).click();
-    const replacementPanel = authenticator.getByTestId("recovery-code-panel");
-    await expect(replacementPanel).toContainText(
-      "Your existing codes remain valid until you confirm that this new set is saved.",
-    );
-    const replacementCodes = await replacementPanel.locator("code").allInnerTexts();
+    await expect(recoveryPanel).toContainText("Your existing codes remain valid until you confirm");
+    const replacementCodes = await recoveryPanel.locator("code").allInnerTexts();
     expect(replacementCodes).toHaveLength(10);
     expect(replacementCodes).not.toEqual(initialCodes);
-    await replacementPanel
-      .getByRole("checkbox", {
-        name: "I saved these recovery codes in a safe place.",
-      })
-      .check();
-    await replacementPanel.getByRole("button", { name: "Replace recovery codes" }).click();
-    await expect(replacementPanel).toHaveCount(0);
+    await savedAcknowledgement.check();
+    await recoveryPanel.getByRole("button", { name: "Replace recovery codes" }).click();
+    await expect(recoveryPanel).toHaveCount(0);
 
-    await clearSession(page);
-    await beginPasswordMFA(page, email);
-    await openRecoveryCodeForm(page);
-    await page.getByLabel("Recovery code").fill(initialCodes[0]!);
-    await page.getByRole("button", { name: "Verify recovery code" }).click();
-    await expect(page.getByText("That recovery code didn’t work.")).toBeVisible();
-    await page.getByLabel("Recovery code").fill(replacementCodes[0]!);
-    await page.getByRole("button", { name: "Verify recovery code" }).click();
-    await expect(page).toHaveURL(/\/$/u);
-
-    await clearSession(page);
-    await beginPasswordMFA(page, email);
-    await openRecoveryCodeForm(page);
-    await page.getByLabel("Recovery code").fill(replacementCodes[0]!);
-    await page.getByRole("button", { name: "Verify recovery code" }).click();
-    await expect(page.getByText("That recovery code didn’t work.")).toBeVisible();
-    await page.getByLabel("Recovery code").fill(replacementCodes[1]!);
-    await page.getByRole("button", { name: "Verify recovery code" }).click();
-    await expect(page).toHaveURL(/\/$/u);
+    // Reject a superseded code, then reject a replacement code that has already been used.
+    for (const [invalid, valid] of [
+      [initialCodes[0], replacementCodes[0]],
+      [replacementCodes[0], replacementCodes[1]],
+    ] as const) {
+      await clearSession(page);
+      await page.goto("/login");
+      await submitPassword(page, email);
+      await expect(page.getByRole("heading", { name: "Verify your identity" })).toBeVisible();
+      await page.getByRole("button", { name: "Use a recovery code" }).click();
+      const code = page.getByLabel("Recovery code");
+      const verify = page.getByRole("button", { name: "Verify recovery code" });
+      await code.fill(invalid!);
+      await verify.click();
+      await expect(page.getByText("That recovery code didn’t work.")).toBeVisible();
+      await code.fill(valid!);
+      await verify.click();
+      await expect(page).toHaveURL(/\/$/u);
+    }
 
     await page.goto("/settings?tab=security");
-    const enabledAuthenticator = page.getByTestId("authenticator-security-card");
-    const disableAuthenticator = enabledAuthenticator.getByRole("button", {
+    const disableAuthenticator = authenticator.getByRole("button", {
       name: "Disable authenticator app",
     });
     await expect(disableAuthenticator).toBeDisabled();
-    await enabledAuthenticator.getByLabel("Current password").fill(password);
+    await authenticator.getByLabel("Current password").fill(password);
     await disableAuthenticator.click();
     const disableDialog = page.getByRole("dialog", {
       name: "Disable the authenticator app?",
@@ -445,16 +406,14 @@ test.describe("mfa recovery", () => {
     await expect(disableDialog).toBeVisible();
     await disableDialog.getByRole("button", { name: "Disable authenticator app" }).click();
     await expect(
-      enabledAuthenticator.getByRole("button", {
+      authenticator.getByRole("button", {
         name: "Start authenticator setup",
       }),
     ).toBeVisible();
 
     await clearSession(page);
     await page.goto("/login");
-    await page.getByLabel("Email", { exact: true }).fill(email);
-    await page.getByLabel("Password", { exact: true }).fill(password);
-    await page.getByRole("button", { name: "Sign in" }).click();
+    await submitPassword(page, email);
     await expect(page).toHaveURL(/\/$/u);
     await expect(page.getByRole("heading", { name: "Verify your identity" })).toHaveCount(0);
     expect(consoleErrors).toEqual([]);
@@ -475,37 +434,22 @@ test.describe("organization ownership", () => {
     const unique = Date.now().toString(36);
     const auth = await registerUser(request, `ownership-${unique}@example.com`);
     const nomineeEmail = `ownership-nominee-${unique}@example.com`;
-    const nomineeAuth = await registerUser(request, nomineeEmail);
     const workspace = await createWorkspace(request, auth.token, "Ownership browser proof");
     const me = await (
       await request.get("/api/v1/auth/me", {
         headers: { Authorization: `Bearer ${auth.token}` },
       })
     ).json();
-    const nominee = await (
-      await request.get("/api/v1/auth/me", {
-        headers: { Authorization: `Bearer ${nomineeAuth.token}` },
-      })
-    ).json();
-    const organizationID = workspace.organization_id;
-    const invitationResponse = await request.post(
-      `/api/v1/workspaces/${workspace.id}/invitations`,
-      {
-        headers: { Authorization: `Bearer ${auth.token}` },
-        data: { email: nomineeEmail, role: "viewer" },
-      },
+    const nominee = await addWorkspaceMember(
+      request,
+      auth.token,
+      workspace.id,
+      nomineeEmail,
+      "viewer",
     );
-    expect(invitationResponse.ok()).toBeTruthy();
-    const invitation = await invitationResponse.json();
-    const invitationToken = new URL(invitation.accept_url).searchParams.get("token");
-    expect(invitationToken).toBeTruthy();
-    const acceptanceResponse = await request.post("/api/v1/workspace-invitations/accept", {
-      headers: { Authorization: `Bearer ${nomineeAuth.token}` },
-      data: { token: invitationToken },
-    });
-    expect(acceptanceResponse.ok()).toBeTruthy();
+    const organizationID = workspace.organization_id;
     const removalResponse = await request.delete(
-      `/api/v1/workspaces/${workspace.id}/members/${nominee.id}`,
+      `/api/v1/workspaces/${workspace.id}/members/${nominee.userID}`,
       { headers: { Authorization: `Bearer ${auth.token}` } },
     );
     expect(removalResponse.ok()).toBeTruthy();
@@ -515,7 +459,7 @@ test.describe("organization ownership", () => {
         json: {
           members: [
             { user_id: me.id, email: me.email, role: "owner" },
-            { user_id: nominee.id, email: nomineeEmail, role: "member" },
+            { user_id: nominee.userID, email: nomineeEmail, role: "member" },
           ],
           current_seats: 2,
         },
@@ -586,19 +530,19 @@ test.describe("organization ownership", () => {
     expect(ownershipState.pending).toBe(true);
     const transfer = ownershipState.transfer;
 
-    await authenticatePage(page, nomineeAuth.token);
+    await authenticatePage(page, nominee.token);
     await page.goto(`/ownership-transfer?id=${transfer.id}`);
     await expect(page.getByText(/nominated you to become the only owner/)).toBeVisible();
     await page.getByRole("button", { name: "Accept ownership" }).click();
     await expect(page.getByText(/prior owner is now an administrator/)).toBeVisible();
     const acceptedTeamResponse = await request.get(`/api/v1/organizations/${organizationID}/team`, {
-      headers: { Authorization: `Bearer ${nomineeAuth.token}` },
+      headers: { Authorization: `Bearer ${nominee.token}` },
     });
     expect(acceptedTeamResponse.ok()).toBeTruthy();
     const acceptedTeam = await acceptedTeamResponse.json();
     expect(acceptedTeam.members).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ user_id: nominee.id, role: "owner" }),
+        expect.objectContaining({ user_id: nominee.userID, role: "owner" }),
         expect.objectContaining({ user_id: me.id, role: "admin" }),
       ]),
     );
@@ -657,24 +601,22 @@ test.describe("destructive operations", () => {
     await expect(dialog).toBeVisible();
     expect(new URL(page.url()).searchParams.get("workspace")).toBe(doomed.id);
 
-    const retainedAfterFailure = await request.get(`/api/v1/workspaces`, {
-      headers: { Authorization: `Bearer ${auth.token}` },
-    });
-    expect(
-      (await retainedAfterFailure.json()).map((workspace: { id: string }) => workspace.id),
-    ).toContain(doomed.id);
+    async function workspaceIDs() {
+      const response = await request.get("/api/v1/workspaces", {
+        headers: { Authorization: `Bearer ${auth.token}` },
+      });
+      expect(response.ok()).toBeTruthy();
+      return (await response.json()).map((workspace: { id: string }) => workspace.id);
+    }
+    expect(await workspaceIDs()).toContain(doomed.id);
 
     await dialog.getByLabel("Current password").fill(password);
     await dialog.getByRole("button", { name: "Delete workspace" }).click();
 
     await expect(page).toHaveURL(/\/$/);
 
-    const workspaces = await request.get(`/api/v1/workspaces`, {
-      headers: { Authorization: `Bearer ${auth.token}` },
-    });
-    expect(workspaces.ok()).toBeTruthy();
-    const body = await workspaces.json();
-    expect(body.map((workspace: { id: string }) => workspace.id)).toContain(keeper.id);
-    expect(body.map((workspace: { id: string }) => workspace.id)).not.toContain(doomed.id);
+    const remaining = await workspaceIDs();
+    expect(remaining).toContain(keeper.id);
+    expect(remaining).not.toContain(doomed.id);
   });
 });

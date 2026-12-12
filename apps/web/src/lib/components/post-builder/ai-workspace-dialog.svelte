@@ -118,7 +118,9 @@
 				</span>
 				<div class="min-w-0 flex-1">
 					<Dialog.Title>{title}</Dialog.Title>
-					<Dialog.Description class="mt-1 max-w-3xl">{description}</Dialog.Description>
+					{#if step === 'brief' || (step === 'angles' && entry !== 'ideate')}
+						<Dialog.Description class="mt-1 max-w-3xl">{description}</Dialog.Description>
+					{/if}
 					{#if destinationSummary || voiceSummary}
 						<p class="mt-2 text-xs text-muted-foreground">
 							{[destinationSummary, voiceSummary].filter(Boolean).join(' · ')}

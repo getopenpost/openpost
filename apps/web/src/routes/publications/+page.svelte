@@ -457,7 +457,7 @@
 		});
 	}
 
-	function threadPostCount(count: number) {
+	function postCountLabel(count: number) {
 		return count === 1
 			? m.activity_thread_post_one({ count })
 			: m.calendar_day_posts_summary({ count });
@@ -487,8 +487,8 @@
 		};
 	}
 
-	function postText(post: ActivityItem) {
-		return post.isThread ? `${post.content} · ${threadPostCount(post.postCount)}` : post.content;
+	function postActionTitle(post: ActivityItem) {
+		return post.isThread ? `${post.content} · ${postCountLabel(post.postCount)}` : post.content;
 	}
 
 	function truncate(value: string, max = 180) {
@@ -1032,9 +1032,9 @@
 	{#if items.length === 0}
 		<EmptyState
 			themeIconRole="file"
-			title={searchTerm ? m.common_results_for({ count: 0, query: searchTerm }) : emptyTitle}
-			actionLabel={searchTerm ? m.posts_clear_search() : m.common_new_post()}
-			onAction={searchTerm ? () => (searchQuery = '') : () => ui.startNewPost()}
+			title={searchTerm ? m.engagement_no_posts_found() : emptyTitle}
+			actionLabel={searchTerm ? undefined : m.common_new_post()}
+			onAction={searchTerm ? undefined : () => ui.startNewPost()}
 			variant="muted"
 		/>
 	{:else if activeTab === 'drafts' && inventoryView === 'grid'}
@@ -1121,8 +1121,8 @@
 												class="ms-auto -me-1.5 shrink-0 text-muted-foreground hover:text-foreground"
 												onclick={() => goto(resolveAppPath(post.href))}
 												aria-label={post.status === 'published' || post.status === 'publishing'
-													? m.activity_view_post({ title: truncate(postText(post), 40) })
-													: m.activity_edit_post({ title: truncate(postText(post), 40) })}
+													? m.activity_view_post({ title: truncate(postActionTitle(post), 40) })
+													: m.activity_edit_post({ title: truncate(postActionTitle(post), 40) })}
 											>
 												<ThemeIcon
 													role={post.status === 'published' || post.status === 'publishing'
@@ -1138,7 +1138,7 @@
 										dir="auto"
 										class="mt-1.5 line-clamp-6 block rounded-sm text-sm leading-6 break-words whitespace-pre-line text-foreground focus-visible:outline-2 focus-visible:outline-ring"
 									>
-										{postText(post)}
+										{post.content}
 									</a>
 									{#if gridMedia && !missingRowMedia.has(gridMedia.id)}
 										<span
@@ -1198,7 +1198,7 @@
 													{/snippet}
 												</Tip>
 											{/if}
-											{#if post.isThread}<span>{threadPostCount(post.postCount)}</span>{/if}
+											{#if post.isThread}<span>{postCountLabel(post.postCount)}</span>{/if}
 											{#if post.publication.review_state === 'pending'}<span
 													>{m.review_pending()}</span
 												>
@@ -1262,7 +1262,7 @@
 												dir="auto"
 												class="block truncate rounded-sm text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring"
 											>
-												{truncate(postText(post), 140)}
+												{truncate(post.content, 140)}
 											</a>
 											<!-- Phones have no room for the trailing columns, so time, thread size and accounts sit under the text. -->
 											<div
@@ -1276,14 +1276,14 @@
 													{formatDateTime(publicationActivityOccurrence(post))}
 												</time>
 												{#if post.isThread}
-													<span class="shrink-0">{threadPostCount(post.postCount)}</span>
+													<span class="shrink-0">{postCountLabel(post.postCount)}</span>
 												{/if}
 												{@render destinationMarks(post, accountDestinations, 'meta')}
 											</div>
 										</div>
 										{#if post.isThread}
 											<span class="hidden shrink-0 text-xs text-muted-foreground sm:inline">
-												{threadPostCount(post.postCount)}
+												{postCountLabel(post.postCount)}
 											</span>
 										{/if}
 										{#if post.publication.review_state === 'pending'}
@@ -1324,8 +1324,8 @@
 												class="shrink-0"
 												onclick={() => goto(resolveAppPath(post.href))}
 												aria-label={post.status === 'published' || post.status === 'publishing'
-													? m.activity_view_post({ title: truncate(postText(post), 40) })
-													: m.activity_edit_post({ title: truncate(postText(post), 40) })}
+													? m.activity_view_post({ title: truncate(postActionTitle(post), 40) })
+													: m.activity_edit_post({ title: truncate(postActionTitle(post), 40) })}
 											>
 												{#if post.status === 'published' || post.status === 'publishing'}
 													<ThemeIcon role="eye" class="size-4" />
@@ -1336,7 +1336,7 @@
 										{/if}
 										<ObjectActionsMenu
 											label={m.publication_menu_actions_for({
-												title: truncate(postText(post), 40)
+												title: truncate(postActionTitle(post), 40)
 											})}
 											entries={postMenuEntries(post)}
 											class="shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:opacity-100"
@@ -1376,6 +1376,8 @@
 					<ListSearch
 						bind:value={searchQuery}
 						label={m.common_search_posts()}
+						onclear={() => (searchQuery = '')}
+						clearLabel={m.posts_clear_search()}
 						class="min-w-0 flex-1 sm:w-56"
 					/>
 				</div>
@@ -1451,27 +1453,12 @@
 				dismissLabel={m.common_dismiss()}
 			/>
 		{/if}
-		{@const visibleResultsCount =
-			activeTab === 'failed'
-				? failedPosts.length
-				: publicationsInfinite.hasNextPage
-					? publicationPage.total
-					: activePosts.length}
-		{#if currentViewLoaded && activePosts.length > 0 && (searchTerm || publicationsInfinite.hasNextPage)}
-			<div class="mb-3 flex items-center justify-between gap-3">
-				<div class="min-w-0">
-					<p class="mt-0.5 text-xs text-muted-foreground">
-						{searchQuery
-							? m.common_results_for({ count: visibleResultsCount, query: searchQuery })
-							: m.posts_results_count({ shown: activePosts.length, total: visibleResultsCount })}
-					</p>
-				</div>
-				{#if searchQuery}
-					<Button variant="ghost" size="sm" class="shrink-0" onclick={() => (searchQuery = '')}
-						>{m.posts_clear_search()}</Button
-					>
-				{/if}
-			</div>
+		{#if currentViewLoaded && activePosts.length > 0 && searchTerm}
+			{@const count =
+				activeTab === 'failed' || !publicationsInfinite.hasNextPage
+					? activePosts.length
+					: publicationPage.total}
+			<p role="status" class="mb-3 text-xs text-muted-foreground">{postCountLabel(count)}</p>
 		{/if}
 		{#if currentViewLoaded}
 			<TabsContent value="scheduled">

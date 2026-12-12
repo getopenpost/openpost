@@ -138,6 +138,9 @@
 		includeSystemAudio
 	});
 	const hasSelection = $derived(includeScreen || includeCamera || includeMic);
+	const recordsAudioWithVideo = $derived(
+		(includeScreen && includeSystemAudio) || (includeMic && (includeScreen || includeCamera))
+	);
 	const estimate = $derived(
 		hasSelection ? formatBytes(estimateBytesPerMinute(selection, captureQuality)) : null
 	);
@@ -327,7 +330,7 @@
 	async function handleStart(): Promise<void> {
 		importError = null;
 		if (!hasSelection) {
-			showToast(m.video_editor_recording_failed(), 'error');
+			showToast(m.video_editor_recording_select_source(), 'error');
 			return;
 		}
 		if (includeScreen && !hasDisplayMedia) {
@@ -475,15 +478,15 @@
 	>
 		<Dialog.Header>
 			<Dialog.Title>{m.record_title()}</Dialog.Title>
-			<Dialog.Description>{m.video_editor_record_screen_description()}</Dialog.Description>
+			{#if !captureBusy && !inserting && recordsAudioWithVideo}
+				<Dialog.Description>{m.video_editor_record_screen_description()}</Dialog.Description>
+			{/if}
 		</Dialog.Header>
 
 		<div class="space-y-4 py-2">
 			{#if !captureBusy && !inserting}
 				<fieldset class="min-w-0 space-y-3">
-					<legend class="sr-only">
-						{m.video_editor_recording_setup()}
-					</legend>
+					<legend class="sr-only">{m.record_source_label()}</legend>
 
 					<div class="grid min-w-0 gap-2 sm:grid-cols-3">
 						<label
@@ -826,10 +829,7 @@
 				</div>
 			{:else if countdownActive}
 				<div role="status" aria-live="polite" class="rounded-lg bg-muted p-6 text-center">
-					<p class="font-mono text-5xl tabular-nums">
-						{recorder.countdownRemaining}
-					</p>
-					<p class="mt-2 text-sm text-muted-foreground">
+					<p class="text-3xl font-semibold tabular-nums">
 						{m.video_editor_record_countdown_active({
 							seconds: recorder.countdownRemaining ?? 0
 						})}

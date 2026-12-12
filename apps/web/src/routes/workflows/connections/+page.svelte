@@ -103,45 +103,44 @@
 	{#if query.isSuccess && !query.data.length}<EmptyState
 			themeIconRole="link"
 			title={m.workflows_no_connections()}
-			actionLabel={canAdmin ? m.workflows_connection_add() : undefined}
-			onAction={canAdmin
-				? () => {
-						rotating = null;
-						adding = true;
-						error = '';
-						token = '';
-					}
-				: undefined}
+			description={canAdmin ? undefined : m.tip_admins_only()}
 		/>{:else}<div class="divide-y rounded-lg border">
-			{#each connections as connection (connection.id)}<div class="flex items-center gap-3 p-4">
-					<ThemeIcon role={connection.kind === 'github' ? 'github' : 'link'} class="size-5" />
-					<div class="min-w-0 flex-1">
+			{#each connections as connection (connection.id)}<div
+					class="flex flex-wrap items-center gap-3 p-4"
+				>
+					<ThemeIcon
+						role={connection.kind === 'github' ? 'github' : 'link'}
+						class="size-5 shrink-0"
+					/>
+					<div class="min-w-0 flex-[1_1_12rem]">
 						<h2 class="truncate text-sm font-medium">{connection.name}</h2>
-						<p class="mt-1 text-xs text-muted-foreground">
+						<p class="mt-1 text-xs wrap-anywhere text-muted-foreground">
 							{connection.kind} · {connection.host || 'api.github.com'}
 						</p>
 					</div>
-					<Button
-						size="sm"
-						variant="ghost"
-						disabled={!canAdmin}
-						onclick={() => {
-							rotating = connection;
-							error = '';
-							kind = connection.kind as typeof kind;
-							adding = true;
-							token = '';
-						}}>{m.workflows_rotate_secret()}</Button
-					><Button
-						size="icon-sm"
-						variant="ghost"
-						disabled={!canAdmin}
-						aria-label={`${m.common_delete()}: ${connection.name}`}
-						onclick={() => {
-							deleting = connection;
-							deleteOpen = true;
-						}}><ThemeIcon role="delete" class="size-4" /></Button
-					>
+					<div class="ms-auto flex items-center gap-1">
+						<Button
+							size="sm"
+							variant="ghost"
+							disabled={!canAdmin}
+							onclick={() => {
+								rotating = connection;
+								error = '';
+								kind = connection.kind as typeof kind;
+								adding = true;
+								token = '';
+							}}>{m.workflows_rotate_secret()}</Button
+						><Button
+							size="icon-sm"
+							variant="ghost"
+							disabled={!canAdmin}
+							aria-label={`${m.common_delete()}: ${connection.name}`}
+							onclick={() => {
+								deleting = connection;
+								deleteOpen = true;
+							}}><ThemeIcon role="delete" class="size-4" /></Button
+						>
+					</div>
 				</div>{/each}{#if query.isSuccess && !connections.length}<p
 					class="p-6 text-sm text-muted-foreground"
 				>
@@ -188,7 +187,7 @@
 <DestructiveConfirmDialog
 	bind:open={deleteOpen}
 	title={`${m.common_delete()}: ${deleting?.name ?? ''}`}
-	description={m.workflows_delete_connection_help()}
+	description={m.workflows_delete_credential_help()}
 	onConfirm={async () => {
 		if (!deleting) return { ok: false };
 		await deleteConnection(workspaceID, deleting.id);

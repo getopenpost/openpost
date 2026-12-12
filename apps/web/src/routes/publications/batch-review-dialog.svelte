@@ -160,7 +160,7 @@
 					variant="outline"
 					class="justify-self-start"
 					onclick={removeBlocked}
-					disabled={busy}>{m.review_batch_remove_retry()}</Button
+					disabled={busy}>{m.review_batch_remove_blocked()}</Button
 				>{/if}
 			{#if skipped}<p class="text-sm text-muted-foreground">{m.review_batch_skipped()}</p>{/if}
 			{#if overLimit}<InlineNotice

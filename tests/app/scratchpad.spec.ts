@@ -514,3 +514,129 @@ test("public comments and performance rows save as sources without overlapping r
     { source_excerpt: "How much time did this save?", source_author: "", text: "", draft_text: "" },
   ]);
 });
+test("a late link preview preserves an excerpt pasted while it was loading", async ({
+  page,
+  request,
+}) => {
+  const auth = await registerUser(request, `preview-${randomUUID()}@example.com`);
+  await createWorkspace(request, auth.token, "Studio");
+  await authenticatePage(page, auth.token);
+  let release!: () => void;
+  const response = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/v1/link-previews?*", async (route) => {
+    await response;
+    await route.fulfill({ json: { title: "Late preview", description: "From the old link" } });
+  });
+  await page.goto("/ideas");
+  const input = page.getByRole("textbox", { name: "Add to Scratchpad" });
+  await input.fill("https://example.org/first");
+  await input.press("Enter");
+  await page.getByRole("button", { name: "Edit note" }).click();
+  const pending = page.waitForRequest((r) => r.url().includes("/link-previews?"));
+  await page.getByRole("button", { name: "Get link preview" }).click();
+  await pending;
+  const excerpt = page.getByRole("textbox", { name: "Saved excerpt" });
+  try {
+    await excerpt.fill("The passage I chose");
+  } finally {
+    release();
+  }
+  await expect(page.getByRole("button", { name: "Save note", exact: true })).toBeEnabled();
+  await expect(excerpt).toHaveValue("The passage I chose");
+});
+
+test("opening a linked post waits for edits to save and stays on a failed save", async ({
+  page,
+  request,
+}) => {
+  const auth = await registerUser(request, `navigate-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Studio");
+  const headers = { Authorization: "Bearer " + auth.token };
+  const make = async (text: string) => {
+    const row = await request.post("/api/v1/scratchpad", {
+      headers,
+      data: { workspace_id: workspace.id, text, draft_text: text },
+    });
+    expect(row.ok()).toBeTruthy();
+    return row.json();
+  };
+  const linked = await make("Linked draft");
+  const linkedPost = await request.post(`/api/v1/scratchpad/${linked.id}/draft`, {
+    headers,
+    data: { workspace_id: workspace.id, expected_revision: linked.revision },
+  });
+  expect(linkedPost.ok()).toBeTruthy();
+  const open = await make("Still editing");
+  await authenticatePage(page, auth.token);
+  await page.goto("/ideas");
+  await page
+    .locator("article")
+    .filter({ hasText: "Still editing" })
+    .getByRole("button", { name: "Edit", exact: true })
+    .click();
+  const draft = page.getByRole("textbox", { name: "Draft text", exact: true });
+  const link = page.getByRole("link", { name: "Open post", exact: true });
+  await expect(link).toBeVisible();
+  const url = "**/api/v1/scratchpad/" + open.id;
+  await page.route(url, (route) =>
+    route.fulfill({ status: 409, json: { detail: "This note changed." } }),
+  );
+  await draft.fill("Keep my new text");
+  await link.click();
+  await expect(draft).toHaveValue("Keep my new text");
+  await expect(page.getByRole("button", { name: "Discard local edits" })).toBeVisible();
+  await page.unroute(url);
+  await link.click();
+  await expect(page).toHaveURL(/\/publications\//);
+  expect(
+    (
+      await (
+        await request.get("/api/v1/scratchpad?workspace_id=" + workspace.id, { headers })
+      ).json()
+    ).items,
+  ).toContainEqual(expect.objectContaining({ id: open.id, draft_text: "Keep my new text" }));
+});
+
+test("saving a draft locks suggested edits until the handoff finishes", async ({
+  page,
+  request,
+}) => {
+  const auth = await registerUser(request, `handoff-${randomUUID()}@example.com`);
+  await createWorkspace(request, auth.token, "Studio");
+  await authenticatePage(page, auth.token);
+  await page.route("**/api/v1/scratchpad/suggest", (route) =>
+    route.fulfill({ json: { text: "One small change.", example_count: 0 } }),
+  );
+  await page.goto("/ideas");
+  await page.getByRole("textbox", { name: "Add to Scratchpad" }).fill("I made one change.");
+  await page.getByRole("button", { name: "Write like me", exact: true }).click();
+  const keep = page.getByRole("button", { name: "Keep edit", exact: true });
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await expect(keep).toBeVisible();
+  for (const action of [keep, undo]) {
+    let release!: () => void;
+    const response = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      "**/api/v1/scratchpad/*/draft",
+      async (route) => {
+        await response;
+        await route.fulfill({ status: 409, json: { detail: "Try saving again." } });
+      },
+      { times: 1 },
+    );
+    const pending = page.waitForRequest((r) => r.url().endsWith("/draft") && r.method() === "POST");
+    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    await pending;
+    try {
+      await expect(action).toBeDisabled({ timeout: 1500 });
+    } finally {
+      release();
+    }
+    await expect(action).toBeEnabled();
+    await action.click();
+  }
+});

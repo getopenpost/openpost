@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { onMount, onDestroy, tick, untrack } from 'svelte';
 	import type { ScratchpadItem, VoiceProfile } from '@openpost/query-catalog';
 	import { Button } from '@openpost/ui/components/button';
@@ -111,6 +112,21 @@
 		controller.abort();
 		copy.dispose();
 	});
+	// A normal link, including a linked draft in the list, can leave this
+	// editor before the autosave delay has elapsed.
+	beforeNavigate((navigation) => {
+		if (navigation.shallow || (!copy.dirty && !(working && !suggesting))) return;
+		if (navigation.willUnload) {
+			if (copy.dirty && !copy.local) navigation.cancel();
+			return;
+		}
+		const target = navigation.to?.url;
+		if (!target) return;
+		navigation.cancel();
+		void finish().then((saved) => {
+			if (saved && !controller.signal.aborted) void goto(target);
+		});
+	});
 	export async function finish() {
 		if ((working && !suggesting) || reading) return false;
 		return !copy.dirty || !!(await copy.flush());
@@ -149,14 +165,19 @@
 		copy.changed();
 	}
 	async function readLink() {
-		if (!form.source_url || reading) return;
+		const url = form.source_url;
+		const excerpt = form.source_excerpt;
+		if (!url || reading) return;
+		const current = () =>
+			!controller.signal.aborted && form.source_url === url && form.source_excerpt === excerpt;
 		reading = true;
 		error = '';
 		try {
 			const preview = await queryClient.query({
-				...linkPreviewQuery(form.source_url),
+				...linkPreviewQuery(url),
 				retry: false
 			});
+			if (!current()) return;
 			const snippet = [preview.title, preview.description].filter(Boolean).join('\n\n');
 			if (!snippet) error = m.scratchpad_preview_missing();
 			else {
@@ -164,7 +185,7 @@
 				copy.changed();
 			}
 		} catch {
-			error = m.scratchpad_preview_missing();
+			if (current()) error = m.scratchpad_preview_missing();
 		} finally {
 			reading = false;
 		}
@@ -372,7 +393,7 @@
 				</div>
 				<p class="wrap-anywhere whitespace-pre-wrap" dir="auto">{suggestion.text}</p>
 				<div class="flex flex-wrap items-center gap-1">
-					<Button size="sm" onclick={keep}>{m.create_work_keep()}</Button>
+					<Button size="sm" disabled={working} onclick={keep}>{m.create_work_keep()}</Button>
 					<Button size="sm" variant="ghost" onclick={() => (suggestion = undefined)}
 						>{m.common_dismiss()}</Button
 					>
@@ -401,6 +422,7 @@
 						<Button
 							size="sm"
 							variant="ghost"
+							disabled={working}
 							onclick={() => {
 								if (kept) update(kept.before);
 								kept = undefined;
@@ -457,6 +479,7 @@
 							<Button
 								variant="ghost"
 								class="h-auto min-w-0 justify-start py-2 text-start"
+								disabled={working}
 								onclick={() => toggleSource(n.id)}
 								><span class="line-clamp-2 min-w-0 wrap-anywhere whitespace-normal"
 									>{sourceLabel(n)} · {n.source_excerpt || n.text || n.source_url}</span

@@ -1,14 +1,18 @@
 ---
 title: Facebook
-description: Configure a Meta app and connect a Facebook Page so a workspace can publish to it.
+description: Connect a Facebook Page with a Meta app or Zernio.
 icon: facebook
 ---
 
+<Callout type="tip" title="Skip the developer setup">
+  Publish text or one photo to a Page without creating a Meta app. [Connect through Zernio](#connect-through-zernio).
+</Callout>
+
+## Connect through Meta
+
 OpenPost connects Facebook Pages, not personal timelines. A person signs in through Meta, grants Page permissions, and chooses a Page they can manage.
 
-For text or single-photo posts, you can also [sign in through Zernio](/self-hosting/integrations/zernio#connect-an-account) if your admin enabled it. The steps below cover direct connections.
-
-## What you need
+### What you need
 
 <BeforeYouStart>
 
@@ -18,7 +22,7 @@ For text or single-photo posts, you can also [sign in through Zernio](/self-host
 
 </BeforeYouStart>
 
-## Configure the Meta app
+### Configure the Meta app
 
 <Steps>
   <Step title="Create or open an app with Facebook Login.">
@@ -56,11 +60,11 @@ Complete Meta's review for your intended users. Comment access needs `pages_read
 
 Meta's [Pages API overview](https://developers.facebook.com/docs/pages-api/) and [Facebook Login documentation](https://developers.facebook.com/docs/facebook-login/) describe Page access and OAuth configuration.
 
-## Save the credentials in OpenPost
+### Save the credentials in OpenPost
 
 In **Settings → Instance → Configuration → Provider apps**, choose **Facebook Pages** and enter the App ID as the client ID and the App Secret as the client secret. To use the environment instead, add an `OPENPOST_PROVIDER_APPS` entry with `"provider": "facebook"`, your client ID and secret as `client_id` and `client_secret`, and `redirect_uri` set to `https://post.example.com/api/v1/accounts/facebook/callback`, with your own domain. Restart OpenPost afterwards. The [provider apps](/self-hosting/configuration#provider-apps) section has the JSON format and says which method wins.
 
-## Connect and test
+### Connect and test
 
 <Steps>
   <Step title="Open Accounts and choose Facebook.">
@@ -76,23 +80,29 @@ In **Settings → Instance → Configuration → Provider apps**, choose **Faceb
   </Step>
 </Steps>
 
-## Troubleshoot
+### Troubleshoot
 
-### The redirect is rejected
+#### The redirect is rejected
 
 Compare the Meta **Valid OAuth Redirect URI**, your saved `redirect_uri` and `OPENPOST_APP_URL` exactly.
 
-### No Page appears
+#### No Page appears
 
 Confirm the signed-in person can manage the Page, gave access to it in the consent flow, and that the app has the Page permissions. Check Business Portfolio access if applicable.
 
-### Connected, but a post fails
+#### Connected, but a post fails
 
 Read Meta's permission or media error. Confirm `pages_manage_posts` is granted and, for media, fetch the URL from outside your network. Reconnect after changing permissions.
 
-### A Reel or video upload fails with `robots.txt` or HTTP 403
+#### A Reel or video upload fails with `robots.txt` or HTTP 403
 
 Meta downloads hosted Reel and Story media with its `meta-externalfetcher` crawler. Allow `meta-externalfetcher` in your `robots.txt`, exempt your public media host from Cloudflare AI crawler blocking or bot-fight rules, and avoid gzip compression on video responses so `Content-Length` and byte-range requests stay intact.
+
+## Connect through Zernio
+
+In **Accounts**, choose **Connect** for Facebook, then **Continue with Zernio**. Sign in to Facebook and select a Page you manage. Check the Page name before scheduling. Personal timelines aren’t supported.
+
+If the option is missing, ask your instance admin to [enable Facebook for this workspace](/self-hosting/integrations/zernio#choose-a-profile-and-allowed-networks).
 
 <WhatsNext>
   <Card

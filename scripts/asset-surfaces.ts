@@ -33,7 +33,9 @@ export const assetSurfaceManifest = {
   ],
   docs: [
     "screenshots/connect-instagram-light.webp",
+    "screenshots/setup-zernio-light.webp",
     "screenshots/connect-instagram-dark.webp",
+    "screenshots/setup-zernio-dark.webp",
     "marketing/missing-page.webp",
     "brand/icon.svg",
     "brand/logo.svg",
@@ -56,7 +58,7 @@ export const assetSurfaceManifest = {
     "logos/threads.svg",
     "logos/bluesky.svg",
     "logos/slack.svg",
-    "logos/whatsapp.svg",
+    "logos/whatsapp-glyph.svg",
     "logos/snapchat.svg",
     "logos/telegram.svg",
     "logos/casaos.svg",
@@ -78,7 +80,8 @@ export const assetSurfaceManifest = {
     "logos/piefed.svg",
     "logos/discord.svg",
     "logos/devnull.svg",
-    "logos/youtube.svg",
+    "logos/youtube-glyph.svg",
+    "logos/zernio.svg",
     "screenshots/image-layers-detail-light.webp",
     "screenshots/image-layers-detail-dark.webp",
     // Docs components: feature marks, demos and screenshots.

@@ -1,14 +1,18 @@
 ---
 title: Threads
-description: Create a Threads API app and connect a Threads account so a workspace can publish to it.
+description: Connect your Threads profile with a Threads app or Zernio.
 icon: threads
 ---
 
+<Callout type="tip" title="Skip the developer setup">
+  Post text or one photo without creating a Threads app. [Connect through Zernio](#connect-through-zernio).
+</Callout>
+
+## Use a Threads app
+
 OpenPost uses the Threads API and its own OAuth callback. A Threads app is configured separately from Facebook Login, even if you use the same Meta developer account.
 
-For text or single-photo posts, you can also [sign in through Zernio](/self-hosting/integrations/zernio#connect-an-account) if your admin enabled it. The steps below cover direct connections.
-
-## What you need
+### What you need
 
 <BeforeYouStart>
 
@@ -18,7 +22,7 @@ For text or single-photo posts, you can also [sign in through Zernio](/self-host
 
 </BeforeYouStart>
 
-## Configure the Threads app
+### Configure the Threads app
 
 <Steps>
   <Step title="Create the app.">
@@ -45,11 +49,11 @@ https://post.example.com/api/v1/accounts/threads/callback
 
 Meta's [Threads API documentation](https://developers.facebook.com/docs/threads/) and [official Threads API collection](https://www.postman.com/meta/threads/documentation/dht3nzz/threads-api) describe setup, consent and publishing.
 
-## Save the credentials in OpenPost
+### Save the credentials in OpenPost
 
 In **Settings → Instance → Configuration → Provider apps**, choose **Threads** and enter the App ID as the client ID and the App Secret as the client secret. To use the environment instead, add an `OPENPOST_PROVIDER_APPS` entry with `"provider": "threads"`, your client ID and secret as `client_id` and `client_secret`, and `redirect_uri` set to `https://post.example.com/api/v1/accounts/threads/callback`, with your own domain. Restart OpenPost afterwards. The [provider apps](/self-hosting/configuration#provider-apps) section has the JSON format and says which method wins.
 
-## Connect and test
+### Connect and test
 
 <Steps>
   <Step title="Open Accounts and choose Threads.">Complete the Threads consent flow.</Step>
@@ -63,21 +67,27 @@ In **Settings → Instance → Configuration → Provider apps**, choose **Threa
   </Step>
 </Steps>
 
-## Troubleshoot
+### Troubleshoot
 
-### OAuth fails
+#### OAuth fails
 
 Compare the Threads API redirect URL with your saved `redirect_uri` and `OPENPOST_APP_URL` exactly. Check the app's tester roles, mode and permissions.
 
-### Text works but media fails
+#### Text works but media fails
 
 For error `1/2207052`, open the failed post and choose **Copy diagnostic report**. Look for the affected carousel item and the trace ID. **Media link prepared** means OpenPost made the link available. It does not confirm that Threads downloaded the file.
 
 Open the public HTTPS link from outside your network. Check that it returns the file and the correct media type without a login. Once it works, retry the failed destination.
 
-### Replies, insights or locations are unavailable
+#### Replies, insights or locations are unavailable
 
 Check the corresponding Threads permission and account grant. Reconnect accounts authorized before that permission was added.
+
+## Connect through Zernio
+
+In **Accounts**, choose **Connect** for Threads, then **Continue with Zernio**. Approve access to your Threads profile and check the handle under **Connected accounts**. Use a direct connection for carousels or video.
+
+If the option is missing, ask your instance admin to [enable Threads for this workspace](/self-hosting/integrations/zernio#choose-a-profile-and-allowed-networks).
 
 <WhatsNext>
   <Card

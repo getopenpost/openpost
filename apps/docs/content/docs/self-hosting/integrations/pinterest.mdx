@@ -1,14 +1,18 @@
 ---
 title: Pinterest
-description: Configure a Pinterest app and see the approval and evidence needed before a workspace can publish Pins.
+description: Publish Pins with an approved Pinterest app or Zernio.
 icon: pinterest
 ---
 
+<Callout type="tip" title="Skip the developer setup">
+  Publish image Pins without setting up a Pinterest app. [Connect through Zernio](#connect-through-zernio).
+</Callout>
+
+## Use a Pinterest app
+
 Normal Pinterest connections need an OpenPost record of your app's Standard approval. Publishing, discovery and analytics each need current test evidence, including on self-hosted instances. Follow [administrator readiness setup](/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest) alongside this guide.
 
-For image Pins, you can also [sign in through Zernio](/self-hosting/integrations/zernio#connect-an-account) if your admin enabled it. The steps below cover direct connections.
-
-## What you need
+### What you need
 
 <BeforeYouStart>
 
@@ -18,7 +22,7 @@ For image Pins, you can also [sign in through Zernio](/self-hosting/integrations
 
 </BeforeYouStart>
 
-## Configure the Pinterest app
+### Configure the Pinterest app
 
 <Steps>
   <Step title="Create the app and request Trial access.">
@@ -42,7 +46,7 @@ https://post.example.com/api/v1/accounts/pinterest/callback
 
 Pinterest documents [OAuth redirect matching and scopes](https://developers.pinterest.com/docs/getting-started/set-up-authentication-and-authorization/).
 
-## Save the credentials in OpenPost
+### Save the credentials in OpenPost
 
 The Settings form does not offer Pinterest, so [save the app](/self-hosting/configuration#provider-apps) in `OPENPOST_PROVIDER_APPS`, adding the entry to your existing array:
 
@@ -59,7 +63,7 @@ The Settings form does not offer Pinterest, so [save the app](/self-hosting/conf
 
 Replace the domain and credentials. If you omit `redirect_uri`, OpenPost derives the same address from `OPENPOST_APP_URL`.
 
-## Connect and test
+### Connect and test
 
 <Steps>
   <Step title="Record the approval.">
@@ -82,19 +86,25 @@ Replace the domain and credentials. If you omit `redirect_uri`, OpenPost derives
 
 Trial testing uses the administrator-only `certification_test` flow, which allows a first test without previous test evidence. It still checks app configuration, trial permission, account authorization and provider policy. Trial Pins and boards are visible only to their creator.
 
-## Troubleshoot
+### Troubleshoot
 
-### Pinterest does not appear or connection is blocked
+#### Pinterest does not appear or connection is blocked
 
 Check the instance's provider runtime and certification controls before the OAuth details. A credential alone does not lift the gate.
 
-### OAuth fails
+#### OAuth fails
 
 Confirm Trial or Standard access, the requested scopes and the exact redirect URI in both systems.
 
-### A Pin fails
+#### A Pin fails
 
 Confirm the chosen board belongs to the connected account, `pins:write` is granted and the media meets Pinterest's current requirements. Test each output type separately.
+
+## Connect through Zernio
+
+In **Accounts**, choose **Connect** for Pinterest, then **Continue with Zernio**. Sign in to Pinterest. In the composer, attach one image and enter the numeric board ID. You can also add a title and a link.
+
+If the option is missing, ask your instance admin to [enable Pinterest for this workspace](/self-hosting/integrations/zernio#choose-a-profile-and-allowed-networks).
 
 <WhatsNext>
   <Card

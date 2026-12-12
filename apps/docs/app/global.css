@@ -676,6 +676,8 @@ a {
 }
 
 .docs-provider-icon {
+  object-fit: contain;
+  filter: brightness(0);
   opacity: 0.7;
   flex-shrink: 0;
 }
@@ -715,7 +717,7 @@ a {
   height: 18px;
 }
 .dark .docs-provider-icon {
-  filter: invert(1);
+  filter: brightness(0) invert(1);
 }
 
 .dark img[src$="/dokploy.svg"].docs-service-icon {

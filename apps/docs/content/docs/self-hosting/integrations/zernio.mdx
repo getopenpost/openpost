@@ -1,16 +1,17 @@
 ---
-title: Connect accounts through Zernio
-description: Enable social sign-in for a self-hosted workspace so members can connect their accounts without handling an API key.
-icon: Plug
+title: Zernio
+description: Let members connect accounts on OpenPost Hosted or your own server without sharing the workspace API key.
+icon: zernio
 ---
 
-Direct connections remain the default. If your admin has already enabled your network, [connect your account](#connect-an-account) in OpenPost. You need only your usual sign-in for the network.
+Set up one workspace key instead of registering a developer app with each network. You can use Zernio for some accounts and connect others directly.
+
+If your admin has already enabled your network, [connect your account](#connect-an-account) in OpenPost. You need only your usual sign-in for the network.
 
 ## Set up the workspace
 
 <BeforeYouStart>
 
-- Use a self-hosted server. This integration is unavailable on OpenPost Hosted.
 - Sign in through a browser as an **instance admin** who also administers the target workspace. An OpenPost API token cannot manage the key.
 - Set [`OPENPOST_APP_URL`](/self-hosting/configuration#public-addresses) to the HTTPS address members use to open OpenPost. The server builds the return URL for **Accounts** from this address. There is no redirect URL to enter or provider app to register in OpenPost.
 
@@ -58,6 +59,13 @@ Open **Accounts → Manage Zernio**. When you save, the server key replaces any 
 1. On first setup, choose **Use existing profile** or **New profile for this workspace**. Saving reserves the profile for this workspace, even if you later remove the key.
 2. Under **Allowed networks**, check each network members may connect, then choose **Save**. An empty checklist allows no new connections. Clearing a network later leaves existing accounts connected.
 
+<Screenshot
+  src="/docs/assets/screenshots/setup-zernio-light.webp"
+  darkSrc="/docs/assets/screenshots/setup-zernio-dark.webp"
+  alt="Zernio settings with a blank API key field, profile options and a list of allowed networks."
+  caption="This example workspace allows members to connect Facebook, Instagram and Threads."
+/>
+
 New workspaces keep the profile they chose. If you imported accounts from several profiles in an earlier version, you can switch sign-in between those profiles. To reconnect a destination, select its original profile and save before the member signs in. Your key must cover every active account. Existing posts keep their original destinations.
 
 The 12 browser sign-in options are Discord, Facebook, Google Business, Instagram, LinkedIn, Pinterest, Slack, Threads, TikTok, WhatsApp Business, X and YouTube. WhatsApp Business supports message replies only.
@@ -83,6 +91,13 @@ Editors, approvers and admins with permission to connect accounts can sign in. Y
     marked **via Zernio**. OpenPost adds only the accounts you authorized during this sign-in.
   </Step>
 </Steps>
+
+<Screenshot
+  src="/docs/assets/screenshots/connect-instagram-light.webp"
+  darkSrc="/docs/assets/screenshots/connect-instagram-dark.webp"
+  alt="Connect Instagram dialog with Continue with Zernio below the Instagram and Facebook buttons."
+  caption="When both methods are available, choose how to connect each account."
+/>
 
 Members with publishing access can schedule posts to supported destinations in the composer. If a profile also has a direct connection, select just one to avoid posting twice.
 
@@ -138,7 +153,7 @@ Pause scheduled posts for Zernio accounts and wait for pending sends to finish. 
 
 ## Troubleshoot
 
-- **Setup is missing.** Check the edition and both admin roles. Look for **Manage Zernio** if a key is already configured.
+- **Setup is missing.** Check that you have both instance and workspace admin access. Look for **Manage Zernio** if a key is already configured.
 - **Continue with Zernio is missing.** Check your workspace and permission to connect accounts. Ask your admin to check **Allowed networks** and save the settings. After an upgrade, existing connections keep working, but new sign-ins require a profile and enabled networks.
 - **Sign-in did not finish.** If confirmation is pending, keep the page open and choose **Try again** after a few minutes. If you closed the page, check **Connected accounts** before starting again. An expired session or a change to the workspace's Zernio settings invalidates a pending sign-in.
 - **The key was rejected.** Check profile access and write permissions for Accounts and Publishing. For a server key, check the OpenPost workspace ID and recreate the containers after changing the environment. [Save the replacement key](#change-or-remove-the-key) to verify access.

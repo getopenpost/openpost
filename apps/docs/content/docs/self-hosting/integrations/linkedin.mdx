@@ -1,8 +1,14 @@
 ---
 title: LinkedIn
-description: Create a LinkedIn app, choose its authentication mode, and connect member profiles and, with approved access, Organization Pages.
+description: Connect a member profile or Organization Page with a LinkedIn app or Zernio.
 icon: linkedin
 ---
+
+<Callout type="tip" title="Skip the developer setup">
+  Post text or one photo without registering a LinkedIn app. [Connect through Zernio](#connect-through-zernio).
+</Callout>
+
+## Use a LinkedIn app
 
 OpenPost connects a LinkedIn member through OAuth. It can also offer Organization Pages when your LinkedIn app has Community Management access and the member administers those Pages. Pick the mode that matches the products your app has before you configure anything.
 
@@ -13,9 +19,7 @@ OpenPost connects a LinkedIn member through OAuth. It can also offer Organizatio
 
 Both modes can add `w_member_social_feed` (thread replies), `r_member_social` (post imports), Page scopes and member analytics scopes through the settings below.
 
-For text or single-photo posts, you can also [sign in through Zernio](/self-hosting/integrations/zernio#connect-an-account) if your admin enabled it. The steps below cover direct connections.
-
-## What you need
+### What you need
 
 <BeforeYouStart>
 
@@ -25,7 +29,7 @@ For text or single-photo posts, you can also [sign in through Zernio](/self-host
 
 </BeforeYouStart>
 
-## Configure the LinkedIn app
+### Configure the LinkedIn app
 
 <Steps>
   <Step title="Create the app.">
@@ -66,7 +70,7 @@ LinkedIn requires a new app without other products for initial Community Managem
 
 LinkedIn describes [self-service products and permissions](https://learn.microsoft.com/en-us/linkedin/shared/authentication/getting-access) and [Organization roles](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-access-control-by-role).
 
-## Save the credentials in OpenPost
+### Save the credentials in OpenPost
 
 In **Settings → Instance → Configuration → Provider apps**, choose **LinkedIn** and enter the Client ID and Client Secret. To use the environment instead, add an `OPENPOST_PROVIDER_APPS` entry with `"provider": "linkedin"`, your client ID and secret as `client_id` and `client_secret`, and `redirect_uri` set to `https://post.example.com/api/v1/accounts/linkedin/callback`, with your own domain. Restart OpenPost afterwards. The [provider apps](/self-hosting/configuration#provider-apps) section has the JSON format and says which method wins.
 
@@ -105,7 +109,7 @@ Recreate the container after changing environment variables.
   requires reconnecting to grant its scopes.
 </Callout>
 
-## Connect and test
+### Connect and test
 
 <Steps>
   <Step title="Open Accounts and choose LinkedIn.">Complete LinkedIn consent.</Step>
@@ -119,13 +123,13 @@ Recreate the container after changing environment variables.
   </Step>
 </Steps>
 
-## Enable member post imports
+### Enable member post imports
 
 LinkedIn restricts `r_member_social` to approved applications. After LinkedIn grants it to your app, set `OPENPOST_LINKEDIN_MEMBER_READS_ENABLED=true` and restart OpenPost. Reconnect the member account to approve that scope, then turn on **Imported posts** in its account details. Keep this setting off for apps without approval so normal connections do not request an unavailable scope.
 
 Page imports use `r_organization_social` and the existing `OPENPOST_LINKEDIN_ORGANIZATIONS_ENABLED` setting.
 
-## Enable analytics
+### Enable analytics
 
 For personal profile analytics, obtain Community Management approval for `r_member_profileAnalytics` and `r_member_postAnalytics`, then set:
 
@@ -143,23 +147,29 @@ OPENPOST_LINKEDIN_ORGANIZATIONS_ENABLED=true
 
 The member analytics setting does not control Page analytics. When upgrading an installation that already collects member analytics, set the member analytics setting explicitly. It defaults to false, so leaving it unset stops collection even for accounts with existing permissions. Stored metrics are preserved.
 
-## Troubleshoot
+### Troubleshoot
 
-### The redirect is rejected
+#### The redirect is rejected
 
 Compare the portal URL, your saved `redirect_uri` and `OPENPOST_APP_URL` character for character, including HTTPS and trailing slashes.
 
-### The `openid` or `r_basicprofile` scope is rejected
+#### The `openid` or `r_basicprofile` scope is rejected
 
 Match `OPENPOST_LINKEDIN_AUTH_MODE` to the app's approved products. Self-service apps use `openid`, and Community Management-only apps use `community_management`.
 
-### No Organization Pages appear
+#### No Organization Pages appear
 
 Confirm the Community Management approval, all three Page scopes, `OPENPOST_LINKEDIN_ORGANIZATIONS_ENABLED=true` and the member's approved Page administrator role.
 
-### Connected, but publishing or analytics fails
+#### Connected, but publishing or analytics fails
 
 Review the LinkedIn response and app permissions. Reconnect the account after adding scopes. A connected member profile does not prove Page, comment or analytics access.
+
+## Connect through Zernio
+
+In **Accounts**, choose **Connect** for LinkedIn, then **Continue with Zernio**. Authorize LinkedIn, then check the profile or Page listed under **Connected accounts**. For member post imports, use a direct connection.
+
+If the option is missing, ask your instance admin to [enable LinkedIn for this workspace](/self-hosting/integrations/zernio#choose-a-profile-and-allowed-networks).
 
 <WhatsNext>
   <Card

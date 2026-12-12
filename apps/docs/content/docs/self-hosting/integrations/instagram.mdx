@@ -1,10 +1,14 @@
 ---
 title: Instagram
-description: Connect an Instagram Business or Creator account through Meta or sign in through Zernio for single-image feed posts.
+description: Connect a professional account with Instagram Login, Facebook Login or Zernio.
 icon: instagram
 ---
 
-For **Business** and **Creator** accounts, the default is to connect through Meta. If your admin has enabled Instagram through Zernio, you can also [sign in through Zernio](#publish-a-feed-photo-through-zernio) for single-image feed posts.
+You need an Instagram **Business** or **Creator** account.
+
+<Callout type="tip" title="Skip the developer setup">
+  Post a feed photo without setting up a Meta app. [Connect through Zernio](#publish-a-feed-photo-through-zernio).
+</Callout>
 
 ## Connect through Meta
 
@@ -19,7 +23,7 @@ Choose a login method before you configure the Meta app. Each needs different cr
 
 You can configure both on the same server. A method that is not configured is disabled in the connect dialog.
 
-## What you need for Meta
+### What you need for Meta
 
 <BeforeYouStart>
 
@@ -29,7 +33,7 @@ You can configure both on the same server. A method that is not configured is di
 
 </BeforeYouStart>
 
-## Configure the Meta app
+### Configure the Meta app
 
 Both methods use this redirect URI, with your own domain:
 
@@ -107,7 +111,7 @@ Meta's [Instagram API documentation](https://developers.facebook.com/docs/instag
   </Tab>
 </Tabs>
 
-### New Meta apps: Unified Login with config_id
+#### New Meta apps: Unified Login with config_id
 
 This applies to Facebook login only.
 
@@ -139,7 +143,7 @@ In OpenPost, choose **Continue with Facebook** for this configuration. Select th
 
 See Meta's [Instagram API with Unified Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login) and [Facebook Login for Business](https://developers.facebook.com/docs/facebook-login/facebook-login-for-business/) documentation. Test each publishing format you intend to use; a successful image post does not verify Reels, Stories or optional account features.
 
-## Save the credentials in OpenPost
+### Save the credentials in OpenPost
 
 <Tabs group="provider-apps">
   <Tab title="Settings form">
@@ -179,7 +183,7 @@ Keep both entries to offer both methods.
 
 Environment variables win over values saved in the form. See [provider apps](/self-hosting/configuration#provider-apps).
 
-## Connect and test
+### Connect and test
 
 <Steps>
   <Step title="Open Accounts and choose Instagram.">
@@ -201,52 +205,35 @@ Environment variables win over values saved in the form. See [provider apps](/se
   </Step>
 </Steps>
 
-## Publish a feed photo through Zernio
+### Troubleshoot
 
-On a self-hosted instance, you can publish one JPEG or PNG up to 8 MB with a caption and alt text. OpenPost uploads the file to Zernio, so this connection needs no Meta app or public media URL. You can also [enable analytics, comments and messages](/self-hosting/integrations/zernio#enable-analytics-and-inbox-features). Use a direct Meta connection for other formats and [post imports](/guides/accounts#import-posts-you-published-elsewhere). Imports start when you enable them and skip older posts.
-
-In **Accounts**, choose **Connect** beside Instagram, then **Continue with Zernio**. Sign in to Instagram and approve access. When you return, OpenPost verifies the account automatically. Check for **Instagram via Zernio** before scheduling your photo.
-
-If the option is missing, ask your instance admin to [enable Instagram for this workspace](/self-hosting/integrations/zernio#choose-a-profile-and-allowed-networks).
-
-<Screenshot
-  src="/docs/assets/screenshots/connect-instagram-light.webp"
-  darkSrc="/docs/assets/screenshots/connect-instagram-dark.webp"
-  alt="Connect Instagram dialog with Continue with Instagram, Continue with Facebook and Continue with Zernio."
-  caption="In this example workspace, Continue with Zernio appears below the two direct sign-in options."
-/>
-
-## Troubleshoot
-
-For a missing Zernio account, rejected key or uncertain result, see [Zernio troubleshooting](/self-hosting/integrations/zernio#troubleshoot).
-
-### A direct connection method is disabled
+#### A direct connection method is disabled
 
 Configure that method's provider app and restart OpenPost. Instagram login uses `connection_mode: "instagram_login"`, and Facebook login omits it or uses `"oauth"`.
 
-### No Instagram account appears through Facebook
+#### No Instagram account appears through Facebook
 
 To use Unified Login without a Facebook Page, confirm that the Facebook Login for Business configuration issues **System-user access tokens**. A `config_id` alone does not select this token type. Verify the account is Business or Creator, belongs to the selected business portfolio, and was shared during consent, then reconnect. Reconnecting with an unchanged user-token configuration still requires a linked Page.
 
 For Page-linked Facebook login, verify the account is linked to a Page the signed-in person can manage and that the Page and Instagram permissions were granted. Direct Instagram Login is another option for apps that support it.
 
-### Media creation fails
+#### Media creation fails
 
 For a direct Meta connection, fetch a specific uploaded file URL under `OPENPOST_MEDIA_URL` from outside your network. It must be public HTTPS and return the correct file and media type.
 
-### A permission or redirect error appears
+#### A permission or redirect error appears
 
 Check app review, the scopes granted in consent and the exact redirect URI. Reconnect after changing permissions.
 
-### A new Meta app fails with "Invalid platform app" or "Invalid Scopes"
+#### A new Meta app fails with "Invalid platform app" or "Invalid Scopes"
 
 Meta forces newer apps onto Unified Login. Use a Facebook Login for Business configuration and add its `config_id` to the Instagram provider app entry, as in the Unified Login note under [Configure the Meta app](#configure-the-meta-app).
 
-### OpenPost could not exchange the authorization code
+#### OpenPost could not exchange the authorization code
 
 The message ends with a diagnostic such as `HTTP 400; code=1; trace=...; step=code_exchange`. `step` names the Meta request that failed: `code_exchange` redeems the code from the dialog, and `long_lived_token_exchange` upgrades a short-lived token. Meta's `code=1` on these requests usually means it rejected the App Secret ("Error validating client secret"). Copy the secret again from **App settings → Basic** of the app whose ID is in `client_id`, and check that no other Instagram entry in `OPENPOST_PROVIDER_APPS` replaces it. Restart OpenPost after changing the environment.
 
-### Instagram shows the post but OpenPost reports a failed or uncertain delivery
+#### Instagram shows the post but OpenPost reports a failed or uncertain delivery
 
 Check which connection you used before trying again. For a Zernio connection, check the profile on Instagram and ask your instance admin to verify delivery in Zernio. If the photo is already live, do not send it again.
 
@@ -260,6 +247,23 @@ For failed publishing requests, the server log identifies the Graph host, operat
 Direct messages need their own account opt-in and the message-management permission for the selected login method. The person must message the professional account first. A provider collection failure and an HTTP 500 from `/inbox/changes` are separate signals: the latter reads stored inbox updates and needs server-side investigation.
 
 </details>
+
+## Publish a feed photo through Zernio
+
+You can publish one JPEG or PNG up to 8 MB with a caption and alt text. OpenPost uploads the file to Zernio, so this connection needs no Meta app or public media URL. You can also [enable analytics, comments and messages](/self-hosting/integrations/zernio#enable-analytics-and-inbox-features). Use a direct Meta connection for other formats and [post imports](/guides/accounts#import-posts-you-published-elsewhere). Imports start when you enable them and skip older posts.
+
+In **Accounts**, choose **Connect** beside Instagram, then **Continue with Zernio**. Sign in to Instagram and approve access. When you return, OpenPost verifies the account automatically. Check for **Instagram via Zernio** before scheduling your photo.
+
+If the option is missing, ask your instance admin to [enable Instagram for this workspace](/self-hosting/integrations/zernio#choose-a-profile-and-allowed-networks).
+
+<Screenshot
+  src="/docs/assets/screenshots/connect-instagram-light.webp"
+  darkSrc="/docs/assets/screenshots/connect-instagram-dark.webp"
+  alt="Connect Instagram dialog with Continue with Instagram, Continue with Facebook and Continue with Zernio."
+  caption="In this example workspace, Continue with Zernio appears below the two direct sign-in options."
+/>
+
+For a missing Zernio account, rejected key or uncertain result, see [Zernio troubleshooting](/self-hosting/integrations/zernio#troubleshoot).
 
 <WhatsNext>
   <Card

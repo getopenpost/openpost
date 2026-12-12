@@ -62,6 +62,7 @@
 		guestMode,
 		returnToken,
 		coverHandoff,
+		replaceImage,
 		attachLabel,
 		isViewActive,
 		saveNow,
@@ -75,6 +76,7 @@
 		guestMode: boolean;
 		returnToken: string;
 		coverHandoff: boolean;
+		replaceImage: boolean;
 		attachLabel: string;
 		isViewActive: () => boolean;
 		saveNow: (
@@ -127,12 +129,10 @@
 	/** Designs whose animated pages already switched the format to GIF once this session. */
 	const gifDefaultApplied = new Set<string>();
 
+	const singleAttachment = $derived((coverHandoff || replaceImage) && exportMode === 'attach');
 	let exportPages = $derived.by(() => {
 		if (!editor.document) return [];
-		if (coverHandoff && exportMode === 'attach') {
-			return editor.document.pages.filter((page) => page.id === editor.activePageID);
-		}
-		if (!exportAllPages) {
+		if (singleAttachment || !exportAllPages) {
 			return editor.document.pages.filter((page) => page.id === editor.activePageID);
 		}
 		if (excludedPageIDs.length === 0) return editor.document.pages;
@@ -351,7 +351,7 @@
 	}
 
 	$effect(() => {
-		if (coverHandoff && exportMode === 'attach' && exportAsPdf) exportAsPdf = false;
+		if (singleAttachment && exportAsPdf) exportAsPdf = false;
 	});
 
 	// GIF export ignores the scale, so keep the size label and resume key at 1x.
@@ -758,7 +758,7 @@
 				</p>
 			{/if}
 
-			{#if (editor.document?.pages.length ?? 0) > 1 && !(coverHandoff && exportMode === 'attach')}
+			{#if (editor.document?.pages.length ?? 0) > 1 && !singleAttachment}
 				<div class="space-y-2 rounded-lg border p-3">
 					<label class="flex min-h-7 cursor-pointer items-center gap-2">
 						<Checkbox
@@ -833,7 +833,9 @@
 							...(!(coverHandoff && exportMode === 'attach')
 								? [
 										{ value: 'webp', label: 'WebP', hint: m.image_editor_format_webp_hint() },
-										{ value: 'pdf', label: 'PDF', hint: m.image_editor_format_pdf_hint() },
+										...(!singleAttachment
+											? [{ value: 'pdf', label: 'PDF', hint: m.image_editor_format_pdf_hint() }]
+											: []),
 										{
 											value: 'gif',
 											label: 'GIF',
@@ -1017,7 +1019,7 @@
 					: exportMode === 'post'
 						? m.common_new_post()
 						: exportMode === 'attach'
-							? coverHandoff
+							? singleAttachment
 								? attachLabel
 								: m.image_editor_export_attach()
 							: m.image_editor_export_media()}

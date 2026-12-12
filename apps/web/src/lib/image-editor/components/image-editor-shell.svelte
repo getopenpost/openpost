@@ -169,11 +169,16 @@
 		onSaveToOpenPost?: () => void | Promise<void>;
 	} = $props();
 
-	const coverHandoff = $derived(
-		Boolean(returnToken && loadEditorHandoff(returnToken, 'image')?.purpose === 'destination_cover')
+	const handoffPurpose = $derived(returnToken && loadEditorHandoff(returnToken, 'image')?.purpose);
+	const coverHandoff = $derived(handoffPurpose === 'destination_cover');
+	const replaceImage = $derived(handoffPurpose === 'replace_media');
+	const attachLabel = $derived(
+		coverHandoff
+			? m.compose_cover_use_design()
+			: replaceImage
+				? m.compose_image_replace()
+				: m.common_attach()
 	);
-
-	const attachLabel = $derived(coverHandoff ? m.compose_cover_use_design() : m.common_attach());
 
 	const editor = provideImageEditor(
 		new ImageEditorController({
@@ -3636,6 +3641,7 @@
 	{guestMode}
 	{returnToken}
 	{coverHandoff}
+	{replaceImage}
 	{attachLabel}
 	isViewActive={() => editorViewActive}
 	{saveNow}

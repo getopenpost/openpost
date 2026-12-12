@@ -784,6 +784,26 @@ export class ComposerMedia {
 		}, clear);
 	};
 
+	replaceEditedImage = (target: PasteMediaUploadTarget, from: string, to: string) => {
+		const settings = this.host.mediaSettingsByAccount[from];
+		const account = target.variantAccountId;
+		if (settings && (!account || settings[account])) {
+			this.host.mediaSettingsByAccount = {
+				...this.host.mediaSettingsByAccount,
+				[to]: account ? { [account]: settings[account] } : { ...settings }
+			};
+		}
+		this.mediaAltTexts = new SvelteMap(this.mediaAltTexts).set(
+			to,
+			this.mediaAltTexts.get(from) ?? ''
+		);
+		if (!account) this.onSharedMediaEdit();
+		this.setPasteTargetMediaIds(
+			target,
+			this.mediaIdsForPasteTarget(target).map((id) => (id === from ? to : id))
+		);
+	};
+
 	private transferPreparedImageSettings = (
 		from: string,
 		to: string,

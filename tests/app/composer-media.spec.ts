@@ -14,6 +14,68 @@ import { readFile } from "node:fs/promises";
 import { type components } from "@openpost/api-contract";
 
 test.describe("account media", () => {
+  test("a portrait opens uncropped and returns from the editor in its original slot", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `portrait-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Photo edits");
+    const headers = { Authorization: `Bearer ${auth.token}` };
+    const buffer = await sharp({
+      create: { width: 360, height: 720, channels: 3, background: "#346556" },
+    })
+      .png()
+      .toBuffer();
+    const upload = await request.post("/api/v1/media/upload", {
+      headers,
+      multipart: {
+        workspace_id: workspace.id,
+        file: { name: "portrait.png", mimeType: "image/png", buffer },
+      },
+    });
+    expect(upload.ok(), await upload.text()).toBe(true);
+    const { id } = await upload.json();
+    const body = "Portrait";
+    const publication = await createPublication(request, auth.token, workspace.id, body, {
+      contentProfile: "image_post",
+      segments: [{ body, media: [{ media_id: id, alt_text: "Green poster" }] }],
+    });
+    await authenticatePage(page, auth.token);
+    await page.goto(`/publications/${publication.id}?workspace_id=${workspace.id}`);
+    const tile = page.locator("[data-composer-media-id]");
+    const photo = tile.getByRole("img", { name: "Green poster" });
+    await expect(photo).toBeVisible();
+    await expect
+      .poll(() => photo.evaluate((img) => img.clientWidth / img.clientHeight))
+      .toBeCloseTo(0.5, 2);
+    await photo.click();
+    const viewer = page.getByRole("dialog", { name: "Image preview" });
+    await expect(viewer.getByRole("img", { name: "Green poster" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(viewer).toBeHidden();
+    await expect(tile.getByRole("button", { name: "Image preview" })).toBeFocused();
+    await tile.getByRole("button", { name: "Edit image" }).click();
+    await expect(page.getByRole("application", { name: "Design canvas" })).toBeVisible();
+    await page.getByRole("banner").getByRole("button", { name: "Replace image" }).click();
+    const exportDialog = page.getByRole("dialog", { name: "Export design" });
+    await expect(exportDialog.getByRole("img", { name: "Page 1 preview" })).toBeVisible();
+    await exportDialog.getByRole("button", { name: "Replace image", exact: true }).click();
+    await expect(photo).toBeVisible();
+    await expect
+      .poll(async () => {
+        const response = await request.get(`/api/v1/publications/${publication.id}`, { headers });
+        return (await response.json()).segments[0].media;
+      })
+      .toEqual([
+        expect.objectContaining({
+          id: expect.not.stringMatching(new RegExp(id)),
+          alt_text: "Green poster",
+          width: 360,
+          height: 720,
+        }),
+      ]);
+  });
+
   test("account media controls preserve shared attachments and survive reload", async ({
     page,
     request,

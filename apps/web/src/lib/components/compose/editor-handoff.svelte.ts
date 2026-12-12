@@ -1,3 +1,5 @@
+import { fitSourceSize } from '#lib/image-editor/page-dimensions.ts';
+import { toUserMessage } from '#lib/errors.ts';
 import { goto } from '$app/navigation';
 import { resolveAppPath } from '#lib/app-path.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -47,6 +49,7 @@ type EditorHandoffHost = Pick<
 	| 'posts'
 	| 'activePost'
 	| 'activePostIndex'
+	| 'activeVariantAccountId'
 	| 'isThread'
 	| 'composerMediaLimit'
 	| 'mediaPickerOpen'
@@ -150,6 +153,30 @@ export class ComposerEditorHandoff {
 		return this.openStillEditorFromComposer('image');
 	};
 
+	editingMediaId = $state('');
+
+	canEditImage = (id: string) =>
+		['image/png', 'image/jpeg', 'image/webp'].includes(this.media.mediaMimeTypes.get(id) ?? '');
+
+	editImage = async (postIndex: number, id: string) => {
+		const post = this.host.posts[postIndex];
+		if (!post || !this.canEditImage(id) || this.editingMediaId) return;
+		this.editingMediaId = id;
+		const session = captureQueryMutationSession();
+		try {
+			await this.openStillEditorFromComposer('image', {
+				id,
+				postKey: post.key,
+				accountId: this.host.activeVariantAccountId
+			});
+		} catch (error) {
+			if (!this.host.composerDestroyed && queryMutationSessionIsCurrent(session))
+				this.host.error = toUserMessage(error, m.image_editor_media_open_failed());
+		} finally {
+			this.editingMediaId = '';
+		}
+	};
+
 	openTemplateEditorFromComposer = async () => {
 		return this.openStillEditorFromComposer('template');
 	};
@@ -177,7 +204,9 @@ export class ComposerEditorHandoff {
 
 	private openStillEditorFromComposer = async (
 		editor: 'image' | 'template',
-		cover?: { file: File; target: ComposerCoverTarget }
+		source?:
+			| { file: File; target: ComposerCoverTarget }
+			| { id: string; postKey: string; accountId: string | null }
 	) => {
 		if (!this.host.selectedWorkspaceId) return;
 		const workspaceId = this.host.selectedWorkspaceId;
@@ -187,7 +216,23 @@ export class ComposerEditorHandoff {
 		await this.requireSavedComposerBeforeHandoff();
 		if (!this.host.saveMutationViewIsCurrent(mutationSession, generation, workspaceId)) return;
 		const returnURL = this.composerHandoffReturnURL();
+		const cover = source && 'file' in source ? source : undefined;
+		const replacement = source && 'id' in source ? source : undefined;
+		const sourceIndex = () => {
+			if (!replacement) return this.host.mediaPickerPostIndex;
+			const index = this.host.posts.findIndex((post) => post.key === replacement.postKey);
+			if (
+				index < 0 ||
+				this.host.activeVariantAccountId !== replacement.accountId ||
+				!this.host.getEditorMediaIdsForPost(this.host.posts[index]).includes(replacement.id)
+			) {
+				throw new Error(m.compose_image_changed());
+			}
+			return index;
+		};
+		const threadSegment = sourceIndex();
 		let designID = '';
+		let designSource;
 		if (cover) {
 			const source = this.host.posts.find((post) => post.key === cover.target.post_key);
 			if (
@@ -205,33 +250,54 @@ export class ComposerEditorHandoff {
 			});
 			if (!this.host.saveMutationViewIsCurrent(mutationSession, generation, workspaceId)) return;
 			const bitmap = await createImageBitmap(cover.file);
-			const size = { width_px: bitmap.width, height_px: bitmap.height };
-			bitmap.close();
-			const design = await createImageEditorDesign(workspaceId, {
+			designSource = {
 				title: m.compose_cover_design_title(),
+				source_media_id: uploaded.id,
+				width_px: bitmap.width,
+				height_px: bitmap.height
+			};
+			bitmap.close();
+		} else if (replacement) {
+			await this.media.hydrateMediaMetadata(workspaceId, [replacement.id]);
+			if (!this.host.saveMutationViewIsCurrent(mutationSession, generation, workspaceId)) return;
+			const size = this.media.mediaPreviewMetadata.get(replacement.id);
+			if (!size?.width || !size.height) throw new Error(m.image_editor_media_open_failed());
+			const { width, height } = fitSourceSize(size.width, size.height);
+			designSource = {
+				title: m.image_editor_media_edit_title(),
+				source_media_id: replacement.id,
+				width_px: width,
+				height_px: height
+			};
+		}
+		if (designSource) {
+			const design = await createImageEditorDesign(workspaceId, {
 				preset_key: 'custom',
-				...size,
-				source_media_id: uploaded.id
+				...designSource
 			});
 			if (!this.host.saveMutationViewIsCurrent(mutationSession, generation, workspaceId)) return;
 			designID = design.id;
 		}
-		const purpose = cover
-			? 'destination_cover'
-			: this.host.isThread
-				? 'thread_segment'
-				: 'post_media';
+		const maxSelection = source ? 1 : this.host.composerMediaLimit;
+		const purpose = replacement
+			? 'replace_media'
+			: cover
+				? 'destination_cover'
+				: this.host.isThread
+					? 'thread_segment'
+					: 'post_media';
 		const token = await createImageEditorReturnToken({
 			workspace_id: workspaceId,
 			return_url: `${returnURL.pathname}${returnURL.search}`,
 			purpose,
-			max_selection: cover ? 1 : this.host.composerMediaLimit,
+			max_selection: maxSelection,
 			constraints: {
-				max_count: cover ? 1 : this.host.composerMediaLimit,
+				max_count: maxSelection,
 				allowed_mimes: cover
 					? ['image/png', 'image/jpeg']
 					: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
-				thread_segment: this.host.mediaPickerPostIndex
+				thread_segment: threadSegment,
+				...(replacement && { replace_media_id: replacement.id })
 			}
 		});
 		if (!this.host.saveMutationViewIsCurrent(mutationSession, generation, workspaceId)) return;
@@ -241,6 +307,7 @@ export class ComposerEditorHandoff {
 			await this.host.sessionFor(workspaceId, this.host.publicationId)
 		).bindEditorHandoff(token.token);
 		if (!this.host.saveMutationViewIsCurrent(mutationSession, generation, workspaceId)) return;
+		if (replacement && sourceIndex() !== threadSegment) throw new Error(m.compose_image_changed());
 		storeEditorHandoff(token.token, {
 			version: 2,
 			editor: 'image',
@@ -273,7 +340,7 @@ export class ComposerEditorHandoff {
 		try {
 			const snapshot = loadEditorHandoff(token, 'image');
 			if (!snapshot) throw new ComposerSessionError('image_editor_return_inactive');
-			if (snapshot.purpose === 'destination_cover') {
+			if (snapshot.purpose === 'destination_cover' || snapshot.purpose === 'replace_media') {
 				const current = await this.host.canonicalPublicationForHandoff();
 				if (
 					!this.host.saveMutationViewIsCurrent(mutationSession, generation, snapshot.workspace_id)
@@ -284,7 +351,11 @@ export class ComposerEditorHandoff {
 					current.id !== snapshot.publication_id ||
 					current.revision !== snapshot.publication_revision
 				) {
-					throw new Error(m.compose_cover_target_changed());
+					throw new Error(
+						snapshot.purpose === 'replace_media'
+							? m.compose_image_changed()
+							: m.compose_cover_target_changed()
+					);
 				}
 			}
 			const payload = await this.host.restoreComposerHandoff(snapshot, token);
@@ -349,11 +420,22 @@ export class ComposerEditorHandoff {
 			const postContext = this.host.getEditorContentForPost(this.host.posts[targetIndex]);
 			if (!target) return;
 			const current = [...this.media.mediaIdsForPasteTarget(target)];
+			const replaceId = current.find((id) => id === result.constraints.replace_media_id);
+			const replacing = snapshot.purpose === 'replace_media';
+			if (
+				replacing &&
+				(result.purpose !== snapshot.purpose || !replaceId || result.media_ids.length !== 1)
+			) {
+				throw new Error(m.compose_image_changed());
+			}
 			const prepared = await this.media.prepareNewImageIds(result.media_ids, result.workspace_id);
 			if (!prepared || context !== this.media.imagePreparationContext) return;
-			this.media.setPasteTargetMediaIds(target, [...current, ...prepared]);
-			void this.media.generateMissingMediaAltText(prepared, postContext);
-			this.host.scheduleAutoSave();
+			if (replacing && replaceId) {
+				this.media.replaceEditedImage(target, replaceId, prepared[0]);
+			} else {
+				this.media.setPasteTargetMediaIds(target, [...current, ...prepared]);
+				void this.media.generateMissingMediaAltText(prepared, postContext);
+			}
 			this.finishEditorHandoff(token);
 			this.notifyImageEditorReturn(result.media_ids.length);
 		} catch (cause) {

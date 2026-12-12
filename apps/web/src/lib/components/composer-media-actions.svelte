@@ -10,6 +10,9 @@
 		captioningIds: Set<string>;
 		failedCaptionIds: Set<string>;
 		editing: boolean;
+		overlay?: boolean;
+		editBusy?: boolean;
+		onEdit?: () => void;
 		onRemove: () => void;
 		onAltText: (mediaId: string, alt: string) => void;
 		onToggleAlt: () => void;
@@ -23,50 +26,93 @@
 		captioningIds,
 		failedCaptionIds,
 		editing,
+		overlay = false,
+		editBusy = false,
+		onEdit,
 		onRemove,
 		onAltText,
 		onToggleAlt,
 		onRetryCaption,
 		onDoneAlt
 	}: Props = $props();
-</script>
 
-<div class="absolute end-2 top-2 z-10 flex items-center gap-1" data-testid="composer-media-actions">
-	<button
-		type="button"
-		class={[
-			'flex size-11 items-center justify-center rounded-md bg-black/75 text-white shadow-sm backdrop-blur-sm transition-colors hover:bg-black/90 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none md:size-7 [@media(pointer:coarse)]:size-11',
-			altTexts.get(mediaId) ? 'ring-2 ring-primary/80 ring-offset-1 ring-offset-transparent' : ''
-		]}
-		aria-label={captioningIds.has(mediaId)
+	const buttonClass = $derived([
+		'inline-flex size-11 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:size-8 [@media(pointer:coarse)]:size-11',
+		overlay
+			? 'bg-black/75 text-white hover:bg-black/90 focus-visible:ring-white'
+			: 'text-muted-foreground hover:bg-muted hover:text-foreground'
+	]);
+	const altLabel = $derived(
+		captioningIds.has(mediaId)
 			? m.compose_alt_text_generating()
 			: altTexts.get(mediaId)
 				? m.media_alt_text()
-				: m.media_add_alt_text()}
+				: m.media_add_alt_text()
+	);
+</script>
+
+<div
+	class={overlay
+		? 'absolute end-2 top-2 z-10 flex gap-1'
+		: '@container flex flex-wrap items-center justify-end pt-1'}
+	data-testid="composer-media-actions"
+>
+	{#if onEdit}
+		<button
+			type="button"
+			class={[
+				buttonClass,
+				!overlay && 'me-auto text-sm @min-[12rem]:w-auto @min-[12rem]:gap-1.5 @min-[12rem]:px-2'
+			]}
+			aria-label={m.media_edit_image_editor()}
+			title={m.media_edit_image_editor()}
+			disabled={editBusy}
+			onclick={(event) => {
+				event.stopPropagation();
+				onEdit();
+			}}
+		>
+			{#if editBusy}
+				<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
+			{:else}
+				<ThemeIcon role="edit" class="size-4" />
+			{/if}
+			{#if !overlay}<span class="hidden @min-[12rem]:inline">{m.common_edit()}</span>{/if}
+		</button>
+	{/if}
+	<button
+		type="button"
+		class={buttonClass}
+		aria-label={altLabel}
+		title={altLabel}
+		aria-expanded={editing}
 		onclick={(e) => {
 			e.stopPropagation();
 			onToggleAlt();
 		}}
 	>
 		{#if captioningIds.has(mediaId)}
-			<ProtectedIcon
-				icon="loading"
-				class="size-4 animate-spin motion-reduce:animate-none md:size-3.5"
-			/>
+			<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
 		{:else}
-			<ProtectedIcon icon="editor-text" class="size-4 md:size-3.5" />
+			<span
+				class={[
+					'rounded px-0.5 text-[0.625rem] leading-4 font-semibold',
+					altTexts.get(mediaId) ? 'bg-current/10' : 'border border-current/50'
+				]}>{m.compose_alt_short()}</span
+			>
 		{/if}
 	</button>
 	<button
 		type="button"
-		class="flex size-11 items-center justify-center rounded-md bg-black/75 text-white shadow-sm backdrop-blur-sm transition-colors hover:bg-red-600 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none md:size-7 [@media(pointer:coarse)]:size-11"
+		class={[buttonClass, overlay ? 'hover:bg-red-600' : 'hover:text-destructive']}
 		aria-label={m.compose_remove_media()}
+		title={m.compose_remove_media()}
 		onclick={(e) => {
 			e.stopPropagation();
 			onRemove();
 		}}
 	>
-		<ThemeIcon role="close" class="size-4 md:size-3.5" />
+		<ThemeIcon role="close" class="size-4" />
 	</button>
 </div>
 <GridAltEditor

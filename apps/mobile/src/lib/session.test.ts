@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { createRequire } from "node:module";
 import {
   appBootstrapQueryOptions,
@@ -8,61 +8,10 @@ import {
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { synchronizeSession, type SessionSynchronizer } from "./session";
+import { bootstrap as authenticatedBootstrap } from "./testing/bootstrap";
+import { mockSecureStore, SERVER_KEY, TOKEN_KEY, WORKSPACE_KEY } from "./testing/secure-store";
 
-type Deferred<T> = {
-  promise: Promise<T>;
-  resolve: (value: T | PromiseLike<T>) => void;
-};
-
-const storedIdentity = new Map<string, string>();
-const SERVER_KEY = "openpost.server.baseUrl";
-let pendingTokenWrite: { started: Deferred<void>; release: Deferred<void> } | null = null;
-let pendingServerWrite: { started: Deferred<void>; release: Deferred<void> } | null = null;
-let pendingWorkspaceWrite: {
-  operation: "delete" | "set";
-  started: Deferred<void>;
-  release: Deferred<void>;
-} | null = null;
-
-mock.module("expo-secure-store", () => ({
-  getItemAsync: async (key: string) => storedIdentity.get(key) ?? null,
-  setItemAsync: async (key: string, value: string) => {
-    const serverPending = key === SERVER_KEY ? pendingServerWrite : null;
-    if (serverPending) {
-      serverPending.started.resolve();
-      await serverPending.release.promise;
-      if (pendingServerWrite === serverPending) pendingServerWrite = null;
-    }
-    const pending = key === "openpost.auth.token" ? pendingTokenWrite : null;
-    if (pending) {
-      pendingTokenWrite = null;
-      pending.started.resolve();
-      await pending.release.promise;
-    }
-    const workspacePending =
-      key === "openpost.workspace.id" && pendingWorkspaceWrite?.operation === "set"
-        ? pendingWorkspaceWrite
-        : null;
-    if (workspacePending) {
-      pendingWorkspaceWrite = null;
-      workspacePending.started.resolve();
-      await workspacePending.release.promise;
-    }
-    storedIdentity.set(key, value);
-  },
-  deleteItemAsync: async (key: string) => {
-    const pending =
-      key === "openpost.workspace.id" && pendingWorkspaceWrite?.operation === "delete"
-        ? pendingWorkspaceWrite
-        : null;
-    if (pending) {
-      pendingWorkspaceWrite = null;
-      pending.started.resolve();
-      await pending.release.promise;
-    }
-    storedIdentity.delete(key);
-  },
-}));
+const { values: storedIdentity, pause } = mockSecureStore();
 
 const { getServer, setServer } = await import("./server");
 const { getToken, getWorkspaceId, loadToken, loadWorkspaceId } = await import("./api/token-store");
@@ -93,15 +42,6 @@ describe("authenticated session bootstrap", () => {
     }
   });
 
-  afterEach(() => {
-    pendingTokenWrite?.release.resolve();
-    pendingServerWrite?.release.resolve();
-    pendingWorkspaceWrite?.release.resolve();
-    pendingTokenWrite = null;
-    pendingServerWrite = null;
-    pendingWorkspaceWrite = null;
-  });
-
   test("reuses a fresh bootstrap result for the same session and preference", async () => {
     const queryClient = new QueryClient();
     const state = synchronizer(queryClient, { bootstrap: bootstrap() });
@@ -116,8 +56,8 @@ describe("authenticated session bootstrap", () => {
   test("keeps a shared bootstrap request alive when one synchronization caller aborts", async () => {
     const queryClient = new QueryClient();
     const result = bootstrap();
-    const requestStarted = deferred<void>();
-    const releaseRequest = deferred<AppBootstrap>();
+    const requestStarted = Promise.withResolvers<void>();
+    const releaseRequest = Promise.withResolvers<AppBootstrap>();
     let requestCount = 0;
     const readAppBootstrap = async () => {
       requestCount += 1;
@@ -180,13 +120,7 @@ describe("authenticated session bootstrap", () => {
   test("clears auth only for an explicit anonymous result", async () => {
     const queryClient = new QueryClient();
     const state = synchronizer(queryClient, {
-      bootstrap: {
-        authenticated: false,
-        selected_workspace_id: null,
-        selected_workspace_settings: null,
-        user: null,
-        workspaces: [],
-      },
+      bootstrap: { ...bootstrap(null), authenticated: false },
     });
 
     const session = await synchronizeSession(state.dependencies, new AbortController().signal);
@@ -200,12 +134,7 @@ describe("authenticated session bootstrap", () => {
   test("preserves auth for zero Workspaces and SSO-blocked settings", async () => {
     const queryClient = new QueryClient();
     const empty = synchronizer(queryClient, {
-      bootstrap: {
-        ...bootstrap(),
-        selected_workspace_id: null,
-        selected_workspace_settings: null,
-        workspaces: [],
-      },
+      bootstrap: bootstrap(null),
     });
 
     const emptySession = await synchronizeSession(empty.dependencies, new AbortController().signal);
@@ -260,25 +189,23 @@ describe("authenticated session bootstrap", () => {
   test("does not persist or seed a session captured during a pending server change", async () => {
     await setServer("https://pending-session-old.example.com");
     await hydrateStoredIdentity("token-old", "workspace-old");
-    const serverStarted = deferred<void>();
-    const releaseServer = deferred<void>();
-    pendingServerWrite = { started: serverStarted, release: releaseServer };
+    const serverPause = pause({ kind: "set", key: SERVER_KEY });
     const serverTransition = setServer("https://pending-session-new.example.com");
-    await serverStarted.promise;
+    await serverPause.started;
     const client = new QueryClient();
 
     const synchronizationOutcome = await synchronizeSession(
-      actualSynchronizer(client, bootstrapFor("workspace-new")),
+      actualSynchronizer(client, bootstrap("workspace-new")),
       new AbortController().signal,
     ).then(
       () => "ready",
       (cause: unknown) => (cause instanceof Error ? cause.name : "unknown-error"),
     );
-    releaseServer.resolve();
+    serverPause.release();
     await serverTransition;
 
     expect(synchronizationOutcome).toBe("AbortError");
-    expect(storedIdentity.has("openpost.workspace.id")).toBe(false);
+    expect(storedIdentity.has(WORKSPACE_KEY)).toBe(false);
     expect(getWorkspaceId()).toBeNull();
     expect(client.getQueryData(openPostBootstrapQueryKeys.workspaces())).toBeUndefined();
     client.clear();
@@ -287,23 +214,12 @@ describe("authenticated session bootstrap", () => {
   test("does not clear a newer token when an old bootstrap reports anonymous", async () => {
     await setServer("https://anonymous-bootstrap.example.com");
     await hydrateStoredIdentity("token-old", "workspace-old");
-    const bootstrapStarted = deferred<void>();
-    const releaseBootstrap = deferred<AppBootstrap>();
+    const bootstrapStarted = Promise.withResolvers<void>();
+    const releaseBootstrap = Promise.withResolvers<AppBootstrap>();
     const client = new QueryClient();
     const synchronization = synchronizeSession(
       {
-        queryClient: client,
-        getServer: () => ({
-          baseUrl: "https://anonymous-bootstrap.example.com",
-          isHosted: false,
-          headers: [],
-        }),
-        getToken,
-        getWorkspaceId,
-        captureIdentity: captureApiRequestIdentity,
-        identityIsCurrent: apiRequestIdentityIsCurrent,
-        commitWorkspaceId: commitWorkspaceIdForIdentity,
-        clearToken: clearTokenForIdentity,
+        ...actualSynchronizer(client, bootstrap(null)),
         readAppBootstrap: async () => {
           bootstrapStarted.resolve();
           return releaseBootstrap.promise;
@@ -312,24 +228,16 @@ describe("authenticated session bootstrap", () => {
       new AbortController().signal,
     );
     await bootstrapStarted.promise;
-    const tokenWriteStarted = deferred<void>();
-    const releaseTokenWrite = deferred<void>();
-    pendingTokenWrite = { started: tokenWriteStarted, release: releaseTokenWrite };
+    const tokenWritePause = pause({ kind: "set", key: TOKEN_KEY });
     const newerLogin = commitTokenForIdentity("token-new", captureApiRequestIdentity());
-    await tokenWriteStarted.promise;
-    releaseBootstrap.resolve({
-      authenticated: false,
-      selected_workspace_id: null,
-      selected_workspace_settings: null,
-      user: null,
-      workspaces: [],
-    });
-    releaseTokenWrite.resolve();
+    await tokenWritePause.started;
+    releaseBootstrap.resolve({ ...bootstrap(null), authenticated: false });
+    tokenWritePause.release();
 
     expect(await newerLogin).toBe(true);
     await expect(synchronization).rejects.toMatchObject({ name: "AbortError" });
     expect(getToken()).toBe("token-new");
-    expect(storedIdentity.get("openpost.auth.token")).toBe("token-new");
+    expect(storedIdentity.get(TOKEN_KEY)).toBe("token-new");
     expect(client.getQueryData(openPostBootstrapQueryKeys.workspaces())).toBeUndefined();
     client.clear();
   });
@@ -337,26 +245,20 @@ describe("authenticated session bootstrap", () => {
   test("does not seed or overwrite a Workspace while a newer selection is pending", async () => {
     await setServer("https://workspace-pending-bootstrap.example.com");
     await hydrateStoredIdentity("token-old", "workspace-old");
-    const selectionStarted = deferred<void>();
-    const releaseSelection = deferred<void>();
-    pendingWorkspaceWrite = {
-      operation: "set",
-      started: selectionStarted,
-      release: releaseSelection,
-    };
+    const selectionPause = pause({ kind: "set", key: WORKSPACE_KEY });
     const selecting = commitWorkspaceIdForIdentity("workspace-new", captureApiRequestIdentity());
-    await selectionStarted.promise;
+    await selectionPause.started;
     const client = new QueryClient();
 
     const synchronization = synchronizeSession(
-      actualSynchronizer(client, bootstrapFor("workspace-old")),
+      actualSynchronizer(client, bootstrap("workspace-old")),
       new AbortController().signal,
     );
-    releaseSelection.resolve();
+    selectionPause.release();
 
     await expect(synchronization).rejects.toMatchObject({ name: "AbortError" });
     expect(await selecting).toBe(true);
-    expect(storedIdentity.get("openpost.workspace.id")).toBe("workspace-new");
+    expect(storedIdentity.get(WORKSPACE_KEY)).toBe("workspace-new");
     expect(getWorkspaceId()).toBe("workspace-new");
     expect(client.getQueryData(openPostBootstrapQueryKeys.workspaces())).toBeUndefined();
     client.clear();
@@ -366,58 +268,33 @@ describe("authenticated session bootstrap", () => {
     { name: "overwrite", operation: "set" as const, selectedWorkspaceId: "workspace-new" },
     { name: "clear", operation: "delete" as const, selectedWorkspaceId: null },
   ]) {
-    test(`does not ${scenario.name} the Workspace after its server changes mid-write`, async () => {
-      await setServer("https://old-bootstrap.example.com");
-      await hydrateStoredIdentity("token-old", "workspace-old");
-      const started = deferred<void>();
-      const release = deferred<void>();
-      pendingWorkspaceWrite = { operation: scenario.operation, started, release };
-      const client = new QueryClient();
-      const synchronization = synchronizeSession(
-        actualSynchronizer(client, bootstrapFor(scenario.selectedWorkspaceId)),
-        new AbortController().signal,
-      );
+    for (const change of ["server", "token"] as const) {
+      test(`does not ${scenario.name} the Workspace after a ${change} change queues mid-write`, async () => {
+        await setServer(`https://${change}-bootstrap.example.com`);
+        await hydrateStoredIdentity("token-old", "workspace-old");
+        const paused = pause({ kind: scenario.operation, key: WORKSPACE_KEY });
+        const client = new QueryClient();
+        const synchronization = synchronizeSession(
+          actualSynchronizer(client, bootstrap(scenario.selectedWorkspaceId)),
+          new AbortController().signal,
+        );
 
-      await started.promise;
-      const serverChange = setServer("https://new-bootstrap.example.com");
-      release.resolve();
+        await paused.started;
+        const transition =
+          change === "server"
+            ? setServer("https://new-bootstrap.example.com")
+            : commitTokenForIdentity("token-new", captureApiRequestIdentity());
+        paused.release();
 
-      await expect(synchronization).rejects.toMatchObject({ name: "AbortError" });
-      await serverChange;
-      expect(storedIdentity.has("openpost.workspace.id")).toBe(false);
-      expect(getWorkspaceId()).toBeNull();
-      expect(client.getQueryData(openPostBootstrapQueryKeys.workspaces())).toBeUndefined();
-      client.clear();
-    });
-  }
-
-  for (const scenario of [
-    { name: "overwrite", operation: "set" as const, selectedWorkspaceId: "workspace-new" },
-    { name: "clear", operation: "delete" as const, selectedWorkspaceId: null },
-  ]) {
-    test(`does not ${scenario.name} the Workspace after a token change queues mid-write`, async () => {
-      await setServer("https://token-bootstrap.example.com");
-      await hydrateStoredIdentity("token-old", "workspace-old");
-      const started = deferred<void>();
-      const release = deferred<void>();
-      pendingWorkspaceWrite = { operation: scenario.operation, started, release };
-      const client = new QueryClient();
-      const synchronization = synchronizeSession(
-        actualSynchronizer(client, bootstrapFor(scenario.selectedWorkspaceId)),
-        new AbortController().signal,
-      );
-
-      await started.promise;
-      const newerLogin = commitTokenForIdentity("token-new", captureApiRequestIdentity());
-      release.resolve();
-
-      await expect(synchronization).rejects.toMatchObject({ name: "AbortError" });
-      expect(await newerLogin).toBe(true);
-      expect(storedIdentity.has("openpost.workspace.id")).toBe(false);
-      expect(getWorkspaceId()).toBeNull();
-      expect(client.getQueryData(openPostBootstrapQueryKeys.workspaces())).toBeUndefined();
-      client.clear();
-    });
+        await expect(synchronization).rejects.toMatchObject({ name: "AbortError" });
+        const result = await transition;
+        if (change === "token") expect(result).toBe(true);
+        expect(storedIdentity.has(WORKSPACE_KEY)).toBe(false);
+        expect(getWorkspaceId()).toBeNull();
+        expect(client.getQueryData(openPostBootstrapQueryKeys.workspaces())).toBeUndefined();
+        client.clear();
+      });
+    }
   }
 });
 
@@ -476,65 +353,17 @@ function synchronizer(
   return state;
 }
 
-function bootstrap(): AppBootstrap {
-  return {
-    authenticated: true,
-    selected_workspace_id: "workspace-1",
-    selected_workspace_settings: {
-      avatar_url: "",
-      approver_review_only: false,
-      color: "#000000",
-      media_cleanup_days: 14,
-      name: "Workspace",
-      random_delay_minutes: 0,
-      require_client_review: false,
-      slot_end_hour: 17,
-      slot_interval_minutes: 60,
-      slot_start_hour: 9,
-      timezone: "UTC",
-      week_start: 1,
-    },
-    user: null,
-    workspaces: [
-      {
-        avatar_url: "",
-        can_edit: true,
-        can_connect: true,
-        can_approve: true,
-        review_only_access: false,
-        color: "#000000",
-        created_at: "2026-09-01T00:00:00Z",
-        id: "workspace-1",
-        name: "Workspace",
-        organization_id: "organization-1",
-        organization_name: "Organization",
-        organization_role: "owner",
-        role: "admin",
-        sso_authenticated: true,
-        sso_identity_linked: true,
-        sso_required: false,
-      },
-    ],
-  };
-}
-
-function bootstrapFor(selectedWorkspaceId: string | null): AppBootstrap {
-  if (!selectedWorkspaceId) {
+function bootstrap(workspaceId: string | null = "workspace-1"): AppBootstrap {
+  if (workspaceId === null) {
     return {
-      ...bootstrap(),
+      authenticated: true,
       selected_workspace_id: null,
       selected_workspace_settings: null,
+      user: null,
       workspaces: [],
     };
   }
-  const result = bootstrap();
-  const workspace = { ...result.workspaces[0], id: selectedWorkspaceId };
-  return {
-    ...result,
-    selected_workspace_id: selectedWorkspaceId,
-    selected_workspace_settings: { ...result.selected_workspace_settings!, name: workspace.name },
-    workspaces: [workspace],
-  };
+  return { ...authenticatedBootstrap(workspaceId), user: null };
 }
 
 function actualSynchronizer(queryClient: QueryClient, result: AppBootstrap): SessionSynchronizer {
@@ -552,18 +381,8 @@ function actualSynchronizer(queryClient: QueryClient, result: AppBootstrap): Ses
 }
 
 async function hydrateStoredIdentity(token: string, workspaceId: string): Promise<void> {
-  storedIdentity.delete("openpost.auth.token");
-  storedIdentity.delete("openpost.workspace.id");
-  storedIdentity.set("openpost.auth.token", token);
-  storedIdentity.set("openpost.workspace.id", workspaceId);
+  storedIdentity.set(TOKEN_KEY, token);
+  storedIdentity.set(WORKSPACE_KEY, workspaceId);
   await loadToken();
   await loadWorkspaceId();
-}
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: Deferred<T>["resolve"];
-  const promise = new Promise<T>((nextResolve) => {
-    resolve = nextResolve;
-  });
-  return { promise, resolve };
 }

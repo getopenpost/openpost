@@ -1,26 +1,6 @@
-import {
-  createOpenPostQueryError,
-  OpenPostQueryError,
-  openPostBootstrapQueryKeys,
-  openPostQueryKeys,
-  openPostWorkspaceKey,
-  publicationRefreshKeys,
-  shouldRetryQuery,
-  type ActivityPublicationBucket,
-  type PublicationRefreshRequest,
-  type QueryPage,
-} from "@openpost/query-catalog";
+import { openPostQueryKeys, type ActivityPublicationBucket } from "@openpost/query-catalog";
 
-export {
-  createOpenPostQueryError,
-  OpenPostQueryError,
-  publicationRefreshKeys,
-  shouldRetryQuery,
-  type PublicationRefreshRequest,
-};
-
-export type PublicationActivity = ActivityPublicationBucket;
-export type PublicationFreshness = "standard" | "live";
+export type { ActivityPublicationBucket as PublicationActivity } from "@openpost/query-catalog";
 
 export const mobileQueryDimensions = {
   publicationPage: { limit: 100 },
@@ -28,26 +8,12 @@ export const mobileQueryDimensions = {
 } as const;
 
 export const queryKeys = {
-  workspaces: openPostBootstrapQueryKeys.workspaces,
-  workspace: openPostWorkspaceKey,
-  publications: openPostQueryKeys.publications.all,
-  publicationLists: openPostQueryKeys.publications.list,
-  publicationActivity: (
-    workspaceId: string,
-    activity: PublicationActivity,
-    page: QueryPage = mobileQueryDimensions.publicationPage,
-  ) => openPostQueryKeys.publications.activity(workspaceId, activity, page),
-  calendar: openPostQueryKeys.calendar.all,
-  calendarRange: (workspaceId: string, from: string, before: string) =>
-    openPostQueryKeys.calendar.range(
+  publicationActivity: (workspaceId: string, activity: ActivityPublicationBucket) =>
+    openPostQueryKeys.publications.activity(
       workspaceId,
-      from,
-      before,
-      mobileQueryDimensions.calendarLimit,
+      activity,
+      mobileQueryDimensions.publicationPage,
     ),
-  publication: openPostQueryKeys.publications.detail,
-  accounts: openPostQueryKeys.accounts,
-  socialSets: openPostQueryKeys.socialSets,
 };
 
 export function networkStateIsOnline(state: {

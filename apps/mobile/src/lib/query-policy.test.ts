@@ -1,23 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import { onlineManager, QueryClient, QueryObserver } from "@tanstack/react-query";
-import { openPostQueryPolicy, queryStaleTime, type QueryPageResult } from "@openpost/query-catalog";
-
-import {
-  capturePublicationListCacheContext,
-  cacheCreatedPublication,
-  cachePublicationDetails,
-  findCachedPublication,
-  invalidatePublicationData,
-  requirePublicationWorkspace,
-  type Publication,
-} from "./query-cache";
 import {
   createOpenPostQueryError,
-  networkStateIsOnline,
   OpenPostQueryError,
-  queryKeys,
-  shouldRetryQuery,
-} from "./query-policy";
+  openPostQueryKeys,
+  openPostQueryPolicy,
+  queryStaleTime,
+  type QueryPageResult,
+} from "@openpost/query-catalog";
+
+import {
+  cacheCreatedPublication,
+  findCachedPublication,
+  invalidatePublicationData,
+  type Publication,
+} from "./query-cache";
+import { networkStateIsOnline, queryKeys } from "./query-policy";
 import {
   captureWorkspaceQueryScope,
   getQueryActorRevision,
@@ -34,20 +32,6 @@ import {
 const standardQueryPolicy = openPostQueryPolicy(queryStaleTime);
 
 describe("mobile query policy", () => {
-  test("retries one transient read but not cancelled or ordinary client failures", () => {
-    expect(shouldRetryQuery(0, new TypeError("Network request failed"))).toBe(true);
-    expect(shouldRetryQuery(0, new OpenPostQueryError("timeout", { status: 408 }))).toBe(true);
-    expect(shouldRetryQuery(0, new OpenPostQueryError("early", { status: 425 }))).toBe(true);
-    expect(shouldRetryQuery(0, new OpenPostQueryError("limited", { status: 429 }))).toBe(true);
-    expect(shouldRetryQuery(0, new OpenPostQueryError("busy", { status: 503 }))).toBe(true);
-    expect(shouldRetryQuery(1, new TypeError("Network request failed"))).toBe(false);
-    expect(shouldRetryQuery(0, new OpenPostQueryError("invalid", { status: 400 }))).toBe(false);
-    expect(shouldRetryQuery(0, new OpenPostQueryError("invalid", { status: 600 }))).toBe(false);
-    expect(shouldRetryQuery(0, new Error("unexpected application error"))).toBe(false);
-    expect(shouldRetryQuery(0, "unexpected application error")).toBe(false);
-    expect(shouldRetryQuery(0, new DOMException("cancelled", "AbortError"))).toBe(false);
-  });
-
   test("keeps status and server problem detail on query failures", () => {
     const problem = { detail: "  The post is no longer available.  " };
     const error = createOpenPostQueryError(404, problem, "Could not load post");
@@ -82,10 +66,7 @@ describe("publication cache handoff", () => {
     const created = publication("publication-2", "draft");
     let calls = 0;
     let firstRequestSignal: AbortSignal | undefined;
-    let markStarted: () => void = () => {};
-    const started = new Promise<void>((resolve) => {
-      markStarted = resolve;
-    });
+    const started = Promise.withResolvers<void>();
 
     client.setQueryData(draftKey, publicationPage(existing), { updatedAt: 1 });
     await client.cancelQueries({ queryKey: draftKey, exact: true });
@@ -97,7 +78,7 @@ describe("publication cache handoff", () => {
         calls += 1;
         if (calls > 1) return Promise.resolve(publicationPage(created, existing));
         firstRequestSignal = signal;
-        markStarted();
+        started.resolve();
         return new Promise<QueryPageResult<Publication>>((_, reject) => {
           signal.addEventListener(
             "abort",
@@ -109,7 +90,7 @@ describe("publication cache handoff", () => {
     });
     const unsubscribe = observer.subscribe(() => undefined);
 
-    await started;
+    await started.promise;
     await client.cancelQueries({ queryKey: draftKey, exact: true });
     cacheCreatedPublication(client, "workspace-1", created);
     await invalidatePublicationData(client, {
@@ -130,7 +111,7 @@ describe("publication cache handoff", () => {
     const client = new QueryClient();
     const scheduled = publication("publication-1", "scheduled");
     client.setQueryData(
-      queryKeys.calendarRange("workspace-1", "2026-09-01", "2026-10-01"),
+      openPostQueryKeys.calendar.range("workspace-1", "2026-09-01", "2026-10-01", 200),
       [scheduled],
       { updatedAt: 1234 },
     );
@@ -151,59 +132,6 @@ describe("publication cache handoff", () => {
     });
     expect(findCachedPublication(client, "workspace-2", scheduled.id)).toBeUndefined();
     client.clear();
-  });
-
-  test("reconciles the original Workspace after only the selection changes", () => {
-    const client = new QueryClient();
-    const staleScope = captureWorkspaceQueryScope("workspace-1");
-    const listContext = capturePublicationListCacheContext(client, "workspace-1");
-    markQuerySessionChanged();
-
-    cachePublicationDetails(
-      client,
-      staleScope,
-      [publication("publication-1", "draft")],
-      listContext,
-    );
-
-    expect(
-      client.getQueryData<Publication>(queryKeys.publication("workspace-1", "publication-1")),
-    ).toEqual(publication("publication-1", "draft"));
-    expect(queryActorScopeIsCurrent(staleScope)).toBe(true);
-    expect(querySessionIsCurrent(staleScope)).toBe(false);
-  });
-
-  test("does not seed detail data after the authenticated actor changes", () => {
-    const client = new QueryClient();
-    const staleScope = captureWorkspaceQueryScope("workspace-1");
-    const listContext = capturePublicationListCacheContext(client, "workspace-1");
-    markQueryActorChanged();
-
-    cachePublicationDetails(
-      client,
-      staleScope,
-      [publication("publication-1", "draft")],
-      listContext,
-    );
-
-    expect(
-      client.getQueryData(queryKeys.publication("workspace-1", "publication-1")),
-    ).toBeUndefined();
-    expect(queryActorScopeIsCurrent(staleScope)).toBe(false);
-  });
-
-  test("rejects a publication before it can poison another Workspace partition", () => {
-    const publicationFromAnotherWorkspace = publication("publication-1", "draft", "workspace-2");
-
-    expect(() =>
-      requirePublicationWorkspace(publicationFromAnotherWorkspace, "workspace-1"),
-    ).toThrow("This post is not in the selected workspace");
-    try {
-      requirePublicationWorkspace(publicationFromAnotherWorkspace, "workspace-1");
-    } catch (error) {
-      expect(error).toBeInstanceOf(OpenPostQueryError);
-      expect((error as OpenPostQueryError).status).toBe(404);
-    }
   });
 });
 
@@ -234,14 +162,14 @@ describe("query session scope", () => {
   });
 });
 
-function publication(
-  id: string,
-  status: string,
-  workspaceId = "workspace-1",
-  revision = 1,
-  updatedAt = "2026-09-01T12:00:00Z",
-): Publication {
-  return { id, revision, status, updated_at: updatedAt, workspace_id: workspaceId } as Publication;
+function publication(id: string, status: string): Publication {
+  return {
+    id,
+    revision: 1,
+    status,
+    updated_at: "2026-09-01T12:00:00Z",
+    workspace_id: "workspace-1",
+  } as Publication;
 }
 
 function publicationPage(...items: Publication[]): QueryPageResult<Publication> {

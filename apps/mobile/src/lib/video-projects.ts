@@ -1,5 +1,3 @@
-import { getServer } from "./server";
-import { serverHeadersForUrl } from "./server-headers";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Network from "expo-network";
 import { File } from "expo-file-system";
@@ -9,10 +7,14 @@ import {
   createCapturedVideoProjectDocument,
   type ProjectAssetPreparation,
 } from "@openpost/video-project";
-import { videoProjectSummariesQueryOptions, videoProjectQueryKeys } from "@openpost/query-catalog";
+import {
+  videoProjectSummariesQueryOptions,
+  videoProjectQueryKeys,
+  type VideoProjectSummary,
+} from "@openpost/query-catalog";
 
 import { api, errorMessage } from "./api/client";
-import { uploadMultipartFile } from "./media-multipart-upload";
+import { uploadSessionFile } from "./media";
 import { mobileQueryAPI } from "./query-api";
 import { queryClient } from "./query-client";
 import { videoProjectUploadAvailability } from "./video-project-upload-policy";
@@ -21,13 +23,10 @@ import { getAllowCellularVideoUploads } from "./video-project-upload-preferences
 const CAPTURE_QUEUE_DIRECTORY = `${FileSystem.documentDirectory ?? ""}video-project-captures`;
 const CAPTURE_QUEUE_FILE = `${CAPTURE_QUEUE_DIRECTORY}/queue.json`;
 
-export type MobileVideoProject = {
-  id: string;
-  name: string;
-  sync_status: "pending" | "uploading" | "saving" | "synced" | "needs_attention";
-  attention_reason?: string;
-  updated_at: string;
-};
+export type MobileVideoProject = Pick<
+  VideoProjectSummary,
+  "id" | "name" | "sync_status" | "attention_reason" | "updated_at"
+>;
 
 export type VideoCaptureAsset = {
   uri: string;
@@ -230,38 +229,14 @@ async function uploadCapture(capture: PendingCapture): Promise<void> {
   if (session.error || !session.data) {
     throw new Error(await errorMessage(session.response, "Could not start Project Asset upload"));
   }
-  if (
-    !session.data.deduped &&
-    session.data.upload.mode === "multipart" &&
-    session.data.upload.multipart
-  ) {
-    await uploadMultipartFile({
-      client,
-      workspaceId: capture.workspaceId,
-      sessionId: session.data.media_id,
-      fileUri: capture.uri,
-      size: capture.size,
-      plan: session.data.upload.multipart,
-    });
-  } else if (!session.data.deduped) {
-    const server = getServer();
-    const proxyHeaders = serverHeadersForUrl(
-      session.data.upload.url,
-      server?.baseUrl ?? "",
-      server?.headers ?? [],
-    );
-    const uploaded = await FileSystem.uploadAsync(session.data.upload.url, capture.uri, {
-      httpMethod: session.data.upload.method.toUpperCase() as "PUT" | "POST",
-      uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
-      followRedirects: Object.keys(proxyHeaders).length === 0,
-      headers: {
-        ...session.data.upload.headers,
-        ...proxyHeaders,
-      },
-    });
-    if (uploaded.status < 200 || uploaded.status >= 300)
-      throw new Error(`Project Asset upload failed (${uploaded.status})`);
-  }
+  await uploadSessionFile(
+    client,
+    capture.workspaceId,
+    session.data,
+    capture.uri,
+    capture.size,
+    "Project Asset upload failed",
+  );
   const complete = await client.POST("/media/upload-session/{id}/complete", {
     params: { path: { id: session.data.media_id } },
     body: { workspace_id: capture.workspaceId },

@@ -1,54 +1,13 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 
-type Deferred<T> = {
-  promise: Promise<T>;
-  resolve: (value: T | PromiseLike<T>) => void;
-};
+import {
+  mockSecureStore,
+  TOKEN_KEY,
+  WORKSPACE_KEY,
+  TRANSACTION_KEY,
+} from "../testing/secure-store";
 
-type StoreOperation = {
-  kind: "delete" | "set";
-  key: string;
-  value?: string;
-};
-
-const TOKEN_KEY = "openpost.auth.token";
-const WORKSPACE_KEY = "openpost.workspace.id";
-const TRANSACTION_KEY = "openpost.identity.pending";
-const values = new Map<string, string>();
-let pendingRead: {
-  key: string;
-  value: string | null;
-  started: Deferred<void>;
-  release: Deferred<void>;
-} | null = null;
-let pendingWrite: (StoreOperation & { started: Deferred<void>; release: Deferred<void> }) | null =
-  null;
-let failingWrites: StoreOperation[] = [];
-
-const secureStore = {
-  getItemAsync: async (key: string) => {
-    const pending = pendingRead?.key === key ? pendingRead : null;
-    if (pending) {
-      pendingRead = null;
-      pending.started.resolve();
-      await pending.release.promise;
-      return pending.value;
-    }
-    return values.get(key) ?? null;
-  },
-  setItemAsync: async (key: string, value: string) => {
-    await pauseWrite({ kind: "set", key, value });
-    failWrite({ kind: "set", key, value });
-    values.set(key, value);
-  },
-  deleteItemAsync: async (key: string) => {
-    await pauseWrite({ kind: "delete", key });
-    failWrite({ kind: "delete", key });
-    values.delete(key);
-  },
-};
-
-mock.module("expo-secure-store", () => secureStore);
+const { values, secureStore, pause, failWrite } = mockSecureStore();
 
 const { setServer } = await import("../server");
 const { createIdentityStore } = await import("../identity-store");
@@ -72,21 +31,10 @@ const {
 
 describe("token and Workspace persistence", () => {
   beforeEach(async () => {
-    pendingRead = null;
-    pendingWrite = null;
-    failingWrites = [];
     values.clear();
     await loadToken();
     await loadWorkspaceId();
     await setServer("https://identity.example.com");
-  });
-
-  afterEach(() => {
-    pendingRead?.release.resolve();
-    pendingWrite?.release.resolve();
-    pendingRead = null;
-    pendingWrite = null;
-    failingWrites = [];
   });
 
   test("publishes token changes only after both keys are durable", async () => {
@@ -122,7 +70,7 @@ describe("token and Workspace persistence", () => {
 
   test("repairs the token when clearing the Workspace key fails", async () => {
     await hydrate("token-old", "workspace-old");
-    failingWrites.push({ kind: "delete", key: WORKSPACE_KEY });
+    failWrite({ kind: "delete", key: WORKSPACE_KEY });
 
     await expect(commitTokenForIdentity("token-new", captureApiRequestIdentity())).rejects.toThrow(
       "SecureStore write failed",
@@ -136,7 +84,7 @@ describe("token and Workspace persistence", () => {
 
   test("does not write identity keys when the session marker cannot become durable", async () => {
     await hydrate("token-old", "workspace-old");
-    failingWrites.push({ kind: "set", key: TRANSACTION_KEY, value: "session" });
+    failWrite({ kind: "set", key: TRANSACTION_KEY, value: "session" });
 
     await expect(commitTokenForIdentity("token-new", captureApiRequestIdentity())).rejects.toThrow(
       "SecureStore write failed",
@@ -151,7 +99,7 @@ describe("token and Workspace persistence", () => {
     values.set(TOKEN_KEY, "token-residue");
     values.set(WORKSPACE_KEY, "workspace-residue");
     values.set(TRANSACTION_KEY, "session");
-    failingWrites.push({ kind: "delete", key: TOKEN_KEY });
+    failWrite({ kind: "delete", key: TOKEN_KEY });
 
     expect(await commitTokenForIdentity("token-retry", captureApiRequestIdentity())).toBe(false);
 
@@ -169,19 +117,12 @@ describe("token and Workspace persistence", () => {
     values.set(TOKEN_KEY, "token-residue");
     values.set(WORKSPACE_KEY, "workspace-residue");
     values.set(TRANSACTION_KEY, "session");
-    const started = deferred<void>();
-    const release = deferred<void>();
-    pendingRead = {
-      key: TRANSACTION_KEY,
-      value: "session",
-      started,
-      release,
-    };
+    const paused = pause({ kind: "get", key: TRANSACTION_KEY, value: "session" });
 
     const loading = loadToken();
-    await started.promise;
+    await paused.started;
     const committing = commitTokenForIdentity("token-retry", captureApiRequestIdentity());
-    release.resolve();
+    paused.release();
 
     expect(await loading).toBeNull();
     expect(await committing).toBe(false);
@@ -192,23 +133,15 @@ describe("token and Workspace persistence", () => {
 
   test("clears the Workspace before a replacement token can become durable", async () => {
     await hydrate("token-old", "workspace-old");
-    const started = deferred<void>();
-    const release = deferred<void>();
-    pendingWrite = {
-      kind: "set",
-      key: TOKEN_KEY,
-      value: "token-new",
-      started,
-      release,
-    };
+    const paused = pause({ kind: "set", key: TOKEN_KEY, value: "token-new" });
 
     const committing = commitTokenForIdentity("token-new", captureApiRequestIdentity());
-    await started.promise;
+    await paused.started;
 
     expect(values.get(TOKEN_KEY)).toBe("token-old");
     expect(values.has(WORKSPACE_KEY)).toBe(false);
     expect(values.get(TRANSACTION_KEY)).toBe("session");
-    release.resolve();
+    paused.release();
 
     expect(await committing).toBe(true);
     expect(values.get(TOKEN_KEY)).toBe("token-new");
@@ -218,18 +151,16 @@ describe("token and Workspace persistence", () => {
 
   test("keeps the session marker until a replacement token is ready to publish", async () => {
     await hydrate("token-old", "workspace-old");
-    const started = deferred<void>();
-    const release = deferred<void>();
-    pendingWrite = { kind: "delete", key: TRANSACTION_KEY, started, release };
+    const paused = pause({ kind: "delete", key: TRANSACTION_KEY });
 
     const committing = commitTokenForIdentity("token-new", captureApiRequestIdentity());
-    await started.promise;
+    await paused.started;
 
     expect(values.get(TOKEN_KEY)).toBe("token-new");
     expect(values.has(WORKSPACE_KEY)).toBe(false);
     expect(values.get(TRANSACTION_KEY)).toBe("session");
     expect(getToken()).toBe("token-old");
-    release.resolve();
+    paused.release();
 
     expect(await committing).toBe(true);
     expect(values.has(TRANSACTION_KEY)).toBe(false);
@@ -238,14 +169,12 @@ describe("token and Workspace persistence", () => {
 
   test("does not publish or restore a token across a server intent during marker deletion", async () => {
     await hydrate("token-old", "workspace-old");
-    const started = deferred<void>();
-    const release = deferred<void>();
-    pendingWrite = { kind: "delete", key: TRANSACTION_KEY, started, release };
+    const paused = pause({ kind: "delete", key: TRANSACTION_KEY });
 
     const committing = commitTokenForIdentity("token-stale", captureApiRequestIdentity());
-    await started.promise;
+    await paused.started;
     const changingServer = setServer("https://replacement-during-token-marker.example.com");
-    release.resolve();
+    paused.release();
 
     expect(await committing).toBe(false);
     await changingServer;
@@ -261,7 +190,7 @@ describe("token and Workspace persistence", () => {
 
   test("fails closed when the committed session marker cannot be cleared", async () => {
     await hydrate("token-old", "workspace-old");
-    failingWrites.push({ kind: "delete", key: TRANSACTION_KEY });
+    failWrite({ kind: "delete", key: TRANSACTION_KEY });
 
     await expect(commitTokenForIdentity("token-new", captureApiRequestIdentity())).rejects.toThrow(
       "SecureStore write failed",
@@ -276,15 +205,7 @@ describe("token and Workspace persistence", () => {
 
   test("keeps the session marker through a superseded token rollback", async () => {
     await hydrate("token-old", "workspace-old");
-    const tokenStarted = deferred<void>();
-    const releaseToken = deferred<void>();
-    pendingWrite = {
-      kind: "set",
-      key: TOKEN_KEY,
-      value: "token-stale",
-      started: tokenStarted,
-      release: releaseToken,
-    };
+    const tokenPause = pause({ kind: "set", key: TOKEN_KEY, value: "token-stale" });
 
     let identityIsCurrent = true;
     const staleCommit = commitTokenIfCurrent(
@@ -293,24 +214,20 @@ describe("token and Workspace persistence", () => {
       getTokenMutationRevision(),
       () => identityIsCurrent,
     );
-    await tokenStarted.promise;
+    await tokenPause.started;
     identityIsCurrent = false;
-    const workspaceRestoreStarted = deferred<void>();
-    const releaseWorkspaceRestore = deferred<void>();
-    pendingWrite = {
+    const workspaceRestorePause = pause({
       kind: "set",
       key: WORKSPACE_KEY,
       value: "workspace-old",
-      started: workspaceRestoreStarted,
-      release: releaseWorkspaceRestore,
-    };
-    releaseToken.resolve();
-    await workspaceRestoreStarted.promise;
+    });
+    tokenPause.release();
+    await workspaceRestorePause.started;
 
     expect(values.get(TOKEN_KEY)).toBe("token-old");
     expect(values.has(WORKSPACE_KEY)).toBe(false);
     expect(values.get(TRANSACTION_KEY)).toBe("session");
-    releaseWorkspaceRestore.resolve();
+    workspaceRestorePause.release();
 
     expect(await staleCommit).toBe(false);
     expect(values.get(TOKEN_KEY)).toBe("token-old");
@@ -320,15 +237,7 @@ describe("token and Workspace persistence", () => {
 
   test("quarantines token state when its rollback cannot restore a superseded token", async () => {
     await hydrate("token-old", "workspace-old");
-    const started = deferred<void>();
-    const release = deferred<void>();
-    pendingWrite = {
-      kind: "set",
-      key: TOKEN_KEY,
-      value: "token-new",
-      started,
-      release,
-    };
+    const paused = pause({ kind: "set", key: TOKEN_KEY, value: "token-new" });
 
     let identityIsCurrent = true;
     const staleCommit = commitTokenIfCurrent(
@@ -337,13 +246,11 @@ describe("token and Workspace persistence", () => {
       getTokenMutationRevision(),
       () => identityIsCurrent,
     );
-    await started.promise;
+    await paused.started;
     identityIsCurrent = false;
-    failingWrites.push(
-      { kind: "set", key: TOKEN_KEY, value: "token-old" },
-      { kind: "delete", key: TOKEN_KEY },
-    );
-    release.resolve();
+    failWrite({ kind: "set", key: TOKEN_KEY, value: "token-old" });
+    failWrite({ kind: "delete", key: TOKEN_KEY });
+    paused.release();
 
     await expect(staleCommit).rejects.toThrow("Could not restore or clear the stored session");
 
@@ -362,15 +269,13 @@ describe("token and Workspace persistence", () => {
     values.set(TOKEN_KEY, "token-old");
     const snapshots: (string | null)[] = [];
     const unsubscribe = subscribeToken(() => snapshots.push(getToken()));
-    const started = deferred<void>();
-    const release = deferred<void>();
-    pendingRead = { key: TOKEN_KEY, value: "token-old", started, release };
+    const paused = pause({ kind: "get", key: TOKEN_KEY, value: "token-old" });
 
     try {
       const loading = loadToken();
-      await started.promise;
+      await paused.started;
       const saving = commitTokenForIdentity("token-new", captureApiRequestIdentity());
-      release.resolve();
+      paused.release();
 
       expect(await loading).toBeNull();
       expect(await saving).toBe(true);
@@ -378,7 +283,7 @@ describe("token and Workspace persistence", () => {
       expect(getToken()).toBe("token-new");
       expect(values.get(TOKEN_KEY)).toBe("token-new");
     } finally {
-      release.resolve();
+      paused.release();
       unsubscribe();
     }
   });
@@ -387,15 +292,13 @@ describe("token and Workspace persistence", () => {
     await hydrate("token-current", "workspace-current");
     const snapshots: (string | null)[] = [];
     const unsubscribe = subscribeWorkspaceId(() => snapshots.push(getWorkspaceId()));
-    const started = deferred<void>();
-    const release = deferred<void>();
-    pendingRead = { key: WORKSPACE_KEY, value: "workspace-old", started, release };
+    const paused = pause({ kind: "get", key: WORKSPACE_KEY, value: "workspace-old" });
 
     try {
       const loading = loadWorkspaceId();
-      await started.promise;
+      await paused.started;
       const saving = commitTokenForIdentity("token-new", captureApiRequestIdentity());
-      release.resolve();
+      paused.release();
 
       expect(await loading).toBe("workspace-current");
       expect(await saving).toBe(true);
@@ -403,30 +306,22 @@ describe("token and Workspace persistence", () => {
       expect(getWorkspaceId()).toBeNull();
       expect(values.has(WORKSPACE_KEY)).toBe(false);
     } finally {
-      release.resolve();
+      paused.release();
       unsubscribe();
     }
   });
 
   test("lets a token commit win over a Workspace selection queued behind it", async () => {
     await hydrate("token-old", "workspace-old");
-    const tokenStarted = deferred<void>();
-    const releaseToken = deferred<void>();
-    pendingWrite = {
-      kind: "set",
-      key: TOKEN_KEY,
-      value: "token-new",
-      started: tokenStarted,
-      release: releaseToken,
-    };
+    const tokenPause = pause({ kind: "set", key: TOKEN_KEY, value: "token-new" });
 
     const tokenCommit = commitTokenForIdentity("token-new", captureApiRequestIdentity());
-    await tokenStarted.promise;
+    await tokenPause.started;
     const workspaceCommit = commitWorkspaceIdForIdentity(
       "workspace-stale",
       captureApiRequestIdentity(),
     );
-    releaseToken.resolve();
+    tokenPause.release();
 
     expect(await tokenCommit).toBe(true);
     expect(await workspaceCommit).toBe(false);
@@ -438,16 +333,14 @@ describe("token and Workspace persistence", () => {
 
   test("repairs a superseded token write before a newer failing write runs", async () => {
     await hydrate("token-old", "workspace-old");
-    const started = deferred<void>();
-    const release = deferred<void>();
-    pendingWrite = { kind: "set", key: TOKEN_KEY, value: "token-stale", started, release };
+    const paused = pause({ kind: "set", key: TOKEN_KEY, value: "token-stale" });
 
     const staleCommit = commitTokenForIdentity("token-stale", captureApiRequestIdentity());
-    await started.promise;
+    await paused.started;
     const newerIdentity = captureApiRequestIdentity();
-    failingWrites.push({ kind: "set", key: TOKEN_KEY, value: "token-failed" });
+    failWrite({ kind: "set", key: TOKEN_KEY, value: "token-failed" });
     const newerCommit = commitTokenForIdentity("token-failed", newerIdentity);
-    release.resolve();
+    paused.release();
 
     expect(await staleCommit).toBe(false);
     await expect(newerCommit).rejects.toThrow("SecureStore write failed");
@@ -512,7 +405,7 @@ describe("token and Workspace persistence", () => {
     values.set(TOKEN_KEY, "token-new");
     values.set(WORKSPACE_KEY, "workspace-old");
     values.set(TRANSACTION_KEY, "session");
-    const restarted = await importFreshTokenStore();
+    const restarted = createIdentityStore(secureStore);
 
     expect(await restarted.loadWorkspaceId()).toBeNull();
     expect(restarted.getToken()).toBeNull();
@@ -536,15 +429,15 @@ describe("token and Workspace persistence", () => {
     values.set(TOKEN_KEY, "token-new");
     values.set(WORKSPACE_KEY, "workspace-old");
     values.set(TRANSACTION_KEY, "session");
-    failingWrites.push({ kind: "delete", key: TRANSACTION_KEY });
-    const firstRestart = await importFreshTokenStore();
+    failWrite({ kind: "delete", key: TRANSACTION_KEY });
+    const firstRestart = createIdentityStore(secureStore);
 
     expect(await firstRestart.loadToken()).toBeNull();
     expect(values.has(TOKEN_KEY)).toBe(false);
     expect(values.has(WORKSPACE_KEY)).toBe(false);
     expect(values.get(TRANSACTION_KEY)).toBe("session");
 
-    const secondRestart = await importFreshTokenStore();
+    const secondRestart = createIdentityStore(secureStore);
     expect(await secondRestart.loadToken()).toBeNull();
     expect(values.has(TRANSACTION_KEY)).toBe(false);
   });
@@ -562,50 +455,13 @@ function writeValue(key: string, value: string | null): void {
   else values.delete(key);
 }
 
-async function pauseWrite(operation: StoreOperation): Promise<void> {
-  const pending = pendingWrite;
-  if (!pending || !matches(pending, operation)) return;
-  pendingWrite = null;
-  pending.started.resolve();
-  await pending.release.promise;
-}
-
-function failWrite(operation: StoreOperation): void {
-  const failureIndex = failingWrites.findIndex((failure) => matches(failure, operation));
-  if (failureIndex === -1) return;
-  failingWrites.splice(failureIndex, 1);
-  throw new Error("SecureStore write failed");
-}
-
 async function expectFreshRestartHydration(
   expectedToken: string | null,
   expectedWorkspaceId: string | null,
 ): Promise<void> {
-  const restarted = await importFreshTokenStore();
+  const restarted = createIdentityStore(secureStore);
   expect(await restarted.loadToken()).toBe(expectedToken);
   expect(await restarted.loadWorkspaceId()).toBe(expectedWorkspaceId);
   expect(restarted.getToken()).toBe(expectedToken);
   expect(restarted.getWorkspaceId()).toBe(expectedWorkspaceId);
-}
-
-async function importFreshTokenStore(): Promise<ReturnType<typeof createIdentityStore>> {
-  const restarted = createIdentityStore(secureStore);
-  expect(restarted.getToken).not.toBe(getToken);
-  return restarted;
-}
-
-function matches(expected: StoreOperation, actual: StoreOperation): boolean {
-  return (
-    expected.kind === actual.kind &&
-    expected.key === actual.key &&
-    (expected.value === undefined || expected.value === actual.value)
-  );
-}
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: Deferred<T>["resolve"];
-  const promise = new Promise<T>((nextResolve) => {
-    resolve = nextResolve;
-  });
-  return { promise, resolve };
 }

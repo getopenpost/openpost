@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { files, writes, resetFileSystem } from "../../tests/fixtures/file-system";
+import { mockSecureStore } from "./testing/secure-store";
 
 const posts: string[] = [];
-const secureValues = new Map<string, string>();
 let beginUploadError = false;
 const originalFetch = globalThis.fetch;
 const captureFetch = (async (input: RequestInfo | URL) => {
@@ -41,11 +41,7 @@ mock.module("expo-network", () => ({
     type: "WIFI",
   }),
 }));
-mock.module("expo-secure-store", () => ({
-  getItemAsync: async (key: string) => secureValues.get(key) ?? null,
-  setItemAsync: async (key: string, value: string) => void secureValues.set(key, value),
-  deleteItemAsync: async (key: string) => void secureValues.delete(key),
-}));
+mockSecureStore();
 
 const { pendingVideoCaptureCount, queueVideoCapture, syncPendingVideoCaptures } =
   await import("./video-projects");

@@ -1,65 +1,12 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
-type Deferred<T> = {
-  promise: Promise<T>;
-  resolve: (value: T | PromiseLike<T>) => void;
-};
-
-type ServerStoreOperation = "delete" | "set";
-
-const TOKEN_KEY = "openpost.auth.token";
-const WORKSPACE_KEY = "openpost.workspace.id";
-const SERVER_KEY = "openpost.server.baseUrl";
-const values = new Map<string, string>();
-let pendingServerWrite: {
-  operation: ServerStoreOperation;
-  started: Deferred<void>;
-  release: Deferred<void>;
-} | null = null;
-let pendingTokenWrite: { started: Deferred<void>; release: Deferred<void> } | null = null;
-let failingServerOperation: ServerStoreOperation | null = null;
+import { mockSecureStore, SERVER_KEY, TOKEN_KEY, WORKSPACE_KEY } from "./testing/secure-store";
 
 mock.module("expo-constants", () => ({
   default: { expoConfig: { version: "test" } },
 }));
 mock.module("react-native", () => ({ Platform: { OS: "ios" }, useColorScheme: () => "light" }));
-mock.module("expo-secure-store", () => ({
-  getItemAsync: async (key: string) => values.get(key) ?? null,
-  setItemAsync: async (key: string, value: string) => {
-    const tokenPending = key === TOKEN_KEY ? pendingTokenWrite : null;
-    if (tokenPending) {
-      pendingTokenWrite = null;
-      tokenPending.started.resolve();
-      await tokenPending.release.promise;
-    }
-    const pending =
-      key === SERVER_KEY && pendingServerWrite?.operation === "set" ? pendingServerWrite : null;
-    if (pending) {
-      pendingServerWrite = null;
-      pending.started.resolve();
-      await pending.release.promise;
-    }
-    if (key === SERVER_KEY && failingServerOperation === "set") {
-      failingServerOperation = null;
-      throw new Error("SecureStore server write failed");
-    }
-    values.set(key, value);
-  },
-  deleteItemAsync: async (key: string) => {
-    const pending =
-      key === SERVER_KEY && pendingServerWrite?.operation === "delete" ? pendingServerWrite : null;
-    if (pending) {
-      pendingServerWrite = null;
-      pending.started.resolve();
-      await pending.release.promise;
-    }
-    if (key === SERVER_KEY && failingServerOperation === "delete") {
-      failingServerOperation = null;
-      throw new Error("SecureStore server write failed");
-    }
-    values.delete(key);
-  },
-}));
+const { values, pause, failWrite } = mockSecureStore();
 
 const { clearServer, getServer, setServer } = await import("./server");
 const { getToken, loadToken, loadWorkspaceId } = await import("./api/token-store");
@@ -70,20 +17,12 @@ describe("auth request identity", () => {
   const originalFetch = globalThis.fetch;
 
   beforeEach(async () => {
-    pendingServerWrite = null;
-    pendingTokenWrite = null;
-    failingServerOperation = null;
     values.clear();
     await loadToken();
     await loadWorkspaceId();
   });
 
   afterEach(() => {
-    pendingServerWrite?.release.resolve();
-    pendingTokenWrite?.release.resolve();
-    pendingServerWrite = null;
-    pendingTokenWrite = null;
-    failingServerOperation = null;
     globalThis.fetch = originalFetch;
   });
 
@@ -97,20 +36,18 @@ describe("auth request identity", () => {
       const request = deferredFetch();
       const previousServer = `https://old-${transition.action}-${transition.outcome}.example.com`;
       await setServer(previousServer);
-      const serverStarted = deferred<void>();
-      const releaseServer = deferred<void>();
-      const storeOperation = transition.action === "set" ? "set" : "delete";
-      pendingServerWrite = {
-        operation: storeOperation,
-        started: serverStarted,
-        release: releaseServer,
-      };
-      if (transition.outcome === "failure") failingServerOperation = storeOperation;
+      const serverOperation = {
+        kind: transition.action === "set" ? "set" : "delete",
+        key: SERVER_KEY,
+      } as const;
+      const serverPause = pause(serverOperation);
+      if (transition.outcome === "failure")
+        failWrite(serverOperation, "SecureStore server write failed");
       const serverTransition =
         transition.action === "set"
           ? setServer("https://replacement-pending-login.example.com")
           : clearServer();
-      await serverStarted.promise;
+      await serverPause.started;
       const signingIn = login("founder@example.com", "password");
       await request.started.promise;
       request.respond({ token: "token-old-server" });
@@ -118,7 +55,7 @@ describe("auth request identity", () => {
         () => "signed-in",
         (cause: unknown) => (cause instanceof Error ? cause.name : "unknown-error"),
       );
-      releaseServer.resolve();
+      serverPause.release();
       const serverOutcome = await serverTransition.then(
         () => "success",
         () => "failure",
@@ -139,59 +76,50 @@ describe("auth request identity", () => {
     });
   }
 
-  test("does not save an old login response after the server changes", async () => {
-    const request = deferredFetch();
-    await setServer("https://old-login-server.example.com");
-    const signingIn = login("founder@example.com", "password");
-    await request.started.promise;
-    await setServer("https://new.example.com");
-    request.respond({ token: "token-stale" });
+  const methods = {
+    login: () => login("founder@example.com", "password"),
+    pairing: () => pollPairing("device-code"),
+    TOTP: () => verifyTotp("mfa-token", "123456"),
+  };
+  for (const [method, change] of [
+    ["login", "server"],
+    ["pairing", "server"],
+    ["TOTP", "server"],
+    ["login", "token"],
+    ["pairing", "token"],
+  ] as const) {
+    test(`does not save a stale ${method} response after a ${change} change`, async () => {
+      const request = deferredFetch();
+      await setServer(`https://old-${method}-${change}.example.com`);
+      const result = methods[method]();
+      await request.started.promise;
+      if (change === "server") await setServer("https://new.example.com");
+      else
+        expect(await commitTokenForIdentity("token-new", captureApiRequestIdentity())).toBe(true);
+      request.respond(
+        method === "pairing"
+          ? { status: "approved", token: "token-stale" }
+          : { token: "token-stale" },
+      );
 
-    await expect(signingIn).rejects.toMatchObject({ name: "AbortError" });
-    expect(getToken()).toBeNull();
-    expect(values.has(TOKEN_KEY)).toBe(false);
-  });
-
-  test("does not save an old login response after a newer token queues", async () => {
-    const request = deferredFetch();
-    await setServer("https://old-login-token.example.com");
-    const signingIn = login("founder@example.com", "password");
-    await request.started.promise;
-    expect(await commitTokenForIdentity("token-new", captureApiRequestIdentity())).toBe(true);
-    request.respond({ token: "token-stale" });
-
-    await expect(signingIn).rejects.toMatchObject({ name: "AbortError" });
-    expect(getToken()).toBe("token-new");
-    expect(values.get(TOKEN_KEY)).toBe("token-new");
-  });
-
-  test("does not approve stale pairing after the server changes", async () => {
-    const request = deferredFetch();
-    await setServer("https://old-pairing.example.com");
-    const polling = pollPairing("device-code");
-    await request.started.promise;
-    await setServer("https://new.example.com");
-    request.respond({ status: "approved", token: "token-stale" });
-
-    await expect(polling).rejects.toMatchObject({ name: "AbortError" });
-    expect(getToken()).toBeNull();
-    expect(values.has(TOKEN_KEY)).toBe(false);
-  });
+      await expect(result).rejects.toMatchObject({ name: "AbortError" });
+      expect(getToken()).toBe(change === "server" ? null : "token-new");
+      expect(values.get(TOKEN_KEY)).toBe(change === "server" ? undefined : "token-new");
+    });
+  }
 
   test("does not finish pairing after its screen aborts during token persistence", async () => {
     const request = deferredFetch();
     await setServer("https://pairing-cancel.example.com");
-    const tokenStarted = deferred<void>();
-    const releaseToken = deferred<void>();
-    pendingTokenWrite = { started: tokenStarted, release: releaseToken };
+    const tokenPause = pause({ kind: "set", key: TOKEN_KEY });
     const controller = new AbortController();
     const polling = pollPairing("device-code", controller.signal);
     await request.started.promise;
     request.respond({ status: "approved", token: "abandoned-token" });
-    await tokenStarted.promise;
+    await tokenPause.started;
 
     controller.abort();
-    releaseToken.resolve();
+    tokenPause.release();
 
     await expect(polling).rejects.toMatchObject({ name: "AbortError" });
     expect(getToken()).toBeNull();
@@ -211,32 +139,6 @@ describe("auth request identity", () => {
     await expect(signingIn).rejects.toMatchObject({ name: "AbortError" });
     expect(getToken()).toBeNull();
     expect(values.has(TOKEN_KEY)).toBe(false);
-  });
-
-  test("does not save a stale TOTP response after the server changes", async () => {
-    const request = deferredFetch();
-    await setServer("https://old-totp.example.com");
-    const verifying = verifyTotp("mfa-token", "123456");
-    await request.started.promise;
-    await setServer("https://new.example.com");
-    request.respond({ token: "token-stale" });
-
-    await expect(verifying).rejects.toMatchObject({ name: "AbortError" });
-    expect(getToken()).toBeNull();
-    expect(values.has(TOKEN_KEY)).toBe(false);
-  });
-
-  test("does not approve stale pairing after a newer token queues", async () => {
-    const request = deferredFetch();
-    await setServer("https://old-pairing-token.example.com");
-    const polling = pollPairing("device-code");
-    await request.started.promise;
-    expect(await commitTokenForIdentity("token-new", captureApiRequestIdentity())).toBe(true);
-    request.respond({ status: "approved", token: "token-stale" });
-
-    await expect(polling).rejects.toMatchObject({ name: "AbortError" });
-    expect(getToken()).toBe("token-new");
-    expect(values.get(TOKEN_KEY)).toBe("token-new");
   });
 
   test("does not let an old logout clear a newer token", async () => {
@@ -263,8 +165,8 @@ async function hydrate(token: string, workspaceId: string): Promise<void> {
 }
 
 function deferredFetch() {
-  const started = deferred<void>();
-  const response = deferred<Response>();
+  const started = Promise.withResolvers<void>();
+  const response = Promise.withResolvers<Response>();
   globalThis.fetch = (async () => {
     started.resolve();
     return response.promise;
@@ -280,12 +182,4 @@ function deferredFetch() {
       );
     },
   };
-}
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: Deferred<T>["resolve"];
-  const promise = new Promise<T>((nextResolve) => {
-    resolve = nextResolve;
-  });
-  return { promise, resolve };
 }

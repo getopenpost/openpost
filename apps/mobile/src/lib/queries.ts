@@ -2,6 +2,7 @@ import {
   activityPublicationsQueryOptions,
   analyticsOverviewQueryOptions,
   type AnalyticsFilters,
+  type PublicationDetailFreshness,
   calendarPublicationsQueryOptions,
   publicationDetailQueryOptions,
   workspaceAccountsQueryOptions,
@@ -22,11 +23,7 @@ import { useSyncExternalStore } from "react";
 import { getWorkspaceId, subscribeWorkspaceId } from "./api/token-store";
 import { findCachedPublication, type Publication } from "./query-cache";
 import { mobileQueryAPI } from "./query-api";
-import {
-  mobileQueryDimensions,
-  type PublicationActivity,
-  type PublicationFreshness,
-} from "./query-policy";
+import { mobileQueryDimensions, type PublicationActivity } from "./query-policy";
 
 export type PublicationListItem = Publication;
 
@@ -80,21 +77,11 @@ export function publicationActivityOptions(workspaceId: string, activity: Public
   });
 }
 
-export function calendarOptions(workspaceId: string, from: string, before: string) {
-  return queryOptions({
-    ...calendarPublicationsQueryOptions(mobileQueryAPI, workspaceId, {
-      from,
-      before,
-      limit: mobileQueryDimensions.calendarLimit,
-    }),
-  });
-}
-
 export function publicationOptions(
   queryClient: QueryClient,
   workspaceId: string,
   publicationId: string,
-  freshness: PublicationFreshness = "standard",
+  freshness: PublicationDetailFreshness = "standard",
 ) {
   const cached = () => findCachedPublication(queryClient, workspaceId, publicationId);
   return queryOptions({
@@ -158,7 +145,11 @@ export function usePublications(activity: PublicationActivity) {
 export function useCalendarPublications(from: string, before: string) {
   const workspaceId = useWorkspaceId();
   return useQuery({
-    ...calendarOptions(workspaceId ?? "", from, before),
+    ...calendarPublicationsQueryOptions(mobileQueryAPI, workspaceId ?? "", {
+      from,
+      before,
+      limit: mobileQueryDimensions.calendarLimit,
+    }),
     enabled: Boolean(workspaceId),
     placeholderData: (previousData, previousQuery) =>
       previousQuery?.queryKey[3] === workspaceId ? previousData : undefined,
@@ -167,14 +158,11 @@ export function useCalendarPublications(from: string, before: string) {
 
 export function usePublication(
   publicationId: string,
-  freshness: PublicationFreshness = "standard",
+  freshness: PublicationDetailFreshness = "standard",
 ) {
   const queryClient = useQueryClient();
   const workspaceId = useWorkspaceId();
-  return useQuery({
-    ...publicationOptions(queryClient, workspaceId ?? "", publicationId, freshness),
-    enabled: Boolean(workspaceId && publicationId),
-  });
+  return useQuery(publicationOptions(queryClient, workspaceId ?? "", publicationId, freshness));
 }
 
 export function useAccounts(enabled = true) {

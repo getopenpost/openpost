@@ -1,41 +1,8 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 
-type Deferred<T> = {
-  promise: Promise<T>;
-  resolve: (value: T | PromiseLike<T>) => void;
-};
+import { mockSecureStore, SERVER_KEY, TOKEN_KEY } from "./testing/secure-store";
 
-const TOKEN_KEY = "openpost.auth.token";
-const SERVER_KEY = "openpost.server.baseUrl";
-const values = new Map<string, string>();
-let pendingServerWrite: { started: Deferred<void>; release: Deferred<void> } | null = null;
-let pendingTokenWrite: { started: Deferred<void>; release: Deferred<void> } | null = null;
-let failingServerValue: string | null = null;
-
-mock.module("expo-secure-store", () => ({
-  getItemAsync: async (key: string) => values.get(key) ?? null,
-  setItemAsync: async (key: string, value: string) => {
-    const tokenWrite = key === TOKEN_KEY ? pendingTokenWrite : null;
-    if (tokenWrite) {
-      pendingTokenWrite = null;
-      tokenWrite.started.resolve();
-      await tokenWrite.release.promise;
-    }
-    const pending = key === SERVER_KEY ? pendingServerWrite : null;
-    if (pending) {
-      pendingServerWrite = null;
-      pending.started.resolve();
-      await pending.release.promise;
-    }
-    if (key === SERVER_KEY && value === failingServerValue) {
-      throw new Error("SecureStore server write failed");
-    }
-    values.set(key, value);
-  },
-  deleteItemAsync: async (key: string) => {
-    values.delete(key);
-  },
-}));
+const { values, pause, failWrite } = mockSecureStore();
 
 const { setServer } = await import("./server");
 const { getToken, loadToken, loadWorkspaceId } = await import("./api/token-store");
@@ -46,21 +13,10 @@ const { workspacesOptions } = await import("./queries");
 
 describe("query session cache", () => {
   beforeEach(async () => {
-    pendingServerWrite = null;
-    pendingTokenWrite = null;
-    failingServerValue = null;
     values.clear();
     await loadToken();
     await loadWorkspaceId();
     queryClient.clear();
-  });
-
-  afterEach(() => {
-    pendingServerWrite?.release.resolve();
-    pendingTokenWrite?.release.resolve();
-    pendingServerWrite = null;
-    pendingTokenWrite = null;
-    failingServerValue = null;
   });
 
   test("clears cached server state when the token or server changes", async () => {
@@ -124,12 +80,10 @@ describe("query session cache", () => {
   test("does not let a query captured during token replacement cancel that replacement", async () => {
     await setServer("https://identity.example.com");
     expect(await commitTokenForIdentity("token-old", captureApiRequestIdentity())).toBe(true);
-    const started = deferred<void>();
-    const release = deferred<void>();
-    pendingTokenWrite = { started, release };
+    const paused = pause({ kind: "set", key: TOKEN_KEY });
 
     const replacement = commitTokenForIdentity("token-new", captureApiRequestIdentity());
-    await started.promise;
+    await paused.started;
     const queryIdentity = captureApiRequestIdentity();
     const settling = settleApiUnauthorized(
       queryIdentity,
@@ -138,7 +92,7 @@ describe("query session cache", () => {
         headers: { "WWW-Authenticate": 'Bearer error="invalid_token"' },
       }),
     );
-    release.resolve();
+    paused.release();
 
     expect(await replacement).toBe(true);
     await settling;
@@ -149,12 +103,14 @@ describe("query session cache", () => {
   test("does not settle a query 401 captured during a failed server transition", async () => {
     await setServer("https://query-before-transition.example.com");
     expect(await commitTokenForIdentity("token-current", captureApiRequestIdentity())).toBe(true);
-    const started = deferred<void>();
-    const release = deferred<void>();
-    pendingServerWrite = { started, release };
-    failingServerValue = "https://query-failed-transition.example.com";
+    const paused = pause({ kind: "set", key: SERVER_KEY });
+    const failingServerValue = "https://query-failed-transition.example.com";
+    failWrite(
+      { kind: "set", key: SERVER_KEY, value: failingServerValue },
+      "SecureStore server write failed",
+    );
     const transition = setServer(failingServerValue);
-    await started.promise;
+    await paused.started;
 
     await settleApiUnauthorized(
       captureApiRequestIdentity(),
@@ -163,7 +119,7 @@ describe("query session cache", () => {
         headers: { "WWW-Authenticate": 'Bearer error="invalid_token"' },
       }),
     );
-    release.resolve();
+    paused.release();
     await expect(transition).rejects.toThrow("SecureStore server write failed");
 
     expect(getToken()).toBe("token-current");
@@ -193,11 +149,3 @@ describe("query session cache", () => {
     }
   });
 });
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: Deferred<T>["resolve"];
-  const promise = new Promise<T>((nextResolve) => {
-    resolve = nextResolve;
-  });
-  return { promise, resolve };
-}

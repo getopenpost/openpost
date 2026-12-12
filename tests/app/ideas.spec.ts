@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { execute } from "./database";
 import { expect, test } from "@playwright/test";
-import { authenticatePage, createWorkspace, registerUser } from "./helpers";
+import { authenticatePage, createPublication, createWorkspace, registerUser } from "./helpers";
 
 test.describe("ideate", () => {
   test.use({ reducedMotion: "reduce" });
@@ -86,8 +86,6 @@ test.describe("ideate", () => {
         },
       ],
     };
-    // Stored alternatives cross real authorized reads, durable edits, and draft handoff.
-    // Go service regressions separately cover actual generation and stale selection.
     execute(`
       INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active)
         VALUES (${sql(accountID)},${sql(workspace.id)},${sql(accountID)},'x',${sql(accountID)},'review-founder','\\x00',true);
@@ -158,19 +156,17 @@ test.describe("ideate", () => {
     });
     expect(upload.ok(), await upload.text()).toBe(true);
     const { id: videoID } = await upload.json();
-    const created = await request.post("/api/v1/publications", {
-      headers,
-      data: {
-        workspace_id: workspace.id,
+    const post = await createPublication(
+      request,
+      owner.token,
+      workspace.id,
+      "Offline drafts are now available.",
+      {
         title: "Release approval",
-        content_profile: "short_text",
-        source_text: "Offline drafts are now available.",
         social_account_ids: [accountID],
-        media: [{ media_id: videoID }],
+        mediaIDs: [videoID],
       },
-    });
-    expect(created.ok(), await created.text()).toBe(true);
-    const post = await created.json();
+    );
     await authenticatePage(page, owner.token);
     await page.goto(`/publications/${post.id}?workspace_id=${workspace.id}`);
     await page.getByRole("button", { name: "Post settings", exact: true }).click();

@@ -47,6 +47,23 @@ export function localToolPath(root, env = process.env) {
   return [bin, current].join(path.delimiter);
 }
 
+export function nodeTool(scope) {
+  const executable = Bun.which("node", { PATH: process.env.PATH });
+  const advice = "Install Node.js 24 or use Devenv.";
+  if (!executable) return { problem: `Missing Node.js. ${advice}` };
+  const result = spawnSync(executable, ["--version"], { encoding: "utf8" });
+  const version = result.stdout?.trim();
+  if (result.status !== 0 || !version)
+    return { problem: `Cannot determine the Node.js version at ${executable}. ${advice}` };
+
+  // Check before install. All scopes build UI with vite-plugin-svelte.
+  // Docs loads @posthog/nextjs-config, while the other sites use SvelteKit.
+  const range = scope === "docs" ? "^20.20.0 || ^22.22.0 || >=24.0.0" : "^22.17.0 || >=24.0.0";
+  if (!Bun.semver.satisfies(version, range))
+    return { problem: `Node.js ${version} at ${executable} does not satisfy ${range}. ${advice}` };
+  return { version, executable };
+}
+
 export function serverToolProblem() {
   const missing = ["go", "postgres", "psql", "initdb", "pg_ctl", "pg_isready", "createdb"].filter(
     (name) => !Bun.which(name, { PATH: process.env.PATH }),

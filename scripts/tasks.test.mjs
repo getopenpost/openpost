@@ -49,7 +49,6 @@ function taskTools(t) {
 test("scoped setup prepares fresh JS workspaces without server tools or browser downloads", (t) => {
   const { bin, tool } = taskTools(t);
   tool("bun", 'echo "bun $*"');
-  tool("bunx", 'echo "bunx $*"');
   tool("node", "echo v24.19.0");
   tool("devenv", "exit 42");
   const run = (...args) =>
@@ -68,7 +67,7 @@ test("scoped setup prepares fresh JS workspaces without server tools or browser 
       assert.doesNotMatch(result.stdout, /generate:i18n|svelte-kit/);
     } else if (scope === "frontend")
       assert.match(result.stdout, /generate:i18n[\s\S]*@openpost\/web sync/);
-    else assert.match(result.stdout, /generate:i18n[\s\S]*bunx svelte-kit sync/);
+    else assert.match(result.stdout, /generate:i18n[\s\S]*bun x svelte-kit sync/);
   }
   const full = run("--plan");
   assert.match(full.stdout, /browser:install/);
@@ -80,10 +79,37 @@ test("scoped setup prepares fresh JS workspaces without server tools or browser 
   const invalid = run("typo");
   assert.match(invalid.stderr, /unsupported setup scope/);
   assert.doesNotMatch(invalid.stdout, /bun install/);
+  tool("node", "echo v18.20.0");
+  const outdated = run("docs");
+  assert.equal(outdated.status, 1, outdated.stderr);
+  assert.match(outdated.stderr, /Node.js v18\.20\.0/);
+  assert.doesNotMatch(outdated.stdout, /bun install/);
   rmSync(path.join(bin, "node"));
   const missing = run("docs");
   assert.equal(missing.status, 1, "a missing Node must not trigger the full Devenv shell");
   assert.match(missing.stderr, /Missing Node.js/);
+});
+
+test("doctor checks the Node.js version required by each site's toolchain", (t) => {
+  const { env, tool } = taskTools(t);
+  for (const [scope, version, expected] of [
+    ["docs", "18.20.0", "WARN"],
+    ["docs", "20.20.0", "OK"],
+    ["docs", "22.21.0", "WARN"],
+    ["frontend", "22.16.0", "WARN"],
+    ["marketing", "22.17.0", "OK"],
+    ["frontend", "24.0.0", "OK"],
+  ]) {
+    tool("node", `echo v${version}`);
+    const result = spawnSync(process.execPath, ["--no-env-file", "scripts/dev-doctor.mjs", scope], {
+      cwd: root,
+      encoding: "utf8",
+      env,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const line = result.stdout.split("\n").find((line) => line.includes(`Node.js v${version}`));
+    assert.ok(line?.startsWith(expected), result.stdout);
+  }
 });
 
 test("scoped doctor reports missing Git and Node together without checking server tools", (t) => {
@@ -120,7 +146,7 @@ function postgresTools(t) {
 
 function browserTest(t, settings, args = []) {
   const { tool, env } = postgresTools(t);
-  tool("bunx", 'echo "$1 $OPENPOST_TEST_POSTGRES_URL PGHOST=${PGHOST-unset}"; echo "$*"');
+  tool("bun", 'echo "$2 $OPENPOST_TEST_POSTGRES_URL PGHOST=${PGHOST-unset}"; echo "$*"');
   return spawnSync(
     process.execPath,
     ["--no-env-file", "scripts/tasks.mjs", "test", "e2e-app", ...args],

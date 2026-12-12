@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statfsSync } from "node:fs";
 import { packageManager } from "../package.json";
-import { serverToolProblem } from "./local-tools.mjs";
+import { nodeTool, serverToolProblem } from "./local-tools.mjs";
 
 const scope = process.argv[2];
 const setup = `bun run setup${scope ? " " + scope : ""}`;
@@ -104,9 +104,9 @@ else pass(`${gib} GiB of disk space is free.`);
 if (packageManager === `bun@${Bun.version}`) pass(`${packageManager} at ${process.execPath}.`);
 else
   warn(`Running bun@${Bun.version} at ${process.execPath}. This checkout pins ${packageManager}.`);
-const node = output("node", "--version");
-if (node) pass(`Node.js ${node} at ${Bun.which("node")}.`);
-else warn("Missing Node.js. Install Node.js 24 or use Devenv.");
+const node = nodeTool(scope);
+if (node.problem) warn(node.problem);
+else pass(`Node.js ${node.version} at ${node.executable}.`);
 checkWorktree();
 
 const workspace = [

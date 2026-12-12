@@ -9,6 +9,7 @@ import {
   announceDevServer,
   devAddresses,
   localToolPath,
+  nodeTool,
   privateServerSettings,
   serverToolProblem,
 } from "./local-tools.mjs";
@@ -82,7 +83,7 @@ const checks = {
     bun("scripts/generate-app-route-manifest.mjs", "--check"),
   ]),
   "public-routes": stage("public routes", [
-    commandStep("bunx", "turbo", "run", "_test:public-build", {
+    bunX("turbo", "run", "_test:public-build", {
       env:
         !process.env.CI && process.env.OPENPOST_PUBLIC_ARTIFACTS_REBUILD_PROOF !== "1"
           ? {
@@ -117,8 +118,7 @@ const checks = {
   "go-reachability": stage("Go reachability", [commandStep("scripts/check-go-deadcode.sh")]),
   reachability: stage("production reachability", [
     installMobile,
-    commandStep(
-      "bunx",
+    bunX(
       "knip",
       "--config",
       "config/knip.jsonc",
@@ -216,10 +216,8 @@ if (import.meta.main) {
 }
 
 async function ensureLocalTools() {
-  let problem;
-  if (scope !== "backend" && !Bun.which("node", { PATH: process.env.PATH }))
-    problem = "Missing Node.js. Install Node.js 24 or use Devenv.";
-  else if (!scope || scope === "backend") problem = serverToolProblem();
+  let problem = scope === "backend" ? undefined : nodeTool(scope).problem;
+  if (!problem && (!scope || scope === "backend")) problem = serverToolProblem();
   if (!problem) return;
   // Loading the entire profile would provision server tools for a web-only checkout.
   if (
@@ -391,8 +389,7 @@ function affectedPlan(selection) {
     if (selection.packages?.length) {
       testPhase.push(
         stage("affected package tests", [
-          commandStep(
-            "bunx",
+          bunX(
             "turbo",
             "run",
             "test",
@@ -425,7 +422,7 @@ function setupPlan(scope) {
     steps.push(generateTranslations);
     if (!scope || scope === "frontend") steps.push(bunRun("--filter", "@openpost/web", "sync"));
     if (!scope || scope === "marketing")
-      steps.push(commandStep("bunx", "svelte-kit", "sync", { cwd: "apps/marketing" }));
+      steps.push(bunX("svelte-kit", "sync", { cwd: "apps/marketing" }));
     if (!scope) steps.push(bunRun("browser:install"));
   }
   return plan("setup", scope, [[stage("development dependencies", steps)]]);
@@ -491,8 +488,7 @@ function formatPlan(requestedCommand, requestedScope) {
   const check = requestedCommand === "format:check";
   const oxfmt = (label, target, cwd, config) =>
     stage(label, [
-      commandStep(
-        "bunx",
+      bunX(
         "oxfmt",
         ...(config ? ["--config", config] : []),
         check ? "--check" : "--write",
@@ -538,8 +534,7 @@ function fallowPlan() {
     [
       stage("changed-code audit", [bun("scripts/fallow-dead-code-gate.mjs", ...auditArgs)]),
       stage("complexity and hotspots", [
-        commandStep(
-          "bunx",
+        bunX(
           "fallow",
           "health",
           "--report-only",
@@ -552,8 +547,7 @@ function fallowPlan() {
       stage("mobile audit and health", [
         ...(!existsSync(path.join(root, "apps/mobile/node_modules/expo")) ? [installMobile] : []),
         bun("scripts/fallow-dead-code-gate.mjs", "--root", "apps/mobile", ...auditArgs),
-        commandStep(
-          "bunx",
+        bunX(
           "fallow",
           "--root",
           "apps/mobile",
@@ -574,7 +568,7 @@ function lintPlan(requestedScope) {
     throw unsupported("lint", requestedScope, surfaceScopes);
   }
   const frontend = stage("frontend lint", [
-    commandStep("bunx", "turbo", "run", "lint:oxlint", "lint:svelte", "--filter", "@openpost/web"),
+    bunX("turbo", "run", "lint:oxlint", "lint:svelte", "--filter", "@openpost/web"),
   ]);
   const backend = stage("backend lint", [
     commandStep("golangci-lint", "run", "--build-tags", "dev", "./...", {
@@ -586,7 +580,7 @@ function lintPlan(requestedScope) {
     commandStep("golangci-lint", "run", "./...", { cwd: "apps/cli" }),
   ]);
   const marketing = stage("marketing lint", [
-    commandStep("bunx", "oxlint", "--config", "apps/web/.oxlintrc.json", "apps/marketing"),
+    bunX("oxlint", "--config", "apps/web/.oxlintrc.json", "apps/marketing"),
   ]);
   const docs = checks.docs;
   const byScope = { frontend, backend, cli, marketing, docs };
@@ -606,29 +600,21 @@ function checkPlan(requestedScope, { skipContracts = false } = {}) {
   const contracts = checks.contracts;
   const translations = stage("frontend translations", [generateTranslations]);
   const frontend = stage("frontend types", [
-    commandStep("bunx", "turbo", "run", "check", "--filter", "@openpost/web", {
+    bunX("turbo", "run", "check", "--filter", "@openpost/web", {
       env: { OPENPOST_CHECK_PREPARED: "1" },
     }),
   ]);
   const marketing = stage("marketing types", [
-    commandStep("bunx", "turbo", "run", "check", "--filter", "@openpost/site", {
+    bunX("turbo", "run", "check", "--filter", "@openpost/site", {
       env: { OPENPOST_CHECK_PREPARED: "1" },
     }),
   ]);
   // One dependency graph builds shared UI output before either consumer reads it.
   // Separate Turbo processes can rebuild dist while the other checker is running.
   const frontendAndMarketing = stage("frontend and marketing types", [
-    commandStep(
-      "bunx",
-      "turbo",
-      "run",
-      "check",
-      "--filter",
-      "@openpost/web",
-      "--filter",
-      "@openpost/site",
-      { env: { OPENPOST_CHECK_PREPARED: "1" } },
-    ),
+    bunX("turbo", "run", "check", "--filter", "@openpost/web", "--filter", "@openpost/site", {
+      env: { OPENPOST_CHECK_PREPARED: "1" },
+    }),
   ]);
   const backend = stage("backend types", [
     go("test", "-tags", "dev", "-run", "^$", "./...", { cwd: "apps/server" }),
@@ -713,8 +699,7 @@ function testPlan(requestedScope, args = []) {
   // three heavy web suites (server uses 4 threads; browser uses 2 Chromium
   // instances) so they don't over-commit memory on a 16 GB workstation.
   const frontend = stage("frontend tests", [
-    commandStep(
-      "bunx",
+    bunX(
       "turbo",
       "run",
       "test:server",
@@ -725,8 +710,7 @@ function testPlan(requestedScope, args = []) {
       "--concurrency",
       "1",
     ),
-    commandStep(
-      "bunx",
+    bunX(
       "turbo",
       "run",
       "test",
@@ -741,9 +725,8 @@ function testPlan(requestedScope, args = []) {
     ),
   ]);
   const workspace = stage("workspace tests", [
-    commandStep("bunx", "turbo", "run", "test", "--concurrency", "4", "--filter", "!@openpost/web"),
-    commandStep(
-      "bunx",
+    bunX("turbo", "run", "test", "--concurrency", "4", "--filter", "!@openpost/web"),
+    bunX(
       "turbo",
       "run",
       "test:server",
@@ -776,25 +759,11 @@ function testPlan(requestedScope, args = []) {
   ]);
   const browser = {
     e2e: stage("browser tests", [
-      commandStep(
-        "bunx",
-        "playwright",
-        "test",
-        "--config",
-        "tests/marketing/playwright.config.ts",
-        ...args,
-      ),
+      bunX("playwright", "test", "--config", "tests/marketing/playwright.config.ts", ...args),
     ]),
     "e2e-app": postgresTestStage(
       "application browser tests",
-      commandStep(
-        "bunx",
-        "playwright",
-        "test",
-        "--config",
-        "tests/app/playwright.config.ts",
-        ...args,
-      ),
+      bunX("playwright", "test", "--config", "tests/app/playwright.config.ts", ...args),
     ),
   };
 
@@ -818,16 +787,16 @@ function buildPlan(requestedScope) {
     bun("scripts/social-images/catalog.mjs", "--check"),
   ]);
   const frontend = stage("frontend build", [
-    commandStep("bunx", "turbo", "run", "build", "--filter", "@openpost/web"),
+    bunX("turbo", "run", "build", "--filter", "@openpost/web"),
     bunRun("--filter", "@openpost/web", "package"),
   ]);
   const backend = stage("backend build", [{ type: "backend-build", display: "go build backend" }]);
   const cli = stage("CLI build", [go("build", "./...", { cwd: "apps/cli" })]);
   const marketing = stage("marketing build", [
-    commandStep("bunx", "turbo", "run", "build", "--filter", "@openpost/site"),
+    bunX("turbo", "run", "build", "--filter", "@openpost/site"),
   ]);
   const docs = stage("documentation build", [
-    commandStep("bunx", "turbo", "run", "build", "--filter", "@openpost/docs"),
+    bunX("turbo", "run", "build", "--filter", "@openpost/docs"),
   ]);
   const composePublicSite = stage("public site composition", [
     bun("scripts/compose-public-site.mjs"),
@@ -839,16 +808,7 @@ function buildPlan(requestedScope) {
       [prepareDocs],
       [
         stage("public builds", [
-          commandStep(
-            "bunx",
-            "turbo",
-            "run",
-            "build",
-            "--filter",
-            "@openpost/site",
-            "--filter",
-            "@openpost/docs",
-          ),
+          bunX("turbo", "run", "build", "--filter", "@openpost/site", "--filter", "@openpost/docs"),
         ]),
       ],
       [composePublicSite],
@@ -857,7 +817,7 @@ function buildPlan(requestedScope) {
   if (requestedScope) return plan("build", requestedScope, [[byScope[requestedScope]]]);
   return plan("build", undefined, [
     [prepareDocs],
-    [stage("workspace builds", [commandStep("bunx", "turbo", "run", "build")])],
+    [stage("workspace builds", [bunX("turbo", "run", "build")])],
     [stage("embedded frontend", [bunRun("--filter", "@openpost/web", "package")])],
     [backend, cli],
   ]);
@@ -1109,6 +1069,10 @@ function bun(...args) {
 
 function bunRun(...args) {
   return commandStep("bun", "run", ...args);
+}
+
+function bunX(...args) {
+  return commandStep("bun", "x", ...args);
 }
 
 function bunTest(...args) {

@@ -2,6 +2,7 @@
 	import { ditherSurface } from '@openpost/dither';
 	import { Button } from '@openpost/ui/components/button';
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
+	import { captures, captureSrcset } from '../_captures';
 	import ThemeImage from './ThemeImage.svelte';
 	import { reveal, STAGGER_MS } from './motion/reveal';
 
@@ -13,8 +14,6 @@
 			title: 'Design images and carousels.',
 			description: 'Keep each layer editable. Export the result or attach it to a post.',
 			href: '/tools/social-media-image-editor',
-			light: '/assets/screenshots/image-editor-light.webp',
-			dark: '/assets/screenshots/image-editor-dark.webp',
 			alt: 'The OpenPost Image Editor with a tram photo on the canvas and its tone controls',
 			beta: false
 		},
@@ -26,12 +25,10 @@
 			description:
 				'Capture your screen, camera, and mic. Cut clips and add captions on a multitrack timeline.',
 			href: '/tools/social-media-video-editor',
-			light: '/assets/screenshots/video-editor-light.webp',
-			dark: '/assets/screenshots/video-editor-dark.webp',
 			alt: 'The OpenPost Video Editor with a screen recording, a camera overlay and the timeline',
 			beta: true
 		}
-	];
+	] as const;
 </script>
 
 <section
@@ -53,9 +50,13 @@
 				use:reveal={{ delay: index * STAGGER_MS, kind: 'rise' }}
 			>
 				<div class="capture">
+					<!-- Size the whole image, including the part cropped out of the card. -->
 					<ThemeImage
-						lightSrc={editor.light}
-						darkSrc={editor.dark}
+						lightSrc={captures[editor.key].light}
+						darkSrc={captures[editor.key].dark}
+						lightSrcset={captureSrcset(editor.key, 'light', 2880)}
+						darkSrcset={captureSrcset(editor.key, 'dark', 2880)}
+						sizes="auto, (max-width: 560px) calc((100vw - 4rem) / 0.3), (max-width: 860px) calc(200vw - 8rem), min(100vw, 72rem)"
 						alt={editor.alt}
 						loading="lazy"
 						width={2880}

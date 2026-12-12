@@ -16,7 +16,15 @@ test.describe("navigation organization", () => {
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto("/publications");
     const workNavigation = page.getByTestId("sidebar-workspace-navigation");
-    for (const name of ["Posts", "Inbox", "Analytics", "Ideas", "Studio", "Media", "Automations"]) {
+    for (const name of [
+      "Posts",
+      "Inbox",
+      "Analytics",
+      "Create",
+      "Studio",
+      "Media",
+      "Automations",
+    ]) {
       await expect(workNavigation.getByRole("link", { name, exact: true })).toBeVisible();
     }
     const footerNavigation = page.getByTestId("sidebar-footer-navigation");

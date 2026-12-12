@@ -80,8 +80,10 @@ func validate(network string, req *platform.PublishRequest, media []platform.Upl
 		items = append(items, item)
 	}
 	r := models.Rendition{Platform: network, Profile: req.Profile, OutputProfile: req.OutputProfile}
-	if issues := capabilities.ValidateZernioSegment(r, 1, req.Content, req.Title, req.Description, items, req.Settings); len(issues) != 0 {
-		return errUnsupported
+	for _, issue := range capabilities.ValidateZernioSegment(r, 1, req.Content, req.Title, req.Description, items, req.Settings) {
+		if issue.Severity == "error" {
+			return errUnsupported
+		}
 	}
 	return nil
 }

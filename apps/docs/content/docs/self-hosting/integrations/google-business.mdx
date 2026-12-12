@@ -88,6 +88,12 @@ Event and Offer posts add a name (58 characters at most), dates and times, and f
 
 Reviews appear in Inbox under **Reviews**. You can reply there (4,096 UTF-8 bytes at most) or remove your reply. Google accepting a reply does not mean it has approved it for public display. Google offers no per-post insights, so post analytics are unavailable.
 
+## Location analytics
+
+For a direct connection, enable the [Business Profile Performance API](https://developers.google.com/my-business/reference/performance/rest/v1/locations/fetchMultiDailyMetricsTimeSeries) in the Google Cloud project. The connected user needs `business.manage` and the operator must verify the analytics operation separately from publishing. For a Zernio connection, allow access to analytics on the key and the location.
+
+Turn on **Analytics** under **Accounts → ⋯ → Account details → Optional features**. The account reports activity such as website clicks, calls and directions requests where available. Google can report some dates later than others. OpenPost keeps the covered period with the numbers.
+
 ## Troubleshoot
 
 | Problem                     | Check                                                                                                                                    |

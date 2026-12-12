@@ -19,6 +19,8 @@ var zernioProfiles = map[string][]string{
 	ProviderThreads:        {models.ContentProfileShortText, models.ContentProfileImagePost},
 	ProviderBluesky:        {models.ContentProfileShortText, models.ContentProfileImagePost},
 	ProviderGoogleBusiness: {models.ContentProfileShortText, models.ContentProfileImagePost},
+	ProviderSlack:          {models.ContentProfileShortText},
+	ProviderSnapchat:       {models.ContentProfileImagePost, models.ContentProfileShortVideo},
 	ProviderDiscord:        {models.ContentProfileShortText, models.ContentProfileImagePost},
 	ProviderTelegram:       {models.ContentProfileShortText, models.ContentProfileImagePost},
 	ProviderPinterest:      {models.ContentProfileImagePost},
@@ -26,7 +28,11 @@ var zernioProfiles = map[string][]string{
 	ProviderTikTok:         {models.ContentProfileShortVideo},
 }
 
-func SupportsZernio(provider string) bool { return len(zernioProfiles[provider]) > 0 }
+// SupportsZernio includes inbox-only destinations. Only networks with
+// a delivery profile can be selected for publication.
+func SupportsZernio(provider string) bool {
+	return provider == ProviderWhatsApp || len(zernioProfiles[provider]) > 0
+}
 
 // Keep canonical output identities, text limits and media validation. Only
 // expose controls that the v2 adapter can actually send.
@@ -111,12 +117,13 @@ func zernioTikTokSettings() []SettingDefinition {
 
 func ResolveZernio(provider string, input ResolveInput) ResolvedCapability {
 	resolved := ResolveCatalog(provider, ZernioCatalog(provider), input)
-	if input.RequestedOutputProfile != "" && input.RequestedOutputProfile != resolved.OutputProfile {
+	if input.DestinationSegmentCount > 1 || (input.RequestedOutputProfile != "" && input.RequestedOutputProfile != resolved.OutputProfile) {
 		resolved.Issues = append(resolved.Issues, unsupportedZernioFormat(provider))
 	}
 	resolved.Issues = append(resolved.Issues, ZernioSettingsIssues(resolved.Capability, input.Settings)...)
 	for _, segment := range input.Segments {
 		resolved.Issues = append(resolved.Issues, ZernioSettingsIssues(resolved.Capability, segment.Settings)...)
+		resolved.Issues = append(resolved.Issues, zernioMediaIssues(provider, segment.Media)...)
 	}
 	resolved.Compatible = resolved.Compatible && !hasErrorIssues(resolved.Issues)
 	return resolved
@@ -132,6 +139,7 @@ func ValidateZernioSegment(rendition models.Rendition, count int, body, title, d
 		return []ValidationIssue{unsupportedZernioFormat(rendition.Platform)}
 	}
 	issues := validateCapability(c, body, title, description, media, settings)
+	issues = append(issues, zernioMediaIssues(c.Provider, media)...)
 	return append(issues, ZernioSettingsIssues(c, settings)...)
 }
 
@@ -143,6 +151,10 @@ func ZernioSettingsIssues(c Capability, settings map[string]any) []ValidationIss
 	var issues []ValidationIssue
 	for key, value := range settings {
 		if value == nil || key == "attachment_requirement" || (key == "text_card" && value == "off") {
+			continue
+		}
+		if c.Provider == ProviderTikTok && (key == "content_preview_confirmed" || key == "express_consent_given") && value != true {
+			issues = append(issues, validationIssue("invalid_setting", "Confirm this choice before publishing to TikTok.", c.Provider, c.Profile, key))
 			continue
 		}
 		if slices.ContainsFunc(c.Settings, func(f SettingDefinition) bool { return f.Key == key }) {
@@ -157,4 +169,18 @@ func ZernioSettingsIssues(c Capability, settings map[string]any) []ValidationIss
 		issues = append(issues, validationIssue("invalid_setting", tiktokBrandedContentPrivateReason, c.Provider, c.Profile, "privacy_level"))
 	}
 	return issues
+}
+
+func zernioMediaIssues(provider string, media []MediaItem) []ValidationIssue {
+	if provider != ProviderSnapchat || len(media) != 1 {
+		return nil
+	}
+	item := media[0]
+	if item.Width <= 0 || item.Height <= 0 || int64(item.Width)*16 != int64(item.Height)*9 {
+		return []ValidationIssue{validationIssue("invalid_media", "Snapchat needs a vertical 9:16 photo or video.", provider, "", "media")}
+	}
+	if item.MimeType == "video/mp4" && (item.DurationMS < 5000 || item.DurationMS > 60000) {
+		return []ValidationIssue{validationIssue("invalid_media", "Snapchat videos must be 5 to 60 seconds long.", provider, "", "media")}
+	}
+	return nil
 }

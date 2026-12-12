@@ -133,14 +133,22 @@ var permalinkHosts = map[string][]string{
 	"instagram": {"instagram.com"}, "facebook": {"facebook.com", "fb.watch"},
 	"linkedin": {"linkedin.com"}, "x": {"x.com", "twitter.com"},
 	"threads": {"threads.net", "threads.com"}, "bluesky": {"bsky.app"},
-	"telegram": {"t.me"}, "discord": {"discord.com"},
+	"snapchat": {"snapchat.com"}, "telegram": {"t.me"}, "discord": {"discord.com"},
 	"pinterest": {"pinterest.com", "pin.it"}, "googlebusiness": {"google.com", "maps.google.com", "search.google.com", "business.google.com", "maps.app.goo.gl", "g.co"},
 	"youtube": {"youtube.com", "youtu.be"}, "tiktok": {"tiktok.com"},
 }
 
+func (p *publisher) permalinkHost(host string) bool {
+	if p.network == "slack" {
+		workspace, ok := strings.CutSuffix(host, ".slack.com")
+		return ok && identifier.MatchString(workspace) && !strings.Contains(workspace, ".")
+	}
+	return slices.Contains(permalinkHosts[p.network], strings.TrimPrefix(host, "www."))
+}
+
 func (p *publisher) permalink(raw string) string {
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || u.User != nil || !slices.Contains(permalinkHosts[p.network], strings.TrimPrefix(u.Host, "www.")) || strings.Contains(u.Path, p.key) {
+	if err != nil || u.Scheme != "https" || u.User != nil || !p.permalinkHost(u.Host) || strings.Contains(u.Path, p.key) {
 		return ""
 	}
 	query := url.Values{}

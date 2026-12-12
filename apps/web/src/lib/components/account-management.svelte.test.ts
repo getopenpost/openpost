@@ -6,6 +6,8 @@ import { queryClient } from '#lib/query/client.ts';
 import { auth } from '#lib/stores/auth.ts';
 import { userProfileDefaults } from '#lib/test-fixtures/user-profile.ts';
 import AccountManagement from './account-management.svelte';
+import AccountSlackDialog from './account-slack-dialog.svelte';
+import '../../routes/layout.css';
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -178,6 +180,26 @@ it('keeps native Instagram sign-in options when Zernio is unavailable', async ()
 	await expect
 		.element(page.getByRole('button', { name: /Import from Zernio/ }))
 		.not.toBeInTheDocument();
+});
+
+it('keeps native Instagram sign-in first and all connection choices in view on a small phone', async () => {
+	await page.viewport(320, 568);
+	try {
+		await openInstagram({ native: true });
+		const dialog = page.getByRole('dialog', { name: 'Connect Instagram' });
+		await expect.element(viaZernio()).toBeVisible();
+		await expect
+			.element(dialog.getByRole('button', { name: /Continue with Instagram/ }))
+			.toHaveFocus();
+		await expect
+			.element(dialog.getByRole('button', { name: /Continue with Facebook/ }))
+			.toBeEnabled();
+		const panel = dialog.element();
+		expect(panel.scrollHeight).toBeLessThanOrEqual(panel.clientHeight);
+		expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
+	} finally {
+		await page.viewport(1280, 800);
+	}
 });
 
 it('offers one workspace import alongside native Bluesky sign-in', async () => {
@@ -443,7 +465,11 @@ it('confirms workspace key removal even without active accounts', async () => {
 	expect(onConnected).not.toHaveBeenCalled();
 });
 
-async function openImportedAccount(instanceAdmin: boolean, platform = 'instagram') {
+async function renderImportedAccount(
+	instanceAdmin: boolean,
+	platform = 'instagram',
+	verified = true
+) {
 	const workspace = setupWorkspace(instanceAdmin);
 	const account = {
 		id: 'local',
@@ -451,6 +477,7 @@ async function openImportedAccount(instanceAdmin: boolean, platform = 'instagram
 		platform,
 		account_username: 'orchard',
 		publishing_backend: 'zernio',
+		capability_checked_at: verified ? '2026-12-10T12:00:00Z' : undefined,
 		is_active: true,
 		grant_destination_count: 1
 	};
@@ -477,6 +504,7 @@ async function openImportedAccount(instanceAdmin: boolean, platform = 'instagram
 								auth_mode: 'oauth',
 								status: 'available',
 								configured: true,
+								zernio_configured: instanceAdmin,
 								zernio_available: instanceAdmin
 							}
 						]
@@ -497,12 +525,26 @@ async function openImportedAccount(instanceAdmin: boolean, platform = 'instagram
 		.element(card)
 		.toHaveTextContent(platform === 'x' ? 'X via Zernio' : 'Instagram via Zernio');
 	const actions = card.getByRole('button', { name: /Actions for/ });
-	await actions.click();
-	return { get, remove, actions };
+	return { get, remove, actions, card };
 }
 
+it('offers a connection repair only to the instance admin after a Zernio rejection', async () => {
+	const { card } = await renderImportedAccount(true, 'instagram', false);
+	await card.getByRole('button', { name: 'Reconnect account' }).click();
+	await expect.element(page.getByRole('button', { name: 'Replace key' })).toBeVisible();
+});
+
+it('tells workspace admins who can restore a rejected connection without exposing key actions', async () => {
+	const { card } = await renderImportedAccount(false, 'instagram', false);
+	await expect.element(card).toHaveTextContent(/Ask an instance admin to reconnect/);
+	await expect
+		.element(card.getByRole('button', { name: 'Reconnect account' }))
+		.not.toBeInTheDocument();
+});
+
 it('lets a workspace admin inspect an imported account without disconnecting it', async () => {
-	await openImportedAccount(false);
+	const { actions } = await renderImportedAccount(false);
+	await actions.click();
 	await expect
 		.element(page.getByRole('button', { name: /Import from Zernio/ }))
 		.not.toBeInTheDocument();
@@ -513,7 +555,8 @@ it('lets a workspace admin inspect an imported account without disconnecting it'
 });
 
 it('keeps individual Zernio disconnect separate from key removal and native settings', async () => {
-	const { get, remove, actions } = await openImportedAccount(true, 'x');
+	const { get, remove, actions } = await renderImportedAccount(true, 'x');
+	await actions.click();
 	await expect
 		.element(page.getByRole('menuitem', { name: 'Manage X messaging' }))
 		.not.toBeInTheDocument();
@@ -545,4 +588,89 @@ it('keeps individual Zernio disconnect separate from key removal and native sett
 	expect(remove).toHaveBeenCalledWith('/accounts/{account_id}', {
 		params: { path: { account_id: 'local' } }
 	});
+});
+
+it('passes the first-channel composer continuation to Accounts', async () => {
+	const workspace = setupWorkspace(true);
+	const onConnected = vi.fn();
+	vi.spyOn(client, 'POST').mockResolvedValueOnce({
+		data: { account_ids: ['channel-1'], workspace_id: workspace.id, open_fresh_composer: true },
+		response: new Response()
+	});
+	render(AccountSlackDialog, {
+		workspaceID: workspace.id,
+		isCurrent: () => true,
+		onClose: vi.fn(),
+		onConnected
+	});
+	await page.getByLabelText('Channel ID').fill('C0123456789');
+	await page.getByLabelText('Slack bot token').fill('xoxb-fake');
+	await page.getByRole('dialog').getByRole('button', { name: 'Connect', exact: true }).click();
+	await vi.waitFor(() =>
+		expect(onConnected).toHaveBeenCalledWith({
+			workspaceID: workspace.id,
+			accountIDs: ['channel-1'],
+			openFreshComposer: true
+		})
+	);
+});
+
+it('connects one Slack channel without reflecting errors containing a bot token', async () => {
+	const workspace = setupWorkspace(true);
+	const onConnected = vi.fn();
+	vi.spyOn(client, 'GET').mockImplementation(async (path) => {
+		const response = new Response();
+		if (path === '/accounts') return { data: [], response };
+		if (path !== '/accounts/providers') throw new Error('Unexpected request');
+		return {
+			data: [
+				{
+					platform: 'slack',
+					display_name: 'Slack',
+					auth_mode: 'bot',
+					status: 'available',
+					configured: true,
+					readiness: { state: 'healthy', connectable: true }
+				}
+			],
+			response
+		};
+	});
+	const post = vi
+		.spyOn(client, 'POST')
+		.mockRejectedValueOnce(new Error('xoxb-fake'))
+		.mockResolvedValueOnce({
+			data: { account_ids: ['channel-1'], workspace_id: workspace.id, open_fresh_composer: true },
+			response: new Response()
+		});
+	render(AccountManagement, {
+		workspace,
+		workspaces: [workspace],
+		links,
+		onContinue: vi.fn(),
+		onAccountsChanged: vi.fn(),
+		onConnected,
+		connectOnly: true
+	});
+	await page
+		.getByTestId('provider-card-slack')
+		.getByRole('button', { name: 'Connect', exact: true })
+		.click();
+	await page.getByLabelText('Channel ID').fill('C0123456789');
+	const token = page.getByLabelText('Slack bot token');
+	await expect.element(token).toHaveAttribute('type', 'password');
+	await token.fill('xoxb-fake');
+	const submit = page.getByRole('dialog').getByRole('button', { name: 'Connect', exact: true });
+	await submit.click();
+	await expect.element(page.getByText(/Check the bot token/)).toBeVisible();
+	await expect.element(page.getByText('xoxb-fake')).not.toBeInTheDocument();
+	await submit.click();
+	expect(post).toHaveBeenLastCalledWith(
+		'/accounts/slack/channel',
+		expect.objectContaining({
+			body: { channel_id: 'C0123456789', bot_token: 'xoxb-fake', workspace_id: workspace.id },
+			cache: 'no-store'
+		})
+	);
+	await vi.waitFor(() => expect(onConnected).toHaveBeenCalledWith(['channel-1']));
 });

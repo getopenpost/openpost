@@ -8,6 +8,7 @@ import (
 
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/settingx"
+	"github.com/openpost/backend/internal/textutil"
 )
 
 // Only allow-listed v2 options cross the provider boundary. Never relay an
@@ -16,6 +17,15 @@ func (p *publisher) postBody(ctx context.Context, req *platform.PublishRequest, 
 	content, settings := req.Content, req.Settings
 	leg := map[string]any{"platform": remoteNetwork(p.network), "accountId": p.destination}
 	switch p.network {
+	case "slack":
+		content = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(content)
+		leg["platformOptions"] = map[string]bool{"unfurlLinks": false, "unfurlMedia": false}
+	case "snapchat":
+		kind := "saved_story"
+		if req.Profile == "short_video" || req.OutputProfile == "snapchat.spotlight" {
+			kind = "spotlight"
+		}
+		leg["platformOptions"] = map[string]string{"contentType": kind}
 	case "pinterest":
 		options := map[string]any{"boardId": settingx.String(settings, "board_id"), "isAiGenerated": settingx.Bool(settings, "is_ai_generated")}
 		if title := settingx.String(settings, "pin_title"); title != "" {
@@ -26,11 +36,9 @@ func (p *publisher) postBody(ctx context.Context, req *platform.PublishRequest, 
 		}
 		leg["platformOptions"] = options
 	case "youtube":
-		if req.Description != "" {
-			content = req.Description
-		}
+		content = textutil.FirstNonEmptyRaw(req.Description, settingx.String(settings, "description"), req.Content)
 		leg["platformOptions"] = map[string]any{
-			"title": req.Title, "visibility": settingx.String(settings, "privacy"),
+			"title": textutil.FirstNonEmpty(settingx.String(settings, "title"), req.Title), "visibility": settingx.String(settings, "privacy"),
 			"madeForKids":            settingx.Bool(settings, "self_declared_made_for_kids"),
 			"containsSyntheticMedia": settingx.Bool(settings, "contains_synthetic_media"),
 			"notifySubscribers":      settingx.BoolDefault(settings, "notify_subscribers", true),

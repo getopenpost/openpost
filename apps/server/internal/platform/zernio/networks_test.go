@@ -18,7 +18,7 @@ func TestDiscoverMixedNetworks(t *testing.T) {
 		exchange{request: "GET /v2/accounts?limit=100", status: 200, body: `{"pagination":{"hasMore":false},"data":[
 		{"id":"social","profileId":"p","platformUserId":"did:plc:abc","username":"sky","platform":"bluesky","status":"connected","isEnabled":true,"isActive":true,"platformStatus":"active"},
 		{"id":"tweet","profileId":"p","platformUserId":"123","username":"birds","platform":"twitter","status":"connected","isEnabled":true,"isActive":true,"platformStatus":"active"},
-		{"id":"room","profileId":"p","platformUserId":"123","username":"team","platform":"slack","status":"connected","isEnabled":true,"isActive":true,"platformStatus":"active"}]}`},
+		{"id":"room","profileId":"p","platformUserId":"123","username":"team","platform":"unavailable","status":"connected","isEnabled":true,"isActive":true,"platformStatus":"active"}]}`},
 		exchange{request: "GET /v2/accounts/social/health", status: 200, body: `{"id":"social","profileId":"p","platform":"bluesky","status":"healthy","canPost":true,"tokenValid":true}`},
 		exchange{request: "GET /v2/accounts/tweet/health", status: 200, body: `{"id":"tweet","profileId":"p","platform":"twitter","status":"healthy","canPost":true,"tokenValid":true}`},
 	)
@@ -71,6 +71,8 @@ func TestNetworkOptionsAndUploads(t *testing.T) {
 		settings, options      map[string]any
 	}{
 		{"youtube", "long_video", "video/mp4", map[string]any{"privacy": "unlisted", "self_declared_made_for_kids": true}, map[string]any{"title": "Test", "visibility": "unlisted", "madeForKids": true, "containsSyntheticMedia": false, "notifySubscribers": true}},
+		{"snapchat", "image_post", "image/jpeg", nil, map[string]any{"contentType": "saved_story"}},
+		{"snapchat", "short_video", "video/mp4", nil, map[string]any{"contentType": "spotlight"}},
 		{"pinterest", "image_post", "image/jpeg", map[string]any{"board_id": "123", "pin_title": "Title"}, map[string]any{"boardId": "123", "title": "Title", "isAiGenerated": false}},
 		{"tiktok", "short_video", "video/mp4", map[string]any{"privacy_level": "SELF_ONLY", "content_preview_confirmed": true, "express_consent_given": true}, map[string]any{"privacyLevel": "SELF_ONLY", "contentPreviewConfirmed": true, "expressConsentGiven": true, "allowComment": false, "allowDuet": false, "allowStitch": false, "videoMadeWithAi": false, "brandPartnerPromote": false, "isBrandOrganicPost": false}},
 	} {
@@ -107,4 +109,42 @@ func TestNetworkOptionsAndUploads(t *testing.T) {
 			require.Equal(t, platform.PublishSubmissionPending, result.SubmissionState)
 		})
 	}
+}
+
+func TestYouTubeEffectiveMetadata(t *testing.T) {
+	p := &publisher{network: "youtube", destination: "dest"}
+	req := &platform.PublishRequest{Title: "Original", Content: "Body", Settings: map[string]any{"title": "Override", "description": "Details", "privacy": "unlisted"}}
+	for _, tc := range []struct{ description, want string }{{"", "Details"}, {"Explicit", "Explicit"}} {
+		req.Description = tc.description
+		body, err := p.postBody(t.Context(), req, nil)
+		require.NoError(t, err)
+		require.Equal(t, tc.want, body["content"])
+		options := body["platforms"].([]map[string]any)[0]["platformOptions"].(map[string]any)
+		require.Equal(t, "Override", options["title"])
+	}
+}
+
+func TestVideoDispatchBounds(t *testing.T) {
+	c, ok := capabilities.Find("tiktok", "short_video")
+	require.True(t, ok)
+	req := &platform.PublishRequest{Profile: c.Profile, OutputProfile: c.OutputProfile, Content: "Orchard", Settings: map[string]any{"privacy_level": "SELF_ONLY", "content_preview_confirmed": true, "express_consent_given": true}, IdempotencyKey: "pw_operation"}
+	files := []platform.UploadMediaRequest{{Reader: strings.NewReader("data"), MimeType: "video/mp4", Size: 100 << 20, Width: 1920, Height: 1080, DurationMS: 15000}}
+	require.NoError(t, validate("tiktok", req, files), "landscape is advisory")
+	files[0].Size++
+	_, err := mock(t).Publisher("secret", "tiktok", "dest", nil).(platform.DirectMediaPublisher).PublishWithMedia(t.Context(), "", "", req, files)
+	require.ErrorIs(t, err, errUnsupported)
+}
+
+func TestSlackConnectionEscapesChannelMentions(t *testing.T) {
+	c := mock(t, exchange{request: "POST /v2/posts", status: 201, body: `{"id":"message","platforms":[{"platform":"slack","accountId":"dest","status":"published","platformPostId":"1720000000.123456","platformPostUrl":"https://demo.slack.com/archives/C0123456789/p1720000000123456"}]}`, check: func(r *http.Request) {
+		var body map[string]any
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+		require.Equal(t, "&lt;!channel&gt; Hello", body["content"])
+	}})
+	capability, ok := capabilities.Find("slack", "short_text")
+	require.True(t, ok)
+	result, err := c.Publisher("secret", "slack", "dest", nil).Publish(t.Context(), "", "", &platform.PublishRequest{Content: "<!channel> Hello", OutputProfile: capability.OutputProfile, Profile: "short_text", IdempotencyKey: "pw_operation"})
+	require.NoError(t, err)
+	require.Equal(t, "1720000000.123456", result.ExternalID)
+	require.NotEmpty(t, result.ExternalURL)
 }

@@ -11,6 +11,7 @@
 	import DestructiveConfirmDialog from './destructive-confirm-dialog.svelte';
 	import FormField from './form-field.svelte';
 	import InlineNotice from './inline-notice.svelte';
+	import ZernioMark from './zernio-mark.svelte';
 
 	let {
 		workspaceID,
@@ -108,7 +109,9 @@
 			key = '';
 			await onChange(
 				data.accounts.flatMap((account) =>
-					selected.includes(account.id) && account.social_account_id
+					account.platform !== 'whatsapp' &&
+					selected.includes(account.id) &&
+					account.social_account_id
 						? [account.social_account_id]
 						: []
 				)
@@ -163,7 +166,10 @@
 		interactOutsideBehavior={pending ? 'ignore' : 'close'}
 	>
 		<Dialog.Header>
-			<Dialog.Title>{m.accounts_zernio_available()}</Dialog.Title>
+			<Dialog.Title class="flex items-center gap-2 pe-9">
+				<ZernioMark />
+				{m.accounts_zernio_available()}
+			</Dialog.Title>
 			<Dialog.Description>
 				{#if candidates}
 					{#if hasChoices}
@@ -195,7 +201,11 @@
 								<AccountPickerRow
 									name={formatSocialAccountName(account.username, account.platform)}
 									platform={account.platform}
-									detail={account.connected ? m.accounts_zernio_connected() : ''}
+									detail={account.connected
+										? m.accounts_zernio_connected()
+										: account.platform === 'whatsapp'
+											? m.accounts_messages_only()
+											: ''}
 									selected={selected.includes(account.id)}
 									disabled={pending || (account.connected && useSaved)}
 									onToggle={() => {

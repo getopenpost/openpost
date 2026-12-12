@@ -919,7 +919,18 @@ func mcpPublicationActionResult(message, jobID string, status mcpPublicationStat
 func (h *MCPHandler) mcpPostResult(ctx context.Context, userID, publicationID, message, jobID string, args map[string]any) (any, *mcpError) {
 	publication, loadErr := h.visiblePublication(ctx, userID, publicationID)
 	if loadErr != nil {
-		return nil, loadErr
+		if mcpDryRunFromArgs(args) {
+			return nil, loadErr
+		}
+		// The mutation already committed. Never leak unfiltered post data or
+		// imply that a caller should repeat an unkeyed write.
+		return map[string]any{
+			"content": []mcpContent{{Type: "text", Text: "Change committed for post " + publicationID + ". Details unavailable. Use get_post to check the result before taking further action."}},
+			"structuredContent": map[string]any{
+				"post":   map[string]any{"id": publicationID, "committed": true, "details_unavailable": true},
+				"job_id": jobID,
+			},
+		}, nil
 	}
 	if mcpPostDetail(args) == "full" {
 		return map[string]any{

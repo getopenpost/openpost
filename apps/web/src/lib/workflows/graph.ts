@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Definition, Step, Run } from './api';
-import type { ThemeIconRole } from '#lib/themes/index.ts';
+import type { ThemeIconRole } from '@openpost/ui/themes/index';
 import {
 	findStep,
 	actions,

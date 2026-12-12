@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
-	import type { ThemeIconRole } from '#lib/themes/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import type { ThemeIconRole } from '@openpost/ui/themes/index';
 	import type { NodeCategory } from './catalog';
 	let {
 		icon,

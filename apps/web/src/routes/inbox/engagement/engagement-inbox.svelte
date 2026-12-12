@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { formatShortcut } from '#lib/shortcuts.ts';
 	import { countPlatformText, countUTF8Bytes, PLATFORM_LIMITS } from '@openpost/platform-text';
 	import { page } from '$app/state';
@@ -9,7 +9,7 @@
 		commentAutomationLink
 	} from '#lib/components/engagement-automation.svelte';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import {
 		engagementQueryOptions,
 		inboxPublicationsQueryOptions,
@@ -49,9 +49,9 @@
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import { Textarea } from '@openpost/ui/components/textarea';
 	import DestinationOptionCombobox from '#lib/components/destination-option-combobox.svelte';
 	import { allFeatureEffectiveDisabled, collectiveDisabledReason } from '#lib/feature-disabled.ts';
 	import {

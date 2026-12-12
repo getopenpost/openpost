@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import AppSelect, { type AppSelectOption } from '#lib/components/app-select.svelte';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Input } from '@openpost/ui/components/input';
 	import { m } from '#lib/paraglide/messages.js';
 	import type {
 		EasingType,
@@ -21,7 +21,7 @@
 	} from '#lib/video-editor/timeline/easing.ts';
 	import { easingLabel } from './keyframe-editor/easing-labels';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 
 	let { itemId, itemIds, onedit }: { itemId: string; itemIds: string[]; onedit: () => void } =
 		$props();

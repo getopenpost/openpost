@@ -3,7 +3,7 @@ import {
 	applyThemeBrandColor,
 	BUILT_IN_THEMES,
 	isCompleteThemeSchemeManifest
-} from '#lib/themes/index.ts';
+} from '@openpost/ui/themes/index';
 import { themeAccentHue, updateDitherAccent } from './theme-editor-accent';
 
 const dithered = BUILT_IN_THEMES.find(

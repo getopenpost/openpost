@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import AsyncActionButton from './async-action-button.svelte';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import * as Tooltip from '@openpost/ui/components/tooltip';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
 

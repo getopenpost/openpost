@@ -8,7 +8,7 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { createThemeQueryAPI } from '#lib/query/themes.ts';
 	import { toWebResolvedTheme } from '#lib/themes/web-resolved.ts';
-	import type { ThemeManifest, ThemeScheme, WebResolvedTheme } from '#lib/themes/index.ts';
+	import type { ThemeManifest, ThemeScheme, WebResolvedTheme } from '@openpost/ui/themes/index';
 
 	let { publicDefault = false }: { publicDefault?: boolean } = $props();
 	let publicManifest = $state.raw<ThemeManifest | null>(null);

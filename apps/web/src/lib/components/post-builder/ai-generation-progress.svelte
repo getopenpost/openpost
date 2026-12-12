@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import type { AIGenerationPhase, AIGenerationProgressCopy } from './ai-workspace-types';
 
 	interface Props {

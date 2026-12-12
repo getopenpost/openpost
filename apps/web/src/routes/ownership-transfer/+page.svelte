@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '#lib/app-path.ts';
@@ -14,7 +14,7 @@
 		organizationQueryKeys
 	} from '@openpost/query-catalog';
 	import { queryClient } from '#lib/query/client.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';

@@ -2,7 +2,7 @@
 <script lang="ts">
 	import { ControlRow, ScrubField, Section } from '#lib/components/editor-density/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 	import {
 		animatedPropertyGesture,
@@ -12,7 +12,7 @@
 		resolveInActiveSequence,
 		sharedNumber
 	} from '#lib/video-editor/inspector/resolved-at-playhead.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 	import { setAnimatedProperties } from '#lib/video-editor/timeline/actions/keyframes.ts';
 	import { executeAtomic } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';

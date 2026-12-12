@@ -1,6 +1,6 @@
 <script lang="ts">
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import { locales, type Locale } from '#lib/paraglide/runtime.js';
 	import { getCurrentLocale, localeLabels, switchLocale } from '#lib/i18n.ts';

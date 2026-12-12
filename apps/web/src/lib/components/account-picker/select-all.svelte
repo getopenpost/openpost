@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/**

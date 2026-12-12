@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import EditorColorWheel from '#lib/components/editor-color-wheel.svelte';
 	import EditorColorCurves from '#lib/components/editor-color-curves.svelte';
 	import EditorColorScopes from '#lib/components/editor-color-scopes.svelte';
@@ -11,8 +11,8 @@
 		type EditorColorCurves as ColorCurveValues
 	} from '#lib/editor-color-grade/model.ts';
 	import { onDestroy } from 'svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Tabs from '#lib/components/ui/tabs/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Tabs from '@openpost/ui/components/tabs';
 	import { EditorTabs } from '#lib/components/editor-density/index.ts';
 	import { SliderRow } from '#lib/components/editor-density/index.ts';
 	import EditorColorComparison from '#lib/components/editor-color-comparison.svelte';

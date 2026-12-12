@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { goto } from '$app/navigation';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { onMount } from 'svelte';
 	import { client } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/types.js';
@@ -9,9 +9,9 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
 	import { formatSocialAccountName } from '#lib/utils.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import * as RadioGroup from '@openpost/ui/components/radio-group';
 	import { getPlatformName } from '#lib/utils.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';

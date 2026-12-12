@@ -7,7 +7,7 @@ import {
 	type ThemeColorId,
 	type ThemeStyleId,
 	type ThemeToneId
-} from '#lib/themes/index.ts';
+} from '@openpost/ui/themes/index';
 
 export type ThemeReference = components['schemas']['ThemeReference'];
 

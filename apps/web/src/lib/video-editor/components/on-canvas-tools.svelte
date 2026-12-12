@@ -40,8 +40,8 @@
 		type SnapTransform
 	} from '#lib/video-editor/preview/canvas-snapping.ts';
 	import type { AnimatedItemMotionContext } from '#lib/video-editor/timeline/animated-properties.ts';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import PathEditorOverlay from './path-editor-overlay.svelte';
 	import MaskEditorOverlay from './mask-editor-overlay.svelte';
 	import CornerPinOverlay from './corner-pin-overlay.svelte';

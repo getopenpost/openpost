@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { Dialog as DialogPrimitive } from 'bits-ui';
-	import * as Sheet from '#lib/components/ui/sheet/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import * as Sheet from '@openpost/ui/components/sheet';
+	import { Button } from '@openpost/ui/components/button';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import HostedChatPanel from '#lib/editor-agent/hosted-chat-panel.svelte';
 	import IconTooltip from './icon-tooltip.svelte';

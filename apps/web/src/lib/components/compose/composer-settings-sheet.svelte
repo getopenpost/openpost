@@ -2,10 +2,10 @@
 	import { tick } from 'svelte';
 	import type { components } from '#lib/api/types.js';
 	import PublicationReviewControl from '#lib/components/publication-review-control.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Sheet from '#lib/components/ui/sheet/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Sheet from '@openpost/ui/components/sheet';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import ComposerRepostControl from '../composer-repost-control.svelte';
 	import type { Publication } from './composer-host';
 

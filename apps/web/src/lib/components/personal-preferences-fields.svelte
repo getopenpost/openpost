@@ -6,9 +6,9 @@
 		subscribeTelemetryPreference,
 		type TelemetryPreferenceStatus
 	} from '@openpost/telemetry';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Label } from '@openpost/ui/components/label';
 	import AppSelect from './app-select.svelte';
 	import { getCurrentLocale, localeLabels, switchLocale } from '#lib/i18n.ts';
 	import { locales, type Locale } from '#lib/paraglide/runtime.js';

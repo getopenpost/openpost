@@ -11,7 +11,7 @@
 		SelectRow,
 		SwitchRow
 	} from '#lib/components/editor-density/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Input } from '@openpost/ui/components/input';
 	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 	import { updateItemProperties } from '#lib/video-editor/timeline/actions/items.ts';
 	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';

@@ -6,7 +6,7 @@
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import Disclosure from '#lib/components/disclosure.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
 	let { workspaceID }: { workspaceID: string } = $props();
 	const query = createQuery(() => ({

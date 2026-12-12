@@ -3,7 +3,7 @@
 	import { createInfiniteQuery } from '@tanstack/svelte-query';
 	import { publicationEventsInfiniteQueryOptions } from '@openpost/query-catalog';
 	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
@@ -15,7 +15,7 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { getPlatformName } from '#lib/utils.ts';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 
 	type PublicationHistoryEvent = components['schemas']['PublicationLifecycleEventResponse'];
 	type HistoryActor = components['schemas']['PublicationLifecycleActor'];

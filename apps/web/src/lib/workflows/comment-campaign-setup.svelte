@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import type { SocialAccount } from '@openpost/query-catalog';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '@openpost/ui/components/input';
+	import { Textarea } from '@openpost/ui/components/textarea';
+	import { Label } from '@openpost/ui/components/label';
+	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import Choice from './choice.svelte';
 	import CommentSourceFields from './comment-source-fields.svelte';

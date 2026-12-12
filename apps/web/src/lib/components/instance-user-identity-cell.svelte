@@ -1,7 +1,7 @@
 <script lang="ts">
 	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import type { components } from '#lib/api/types.js';
-	import * as Avatar from '#lib/components/ui/avatar/index.ts';
+	import * as Avatar from '@openpost/ui/components/avatar';
 
 	type InstanceUser = components['schemas']['InstanceUserResponse'];
 

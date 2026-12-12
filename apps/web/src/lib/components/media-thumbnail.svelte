@@ -7,7 +7,7 @@
 		mediaThumbnailURL,
 		type MediaThumbItem
 	} from '#lib/media-thumbnail.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 
 	let {
 		item,

@@ -1,8 +1,8 @@
 <script lang="ts">
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import * as Menubar from '#lib/components/ui/menubar/index.ts';
-	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
-	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import * as Menubar from '@openpost/ui/components/menubar';
+	import * as ContextMenu from '@openpost/ui/components/context-menu';
+	import * as Popover from '@openpost/ui/components/popover';
 
 	let {
 		onPublish,

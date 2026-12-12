@@ -10,7 +10,7 @@
 		type Updater,
 		type VisibilityState
 	} from '@tanstack/table-core';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type { components } from '#lib/api/types.js';
 	import { client } from '#lib/api/client.ts';
 	import EmptyState from '#lib/components/empty-state.svelte';
@@ -25,18 +25,18 @@
 	import InstanceUserPlanDialog from '#lib/components/instance-user-plan-dialog.svelte';
 	import InstanceUserCreateDialog from '#lib/components/instance-user-create-dialog.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import {
 		createSvelteTable,
 		FlexRender,
 		renderComponent
-	} from '#lib/components/ui/data-table/index.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
-	import * as Pagination from '#lib/components/ui/pagination/index.ts';
-	import * as Table from '#lib/components/ui/table/index.ts';
+	} from '@openpost/ui/components/data-table';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import { Input } from '@openpost/ui/components/input';
+	import { Label } from '@openpost/ui/components/label';
+	import * as Pagination from '@openpost/ui/components/pagination';
+	import * as Table from '@openpost/ui/components/table';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { writeClipboardText } from '#lib/clipboard.ts';

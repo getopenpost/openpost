@@ -12,12 +12,12 @@
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { showToast } from '#lib/toast.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Button } from '@openpost/ui/components/button';
+	import { Textarea } from '@openpost/ui/components/textarea';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		BATCH_REVIEW_LIMIT,

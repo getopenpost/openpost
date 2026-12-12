@@ -4,15 +4,15 @@
 	keys) step through the visible library without closing.
 -->
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { untrack } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { mediaUsageQueryOptions } from '@openpost/query-catalog';
 	import { resolveAppPath } from '#lib/app-path.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import MediaInspectorPreview from '#lib/components/media-inspector-preview.svelte';
 	import MediaUsageList from '#lib/components/media-usage-list.svelte';
@@ -20,7 +20,7 @@
 	import type { MediaTag } from '#lib/media-tags.ts';
 	import { mediaQueryAPI } from '#lib/query/media.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import {
 		canDeleteMedia,
 		formatSize,

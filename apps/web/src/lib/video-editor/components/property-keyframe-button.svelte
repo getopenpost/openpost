@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { sequenceStore } from '../sequences/sequence-store.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { formatShortcutBinding } from '@openpost/editor-shared/settings';
 	import { keyboardShortcuts } from '../settings/keyboard-shortcuts.svelte';
 	import type { KeyframeProperty, TimelineItem } from '../project/types';

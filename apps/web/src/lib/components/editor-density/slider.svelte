@@ -14,7 +14,7 @@
 	 * `oncancel` (Esc, pointer cancel) per press or held key.
 	 */
 	import { cn } from '#lib/utils.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { sliderValueFromPointer } from './slider-track-math';
 
 	let {

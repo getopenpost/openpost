@@ -7,11 +7,11 @@
 	import { client } from '#lib/api/client.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
-	import * as Avatar from '#lib/components/ui/avatar/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
+	import * as Avatar from '@openpost/ui/components/avatar';
+	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Input } from '@openpost/ui/components/input';
+	import { Label } from '@openpost/ui/components/label';
 	import FormField from '#lib/components/form-field.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import SectionHeader from '#lib/components/section-header.svelte';
@@ -20,7 +20,7 @@
 	import { runScopedMutation, throwIfProblem } from '#lib/query/run-mutation.ts';
 	import { buildProfileUpdateBody, usernameProblem } from '#lib/settings/settings-data.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		adminQueryKeys,

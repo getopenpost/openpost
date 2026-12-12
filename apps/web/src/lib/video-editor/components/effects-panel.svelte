@@ -4,15 +4,15 @@
 -->
 <script lang="ts">
 	import { isAbortError } from '#lib/errors.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { onDestroy, onMount } from 'svelte';
-	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import * as ContextMenu from '@openpost/ui/components/context-menu';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Input } from '@openpost/ui/components/input';
 	import { SliderRow } from '#lib/components/editor-density/index.ts';
 	import AppSelect from '#lib/components/app-select.svelte';
-	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import type { GpuEffect, ItemEffect } from '#lib/video-editor/effects/types.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import { autoKeyframeStore } from '#lib/video-editor/timeline/stores/auto-keyframe-store.svelte.ts';

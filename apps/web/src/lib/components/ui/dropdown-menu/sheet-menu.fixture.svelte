@@ -1,5 +1,5 @@
 <script lang="ts">
-	import * as DropdownMenu from './index';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 
 	let { onPick }: { onPick: (id: string) => void } = $props();
 </script>

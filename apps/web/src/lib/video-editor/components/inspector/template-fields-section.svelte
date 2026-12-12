@@ -5,9 +5,9 @@
 -->
 <script lang="ts">
 	import { HintButton, Section } from '#lib/components/editor-density/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Input } from '@openpost/ui/components/input';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
 	import type { CompositionControlDefinition } from '#lib/video-editor/project/types.ts';
 	import {

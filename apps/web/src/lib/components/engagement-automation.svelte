@@ -31,7 +31,7 @@
 	import { takeOverComment } from '#lib/workflows/api.ts';
 	import CommentReplyReview from '#lib/workflows/comment-reply-review.svelte';
 	import InlineNotice from './inline-notice.svelte';
-	import { Button } from './ui/button';
+	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
 	import Disclosure from '#lib/components/disclosure.svelte';
 	let { item }: { item: components['schemas']['EngagementItem'] } = $props();

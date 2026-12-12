@@ -14,7 +14,7 @@
 	 * `onbegin`, live `onValueChange`, then one `onValueCommit` or
 	 * `onValueCancel`.
 	 */
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Input } from '@openpost/ui/components/input';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { cn } from '#lib/utils.ts';
 	import { scrubGesture } from './scrub-gesture';

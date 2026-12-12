@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import ColorPicker from '#lib/components/color-picker.svelte';
-	import * as Select from '#lib/components/ui/select/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Input } from '@openpost/ui/components/input';
+	import ColorPicker from '@openpost/ui/components/color-picker';
+	import * as Select from '@openpost/ui/components/select';
+	import { Button } from '@openpost/ui/components/button';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		BUILT_IN_STYLES,
@@ -36,7 +36,7 @@
 		type ThemeManifest,
 		type ThemeScheme,
 		type ThemeStyleId
-	} from '#lib/themes/index.ts';
+	} from '@openpost/ui/themes/index';
 
 	/**
 	 * The few choices that make a theme: style, brand colour, background,

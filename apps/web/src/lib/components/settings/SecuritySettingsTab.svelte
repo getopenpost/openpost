@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { UserFacingError, toUserMessage } from '#lib/errors.ts';
 	import { goto } from '$app/navigation';
 	import { onDestroy, tick } from 'svelte';
@@ -28,10 +28,10 @@
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Input } from '@openpost/ui/components/input';
+	import { Label } from '@openpost/ui/components/label';
 	import AccountDataCard from '#lib/components/account-data-card.svelte';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import Disclosure from '#lib/components/disclosure.svelte';
@@ -51,7 +51,7 @@
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
 	} from '#lib/settings-initial-load.svelte.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 
 	type RecoveryCodeFlow = 'setup' | 'regenerate';
 	type SecurityDestructiveAction =

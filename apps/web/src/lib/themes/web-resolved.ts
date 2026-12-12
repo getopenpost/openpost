@@ -1,5 +1,5 @@
 import type { components } from '#lib/api/types.js';
-import type { WebResolvedTheme } from '#lib/themes/contracts.ts';
+import type { WebResolvedTheme } from '@openpost/ui/themes/contracts';
 
 type ApiResolvedTheme = components['schemas']['ResolvedTheme'];
 

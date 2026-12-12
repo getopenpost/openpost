@@ -6,10 +6,10 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { voiceProfilesQueryOptions, type VoiceProfile } from '@openpost/query-catalog';
 	import { resolveAppPath } from '#lib/app-path.ts';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import { voiceProfileQueryAPI } from '#lib/query/voice-profiles.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 
 	let {
 		workspaceId,

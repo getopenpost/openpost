@@ -1,11 +1,11 @@
 <script lang="ts">
 	import type { SocialAccount } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/types.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Input } from '@openpost/ui/components/input';
+	import { Textarea } from '@openpost/ui/components/textarea';
 	import Disclosure from '#lib/components/disclosure.svelte';
 	import { countPlatformText, YOUTUBE_DESCRIPTION_MAX_BYTES } from '@openpost/platform-text';
 	import AppSelect from './app-select.svelte';
@@ -14,7 +14,7 @@
 	import { destinationPlatformName } from './account-presentation';
 	import { formatSocialAccountName } from '#lib/utils.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { onDestroy } from 'svelte';
 	import InlineNotice from './inline-notice.svelte';
 	import SocialSetDefaultFormat from './social-set-default-format.svelte';

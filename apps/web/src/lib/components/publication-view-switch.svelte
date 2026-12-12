@@ -3,8 +3,8 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { publicationView, type PublicationView } from '#lib/stores/publication-view.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { Button } from '@openpost/ui/components/button';
 	let { view }: { view: PublicationView } = $props();
 	$effect(() => publicationView.remember(view));
 	function viewHref(target: PublicationView) {

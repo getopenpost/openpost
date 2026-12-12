@@ -5,13 +5,13 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolveAppPath } from '#lib/app-path.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
+	import { Label } from '@openpost/ui/components/label';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PasswordField from '#lib/components/password-field.svelte';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import { auth } from '#lib/stores/auth.ts';
 

@@ -5,14 +5,14 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '#lib/app-path.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import ActionToast from '#lib/components/action-toast.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { showCustomToast } from '#lib/toast.ts';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { imageEditorConfigQueryOptions } from '@openpost/query-catalog';

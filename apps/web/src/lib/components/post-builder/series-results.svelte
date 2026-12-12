@@ -19,10 +19,10 @@
 		type PublicationBuild
 	} from '#lib/post-builder/client.ts';
 	import { renderOptionMedia } from '#lib/post-builder/visuals.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
+	import { Textarea } from '@openpost/ui/components/textarea';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { m } from '#lib/paraglide/messages.js';

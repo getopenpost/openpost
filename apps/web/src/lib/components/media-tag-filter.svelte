@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { filterChip } from '#lib/components/filter-chip.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import type { MediaTag } from '#lib/media-tags.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {

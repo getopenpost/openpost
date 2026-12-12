@@ -10,7 +10,7 @@
 	import PageContainer from '#lib/components/page-container.svelte';
 	import SettingsNavigation from '#lib/components/settings-navigation.svelte';
 	import WorkspaceDeleteDialog from '#lib/components/workspace-delete-dialog.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		getSettingsDestination,

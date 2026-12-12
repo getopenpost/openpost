@@ -1,6 +1,6 @@
 import type { ReadonlyURL } from '$app/state';
 import { m } from '#lib/paraglide/messages.js';
-import type { ThemeIconRole } from '#lib/themes/index.ts';
+import type { ThemeIconRole } from '@openpost/ui/themes/index';
 import { isSettingsTabAvailable } from '#lib/app-navigation.ts';
 
 export type SettingsDestinationGroup = 'you' | 'workspace' | 'organization' | 'instance';

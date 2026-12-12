@@ -5,9 +5,9 @@
 	 * key, outlined in the accent when the value is animated but has no key at
 	 * the playhead, and hollow otherwise.
 	 */
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
 	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';
 

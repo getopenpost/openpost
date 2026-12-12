@@ -1,7 +1,7 @@
 <script lang="ts">
 	import ReorderList from './reorder-list.svelte';
-	import { buttonVariants } from './ui/button';
-	import { Input } from './ui/input';
+	import { buttonVariants } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
 	let {
 		items,
 		onReorder,

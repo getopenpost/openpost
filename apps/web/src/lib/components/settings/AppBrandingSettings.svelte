@@ -13,7 +13,7 @@
 	import { queryClient } from '#lib/query/client.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import Editor, { type AppBrandingSave } from './app-branding-editor.svelte';

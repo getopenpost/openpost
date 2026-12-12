@@ -1,13 +1,13 @@
 <script lang="ts">
-	import * as Sheet from '#lib/components/ui/sheet/index.ts';
+	import * as Sheet from '@openpost/ui/components/sheet';
 	import { recipes } from './recipes';
 	import { actionCatalog, sources, sourceLabel } from './catalog';
 	import NodeIcon from './node-icon.svelte';
 	import type { Step, Source } from './api';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Tabs from '#lib/components/ui/tabs/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Input } from '@openpost/ui/components/input';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Tabs from '@openpost/ui/components/tabs';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	let {
 		sourceKind,

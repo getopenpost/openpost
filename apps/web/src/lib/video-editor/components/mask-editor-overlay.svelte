@@ -9,8 +9,8 @@
 -->
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import type { ShapePathVertex, TimelineItem } from '#lib/video-editor/project/types.ts';
 	import { updateItemProperties } from '#lib/video-editor/timeline/actions/items.ts';
 	import { commitPathGeometryAtFrame } from '#lib/video-editor/timeline/actions/path-vertex-keyframes.ts';

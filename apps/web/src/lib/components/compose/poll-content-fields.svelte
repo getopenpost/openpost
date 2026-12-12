@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
 	import type { PollDestination } from './polls';
-	import * as Select from '#lib/components/ui/select/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import * as Select from '@openpost/ui/components/select';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		POLL_DURATION_ENUMS,

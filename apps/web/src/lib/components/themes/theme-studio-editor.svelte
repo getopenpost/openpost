@@ -9,7 +9,7 @@
 	} from '#lib/query/themes.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import AppLoading from '#lib/components/app-loading.svelte';
 	import type { components } from '#lib/api/types.js';

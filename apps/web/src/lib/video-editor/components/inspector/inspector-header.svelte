@@ -4,10 +4,14 @@
 	save as style, template fields inside a nested sequence, delete).
 -->
 <script lang="ts">
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import { Input } from '@openpost/ui/components/input';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '#lib/themes/icons/index.ts';
+	import {
+		ProtectedIcon,
+		ThemeIcon,
+		type ProtectedIconRole
+	} from '@openpost/ui/themes/icons/index';
 	import { showToast } from '#lib/toast.ts';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { effectTemplatesFromItems } from '#lib/video-editor/effects/effect-presets.ts';

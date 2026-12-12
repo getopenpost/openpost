@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { isAbortError, toUserMessage } from '#lib/errors.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '#lib/app-path.ts';
@@ -8,12 +8,12 @@
 	import EditorFormatButton from '#lib/components/editor-format-button.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { showToast } from '#lib/toast.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import type { BundleProgress } from '@openpost/editor-shared/project-bundle';
 	import { onPermissionLost } from '@openpost/editor-shared/workspace';

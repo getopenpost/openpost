@@ -1,13 +1,17 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import * as Select from '#lib/components/ui/select/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
+	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Input } from '@openpost/ui/components/input';
+	import * as Select from '@openpost/ui/components/select';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale, type Locale } from '#lib/paraglide/runtime.js';
-	import { THEME_ASSET_SLOTS, type ThemeAssetSlot, type ThemeManifest } from '#lib/themes/index.ts';
+	import {
+		THEME_ASSET_SLOTS,
+		type ThemeAssetSlot,
+		type ThemeManifest
+	} from '@openpost/ui/themes/index';
 	import { isThemeFontInUse, themeCodePointLength } from './theme-editor-model';
 	import {
 		themeEditorTokenLabel,

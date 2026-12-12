@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { toUserMessage } from '#lib/errors.ts';
 	import { onDestroy } from 'svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Badge } from '#lib/components/ui/badge/index.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Badge } from '@openpost/ui/components/badge';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import * as RadioGroup from '@openpost/ui/components/radio-group';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatBytes as formatByteSize } from '#lib/byte-size.ts';
 	import type { MediaMetadata } from '@openpost/editor-shared/media';

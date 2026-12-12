@@ -5,9 +5,9 @@
 -->
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import { Button } from '@openpost/ui/components/button';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import ObjectMenuEntries, { type ObjectMenuEntry } from './object-menu-entries.svelte';
 
 	let {

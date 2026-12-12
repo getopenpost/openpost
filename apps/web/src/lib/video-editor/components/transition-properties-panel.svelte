@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import {
 		ColorRow,
 		NumberControl,
 		SegmentedRow,
 		SelectRow
 	} from '#lib/components/editor-density/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type {
 		TimelineTransition,
 		TransitionDirection,

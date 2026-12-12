@@ -1,7 +1,7 @@
 <script lang="ts">
-	import * as Popover from '#lib/components/ui/popover/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import * as Popover from '@openpost/ui/components/popover';
+	import { Input } from '@openpost/ui/components/input';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import { openPostDesignFonts } from '#lib/design-fonts.ts';
 	import type { EditorBrandFont } from '#lib/editor-fonts.ts';

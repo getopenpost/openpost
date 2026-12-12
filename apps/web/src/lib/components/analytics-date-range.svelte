@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import * as Popover from '#lib/components/ui/popover/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
+	import * as Popover from '@openpost/ui/components/popover';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { analyticsCalendarPresetRange, type AnalyticsRangeDays } from '@openpost/query-catalog';

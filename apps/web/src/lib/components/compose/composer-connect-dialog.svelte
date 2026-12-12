@@ -2,7 +2,7 @@
 	// Connects an account without leaving the composer. Credential providers
 	// finish in place and hand back the new account IDs; OAuth providers leave
 	// for the provider and the draft is already saved (and kept on this device).
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
 	import AccountManagement from '#lib/components/account-management.svelte';
 	import type { AccountManagementContinuation } from '#lib/account-management.ts';
 	import { rememberAccountManagementContinuation } from '#lib/account-management-route.ts';

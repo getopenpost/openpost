@@ -15,9 +15,9 @@
 	} from '#lib/app-navigation.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
-	import type { ThemeIconRole } from '#lib/themes/index.ts';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import type { ThemeIconRole } from '@openpost/ui/themes/index';
 	import MobileMoreMenu from './mobile-more-menu.svelte';
 	import { publicationView } from '#lib/stores/publication-view.svelte.ts';
 

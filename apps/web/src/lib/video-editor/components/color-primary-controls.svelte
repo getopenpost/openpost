@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { onDestroy, onMount } from 'svelte';
 	import EditorColorWheel from '#lib/components/editor-color-wheel.svelte';
-	import { Slider } from '#lib/components/ui/slider/index.ts';
-	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { Slider } from '@openpost/ui/components/slider';
+	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		hueAmountFromWheelChannels,

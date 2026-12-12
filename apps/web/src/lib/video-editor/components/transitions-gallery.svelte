@@ -7,7 +7,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
 	import type { TransitionDirection } from '#lib/video-editor/project/types.ts';
 	import { transitionCatalog } from '#lib/video-editor/transitions/catalog.ts';

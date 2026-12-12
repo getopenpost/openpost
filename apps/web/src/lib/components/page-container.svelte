@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { ComponentProps, Snippet } from 'svelte';
 	import type { IconComponent } from '#lib/component-types.ts';
-	import type { ThemeIconRole } from '#lib/themes/index.ts';
+	import type { ThemeIconRole } from '@openpost/ui/themes/index';
 	import PageHeader from '#lib/components/page-header.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import { createDelayedVisibility } from '#lib/query/presentation.svelte.ts';

@@ -4,9 +4,9 @@
 -->
 <script lang="ts">
 	import type { PendingPrompt } from '#lib/stores/ui.svelte.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 
 	let { prompt, onDismiss }: { prompt: PendingPrompt; onDismiss: () => void } = $props();
 	let showExample = $state(false);

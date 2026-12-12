@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Label } from '@openpost/ui/components/label';
 	import FieldFeedback from '#lib/components/field-feedback.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 

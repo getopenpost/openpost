@@ -22,16 +22,16 @@
 	 * once there are more than six projects.
 	 */
 	import AppSelect from '#lib/components/app-select.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as ContextMenu from '@openpost/ui/components/context-menu';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import { Input } from '@openpost/ui/components/input';
+	import * as Popover from '@openpost/ui/components/popover';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { formatMediaDuration } from '#lib/media-duration.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { ThemeIconRole } from '#lib/themes/contracts.js';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import type { ThemeIconRole } from '@openpost/ui/themes/contracts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import {
 		DEFAULT_PROJECT_LIST_FILTER,
 		filterProjectEntries,

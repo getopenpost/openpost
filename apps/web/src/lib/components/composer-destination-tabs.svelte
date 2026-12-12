@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { tick } from 'svelte';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
 	import { composerPreferences } from '#lib/stores/composer-preferences.svelte.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Tabs, TabsList, TabsTrigger } from '#lib/components/ui/tabs/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Tabs, TabsList, TabsTrigger } from '@openpost/ui/components/tabs';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import { destinationPlatformName } from './account-presentation';
 	import type { SocialAccount } from '#lib/api/client.ts';

@@ -8,9 +8,9 @@
 		SegmentedRow
 	} from '#lib/components/editor-density/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type { KeyframeProperty, TimelineItem } from '#lib/video-editor/project/types.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 	import {

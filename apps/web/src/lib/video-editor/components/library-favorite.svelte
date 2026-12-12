@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { toUserMessage } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { showToast } from '#lib/toast.ts';
 	import { videoLibrary } from '../library/library-store.svelte';
 	import type { LibraryRecipe } from '../library/types';

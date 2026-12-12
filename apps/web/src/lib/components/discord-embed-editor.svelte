@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Input } from '@openpost/ui/components/input';
+	import { Textarea } from '@openpost/ui/components/textarea';
 	import { z } from 'zod';
-	import ColorPicker from './color-picker.svelte';
+	import ColorPicker from '@openpost/ui/components/color-picker';
 	import Disclosure from '#lib/components/disclosure.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 

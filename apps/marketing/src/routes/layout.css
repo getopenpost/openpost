@@ -28,7 +28,6 @@
 @source '../../../web/src/lib/components/app-select.svelte';
 @source '../../../web/src/lib/components/platform-icon.svelte';
 @source '../../../web/src/lib/components/progress-meter.svelte';
-@source '../../../web/src/lib/components/telemetry-consent.svelte';
 @source '../../../../packages/social-preview/src';
 
 @custom-variant dark (&:is(.dark *));

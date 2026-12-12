@@ -1,6 +1,6 @@
 <script lang="ts">
 	import AppSelect from '#lib/components/app-select.svelte';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import {
 		Disclosure as EditorDisclosure,
 		SliderRow

@@ -9,9 +9,9 @@
 	import { workflowQueryAPI } from '#lib/query/workflows.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Textarea } from '@openpost/ui/components/textarea';
+	import { Button } from '@openpost/ui/components/button';
+	import { Label } from '@openpost/ui/components/label';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { approveRun } from './api';
 	import { m } from '#lib/paraglide/messages.js';

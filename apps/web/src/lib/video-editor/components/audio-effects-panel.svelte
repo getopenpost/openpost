@@ -7,9 +7,9 @@
 		Section,
 		type ControlGestureCallbacks
 	} from '#lib/components/editor-density/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import AppSelect, { type AppSelectOption } from '#lib/components/app-select.svelte';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 	import { updateItemProperties } from '#lib/video-editor/timeline/actions/items.ts';

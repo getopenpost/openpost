@@ -8,7 +8,7 @@ FIRST VIEWPORT: Brand and sign-in sit above the offer; entry price and trial ter
 	import { ArrowRight, CalendarClock, ChartNoAxesCombined, PanelsTopLeft } from '@lucide/svelte';
 	import LanguageSwitcher from '#lib/components/language-switcher.svelte';
 	import Logo from '#lib/components/Logo.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import { hostedPlans, type HostedPlanID } from '#lib/billing.ts';
 	import { m } from '#lib/paraglide/messages.js';
 

@@ -13,8 +13,8 @@
 </script>
 
 <script lang="ts">
-	import * as Select from '#lib/components/ui/select/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import * as Select from '@openpost/ui/components/select';
+	import { Tip } from '@openpost/ui/components/tooltip';
 
 	interface Props {
 		value?: string;

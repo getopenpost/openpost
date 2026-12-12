@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Tooltip from '@openpost/ui/components/tooltip';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import {

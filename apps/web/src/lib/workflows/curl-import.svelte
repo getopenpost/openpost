@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { importCurl } from './curl';
 	import type { Value } from './api';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Textarea } from '@openpost/ui/components/textarea';
+	import { Label } from '@openpost/ui/components/label';
 	import { m } from '#lib/paraglide/messages.js';
 	let { onimport }: { onimport: (inputs: Record<string, Value>) => void } = $props();
 	let open = $state(false),

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { SvelteSet } from 'svelte/reactivity';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Input } from '@openpost/ui/components/input';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import FileUploadButton from '#lib/components/file-upload-button.svelte';
 	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
@@ -19,9 +19,9 @@
 		type QueryMutationSession
 	} from '#lib/query/authorization-boundary.ts';
 	import { loadImageEditorBrandFontsWithReport } from '../fonts';
-	import ColorPicker from '#lib/components/color-picker.svelte';
+	import ColorPicker from '@openpost/ui/components/color-picker';
 	import ImageEditorFontPicker from '#lib/components/editor-font-picker.svelte';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type {
 		ImageEditorBrandColor,
 		ImageEditorBrandFont,

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import * as Select from '#lib/components/ui/select/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
+	import * as Select from '@openpost/ui/components/select';
 	import {
 		notificationPreferencesQueryOptions,
 		notificationQueryKeys
@@ -34,11 +34,11 @@
 	import NotificationMutes from '#lib/components/notification-mutes.svelte';
 	import QueueReminderSettings from '#lib/components/queue-reminder-settings.svelte';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Input } from '@openpost/ui/components/input';
 	import TimezoneSelect from '#lib/components/timezone-select.svelte';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import {
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT

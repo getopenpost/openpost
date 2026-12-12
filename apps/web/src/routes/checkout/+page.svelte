@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onMount } from 'svelte';
-	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -10,8 +10,8 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import Logo from '#lib/components/Logo.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Card, CardContent } from '#lib/components/ui/card/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Card, CardContent } from '@openpost/ui/components/card';
 	import {
 		billingPeriodFromSearchParams,
 		onboardingPathForPlan,

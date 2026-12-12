@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolveAppPath } from '#lib/app-path.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
 	import AppBrandingSettings from './AppBrandingSettings.svelte';
 

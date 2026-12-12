@@ -2,7 +2,7 @@
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { client } from '#lib/api/client.ts';
 	import type { operations } from '#lib/api/types.js';
-	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		promptCategoriesQueryOptions,
@@ -22,10 +22,10 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { auth } from '#lib/stores/auth.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import * as Select from '#lib/components/ui/select/index.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Textarea } from '@openpost/ui/components/textarea';
+	import * as Select from '@openpost/ui/components/select';
+	import * as Dialog from '@openpost/ui/components/dialog';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import SectionHeading from '#lib/components/section-heading.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';

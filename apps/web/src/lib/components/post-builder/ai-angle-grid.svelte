@@ -1,8 +1,8 @@
 <script lang="ts">
 	import EmptyState from '#lib/components/empty-state.svelte';
-	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
-	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import * as RadioGroup from '@openpost/ui/components/radio-group';
+	import { Skeleton } from '@openpost/ui/components/skeleton';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type { AIAngle, AIAngleGridCopy } from './ai-workspace-types';
 
 	interface Props {

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import * as Popover from '@openpost/ui/components/popover';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		formatMediaBitrate,

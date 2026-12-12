@@ -7,7 +7,7 @@
 	 */
 	import '#lib/components/editor-density/editor-density.css';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
 	import PanelResizeHandle from '#lib/components/panel-resize-handle.svelte';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';

@@ -26,15 +26,15 @@
 	import { toUserMessage } from '#lib/errors.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
-	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
+	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import { publicationView } from '#lib/stores/publication-view.svelte.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { publicationInvalidationForWorkspace } from '#lib/publication-invalidation.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { requestDestructiveAction } from '#lib/destructive-action.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
-	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import * as ContextMenu from '@openpost/ui/components/context-menu';
 	import ObjectActionsMenu from '#lib/components/object-actions-menu.svelte';
 	import ObjectMenuEntries, {
 		type ObjectMenuEntry

@@ -1,7 +1,7 @@
 import { m } from '#lib/paraglide/messages.js';
 import type { components } from '#lib/api/types.js';
-import type { ThemeIconRole } from '#lib/themes/index.ts';
-import type { ProtectedIconRole } from '#lib/themes/icons/index.ts';
+import type { ThemeIconRole } from '@openpost/ui/themes/index';
+import type { ProtectedIconRole } from '@openpost/ui/themes/icons/index';
 
 export type NotificationTopicDefinition = components['schemas']['TopicDefinition'];
 export type NotificationEmailFrequency = 'off' | 'immediate' | 'daily';

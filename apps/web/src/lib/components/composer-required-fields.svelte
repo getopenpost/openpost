@@ -1,10 +1,10 @@
 <script lang="ts">
 	import type { SocialAccount } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/types.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Input } from '@openpost/ui/components/input';
+	import { Textarea } from '@openpost/ui/components/textarea';
 	import AppSelect from './app-select.svelte';
 	import SocialAccountAvatar from './social-account-avatar.svelte';
 	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';

@@ -8,12 +8,12 @@
 	import { client } from '#lib/api/client.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import { externalApplicationQueryAPI } from '#lib/query/external-applications.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import * as Select from '#lib/components/ui/select/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Input } from '@openpost/ui/components/input';
+	import { Label } from '@openpost/ui/components/label';
+	import { Textarea } from '@openpost/ui/components/textarea';
+	import * as Select from '@openpost/ui/components/select';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import SectionHeader from '#lib/components/section-header.svelte';

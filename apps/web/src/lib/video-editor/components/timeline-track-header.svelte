@@ -9,10 +9,10 @@
 	import { tick, type Snippet } from 'svelte';
 	import type { HTMLButtonAttributes } from 'svelte/elements';
 	import { m } from '#lib/paraglide/messages.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import { Tip } from '@openpost/ui/components/tooltip';
+	import { Input } from '@openpost/ui/components/input';
+	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import type { TimelineTrack } from '#lib/video-editor/project/types.ts';
 	import {
 		eventMatchesShortcut,

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Label } from '@openpost/ui/components/label';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { components } from '#lib/api/types.js';
 

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
-	import * as Sidebar from './ui/sidebar';
+	import * as Sidebar from '@openpost/ui/components/sidebar';
 	import SidebarLeft from './sidebar-left.svelte';
 	import MobileBottomNav from './mobile-bottom-nav.svelte';
 	import NotificationBell from './notification-bell.svelte';

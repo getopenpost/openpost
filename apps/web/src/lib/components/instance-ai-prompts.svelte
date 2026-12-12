@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { onDestroy } from 'svelte';
 	import { auth, type AuthIdentityToken } from '#lib/stores/auth.ts';
@@ -9,16 +9,16 @@
 	import Disclosure from '#lib/components/disclosure.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Badge } from '@openpost/ui/components/badge';
+	import { Button } from '@openpost/ui/components/button';
+	import { Label } from '@openpost/ui/components/label';
+	import { Textarea } from '@openpost/ui/components/textarea';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { getPlatformName } from '#lib/utils.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { showToast } from '#lib/toast.ts';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import {
 		adminQueryKeys,
 		aiPromptsQueryOptions,

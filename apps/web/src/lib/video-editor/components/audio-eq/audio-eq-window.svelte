@@ -6,7 +6,7 @@
 <script lang="ts">
 	import { Portal } from 'bits-ui';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type { EqTarget } from '#lib/video-editor/audio/eq-target.ts';
 	import { eqWindow } from '#lib/video-editor/audio/eq-window.svelte.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';

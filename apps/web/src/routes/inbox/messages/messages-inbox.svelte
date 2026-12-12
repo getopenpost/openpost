@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { appBranding } from '#lib/app-branding.svelte.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import {
 		conversationsQueryOptions,
 		inboxQueryKeys,
@@ -37,8 +37,8 @@
 		type CollectionIssue
 	} from '#lib/components/inbox-collection-issues.svelte';
 	import { dismissToast, showToast as notify } from '#lib/toast.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Textarea } from '@openpost/ui/components/textarea';
 	import { allFeatureEffectiveDisabled, collectiveDisabledReason } from '#lib/feature-disabled.ts';
 	import {
 		captureScrollAnchor,

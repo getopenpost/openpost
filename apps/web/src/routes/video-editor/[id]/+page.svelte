@@ -12,11 +12,11 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '#lib/app-path.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import PanelResizeHandle from '#lib/components/panel-resize-handle.svelte';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { routeToastsTo, showToast } from '#lib/toast.ts';
-	import { Toaster } from '#lib/components/ui/sonner/index.ts';
+	import { Toaster } from '@openpost/ui/components/sonner';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';

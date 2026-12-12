@@ -6,7 +6,7 @@
 	import { screenshotTemplateDetailOptions } from '@openpost/query-catalog';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { m } from '#lib/paraglide/messages.js';

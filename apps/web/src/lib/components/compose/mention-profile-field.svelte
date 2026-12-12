@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '@openpost/ui/components/input';
+	import { Label } from '@openpost/ui/components/label';
+	import { Button } from '@openpost/ui/components/button';
 	import type { SocialAccount } from '#lib/api/client.ts';
 	import {
 		nativeMentionTarget,

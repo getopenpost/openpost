@@ -6,7 +6,7 @@
 	import { auth } from '#lib/stores/auth.ts';
 	import { rememberXMessagingAuthorization } from '#lib/auth/x-messaging.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 
 	let {

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -14,13 +14,13 @@
 		presentNotification,
 		isSafeLocalNotificationHref
 	} from '#lib/notification-presentation.ts';
-	import * as Sidebar from '#lib/components/ui/sidebar/index.ts';
-	import * as Popover from '#lib/components/ui/popover/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Sidebar from '@openpost/ui/components/sidebar';
+	import * as Popover from '@openpost/ui/components/popover';
+	import { Button } from '@openpost/ui/components/button';
 	import EmptyState from './empty-state.svelte';
 	import InlineNotice from './inline-notice.svelte';
 	import PageLoading from './page-loading.svelte';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 
 	let { compact = false, tipSide = 'bottom' }: { compact?: boolean; tipSide?: 'bottom' | 'right' } =
 		$props();

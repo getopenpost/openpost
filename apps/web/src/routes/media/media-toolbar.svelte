@@ -5,11 +5,11 @@
 -->
 <script lang="ts">
 	import { filterChip } from '#lib/components/filter-chip.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import ListSearch from '#lib/components/list-search.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { cn } from '#lib/utils.ts';
 	import { mediaSourceLabel } from '#lib/media-presentation.ts';
 	import {

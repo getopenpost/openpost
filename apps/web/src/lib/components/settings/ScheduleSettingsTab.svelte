@@ -1,9 +1,9 @@
 <script lang="ts">
-	import * as Select from '#lib/components/ui/select/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import * as Collapsible from '#lib/components/ui/collapsible/index.ts';
+	import * as Select from '@openpost/ui/components/select';
+	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Input } from '@openpost/ui/components/input';
+	import * as Collapsible from '@openpost/ui/components/collapsible';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import FieldFeedback from '#lib/components/field-feedback.svelte';
@@ -40,7 +40,7 @@
 		type PostingSchedule,
 		type ScheduleRow
 	} from '#lib/settings/settings-data.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 
 	const unsavedChanges = getOptionalUnsavedChanges();
 	const weekdayFormatter = $derived(

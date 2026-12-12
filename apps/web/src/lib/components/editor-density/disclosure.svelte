@@ -4,8 +4,8 @@
 		Content as CollapsibleContent,
 		Root as CollapsibleRoot,
 		Trigger as CollapsibleTrigger
-	} from '#lib/components/ui/collapsible/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	} from '@openpost/ui/components/collapsible';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { cn } from '#lib/utils.ts';
 
 	let {

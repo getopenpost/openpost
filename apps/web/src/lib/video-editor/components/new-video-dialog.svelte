@@ -10,7 +10,7 @@
 	 * - `oncreated` runs after the project exists. Without it the dialog opens the
 	 *   new project in the editor.
 	 */
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { WorkspaceGate } from '#lib/video-editor/gate/workspace-gate.svelte.ts';
 	import type { ProjectStorage } from '#lib/video-editor/project/project-list.ts';

@@ -21,7 +21,7 @@
 	import MarketingFooter from './_components/MarketingFooter.svelte';
 	import MarketingNav from './_components/MarketingNav.svelte';
 	import { structuredDataForMarketingPage } from './_structured-data';
-	import TelemetryConsent from '#lib/components/telemetry-consent.svelte';
+	import TelemetryConsent from '@openpost/ui/components/telemetry-consent';
 
 	let { children } = $props();
 	const social = $derived(resolveMarketingSocial(page.url.pathname));

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import Logo from '#lib/components/Logo.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
-	import type { ThemeIconRole } from '#lib/themes/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import type { ThemeIconRole } from '@openpost/ui/themes/index';
 	import type { ThemePreviewCopy } from './theme-preview-copy.js';
 
 	/** The app's left sidebar, drawn without its stores so it can render inside a preview. */

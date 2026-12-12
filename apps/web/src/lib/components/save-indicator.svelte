@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { cn } from '#lib/utils.ts';
 	import ActionLabel, { type ActionFace } from './action-label.svelte';
 

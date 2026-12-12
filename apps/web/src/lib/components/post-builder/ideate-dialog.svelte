@@ -1,6 +1,6 @@
 <script lang="ts">
 	import TruncatedText from '#lib/components/truncated-text.svelte';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { ideate } from '#lib/post-builder/ideate.svelte.ts';
@@ -11,7 +11,7 @@
 		writeIdeateDraft,
 		type IdeateDraft
 	} from '#lib/post-builder/ideate-storage.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import * as Dialog from '@openpost/ui/components/dialog';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		workspaceAccountsQueryOptions,
@@ -28,10 +28,10 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import Disclosure from '#lib/components/disclosure.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Textarea } from '@openpost/ui/components/textarea';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Input } from '@openpost/ui/components/input';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import SocialSetControl from '#lib/components/social-set-control.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -43,7 +43,7 @@
 	import MediaThumbnail from '#lib/components/media-thumbnail.svelte';
 	import SeriesResults from './series-results.svelte';
 	import PostOptions from '#lib/components/post-builder/post-options.svelte';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import { uploadMediaFile } from '#lib/media-upload-client.ts';
 	import { renderOptionMedia } from '#lib/post-builder/visuals.ts';

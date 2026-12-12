@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { toUserMessage } from '#lib/errors.ts';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Dialog from '@openpost/ui/components/dialog';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ImageEditorRevisionSummary } from '../types';
 

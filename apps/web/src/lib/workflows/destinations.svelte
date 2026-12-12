@@ -9,7 +9,7 @@
 	import { queryAPI } from '#lib/query/api.ts';
 	import SocialSetControl from '#lib/components/social-set-control.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import type { Value } from './api';
 	import { draftDestinationIssue } from './validation';
 	import { m } from '#lib/paraglide/messages.js';

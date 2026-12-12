@@ -2,8 +2,8 @@
 <script lang="ts">
 	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { dismissToast } from '#lib/toast.ts';
 
 	let {

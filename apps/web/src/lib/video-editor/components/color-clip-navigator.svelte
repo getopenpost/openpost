@@ -6,7 +6,7 @@
 	 * Cmd or Ctrl-click adds or removes one, so a look or a pasted grade reaches
 	 * every selected clip at once. Up and Down move to the previous or next clip.
 	 */
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import {

@@ -18,10 +18,10 @@
 </script>
 
 <script lang="ts">
-	import * as Popover from '#lib/components/ui/popover/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Popover from '@openpost/ui/components/popover';
+	import { Button } from '@openpost/ui/components/button';
 	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { issues, description }: { issues: CollectionIssue[]; description: string } = $props();

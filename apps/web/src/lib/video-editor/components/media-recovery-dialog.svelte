@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { isAbortError, toUserMessage } from '#lib/errors.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Dialog from '@openpost/ui/components/dialog';
 	import { m } from '#lib/paraglide/messages.js';
 	import { showToast } from '#lib/toast.ts';
 	import {
@@ -29,7 +29,7 @@
 		relinkOrphanedClip,
 		relinkOrphanedClips
 	} from '#lib/video-editor/timeline/actions/media-recovery.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 
 	let { onedit = () => undefined }: { onedit?: () => void } = $props();
 

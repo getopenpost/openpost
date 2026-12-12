@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { EditorColorEffectParams as GpuParamValues } from '#lib/editor-color-grade/rendering.ts';
 	type GpuEffect = { id: string; enabled: boolean; params: GpuParamValues };

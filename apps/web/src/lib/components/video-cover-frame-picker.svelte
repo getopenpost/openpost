@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Slider } from '#lib/components/ui/slider/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Slider } from '@openpost/ui/components/slider';
 	import { getAuthenticatedMediaByID } from '#lib/media-url.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import type { ComposerSettingValue } from '#lib/components/compose/modes.ts';
 	import {
 		captureVideoFrame,

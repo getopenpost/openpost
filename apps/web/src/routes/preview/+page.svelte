@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { page } from '$app/state';
 	import {
 		SocialPreviewPage,
@@ -9,7 +9,7 @@
 		type PreviewModel,
 		type PreviewScheme
 	} from '@openpost/social-preview';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { channelName } from '#lib/preview-window.ts';
 	import { m } from '#lib/paraglide/messages.js';

@@ -1,7 +1,7 @@
 <!-- Success toast with a title, optional detail and up to three next actions. -->
 <script lang="ts">
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { dismissToast } from '#lib/toast.ts';
 
 	interface ToastAction {

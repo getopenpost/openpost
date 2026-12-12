@@ -15,7 +15,7 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import * as Menubar from '#lib/components/ui/menubar/index.ts';
+	import * as Menubar from '@openpost/ui/components/menubar';
 	import { cn } from '#lib/utils.ts';
 
 	interface Props {

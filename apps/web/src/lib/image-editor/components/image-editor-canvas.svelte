@@ -8,24 +8,24 @@
 	} from '#lib/query/authorization-boundary.ts';
 	import { imageEditorErrorMessage } from '#lib/image-editor/animation-error-message.ts';
 	import { onDestroy, tick } from 'svelte';
-	import EditorColorMagnifier from '#lib/components/editor-color-magnifier.svelte';
+	import EditorColorMagnifier from '@openpost/ui/components/editor-color-magnifier';
 	import {
 		SCOPE_CAPTURE_INTERVAL_PAUSED_MS,
 		SCOPE_SAMPLE_SIZE_PAUSED
 	} from '#lib/editor-color-grade/scopes.ts';
 	import { captureScopeSample } from '#lib/video-editor/effects/scope-sample-capture.ts';
 	import { SvelteMap } from 'svelte/reactivity';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { Slider } from '#lib/components/ui/slider/index.ts';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
-	import type { ProtectedIconRole } from '#lib/themes/icons/protected-icon.js';
+	import { Button } from '@openpost/ui/components/button';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import { Slider } from '@openpost/ui/components/slider';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
+	import type { ProtectedIconRole } from '@openpost/ui/themes/icons/protected-icon';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import { OpenPostFabricAdapter, type ImageEditorPixelGrid } from '../fabric-adapter';
 	import { useImageEditor } from '../editor.svelte';
 	import CanvasLayerPicker from './canvas-layer-picker.svelte';
 	import LayerContextMenuItems from './layer-context-menu-items.svelte';
-	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import * as ContextMenu from '@openpost/ui/components/context-menu';
 	import PaintColorControls from './paint-color-controls.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { startImageEditorMetric } from '../telemetry';

@@ -10,20 +10,20 @@
 		duplicatePublicationAsDraft
 	} from '#lib/publications/post-actions.ts';
 	import { publicationDeleteKind, publicationMenuEntries } from '#lib/publications/post-menu.ts';
-	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Badge } from '@openpost/ui/components/badge';
 	import { writeClipboardText } from '#lib/clipboard.ts';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { buildDeliveryReport } from '#lib/delivery-report.ts';
 	import { formatSocialAccountName } from '#lib/utils.ts';
 	import { goto } from '$app/navigation';
-	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onDestroy } from 'svelte';
 	import { loadPublicationDetail } from '#lib/api/performance-cache.ts';
 	import { client } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/types.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PublicationReviewControl from '#lib/components/publication-review-control.svelte';
@@ -35,7 +35,7 @@
 	import PublicationHistory from '#lib/components/publication-history.svelte';
 	import ComposeTextPost from '#lib/components/compose-text-post.svelte';
 	import { createComposerPublicationClient } from '#lib/composer/publication-client.ts';
-	import * as Sheet from '#lib/components/ui/sheet/index.ts';
+	import * as Sheet from '@openpost/ui/components/sheet';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { publicationStatusLabel, publicationStatusTone } from '#lib/publication-status.ts';

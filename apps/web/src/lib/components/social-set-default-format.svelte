@@ -2,7 +2,7 @@
 	import { client } from '#lib/api/client.ts';
 	import { loadWorkspaceSocialSets } from '#lib/api/performance-cache.ts';
 	import type { components } from '#lib/api/types.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 

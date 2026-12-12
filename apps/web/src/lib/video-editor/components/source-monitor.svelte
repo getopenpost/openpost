@@ -5,10 +5,10 @@
 	import { createVideoScrubber } from '../preview/video-scrubber';
 	import { onDestroy, onMount } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { showToast } from '#lib/toast.ts';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import { resolveMediaBlob } from '#lib/video-editor/media/import.svelte.ts';
 	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
@@ -20,7 +20,7 @@
 		trackBadges
 	} from '#lib/video-editor/timeline/utils/track-groups.ts';
 	import { trackTargets } from '#lib/video-editor/timeline/stores/track-target-store.svelte.ts';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import {
 		applySourceEdit,
 		SourceEditError,
@@ -46,7 +46,7 @@
 		previewAudioContext
 	} from '#lib/video-editor/audio/reverse-preview-audio.ts';
 	import SourceAudioWaveform from './source-audio-waveform.svelte';
-	import { Slider } from '#lib/components/ui/slider/index.ts';
+	import { Slider } from '@openpost/ui/components/slider';
 
 	let {
 		mediaId,

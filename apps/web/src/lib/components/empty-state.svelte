@@ -1,9 +1,9 @@
 <script lang="ts">
 	import type { IconComponent } from '#lib/component-types.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import DitherField from '#lib/components/dither/dither-field.svelte';
-	import type { ThemeIconRole } from '#lib/themes/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import type { ThemeIconRole } from '@openpost/ui/themes/index';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 
 	type IconProps =
 		| {

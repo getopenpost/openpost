@@ -2,7 +2,7 @@ import { locateStep } from './operations';
 import { appendReferencePath } from './reference-path';
 import { outputFields, type Reference } from './fields';
 import type { Definition, Step, Value, WorkflowData } from './api';
-import type { ThemeIconRole } from '#lib/themes/index.ts';
+import type { ThemeIconRole } from '@openpost/ui/themes/index';
 import { m } from '#lib/paraglide/messages.js';
 import { locales, type Locale } from '#lib/paraglide/runtime.js';
 const literal = (value: Value['literal']): Value => ({ literal: value });

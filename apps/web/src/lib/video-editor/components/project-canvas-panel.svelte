@@ -6,10 +6,10 @@
 	 * canvas changes shape, one inline choice reframes every photo and video:
 	 * Fill frame or Keep whole video.
 	 */
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import ColorPicker from '#lib/components/color-picker.svelte';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import ColorPicker from '@openpost/ui/components/color-picker';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { Input } from '@openpost/ui/components/input';
 	import { m } from '#lib/paraglide/messages.js';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import { TRANSPARENT_SEQUENCE_BACKGROUND } from '#lib/video-editor/sequences/sequence-actions.ts';

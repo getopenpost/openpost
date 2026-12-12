@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatBytes as formatByteSize } from '#lib/byte-size.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import {
 		clearLocalModelCache,
 		inspectAllLocalModelCaches,

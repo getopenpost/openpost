@@ -9,10 +9,10 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import StudioToolHeader from '#lib/components/studio-tool-header.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import WorkspaceGatePanel from '#lib/video-editor/components/workspace-gate-panel.svelte';
 	import { createWorkspaceGate } from '#lib/video-editor/gate/workspace-gate.svelte.ts';
 	import { createBlankProject } from '#lib/video-editor/project/defaults.ts';

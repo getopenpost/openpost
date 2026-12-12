@@ -2,13 +2,13 @@
 	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { downloadBlob } from '@openpost/editor-shared/download-blob';
 	import { exportFolderName } from '../workspace-fs/export-storage';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import * as ContextMenu from '@openpost/ui/components/context-menu';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import {
 		deleteExportEntry,
 		listExportEntries,

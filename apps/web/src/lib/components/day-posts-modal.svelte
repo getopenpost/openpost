@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import * as Sheet from '#lib/components/ui/sheet/index.ts';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
+	import * as Sheet from '@openpost/ui/components/sheet';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import { Button } from '@openpost/ui/components/button';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import OverflowMenu from '#lib/components/overflow-menu.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
@@ -29,7 +29,7 @@
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { CalendarDate, type DateValue } from '@internationalized/date';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { formatClockTime } from '#lib/relative-time.ts';
 	import { formatSocialAccountName, getStatusColor } from '#lib/utils.ts';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';

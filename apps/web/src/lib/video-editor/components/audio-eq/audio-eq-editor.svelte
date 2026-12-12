@@ -14,7 +14,7 @@
 	} from '#lib/components/editor-density/index.ts';
 	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import {
 		AUDIO_EQ_GAIN_DB_MAX,
 		AUDIO_EQ_GAIN_DB_MIN,

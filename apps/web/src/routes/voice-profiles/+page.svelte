@@ -2,9 +2,9 @@
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import VoiceProfiles from '#lib/components/post-builder/voice-profiles.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let voices = $state<VoiceProfiles>();

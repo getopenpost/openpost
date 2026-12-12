@@ -16,9 +16,9 @@
 	import { approveRun, cancelRun, retryRun, type Step } from './api';
 	import { describeRunError } from './readiness';
 	import DataView from './data-view.svelte';
-	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { runModeLabel, runStateLabel, stepDisplayName } from './catalog';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import ApprovalContent from './approval-content.svelte';
 	import EngagementAutomation from '#lib/components/engagement-automation.svelte';
 	import { engagementDetailQueryOptions } from '@openpost/query-catalog';

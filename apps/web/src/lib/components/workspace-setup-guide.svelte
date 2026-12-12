@@ -8,9 +8,9 @@
 	import { workspaceSettingsQueryAPI } from '#lib/query/workspace-settings.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import type { components } from '#lib/api/types.js';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 

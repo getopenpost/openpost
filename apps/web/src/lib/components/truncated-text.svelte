@@ -5,7 +5,7 @@
 	control that owns it, which carries the accessible name.
 -->
 <script lang="ts">
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import * as Tooltip from '@openpost/ui/components/tooltip';
 	import { cn } from '#lib/utils.ts';
 	import type { Tooltip as TooltipPrimitive } from 'bits-ui';
 

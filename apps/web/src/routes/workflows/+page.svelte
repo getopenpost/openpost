@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { afterNavigate, goto } from '$app/navigation';
 	import AutomationsNavigation from '#lib/workflows/automations-navigation.svelte';
 	import Choice from '#lib/workflows/choice.svelte';
 	import { describeRunError } from '#lib/workflows/readiness.ts';
-	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Badge } from '@openpost/ui/components/badge';
 	import { page } from '$app/state';
 	import { tick, untrack } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -44,8 +44,8 @@
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	// An approval notification links straight to the run that is waiting, so the
 	// page opens on that run instead of asking the reader to find it again. It is

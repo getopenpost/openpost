@@ -1,15 +1,15 @@
 <script lang="ts">
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { Dialog as DialogPrimitive } from 'bits-ui';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { OpenPostQueryError } from '@openpost/query-catalog';
-	import * as Sheet from '#lib/components/ui/sheet/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import * as Sheet from '@openpost/ui/components/sheet';
+	import { Button } from '@openpost/ui/components/button';
+	import { Textarea } from '@openpost/ui/components/textarea';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { auth } from '#lib/stores/auth.ts';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import { queryMediaMetadata } from '#lib/query/media.ts';

@@ -2,9 +2,9 @@
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
-	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { client } from '#lib/api/client.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import {
 		billingPortalBody,

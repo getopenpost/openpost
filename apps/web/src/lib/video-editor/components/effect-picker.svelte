@@ -15,10 +15,10 @@
 
 <script lang="ts">
 	import { mergeProps } from 'bits-ui';
-	import * as Command from '#lib/components/ui/command/index.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
-	import * as Popover from '#lib/components/ui/popover/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import * as Command from '@openpost/ui/components/command';
+	import { Tip } from '@openpost/ui/components/tooltip';
+	import * as Popover from '@openpost/ui/components/popover';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import EffectThumbnail from './effect-thumbnail.svelte';
 
 	let {

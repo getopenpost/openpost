@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { recorderErrorMessage } from '#lib/video-editor/recorder/error-message.ts';
-	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { onMount, untrack } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import { Disclosure } from '#lib/components/editor-density/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import StudioToolHeader from '#lib/components/studio-tool-header.svelte';
 	import { showToast } from '#lib/toast.ts';
 	import { recordingExtension } from '#lib/video-editor/recorder/record-mime.ts';

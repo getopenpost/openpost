@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { IconComponent } from '#lib/component-types.ts';
-	import type { ThemeIconRole } from '#lib/themes/index.ts';
-	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import type { ThemeIconRole } from '@openpost/ui/themes/index';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { cn } from '#lib/utils.ts';
 
 	type Props = {

@@ -57,8 +57,7 @@ export default defineConfig(
 			'src/lib/components/mobile-bottom-nav.svelte',
 			'src/lib/components/notification-bell.svelte',
 			'src/lib/components/sidebar-left.svelte',
-			'src/lib/components/workspace-menu-items.svelte',
-			'src/lib/components/ui/sidebar/**/*.svelte'
+			'src/lib/components/workspace-menu-items.svelte'
 		],
 		rules: {
 			'no-restricted-imports': [
@@ -72,7 +71,8 @@ export default defineConfig(
 								'remixicon-svelte',
 								'remixicon-svelte/*'
 							],
-							message: 'Global app chrome must use semantic icons from $lib/themes/icons.'
+							message:
+								'Global app chrome must use semantic icons from @openpost/ui/themes/icons/index.'
 						}
 					]
 				}

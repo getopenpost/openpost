@@ -137,10 +137,11 @@ type ListMessagesInput struct {
 }
 
 type MessagePage struct {
-	Conversation     *models.Conversation   `json:"conversation,omitempty"`
-	HistoryAvailable bool                   `json:"history_available,omitempty"`
-	Items            []models.DirectMessage `json:"items"`
-	NextCursor       string                 `json:"next_cursor,omitempty"`
+	Conversation        *models.Conversation   `json:"conversation,omitempty"`
+	HistoryAvailable    bool                   `json:"history_available,omitempty"`
+	ReplyWindowRequired bool                   `json:"reply_window_required,omitempty" doc:"Replies require an unexpired messaging window from a recent incoming message."`
+	Items               []models.DirectMessage `json:"items"`
+	NextCursor          string                 `json:"next_cursor,omitempty"`
 }
 
 type ListMessagesOutput struct{ Body MessagePage }
@@ -556,7 +557,9 @@ func (h *EngagementMessagingHandler) listConversationMessages(ctx context.Contex
 		return nil, huma.Error500InternalServerError("failed to load conversation")
 	}
 	return &ListMessagesOutput{Body: MessagePage{
-		Items: page.Items, NextCursor: encodeMessageCursor(page.NextCursor), HistoryAvailable: page.HistoryAvailable, Conversation: &page.Conversation,
+		Items: page.Items, NextCursor: encodeMessageCursor(page.NextCursor),
+		Conversation: &page.Conversation, HistoryAvailable: page.HistoryAvailable,
+		ReplyWindowRequired: page.ReplyWindowRequired,
 	}}, nil
 }
 

@@ -4,6 +4,7 @@
 	import {
 		conversationsQueryOptions,
 		inboxQueryKeys,
+		isReplyWindowClosed,
 		messagesQueryOptions,
 		type ConversationPage,
 		type MessagePage
@@ -177,15 +178,17 @@
 			: ''
 	);
 	const messageNextCursor = $derived(messageQuery.data?.pages.at(-1)?.next_cursor ?? '');
+	const messagePage = $derived(messageQuery.data?.pages[0]);
 	const selected = $derived(
-		messageQuery.data?.pages[0]?.conversation ??
+		messagePage?.conversation ??
 			conversations.find((conversation) => conversation.id === querySelectedID) ??
 			(selectedFallback?.id === querySelectedID ? selectedFallback : undefined)
 	);
 	const replyWindowClosed = $derived(
-		Boolean(
-			selected?.messaging_window_expires_at &&
-			new Date(selected.messaging_window_expires_at).getTime() <= clock.ms
+		isReplyWindowClosed(
+			messagePage?.reply_window_required,
+			selected?.messaging_window_expires_at,
+			clock.ms
 		)
 	);
 	const collectionIssues = $derived<CollectionIssue[]>(
@@ -495,7 +498,7 @@
 	}
 
 	async function retryMessage(message: DirectMessage) {
-		if (retryingMessageId || !selected) return;
+		if (retryingMessageId || !selected || replyWindowClosed) return;
 		const view = captureConversationMutationView(selected.id);
 		retryingMessageId = message.id;
 		try {
@@ -1011,7 +1014,7 @@
 												>
 													{message.error_message}
 												</p>{/if}
-											{#if message.send_status === 'failed'}<Button
+											{#if message.send_status === 'failed' && !replyWindowClosed}<Button
 													variant="outline"
 													size="sm"
 													onclick={() => void retryMessage(message)}

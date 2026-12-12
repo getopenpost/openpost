@@ -55,8 +55,10 @@ Open **Accounts → Manage Zernio**. When you save, the server key replaces any 
 
 ### Choose a profile and allowed networks
 
-1. Choose **Use existing profile** and select the profile your key can access, or keep **New profile for this workspace** to create one when you save. A profile can belong to only one OpenPost workspace.
+1. On first setup, choose **Use existing profile** or **New profile for this workspace**. Each profile belongs to one workspace. Once you save, you cannot switch profiles, even if you remove the key.
 2. Under **Allowed networks**, check each network members may connect, then choose **Save**. An empty checklist allows no new connections. Clearing a network later leaves existing accounts connected.
+
+If you previously imported accounts from several profiles, choose one of those profiles for new sign-ins. Your key still needs access to every active account. Existing posts keep their original destinations.
 
 The 12 browser sign-in options are Discord, Facebook, Google Business, Instagram, LinkedIn, Pinterest, Slack, Threads, TikTok, WhatsApp Business, X and YouTube. WhatsApp Business supports message replies only.
 
@@ -69,8 +71,8 @@ Editors, approvers and admins with permission to connect accounts can sign in. Y
 <Steps>
   <Step title="Start in OpenPost.">
     Open **Accounts**, find your network and choose **Connect → Continue with Zernio**. This option
-    appears only for networks your admin enabled in this workspace. For an Instagram account originally
-    connected with Facebook, choose **Use Facebook Login through Zernio**.
+    appears only for networks your admin enabled in this workspace. For an Instagram account
+    originally connected with Facebook, choose **Use Facebook Login through Zernio**.
   </Step>
   <Step title="Approve access.">
     Sign in to the network. Select the Page, channel, location or business number if prompted.
@@ -104,7 +106,7 @@ Existing Bluesky and Telegram connections through Zernio also support text or on
 
 Use a JPEG or PNG up to 8 MB, or an MP4 up to 100 MB. Smaller [account and format limits](/guides/media-limits) still apply. OpenPost uploads the file to Zernio at publish time, so your OpenPost media URL can stay private.
 
-[WhatsApp Business](/self-hosting/integrations/whatsapp) appears in Messages only. Use direct connections for other formats and importing past posts where supported. Mastodon, Pixelfed, PeerTube, Lemmy and PieFed use direct connections only.
+[WhatsApp Business](/self-hosting/integrations/whatsapp) appears in Messages only. Use a supported direct connection for other formats or [post imports](/guides/accounts#import-posts-you-published-elsewhere). Imports start when you enable them and skip older posts. Mastodon, Pixelfed, PeerTube, Lemmy and PieFed use direct connections only.
 
 ## Enable analytics and inbox features
 
@@ -126,7 +128,7 @@ Instagram, Facebook and WhatsApp replies require an incoming message in the past
 
 Open **Accounts → Manage Zernio** as the instance admin with workspace admin access. A replacement key must belong to the same Zernio user and workspace and cover the saved profile and every active account. Disconnect any accounts you want to drop first.
 
-- **In OpenPost**, choose **Replace key**, enter the new key and choose **Save**. **Remove key** erases the saved key and disconnects all Zernio accounts in this workspace. Members must authorize each account again after setup.
+- **In OpenPost**, choose **Replace key**, enter the new key and choose **Save**. **Remove key** erases the key, disconnects all Zernio accounts and clears the allowed networks. The workspace keeps its profile. Members must authorize each account again after setup.
 - **With Docker Compose**, update the secret, recreate the containers and choose **Save** in **Manage Zernio**. OpenPost checks the new key before sign-in and delivery resume. To switch to an in-app key, remove the server settings, recreate the containers and save the replacement in OpenPost.
 - **For one account**, choose **⋯ → Disconnect this destination**. The other accounts and the key stay in place.
 

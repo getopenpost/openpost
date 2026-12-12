@@ -6,7 +6,7 @@ icon: Plug
 
 On [OpenPost Hosted](https://app.openpo.st), [connect your accounts](/guides/accounts) in the app. On your own server, check the requirements for each network below.
 
-Direct connections are the default. An instance admin can also [enable sign-in through Zernio](/self-hosting/integrations/zernio) for selected networks in a workspace they administer. Members choose **Continue with Zernio** in **Accounts** and sign in to the network.
+Direct connections are the default. An instance admin can also [enable sign-in through Zernio](/self-hosting/integrations/zernio) for selected networks in a workspace they administer. If **Accounts** offers both methods, choose **Continue to Discord** or **Continue to Slack** for a direct connection, or **Continue with Zernio** to sign in through Zernio.
 
 ## Choose a social network
 
@@ -22,7 +22,7 @@ Connect these directly, with a login, token or key. Most need no developer app.
 | [Lemmy](/self-hosting/integrations/lemmy)       | Instance login and community selection                   |
 | [PieFed](/self-hosting/integrations/piefed)     | Instance login and community selection                   |
 | [Discord](/self-hosting/integrations/discord)   | Channel webhook, or bot app with readiness records       |
-| [Slack](/self-hosting/integrations/slack)       | Bot token and channel ID                                 |
+| [Slack](/self-hosting/integrations/slack)       | Bot token, channel ID, instance and workspace admin      |
 | [Telegram](/self-hosting/integrations/telegram) | Instance bot, HTTPS webhook, and readiness records       |
 
 The following direct connections need a developer app registered with the network, which identifies your OpenPost instance.
@@ -43,7 +43,7 @@ After you configure a developer app, each workspace connects its own social acco
 
 These connections require [Zernio](/self-hosting/integrations/zernio).
 
-| Network                                                  | Connection requirements                                         |
+| Network                                                  | Connection requirements                                     |
 | -------------------------------------------------------- | ----------------------------------------------------------- |
 | [WhatsApp Business](/self-hosting/integrations/whatsapp) | Sign in through OpenPost to reply to existing conversations |
 | [Snapchat](/self-hosting/integrations/snapchat)          | Existing Public Profiles only. Snap blocks new connections. |
@@ -70,7 +70,7 @@ For direct OAuth connections other than Mastodon's code flow, register the follo
 https://post.example.com/api/v1/accounts/PROVIDER/callback
 ```
 
-`PROVIDER` is the provider ID, such as `linkedin` or `googlebusiness`. Copy the exact path from the provider guide into both the developer portal and OpenPost, and replace the example domain with yours. Mastodon normally returns a code that you paste back into OpenPost. Bluesky, dev/null, Telegram and Discord webhooks have their own connection steps and use no callback.
+`PROVIDER` is the provider ID, such as `linkedin` or `googlebusiness`. Copy the exact path from the provider guide into both the developer portal and OpenPost, and replace the example domain with yours. Mastodon normally returns a code that you paste back into OpenPost. Bluesky, dev/null, Telegram, Slack bots and Discord webhooks have their own connection steps and use no callback.
 
 ## Connect an account and check delivery
 

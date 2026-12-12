@@ -21,7 +21,7 @@ Keep the backup private and off the server. Test a restore before relying on it.
 
 ## Back up from the web app
 
-Instance administrators can create and restore a backup without a terminal. Open **Settings → Advanced → Instance** and find **Backup and restore**.
+Instance administrators can create and restore a backup without a terminal. Open **Settings → Instance** and find **Backup and restore**.
 
 - **Download backup** creates one ZIP with every database table and every uploaded media file. The server keeps running, and the ZIP restores into a fresh v8 instance, bundled or external.
 - **Restore this backup** checks the uploaded file first and changes nothing until you type `restore` to confirm. The server then restarts and replaces its data. Restore into a fresh instance with the same `OPENPOST_ENCRYPTION_KEY`. To restore a v7 ZIP, see [Upgrade to v8](/self-hosting/upgrade-to-v8#use-an-external-postgresql-instead).

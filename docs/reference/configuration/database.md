@@ -6,7 +6,7 @@ OpenPost v8 runs on PostgreSQL 17 only. The official container image includes a 
 
 With no `OPENPOST_DATABASE_URL`, the image starts PostgreSQL 17 under the OpenPost process. Its data lives in `/data/postgres`, and it listens only on a Unix socket, never on the network. Mount `/data` on durable storage.
 
-Do not copy `/data/postgres` while the container runs. Stop the container first, or use the instance backup in **Settings → Advanced → Instance**.
+Do not copy `/data/postgres` while the container runs. Stop the container first, or use the instance backup in **Settings → Instance**.
 
 ## External PostgreSQL
 

@@ -50,7 +50,7 @@ and local media) or an external Postgres with S3-compatible storage.
 
 ## Instance backup
 
-Instance administrators can download a backup ZIP from **Settings → Advanced → Instance**. It contains every table, exported with `COPY`, and the local media. Restore it into a fresh v8 instance with the same `OPENPOST_ENCRYPTION_KEY`. A v7 backup ZIP restores through the SQLite importer. The server keeps running while the backup is created.
+Instance administrators can download a backup ZIP from **Settings → Instance**. It contains every table, exported with `COPY`, and the local media. Restore it into a fresh v8 instance with the same `OPENPOST_ENCRYPTION_KEY`. A v7 backup ZIP restores through the SQLite importer. The server keeps running while the backup is created.
 
 ## Self-hosted bundled PostgreSQL and local media
 

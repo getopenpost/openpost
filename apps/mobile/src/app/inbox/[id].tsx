@@ -9,6 +9,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import {
   accountFeaturesQueryOptions,
   inboxQueryKeys,
+  isReplyWindowClosed,
   messagesQueryOptions,
 } from "@openpost/query-catalog";
 import { XMessagingRecovery } from "@/components/inbox/account-recovery";
@@ -85,7 +86,8 @@ function ChatContent({
   const newest = useRef<string | undefined>(undefined);
   const [actionError, setActionError] = useState<string | null>(null);
   const [stateBusy, setStateBusy] = useState(false);
-  const chat = history.data?.pages[0]?.conversation;
+  const messagePage = history.data?.pages[0];
+  const chat = messagePage?.conversation;
   const account = accounts.data?.find((row) => row.id === chat?.social_account_id);
   const features = useQuery(
     accountFeaturesQueryOptions(mobileInboxAPI, workspaceId, chat ? [chat.social_account_id] : []),
@@ -98,11 +100,18 @@ function ChatContent({
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
   }, []);
-  const expired =
-    !!chat?.messaging_window_expires_at && Date.parse(chat.messaging_window_expires_at) < now;
+  const replyWindowClosed = isReplyWindowClosed(
+    messagePage?.reply_window_required,
+    chat?.messaging_window_expires_at,
+    now,
+  );
   const online = useInboxOnline();
   const canCompose =
-    canEdit && messaging?.effective_enabled === true && !expired && !!chat && !chat.archived_at;
+    canEdit &&
+    messaging?.effective_enabled === true &&
+    !replyWindowClosed &&
+    !!chat &&
+    !chat.archived_at;
   const canSend = canCompose && online;
   const liveError = useInboxUpdates("conversation", conversationId);
   const readInFlight = useRef(false);
@@ -212,7 +221,7 @@ function ChatContent({
   useEffect(() => {
     if (nearLatest.current) list.current?.scrollToOffset({ offset: 0, animated: false });
   }, [headRowKey]);
-  const blocked = expired
+  const blocked = replyWindowClosed
     ? "The network's reply window has closed."
     : chat?.archived_at
       ? "Reopen this chat to reply."
@@ -385,40 +394,45 @@ function ChatContent({
             <XMessagingRecovery accountId={chat.social_account_id} workspaceId={workspaceId} />
           ) : null}
           {blocked ? <BodyText>{blocked}</BodyText> : null}
-          {!online ? (
+          {!online && !replyWindowClosed ? (
             <BodyText>You’re offline. Your draft is saved. Reconnect, then tap Send.</BodyText>
           ) : null}
           {composer.error ? <BodyText accessibilityRole="alert">{composer.error}</BodyText> : null}
-          <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
-            <TextField
-              accessibilityLabel="Message"
-              placeholder={canCompose ? "Message" : "Reply unavailable"}
-              value={composer.draft.text}
-              onChangeText={composer.setText}
-              editable={canCompose && composer.ready && !composer.admissionBusy}
-              multiline
-              maxLength={10000}
-              style={{
-                flex: 1,
-                maxHeight: 160,
-                minHeight: 48,
-                paddingVertical: 12,
-                borderRadius: shape.medium,
-              }}
-            />
-            <Button
-              title="Send"
-              intent="focal"
-              disabled={
-                !canSend || !composer.ready || composer.admissionBusy || !composer.draft.text.trim()
-              }
-              onPress={() => {
-                nearLatest.current = true;
-                list.current?.scrollToOffset({ offset: 0, animated: false });
-                void composer.submit();
-              }}
-            />
-          </View>
+          {!replyWindowClosed ? (
+            <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
+              <TextField
+                accessibilityLabel="Message"
+                placeholder={canCompose ? "Message" : "Reply unavailable"}
+                value={composer.draft.text}
+                onChangeText={composer.setText}
+                editable={canCompose && composer.ready && !composer.admissionBusy}
+                multiline
+                maxLength={10000}
+                style={{
+                  flex: 1,
+                  maxHeight: 160,
+                  minHeight: 48,
+                  paddingVertical: 12,
+                  borderRadius: shape.medium,
+                }}
+              />
+              <Button
+                title="Send"
+                intent="focal"
+                disabled={
+                  !canSend ||
+                  !composer.ready ||
+                  composer.admissionBusy ||
+                  !composer.draft.text.trim()
+                }
+                onPress={() => {
+                  nearLatest.current = true;
+                  list.current?.scrollToOffset({ offset: 0, animated: false });
+                  void composer.submit();
+                }}
+              />
+            </View>
+          ) : null}
         </View>
       </KeyboardAvoidingView>
     </Screen>

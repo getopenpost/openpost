@@ -14203,6 +14203,10 @@
 					},
 					"next_cursor": {
 						"type": "string"
+					},
+					"reply_window_required": {
+						"description": "Replies require an unexpired messaging window from a recent incoming message.",
+						"type": "boolean"
 					}
 				},
 				"required": ["items"],

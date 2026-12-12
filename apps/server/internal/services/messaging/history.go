@@ -117,19 +117,3 @@ func (s *Service) persistHistoryPage(ctx context.Context, account models.SocialA
 		return inboxchanges.Append(txCtx, tx, account.WorkspaceID, changes...)
 	})
 }
-
-func (s *Service) historyAvailable(ctx context.Context, conversation models.Conversation) (bool, error) {
-	var account models.SocialAccount
-	if err := s.db.NewSelect().Model(&account).Where("id=? AND workspace_id=?", conversation.SocialAccountID, conversation.WorkspaceID).Scan(ctx); err != nil {
-		return false, err
-	}
-	if _, ok := s.provider(account).(platform.MessageHistoryAdapter); !ok {
-		return false, nil
-	}
-	var complete bool
-	err := s.db.NewRaw(`SELECT complete FROM message_history_checkpoints WHERE conversation_id=?`, conversation.ID).Scan(ctx, &complete)
-	if errors.Is(err, sql.ErrNoRows) {
-		return true, nil
-	}
-	return !complete, err
-}

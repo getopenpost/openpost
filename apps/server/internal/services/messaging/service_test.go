@@ -221,8 +221,17 @@ func TestForegroundEntryWakesColdAccountAndCoalescesDevices(t *testing.T) {
 func TestReplyWindowRequiresInboundEvidence(t *testing.T) {
 	t.Parallel()
 	s, db, _, actor := messagingFixture(t)
+	query := MessageQuery{WorkspaceID: "workspace", ConversationID: "conversation"}
+	s.SetProvider("bluesky", testProvider{})
+	page, err := s.ListMessages(t.Context(), actor, query)
+	require.NoError(t, err)
+	require.False(t, page.ReplyWindowRequired)
 	s.SetProvider("bluesky", testProvider{window: 24 * time.Hour})
-	_, err := s.QueueMessage(t.Context(), actor, "conversation", "Hello", "")
+	page, err = s.ListMessages(t.Context(), actor, query)
+	require.NoError(t, err)
+	require.True(t, page.ReplyWindowRequired)
+	require.Zero(t, page.Conversation.MessagingWindowExpiresAt)
+	_, err = s.QueueMessage(t.Context(), actor, "conversation", "Hello", "")
 	require.ErrorContains(t, err, "reply window")
 	now := time.Now()
 	_, err = db.NewUpdate().Model((*models.Conversation)(nil)).Set("messaging_window_expires_at = ?", now.Add(time.Hour)).Where("id = ?", "conversation").Exec(t.Context())

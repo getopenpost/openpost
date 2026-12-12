@@ -14,6 +14,15 @@ export type InboxPublication = components["schemas"]["PublicationResponse"];
 
 export type EngagementKind = "comment" | "mention" | "review";
 
+export function isReplyWindowClosed(
+  required: boolean | undefined,
+  expiresAt: string | undefined,
+  now: number,
+): boolean {
+  const expiry = expiresAt ? Date.parse(expiresAt) : NaN;
+  return Number.isNaN(expiry) ? required === true : expiry <= now;
+}
+
 export interface EngagementFilters {
   readonly kind?: EngagementKind | undefined;
   readonly platform?: string;

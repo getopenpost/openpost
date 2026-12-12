@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/inboxchanges"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -111,10 +112,11 @@ type MessageQuery struct {
 }
 
 type MessagePage struct {
-	Conversation     models.Conversation
-	HistoryAvailable bool
-	Items            []models.DirectMessage
-	NextCursor       *MessageCursor
+	Conversation        models.Conversation
+	HistoryAvailable    bool
+	ReplyWindowRequired bool
+	Items               []models.DirectMessage
+	NextCursor          *MessageCursor
 }
 
 func (s *Service) ListMessages(ctx context.Context, actor Actor, input MessageQuery) (MessagePage, error) {
@@ -132,11 +134,25 @@ func (s *Service) ListMessages(ctx context.Context, actor Actor, input MessageQu
 	if limit <= 0 || limit > 200 {
 		limit = 100
 	}
-	available, err := s.historyAvailable(ctx, conversation)
+	var account struct {
+		models.SocialAccount
+		HistoryComplete bool
+	}
+	err := s.db.NewRaw(`SELECT a.*, COALESCE(h.complete, false) AS history_complete
+		FROM social_accounts a
+		LEFT JOIN message_history_checkpoints h ON h.conversation_id=?
+		WHERE a.id=? AND a.workspace_id=?`, conversation.ID, conversation.SocialAccountID, conversation.WorkspaceID).Scan(ctx, &account)
 	if err != nil {
 		return MessagePage{}, err
 	}
-	page := MessagePage{Items: make([]models.DirectMessage, 0, limit), HistoryAvailable: available, Conversation: conversation}
+	provider := s.provider(account.SocialAccount)
+	_, supportsHistory := provider.(platform.MessageHistoryAdapter)
+	page := MessagePage{
+		Items:               make([]models.DirectMessage, 0, limit),
+		Conversation:        conversation,
+		HistoryAvailable:    supportsHistory && !account.HistoryComplete,
+		ReplyWindowRequired: provider != nil && provider.MessagingSupport().ReplyWindow > 0,
+	}
 	query := s.db.NewSelect().Model(&page.Items).
 		Join("JOIN conversations AS conversation ON conversation.id = direct_message.conversation_id").
 		Where("direct_message.conversation_id = ? AND conversation.workspace_id = ?", conversation.ID, input.WorkspaceID)

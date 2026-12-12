@@ -13208,6 +13208,8 @@ export interface components {
             history_available?: boolean;
             items: components["schemas"]["DirectMessage"][] | null;
             next_cursor?: string;
+            /** @description Replies require an unexpired messaging window from a recent incoming message. */
+            reply_window_required?: boolean;
         };
         MessageSyncState: {
             error_code: string;

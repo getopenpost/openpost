@@ -3,7 +3,6 @@ package api
 import (
 	"net/http"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -114,22 +113,21 @@ func TestAPIReferenceLoadsItsSchemaFromTheServingInstance(t *testing.T) {
 	require.Contains(t, schema.Body.String(), "openapi: 3.1.0")
 }
 
-func TestZernioRoutesAreOnlyRegisteredForSelfHosting(t *testing.T) {
-	for _, edition := range []string{"", config.EditionCloud, config.EditionSelfHost} {
+func TestPublishingConnectionsAvailableInEveryEdition(t *testing.T) {
+	for _, edition := range []string{config.EditionCloud, config.EditionSelfHost, ""} {
 		e := echo.New()
 		api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), OpenAPIConfig("1.0.0"))
 		RegisterHumaRoutes(api, RouteDeps{Edition: edition})
 		catalog := systemGET(t, e, "/api/v1/capabilities")
 		require.Equal(t, 200, catalog.Code)
 		for _, network := range []string{"slack", "snapchat"} {
-			require.Equal(t, edition == config.EditionSelfHost, strings.Contains(catalog.Body.String(), `"provider":"`+network+`"`), "%s %s", edition, network)
+			require.Contains(t, catalog.Body.String(), `"provider":"`+network+`"`, "%s %s", edition, network)
 		}
 		for _, obsolete := range []string{"/accounts/zernio/discover", "/accounts/zernio/import"} {
 			require.NotContains(t, api.OpenAPI().Paths, obsolete)
 		}
 		for _, path := range []string{"/accounts/zernio", "/accounts/zernio/profiles", "/accounts/zernio/connect", "/accounts/zernio/complete", "/accounts/slack/channel"} {
-			_, registered := api.OpenAPI().Paths[path]
-			require.Equal(t, edition == config.EditionSelfHost, registered, "%s %s", edition, path)
+			require.Contains(t, api.OpenAPI().Paths, path, "%s %s", edition, path)
 		}
 	}
 }

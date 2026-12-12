@@ -288,7 +288,7 @@ export interface paths {
         put?: never;
         /**
          * Connect one Slack channel using a bot token
-         * @description Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.
+         * @description Requires an instance administrator signed in through a browser with admin access to the selected workspace.
          */
         post: operations["connect-slack-channel"];
         delete?: never;
@@ -360,18 +360,18 @@ export interface paths {
         };
         /**
          * Read Zernio settings
-         * @description Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.
+         * @description Requires an instance administrator signed in through a browser with admin access to the selected workspace.
          */
         get: operations["get-zernio-settings"];
         /**
          * Set the Zernio profile and enabled networks
-         * @description Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.
+         * @description Requires an instance administrator signed in through a browser with admin access to the selected workspace.
          */
         put: operations["configure-zernio"];
         post?: never;
         /**
          * Remove the Zernio key and disconnect its accounts
-         * @description Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.
+         * @description Requires an instance administrator signed in through a browser with admin access to the selected workspace.
          */
         delete: operations["disconnect-zernio"];
         options?: never;
@@ -390,7 +390,7 @@ export interface paths {
         put?: never;
         /**
          * Verify the result of a Zernio sign-in
-         * @description Self-hosted only. Requires a browser session with permission to connect accounts in the configured workspace.
+         * @description Requires a browser session with permission to connect accounts in the configured workspace.
          */
         post: operations["complete-zernio"];
         delete?: never;
@@ -410,7 +410,7 @@ export interface paths {
         put?: never;
         /**
          * Start a social sign-in through Zernio
-         * @description Self-hosted only. Requires a browser session with permission to connect accounts in the configured workspace.
+         * @description Requires a browser session with permission to connect accounts in the configured workspace.
          */
         post: operations["connect-zernio"];
         delete?: never;
@@ -430,7 +430,7 @@ export interface paths {
         put?: never;
         /**
          * List accessible Zernio profiles
-         * @description Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.
+         * @description Requires an instance administrator signed in through a browser with admin access to the selected workspace.
          */
         post: operations["list-zernio-profiles"];
         delete?: never;

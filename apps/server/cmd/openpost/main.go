@@ -427,9 +427,7 @@ func main() {
 	xMessagingConfig := config.LoadXMessaging()
 	publishSvc := publisher.NewService(db, tokenManager)
 	publishSvc.SetMediaStateEncryptor(tokenEncryptor)
-	if cfg.Edition == config.EditionSelfHost {
-		publishSvc.SetConnectionPublisher(publishingconnections.NewPublisherResolver(db, tokenEncryptor, cfg.Zernio))
-	}
+	publishSvc.SetConnectionPublisher(publishingconnections.NewPublisherResolver(db, tokenEncryptor, cfg.Zernio))
 	publishSvc.SetUsage(usageService)
 	publishSvc.SetEntitlement(entitlementService)
 	publishSvc.SetDisableLinkedInThreadReplies(cfg.DisableLinkedInThreadReplies)
@@ -857,13 +855,11 @@ func main() {
 	if telegramConnectionService != nil {
 		features.SetAnalyticsSource(capabilities.ProviderTelegram, telegramConnectionService)
 	}
-	if cfg.Edition == config.EditionSelfHost {
-		resolve := publishingconnections.NewFeatureResolver(db, tokenEncryptor, cfg.Zernio)
-		features.ConnectionFeatures = resolve
-		analyticsService.ConnectionFeatures = resolve
-		engagementService.ConnectionFeatures = resolve
-		messagingService.ConnectionFeatures = resolve
-	}
+	connectionFeatures := publishingconnections.NewFeatureResolver(db, tokenEncryptor, cfg.Zernio)
+	features.ConnectionFeatures = connectionFeatures
+	analyticsService.ConnectionFeatures = connectionFeatures
+	engagementService.ConnectionFeatures = connectionFeatures
+	messagingService.ConnectionFeatures = connectionFeatures
 	analyticsService.SetFeatureGate(features)
 	messagingService.SetFeatureGate(features)
 	engagementService.SetFeatureGate(features)

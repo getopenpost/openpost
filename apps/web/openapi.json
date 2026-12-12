@@ -30894,7 +30894,7 @@
 		},
 		"/accounts/slack/channel": {
 			"post": {
-				"description": "Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
+				"description": "Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
 				"operationId": "connect-slack-channel",
 				"requestBody": {
 					"content": {
@@ -31145,7 +31145,7 @@
 		},
 		"/accounts/zernio": {
 			"delete": {
-				"description": "Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
+				"description": "Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
 				"operationId": "disconnect-zernio",
 				"parameters": [
 					{
@@ -31227,7 +31227,7 @@
 				"tags": ["Accounts"]
 			},
 			"get": {
-				"description": "Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
+				"description": "Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
 				"operationId": "get-zernio-settings",
 				"parameters": [
 					{
@@ -31316,7 +31316,7 @@
 				"tags": ["Accounts"]
 			},
 			"put": {
-				"description": "Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
+				"description": "Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
 				"operationId": "configure-zernio",
 				"requestBody": {
 					"content": {
@@ -31399,7 +31399,7 @@
 		},
 		"/accounts/zernio/complete": {
 			"post": {
-				"description": "Self-hosted only. Requires a browser session with permission to connect accounts in the configured workspace.",
+				"description": "Requires a browser session with permission to connect accounts in the configured workspace.",
 				"operationId": "complete-zernio",
 				"requestBody": {
 					"content": {
@@ -31489,7 +31489,7 @@
 		},
 		"/accounts/zernio/connect": {
 			"post": {
-				"description": "Self-hosted only. Requires a browser session with permission to connect accounts in the configured workspace.",
+				"description": "Requires a browser session with permission to connect accounts in the configured workspace.",
 				"operationId": "connect-zernio",
 				"requestBody": {
 					"content": {
@@ -31586,7 +31586,7 @@
 		},
 		"/accounts/zernio/profiles": {
 			"post": {
-				"description": "Self-hosted only. Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
+				"description": "Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
 				"operationId": "list-zernio-profiles",
 				"requestBody": {
 					"content": {

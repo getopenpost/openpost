@@ -18,11 +18,7 @@ import {
 import { ideateStorageKey, readIdeateBuild, rememberIdeateBuild } from "@/lib/ideate/storage";
 import { useAccounts, useSocialSets, prefetchPublicationEditor } from "@/lib/queries";
 import { captureApiRequestIdentity, apiRequestIdentityIsCurrent } from "@/lib/api/client";
-import {
-  applySocialSetSelection,
-  isPublicationDestination,
-  reconcileDestinationSelection,
-} from "@/lib/destination-selection";
+import { isPublicationDestination, publicationDestinations } from "@/lib/destination-selection";
 import { invalidatePublicationData } from "@/lib/query-cache";
 import { MAX_MOBILE_ATTACHMENT_COUNT, uploadAttachment, type PendingAttachment } from "@/lib/media";
 import { takePendingAttachments } from "@/lib/share";
@@ -68,24 +64,12 @@ export function useIdeateBuild(workspaceId: string, params: IdeateEntry) {
     !(build?.state === "ready" || build?.state === "committed") || editingBuildId === build.id;
   const { refetch: refetchBuild } = buildQuery;
   const running = buildIsRunning(build);
-  const defaultSet = sets.data?.find((set) => set.is_default) ?? sets.data?.[0];
-  const effectiveSet = socialSetId ? sets.data?.find((set) => set.id === socialSetId) : defaultSet;
-  // The full selection in the order the user chose, including set members
-  // whose account is gone. The drawer renders those as explicit, removable
-  // rows; only publishable ids reach the build request.
-  const fullSelection: string[] =
-    selected ??
-    (effectiveSet
-      ? applySocialSetSelection(effectiveSet.accounts ?? [])
-      : (accounts.data?.filter(isPublicationDestination).map((account) => account.id) ?? []));
-  const accountIds =
-    accounts.data === undefined
-      ? fullSelection
-      : reconcileDestinationSelection(fullSelection, accounts.data).selectable;
-  const summarySetName =
-    selected === null
-      ? effectiveSet?.name
-      : (sets.data?.find((set) => set.id === socialSetId)?.name ?? null);
+  const {
+    activeSetId,
+    selectedIds: fullSelection,
+    selectable: accountIds,
+  } = publicationDestinations(accounts.data, sets.data, selected, socialSetId);
+  const summarySetName = sets.data?.find((set) => set.id === activeSetId)?.name;
   const disabled = busy || uploading || running || restoring;
   const options = build?.state === "ready" ? (build.result?.options ?? []) : [];
 
@@ -124,7 +108,11 @@ export function useIdeateBuild(workspaceId: string, params: IdeateEntry) {
     hydrated.current = build.id;
     setIdea(build.input.idea);
     setNotes(build.input.sources?.find((source) => source.id === "context:notes")?.text ?? "");
-    setSelected((build.input.destinations ?? []).map((destination) => destination.account_id));
+    setSelected(
+      (build.input.destinations ?? [])
+        .filter(isPublicationDestination)
+        .map((destination) => destination.account_id),
+    );
     setSocialSetId(build.social_set_id ?? "");
     setVoiceId(build.voice_profile_id ?? "");
     setAssets(
@@ -220,7 +208,7 @@ export function useIdeateBuild(workspaceId: string, params: IdeateEntry) {
         idea: idea.trim(),
         option_count: 4,
         account_ids: accountIds,
-        social_set_id: (selected === null ? effectiveSet?.id : socialSetId) || undefined,
+        social_set_id: activeSetId || undefined,
         voice_profile_id: voiceId || undefined,
         context_notes: notes.trim() || undefined,
         destination_policy: "require_all",
@@ -286,7 +274,7 @@ export function useIdeateBuild(workspaceId: string, params: IdeateEntry) {
     setNotes,
     voiceId,
     setVoiceId,
-    activeSetId: selected === null ? (effectiveSet?.id ?? "") : socialSetId,
+    activeSetId,
     setSocialSetId,
     fullSelection,
     setSelected,

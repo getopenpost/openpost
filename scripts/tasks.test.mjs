@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -38,11 +38,70 @@ test("bun dev isolates local data and credentials while a split API honors opera
   for (const [key, value] of Object.entries(ambient)) assert.equal(split[key], value, key);
 });
 
-function postgresTools(t) {
-  const bin = mkdtempSync(path.join(tmpdir(), "openpost-browser-tools-"));
+function taskTools(t) {
+  const bin = mkdtempSync(path.join(tmpdir(), "openpost-task-tools-"));
   t.after(() => rmSync(bin, { recursive: true, force: true }));
   const tool = (name, script) =>
     writeFileSync(path.join(bin, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+  return { bin, tool, env: { DEVENV_ROOT: root, PATH: bin } };
+}
+
+test("scoped setup prepares fresh JS workspaces without server tools or browser downloads", (t) => {
+  const { bin, tool } = taskTools(t);
+  tool("bun", 'echo "bun $*"');
+  tool("bunx", 'echo "bunx $*"');
+  tool("node", "echo v24.19.0");
+  tool("devenv", "exit 42");
+  const run = (...args) =>
+    spawnSync(process.execPath, ["--no-env-file", "scripts/tasks.mjs", "setup", ...args], {
+      cwd: root,
+      encoding: "utf8",
+      env: { CI: "1", PATH: bin },
+    });
+  for (const scope of ["frontend", "marketing", "docs"]) {
+    const result = run(scope);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /bun install --frozen-lockfile/);
+    assert.doesNotMatch(result.stdout, /browser:install|playwright/);
+    if (scope === "docs") {
+      assert.match(result.stdout, /@openpost\/docs prepare/);
+      assert.doesNotMatch(result.stdout, /generate:i18n|svelte-kit/);
+    } else if (scope === "frontend")
+      assert.match(result.stdout, /generate:i18n[\s\S]*@openpost\/web sync/);
+    else assert.match(result.stdout, /generate:i18n[\s\S]*bunx svelte-kit sync/);
+  }
+  const full = run("--plan");
+  assert.match(full.stdout, /browser:install/);
+  assert.equal(run().status, 42, "full setup still loads missing server tools through Devenv");
+  const help = run("--help");
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /frontend.*marketing.*docs/);
+  assert.doesNotMatch(help.stdout, /bun install/);
+  const invalid = run("typo");
+  assert.match(invalid.stderr, /unsupported setup scope/);
+  assert.doesNotMatch(invalid.stdout, /bun install/);
+  rmSync(path.join(bin, "node"));
+  const missing = run("docs");
+  assert.equal(missing.status, 1, "a missing Node must not trigger the full Devenv shell");
+  assert.match(missing.stderr, /Missing Node.js/);
+});
+
+test("scoped doctor reports missing Git and Node together without checking server tools", (t) => {
+  const { bin, env } = taskTools(t);
+  symlinkSync(process.execPath, path.join(bin, "bun"));
+  const { status, stderr, stdout } = spawnSync(
+    process.execPath,
+    ["--no-env-file", "scripts/tasks.mjs", "doctor", "docs"],
+    { cwd: root, encoding: "utf8", env },
+  );
+  assert.equal(status, 0, stderr);
+  assert.match(stdout, /WARN.*git/i);
+  assert.match(stdout, /WARN.*node/i);
+  assert.doesNotMatch(stdout, /PostgreSQL|Chromium|\bgo\b/i);
+});
+
+function postgresTools(t) {
+  const { bin, tool, env } = taskTools(t);
   tool("pg_isready", 'exit "${READY_STATUS:-0}"');
   tool(
     "psql",
@@ -52,13 +111,11 @@ function postgresTools(t) {
     *) [ "$READY_STATUS" != 2 ] || exit 1 ;;
   esac`,
   );
-  const env = {
-    DEVENV_ROOT: root,
-    PATH: bin,
-    PGHOST: "unrelated.invalid",
-    PGHOSTADDR: "192.0.2.1",
+  return {
+    bin,
+    tool,
+    env: { ...env, PGHOST: "unrelated.invalid", PGHOSTADDR: "192.0.2.1" },
   };
-  return { bin, tool, env };
 }
 
 function browserTest(t, settings, args = []) {

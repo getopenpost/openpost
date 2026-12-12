@@ -202,16 +202,16 @@ Connect your AI assistant with MCP or the OpenPost skill, then ask it to turn yo
 
 ### OpenPost Hosted
 
-Hosted signups are temporarily on a waitlist while we finish the remaining social platform approvals. Existing accounts can still sign in.
+When signups are open, you can start a 14-day free trial. A card is required. If you see the waitlist, enter your email to join.
 
-<a href="https://app.openpo.st/register">
+<a href="https://app.openpo.st/register?plan=founder&amp;billing_period=monthly">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/buttons/join-waitlist-dark.svg">
-    <img src="./assets/buttons/join-waitlist-light.svg" alt="Join the waitlist" height="36">
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/buttons/get-started-dark.svg">
+    <img src="./assets/buttons/get-started-light.svg" alt="Get started" height="36">
   </picture>
 </a>
 
-[View plans](https://openpo.st/pricing)
+[View plans](https://openpo.st/pricing) · [Sign in](https://app.openpo.st/login)
 
 ### Self-host
 

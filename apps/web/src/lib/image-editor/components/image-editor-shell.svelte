@@ -3895,13 +3895,12 @@
 	<Dialog.Content class="sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>{m.image_editor_help_title()}</Dialog.Title>
-			<Dialog.Description>{m.image_editor_help_description()}</Dialog.Description>
 		</Dialog.Header>
-		<ol class="grid gap-3 text-sm">
-			<li class="rounded-lg border p-3"><strong>1.</strong> {m.image_editor_help_select()}</li>
-			<li class="rounded-lg border p-3"><strong>2.</strong> {m.image_editor_help_add()}</li>
-			<li class="rounded-lg border p-3"><strong>3.</strong> {m.image_editor_help_export()}</li>
-		</ol>
+		<ul class="list-disc space-y-2 ps-5 text-sm">
+			<li>{m.image_editor_help_add()}</li>
+			<li>{m.image_editor_help_select()}</li>
+			<li>{m.image_editor_help_export()}</li>
+		</ul>
 		<div class="rounded-lg bg-muted p-3 text-sm">
 			<p class="font-medium">{m.common_keyboard_shortcuts()}</p>
 			<div class="mt-2 grid max-h-72 gap-3 overflow-y-auto">

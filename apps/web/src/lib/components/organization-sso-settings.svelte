@@ -666,7 +666,7 @@
 
 		<section>
 			<SectionHeader title={m.settings_sso_providers()} class="mb-4" />
-			<div class="mb-5 space-y-3">
+			<div class="mb-5 space-y-3 empty:hidden">
 				{#each providers as provider (provider.id)}
 					<div class="flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center">
 						<div class="min-w-0 flex-1">
@@ -714,10 +714,6 @@
 							</Button>
 						</div>
 					</div>
-				{:else}
-					<p class="rounded-xl border bg-muted/20 p-4 text-sm text-muted-foreground">
-						{m.settings_sso_no_providers()}
-					</p>
 				{/each}
 			</div>
 

@@ -1690,7 +1690,7 @@
 				<EmptyState
 					themeIconRole="calendar"
 					title={m.calendar_failed_load()}
-					description={loadError}
+					description={loadError === m.calendar_failed_load() ? undefined : loadError}
 					actionLabel={m.common_retry()}
 					onAction={() => void loadCalendarData(loadKey, true)}
 					variant="muted"
@@ -1771,9 +1771,11 @@
 						<div class="mb-2 flex items-center justify-between gap-3">
 							<div class="min-w-0">
 								<h2 class="text-sm font-semibold">{formatAgendaDate(selectedCompactDay.date)}</h2>
-								<p class="mt-1 text-xs text-muted-foreground">
-									{formatDayPostCount(compactDayItems.length)}
-								</p>
+								{#if compactDayItems.length}
+									<p class="mt-1 text-xs text-muted-foreground">
+										{formatDayPostCount(compactDayItems.length)}
+									</p>
+								{/if}
 							</div>
 							{#if !isPastDay(selectedCompactDay)}
 								<Button

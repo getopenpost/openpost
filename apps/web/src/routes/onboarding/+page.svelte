@@ -354,8 +354,11 @@
 </svelte:head>
 
 <StandaloneShell
-	title={purchaseChoiceRequired ? m.onboarding_heading() : m.onboarding_selfhost_heading()}
-	description={purchaseChoiceRequired ? m.onboarding_description() : undefined}
+	title={managedAccount
+		? m.common_workspace_access()
+		: purchaseChoiceRequired
+			? m.onboarding_heading()
+			: m.onboarding_selfhost_heading()}
 	loading={pageLoading}
 	loadingLabel={m.common_loading()}
 >
@@ -382,13 +385,10 @@
 				</InlineNotice>
 			</div>
 		{:else if managedAccount}
-			<InlineNotice
-				tone="info"
-				message={m.onboarding_managed_waiting({
+			<p class="text-sm leading-6 text-muted-foreground">
+				{m.onboarding_managed_waiting({
 					organization: managedOrganizationName || m.onboarding_managed_organization()
 				})}
-			/>
-			<p class="text-sm leading-6 text-muted-foreground">
 				{m.onboarding_managed_help()}
 			</p>
 		{:else if purchaseChoiceRequired && choiceErrorCode}

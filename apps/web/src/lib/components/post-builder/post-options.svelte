@@ -6,6 +6,7 @@
 	import { formatSocialAccountLabel } from '#lib/utils.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	let {
+		resultsElement = $bindable(),
 		options,
 		accounts,
 		workspaceId,
@@ -14,6 +15,7 @@
 		onUse,
 		onChange
 	}: {
+		resultsElement?: HTMLElement;
 		options: PublicationPostOption[];
 		accounts: SocialAccount[];
 		workspaceId: string;
@@ -34,7 +36,9 @@
 </script>
 
 <section
-	class="grid min-w-0 gap-4"
+	bind:this={resultsElement}
+	tabindex="-1"
+	class="grid min-w-0 gap-4 outline-none"
 	aria-label={options.length === 1 ? m.series_edit_post() : m.ideate_results()}
 >
 	<div class="flex flex-wrap items-center justify-between gap-3">

@@ -63,7 +63,7 @@
 				key: `design:${design.id}`,
 				href: resolveAppPath(`/image-editor/${design.id}`),
 				title: design.title,
-				kind: m.editor_start_image_title(),
+				kind: m.media_design(),
 				icon: 'image' as const,
 				updatedAt: design.updated_at,
 				previewMediaID: design.cover_preview_media_id || undefined
@@ -74,7 +74,7 @@
 					key: `video:${project.id}`,
 					href: resolveAppPath(`/video-editor/${project.id}`),
 					title: project.name,
-					kind: m.editor_start_video_title(),
+					kind: m.common_video(),
 					icon: 'video' as const,
 					updatedAt: project.updated_at
 				})),
@@ -82,7 +82,7 @@
 				key: `template:${design.id}`,
 				href: resolveAppPath(`/templates/${design.id}`),
 				title: design.title,
-				kind: m.common_templates(),
+				kind: m.common_template(),
 				icon: 'editors' as const,
 				updatedAt: design.updated_at
 			}))

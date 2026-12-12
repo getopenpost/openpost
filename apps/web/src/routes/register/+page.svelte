@@ -424,28 +424,8 @@
 				bind:value={password}
 				required
 				autocomplete="new-password"
-				placeholder={m.auth_password_min_placeholder()}
 				describedby="password-rules"
 			/>
-
-			<div id="password-rules" class="rounded-md border bg-muted/20 p-3 text-sm">
-				<p class="font-medium">{m.auth_password_rules_heading()}</p>
-				<ul class="mt-2 space-y-2" aria-live="polite">
-					{#each [{ met: passwordHasMinimum, label: m.auth_password_rule_minimum() }, { met: passwordsMatch, label: m.auth_password_rule_match() }] as rule (rule.label)}
-						<li class="flex items-center gap-2" class:text-muted-foreground={!rule.met}>
-							{#if rule.met}
-								<ThemeIcon role="check" class="size-4 text-emerald-600 dark:text-emerald-400" />
-							{:else}
-								<ProtectedIcon icon="pending" class="size-4" />
-							{/if}
-							<span class="sr-only">
-								{rule.met ? m.auth_password_rule_met() : m.auth_password_rule_pending()}
-							</span>
-							<span>{rule.label}</span>
-						</li>
-					{/each}
-				</ul>
-			</div>
 
 			<PasswordField
 				id="confirmPassword"
@@ -453,9 +433,24 @@
 				bind:value={confirmPassword}
 				required
 				autocomplete="new-password"
-				placeholder={m.auth_password_confirm_placeholder()}
 				describedby="password-rules"
 			/>
+
+			<ul id="password-rules" class="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-live="polite">
+				{#each [{ met: passwordHasMinimum, label: m.auth_password_rule_minimum() }, { met: passwordsMatch, label: m.auth_password_rule_match() }] as rule (rule.label)}
+					<li class="flex items-center gap-2" class:text-muted-foreground={!rule.met}>
+						{#if rule.met}
+							<ThemeIcon role="check" class="size-4 text-emerald-600 dark:text-emerald-400" />
+						{:else}
+							<ProtectedIcon icon="pending" class="size-4" />
+						{/if}
+						<span class="sr-only">
+							{rule.met ? m.auth_password_rule_met() : m.auth_password_rule_pending()}
+						</span>
+						<span>{rule.label}</span>
+					</li>
+				{/each}
+			</ul>
 
 			{#if authConfiguration?.legal_acceptance_required}
 				<div class="flex items-start gap-3 rounded-md border p-3">

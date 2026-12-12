@@ -9,9 +9,9 @@
 	let { active }: { active: AutomationsTab } = $props();
 
 	const tabs: { id: AutomationsTab; href: string; label: () => string }[] = [
-		{ id: 'workflows', href: '/workflows', label: m.workflows_your_workflows },
+		{ id: 'workflows', href: '/workflows', label: m.workflows_title },
 		{ id: 'runs', href: '/workflows?tab=runs', label: m.workflows_runs },
-		{ id: 'templates', href: '/workflows?tab=templates', label: m.common_start_from_a_template },
+		{ id: 'templates', href: '/workflows?tab=templates', label: m.common_templates },
 		{ id: 'connections', href: '/workflows/connections', label: m.workflows_connections }
 	];
 </script>

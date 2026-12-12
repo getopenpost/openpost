@@ -53,6 +53,7 @@ apps/docs/public/assets/*
 apps/docs/public/assets/screenshots/*
 !apps/docs/public/assets/screenshots/.gitkeep
 !apps/docs/public/assets/screenshots/*.png
+apps/docs/public/assets/screenshots/mobile-gallery-*.png
 apps/docs/public/openapi.json
 apps/docs/public/og/
 apps/docs/.generated/openapi.json

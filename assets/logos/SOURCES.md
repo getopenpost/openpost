@@ -22,11 +22,13 @@ rows of single-colour platform glyphs. `../postiz-socials/YouTube.svg` places th
 glyph in white on a `#FF0033` tile to match the other coloured tiles in that folder.
 The app keeps `youtube.svg`.
 
+`whatsapp-glyph.svg` uses the outline and handset paths from `whatsapp.svg` for monochrome navigation.
+
 | Asset               | Source                                                                                                                                                                   |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `slack.svg`         | [Slack mark from SVG Logos](https://github.com/gilbarbara/logos/blob/main/logos/slack-icon.svg)                                                                          |
 | `whatsapp.svg`      | [WhatsApp mark from SVG Logos](https://github.com/gilbarbara/logos/blob/main/logos/whatsapp-icon.svg)                                                                    |
-| `snapchat.svg`      | [Snapchat from Simple Icons](https://simpleicons.org/?q=snapchat), using currentColor                                                                                    |
+| `snapchat.svg`      | [Snapchat from Simple Icons](https://simpleicons.org/?q=snapchat), using currentColor. The README uses the same mark on a yellow tile in `snapchat-badge.svg`            |
 | `casaos.svg`        | [CasaOS UI favicon](https://github.com/IceWhaleTech/CasaOS-UI/blob/main/public/favicon.svg)                                                                              |
 | `coolify.svg`       | [Simple Icons: Coolify](https://simpleicons.org/?q=coolify)                                                                                                              |
 | `docker.svg`        | [Simple Icons: Docker](https://simpleicons.org/?q=docker)                                                                                                                |

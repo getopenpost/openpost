@@ -4,7 +4,13 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { authenticatePage, createWorkspace, registerUser, renameDocument } from "../app/helpers";
+import {
+  assignBuiltInTheme,
+  authenticatePage,
+  createWorkspace,
+  registerUser,
+  renameDocument,
+} from "../app/helpers";
 import { execute } from "../app/database";
 
 const captureEnabled = process.env.OPENPOST_UPDATE_PRODUCT_SCREENSHOTS === "1";
@@ -36,10 +42,10 @@ test.describe("product screenshot capture", () => {
   let backgroundMediaID: string;
   let logoMediaID: string;
 
-  test.beforeAll(async ({ request }) => {
-    auth = await registerUser(request, `product-capture-${randomUUID()}@example.com`);
-    workspace = (await createWorkspace(request, auth.token, "Personal")) as { id: string };
-    [backgroundMediaID, logoMediaID] = await Promise.all([
+  async function createCaptureWorkspace(request: APIRequestContext, name: string) {
+    const auth = await registerUser(request, `product-capture-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, name);
+    const [backgroundMediaID, logoMediaID] = await Promise.all([
       uploadImageFixture(
         request,
         auth.token,
@@ -55,6 +61,14 @@ test.describe("product screenshot capture", () => {
         await readFile(join(fixtureDirectory, rasterFixtureFiles["openpost-logo"])),
       ),
     ]);
+    return { auth, workspace, backgroundMediaID, logoMediaID };
+  }
+
+  test.beforeAll(async ({ request }) => {
+    ({ auth, workspace, backgroundMediaID, logoMediaID } = await createCaptureWorkspace(
+      request,
+      "Personal",
+    ));
   });
 
   test.skip(
@@ -257,6 +271,45 @@ test.describe("product screenshot capture", () => {
       ]);
     });
 
+    test(`captures the two-post thread in ${captureScheme} mode`, async ({ page, request }) => {
+      await mkdir(screenshotDirectory, { recursive: true });
+      const studio = await createCaptureWorkspace(request, "Studio");
+      await assignBuiltInTheme(request, studio.auth.token, studio.workspace.id, "dither-blue");
+      const fixtures = await prepareProductPage({
+        page,
+        request,
+        ...studio,
+        scheme: captureScheme,
+        composerAccountIDs: ["account-threads", "account-x", "account-bluesky"],
+      });
+      fixtures.enableEditorMedia();
+      await page.goto("/");
+      const composer = page.getByTestId("text-thread-composer-content");
+      await expect(
+        page.getByTestId("composer-account-control").getByTestId("composer-account-icon"),
+      ).toHaveCount(3);
+      await page
+        .locator("#post-textarea-0")
+        .fill("I went out to photograph Lisbon at golden hour. Missed it by 40 minutes.");
+      await composer.getByRole("button", { name: "Add media" }).click();
+      const picker = page.getByRole("dialog");
+      await picker.getByRole("tab", { name: "Library" }).click();
+      await picker.getByRole("button", { name: "Select lisbon-tram.png" }).click();
+      await picker.getByRole("button", { name: "Add media", exact: true }).click();
+      await composer.getByRole("button", { name: "Add post", exact: true }).click();
+      const second = page.locator("#post-textarea-1");
+      await second.fill(
+        "Then the tram pulled up and lit the whole street for me. This one's going on the cover of the new print collection.",
+      );
+      await page.mouse.move(0, 0);
+      await capture(page, `main-${captureScheme}.png`, [
+        page.getByTestId("desktop-composer-controls"),
+        composer.getByRole("button", { name: "Remove media" }),
+        second,
+      ]);
+      await frameReadmeHero(page, captureScheme);
+    });
+
     test(`captures current product surfaces in ${captureScheme} mode`, async ({
       page,
       request,
@@ -284,25 +337,9 @@ test.describe("product screenshot capture", () => {
       ).toHaveCount(3);
       // YouTube needs video, so the text composer offers the other five accounts.
       await expect(page.getByTestId("composer-account-control")).toContainText("+2");
-      await page
-        .locator("#post-textarea-0")
-        .fill(
-          "Approval prompts FEEL safe because they ask a human.\n\nBut the human is usually tired and doesn't want to read a huge confusing bash command.\n\nWelp...",
-        );
       const composer = page.getByTestId("text-thread-composer-content");
       await composer.getByRole("button", { name: "Add media" }).click();
       const mediaPicker = page.getByRole("dialog");
-      await mediaPicker.getByRole("tab", { name: "Library" }).click();
-      await mediaPicker.getByRole("button", { name: "Select command-review.png" }).click();
-      await mediaPicker.getByRole("button", { name: "Add media", exact: true }).click();
-      await expect(composer.getByRole("button", { name: "Remove media" })).toBeVisible();
-      await expect(page.getByTestId("composer-primary-delivery-action")).toBeVisible();
-      await capture(page, `main-${captureScheme}.png`, [
-        page.getByTestId("desktop-composer-controls"),
-        composer.getByRole("button", { name: "Remove media" }),
-      ]);
-
-      await composer.getByRole("button", { name: "Add media" }).click();
       await mediaPicker.getByRole("tab", { name: "Meme", exact: true }).click();
       await mediaPicker.getByRole("tab", { name: "Templates", exact: true }).click();
       await mediaPicker.getByRole("textbox", { name: "Search templates" }).fill("Drake");
@@ -647,19 +684,43 @@ test.describe("product screenshot capture", () => {
         ]);
       }
 
-      if (captureScheme === "dark") await frameReadmeHero(page);
-
       expect(pageErrors).toEqual([]);
     });
 
-    test(`captures Instagram connection choices in ${captureScheme} mode`, async ({ page }) => {
+    async function openAccounts(page: Page, token: string) {
       await mkdir(screenshotDirectory, { recursive: true });
-      await authenticatePage(page, auth.token);
+      await authenticatePage(page, token);
       await page.addInitScript(
         (scheme) => localStorage.setItem("mode-watcher-mode", scheme),
         captureScheme,
       );
       await page.emulateMedia({ colorScheme: captureScheme, reducedMotion: "reduce" });
+      await page.goto("/accounts");
+      await page.addStyleTag({
+        content:
+          "*, *::before, *::after { animation: none !important; transition: none !important; }",
+      });
+    }
+
+    test(`captures Zernio setup in ${captureScheme} mode`, async ({ page, request }) => {
+      const email = `setup-${randomUUID()}@example.com`;
+      const admin = await registerUser(request, email);
+      execute(`UPDATE users SET is_admin = TRUE WHERE email = '${email}'`);
+      await createWorkspace(request, admin.token, "Studio");
+      await openAccounts(page, admin.token);
+      await page.getByRole("button", { name: "Set up Zernio" }).click();
+      const dialog = page.getByRole("dialog");
+      for (const name of ["Facebook", "Instagram", "Threads"]) {
+        await dialog.getByRole("checkbox", { name, exact: true }).click();
+      }
+      await page.mouse.move(0, 0);
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+      await captureDetail(dialog, `setup-zernio-${captureScheme}.png`, 10);
+    });
+
+    test(`captures Instagram connection choices in ${captureScheme} mode`, async ({ page }) => {
       await page.route("**/api/v1/accounts/providers*", (route) =>
         route.fulfill({
           json: [
@@ -676,11 +737,7 @@ test.describe("product screenshot capture", () => {
           ],
         }),
       );
-      await page.goto("/accounts");
-      await page.addStyleTag({
-        content:
-          "*, *::before, *::after { animation: none !important; transition: none !important; }",
-      });
+      await openAccounts(page, auth.token);
       await page
         .getByTestId("provider-card-instagram")
         .getByRole("button", { name: "Connect", exact: true })
@@ -1348,31 +1405,32 @@ async function capture(page: Page, filename: string, landmarks: Locator[]) {
   });
 }
 
-async function frameReadmeHero(page: Page) {
-  const rawScreenshot = await readFile(join(screenshotDirectory, "main-dark.png"));
+async function frameReadmeHero(page: Page, scheme: "light" | "dark") {
+  const rawScreenshot = await readFile(join(screenshotDirectory, `main-${scheme}.png`));
+  const phone = await readFile(
+    new URL(`../../assets/screenshots/mobile-preview-${scheme}.png`, import.meta.url),
+  );
   await page.setViewportSize(captureViewport);
   await page.setContent(`
     <!doctype html>
-    <html>
-      <head>
-        <style>
-          html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
-          body { display: grid; place-items: center; }
-          img {
-            display: block;
-            width: 1320px;
-            height: 880px;
-            border: 1px solid rgba(255, 250, 244, 0.13);
-            border-radius: 18px;
-            box-shadow: 0 30px 58px rgba(0, 0, 0, 0.44), 0 8px 18px rgba(0, 0, 0, 0.22);
-          }
-        </style>
-      </head>
-      <body><img alt="" src="data:image/png;base64,${rawScreenshot.toString("base64")}"></body>
-    </html>
+    <style>
+      html, body { margin: 0; overflow: hidden; background: transparent; }
+      img { position: absolute; height: auto; }
+      .desktop {
+        width: 1200px; top: 40px; left: 48px; border-radius: 12px;
+        outline: 1px solid rgba(120, 120, 120, .25);
+        box-shadow: 0 16px 32px rgb(0 0 0 / 23%), 0 3px 8px rgb(0 0 0 / 12%);
+      }
+      .phone {
+        width: 264px; bottom: 56px; right: 42px; border-radius: 38px;
+        box-shadow: 0 10px 24px rgb(0 0 0 / 18%), 0 2px 6px rgb(0 0 0 / 10%);
+      }
+    </style>
+    <img class="desktop" alt="" src="data:image/png;base64,${rawScreenshot.toString("base64")}">
+    <img class="phone" alt="" src="data:image/png;base64,${phone.toString("base64")}">
   `);
   await page.screenshot({
-    path: join(screenshotDirectory, "readme-hero-dark.png"),
+    path: join(screenshotDirectory, `readme-hero-${scheme}.png`),
     animations: "disabled",
     caret: "hide",
     fullPage: false,

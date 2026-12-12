@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import sharp from "sharp";
-import { fetchBadgeData, formatTranslations, renderBadge } from "./generate-readme-badges.mjs";
+import { fetchBadgeData, renderBadge } from "./generate-readme-badges.mjs";
 import { translationCoverage } from "./translation-coverage.mjs";
 
 function response(body, status = 200) {
@@ -145,20 +145,6 @@ test("renders readable values and a real pixel texture in both schemes", async (
     assert.match(renderBadge("release", "v1<&", mode), /v1&lt;&amp;/u);
     const breakdown = renderBadge("downloads", 22, mode, "GitHub 12 + npm 10");
     assert.match(breakdown, /<title[^>]*>downloads: 22 \(GitHub 12 \+ npm 10\)<\/title>/u);
-    const followBadge = renderBadge("follow-dev", undefined, mode);
-    assert.match(followBadge, /<title[^>]*>follow: X<\/title>/u);
-    assert.match(followBadge, /<path d="M18\.901 1\.153/u);
-    const { data: followPixels, info: followInfo } = await sharp(Buffer.from(followBadge))
-      .raw()
-      .toBuffer({ resolveWithObject: true });
-    const followPixel = (x, y) => [
-      ...followPixels.subarray((y * followInfo.width + x) * 4, (y * followInfo.width + x) * 4 + 4),
-    ];
-    assert.deepEqual(
-      followPixel(5, 15),
-      followPixel(5, 14),
-      "the outline does not cross the label",
-    );
   }
 });
 
@@ -191,5 +177,4 @@ test("counts only messages a locale actually translates", () => {
   ]);
   // 5 of 8 messages is 62.5%, shown as 62% so partial work never reads as done.
   assert.equal(coverage.percent, 62);
-  assert.equal(formatTranslations(coverage), "3 languages · 62%");
 });

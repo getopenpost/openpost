@@ -1,19 +1,13 @@
+import sdk from "../packages/sdk/package.json" with { type: "json" };
 import { escapeXML, writeSvgs } from "./readme-svg.mjs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { ditherThreshold } from "../packages/dither/src/paint.ts";
-import { readCatalogs, translationCoverage } from "./translation-coverage.mjs";
 
 const DEFAULT_REPOSITORY = "getopenpost/openpost";
-const BADGE_NAMES = ["downloads", "release", "stars", "translations", "follow-dev"];
 const NPM_PACKAGES = ["@getopenpost/sdk", "@getopenpost/cli", "@getopenpost/n8n-nodes-openpost"];
 // The npm downloads API only serves explicit ranges, so start at the registry
 // epoch and let the API clamp to each package's first published day. One point
 // call per package returns its all-time total.
 const NPM_DOWNLOADS_SINCE = "2015-01-01";
-const X_LOGO_PATH =
-  "M18.901 1.153h3.68l-8.04 9.19L24 22.847h-7.406l-5.8-7.584-6.64 7.584H.47l8.6-9.83L0 1.154h7.594l5.24 6.932Zm-1.291 19.492h2.04L6.486 3.24H4.298Z";
-
 const COLORS = {
   downloads: {
     light: ["#dff4e4", "#9ed9ad", "#173d24", "#102117"],
@@ -23,19 +17,20 @@ const COLORS = {
     light: ["#ffe5d0", "#f3b77f", "#4c210d", "#2a160b"],
     dark: ["#3b2416", "#ffad66", "#fff0e2", "#2a160b"],
   },
+  license: {
+    light: ["#e0ebff", "#a9c5fa", "#163052", "#101d31"],
+    dark: ["#1e2d4d", "#8fb8ff", "#e7f2ff", "#101d31"],
+  },
+  sdk: {
+    light: ["#eee3ff", "#cfb3fc", "#3c225c", "#250f3f"],
+    dark: ["#34254a", "#c5a5f8", "#f7eaff", "#250f3f"],
+  },
   stars: {
     light: ["#fff1bc", "#ffd45c", "#382600", "#201500"],
     dark: ["#3c3214", "#ffd45c", "#fff7d6", "#211900"],
   },
-  translations: {
-    light: ["#e2e9ff", "#a9bdf5", "#16244a", "#0e1631"],
-    dark: ["#1b2440", "#86a5f7", "#e8eeff", "#0e1631"],
-  },
-  "follow-dev": {
-    light: ["#e8e8e8", "#d0d0d0", "#242424", "#111111"],
-    dark: ["#292929", "#e8e8e8", "#f4f4f4", "#111111"],
-  },
 };
+const BADGE_NAMES = Object.keys(COLORS);
 
 function usage() {
   return "usage: bun scripts/generate-readme-badges.mjs [--repo owner/name] [--output-dir assets/badges]";
@@ -211,46 +206,31 @@ function ditherPattern() {
   return `<pattern id="dither" width="8" height="28" patternUnits="userSpaceOnUse">${rects.join("")}</pattern>`;
 }
 
-export function formatTranslations({ languages, percent }) {
-  return `${languages} languages · ${percent}%`;
-}
-
 export function renderBadge(kind, value, mode, detail) {
   if (!BADGE_NAMES.includes(kind)) throw new Error(`Unknown badge: ${kind}`);
-  const isFollowBadge = kind === "follow-dev";
-  const label = isFollowBadge ? "follow" : kind;
-  const displayValue = isFollowBadge ? "X" : String(value);
-  const titleValue =
-    typeof detail === "string" && detail && !isFollowBadge
-      ? `${displayValue} (${detail})`
-      : displayValue;
-  const description =
-    typeof detail === "string" && detail && !isFollowBadge
-      ? `OpenPost ${label} badge (${detail})`
-      : `OpenPost ${label} badge`;
-  const labelWidth = textWidth(label);
-  const valueWidth = isFollowBadge ? 28 : textWidth(displayValue);
+  const displayValue = String(value);
+  const suffix = detail ? ` (${detail})` : "";
+  const titleValue = displayValue + suffix;
+  const description = `OpenPost ${kind} badge${suffix}`;
+  const labelWidth = textWidth(kind);
+  const valueWidth = textWidth(displayValue);
   const width = labelWidth + valueWidth;
   const palette = COLORS[kind][mode];
   if (!palette) throw new Error(`Unknown ${kind} value: ${displayValue}`);
   const [labelBackground, valueBackground, labelInk, valueInk] = palette;
   const valueX = labelWidth;
-  const valueMarkup = isFollowBadge
-    ? `<path d="${X_LOGO_PATH}" transform="translate(${valueX + 5} 5) scale(0.75)" fill="${valueInk}"/>`
-    : `<text x="${valueX + valueWidth / 2}" y="14" fill="${valueInk}" font-family="Geist,Arial,sans-serif" font-size="12" font-weight="700" text-anchor="middle" dominant-baseline="middle">${escapeXML(displayValue)}</text>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(width)}" height="28" viewBox="0 0 ${Math.ceil(width)} 28" role="img" aria-labelledby="title desc" shape-rendering="crispEdges"><title id="title">${escapeXML(label)}: ${escapeXML(titleValue)}</title><desc id="desc">${escapeXML(description)}</desc><defs><clipPath id="badge-clip"><rect width="${Math.ceil(width)}" height="28" rx="6"/></clipPath>${ditherPattern()}</defs><g clip-path="url(#badge-clip)"><rect width="${Math.ceil(width)}" height="28" fill="${labelBackground}"/><rect x="${valueX}" width="${valueWidth}" height="28" fill="${valueBackground}"/><rect x="${valueX}" width="${valueWidth}" height="28" fill="url(#dither)"/></g><rect x='0.5' y='0.5' width='${Math.ceil(width) - 1}' height='27' rx='5.5' fill='none' stroke='#000' stroke-opacity='0.12'/><g fill="${labelInk}" font-family="Geist,Arial,sans-serif" font-size="12" font-weight="600" dominant-baseline="middle"><text x="8" y="14">${escapeXML(label)}</text></g>${valueMarkup}</svg>`;
+  const valueMarkup = `<text x="${valueX + valueWidth / 2}" y="14" fill="${valueInk}" font-family="Geist,Arial,sans-serif" font-size="12" font-weight="700" text-anchor="middle" dominant-baseline="middle">${escapeXML(displayValue)}</text>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(width)}" height="28" viewBox="0 0 ${Math.ceil(width)} 28" role="img" aria-labelledby="title desc" shape-rendering="crispEdges"><title id="title">${escapeXML(kind)}: ${escapeXML(titleValue)}</title><desc id="desc">${escapeXML(description)}</desc><defs><clipPath id="badge-clip"><rect width="${Math.ceil(width)}" height="28" rx="6"/></clipPath>${ditherPattern()}</defs><g clip-path="url(#badge-clip)"><rect width="${Math.ceil(width)}" height="28" fill="${labelBackground}"/><rect x="${valueX}" width="${valueWidth}" height="28" fill="${valueBackground}"/><rect x="${valueX}" width="${valueWidth}" height="28" fill="url(#dither)"/></g><rect x='0.5' y='0.5' width='${Math.ceil(width) - 1}' height='27' rx='5.5' fill='none' stroke='#000' stroke-opacity='0.12'/><g fill="${labelInk}" font-family="Geist,Arial,sans-serif" font-size="12" font-weight="600" dominant-baseline="middle"><text x="8" y="14">${escapeXML(kind)}</text></g>${valueMarkup}</svg>`;
 }
 
 if (import.meta.main) {
   try {
     const options = parseArguments(process.argv.slice(2));
     if (!options) process.exit(0);
-    const { baseLocale, catalogs } = await readCatalogs(
-      resolve(dirname(fileURLToPath(import.meta.url)), ".."),
-    );
     const data = {
       ...(await fetchBadgeData(options.repository)),
-      translations: formatTranslations(translationCoverage(catalogs, baseLocale)),
+      license: "AGPL-3.0",
+      sdk: "v" + sdk.version,
     };
     const downloads = [data.downloadsGithub, data.downloadsNpm, data.downloadsDocker].every(
       Number.isSafeInteger,

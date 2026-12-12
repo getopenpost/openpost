@@ -57,7 +57,7 @@ func (a access) features(scopes map[string]string, analytics, messaging bool) Fe
 }
 
 type AccountState struct {
-	ProfileID string `json:"zernio_profile_id"`
+	ProfileID string
 	FeatureAccess
 }
 

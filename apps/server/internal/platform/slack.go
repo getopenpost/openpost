@@ -135,6 +135,7 @@ func (*SlackAdapter) Publish(ctx context.Context, token, channel string, req *Pu
 func slackRejectedMessage(code string) bool {
 	switch code {
 	case "not_in_channel", "channel_not_found", "is_archived", "no_permission", "restricted_action",
+		"restricted_action_read_only_channel", "restricted_action_thread_only_channel", "ekm_access_denied",
 		"invalid_auth", "account_inactive", "missing_scope", "not_authed", "token_revoked", "token_expired",
 		"msg_too_long", "no_text", "invalid_arguments", "ratelimited":
 		return true

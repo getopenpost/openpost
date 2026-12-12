@@ -72,30 +72,27 @@ func validDestination(d zernio.Destination, key string) bool {
 	return capabilities.SupportsZernio(d.Platform) && d.ID != "" && d.PlatformUserID != "" && d.ProfileID != "" && d.Username != ""
 }
 
-// Keep profile scope alongside the last verified account capabilities.
 // An existing destination cannot silently move to another Zernio profile.
 func (c connection) bind(ctx context.Context, tx bun.Tx, a *models.SocialAccount, d zernio.Destination, rotating bool) (*models.SocialAccount, error) {
 	switch {
+	case d.Platform == "youtube" && dataretention.IsRetiredYouTubeIdentity(d.PlatformUserID):
+		return nil, ErrConflict
 	case a == nil:
 		a = &models.SocialAccount{
-			WorkspaceID: c.WorkspaceID, PublishingBackend: c.Backend, PublishingConnectionID: c.ID, BackendAccountID: d.ID,
+			WorkspaceID: c.WorkspaceID, PublishingBackend: c.Backend, PublishingConnectionID: c.ID, BackendAccountID: d.ID, BackendProfileID: d.ProfileID,
 			Platform: d.Platform, AccountID: d.PlatformUserID,
 		}
-	case a.Platform != d.Platform:
+	case a.Platform != d.Platform || a.BackendProfileID != d.ProfileID:
 		return nil, ErrConflict
-	case a.AccountID == d.PlatformUserID:
-		if profile, err := accountProfile(*a); err != nil || profile != d.ProfileID {
+	case a.AccountID != d.PlatformUserID:
+		if d.Platform != "youtube" || rotating || d.TemporarilyBlocked || a.IsActive {
 			return nil, ErrConflict
 		}
-	case d.Platform == "youtube" && !rotating && !d.TemporarilyBlocked && !a.IsActive:
 		if err := c.restoreYouTubeIdentity(ctx, tx, a, d); err != nil {
 			return nil, err
 		}
-	default:
-		return nil, ErrConflict
 	}
-	state := zernio.AccountState{ProfileID: d.ProfileID, FeatureAccess: d.Features}
-	encoded, err := json.Marshal(state)
+	encoded, err := json.Marshal(d.Features)
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +100,7 @@ func (c connection) bind(ctx context.Context, tx bun.Tx, a *models.SocialAccount
 	return a, nil
 }
 
-// Retirement clears the account profile. Only a fresh callback for the pinned
+// Retirement clears the channel identity. Only a fresh callback for the pinned
 // connection profile can restore the channel ID. The saver still owns quota
 // and activation, and checks the restored ID in this same transaction.
 func (c connection) restoreYouTubeIdentity(ctx context.Context, tx bun.Tx, a *models.SocialAccount, d zernio.Destination) error {
@@ -123,13 +120,6 @@ func (c connection) restoreYouTubeIdentity(ctx context.Context, tx bun.Tx, a *mo
 	return nil
 }
 
-func accountProfile(a models.SocialAccount) (string, error) {
-	var state zernio.AccountState
-	if json.Unmarshal([]byte(a.CapabilityState), &state) != nil || state.ProfileID == "" {
-		return "", ErrConflict
-	}
-	return state.ProfileID, nil
-}
 func (c connection) refreshBound(ctx context.Context, tx bun.Tx, destinations []zernio.Destination, key string) error {
 	accounts, err := c.match(ctx, tx, destinations, key, true)
 	if err != nil {

@@ -237,6 +237,7 @@ type SocialAccount struct {
 	PublishingBackend      string `bun:"publishing_backend,notnull,default:''" json:"-"`
 	PublishingConnectionID string `bun:"publishing_connection_id,nullzero" json:"-"`
 	BackendAccountID       string `bun:"backend_account_id,notnull,default:''" json:"-"`
+	BackendProfileID       string `bun:"backend_profile_id,notnull,default:''" json:"-"`
 
 	// Deprecated credential mirrors remain only for rolling migration and old
 	// test fixtures. Runtime credential reads and writes use OAuthGrant.

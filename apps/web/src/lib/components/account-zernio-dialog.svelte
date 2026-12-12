@@ -52,7 +52,12 @@
 	const saved = $derived(settings?.configured ?? configured);
 	const needsKey = $derived(!fromServer && (!saved || replacing));
 	const existingProfileRequired = $derived(settings?.existing_profile_required ?? false);
-	const missingRequiredProfile = $derived(existingProfileRequired && !profileID);
+	const profile = $derived(
+		profiles?.length
+			? profiles.find((option) => option.value === profileID)?.value
+			: settings?.profile_id
+	);
+	const missingRequiredProfile = $derived(existingProfileRequired && !profile);
 
 	onMount(() => {
 		void load();
@@ -113,7 +118,7 @@
 			error = m.common_this_field_is_required();
 			return;
 		}
-		if (action === 'save' && profiles?.length && !profileID) {
+		if (action === 'save' && profiles?.length && !profile) {
 			profileError = m.accounts_zernio_choose_profile();
 			document.getElementById('zernio-profile')?.focus();
 			return;
@@ -140,9 +145,9 @@
 					value: id,
 					label: byName.get(name)?.length === 1 ? name : `${name} · ${id}`
 				}));
+				profileID = profiles.find((option) => option.value === settings?.profile_id)?.value ?? '';
 				return;
 			}
-			const profile = settings.profile_id || profileID;
 			const { response } = await client.PUT('/accounts/zernio', {
 				body: { ...credentials, ...(profile && { profile_id: profile }), platforms: selected },
 				cache: 'no-store'
@@ -164,6 +169,10 @@
 					: m.accounts_zernio_save_failed();
 		} finally {
 			pending = null;
+			if (action === 'profiles' && profiles?.length) {
+				await tick();
+				if (current()) document.getElementById('zernio-profile')?.focus();
+			}
 		}
 	}
 
@@ -266,12 +275,7 @@
 						</div>
 					</div>
 				{/if}
-				{#if settings.profile_id}
-					<p class="text-sm wrap-anywhere">
-						<span class="font-medium">{m.common_profile()}</span> · {settings.profile_name ||
-							settings.profile_id}
-					</p>
-				{:else if profiles?.length}
+				{#if profiles?.length}
 					<FormField
 						id="zernio-profile"
 						label={m.common_profile()}
@@ -307,20 +311,33 @@
 					<p class="text-sm">{m.accounts_zernio_no_profiles()}</p>
 				{:else}
 					<div class="flex flex-wrap items-center justify-between gap-x-2 text-sm">
-						<span>
-							{existingProfileRequired
-								? m.accounts_zernio_choose_profile()
-								: m.accounts_zernio_new_profile()}
-						</span>
-						<Button
-							type="button"
-							variant="link"
-							class="px-0"
-							disabled={!!pending}
-							onclick={() => update('profiles')}
-						>
-							{pending === 'profiles' ? m.common_loading() : m.accounts_zernio_use_existing()}
-						</Button>
+						{#if settings.profile_id}
+							<p class="wrap-anywhere">
+								<span class="font-medium">{m.common_profile()}</span> · {settings.profile_name ||
+									settings.profile_id}
+							</p>
+						{:else}
+							<span>
+								{existingProfileRequired
+									? m.accounts_zernio_choose_profile()
+									: m.accounts_zernio_new_profile()}
+							</span>
+						{/if}
+						{#if !settings.profile_id || existingProfileRequired}
+							<Button
+								type="button"
+								variant="link"
+								class="px-0"
+								disabled={!!pending}
+								onclick={() => update('profiles')}
+							>
+								{pending === 'profiles'
+									? m.common_loading()
+									: settings.profile_id
+										? m.accounts_zernio_choose_profile()
+										: m.accounts_zernio_use_existing()}
+							</Button>
+						{/if}
 					</div>
 				{/if}
 				<fieldset class="min-w-0 space-y-1">

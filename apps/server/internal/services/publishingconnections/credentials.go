@@ -80,7 +80,7 @@ func (s Service) credential(ctx context.Context, db bun.IDB, account models.Soci
 	query := db.NewSelect().Model(&c).
 		Join("JOIN social_accounts AS a ON a.publishing_connection_id = pc.id AND a.workspace_id = pc.workspace_id").
 		Where("pc.id = ? AND pc.workspace_id = ? AND pc.backend = ?", account.PublishingConnectionID, account.WorkspaceID, backend).
-		Where("a.id = ? AND a.platform = ? AND a.account_id = ? AND a.backend_account_id = ? AND a.is_active AND a.capability_checked_at IS NOT NULL", account.ID, account.Platform, account.AccountID, account.BackendAccountID)
+		Where("a.id = ? AND a.platform = ? AND a.account_id = ? AND a.backend_account_id = ? AND a.backend_profile_id = ? AND a.is_active AND a.capability_checked_at IS NOT NULL", account.ID, account.Platform, account.AccountID, account.BackendAccountID, account.BackendProfileID)
 	// An adapter created before a permissions refresh must not execute a
 	// now-disallowed operation with the replacement credential.
 	if account.CapabilityState != "" {

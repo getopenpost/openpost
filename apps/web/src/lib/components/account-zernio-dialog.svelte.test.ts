@@ -150,6 +150,61 @@ it('requires a legacy workspace to choose an existing profile for the current ke
 	);
 });
 
+it('keeps the current imported profile when changing networks without a lookup', async () => {
+	const { post, put } = setup({ ...saved, existing_profile_required: true });
+	await expect.element(page.getByText('Studio')).toBeVisible();
+	await network('Instagram').click();
+	await expect.element(button('Save')).toBeEnabled();
+	await button('Save').click();
+	expect(post).not.toHaveBeenCalled();
+	expect(put).toHaveBeenCalledExactlyOnceWith(
+		'/accounts/zernio',
+		expect.objectContaining({
+			body: { workspace_id: workspaceID, profile_id: 'p1', platforms: [] }
+		})
+	);
+});
+
+it('can reconnect another reserved profile after key removal using only the latest lookup', async () => {
+	const { post, put } = setup({ ...saved, configured: false, existing_profile_required: true });
+	post.mockResolvedValueOnce({
+		data: {
+			profiles: [
+				{ id: 'existing', name: 'Portfolio' },
+				{ id: 'p1', name: 'Studio' }
+			]
+		},
+		response: new Response()
+	});
+	await key().fill('first');
+	await button('Choose a profile').click();
+	await expect.element(button('Profile')).toHaveTextContent('Studio');
+	await expect.element(page.getByText('New profile for this workspace')).not.toBeInTheDocument();
+	await button('Profile').click();
+	await page.getByRole('option', { name: 'Portfolio' }).click();
+
+	await key().fill('second');
+	await expect.element(button('Profile')).not.toBeInTheDocument();
+	await expect.element(page.getByText('Studio')).toBeVisible();
+	await button('Choose a profile').click();
+	await expect.element(button('Save')).toBeDisabled();
+	await expect.element(button('Profile')).toHaveFocus();
+	await button('Profile').click();
+	await page.getByRole('option', { name: 'Portfolio' }).click();
+	await button('Save').click();
+	expect(put).toHaveBeenCalledExactlyOnceWith(
+		'/accounts/zernio',
+		expect.objectContaining({
+			body: {
+				workspace_id: workspaceID,
+				api_key: 'second',
+				profile_id: 'existing',
+				platforms: ['instagram']
+			}
+		})
+	);
+});
+
 it('lets a server-key workspace disable all new logins without changing its profile', async () => {
 	const { put } = setup({ ...saved, server_key: true });
 	await expect.element(network('Instagram')).toBeChecked();
@@ -157,6 +212,7 @@ it('lets a server-key workspace disable all new logins without changing its prof
 	await expect.element(button('Remove key')).not.toBeInTheDocument();
 	await expect.element(button('Replace key')).not.toBeInTheDocument();
 	await expect.element(button('Use existing profile')).not.toBeInTheDocument();
+	await expect.element(button('Choose a profile')).not.toBeInTheDocument();
 	network('Instagram').element().focus();
 	await userEvent.keyboard(' ');
 	await expect.element(network('Instagram')).not.toBeChecked();

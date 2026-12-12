@@ -69,21 +69,20 @@ func (s Service) Settings(ctx context.Context, actor workspaceaccess.ActorFacts,
 	}, nil
 }
 
-// Imports predate the workspace login profile. Disconnected accounts still
-// reserve their original profiles, but retired rows can have no profile left.
-// Only Configure persists a choice and enables sign-ins.
+// Before workspace sign-in, a single import could bind several profiles.
+// An admin can switch sign-in only among those existing reservations.
 func (c connection) loginProfiles(ctx context.Context, db bun.IDB) ([]string, error) {
-	if c.ProfileID != "" {
-		return []string{c.ProfileID}, nil
-	}
 	if c.ID == "" {
 		return nil, nil
 	}
 	var ids []string
 	err := db.NewSelect().Model((*models.SocialAccount)(nil)).
-		ColumnExpr("DISTINCT capability_state_json->>'zernio_profile_id'").
+		ColumnExpr("DISTINCT backend_profile_id").
 		Where("workspace_id = ? AND publishing_connection_id = ?", c.WorkspaceID, c.ID).
-		Where("capability_state_json->>'zernio_profile_id' <> ''").Scan(ctx, &ids)
+		Where("backend_profile_id <> ''").Scan(ctx, &ids)
+	if c.ProfileID != "" && !slices.Contains(ids, c.ProfileID) {
+		ids = append(ids, c.ProfileID)
+	}
 	return ids, err
 }
 
@@ -217,6 +216,9 @@ func (s Service) providerError(ctx context.Context, c connection, key string, er
 }
 
 func (s Service) chooseProfile(ctx context.Context, workspace, id string, setup configuration) (zernio.Profile, error) {
+	if id == "" {
+		id = setup.before.ProfileID
+	}
 	if id == "" && len(setup.loginIDs) == 1 {
 		id = setup.loginIDs[0]
 	}
@@ -345,7 +347,7 @@ func checkProfileOwnership(ctx context.Context, tx bun.Tx, workspace, profile st
 	}
 	conflict, err := tx.NewSelect().Model((*models.SocialAccount)(nil)).
 		Where("publishing_backend = ? AND workspace_id <> ?", backend, workspace).
-		Where("capability_state_json->>'zernio_profile_id' IN (?)", bun.List(ids)).Exists(ctx)
+		Where("backend_profile_id IN (?)", bun.List(ids)).Exists(ctx)
 	if err != nil {
 		return err
 	}
@@ -392,9 +394,9 @@ func (s Service) verifyBoundAccounts(ctx context.Context, setup configuration) (
 	}
 	var result []zernio.Destination
 	for _, a := range accounts {
-		profile, err := accountProfile(a)
-		if err != nil {
-			return nil, err
+		profile := a.BackendProfileID
+		if profile == "" {
+			return nil, ErrConflict
 		}
 		if !slices.ContainsFunc(setup.profiles, func(p zernio.Profile) bool { return p.ID == profile }) {
 			return nil, ErrConflict

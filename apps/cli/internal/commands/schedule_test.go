@@ -9,7 +9,6 @@ import (
 )
 
 func TestScheduleCreateUsesWorkspaceLocalFields(t *testing.T) {
-	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
 	var body map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -54,7 +53,6 @@ func TestScheduleCreateUsesWorkspaceLocalFields(t *testing.T) {
 }
 
 func TestScheduleSuggestRequiresExplicitConfirmationInAutomation(t *testing.T) {
-	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
 	mutations := 0
 	var body map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

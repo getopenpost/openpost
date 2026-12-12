@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -91,7 +92,6 @@ type responseMeta struct {
 	Header     http.Header
 }
 
-// send is do that also returns the successful status and headers.
 func (c *Client) send(ctx context.Context, method, path string, body any, out any) (*responseMeta, error) {
 	u, err := url.Parse(c.BaseURL + path)
 	if err != nil {
@@ -167,14 +167,6 @@ func (c *Client) PostJSON(ctx context.Context, path string, body, out any) error
 	return c.do(ctx, http.MethodPost, path, body, out)
 }
 
-func (c *Client) PatchJSON(ctx context.Context, path string, body, out any) error {
-	return c.do(ctx, http.MethodPatch, path, body, out)
-}
-
-func (c *Client) PutJSON(ctx context.Context, path string, body, out any) error {
-	return c.do(ctx, http.MethodPut, path, body, out)
-}
-
 func (c *Client) DeleteJSON(ctx context.Context, path string, out any) error {
 	return c.do(ctx, http.MethodDelete, path, nil, out)
 }
@@ -187,9 +179,28 @@ func doJSON[Resp any](ctx context.Context, c *Client, method, path string, body 
 	return &out, nil
 }
 
-func doJSONSlice[T any](ctx context.Context, c *Client, method, path string, body any) ([]T, error) {
+func listQuery(limit, offset int, filters map[string]string) url.Values {
+	query := url.Values{}
+	for name, value := range filters {
+		if value != "" {
+			query.Set(name, value)
+		}
+	}
+	if limit > 0 {
+		query.Set("limit", strconv.Itoa(limit))
+	}
+	if offset > 0 {
+		query.Set("offset", strconv.Itoa(offset))
+	}
+	return query
+}
+
+func getList[T any](ctx context.Context, c *Client, path string, query url.Values) ([]T, error) {
+	if len(query) > 0 {
+		path += "?" + query.Encode()
+	}
 	var out []T
-	if err := c.do(ctx, method, path, body, &out); err != nil {
+	if err := c.GetJSON(ctx, path, &out); err != nil {
 		return nil, err
 	}
 	return out, nil

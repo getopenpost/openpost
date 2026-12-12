@@ -7,7 +7,6 @@ import (
 	"time"
 )
 
-// Me fetches the authenticated user profile.
 func (c *Client) Me(ctx context.Context) (*Me, error) {
 	return doJSON[Me](ctx, c, http.MethodGet, "/api/v1/auth/me", nil)
 }
@@ -33,7 +32,6 @@ type CLIAuthStartOutput struct {
 	Interval        int    `json:"interval"`
 }
 
-// StartCLIAuth begins a CLI device-flow session.
 func (c *Client) StartCLIAuth(ctx context.Context, in CLIAuthStartInput) (*CLIAuthStartOutput, error) {
 	return doJSON[CLIAuthStartOutput](ctx, c, http.MethodPost, "/api/v1/cli/auth/start", in)
 }
@@ -49,7 +47,6 @@ type CLIAuthPollOutput struct {
 	ExpiresAt time.Time `json:"expires_at,omitempty"`
 }
 
-// PollCLIAuth reports the current status of a pending CLI device-flow.
 func (c *Client) PollCLIAuth(ctx context.Context, deviceCode string) (*CLIAuthPollOutput, error) {
 	return doJSON[CLIAuthPollOutput](ctx, c, http.MethodPost, "/api/v1/cli/auth/poll", CLIAuthPollInput{DeviceCode: deviceCode})
 }
@@ -67,7 +64,7 @@ type Token struct {
 }
 
 func (c *Client) ListAPITokens(ctx context.Context) ([]Token, error) {
-	return doJSONSlice[Token](ctx, c, http.MethodGet, "/api/v1/api-tokens", nil)
+	return getList[Token](ctx, c, "/api/v1/api-tokens", nil)
 }
 
 func (c *Client) RevokeAPIToken(ctx context.Context, id string) error {

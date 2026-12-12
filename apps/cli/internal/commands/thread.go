@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"strconv"
@@ -32,11 +33,7 @@ func newThreadCreateCmd() *cobra.Command {
 		Short: "Create a thread from a markdown file",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -48,18 +45,14 @@ func newThreadCreateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			workspaceFlagChanged := false
-			if f := cmd.Flag("workspace"); f != nil {
-				workspaceFlagChanged = f.Changed
-			}
-			if fm.Workspace != "" && !workspaceFlagChanged {
+			if fm.Workspace != "" && !cmd.Flags().Changed("workspace") {
 				workspaceID, err := resolveWorkspaceID(cmd.Context(), client, fm.Workspace)
 				if err != nil {
 					return err
 				}
 				cfg.Workspace = workspaceID
 			}
-			workspaceID, err := activeWorkspaceID(cmd, client)
+			workspaceID, err := activeWorkspaceID(cmd.Context(), cfg, client)
 			if err != nil {
 				return err
 			}
@@ -69,13 +62,11 @@ func newThreadCreateCmd() *cobra.Command {
 			}
 			accountCSV := firstNonEmpty(flags.accounts, fm.Accounts)
 			scheduleRaw := firstNonEmpty(flags.schedule, fm.Schedule)
-			var randomDelay *int
-			if cmd.Flags().Changed("random-delay") {
-				randomDelay = &flags.randomDelay
-			} else if fm.RandomDelay != 0 {
+			randomDelay := changedFlag(cmd, "random-delay", flags.randomDelay)
+			if randomDelay == nil && fm.RandomDelay != 0 {
 				randomDelay = &fm.RandomDelay
 			}
-			accountIDs, _, err := resolveAccounts(cmd, client, workspaceID, accountCSV)
+			accountIDs, _, err := resolveAccounts(cmd, client, workspaceID, splitCSV(accountCSV))
 			if err != nil {
 				return err
 			}
@@ -92,7 +83,7 @@ func newThreadCreateCmd() *cobra.Command {
 			}
 			publication, err := client.CreatePublication(cmd.Context(), api.CreatePublicationInput{
 				WorkspaceID:        workspaceID,
-				Title:              defaultString(firstLineCLI(segments[0]), "Untitled thread"),
+				Title:              cmp.Or(firstLineCLI(segments[0]), "Untitled thread"),
 				Intent:             "thread",
 				CreationPreset:     "thread",
 				ContentProfile:     "thread",
@@ -110,16 +101,11 @@ func newThreadCreateCmd() *cobra.Command {
 					return err
 				}
 			}
-			p := printerFrom(cfg)
-			if cfg.AsJSON {
-				return p.PrintJSON(publication)
-			}
-			p.Table([]string{"SEGMENTS", "POST_ID", "SCHEDULED"}, [][]string{{
+			return printerFrom(cfg).ResultTable(publication, []string{"SEGMENTS", "POST_ID", "SCHEDULED"}, [][]string{{
 				strconv.Itoa(len(publicationSegments)),
 				publication.ID,
 				scheduleTimeLabel(scheduledAt),
 			}})
-			return nil
 		},
 	}
 	cmd.Flags().StringVar(&flags.accounts, "accounts", "", "comma-separated account selectors")
@@ -133,7 +119,7 @@ func parseThreadMarkdown(input string) (threadFrontMatter, []string, error) {
 	lines := strings.Split(input, "\n")
 	var fm threadFrontMatter
 	start := 0
-	if len(lines) > 0 && isRuleLine(lines[0]) {
+	if isRuleLine(lines[0]) {
 		end := -1
 		for i := 1; i < len(lines); i++ {
 			if isRuleLine(lines[i]) {
@@ -158,7 +144,7 @@ func parseThreadMarkdown(input string) (threadFrontMatter, []string, error) {
 	}
 	segments = append(segments, strings.TrimSpace(strings.Join(current, "\n")))
 	for i, segment := range segments {
-		if strings.TrimSpace(segment) == "" {
+		if segment == "" {
 			return fm, nil, fmt.Errorf("thread segment %d is empty", i+1)
 		}
 	}

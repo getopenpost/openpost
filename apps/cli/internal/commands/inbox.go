@@ -23,15 +23,7 @@ type inboxRequest func(*cobra.Command, *api.Client, string) (json.RawMessage, er
 
 func runInboxRequest(request inboxRequest) func(*cobra.Command, []string) error {
 	return func(cmd *cobra.Command, _ []string) error {
-		cfg, err := runtimeFrom(cmd)
-		if err != nil {
-			return err
-		}
-		client, err := clientFrom(cfg)
-		if err != nil {
-			return err
-		}
-		workspace, err := activeWorkspaceID(cmd, client)
+		cfg, client, workspace, err := workspaceRuntime(cmd)
 		if err != nil {
 			return err
 		}

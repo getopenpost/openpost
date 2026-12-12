@@ -26,11 +26,7 @@ func newWorkspaceListCmd() *cobra.Command {
 		Short: "List workspaces",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -38,20 +34,13 @@ func newWorkspaceListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			p := printerFrom(cfg)
-			if cfg.AsJSON {
-				return p.PrintJSON(workspaces)
-			}
-			rows := make([][]string, 0, len(workspaces))
-			for _, ws := range workspaces {
+			return printList(cfg, workspaces, []string{"CURRENT", "ID", "NAME", "CREATED"}, "", func(ws api.Workspace) []string {
 				current := ""
 				if ws.ID == cfg.Profile.WorkspaceID || ws.Name == cfg.Profile.WorkspaceName || ws.ID == cfg.Workspace || ws.Name == cfg.Workspace {
 					current = "*"
 				}
-				rows = append(rows, []string{current, ws.ID, ws.Name, ws.CreatedAt.Format("2006-01-02 15:04:05")})
-			}
-			p.Table([]string{"CURRENT", "ID", "NAME", "CREATED"}, rows)
-			return nil
+				return []string{current, ws.ID, ws.Name, ws.CreatedAt.Format("2006-01-02 15:04:05")}
+			})
 		},
 	}
 }
@@ -62,11 +51,7 @@ func newWorkspaceUseCmd() *cobra.Command {
 		Short: "Set the active workspace for the current profile",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -96,11 +81,7 @@ func newWorkspaceCreateCmd() *cobra.Command {
 		Short: "Create a workspace",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -114,12 +95,7 @@ func newWorkspaceCreateCmd() *cobra.Command {
 			}); err != nil {
 				return err
 			}
-			p := printerFrom(cfg)
-			if cfg.AsJSON {
-				return p.PrintJSON(ws)
-			}
-			p.Printf("Created workspace %q.", ws.Name)
-			return nil
+			return printerFrom(cfg).Resultf(ws, "Created workspace %q.", ws.Name)
 		},
 	}
 }

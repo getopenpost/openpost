@@ -61,8 +61,6 @@ func TestPostCommentsCommandHidesUnsupportedActions(t *testing.T) {
 }
 
 func TestPostScheduleCommandUpdatesAndEnqueues(t *testing.T) {
-	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
-
 	scheduleAt := time.Now().UTC().Add(24 * time.Hour).Truncate(time.Second).Format(time.RFC3339)
 	var updateBody map[string]any
 	var scheduled bool
@@ -146,8 +144,6 @@ func TestPostScheduleCommandUpdatesAndEnqueues(t *testing.T) {
 }
 
 func TestPostCreateMapsFormatsToDestinationPayloads(t *testing.T) {
-	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
-
 	const linkURL = "https://example.com/launch"
 	for _, tc := range []struct {
 		name, profile, accounts string
@@ -238,7 +234,6 @@ func TestPostCreateMapsFormatsToDestinationPayloads(t *testing.T) {
 }
 
 func TestDirectPostActionsUseCurrentRevision(t *testing.T) {
-	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
 	for _, action := range []string{"cancel", "publish-now"} {
 		t.Run(action, func(t *testing.T) {
 			const postPath = "/api/v1/publications/pub_1"

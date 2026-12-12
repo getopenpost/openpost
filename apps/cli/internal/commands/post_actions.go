@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -43,7 +44,7 @@ func addPostActionCommands(cmd *cobra.Command) {
 	cmd.AddCommand(newPostEventsCmd())
 	cmd.AddCommand(newPostCommentsCmd())
 	cmd.AddCommand(newPostReplyCommentCmd())
-	cmd.AddCommand(newPostHideCommentCmd())
+	cmd.AddCommand(newPostCommentActionCmd("hide-comment <comment-id>", "Hide a provider comment", (*api.Client).HideComment))
 	cmd.AddCommand(newPostDeleteCommentCmd())
 }
 
@@ -68,11 +69,7 @@ func newPostVariantsCmd() *cobra.Command {
 			if len(renditions) == 0 {
 				return fmt.Errorf("variants JSON must contain at least one item")
 			}
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -91,6 +88,14 @@ func newPostVariantsCmd() *cobra.Command {
 	return cmd
 }
 
+func replyContent(body, file string) (string, error) {
+	content, err := contentFromFlags(body, file)
+	if err == nil && strings.TrimSpace(content) == "" {
+		return "", fmt.Errorf("--body or --file is required")
+	}
+	return content, err
+}
+
 func newPostReplyCmd() *cobra.Command {
 	var body, file, parentID, schedule string
 	cmd := &cobra.Command{
@@ -98,12 +103,9 @@ func newPostReplyCmd() *cobra.Command {
 		Short: "Queue an explicit reply to a published variant",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			content, err := contentFromFlags(body, file)
+			content, err := replyContent(body, file)
 			if err != nil {
 				return err
-			}
-			if strings.TrimSpace(content) == "" {
-				return fmt.Errorf("--body or --file is required")
 			}
 			cfg, client, workspaceID, settings, err := postRuntime(cmd)
 			if err != nil {
@@ -133,11 +135,7 @@ func newPostValidateCmd() *cobra.Command {
 		Short: "Validate a post",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -198,12 +196,7 @@ func newPostScheduleCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			p := printerFrom(cfg)
-			if cfg.AsJSON {
-				return p.PrintJSON(result)
-			}
-			p.Printf("%s\t%s", result.Message, emptyDash(result.JobID))
-			return nil
+			return printerFrom(cfg).Resultf(result, "%s\t%s", result.Message, emptyDash(result.JobID))
 		},
 	}
 	cmd.Flags().StringVar(&at, "at", "", "schedule time, natural language, or next-slot")
@@ -220,11 +213,7 @@ func newDirectPostActionCmd(
 		Short: short,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -238,15 +227,10 @@ func newDirectPostActionCmd(
 				return err
 			}
 			p := printerFrom(cfg)
-			switch {
-			case cfg.AsJSON:
-				return p.PrintJSON(result)
-			case showJobID:
-				p.Printf("%s\t%s", result.Message, emptyDash(result.JobID))
-			default:
-				p.Printf("%s", result.Message)
+			if showJobID {
+				return p.Resultf(result, "%s\t%s", result.Message, emptyDash(result.JobID))
 			}
-			return nil
+			return p.Resultf(result, "%s", result.Message)
 		},
 	}
 }
@@ -257,11 +241,7 @@ func newPostRetryCmd() *cobra.Command {
 		Short: "Retry one failed post destination",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -284,11 +264,7 @@ func newPostDeleteVariantCmd() *cobra.Command {
 			if !confirm {
 				return fmt.Errorf("--confirm is required to delete a saved destination")
 			}
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -314,11 +290,7 @@ func newPostEventsCmd() *cobra.Command {
 		Short: "List post lifecycle events",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -326,22 +298,15 @@ func newPostEventsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			p := printerFrom(cfg)
-			if cfg.AsJSON {
-				return p.PrintJSON(events)
-			}
-			rows := make([][]string, 0, len(events))
-			for _, event := range events {
-				rows = append(rows, []string{
+			return printList(cfg, events, []string{"CREATED", "TYPE", "STATUS", "VARIANT", "MESSAGE"}, "", func(event api.PublicationLifecycleEvent) []string {
+				return []string{
 					event.CreatedAt,
 					event.Type,
 					event.Status,
 					emptyDash(event.RenditionID),
 					event.Message,
-				})
-			}
-			p.Table([]string{"CREATED", "TYPE", "STATUS", "VARIANT", "MESSAGE"}, rows)
-			return nil
+				}
+			})
 		},
 	}
 	cmd.Flags().IntVar(&limit, "limit", 0, "maximum number of events to return")
@@ -354,11 +319,7 @@ func newPostCommentsCmd() *cobra.Command {
 		Short: "List comments for a published variant",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -366,22 +327,15 @@ func newPostCommentsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			p := printerFrom(cfg)
-			if cfg.AsJSON {
-				return p.PrintJSON(comments)
-			}
-			rows := make([][]string, 0, len(comments))
-			for _, comment := range comments {
-				rows = append(rows, []string{
+			return printList(cfg, comments, []string{"ID", "AUTHOR", "HIDDEN", "ACTIONS", "TEXT"}, "", func(comment api.Comment) []string {
+				return []string{
 					comment.ID,
 					emptyDash(comment.AuthorName),
-					hiddenLabel(comment.Hidden),
+					yesNo(comment.Hidden),
 					commentActions(comment),
 					preview(comment.Text, 80),
-				})
-			}
-			p.Table([]string{"ID", "AUTHOR", "HIDDEN", "ACTIONS", "TEXT"}, rows)
-			return nil
+				}
+			})
 		},
 	}
 }
@@ -393,18 +347,11 @@ func newPostReplyCommentCmd() *cobra.Command {
 		Short: "Reply to a provider comment",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			content, err := contentFromFlags(body, file)
+			content, err := replyContent(body, file)
 			if err != nil {
 				return err
 			}
-			if strings.TrimSpace(content) == "" {
-				return fmt.Errorf("--body or --file is required")
-			}
-			cfg, err := runtimeFrom(cmd)
-			if err != nil {
-				return err
-			}
-			client, err := clientFrom(cfg)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}
@@ -420,16 +367,8 @@ func newPostReplyCommentCmd() *cobra.Command {
 	return cmd
 }
 
-func newPostHideCommentCmd() *cobra.Command {
-	return newPostCommentActionCmd("hide-comment <comment-id>", "Hide a provider comment", func(client *api.Client, cmd *cobra.Command, id string) (*api.CommentActionOutput, error) {
-		return client.HideComment(cmd.Context(), id)
-	})
-}
-
 func newPostDeleteCommentCmd() *cobra.Command {
-	cmd := newPostCommentActionCmd("delete-comment <comment-id>", "Delete a provider comment", func(client *api.Client, cmd *cobra.Command, id string) (*api.CommentActionOutput, error) {
-		return client.DeleteComment(cmd.Context(), id)
-	})
+	cmd := newPostCommentActionCmd("delete-comment <comment-id>", "Delete a provider comment", (*api.Client).DeleteComment)
 	cmd.Flags().Bool("confirm", false, "confirm permanent provider deletion")
 	cmd.PreRunE = func(cmd *cobra.Command, _ []string) error {
 		confirmed, _ := cmd.Flags().GetBool("confirm")
@@ -441,19 +380,15 @@ func newPostDeleteCommentCmd() *cobra.Command {
 	return cmd
 }
 
-func newPostCommentActionCmd(use, short string, action func(*api.Client, *cobra.Command, string) (*api.CommentActionOutput, error)) *cobra.Command {
+func newPostCommentActionCmd(use, short string, action func(*api.Client, context.Context, string) (*api.CommentActionOutput, error)) *cobra.Command {
 	return &cobra.Command{
 		Use: use, Short: short, Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := runtimeFrom(cmd)
+			cfg, client, err := authenticatedRuntime(cmd)
 			if err != nil {
 				return err
 			}
-			client, err := clientFrom(cfg)
-			if err != nil {
-				return err
-			}
-			result, err := action(client, cmd, args[0])
+			result, err := action(client, cmd.Context(), args[0])
 			if err != nil {
 				return err
 			}
@@ -464,19 +399,11 @@ func newPostCommentActionCmd(use, short string, action func(*api.Client, *cobra.
 
 func printPublicationAction(cfg *config.Runtime, message, jobID string) error {
 	result := api.PublicationActionOutput{Message: message, JobID: jobID}
-	if cfg.AsJSON {
-		return printerFrom(cfg).PrintJSON(result)
-	}
-	printerFrom(cfg).Printf("%s\t%s", message, emptyDash(jobID))
-	return nil
+	return printerFrom(cfg).Resultf(result, "%s\t%s", message, emptyDash(jobID))
 }
 
 func printCommentAction(cfg *config.Runtime, result *api.CommentActionOutput) error {
-	if cfg.AsJSON {
-		return printerFrom(cfg).PrintJSON(result)
-	}
-	printerFrom(cfg).Printf("%s\t%s", result.Message, emptyDash(result.ID))
-	return nil
+	return printerFrom(cfg).Resultf(result, "%s\t%s", result.Message, emptyDash(result.ID))
 }
 
 func printPublicationSummary(cfg *config.Runtime, publication *api.Publication) error {
@@ -538,7 +465,7 @@ func buildPublicationRenditions(profile, content string, flags postFormatFlags, 
 			Title:           title,
 			Description:     description,
 			Settings:        publicationSettingsForAccount(account.Platform, profile, flags, title, description),
-			Media:           clonePublicationMedia(media),
+			Media:           append([]api.PublicationMediaInput(nil), media...),
 		})
 	}
 	return renditions
@@ -578,7 +505,7 @@ func publicationSettingsForAccount(platform, profile string, flags postFormatFla
 	}
 
 	if platform == "youtube" && isVideoProfile(profile) {
-		settings["privacy"] = defaultString(flags.privacy, "private")
+		settings["privacy"] = cmp.Or(flags.privacy, "private")
 		if title != "" {
 			settings["title"] = title
 		}
@@ -588,8 +515,8 @@ func publicationSettingsForAccount(platform, profile string, flags postFormatFla
 	}
 
 	if platform == "tiktok" && (profile == "short_video" || profile == "carousel") {
-		settings["content_posting_method"] = defaultString(flags.tiktokMethod, defaultTikTokMethod)
-		settings["privacy_level"] = defaultString(flags.tiktokPrivacy, defaultTikTokPrivacy)
+		settings["content_posting_method"] = cmp.Or(flags.tiktokMethod, defaultTikTokMethod)
+		settings["privacy_level"] = cmp.Or(flags.tiktokPrivacy, defaultTikTokPrivacy)
 	}
 
 	if platform == "instagram" && profile == "short_video" {
@@ -606,15 +533,6 @@ func isVideoProfile(profile string) bool {
 	return profile == "short_video" || profile == "long_video"
 }
 
-func clonePublicationMedia(media []api.PublicationMediaInput) []api.PublicationMediaInput {
-	if len(media) == 0 {
-		return nil
-	}
-	out := make([]api.PublicationMediaInput, len(media))
-	copy(out, media)
-	return out
-}
-
 func firstNonEmpty(values ...string) string {
 	for _, value := range values {
 		if trimmed := strings.TrimSpace(value); trimmed != "" {
@@ -625,21 +543,8 @@ func firstNonEmpty(values ...string) string {
 }
 
 func firstLineCLI(text string) string {
-	return strings.TrimSpace(strings.Split(strings.TrimSpace(text), "\n")[0])
-}
-
-func defaultString(value, fallback string) string {
-	if value == "" {
-		return fallback
-	}
-	return value
-}
-
-func hiddenLabel(hidden bool) string {
-	if hidden {
-		return "yes"
-	}
-	return "no"
+	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	return strings.TrimSpace(line)
 }
 
 func commentActions(comment api.Comment) string {

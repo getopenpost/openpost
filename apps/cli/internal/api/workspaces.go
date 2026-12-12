@@ -30,7 +30,7 @@ type Workspace struct {
 }
 
 func (c *Client) ListWorkspaces(ctx context.Context) ([]Workspace, error) {
-	return doJSONSlice[Workspace](ctx, c, http.MethodGet, "/api/v1/workspaces", nil)
+	return getList[Workspace](ctx, c, "/api/v1/workspaces", nil)
 }
 
 type CreateWorkspaceInput struct {

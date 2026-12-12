@@ -111,16 +111,14 @@ type CapabilityCatalog struct {
 }
 
 func (c *Client) ListAccountProviders(ctx context.Context) ([]ProviderInfo, error) {
-	return doJSONSlice[ProviderInfo](ctx, c, http.MethodGet, "/api/v1/accounts/providers", nil)
+	return getList[ProviderInfo](ctx, c, "/api/v1/accounts/providers", nil)
 }
 
 func (c *Client) GetProviderReadiness(ctx context.Context, workspaceID string) ([]ProviderReadiness, error) {
-	v := url.Values{}
-	v.Set("workspace_id", workspaceID)
 	var out struct {
 		Providers []ProviderReadiness `json:"providers"`
 	}
-	if err := c.GetJSON(ctx, "/api/v1/provider-readiness?"+v.Encode(), &out); err != nil {
+	if err := c.GetJSON(ctx, "/api/v1/provider-readiness?workspace_id="+url.QueryEscape(workspaceID), &out); err != nil {
 		return nil, err
 	}
 	return out.Providers, nil

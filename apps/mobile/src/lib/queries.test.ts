@@ -8,8 +8,8 @@ import {
   type Workspace,
 } from "@openpost/query-catalog";
 
-import { bootstrap } from "./testing/bootstrap";
-import { mockSecureStore } from "./testing/secure-store";
+import { bootstrap } from "../../tests/fixtures/bootstrap";
+import { mockSecureStore } from "../../tests/fixtures/secure-store";
 
 mockSecureStore();
 

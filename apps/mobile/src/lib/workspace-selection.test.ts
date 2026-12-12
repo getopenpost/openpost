@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, test } from "bun:test";
 
 import type { WorkspaceSelectionState } from "./workspace-selection";
 
-import { mockSecureStore, SERVER_KEY, TOKEN_KEY, WORKSPACE_KEY } from "./testing/secure-store";
+import {
+  mockSecureStore,
+  SERVER_KEY,
+  TOKEN_KEY,
+  WORKSPACE_KEY,
+} from "../../tests/fixtures/secure-store";
 
 const { values, pause, failWrite } = mockSecureStore();
 

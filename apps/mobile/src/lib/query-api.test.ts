@@ -3,7 +3,7 @@ import createClient from "openapi-fetch";
 import type { paths } from "@openpost/api-contract";
 import { normalizeAnalyticsFilters } from "@openpost/query-catalog";
 
-import { mockSecureStore } from "./testing/secure-store";
+import { mockSecureStore } from "../../tests/fixtures/secure-store";
 
 mockSecureStore();
 

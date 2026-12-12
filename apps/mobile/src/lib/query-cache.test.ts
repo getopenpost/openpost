@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { openPostQueryKeys, type Publication, type QueryPageResult } from "@openpost/query-catalog";
 import { isCancelledError, QueryObserver } from "@tanstack/react-query";
 
-import { mockSecureStore } from "./testing/secure-store";
+import { mockSecureStore } from "../../tests/fixtures/secure-store";
 
 mockSecureStore();
 

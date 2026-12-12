@@ -6,7 +6,7 @@ import {
   TOKEN_KEY,
   WORKSPACE_KEY,
   TRANSACTION_KEY,
-} from "./testing/secure-store";
+} from "../../tests/fixtures/secure-store";
 
 mock.module("expo/fetch", () => ({
   fetch: (input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init),

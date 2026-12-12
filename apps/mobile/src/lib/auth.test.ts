@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
-import { mockSecureStore, SERVER_KEY, TOKEN_KEY, WORKSPACE_KEY } from "./testing/secure-store";
+import {
+  mockSecureStore,
+  SERVER_KEY,
+  TOKEN_KEY,
+  WORKSPACE_KEY,
+} from "../../tests/fixtures/secure-store";
 
 mock.module("expo-constants", () => ({
   default: { expoConfig: { version: "test" } },

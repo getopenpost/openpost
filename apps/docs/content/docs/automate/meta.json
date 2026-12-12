@@ -5,16 +5,16 @@
   "pages": [
     "index",
     "---TypeScript SDK---",
-    "[TypeScript SDK](/automate/sdk)",
+    "[Package][Install and configure](/automate/sdk)",
     "...sdk",
     "---HTTP API---",
-    "[HTTP API](/automate/api)",
+    "[KeyRound][Make your first request](/automate/api)",
     "...api",
     "---Command-line interface---",
-    "[Command-line interface](/automate/cli)",
+    "[Terminal][Install and sign in](/automate/cli)",
     "...cli",
     "---n8n workflows---",
-    "[n8n workflows](/automate/n8n)",
+    "[Boxes][Install the OpenPost node](/automate/n8n)",
     "...n8n"
   ]
 }

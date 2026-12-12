@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
@@ -25,7 +27,9 @@ import (
 	"github.com/openpost/backend/internal/services/mcpoauth"
 	messagingservice "github.com/openpost/backend/internal/services/messaging"
 	"github.com/openpost/backend/internal/services/notifications"
+	"github.com/openpost/backend/internal/services/scratchpad"
 	"github.com/openpost/backend/internal/services/sessions"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
@@ -203,6 +207,26 @@ func runReviewOnlySweep(t *testing.T) map[string]sweepResult {
 	insert(&models.MediaAttachment{ID: "media-1", WorkspaceID: "ws-1", FilePath: "media-1.png", MimeType: "image/png", FileHash: "media-1"})
 	insert(&models.PublicationAsset{PublicationID: "draft-1", MediaID: "media-1"})
 
+	// Give the client a real target and a pending sign-in from its own session.
+	// Missing revisions, invalid dates and expired state fail before authorization.
+	note, err := scratchpad.New(db).Create(ctx, workspaceaccess.ActorFacts{UserID: "user-1"}, scratchpad.ScratchpadInput{
+		WorkspaceID: "ws-1", Text: "Private launch notes",
+	})
+	require.NoError(t, err)
+	const state = "239b9359-97be-49f4-a64a-6c8c7707b302"
+	insert(&models.AuthChallenge{
+		ID:   fmt.Sprintf("%x", sha256.Sum256([]byte("session-1\x00"+state))),
+		Type: "zernio_connect", UserID: "client-1", CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour),
+		Payload: `{"Workspace":"ws-1","Network":"linkedin","RemoteID":"pending-1"}`,
+	})
+	bodies := map[string]any{
+		"complete-zernio":        map[string]string{"state": state},
+		"update-scratchpad-item": scratchpad.ScratchpadInput{WorkspaceID: note.WorkspaceID, Text: "Client edit", ExpectedRevision: note.Revision},
+		"plan-scratchpad": map[string]any{"workspace_id": note.WorkspaceID, "items": []scratchpad.ScratchpadPlanChange{
+			{ID: note.ID, ExpectedRevision: note.Revision, PlannedDate: "2031-01-01"},
+		}},
+	}
+
 	tokens := apitokens.NewService(db)
 	notificationService := notifications.NewService(db)
 	server := echo.New()
@@ -258,6 +282,9 @@ func runReviewOnlySweep(t *testing.T) map[string]sweepResult {
 		{
 			path, method, operation := operations[operationID].path, operations[operationID].method, operations[operationID].operation
 			url := path
+			if strings.HasPrefix(path, "/scratchpad/{id}") {
+				url = strings.ReplaceAll(path, "{id}", note.ID)
+			}
 			query := []string{}
 			for _, raw := range anySlice(operation["parameters"]) {
 				parameter, _ := raw.(map[string]any)
@@ -293,7 +320,11 @@ func runReviewOnlySweep(t *testing.T) map[string]sweepResult {
 				content, _ := requestBody["content"].(map[string]any)
 				if media, ok := content["application/json"].(map[string]any); ok {
 					schema, _ := media["schema"].(map[string]any)
-					require.NoError(t, json.NewEncoder(body).Encode(schemas.example("", schema, 0)))
+					payload, fixture := bodies[operationID]
+					if !fixture {
+						payload = schemas.example("", schema, 0)
+					}
+					require.NoError(t, json.NewEncoder(body).Encode(payload))
 				}
 			}
 			request := httptest.NewRequestWithContext(ctx, strings.ToUpper(method), "/api/v1"+url, body)

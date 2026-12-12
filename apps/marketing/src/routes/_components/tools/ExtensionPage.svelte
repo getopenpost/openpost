@@ -7,10 +7,11 @@
 </script>
 
 <section class="extension-page marketing-shell">
-	<a class="back-link focus-ring" href="/tools#extensions"><ArrowLeft size={16} /> Free tools</a>
+	<a class="back-link focus-ring" href="/tools#extensions"
+		><ArrowLeft size={16} /> Browser extensions</a
+	>
 	<header>
 		<h1>{extension.name}</h1>
-		<p class="headline">{extension.headline}</p>
 		<p class="description">{extension.description}</p>
 		<div class="install-actions">
 			{#if extension.chromeStoreUrl}
@@ -19,7 +20,7 @@
 				>
 			{:else}
 				<Button class="focus-ring" href={`${extension.repository}#install`}
-					>Install extension <ArrowRight data-icon="inline-end" /></Button
+					>Install from GitHub <ArrowRight data-icon="inline-end" /></Button
 				>
 			{/if}
 			{#if extension.firefoxStoreUrl}
@@ -31,7 +32,7 @@
 				><Github data-icon="inline-start" /> Source code</Button
 			>
 		</div>
-		<p class="browser-support">Chrome, Brave, Edge and Firefox.</p>
+		<p class="browser-support">Works in Chrome, Brave, Edge, and Firefox.</p>
 		<a class="focus-ring text-link" href="#privacy">Privacy policy</a>
 	</header>
 	<figure class:blue={extension.tone === 'blue'} class:lilac={extension.tone === 'lilac'}>
@@ -100,7 +101,7 @@
 		</section>
 		{#if other}
 			<a class="other-extension focus-ring" href={`/tools/${other.slug}`}
-				>Also from OpenPost: {other.name}<ArrowRight size={18} /></a
+				>{other.name}<ArrowRight size={18} /></a
 			>
 		{/if}
 	</div>
@@ -128,14 +129,6 @@
 		line-height: 1.08;
 		letter-spacing: -0.035em;
 		font-weight: 550;
-		text-wrap: balance;
-	}
-	.headline {
-		margin-top: 20px;
-		font-size: clamp(23px, 3vw, 32px);
-		line-height: 1.25;
-		font-weight: 550;
-		letter-spacing: -0.025em;
 		text-wrap: balance;
 	}
 	.description {

@@ -27,7 +27,7 @@ The controlled certification paths include OAuth token exchange, refresh, and re
 
 Posting content requires a selected location. The summary supports at most 1500 characters. At most one JPEG or PNG photo is attached by public HTTPS URL, and Google fetches the bytes itself, so the Google-compatible derivative must stay alive until moderation finishes. EVENT posts require an event title of at most 58 characters plus a start date; OFFER posts additionally require a coupon code or redemption URL and carry no call-to-action button because Google ignores it on that type. Call-to-action buttons on STANDARD and EVENT posts use Book, Order, Shop, Learn more, Sign up, or Call.
 
-Create acceptance is never publication: every created post reconciles through a durable reference until Google reports LIVE, stays pending through PROCESSING and SCHEDULED states without replaying the write, and settles rejected posts as terminal. Location analytics require a separate analytics readiness record, the Business Profile Performance API and `business.manage`. Daily series retain their measured date range. Local posts have no per-post insights.
+Every created post reconciles through a durable reference until Google reports LIVE, stays pending through PROCESSING and SCHEDULED states without replaying the write, and settles rejected posts as terminal. Location analytics require a separate analytics readiness record, the Business Profile Performance API and `business.manage`. OpenPost sums daily values into one total per metric and stores the reporting period. It does not retain individual daily values. Local posts have no per-post insights.
 
 ## Operator boundary
 

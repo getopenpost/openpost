@@ -1,11 +1,10 @@
 import type {
-	MainThreadMessage,
+	EngineTranscriptWord,
 	PCMChunk,
-	TranscriptionQuantization,
-	TranscriptionWorkerMessage
+	TranscriptionQuantization
 } from '@openpost/editor-shared/transcript';
+import { installTranscriptionWorker, postMain } from './transcription-worker';
 
-import { getChunkStartProgress, transcribingProgressEvent } from '../lib/chunk-progress';
 import {
 	updateDownloadProgress,
 	type DownloadProgressCache
@@ -13,7 +12,6 @@ import {
 import { joinTranscriptWords } from '../transcript-text';
 import { resolveWhisperWordTimings, type RawWhisperWord } from '../lib/whisper-word-timings';
 import { getWhisperWebGpuBatchSize } from '../lib/whisper-runtime-options';
-import { PcmTranscriptionQueue, RecentWordFilter } from '../pcm-transcription-queue';
 import { env, pipeline } from '@huggingface/transformers';
 
 const logger = console;
@@ -80,79 +78,18 @@ interface TransformersModule {
 let asrPipeline: ASRPipeline | null = null;
 let currentModelId: string | null = null;
 let activeDevice: 'webgpu' | 'wasm' = 'wasm';
-let port: MessagePort | null = null;
 let language: string | undefined;
-let pipelineReady = false;
-// Serializes init so a pre-warm init and the real job's init can't load concurrently.
-let initChain: Promise<void> = Promise.resolve();
-const recentWords = new RecentWordFilter();
-const queue = new PcmTranscriptionQueue({
-	isReady: () => pipelineReady && asrPipeline !== null,
-	transcribe: transcribeChunk,
-	reportDepth: (depth) => port?.postMessage(depth),
-	reportError: (message) => postMain({ type: 'error', message })
-});
 let reportedEstimatedBytes = 0;
 
-function isString(value: unknown): value is string {
-	return typeof value === 'string';
-}
-
-function parseWorkerMessage(raw: unknown): TranscriptionWorkerMessage {
-	// SAFETY: Worker protocol guarantees TranscriptionWorkerMessage shape from trusted main-thread bridge; narrow via runtime type discriminant.
-	return raw as TranscriptionWorkerMessage;
-}
-
-function parseRejectionReason(reason: unknown): string {
-	if (reason instanceof Error) return `${reason.name}: ${reason.message}`;
-	if (isString(reason)) return reason;
-	return 'Unknown worker error';
-}
-
-self.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => {
-	const reason = event.reason;
-	const message = parseRejectionReason(reason);
-	postMain({ type: 'error', message });
-	event.preventDefault();
-});
-
-self.addEventListener('error', (event: ErrorEvent) => {
-	postMain({
-		type: 'error',
-		message: event.message || (event.error instanceof Error ? event.error.message : 'Worker error')
-	});
-});
-
-self.onmessage = async (event: MessageEvent) => {
-	const message = parseWorkerMessage(event.data);
-
-	if (message.type === 'port') {
-		port = message.port;
-		port.onmessage = (portEvent: MessageEvent<PCMChunk>) => {
-			queue.enqueue(portEvent.data);
-		};
-		return;
-	}
-
-	if (message.type === 'init') {
-		// Reset per-job state. The worker and its compiled pipeline are reused across jobs.
+installTranscriptionWorker({
+	name: 'Whisper',
+	initialize(message) {
 		language = message.language;
-		recentWords.reset();
-		queue.reset();
-		initChain = initChain
-			.then(() => initPipeline(message.modelId, message.quantization ?? 'hybrid'))
-			.catch(() => {});
-		await initChain;
-		return;
-	}
-
-	if (message.type === 'pause') {
-		queue.pause();
-		return;
-	}
-
-	if (message.type === 'resume') queue.resume();
-};
+		return initPipeline(message.modelId, message.quantization ?? 'hybrid');
+	},
+	transcribe: transcribeChunk,
+	join: joinTranscriptWords
+});
 
 async function initPipeline(
 	modelId: string,
@@ -263,42 +200,15 @@ async function initPipeline(
 				// Ignore pre-warm failures. Real inference may still succeed.
 			}
 		}
-
-		pipelineReady = true;
-		postMain({ type: 'progress', event: { stage: 'preparing', progress: 1 } });
-		postMain({ type: 'ready' });
-		queue.start();
 	} catch (error) {
 		currentModelId = null;
 		asrPipeline = null;
-		pipelineReady = false;
-		postMain({
-			type: 'error',
-			message: `Failed to initialize Whisper model: ${
-				error instanceof Error ? error.message : String(error)
-			}`
-		});
+		throw error;
 	}
 }
 
-async function transcribeChunk(chunk: PCMChunk): Promise<void> {
-	if (!asrPipeline) {
-		return;
-	}
-
-	if (chunk.samples.length === 0) {
-		if (chunk.final) {
-			postMain({ type: 'progress', event: { stage: 'transcribing', progress: 1 } });
-			postMain({ type: 'done' });
-		}
-		return;
-	}
-
-	const startProgress = getChunkStartProgress(chunk);
-	if (startProgress !== null) {
-		postMain({ type: 'progress', event: { stage: 'transcribing', progress: startProgress } });
-	}
-
+async function transcribeChunk(chunk: PCMChunk): Promise<EngineTranscriptWord[]> {
+	if (!asrPipeline) throw new Error('Whisper is not ready');
 	const pipelineOptions: WhisperPipelineOptions = {
 		sampling_rate: 16_000,
 		return_timestamps: 'word',
@@ -315,30 +225,9 @@ async function transcribeChunk(chunk: PCMChunk): Promise<void> {
 	}
 	const result = await asrPipeline(chunk.samples, pipelineOptions);
 
-	const words = recentWords.accept(
-		resolveWhisperWordTimings(result.chunks ?? [], chunk.timestamp, chunk.samples.length / 16_000)
+	return resolveWhisperWordTimings(
+		result.chunks ?? [],
+		chunk.timestamp,
+		chunk.samples.length / 16_000
 	);
-
-	if (words.length > 0) {
-		postMain({
-			type: 'segment',
-			segment: {
-				text: joinTranscriptWords(words.map((word) => word.text)),
-				start: words[0]?.start ?? chunk.timestamp,
-				end: words.at(-1)?.end ?? chunk.timestamp,
-				words
-			}
-		});
-	}
-
-	postMain({ type: 'progress', event: transcribingProgressEvent(chunk) });
-
-	if (chunk.final) {
-		postMain({ type: 'done' });
-	}
-}
-
-function postMain(message: MainThreadMessage): void {
-	// SAFETY: DedicatedWorkerGlobalScope exposes postMessage with same signature as Worker; self is the worker scope in this module.
-	(self as { postMessage(message: MainThreadMessage): void }).postMessage(message);
 }

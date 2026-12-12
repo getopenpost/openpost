@@ -110,13 +110,10 @@ export function isChunkLoadError(error: unknown): boolean {
  * name"). Reloading identical bytes into the same engine cannot fix these.
  */
 export function isUnsupportedBrowserError(error: unknown): boolean {
-  if (error instanceof SyntaxError) {
-    const message = error.message;
-    if (/invalid group specifier name/i.test(message)) return true;
-    if (/lookbehind/i.test(message)) return true;
-  }
-  if (error instanceof Error && /lookbehind/i.test(error.message)) return true;
-  return false;
+  return (
+    (error instanceof SyntaxError && /invalid group specifier name/i.test(error.message)) ||
+    (error instanceof Error && /lookbehind/i.test(error.message))
+  );
 }
 
 export interface ChunkFailureDiagnostics {
@@ -148,7 +145,7 @@ function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   if (typeof error === "string") return error;
   if (error && typeof error === "object" && "message" in error) {
-    const message = (error as { message?: unknown }).message;
+    const message = error.message;
     if (typeof message === "string") return message;
   }
   return "";
@@ -184,16 +181,12 @@ function defaultRuntime(): Required<ChunkRecoveryRuntime> {
   return {
     online: () => (typeof navigator === "undefined" ? true : navigator.onLine),
     fetchAssetStatus: async (pathname: string) => {
-      try {
-        const response = await fetch(pathname, {
-          method: "GET",
-          cache: "no-store",
-          credentials: "same-origin",
-        });
-        return response.status;
-      } catch {
-        return null;
-      }
+      const response = await fetch(pathname, {
+        method: "GET",
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      return response.status;
     },
     loadBudget: () => {
       const raw = sessionStorage.getItem(STORAGE_KEY);
@@ -220,6 +213,15 @@ function defaultRuntime(): Required<ChunkRecoveryRuntime> {
   };
 }
 
+// A failed probe provides no evidence for a reload, including a synchronous throw.
+async function probe<T>(request: () => Promise<T | null> | undefined): Promise<T | null> {
+  try {
+    return (await request()) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export interface ChunkRecoveryController {
   recover: (error: unknown) => Promise<ChunkRecoveryDecision>;
   markHealthyNavigation: () => void;
@@ -230,13 +232,12 @@ export function createChunkRecovery(options: ChunkRecoveryOptions = {}): ChunkRe
   const runtime = { ...defaultRuntime(), ...options };
   const maxAutomatic = options.maxAutomaticRecoveries ?? DEFAULT_MAX_AUTOMATIC_RECOVERIES;
   let inFlight = false;
-  let reloadScheduled = false;
   const seen = new WeakSet<object>();
   let activeDecision: Promise<ChunkRecoveryDecision> | null = null;
   let scheduledReloadDecision: ChunkRecoveryDecision | null = null;
 
   function markHealthyNavigation(): void {
-    if (inFlight || reloadScheduled) return;
+    if (inFlight || scheduledReloadDecision) return;
     try {
       const budget = runtime.loadBudget();
       if (!budget || budget.total === 0) return;
@@ -259,45 +260,36 @@ export function createChunkRecovery(options: ChunkRecoveryOptions = {}): ChunkRe
     // rejection handlers. Decide once per document.
     if (inFlight) return activeDecision ?? { kind: "ignored", reason: "single-flight" };
     inFlight = true;
-    const decision = decide(message)
-      .then((result) => {
-        if (result.kind === "reloaded") scheduledReloadDecision = result;
-        return result;
-      })
-      .finally(() => {
-        // A scheduled reload navigates away with the flag set, which keeps
-        // late duplicate events from scheduling a second navigation.
-        // Manual/ignored outcomes clear it so an explicit retry can proceed.
-        if (!reloadScheduled) inFlight = false;
-        activeDecision = null;
-      });
-    activeDecision = decision;
-    return decision;
+    try {
+      activeDecision = decide(message);
+      const decision = await activeDecision;
+      // Late events must reuse a scheduled reload, but a manual retry can run again.
+      if (decision.kind === "reloaded") scheduledReloadDecision = decision;
+      return decision;
+    } finally {
+      activeDecision = null;
+      inFlight = false;
+    }
   }
 
   async function decide(message: string): Promise<ChunkRecoveryDecision> {
     const assetPath = extractFirstPartyAssetPath(message);
 
     if (!runtime.online()) {
-      return manual(assetPath, "offline", null);
+      return manual(assetPath, "offline");
     }
     if (!(options.canAutoReload?.() ?? true)) {
-      return manual(assetPath, "manual-policy", null);
+      return manual(assetPath, "manual-policy");
     }
 
     // A verified build change is direct evidence of deployment skew.
     if (options.runningBuild && options.fetchCurrentBuild) {
-      let current: string | null = null;
-      try {
-        current = await options.fetchCurrentBuild();
-      } catch {
-        current = null;
-      }
+      const current = await probe(() => options.fetchCurrentBuild?.());
       if (current && current !== options.runningBuild) {
         return autoReload(assetPath ?? `${options.runningBuild}->${current}`);
       }
       if (current && !assetPath) {
-        return manual(null, "same-build", null);
+        return manual(null, "same-build");
       }
       // Same build with a known asset still deserves the asset probe
       // below; a same build without an asset has no recovery evidence.
@@ -308,34 +300,20 @@ export function createChunkRecovery(options: ChunkRecoveryOptions = {}): ChunkRe
       // reload. A confirmed newer deployment reloads once per running
       // build; anything else keeps the explicit retry.
       if (options.checkForUpdate) {
-        let changed: boolean | null = null;
-        try {
-          changed = await options.checkForUpdate();
-        } catch {
-          changed = null;
-        }
+        const changed = await probe(() => options.checkForUpdate?.());
         if (changed === true) {
           return autoReload(`stale-update:${options.runningBuild ?? "unknown"}`);
         }
-        if (changed === false) return manual(null, "same-build", null);
+        if (changed === false) return manual(null, "same-build");
       }
-      return manual(null, "unclassified", null);
+      return manual(null, "unclassified");
     }
 
-    let probeStatus: number | null = null;
-    try {
-      probeStatus = await runtime.fetchAssetStatus(assetPath);
-    } catch {
-      probeStatus = null;
-    }
-    if (probeStatus === null) {
-      // A later probe is not the original request. Unknown stays unknown.
-      return manual(assetPath, "probe-failed", null);
-    }
+    const probeStatus = await probe(() => runtime.fetchAssetStatus(assetPath));
     if (probeStatus === 404 || probeStatus === 410) {
       return autoReload(assetPath, "deployment");
     }
-    if (probeStatus >= 200 && probeStatus < 300) {
+    if (probeStatus !== null && probeStatus >= 200 && probeStatus < 300) {
       // Asset still served: another bounded retry may recover a transient failure.
       return autoReload(assetPath, "transient");
     }
@@ -345,7 +323,7 @@ export function createChunkRecovery(options: ChunkRecoveryOptions = {}): ChunkRe
   function manual(
     assetPath: string | null,
     reason: ManualRecoveryInfo["reason"],
-    probeStatus: number | null,
+    probeStatus: number | null = null,
   ): ChunkRecoveryDecision {
     const info: ManualRecoveryInfo = { assetPath, reason, probeStatus };
     try {
@@ -360,51 +338,37 @@ export function createChunkRecovery(options: ChunkRecoveryOptions = {}): ChunkRe
     pairKey: string,
     evidence: "deployment" | "transient" = "deployment",
   ): ChunkRecoveryDecision {
-    let budget: ChunkRecoveryBudget | null;
-    try {
-      budget = runtime.loadBudget() ?? { total: 0, perAsset: {} };
-    } catch {
-      return manual(keyAsset(pairKey), "unpersistable", null);
-    }
+    const assetPath = keyAsset(pairKey);
     const perAssetLimit = evidence === "transient" ? maxAutomatic : 1;
-    if ((budget.perAsset[pairKey] ?? 0) >= perAssetLimit || budget.total >= maxAutomatic) {
-      return manual(keyAsset(pairKey), "budget-exhausted", null);
-    }
-    const next: ChunkRecoveryBudget = {
-      total: budget.total + 1,
-      perAsset: { ...budget.perAsset, [pairKey]: (budget.perAsset[pairKey] ?? 0) + 1 },
-    };
+    let next: ChunkRecoveryBudget;
     try {
+      const budget = runtime.loadBudget() ?? { total: 0, perAsset: {} };
+      const attempts = budget.perAsset[pairKey] ?? 0;
+      if (attempts >= perAssetLimit || budget.total >= maxAutomatic) {
+        return manual(assetPath, "budget-exhausted");
+      }
+      next = {
+        total: budget.total + 1,
+        perAsset: { ...budget.perAsset, [pairKey]: attempts + 1 },
+      };
       runtime.saveBudget(next);
     } catch {
       // Without persisted state a reload could loop across documents.
-      return manual(keyAsset(pairKey), "unpersistable", null);
+      return manual(assetPath, "unpersistable");
     }
-    reloadScheduled = true;
     const delayMs = RELOAD_DELAYS_MS[Math.min(next.total - 1, RELOAD_DELAYS_MS.length - 1)] ?? 1500;
     try {
       runtime.scheduleReload(delayMs);
     } catch {
-      reloadScheduled = false;
-      return manual(keyAsset(pairKey), "reload-failed", null);
+      return manual(assetPath, "reload-failed");
     }
-    return {
-      kind: "reloaded",
-      assetPath: keyAsset(pairKey),
-      attempt: next.total,
-    };
+    return { kind: "reloaded", assetPath, attempt: next.total };
   }
 
   function install(): () => void {
     if (typeof window === "undefined") return () => undefined;
-    const onError = (event: Event) => {
-      const errorEvent = event as Event & { error?: unknown; message?: string };
-      void recover(errorEvent.error ?? errorEvent.message);
-    };
-    const onUnhandledRejection = (event: Event) => {
-      const rejectionEvent = event as Event & { reason?: unknown };
-      void recover(rejectionEvent.reason);
-    };
+    const onError = (event: ErrorEvent) => void recover(event.error ?? event.message);
+    const onUnhandledRejection = (event: PromiseRejectionEvent) => void recover(event.reason);
     const onPreloadError = (event: Event) => {
       const preloadEvent = event as Event & { payload?: unknown; detail?: unknown };
       // Never preventDefault here: cancelling Vite's event turns the
@@ -413,11 +377,11 @@ export function createChunkRecovery(options: ChunkRecoveryOptions = {}): ChunkRe
     };
     window.addEventListener("error", onError);
     window.addEventListener("unhandledrejection", onUnhandledRejection);
-    window.addEventListener("vite:preloadError", onPreloadError as EventListener);
+    window.addEventListener("vite:preloadError", onPreloadError);
     return () => {
       window.removeEventListener("error", onError);
       window.removeEventListener("unhandledrejection", onUnhandledRejection);
-      window.removeEventListener("vite:preloadError", onPreloadError as EventListener);
+      window.removeEventListener("vite:preloadError", onPreloadError);
     };
   }
 

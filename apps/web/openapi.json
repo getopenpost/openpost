@@ -17028,6 +17028,9 @@
 					"last_reconciled_at": {
 						"type": "string"
 					},
+					"media_failure": {
+						"$ref": "#/components/schemas/ProviderMediaFailure"
+					},
 					"next_reconciliation_at": {
 						"type": "string"
 					},
@@ -17143,6 +17146,26 @@
 					}
 				},
 				"required": ["platform", "display_name", "auth_mode", "configured", "readiness"],
+				"type": "object"
+			},
+			"ProviderMediaFailure": {
+				"additionalProperties": false,
+				"properties": {
+					"item": {
+						"description": "One-based carousel position, when known",
+						"format": "int64",
+						"type": "integer"
+					},
+					"operation": {
+						"description": "Failed media operation",
+						"type": "string"
+					},
+					"trace_id": {
+						"description": "Provider support reference",
+						"type": "string"
+					}
+				},
+				"required": ["operation"],
 				"type": "object"
 			},
 			"ProviderReadinessAccount": {
@@ -29330,6 +29353,10 @@
 							"type": "string"
 						},
 						"type": "array"
+					},
+					"existing_profile_required": {
+						"description": "Choose one of the workspace's previously connected profiles before enabling sign-in.",
+						"type": "boolean"
 					},
 					"platforms": {
 						"items": {

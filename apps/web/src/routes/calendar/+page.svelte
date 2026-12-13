@@ -28,7 +28,13 @@
 	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
 	import { loadWorkspaceAccounts } from '#lib/api/performance-cache.ts';
 	import type { components } from '#lib/api/types.js';
-	import { publicationCalendarOccurrence } from '#lib/publication-calendar.ts';
+	import {
+		publicationCalendarOccurrence,
+		publicationTentativeOccurrence
+	} from '#lib/publication-calendar.ts';
+	import { draftDrag } from '#lib/calendar/draft-drag.svelte.ts';
+	import { canDropDraft, defaultDraftTime, DRAFT_DRAG_TYPE } from '#lib/calendar/draft-plan.ts';
+	import { planDraft } from '#lib/calendar/plan-draft.ts';
 	import { calendarReviewMarker, type CalendarReviewMarker } from '#lib/calendar/review-marker.ts';
 	import CalendarDragOverlay from '#lib/calendar/calendar-drag-overlay.svelte';
 	import { createCalendarTimeIndex } from '#lib/calendar/calendar-time-index.ts';
@@ -42,6 +48,7 @@
 		isFutureSchedule,
 		workspaceClock,
 		workspaceDateKeyFromISO,
+		workspaceScheduleFromISO,
 		workspaceScheduleMoveToDate,
 		workspaceScheduleToISO
 	} from '#lib/components/compose/schedule-timezone.ts';
@@ -75,7 +82,7 @@
 	type Publication = components['schemas']['PublicationResponse'];
 	type Rendition = components['schemas']['RenditionResponse'];
 	type CalendarView = 'month' | 'week';
-	type CalendarStatus = 'all' | 'scheduled' | 'published';
+	type CalendarStatus = 'all' | 'draft' | 'scheduled' | 'published';
 
 	type CalendarDay = {
 		date: Date;
@@ -99,6 +106,8 @@
 		status: string;
 		occursAt: string;
 		movable: boolean;
+		/** A draft with an authored date. It is never queued or published from the Calendar. */
+		tentative: boolean;
 		workspaceId: string;
 		workspaceName: string;
 		accounts: AccountBadge[];
@@ -141,6 +150,8 @@
 	let reschedulingKey = $state('');
 	let rescheduleSequence = 0;
 	let weekDragView = $state<WeekDragView | null>(null);
+	/** Slot under a sidebar draft dragged over the week grid. */
+	let draftWeekTarget = $state<WeekDragTarget | null>(null);
 	let weekDragOverlayElement: HTMLDivElement | undefined = $state();
 	let weekScrollElement: HTMLElement | undefined = $state();
 	let weekBodyElement: HTMLElement | undefined = $state();
@@ -301,6 +312,22 @@
 		)
 	);
 	const collection = createCollection(() => (canPlan ? viewerWorkspaceId : ''));
+	const sidebarDraftDroppable = $derived(
+		canDropDraft(
+			draftDrag.current,
+			viewerWorkspaceId,
+			activeWorkspaceIds,
+			Boolean(workspaceCtx.currentWorkspace?.can_edit)
+		)
+	);
+	$effect(() => {
+		// Escape or a drop outside the Calendar ends the sidebar drag without a drop event here.
+		if (draftDrag.current) return;
+		draftWeekTarget = null;
+		untrack(() => {
+			if (!draggingKey) dropTargetKey = '';
+		});
+	});
 	const plans = $derived(
 		canPlan && selectedStatus === 'all' && selectedAccountIds === null && selectedPlatform === 'all'
 			? collection.byDay
@@ -557,8 +584,10 @@
 	}
 
 	function publicationToCalendarItem(publication: Publication): CalendarItem | null {
-		const occursAt = publicationCalendarOccurrence(publication);
+		const tentativeAt = publicationTentativeOccurrence(publication);
+		const occursAt = publicationCalendarOccurrence(publication) ?? tentativeAt;
 		if (!occursAt) return null;
+		const tentative = tentativeAt !== null;
 		const renditions = publication.renditions ?? [];
 		const accounts = accountsForRenditions(publication.workspace_id, renditions);
 		const title =
@@ -570,7 +599,10 @@
 			title,
 			status: publication.status,
 			occursAt,
-			movable: publication.status === 'scheduled',
+			movable:
+				publication.status === 'scheduled' ||
+				(tentative && workspaceCanEdit(publication.workspace_id)),
+			tentative,
 			workspaceId: publication.workspace_id,
 			workspaceName: workspaceName(publication.workspace_id),
 			accounts,
@@ -589,7 +621,12 @@
 		);
 	}
 
+	function workspaceCanEdit(workspaceId: string) {
+		return Boolean(workspaces.find((workspace) => workspace.id === workspaceId)?.can_edit);
+	}
+
 	function itemStatusLabel(item: CalendarItem) {
+		if (item.tentative) return m.calendar_status_draft();
 		return item.status === 'published'
 			? m.calendar_status_published()
 			: m.calendar_status_scheduled();
@@ -777,7 +814,13 @@
 	}
 
 	function onDragOver(event: DragEvent, day: CalendarDay) {
-		if (!draggingKey || reschedulingKey || isPastDay(day)) return;
+		if (
+			(!draggingKey &&
+				(!sidebarDraftDroppable || !event.dataTransfer?.types.includes(DRAFT_DRAG_TYPE))) ||
+			reschedulingKey ||
+			isPastDay(day)
+		)
+			return;
 		event.preventDefault();
 		dropTargetKey = day.key;
 		if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
@@ -789,6 +832,16 @@
 
 	async function onDrop(event: DragEvent, day: CalendarDay) {
 		event.preventDefault();
+		if (!draggingKey) {
+			if (
+				!draftDrag.current ||
+				event.dataTransfer?.getData(DRAFT_DRAG_TYPE) !== draftDrag.current.id
+			)
+				return;
+			dropTargetKey = '';
+			await planSidebarDraft(day, '');
+			return;
+		}
 		const key = event.dataTransfer?.getData('text/plain') || draggingKey;
 		const item = allItems.find((candidate) => candidate.key === key);
 		draggingKey = '';
@@ -800,6 +853,108 @@
 		if (!item?.movable || workspaceDateKeyFromISO(item.occursAt, viewerTimeZone) === day.key)
 			return;
 		await rescheduleItem(item, day.date);
+	}
+
+	function onWeekDraftDragOver(event: DragEvent) {
+		if (
+			draggingKey ||
+			reschedulingKey ||
+			!sidebarDraftDroppable ||
+			!event.dataTransfer?.types.includes(DRAFT_DRAG_TYPE)
+		)
+			return;
+		const target = resolveWeekDragTarget({ x: event.clientX, y: event.clientY });
+		if (!target) {
+			draftWeekTarget = null;
+			return;
+		}
+		event.preventDefault();
+		if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+		if (draftWeekTarget?.day.key !== target.day.key || draftWeekTarget.minutes !== target.minutes)
+			draftWeekTarget = target;
+	}
+
+	function onWeekDraftDragLeave(event: DragEvent) {
+		const area = event.currentTarget;
+		if (
+			area instanceof Node &&
+			event.relatedTarget instanceof Node &&
+			area.contains(event.relatedTarget)
+		)
+			return;
+		draftWeekTarget = null;
+	}
+
+	function onWeekDraftDrop(event: DragEvent) {
+		if (
+			draggingKey ||
+			!draftDrag.current ||
+			event.dataTransfer?.getData(DRAFT_DRAG_TYPE) !== draftDrag.current.id
+		)
+			return;
+		event.preventDefault();
+		const target = resolveWeekDragTarget({ x: event.clientX, y: event.clientY }) ?? draftWeekTarget;
+		draftWeekTarget = null;
+		if (target) void planSidebarDraft(target.day, target.time);
+		else draftDrag.current = null;
+	}
+
+	/** Gives a sidebar draft a tentative date. Its status never changes here. */
+	async function planSidebarDraft(day: CalendarDay, targetTime: string) {
+		const draft = draftDrag.current;
+		draftDrag.current = null;
+		if (
+			!draft ||
+			!canDropDraft(
+				draft,
+				viewerWorkspaceId,
+				activeWorkspaceIds,
+				Boolean(workspaceCtx.currentWorkspace?.can_edit)
+			)
+		)
+			return;
+		if (isPastDay(day)) {
+			errorMessage = m.calendar_past_date();
+			return;
+		}
+		const clock = workspaceClock(viewerTimeZone);
+		const currentTime = draft.scheduledAt
+			? (workspaceScheduleFromISO(draft.scheduledAt, viewerTimeZone)?.time ?? '')
+			: '';
+		const time =
+			targetTime || defaultDraftTime(day.key, clock.date.toString(), clock.minutes, currentTime);
+		const scheduledAt = time
+			? workspaceScheduleToISO(calendarDate(day.date), time, viewerTimeZone)
+			: undefined;
+		if (!scheduledAt || !isFutureSchedule(scheduledAt)) {
+			errorMessage = m.calendar_past_date();
+			return;
+		}
+		const sequence = ++rescheduleSequence;
+		const startLoadKey = loadKey;
+		reschedulingKey = `publication:${draft.id}`;
+		errorMessage = '';
+		successMessage = '';
+		try {
+			const planned = await planDraft(draft, scheduledAt, viewerTimeZone);
+			if (!planned || sequence !== rescheduleSequence) return;
+			if (startLoadKey === loadKey && activeWorkspaceIds.includes(planned.workspace_id)) {
+				publications = [
+					...publications.filter((publication) => publication.id !== planned.id),
+					planned
+				];
+				dataRevision += 1;
+			}
+			successMessage = m.calendar_draft_planned({
+				title: draft.title,
+				date: formatLongDateTime(scheduledAt)
+			});
+		} catch (error) {
+			if (sequence === rescheduleSequence)
+				errorMessage = error instanceof Error ? error.message : m.calendar_plan_draft_failed();
+		} finally {
+			if (sequence === rescheduleSequence) reschedulingKey = '';
+		}
 	}
 
 	function snappedTime(event: MouseEvent, hour: number) {
@@ -1002,7 +1157,7 @@
 				publication.id === item.id ? { ...publication, scheduled_at: nextScheduledAt } : publication
 			);
 			dataRevision += 1;
-			successMessage = m.calendar_rescheduled({
+			successMessage = (item.tentative ? m.calendar_draft_planned : m.calendar_rescheduled)({
 				title: item.title,
 				date: formatLongDateTime(nextScheduledAt)
 			});
@@ -1010,9 +1165,9 @@
 			const nextDateKey = workspaceDateKeyFromISO(nextScheduledAt, viewerTimeZone);
 			ui.triggerRefresh({
 				workspaceId: item.workspaceId,
-				scopes: ['activity', 'calendar'],
+				scopes: item.tentative ? ['drafts', 'calendar'] : ['activity', 'calendar'],
 				dateKeys: [previousDateKey, nextDateKey].filter((value): value is string => Boolean(value)),
-				activities: [activityBucketForStatus(item.status, item.occursAt)]
+				activities: item.tentative ? [] : [activityBucketForStatus(item.status, item.occursAt)]
 			});
 		} catch (error) {
 			if (calendarMutationViewIsCurrent(view)) {
@@ -1203,6 +1358,8 @@
 
 	function statusFilterLabel() {
 		switch (selectedStatus) {
+			case 'draft':
+				return m.common_drafts();
 			case 'scheduled':
 				return m.calendar_status_scheduled();
 			case 'published':
@@ -1249,6 +1406,9 @@
 	}
 
 	function itemTone(item: CalendarItem) {
+		if (item.tentative) {
+			return 'border-dashed border-muted-foreground/50 bg-background text-muted-foreground hover:bg-accent';
+		}
 		if (item.status === 'published') {
 			return 'border-success/25 bg-success/10 text-success-foreground hover:bg-success/20';
 		}
@@ -1320,6 +1480,9 @@
 					<ThemeIcon role="lock" class="size-3" />
 				</span>
 				<span class="sr-only">{m.calendar_status_published()}</span>
+			{:else if item.tentative}
+				<ThemeIcon role="edit" class="size-3" />
+				<span class="sr-only">{m.calendar_status_draft()}</span>
 			{:else}
 				<span class="sr-only">{m.calendar_status_scheduled()}</span>
 			{/if}
@@ -1480,6 +1643,9 @@
 												<DropdownMenu.RadioItem value="all">
 													{m.common_all_posts()}
 												</DropdownMenu.RadioItem>
+												<DropdownMenu.RadioItem value="draft"
+													>{m.common_drafts()}</DropdownMenu.RadioItem
+												>
 												<DropdownMenu.RadioItem value="scheduled">
 													{m.calendar_status_scheduled()}
 												</DropdownMenu.RadioItem>
@@ -1970,9 +2136,12 @@
 												data-calendar-item
 												class={cn(
 													'month-event @container/chip flex h-6 min-w-0 items-center gap-1 overflow-hidden rounded-md border bg-background px-1 text-start text-xs text-card-foreground shadow-xs transition-colors hover:border-primary/60 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none @4xl:px-1.5',
+													item.tentative &&
+														'border-dashed border-muted-foreground/50 text-muted-foreground',
 													draggingKey === item.key && 'opacity-50',
 													reschedulingKey === item.key && 'pointer-events-none opacity-60'
 												)}
+												data-calendar-tentative={item.tentative ? '' : undefined}
 												aria-label={itemCardLabel(item)}
 												title={[
 													formatTime(item.occursAt),
@@ -2080,7 +2249,13 @@
 									</div>
 								{/each}
 							</div>
-							<div bind:this={weekBodyElement}>
+							<div
+								bind:this={weekBodyElement}
+								role="presentation"
+								ondragover={onWeekDraftDragOver}
+								ondragleave={onWeekDraftDragLeave}
+								ondrop={onWeekDraftDrop}
+							>
 								{#each weekHours as hour (hour)}
 									<div class="grid grid-cols-[4.5rem_repeat(7,minmax(0,1fr))]">
 										<div
@@ -2111,6 +2286,7 @@
 													<button
 														type="button"
 														data-calendar-week-item
+														data-calendar-tentative={item.tentative ? '' : undefined}
 														class={cn(
 															'@container/chip absolute start-1 end-1 z-10 h-[calc(50%-0.25rem)] touch-none rounded-md border px-1 text-start text-xs shadow-xs transition-[opacity,box-shadow,border-color] hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
 															item.movable && 'cursor-grab active:cursor-grabbing',
@@ -2134,6 +2310,9 @@
 														>
 															{#if !item.movable}<ThemeIcon
 																	role="lock"
+																	class="hidden size-3 shrink-0 @min-[5rem]/chip:block"
+																/>{:else if item.tentative}<ThemeIcon
+																	role="edit"
 																	class="hidden size-3 shrink-0 @min-[5rem]/chip:block"
 																/>{/if}
 															<time class="shrink-0 whitespace-nowrap tabular-nums"
@@ -2185,6 +2364,20 @@
 		</div>
 	</PageContainer>
 </div>
+
+{#if draftWeekTarget && draftDrag.current}
+	<div
+		class="pointer-events-none fixed z-50 flex items-center truncate rounded-md border-2 border-dashed border-primary bg-primary/10 px-2 text-xs font-medium text-foreground"
+		style:left={`${draftWeekTarget.left}px`}
+		style:top={`${draftWeekTarget.top}px`}
+		style:width={`${draftWeekTarget.width}px`}
+		style:height={`${draftWeekTarget.height}px`}
+		data-calendar-draft-drop-target
+		aria-hidden="true"
+	>
+		{formatWeekDragTarget(draftWeekTarget.day, draftWeekTarget.time)}
+	</div>
+{/if}
 
 {#if weekDragView}
 	<CalendarDragOverlay

@@ -12,7 +12,7 @@ import (
 	"github.com/uptrace/bun"
 )
 
-// Matches the expression index in 160_publication_calendar_lookup.sql.
+// Matches the expression index in 0087_calendar_drafts.sql.
 const publicationCalendarOccurrenceSQL = `CASE
 	WHEN publication.status = 'published' THEN COALESCE(publication.actual_run_at, publication.scheduled_at, publication.updated_at, publication.created_at)
 	ELSE publication.scheduled_at
@@ -212,10 +212,12 @@ func publicationListQuery(
 	if !ranges.calendarFrom.IsZero() {
 		query = query.
 			Where("publication.status IN (?)", bun.List([]string{
+				models.PublicationStatusDraft,
 				models.PublicationStatusScheduled,
 				models.PublicationStatusPublishing,
 				models.PublicationStatusPublished,
 			})).
+			Where("(publication.status <> ? OR publication.scheduled_at IS NOT NULL)", models.PublicationStatusDraft).
 			Where(publicationCalendarOccurrenceSQL+" >= ?", ranges.calendarFrom).
 			Where(publicationCalendarOccurrenceSQL+" < ?", ranges.calendarBefore)
 	}

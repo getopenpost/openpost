@@ -54,3 +54,28 @@ func TestPublicationListSearchIsWorkspaceScopedAndCursorPaged(t *testing.T) {
 	require.Len(t, seen, 220)
 	require.NotContains(t, seen, "other-workspace")
 }
+
+func TestCalendarIncludesOnlyDatedDraftsWithinRangeAndReviewScope(t *testing.T) {
+	t.Parallel()
+	db := testdb.New(t)
+	seedFKWorkspace(t, db, "studio", "", "author")
+	day := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
+	for id, at := range map[string]time.Time{"planned": day, "tomorrow": day.AddDate(0, 0, 1), "undated": {}} {
+		_, err := db.NewInsert().Model(&models.Publication{ID: id, WorkspaceID: "studio", CreatedByID: "author", ContentProfile: models.ContentProfileShortText, Status: models.PublicationStatusDraft, ScheduledAt: at, CreatedAt: day, UpdatedAt: day}).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	h := &PublicationHandler{db: db}
+	input := &ListPublicationsInput{WorkspaceID: "studio", CalendarFrom: day.Format(time.RFC3339), CalendarBefore: day.AddDate(0, 0, 1).Format(time.RFC3339)}
+	posts, err := h.listPublicationsPage(t.Context(), input, "")
+	require.NoError(t, err)
+	require.Len(t, posts.Body, 1)
+	require.Equal(t, "planned", posts.Body[0].ID)
+	require.Equal(t, models.PublicationStatusDraft, posts.Body[0].Status)
+	review, err := h.listPublicationsPage(t.Context(), input, "reviewer")
+	require.NoError(t, err)
+	require.Empty(t, review.Body)
+	input.ActivityBucket = "scheduled"
+	queue, err := h.listPublicationsPage(t.Context(), input, "")
+	require.NoError(t, err)
+	require.Empty(t, queue.Body)
+}

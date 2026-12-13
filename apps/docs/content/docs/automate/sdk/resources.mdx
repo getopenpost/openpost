@@ -128,14 +128,14 @@ A `Job` has `status` of `pending`, `processing`, `completed`, or `failed`, plus 
 
 Use `openpost.links` to [create and measure short URLs](/guides/tracked-links). Creating a link leaves existing posts unchanged.
 
-| Method | Result |
-| --- | --- |
-| `list(workspaceId, { q, limit, offset })` | Links, domains, the default hostname and workspace allowances |
-| `create(workspaceId, requestId, links)` | Up to 100 links in input order. Reuse the request ID for retries of the same batch. |
-| `update(workspaceId, linkId, input)` | Updated link. Include the current revision and every editable value you want to keep. |
-| `qr(workspaceId, linkId, format)` | A PNG or SVG data URL. Use `"png"` or `"svg"`. |
-| `report(workspaceId, { link_id, days })` | Clicks, daily totals and breakdowns. Replace `link_id` with `publication_id` for one post or omit both for workspace totals. |
-| `manageDomain(workspaceId, action, hostname)` | An admin can use `"add"`, `"verify"`, `"default"` or `"disable"`. |
+| Method                                        | Result                                                                                                                       |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `list(workspaceId, { q, limit, offset })`     | Links, domains, the default hostname and workspace allowances                                                                |
+| `create(workspaceId, requestId, links)`       | Up to 100 links in input order. Reuse the request ID for retries of the same batch.                                          |
+| `update(workspaceId, linkId, input)`          | Updated link. Include the current revision and every editable value you want to keep.                                        |
+| `qr(workspaceId, linkId, format)`             | A PNG or SVG data URL. Use `"png"` or `"svg"`.                                                                               |
+| `report(workspaceId, { link_id, days })`      | Clicks, daily totals and breakdowns. Replace `link_id` with `publication_id` for one post or omit both for workspace totals. |
+| `manageDomain(workspaceId, action, hostname)` | An admin can use `"add"`, `"verify"`, `"default"` or `"disable"`.                                                            |
 
 ## Helpers and errors
 

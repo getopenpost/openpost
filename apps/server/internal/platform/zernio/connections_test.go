@@ -53,6 +53,29 @@ func TestStartConnection(t *testing.T) {
 	}
 }
 
+func TestStartInstagramLoginWithFragment(t *testing.T) {
+	const login = "https://www.instagram.com/oauth/authorize/?client_id=client&redirect_uri=https%3A%2F%2Fzernio.com%2Fapi%2Fv1%2Fconnect%2Finstagram%2Fcallback&state=a%2Bb%3D"
+	client := mock(t, exchange{request: "POST /v2/connections", status: 201, body: fmt.Sprintf(launchResponse, "instagram", login+"#section")})
+	conn, err := client.StartConnection(t.Context(), "secret", ConnectionInput{Platform: "instagram", ProfileID: "profile", RedirectURL: callbackURL})
+	require.NoError(t, err)
+	require.Equal(t, login, conn.AuthURL)
+}
+
+func TestInstagramFragmentDoesNotBypassLoginValidation(t *testing.T) {
+	for _, login := range []string{
+		"https://www.instagram.com/redirect?state=nonce#section",
+		"https://www.instagram.com/oauth/authorize/?redirect_uri=https://example.com/callback#section",
+		"https://www.instagram.com/oauth/authorize/?state=sec%72et#section",
+		"https://www.instagram.com/oauth/authorize/#?state=nonce",
+		"https://zernio.com/connect/welcome?ticket=abc#section",
+	} {
+		c := mock(t, exchange{request: "POST /v2/connections", status: 201, body: fmt.Sprintf(launchResponse, "instagram", login)})
+		conn, err := c.StartConnection(t.Context(), "secret", ConnectionInput{Platform: "instagram", ProfileID: "profile", RedirectURL: callbackURL})
+		require.ErrorIs(t, err, errResponse)
+		require.Empty(t, conn)
+	}
+}
+
 func TestRejectedConnectionInputsMakeNoRequests(t *testing.T) {
 	c := mock(t)
 	for _, input := range []ConnectionInput{

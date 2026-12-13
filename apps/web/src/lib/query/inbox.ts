@@ -155,6 +155,7 @@ function engagementQuery(
 		kind: filters.kind,
 		search: filters.search || undefined,
 		unread_only: filters.unreadOnly,
+		follow_up_only: filters.followUpOnly || undefined,
 		archived: filters.archived,
 		limit: filters.limit,
 		cursor: cursor || undefined

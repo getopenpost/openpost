@@ -25,7 +25,7 @@ func mcpInboxTools() []mcpOperationDefinition {
 	text := func() map[string]any { return map[string]any{"type": "string"} }
 	boolean := func() map[string]any { return map[string]any{"type": "boolean"} }
 	filters := func() map[string]any {
-		return map[string]any{"workspace_id": text(), "kind": map[string]any{"type": "string", "enum": []string{"comment", "mention", "review"}}, "platform": text(), "account_id": text(), "post_id": map[string]any{"type": "string", "description": "Only items on this post."}, "archived": boolean()}
+		return map[string]any{"workspace_id": text(), "kind": map[string]any{"type": "string", "enum": []string{"comment", "mention", "review"}}, "platform": text(), "account_id": text(), "post_id": map[string]any{"type": "string", "description": "Only items on this post."}, "archived": boolean(), "follow_up_only": boolean()}
 	}
 	tool := func(name, title, description string, properties map[string]any, required []string, mode mcpOperationMode) mcpOperationDefinition {
 		return mcpOperationDescriptor(map[string]any{"name": name, "title": title, "description": description,
@@ -38,7 +38,7 @@ func mcpInboxTools() []mcpOperationDefinition {
 		tool(mcpToolInboxList, "Read Inbox", "Read stored comments, incoming mentions and Google Business reviews. No provider calls. Continue with next_cursor. Sync health distinguishes comments, mentions and reviews.", list, []string{"workspace_id"}, mcpOperationQuery),
 		tool(mcpToolInboxGet, "Read Inbox item", "Read one stored item and available parent context. Incoming activity can exist without an OpenPost post. Review owner replies include moderation state and durable operation receipts.", map[string]any{"workspace_id": text(), "item_id": text()}, []string{"workspace_id", "item_id"}, mcpOperationQuery),
 		tool(mcpToolInboxRefresh, "Refresh Inbox", "Queue durable comment, mention and review collection for enabled accounts. Returns jobs; inspect stored sync health after jobs complete. Does not send replies.", map[string]any{"workspace_id": text()}, []string{"workspace_id"}, mcpOperationExecute),
-		tool(mcpToolInboxState, "Update Inbox state", "Set shared Workspace read or archive state for the selected items.", map[string]any{"workspace_id": text(), "ids": map[string]any{"type": "array", "items": text(), "minItems": 1, "maxItems": 100}, "read": boolean(), "archived": boolean()}, []string{"workspace_id", "ids"}, mcpOperationExecute),
+		tool(mcpToolInboxState, "Update Inbox state", "Set shared Workspace read, archive or follow-up state for the selected items. Each field changes independently.", map[string]any{"workspace_id": text(), "ids": map[string]any{"type": "array", "items": text(), "minItems": 1, "maxItems": 100}, "read": boolean(), "archived": boolean(), "follow_up": boolean()}, []string{"workspace_id", "ids"}, mcpOperationExecute),
 		tool(mcpToolInboxRead, "Mark matching Inbox items read", "Mark all matching unread inbound items read across every page, using the same filters as list_inbox.", filters(), []string{"workspace_id"}, mcpOperationExecute),
 		tool(mcpToolInboxAction, "Act on Inbox item", "Queue a supported action on a stored item. Use can_* capabilities. For reviews, reply replaces the single owner reply, at most 4096 UTF-8 bytes; delete_reply removes only the owner reply. Submission acceptance does not mean moderation approval. Reuse client_operation_id only for the same intent; inspect the returned job before another review replacement.", map[string]any{"workspace_id": text(), "item_id": text(), "action": map[string]any{"type": "string", "enum": []string{"reply", "delete_reply", "hide", "delete", "like", "unlike"}}, "message": text(), "client_operation_id": map[string]any{"type": "string", "minLength": 1, "maxLength": 128}}, []string{"workspace_id", "item_id", "action", "client_operation_id"}, mcpOperationExecute),
 	}
@@ -53,6 +53,8 @@ type mcpInboxInput struct {
 	PublicationID     string   `json:"post_id"`
 	Archived          *bool    `json:"archived"`
 	UnreadOnly        bool     `json:"unread_only"`
+	FollowUpOnly      bool     `json:"follow_up_only"`
+	FollowUp          *bool    `json:"follow_up"`
 	Limit             int      `json:"limit"`
 	Cursor            string   `json:"cursor"`
 	IDs               []string `json:"ids"`
@@ -92,7 +94,7 @@ func (h *MCPHandler) executeInboxTool(ctx context.Context, name string, input mc
 	archived := input.Archived != nil && *input.Archived
 	switch name {
 	case mcpToolInboxList:
-		out, err := handler.listEngagement(ctx, &ListEngagementInput{WorkspaceID: input.WorkspaceID, Kind: input.Kind, Platform: input.Platform, AccountID: input.AccountID, PublicationID: input.PublicationID, Archived: archived, UnreadOnly: input.UnreadOnly, Limit: input.Limit, Cursor: input.Cursor})
+		out, err := handler.listEngagement(ctx, &ListEngagementInput{WorkspaceID: input.WorkspaceID, Kind: input.Kind, Platform: input.Platform, AccountID: input.AccountID, PublicationID: input.PublicationID, Archived: archived, UnreadOnly: input.UnreadOnly, FollowUpOnly: input.FollowUpOnly, Limit: input.Limit, Cursor: input.Cursor})
 		if err != nil {
 			return nil, err
 		}
@@ -116,12 +118,12 @@ func (h *MCPHandler) executeInboxTool(ctx context.Context, name string, input mc
 			return nil, huma.Error400BadRequest("select 1 to 100 items")
 		}
 		request := &SetEngagementStateInput{}
-		request.Body.WorkspaceID, request.Body.IDs, request.Body.Read, request.Body.Archived = input.WorkspaceID, input.IDs, input.Read, input.Archived
+		request.Body.WorkspaceID, request.Body.IDs, request.Body.Read, request.Body.Archived, request.Body.FollowUp = input.WorkspaceID, input.IDs, input.Read, input.Archived, input.FollowUp
 		_, err := handler.setEngagementState(ctx, request)
 		return map[string]any{"updated": err == nil}, err
 	case mcpToolInboxRead:
 		request := &MarkEngagementReadInput{}
-		request.Body.WorkspaceID, request.Body.Kind, request.Body.Platform, request.Body.AccountID, request.Body.PublicationID, request.Body.Archived = input.WorkspaceID, input.Kind, input.Platform, input.AccountID, input.PublicationID, archived
+		request.Body.WorkspaceID, request.Body.Kind, request.Body.Platform, request.Body.AccountID, request.Body.PublicationID, request.Body.FollowUpOnly, request.Body.Archived = input.WorkspaceID, input.Kind, input.Platform, input.AccountID, input.PublicationID, input.FollowUpOnly, archived
 		out, err := handler.markEngagementRead(ctx, request)
 		if err != nil {
 			return nil, err

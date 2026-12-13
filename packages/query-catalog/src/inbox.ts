@@ -30,6 +30,7 @@ export interface EngagementFilters {
   readonly publicationId?: string;
   readonly search?: string;
   readonly unreadOnly?: boolean;
+  readonly followUpOnly?: boolean;
   readonly archived?: boolean;
   readonly limit?: number;
 }
@@ -226,6 +227,7 @@ export function normalizeEngagementFilters(filters: EngagementFilters) {
     publicationId: filters.publicationId?.trim() ?? "",
     search: filters.search?.trim() ?? "",
     unreadOnly: filters.unreadOnly ?? false,
+    followUpOnly: filters.followUpOnly ?? false,
     archived: filters.archived ?? false,
     limit: filters.limit ?? 100,
   } as const;

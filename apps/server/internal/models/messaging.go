@@ -60,6 +60,7 @@ type EngagementItem struct {
 	Hidden               bool                   `bun:",notnull,default:false" json:"hidden"`
 	ReadAt               time.Time              `bun:"read_at,nullzero" json:"read_at,omitempty,omitzero"`
 	ArchivedAt           time.Time              `bun:"archived_at,nullzero" json:"archived_at,omitempty,omitzero"`
+	FollowUpAt           time.Time              `bun:"follow_up_at,nullzero" json:"follow_up_at,omitempty,omitzero"`
 	EditedAt             time.Time              `bun:"edited_at,nullzero" json:"edited_at,omitempty,omitzero"`
 	DeletedAt            time.Time              `bun:"deleted_at,nullzero" json:"deleted_at,omitempty,omitzero"`
 	RemoteCreatedAt      time.Time              `bun:"remote_created_at,nullzero" json:"remote_created_at,omitempty,omitzero"`

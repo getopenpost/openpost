@@ -1403,10 +1403,12 @@ type Query struct {
 	// Search matches the item text, author name or handle, ignoring case.
 	Search     string
 	UnreadOnly bool
-	Archived   bool
-	Limit      int
-	Offset     int
-	Cursor     *Cursor
+	// FollowUpOnly keeps items flagged for follow-up; Archived still applies.
+	FollowUpOnly bool
+	Archived     bool
+	Limit        int
+	Offset       int
+	Cursor       *Cursor
 }
 
 type Page struct {
@@ -1647,6 +1649,9 @@ func engagementFilters(query *bun.SelectQuery, input Query) *bun.SelectQuery {
 	if input.UnreadOnly {
 		query = query.Where("read_at IS NULL")
 	}
+	if input.FollowUpOnly {
+		query = query.Where("follow_up_at IS NOT NULL")
+	}
 	if input.Archived {
 		query = query.Where("archived_at IS NOT NULL")
 	} else {
@@ -1680,7 +1685,15 @@ func (s *Service) ListEngagementSyncStates(ctx context.Context, actor Actor, wor
 	return states, nil
 }
 
-func (s *Service) SetEngagementState(ctx context.Context, actor Actor, workspaceID string, ids []string, read, archived *bool) error {
+// StateChange sets the Workspace-shared inbox state of items. Nil fields keep
+// their value, so read, archive and follow-up change independently.
+type StateChange struct {
+	Read     *bool
+	Archived *bool
+	FollowUp *bool
+}
+
+func (s *Service) SetEngagementState(ctx context.Context, actor Actor, workspaceID string, ids []string, change StateChange) error {
 	if err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelEdit); err != nil {
 		return err
 	}
@@ -1700,6 +1713,7 @@ func (s *Service) SetEngagementState(ctx context.Context, actor Actor, workspace
 		}
 		query := tx.NewUpdate().Model((*models.EngagementItem)(nil)).
 			Where("workspace_id = ? AND id IN (?)", workspaceID, bun.List(ids))
+		read, archived := change.Read, change.Archived
 		if read != nil {
 			if *read {
 				query = query.Set("read_at = ?", s.now())
@@ -1712,6 +1726,13 @@ func (s *Service) SetEngagementState(ctx context.Context, actor Actor, workspace
 				query = query.Set("archived_at = ?", s.now())
 			} else {
 				query = query.Set("archived_at = NULL")
+			}
+		}
+		if change.FollowUp != nil {
+			if *change.FollowUp {
+				query = query.Set("follow_up_at = COALESCE(follow_up_at, ?)", s.now())
+			} else {
+				query = query.Set("follow_up_at = NULL")
 			}
 		}
 		var items []models.EngagementItem

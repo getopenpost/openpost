@@ -9,6 +9,7 @@ export interface InboxFilters {
   account_id?: string;
   publication_id?: string;
   archived?: boolean;
+  follow_up_only?: boolean;
 }
 
 /** Filters and paging for `inbox.list`. Follow `next_cursor` from the result via `cursor`. */
@@ -53,12 +54,13 @@ export class Inbox {
     })) as RefreshCapabilityOutcome;
   }
 
-  /** Marks items read or archived by ID. */
+  /** Updates read, archive and follow-up flags independently by item ID. */
   async setState(input: {
     workspace_id: string;
     ids: string[];
     read?: boolean;
     archived?: boolean;
+    follow_up?: boolean;
   }): Promise<void> {
     await this.http.post("/api/v1/engagement/state", input);
   }

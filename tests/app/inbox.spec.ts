@@ -251,3 +251,61 @@ test.describe("inbox Meta recovery", () => {
     expect(writes).toEqual([]);
   });
 });
+
+test("Inbox follow-up flag survives a reload and clears from the follow-up view", async ({
+  page,
+  request,
+}) => {
+  const email = `follow-up-${randomUUID()}@example.com`;
+  const auth = await registerUser(request, email);
+  const workspace = await createWorkspace(request, auth.token, "Follow-up workspace");
+  const account = randomUUID();
+  const question = randomUUID();
+  const praise = randomUUID();
+  execute(`
+    INSERT INTO social_accounts(id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES('${account}','${workspace.id}','${account}','bluesky','did:plc:follow','follow.bsky.social','\\x00',true);
+    INSERT INTO account_features(social_account_id,workspace_id,feature,enabled,decided_at) VALUES('${account}','${workspace.id}','engagement',true,CURRENT_TIMESTAMP);
+    INSERT INTO engagement_items(id,workspace_id,social_account_id,platform,remote_id,kind,body,author_name,can_reply,last_seen_at) VALUES
+      ('${question}','${workspace.id}','${account}','bluesky','${question}','comment','Does this work with Threads too?','Marta',true,CURRENT_TIMESTAMP),
+      ('${praise}','${workspace.id}','${account}','bluesky','${praise}','comment','Love this launch','Jo',true,CURRENT_TIMESTAMP);
+  `);
+  await authenticatePage(page, auth.token);
+  await page.route("**/api/v1/engagement/refresh", (route) =>
+    route.fulfill({ json: { status: "queued", queued: 0, job_ids: [] } }),
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/inbox/engagement");
+  const martaRow = page.locator(`[data-engagement-id="${question}"]`);
+  await expect(martaRow).toContainText("Does this work with Threads too?");
+
+  // Flag Marta's question while reading it; reading does not clear the flag.
+  await martaRow.getByRole("button", { name: "Flag for follow-up", exact: true }).click();
+  await expect(page.getByText("Flagged for follow-up.")).toBeVisible();
+  await martaRow.getByRole("button", { name: /More actions/ }).click();
+  await page.getByRole("menuitem", { name: "Mark as read", exact: true }).click();
+
+  const followUps = page.getByTestId("inbox-follow-up-filter");
+  await followUps.click();
+  await expect(followUps).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/view=follow-up/);
+  await page.reload();
+  await expect(page.getByTestId("inbox-follow-up-filter")).toHaveAttribute("aria-pressed", "true");
+  await expect(martaRow).toBeVisible();
+  await expect(martaRow.getByTestId("engagement-follow-up-badge")).toBeVisible();
+  await expect(page.locator(`[data-engagement-id="${praise}"]`)).toHaveCount(0);
+
+  if (process.env.OPENPOST_CAPTURE_LINKS) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: "tmp/links-ux-mockups/inbox-new.png", animations: "disabled" });
+  }
+  await martaRow.getByRole("button", { name: "Clear follow-up", exact: true }).click();
+  await expect(martaRow).toHaveCount(0);
+  await expect(page.getByText("Nothing to follow up")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Nothing to follow up")).toBeVisible();
+
+  // Clearing the flag keeps the read state.
+  await page.getByRole("button", { name: "Show all comments", exact: true }).click();
+  await expect(page).not.toHaveURL(/view=follow-up/);
+  await expect(martaRow).toHaveAttribute("data-unread", "false");
+});

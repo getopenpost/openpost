@@ -87,6 +87,18 @@ export const sources = {
 	rendition_failed: { icon: 'feedback', label: m.workflows_post_failed }
 } satisfies Record<Definition['source']['kind'], { icon: ThemeIconRole; label: () => string }>;
 
+/** Name a scheduled trigger's cadence the way people say it, such as "Every week". */
+export function intervalLabel(minutes: number): string {
+	if (minutes === 10080) return m.workflows_interval_weekly();
+	if (minutes === 1440) return m.workflows_interval_daily();
+	if (minutes === 60) return m.workflows_interval_hourly();
+	if (minutes > 1440 && minutes % 1440 === 0)
+		return m.workflows_interval_every_days({ count: minutes / 1440 });
+	if (minutes > 60 && minutes % 60 === 0)
+		return m.workflows_interval_every_hours({ count: minutes / 60 });
+	return m.workflows_interval_every_minutes({ count: minutes });
+}
+
 export function sourceLabel(kind: Definition['source']['kind']): string {
 	return sources[kind]?.label?.();
 }
@@ -211,8 +223,10 @@ function node(
 	return step;
 }
 
-export function newStep(kind: Step['kind']): Step {
-	return node(`step_${crypto.randomUUID().slice(0, 8)}`, kind);
+export function newStep(kind: Step['kind'], source?: Definition['source']['kind']): Step {
+	const step = node(`step_${crypto.randomUUID().slice(0, 8)}`, kind);
+	if (kind === 'create_draft' && source === 'interval') step.inputs.text = literal('');
+	return step;
 }
 
 export function templates(): {
@@ -242,7 +256,7 @@ export function templates(): {
 						data: reference('limit.items'),
 						code: literal('return input.map(item => item.title + "\\n" + item.url).join("\\n\\n");')
 					}),
-					{ ...draft, inputs: { ...draft.inputs, text: reference('digest.data') } },
+					{ ...draft, inputs: { ...draftInputs(), text: reference('digest.data') } },
 					approval
 				]
 			}

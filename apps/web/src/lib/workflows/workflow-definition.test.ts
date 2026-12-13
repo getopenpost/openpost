@@ -1,3 +1,4 @@
+import { newStep, templates } from './catalog';
 import { describe, expect, it } from 'vitest';
 import type { Definition, Step } from './api';
 import { workflowGraph, type GraphRun } from './graph';
@@ -27,6 +28,19 @@ describe('workflow graph', () => {
 	};
 
 	describe('workflow diagram', () => {
+		it('shows a scheduled trigger cadence on its node', () => {
+			const cadence = (interval_minutes: number) =>
+				workflowGraph({
+					schema: 1,
+					source: { kind: 'interval', interval_minutes },
+					steps: []
+				}).nodes.find((node) => node.id === 'source')?.description;
+			expect(cadence(10080)).toBe('Every week');
+			expect(cadence(1440)).toBe('Every day');
+			expect(cadence(360)).toBe('Every 6 hours');
+			expect(cadence(45)).toBe('Every 45 minutes');
+		});
+
 		it('joins both branches before the next step and separates their rows', () => {
 			const graph = workflowGraph(definition);
 			const node = (id: string) => graph.nodes.find((candidate) => candidate.id === id)!;
@@ -264,4 +278,13 @@ describe('connection readiness', () => {
 			expect(described.message).not.toMatch(/^configure/);
 		});
 	});
+});
+
+it('starts scheduled drafts without placeholders for missing source content', () => {
+	expect(newStep('create_draft', 'interval').inputs.text).toEqual({ literal: '' });
+	expect(newStep('create_draft', 'manual').inputs.text.literal).toContain('{{source.title}}');
+	const digest = templates().find((template) => template.id === 'digest');
+	expect(
+		digest?.definition.steps?.find((step) => step.kind === 'create_draft')?.inputs.title
+	).toBeUndefined();
 });

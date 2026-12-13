@@ -260,7 +260,11 @@
 			: undefined
 	);
 	const references = $derived(
-		availableReferences(doc.definition.steps ?? [], selectedID, inputData.source)
+		availableReferences(
+			doc.definition.steps ?? [],
+			selectedID,
+			sourceKind === 'interval' ? { id: '', published_at: '' } : inputData.source
+		)
 	);
 	const runsQuery = createQuery(() => ({
 		...workflowRunSummariesQueryOptions(workflowQueryAPI, initial.workspace_id, initial.id),
@@ -877,7 +881,7 @@
 				{sourceKind}
 				onrecipe={(id) => insertSteps(recipeSteps(id))}
 				onclose={() => (picker = false)}
-				onadd={(kind) => insertSteps([newStep(kind)])}
+				onadd={(kind) => insertSteps([newStep(kind, sourceKind)])}
 				onsource={(kind) => {
 					change(
 						(next) =>

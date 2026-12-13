@@ -282,6 +282,12 @@ Ask a question on Discord, improve the docs, or send a pull request. For larger 
   </picture>
 </a>
 
+Thanks to everyone who has contributed to OpenPost.
+
+<a href="https://github.com/getopenpost/openpost/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=getopenpost/openpost" alt="OpenPost contributors">
+</a>
+
 Start with the [contributing guide](./.github/CONTRIBUTING.md) and [development setup](https://openpo.st/docs/development/setup).
 
 <!-- star-history:start -->

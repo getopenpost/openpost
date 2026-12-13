@@ -87,6 +87,10 @@
 	</p>
 {/each}
 {#if tracking.dialog}
-	<TrackedLinksDialog {tracking} accountLabel={(account) => account.account_username} />
+	<TrackedLinksDialog
+		{tracking}
+		disabled={false}
+		accountLabel={(account) => account.account_username}
+	/>
 {/if}
 <Toaster />

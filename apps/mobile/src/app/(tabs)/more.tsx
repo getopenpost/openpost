@@ -25,6 +25,7 @@ export default function MoreScreen() {
           intent="ordinary"
           onPress={() => router.push("/analytics")}
         />
+        <Button title="Links" icon="link" intent="ordinary" onPress={() => router.push("/links")} />
         <Button
           title="Media"
           icon="gallery"

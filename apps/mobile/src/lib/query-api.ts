@@ -9,6 +9,7 @@ import {
   type PublicationBuildQueryAPI,
   type VoiceProfileQueryAPI,
   type PublicationReviewQueryAPI,
+  type TrackedLinkQueryAPI,
 } from "@openpost/query-catalog";
 
 import { api, captureApiRequestIdentity, settleApiUnauthorized, type Api } from "./api/client";
@@ -26,6 +27,7 @@ type MobileQueryAPI = AppBrandingQueryAPI &
   > &
   Pick<VideoProjectQueryAPI, "listVideoProjectSummaries"> &
   AnalyticsQueryAPI &
+  TrackedLinkQueryAPI &
   VoiceProfileQueryAPI & {
     listPublicationReviews: PublicationReviewQueryAPI["list"];
     getPublicationBuild: PublicationBuildQueryAPI["get"];
@@ -82,6 +84,32 @@ export function createMobileQueryAPI(getTransport: () => QueryTransport): Mobile
       if (data.workspace_id !== workspaceId)
         throw new Error("These posts belong to another Workspace.");
       return data;
+    },
+    getLinkLibrary(workspaceId, filter, abortSignal) {
+      return queryData(abortSignal, "Could not load links", (signal) =>
+        getTransport().GET("/workspaces/{workspace_id}/links", {
+          signal,
+          params: {
+            path: { workspace_id: workspaceId },
+            query: { q: filter.q || undefined, limit: filter.limit, offset: filter.offset },
+          },
+        }),
+      );
+    },
+    getLinkReport(workspaceId, filter, abortSignal) {
+      return queryData(abortSignal, "Could not load clicks", (signal) =>
+        getTransport().GET("/workspaces/{workspace_id}/links/report", {
+          signal,
+          params: {
+            path: { workspace_id: workspaceId },
+            query: {
+              link_id: filter.link_id || undefined,
+              publication_id: filter.publication_id || undefined,
+              days: filter.days,
+            },
+          },
+        }),
+      );
     },
     listVoiceProfiles(workspaceId, abortSignal) {
       return queryData(abortSignal, "Could not load voices", (signal) =>

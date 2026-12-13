@@ -5,6 +5,7 @@ import { readMentionMetadata } from "@openpost/platform-text/mentions";
 import { NativeText as Text } from "@/components/native-text";
 import { recordNativeFirstComposition } from "@/lib/telemetry/composition";
 import { MediaImage } from "@/components/media-image";
+import { ComposerLinks } from "@/components/composer-links";
 import { DestinationChooser } from "@/components/destination-chooser";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import DateTimePicker from "@react-native-community/datetimepicker";
@@ -371,6 +372,13 @@ function Composer({
             </ContentSection>
           )}
         </Pressable>
+        <ComposerLinks
+          draft={draft}
+          accounts={accounts.data ?? []}
+          accountIds={selectedIds}
+          disabled={delivery.pending !== null}
+          onChooseAccounts={() => setDestinationDrawerOpen(true)}
+        />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Choose a custom publishing time"

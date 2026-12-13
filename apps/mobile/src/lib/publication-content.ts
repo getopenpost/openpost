@@ -5,6 +5,7 @@ import {
 } from "@openpost/platform-text/mentions";
 import type { components } from "@openpost/api-contract";
 import type { ReadinessSegment } from "./destination-readiness";
+import { readTrackedLinks, type TrackedLinkChoice } from "./tracked-links";
 
 type Media = Pick<components["schemas"]["MediaSummary"], "id"> &
   Partial<
@@ -82,6 +83,7 @@ export function publicationContentUpdate(
   mediaIds: readonly string[],
   altTexts?: ReadonlyMap<string, string>,
   textEdits?: Readonly<Record<string, PostTextValue>>,
+  trackedLinks?: Readonly<Record<string, readonly TrackedLinkChoice[]>>,
 ): Pick<components["schemas"]["PublicationUpdateBody"], "source_text" | "segments"> {
   const segments = publication.segments?.length
     ? publication.segments
@@ -106,7 +108,19 @@ export function publicationContentUpdate(
         return existing ? (existing.alt_text ?? "") !== alt : alt !== "";
       })
     : false;
-  if (body === first.body && !mediaChanged && !altChanged && !Object.keys(textEdits ?? {}).length)
+  const linksFor = (segment: (typeof segments)[number]) =>
+    trackedLinks?.[("id" in segment ? segment.id : undefined) ?? "first"];
+  const linksChanged = segments.some((segment) => {
+    const next = linksFor(segment);
+    return next && JSON.stringify(next) !== JSON.stringify(readTrackedLinks(segment.settings));
+  });
+  if (
+    body === first.body &&
+    !mediaChanged &&
+    !altChanged &&
+    !linksChanged &&
+    !Object.keys(textEdits ?? {}).length
+  )
     return { source_text: body };
 
   return {
@@ -125,6 +139,7 @@ export function publicationContentUpdate(
           (index === 0 ? body : segment.body),
         segment.settings,
         textEdits?.[("id" in segment ? segment.id : undefined) ?? "first"],
+        linksFor(segment),
       ),
       media:
         index === 0
@@ -146,8 +161,11 @@ function authoredTextSettings(
   after: string,
   settings: components["schemas"]["PublicationSegmentInput"]["settings"],
   edited?: PostTextValue,
+  trackedLinks?: readonly TrackedLinkChoice[],
 ) {
   const result = { ...settings };
+  if (trackedLinks?.length) result.tracked_links = trackedLinks;
+  else if (trackedLinks && result.tracked_links) result.tracked_links = [];
   if (edited?.mentions !== undefined) result.mentions = { version: 1, spans: edited.mentions };
   else {
     const mentions = remapMentionMetadata(

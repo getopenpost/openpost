@@ -30,6 +30,7 @@ function editor() {
     scheduledAt: null,
     renditionTextEdits: {},
     annotatedRenditionEdits: {},
+    trackedLinks: {},
     markEditorDirty() {},
     acceptSnapshot() {},
   };
@@ -70,7 +71,7 @@ function editor() {
       api,
     );
   }
-  return { requests, writes, resolveAttachments, save };
+  return { draft, requests, writes, resolveAttachments, save };
 }
 
 test("a replacement set waits for accounts before any save and can retry with the edits", async () => {
@@ -106,4 +107,25 @@ test("a draft save retains saved WhatsApp without upserting it until explicitly 
     "DELETE /publications/post/renditions/old",
     "DELETE /publications/post/renditions/inbox",
   ]);
+});
+
+test("a save writes tracked links for selected accounts and leaves the authored URL alone", async () => {
+  const { draft, writes, save } = editor();
+  const body = "Read https://acme.com/launch";
+  const link = {
+    link_id: "link",
+    url: "https://acme.com/launch",
+    short_url: "https://go.acme.com/a",
+    start: 5,
+    end: 28,
+  };
+  draft.body = body;
+  draft.trackedLinks = {
+    first: ["old", "removed"].map((account_id) => ({ ...link, account_id, body })),
+  };
+  await save([{ id: "old", platform: "x" }], ["old"]);
+  expect(writes[0]).toMatchObject({
+    source_text: body,
+    segments: [{ body, settings: { tracked_links: [{ ...link, account_id: "old" }] } }],
+  });
 });

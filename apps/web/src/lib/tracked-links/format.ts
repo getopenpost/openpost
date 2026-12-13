@@ -1,6 +1,6 @@
 import { m } from '#lib/paraglide/messages.js';
 import { getLocaleTag } from '#lib/i18n.ts';
-import type { TrackedLink, TrackedLinkLibrary } from './client.ts';
+import type { TrackedLink, TrackedLinkLibrary } from '#lib/query/tracked-links.ts';
 
 export function formatClicks(value: number): string {
 	return new Intl.NumberFormat(getLocaleTag()).format(value);

@@ -19,7 +19,7 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import ClickReport from './click-report.svelte';
-	import { linkReportQuery, type TrackedLink } from './client.ts';
+	import { linkReportQuery, type TrackedLink } from '#lib/query/tracked-links.ts';
 	import { formatMoment, linkStateLabel, shortLabel } from './format.ts';
 	import { changeLinkStatus, linkMenuEntries } from './link-actions.ts';
 	import LinkEditorDialog from './link-editor-dialog.svelte';

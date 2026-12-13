@@ -3,7 +3,12 @@ import { writeClipboardText } from '#lib/clipboard.ts';
 import { toUserMessage } from '#lib/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { showToast } from '#lib/toast.ts';
-import { linkUpdate, updateLink, type TrackedLink, type TrackedLinkStatus } from './client.ts';
+import {
+	linkUpdate,
+	updateLink,
+	type TrackedLink,
+	type TrackedLinkStatus
+} from '#lib/query/tracked-links.ts';
 
 interface LinkMenuOptions {
 	canEdit: boolean;

@@ -12,7 +12,7 @@
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { TrackedLinkReport } from './client.ts';
+	import type { TrackedLinkReport } from '#lib/query/tracked-links.ts';
 	import { writeCSV } from './csv.ts';
 	import { formatClicks, formatDay, formatMoment } from './format.ts';
 	import {

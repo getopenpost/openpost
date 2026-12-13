@@ -5,7 +5,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import ClickReport from '#lib/tracked-links/click-report.svelte';
-	import { linkReportQuery } from '#lib/tracked-links/client.ts';
+	import { linkReportQuery } from '#lib/query/tracked-links.ts';
 	import LinksNavigation from '#lib/tracked-links/links-navigation.svelte';
 
 	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');

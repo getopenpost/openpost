@@ -8,7 +8,7 @@
 	import { runScopedMutation } from '#lib/query/run-mutation.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { untrack } from 'svelte';
-	import { createLinks, type TrackedLinkLibrary } from './client.ts';
+	import { createLinks, type TrackedLinkLibrary } from '#lib/query/tracked-links.ts';
 	import {
 		LINK_IMPORT_LIMIT,
 		readLinkImport,

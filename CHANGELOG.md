@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.13.1] - 2026-12-13
+
+### Fixed
+
+- Allow the reverse proxy to request HTTPS certificates for verified branded link domains while keeping forwarded requests blocked.
+
 ## [9.13.0] - 2026-12-13
 
 ### Added

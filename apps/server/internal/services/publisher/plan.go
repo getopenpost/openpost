@@ -359,21 +359,9 @@ func (s *Service) resolveSegmentText(
 	if err != nil {
 		return err
 	}
-	// URL inheritance resolves from authored text, never from a generated poll block.
-	if hasSource && source.settings[publicationlink.SettingsKey] != nil {
-		authored := publicationsource.AuthoredBody(source.PublicationSegment, canonical, row.SourceOverridesJSON, row.BodyOverride, joinedSingle)
-		// The automatic card opens the same tracked address as the text.
-		if publicationsource.HasTrackedLinks(canonical) {
-			if authored, _, err = publicationsource.ResolveOutgoing(canonical, row.PublicationSegmentID, row.SourceOverridesJSON, row.BodyOverride, settings, joinedSingle, account.ID); err != nil {
-				return fmt.Errorf("text validation: %w", err)
-			}
-		}
-		if settings, err = publicationlink.ResolveEffective(source.settings, account.ID, rendition.Platform, authored, plan.baseSettings, settings, len(segment.media)); err != nil {
-			return fmt.Errorf("link validation: %w", err)
-		}
-	}
-	if settings == nil {
-		settings = map[string]any{}
+	settings, err = resolveSegmentLink(plan, segment, canonical, source, settings, joinedSingle)
+	if err != nil {
+		return err
 	}
 	delivered, projection, err := publicationsource.DeliveryText(canonical, row.PublicationSegmentID, row.SourceOverridesJSON, row.BodyOverride, settings, joinedSingle, body, rendition.Platform, account.InstanceURL, account.ID)
 	if err != nil {
@@ -406,6 +394,32 @@ func (s *Service) resolveSegmentText(
 	segment.description = textutil.FirstNonEmptyRaw(segmentDescription, renditionDescription)
 	segment.settings = merged
 	return nil
+}
+
+// resolveSegmentLink keeps automatic cards in sync with outgoing URLs.
+// Resolve inheritance from authored text, never from a generated poll block.
+func resolveSegmentLink(plan *deliveryPlan, segment *preparedSegment, canonical []models.PublicationSegment, source canonicalSource, settings map[string]any, joinedSingle bool) (map[string]any, error) {
+	if source.settings[publicationlink.SettingsKey] != nil {
+		row := segment.row
+		var authored string
+		var err error
+		if publicationsource.HasTrackedLinks(canonical) {
+			authored, _, err = publicationsource.ResolveOutgoing(canonical, row.PublicationSegmentID, row.SourceOverridesJSON, row.BodyOverride, settings, joinedSingle, plan.account.ID)
+			if err != nil {
+				return nil, fmt.Errorf("text validation: %w", err)
+			}
+		} else {
+			authored = publicationsource.AuthoredBody(source.PublicationSegment, canonical, row.SourceOverridesJSON, row.BodyOverride, joinedSingle)
+		}
+		settings, err = publicationlink.ResolveEffective(source.settings, plan.account.ID, plan.rendition.Platform, authored, plan.baseSettings, settings, len(segment.media))
+		if err != nil {
+			return nil, fmt.Errorf("link validation: %w", err)
+		}
+	}
+	if settings == nil {
+		settings = map[string]any{}
+	}
+	return settings, nil
 }
 
 func projectDescriptionSettings(body, delivered string, targets ...map[string]any) {

@@ -2372,7 +2372,7 @@ export const selectedContract = {
           apiName: "targets",
           body: true,
           default: "[]",
-          description: "Array of two or more weighted destinations, each with url and weight",
+          description: "Array of 2 to 10 destinations, each with a URL and an integer weight",
           displayName: "Targets JSON",
           location: "body",
           name: "targetsJson",
@@ -2588,7 +2588,7 @@ export const selectedContract = {
           body: true,
           default: "[]",
           description:
-            "Array of two or more weighted destinations, each with url and weight. Leave empty to clear it.",
+            "Array of 2 to 10 destinations, each with a URL and an integer weight. Leave empty to clear it.",
           displayName: "Targets JSON",
           location: "body",
           name: "targetsJson",
@@ -2911,7 +2911,7 @@ export const selectedContract = {
       synthetic: false,
     },
   ],
-  checksum: "c121fdd08def7a40b18a6600480a2f21a66fb9999e3615f4f259e1742fb999ff",
+  checksum: "fdd58f9cbca33855c82ff8f385e10cc1a478fc8a98a182319e7c7628596d476d",
   findings: [
     {
       code: "selector-metadata-missing",

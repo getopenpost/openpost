@@ -25,12 +25,13 @@ import (
 )
 
 type resolver struct {
-	db      *bun.DB
-	cfg     Config
-	apps    map[string]bool
-	geo     *maxminddb.Reader
-	writers chan struct{}
-	missed  atomic.Int64
+	db           *bun.DB
+	cfg          Config
+	apps         map[string]bool
+	geo          *maxminddb.Reader
+	certificates *Service
+	writers      chan struct{}
+	missed       atomic.Int64
 }
 
 // RegisterRedirects separates short hosts from the app before sessions, request
@@ -61,12 +62,17 @@ func RegisterRedirects(e *echo.Echo, db *bun.DB, cfg Config, countryDB string, a
 		}
 		r.geo = geo
 	}
+	if cfg.CNAME != "" {
+		r.certificates = NewService(db, cfg)
+	}
 	e.Pre(r.serve)
-	return func() {
-		if r.geo != nil {
-			_ = r.geo.Close()
-		}
-	}, nil
+	return r.close, nil
+}
+
+func (r *resolver) close() {
+	if r.geo != nil {
+		_ = r.geo.Close()
+	}
 }
 
 func (r *resolver) serve(next echo.HandlerFunc) echo.HandlerFunc {
@@ -77,6 +83,9 @@ func (r *resolver) serve(next echo.HandlerFunc) echo.HandlerFunc {
 			host = h
 		}
 		host = strings.TrimSuffix(strings.ToLower(host), ".")
+		if host == "127.0.0.1" && req.URL.Path == "/api/v1/internal/link-certificate" && r.certificates != nil {
+			return r.certificates.certificatePermission(c)
+		}
 		if r.apps[host] {
 			return next(c)
 		}

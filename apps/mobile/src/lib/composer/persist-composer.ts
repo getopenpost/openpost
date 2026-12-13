@@ -4,6 +4,7 @@ import { mobileRenditionInput } from "@/lib/publication-renditions";
 import { resolveDestinationCapabilities } from "@/lib/destination-readiness";
 import type { publicationDestinations } from "@/lib/destination-selection";
 import type { Publication } from "@/lib/query-cache";
+import { trackedLinksForSave } from "@/lib/tracked-links";
 import { requireCurrentQueryActor } from "@/lib/query-session";
 import { workspaceScopeIsCurrent, type EditorMutationScope } from "./scope";
 import type { ComposerDraft } from "./use-composer-draft";
@@ -107,7 +108,14 @@ export function composerPersistence({
       params: { path: { id: scope.publicationId } },
       body: {
         expected_revision: saved.revision,
-        ...publicationContentUpdate(saved, body, mediaIds, altOverrides, canonicalTextEdits),
+        ...publicationContentUpdate(
+          saved,
+          body,
+          mediaIds,
+          altOverrides,
+          canonicalTextEdits,
+          trackedLinksForSave(draft, destinations.selectedIds),
+        ),
         ...(activeSocialSetId ? { social_set_id: activeSocialSetId } : {}),
         ...(scheduleChanged
           ? effectiveDate

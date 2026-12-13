@@ -1,4 +1,5 @@
 import { PublicationReviews } from "@/components/publication-reviews";
+import { PostLinkClicks } from "@/components/link-report";
 import { NativeText as Text } from "@/components/native-text";
 import { AccountAvatar } from "@/components/account-avatar";
 import { MediaImage } from "@/components/media-image";
@@ -386,6 +387,15 @@ export default function PostScreen() {
             );
           })}
         </View>
+
+        {status === "published" ||
+        pub.renditions?.some((rendition) => rendition.status === "published") ? (
+          <PostLinkClicks
+            key={`${pub.workspace_id}:${pub.id}:clicks`}
+            publicationId={pub.id}
+            accounts={accounts.data ?? []}
+          />
+        ) : null}
 
         {pub.review_state ? (
           <PublicationReviews key={`${pub.workspace_id}:${pub.id}`} publication={pub} />

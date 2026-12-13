@@ -4,6 +4,26 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.13.0] - 2026-12-13
+
+### Added
+
+- Create tracked links, connect branded subdomains and review click reports in Analytics. Track a pasted URL from the composer and open a published post to see results alongside network metrics.
+- Create links and check results on mobile, or automate link creation and reporting with Workflows, the API, CLI, SDK, MCP and n8n.
+- Connect up to ten branded domains per Hosted workspace. Copy both DNS records together and choose a verified domain as the default.
+- Request HTTPS certificates for branded links after verifying the workspace claim and both DNS records through the reverse proxy's private permission check.
+- Flag comments, mentions and reviews for your team. The Follow-up view includes flagged items you have already read.
+- Drag a sidebar draft onto Calendar, move it between days and times, or choose **Plan on calendar**. Planning leaves the post in Drafts until you schedule it.
+- Crop a library photo from the composer and keep the original.
+
+### Fixed
+
+- Open repurposed posts in the composer, show how to restore publishing access and clarify draft dates, account roles and timezone settings.
+
+### Changed
+
+- See how often a workflow runs on its trigger. Scheduled drafts start with an empty text field and queued previews explain what they are waiting for.
+
 ## [9.12.2] - 2026-12-13
 
 ### Fixed

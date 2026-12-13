@@ -2351,7 +2351,7 @@
 		{/if}
 		{#if editor.activeTool === 'crop' && crop.layer}
 			<div
-				class="absolute bottom-3 left-1/2 z-30 no-scrollbar flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-nowrap items-center justify-start gap-0.5 overflow-x-auto rounded-lg border border-[var(--editor-border)] bg-[color-mix(in_oklch,var(--editor-canvas)_88%,transparent)] p-1 text-[var(--editor-text)] shadow-lg backdrop-blur sm:top-3 sm:bottom-auto [&>*]:shrink-0"
+				class="absolute bottom-3 left-1/2 z-30 flex max-h-[calc(100%-1.5rem)] w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-between gap-0.5 overflow-y-auto rounded-lg border border-[var(--editor-border)] bg-[color-mix(in_oklch,var(--editor-canvas)_88%,transparent)] p-1 text-[var(--editor-text)] shadow-lg backdrop-blur sm:top-3 sm:bottom-auto [&>*]:shrink-0"
 				data-testid="image-editor-crop-options"
 			>
 				<span class="hidden px-1 text-xs font-medium sm:inline">{m.image_editor_crop()}</span>
@@ -2368,7 +2368,7 @@
 						{ value: String(9 / 16), label: m.image_editor_crop_story() },
 						{ value: String(16 / 9), label: m.image_editor_crop_thumbnail() }
 					]}
-					class="h-7 w-36 border-[var(--editor-border)] bg-[var(--editor-control)] text-[var(--editor-text)]"
+					class="h-7 w-32 border-[var(--editor-border)] bg-[var(--editor-control)] text-[var(--editor-text)] sm:w-36"
 				/>
 				<Button
 					variant="ghost"

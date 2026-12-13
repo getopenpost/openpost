@@ -1,4 +1,11 @@
-import type { ImageEditorCrop, ImageEditorLayer, ImageEditorTransform } from './types';
+import { imageEditorPageDimensions, fitSourceSize } from './page-dimensions';
+import type {
+	ImageEditorDocument,
+	ImageEditorPage,
+	ImageEditorCrop,
+	ImageEditorLayer,
+	ImageEditorTransform
+} from './types';
 
 export interface ImageEditorCropWindow {
 	x: number;
@@ -120,4 +127,33 @@ export function resetImageEditorCrop(
 
 function clamp(value: number, minimum: number, maximum: number): number {
 	return Math.max(minimum, Math.min(maximum, value));
+}
+
+// A direct crop of a full-page library photo should export at the chosen size.
+// Keep ordinary layer crops and composed designs on their original canvas.
+export function fitLibraryPhotoCrop(
+	document: ImageEditorDocument,
+	page: ImageEditorPage,
+	before: ImageEditorTransform,
+	result: ImageEditorTransform
+): ImageEditorTransform {
+	const size = imageEditorPageDimensions(document, page);
+	if (
+		document.pages.length !== 1 ||
+		page.layers.length !== 1 ||
+		page.guides?.horizontal.length ||
+		page.guides?.vertical.length ||
+		(page.background && page.background.type !== 'solid') ||
+		before.rotation ||
+		result.rotation ||
+		Math.abs(before.x) >= 1 ||
+		Math.abs(before.y) >= 1 ||
+		Math.abs(before.width - size.width) >= 1 ||
+		Math.abs(before.height - size.height) >= 1
+	)
+		return { ...result };
+	const { width, height } = fitSourceSize(result.width, result.height);
+	document.width_px = page.width_px = width;
+	document.height_px = page.height_px = height;
+	return { ...result, x: 0, y: 0, width, height };
 }

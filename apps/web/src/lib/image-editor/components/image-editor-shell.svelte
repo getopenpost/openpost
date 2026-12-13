@@ -676,16 +676,27 @@
 		});
 		void (async () => {
 			await restoreLocalIfNewer();
-			if (initialAction === 'remove-background') {
-				const imageLayer = editor.activePage?.layers.find((layer) => Boolean(layer.image));
-				if (imageLayer) {
-					editor.selectLayer(imageLayer.id);
-					const cleanURL = new URL(window.location.href);
-					cleanURL.searchParams.delete('action');
-					window.history.replaceState(window.history.state, '', cleanURL);
-					await removeBackground();
-				}
+			if (!editorViewActive) return;
+			const url = new URL(window.location.href);
+			const source = url.searchParams.get('source_media');
+			if (!source && initialAction !== 'remove-background') return;
+			if (source) backPath = '/media';
+			// A library image may already have a saved design. Never pick another layer.
+			const image = editor.activePage?.layers.find((layer) =>
+				source ? layer.image?.media_id === source : Boolean(layer.image)
+			);
+			url.searchParams.delete('action');
+			url.searchParams.delete('source_media');
+			window.history.replaceState(window.history.state, '', url);
+			if (!image || !editor.canEdit || editor.isLayerLocked(image.id)) {
+				if (initialAction === 'crop') showToast(m.image_editor_crop_requires_image(), 'error');
+				return;
 			}
+			editor.selectLayer(image.id);
+			if (initialAction === 'crop') {
+				editor.mediaCropTarget = image.id;
+				setTool('crop');
+			} else if (initialAction === 'remove-background') await removeBackground();
 		})();
 		const beforeUnload = (event: BeforeUnloadEvent) => {
 			if (editor.canEdit && editor.saveState !== 'saved') {

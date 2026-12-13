@@ -260,6 +260,7 @@
 		const query = new URLSearchParams();
 		if (returnToken) query.set('return_token', returnToken);
 		if (initialAction) query.set('action', initialAction);
+		if (sourceMediaID) query.set('source_media', sourceMediaID);
 		const suffix = query.size > 0 ? `?${query.toString()}` : '';
 		return resolveAppPath(`/image-editor/${id}${suffix}`);
 	}

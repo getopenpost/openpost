@@ -262,6 +262,10 @@
 								</DropdownMenu.Item>
 							{/if}
 							{#if isImage(media.mime_type) && canEdit && editorEnabled}
+								<DropdownMenu.Item onSelect={() => onEditImage(media!, 'crop')}>
+									<ThemeIcon role="edit" />
+									{m.image_editor_crop()}
+								</DropdownMenu.Item>
 								<DropdownMenu.Item onSelect={() => onEditImage(media!, 'remove-background')}>
 									<ThemeIcon role="sparkles" />
 									{m.common_remove_background()}

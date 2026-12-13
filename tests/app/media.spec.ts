@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -233,6 +234,7 @@ test.describe("media trash", () => {
       inspector.getByRole("status").filter({ hasText: "can't be deleted or replaced" }),
     ).toBeVisible();
     await inspector.getByRole("button", { name: "More actions", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "Crop", exact: true })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Replace file", exact: true })).toHaveAttribute(
       "aria-disabled",
       "true",
@@ -240,4 +242,54 @@ test.describe("media trash", () => {
     expect(await read()).toEqual(original);
     expect(deletions).toBe(0);
   });
+});
+
+test("crop from Media opens the phone controls and preserves the original", async ({
+  page,
+  request,
+}) => {
+  const auth = await registerUser(request, `media-crop-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Photo edits");
+  const headers = { Authorization: `Bearer ${auth.token}` };
+  const buffer = await sharp({
+    create: { width: 720, height: 360, channels: 3, background: "#346556" },
+  })
+    .png()
+    .toBuffer();
+  const upload = await request.post("/api/v1/media/upload", {
+    headers,
+    multipart: {
+      workspace_id: workspace.id,
+      file: { name: "tram.png", mimeType: "image/png", buffer },
+    },
+  });
+  expect(upload.ok()).toBe(true);
+  const original = await upload.json();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await authenticatePage(page, auth.token);
+  await page.goto("/media");
+  const details = page.getByRole("button", { name: "Open details for tram.png" });
+  await page.getByRole("button", { name: "Actions for tram.png" }).click();
+  const crop = page.getByRole("menuitem", { name: "Crop", exact: true });
+  await expect(crop).toBeVisible({ timeout: 3000 });
+  await crop.click();
+  const toolbar = page.getByTestId("image-editor-crop-options");
+  await toolbar.getByLabel("Crop aspect ratio").click();
+  await page.getByRole("option", { name: "Square · 1:1" }).click();
+  if (process.env.OPENPOST_CAPTURE_LINKS)
+    await page.screenshot({ path: "tmp/links-ux-mockups/crop-mobile.png", animations: "disabled" });
+  expect(await toolbar.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  const saved = page.waitForResponse(
+    (r) => r.request().method() === "PATCH" && r.url().includes("/image-editor/designs/"),
+  );
+  await toolbar.getByRole("button", { name: "Apply crop" }).click();
+  const response = await saved;
+  expect(response.ok(), await response.text()).toBe(true);
+  expect((await response.json()).document).toMatchObject({ width_px: 360, height_px: 360 });
+  await page.getByRole("banner").getByRole("button", { name: "Back", exact: true }).click();
+  await expect(details).toBeVisible();
+  const library = await request.get(`/api/v1/media?workspace_id=${workspace.id}`, { headers });
+  expect((await library.json()).media).toContainEqual(
+    expect.objectContaining({ id: original.id, width: 720, height: 360 }),
+  );
 });

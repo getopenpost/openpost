@@ -81,7 +81,7 @@ test("connection labels preserve display names and instance-qualified platform n
 
 describe("calendarOccurrence", () => {
   // Same status-to-field rule as the web owner `publicationCalendarOccurrence`:
-  // scheduled/publishing use the authored schedule, published prefers the
+  // drafts and queued posts use the authored schedule, published prefers the
   // recorded run, every other status has no occurrence.
   const cases: {
     status: string;
@@ -89,8 +89,13 @@ describe("calendarOccurrence", () => {
     expected: string | null;
   }[] = [
     {
-      status: "draft",
+      status: "draft with a tentative time",
       pub: { status: "draft", scheduled_at: "2026-10-18T10:00:00Z" },
+      expected: "2026-10-18T10:00:00.000Z",
+    },
+    {
+      status: "undated draft",
+      pub: { status: "draft" },
       expected: null,
     },
     {

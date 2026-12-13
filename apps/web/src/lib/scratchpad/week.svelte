@@ -2,6 +2,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { schedulingPublicationsQueryOptions } from '@openpost/query-catalog';
 	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
+	import { publicationStatusLabel } from '#lib/publication-status.ts';
 	import { publicationCalendarOccurrence } from '#lib/publication-calendar.ts';
 	import { workspaceDateKeyFromISO } from '#lib/components/compose/schedule-timezone.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
@@ -495,11 +496,7 @@
 					class="flex items-center gap-2 text-sm hover:underline"
 					href={resolveAppPath('/publications/' + encodeURIComponent(post.id))}
 				>
-					<span class="text-xs text-muted-foreground"
-						>{post.status === 'published'
-							? m.calendar_status_published()
-							: m.calendar_status_scheduled()}</span
-					>
+					<span class="text-xs text-muted-foreground">{publicationStatusLabel(post.status)}</span>
 					<span class="truncate">{post.label}</span>
 				</a>
 			{/each}

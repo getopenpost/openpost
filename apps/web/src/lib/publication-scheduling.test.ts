@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
 	publicationActivityOccurrence,
 	publicationCalendarDayKey,
-	publicationCalendarOccurrence
+	publicationCalendarOccurrence,
+	publicationTentativeOccurrence
 } from './publication-calendar';
 import { CalendarDate } from '@internationalized/date';
 import {
@@ -19,6 +20,19 @@ import createClient from 'openapi-fetch';
 import { createSchedulingQueryAPI } from './query/scheduling';
 
 describe('publication occurrence selection', () => {
+	it('places a dated draft tentatively without giving it a schedule', () => {
+		const draft = { status: 'draft', scheduled_at: '2026-12-20T09:00:00Z' };
+		expect(publicationTentativeOccurrence(draft)).toBe('2026-12-20T09:00:00Z');
+		expect(publicationCalendarOccurrence(draft)).toBeNull();
+		expect(publicationTentativeOccurrence({ status: 'draft', scheduled_at: '' })).toBeNull();
+		expect(
+			publicationTentativeOccurrence({
+				status: 'scheduled',
+				scheduled_at: '2026-12-20T09:00:00Z'
+			})
+		).toBeNull();
+	});
+
 	it('shows the authored schedule for a scheduled post with a jittered dispatch time', () => {
 		const publication = {
 			status: 'scheduled',

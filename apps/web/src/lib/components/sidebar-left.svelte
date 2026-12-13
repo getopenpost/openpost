@@ -106,7 +106,12 @@
 		return id === 'communications' ? inboxUnread : 0;
 	}
 	const showPlanner = $derived(!confined && !sidebar.isMobile && sidebar.state === 'expanded');
-	const showDrafts = $derived(sidebarPreferences.draftsVisible && showPlanner);
+	const showDrafts = $derived(
+		showPlanner &&
+			(currentPath === '/calendar'
+				? sidebarPreferences.draftsOnCalendar
+				: sidebarPreferences.draftsVisible)
+	);
 
 	function navigationIcon(id: PrimaryNavigationItem['id']): ThemeIconRole {
 		switch (id) {

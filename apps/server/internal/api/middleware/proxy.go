@@ -48,6 +48,11 @@ func trustedProxyMiddleware(cidrs []string) echo.MiddlewareFunc {
 			}
 			peer, err := netip.ParseAddr(peerHost)
 			client := peer
+			// A direct loopback or trusted bridge request can be the TLS
+			// permission check. Do not invent a forwarding header for it.
+			// RealIP falls back to the socket address in that case.
+			directInternal := err == nil && (peer.IsLoopback() || (peer.IsPrivate() && trusted(peer))) &&
+				req.Header.Get("X-Forwarded-For") == "" && req.Header.Get("Forwarded") == ""
 			if err == nil && trusted(peer) {
 				hops := strings.Split(req.Header.Get("X-Forwarded-For"), ",")
 				for i := len(hops) - 1; i >= 0 && trusted(client); i-- {
@@ -73,7 +78,7 @@ func trustedProxyMiddleware(cidrs []string) echo.MiddlewareFunc {
 			req.Header.Del(echo.HeaderXForwardedProtocol)
 			req.Header.Del(echo.HeaderXForwardedSsl)
 			req.Header.Del(echo.HeaderXUrlScheme)
-			if client.IsValid() {
+			if client.IsValid() && !directInternal {
 				req.Header.Set("X-Forwarded-For", client.Unmap().String())
 			}
 			return next(c)

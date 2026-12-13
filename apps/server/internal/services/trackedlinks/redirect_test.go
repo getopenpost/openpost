@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v4"
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/stretchr/testify/require"
 )
@@ -234,10 +235,15 @@ func TestCertificateRequiresBrandedClaimAndLiveDNS(t *testing.T) {
 	claim, err := svc.ManageDomain(t.Context(), "ws-1", "user-1", "add", host)
 	require.NoError(t, err)
 	e := echo.New()
+	middleware.UseTrustedProxies(e, []string{"10.88.0.0/16"})
 	r := &resolver{db: db, cfg: cfg, certificates: svc, apps: map[string]bool{"127.0.0.1": true}}
 	e.Pre(r.serve)
-	ask := func(addr string) int {
+	ask := func(addr string, forwarded ...string) int {
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr+"/api/v1/internal/link-certificate?domain="+host, nil)
+		req.RemoteAddr = "10.88.0.1:49152"
+		for _, header := range forwarded {
+			req.Header.Set(header, "203.0.113.1")
+		}
 		res := httptest.NewRecorder()
 		e.ServeHTTP(res, req)
 		return res.Code
@@ -248,6 +254,8 @@ func TestCertificateRequiresBrandedClaimAndLiveDNS(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, ask(local))
 	dns.cname[host+"."] = cfg.CNAME + "."
 	require.Equal(t, http.StatusNoContent, ask(local))
+	require.Equal(t, http.StatusForbidden, ask(local, "X-Forwarded-For"))
+	require.Equal(t, http.StatusForbidden, ask(local, "Forwarded"))
 	require.Equal(t, http.StatusNotFound, ask(host))
 	_, err = svc.ManageDomain(t.Context(), "ws-1", "user-1", "disable", host)
 	require.NoError(t, err)

@@ -53,8 +53,8 @@ Archiving keeps a link working. Pausing it or setting an expiry can stop visits 
 ## Connect a branded domain
 
 1. Open **Analytics → Links → More options → Link domains**. Enter a subdomain you own, such as `go.example.com`, and choose **Add domain**.
-2. Select **Copy DNS records**. Add the CNAME and TXT records at your DNS provider, or send them to your administrator. Keep both records in place.
-3. Once DNS and HTTPS work, select **Verify**, then **Make default**. Create a new link and check its address. Existing links keep their original domain.
+2. Select **Copy DNS records**. Add the CNAME and TXT records at your DNS provider, or send them to your administrator. The CNAME points traffic to OpenPost. The TXT record proves you own the subdomain. Keep both records in place. On Cloudflare, set the CNAME to **DNS only**.
+3. Select **Verify**. OpenPost checks DNS and sets up HTTPS automatically. If the records are still updating, wait a few minutes and try again. Choose **Make default** to use the domain for new links. Create a new link and check its address. Existing links keep their original domain.
 
 On Hosted, each workspace can have 10 active or pending branded domains and create 5,000 links per calendar month in UTC. The shared domain takes no slot. Disabling a domain frees a slot and stops every link on it.
 

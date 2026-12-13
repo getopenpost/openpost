@@ -8315,7 +8315,7 @@
 	"links_domains": "Link domains",
 	"links_domain_subdomain": "Subdomain",
 	"links_domain_invalid": "Enter a subdomain you own, such as go.example.com",
-	"links_domain_records": "Add both DNS records and verify the domain. You can then make it the default for new links.",
+	"links_domain_records": "Keep both records in DNS. On Cloudflare, choose DNS only for the CNAME. After verification, you can make this domain the default.",
 	"links_domain_copy_records": "Copy DNS records",
 	"links_domain_usage": "{used} of {limit} domains",
 	"links_domain_limit_reached": "This workspace has reached its limit of {limit} domains. Disable one to connect another.",

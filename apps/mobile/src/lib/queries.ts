@@ -5,6 +5,9 @@ import {
   type PublicationDetailFreshness,
   calendarPublicationsQueryOptions,
   publicationDetailQueryOptions,
+  trackedLinkLibraryQueryOptions,
+  trackedLinkReportQueryOptions,
+  type TrackedLinkReportFilter,
   workspaceAccountsQueryOptions,
   workspaceListQueryOptions,
   workspaceSocialSetsQueryOptions,
@@ -178,6 +181,26 @@ export function useSocialSets(enabled = true) {
   return useQuery({
     ...socialSetsOptions(workspaceId ?? ""),
     enabled: enabled && Boolean(workspaceId),
+  });
+}
+
+export function useLinkLibrary(filter: { q?: string; limit?: number } = {}, enabled = true) {
+  const workspaceId = useWorkspaceId() ?? "";
+  return useQuery({
+    ...trackedLinkLibraryQueryOptions(mobileQueryAPI, workspaceId, filter),
+    enabled: enabled && Boolean(workspaceId),
+    placeholderData: (previous, query) =>
+      query?.queryKey[3] === workspaceId ? previous : undefined,
+  });
+}
+
+export function useLinkReport(filter: TrackedLinkReportFilter, enabled = true) {
+  const workspaceId = useWorkspaceId() ?? "";
+  return useQuery({
+    ...trackedLinkReportQueryOptions(mobileQueryAPI, workspaceId, filter),
+    enabled: enabled && Boolean(workspaceId),
+    placeholderData: (previous, query) =>
+      query?.queryKey[3] === workspaceId ? previous : undefined,
   });
 }
 

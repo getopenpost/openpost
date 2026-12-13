@@ -5,7 +5,6 @@ import {
   type AnalyticsSort,
   type AnalyticsOverview,
 } from "@openpost/query-catalog";
-import { gradientSvg } from "@openpost/dither/paint";
 import {
   analyticsCalendarDate as calendarDate,
   analyticsPickerDate,
@@ -24,10 +23,9 @@ import {
 } from "@/components/analytics-results";
 import { useState } from "react";
 import { Platform, RefreshControl, ScrollView, useWindowDimensions, View } from "react-native";
-import { SvgXml } from "react-native-svg";
 
 import { BottomDrawer } from "@/components/bottom-drawer";
-import { trendBars } from "@/lib/analytics-chart";
+import { DailyBars } from "@/components/daily-bars";
 import { DitherPressable } from "@/components/dither-pressable";
 import { Segments } from "@/components/segments";
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
@@ -174,6 +172,13 @@ function AnalyticsDashboard() {
               onSelect={setTrend}
               onDetails={() => setCoverageOpen(true)}
               accountCount={accountIds.length || (overview.accounts?.length ?? 0)}
+            />
+            <Button
+              title="Link clicks"
+              icon="link"
+              intent="ordinary"
+              accessibilityHint="See clicks on your tracked links"
+              onPress={() => router.push("/links")}
             />
             <AnalyticsAccountPerformance
               overview={overview}
@@ -554,13 +559,6 @@ function AnalyticsTrends({
   );
 }
 
-const trendDate = new Intl.DateTimeFormat("en", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
 function TrendChart({
   points,
   measured,
@@ -572,9 +570,7 @@ function TrendChart({
   points: NonNullable<AnalyticsOverview["trends"]["visibility"]>;
   measured: boolean;
 }) {
-  const { colors, typography, spacing, decoration } = useNativeTheme().manifest;
-  const [chartWidth, setChartWidth] = useState(0);
-  const chartHeight = 144;
+  const { spacing } = useNativeTheme().manifest;
   if (!measured || !points.length)
     return (
       <BodyText>
@@ -582,23 +578,6 @@ function TrendChart({
         period.
       </BodyText>
     );
-  const values = points.map((point) => point.value);
-  const maximum = Math.max(0, ...values);
-  const minimum = Math.min(0, ...values);
-  const chart = trendBars(values, chartWidth, chartHeight);
-  const strip = gradientSvg({
-    length: chartHeight,
-    kind: "button",
-    ink: colors.onSurface,
-  });
-  const chartColor = decoration.celebration[0];
-  const bars = chart.bars
-    .map(
-      (bar) =>
-        `<rect x="${bar.x}" y="${bar.y}" width="${bar.width}" height="${bar.height}" rx="1.5" fill="${chartColor}"/><rect x="${bar.x}" y="${bar.y}" width="${bar.width}" height="${bar.height}" rx="1.5" fill="url(#bars)" opacity="0.16"/>`,
-    )
-    .join("");
-  const xml = `<svg xmlns="http://www.w3.org/2000/svg" width="${chartWidth}" height="${chartHeight}"><defs><pattern id="bars" width="8" height="${chartHeight}" patternUnits="userSpaceOnUse">${strip}</pattern></defs>${bars}<line x1="0" y1="${chart.baseline}" x2="${chartWidth}" y2="${chart.baseline}" stroke="${colors.outlineVariant}"/></svg>`;
   return (
     <View style={{ gap: spacing.small, paddingTop: spacing.small }}>
       <View
@@ -614,44 +593,7 @@ function TrendChart({
         </ContentTitle>
         {change ? <BodyText>{change} overall</BodyText> : null}
       </View>
-      <View
-        onLayout={(event) => setChartWidth(event.nativeEvent.layout.width)}
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel={`${metric} by day. ${points.map((point) => `${point.date}: ${point.value}`).join(". ")}`}
-      >
-        <Text style={[typography.labelMedium, { color: colors.onSurfaceVariant }]}>
-          {metricNumber(maximum)}
-        </Text>
-        {chartWidth ? (
-          <SvgXml xml={xml} width="100%" height={chartHeight} />
-        ) : (
-          <View style={{ height: chartHeight }} />
-        )}
-        {minimum < 0 ? (
-          <Text style={[typography.labelMedium, { color: colors.onSurfaceVariant }]}>
-            {metricNumber(minimum)}
-          </Text>
-        ) : null}
-        <View
-          style={{
-            flexDirection: "row",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: spacing.small,
-            paddingTop: spacing.small,
-          }}
-        >
-          <Text style={[typography.labelMedium, { color: colors.onSurfaceVariant }]}>
-            {trendDate.format(analyticsPickerDate(points[0].date))}
-          </Text>
-          {points.length > 1 ? (
-            <Text style={[typography.labelMedium, { color: colors.onSurfaceVariant }]}>
-              {trendDate.format(analyticsPickerDate(points[points.length - 1].date))}
-            </Text>
-          ) : null}
-        </View>
-      </View>
+      <DailyBars points={points} label={metric} />
     </View>
   );
 }

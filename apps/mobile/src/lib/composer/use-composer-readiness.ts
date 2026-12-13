@@ -14,6 +14,7 @@ import { publicationReadinessSegments } from "@/lib/publication-content";
 import { renditionReadinessSegments } from "@/lib/publication-image-choices";
 import { mobileRenditionInput } from "@/lib/publication-renditions";
 import type { useAccounts } from "@/lib/queries";
+import { projectTrackedLinks, trackedLinksForSave } from "@/lib/tracked-links";
 import { captureWorkspaceQueryScope, requireCurrentQuerySession } from "@/lib/query-session";
 import { workspaceScopeIsCurrent, type EditorMutationScope } from "./scope";
 import type { ComposerDraft } from "./use-composer-draft";
@@ -65,6 +66,9 @@ export function useComposerReadiness(
       firstSegmentMediaIds,
       canonicalTextEdits,
     );
+    const trackedLinks = Object.values(
+      trackedLinksForSave({ ...draft, snapshot: baseline }, accountIds),
+    );
     const accountSegments = Object.fromEntries(
       accountIds.map((accountId) => {
         const stored = baseline.renditions?.find((item) => item.social_account_id === accountId);
@@ -81,15 +85,25 @@ export function useComposerReadiness(
           strategy,
           selectedImageIDs(accountId, undefined, baseline),
         );
+        const output = renditionReadinessSegments(
+          baseline,
+          input,
+          segments,
+          strategy,
+          accounts?.find((account) => account.id === accountId),
+        );
         return [
           accountId,
-          renditionReadinessSegments(
-            baseline,
-            input,
-            segments,
-            strategy,
-            accounts?.find((account) => account.id === accountId),
-          ),
+          // Limits apply to the short links this account publishes. Joined threads keep
+          // the original text here because their offsets belong to separate sources.
+          output.length === trackedLinks.length
+            ? output.map((segment, index) =>
+                projectTrackedLinks(
+                  segment,
+                  trackedLinks[index].filter((link) => link.account_id === accountId),
+                ),
+              )
+            : output,
         ];
       }),
     );
@@ -138,6 +152,7 @@ export function useComposerReadiness(
       renditionTextEdits,
       annotatedRenditionEdits,
       canonicalTextEdits,
+      draft.trackedLinks,
     ],
   );
 

@@ -4,6 +4,7 @@ import type { AccountImageChoice } from "@/components/account-image-fit";
 import type { Publication } from "@/lib/query-cache";
 import type { RenditionTextEdits } from "@/lib/publication-renditions";
 import type { PendingAttachment } from "@/lib/media";
+import { anchoredTrackedLinks } from "@/lib/tracked-links";
 import type { Attachment } from "./attachments";
 
 function attachmentsFromPublication(pub: Publication): Attachment[] {
@@ -47,6 +48,7 @@ export function useComposerDraft(
   const [annotatedRenditionEdits, setAnnotatedRenditionEdits] = useState<
     Record<string, Record<string, PostTextValue>>
   >({});
+  const [trackedLinks, setTrackedLinks] = useState(() => anchoredTrackedLinks(publication));
   const [scheduledAt, setScheduledAt] = useState<Date | null>(
     publication.scheduled_at ? new Date(publication.scheduled_at) : null,
   );
@@ -90,6 +92,7 @@ export function useComposerDraft(
     setRenditionTextEdits({});
     setCanonicalTextEdits({});
     setAnnotatedRenditionEdits({});
+    setTrackedLinks(anchoredTrackedLinks(publication));
     setImageChoices({});
     setAttachments((current) => [
       ...attachmentsFromPublication(publication),
@@ -131,6 +134,8 @@ export function useComposerDraft(
     setRenditionTextEdits,
     annotatedRenditionEdits,
     setAnnotatedRenditionEdits,
+    trackedLinks,
+    setTrackedLinks,
     imageChoices,
     setImageChoices,
     attachments,

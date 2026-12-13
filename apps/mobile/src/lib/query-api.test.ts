@@ -152,3 +152,22 @@ test("loads the submitted review snapshots through the publication review route"
   controller.abort();
   expect(requests[0].signal.aborted).toBe(true);
 });
+
+test("reads links and post clicks from the Workspace and omits unused filters", async () => {
+  const { api, requests } = queryFixture({ links: [], placements: [] });
+  const { signal } = new AbortController();
+  await api.getLinkLibrary("workspace-a", { q: "launch", limit: 50, offset: 0 }, signal);
+  await api.getLinkReport("workspace-a", { publication_id: "post-b", days: 365 }, signal);
+  const [library, report] = requests.map(({ url }) => new URL(url));
+  expect(library.pathname).toBe("/api/v1/workspaces/workspace-a/links");
+  expect(Object.fromEntries(library.searchParams)).toEqual({
+    q: "launch",
+    limit: "50",
+    offset: "0",
+  });
+  expect(report.pathname).toBe("/api/v1/workspaces/workspace-a/links/report");
+  expect(Object.fromEntries(report.searchParams)).toEqual({
+    publication_id: "post-b",
+    days: "365",
+  });
+});

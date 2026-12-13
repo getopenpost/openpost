@@ -91,7 +91,7 @@ export function linkRanges(body: string): LinkRange[] {
 }
 
 /** Follows one URL through an edit. Returns undefined when the edit touched it. */
-export function remapLinkRange<T extends LinkRange>(
+function remapLinkRange<T extends LinkRange>(
   before: string,
   after: string,
   range: T,
@@ -131,7 +131,7 @@ export function linkSources(snapshot: LinkTextDraft["snapshot"]) {
 }
 
 /** The text one account publishes for one canonical source, with unsaved edits applied. */
-export function accountSourceText(
+function accountSourceText(
   draft: LinkTextDraft,
   accountId: string,
   index: number,

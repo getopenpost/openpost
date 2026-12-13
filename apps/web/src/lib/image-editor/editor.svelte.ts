@@ -21,7 +21,8 @@ import { IMAGE_EDITOR_SCHEMA_VERSION } from './types';
 import {
 	applyImageEditorCropWindow,
 	resetImageEditorCrop,
-	type ImageEditorCropWindow
+	type ImageEditorCropWindow,
+	fitLibraryPhotoCrop
 } from './crop';
 import {
 	imageEditorCollectiveTransform,
@@ -273,7 +274,15 @@ export class ImageEditorController {
 		start: number;
 		end: number;
 	} | null>(null);
-	activeTool = $state<ImageEditorTool>('select');
+	private tool = $state<ImageEditorTool>('select');
+	mediaCropTarget = '';
+	get activeTool(): ImageEditorTool {
+		return this.tool;
+	}
+	set activeTool(value: ImageEditorTool) {
+		if (value !== 'crop') this.mediaCropTarget = '';
+		this.tool = value;
+	}
 	selectionMode = $state<ImageEditorSelectionMode>('replace');
 	magicSelectTolerance = $state(32);
 	magicSelectContiguous = $state(true);
@@ -2023,11 +2032,15 @@ export class ImageEditorController {
 			crop: NonNullable<ImageEditorLayer['image']>['crop'];
 		}
 	): void {
+		const fitPhoto = this.mediaCropTarget === id;
+		this.mediaCropTarget = '';
 		this.mutate(m.image_editor_crop(), (document) => {
 			const page = document.pages.find((candidate) => candidate.id === this.activePageID);
 			const target = page?.layers.find((candidate) => candidate.id === id);
 			if (!page || !target?.image || layerIsEffectivelyLocked(target, page.layers)) return;
-			target.transform = structuredClone(result.transform);
+			target.transform = fitPhoto
+				? fitLibraryPhotoCrop(document, page, target.transform, result.transform)
+				: structuredClone(result.transform);
 			target.image.crop = result.crop;
 			this.recalculateAncestorBounds(page, target.parent_id);
 		});

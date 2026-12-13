@@ -23,11 +23,11 @@
 	let {
 		tracking,
 		accountLabel,
-		disabled = false
+		disabled
 	}: {
 		tracking: ComposerLinkTracking;
 		accountLabel: (account: SocialAccount) => string;
-		disabled?: boolean;
+		disabled: boolean;
 	} = $props();
 	const uid = $props.id();
 
@@ -100,7 +100,7 @@
 	}
 
 	async function track() {
-		if (!target || !count) return;
+		if (disabled || tracking.busy || !target || !count) return;
 		const saved = await tracking.track({
 			postKey: target.postKey,
 			scope: target.scope,

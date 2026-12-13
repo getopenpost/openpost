@@ -8,20 +8,24 @@
 	import { showToast } from '#lib/toast.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import {
-		isFutureSchedule,
 		workspaceClock,
-		workspaceScheduleFromISO,
-		workspaceScheduleToISO
+		workspaceScheduleFromISO
 	} from '#lib/components/compose/schedule-timezone.ts';
 	import { parseDate } from '@internationalized/date';
-	import { defaultDraftTime, type PlannableDraft } from './draft-plan.ts';
+	import { defaultDraftTime, draftScheduleAt, type PlannableDraft } from './draft-plan.ts';
 	import { planDraft } from './plan-draft.ts';
 
 	let {
 		open = $bindable(false),
 		draft,
+		suggestedDate,
 		timeZone
-	}: { open?: boolean; draft: PlannableDraft | null; timeZone: string } = $props();
+	}: {
+		open?: boolean;
+		draft: PlannableDraft | null;
+		suggestedDate?: string;
+		timeZone: string;
+	} = $props();
 
 	let date = $state('');
 	let time = $state('');
@@ -35,7 +39,10 @@
 			? workspaceScheduleFromISO(draft.scheduledAt, timeZone)
 			: null;
 		const clock = workspaceClock(timeZone);
-		const initialDate = current?.date.toString() ?? clock.date.toString();
+		const todayKey = clock.date.toString();
+		const initialDate =
+			current?.date.toString() ??
+			(suggestedDate && suggestedDate >= todayKey ? suggestedDate : todayKey);
 		date = initialDate;
 		time = current?.time || defaultDraftTime(initialDate, clock.date.toString(), clock.minutes);
 		error = '';
@@ -44,11 +51,15 @@
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
 		if (!draft || busy || !date || !time) return;
-		const scheduledAt = workspaceScheduleToISO(parseDate(date), time, timeZone);
-		if (!scheduledAt || !isFutureSchedule(scheduledAt)) {
-			error = m.calendar_past_date();
+		const resolved = draftScheduleAt(parseDate(date), time, timeZone);
+		if ('error' in resolved) {
+			error =
+				resolved.error === 'nonexistent'
+					? m.compose_invalid_timezone_time()
+					: m.calendar_past_date();
 			return;
 		}
+		const { scheduledAt } = resolved;
 		busy = true;
 		error = '';
 		try {
@@ -100,6 +111,7 @@
 					disabled={busy}
 				/>
 			</div>
+			<p class="text-xs text-muted-foreground">{m.common_timezone()} · {timeZone}</p>
 			{#if error}<InlineNotice tone="error" message={error} />{/if}
 			<Dialog.Footer class="gap-2">
 				<Button type="button" variant="ghost" disabled={busy} onclick={() => (open = false)}

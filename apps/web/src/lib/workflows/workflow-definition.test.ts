@@ -288,3 +288,13 @@ it('starts scheduled drafts without placeholders for missing source content', ()
 		digest?.definition.steps?.find((step) => step.kind === 'create_draft')?.inputs.title
 	).toBeUndefined();
 });
+
+it('keeps the scheduled content prompt to fields a scheduled trigger provides', () => {
+	const weekly = templates().find((template) => template.id === 'weekly')!.definition;
+	const messages = workflowIssues(weekly, { id: '', published_at: '' }).map(
+		(issue) => issue.message
+	);
+	expect(messages.filter((message) => message.includes('source.'))).toEqual([]);
+	const write = weekly.steps?.find((step) => step.kind === 'ai_text');
+	expect(String(write?.inputs.instructions?.literal ?? '')).not.toMatch(/update/i);
+});

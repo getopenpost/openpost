@@ -12,6 +12,9 @@ import {
 import AxeBuilder from "@axe-core/playwright";
 
 test.describe("destination order", () => {
+  // Route the mocked capability request through Playwright on every navigation.
+  test.use({ serviceWorkers: "block" });
+
   test("composer destination order survives edits, reload and inventory return", async ({
     page,
     request,

@@ -1,5 +1,6 @@
+import { parseDate } from '@internationalized/date';
 import { describe, expect, it } from 'vitest';
-import { canDropDraft, defaultDraftTime } from './draft-plan';
+import { canDropDraft, defaultDraftTime, draftScheduleAt } from './draft-plan';
 
 describe('defaultDraftTime', () => {
 	it('uses 09:00 for an undated draft dropped on a future day', () => {
@@ -21,6 +22,37 @@ describe('defaultDraftTime', () => {
 
 	it('returns no time when today has no slot left', () => {
 		expect(defaultDraftTime('2026-12-13', '2026-12-13', 23 * 60 + 50)).toBe('');
+	});
+});
+
+describe('draftScheduleAt', () => {
+	const now = Date.parse('2026-03-20T12:00:00Z');
+
+	it('reports a future time skipped by daylight saving as nonexistent, not past', () => {
+		expect(draftScheduleAt(parseDate('2026-03-29'), '01:30', 'Europe/Lisbon', now)).toEqual({
+			error: 'nonexistent'
+		});
+		expect(draftScheduleAt(parseDate('2026-03-08'), '02:30', 'America/New_York', now)).toEqual({
+			error: 'nonexistent'
+		});
+	});
+
+	it('reports an existing time that already passed as past', () => {
+		expect(draftScheduleAt(parseDate('2026-03-20'), '11:00', 'Europe/Lisbon', now)).toEqual({
+			error: 'past'
+		});
+	});
+
+	it('reports past when no time is left today', () => {
+		expect(draftScheduleAt(parseDate('2026-03-20'), '', 'Europe/Lisbon', now)).toEqual({
+			error: 'past'
+		});
+	});
+
+	it('returns the instant for a valid future time', () => {
+		expect(draftScheduleAt(parseDate('2026-03-29'), '10:30', 'Europe/Lisbon', now)).toEqual({
+			scheduledAt: '2026-03-29T09:30:00.000Z'
+		});
 	});
 });
 

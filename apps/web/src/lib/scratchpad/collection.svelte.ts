@@ -42,10 +42,15 @@ export function createCollection(workspace: () => string) {
 			m.scratchpad_untitled()
 		);
 	}
+	// Calendar already shows timed drafts in their own slots. Keep any earlier
+	// idea date in Create without showing the same draft twice on Calendar.
 	const byDay = $derived.by(() => {
+		const timed = new Set(
+			(posts.data ?? []).filter((post) => post.scheduled_at).map((post) => post.id)
+		);
 		const days = new Map<string, ScratchpadItem[]>();
 		for (const item of planning) {
-			if (!item.planned_date) continue;
+			if (!item.planned_date || (item.publication_id && timed.has(item.publication_id))) continue;
 			const group = days.get(item.planned_date) ?? [];
 			group.push(item);
 			days.set(item.planned_date, group);
@@ -64,6 +69,9 @@ export function createCollection(workspace: () => string) {
 		},
 		get planning() {
 			return planning;
+		},
+		get allDrafts() {
+			return posts.data ?? [];
 		},
 		get drafts() {
 			return drafts;

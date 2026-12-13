@@ -346,7 +346,7 @@ test.describe("post imports", () => {
   });
 });
 
-test("check publishing access and reconnect a Bluesky account without removing it", async ({
+test("automatically detect lost publishing access and reconnect a Bluesky account without removing it", async ({
   page,
   request,
 }) => {
@@ -356,14 +356,18 @@ test("check publishing access and reconnect a Bluesky account without removing i
   execute(`INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active)
     VALUES ('${account}','${workspace.id}','launch','bluesky','${account}','studio.bsky.social','\\x00',true)`);
   await authenticatePage(page, token);
+  const checks: string[] = [];
+  page.on("request", (req) => {
+    const url = new URL(req.url());
+    if (/\/(provider-readiness|capabilities\/resolve)$/.test(url.pathname))
+      checks.push(url.pathname);
+  });
   await page.goto("/accounts");
   const card = page.getByTestId(`account-card-${account}`);
   await expect(card).toBeVisible();
-  await expect(card.getByRole("button", { name: "Check publishing access" })).toBeVisible({
-    timeout: 3000,
-  });
-  await card.getByRole("button", { name: "Check publishing access" }).click();
+  await expect(card.getByRole("button", { name: "Check publishing access" })).toHaveCount(0);
   await expect(card).toContainText("Reconnect this Bluesky account");
+  expect(checks).toEqual(["/api/v1/provider-readiness"]);
   if (process.env.OPENPOST_CAPTURE_LINKS)
     await page.screenshot({
       path: "tmp/links-ux-mockups/account-recovery.png",
@@ -371,4 +375,87 @@ test("check publishing access and reconnect a Bluesky account without removing i
     });
   await card.getByRole("button", { name: "Reconnect account" }).click();
   await expect(page.getByRole("dialog").getByLabel("Handle")).toHaveValue("studio.bsky.social");
+});
+
+test("a draft publishing warning leads directly to the correct account repair", async ({
+  page,
+  request,
+}) => {
+  const { token } = await registerUser(request, `repair-draft-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, token, "Launch studio");
+  const account = randomUUID();
+  execute(`INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active)
+    VALUES ('${account}','${workspace.id}','launch','bluesky','${account}','studio.bsky.social','\\x00',true)`);
+  const post = await createPublication(request, token, workspace.id, "Friday workshop", {
+    renditions: [{ social_account_id: account }],
+  });
+  await authenticatePage(page, token);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(`/publications/${post.id}?workspace_id=${workspace.id}`);
+  await page.getByTestId("composer-validation-control").click();
+  const recovery = page.getByRole("link", {
+    name: /studio.bsky.social.*Open account to reconnect/,
+  });
+  await expect(recovery).toBeVisible({ timeout: 5000 });
+  await recovery.click();
+  const drawer = page.getByTestId("account-settings-drawer");
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("button", { name: "Reconnect account" }).click();
+  await expect(page.getByRole("dialog").getByLabel("Handle")).toHaveValue("studio.bsky.social");
+});
+
+test("platform grid separates sign-in from instance administration", async ({ page, request }) => {
+  const email = `platforms-${randomUUID()}@example.com`;
+  const { token } = await registerUser(request, email);
+  execute(`UPDATE users SET is_admin = TRUE WHERE email = '${email}'`);
+  await createWorkspace(request, token, "Launch studio");
+  await authenticatePage(page, token);
+  await page.setViewportSize({ width: 1280, height: 840 });
+  await page.goto("/accounts");
+  const list = page.getByTestId("provider-list");
+  await expect(list).toBeVisible();
+  await expect(page.getByRole("button", { name: /Set up Zernio|Manage Zernio/ })).toHaveCount(0);
+  await expect(page.getByPlaceholder("Search platforms")).toHaveCount(0);
+  const cards = list.locator(":scope > li");
+  const top = await cards.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
+  expect(top.filter((t) => t === top[0])).toHaveLength(2);
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect.poll(() => list.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    if (process.env.OPENPOST_CAPTURE_LINKS)
+      await page.screenshot({
+        path: `tmp/ux-review/accounts-${width}.png`,
+        animations: "disabled",
+      });
+  }
+  await page.setViewportSize({ width: 1280, height: 840 });
+  await page.goto("/settings?tab=configuration");
+  await page.getByRole("tab", { name: "Provider apps" }).click();
+  const setup = page.getByRole("button", { name: "Set up Zernio" });
+  await expect(setup).toBeVisible();
+  if (process.env.OPENPOST_CAPTURE_LINKS)
+    await page.screenshot({ path: "tmp/ux-review/provider-apps.png", animations: "disabled" });
+  await setup.click();
+  await expect(page.getByRole("dialog").getByLabel("Zernio API key")).toBeVisible();
+});
+
+test("queue email reminders stay off when delivery is unavailable", async ({ page, request }) => {
+  const { token } = await registerUser(request, `quiet-email-${randomUUID()}@example.com`);
+  await createWorkspace(request, token, "Quiet inbox");
+  await authenticatePage(page, token);
+  await page.route("**/api/v1/notifications/preferences", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), email_available: false } });
+  });
+  await page.goto("/inbox/notifications?status=all");
+  await expect(
+    page.getByRole("heading", { name: "No notifications match this filter" }),
+  ).toBeVisible();
+  await page.goto("/settings?tab=notifications");
+  await expect(
+    page.getByRole("checkbox", { name: "Email me when the queue is running low" }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("checkbox", { name: "Email me when the queue is empty" }),
+  ).toBeDisabled();
 });

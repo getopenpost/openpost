@@ -72,7 +72,8 @@
 				.filter((project) => !project.trashed_at)
 				.map((project) => ({
 					key: `video:${project.id}`,
-					href: resolveAppPath(`/video-editor/${project.id}`),
+					// Video summaries come from the server, so these are cloud projects.
+					href: resolveAppPath(`/video-editor/${encodeURIComponent(project.id)}?storage=cloud`),
 					title: project.name,
 					kind: m.common_video(),
 					icon: 'video' as const,
@@ -83,7 +84,7 @@
 				href: resolveAppPath(`/templates/${design.id}`),
 				title: design.title,
 				kind: m.common_template(),
-				icon: 'editors' as const,
+				icon: 'layout' as const,
 				updatedAt: design.updated_at
 			}))
 		];
@@ -142,18 +143,48 @@
 	<title>{m.nav_studio()} · {appBranding.profile.display_name}</title>
 </svelte:head>
 
-{#snippet tools(heading: string, items: StudioTool[])}
-	<section class="space-y-3">
-		<h2 class="text-sm font-semibold">{heading}</h2>
-		<ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-			{#each items as tool (tool.href)}
+{#snippet createSection()}
+	<section class="space-y-3" aria-labelledby="studio-create">
+		<h2 id="studio-create" class="text-sm font-semibold">{m.common_create()}</h2>
+		<ul class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+			{#each createTools as tool (tool.href)}
 				<li>
 					<a
 						href={resolveAppPath(tool.href)}
-						class="flex h-full min-h-14 items-center gap-3 rounded-lg border bg-card px-3 py-3 transition-colors hover:bg-card-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+						class="group flex h-full min-h-24 flex-col justify-between gap-3 rounded-lg border bg-card p-3 transition-colors hover:bg-card-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 					>
-						<ThemeIcon role={tool.icon} class="size-5 shrink-0 text-muted-foreground" />
-						<span class="min-w-0 truncate text-sm font-semibold">{tool.title}</span>
+						<span class="flex size-9 items-center justify-center rounded-md bg-muted">
+							<ThemeIcon role={tool.icon} class="size-5 text-foreground" />
+						</span>
+						<span class="flex items-center justify-between gap-2">
+							<span class="min-w-0 truncate text-sm font-semibold">{tool.title}</span>
+							<ThemeIcon
+								role="arrow-right"
+								class="size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+							/>
+						</span>
+					</a>
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/snippet}
+
+{#snippet librarySection()}
+	<section class="space-y-3" aria-labelledby="studio-library">
+		<h2 id="studio-library" class="text-sm font-semibold">{m.studio_group_library()}</h2>
+		<ul class="grid overflow-hidden rounded-lg border bg-card sm:grid-cols-2 lg:grid-cols-4">
+			{#each libraryTools as tool (tool.href)}
+				<li class="border-b last:border-b-0 sm:border-b-0">
+					<a
+						href={resolveAppPath(tool.href)}
+						class="flex min-h-11 items-center gap-2.5 px-3 py-2.5 text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+					>
+						<ThemeIcon role={tool.icon} class="size-4 shrink-0" />
+						<span class="min-w-0 flex-1 truncate text-sm font-medium text-foreground"
+							>{tool.title}</span
+						>
+						<ThemeIcon role="chevron-right" class="size-4 shrink-0" />
 					</a>
 				</li>
 			{/each}
@@ -163,6 +194,7 @@
 
 <PageContainer title={m.nav_studio()} themeIconRole="editors">
 	<div class="space-y-8">
+		{@render createSection()}
 		{#if recent.length > 0}
 			<section class="space-y-3" aria-labelledby="studio-recent">
 				<h2 id="studio-recent" class="text-sm font-semibold">{m.studio_recent()}</h2>
@@ -174,7 +206,7 @@
 								class="group block overflow-hidden rounded-lg border bg-card transition-colors hover:bg-card-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 							>
 								<span
-									class="flex aspect-[4/3] items-center justify-center overflow-hidden bg-muted"
+									class="flex aspect-[4/3] items-center justify-center overflow-hidden border-b bg-muted"
 								>
 									{#if item.previewMediaID}
 										<img
@@ -189,8 +221,9 @@
 								</span>
 								<span class="block p-2.5">
 									<span class="block truncate text-sm font-medium" dir="auto">{item.title}</span>
-									<span class="mt-0.5 block truncate text-xs text-muted-foreground">
-										{item.kind} · {formatRelativeTime(item.updatedAt)}
+									<span class="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+										<ThemeIcon role={item.icon} class="size-3.5 shrink-0" />
+										<span class="truncate">{item.kind} · {formatRelativeTime(item.updatedAt)}</span>
 									</span>
 								</span>
 							</a>
@@ -199,7 +232,6 @@
 				</ul>
 			</section>
 		{/if}
-		{@render tools(m.common_create(), createTools)}
-		{@render tools(m.studio_group_library(), libraryTools)}
+		{@render librarySection()}
 	</div>
 </PageContainer>

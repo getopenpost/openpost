@@ -290,7 +290,9 @@
 	{#if inbox.initialized && inbox.items.length === 0}
 		<EmptyState
 			themeIconRole="notification"
-			title={m.common_you_re_all_caught_up()}
+			title={readFilter === 'unread'
+				? m.common_you_re_all_caught_up()
+				: m.notifications_no_results_title()}
 			variant="muted"
 		/>
 	{:else if inbox.items.length > 0}

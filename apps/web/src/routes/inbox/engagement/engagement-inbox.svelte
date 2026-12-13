@@ -34,7 +34,7 @@
 	import { formatActivityTime, formatFullTimestamp } from '#lib/relative-time.ts';
 	import {
 		isSubmitShortcut,
-		orderTriageThread,
+		groupTriageItems,
 		replyCharacterLimit,
 		triageCommand
 	} from '#lib/inbox-triage.ts';
@@ -96,10 +96,7 @@
 	// since people usually flag a question while reading it.
 	const followUpOnly = $derived(page.url.searchParams.get('view') === FOLLOW_UP_VIEW);
 	let mainFilters = $state.raw(initialInboxFilters);
-	let followUpUnread = $state(false);
-	const filters = $derived(
-		followUpOnly ? { ...mainFilters, unreadOnly: followUpUnread } : mainFilters
-	);
+	const filters = $derived(followUpOnly ? { ...mainFilters, unreadOnly: false } : mainFilters);
 	const {
 		platform: platformFilter,
 		accountId: accountFilter,
@@ -293,33 +290,12 @@
 				};
 			})
 	);
-	const groupedItems = $derived.by(() => {
-		const groups = new SvelteMap<
-			string,
-			{ key: string; items: EngagementItem[]; newest: number }
-		>();
-		for (const item of items) {
-			const key =
-				item.rendition_id ||
-				`${item.social_account_id}:${item.kind || 'comment'}:${item.conversation_remote_id || item.subject?.remote_id || item.id}`;
-			const group = groups.get(key) ?? {
-				key,
-				items: [],
-				newest: 0
-			};
-			group.items.push(item);
-			group.newest = Math.max(
-				group.newest,
-				new Date(item.remote_created_at || item.created_at).getTime() || 0
-			);
-			groups.set(key, group);
-		}
-		return [...groups.values()]
-			.map((group) => ({ ...group, items: orderTriageThread(group.items) }))
-			.toSorted((left, right) => right.newest - left.newest);
-	});
-	/** The rows in reading order, which j and k walk. */
-	const triageOrder = $derived(groupedItems.flatMap((group) => group.items));
+	// Group only known OpenPost publications. Keep remote IDs and reply trees
+	// local to a single destination, even when two networks reuse an ID.
+	const groupedItems = $derived(groupTriageItems(items));
+	const triageOrder = $derived(
+		groupedItems.flatMap((group) => group.threads.flatMap((thread) => thread.items))
+	);
 	const publicationOptions = $derived.by(() => {
 		const options = publications.map((publication) => ({
 			value: publication.id,
@@ -359,18 +335,16 @@
 
 	function changeFilters(next: InboxFilters) {
 		if (next.search !== filters.search) searchInbox(next.search.trim());
-		if (followUpOnly) {
-			followUpUnread = next.unreadOnly;
-			mainFilters = { ...next, unreadOnly: mainFilters.unreadOnly };
-		} else mainFilters = next;
+		mainFilters = followUpOnly ? { ...next, unreadOnly: mainFilters.unreadOnly } : next;
 	}
 
-	function showFollowUps(next: boolean) {
+	function selectView(view: 'unread' | 'all' | 'follow-up') {
+		if (view !== 'follow-up') mainFilters = { ...mainFilters, unreadOnly: view === 'unread' };
+		if (followUpOnly === (view === 'follow-up')) return;
 		const url = new URL(page.url.href);
-		if (next) url.searchParams.set('view', FOLLOW_UP_VIEW);
+		if (view === 'follow-up') url.searchParams.set('view', FOLLOW_UP_VIEW);
 		else url.searchParams.delete('view');
-		if (next) followUpUnread = false;
-		void goto(url, { replaceState: true });
+		void goto(url, { replace: true, reset: false });
 	}
 
 	function selectPublication(value: string) {
@@ -448,6 +422,18 @@
 	) {
 		const view = scope ?? captureEngagementMutationView(item.id, unreadOnly);
 		if (!view.workspaceID || (!scope && engagementAllDisabled)) return false;
+		const trigger = document.activeElement;
+		const restoreFocus =
+			announce && !scope && state.archived === undefined && rowElement(item.id)?.contains(trigger);
+		const index = triageOrder.findIndex((entry) => entry.id === item.id);
+		const focusTarget = restoreFocus ? trigger : null;
+		// Undo runs from a toast that disappears on click; bring the keyboard back to the item.
+		const undo = (next: typeof state) => () =>
+			void setState(item, next, false).then(async (done) => {
+				if (!done) return;
+				await engagementQuery.refetch();
+				await restoreFocusNear(view, item.id, focusTarget, index);
+			});
 		const managesBusyState = scope === undefined;
 		const requestSequence = managesBusyState ? ++actionRequestSequence : 0;
 		if (managesBusyState && viewGuard.isCurrent(view)) actionInFlight = item.id;
@@ -517,25 +503,53 @@
 								? m.engagement_follow_up_flagged()
 								: followUpState === false
 									? m.engagement_follow_up_cleared()
-									: m.engagement_read_success(),
+									: state.read === false
+										? m.engagement_unread_success()
+										: m.engagement_read_success(),
 					'success',
 					archivedState !== undefined
-						? () =>
-								void setState(item, { archived: !archivedState }, false).then(
-									() => void engagementQuery.refetch()
-								)
+						? undo({ archived: !archivedState })
 						: followUpState !== undefined
-							? () =>
-									void setState(item, { follow_up: !followUpState }, false).then(
-										() => void engagementQuery.refetch()
-									)
-							: undefined
+							? undo({ follow_up: !followUpState })
+							: state.read !== undefined
+								? undo({ read: !state.read })
+								: undefined
 				);
 			}
 			return true;
 		} finally {
 			if (managesBusyState && requestSequence === actionRequestSequence) actionInFlight = '';
+			if (restoreFocus) await restoreFocusNear(view, item.id, trigger, index);
 		}
+	}
+
+	/**
+	 * Returns focus to the item, or where it used to be, once an action removed what held it.
+	 * Leaves focus alone when the person moved it or switched filters or Workspaces meanwhile.
+	 */
+	async function restoreFocusNear(
+		view: EngagementMutationScope,
+		itemId: string,
+		trigger: Element | null,
+		index: number
+	) {
+		await tick();
+		const active = document.activeElement;
+		const focusLost =
+			!active || active === document.body || Boolean(active.closest('[data-removed="true"]'));
+		if (!focusLost || !viewGuard.isCurrent(view)) return;
+		if (trigger instanceof HTMLElement && trigger.isConnected) {
+			trigger.focus({ preventScroll: true });
+			return;
+		}
+		const next = triageOrder.some((entry) => entry.id === itemId)
+			? itemId
+			: (triageOrder[index] ?? triageOrder[index - 1])?.id;
+		if (next) focusRow(next);
+		else
+			document
+				.querySelector<HTMLElement>('[data-testid="inbox-read-switch"] [aria-pressed="true"]')
+				?.focus();
 	}
 
 	async function queueAction(item: EngagementItem, action: ProviderAction, announce = true) {
@@ -750,9 +764,11 @@
 		replyItemId = item.id;
 		activeItemId = item.id;
 		replyBody = item.subject?.review?.owner_reply?.text ?? '';
-		void tick().then(() =>
-			rowElement(item.id)?.querySelector<HTMLTextAreaElement>('textarea')?.focus()
-		);
+		void tick().then(() => {
+			const textarea = rowElement(item.id)?.querySelector<HTMLTextAreaElement>('textarea');
+			textarea?.focus({ preventScroll: true });
+			textarea?.form?.scrollIntoView({ block: 'nearest' });
+		});
 	}
 
 	/** Archiving removes a row; keep the keyboard on the next one. */
@@ -881,7 +897,9 @@
 					? m.common_mentions()
 					: count > 1
 						? m.engagement_comment_count({ count })
-						: '';
+						: firstItem.kind === 'comment' && firstItem.publication_id
+							? m.engagement_one_comment()
+							: '';
 		return [name, getPlatformName(firstItem.platform), activity].filter(Boolean).join(' · ');
 	}
 
@@ -1034,7 +1052,7 @@
 			{platformOptions}
 			{filters}
 			onchange={changeFilters}
-			followUp={{ active: followUpOnly, onchange: showFollowUps }}
+			followUp={{ active: followUpOnly, onchange: selectView }}
 			active={kindFilter === 'comment' ? 'comments' : kindFilter === 'review' ? 'reviews' : 'all'}
 			postFiltered={Boolean(publicationFilter)}
 		>
@@ -1110,10 +1128,7 @@
 					title={m.engagement_follow_up_empty_title()}
 					description={m.engagement_follow_up_empty_description()}
 					actionLabel={m.engagement_follow_up_show_all()}
-					onAction={() => {
-						mainFilters = { ...mainFilters, unreadOnly: false };
-						showFollowUps(false);
-					}}
+					onAction={() => selectView('all')}
 					variant="muted"
 				/>
 			{:else if unreadOnly}
@@ -1128,62 +1143,72 @@
 				<EmptyState themeIconRole="communications" title={emptyTitle} variant="muted" />
 			{/if}
 		{:else if items.length > 0}
-			<div
-				class="space-y-3 transition-opacity"
-				class:opacity-70={loading}
-				aria-busy={loading || loadingMore}
-			>
+			<div class="space-y-3" aria-busy={loading || loadingMore}>
 				{#each groupedItems as group (group.key)}
-					{@const firstItem = group.items[0]}
-					{@const groupAccount = accountFor(firstItem)}
-					<section
-						class="overflow-hidden rounded-lg border bg-card"
-						aria-label={firstItem.publication_title || undefined}
-					>
-						<header class="flex items-center gap-3 border-b px-3 py-2 sm:px-4">
-							<SocialAccountAvatar
-								name={groupAccount
-									? accountName(groupAccount)
-									: getPlatformName(firstItem.platform)}
-								platform={firstItem.platform}
-								avatarUrl={groupAccount?.account_avatar_url}
-								size="sm"
-								class="shrink-0"
-							/>
-							<div class="min-w-0 flex-1">
-								<h2 class="truncate text-sm font-medium">
-									{firstItem.publication_title ||
-										firstItem.publication_excerpt ||
-										(firstItem.kind === 'review'
-											? m.engagement_review_context()
-											: firstItem.kind === 'mention'
-												? m.engagement_mention_context()
-												: m.common_untitled_post())}
-								</h2>
-								<p class="truncate text-xs text-muted-foreground">
-									<bdi>{groupMeta(firstItem, group.items.length)}</bdi>
-								</p>
+					{@const main = group.threads[0].items[0]}
+					{@const title =
+						main.publication_title ||
+						main.publication_excerpt ||
+						(main.kind === 'review'
+							? m.engagement_review_context()
+							: main.kind === 'mention'
+								? m.engagement_mention_context()
+								: m.common_untitled_post())}
+					{@const multiple = group.threads.length > 1}
+					<section class="divide-y overflow-hidden rounded-lg border bg-card" aria-label={title}>
+						{#if multiple}
+							<h2 class="px-3 py-3 text-sm font-semibold break-words sm:px-4">
+								<bdi>{title}</bdi>
+							</h2>
+						{/if}
+						{#each group.threads as thread (thread.key)}
+							{@const firstItem = thread.items[0]}
+							{@const groupAccount = accountFor(firstItem)}
+							<div>
+								<header class="flex items-center gap-3 border-b px-3 py-2 sm:px-4">
+									<SocialAccountAvatar
+										name={groupAccount
+											? accountName(groupAccount)
+											: getPlatformName(firstItem.platform)}
+										platform={firstItem.platform}
+										avatarUrl={groupAccount?.account_avatar_url}
+										size="sm"
+										class="shrink-0"
+									/>
+									<div class="min-w-0 flex-1">
+										{#if !multiple}
+											<h2 class="truncate text-sm font-semibold"><bdi>{title}</bdi></h2>
+										{/if}
+										<p
+											class={multiple
+												? 'text-sm font-medium text-balance break-words'
+												: 'text-xs break-words text-muted-foreground'}
+										>
+											<bdi>{groupMeta(firstItem, thread.items.length)}</bdi>
+										</p>
+									</div>
+									{#if firstItem.provider_post_url}
+										<Button
+											href={firstItem.provider_post_url}
+											target="_blank"
+											rel="noreferrer"
+											variant="ghost"
+											size="icon-sm"
+											aria-label={m.engagement_open_provider({
+												platform: getPlatformName(firstItem.platform)
+											})}
+										>
+											<ThemeIcon role="external-link" class="size-4" />
+										</Button>
+									{/if}
+								</header>
+								<div class="divide-y">
+									{#each thread.items as item (item.id)}
+										{@render engagementRow(item, thread.items)}
+									{/each}
+								</div>
 							</div>
-							{#if firstItem.provider_post_url}
-								<Button
-									href={firstItem.provider_post_url}
-									target="_blank"
-									rel="noreferrer"
-									variant="ghost"
-									size="icon-sm"
-									aria-label={m.engagement_open_provider({
-										platform: getPlatformName(firstItem.platform)
-									})}
-								>
-									<ThemeIcon role="external-link" class="size-4" />
-								</Button>
-							{/if}
-						</header>
-						<div class="divide-y">
-							{#each group.items as item (item.id)}
-								{@render engagementRow(item, group.items)}
-							{/each}
-						</div>
+						{/each}
 					</section>
 				{/each}
 			</div>
@@ -1206,6 +1231,7 @@
 
 {#snippet engagementRow(item: EngagementItem, siblings: EngagementItem[])}
 	{@const isRead = hasTimestamp(item.read_at)}
+	{@const readAction = isRead ? m.engagement_mark_unread() : m.notifications_mark_read()}
 	{@const isDeleted = hasTimestamp(item.deleted_at)}
 	{@const isActive = activeItemId === item.id}
 	{@const isChild = siblings.some((candidate) => candidate.remote_id === item.parent_remote_id)}
@@ -1248,48 +1274,52 @@
 			{/if}
 		</div>
 		<div class="min-w-0 flex-1">
-			<div class="flex min-h-8 min-w-0 items-center gap-x-2">
-				<h3 class={['truncate text-sm', isRead ? 'font-medium' : 'font-semibold']}>
-					{authorLabel(item)}
-				</h3>
-				{#if item.author_handle && item.author_handle !== authorLabel(item)}
-					<span class="hidden truncate text-xs text-muted-foreground sm:inline">
-						{item.author_handle}
-					</span>
-				{/if}
-				<!-- Phones show the time under the text so the author's name keeps its room. -->
-				<Tip label={formatFullTimestamp(time)}>
-					{#snippet trigger(tipProps)}
-						<time
-							{...tipProps}
-							tabindex="-1"
-							datetime={time}
-							class="hidden shrink-0 text-xs text-muted-foreground sm:inline"
-						>
-							{formatActivityTime(time, clock.ms)}
-						</time>
-					{/snippet}
-				</Tip>
-				{#if hasTimestamp(item.edited_at) && !isDeleted}
-					<span class="shrink-0 text-xs text-muted-foreground">{m.engagement_edited()}</span>
-				{/if}
-				{#if followUp}
-					<span
-						class="shrink-0 rounded-sm bg-primary/10 px-1.5 text-xs font-medium text-primary"
-						data-testid="engagement-follow-up-badge">{m.engagement_follow_up_filter()}</span
+			<div class="grid min-w-0 grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-2">
+				<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:min-h-8 sm:flex-nowrap">
+					<h3
+						class={[
+							'min-w-0 truncate text-sm max-sm:flex-auto',
+							isRead ? 'font-medium' : 'font-semibold'
+						]}
 					>
-				{/if}
+						{authorLabel(item)}
+					</h3>
+					{#if item.author_handle && item.author_handle !== authorLabel(item)}
+						<span class="hidden truncate text-xs text-muted-foreground sm:inline">
+							{item.author_handle}
+						</span>
+					{/if}
+					<Tip label={formatFullTimestamp(time)}>
+						{#snippet trigger(tipProps)}
+							<time
+								{...tipProps}
+								tabindex="-1"
+								datetime={time}
+								class="shrink-0 text-xs text-muted-foreground"
+							>
+								{formatActivityTime(time, clock.ms)}
+							</time>
+						{/snippet}
+					</Tip>
+					{#if hasTimestamp(item.edited_at) && !isDeleted}
+						<span class="shrink-0 text-xs text-muted-foreground">{m.engagement_edited()}</span>
+					{/if}
+					{#if followUp}
+						<span
+							class="shrink-0 rounded-sm bg-primary/10 px-1.5 text-xs font-medium text-primary"
+							data-testid="engagement-follow-up-badge">{m.engagement_follow_up_filter()}</span
+						>
+					{/if}
+				</div>
+				<!-- Row actions stay visible so touch and keyboard users never need hover to find them. -->
 				<div
-					class={[
-						'ms-auto flex shrink-0 items-center gap-0.5 transition-opacity motion-reduce:transition-none',
-						'sm:opacity-80 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100 sm:has-[[data-state=open]]:opacity-100 [@media(pointer:coarse)]:opacity-100',
-						isActive && 'sm:opacity-100'
-					]}
+					class="flex flex-wrap items-center gap-0.5 max-sm:row-start-3 sm:col-start-2 sm:row-start-1 sm:flex-nowrap"
 				>
 					{#if item.can_reply && !isDeleted}
 						<Button
 							variant="ghost"
 							size="sm"
+							class="max-sm:min-w-11"
 							aria-keyshortcuts="r"
 							aria-label={m.engagement_reply()}
 							aria-expanded={replyItemId === item.id}
@@ -1300,6 +1330,22 @@
 							>
 						</Button>
 					{/if}
+
+					<Tip label={readAction}>
+						{#snippet trigger(tipProps)}
+							<Button
+								{...tipProps}
+								variant="ghost"
+								size="icon-sm"
+								aria-label={readAction}
+								disabled={engagementAllDisabled || actionInFlight === item.id}
+								data-testid={`engagement-mark-read-${item.id}`}
+								onclick={() => void setState(item, { read: !isRead })}
+							>
+								<ThemeIcon role={isRead ? 'mail' : 'check'} class="size-4" />
+							</Button>
+						{/snippet}
+					</Tip>
 					<Tip label={followUp ? m.engagement_follow_up_clear() : m.engagement_follow_up_flag()}>
 						{#snippet trigger(tipProps)}
 							<Button
@@ -1348,15 +1394,6 @@
 							{/snippet}
 						</DropdownMenu.Trigger>
 						<DropdownMenu.Content align="end" class="w-56">
-							{#if !isRead}
-								<DropdownMenu.Item
-									class="min-h-9"
-									disabled={actionInFlight === item.id}
-									onSelect={() => void setState(item, { read: true })}
-								>
-									<ThemeIcon role="check" class="size-4" />{m.notifications_mark_read()}
-								</DropdownMenu.Item>
-							{/if}
 							<DropdownMenu.Item
 								class="min-h-9"
 								disabled={actionInFlight === item.id}
@@ -1424,59 +1461,48 @@
 						</DropdownMenu.Content>
 					</DropdownMenu.Root>
 				</div>
-			</div>
-			{#if isDeleted}
-				<p class="text-sm text-muted-foreground italic">{m.engagement_deleted_item()}</p>
-			{:else}
-				{#if item.body.trim()}
-					<p
-						dir="auto"
-						class={[
-							'max-w-3xl text-sm leading-6 break-words whitespace-pre-wrap',
-							!isActive && 'line-clamp-3',
-							isRead && 'text-foreground/80'
-						]}
-					>
-						{item.body}
-					</p>
-				{:else if attachments.length === 0}
-					<p class="text-sm text-muted-foreground">
-						{item.kind === 'review'
-							? m.engagement_rating_only()
-							: m.engagement_empty_reply_content()}
-					</p>
-				{/if}
-				{#if attachments.length}
-					<div class="mt-2 flex flex-wrap gap-2">
-						{#each attachments as attachment, index (`${attachment.url}:${index}`)}
-							<Button
-								href={attachment.url || attachment.thumbnail}
-								target="_blank"
-								rel="noreferrer"
-								variant="outline"
-								size="sm"
+				<div class="col-span-full min-w-0">
+					{#if isDeleted}
+						<p class="text-sm text-muted-foreground italic">{m.engagement_deleted_item()}</p>
+					{:else}
+						{#if item.body.trim()}
+							<p
+								dir="auto"
+								class={[
+									'max-w-3xl text-sm leading-6 break-words whitespace-pre-wrap',
+									!isActive && 'line-clamp-3',
+									'text-foreground'
+								]}
 							>
-								<ThemeIcon role="external-link" class="size-4" />
-								{attachment.name || m.engagement_open_attachment()}
-							</Button>
-						{/each}
-					</div>
-				{/if}
-			{/if}
+								{item.body}
+							</p>
+						{:else if attachments.length === 0}
+							<p class="text-sm text-muted-foreground">
+								{item.kind === 'review'
+									? m.engagement_rating_only()
+									: m.engagement_empty_reply_content()}
+							</p>
+						{/if}
+						{#if attachments.length}
+							<div class="mt-2 flex flex-wrap gap-2">
+								{#each attachments as attachment, index (`${attachment.url}:${index}`)}
+									<Button
+										href={attachment.url || attachment.thumbnail}
+										target="_blank"
+										rel="noreferrer"
+										variant="outline"
+										size="sm"
+									>
+										<ThemeIcon role="external-link" class="size-4" />
+										{attachment.name || m.engagement_open_attachment()}
+									</Button>
+								{/each}
+							</div>
+						{/if}
+					{/if}
+				</div>
+			</div>
 
-			<Tip label={formatFullTimestamp(time)}>
-				{#snippet trigger(tipProps)}
-					<time
-						{...tipProps}
-						tabindex="-1"
-						datetime={time}
-						class="mt-1 block text-xs text-muted-foreground sm:hidden"
-						aria-hidden="true"
-					>
-						{formatActivityTime(time, clock.ms)}
-					</time>
-				{/snippet}
-			</Tip>
 			{#if replied || sentReply}
 				<div class="mt-2 border-s-2 border-primary/40 ps-3" data-testid="engagement-reply-state">
 					<p class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
@@ -1515,7 +1541,7 @@
 
 			{#if replyItemId === item.id}
 				<form
-					class="mt-2 grid gap-2"
+					class="mt-2 grid scroll-mb-20 gap-2 sm:scroll-mb-2"
 					onsubmit={(event) => {
 						event.preventDefault();
 						if (replyCanSend(item)) void queueAction(item, 'reply');

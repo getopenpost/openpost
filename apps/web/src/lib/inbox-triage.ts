@@ -97,3 +97,39 @@ export function orderTriageThread<T extends ThreadItem>(source: readonly T[]): T
 	for (const item of source) if (!seen.has(item.id)) ordered.push(item);
 	return ordered;
 }
+
+interface InboxItem extends ThreadItem {
+	social_account_id: string;
+	rendition_id?: string;
+	publication_id?: string;
+	conversation_remote_id: string;
+	kind?: string;
+	subject?: { remote_id?: string };
+}
+
+function threadKey(item: InboxItem): string {
+	return item.rendition_id
+		? 'variant:' + item.rendition_id
+		: JSON.stringify([
+				item.social_account_id,
+				item.kind || 'comment',
+				item.conversation_remote_id || item.subject?.remote_id || item.id
+			]);
+}
+
+export function groupTriageItems<T extends InboxItem>(items: readonly T[]) {
+	const byPost = Map.groupBy(items, (item) =>
+		item.publication_id ? 'post:' + item.publication_id : threadKey(item)
+	);
+	return Array.from(byPost, ([key, post]) => {
+		const threads = Array.from(
+			Map.groupBy(post, (item) => threadKey(item)),
+			([key, comments]) => ({
+				key,
+				items: orderTriageThread(comments),
+				newest: Math.max(...comments.map(time))
+			})
+		).sort((a, b) => b.newest - a.newest);
+		return { key, threads, newest: threads[0].newest };
+	}).sort((a, b) => b.newest - a.newest);
+}

@@ -3,18 +3,24 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
 
-	/** The read state an Inbox list shows. It sits beside search so the current view is never hidden in a popover. */
-	let { unreadOnly, onchange }: { unreadOnly: boolean; onchange: (unreadOnly: boolean) => void } =
-		$props();
+	type View = 'unread' | 'all' | 'follow-up';
+	let {
+		view,
+		includeFollowUp,
+		onchange
+	}: { view: View; includeFollowUp: boolean; onchange: (view: View) => void } = $props();
 
 	const options = $derived([
-		{ value: true, label: m.inbox_read_filter_unread() },
-		{ value: false, label: m.common_all() }
-	]);
+		{ value: 'unread', label: m.inbox_read_filter_unread() },
+		{ value: 'all', label: m.common_all() },
+		...(includeFollowUp
+			? [{ value: 'follow-up' as const, label: m.engagement_follow_up_filter() }]
+			: [])
+	] as const);
 </script>
 
 <div
-	class="inline-flex shrink-0 gap-0.5 rounded-md bg-muted p-0.5"
+	class="inline-flex max-w-full flex-wrap gap-0.5 rounded-md bg-muted p-0.5"
 	role="group"
 	aria-label={m.grow_view_label()}
 	data-testid="inbox-read-switch"
@@ -24,12 +30,13 @@
 			variant="ghost"
 			size="sm"
 			class={cn(
-				'h-10 sm:h-8',
-				unreadOnly === option.value
+				'h-10 max-sm:px-2 sm:h-8',
+				view === option.value
 					? 'bg-background text-foreground shadow-xs hover:bg-background'
 					: 'text-muted-foreground'
 			)}
-			aria-pressed={unreadOnly === option.value}
+			data-testid={option.value === 'follow-up' ? 'inbox-follow-up-filter' : undefined}
+			aria-pressed={view === option.value}
 			onclick={() => onchange(option.value)}>{option.label}</Button
 		>
 	{/each}

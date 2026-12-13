@@ -18446,6 +18446,11 @@ export interface components {
             cname: string;
             /** @description Hostname for new links. Empty when none is ready */
             default_domain: string;
+            /**
+             * Format: int64
+             * @description Active and pending branded domains per Workspace. 0 means unlimited
+             */
+            domain_limit: number;
             domains: components["schemas"]["LinkDomain"][];
             /**
              * Format: int64

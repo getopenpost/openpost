@@ -465,11 +465,16 @@
 
 	function activityItem(publication: Publication): ActivityItem {
 		const segments = publication.segments ?? [];
-		const content =
+		const body =
 			publication.source_text.trim() ||
 			segments.find((segment) => segment.body.trim())?.body.trim() ||
 			publication.title.trim() ||
 			m.common_untitled_post();
+		const title = publication.title.trim();
+		const content =
+			publication.status === 'published' && title && !body.startsWith(title)
+				? `${title} · ${body}`
+				: body;
 		const isThread = publication.intent === 'thread' || segments.length > 1;
 		return {
 			publication,

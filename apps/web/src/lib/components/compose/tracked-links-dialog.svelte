@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
-	import { SvelteSet } from 'svelte/reactivity';
+	import { tick } from 'svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import * as Dialog from '@openpost/ui/components/dialog';
@@ -40,20 +39,20 @@
 		(row.accounts.length === 0 || row.accounts.some(({ link }) => !link));
 	const openRows = $derived(rows.filter(canTrack));
 
-	// Only changes from the default are kept, so choices that load later still get their default.
-	const toggledRows = new SvelteSet<string>();
-	const toggledAccounts = new SvelteSet<string>();
+	const trackedRows = $derived(rows.filter((row) => row.accounts.some(({ link }) => link)));
+	const otherRows = $derived(
+		rows.filter((row) => !openRows.includes(row) && !trackedRows.includes(row))
+	);
 	const rowKey = (row: LinkRow) => `${row.start}:${row.url}`;
-	const picked = untrack(() => tracking.dialog?.picked);
-	const rowDefault = (row: LinkRow) =>
-		picked?.length ? picked.includes(row.start) : row.eligibility === 'ready';
-	const rowChecked = (row: LinkRow) => rowDefault(row) !== toggledRows.has(rowKey(row));
+	const rowChecked = (row: LinkRow) =>
+		target !== null && tracking.rowChosen(rows, row, target.postKey, target.scope);
 	const accountChecked = (account: SocialAccount) =>
-		linksAreClickable(account) !== toggledAccounts.has(account.id);
-	const flip = (set: SvelteSet<string>, key: string) => {
-		if (!set.delete(key)) set.add(key);
-	};
+		target !== null && tracking.accountChosen(account, target.postKey, target.scope);
+	const chooseRow = (row: LinkRow, chosen: boolean) =>
+		target && tracking.chooseRow(rows, row, target.postKey, target.scope, chosen);
 
+	let restored = $state(false);
+	let doneButton = $state<HTMLElement | null>(null);
 	let shared = $state(false);
 	let options = $state(false);
 	let chosenDomain = $state('');
@@ -91,6 +90,15 @@
 		return groups;
 	}
 
+	async function useOriginal(links: ComposerTrackedLink[]) {
+		if (!target) return;
+		tracking.useOriginal(target.postKey, target.scope, links);
+		restored = true;
+		// The pressed button is gone, so focus moves to the way out.
+		await tick();
+		doneButton?.focus();
+	}
+
 	async function track() {
 		if (!target || !count) return;
 		const saved = await tracking.track({
@@ -119,56 +127,108 @@
 		data-testid="composer-links-dialog"
 	>
 		<Dialog.Header>
-			<Dialog.Title>{m.compose_ai_context_links()}</Dialog.Title>
+			<Dialog.Title>{m.compose_links_title()}</Dialog.Title>
 		</Dialog.Header>
 		<div class="-mx-1 grid min-h-0 gap-5 overflow-y-auto px-1 pb-1">
-			<ul class="grid gap-3">
-				{#each rows as row (rowKey(row))}
-					{@const groups = trackedIn(row)}
-					<li class="grid gap-2">
-						{#if canTrack(row) && tracking.domains.length > 0}
-							<label class="flex min-h-11 items-start gap-3 py-2 text-sm md:min-h-0 md:py-0">
-								<Checkbox
-									class="mt-0.5"
-									checked={rowChecked(row)}
-									disabled={disabled || tracking.busy}
-									onCheckedChange={() => flip(toggledRows, rowKey(row))}
-								/>
-								<span class="min-w-0 break-all" dir="ltr">{row.url}</span>
-							</label>
-						{:else}
-							<div class="min-w-0 text-sm">
-								<p class="break-all" dir="ltr">{row.url}</p>
-								{#if row.eligibility === 'managed'}
-									<p class="text-xs text-muted-foreground">{m.compose_links_already_short()}</p>
-								{:else if row.eligibility === 'blocked'}
-									<p class="text-xs text-muted-foreground">{m.compose_links_not_public()}</p>
-								{/if}
-							</div>
-						{/if}
-						{#each groups as group (group.link.link_id)}
-							<div
-								class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-s-2 ps-3"
-							>
-								<div class="min-w-0 text-xs">
-									<p class="font-medium break-all" dir="ltr">
-										{group.link.short_url.replace(/^https?:\/\//, '')}
-									</p>
-									<p class="text-muted-foreground" dir="auto">{group.names.join(', ')}</p>
-								</div>
-								<Button
-									variant="ghost"
-									size="sm"
-									class="min-h-11 md:min-h-8"
-									disabled={disabled || tracking.busy}
-									onclick={() => target && tracking.useOriginal(target.postKey, group.links)}
-									>{m.compose_links_use_original()}</Button
-								>
-							</div>
+			<p class={['text-sm font-medium', !restored && 'sr-only']} role="status">
+				{restored ? m.compose_links_original_restored() : ''}
+			</p>
+			{#if trackedRows.length}
+				<section class="grid gap-3" aria-labelledby="{uid}-tracked">
+					<h3 id="{uid}-tracked" class="text-sm font-medium">
+						{m.compose_links_tracked_heading()}
+					</h3>
+					<ul class="grid gap-3">
+						{#each trackedRows as row (rowKey(row))}
+							<li class="grid gap-2">
+								<p class="text-sm break-all" dir="ltr">{row.url}</p>
+								{#each trackedIn(row) as group (group.link.link_id)}
+									<div
+										class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-s-2 ps-3"
+									>
+										<div class="min-w-0 text-xs">
+											<p class="font-medium break-all" dir="ltr">
+												{group.link.short_url.replace(/^https?:\/\//, '')}
+											</p>
+											<p class="text-muted-foreground" dir="auto">{group.names.join(', ')}</p>
+										</div>
+										<Button
+											variant="ghost"
+											size="sm"
+											class="min-h-11 md:min-h-8"
+											disabled={disabled || tracking.busy}
+											onclick={() => void useOriginal(group.links)}
+											>{m.compose_links_use_original()}</Button
+										>
+									</div>
+								{/each}
+							</li>
 						{/each}
-					</li>
-				{/each}
-			</ul>
+					</ul>
+				</section>
+			{/if}
+			{#if openRows.length}
+				<section class="grid gap-3" aria-labelledby="{uid}-untracked">
+					<div class="flex min-h-8 items-center justify-between gap-3">
+						<h3 id="{uid}-untracked" class="text-sm font-medium">
+							{m.compose_links_untracked_heading()}
+						</h3>
+						{#if tracking.domains.length && openRows.length > 1 && chosenRows.length < openRows.length}
+							<Button
+								variant="ghost"
+								size="sm"
+								class="min-h-11 md:min-h-8"
+								disabled={disabled || tracking.busy}
+								onclick={() => openRows.forEach((row) => chooseRow(row, true))}
+								>{m.common_select_all()}</Button
+							>
+						{/if}
+					</div>
+					<ul class="grid gap-3">
+						{#each openRows as row (rowKey(row))}
+							<li class="text-sm">
+								{#if tracking.domains.length}
+									<label class="flex min-h-11 items-start gap-3 py-2 md:min-h-0 md:py-0">
+										<Checkbox
+											class="mt-0.5"
+											checked={rowChecked(row)}
+											disabled={disabled || tracking.busy}
+											onCheckedChange={(checked) => chooseRow(row, checked === true)}
+										/>
+										<span class="min-w-0">
+											<span class="break-all" dir="ltr">{row.url}</span>
+											{#if trackedRows.includes(row)}
+												<span class="block text-xs text-muted-foreground" dir="auto"
+													>{row.accounts
+														.filter(({ link }) => !link)
+														.map(({ account }) => accountLabel(account))
+														.join(', ')}</span
+												>
+											{/if}
+										</span>
+									</label>
+								{:else}
+									<p class="break-all" dir="ltr">{row.url}</p>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
+			{#if otherRows.length}
+				<ul class="grid gap-3">
+					{#each otherRows as row (rowKey(row))}
+						<li class="min-w-0 text-sm">
+							<p class="break-all" dir="ltr">{row.url}</p>
+							<p class="text-xs text-muted-foreground">
+								{row.eligibility === 'managed'
+									? m.compose_links_already_short()
+									: m.compose_links_not_public()}
+							</p>
+						</li>
+					{/each}
+				</ul>
+			{/if}
 
 			{#if tracking.libraryError}
 				<InlineNotice tone="error" size="compact" message={tracking.libraryError}>
@@ -201,7 +261,7 @@
 				{/if}
 				{#if accounts.length === 0 && !tracking.hasSeparateCaptions}
 					<p class="text-sm text-muted-foreground">{m.compose_links_select_accounts()}</p>
-				{:else if accounts.length}
+				{:else if accounts.length && chosenRows.length}
 					<fieldset class="grid gap-1">
 						<legend class="mb-1 text-sm font-medium">{m.common_accounts()}</legend>
 						{#each accounts as account (account.id)}
@@ -209,7 +269,9 @@
 								<Checkbox
 									checked={accountChecked(account)}
 									disabled={disabled || tracking.busy}
-									onCheckedChange={() => flip(toggledAccounts, account.id)}
+									onCheckedChange={(checked) =>
+										target &&
+										tracking.chooseAccount(account, target.postKey, target.scope, checked === true)}
 								/>
 								<span class="min-w-0">
 									<span class="break-words" dir="auto">{accountLabel(account)}</span>
@@ -232,6 +294,9 @@
 								>
 							</span>
 						</label>
+					{/if}
+					{#if count > chosenRows.length}
+						<p class="text-xs text-muted-foreground">{m.compose_links_per_account({ count })}</p>
 					{/if}
 					<div class="grid gap-1.5">
 						<label class="text-sm font-medium" for="{uid}-domain">{m.settings_sso_domain()}</label>
@@ -312,15 +377,24 @@
 				<Checkbox bind:checked={tracking.askOnPaste} />
 				{m.compose_links_ask_on_paste()}
 			</label>
-			{#if openRows.length > 0 && tracking.domains.length > 0 && accounts.length > 0}
-				<Button disabled={disabled || tracking.busy || count === 0} onclick={() => void track()}>
-					{tracking.busy
-						? m.common_saving()
-						: count > 1
-							? m.compose_links_create_many({ count })
-							: m.compose_links_track()}
-				</Button>
-			{/if}
+			<div class="flex items-center gap-2">
+				{#if restored}
+					<Button
+						bind:ref={doneButton}
+						variant={count ? 'outline' : 'default'}
+						onclick={() => (tracking.dialog = null)}>{m.common_done()}</Button
+					>
+				{/if}
+				{#if openRows.length > 0 && tracking.domains.length > 0 && accounts.length > 0 && (count > 0 || !restored)}
+					<Button disabled={disabled || tracking.busy || count === 0} onclick={() => void track()}>
+						{tracking.busy
+							? m.common_saving()
+							: chosenRows.length > 1
+								? m.compose_links_track_many({ count: chosenRows.length })
+								: m.compose_links_track()}
+					</Button>
+				{/if}
+			</div>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

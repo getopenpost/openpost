@@ -33,6 +33,7 @@ function harness(options: { hold?: boolean; domain?: string } = {}): Harness {
 				total: 0,
 				used: 0,
 				limit: 0,
+				domain_limit: 10,
 				cname: ''
 			}),
 			createLinks: async (_workspace, links, requestId) => {
@@ -153,7 +154,7 @@ it('reviews several links, shares one link, and reuses the request after a failu
 	await paste(`${URL_A} https://other.example/b`);
 	await page.getByRole('button', { name: 'Review' }).click();
 	const dialog = page.getByTestId('composer-links-dialog');
-	await dialog.getByLabelText('https://other.example/b').click();
+	await dialog.getByRole('checkbox', { name: URL_A }).click();
 	await dialog.getByLabelText(/Use one link for all accounts/).click();
 	await dialog.getByRole('button', { name: 'Track', exact: true }).click();
 	await expect.element(dialog.getByRole('alert')).toBeVisible();
@@ -180,6 +181,7 @@ it('stays quiet without a domain and explains the missing setup in Links', async
 		total: 0,
 		used: 0,
 		limit: 0,
+		domain_limit: 10,
 		cname: ''
 	});
 	show(state);
@@ -188,5 +190,76 @@ it('stays quiet without a domain and explains the missing setup in Links', async
 	await expect
 		.element(page.getByText('Ask a workspace admin to connect a link domain.'))
 		.toBeVisible();
-	await expect.element(page.getByRole('button', { name: 'Track' })).not.toBeInTheDocument();
+	await expect
+		.element(page.getByRole('button', { name: 'Track', exact: true }))
+		.not.toBeInTheDocument();
+});
+
+it('selects nothing among several URLs and remembers choices when Links reopens', async () => {
+	const state = harness();
+	show(state, ['one']);
+	await page.getByRole('textbox', { name: 'Post text' }).click();
+	await userEvent.keyboard(`${URL_A} https://other.example/b `);
+	const open = () => page.getByTestId('composer-links').click();
+	const dialog = page.getByTestId('composer-links-dialog');
+	const first = dialog.getByRole('checkbox', { name: URL_A });
+	const second = dialog.getByRole('checkbox', { name: 'https://other.example/b' });
+
+	await open();
+	await expect.element(first).not.toBeChecked();
+	await expect.element(second).not.toBeChecked();
+	await expect.element(dialog.getByRole('button', { name: 'Track', exact: true })).toBeDisabled();
+
+	await dialog.getByRole('button', { name: 'Select all' }).click();
+	await first.click();
+	await userEvent.keyboard('{Escape}');
+	await expect.element(dialog).not.toBeInTheDocument();
+	await open();
+	await expect.element(first).not.toBeChecked();
+	await expect.element(second).toBeChecked();
+
+	await dialog.getByRole('button', { name: 'Track', exact: true }).click();
+	await expect.element(dialog).not.toBeInTheDocument();
+	expect(state.requests.map(({ links }) => links.map((link) => link.destination))).toEqual([
+		['https://other.example/b']
+	]);
+	await expect.element(page.getByTestId('composer-links')).toHaveTextContent('1 of 2 tracked');
+
+	// The tracked URL is listed as done, and the other one is still not chosen.
+	await open();
+	const tracked = dialog.getByRole('region', { name: 'Tracked', exact: true });
+	await expect.element(tracked.getByText('https://other.example/b')).toBeVisible();
+	await expect.element(tracked.getByText('go.studio.example/s1')).toBeVisible();
+	await expect.element(second).not.toBeInTheDocument();
+	await expect.element(first).not.toBeChecked();
+});
+
+it('confirms a return to the original URL without choosing it again', async () => {
+	const state = harness();
+	show(state, ['one']);
+	await page.getByRole('textbox', { name: 'Post text' }).click();
+	await userEvent.keyboard(`${URL_A} `);
+	const dialog = page.getByTestId('composer-links-dialog');
+	const choice = dialog.getByRole('checkbox', { name: URL_A });
+
+	// One URL is an obvious choice, so it stays a single step.
+	await page.getByTestId('composer-links').click();
+	await expect.element(choice).toBeChecked();
+	await dialog.getByRole('button', { name: 'Track', exact: true }).click();
+	await expect.element(dialog).not.toBeInTheDocument();
+
+	await page.getByTestId('composer-links').click();
+	await dialog.getByRole('button', { name: 'Use original URL' }).click();
+	expect(posts[0].trackedLinks).toBeUndefined();
+	await expect.element(choice).not.toBeChecked();
+	await expect.element(dialog.getByText('Original URL restored')).toBeVisible();
+	await expect.element(page.getByText('Tracking clicks')).not.toBeInTheDocument();
+	const done = dialog.getByRole('button', { name: 'Done' });
+	await expect.element(done).toHaveFocus();
+	await done.click();
+	await expect.element(dialog).not.toBeInTheDocument();
+
+	await page.getByTestId('composer-links').click();
+	await expect.element(choice).not.toBeChecked();
+	expect(state.requests).toHaveLength(1);
 });

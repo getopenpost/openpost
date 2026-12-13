@@ -26715,6 +26715,11 @@
 						"description": "Hostname for new links. Empty when none is ready",
 						"type": "string"
 					},
+					"domain_limit": {
+						"description": "Active and pending branded domains per Workspace. 0 means unlimited",
+						"format": "int64",
+						"type": "integer"
+					},
 					"domains": {
 						"items": {
 							"$ref": "#/components/schemas/LinkDomain"
@@ -26747,6 +26752,7 @@
 					"links",
 					"domains",
 					"default_domain",
+					"domain_limit",
 					"can_administer",
 					"total",
 					"used",

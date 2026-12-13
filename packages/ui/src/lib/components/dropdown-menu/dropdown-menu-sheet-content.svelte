@@ -36,6 +36,12 @@
 		preserveOpeningFocus(event, () => ref, onOpenAutoFocus);
 	}
 
+	// Mouse and pen open on press. If the sheet covers the trigger, Bits
+	// can convert the release on a row into a synthetic keyboard-style click.
+	function ignoreOpeningRelease(event: PointerEvent) {
+		if (!pressedInside) event.stopPropagation();
+	}
+
 	function ignoreOpeningClick(event: MouseEvent) {
 		if (event.detail === 0 || pressedInside) return;
 		event.preventDefault();
@@ -61,6 +67,7 @@
 			onCloseAutoFocus?.(event);
 		}}
 		onpointerdowncapture={() => (pressedInside = true)}
+		onpointerupcapture={ignoreOpeningRelease}
 		onclickcapture={ignoreOpeningClick}
 		class={cn(menuSheetContentClass, className)}
 		{...restProps}

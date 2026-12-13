@@ -86,7 +86,7 @@ func (s *Service) Library(ctx context.Context, workspaceID string, options ListO
 	if err != nil {
 		return TrackedLinkLibrary{}, err
 	}
-	return TrackedLinkLibrary{Links: viewLinks(rows), Domains: domains, DefaultDomain: defaultDomain, CanAdminister: administer, Total: int(total), Used: used, Limit: s.monthlyLimit(), CNAME: s.cfg.CNAME}, nil
+	return TrackedLinkLibrary{Links: viewLinks(rows), Domains: domains, DefaultDomain: defaultDomain, CanAdminister: administer, Total: int(total), Used: used, Limit: s.monthlyLimit(), DomainLimit: s.domainLimit(), CNAME: s.cfg.CNAME}, nil
 }
 
 // Get returns one link in the Workspace.

@@ -67,6 +67,7 @@
 		optionsError?: string;
 		scopeLabel?: string;
 		emptySettingsHint?: string;
+		onAddMedia?: () => void;
 		formatValue?: string;
 		formatOptions?: Array<{ value: string; label: string }>;
 		formatRequired?: boolean;
@@ -111,6 +112,7 @@
 		optionsError = '',
 		scopeLabel = '',
 		emptySettingsHint = '',
+		onAddMedia,
 		formatValue = '',
 		formatOptions = [],
 		formatRequired = false,
@@ -567,7 +569,18 @@
 		</Dialog.Header>
 
 		<div class="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
-			{#if emptySettingsHint}<InlineNotice tone="info" message={emptySettingsHint} />{/if}
+			{#if emptySettingsHint}
+				<InlineNotice tone="info" message={emptySettingsHint}>
+					{#snippet actions()}
+						{#if onAddMedia}
+							<Button type="button" variant="outline" size="sm" onclick={onAddMedia}>
+								<ThemeIcon role="image" class="size-3.5" />
+								{m.media_picker_add_media()}
+							</Button>
+						{/if}
+					{/snippet}
+				</InlineNotice>
+			{/if}
 			{#if validationMessage}
 				<InlineNotice tone="error" message={validationMessage}>
 					{#snippet actions()}

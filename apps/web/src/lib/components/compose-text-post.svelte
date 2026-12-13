@@ -920,18 +920,20 @@
 		}
 		return values;
 	});
-	const settingsDialogEmptyHint = $derived(
-		capabilityResolver.capabilityReadinessCurrent &&
-			settingsAccount &&
+	const settingsDialogEmptyHint = $derived.by(() => {
+		if (!settingsAccount || settingsDialogFields.length || settingsDialogMedia.length) return '';
+		if (settingsAccount.publishing_backend === 'zernio') {
+			const requirement = mediaRequirement(settingsAccount);
+			return requirement ? mediaRequirementMessages[requirement]() : '';
+		}
+		return capabilityResolver.capabilityReadinessCurrent &&
 			getPlatformKey(settingsAccount.platform) === 'youtube' &&
-			settingsDialogFields.length === 0 &&
-			settingsDialogMedia.length === 0 &&
 			capabilityResolver.resolvedCapabilities[settingsAccount.id]?.issues?.some(
 				(issue) => issue.code === 'media_required'
 			)
 			? m.compose_settings_add_video_hint({ all: m.compose_all() })
-			: ''
-	);
+			: '';
+	});
 	const localBlockers = $derived(globalFormBlockers());
 	const validationDestinations = $derived(
 		selectedAccounts.map((account) => ({
@@ -6267,6 +6269,15 @@
 				: ''}
 			settings={settingsDialogFields}
 			emptySettingsHint={settingsDialogEmptyHint}
+			onAddMedia={settingsAccount?.id === activeVariantAccountId &&
+			activePost &&
+			!isSubmitting &&
+			!hasPendingPasteMediaUploads
+				? () => {
+						settingsDialogOpen = false;
+						openMediaPicker(activePostIndex);
+					}
+				: undefined}
 			values={settingsDialogValues}
 			mediaItems={settingsDialogMedia}
 			mediaValues={settingsDialogMediaValues}

@@ -14,6 +14,46 @@ import { readFile } from "node:fs/promises";
 import { type components } from "@openpost/api-contract";
 
 test.describe("account media", () => {
+  test("TikTok via Zernio explains the MP4 requirement before showing audience and consent", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `tiktok-video-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Studio");
+    const id = randomUUID();
+    const connection = randomUUID();
+    execute(`
+      INSERT INTO publishing_connections (id,workspace_id,backend,backend_user_id,backend_workspace_id,profile_id)
+        VALUES ('${connection}','${workspace.id}','zernio','owner','studio','${connection}');
+      INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active,
+        publishing_connection_id,publishing_backend,backend_account_id,backend_profile_id)
+        VALUES ('${id}','${workspace.id}','studio','tiktok','${id}','studio','',true,
+          '${connection}','zernio','${id}','${connection}');
+    `);
+    await authenticatePage(page, auth.token);
+    await page.goto("/");
+    await page.getByTestId("composer-account-control").click();
+    await page.getByRole("checkbox", { name: /studio, TikTok via Zernio/ }).check();
+    await page.keyboard.press("Escape");
+    await page.locator(`#composer-destination-${id}`).click();
+    await openComposerPlatformSettings(page);
+    const settings = page.getByRole("dialog", { name: "TikTok via Zernio settings" });
+    await expect(settings).toContainText("Add one MP4 video.");
+    await settings.getByRole("button", { name: "Add media" }).click();
+    await page
+      .getByRole("dialog")
+      .locator('input[type="file"]')
+      .setInputFiles("tests/app/fixtures/product-screenshots/study-sos-demo.mp4");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await openComposerPlatformSettings(page);
+    await expect(settings.getByRole("button", { name: "Who can view this post" })).toBeVisible();
+    await expect(
+      settings.getByRole("checkbox", { name: /I previewed this video/ }),
+    ).not.toBeChecked();
+    await expect(settings.getByRole("checkbox", { name: /I agree to publish/ })).not.toBeChecked();
+    await expect(settings).not.toContainText("Add one MP4 video.");
+  });
+
   test("a portrait opens uncropped and returns from the editor in its original slot", async ({
     page,
     request,

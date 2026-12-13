@@ -325,6 +325,7 @@ for (const scheme of ["light", "dark"] as const) {
     for (const route of [
       "/",
       "/guides/quickstart",
+      "/guides/tracked-links",
       "/self-hosting",
       "/mcp",
       "/mcp/mcp-guide",

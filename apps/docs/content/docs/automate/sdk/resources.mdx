@@ -11,7 +11,7 @@ icon: ListTree
 
 </BeforeYouStart>
 
-The client has seven resources: `workspaces`, `accounts`, `socialSets`, `posts`, `media`, `jobs`, and `inbox`. Every method returns a promise. Types are exported from `@getopenpost/sdk`. A `Post` is a post and a `PostVariant` is its variant for one account. Request and response fields such as `renditions` and `publication_id` mirror the HTTP API and keep their names.
+The client includes `workspaces`, `accounts`, `socialSets`, `posts`, `media`, `jobs`, `inbox` and `links`. Every method returns a promise. Types are exported from `@getopenpost/sdk`. A `Post` is a post and a `PostVariant` is its variant for one account. Request and response fields such as `renditions` and `publication_id` mirror the HTTP API and keep their names.
 
 <Callout type="note" title="Revisions">
   Methods that change or act on a post take `expectedRevision`, the `revision` you last read. A
@@ -123,6 +123,19 @@ A `Job` has `status` of `pending`, `processing`, `completed`, or `failed`, plus 
 | `act(itemId, input)`       | Queue a reply or moderation action                          | `{ job_id }`               |
 
 `list` filters by `kind` (`comment`, `mention`, or `review`), `platform`, `account_id`, `publication_id`, `archived`, and `unread_only`. `act` needs a `client_operation_id`. Reuse it only to retry the same action. See the [Inbox guide](/guides/inbox).
+
+## links
+
+Use `openpost.links` to [create and measure short URLs](/guides/tracked-links). Creating a link leaves existing posts unchanged.
+
+| Method | Result |
+| --- | --- |
+| `list(workspaceId, { q, limit, offset })` | Links, domains, the default hostname and workspace allowances |
+| `create(workspaceId, requestId, links)` | Up to 100 links in input order. Reuse the request ID for retries of the same batch. |
+| `update(workspaceId, linkId, input)` | Updated link. Include the current revision and every editable value you want to keep. |
+| `qr(workspaceId, linkId, format)` | A PNG or SVG data URL. Use `"png"` or `"svg"`. |
+| `report(workspaceId, { link_id, days })` | Clicks, daily totals and breakdowns. Replace `link_id` with `publication_id` for one post or omit both for workspace totals. |
+| `manageDomain(workspaceId, action, hostname)` | An admin can use `"add"`, `"verify"`, `"default"` or `"disable"`. |
 
 ## Helpers and errors
 

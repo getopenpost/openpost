@@ -314,7 +314,7 @@
 			</Disclosure>
 		{/each}
 		{#if !run.steps?.length}<p class="text-sm text-muted-foreground">
-				{m.workflows_no_step_data()}
+				{run.state === 'queued' ? m.workflows_queued_help() : m.workflows_no_step_data()}
 			</p>{/if}
 	{/if}
 </div>

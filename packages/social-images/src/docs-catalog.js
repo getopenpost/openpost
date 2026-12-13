@@ -583,6 +583,22 @@ export const docsPageCatalog = Object.freeze([
     }
   },
   {
+    "page": "guides/tracked-links.mdx",
+    "title": "Track link clicks",
+    "description": "See which posts bring people to your site, share a branded short URL, or make a QR code for a flyer.",
+    "route": "/guides/tracked-links",
+    "agentRepresentation": {
+      "membership": "ordinary"
+    },
+    "agentDiscovery": {
+      "membership": "unlisted"
+    },
+    "agentCorpus": {
+      "membership": "included",
+      "section": "user-guide"
+    }
+  },
+  {
     "page": "guides/troubleshooting.mdx",
     "title": "Troubleshooting",
     "description": "Fix the problems people hit most, from accounts that will not connect to posts that did not publish.",

@@ -101,7 +101,8 @@
     <td valign="top"><img src="./assets/brand/features/automation.svg" alt="" width="32" height="32" align="left"> <strong><a href="https://openpo.st/docs/automate">API, SDK, CLI, MCP, and n8n</a></strong><br>Create drafts, schedule posts, and check results from your scripts and AI assistants.</td>
   </tr>
   <tr>
-    <td valign="top" colspan="2"><img src="./assets/brand/features/workspaces.svg" alt="" width="32" height="32" align="left"> <strong><a href="https://openpo.st/docs/guides/workspaces">Teams and workspaces</a></strong><br>Give each brand or client a workspace with its own accounts, media, roles, and approvals.</td>
+    <td valign="top"><img src="./assets/brand/features/links.svg" alt="" width="32" height="32" align="left"> <strong><a href="https://openpo.st/docs/guides/tracked-links">Tracked links and QR codes</a></strong><br>Shorten a URL on your own domain, then open a published post to see clicks and referring sites.</td>
+    <td valign="top"><img src="./assets/brand/features/workspaces.svg" alt="" width="32" height="32" align="left"> <strong><a href="https://openpo.st/docs/guides/workspaces">Teams and workspaces</a></strong><br>Give each brand or client a workspace with its own accounts, media, roles, and approvals.</td>
   </tr>
 </table>
 

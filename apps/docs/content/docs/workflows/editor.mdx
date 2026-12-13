@@ -25,6 +25,12 @@ On a phone, switch between **Input**, **Configure**, and **Output**. Use **Back 
 
 Publish again to apply draft changes to future automatic runs. Existing runs keep the definition they started with.
 
+## Measure clicks
+
+Use **Create tracked link** for a short address. Insert the step's `short_url` output into the post text. **Add UTM tags** adds campaign parameters without shortening the URL.
+
+Use **Read link clicks** with a link ID for that address or leave both IDs empty for workspace totals. Use a post ID for links [tracked in the composer](/guides/tracked-links). Check the `partial` output before branching on a click count.
+
 ## Branches
 
 Conditions and AI decisions choose a Yes or No path, then continue with the following step. A step can use source data and earlier outputs on its own path. Missing data fails the step.

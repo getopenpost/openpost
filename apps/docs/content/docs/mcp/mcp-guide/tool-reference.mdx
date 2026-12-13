@@ -809,22 +809,23 @@ Access: Full.
 
 Access: Full.
 
-| Argument                  | Type     | Description                                                       |
-| ------------------------- | -------- | ----------------------------------------------------------------- |
-| `destination` (required)  | string   | Public HTTP or HTTPS URL, kept exactly as given                   |
-| `link_id` (required)      | string   | ID from list_tracked_links.                                       |
-| `revision` (required)     | integer  | Revision the edit was based on                                    |
-| `status` (required)       | string   | One of `active`, `paused`, `archived`.                            |
-| `workspace_id` (required) | string   |                                                                   |
-| `campaign`                | string   |                                                                   |
-| `domain`                  | string   | Active hostname. Defaults to the Workspace default when creating  |
-| `expires_at`              | string   | RFC 3339 time after which the link stops redirecting              |
-| `next_destination`        | string   | Destination used from switch_at                                   |
-| `slug`                    | string   | Custom path on the Workspace's own domain. Generated when omitted |
-| `switch_at`               | string   | RFC 3339 time when next_destination takes over                    |
-| `tags`                    | string[] |                                                                   |
-| `targets`                 | object[] | Two or more weighted destinations. Omit for a single destination  |
-| `title`                   | string   |                                                                   |
+| Argument                  | Type     | Description                                                                                                                 |
+| ------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `destination` (required)  | string   | Public HTTP or HTTPS URL, kept exactly as given                                                                             |
+| `link_id` (required)      | string   | ID from list_tracked_links.                                                                                                 |
+| `revision` (required)     | integer  | Revision the edit was based on                                                                                              |
+| `status` (required)       | string   | One of `active`, `paused`, `archived`.                                                                                      |
+| `workspace_id` (required) | string   |                                                                                                                             |
+| `campaign`                | string   |                                                                                                                             |
+| `domain`                  | string   | Active hostname. Defaults to the Workspace default when creating                                                            |
+| `expires_at`              | string   | RFC 3339 time after which the link stops redirecting                                                                        |
+| `next_destination`        | string   | Destination used from switch_at                                                                                             |
+| `origin`                  | string   | Where the link is created. Defaults to standalone. Fixed after creation; omit it when updating One of `standalone`, `post`. |
+| `slug`                    | string   | Custom path on the Workspace's own domain. Generated when omitted                                                           |
+| `switch_at`               | string   | RFC 3339 time when next_destination takes over                                                                              |
+| `tags`                    | string[] |                                                                                                                             |
+| `targets`                 | object[] | Two or more weighted destinations. Omit for a single destination                                                            |
+| `title`                   | string   |                                                                                                                             |
 
 ### get_tracked_link_qr
 

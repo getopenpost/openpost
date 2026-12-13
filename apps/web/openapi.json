@@ -26556,6 +26556,11 @@
 					"next_destination": {
 						"type": "string"
 					},
+					"origin": {
+						"description": "Created in the link library, API or an import (standalone) or in the post composer (post)",
+						"enum": ["standalone", "post"],
+						"type": "string"
+					},
 					"revision": {
 						"format": "int64",
 						"type": "integer"
@@ -26603,7 +26608,8 @@
 					"tags",
 					"revision",
 					"clicks",
-					"locked"
+					"locked",
+					"origin"
 				],
 				"type": "object"
 			},
@@ -26676,6 +26682,11 @@
 					},
 					"next_destination": {
 						"description": "Destination used from switch_at",
+						"type": "string"
+					},
+					"origin": {
+						"description": "Where the link is created. Defaults to standalone. Fixed after creation; omit it when updating",
+						"enum": ["standalone", "post"],
 						"type": "string"
 					},
 					"slug": {
@@ -26820,6 +26831,9 @@
 						"format": "int64",
 						"type": "integer"
 					},
+					"has_attributable_links": {
+						"type": "boolean"
+					},
 					"links": {
 						"items": {
 							"$ref": "#/components/schemas/TrackedLink"
@@ -26908,6 +26922,11 @@
 					},
 					"next_destination": {
 						"description": "Destination used from switch_at",
+						"type": "string"
+					},
+					"origin": {
+						"description": "Where the link is created. Defaults to standalone. Fixed after creation; omit it when updating",
+						"enum": ["standalone", "post"],
 						"type": "string"
 					},
 					"revision": {
@@ -72248,6 +72267,17 @@
 						"schema": {
 							"description": "Match title, campaign, tag, destination or short URL",
 							"maxLength": 200,
+							"type": "string"
+						}
+					},
+					{
+						"description": "Only links created in the library, API or imports (standalone) or in the post composer (post)",
+						"explode": false,
+						"in": "query",
+						"name": "origin",
+						"schema": {
+							"description": "Only links created in the library, API or imports (standalone) or in the post composer (post)",
+							"enum": ["standalone", "post"],
 							"type": "string"
 						}
 					},

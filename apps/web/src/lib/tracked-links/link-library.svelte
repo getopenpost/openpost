@@ -10,6 +10,7 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import CopyButton from '#lib/components/copy-button.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
+	import { filterChip } from '#lib/components/filter-chip.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import ListSearch from '#lib/components/list-search.svelte';
 	import ObjectMenuEntries, {
@@ -36,15 +37,29 @@
 	let { workspaceId }: { workspaceId: string } = $props();
 
 	const PAGE_SIZE = 50;
-	let search = $state(page.url.searchParams.get('q') ?? '');
-	let applied = $state(page.url.searchParams.get('q') ?? '');
-	let offset = $state(Math.max(0, Number(page.url.searchParams.get('offset')) || 0));
+	type View = 'standalone' | 'post' | 'all';
+	const VIEWS: { value: View; label: () => string }[] = [
+		{ value: 'standalone', label: m.links_library_standalone },
+		{ value: 'post', label: m.links_library_post },
+		{ value: 'all', label: m.common_all }
+	];
+	const readView = (value: string | null): View =>
+		value === 'post' || value === 'all' ? value : 'standalone';
+	const originOf = (next: View) => (next === 'all' ? undefined : next);
+
+	// Not page.url: browser Back to an entry changed by replaceState restores the URL from the
+	// last real navigation there, so only the address bar holds the view, search and page.
+	const initial = new URL(location.href).searchParams;
+	let view = $state(readView(initial.get('origin')));
+	let search = $state(initial.get('q') ?? '');
+	let applied = $state(initial.get('q') ?? '');
+	let offset = $state(Math.max(0, Number(initial.get('offset')) || 0));
 	let editorOpen = $state(false);
 	let editing = $state.raw<TrackedLink>();
 	let qrOpen = $state(false);
 	let qrLink = $state.raw<TrackedLink>();
 	// Workspace settings link straight to domain setup.
-	let domainsOpen = $state(page.url.searchParams.has('domains'));
+	let domainsOpen = $state(initial.has('domains'));
 	let importOpen = $state(false);
 	let changing = $state('');
 	let exporting = $state(false);
@@ -53,18 +68,51 @@
 
 	const canEdit = $derived(workspaceCtx.currentWorkspace?.can_edit ?? false);
 	const query = createQuery(() => ({
-		...linkLibraryQuery(workspaceId, { q: applied, limit: PAGE_SIZE, offset }),
+		...linkLibraryQuery(workspaceId, {
+			q: applied,
+			limit: PAGE_SIZE,
+			offset,
+			origin: originOf(view)
+		}),
 		placeholderData: keepPreviousData
 	}));
 	const library = $derived(query.data);
 	const hasDomain = $derived(domainChoices(library).length > 0);
-	const initialLoading = $derived(Boolean(workspaceId) && query.isPending);
+	// Once any view has links, the filter stays so switching to an empty view keeps it.
+	let seenLinks = $state(false);
+	$effect(() => {
+		if (library?.total) seenLinks = true;
+	});
+	// An empty view only shows first-run guidance when the workspace has no links at all.
+	const viewEmpty = $derived(
+		!seenLinks &&
+			view !== 'all' &&
+			!applied &&
+			!offset &&
+			query.isSuccess &&
+			!query.isPlaceholderData &&
+			!library?.total
+	);
+	const anyQuery = createQuery(() => ({
+		...linkLibraryQuery(workspaceId, { limit: 1 }),
+		enabled: Boolean(workspaceId) && viewEmpty
+	}));
+	const hasLinks = $derived(
+		seenLinks ||
+			Boolean(library?.total || applied || offset) ||
+			(viewEmpty && !!anyQuery.data?.total)
+	);
+	const initialLoading = $derived(
+		Boolean(workspaceId) && (query.isPending || (viewEmpty && anyQuery.isPending))
+	);
 
-	/** Back from a link restores the same search and page. */
-	function show(nextSearch: string, nextOffset: number) {
+	/** Back from a link, or a reload, restores the same view, search and page. */
+	function show(nextSearch: string, nextOffset: number, nextView = view) {
 		applied = nextSearch;
 		offset = nextOffset;
+		view = nextView;
 		const params = new URLSearchParams();
+		if (nextView !== 'standalone') params.set('origin', nextView);
 		if (nextSearch) params.set('q', nextSearch);
 		if (nextOffset) params.set('offset', String(nextOffset));
 		const suffix = params.size ? `?${params}` : '';
@@ -77,6 +125,11 @@
 		if (next !== applied) searchTimer = setTimeout(() => show(next, 0), 250);
 	});
 
+	/** Links made in the library and imports are standalone, so keep them in view. */
+	function showStandalone() {
+		if (view === 'post') show(applied, 0, 'standalone');
+	}
+
 	function edit(link?: TrackedLink) {
 		editing = link;
 		editorOpen = true;
@@ -88,8 +141,14 @@
 		try {
 			const links: TrackedLink[] = [];
 			const q = applied;
+			const origin = originOf(view);
 			for (;;) {
-				const next = await getLibrary(workspaceId, { q, limit: 200, offset: links.length });
+				const next = await getLibrary(workspaceId, {
+					q,
+					origin,
+					limit: 200,
+					offset: links.length
+				});
 				links.push(...next.links);
 				if (next.links.length === 0 || links.length >= next.total) break;
 			}
@@ -124,7 +183,10 @@
 				id: 'import',
 				label: m.links_import(),
 				icon: 'upload',
-				run: () => (importOpen = true)
+				run: () => {
+					showStandalone();
+					importOpen = true;
+				}
 			});
 		if (library?.total)
 			entries.push({
@@ -145,7 +207,8 @@
 </svelte:head>
 
 <PageContainer
-	title={m.common_analytics()}
+	title={m.compose_ai_context_links()}
+	themeIconRole="link"
 	headerActionLayout="inline"
 	loading={initialLoading}
 	loadingItems={6}
@@ -184,8 +247,23 @@
 	{/if}
 
 	{#if library}
-		{#if library.links.length || applied || offset}
+		{#if hasLinks}
 			<div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+				<div
+					class="flex min-w-0 flex-wrap items-center gap-1.5"
+					role="group"
+					aria-label={m.links_library_view()}
+				>
+					{#each VIEWS as option (option.value)}
+						<button
+							type="button"
+							class={['min-h-11 sm:min-h-8', filterChip(view === option.value)]}
+							aria-pressed={view === option.value}
+							onclick={() => view !== option.value && show(applied, 0, option.value)}
+							>{option.label()}</button
+						>
+					{/each}
+				</div>
 				<ListSearch
 					class="min-w-0 flex-1 basis-64"
 					label={m.links_search()}
@@ -211,17 +289,20 @@
 			<ul class="divide-y border-y" aria-busy={query.isPlaceholderData} data-testid="link-library">
 				{#each library.links as link (link.id)}
 					{@const stateLabel = linkStateLabel(link)}
-					<li class="flex items-center gap-2 py-2.5 sm:gap-3">
+					<li class="flex items-center gap-2 py-2.5 sm:gap-3" aria-busy={changing === link.id}>
 						<a
 							class="flex min-w-0 flex-1 items-center gap-3 rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
 							href={resolveAppPath(`/analytics/links/${link.id}`)}
 						>
 							<span class="min-w-0 flex-1">
 								<span class="flex min-w-0 items-center gap-2">
-									<span class="truncate text-sm font-medium"
+									<span
+										class={['truncate text-sm font-medium', stateLabel && 'text-muted-foreground']}
 										><bdi>{link.title || shortLabel(link)}</bdi></span
 									>
 									{#if stateLabel}<Badge>{stateLabel}</Badge>{/if}
+									{#if view === 'all' && link.origin === 'post'}<Badge>{m.common_post()}</Badge
+										>{/if}
 								</span>
 								<span class="mt-0.5 block truncate text-xs text-muted-foreground">
 									<bdi>{link.title ? shortLabel(link) : destinationLabel(link.destination)}</bdi>
@@ -232,20 +313,19 @@
 								</span>
 							</span>
 							<span
-								class="shrink-0 text-sm font-medium tabular-nums"
+								class="min-w-[4ch] shrink-0 text-end text-sm font-medium tabular-nums"
 								aria-label={m.links_clicks_in_window({ count: formatClicks(link.clicks) })}
 								>{formatClicks(link.clicks)}</span
 							>
 						</a>
-						<div class="hidden shrink-0 sm:block">
-							<CopyButton
-								value={link.short_url}
-								scopeKey={link.id}
-								errorMessage={m.interaction_copy_failed()}
-								variant="outline"
-								size="sm"
-							/>
-						</div>
+						<CopyButton
+							class="shrink-0"
+							value={link.short_url}
+							scopeKey={link.id}
+							errorMessage={m.interaction_copy_failed()}
+							variant="outline"
+							size="sm"
+						/>
 						<OverflowMenu label={m.common_actions_for({ name: shortLabel(link) })}>
 							{#snippet items()}
 								<ObjectMenuEntries
@@ -265,7 +345,17 @@
 						</OverflowMenu>
 					</li>
 				{:else}
-					<li class="py-10 text-center text-sm text-muted-foreground">{m.links_no_matches()}</li>
+					<li class="py-10 text-center text-sm text-muted-foreground">
+						{#if applied || offset}
+							{m.links_no_matches()}
+						{:else if view === 'post'}
+							<p class="font-medium text-foreground">{m.links_library_post_empty()}</p>
+							<p class="mt-1">{m.links_library_post_empty_body()}</p>
+						{:else}
+							<p class="font-medium text-foreground">{m.links_library_standalone_empty()}</p>
+							<p class="mt-1">{m.links_library_standalone_empty_body()}</p>
+						{/if}
+					</li>
 				{/each}
 			</ul>
 			{#if library.total > PAGE_SIZE || offset > 0}
@@ -324,12 +414,14 @@
 		{workspaceId}
 		{library}
 		link={editing}
-		onsaved={(link, created) =>
+		onsaved={(link, created) => {
+			if (created) showStandalone();
 			showToast(created ? m.links_created() : m.links_saved(), 'success', {
 				description: shortLabel(link),
 				actionLabel: created ? m.common_copy_link() : undefined,
 				onAction: () => void copyShortLink(link)
-			})}
+			});
+		}}
 		onmanagedomains={() => (domainsOpen = true)}
 	/>
 	<LinkQRDialog bind:open={qrOpen} {workspaceId} link={qrLink} />

@@ -67,7 +67,14 @@ test("create a short link, inspect its results and open a historical post", asyn
  SELECT '${link.id}',current_date-i,true,'total','',1+i%4,false,now() FROM generate_series(0,6) AS i;
  INSERT INTO tracked_link_rollups (link_id,day,published,dimension,label,clicks,partial,updated_at) VALUES
  ('${link.id}',current_date,true,'referrer','bsky.app',16,false,now()),
- ('${link.id}',current_date,true,'browser','Safari',16,false,now());`);
+ ('${link.id}',current_date,true,'browser','Safari',10,false,now()),
+ ('${link.id}',current_date,true,'browser','Firefox',6,false,now()),
+ ('${link.id}',current_date,true,'country','PT',12,false,now()),
+ ('${link.id}',current_date,true,'country','US',4,false,now()),
+ ('${link.id}',current_date,true,'device','mobile',16,false,now()),
+ ('${link.id}',current_date,true,'os','iOS',16,false,now()),
+ ('${link.id}',current_date,true,'hour','09',6,false,now()),
+ ('${link.id}',current_date,true,'hour','14',10,false,now());`);
   await page.reload();
   await expect(row).toContainText("16");
   if (process.env.OPENPOST_CAPTURE_LINKS)
@@ -76,11 +83,24 @@ test("create a short link, inspect its results and open a historical post", asyn
       path: "tmp/links-ux-mockups/library-live.png",
     });
   await row.click();
+  const report = page.getByTestId("click-report");
+  for (const name of [
+    "Referring sites",
+    "Countries",
+    "Browsers",
+    "Operating systems",
+    "Devices",
+    "Time of day (workspace time)",
+  ]) {
+    await expect(report.getByRole("heading", { name, exact: true })).toBeVisible();
+  }
+  await expect(report.getByRole("listitem").filter({ hasText: "Portugal" })).toContainText("75%");
   await expect(page.getByText("bsky.app", { exact: true })).toBeVisible();
   if (process.env.OPENPOST_CAPTURE_LINKS)
     await page.screenshot({ animations: "disabled", path: "tmp/links-ux-mockups/report-live.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByText("bsky.app", { exact: true })).toBeVisible();
+  await expect(report.getByText("Peak day", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   if (process.env.OPENPOST_CAPTURE_LINKS)
     await page.screenshot({
@@ -104,6 +124,30 @@ test("create a short link, inspect its results and open a historical post", asyn
   await page.setViewportSize({ width: 1330, height: 940 });
   if (process.env.OPENPOST_CAPTURE_LINKS)
     await page.screenshot({ animations: "disabled", path: "tmp/links-ux-mockups/post-live.png" });
+});
+
+test("split destinations show the traffic share of each weight", async ({ page, request }) => {
+  const auth = await registerUser(request, `split-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Studio");
+  const targets = [
+    { url: "https://studio.example.com/a", weight: 3 },
+    { url: "https://studio.example.com/b", weight: 2 },
+  ];
+  const created = await request.post(`/api/v1/workspaces/${workspace.id}/links`, {
+    headers: { Authorization: `Bearer ${auth.token}` },
+    data: { request_id: randomUUID(), links: [{ destination: targets[0].url, targets }] },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const {
+    links: [link],
+  } = await created.json();
+  await authenticatePage(page, auth.token);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/analytics/links/${link.id}`);
+  await expect(page.locator("dd")).toHaveText([
+    "https://studio.example.com/a · 60%",
+    "https://studio.example.com/b · 40%",
+  ]);
 });
 
 test("pasting offers tracking but only an explicit choice creates the link", async ({

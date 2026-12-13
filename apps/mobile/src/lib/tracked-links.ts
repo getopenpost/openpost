@@ -69,12 +69,16 @@ export function readTrackedLinks(
   }));
 }
 
+// ASCII, Arabic (، ؛ ؟ ۔) and CJK full-width sentence punctuation, matching
+// the web composer and the server.
+const TRAILING_PUNCTUATION = ".,;:!?]}،؛؟۔。、，．！？；：";
+
 function trimTrailingPunctuation(value: string): string {
   let url = value;
   while (url) {
     const last = url.slice(-1);
     const unmatchedBracket = last === ")" && url.split(")").length > url.split("(").length;
-    if (!".,;:!?]}".includes(last) && !unmatchedBracket) break;
+    if (!TRAILING_PUNCTUATION.includes(last) && !unmatchedBracket) break;
     url = url.slice(0, -1);
   }
   return url;

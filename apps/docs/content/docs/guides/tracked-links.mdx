@@ -25,7 +25,7 @@ icon: Link
   </Step>
   <Step title="Check the published post.">
     Open **Posts → Published** and select the post. Under **Tracked link clicks**, pick a date
-    range. Choose **Referring sites** under **Breakdown** to see where visits came from.
+    range. Look under **Referring sites** to see where visits came from.
   </Step>
 </Steps>
 
@@ -33,18 +33,24 @@ The editor keeps the original URL. To stop tracking before publishing, select th
 
 ## Read the numbers
 
-**Network stats** shows the figures the social network reports for the post. A network can count clicks on other parts of the post. **Tracked link clicks** counts visits through OpenPost short URLs, including repeat visits. OpenPost filters known bots. A shared link can appear in several posts, so OpenPost leaves its clicks out of individual post totals.
+**Network stats** shows the figures the social network reports for the post. A network can count clicks on other parts of the post. **Tracked link clicks** counts visits through OpenPost short URLs, including repeat visits. OpenPost filters known bots.
 
-Open **Analytics → Clicks** for workspace totals or select one address under **Analytics → Links**. The download button exports the report as CSV. Daily totals cover up to 365 days. Choose 7 or 30 days for breakdowns by campaign, referring site, country, device, browser and operating system. Some apps hide the referring site. Country depends on the server's location database.
+A link shared across accounts on the same post counts once toward the post total. OpenPost can’t split those clicks by account. If several posts use the same link, its clicks appear in the link report and workspace total only.
+
+Open **Links → Clicks** for workspace totals or select one address under **Links → Library**. The download button exports the report as CSV. Daily totals cover up to 365 days. Choose 7 or 30 days to see all available breakdowns together, including referring sites, countries, devices, browsers, operating systems and time of day. Some apps hide the referring site. Country depends on the server's location database.
 
 <Callout>
   Older posts can show network stats. OpenPost cannot recover visits to a URL that went out without
   tracking.
 </Callout>
 
+## Find a short link
+
+Open **Links → Library**. **Standalone** shows links you created in the library or imported, including existing addresses from before OpenPost recorded where links came from. Choose **Post links** for links created while writing a post, or **All** to search both groups. Neither group expires automatically.
+
 ## Make a link or QR code
 
-Open **Analytics → Links → New link**. Enter the destination and choose **Create link**. Use **Copy link** to share it. For a flyer, open the link's actions, choose **QR code** and download PNG or SVG. Make a separate link for print if you want to count scans separately.
+Open **Links → New link**. Enter the destination and choose **Create link**. Use **Copy link** to share it. For a flyer, open the link's actions, choose **QR code** and download PNG or SVG. Make a separate link for print if you want to count scans separately.
 
 Use **More options → Import CSV** to bring in a list with a `destination` or `url` column. Review skipped rows before importing. A custom ending requires your own domain.
 
@@ -52,7 +58,7 @@ Archiving keeps a link working. Pausing it or setting an expiry can stop visits 
 
 ## Connect a branded domain
 
-1. Open **Analytics → Links → More options → Link domains**. Enter a subdomain you own, such as `go.example.com`, and choose **Add domain**.
+1. Open **Links → More options → Link domains**. Enter a subdomain you own, such as `go.example.com`, and choose **Add domain**.
 2. Select **Copy DNS records**. Add the CNAME and TXT records at your DNS provider, or send them to your administrator. The CNAME points traffic to OpenPost. The TXT record proves you own the subdomain. Keep both records in place. On Cloudflare, set the CNAME to **DNS only**.
 3. Select **Verify**. OpenPost checks DNS and sets up HTTPS automatically. If the records are still updating, wait a few minutes and try again. Choose **Make default** to use the domain for new links. Create a new link and check its address. Existing links keep their original domain.
 

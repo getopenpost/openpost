@@ -91,7 +91,12 @@ export function createMobileQueryAPI(getTransport: () => QueryTransport): Mobile
           signal,
           params: {
             path: { workspace_id: workspaceId },
-            query: { q: filter.q || undefined, limit: filter.limit, offset: filter.offset },
+            query: {
+              q: filter.q || undefined,
+              origin: filter.origin,
+              limit: filter.limit,
+              offset: filter.offset,
+            },
           },
         }),
       );

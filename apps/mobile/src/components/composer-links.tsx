@@ -139,7 +139,10 @@ function TrackLinksDrawer({
     if (locked || !picked.length || !domain) return;
     const scope = captureLinkScope();
     create.mutate(
-      { scope, links: picked.map(({ url }) => ({ destination: url, domain })) },
+      {
+        scope,
+        links: picked.map(({ url }) => ({ destination: url, domain, origin: "post" as const })),
+      },
       {
         onSuccess: (links) => {
           if (!workspaceScopeIsCurrent(scope)) return;

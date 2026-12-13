@@ -2,16 +2,15 @@
 	import PageTabs from '#lib/components/page-tabs.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let { active }: { active: 'overview' | 'links' | 'clicks' } = $props();
+	let { active }: { active: 'links' | 'clicks' } = $props();
 </script>
 
 <PageTabs
 	{active}
-	label={m.common_analytics()}
-	testId="analytics-navigation"
+	label={m.compose_ai_context_links()}
+	testId="links-navigation"
 	tabs={[
-		{ id: 'overview', href: '/analytics', label: m.links_nav_overview() },
-		{ id: 'links', href: '/analytics/links', label: m.compose_ai_context_links() },
+		{ id: 'links', href: '/analytics/links', label: m.studio_group_library() },
 		{ id: 'clicks', href: '/analytics/links/clicks', label: m.common_clicks() }
 	]}
 />

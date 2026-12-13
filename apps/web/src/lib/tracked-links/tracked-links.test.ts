@@ -57,6 +57,44 @@ describe('link CSV', () => {
 		]);
 	});
 
+	it('round-trips tag separators, leading apostrophes and an unterminated quote', () => {
+		const link = {
+			id: '1',
+			domain: 'go.studio.example',
+			slug: 'one',
+			destination: 'https://studio.example/a',
+			short_url: 'https://go.studio.example/one',
+			title: "'=kept",
+			campaign: '',
+			status: 'active' as const,
+			created_at: '2026-12-01T00:00:00Z',
+			tags: [],
+			revision: 1,
+			clicks: 0,
+			locked: false
+		};
+		for (const tags of [
+			['a;b'],
+			['x|y'],
+			['a,b', 'c'],
+			['a', 'b c'],
+			['a,b', 'c;d', 'e|f'],
+			['["hello"]']
+		]) {
+			expect(readLinkImport(linksCSV([{ ...link, tags }])).links[0]).toMatchObject({
+				title: "'=kept",
+				tags
+			});
+		}
+		expect(
+			readLinkImport('url,title\nhttps://studio.example/a,"oops\nhttps://studio.example/b,ok\n')
+				.links
+		).toEqual([
+			{ destination: 'https://studio.example/a', title: '"oops' },
+			{ destination: 'https://studio.example/b', title: 'ok' }
+		]);
+	});
+
 	it('requires a destination column', () => {
 		expect(readLinkImport('slug\none').missingDestination).toBe(true);
 	});

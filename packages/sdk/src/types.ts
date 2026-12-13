@@ -716,6 +716,7 @@ export interface TrackedLinkTarget {
 }
 /** Fields for a new tracked link. Times are RFC 3339. */
 export interface TrackedLinkInput {
+  origin?: "standalone" | "post";
   /** Kept exactly as given, including UTM parameters. */
   destination: string;
   /** Active hostname. Defaults to the workspace default. */
@@ -734,6 +735,7 @@ export interface TrackedLinkInput {
 }
 /** Full replacement of a link's editable fields. An omitted field is cleared. */
 export interface TrackedLinkUpdate {
+  origin?: "standalone" | "post";
   destination: string;
   domain?: string;
   slug?: string;
@@ -750,6 +752,7 @@ export interface TrackedLinkUpdate {
 }
 /** A saved tracked link. */
 export interface TrackedLink {
+  origin: "standalone" | "post";
   id: string;
   domain: string;
   slug: string;
@@ -841,6 +844,7 @@ export interface LinkVersion {
 }
 /** Stored clicks for a workspace, link, or post. */
 export interface TrackedLinkReport {
+  has_attributable_links?: boolean;
   clicks: number;
   /** Some clicks in this period were not counted. */
   partial: boolean;

@@ -326,7 +326,7 @@ export function PostLinkClicks({
       {report.placements.some(({ shared }) => shared) ? (
         <BodyText>
           A shared link is used on more than one account or post, so its clicks are not credited to
-          one account. They count toward this post's total only when no other post uses the link.
+          one account. They count toward this post’s total only when no other post uses the link.
         </BodyText>
       ) : null}
       {report.partial ? <BodyText>Some clicks could not be counted.</BodyText> : null}

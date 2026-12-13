@@ -286,10 +286,13 @@ it('offers Facebook Login for an Instagram account originally linked that way th
 	);
 });
 
-it('offers direct LinkedIn sign-in alongside Zernio', async () => {
-	const { onContinue } = await openNetwork({ platform: 'linkedin', native: true });
+it.each([
+	['linkedin', 'LinkedIn'],
+	['tiktok', 'TikTok']
+])('offers direct %s sign-in alongside Zernio', async (platform, name) => {
+	const { onContinue } = await openNetwork({ platform, native: true });
 	await expect.element(viaZernio()).toBeEnabled();
-	await page.getByRole('button', { name: 'Continue to LinkedIn' }).click();
+	await page.getByRole('button', { name: 'Continue to ' + name }).click();
 	await expect.poll(() => onContinue.mock.calls[0]?.[0].url).toBe('https://native.example/login');
 });
 
@@ -532,15 +535,19 @@ async function renderZernioAccount(
 
 it('offers a connection repair only to the instance admin after a Zernio rejection', async () => {
 	const { card } = await renderZernioAccount(true, 'instagram', false);
-	await card.getByRole('button', { name: 'Reconnect account' }).click();
-	await expect.element(page.getByRole('button', { name: 'Replace key' })).toBeVisible();
+	await expect
+		.element(card.getByRole('link', { name: 'Reconnect account' }))
+		.toHaveAttribute('href', '/settings?tab=configuration&section=provider-apps');
+	await expect
+		.element(page.getByRole('button', { name: /Set up Zernio|Manage Zernio/ }))
+		.not.toBeInTheDocument();
 });
 
 it('tells workspace admins who can restore a rejected connection without exposing key actions', async () => {
 	const { card } = await renderZernioAccount(false, 'instagram', false);
 	await expect.element(card).toHaveTextContent(/Ask an instance admin to reconnect/);
 	await expect
-		.element(card.getByRole('button', { name: 'Reconnect account' }))
+		.element(card.getByRole('link', { name: 'Reconnect account' }))
 		.not.toBeInTheDocument();
 });
 

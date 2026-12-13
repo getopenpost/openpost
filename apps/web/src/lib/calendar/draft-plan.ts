@@ -3,6 +3,12 @@
  * `scheduled_at`; the post stays a draft and is never queued or published.
  */
 
+import type { DateValue } from '@internationalized/date';
+import {
+	isFutureSchedule,
+	workspaceScheduleToISO
+} from '#lib/components/compose/schedule-timezone.ts';
+
 /** Drag data type for a sidebar draft dragged onto the Calendar. */
 export const DRAFT_DRAG_TYPE = 'application/x-openpost-draft';
 
@@ -35,6 +41,26 @@ export function defaultDraftTime(
 	}
 	if (minutes >= MINUTES_PER_DAY) return '';
 	return formatClock(minutes);
+}
+
+export type DraftSchedule = { scheduledAt: string } | { error: 'past' | 'nonexistent' };
+
+/**
+ * Resolves a draft's planned day and time to an instant. A local time that
+ * daylight saving skips is reported as nonexistent and never adjusted.
+ * An empty time means no slot remains, which counts as past.
+ */
+export function draftScheduleAt(
+	date: DateValue,
+	time: string,
+	timeZone: string,
+	now = Date.now()
+): DraftSchedule {
+	if (!time) return { error: 'past' };
+	const scheduledAt = workspaceScheduleToISO(date, time, timeZone);
+	if (!scheduledAt) return { error: 'nonexistent' };
+	if (!isFutureSchedule(scheduledAt, now)) return { error: 'past' };
+	return { scheduledAt };
 }
 
 /** Whether a dragged draft may land on a Calendar showing these workspaces. */

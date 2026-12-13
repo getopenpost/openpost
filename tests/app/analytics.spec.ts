@@ -1,3 +1,4 @@
+import { execute } from "./database";
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { authenticatePage, createWorkspace, registerUser } from "./helpers";
@@ -204,4 +205,30 @@ test("repurpose opens the composer even when Posts is the default landing page",
   await expect(page.getByRole("textbox", { name: "Post text", exact: true }).first()).toContainText(
     source,
   );
+});
+
+test("all accounts shows the full count in the phone filter", async ({ page, request }) => {
+  const { token } = await registerUser(request, `analytics-selection-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, token, "Analytics selection");
+  for (const handle of ["launch", "studio"]) {
+    const id = randomUUID();
+    execute(`INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active)
+      VALUES ('${id}','${workspace.id}','${handle}','bluesky','${id}','${handle}.bsky.social','\\x00',true)`);
+  }
+  await authenticatePage(page, token);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/analytics");
+  await page.getByRole("button", { name: "Account filter: All accounts" }).click();
+  await expect(page.getByText("2 of 2 selected", { exact: true })).toBeVisible();
+  await page
+    .getByText("studio.bsky.social", { exact: false })
+    .filter({ visible: true })
+    .last()
+    .click();
+  await expect(page.getByText("1 of 2 selected", { exact: true })).toBeVisible();
+  if (process.env.OPENPOST_CAPTURE_LINKS)
+    await page.screenshot({
+      path: "tmp/ux-review/analytics-selection.png",
+      animations: "disabled",
+    });
 });

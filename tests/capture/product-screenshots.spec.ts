@@ -708,6 +708,7 @@ test.describe("product screenshot capture", () => {
       execute(`UPDATE users SET is_admin = TRUE WHERE email = '${email}'`);
       await createWorkspace(request, admin.token, "Studio");
       await openAccounts(page, admin.token);
+      await page.goto("/settings?tab=configuration&section=provider-apps");
       await page.getByRole("button", { name: "Set up Zernio" }).click();
       const dialog = page.getByRole("dialog");
       for (const name of ["Facebook", "Instagram", "Threads"]) {

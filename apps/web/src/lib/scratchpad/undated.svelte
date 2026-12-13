@@ -10,29 +10,61 @@
 	import { showToast } from '#lib/toast.ts';
 	import type { createCollection } from './collection.svelte.ts';
 	import { isInspiration } from './plan.ts';
-	import { moveNotes, linkDraft } from './client.ts';
+	import PlanDraftDialog from '#lib/calendar/plan-draft-dialog.svelte';
+	import type { PlannableDraft } from '#lib/calendar/draft-plan.ts';
+	import { moveNotes } from './client.ts';
 
 	let {
 		collection,
 		workspaceId,
+		timeZone,
+		selectedDate,
 		today
-	}: { collection: ReturnType<typeof createCollection>; workspaceId: string; today: string } =
-		$props();
+	}: {
+		collection: ReturnType<typeof createCollection>;
+		workspaceId: string;
+		timeZone: string;
+		selectedDate: string;
+		today: string;
+	} = $props();
 	let open = $state(false);
 	let date = $state('');
 	let error = $state('');
 	let busy = $state(false);
 	let search = $state('');
+	let draft = $state<PlannableDraft | null>(null);
+	let dialogOpen = $state(false);
+	let suggestedDate = $state('');
 	const choices = $derived([
 		...collection.planning
-			.filter((n) => !n.planned_date && !isInspiration(n))
-			.map((n) => ({ id: n.id, label: collection.title(n), revision: n.revision })),
-		...collection.drafts.map((p) => ({
-			id: p.id,
-			label: collection.publicationTitles.get(p.id) ?? m.common_untitled_post(),
-			revision: 0
+			.filter((n) => !n.publication_id && !n.planned_date && !isInspiration(n))
+			.map((n) => ({ id: n.id, label: collection.title(n), revision: n.revision, post: null })),
+		...collection.allDrafts.map((post) => ({
+			id: post.id,
+			label: collection.publicationTitles.get(post.id) ?? m.common_untitled_post(),
+			revision: post.revision,
+			post
 		}))
 	]);
+	function choose(item: (typeof choices)[number]) {
+		const { post } = item;
+		if (!post) {
+			selected = item;
+			date = selectedDate >= today ? selectedDate : '';
+			return;
+		}
+		const note = collection.planning.find((n) => n.publication_id === post.id);
+		suggestedDate = note?.planned_date || selectedDate;
+		draft = {
+			id: post.id,
+			workspaceId,
+			title: item.label,
+			revision: post.revision,
+			scheduledAt: post.scheduled_at ?? ''
+		};
+		open = false;
+		dialogOpen = true;
+	}
 	let selected = $state<(typeof choices)[number]>();
 	function reset() {
 		search = '';
@@ -46,9 +78,7 @@
 		error = '';
 		try {
 			const { id, revision } = selected;
-			if (revision)
-				await moveNotes(workspaceId, [{ id, expected_revision: revision, planned_date: date }]);
-			else await linkDraft(workspaceId, id, date);
+			await moveNotes(workspaceId, [{ id, expected_revision: revision, planned_date: date }]);
 			open = false;
 			showToast(m.scratchpad_single_plan({ date: date }), 'success');
 		} catch (cause) {
@@ -77,7 +107,7 @@
 	</Popover.Trigger>
 	<Popover.Content align="end" class="grid w-80 max-w-[calc(100vw-2rem)] gap-3 p-3">
 		<div class="flex items-center justify-between gap-2">
-			<strong class="text-sm">{m.scratchpad_title()}</strong>
+			<strong class="text-sm">{m.scratchpad_undated()}</strong>
 			<Button variant="ghost" size="sm" href={resolveAppPath('/ideate')}
 				>{m.scratchpad_calendar_create()}</Button
 			>
@@ -120,15 +150,21 @@
 					<Button
 						size="sm"
 						variant="ghost"
-						class="min-w-0 justify-start"
-						onclick={() => (selected = item)}
+						class="min-h-11 min-w-0 justify-start sm:min-h-8"
+						onclick={() => choose(item)}
 					>
-						<ThemeIcon role="calendar" class="size-4 shrink-0" /><span dir="auto" class="truncate"
-							>{item.label}</span
+						<ThemeIcon role={item.post ? 'edit' : 'calendar'} class="size-4 shrink-0" /><span
+							dir="auto"
+							class="truncate">{item.label}</span
 						>
+						{#if item.post}<span class="ms-auto text-xs text-muted-foreground"
+								>{m.activity_status_draft()}</span
+							>{/if}
 					</Button>
 				{:else}<p class="text-sm text-muted-foreground">{m.scratchpad_no_results()}</p>{/each}
 			</div>
 		{:else}<p class="text-sm text-muted-foreground">{m.scratchpad_none_undated()}</p>{/if}
 	</Popover.Content>
 </Popover.Root>
+
+<PlanDraftDialog bind:open={dialogOpen} {draft} {timeZone} {suggestedDate} />

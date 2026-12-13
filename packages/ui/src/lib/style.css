@@ -233,7 +233,7 @@ svg[data-mirror-rtl]:dir(rtl) {
     flex: 1 1 0%;
     min-width: 0;
     flex-direction: column;
-    gap: min(var(--theme-section-gap), 2rem);
+    gap: min(var(--theme-section-gap), 1.25rem);
     padding-block: calc(var(--theme-space) * 5);
   }
 
@@ -250,13 +250,14 @@ svg[data-mirror-rtl]:dir(rtl) {
 
   @media (max-width: 39.999rem) {
     [data-slot="page-container"] {
-      gap: min(var(--theme-section-gap), 1.5rem);
+      gap: min(var(--theme-section-gap), 1rem);
     }
   }
 
-  [data-slot="page-header"] {
-    min-height: var(--theme-header-height);
-    gap: var(--theme-component-gap);
+  /* Page titles size to their content; 44px keeps header actions aligned. */
+  [data-slot="page-header"][data-theme-header] {
+    min-height: 2.75rem;
+    gap: min(var(--theme-component-gap), 0.75rem);
   }
 
   [data-slot="mobile-bottom-nav"] {

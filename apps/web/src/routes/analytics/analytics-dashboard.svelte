@@ -38,7 +38,6 @@
 	import * as Popover from '@openpost/ui/components/popover';
 	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import PageContainer from '#lib/components/page-container.svelte';
-	import LinksNavigation from '#lib/tracked-links/links-navigation.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import AppToast from '#lib/components/app-toast.svelte';
@@ -916,25 +915,34 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 
 {#snippet actions()}
 	{#if accounts.length > 0}
-		<div class="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
-			<SocialSetControl
-				mode="filter"
-				workspaceId={currentWorkspaceID}
-				accounts={pickerAccounts}
-				selectedAccountIds={queryAccountIDs}
-				bind:selectedSetId={selectedSetID}
-				onApply={(set) => {
-					selectedAccountIDs = (set?.accounts ?? []).map((item) => item.social_account_id);
-				}}
-				onToggle={(account) =>
-					selectAccounts(
-						queryAccountIDs.includes(account.id)
-							? queryAccountIDs.filter((id) => id !== account.id)
-							: [...queryAccountIDs, account.id]
-					)}
-				onClearAll={() => selectAccounts([])}
-			/>
-			<AnalyticsDateRange days={rangeDays} from={rangeFrom} to={rangeTo} onchange={setDateRange} />
+		<div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:justify-end">
+			<div class="min-w-0 basis-full sm:basis-auto">
+				<SocialSetControl
+					mode="filter"
+					workspaceId={currentWorkspaceID}
+					accounts={pickerAccounts}
+					selectedAccountIds={queryAccountIDs}
+					bind:selectedSetId={selectedSetID}
+					onApply={(set) => {
+						selectedAccountIDs = (set?.accounts ?? []).map((item) => item.social_account_id);
+					}}
+					onToggle={(account) =>
+						selectAccounts(
+							queryAccountIDs.includes(account.id)
+								? queryAccountIDs.filter((id) => id !== account.id)
+								: [...queryAccountIDs, account.id]
+						)}
+					onClearAll={() => selectAccounts([])}
+				/>
+			</div>
+			<div class="min-w-0 flex-1 sm:flex-none">
+				<AnalyticsDateRange
+					days={rangeDays}
+					from={rangeFrom}
+					to={rangeTo}
+					onchange={setDateRange}
+				/>
+			</div>
 			<Button
 				variant="outline"
 				size="icon-sm"
@@ -1145,7 +1153,6 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 	loadingMessage={m.common_loading()}
 	loadingLayout="dashboard"
 >
-	{#snippet navigation()}<LinksNavigation active="overview" />{/snippet}
 	{#if analyticsEmptyIsFeatureDisabled}
 		<EmptyState
 			themeIconRole="users"

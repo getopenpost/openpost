@@ -39,7 +39,7 @@ OpenPost serves solo founders and creators who do not want to waste time. Small 
 
 ## Navigation
 
-Desktop: logo, workspace switcher, notifications, New post. Then one list: Posts, Inbox, Analytics, Create, Studio, Media, Automations. Unlabeled groups read as an arbitrary split. Below it, Up next shows the scheduled count and the next few slots, then Drafts when enabled. Footer: Accounts, Settings, profile.
+Desktop: logo, workspace switcher, notifications, New post. Then one list: Posts, Inbox, Analytics, Links, Create, Studio, Media, Automations. Unlabeled groups read as an arbitrary split. Below it, Up next shows the scheduled count and the next few slots, then Drafts when enabled. Footer: Accounts, Settings, profile.
 
 Phone: Posts, New, Inbox, More, all labelled. More owns Analytics, Links, Create, Studio, Media, Automations, Accounts, Settings, Workspace, and Profile.
 

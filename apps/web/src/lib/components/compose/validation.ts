@@ -13,6 +13,7 @@ export interface ComposerIssue {
 	code?: string;
 	accountId?: string;
 	targetLabel?: string;
+	recoveryHref?: string;
 	provider?: string;
 	field?: string;
 	segmentId?: string;
@@ -33,6 +34,7 @@ export interface TargetedComposerIssue {
 	code?: string;
 	accountId: string;
 	targetLabel: string;
+	recoveryHref?: string;
 	provider?: string;
 	field?: string;
 	segmentId?: string;

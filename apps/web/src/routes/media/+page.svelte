@@ -456,7 +456,7 @@
 
 	{#if library.selecting}
 		<div
-			class="fixed start-3 end-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-40 rounded-2xl bg-popover p-2 text-popover-foreground shadow-lg ring-1 ring-border md:sticky md:start-auto md:end-auto md:bottom-4 md:mb-3"
+			class="fixed start-3 end-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-40 rounded-2xl bg-popover p-2 text-popover-foreground shadow-lg ring-1 ring-border md:sticky md:start-auto md:end-auto md:top-2 md:bottom-auto md:mb-3"
 			role="toolbar"
 			aria-label={m.media_selection_actions()}
 		>
@@ -657,6 +657,7 @@
 						onFavorite={(item) => void mediaActions.toggleFavorite(item)}
 						onRestore={(item) => void mediaActions.restore([item.id])}
 						onRetry={(item) => void mediaActions.retryAnalysis(item)}
+						onFilterTag={(tagID) => library.toggleTag(tagID)}
 					/>
 				{/each}
 			</div>

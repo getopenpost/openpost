@@ -7,6 +7,10 @@ export type AccountProvider = NonNullable<
   paths["/accounts/providers"]["get"]["responses"][200]["content"]["application/json"]
 >[number];
 export interface AccountCatalogQueryAPI {
+  publishingReadiness(
+    workspaceId: string,
+    signal: AbortSignal,
+  ): Promise<components["schemas"]["ProviderReadinessOutputBody"]>;
   zernioSettings(
     workspaceId: string,
     signal: AbortSignal,
@@ -15,6 +19,8 @@ export interface AccountCatalogQueryAPI {
 }
 
 export const accountCatalogQueryKeys = {
+  publishingReadiness: (workspaceId: string) =>
+    openPostWorkspaceKey(workspaceId, "publishing-readiness"),
   zernioSettings: (workspaceId: string) => openPostWorkspaceKey(workspaceId, "zernio-settings"),
   providers: (workspaceId: string) => openPostWorkspaceKey(workspaceId, "account-providers"),
 };
@@ -27,6 +33,19 @@ export function isAccountProvidersQueryKey(queryKey: readonly unknown[]): boolea
     typeof queryKey[3] === "string" &&
     queryKey[4] === "account-providers"
   );
+}
+
+export function publishingReadinessQueryOptions(
+  api: Pick<AccountCatalogQueryAPI, "publishingReadiness">,
+  workspaceId: string,
+) {
+  const queryKey = accountCatalogQueryKeys.publishingReadiness(workspaceId);
+  return {
+    ...openPostQueryPolicy(),
+    queryKey,
+    queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
+      api.publishingReadiness(workspaceId, signal),
+  };
 }
 
 export function accountProvidersQueryOptions(

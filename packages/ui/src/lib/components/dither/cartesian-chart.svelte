@@ -6,6 +6,7 @@
 	import { getUiMessages } from '../../messages.js';
 	import {
 		DIMMED,
+		estimateLabelWidth,
 		labelAnchor,
 		layoutPlot,
 		readLabel,
@@ -187,8 +188,39 @@
 		};
 	});
 	const showReadout = $derived(interactive && tooltip && scrubbing);
+	// Measure x labels in the font they render with, so spacing holds for any theme font and size.
+	let labelProbe = $state<SVGTextElement>();
+	let measureLabel = $state<(label: string) => number>(estimateLabelWidth);
+	$effect(() => {
+		const probe = labelProbe;
+		const context = probe ? document.createElement('canvas').getContext('2d') : null;
+		if (!probe || !context) return;
+		let active = true;
+		const read = () => {
+			if (!active) return;
+			const style = getComputedStyle(probe);
+			context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+			measureLabel = (label) => context.measureText(label).width;
+		};
+		read();
+		void document.fonts?.ready.then(read);
+		const unsubscribe = subscribeToTheme(read);
+		return () => {
+			active = false;
+			unsubscribe();
+		};
+	});
 	const xShown = $derived(
-		xLabelIndices(count, Math.ceil(count / Math.max(1, Math.floor(frame.plotWidth / 72))))
+		xLabelIndices({
+			count,
+			layout,
+			plotWidth: frame.plotWidth,
+			widthOf: (index) => {
+				const datum = data[index];
+				return datum === undefined ? 0 : measureLabel(readLabel(datum, x));
+			},
+			xAt: frame.xAt
+		})
 	);
 
 	// Sit the readout above the highest marker, or beside the crosshair when there is no room.
@@ -290,6 +322,7 @@
 			<svg aria-hidden="true" {width} {height} viewBox="0 0 {width} {height}" class="cartesian-svg">
 				{#if axes}
 					<g>
+						<text bind:this={labelProbe} class="tick" visibility="hidden"></text>
 						{#each scale.ticks as tick, index (tick)}
 							<line
 								x1={frame.plot.left}
@@ -309,7 +342,7 @@
 								<text
 									x={frame.xAt(index)}
 									y={height - 6}
-									text-anchor={labelAnchor(layout, index, count)}
+									text-anchor={labelAnchor(layout, index, count, frame.band, measureLabel(readLabel(datum, x)))}
 									class="tick">{readLabel(datum, x)}</text
 								>
 							{/if}
@@ -472,6 +505,7 @@
 		stroke: var(--border);
 	}
 	.tick {
+		direction: ltr;
 		fill: var(--muted-foreground);
 		font-family: var(--dither-chart-font, var(--font-mono, ui-monospace, monospace));
 		font-size: var(--dither-chart-label-size, 10px);

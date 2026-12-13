@@ -67,6 +67,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 		const canEdit = Boolean(workspace?.can_edit);
 		const settingsLabel = m.common_settings();
 		const studioLabel = m.nav_studio();
+		const linksLabel = m.compose_ai_context_links();
 
 		const navigation: CommandPaletteItem[] = [
 			{
@@ -112,6 +113,19 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 				label: m.common_analytics(),
 				icon: 'analytics',
 				run: open('/analytics')
+			},
+			{
+				id: 'nav:links',
+				label: linksLabel,
+				icon: 'link',
+				run: open('/analytics/links')
+			},
+			{
+				id: 'nav:link-clicks',
+				label: m.common_clicks(),
+				icon: 'analytics',
+				context: linksLabel,
+				run: open('/analytics/links/clicks')
 			},
 			...(canEdit
 				? [

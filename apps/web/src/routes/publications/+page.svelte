@@ -47,7 +47,10 @@
 	import * as ContextMenu from '@openpost/ui/components/context-menu';
 	import ObjectActionsMenu from '#lib/components/object-actions-menu.svelte';
 	import ObjectMenuEntries from '#lib/components/object-menu-entries.svelte';
+	import type { ObjectMenuEntry } from '#lib/components/object-menu-entries.svelte';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import PlanDraftDialog from '#lib/calendar/plan-draft-dialog.svelte';
+	import type { PlannableDraft } from '#lib/calendar/draft-plan.ts';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import { requestDestructiveAction } from '#lib/destructive-action.ts';
 	import {
@@ -790,6 +793,47 @@
 		deleteTarget ? publicationDeleteKind(deleteTarget, canEditPosts) : null
 	);
 
+	let planDialogOpen = $state(false);
+	let draftToPlan = $state.raw<PlannableDraft | null>(null);
+	// Planning needs this workspace's loaded timezone, as in the sidebar planner.
+	const canPlanDrafts = $derived(
+		canEditPosts &&
+			Boolean(currentWorkspaceID) &&
+			workspaceCtx.settingsWorkspaceID === currentWorkspaceID
+	);
+	const planTimeZone = $derived(
+		workspaceCtx.settingsWorkspaceID === currentWorkspaceID
+			? workspaceCtx.settings.timezone || 'UTC'
+			: 'UTC'
+	);
+
+	$effect(() => {
+		void currentWorkspaceID;
+		planDialogOpen = false;
+	});
+
+	function planDraftEntry(publication: Publication): ObjectMenuEntry[] {
+		if (!canPlanDrafts || publication.status !== 'draft') return [];
+		return [
+			{
+				kind: 'item',
+				id: 'plan',
+				label: m.calendar_plan_draft_action(),
+				icon: 'calendar',
+				run: () => {
+					draftToPlan = {
+						id: publication.id,
+						workspaceId: publication.workspace_id,
+						revision: publication.revision,
+						title: publication.title.trim() || m.common_untitled_post(),
+						scheduledAt: publication.scheduled_at ?? ''
+					};
+					planDialogOpen = true;
+				}
+			}
+		];
+	}
+
 	function postMenuEntries(post: ActivityItem) {
 		return publicationMenuEntries(post.publication, {
 			canEdit: canEditPosts,
@@ -797,7 +841,8 @@
 			onDuplicate: () => void duplicatePost(post.publication),
 			duplicating: duplicatingId === post.publication.id,
 			onCopyLink: () => void copyPublicationLink(post.publication),
-			onDelete: (event) => requestPostDelete(event, post.publication)
+			onDelete: (event) => requestPostDelete(event, post.publication),
+			extra: planDraftEntry(post.publication)
 		});
 	}
 
@@ -1296,7 +1341,7 @@
 												>{m.review_pending()}</span
 											>
 										{:else if post.publication.review_state === 'needs_review'}
-											<span class="hidden shrink-0 text-xs text-muted-foreground sm:inline"
+											<span class="shrink-0 text-xs text-muted-foreground"
 												>{m.review_needs_review()}</span
 											>
 										{:else if post.publication.review_state === 'changes_requested'}
@@ -1326,7 +1371,7 @@
 											<Button
 												variant="ghost"
 												size="icon-sm"
-												class="shrink-0"
+												class="shrink-0 [@media(pointer:coarse)]:size-11"
 												onclick={() => goto(resolveAppPath(post.href))}
 												aria-label={post.status === 'published' || post.status === 'publishing'
 													? m.activity_view_post({ title: truncate(postActionTitle(post), 40) })
@@ -1585,6 +1630,8 @@
 		{/if}
 	</PageContainer>
 </Tabs>
+
+<PlanDraftDialog bind:open={planDialogOpen} draft={draftToPlan} timeZone={planTimeZone} />
 
 <DestructiveConfirmDialog
 	bind:open={deleteDialogOpen}

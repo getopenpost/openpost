@@ -394,6 +394,19 @@ test.describe("video editor repair", () => {
     await expect(savedStatus(page)).toBeVisible({ timeout: CLOUD_SAVE_TIMEOUT_MS });
   }
 
+  test("Studio reopens recent cloud video projects on a phone", async ({ page, request }) => {
+    const auth = await registerUser(request, `studio-recent-${randomUUID()}@example.com`);
+    await createWorkspace(request, auth.token, "Studio");
+    await authenticatePage(page, auth.token);
+    await newProject(page, "Demo short");
+    const editor = page.url();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/studio");
+    await page.getByRole("link", { name: /Demo short/ }).click();
+    await expect(page).toHaveURL(editor);
+    await expect(projectMenu(page)).toBeVisible();
+  });
+
   test("cloud editing saves text, preserves spaces and reopens without a refresh", async ({
     page,
     request,

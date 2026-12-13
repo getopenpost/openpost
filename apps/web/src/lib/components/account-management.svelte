@@ -25,8 +25,6 @@
 	import CredentialConnectDialog from '#lib/components/credential-connect-dialog.svelte';
 	import OAuthConfirmDialog from '#lib/components/oauth-confirm-dialog.svelte';
 	import AccountSlackDialog from './account-slack-dialog.svelte';
-	import AccountZernioDialog from './account-zernio-dialog.svelte';
-	import ZernioMark from './zernio-mark.svelte';
 	import FediverseConnectDialog from '#lib/components/fediverse-connect-dialog.svelte';
 	import TelegramConnectionDialog from '#lib/components/telegram-connection-dialog.svelte';
 	import AppToast from '#lib/components/app-toast.svelte';
@@ -73,10 +71,11 @@
 		type AccountRemovalKind
 	} from '#lib/account-removal.ts';
 	import AccountPublishingCheck from './account-publishing-check.svelte';
+	import { accountPublishingReadiness } from './account-publishing-readiness.ts';
 	import {
-		accountCatalogQueryKeys,
 		accountFeaturesQueryOptions,
 		accountProvidersQueryOptions,
+		publishingReadinessQueryOptions,
 		featureQueryKeys,
 		OpenPostQueryError,
 		openPostQueryKeys,
@@ -149,6 +148,24 @@
 		accountsQuery.data !== undefined && !accountsDenied && !accountsMutationError
 	);
 	const accountsLoading = $derived(Boolean(selectedWorkspaceId) && accountsQuery.isPending);
+	const showAccountReadiness = $derived(
+		!connectOnly &&
+			canEditWorkspace &&
+			accounts.some(
+				(account) =>
+					account.is_active &&
+					!isConnectorAccount(account) &&
+					account.publishing_backend !== 'zernio'
+			)
+	);
+	const publishingReadinessQuery = createQuery(
+		() => ({
+			...publishingReadinessQueryOptions(accountCatalogQueryAPI, selectedWorkspaceId),
+			enabled: !!selectedWorkspaceId && showAccountReadiness,
+			select: accountPublishingReadiness
+		}),
+		() => queryClient
+	);
 	const accountsLoadError = $derived(
 		accountsMutationError ||
 			(accountsQuery.error ? toUserMessage(accountsQuery.error, m.accounts_load_failed()) : '')
@@ -233,7 +250,6 @@
 	let oauthConfirmOpen = $state(false);
 	let oauthConfirmProvider = $state.raw<ProviderEntry | null>(null);
 	let slackRequest = $state.raw<ConnectionRequest | null>(null);
-	let zernioRequest = $state.raw<(ConnectionRequest & { configured: boolean }) | null>(null);
 	const zernioAdminProvider = $derived(providerEntries.find((provider) => provider.zernio_manage));
 
 	let editAccountDialogOpen = $state(false);
@@ -375,17 +391,7 @@
 		connectionProviderEntries.filter((provider) => !providerNeedsAdminSetup(provider))
 	);
 	let setupRequiredProviders = $derived(connectionProviderEntries.filter(providerNeedsAdminSetup));
-	let providerSearch = $state('');
-	let visibleProviders = $derived.by(() => {
-		const query = providerSearch.trim().toLowerCase();
-		if (!query) return directProviders;
-		return directProviders.filter(
-			(provider) =>
-				providerTitle(provider).toLowerCase().includes(query) ||
-				(provider.zernio_available && 'zernio'.includes(query)) ||
-				providerDescription(provider).toLowerCase().includes(query)
-		);
-	});
+
 	let discordBotConfigured = $derived(
 		providerEntries
 			.find((provider) => provider.platform === 'discord')
@@ -691,6 +697,16 @@
 		else resetAccountEditor();
 	}
 
+	async function reconnectAccount(account: SocialAccount, provider: ProviderEntry) {
+		if (editAccountDialogOpen) {
+			const workspaceID = selectedWorkspaceId;
+			await handleEditAccountDialogOpen(false);
+			if (editAccountDialogOpen || workspaceID !== selectedWorkspaceId) return;
+		}
+		if (account.platform === 'bluesky') connectBluesky(account.account_username.replace(/^@/, ''));
+		else connectProvider(provider);
+	}
+
 	async function updateAccountSlug() {
 		const account = editingAccount;
 		const workspaceID = editingWorkspaceID;
@@ -842,7 +858,6 @@
 			accountRemovalAction = null;
 			oauthConfirmOpen = false;
 			slackRequest = null;
-			zernioRequest = null;
 			blueskyModalOpen = false;
 			blueskyLoading = false;
 			blueskyError = '';
@@ -1471,29 +1486,6 @@
 		}
 	}
 
-	function openZernioSettings() {
-		if (!zernioAdminProvider || !canConnectWorkspace) return;
-		const request = beginConnectionRequest();
-		if (!request) return;
-		oauthConfirmOpen = false;
-		zernioRequest = { ...request, configured: Boolean(zernioAdminProvider.zernio_configured) };
-	}
-
-	async function finishZernioSettings(request: ConnectionRequest) {
-		if (!actorIsCurrent(request.identity)) return;
-		const current = () => isCurrentConnectionRequest(request);
-		await Promise.all([
-			refreshAccountsAfterMutation(request.workspaceID, request.identity, current),
-			queryClient.invalidateQueries({
-				queryKey: accountCatalogQueryKeys.providers(request.workspaceID),
-				exact: true
-			})
-		]);
-		if (!current()) return;
-		zernioRequest = null;
-		onAccountsChanged();
-	}
-
 	function beginProviderConnection(
 		provider: ProviderEntry,
 		connectionMode?: 'oauth' | 'instagram_login'
@@ -1678,6 +1670,19 @@
 					{#if accountsLoading && !accountsReady}
 						<PageLoading layout="grid" label={m.common_loading()} items={3} />
 					{:else if accounts.length}
+						{#if showAccountReadiness && publishingReadinessQuery.isError}
+							<InlineNotice tone="warning" message={m.accounts_access_failed()}>
+								{#snippet actions()}
+									<Button
+										variant="outline"
+										size="sm"
+										disabled={publishingReadinessQuery.isFetching}
+										onclick={() => publishingReadinessQuery.refetch()}
+										>{m.accounts_provider_retry_readiness()}</Button
+									>
+								{/snippet}
+							</InlineNotice>
+						{/if}
 						<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
 							{#each accounts as account (account.id)}
 								<article
@@ -1763,7 +1768,7 @@
 												<Button
 													variant="link"
 													class="mt-1 h-auto min-h-9 px-0 text-current"
-													onclick={openZernioSettings}
+													href={resolveAppPath('/settings?tab=configuration&section=provider-apps')}
 												>
 													{m.common_reconnect_account()}
 												</Button>
@@ -1791,26 +1796,7 @@
 											{/if}
 										</div>
 									{/if}
-									{#if canEditWorkspace && account.is_active && !isConnectorAccount(account) && account.publishing_backend !== 'zernio'}
-										{@const provider = providerEntries.find(
-											(entry) =>
-												entry.platform === account.platform &&
-												!isConnectorProvider(entry) &&
-												providerHasNativeConnection(entry)
-										)}
-										{#key accountsQuery.dataUpdatedAt}
-											<AccountPublishingCheck
-												accountId={account.id}
-												platform={accountPlatformName(account, providerEntries)}
-												reconnect={canConnectWorkspace && provider
-													? () =>
-															account.platform === 'bluesky'
-																? connectBluesky(account.account_username.replace(/^@/, ''))
-																: connectProvider(provider)
-													: undefined}
-											/>
-										{/key}
-									{/if}
+									{@render publishingIssue(account)}
 								</article>
 							{/each}
 						</div>
@@ -1875,48 +1861,13 @@
 		{#if providersLoading && !providersReady}
 			<PageLoading layout="grid" label={m.common_loading()} items={4} />
 		{:else if providersReady && providerEntries.length > 0}
-			{#if directProviders.length > 0 || zernioAdminProvider}
-				<div class="mb-4 flex flex-wrap items-center gap-2">
-					{#if directProviders.length > 0}
-						<Input
-							type="search"
-							value={providerSearch}
-							oninput={(event) => (providerSearch = event.currentTarget.value)}
-							placeholder={m.accounts_search_providers()}
-							aria-label={m.accounts_search_providers()}
-							class="h-11 sm:h-9 sm:max-w-72"
-							data-testid="provider-search"
-						/>
-					{/if}
-					{#if zernioAdminProvider}
-						<Button
-							variant="outline"
-							class="min-h-11 w-full gap-2 sm:min-h-9 sm:w-auto"
-							size="sm"
-							onclick={openZernioSettings}
-						>
-							<ZernioMark />
-							{zernioAdminProvider.zernio_configured || zernioAdminProvider.zernio_server_key
-								? m.accounts_zernio_connect_manage()
-								: m.accounts_zernio_connect_setup()}
-						</Button>
-					{/if}
-				</div>
-			{/if}
 			{#if directProviders.length > 0}
-				{#if visibleProviders.length === 0}
-					<p class="py-6 text-center text-sm text-muted-foreground">
-						{m.accounts_no_providers_match()}
-					</p>
-				{:else}
-					<ul
-						class="@container divide-y overflow-hidden rounded-lg border bg-card"
-						data-testid="provider-list"
-					>
-						{#each visibleProviders as provider (providerKey(provider))}
+				<div class="@container">
+					<ul class="grid grid-cols-1 gap-2 @2xl:grid-cols-2" data-testid="provider-list">
+						{#each directProviders as provider (providerKey(provider))}
 							<li
 								data-testid={`provider-card-${providerTestID(provider)}`}
-								class="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-navigation-hover {providerCanConnect(
+								class="flex min-h-16 items-center gap-2 rounded-lg border bg-card px-2 py-2 transition-colors hover:bg-navigation-hover sm:gap-3 sm:px-3 {providerCanConnect(
 									provider
 								) || provider.platform === 'youtube'
 									? ''
@@ -1943,12 +1894,7 @@
 											{providerDescription(provider)}
 										</p>
 									{/if}
-									{#if provider.zernio_available && !providerHasNativeConnection(provider)}
-										<p class="flex items-center gap-1 text-xs leading-5 text-muted-foreground">
-											<ZernioMark />
-											{m.accounts_zernio_platform({ platform: providerTitle(provider) })}
-										</p>
-									{:else if provider.status !== 'planned' && !providerReadiness(provider).quiet}
+									{#if !provider.zernio_available && provider.status !== 'planned' && !providerReadiness(provider).quiet}
 										<p
 											data-testid={`provider-readiness-${providerTestID(provider)}`}
 											class="mt-0.5 text-xs leading-5 text-muted-foreground"
@@ -1975,7 +1921,7 @@
 							</li>
 						{/each}
 					</ul>
-				{/if}
+				</div>
 			{/if}
 			{#if setupRequiredProviders.length > 0}
 				<Disclosure
@@ -1995,7 +1941,7 @@
 								? m.accounts_provider_admin_enable_self()
 								: m.accounts_provider_admin_enable()}
 						</p>
-						<div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-3">
+						<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 							{#each setupRequiredProviders as provider (providerKey(provider))}
 								<div
 									data-testid={`provider-card-${providerTestID(provider)}`}
@@ -2045,11 +1991,35 @@
 	</div>
 {/snippet}
 
+{#snippet publishingIssue(account: SocialAccount)}
+	{#if canEditWorkspace && account.is_active && !isConnectorAccount(account) && account.publishing_backend !== 'zernio'}
+		{@const provider = providerEntries.find(
+			(entry) =>
+				entry.platform === account.platform &&
+				!isConnectorProvider(entry) &&
+				providerHasNativeConnection(entry)
+		)}
+		<AccountPublishingCheck
+			readiness={publishingReadinessQuery.data?.get(account.id)}
+			platform={accountPlatformName(account, providerEntries)}
+			retry={() => publishingReadinessQuery.refetch()}
+			reconnect={canConnectWorkspace && provider
+				? () => reconnectAccount(account, provider)
+				: undefined}
+		/>
+	{/if}
+{/snippet}
+
 {#snippet providerIcon(platform: string)}
 	<div class="flex w-14 shrink-0 items-center justify-center">
 		{#if platform === 'youtube'}<YouTubeBrand />{:else}<span
-				class={`flex size-10 items-center justify-center rounded-full ${getPlatformColor(platform)}`}
-				><PlatformIcon {platform} class="size-4 text-white" /></span
+				class={`flex size-9 items-center justify-center rounded-full ${getPlatformColor(platform)}`}
+				><PlatformIcon
+					{platform}
+					class={platform === 'lemmy' || platform === 'peertube' || platform === 'pixelfed'
+						? 'size-5 text-white'
+						: 'size-4.5 text-white'}
+				/></span
 			>{/if}
 	</div>
 {/snippet}
@@ -2089,22 +2059,6 @@
 		onConnected={(connection) => finishConnection(request, connection, () => (slackRequest = null))}
 	/>
 {/if}
-{#if zernioRequest && zernioAdminProvider && canConnectWorkspace && $auth.user?.id === zernioRequest.identity.userID}
-	{@const request = zernioRequest}
-	<AccountZernioDialog
-		workspaceID={request.workspaceID}
-		serverKey={Boolean(zernioAdminProvider.zernio_server_key)}
-		configured={request.configured}
-		isCurrent={() => isCurrentConnectionRequest(request)}
-		onClose={() => (zernioRequest = null)}
-		onChange={() => finishZernioSettings(request)}
-		onRefresh={() =>
-			refreshAccountsAfterMutation(request.workspaceID, request.identity, () =>
-				isCurrentConnectionRequest(request)
-			)}
-	/>
-{/if}
-
 <CredentialConnectDialog
 	bind:open={compatModalOpen}
 	title={compatModalProvider === 'pixelfed'
@@ -2348,6 +2302,7 @@
 							</Button>
 						{/if}
 					</div>
+					{@render publishingIssue(editingAccount)}
 					<div class="space-y-2">
 						<Label for="account-alias">{m.accounts_internal_label()}</Label>
 						<Input

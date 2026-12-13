@@ -6,6 +6,7 @@ export type PrimaryNavigationItem = {
 		| 'review'
 		| 'communications'
 		| 'analytics'
+		| 'links'
 		| 'ideate'
 		| 'studio'
 		| 'media'
@@ -26,6 +27,7 @@ export type AppRouteFamily =
 	| 'communications'
 	| 'growth'
 	| 'analytics'
+	| 'links'
 	| 'media'
 	| 'studio'
 	| 'workflows'
@@ -42,6 +44,7 @@ const appRouteFamilies = {
 	ideate: ['/ideate'],
 	workflows: ['/workflows'],
 	analytics: ['/analytics'],
+	links: ['/analytics/links'],
 	media: ['/media'],
 	studio: [
 		'/studio',
@@ -89,6 +92,13 @@ export const primaryNavigation: PrimaryNavigationItem[] = [
 		mobile: false
 	},
 	{
+		id: 'links',
+		label: 'Links',
+		href: '/analytics/links',
+		family: 'links',
+		mobile: false
+	},
+	{
 		id: 'ideate',
 		label: 'Create',
 		href: '/ideate',
@@ -132,7 +142,13 @@ export const primaryNavigation: PrimaryNavigationItem[] = [
 	}
 ];
 
-const overviewNavigationIds = ['publications', 'review', 'communications', 'analytics'] as const;
+const overviewNavigationIds = [
+	'publications',
+	'review',
+	'communications',
+	'analytics',
+	'links'
+] as const;
 const makeNavigationIds = ['ideate', 'studio', 'media', 'workflows'] as const;
 const mobileNavigationOrder = ['publications', 'new', 'communications'] as const;
 
@@ -247,6 +263,8 @@ export function appEntryPath(
 }
 
 export function isNavigationItemActive(item: PrimaryNavigationItem, pathname: string): boolean {
+	// Links owns its nested routes even though older bookmarks live under Analytics.
+	if (item.family === 'analytics' && isAppRouteInFamily(pathname, 'links')) return false;
 	return isAppRouteInFamily(pathname, item.family);
 }
 

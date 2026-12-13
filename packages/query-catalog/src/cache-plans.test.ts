@@ -2,6 +2,7 @@ import { QueryClient } from "@tanstack/query-core";
 import { describe, expect, it } from "vitest";
 import {
   accountMutationCachePlan,
+  accountCatalogQueryKeys,
   adminQueryKeys,
   authQueryKeys,
   billingMutationCachePlan,
@@ -66,16 +67,27 @@ describe("mutation cache plans", () => {
     const profile = publicProfileQueryKeys.detail("founder");
     const accounts = openPostQueryKeys.accounts("workspace-1");
     const otherAccounts = openPostQueryKeys.accounts("workspace-2");
+    const readiness = accountCatalogQueryKeys.publishingReadiness("workspace-1");
     const socialSets = openPostQueryKeys.socialSets("workspace-1");
     const features = featureQueryKeys.accountStates("workspace-1", ["account-1"]);
     const adminUsers = adminQueryKeys.usersRoot();
     const setup = workspaceSettingsQueryKeys.setup("workspace-1");
-    seed(client, profile, accounts, otherAccounts, socialSets, features, adminUsers, setup);
+    seed(
+      client,
+      profile,
+      accounts,
+      otherAccounts,
+      readiness,
+      socialSets,
+      features,
+      adminUsers,
+      setup,
+    );
 
     await applyPlan(client, accountMutationCachePlan("workspace-1"));
 
     expect(client.getQueryData(profile)).toBeUndefined();
-    for (const queryKey of [accounts, socialSets, features, adminUsers, setup]) {
+    for (const queryKey of [accounts, readiness, socialSets, features, adminUsers, setup]) {
       expectInvalidated(client, queryKey);
     }
     expect(client.getQueryState(otherAccounts)?.isInvalidated).toBe(false);

@@ -714,8 +714,6 @@
 	"accounts_shortcut": "Skratka",
 	"accounts_server": "Server",
 	"accounts_add_channel": "Pridať účet",
-	"accounts_search_providers": "Hľadať platformy",
-	"accounts_no_providers_match": "Nenašli sa žiadne zodpovedajúce platformy.",
 	"accounts_custom_connector": "Vlastný konektor",
 	"accounts_connector_connected": "Ciele pripojené cez konektor: {count}.",
 	"accounts_connector_remove_body": "Odstráňte {account} z OpenPostu. Konektor aj jeho prihlasovacie údaje zostanú pod kontrolou správcu vašej inštancie.",

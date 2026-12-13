@@ -311,11 +311,8 @@ export function templates(): {
 				schema: 1,
 				source: { kind: 'interval', interval_minutes: 10080 },
 				steps: [
-					node('write', 'ai_text', {
-						text: literal(''),
-						instructions: literal(m.workflows_default_instructions())
-					}),
-					{ ...draft, inputs: { ...draft.inputs, text: reference('write.text') } },
+					node('write', 'ai_text', { text: literal(''), instructions: literal('') }),
+					{ ...draft, inputs: { ...draftInputs(), text: reference('write.text') } },
 					approval
 				]
 			}

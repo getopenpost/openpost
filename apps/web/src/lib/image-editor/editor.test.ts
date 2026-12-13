@@ -129,6 +129,29 @@ describe('OpenPost Image Editor editor layer interactions', () => {
 		expect(editor.selectedLayers[0].image?.fit).toBe('cover');
 	});
 
+	it('resizes a standalone library photo with its crop in one undo step', () => {
+		const editor = new ImageEditorController();
+		const empty = response();
+		empty.document.pages[0].layers = [];
+		editor.load(empty);
+		editor.addImage({ id: 'photo', width: 1080, height: 1080, name: 'Photo' });
+		const id = editor.selectedLayerIDs[0];
+		const window = { x: 0.25, y: 0, width: 0.5, height: 1 };
+		editor.mediaCropTarget = id;
+		editor.applyImageCrop(id, window);
+		expect(editor.activePageDimensions).toEqual({ width: 540, height: 1080 });
+		expect(editor.selectedLayers[0].transform).toMatchObject({ x: 0, y: 0, width: 540 });
+		editor.undo();
+		expect(editor.activePageDimensions).toEqual({ width: 1080, height: 1080 });
+		expect(editor.selectedLayers[0].image?.crop.width).toBe(1);
+
+		editor.addImage({ id: 'logo', width: 128, height: 128, name: 'Logo' });
+		editor.mediaCropTarget = id;
+		editor.applyImageCrop(id, window);
+		expect(editor.activePageDimensions).toEqual({ width: 1080, height: 1080 });
+		expect(editor.activePage?.layers[0].transform).toMatchObject({ x: 270, width: 540 });
+	});
+
 	it('adds a cut-out subject in place directly above its photo, as one undo step', () => {
 		const editor = new ImageEditorController();
 		const empty = response();

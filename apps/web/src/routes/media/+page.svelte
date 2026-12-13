@@ -203,6 +203,13 @@
 					},
 					{
 						kind: 'item',
+						id: 'crop',
+						label: m.image_editor_crop(),
+						icon: 'edit',
+						run: () => mediaActions.openInImageEditor(media, 'crop')
+					},
+					{
+						kind: 'item',
 						id: 'remove-background',
 						label: m.common_remove_background(),
 						icon: 'sparkles',

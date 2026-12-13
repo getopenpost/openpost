@@ -20,6 +20,7 @@ import type {
 } from './composer-host';
 import { firstComposerURL } from './composer-links';
 import type { PostItem, VariantPost } from './draft-utils';
+import { trackedLinksForSave } from './tracked-links';
 import {
 	buildPublicationPayload,
 	parseComposerSettingOptionalString,
@@ -435,6 +436,11 @@ export function buildComposerPublicationPayload<
 			mentions: post.mentions,
 			poll: post.poll,
 			link: post.link,
+			trackedLinks: trackedLinksForSave(
+				post.trackedLinks,
+				selectedAccounts.map((account) => account.id),
+				(accountId) => getVariantContent(accountId, post.key) ?? post.content
+			),
 			url: index === 0 ? linkUrl : '',
 			media: publicationMedia(post.mediaIds),
 			settingsByAccount: segmentSettingsByPost[post.key] ?? {}

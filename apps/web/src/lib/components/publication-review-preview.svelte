@@ -110,11 +110,13 @@
 					rendition.account?.display_name ||
 					rendition.social_account_id} · {getPlatformName(rendition.platform)}
 			</h3>
-			<p class="text-xs text-muted-foreground">
-				{rendition.schedule_override || publication.scheduled_at
-					? time(rendition.schedule_override || publication.scheduled_at!)
-					: m.review_timing_later()}
-			</p>
+			{#if rendition.status !== 'published'}
+				<p class="text-xs text-muted-foreground">
+					{rendition.schedule_override || publication.scheduled_at
+						? time(rendition.schedule_override || publication.scheduled_at!)
+						: m.review_timing_later()}
+				</p>
+			{/if}
 			{#if account}
 				<ComposerPreview
 					model={buildComposerPreview({

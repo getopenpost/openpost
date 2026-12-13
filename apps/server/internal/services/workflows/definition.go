@@ -241,6 +241,7 @@ var requiredInputs = map[string][]string{
 	KindDraft: {"text"}, KindBuild: {"text"}, KindApproval: {"publication_id"}, KindSchedule: {"publication_id", "revision", "minutes"},
 	KindHTTP: {"url", "method"}, KindCode: {"code"}, KindAIText: {"text"}, KindAIDecision: {"text", "instructions"}, KindFields: {"fields"}, KindText: {"text", "operation"}, KindJSON: {"text"}, KindFilter: {"items", "field", "operator", "right"}, KindSort: {"items", "field"}, KindLimit: {"items", "limit"}, KindMerge: {"first", "second"}, KindDate: {"date", "format"}, KindURL: {"url", "campaign", "source", "medium"}, KindFeed: {"url"},
 	KindPrivateReply: {"engagement_id", "text", "delivery"}, KindCommentHandoff: {"engagement_id"}, KindCommentReply: {"engagement_id", "text", "delivery"}, KindReply: {"rendition_id", "text"}, KindWait: {"minutes"}, KindCondition: {"left", "operator", "right"}, KindMetrics: {"rendition_id"},
+	KindCreateLink: {"destination"}, KindLinkReport: {},
 }
 
 func validateRequiredInputs(step Step) error {
@@ -389,6 +390,8 @@ var stepOutputFields = map[string][]string{
 	KindText:         {"text", "length"},
 	KindDate:         {"text", "timestamp"},
 	KindURL:          {"url"},
+	KindCreateLink:   {"id", "short_url", "destination", "domain", "slug", "status"},
+	KindLinkReport:   {"clicks", "partial", "days", "updated_at", "daily.*", "breakdowns.*"},
 	KindSchedule:     {"publication_id", "job_id", "scheduled_at", "status", "renditions.*"},
 	KindPrivateReply: {"engagement_id", "job_id", "status", "text", "channel"}, KindCommentHandoff: {"engagement_id", "status"}, KindCommentReply: {"engagement_id", "job_id", "status", "text", "channel"},
 	KindReply: {"rendition_id", "job_id", "status"},

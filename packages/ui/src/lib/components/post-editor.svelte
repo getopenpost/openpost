@@ -34,6 +34,7 @@
 		class: className = '',
 		style = '',
 		onpaste,
+		onpasted,
 		onfocus,
 		minimumQueryLength = 2,
 		oncreate,
@@ -50,6 +51,11 @@
 		class?: string;
 		style?: string;
 		onpaste?: (event: ClipboardEvent) => void;
+		/**
+		 * Runs after pasted text is in the document and `onchange` has reported it.
+		 * The range is the inserted text, as string offsets in the new value.
+		 */
+		onpasted?: (range: { start: number; end: number }) => void;
 		onfocus?: () => void;
 		minimumQueryLength?: number;
 		oncreate?: (query: string, complete: (candidate: MentionCandidate) => void) => void;
@@ -79,6 +85,7 @@
 			void retry();
 		}
 	});
+	let shownHighlights = '[]';
 	// Maps the document's plain text back to positions so highlight ranges can be
 	// decorated. Mentions are atoms: a range that touches one is left alone.
 	function highlightDecorations(doc: ProseMirrorNode): DecorationSet {
@@ -105,7 +112,9 @@
 			return true;
 		});
 		const decorations: Decoration[] = [];
-		for (const range of highlight(text)) {
+		const ranges = highlight(text);
+		shownHighlights = JSON.stringify(ranges);
+		for (const range of ranges) {
 			const from = positions[range.start];
 			const last = positions[range.end - 1];
 			if (from === undefined || last === undefined || last - from !== range.end - 1 - range.start)
@@ -373,14 +382,22 @@
 					if (text !== undefined) {
 						try {
 							const pasted = pastedValue(event);
+							const { from, to } = instance.state.selection;
+							const textLength = (doc: ProseMirrorNode) => postTextValue(doc.toJSON()).body.length;
+							const start = textLength(instance.state.doc.cut(0, from));
+							const after = textLength(instance.state.doc.cut(to));
 							const retained =
 								postTextValue(instance.state.doc.cut(0, instance.state.selection.from).toJSON())
 									.mentions.length +
 								postTextValue(instance.state.doc.cut(instance.state.selection.to).toJSON()).mentions
 									.length;
 							if (retained + (pasted.mentions?.length ?? 0) > 50) throw new Error('limit');
-							instance.commands.insertContent(postTextDocument(pasted).content?.[0]?.content ?? []);
+							const inserted = instance.commands.insertContent(
+								postTextDocument(pasted).content?.[0]?.content ?? []
+							);
 							editorError = '';
+							const end = textLength(instance.state.doc) - after;
+							if (inserted && end > start) onpasted?.({ start, end });
 						} catch (error) {
 							editorError =
 								error instanceof Error && error.message === 'limit'
@@ -431,6 +448,14 @@
 			)
 				instance.commands.setContent(postTextDocument(next), { emitUpdate: false });
 		});
+	});
+	// Highlights can change without an edit, such as when a link starts being tracked.
+	$effect(() => {
+		const instance = editor;
+		if (!instance || !highlight) return;
+		void value;
+		if (JSON.stringify(highlight(postTextValue(instance.getJSON()).body)) === shownHighlights) return;
+		untrack(() => instance.view.dispatch(instance.state.tr.setMeta('addToHistory', false)));
 	});
 	$effect(() => {
 		editor?.setEditable(!disabled, false);

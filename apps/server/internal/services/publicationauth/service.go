@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/lifecycle"
+	"github.com/openpost/backend/internal/services/publicationtracking"
 	"github.com/uptrace/bun"
 )
 
@@ -96,6 +97,14 @@ func CreateBatch(ctx context.Context, db bun.IDB, input BatchInput) (string, []m
 	renditionIDs := make([]string, 0, len(resolved))
 	for _, target := range resolved {
 		renditionIDs = append(renditionIDs, target.RenditionID)
+	}
+	// Freeze tracked destinations before they are fingerprinted.
+	runAt := make(map[string]time.Time, len(resolved))
+	for _, target := range resolved {
+		runAt[target.RenditionID] = target.RunAt
+	}
+	if err := publicationtracking.Lock(ctx, db, input.PublicationID, renditionIDs, runAt); err != nil {
+		return "", nil, err
 	}
 	snapshots, err := snapshotsForRenditions(ctx, db, input.PublicationID, renditionIDs)
 	if err != nil {

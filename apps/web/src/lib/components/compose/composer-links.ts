@@ -12,15 +12,24 @@ function trimTrailingPunctuation(value: string): string {
 	return value;
 }
 
-export function firstComposerURL(value: string): string {
+export interface ComposerURL {
+	url: string;
+	/** Half-open string offsets in the text, with trailing punctuation left out. */
+	start: number;
+	end: number;
+}
+
+/** Every visible HTTP(S) address in the text, in order. */
+export function composerURLs(value: string): ComposerURL[] {
+	const found: ComposerURL[] = [];
 	for (const match of value.matchAll(URL_PATTERN)) {
 		const url = trimTrailingPunctuation(match[0]);
-		try {
-			const parsed = new URL(url);
-			if (parsed.hostname && ['http:', 'https:'].includes(parsed.protocol)) return url;
-		} catch {
-			continue;
-		}
+		if (!URL.canParse(url) || !new URL(url).hostname) continue;
+		found.push({ url, start: match.index, end: match.index + url.length });
 	}
-	return '';
+	return found;
+}
+
+export function firstComposerURL(value: string): string {
+	return composerURLs(value)[0]?.url ?? '';
 }

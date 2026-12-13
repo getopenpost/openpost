@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/providerlimits"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/services/publicationtracking"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
 	"github.com/openpost/backend/internal/settingx"
 	"github.com/uptrace/bun"
@@ -277,6 +279,7 @@ func dynamicOptionSettingKey(source string) string {
 }
 
 type publicationValidationSnapshot struct {
+	trackedLinks      []publicationtracking.Problem
 	destinations      []validationDestination
 	canonicalSegments []models.PublicationSegment
 }
@@ -320,7 +323,12 @@ func (h *PublicationHandler) loadPublicationValidationSnapshotWithDB(ctx context
 			segments: renditionSegmentResponses(rendition, renditionSegments[rendition.ID], mediaBySegment),
 		}
 	}
-	return publicationValidationSnapshot{destinations: destinations, canonicalSegments: canonicalSegments}, nil
+	trackedLinks, err := publicationtracking.Check(ctx, db, publicationID, nil)
+	if err != nil && !errors.Is(err, publicationtracking.ErrUnavailable) {
+		// Undecodable choices are reported on each output below.
+		return publicationValidationSnapshot{}, err
+	}
+	return publicationValidationSnapshot{destinations: destinations, canonicalSegments: canonicalSegments, trackedLinks: trackedLinks}, nil
 }
 
 func (h *PublicationHandler) validatePublicationByIDWithDB(ctx context.Context, db bun.IDB, publicationID string) ([]capabilities.ValidationIssue, error) {
@@ -377,6 +385,11 @@ func validatePublicationSnapshot(snapshot publicationValidationSnapshot) []capab
 			issues = append(issues, renditionScopeIssues(rendition, account)...)
 		}
 		issues = append(issues, renditionProcessingIssues(rendition)...)
+		for _, problem := range snapshot.trackedLinks {
+			if problem.RenditionID == rendition.ID {
+				issues = append(issues, trackedLinkIssue(rendition, "", problem.Err))
+			}
+		}
 	}
 	return issues
 }

@@ -12,6 +12,12 @@ The editor uses a standalone full-screen route, a categorized node picker in a s
 
 A preview resolves bindings and branches with explicitly simulated native outputs. It skips timers and approval waits and never dispatches native actions. Reading a source example is a separate, real read that does not advance source admission. Live runs use the saved draft and perform the configured actions. Node tests execute one data, HTTP, feed, or AI node, or Build draft, using explicitly supplied input data, without running later steps. A Build draft test marks its effect request as a test: Builder generates the posts and returns them per destination, but never commits the build to a draft. They require administration, store resolved inputs before dispatch, and use normal durable jobs and run history. Publication actions remain in full workflow runs. Inspector output retains its recorded state and workflow revision. Draft mismatch notices remain separate from that history: node tests compare the tested step and captured supplied data; previews compare the full captured definition and source. JSON object key order does not make a result outdated, while array order and value types remain significant. Test data is never evaluated as JavaScript source. Malformed sample JSON is rejected before node-reference validation or run admission, with focus returned to the sample field. Full runs require an object; node tests preserve any valid JSON value supplied as `data.source`, including arrays, primitives, and null.
 
+## Tracked links
+
+Use `create_tracked_link` to issue a short URL in the workflow's workspace. Retries reuse the run and step identity. To include the result in a post, bind `{{link.short_url}}` where `link` is the step ID. A literal short URL counts toward the link's report. Post attribution requires a tracked assignment in the composer.
+
+Use `link_report` with a link ID or a publication ID. Omit both for the workspace report. Check `partial` before using click totals to trigger follow-up actions. The existing `tracking_link` step only adds UTM tags.
+
 ## Durable boundaries
 
 Variable paths retain existing dot notation. JSON-quoted brackets identify literal keys: `source["a.b"]` selects the key `a.b`, while `source.a.b` selects nested `b` inside `a`. Brackets also accept array indexes, such as `source.items[0]`. Schema rows, variable chips, previews, saved bindings and execution share these identities. Copied branches remap only the step ID and retain the property path.

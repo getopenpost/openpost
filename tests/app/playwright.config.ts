@@ -129,6 +129,8 @@ export default defineConfig({
           'OPENPOST_ENCRYPTION_KEY="eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"',
           'THREADS_CLIENT_ID="e2e-threads-client"',
           'THREADS_CLIENT_SECRET="e2e-threads-secret"',
+          "OPENPOST_LINK_SHARED_HOST=go.example.net",
+          "OPENPOST_LINK_CNAME=links.example.net",
           "OPENPOST_DISABLE_REGISTRATIONS=false",
           "OPENPOST_EMAIL_PROVIDER=smtp",
           'OPENPOST_EMAIL_FROM="OpenPost <hello@openpost.test>"',

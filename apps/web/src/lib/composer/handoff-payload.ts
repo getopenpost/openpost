@@ -1,4 +1,5 @@
 import { readSharedPoll } from '#lib/components/compose/polls.ts';
+import { readTrackedLinks } from '#lib/components/compose/tracked-links.ts';
 import type { components } from '#lib/api/types.js';
 import type { HandoffJSONValue } from '#lib/editor-handoff.ts';
 import type { PostItem, VariantPost } from '#lib/components/compose/draft-utils.ts';
@@ -127,6 +128,8 @@ function parsePost(value: HandoffJSONValue): PostItem | null {
 	const post: PostItem = { key, content, mediaIds };
 	const poll = readSharedPoll(Object.fromEntries(fields));
 	if (poll) post.poll = poll;
+	const trackedLinks = readTrackedLinks({ tracked_links: fields.get('trackedLinks') });
+	if (trackedLinks) post.trackedLinks = trackedLinks;
 	const id = stringValue(fields.get('id'));
 	if (id) post.id = id;
 	return post;

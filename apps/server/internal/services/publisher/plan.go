@@ -362,6 +362,12 @@ func (s *Service) resolveSegmentText(
 	// URL inheritance resolves from authored text, never from a generated poll block.
 	if hasSource && source.settings[publicationlink.SettingsKey] != nil {
 		authored := publicationsource.AuthoredBody(source.PublicationSegment, canonical, row.SourceOverridesJSON, row.BodyOverride, joinedSingle)
+		// The automatic card opens the same tracked address as the text.
+		if publicationsource.HasTrackedLinks(canonical) {
+			if authored, _, err = publicationsource.ResolveOutgoing(canonical, row.PublicationSegmentID, row.SourceOverridesJSON, row.BodyOverride, settings, joinedSingle, account.ID); err != nil {
+				return fmt.Errorf("text validation: %w", err)
+			}
+		}
 		if settings, err = publicationlink.ResolveEffective(source.settings, account.ID, rendition.Platform, authored, plan.baseSettings, settings, len(segment.media)); err != nil {
 			return fmt.Errorf("link validation: %w", err)
 		}
@@ -369,7 +375,7 @@ func (s *Service) resolveSegmentText(
 	if settings == nil {
 		settings = map[string]any{}
 	}
-	delivered, projection, err := publicationsource.DeliveryText(canonical, row.PublicationSegmentID, row.SourceOverridesJSON, row.BodyOverride, settings, joinedSingle, body, rendition.Platform, account.InstanceURL)
+	delivered, projection, err := publicationsource.DeliveryText(canonical, row.PublicationSegmentID, row.SourceOverridesJSON, row.BodyOverride, settings, joinedSingle, body, rendition.Platform, account.InstanceURL, account.ID)
 	if err != nil {
 		return fmt.Errorf("mention validation: %w", err)
 	}

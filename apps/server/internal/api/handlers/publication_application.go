@@ -23,6 +23,7 @@ import (
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/services/publicationbuilder"
 	publicationservice "github.com/openpost/backend/internal/services/publications"
+	"github.com/openpost/backend/internal/services/publicationtracking"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
@@ -74,7 +75,7 @@ func knownPublicationApplicationError(err error) error {
 	switch {
 	case errors.Is(err, errPublicationNotFound):
 		return publicationservice.NewError(publicationservice.ErrorNotFound, err)
-	case errors.Is(err, publicationauth.ErrReviewRequired), errors.Is(err, errPublicationNotEditable), errors.Is(err, errPublicationNotScheduled),
+	case errors.Is(err, publicationauth.ErrReviewRequired), errors.Is(err, publicationtracking.ErrUnavailable), errors.Is(err, errPublicationNotEditable), errors.Is(err, errPublicationNotScheduled),
 		errors.Is(err, errPublicationAlreadyProcessing):
 		return publicationservice.NewError(publicationservice.ErrorInvalidLifecycleState, err)
 	case errors.Is(err, errPublicationScheduleConflict), errors.Is(err, errPublicationScheduleFuture),

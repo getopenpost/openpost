@@ -103,6 +103,7 @@ import (
 	"github.com/openpost/backend/internal/services/sourcecontext"
 	telegramservice "github.com/openpost/backend/internal/services/telegram"
 	"github.com/openpost/backend/internal/services/tokenmanager"
+	"github.com/openpost/backend/internal/services/trackedlinks"
 	"github.com/openpost/backend/internal/services/updatestatus"
 	"github.com/openpost/backend/internal/services/usage"
 	"github.com/openpost/backend/internal/services/videoprocessing"
@@ -258,6 +259,14 @@ func main() {
 	readiness := apiroutes.NewReadiness()
 	e := echo.New()
 	apimiddleware.UseTrustedProxies(e, cfg.TrustedProxyCIDRs)
+	linkConfig := trackedlinks.Config{SharedHost: cfg.LinkSharedHost, CNAME: cfg.LinkCNAME, Hosted: cfg.Edition == config.EditionCloud}
+	if command.role.runsWeb() {
+		closeLinks, linkErr := trackedlinks.RegisterRedirects(e, db, linkConfig, cfg.LinkCountryDB, cfg.PublicURL, cfg.FrontendURL, cfg.UploadURL, cfg.MediaURL)
+		if linkErr != nil {
+			fatalWithDiagnostics(diagnosticsReporter, linkErr)
+		}
+		defer closeLinks()
+	}
 	e.Server.ReadHeaderTimeout = 15 * time.Second
 	e.Server.IdleTimeout = 60 * time.Second
 	e.Use(echo.WrapMiddleware(telemetryRecorder.WrapHTTP))
@@ -865,8 +874,11 @@ func main() {
 	engagementService.SetFeatureGate(features)
 	growthService.SetFeatureGate(features)
 
+	linkConfig.Plans = entitlementService
+	linkConfig.StopSharedIssuance = cfg.LinkStopIssuance
 	publicationDeps := apiroutes.RouteDeps{
-		DB: db, Authenticator: authenticator, Entitlement: entitlementService,
+		TrackedLinks: linkConfig,
+		DB:           db, Authenticator: authenticator, Entitlement: entitlementService,
 		MediaStorage: storage, Providers: providers, TokenSource: tokenManager,
 		PublicMediaVerifier: publicMediaVerifier, ConnectorRegistry: connectorRegistry, ConnectorStore: connectorStore,
 		RepostService: repostService, ProviderReadinessService: providerReadinessService,
@@ -895,7 +907,8 @@ func main() {
 			break
 		}
 		workerServices := queue.Services{
-			Publisher: publishSvc, Tokens: tokenManager, Storage: storage,
+			TrackedLinks: linkConfig,
+			Publisher:    publishSvc, Tokens: tokenManager, Storage: storage,
 			Workflows: workflowService, Feedback: feedbackService, Analytics: analyticsService,
 			YouTubeProfile: youtubeProfileService, Billing: billingService, Waitlist: waitlistService,
 			BotIngress: botIngressService, Engagement: engagementService, Messaging: messagingService,
@@ -929,6 +942,9 @@ func main() {
 			if err := laneWorker.ValidateExecutors(); err != nil {
 				fatalWithDiagnostics(diagnosticsReporter, err)
 			}
+		}
+		if err := trackedlinks.Schedule(context.Background(), db); err != nil {
+			fatalfWithDiagnostics(diagnosticsReporter, "failed to schedule link analytics: %v", err)
 		}
 		if err := workflowService.ScheduleSweep(context.Background(), time.Now().UTC()); err != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to schedule workflows: %v", err)
@@ -1104,6 +1120,7 @@ func main() {
 			ConnectorStore:               connectorStore,
 			ProviderRegistrars:           []func(string, platform.Adapter){registerRuntimeProvider},
 			MastodonAppService:           mastodonAppService,
+			TrackedLinks:                 linkConfig,
 			FrontendURL:                  cfg.FrontendURL,
 			PublicURL:                    cfg.PublicURL,
 			DisableRegistrations:         cfg.DisableRegistrations,

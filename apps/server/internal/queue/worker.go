@@ -41,6 +41,7 @@ import (
 	repostservice "github.com/openpost/backend/internal/services/reposts"
 	"github.com/openpost/backend/internal/services/repurpose"
 	"github.com/openpost/backend/internal/services/tokenmanager"
+	"github.com/openpost/backend/internal/services/trackedlinks"
 	"github.com/openpost/backend/internal/services/videoprocessing"
 	"github.com/openpost/backend/internal/services/waitlist"
 	"github.com/openpost/backend/internal/services/workflows"
@@ -117,6 +118,7 @@ type jobExecutor func(context.Context, *models.Job) error
 // Services supplies the same executors to every lane. The registry restricts
 // which kinds each lane can claim. Telemetry and Diagnostics are optional.
 type Services struct {
+	TrackedLinks          trackedlinks.Config
 	Publisher             *publisher.Service
 	Tokens                *tokenmanager.TokenManager
 	Storage               mediastore.BlobStorage
@@ -184,6 +186,9 @@ func (w *BackgroundWorker) registerExecutors() {
 	})
 	add(jobregistry.ExecuteStorageDelete, s.Storage != nil, func(ctx context.Context, job *models.Job) error {
 		return w.handleStorageDelete(ctx, job.Payload)
+	})
+	add(jobregistry.ExecuteTrackedLinkSweep, true, func(ctx context.Context, _ *models.Job) error {
+		return trackedlinks.NewService(w.db, s.TrackedLinks).Sweep(ctx)
 	})
 	add(jobregistry.ExecuteWorkflow, s.Workflows != nil, byType(s.Workflows))
 	add(jobregistry.ExecuteFeedback, s.Feedback != nil, func(ctx context.Context, job *models.Job) error {

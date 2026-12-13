@@ -53,6 +53,7 @@ func NewRoot(version string) *cobra.Command {
 	root.AddCommand(newThreadCmd())
 	root.AddCommand(newJobsCmd())
 	root.AddCommand(newInboxCmd())
+	root.AddCommand(newLinkCmd())
 	root.AddCommand(newBillingCmd())
 	root.AddCommand(newCompletionCmd())
 	root.AddCommand(newDoctorCmd())

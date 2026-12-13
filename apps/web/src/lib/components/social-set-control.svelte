@@ -749,12 +749,15 @@
 					type="button"
 					variant="outline"
 					size="sm"
-					class="h-11 max-w-[min(22rem,70vw)] gap-2 px-2.5 md:h-9"
+					class="h-11 max-w-[min(22rem,70vw,100%)] gap-2 px-2.5 md:h-9"
 					aria-label={`${mode === 'filter' ? m.analytics_account_filter() : m.common_accounts()}: ${mode === 'filter' ? destinationLabel : destinationAccessibleValue}`}
 					disabled={disabled || (loading && accounts.length === 0 && sets.length === 0)}
 					data-testid="composer-account-control"
 				>
-					<span class="isolate flex shrink-0 items-center -space-x-1" aria-hidden="true">
+					<span
+						class="isolate flex shrink-0 items-center -space-x-1 max-sm:[&>*:not(:first-child)]:hidden"
+						aria-hidden="true"
+					>
 						{#each selectedAccounts.slice(0, 3) as account (account.id)}
 							<SocialAccountAvatar
 								name={accountLabel(account)}
@@ -874,7 +877,10 @@
 										>{m.social_set_default()}</span
 									>
 								{/if}
-								<span class="isolate flex shrink-0 items-center -space-x-1" aria-hidden="true">
+								<span
+									class="isolate flex shrink-0 items-center -space-x-1 max-sm:[&>*:not(:first-child)]:hidden"
+									aria-hidden="true"
+								>
 									{#each (set.accounts ?? []).slice(0, 4) as membership (membership.social_account_id)}
 										{@const account = accounts.find(
 											(candidate) => candidate.id === membership.social_account_id

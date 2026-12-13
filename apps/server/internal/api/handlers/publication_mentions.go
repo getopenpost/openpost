@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -57,18 +58,21 @@ func prepareDestinationMentions(input RenditionSegmentInput, authored string, bo
 }
 
 func validatePublicationMentions(rendition models.Rendition, account models.SocialAccount, segment RenditionSegmentResponse, canonical []models.PublicationSegment, outputCount int) []capabilities.ValidationIssue {
-	_, err := publicationsource.DeliveryMentions(canonical, segment.PublicationSegmentID, mustJSON(segment.SourceOverrides), segment.BodyOverride, segment.Settings, outputCount == 1 && len(canonical) > 1, segment.Body, rendition.Platform, account.InstanceURL)
+	_, err := publicationsource.DeliveryMentions(canonical, segment.PublicationSegmentID, mustJSON(segment.SourceOverrides), segment.BodyOverride, segment.Settings, outputCount == 1 && len(canonical) > 1, segment.Body, rendition.Platform, account.InstanceURL, rendition.SocialAccountID)
 	if err == nil {
 		_, _, err = publicationsource.DeliveryCaption(segment.Settings, rendition.Platform, account.InstanceURL)
 	}
 	if err == nil {
 		return nil
 	}
+	if errors.Is(err, publicationsource.ErrTrackedLinks) || errors.Is(err, publicationsource.ErrTrackedLinkText) {
+		return []capabilities.ValidationIssue{trackedLinkIssue(rendition, segment.ID, err)}
+	}
 	return []capabilities.ValidationIssue{{Code: "mention_choice_invalid", Message: err.Error(), Severity: "error", Provider: rendition.Platform, Field: "mentions", SegmentID: segment.ID, Scope: capabilities.SettingScopeSegment, ScopeID: segment.ID}}
 }
 
 func projectSegmentMentionText(segment RenditionSegmentResponse, rendition models.Rendition, account models.SocialAccount, canonical []models.PublicationSegment, outputCount int) RenditionSegmentResponse {
-	body, _, err := publicationsource.DeliveryText(canonical, segment.PublicationSegmentID, mustJSON(segment.SourceOverrides), segment.BodyOverride, segment.Settings, outputCount == 1 && len(canonical) > 1, segment.Body, rendition.Platform, account.InstanceURL)
+	body, _, err := publicationsource.DeliveryText(canonical, segment.PublicationSegmentID, mustJSON(segment.SourceOverrides), segment.BodyOverride, segment.Settings, outputCount == 1 && len(canonical) > 1, segment.Body, rendition.Platform, account.InstanceURL, rendition.SocialAccountID)
 	if err == nil {
 		segment.Description = posttext.ProjectEquivalentText(segment.Description, segment.Body, body)
 		if body != segment.Body {
@@ -80,6 +84,7 @@ func projectSegmentMentionText(segment RenditionSegmentResponse, rendition model
 			}
 		}
 		segment.Body = body
+		segment = projectTrackedLinkCard(segment, rendition, canonical, outputCount == 1 && len(canonical) > 1)
 	}
 	if field, caption, err := publicationsource.DeliveryCaption(segment.Settings, rendition.Platform, account.InstanceURL); err == nil && field != "" {
 		segment.Description = caption
@@ -109,7 +114,7 @@ func snapshotCanonicalMentionOverride(input RenditionSegmentInput, canonical []m
 
 // A plain client may echo read-time text without explicitly detaching it. Keep
 // that no-op inherited instead of treating the generated handle as authorship.
-func normalizeMentionProjectionEcho(input RenditionSegmentInput, old models.RenditionSegment, canonical []models.PublicationSegment, provider, authority string, joined bool) RenditionSegmentInput {
+func normalizeMentionProjectionEcho(input RenditionSegmentInput, old models.RenditionSegment, canonical []models.PublicationSegment, provider, authority, accountID string, joined bool) RenditionSegmentInput {
 	if input.BodyOverride != nil || input.Body == "" {
 		return input
 	}
@@ -118,11 +123,15 @@ func normalizeMentionProjectionEcho(input RenditionSegmentInput, old models.Rend
 	}
 	var settings map[string]any
 	_ = json.Unmarshal([]byte(old.SettingsJSON), &settings)
-	authored, projection, err := publicationsource.ResolveMentions(canonical, old.PublicationSegmentID, old.SourceOverridesJSON, old.BodyOverride, settings, joined)
+	authored, _, err := publicationsource.ResolveMentions(canonical, old.PublicationSegmentID, old.SourceOverridesJSON, old.BodyOverride, settings, joined)
 	if err != nil {
 		return input
 	}
-	projected, _, err := posttext.ForDestination(authored, provider, authority, projection)
+	outgoing, projection, err := publicationsource.ResolveOutgoing(canonical, old.PublicationSegmentID, old.SourceOverridesJSON, old.BodyOverride, settings, joined, accountID)
+	if err != nil {
+		return input
+	}
+	projected, _, err := posttext.ForDestination(outgoing, provider, authority, projection)
 	if err == nil && projected != authored && input.Body == projected {
 		input.Body = authored
 		input.BodyOverride = old.BodyOverride

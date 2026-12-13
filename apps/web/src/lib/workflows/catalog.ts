@@ -52,6 +52,18 @@ export const actions = {
 	list_limit: action('data', 'filter', m.workflows_list_limit, m.workflows_list_limit_help),
 	merge: action('data', 'repeat', m.workflows_merge, m.workflows_merge_help),
 	date: action('data', 'calendar', m.workflows_date, m.workflows_date_help),
+	create_tracked_link: action(
+		'content',
+		'link',
+		m.workflows_link_create,
+		m.workflows_link_create_help
+	),
+	link_report: action(
+		'content',
+		'analytics',
+		m.workflows_link_report,
+		m.workflows_link_report_help
+	),
 	tracking_link: action('data', 'link', m.workflows_tracking_link, m.workflows_tracking_link_help),
 	read_feed: action('tools', 'download', m.workflows_read_feed, m.workflows_read_feed_help),
 	create_draft: action('content', 'compose', m.common_create_draft, m.workflows_create_draft_help),
@@ -156,6 +168,8 @@ const defaults = {
 		format: literal('date'),
 		timezone: literal('UTC')
 	}),
+	create_tracked_link: () => ({ destination: reference('source.url') }),
+	link_report: () => ({ days: literal(30) }),
 	tracking_link: () => ({
 		url: reference('source.url'),
 		source: literal('social'),

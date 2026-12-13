@@ -18,6 +18,7 @@ import (
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	publicationservice "github.com/openpost/backend/internal/services/publications"
+	"github.com/openpost/backend/internal/services/publicationtracking"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/textcards"
 	"github.com/uptrace/bun"
@@ -342,7 +343,7 @@ func publicationMutationHTTPError(err error, fallback string) error {
 	switch {
 	case errors.As(err, new(*providerreadiness.NotReadyError)):
 		return huma.Error409Conflict(err.Error())
-	case errors.Is(err, publicationauth.ErrReviewRequired):
+	case errors.Is(err, publicationauth.ErrReviewRequired), errors.Is(err, publicationtracking.ErrUnavailable):
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, errPublicationNotFound):
 		return huma.Error404NotFound(errPublicationNotFound.Error())

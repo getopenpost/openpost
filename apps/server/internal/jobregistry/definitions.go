@@ -46,6 +46,7 @@ const (
 	TypeScheduledAccountCheck   = "scheduled_account_preflight"
 	TypeExternalWebhookDelivery = "external_webhook_delivery"
 	TypePostImportSync          = "post_import_sync"
+	TypeTrackedLinkSweep        = "tracked_link_sweep"
 	TypeWorkflowSweep           = "workflow_sweep"
 	TypeWorkflowPoll            = "workflow_poll"
 	TypeWorkflowRun             = "workflow_run"
@@ -83,6 +84,7 @@ const (
 	ExecuteScheduledAccountCheck ExecutionKind = "scheduled_account_preflight"
 	ExecuteExternalWebhook       ExecutionKind = "external_webhook"
 	ExecutePostImport            ExecutionKind = "post_import"
+	ExecuteTrackedLinkSweep      ExecutionKind = "tracked_link_sweep"
 	ExecuteWorkflow              ExecutionKind = "workflow"
 )
 
@@ -245,6 +247,7 @@ var definitions = withRuntimePolicy(map[string]Definition{
 	TypeExternalWebhookDelivery: definition(TypeExternalWebhookDelivery, 8, ExecuteExternalWebhook, FailureDefault, RecoveryRequeue),
 	TypePostImportSync: providerReadDefinition(TypePostImportSync, 3, ExecutePostImport, RecoveryRequeue,
 		"Native post import failed. OpenPost will resume from its stored checkpoint when the failure is temporary.", ""),
+	TypeTrackedLinkSweep:       {Type: TypeTrackedLinkSweep, DefaultMaxAttempts: 5, Recurrence: 15 * time.Second, Execution: ExecuteTrackedLinkSweep, Failure: FailureDefault, Recovery: RecoveryRequeue},
 	TypeWorkflowSweep:          {Type: TypeWorkflowSweep, DefaultMaxAttempts: 5, Recurrence: time.Minute, Execution: ExecuteWorkflow, Failure: FailureDefault, Recovery: RecoveryRequeue},
 	TypeWorkflowPoll:           definition(TypeWorkflowPoll, 3, ExecuteWorkflow, FailureDefault, RecoveryRequeue),
 	TypeWorkflowRun:            definition(TypeWorkflowRun, 5, ExecuteWorkflow, FailureDefault, RecoveryRequeue),

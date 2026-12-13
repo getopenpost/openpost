@@ -3,6 +3,7 @@ import { OpenPostError } from "./errors.js";
 import { Accounts } from "./resources/accounts.js";
 import { Inbox } from "./resources/inbox.js";
 import { Jobs } from "./resources/jobs.js";
+import { Links } from "./resources/links.js";
 import { Media } from "./resources/media.js";
 import { Posts } from "./resources/posts.js";
 import { SocialSets } from "./resources/social-sets.js";
@@ -60,6 +61,8 @@ export class OpenPost {
    * Read and act on Inbox activity such as reviews. See {@link https://openpo.st/docs/automate/sdk#read-inbox-activity}.
    */
   readonly inbox: Inbox;
+  /** Create and manage tracked links, QR codes, and click reports. */
+  readonly links: Links;
 
   private readonly defaultWorkspaceId: string | undefined;
 
@@ -75,6 +78,7 @@ export class OpenPost {
     this.media = new Media(http);
     this.jobs = new Jobs(http);
     this.inbox = new Inbox(http);
+    this.links = new Links(http);
     this.defaultWorkspaceId =
       options.workspaceId ?? env("OPENPOST_WORKSPACE_ID") ?? env("OPENPOST_WORKSPACE");
   }
@@ -172,4 +176,20 @@ export type {
   EngagementDetail,
   EngagementSyncState,
   RefreshCapabilityOutcome,
+} from "./types.js";
+
+export type { ListLinksQuery, LinkReportQuery } from "./resources/links.js";
+export type {
+  TrackedLink,
+  TrackedLinkInput,
+  TrackedLinkUpdate,
+  TrackedLinkTarget,
+  TrackedLinkLibrary,
+  LinkDomain,
+  TrackedLinkReport,
+  LinkDay,
+  LinkBreakdown,
+  LinkPlacement,
+  LinkNetworkResult,
+  LinkVersion,
 } from "./types.js";

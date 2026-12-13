@@ -206,6 +206,7 @@ type MCPHandler struct {
 	serverVersion    string
 	featureGate      engagementservice.FeatureGate
 	engagement       *engagementservice.Service
+	trackedLinks     *trackedLinkHandler
 	toolMode         mcpToolMode
 }
 
@@ -845,6 +846,7 @@ type mcpOperationDefinition struct {
 func mcpOperationCatalog() []mcpOperationDefinition {
 	tools := append(mcpInboxTools(), mcpScratchpadTools()...)
 	tools = append(tools, mcpContentWeekTool())
+	tools = append(tools, mcpTrackedLinkTools()...)
 	return append(tools, []mcpOperationDefinition{
 		mcpListWorkspacesTool(),
 		mcpListProviderCatalogTool(),

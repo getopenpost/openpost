@@ -707,3 +707,147 @@ export interface RefreshCapabilityOutcome {
   queued: number;
   status: "queued" | "failed" | "unavailable";
 }
+
+/** One weighted destination of a split link. `weight` is from 1 to 100. */
+export interface TrackedLinkTarget {
+  url: string;
+  weight: number;
+}
+/** Fields for a new tracked link. Times are RFC 3339. */
+export interface TrackedLinkInput {
+  /** Kept exactly as given, including UTM parameters. */
+  destination: string;
+  /** Active hostname. Defaults to the workspace default. */
+  domain?: string;
+  /** Custom path on the workspace's own domain. Generated when omitted. */
+  slug?: string;
+  title?: string;
+  campaign?: string;
+  tags?: string[];
+  expires_at?: string;
+  /** Destination used from `switch_at`. */
+  next_destination?: string;
+  switch_at?: string;
+  /** Two or more weighted destinations. Omit for a single destination. */
+  targets?: TrackedLinkTarget[];
+}
+/** Full replacement of a link's editable fields. An omitted field is cleared. */
+export interface TrackedLinkUpdate {
+  destination: string;
+  domain?: string;
+  slug?: string;
+  title?: string;
+  campaign?: string;
+  tags?: string[];
+  expires_at?: string;
+  next_destination?: string;
+  switch_at?: string;
+  targets?: TrackedLinkTarget[];
+  /** Revision the edit was based on. */
+  revision: number;
+  status: "active" | "paused" | "archived";
+}
+/** A saved tracked link. */
+export interface TrackedLink {
+  id: string;
+  domain: string;
+  slug: string;
+  destination: string;
+  short_url: string;
+  title: string;
+  campaign: string;
+  status: "active" | "paused" | "archived";
+  created_at: string;
+  tags: string[];
+  revision: number;
+  /** Stored clicks in the last 30 days. */
+  clicks: number;
+  /** A reviewed or published post uses this link, so its destinations are frozen. */
+  locked: boolean;
+  expires_at?: string;
+  next_destination?: string;
+  switch_at?: string;
+  targets?: TrackedLinkTarget[];
+}
+/** A hostname that serves tracked links. */
+export interface LinkDomain {
+  id: string;
+  hostname: string;
+  status: "active" | "pending" | "disabled";
+  /** TXT value for `_openpost.<hostname>`. Admins only. */
+  challenge?: string;
+  /** Run by the OpenPost installation for every workspace. */
+  shared: boolean;
+}
+/** A page of tracked links with domains and the monthly allowance. */
+export interface TrackedLinkLibrary {
+  links: TrackedLink[];
+  domains: LinkDomain[];
+  /** Hostname for new links. Empty when none is ready. */
+  default_domain: string;
+  can_administer: boolean;
+  /** Links matching the search. */
+  total: number;
+  /** Links created this UTC month. */
+  used: number;
+  /** Links allowed per UTC month. 0 means unlimited. */
+  limit: number;
+  /** CNAME target for a branded domain. Empty when there is none. */
+  cname: string;
+}
+/** Clicks on one calendar day in the workspace time zone. */
+export interface LinkDay {
+  day: string;
+  clicks: number;
+}
+/** Clicks for one value of a dimension, such as a country. */
+export interface LinkBreakdown {
+  dimension: string;
+  label: string;
+  clicks: number;
+}
+/** A published post that used a link. Do not credit a `shared` link's clicks to one post. */
+export interface LinkPlacement {
+  link_id: string;
+  publication_id: string;
+  account_id: string;
+  platform: string;
+  title: string;
+  published_at: string;
+  shared: boolean;
+  clicks: number;
+}
+/** Results the network reported for a post. Missing values were not reported. */
+export interface LinkNetworkResult {
+  account_id: string;
+  platform: string;
+  impressions?: number;
+  likes?: number;
+  clicks?: number;
+}
+/** One saved version of a link's routing. */
+export interface LinkVersion {
+  revision: number;
+  changed_at: string;
+  destination: string;
+  next_destination?: string;
+  switch_at?: string;
+  targets?: TrackedLinkTarget[];
+  status: string;
+  expires_at?: string;
+}
+/** Stored clicks for a workspace, link, or post. */
+export interface TrackedLinkReport {
+  clicks: number;
+  /** Some clicks in this period were not counted. */
+  partial: boolean;
+  days: number;
+  updated_at: string;
+  daily: LinkDay[];
+  breakdowns: LinkBreakdown[];
+  links: TrackedLink[];
+  placements: LinkPlacement[];
+  network: LinkNetworkResult[];
+  /** Routing history, for a single-link report. */
+  versions?: LinkVersion[];
+}

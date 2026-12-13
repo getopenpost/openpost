@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/services/publicationbuilder"
+	"github.com/openpost/backend/internal/services/trackedlinks"
 	"github.com/openpost/backend/internal/services/workflows"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
@@ -23,6 +24,7 @@ type workflowActions struct {
 	publications *PublicationHandler
 	builds       *PublicationBuildHandler
 	analytics    *analyticsservice.Service
+	links        *trackedlinks.Service
 }
 
 func (a workflowActions) Execute(ctx context.Context, input workflows.EffectRequest) (workflows.EffectResult, error) {
@@ -55,6 +57,10 @@ func (a workflowActions) Execute(ctx context.Context, input workflows.EffectRequ
 		output, err = a.reply(ctx, input)
 	case workflows.KindMetrics:
 		output, err = a.metrics(ctx, input)
+	case workflows.KindCreateLink:
+		output, err = a.createLink(ctx, input)
+	case workflows.KindLinkReport:
+		output, err = a.linkReport(ctx, input)
 	default:
 		err = errors.New("this native workflow action is unavailable")
 	}
@@ -323,8 +329,55 @@ func (a workflowActions) commentReply(ctx context.Context, in workflows.EffectRe
 	}
 	return workflows.EffectResult{Stop: reply.State == "skipped" || reply.State == "cancelled", Review: reply.State == "awaiting_review", Pending: reply.State == "sending" || reply.State == "ready", Output: map[string]any{"engagement_id": reply.ItemID, "status": reply.State, "text": reply.Body, "channel": reply.Channel, "job_id": reply.JobID}}, nil
 }
-func NewWorkflowActionsWithEngagement(publications *PublicationHandler, builds *PublicationBuildHandler, analytics *analyticsservice.Service, inbox *engagement.Service) workflows.Actions {
-	return workflowActions{publications: publications, builds: builds, analytics: analytics, engagement: inbox}
+func NewWorkflowActionsWithEngagement(publications *PublicationHandler, builds *PublicationBuildHandler, analytics *analyticsservice.Service, inbox *engagement.Service, links ...trackedlinks.Config) workflows.Actions {
+	actions := workflowActions{publications: publications, builds: builds, analytics: analytics, engagement: inbox}
+	if len(links) > 0 {
+		actions.links = trackedlinks.NewService(publications.db, links[0])
+	}
+	return actions
+}
+
+// createLink creates one link and leaves every post unchanged. A later step
+// uses the short URL only where the author references it.
+func (a workflowActions) createLink(ctx context.Context, input workflows.EffectRequest) (map[string]any, error) {
+	if a.links == nil {
+		return nil, errors.New("tracked links are unavailable")
+	}
+	tags := []string{}
+	for tag := range strings.SplitSeq(workflowText(input.Inputs, "tags"), ",") {
+		if tag = strings.TrimSpace(tag); tag != "" {
+			tags = append(tags, tag)
+		}
+	}
+	links, err := a.links.Create(ctx, input.Authority.WorkspaceID, input.Authority.UserID, "workflow:"+input.RunID+":"+input.StepID, []trackedlinks.TrackedLinkInput{{
+		Destination: workflowText(input.Inputs, "destination"), Domain: workflowText(input.Inputs, "domain"), Slug: workflowText(input.Inputs, "slug"),
+		Title: workflowText(input.Inputs, "title"), Campaign: workflowText(input.Inputs, "campaign"), Tags: tags, ExpiresAt: workflowText(input.Inputs, "expires_at"),
+	}})
+	if err != nil {
+		return nil, err
+	}
+	link := links[0]
+	return map[string]any{"id": link.ID, "short_url": link.ShortURL, "destination": link.Destination, "domain": link.Domain, "slug": link.Slug, "status": link.Status}, nil
+}
+
+func (a workflowActions) linkReport(ctx context.Context, input workflows.EffectRequest) (map[string]any, error) {
+	days := 30
+	if value, exists := input.Inputs["days"]; exists && value != nil && value != "" {
+		var err error
+		if days, err = workflowInt(input.Inputs, "days"); err != nil {
+			return nil, errors.New("choose 7, 30, 90 or 365 days")
+		}
+	}
+	report, err := trackedlinks.Report(ctx, a.publications.db, trackedlinks.ReportFilter{WorkspaceID: input.Authority.WorkspaceID, LinkID: workflowText(input.Inputs, "link_id"), PublicationID: workflowText(input.Inputs, "publication_id"), Days: days})
+	switch {
+	case errors.Is(err, trackedlinks.ErrNotFound):
+		return nil, errors.New("link or post not found")
+	case errors.Is(err, trackedlinks.ErrInvalid):
+		return nil, errors.New("choose a link or a post, not both, and 7, 30, 90 or 365 days")
+	case err != nil:
+		return nil, err
+	}
+	return map[string]any{"clicks": report.Clicks, "partial": report.Partial, "days": report.Days, "updated_at": report.UpdatedAt.Format(time.RFC3339), "daily": report.Daily, "breakdowns": report.Breakdowns}, nil
 }
 func (a workflowActions) StopReplies(ctx context.Context, authority workspaceaccess.StoredAuthority, workflowID, runID string) error {
 	if a.engagement == nil {

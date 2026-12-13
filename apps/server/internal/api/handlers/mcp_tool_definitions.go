@@ -6,6 +6,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	engagementservice "github.com/openpost/backend/internal/services/engagement"
 	"github.com/openpost/backend/internal/services/scratchpad"
+	"github.com/openpost/backend/internal/services/trackedlinks"
 )
 
 func mcpListWorkspacesTool() mcpOperationDefinition {
@@ -1019,6 +1020,18 @@ func mcpToolOutputSchema(toolName string) map[string]any {
 		return mcpStructuredOutputSchema(map[string]any{"updated_count": map[string]any{"type": "integer"}}, "updated_count")
 	case mcpToolInboxAction:
 		return mcpStructuredOutputSchema(map[string]any{"job_id": map[string]any{"type": "string"}}, "job_id")
+	case mcpToolLinkList:
+		return mcpAuthoringSchema[trackedlinks.TrackedLinkLibrary]()
+	case mcpToolLinkCreate:
+		return mcpStructuredOutputSchema(map[string]any{"links": mcpArraySchema(mcpAuthoringSchema[trackedlinks.TrackedLink]())}, "links")
+	case mcpToolLinkUpdate:
+		return mcpAuthoringSchema[trackedlinks.TrackedLink]()
+	case mcpToolLinkDomain:
+		return mcpAuthoringSchema[trackedlinks.LinkDomain]()
+	case mcpToolLinkQR:
+		return mcpAuthoringSchema[mcpLinkQR]()
+	case mcpToolLinkReport:
+		return mcpAuthoringSchema[trackedlinks.TrackedLinkReport]()
 	case mcpToolLookupMentions:
 		return mcpStructuredOutputSchema(map[string]any{"candidates": mcpArraySchema(mcpAuthoringSchema[platform.MentionCandidate]()), "mode": map[string]any{"type": "string", "enum": []string{"accounts", "exact_company"}}}, "candidates", "mode")
 	case mcpToolPrepareImage:

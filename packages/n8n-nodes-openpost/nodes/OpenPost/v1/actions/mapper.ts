@@ -4,6 +4,7 @@ import { generatedActionRequestMappers } from "./generated/requestMappers";
 import { openPostApiUrl } from "../transport/url";
 
 type GeneratedMapper = (typeof generatedActionRequestMappers)[number];
+type RequestField = { name: string; apiName: string; location: string };
 
 export type ParameterReader = {
   get(name: string, fallback?: unknown): unknown;
@@ -35,7 +36,8 @@ export function buildOpenPostRequest(input: {
   const body: IDataObject = {};
   let apiPath: string = input.mapper.path;
 
-  for (const field of input.mapper.fields) {
+  const fields: readonly RequestField[] = input.mapper.fields;
+  for (const field of fields) {
     const rawValue = input.parameters.get(field.name, undefined);
     const value = normalizeNodeValue(rawValue);
     if (value === undefined || value === "") continue;
@@ -49,6 +51,11 @@ export function buildOpenPostRequest(input: {
       body.renditions = parseJsonArray(value, field.name) as IDataObject[string];
     } else if (field.name === "accountIds") {
       body[field.apiName] = splitCommaList(value) as IDataObject[string];
+    } else if (field.name === "tags") {
+      body[field.apiName] = splitCommaList(value) as IDataObject[string];
+    } else if (field.name === "targetsJson") {
+      const targets = parseJsonArray(value, field.name);
+      if (targets.length > 0) body[field.apiName] = targets as IDataObject[string];
     } else if (field.name === "mediaIds") {
       body.media = splitCommaList(value).map((id) => ({ id })) as IDataObject[string];
     } else {
@@ -65,14 +72,20 @@ export function buildOpenPostRequest(input: {
 
   applyKnownPostBody(input.mapper.actionKey, body, input.parameters);
 
+  let requestBody = body;
   const headers: IDataObject = { Accept: "application/json" };
   if (input.mapper.idempotency === "required") {
-    headers["Idempotency-Key"] = idempotencyKey(
+    const key = idempotencyKey(
       input.parameters.get("idempotencyKey", ""),
       input.executionId,
       input.mapper.actionKey,
       input.itemIndex,
     );
+    headers["Idempotency-Key"] = key;
+    // Link batches carry their retry identity in the body.
+    if (String(input.mapper.actionKey) === "trackedLink.create") {
+      requestBody = { request_id: key, links: [body] };
+    }
   }
 
   const options: IHttpRequestOptions = {
@@ -86,9 +99,9 @@ export function buildOpenPostRequest(input: {
   };
   if (
     ["POST", "PUT", "PATCH"].includes(input.mapper.method) &&
-    (Object.keys(body).length > 0 || input.mapper.request.bodyRequired)
+    (Object.keys(requestBody).length > 0 || input.mapper.request.bodyRequired)
   ) {
-    options.body = body;
+    options.body = requestBody;
   }
   return { options, mapper: input.mapper };
 }

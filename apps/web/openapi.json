@@ -12657,6 +12657,159 @@
 				"required": ["role"],
 				"type": "object"
 			},
+			"LinkBreakdown": {
+				"additionalProperties": false,
+				"properties": {
+					"clicks": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"dimension": {
+						"type": "string"
+					},
+					"label": {
+						"type": "string"
+					}
+				},
+				"required": ["dimension", "label", "clicks"],
+				"type": "object"
+			},
+			"LinkDay": {
+				"additionalProperties": false,
+				"properties": {
+					"clicks": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"day": {
+						"type": "string"
+					}
+				},
+				"required": ["day", "clicks"],
+				"type": "object"
+			},
+			"LinkDomain": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/LinkDomain.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"challenge": {
+						"description": "TXT value for _openpost.<hostname>. Admins only",
+						"type": "string"
+					},
+					"hostname": {
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"shared": {
+						"description": "Run by this OpenPost installation for every Workspace",
+						"type": "boolean"
+					},
+					"status": {
+						"enum": ["active", "pending", "disabled"],
+						"type": "string"
+					}
+				},
+				"required": ["id", "hostname", "status", "shared"],
+				"type": "object"
+			},
+			"LinkDomainManageInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/LinkDomainManageInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"action": {
+						"enum": ["add", "verify", "default", "disable"],
+						"type": "string"
+					},
+					"hostname": {
+						"maxLength": 253,
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["action", "hostname"],
+				"type": "object"
+			},
+			"LinkNetworkResult": {
+				"additionalProperties": false,
+				"properties": {
+					"account_id": {
+						"type": "string"
+					},
+					"clicks": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"impressions": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"likes": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"platform": {
+						"type": "string"
+					}
+				},
+				"required": ["account_id", "platform"],
+				"type": "object"
+			},
+			"LinkPlacement": {
+				"additionalProperties": false,
+				"properties": {
+					"account_id": {
+						"type": "string"
+					},
+					"clicks": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"link_id": {
+						"type": "string"
+					},
+					"platform": {
+						"type": "string"
+					},
+					"publication_id": {
+						"type": "string"
+					},
+					"published_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"shared": {
+						"type": "boolean"
+					},
+					"title": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"link_id",
+					"publication_id",
+					"account_id",
+					"platform",
+					"title",
+					"published_at",
+					"shared",
+					"clicks"
+				],
+				"type": "object"
+			},
 			"LinkPreviewBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -12725,6 +12878,44 @@
 					}
 				},
 				"required": ["workspace_id"],
+				"type": "object"
+			},
+			"LinkVersion": {
+				"additionalProperties": false,
+				"properties": {
+					"changed_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"destination": {
+						"type": "string"
+					},
+					"expires_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"next_destination": {
+						"type": "string"
+					},
+					"revision": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"status": {
+						"type": "string"
+					},
+					"switch_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"targets": {
+						"items": {
+							"$ref": "#/components/schemas/TrackedLinkTarget"
+						},
+						"type": ["array", "null"]
+					}
+				},
+				"required": ["revision", "changed_at", "destination", "status"],
 				"type": "object"
 			},
 			"ListImageEditorDesignsOutputBody": {
@@ -26311,6 +26502,434 @@
 				],
 				"type": "object"
 			},
+			"TrackedLink": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/TrackedLink.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"campaign": {
+						"type": "string"
+					},
+					"clicks": {
+						"description": "Stored clicks in the last 30 days",
+						"format": "int64",
+						"type": "integer"
+					},
+					"created_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"destination": {
+						"type": "string"
+					},
+					"domain": {
+						"type": "string"
+					},
+					"expires_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"locked": {
+						"description": "A reviewed or published post uses this link, so its destinations are frozen",
+						"type": "boolean"
+					},
+					"next_destination": {
+						"type": "string"
+					},
+					"revision": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"short_url": {
+						"type": "string"
+					},
+					"slug": {
+						"type": "string"
+					},
+					"status": {
+						"enum": ["active", "paused", "archived"],
+						"type": "string"
+					},
+					"switch_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"tags": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"targets": {
+						"items": {
+							"$ref": "#/components/schemas/TrackedLinkTarget"
+						},
+						"type": "array"
+					},
+					"title": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"domain",
+					"slug",
+					"destination",
+					"short_url",
+					"title",
+					"campaign",
+					"status",
+					"created_at",
+					"tags",
+					"revision",
+					"clicks",
+					"locked"
+				],
+				"type": "object"
+			},
+			"TrackedLinkCreateInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/TrackedLinkCreateInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"links": {
+						"items": {
+							"$ref": "#/components/schemas/TrackedLinkInput"
+						},
+						"maxItems": 100,
+						"minItems": 1,
+						"type": "array"
+					},
+					"request_id": {
+						"description": "Stable ID for safe retries",
+						"maxLength": 200,
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["request_id", "links"],
+				"type": "object"
+			},
+			"TrackedLinkCreateOutputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/TrackedLinkCreateOutputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"links": {
+						"description": "Created links in request order",
+						"items": {
+							"$ref": "#/components/schemas/TrackedLink"
+						},
+						"type": "array"
+					}
+				},
+				"required": ["links"],
+				"type": "object"
+			},
+			"TrackedLinkInput": {
+				"additionalProperties": false,
+				"properties": {
+					"campaign": {
+						"type": "string"
+					},
+					"destination": {
+						"description": "Public HTTP or HTTPS URL, kept exactly as given",
+						"type": "string"
+					},
+					"domain": {
+						"description": "Active hostname. Defaults to the Workspace default when creating",
+						"type": "string"
+					},
+					"expires_at": {
+						"description": "RFC 3339 time after which the link stops redirecting",
+						"type": "string"
+					},
+					"next_destination": {
+						"description": "Destination used from switch_at",
+						"type": "string"
+					},
+					"slug": {
+						"description": "Custom path on the Workspace's own domain. Generated when omitted",
+						"type": "string"
+					},
+					"switch_at": {
+						"description": "RFC 3339 time when next_destination takes over",
+						"type": "string"
+					},
+					"tags": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"targets": {
+						"description": "Two or more weighted destinations. Omit for a single destination",
+						"items": {
+							"$ref": "#/components/schemas/TrackedLinkTarget"
+						},
+						"type": "array"
+					},
+					"title": {
+						"type": "string"
+					}
+				},
+				"required": ["destination"],
+				"type": "object"
+			},
+			"TrackedLinkLibrary": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/TrackedLinkLibrary.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"can_administer": {
+						"type": "boolean"
+					},
+					"cname": {
+						"description": "CNAME target for a branded domain. Empty when the installation has none",
+						"type": "string"
+					},
+					"default_domain": {
+						"description": "Hostname for new links. Empty when none is ready",
+						"type": "string"
+					},
+					"domains": {
+						"items": {
+							"$ref": "#/components/schemas/LinkDomain"
+						},
+						"type": "array"
+					},
+					"limit": {
+						"description": "Links this Workspace can create per UTC month. 0 means unlimited",
+						"format": "int64",
+						"type": "integer"
+					},
+					"links": {
+						"items": {
+							"$ref": "#/components/schemas/TrackedLink"
+						},
+						"type": "array"
+					},
+					"total": {
+						"description": "Links matching the search",
+						"format": "int64",
+						"type": "integer"
+					},
+					"used": {
+						"description": "Links created this UTC month",
+						"format": "int64",
+						"type": "integer"
+					}
+				},
+				"required": [
+					"links",
+					"domains",
+					"default_domain",
+					"can_administer",
+					"total",
+					"used",
+					"limit",
+					"cname"
+				],
+				"type": "object"
+			},
+			"TrackedLinkQROutputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/TrackedLinkQROutputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"data_url": {
+						"type": "string"
+					}
+				},
+				"required": ["data_url"],
+				"type": "object"
+			},
+			"TrackedLinkReport": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/TrackedLinkReport.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"breakdowns": {
+						"items": {
+							"$ref": "#/components/schemas/LinkBreakdown"
+						},
+						"type": "array"
+					},
+					"clicks": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"daily": {
+						"items": {
+							"$ref": "#/components/schemas/LinkDay"
+						},
+						"type": "array"
+					},
+					"days": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"links": {
+						"items": {
+							"$ref": "#/components/schemas/TrackedLink"
+						},
+						"type": "array"
+					},
+					"network": {
+						"items": {
+							"$ref": "#/components/schemas/LinkNetworkResult"
+						},
+						"type": "array"
+					},
+					"partial": {
+						"type": "boolean"
+					},
+					"placements": {
+						"items": {
+							"$ref": "#/components/schemas/LinkPlacement"
+						},
+						"type": "array"
+					},
+					"updated_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"versions": {
+						"items": {
+							"$ref": "#/components/schemas/LinkVersion"
+						},
+						"type": "array"
+					}
+				},
+				"required": [
+					"clicks",
+					"partial",
+					"days",
+					"updated_at",
+					"daily",
+					"breakdowns",
+					"links",
+					"placements",
+					"network"
+				],
+				"type": "object"
+			},
+			"TrackedLinkTarget": {
+				"additionalProperties": false,
+				"properties": {
+					"url": {
+						"description": "Public HTTP or HTTPS destination",
+						"type": "string"
+					},
+					"weight": {
+						"description": "Relative share of clicks, 1 to 100",
+						"format": "int64",
+						"type": "integer"
+					}
+				},
+				"required": ["url", "weight"],
+				"type": "object"
+			},
+			"TrackedLinkUpdate": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/TrackedLinkUpdate.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"campaign": {
+						"type": "string"
+					},
+					"destination": {
+						"description": "Public HTTP or HTTPS URL, kept exactly as given",
+						"type": "string"
+					},
+					"domain": {
+						"description": "Active hostname. Defaults to the Workspace default when creating",
+						"type": "string"
+					},
+					"expires_at": {
+						"description": "RFC 3339 time after which the link stops redirecting",
+						"type": "string"
+					},
+					"next_destination": {
+						"description": "Destination used from switch_at",
+						"type": "string"
+					},
+					"revision": {
+						"description": "Revision the edit was based on",
+						"format": "int64",
+						"minimum": 1,
+						"type": "integer"
+					},
+					"slug": {
+						"description": "Custom path on the Workspace's own domain. Generated when omitted",
+						"type": "string"
+					},
+					"status": {
+						"enum": ["active", "paused", "archived"],
+						"type": "string"
+					},
+					"switch_at": {
+						"description": "RFC 3339 time when next_destination takes over",
+						"type": "string"
+					},
+					"tags": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"targets": {
+						"description": "Two or more weighted destinations. Omit for a single destination",
+						"items": {
+							"$ref": "#/components/schemas/TrackedLinkTarget"
+						},
+						"type": "array"
+					},
+					"title": {
+						"type": "string"
+					}
+				},
+				"required": ["revision", "status", "destination"],
+				"type": "object"
+			},
 			"TranscriptSource": {
 				"additionalProperties": false,
 				"properties": {
@@ -28815,6 +29434,8 @@
 							"merge",
 							"date",
 							"tracking_link",
+							"create_tracked_link",
+							"link_report",
 							"read_feed"
 						],
 						"type": "string"
@@ -71577,6 +72198,733 @@
 				},
 				"summary": "List workspace members and pending invitations",
 				"tags": ["Workspaces"]
+			}
+		},
+		"/workspaces/{workspace_id}/links": {
+			"get": {
+				"operationId": "list-tracked-links",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"description": "Match title, campaign, tag, destination or short URL",
+						"explode": false,
+						"in": "query",
+						"name": "q",
+						"schema": {
+							"description": "Match title, campaign, tag, destination or short URL",
+							"maxLength": 200,
+							"type": "string"
+						}
+					},
+					{
+						"explode": false,
+						"in": "query",
+						"name": "limit",
+						"schema": {
+							"default": 50,
+							"format": "int64",
+							"maximum": 200,
+							"minimum": 1,
+							"type": "integer"
+						}
+					},
+					{
+						"explode": false,
+						"in": "query",
+						"name": "offset",
+						"schema": {
+							"format": "int64",
+							"minimum": 0,
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TrackedLinkLibrary"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "List tracked links, domains and the monthly allowance",
+				"tags": ["Workspaces"],
+				"x-openpost-automation": {
+					"access": "read",
+					"effect": "query",
+					"exposure": "alpha",
+					"idempotency": "none",
+					"pagination": {
+						"cursor_parameter": "",
+						"has_more_header": "",
+						"limit_parameter": "limit",
+						"next_cursor_header": "",
+						"offset_parameter": "offset",
+						"style": "offset",
+						"total_path": "total"
+					},
+					"result": {
+						"body_path": "links"
+					},
+					"retry": "transient",
+					"selectors": [
+						{
+							"label_path": "name",
+							"operation_id": "list-workspaces",
+							"parameter": "workspace_id",
+							"value_path": "id"
+						}
+					]
+				}
+			},
+			"post": {
+				"description": "Creates every link or none. Repeating a request_id with the same links returns the first result.",
+				"operationId": "create-tracked-links",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/TrackedLinkCreateInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TrackedLinkCreateOutputBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"402": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Payment Required"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Create tracked links",
+				"tags": ["Workspaces"],
+				"x-openpost-automation": {
+					"access": "write",
+					"effect": "local-mutation",
+					"exposure": "alpha",
+					"idempotency": "required",
+					"result": {
+						"body_path": "links"
+					},
+					"retry": "idempotent-transient",
+					"selectors": [
+						{
+							"label_path": "name",
+							"operation_id": "list-workspaces",
+							"parameter": "workspace_id",
+							"value_path": "id"
+						}
+					]
+				}
+			}
+		},
+		"/workspaces/{workspace_id}/links/domains": {
+			"post": {
+				"description": "Requires Workspace admin access. Verification checks the TXT record, the CNAME record and HTTPS. Disabling a domain stops its links immediately.",
+				"operationId": "manage-link-domain",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/LinkDomainManageInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/LinkDomain"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"402": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Payment Required"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Add, verify, choose or disable a link domain",
+				"tags": ["Workspaces"],
+				"x-openpost-automation": {
+					"access": "write",
+					"effect": "destructive",
+					"exposure": "disabled",
+					"idempotency": "none",
+					"retry": "never"
+				}
+			}
+		},
+		"/workspaces/{workspace_id}/links/report": {
+			"get": {
+				"operationId": "get-link-report",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"explode": false,
+						"in": "query",
+						"name": "link_id",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"explode": false,
+						"in": "query",
+						"name": "publication_id",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"description": "7, 30, 90 or 365 calendar days. Daily totals only beyond 30 days.",
+						"explode": false,
+						"in": "query",
+						"name": "days",
+						"schema": {
+							"default": 30,
+							"description": "7, 30, 90 or 365 calendar days. Daily totals only beyond 30 days.",
+							"format": "int64",
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TrackedLinkReport"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Read tracked clicks for a Workspace, link or post",
+				"tags": ["Workspaces"],
+				"x-openpost-automation": {
+					"access": "read",
+					"effect": "query",
+					"exposure": "alpha",
+					"idempotency": "none",
+					"retry": "transient",
+					"selectors": [
+						{
+							"label_path": "name",
+							"operation_id": "list-workspaces",
+							"parameter": "workspace_id",
+							"value_path": "id"
+						},
+						{
+							"label_path": "short_url",
+							"operation_id": "list-tracked-links",
+							"parameter": "link_id",
+							"value_path": "id"
+						}
+					]
+				}
+			}
+		},
+		"/workspaces/{workspace_id}/links/{id}": {
+			"patch": {
+				"description": "Replaces every editable field. A locked link keeps its destinations, but its details, expiry and status can change.",
+				"operationId": "update-tracked-link",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/TrackedLinkUpdate"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TrackedLink"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Update a tracked link",
+				"tags": ["Workspaces"],
+				"x-openpost-automation": {
+					"access": "write",
+					"effect": "local-mutation",
+					"exposure": "alpha",
+					"idempotency": "none",
+					"retry": "never",
+					"selectors": [
+						{
+							"label_path": "name",
+							"operation_id": "list-workspaces",
+							"parameter": "workspace_id",
+							"value_path": "id"
+						},
+						{
+							"label_path": "short_url",
+							"operation_id": "list-tracked-links",
+							"parameter": "id",
+							"value_path": "id"
+						}
+					]
+				}
+			}
+		},
+		"/workspaces/{workspace_id}/links/{id}/qr": {
+			"get": {
+				"operationId": "get-tracked-link-qr",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"explode": false,
+						"in": "query",
+						"name": "format",
+						"schema": {
+							"default": "png",
+							"enum": ["png", "svg"],
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TrackedLinkQROutputBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Get a QR code for a tracked link",
+				"tags": ["Workspaces"],
+				"x-openpost-automation": {
+					"access": "read",
+					"effect": "query",
+					"exposure": "alpha",
+					"idempotency": "none",
+					"retry": "transient",
+					"selectors": [
+						{
+							"label_path": "name",
+							"operation_id": "list-workspaces",
+							"parameter": "workspace_id",
+							"value_path": "id"
+						},
+						{
+							"label_path": "short_url",
+							"operation_id": "list-tracked-links",
+							"parameter": "id",
+							"value_path": "id"
+						}
+					]
+				}
 			}
 		},
 		"/workspaces/{workspace_id}/mentions": {

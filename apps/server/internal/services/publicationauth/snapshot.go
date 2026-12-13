@@ -19,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/providerpolicy"
+	"github.com/openpost/backend/internal/services/publicationtracking"
 	"github.com/uptrace/bun"
 )
 
@@ -40,6 +41,8 @@ type contentFingerprint struct {
 	Profile       string                      `json:"profile"`
 	OutputProfile string                      `json:"output_profile"`
 	Segments      []contentSegmentFingerprint `json:"segments"`
+	// Omitted without tracking, so earlier receipts and approvals stay valid.
+	TrackedLinks []publicationtracking.Route `json:"tracked_links,omitempty"`
 }
 
 type contentSegmentFingerprint struct {
@@ -110,6 +113,7 @@ type snapshotInputs struct {
 	segmentMedia   map[string][]renditionMediaRow
 	renditionMedia map[string][]renditionMediaRow
 	settingMedia   map[string]models.MediaAttachment
+	trackedLinks   map[string][]publicationtracking.Route
 }
 
 func SnapshotForRendition(ctx context.Context, db bun.IDB, publicationID, renditionID string) (Snapshot, error) {
@@ -212,6 +216,10 @@ func loadSnapshotInputs(ctx context.Context, db bun.IDB, publicationID string, r
 		table: "rendition_segment_media", owner: "rendition_segment_id", settings: "relation.settings_json", label: "segment media",
 	}, segmentIDs); err != nil {
 		return nil, err
+	}
+
+	if inputs.trackedLinks, err = publicationtracking.Routes(ctx, db, inputs.publication.WorkspaceID, inputs.publication.ID); err != nil {
+		return nil, fmt.Errorf("load authorization tracked links: %w", err)
 	}
 
 	settingMediaIDs := []string{}
@@ -331,7 +339,7 @@ func (inputs *snapshotInputs) fingerprintParts(
 	if err != nil {
 		return contentFingerprint{}, settingsFingerprint{}, mediaFingerprint{}, fmt.Errorf("canonicalize destination settings: %w", err)
 	}
-	content := contentFingerprint{Version: 1, Profile: rendition.Profile, OutputProfile: rendition.OutputProfile, Segments: []contentSegmentFingerprint{}}
+	content := contentFingerprint{Version: 1, Profile: rendition.Profile, OutputProfile: rendition.OutputProfile, Segments: []contentSegmentFingerprint{}, TrackedLinks: inputs.trackedLinks[rendition.SocialAccountID]}
 	settings := settingsFingerprint{Version: 1, Destination: destinationSettings, Segments: []segmentSettingsHash{}}
 	media := mediaFingerprint{Version: 1, Items: []mediaItemFingerprint{}}
 

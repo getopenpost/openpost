@@ -343,7 +343,9 @@
 					? copy.local
 						? m.image_editor_public_saved_device()
 						: m.templates_unsaved()
-					: m.image_editor_saved()}
+					: writing
+						? m.scratchpad_note_saved()
+						: m.image_editor_saved()}
 		</span>
 		<Button
 			size="icon-sm"
@@ -470,7 +472,7 @@
 			<div class="flex flex-wrap items-center gap-1">
 				{#if available}
 					<Button
-						variant="secondary"
+						variant="ghost"
 						size="sm"
 						disabled={working || !(form.draft_text?.trim() || form.text?.trim())}
 						onclick={() => suggest(hasExample ? 'adapt' : 'write')}

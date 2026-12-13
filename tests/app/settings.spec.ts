@@ -290,7 +290,10 @@ test.describe("post imports", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/settings?tab=accounts");
     const openDetails = async (id: string) => {
-      await page.getByTestId(`account-card-${id}`).getByRole("button").click();
+      await page
+        .getByTestId(`account-card-${id}`)
+        .getByRole("button", { name: /^Actions for/ })
+        .click();
       await page.getByRole("menuitem", { name: "Account details", exact: true }).click();
     };
     await openDetails(accountID);
@@ -341,4 +344,31 @@ test.describe("post imports", () => {
     await expect(enable).toBeDisabled();
     expect(errors).toEqual([]);
   });
+});
+
+test("check publishing access and reconnect a Bluesky account without removing it", async ({
+  page,
+  request,
+}) => {
+  const { token } = await registerUser(request, `check-access-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, token, "Launch studio");
+  const account = randomUUID();
+  execute(`INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active)
+    VALUES ('${account}','${workspace.id}','launch','bluesky','${account}','studio.bsky.social','\\x00',true)`);
+  await authenticatePage(page, token);
+  await page.goto("/accounts");
+  const card = page.getByTestId(`account-card-${account}`);
+  await expect(card).toBeVisible();
+  await expect(card.getByRole("button", { name: "Check publishing access" })).toBeVisible({
+    timeout: 3000,
+  });
+  await card.getByRole("button", { name: "Check publishing access" }).click();
+  await expect(card).toContainText("Reconnect this Bluesky account");
+  if (process.env.OPENPOST_CAPTURE_LINKS)
+    await page.screenshot({
+      path: "tmp/links-ux-mockups/account-recovery.png",
+      animations: "disabled",
+    });
+  await card.getByRole("button", { name: "Reconnect account" }).click();
+  await expect(page.getByRole("dialog").getByLabel("Handle")).toHaveValue("studio.bsky.social");
 });

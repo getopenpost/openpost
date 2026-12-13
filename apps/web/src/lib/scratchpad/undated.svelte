@@ -50,7 +50,7 @@
 				await moveNotes(workspaceId, [{ id, expected_revision: revision, planned_date: date }]);
 			else await linkDraft(workspaceId, id, date);
 			open = false;
-			showToast(m.scratchpad_planned(), 'success');
+			showToast(m.scratchpad_single_plan({ date: date }), 'success');
 		} catch (cause) {
 			error = toUserMessage(cause, m.scratchpad_failed());
 		} finally {
@@ -106,6 +106,7 @@
 			</div>
 		{:else if collection.pending}<p class="text-sm">{m.common_loading()}</p>
 		{:else if choices.length}
+			<p class="text-sm text-muted-foreground">{m.scratchpad_tentative_help()}</p>
 			<Input
 				type="search"
 				aria-label={m.common_search()}

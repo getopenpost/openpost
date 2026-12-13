@@ -1657,9 +1657,19 @@
 						<Button variant="outline" size="sm" onclick={goToToday}>{m.common_today()}</Button>
 					</div>
 					<div class="flex items-center gap-2 sm:ms-auto">
-						<span class="hidden text-xs text-muted-foreground lg:block" title={viewerTimeZone}
-							>{timeZoneCity(viewerTimeZone)}</span
-						>
+						{#if workspaceCtx.currentWorkspace?.role === 'admin'}
+							<a
+								class="hidden text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring lg:block"
+								href={resolveAppPath('/settings?tab=general')}
+								title={m.common_timezone() + ' · ' + viewerTimeZone}
+								aria-label={m.common_timezone() + ' · ' + viewerTimeZone}
+								>{timeZoneCity(viewerTimeZone)}</a
+							>
+						{:else}
+							<span class="hidden text-xs text-muted-foreground lg:block" title={viewerTimeZone}
+								>{timeZoneCity(viewerTimeZone)}</span
+							>
+						{/if}
 						<div
 							class="inline-flex gap-0.5 rounded-md border border-border/60 bg-muted p-0.5"
 							role="group"

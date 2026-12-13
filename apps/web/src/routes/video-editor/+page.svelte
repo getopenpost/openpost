@@ -724,9 +724,12 @@
 					actions={workspaceId ? listActions : { ...listActions, moveToCloud: undefined }}
 				/>
 			{:else if !showGate && !cloudError && !projectCatalog.error}
-				<p class="py-10 text-center text-sm text-[var(--video-editor-muted)]">
-					{m.video_editor_projects_none()}
-				</p>
+				<div class="rounded-xl border border-dashed px-5 py-8 text-center">
+					<p class="text-sm font-medium">{m.video_editor_projects_none()}</p>
+					<p class="mt-1 text-sm text-[var(--video-editor-muted)]">
+						{m.video_editor_first_video()}
+					</p>
+				</div>
 			{/if}
 
 			{#if showGate}

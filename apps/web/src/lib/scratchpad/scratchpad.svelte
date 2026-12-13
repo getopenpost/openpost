@@ -28,6 +28,7 @@
 	import { queryAPI } from '#lib/query/api.ts';
 	import { createCollection } from './collection.svelte.ts';
 	import { voiceProfileQueryAPI } from '#lib/query/voice-profiles.ts';
+	import { showToast } from '#lib/toast.ts';
 	import { saveNote, linkDraft } from './client.ts';
 	import { splitCapture } from './plan.ts';
 	import Week from './week.svelte';
@@ -283,6 +284,7 @@
 				media_ids: media ? [media.id] : []
 			});
 			if (controller.signal.aborted) return;
+			if (kind === 'capture' && !reference) showToast(m.scratchpad_note_saved(), 'success');
 			if (kind === 'import') {
 				earlier = '';
 				try {

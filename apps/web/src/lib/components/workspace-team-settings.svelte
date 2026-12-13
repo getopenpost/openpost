@@ -666,7 +666,10 @@
 
 	function roleDescription(role: string) {
 		if (role === 'admin') return m.settings_role_admin_description();
-		if (role === 'approver') return m.settings_role_approver_description();
+		if (role === 'approver')
+			return workspaceCtx.savedSettings.approver_review_only
+				? m.settings_approver_review_only_description()
+				: m.settings_role_approver_description();
 		if (role === 'viewer') return m.settings_role_viewer_description();
 		return m.settings_role_editor_description();
 	}
@@ -847,6 +850,7 @@
 						{id}
 						ariaInvalid={invalid}
 						bind:value={inviteRole}
+						ariaDescribedBy="invite-role-help"
 						options={editableRoleOptions}
 						ariaLabel={m.settings_role()}
 					/>
@@ -866,6 +870,13 @@
 					{m.settings_send_invite()}
 				</Button>
 			</div>
+			<p
+				id="invite-role-help"
+				aria-live="polite"
+				class="text-sm text-muted-foreground sm:col-span-full"
+			>
+				{roleDescription(inviteRole)}
+			</p>
 		</form>
 	{:else}
 		<p class="mb-6 text-sm text-muted-foreground">{m.settings_team_read_only()}</p>

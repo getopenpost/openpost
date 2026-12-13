@@ -76,6 +76,22 @@
 
 	let scheduleInput = $state('');
 	let inputError = $state('');
+	const parsedPreview = $derived.by(() => {
+		if (!scheduleInput.trim()) return '';
+		const requested = parseNaturalScheduleInput(scheduleInput, new Date(), timezone);
+		if (!requested) return '';
+		const at = workspaceScheduleToISO(requested.date, requested.time, timezone);
+		return at
+			? new Date(at).toLocaleString(getLocaleTag(), {
+					weekday: 'short',
+					day: 'numeric',
+					month: 'short',
+					hour: 'numeric',
+					minute: '2-digit',
+					timeZone: timezone
+				})
+			: '';
+	});
 	let timeSlotsOpen = $state(false);
 	let browsedDate = $state<CalendarDate>();
 	let visibleMonth = $state<DateValue>();
@@ -285,6 +301,10 @@
 				{#if inputError || externalError}
 					<p role="alert" class="px-1 text-xs text-destructive">
 						{inputError || externalError}
+					</p>
+				{:else if parsedPreview}
+					<p class="px-1 text-sm font-medium text-primary" aria-live="polite">
+						{m.compose_schedule_selected_time({ schedule: parsedPreview })}
 					</p>
 				{/if}
 			</form>

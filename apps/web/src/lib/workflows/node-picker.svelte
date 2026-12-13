@@ -116,9 +116,9 @@
 			<Tabs.Root
 				value={group}
 				onValueChange={(next) => (group = next)}
-				class="no-scrollbar overflow-x-auto border-b px-3 pb-3"
+				class="shrink-0 border-b px-3 pb-3"
 			>
-				<Tabs.List class="w-max">
+				<Tabs.List class="h-auto w-full flex-wrap justify-start gap-1">
 					{#each groups as entry}<Tabs.Trigger value={entry.id}>{entry.label}</Tabs.Trigger>{/each}
 				</Tabs.List>
 			</Tabs.Root>

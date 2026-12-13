@@ -160,3 +160,48 @@ test.describe("analytics layout", () => {
     expect(page.url()).not.toContain("repurpose_type");
   });
 });
+
+test("repurpose opens the composer even when Posts is the default landing page", async ({
+  page,
+  request,
+}) => {
+  const { token } = await registerUser(request, `repurpose-posts-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, token, "Launch studio");
+  await page.context().addCookies([
+    {
+      name: "openpost_session",
+      value: token,
+      domain: "127.0.0.1",
+      path: "/",
+      httpOnly: true,
+      sameSite: "Lax",
+    },
+  ]);
+  const source = "A guide to our launch in Lisbon";
+  await page.route("**/api/v1/analytics/repurpose", (route) =>
+    route.fulfill({
+      json: {
+        handoff_id: randomUUID(),
+        workspace_id: workspace.id,
+        source_text: source,
+        destination_account_ids: [],
+        provenance: {
+          origin: "openpost",
+          platform: "bluesky",
+          published_at: "2026-12-01T10:00:00Z",
+        },
+        evidence: [],
+      },
+    }),
+  );
+  const query = new URLSearchParams({
+    workspace: workspace.id,
+    repurpose_type: "openpost",
+    repurpose_publication_id: randomUUID(),
+    repurpose_rendition_id: randomUUID(),
+  });
+  await page.goto(`/analytics?${query}`);
+  await expect(page.getByRole("textbox", { name: "Post text", exact: true }).first()).toContainText(
+    source,
+  );
+});

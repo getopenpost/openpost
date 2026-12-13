@@ -26,6 +26,9 @@ describe('toUserMessage', () => {
 	it('maps HTTP statuses from API errors and their cause chain', () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const limited = new OpenPostQueryError('slow down', { status: 429 });
+		expect(toUserMessage({ status: 401 }, CONTEXT)).toBe(
+			'The export could not finish. Sign in and try again.'
+		);
 		const wrapped = new Error('upload step failed', {
 			cause: new OpenPostQueryError('forbidden', { status: 403 })
 		});

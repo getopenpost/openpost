@@ -235,9 +235,9 @@ function PlacementRow({
     placement.platform,
     account?.alias,
   );
-  // A link used in several places cannot say which post earned a click.
+  // A link used on several accounts or posts cannot say which one earned a click.
   const result = placement.shared
-    ? "Shared link, clicks not split by post"
+    ? "Shared link, clicks not split by account or post"
     : countLabel(placement.clicks, "click", metricNumber);
   return (
     <Pressable
@@ -289,9 +289,19 @@ export function PostLinkClicks({
       <QueryNotice message="Could not load link clicks." retry={() => void query.refetch()} />
     ) : null;
   if (!report.placements.length) return null;
+  // Older servers omit has_attributable_links; an exclusive placement still proves it.
+  const attributable =
+    Boolean(report.has_attributable_links) || report.placements.some(({ shared }) => !shared);
   return (
     <View style={{ gap: spacing.small }}>
       <SectionHeader label="Link clicks · past year" />
+      {attributable ? (
+        <BodyText>
+          {report.partial && report.clicks === 0
+            ? "Clicks are still being counted."
+            : `${countLabel(report.clicks, "click", metricNumber)} on this post`}
+        </BodyText>
+      ) : null}
       {query.isError ? (
         <QueryNotice
           message="Could not refresh clicks. Saved results remain visible."
@@ -313,6 +323,12 @@ export function PostLinkClicks({
           />
         );
       })}
+      {report.placements.some(({ shared }) => shared) ? (
+        <BodyText>
+          A shared link is used on more than one account or post, so its clicks are not credited to
+          one account. They count toward this post's total only when no other post uses the link.
+        </BodyText>
+      ) : null}
       {report.partial ? <BodyText>Some clicks could not be counted.</BodyText> : null}
     </View>
   );

@@ -2238,6 +2238,12 @@ export const selectedContract = {
           },
           {
             in: "query",
+            name: "origin",
+            required: false,
+            type: "string",
+          },
+          {
+            in: "query",
             name: "limit",
             required: false,
             type: "integer",
@@ -2911,7 +2917,7 @@ export const selectedContract = {
       synthetic: false,
     },
   ],
-  checksum: "fdd58f9cbca33855c82ff8f385e10cc1a478fc8a98a182319e7c7628596d476d",
+  checksum: "d3afe2badeb69977c30628215c10b3a012bab3ba46225620977b2473d3247818",
   findings: [
     {
       code: "selector-metadata-missing",

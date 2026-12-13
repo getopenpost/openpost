@@ -10,18 +10,12 @@
 	import SectionHeading from '#lib/components/section-heading.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
-	import { resolveAppPath } from '#lib/app-path.ts';
+	import Breakdown from './breakdown.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { TrackedLinkReport } from '#lib/query/tracked-links.ts';
 	import { writeCSV } from './csv.ts';
 	import { formatClicks, formatDay, formatMoment } from './format.ts';
-	import {
-		BREAKDOWN_DIMENSIONS,
-		breakdownLabel,
-		breakdownRows,
-		dimensionLabel,
-		type BreakdownDimension
-	} from './report-labels.ts';
+	import { BREAKDOWN_DIMENSIONS } from './report-labels.ts';
 
 	interface Props {
 		report?: TrackedLinkReport;
@@ -38,24 +32,22 @@
 	let { report, days, ondays, error, onretry, filename, attributable = true }: Props = $props();
 
 	const uid = $props.id();
-	let chosen = $state<BreakdownDimension>();
-
 	const dimensions = $derived(
-		BREAKDOWN_DIMENSIONS.filter((dimension) => {
-			const count = report?.breakdowns.filter((item) => item.dimension === dimension).length ?? 0;
-			// Ranking links says nothing on the page of a single link.
-			return dimension === 'link' ? count > 1 : count > 0;
-		})
+		BREAKDOWN_DIMENSIONS.filter((dimension) =>
+			report?.breakdowns.some((item) => item.dimension === dimension)
+		)
 	);
-	const dimension = $derived(
-		chosen && dimensions.includes(chosen) ? chosen : (dimensions[0] ?? 'referrer')
+	const best = $derived(
+		report?.daily.reduce<(typeof report.daily)[number] | undefined>(
+			(top, day) => (!top || day.clicks > top.clicks ? day : top),
+			undefined
+		)
 	);
-	const rows = $derived(report ? breakdownRows(report, dimension) : []);
-	const peak = $derived(Math.max(1, ...rows.map((row) => row.clicks)));
+	const average = $derived(new Intl.NumberFormat(getLocaleTag(), { maximumFractionDigits: 1 }));
 	const updated = $derived(report ? formatMoment(report.updated_at) : '');
 	// A partial zero means "not counted yet", never "nobody clicked".
 	const total = $derived(
-		!report || !attributable || (report.partial && report.clicks === 0)
+		!report || report.days !== days || !attributable || (report.partial && report.clicks === 0)
 			? '-'
 			: formatClicks(report.clicks)
 	);
@@ -83,15 +75,45 @@
 	}
 </script>
 
-<section class="space-y-6" aria-labelledby={`${uid}-clicks`} data-testid="click-report">
-	<div class="flex flex-wrap items-end justify-between gap-3">
+<section
+	class="@container space-y-4"
+	aria-busy={report && report.days !== days}
+	aria-labelledby={`${uid}-clicks`}
+	data-testid="click-report"
+>
+	<div class="flex flex-wrap items-end gap-x-6 gap-y-3">
 		<div>
 			<SectionHeading id={`${uid}-clicks`}>{m.links_tracked_clicks()}</SectionHeading>
 			<p class="mt-1 text-3xl font-semibold tabular-nums" aria-live="polite">{total}</p>
 		</div>
-		<div class="flex items-center gap-2">
+		{#if report && report.days === days && attributable && best?.clicks && !report.partial}
+			<dl
+				class="order-last flex w-full flex-wrap items-end gap-x-5 gap-y-1 @2xl:order-none @2xl:w-auto"
+			>
+				<div>
+					<dt class="text-xs text-muted-foreground @2xl:text-sm">{m.links_daily_average()}</dt>
+					<dd class="text-base font-medium tabular-nums @2xl:mt-1 @2xl:text-xl">
+						{report.clicks / report.days < 0.1
+							? '<' + average.format(0.1)
+							: average.format(report.clicks / report.days)}
+					</dd>
+				</div>
+				<div>
+					<dt class="text-xs text-muted-foreground @2xl:text-sm">{m.links_best_day()}</dt>
+					<dd class="text-base font-medium tabular-nums @2xl:mt-1 @2xl:text-xl">
+						{formatDay(best.day)}
+						<span class="text-sm font-normal text-muted-foreground"
+							>· {best.clicks === 1
+								? m.links_one_click()
+								: m.links_click_total({ count: formatClicks(best.clicks) })}</span
+						>
+					</dd>
+				</div>
+			</dl>
+		{/if}
+		<div class="ms-auto flex items-center gap-2">
 			<AppSelect
-				class="w-32"
+				class="w-28 @sm:w-32"
 				value={String(days)}
 				options={ranges}
 				ariaLabel={m.analytics_range_label()}
@@ -102,7 +124,7 @@
 				size="icon"
 				aria-label={m.settings_audit_export_csv()}
 				title={m.settings_audit_export_csv()}
-				disabled={!report?.daily.length}
+				disabled={!report?.daily.length || report.days !== days}
 				onclick={exportReport}
 			>
 				<ThemeIcon role="download" class="size-4" />
@@ -118,7 +140,7 @@
 		</InlineNotice>
 	{/if}
 
-	{#if !report}
+	{#if !report || report.days !== days}
 		{#if !error}<Skeleton class="h-56 w-full rounded-md" />{/if}
 	{:else}
 		{#if report.daily.some((item) => item.clicks > 0)}
@@ -127,7 +149,7 @@
 					data={report.daily}
 					x={(item) => formatDay(item.day)}
 					series={[{ label: m.common_clicks(), value: 'clicks', color: 'ink' }]}
-					height={220}
+					height={192}
 					format={formatClicks}
 					locale={getLocaleTag()}
 					ariaLabel={m.links_tracked_clicks()}
@@ -138,7 +160,7 @@
 					x={(item) => formatDay(item.day)}
 					series={[{ label: m.common_clicks(), value: 'clicks', color: 'ink' }]}
 					highlight="none"
-					height={220}
+					height={192}
 					format={formatClicks}
 					locale={getLocaleTag()}
 					ariaLabel={m.links_tracked_clicks()}
@@ -151,46 +173,23 @@
 		{/if}
 
 		{#if dimensions.length}
-			<div>
-				<div class="mb-3 flex items-center justify-between gap-3">
-					<SectionHeading level={3}>{m.links_breakdown()}</SectionHeading>
-					<AppSelect
-						class="w-44"
-						value={dimension}
-						options={dimensions.map((value) => ({ value, label: dimensionLabel(value) }))}
-						ariaLabel={m.links_breakdown()}
-						onValueChange={(value) => (chosen = value as BreakdownDimension)}
-					/>
-				</div>
-				<ol class="space-y-1">
-					{#each rows.slice(0, dimension === 'hour' ? 24 : 12) as row (row.label)}
-						{@const label = breakdownLabel(dimension, row.label, report.links)}
-						{@const link =
-							dimension === 'link' ? report.links.find((item) => item.id === row.label) : undefined}
-						<li class="relative flex min-h-9 items-center gap-3 overflow-hidden rounded-sm px-2.5">
-							<span
-								class="absolute inset-y-0 start-0 rounded-sm bg-primary/12"
-								style:width={`${(row.clicks / peak) * 100}%`}
-								aria-hidden="true"
-							></span>
-							{#if link}
-								<a
-									class="relative min-w-0 flex-1 truncate text-sm hover:underline"
-									href={resolveAppPath(`/analytics/links/${link.id}`)}><bdi>{label}</bdi></a
-								>
-							{:else}
-								<span class="relative min-w-0 flex-1 truncate text-sm"><bdi>{label}</bdi></span>
-							{/if}
-							<span class="relative text-sm font-medium tabular-nums"
-								>{formatClicks(row.clicks)}</span
-							>
-						</li>
-					{/each}
-				</ol>
+			<div
+				class="grid items-start gap-x-8 gap-y-5 @2xl:grid-cols-2"
+				role="group"
+				aria-label={m.links_breakdown()}
+			>
+				{#each dimensions as dimension (dimension)}
+					<Breakdown {dimension} {report} />
+				{/each}
 			</div>
 		{/if}
 		{#if days > 30 && report.clicks > 0}
-			<p class="text-sm text-muted-foreground">{m.links_breakdown_window()}</p>
+			<div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+				{m.links_breakdown_window()}
+				<Button variant="outline" size="sm" onclick={() => ondays(30)}
+					>{m.analytics_range_days({ days: 30 })}</Button
+				>
+			</div>
 		{/if}
 
 		<p class="text-xs text-muted-foreground">

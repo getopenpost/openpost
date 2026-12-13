@@ -72,7 +72,12 @@ const trackedLinkQueryAPI: TrackedLinkQueryAPI = {
 				client.GET('/workspaces/{workspace_id}/links', {
 					params: {
 						path: { workspace_id: workspaceId },
-						query: { q: filter.q || undefined, limit: filter.limit, offset: filter.offset }
+						query: {
+							q: filter.q || undefined,
+							origin: filter.origin,
+							limit: filter.limit,
+							offset: filter.offset
+						}
 					},
 					signal: requestSignal
 				})

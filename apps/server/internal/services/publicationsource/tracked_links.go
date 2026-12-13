@@ -135,6 +135,10 @@ func projectTrackedLinks(value posttext.Value, links []TrackedLink) (posttext.Va
 	return output, nil
 }
 
+// trailingPunctuation ends a sentence rather than an address: ASCII, Arabic
+// (، ؛ ؟ ۔) and CJK full-width marks, as in the web and mobile composers.
+const trailingPunctuation = ".,;:!?]}،؛؟۔。、，．！？；："
+
 // completeURL reports whether text starts with exactly this web address, using
 // the composer's rule for where an address ends. An assignment can never
 // replace part of a longer address.
@@ -147,11 +151,11 @@ func completeURL(text, address string) bool {
 	}
 	found := text[:end]
 	for found != "" {
-		last := found[len(found)-1]
-		if strings.IndexByte(".,;:!?]}", last) < 0 && (last != ')' || strings.Count(found, ")") <= strings.Count(found, "(")) {
+		last, size := utf8.DecodeLastRuneInString(found)
+		if !strings.ContainsRune(trailingPunctuation, last) && (last != ')' || strings.Count(found, ")") <= strings.Count(found, "(")) {
 			break
 		}
-		found = found[:len(found)-1]
+		found = found[:len(found)-size]
 	}
 	if address == "" || found != address {
 		return false

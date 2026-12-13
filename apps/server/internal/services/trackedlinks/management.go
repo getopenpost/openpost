@@ -56,7 +56,9 @@ func (s *Service) monthlyLimit() int {
 }
 
 type ListOptions struct {
-	Query  string
+	Query string
+	// Origin keeps only links created there. Empty lists every link.
+	Origin string
 	Limit  int
 	Offset int
 }
@@ -70,6 +72,13 @@ func (s *Service) Library(ctx context.Context, workspaceID string, options ListO
 	options.Offset = max(options.Offset, 0)
 	rows := []models.TrackedLink{}
 	query := selectLinks(s.db, &rows).Where("link.workspace_id = ?", workspaceID)
+	switch options.Origin {
+	case "":
+	case models.TrackedLinkStandalone, models.TrackedLinkFromPost:
+		query = query.Where("link.origin = ?", options.Origin)
+	default:
+		return TrackedLinkLibrary{}, invalid("origin must be standalone or post")
+	}
 	if term := strings.TrimSpace(options.Query); term != "" {
 		pattern := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(term) + "%"
 		query = query.Where("concat_ws(' ', link.title, link.campaign, link.domain || '/' || link.slug, link.destination, link.tags::text) ILIKE ?", pattern)
@@ -156,7 +165,15 @@ func batchHash(requestID string, inputs []TrackedLinkInput) (string, error) {
 	if len(inputs) < 1 || len(inputs) > maxBatch {
 		return "", invalid("Create between 1 and 100 links at a time")
 	}
-	payload, err := json.Marshal(inputs)
+	// Keep the pre-origin receipt format for standalone links. Omission
+	// and the explicit default represent the same request.
+	canonical := slices.Clone(inputs)
+	for i := range canonical {
+		if canonical[i].Origin == "standalone" {
+			canonical[i].Origin = ""
+		}
+	}
+	payload, err := json.Marshal(canonical)
 	if err != nil {
 		return "", err
 	}
@@ -207,8 +224,13 @@ func (s *Service) createOne(ctx context.Context, db bun.IDB, workspaceID, userID
 	if err = validateExpiry(expiresAt, route.switchAt, now); err != nil {
 		return "", err
 	}
+	origin, err := creationOrigin(input.Origin)
+	if err != nil {
+		return "", err
+	}
 	link := models.TrackedLink{
-		ID: uuid.NewString(), WorkspaceID: workspaceID, Domain: domain, Status: models.TrackedLinkActive,
+		Origin: origin,
+		ID:     uuid.NewString(), WorkspaceID: workspaceID, Domain: domain, Status: models.TrackedLinkActive,
 		Destination: route.destination, NextDestination: route.nextDestination, SwitchAt: route.switchAt, Targets: route.targets,
 		ExpiresAt: expiresAt, Revision: 1, CreatedBy: userID, CreatedAt: now, UpdatedAt: now,
 	}
@@ -311,6 +333,9 @@ func (s *Service) applyUpdate(ctx context.Context, db bun.IDB, link *models.Trac
 	if slug := strings.TrimSpace(input.Slug); slug != "" && slug != link.Slug {
 		return invalid("A link keeps its ending. Create a new link to use another one")
 	}
+	if input.Origin != "" && input.Origin != link.Origin {
+		return invalid("You cannot change a link’s origin after creation")
+	}
 	if !slices.Contains([]string{models.TrackedLinkActive, models.TrackedLinkPaused, models.TrackedLinkArchived}, input.Status) {
 		return invalid("Choose active, paused or archived")
 	}
@@ -341,6 +366,18 @@ func (s *Service) applyUpdate(ctx context.Context, db bun.IDB, link *models.Trac
 	link.Destination, link.NextDestination, link.SwitchAt, link.Targets = route.destination, route.nextDestination, route.switchAt, route.targets
 	link.ExpiresAt, link.Status = expiresAt, input.Status
 	return applyDetails(link, input.TrackedLinkInput)
+}
+
+// creationOrigin defaults to standalone, so imports and API clients that omit
+// it are never counted as composer links.
+func creationOrigin(origin string) (string, error) {
+	switch origin {
+	case "":
+		return models.TrackedLinkStandalone, nil
+	case models.TrackedLinkStandalone, models.TrackedLinkFromPost:
+		return origin, nil
+	}
+	return "", invalid("origin must be standalone or post")
 }
 
 func validateExpiry(expiresAt, switchAt *time.Time, now time.Time) error {

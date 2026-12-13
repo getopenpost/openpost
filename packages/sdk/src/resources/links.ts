@@ -10,6 +10,7 @@ import type {
 
 /** Search and paging for `links.list`. Raise `offset` until it reaches `total`. */
 export interface ListLinksQuery {
+  origin?: "standalone" | "post";
   q?: string;
   /** From 1 to 200. Default 50. */
   limit?: number;

@@ -18388,6 +18388,11 @@ export interface components {
             /** @description A reviewed or published post uses this link, so its destinations are frozen */
             locked: boolean;
             next_destination?: string;
+            /**
+             * @description Created in the link library, API or an import (standalone) or in the post composer (post)
+             * @enum {string}
+             */
+            origin: "standalone" | "post";
             /** Format: int64 */
             revision: number;
             short_url: string;
@@ -18431,6 +18436,11 @@ export interface components {
             expires_at?: string;
             /** @description Destination used from switch_at */
             next_destination?: string;
+            /**
+             * @description Where the link is created. Defaults to standalone. Fixed after creation; omit it when updating
+             * @enum {string}
+             */
+            origin?: "standalone" | "post";
             /** @description Custom path on the Workspace's own domain. Generated when omitted */
             slug?: string;
             /** @description RFC 3339 time when next_destination takes over */
@@ -18497,6 +18507,7 @@ export interface components {
             daily: components["schemas"]["LinkDay"][];
             /** Format: int64 */
             days: number;
+            has_attributable_links?: boolean;
             links: components["schemas"]["TrackedLink"][];
             network: components["schemas"]["LinkNetworkResult"][];
             partial: boolean;
@@ -18530,6 +18541,11 @@ export interface components {
             expires_at?: string;
             /** @description Destination used from switch_at */
             next_destination?: string;
+            /**
+             * @description Where the link is created. Defaults to standalone. Fixed after creation; omit it when updating
+             * @enum {string}
+             */
+            origin?: "standalone" | "post";
             /**
              * Format: int64
              * @description Revision the edit was based on
@@ -51527,6 +51543,8 @@ export interface operations {
             query?: {
                 /** @description Match title, campaign, tag, destination or short URL */
                 q?: string;
+                /** @description Only links created in the library, API or imports (standalone) or in the post composer (post) */
+                origin?: "standalone" | "post";
                 limit?: number;
                 offset?: number;
             };

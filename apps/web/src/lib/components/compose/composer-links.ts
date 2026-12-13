@@ -1,9 +1,12 @@
 const URL_PATTERN = /https?:\/\/[^\s<>"']+/giu;
+// ASCII, Arabic (، ؛ ؟ ۔) and CJK full-width sentence punctuation. Keep in step
+// with mobile tracked-links.ts and Go publicationsource completeURL.
+const TRAILING_PUNCTUATION = '.,;:!?]}،؛؟۔。、，．！？；：';
 function trimTrailingPunctuation(value: string): string {
 	while (value) {
 		const last = value.at(-1)!;
 		if (
-			'.,;:!?]}'.includes(last) ||
+			TRAILING_PUNCTUATION.includes(last) ||
 			(last === ')' && value.split(')').length > value.split('(').length)
 		) {
 			value = value.slice(0, -1);

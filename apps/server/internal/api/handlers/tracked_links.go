@@ -15,6 +15,7 @@ import (
 type TrackedLinkListInput struct {
 	WorkspaceID string `path:"workspace_id"`
 	Query       string `query:"q" maxLength:"200" doc:"Match title, campaign, tag, destination or short URL"`
+	Origin      string `query:"origin" enum:"standalone,post" doc:"Only links created in the library, API or imports (standalone) or in the post composer (post)"`
 	Limit       int    `query:"limit" default:"50" minimum:"1" maximum:"200"`
 	Offset      int    `query:"offset" minimum:"0"`
 }
@@ -102,7 +103,7 @@ func (h trackedLinkHandler) list(ctx context.Context, input *TrackedLinkListInpu
 	if err != nil {
 		return nil, huma.Error500InternalServerError(errValidateWorkspaceAccess)
 	}
-	library, err := h.service.Library(ctx, input.WorkspaceID, trackedlinks.ListOptions{Query: input.Query, Limit: input.Limit, Offset: input.Offset}, administer)
+	library, err := h.service.Library(ctx, input.WorkspaceID, trackedlinks.ListOptions{Query: input.Query, Origin: input.Origin, Limit: input.Limit, Offset: input.Offset}, administer)
 	if err != nil {
 		return nil, trackedLinkError(err, "could not load tracked links")
 	}

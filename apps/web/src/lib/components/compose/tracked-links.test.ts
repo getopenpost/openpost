@@ -38,6 +38,28 @@ describe('URL occurrences', () => {
 		expect(firstComposerURL('no links')).toBe('');
 	});
 
+	it('leaves Arabic and CJK sentence punctuation outside but keeps it inside a URL', () => {
+		const urls = (text: string) => composerURLs(text).map(({ url }) => url);
+		expect(
+			urls('مرحبا https://مثال.com/ص؟ و https://b.com، https://c.com؛ https://d.com۔')
+		).toEqual(['https://مثال.com/ص', 'https://b.com', 'https://c.com', 'https://d.com']);
+		expect(
+			urls(
+				'見て https://a.com/x。 https://b.com/y、 https://c.com！ https://d.com？ https://e.com，'
+			)
+		).toEqual([
+			'https://a.com/x',
+			'https://b.com/y',
+			'https://c.com',
+			'https://d.com',
+			'https://e.com'
+		]);
+		expect(urls('https://a.com/ص؟x=1، https://b.com/a。b')).toEqual([
+			'https://a.com/ص؟x=1',
+			'https://b.com/a。b'
+		]);
+	});
+
 	it('counts UTF-8 bytes before the URL', () => {
 		// The emoji is 4 bytes, each Arabic letter 2, and the spaces 1.
 		expect(linkRanges(`🚀 سلام ${URL_A}`)).toEqual([{ url: URL_A, start: 14, end: 38 }]);

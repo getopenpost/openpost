@@ -104,7 +104,7 @@ test("Calendar puts an undated idea on a day and opens the same note in Create",
   const { id } = await source.json();
   await authenticatePage(page, auth.token);
   await page.goto("/calendar");
-  await page.getByRole("button", { name: /No date/ }).click();
+  await page.getByRole("button", { name: /Plan a date/ }).click();
   await page.getByRole("button", { name: "Friday launch notes" }).click();
   await page.getByLabel("Choose date", { exact: true }).fill("2026-09-18");
   await page.getByRole("button", { name: "Plan", exact: true }).click();

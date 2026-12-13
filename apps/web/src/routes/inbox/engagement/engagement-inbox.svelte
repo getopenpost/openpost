@@ -1219,7 +1219,7 @@
 				<div
 					class={[
 						'ms-auto flex shrink-0 items-center gap-0.5 transition-opacity motion-reduce:transition-none',
-						'sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100 sm:has-[[data-state=open]]:opacity-100 [@media(pointer:coarse)]:opacity-100',
+						'sm:opacity-80 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100 sm:has-[[data-state=open]]:opacity-100 [@media(pointer:coarse)]:opacity-100',
 						isActive && 'sm:opacity-100'
 					]}
 				>

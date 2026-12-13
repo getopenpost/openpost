@@ -72,10 +72,7 @@
 		grantDestinationCount,
 		type AccountRemovalKind
 	} from '#lib/account-removal.ts';
-	import {
-		presentProviderReadiness,
-		type ProviderReadinessPresentation
-	} from '#lib/provider-readiness.ts';
+	import AccountPublishingCheck from './account-publishing-check.svelte';
 	import {
 		accountCatalogQueryKeys,
 		accountFeaturesQueryOptions,
@@ -1061,13 +1058,13 @@
 		}
 	}
 
-	function connectBluesky() {
+	function connectBluesky(handle = '') {
 		if (!selectedWorkspaceId) {
 			showToast(m.accounts_create_workspace_first());
 			return;
 		}
 		clearToast();
-		blueskyHandle = '';
+		blueskyHandle = handle;
 		blueskyAppPassword = '';
 		blueskyError = '';
 		blueskyModalOpen = true;
@@ -1681,13 +1678,11 @@
 					{#if accountsLoading && !accountsReady}
 						<PageLoading layout="grid" label={m.common_loading()} items={3} />
 					{:else if accounts.length}
-						<div
-							class="grid gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-2 xl:grid-cols-3"
-						>
+						<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
 							{#each accounts as account (account.id)}
 								<article
 									data-testid={`account-card-${account.id}`}
-									class="flex flex-col gap-3 bg-background p-4"
+									class="flex flex-col gap-3 rounded-lg border bg-background p-4"
 								>
 									<div class="flex items-start gap-3">
 										<div class="flex min-w-0 flex-1 flex-wrap items-start gap-x-2 gap-y-1">
@@ -1795,6 +1790,26 @@
 												>
 											{/if}
 										</div>
+									{/if}
+									{#if canEditWorkspace && account.is_active && !isConnectorAccount(account) && account.publishing_backend !== 'zernio'}
+										{@const provider = providerEntries.find(
+											(entry) =>
+												entry.platform === account.platform &&
+												!isConnectorProvider(entry) &&
+												providerHasNativeConnection(entry)
+										)}
+										{#key accountsQuery.dataUpdatedAt}
+											<AccountPublishingCheck
+												accountId={account.id}
+												platform={accountPlatformName(account, providerEntries)}
+												reconnect={canConnectWorkspace && provider
+													? () =>
+															account.platform === 'bluesky'
+																? connectBluesky(account.account_username.replace(/^@/, ''))
+																: connectProvider(provider)
+													: undefined}
+											/>
+										{/key}
 									{/if}
 								</article>
 							{/each}

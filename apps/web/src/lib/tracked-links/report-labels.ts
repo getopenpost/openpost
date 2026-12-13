@@ -1,6 +1,6 @@
 import { m } from '#lib/paraglide/messages.js';
 import { getLocaleTag } from '#lib/i18n.ts';
-import type { TrackedLink, TrackedLinkReport } from './client.ts';
+import type { TrackedLink, TrackedLinkReport } from '#lib/query/tracked-links.ts';
 import { shortLabel } from './format.ts';
 import { destinationLabel } from './utm.ts';
 

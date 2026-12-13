@@ -1,5 +1,7 @@
 import {
 	trackedLinkLibraryQueryOptions,
+	trackedLinkQRQueryOptions,
+	runWithCallerAbort,
 	trackedLinkMutationCachePlan,
 	trackedLinkReportQueryOptions,
 	type LinkDomain,
@@ -61,7 +63,7 @@ function toDomain(domain: WireDomain): LinkDomain {
 	return { ...domain, status: domainStatus(domain.status) };
 }
 
-export const trackedLinkQueryAPI: TrackedLinkQueryAPI = {
+const trackedLinkQueryAPI: TrackedLinkQueryAPI = {
 	async getLinkLibrary(workspaceId, filter, signal) {
 		const { data } = await queryGET({
 			signal,
@@ -121,13 +123,6 @@ export function getLibrary(
 	options?: TrackedLinkLibraryFilter
 ): Promise<TrackedLinkLibrary> {
 	return queryClient.query(linkLibraryQuery(workspaceId, options));
-}
-
-export function getReport(
-	workspaceId: string,
-	options?: TrackedLinkReportFilter
-): Promise<TrackedLinkReport> {
-	return queryClient.query(linkReportQuery(workspaceId, options));
 }
 
 async function mutate<T>(workspaceId: string, run: () => Promise<T>): Promise<T> {
@@ -213,7 +208,7 @@ export function manageDomain(
 	});
 }
 
-export async function getLinkQR(
+async function requestLinkQR(
 	workspaceId: string,
 	id: string,
 	format: LinkQRFormat,
@@ -229,4 +224,15 @@ export async function getLinkQR(
 			})
 	});
 	return data.data_url;
+}
+
+export function getLinkQR(
+	workspaceId: string,
+	id: string,
+	format: LinkQRFormat,
+	signal: AbortSignal
+) {
+	return runWithCallerAbort(signal, () =>
+		queryClient.query(trackedLinkQRQueryOptions(requestLinkQR, workspaceId, id, format))
+	);
 }

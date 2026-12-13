@@ -10,7 +10,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getPlatformName } from '#lib/utils.ts';
 	import ClickReport from './click-report.svelte';
-	import { linkReportQuery, type TrackedLinkPlacement } from './client.ts';
+	import { linkReportQuery, type TrackedLinkPlacement } from '#lib/query/tracked-links.ts';
 	import { formatClicks, shortLabel } from './format.ts';
 
 	interface Props {

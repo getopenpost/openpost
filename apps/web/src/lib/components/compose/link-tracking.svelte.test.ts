@@ -3,7 +3,7 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import '../../../routes/layout.css';
 import LinkTrackingFixture from './link-tracking.fixture.svelte';
-import type { TrackedLink, TrackedLinkInput } from '#lib/tracked-links/client.ts';
+import type { TrackedLink, TrackedLinkInput } from '#lib/query/tracked-links.ts';
 import type { LinkTrackingAPI } from './link-tracking.svelte';
 import type { PostItem } from './draft-utils';
 

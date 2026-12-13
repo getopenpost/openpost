@@ -17,7 +17,7 @@
 		type TrackedLink,
 		type TrackedLinkInput,
 		type TrackedLinkLibrary
-	} from './client.ts';
+	} from '#lib/query/tracked-links.ts';
 	import {
 		domainChoices,
 		fromLocalInput,

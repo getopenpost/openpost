@@ -207,7 +207,7 @@ test("a workspace admin can read DNS records and reconnect a disabled domain on 
   await expect(challenge).toBeVisible();
   const old = await challenge.innerText();
   await expect(dialog.getByRole("button", { name: "Copy DNS records" })).toBeVisible();
-  await expect(dialog.getByText(/make it the default/i)).toBeVisible();
+  await expect(dialog.getByText(/DNS only.*make .*the default/i)).toBeVisible();
   expect(
     await dialog
       .getByRole("button")

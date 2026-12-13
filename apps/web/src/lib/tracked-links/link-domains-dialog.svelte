@@ -20,7 +20,7 @@
 		type LinkDomain,
 		type LinkDomainAction,
 		type TrackedLinkLibrary
-	} from './client.ts';
+	} from '#lib/query/tracked-links.ts';
 
 	interface Props {
 		open?: boolean;

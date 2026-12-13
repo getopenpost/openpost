@@ -14,7 +14,7 @@ import {
 	getLibrary,
 	type TrackedLinkInput,
 	type TrackedLinkLibrary
-} from '#lib/tracked-links/client.ts';
+} from '#lib/query/tracked-links.ts';
 import { domainChoices } from '#lib/tracked-links/format.ts';
 import { applyUTM, readUTM, UTM_FIELDS, type UTMValues } from '#lib/tracked-links/utm.ts';
 import { getPlatformKey } from '#lib/utils.ts';

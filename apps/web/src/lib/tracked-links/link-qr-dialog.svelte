@@ -6,7 +6,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { isAbortError, toUserMessage } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLinkQR, type LinkQRFormat, type TrackedLink } from './client.ts';
+	import { getLinkQR, type LinkQRFormat, type TrackedLink } from '#lib/query/tracked-links.ts';
 	import { shortLabel } from './format.ts';
 
 	let {

@@ -22,7 +22,7 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { onDestroy } from 'svelte';
-	import { getLibrary, linkLibraryQuery, type TrackedLink } from './client.ts';
+	import { getLibrary, linkLibraryQuery, type TrackedLink } from '#lib/query/tracked-links.ts';
 	import { linksCSV } from './csv.ts';
 	import { domainChoices, formatClicks, linkStateLabel, shortLabel } from './format.ts';
 	import { changeLinkStatus, copyShortLink, linkMenuEntries } from './link-actions.ts';

@@ -150,6 +150,8 @@ const root = (workspaceId: string) => openPostWorkspaceKey(workspaceId, "tracked
 
 export const trackedLinkQueryKeys = {
   all: root,
+  qr: (workspaceId: string, id: string, format: "png" | "svg") =>
+    [...root(workspaceId), "qr", id, format] as const,
   library: (workspaceId: string, filter: TrackedLinkLibraryFilter = {}) =>
     [
       ...root(workspaceId),
@@ -167,6 +169,25 @@ export const trackedLinkQueryKeys = {
       },
     ] as const,
 };
+
+export function trackedLinkQRQueryOptions(
+  getQR: (
+    workspaceId: string,
+    id: string,
+    format: "png" | "svg",
+    signal: AbortSignal,
+  ) => Promise<string>,
+  workspaceId: string,
+  id: string,
+  format: "png" | "svg",
+) {
+  return {
+    ...openPostQueryPolicy(queryStaleTime),
+    queryKey: trackedLinkQueryKeys.qr(workspaceId, id, format),
+    enabled: Boolean(workspaceId && id),
+    queryFn: ({ signal }: { signal: AbortSignal }) => getQR(workspaceId, id, format, signal),
+  };
+}
 
 export function trackedLinkLibraryQueryOptions(
   api: Pick<TrackedLinkQueryAPI, "getLinkLibrary">,

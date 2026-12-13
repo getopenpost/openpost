@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.12.1] - 2026-12-13
+
+### Fixed
+
+- Instagram sign-in through Zernio now opens Instagram when the authorization link includes a URL fragment.
+- TikTok sign-in through Zernio now opens the authorization screen when the registered callback ends in a slash.
+
 ## [9.12.0] - 2026-12-13
 
 ### Added

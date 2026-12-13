@@ -1240,6 +1240,12 @@ export const generatedActionRequestMappers = [
         },
         {
           in: "query",
+          name: "origin",
+          required: false,
+          type: "string",
+        },
+        {
+          in: "query",
           name: "limit",
           required: false,
           type: "integer",

@@ -41,7 +41,11 @@
 	}));
 	const report = $derived(query.data);
 	const placements = $derived(report?.placements ?? []);
-	const exclusive = $derived(placements.some((placement) => !placement.shared));
+	// A link shared only across this post's accounts still counts toward its total.
+	// Servers without has_attributable_links fall back to exclusive placements.
+	const attributable = $derived(
+		Boolean(report?.has_attributable_links) || placements.some((placement) => !placement.shared)
+	);
 	const network = $derived(report?.network ?? []);
 	const hasNetworkMetrics = $derived(
 		network.some(
@@ -88,7 +92,7 @@
 				{/each}
 			</tbody>
 		</table>
-		{#if exclusive && network.some((item) => item.clicks !== undefined)}
+		{#if attributable && network.some((item) => item.clicks !== undefined)}
 			<p class="mt-2 text-sm text-muted-foreground">{m.links_click_counts()}</p>
 		{/if}
 	</section>
@@ -102,7 +106,7 @@
 		error={query.isError ? query.error : undefined}
 		onretry={() => void query.refetch()}
 		filename={`post-${publicationId}`}
-		attributable={exclusive || !report}
+		attributable={attributable || !report}
 	/>
 	{#if placements.length}
 		<section aria-labelledby={`${uid}-placements`}>

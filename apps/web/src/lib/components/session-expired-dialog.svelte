@@ -91,7 +91,7 @@
 	>
 		<Dialog.Header>
 			<Dialog.Title>{m.session_expired_title()}</Dialog.Title>
-			<Dialog.Description>{m.session_expired_description()}</Dialog.Description>
+			<Dialog.Description>{m.session_expired_retry_hint()}</Dialog.Description>
 		</Dialog.Header>
 
 		{#if error}<InlineNotice tone="error" message={error} />{/if}

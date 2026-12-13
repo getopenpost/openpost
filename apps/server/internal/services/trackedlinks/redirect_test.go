@@ -128,7 +128,7 @@ func TestRedirectAndReport(t *testing.T) {
 	require.Equal(t, 410, hit("GET", link.ShortURL, mobileSafari).Code)
 }
 
-func TestPostResultsStartAtDeliveryAndExcludeEveryReusedAddress(t *testing.T) {
+func TestPostResultsCountOncePerPostAndExcludeAddressesReusedAcrossPosts(t *testing.T) {
 	t.Parallel()
 	svc, db, _ := newTestService(t, sharedConfig())
 	ctx := t.Context()
@@ -158,17 +158,36 @@ func TestPostResultsStartAtDeliveryAndExcludeEveryReusedAddress(t *testing.T) {
 	report, err := Report(ctx, db, f)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, report.Clicks)
+	require.True(t, report.HasAttributableLinks)
 	require.Len(t, report.Placements, 1)
 	require.False(t, report.Placements[0].Shared)
 	require.EqualValues(t, 2, report.Links[0].Clicks)
 	require.Len(t, report.Network, 1)
 	require.Nil(t, report.Network[0].Clicks)
+	// A second account on the same post still counts each published click once.
 	deliver("b", 1)
+	click()
+	require.NoError(t, Rollup(ctx, db))
 	report, err = Report(ctx, db, f)
 	require.NoError(t, err)
-	require.Zero(t, report.Clicks)
+	require.EqualValues(t, 2, report.Clicks)
+	require.True(t, report.HasAttributableLinks)
 	require.Len(t, report.Placements, 2)
-	require.True(t, report.Placements[0].Shared)
+	for _, p := range report.Placements {
+		require.True(t, p.Shared)
+		require.Zero(t, p.Clicks, "no per-account credit")
+	}
+	var dayTotal, linkTotal int64
+	for _, d := range report.Daily {
+		dayTotal += d.Clicks
+	}
+	for _, b := range report.Breakdowns {
+		if b.Dimension == "link" {
+			linkTotal += b.Clicks
+		}
+	}
+	require.EqualValues(t, 2, dayTotal)
+	require.EqualValues(t, 2, linkTotal)
 
 	// Removing a published post cannot make its address exclusive again.
 	_, err = db.ExecContext(ctx, "DELETE FROM publications WHERE id='post'")
@@ -181,7 +200,10 @@ func TestPostResultsStartAtDeliveryAndExcludeEveryReusedAddress(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, report.Placements, 1)
 	require.True(t, report.Placements[0].Shared)
+	require.Zero(t, report.Placements[0].Clicks)
 	require.Zero(t, report.Clicks)
+	require.False(t, report.HasAttributableLinks)
+	require.Empty(t, report.Breakdowns)
 }
 
 func TestTargetSelectionAtBoundary(t *testing.T) {

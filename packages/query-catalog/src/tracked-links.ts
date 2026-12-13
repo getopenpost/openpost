@@ -12,6 +12,7 @@ export interface TrackedLinkTarget {
 }
 
 export interface TrackedLinkInput {
+  origin?: "standalone" | "post";
   destination: string;
   domain?: string;
   slug?: string;
@@ -30,6 +31,7 @@ export interface TrackedLinkUpdate extends TrackedLinkInput {
 }
 
 export interface TrackedLink {
+  origin?: "standalone" | "post";
   id: string;
   domain: string;
   slug: string;
@@ -86,7 +88,7 @@ export interface TrackedLinkPlacement {
   platform: string;
   title: string;
   published_at: string;
-  /** Clicks cover every placement, so they cannot be credited to this post. */
+  /** Clicks cover multiple placements and cannot be split by account. */
   shared: boolean;
   clicks: number;
 }
@@ -112,6 +114,8 @@ export interface TrackedLinkReport {
   }[];
   clicks: number;
   partial: boolean;
+  /** Post reports: a link was delivered only by this post, maybe on several accounts. */
+  has_attributable_links?: boolean;
   days: number;
   updated_at: string;
   daily: { day: string; clicks: number }[];
@@ -122,6 +126,7 @@ export interface TrackedLinkReport {
 }
 
 export interface TrackedLinkLibraryFilter {
+  origin?: "standalone" | "post";
   q?: string;
   limit?: number;
   offset?: number;
@@ -156,7 +161,12 @@ export const trackedLinkQueryKeys = {
     [
       ...root(workspaceId),
       "library",
-      { limit: filter.limit ?? 50, offset: filter.offset ?? 0, q: filter.q?.trim() ?? "" },
+      {
+        origin: filter.origin,
+        limit: filter.limit ?? 50,
+        offset: filter.offset ?? 0,
+        q: filter.q?.trim() ?? "",
+      },
     ] as const,
   report: (workspaceId: string, filter: TrackedLinkReportFilter = {}) =>
     [
@@ -195,6 +205,7 @@ export function trackedLinkLibraryQueryOptions(
   filter: TrackedLinkLibraryFilter = {},
 ) {
   const normalized = {
+    ...(filter.origin && { origin: filter.origin }),
     limit: filter.limit ?? 50,
     offset: filter.offset ?? 0,
     q: filter.q?.trim() ?? "",

@@ -40,6 +40,7 @@ type TrackedLinkInput struct {
 	NextDestination string                     `json:"next_destination,omitempty" doc:"Destination used from switch_at"`
 	SwitchAt        string                     `json:"switch_at,omitempty" doc:"RFC 3339 time when next_destination takes over"`
 	Targets         []models.TrackedLinkTarget `json:"targets,omitempty" nullable:"false" doc:"Two or more weighted destinations. Omit for a single destination"`
+	Origin          string                     `json:"origin,omitempty" enum:"standalone,post" doc:"Where the link is created. Defaults to standalone. Fixed after creation; omit it when updating"`
 }
 
 // TrackedLinkUpdate replaces every editable field of a link. A link keeps its
@@ -65,6 +66,7 @@ type TrackedLink struct {
 	Revision        int                        `json:"revision"`
 	Clicks          int64                      `json:"clicks" doc:"Stored clicks in the last 30 days"`
 	Locked          bool                       `json:"locked" doc:"A reviewed or published post uses this link, so its destinations are frozen"`
+	Origin          string                     `json:"origin" enum:"standalone,post" doc:"Created in the link library, API or an import (standalone) or in the post composer (post)"`
 	ExpiresAt       *time.Time                 `json:"expires_at,omitempty"`
 	NextDestination string                     `json:"next_destination,omitempty"`
 	SwitchAt        *time.Time                 `json:"switch_at,omitempty"`
@@ -101,7 +103,7 @@ func ViewLink(row models.TrackedLink) TrackedLink {
 		ID: row.ID, Domain: row.Domain, Slug: row.Slug, Destination: row.Destination,
 		ShortURL: "https://" + row.Domain + "/" + row.Slug, Title: row.Title, Campaign: row.Campaign,
 		Status: row.Status, CreatedAt: row.CreatedAt.UTC(), Tags: tags, Revision: row.Revision,
-		Clicks: row.Clicks, Locked: row.Locked, ExpiresAt: utc(row.ExpiresAt),
+		Origin: row.Origin, Clicks: row.Clicks, Locked: row.Locked, ExpiresAt: utc(row.ExpiresAt),
 		NextDestination: row.NextDestination, SwitchAt: utc(row.SwitchAt), Targets: row.Targets,
 	}
 }

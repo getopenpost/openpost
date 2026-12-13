@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { TrackedLink, TrackedLinkInput } from '@openpost/query-catalog';
 import { parseDestination } from './utm.ts';
 
@@ -23,7 +24,10 @@ export interface LinkImport {
 	missingDestination: boolean;
 }
 
-/** RFC 4180 records: quoted fields may hold separators, quotes and line breaks. */
+/**
+ * RFC 4180 records: quoted fields may hold separators, quotes and line breaks.
+ * A quote left open at the end keeps its text: the quote becomes literal and parsing resumes after it.
+ */
 export function parseCSV(text: string): string[][] {
 	const source = text.replace(/^\uFEFF/, '');
 	const header = source.slice(0, source.search(/[\r\n]|$/));
@@ -34,7 +38,15 @@ export function parseCSV(text: string): string[][] {
 	let row: string[] = [];
 	let field = '';
 	let quoted = false;
-	for (let index = 0; index < source.length; index += 1) {
+	let openedAt = -1;
+	for (let index = 0; index <= source.length; index += 1) {
+		if (index === source.length) {
+			if (!quoted) break;
+			field = '"';
+			quoted = false;
+			index = openedAt;
+			continue;
+		}
 		const character = source[index]!;
 		if (quoted) {
 			if (character !== '"') field += character;
@@ -42,8 +54,10 @@ export function parseCSV(text: string): string[][] {
 				field += '"';
 				index += 1;
 			} else quoted = false;
-		} else if (character === '"' && field === '') quoted = true;
-		else if (character === separator) {
+		} else if (character === '"' && field === '') {
+			quoted = true;
+			openedAt = index;
+		} else if (character === separator) {
 			row.push(field);
 			field = '';
 		} else if (character === '\n' || character === '\r') {
@@ -86,10 +100,7 @@ export function readLinkImport(text: string): LinkImport {
 		}
 		const title = read('title');
 		const campaign = read('campaign');
-		const tags = read('tags')
-			.split(/[,;|]/)
-			.map((tag) => tag.trim())
-			.filter(Boolean);
+		const tags = splitTags(read('tags'));
 		const link: TrackedLinkInput = { destination: destination.href };
 		if (slug) link.slug = slug;
 		if (domain) link.domain = domain;
@@ -102,9 +113,34 @@ export function readLinkImport(text: string): LinkImport {
 	return result;
 }
 
-/** Spreadsheets run cells that start with these characters as formulas. */
-const FORMULA = /^[=+\-@\t\r]/;
-const undoFormulaGuard = (value: string) => (/^'[=+\-@\t\r]/.test(value) ? value.slice(1) : value);
+const tagList = z.array(z.string());
+
+// Keep ordinary spreadsheets readable. Only use a JSON array when a tag
+// contains a delimiter or might itself be mistaken for an array.
+function splitTags(cell: string): string[] {
+	if (cell.startsWith('[')) {
+		try {
+			const tags = tagList.safeParse(JSON.parse(cell));
+			if (tags.success) return tags.data;
+		} catch {
+			// A plain label may start with a bracket.
+		}
+	}
+	return cell
+		.split(/[,;|]/)
+		.map((tag) => tag.trim())
+		.filter(Boolean);
+}
+
+function joinTags(tags: string[]): string {
+	return tags.some((tag) => /[,;|]/.test(tag) || tag.startsWith('['))
+		? JSON.stringify(tags)
+		: tags.join(', ');
+}
+
+/** Spreadsheets run cells that start with these characters as formulas; already-guarded text is guarded again. */
+const FORMULA = /^'*[=+\-@\t\r]/;
+const undoFormulaGuard = (value: string) => (/^'+[=+\-@\t\r]/.test(value) ? value.slice(1) : value);
 
 function cell(value: string | number): string {
 	const raw = String(value);
@@ -129,7 +165,8 @@ export function linksCSV(links: TrackedLink[]): string {
 			'status',
 			'clicks_30d',
 			'created_at',
-			'expires_at'
+			'expires_at',
+			'origin'
 		],
 		...links.map((link) => [
 			link.short_url,
@@ -138,11 +175,12 @@ export function linksCSV(links: TrackedLink[]): string {
 			link.slug,
 			link.title,
 			link.campaign,
-			link.tags.join(', '),
+			joinTags(link.tags),
 			link.status,
 			link.clicks,
 			link.created_at,
-			link.expires_at ?? ''
+			link.expires_at ?? '',
+			link.origin ?? ''
 		])
 	]);
 }

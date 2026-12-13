@@ -386,3 +386,57 @@ func TestSweepRechecksMultipleDueDomainsIndependently(t *testing.T) {
 	require.Equal(t, 9, renewed)
 	require.Equal(t, 1, pending)
 }
+
+func TestOriginDefaultsStandaloneFiltersAndNeverChanges(t *testing.T) {
+	t.Parallel()
+	service, _, _ := newTestService(t, sharedConfig())
+	ctx := t.Context()
+	inputs := []TrackedLinkInput{
+		{Destination: "https://studio.example.com/imported"},
+		{Destination: "https://studio.example.com/composer-1", Origin: "post"},
+		{Destination: "https://studio.example.com/library", Origin: "standalone"},
+		{Destination: "https://studio.example.com/composer-2", Origin: "post"},
+	}
+	links, err := service.Create(ctx, "ws-1", "user-1", "mixed", inputs)
+	require.NoError(t, err)
+
+	// A client may supply the default explicitly on retry.
+	inputs[0].Origin, inputs[2].Origin = "standalone", ""
+	replayed, err := service.Create(ctx, "ws-1", "user-1", "mixed", inputs)
+	require.NoError(t, err)
+	require.Equal(t, links, replayed)
+	inputs[1].Origin = "standalone"
+	_, err = service.Create(ctx, "ws-1", "user-1", "mixed", inputs)
+	require.ErrorIs(t, err, ErrConflict)
+
+	require.Equal(t, []string{"standalone", "post", "standalone", "post"}, []string{links[0].Origin, links[1].Origin, links[2].Origin, links[3].Origin})
+	_, err = service.Create(ctx, "ws-1", "user-1", "bad", []TrackedLinkInput{{Destination: "https://studio.example.com/x", Origin: "import"}})
+	require.ErrorIs(t, err, ErrInvalid)
+
+	// The total counts every match, not only the returned page.
+	page, err := service.Library(ctx, "ws-1", ListOptions{Origin: "post", Limit: 1}, false)
+	require.NoError(t, err)
+	require.Equal(t, 2, page.Total)
+	require.Len(t, page.Links, 1)
+	require.Equal(t, "post", page.Links[0].Origin)
+	standalone, err := service.Library(ctx, "ws-1", ListOptions{Origin: "standalone"}, false)
+	require.NoError(t, err)
+	require.Equal(t, 2, standalone.Total)
+	all, err := service.Library(ctx, "ws-1", ListOptions{}, false)
+	require.NoError(t, err)
+	require.Equal(t, 4, all.Total)
+	_, err = service.Library(ctx, "ws-1", ListOptions{Origin: "import"}, false)
+	require.ErrorIs(t, err, ErrInvalid)
+
+	edit := TrackedLinkUpdate{Revision: 1, Status: "paused", TrackedLinkInput: TrackedLinkInput{Destination: links[1].Destination}}
+	updated, err := service.Update(ctx, "ws-1", links[1].ID, edit)
+	require.NoError(t, err)
+	require.Equal(t, "post", updated.Origin)
+	edit.Revision, edit.Origin = 2, "standalone"
+	_, err = service.Update(ctx, "ws-1", links[1].ID, edit)
+	require.ErrorIs(t, err, ErrInvalid)
+	edit.Origin = "post"
+	updated, err = service.Update(ctx, "ws-1", links[1].ID, edit)
+	require.NoError(t, err)
+	require.Equal(t, "post", updated.Origin)
+}

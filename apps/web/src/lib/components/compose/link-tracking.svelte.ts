@@ -77,6 +77,12 @@ interface Anchor extends LinkRange {
 	scope: LinkScope;
 }
 
+interface RowChoice extends LinkRange {
+	postKey: string;
+	scope: LinkScope;
+	chosen: boolean;
+}
+
 interface SavedLink {
 	postKey: string;
 	accountId: string;
@@ -118,6 +124,8 @@ export class ComposerLinkTracking {
 	private askOverrides = new SvelteMap<string, boolean>();
 	/** Explicit choices in Links, kept for this draft while the dialog closes and reopens. */
 	private choices = new SvelteMap<string, boolean>();
+	/** URL choices follow their range, so an identical copy typed earlier does not take them. */
+	private rowChoices = $state.raw<RowChoice[]>([]);
 	private suggested: Anchor[] = [];
 	private pending: Anchor[] = [];
 	private saved: SavedLink[] = [];
@@ -222,24 +230,30 @@ export class ComposerLinkTracking {
 			}));
 	}
 
-	/** Names a URL by its occurrence, so typing around it keeps the choice. */
-	private rowChoiceKey(rows: LinkRow[], row: LinkRow, postKey: string, scope: LinkScope) {
-		const occurrence = rows.filter((item) => item.url === row.url && item.start < row.start).length;
-		return JSON.stringify(['url', postKey, scope, row.url, occurrence]);
+	private isRowChoice(choice: RowChoice, row: LinkRange, postKey: string, scope: LinkScope) {
+		return (
+			choice.postKey === postKey &&
+			choice.scope === scope &&
+			choice.start === row.start &&
+			choice.url === row.url
+		);
 	}
 
 	/** Only a lone untracked URL is chosen for you; several need a deliberate choice. */
 	rowChosen(rows: LinkRow[], row: LinkRow, postKey: string, scope: LinkScope): boolean {
 		return (
-			this.choices.get(this.rowChoiceKey(rows, row, postKey, scope)) ??
+			this.rowChoices.find((choice) => this.isRowChoice(choice, row, postKey, scope))?.chosen ??
 			(row.eligibility === 'ready' &&
 				!row.accounts.some(({ link }) => link) &&
 				rows.filter((item) => item.eligibility === 'ready').length === 1)
 		);
 	}
 
-	chooseRow(rows: LinkRow[], row: LinkRow, postKey: string, scope: LinkScope, chosen: boolean) {
-		this.choices.set(this.rowChoiceKey(rows, row, postKey, scope), chosen);
+	chooseRow(_rows: LinkRow[], row: LinkRow, postKey: string, scope: LinkScope, chosen: boolean) {
+		this.rowChoices = [
+			...this.rowChoices.filter((choice) => !this.isRowChoice(choice, row, postKey, scope)),
+			{ url: row.url, start: row.start, end: row.end, postKey, scope, chosen }
+		];
 	}
 
 	accountChosen(account: SocialAccount, postKey: string, scope: LinkScope): boolean {
@@ -255,13 +269,14 @@ export class ComposerLinkTracking {
 
 	/** Keeps offers and unfinished requests on the URL they were made for. */
 	textChanged = (postKey: string, scope: LinkScope, before: string, after: string) => {
-		const follow = (anchors: Anchor[]) =>
+		const follow = <T extends Anchor | RowChoice>(anchors: T[]) =>
 			anchors.flatMap((anchor) =>
 				anchor.postKey === postKey && anchor.scope === scope
 					? (remapLinkRange(before, after, anchor) ?? [])
 					: anchor
 			);
 		this.pending = follow(this.pending);
+		this.rowChoices = follow(this.rowChoices);
 		if (!this.suggested.length) return;
 		this.suggested = follow(this.suggested);
 		if (!this.suggested.length) this.dismissSuggestion();
@@ -278,6 +293,7 @@ export class ComposerLinkTracking {
 		this.pending = [];
 		this.saved = [];
 		this.choices.clear();
+		this.rowChoices = [];
 		this.requestIds.clear();
 		this.library = null;
 		this.libraryWorkspace = '';
@@ -402,9 +418,8 @@ export class ComposerLinkTracking {
 		this.error = '';
 		// A single pasted URL was already pointed at; several still need a choice.
 		if (picked?.length === 1) {
-			const rows = this.rows(postKey, scope);
-			const row = rows.find(({ start }) => start === picked[0]);
-			if (row) this.chooseRow(rows, row, postKey, scope, true);
+			const row = this.rows(postKey, scope).find(({ start }) => start === picked[0]);
+			if (row) this.chooseRow([], row, postKey, scope, true);
 		}
 		this.dialog = { postKey, scope };
 		void this.loadLibrary();
@@ -438,7 +453,7 @@ export class ComposerLinkTracking {
 			};
 			anchors.push(anchor);
 			const destination = taggedDestination(row.url, request.utm);
-			const input: TrackedLinkInput = { destination, domain };
+			const input: TrackedLinkInput = { destination, domain, origin: 'post' };
 			if (campaign) input.campaign = campaign;
 			const plain = destination === row.url && !campaign;
 			for (const accountIds of shared ? [open] : open.map((id) => [id])) {
@@ -515,7 +530,12 @@ export class ComposerLinkTracking {
 	private apply(
 		postKey: string,
 		scope: LinkScope,
-		results: { anchor: Anchor; accountIds: string[]; linkId: string; shortUrl: string }[]
+		results: {
+			anchor: Anchor;
+			accountIds: string[];
+			linkId: string;
+			shortUrl: string;
+		}[]
 	): boolean {
 		const post = this.host.editable ? this.post(postKey) : undefined;
 		const anchorBody = this.scopeBody(postKey, scope);
@@ -567,8 +587,7 @@ export class ComposerLinkTracking {
 
 	/** Tracked or restored URLs start unselected if they are offered again. */
 	private releaseChoices(postKey: string, scope: LinkScope, links: ComposerTrackedLink[]) {
-		const rows = this.rows(postKey, scope);
-		for (const row of rows)
+		for (const row of this.rows(postKey, scope))
 			if (
 				row.accounts.some(({ link }) =>
 					links.some(
@@ -576,7 +595,7 @@ export class ComposerLinkTracking {
 					)
 				)
 			)
-				this.chooseRow(rows, row, postKey, scope, false);
+				this.chooseRow([], row, postKey, scope, false);
 	}
 
 	/** Publishes the original URL again. The short link stays in the library. */

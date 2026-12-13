@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getLocaleTag } from '#lib/i18n.ts';
 	import { page } from '$app/state';
 	import { createQuery, keepPreviousData } from '@tanstack/svelte-query';
 	import { Badge } from '@openpost/ui/components/badge';
@@ -60,6 +61,12 @@
 	const fromPost = $derived(page.url.searchParams.get('post') ?? '');
 	const title = $derived(link ? link.title || shortLabel(link) : m.links_report_title());
 	const stateLabel = $derived(link ? linkStateLabel(link) : '');
+	const percent = $derived(
+		new Intl.NumberFormat(getLocaleTag(), { style: 'percent', maximumFractionDigits: 1 })
+	);
+	function trafficShare(weight: number, targets: { weight: number }[]) {
+		return percent.format(weight / targets.reduce((sum, target) => sum + target.weight, 0));
+	}
 	const details = $derived(
 		link
 			? [
@@ -76,9 +83,9 @@
 								? `${link.next_destination} · ${formatMoment(link.switch_at)}`
 								: ''
 					},
-					...(link.targets ?? []).map((target, index) => ({
+					...(link.targets ?? []).map((target, index, targets) => ({
 						label: m.links_split_url({ number: index + 1 }),
-						value: `${target.url} · ${target.weight}`
+						value: `${target.url} · ${trafficShare(target.weight, targets)}`
 					}))
 				].filter((item) => item.value)
 			: []
@@ -98,6 +105,7 @@
 
 <PageContainer
 	{title}
+	themeIconRole="link"
 	loading={Boolean(workspaceId) && query.isPending}
 	headerActionLayout="inline"
 >
@@ -127,17 +135,38 @@
 		{/if}
 	{/snippet}
 	{#snippet navigation()}
-		<Button
-			variant="ghost"
-			size="sm"
-			class="-ms-2 gap-1.5"
-			href={resolveAppPath(
-				fromPost ? `/publications/${encodeURIComponent(fromPost)}` : '/analytics/links'
-			)}
-		>
-			<ThemeIcon role="arrow-left" class="size-4" />
-			{fromPost ? m.common_post() : m.compose_ai_context_links()}
-		</Button>
+		<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+			<Button
+				variant="ghost"
+				size="sm"
+				class="-ms-2 gap-1.5"
+				href={resolveAppPath(
+					fromPost ? `/publications/${encodeURIComponent(fromPost)}` : '/analytics/links'
+				)}
+			>
+				<ThemeIcon role="arrow-left" class="size-4" />
+				{fromPost ? m.common_post() : m.compose_ai_context_links()}
+			</Button>
+			{#if link}
+				<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+					{#if link.title}
+						<p class="flex flex-wrap items-center gap-2 font-medium break-all">
+							<bdi>{shortLabel(link)}</bdi>
+						</p>
+						<ThemeIcon role="arrow-right" class="size-3.5 text-muted-foreground" />
+					{/if}
+					<div class="flex min-w-0 flex-1 basis-48 items-center gap-2">
+						<a
+							class="min-w-0 truncate text-muted-foreground underline-offset-4 hover:underline"
+							title={link.destination}
+							href={link.destination}
+							target="_blank"
+							rel="noopener noreferrer"><bdi>{link.destination}</bdi></a
+						>
+						{#if stateLabel}<Badge>{stateLabel}</Badge>{/if}
+					</div>
+				</div>{/if}
+		</div>
 	{/snippet}
 
 	{#if !report && errorStatus(query.error) !== 404}
@@ -156,24 +185,7 @@
 			actionHref={resolveAppPath('/analytics/links')}
 		/>
 	{:else}
-		<div class="space-y-8">
-			<div class="space-y-1 text-sm">
-				{#if link.title}
-					<p class="flex flex-wrap items-center gap-2 font-medium break-all">
-						<bdi>{shortLabel(link)}</bdi>
-					</p>
-				{/if}
-				<div class="flex flex-wrap items-center gap-2">
-					<a
-						class="min-w-0 break-all text-muted-foreground underline-offset-4 hover:underline"
-						href={link.destination}
-						target="_blank"
-						rel="noopener noreferrer"><bdi>{link.destination}</bdi></a
-					>
-					{#if stateLabel}<Badge>{stateLabel}</Badge>{/if}
-				</div>
-			</div>
-
+		<div class="space-y-5">
 			<ClickReport
 				{report}
 				{days}
@@ -228,7 +240,9 @@
 								</p>
 								{#if version.targets?.length}
 									{#each version.targets as target (target.url)}
-										<p class="break-all"><bdi>{target.url}</bdi> · {target.weight}</p>
+										<p class="break-all">
+											<bdi>{target.url}</bdi> · {trafficShare(target.weight, version.targets)}
+										</p>
 									{/each}
 								{:else}
 									<p class="break-all"><bdi>{version.destination}</bdi></p>

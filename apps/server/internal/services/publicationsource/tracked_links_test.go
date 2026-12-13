@@ -86,6 +86,28 @@ func TestTrackedLinksRejectAnythingButOneWholeURL(t *testing.T) {
 	}
 }
 
+func TestCompleteURLLeavesArabicAndCJKSentencePunctuationOut(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ text, address string }{
+		{"https://مثال.com/ص؟ و", "https://مثال.com/ص"},
+		{"https://b.com، x", "https://b.com"},
+		{"https://c.com؛", "https://c.com"},
+		{"https://d.com۔", "https://d.com"},
+		{"https://a.com/x。 https://b.com", "https://a.com/x"},
+		{"https://b.com/y、 z", "https://b.com/y"},
+		{"https://c.com！", "https://c.com"},
+		{"https://d.com？", "https://d.com"},
+		{"https://e.com，", "https://e.com"},
+		{"https://a.com/ص؟x=1، z", "https://a.com/ص؟x=1"},
+		{"https://b.com/a。b", "https://b.com/a。b"},
+		{"https://a.com/p?q=1). end", "https://a.com/p?q=1"},
+		{"https://w.org/wiki/X_(y)!?", "https://w.org/wiki/X_(y)"},
+	} {
+		require.True(t, completeURL(tc.text, tc.address), tc.text)
+	}
+	require.False(t, completeURL("https://a.com/ص؟x=1", "https://a.com/ص"))
+}
+
 func TestRemapTrackedLinksFollowsSharedTextOnly(t *testing.T) {
 	t.Parallel()
 	links := []TrackedLink{

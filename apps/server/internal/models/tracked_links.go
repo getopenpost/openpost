@@ -11,6 +11,9 @@ const (
 	TrackedLinkPaused   = "paused"
 	TrackedLinkArchived = "archived"
 
+	TrackedLinkStandalone = "standalone"
+	TrackedLinkFromPost   = "post"
+
 	LinkDomainActive   = "active"
 	LinkDomainPending  = "pending"
 	LinkDomainDisabled = "disabled"
@@ -38,6 +41,8 @@ type TrackedLink struct {
 	SwitchAt        *time.Time          `bun:"switch_at"`
 	Targets         []TrackedLinkTarget `bun:"targets,type:jsonb"`
 	Revision        int                 `bun:"revision"`
+	// Origin records where the link was created and never changes.
+	Origin string `bun:"origin"`
 	// Locked freezes routing while a reviewed or delivered post uses the link.
 	Locked    bool      `bun:"locked"`
 	CreatedBy string    `bun:"created_by"`

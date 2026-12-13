@@ -76,6 +76,7 @@ function retryAfterSeconds(error: unknown): number | undefined {
 type ErrorReason =
 	| 'network'
 	| 'timeout'
+	| 'sign-in'
 	| 'no-access'
 	| 'browser-blocked'
 	| 'not-found'
@@ -111,7 +112,8 @@ const FETCH_FAILURE =
 	/failed to fetch|networkerror when attempting|load failed|network request failed/i;
 
 function statusReason(status: number): ErrorReason | undefined {
-	if (status === 401 || status === 403) return 'no-access';
+	if (status === 401) return 'sign-in';
+	if (status === 403) return 'no-access';
 	if (status === 404 || status === 410) return 'not-found';
 	if (status === 408) return 'timeout';
 	if (status === 409 || status === 412) return 'conflict';
@@ -165,6 +167,8 @@ function reasonMessage(reason: ErrorReason): string {
 			return m.error_reason_network();
 		case 'timeout':
 			return m.error_reason_timeout();
+		case 'sign-in':
+			return m.error_reason_sign_in();
 		case 'no-access':
 			return m.error_reason_no_access();
 		case 'browser-blocked':

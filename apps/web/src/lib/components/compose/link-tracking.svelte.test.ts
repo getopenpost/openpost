@@ -101,8 +101,8 @@ it('offers tracking after a paste, creates nothing until asked, and keeps the or
 	await page.getByRole('button', { name: 'Track', exact: true }).click();
 	await expect.element(page.getByText('Tracking clicks')).toBeVisible();
 	expect(state.requests[0].links).toEqual([
-		{ destination: URL_A, domain: 'go.studio.example' },
-		{ destination: URL_A, domain: 'go.studio.example' }
+		{ destination: URL_A, domain: 'go.studio.example', origin: 'post' },
+		{ destination: URL_A, domain: 'go.studio.example', origin: 'post' }
 	]);
 	expect(posts[0].content).toBe(`See ${URL_A}.`);
 	expect(posts[0].trackedLinks).toEqual([
@@ -163,7 +163,9 @@ it('reviews several links, shares one link, and reuses the request after a failu
 	state.fail = false;
 	await dialog.getByRole('button', { name: 'Track', exact: true }).click();
 	await expect.element(dialog).not.toBeInTheDocument();
-	expect(state.requests.map(({ links }) => links.length)).toEqual([1, 1]);
+	expect(state.requests[1].links).toEqual([
+		{ destination: URL_A, domain: 'go.studio.example', origin: 'post' }
+	]);
 	expect(state.requests[1].requestId).toBe(state.requests[0].requestId);
 	expect(posts[0].trackedLinks?.map(({ account_id, link_id }) => [account_id, link_id])).toEqual([
 		['one', 'link-1'],
@@ -262,4 +264,48 @@ it('confirms a return to the original URL without choosing it again', async () =
 	await page.getByTestId('composer-links').click();
 	await expect.element(choice).not.toBeChecked();
 	expect(state.requests).toHaveLength(1);
+});
+
+it('keeps choices and assignments on their URL when identical copies are typed earlier', async () => {
+	const state = harness();
+	show(state, ['one']);
+	const editor = page.getByRole('textbox', { name: 'Post text' });
+	const typeAtStart = async (text: string) => {
+		await editor.click();
+		await userEvent.keyboard(`{Control>}{Home}{/Control}{Meta>}{ArrowUp}{/Meta}${text}`);
+	};
+	await editor.click();
+	await userEvent.keyboard(`Intro ${URL_A} https://other.example/b `);
+	const dialog = page.getByTestId('composer-links-dialog');
+	const copies = dialog.getByRole('checkbox', { name: URL_A });
+
+	// Track the second URL, then choose the first without tracking it yet.
+	await page.getByTestId('composer-links').click();
+	await dialog.getByRole('checkbox', { name: 'https://other.example/b' }).click();
+	await dialog.getByRole('button', { name: 'Track', exact: true }).click();
+	await expect.element(dialog).not.toBeInTheDocument();
+	await page.getByTestId('composer-links').click();
+	await copies.click();
+	await userEvent.keyboard('{Escape}');
+	await expect.element(dialog).not.toBeInTheDocument();
+
+	await typeAtStart(`https://other.example/b ${URL_A} `);
+	await typeAtStart(`${URL_A} https://other.example/b `);
+	const text = posts[0].content;
+	const tracked = text.lastIndexOf('https://other.example/b');
+	expect(posts[0].trackedLinks).toEqual([
+		expect.objectContaining({ start: tracked, end: tracked + 'https://other.example/b'.length })
+	]);
+
+	await page.getByTestId('composer-links').click();
+	await expect.element(copies.nth(0)).not.toBeChecked();
+	await expect.element(copies.nth(1)).not.toBeChecked();
+	await expect.element(copies.nth(2)).toBeChecked();
+	await dialog.getByRole('button', { name: 'Track', exact: true }).click();
+	await expect.element(dialog).not.toBeInTheDocument();
+	const original = text.lastIndexOf(URL_A);
+	expect(posts[0].trackedLinks?.map(({ start }) => start).sort((a, b) => a - b)).toEqual([
+		original,
+		tracked
+	]);
 });

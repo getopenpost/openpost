@@ -65,6 +65,31 @@ test("ranges are UTF-8 bytes and leave sentence punctuation out", () => {
   ]);
 });
 
+test("ranges leave Arabic and CJK sentence punctuation out but keep it inside a URL", () => {
+  const urls = (text: string) => linkRanges(text).map((range) => range.url);
+  expect(urls("مرحبا https://مثال.com/ص؟ و https://b.com، https://c.com؛ https://d.com۔")).toEqual([
+    "https://مثال.com/ص",
+    "https://b.com",
+    "https://c.com",
+    "https://d.com",
+  ]);
+  expect(
+    urls(
+      "見て https://a.com/x。 https://b.com/y、 https://c.com！ https://d.com？ https://e.com，",
+    ),
+  ).toEqual([
+    "https://a.com/x",
+    "https://b.com/y",
+    "https://c.com",
+    "https://d.com",
+    "https://e.com",
+  ]);
+  expect(urls("https://a.com/ص؟x=1، https://b.com/a。b")).toEqual([
+    "https://a.com/ص؟x=1",
+    "https://b.com/a。b",
+  ]);
+});
+
 test("editing around a web-tracked link moves it and saving keeps the other settings", () => {
   const draft = draftOf({ body: `Read ${url}`, links: [choice("x", 5)] });
   const body = `🚀 Read ${url} today`;

@@ -1,0 +1,64 @@
+---
+title: Track link clicks
+description: See which posts bring people to your site, share a branded short URL, or make a QR code for a flyer.
+icon: Link
+---
+
+<BeforeYouStart>
+
+- You need permission to edit posts to create links. A workspace admin connects domains.
+- You need a shared link domain or a verified subdomain. If you run OpenPost yourself, [set up the link host](/self-hosting/reverse-proxy#serve-short-links) first.
+
+</BeforeYouStart>
+
+## Track a URL in a post
+
+<Steps>
+  <Step title="Paste a URL into your post.">
+    Choose **Track** in the prompt to use the workspace default. If you typed the URL or dismissed
+    the prompt, choose **Track links** below the text. Pasting alone creates nothing.
+  </Step>
+  <Step title="Choose what to measure.">
+    If OpenPost offers **Review**, pick the URLs and accounts you want. Keep a separate short link
+    for each account to compare results. **Use one link for all accounts** gives you a combined
+    count. Check the preview for each account before publishing.
+  </Step>
+  <Step title="Check the published post.">
+    Open **Posts → Published** and select the post. Under **Tracked link clicks**, pick a date range.
+    Choose **Referring sites** under **Breakdown** to see where visits came from.
+  </Step>
+</Steps>
+
+The editor keeps the original URL. To stop tracking before publishing, select the tracked count and choose **Use original URL**. The short link stays in the library. Accounts with a separate video description or caption can keep the original address.
+
+## Read the numbers
+
+**Network stats** shows the figures the social network reports for the post. A network can count clicks on other parts of the post. **Tracked link clicks** counts visits through OpenPost short URLs, including repeat visits. OpenPost filters known bots. A shared link can appear in several posts, so OpenPost leaves its clicks out of individual post totals.
+
+Open **Analytics → Clicks** for workspace totals or select one address under **Analytics → Links**. The download button exports the report as CSV. Daily totals cover up to 365 days. Choose 7 or 30 days for breakdowns by campaign, referring site, country, device, browser and operating system. Some apps hide the referring site. Country depends on the server's location database.
+
+<Callout>
+  Older posts can show network stats. OpenPost cannot recover visits to a URL that went out
+  without tracking.
+</Callout>
+
+## Make a link or QR code
+
+Open **Analytics → Links → New link**. Enter the destination and choose **Create link**. Use **Copy link** to share it. For a flyer, open the link's actions, choose **QR code** and download PNG or SVG. Make a separate link for print if you want to count scans separately.
+
+Use **More options → Import CSV** to bring in a list with a `destination` or `url` column. Review skipped rows before importing. A custom ending requires your own domain.
+
+Archiving keeps a link working. Pausing it or setting an expiry can stop visits from published posts. Once you request review or queue a post, its link destination stays locked.
+
+## Connect a branded domain
+
+1. Open **Analytics → Links → More options → Link domains**. Enter a subdomain you own, such as `go.example.com`, and choose **Add domain**.
+2. Select **Copy DNS records**. Add the CNAME and TXT records at your DNS provider, or send them to your administrator. Keep both records in place.
+3. Once DNS and HTTPS work, select **Verify**, then **Make default**. Create a new link and check its address. Existing links keep their original domain.
+
+On Hosted, each workspace can have 10 active or pending branded domains and create 5,000 links per calendar month in UTC. The shared domain takes no slot. Disabling a domain frees a slot and stops every link on it.
+
+<WhatsNext>
+  <Card href="/guides/analytics" title="Compare posts" description="Review network performance." />
+  <Card href="/guides/mobile-app" title="Work on your phone" description="Track a URL on mobile." />
+</WhatsNext>

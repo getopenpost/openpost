@@ -11,6 +11,7 @@ Use icons beside visible feature names. App controls, navigation, provider marks
 | Video Editor | <img src="video-editor.svg" alt="" width="24" height="24"> | `#526fa0`, `#ffd45c` |
 | Calendar     | <img src="calendar.svg" alt="" width="24" height="24">     | `#477d62`, `#72d18d` |
 | Analytics    | <img src="analytics.svg" alt="" width="24" height="24">    | `#477d62`, `#72d18d` |
+| Links        | <img src="links.svg" alt="" width="24" height="24">        | `#397b86`, `#72d18d` |
 | Media        | <img src="media.svg" alt="" width="24" height="24">        | `#397b86`, `#72d18d` |
 | Inbox        | <img src="inbox.svg" alt="" width="24" height="24">        | `#a84b5b`, `#ffad66` |
 | Accounts     | <img src="accounts.svg" alt="" width="24" height="24">     | `#4770a0`, `#9fc3e4` |

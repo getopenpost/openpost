@@ -149,6 +149,8 @@ OPENPOST_LINK_CNAME=links.example.net
 3. Disable caching for redirects. Limit request rates and avoid logging query strings. Confirm that the app still loads at its usual address and that `/api/v1` on the short host returns 404.
 4. [Create a link](/guides/tracked-links) and open it. Check the destination and the click report after the worker runs. If you split web and worker roles, leave both running.
 
+If you use Caddy for customer certificates, point its on-demand TLS permission check at `http://127.0.0.1:8080/api/v1/internal/link-certificate` on your OpenPost web port. Keep this endpoint private. It accepts the loopback host and checks the workspace claim, TXT record and CNAME before allowing issuance. Allow the public HTTPS verification request through the proxy.
+
 For country reports, set `OPENPOST_LINK_COUNTRY_DB` on the web process to a local MaxMind-compatible country database. Update the file and restart the web process to load a new version. Without a database, country appears as unknown.
 
 The worker rechecks branded domains. A domain can return to pending after 36 hours of failed checks. Check DNS and the certificate, then choose **Verify** again. To stop issuing new shared links while preserving existing redirects, keep the shared host configured and set `OPENPOST_LINK_STOP_SHARED_ISSUANCE=true`.

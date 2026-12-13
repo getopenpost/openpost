@@ -225,3 +225,31 @@ func TestLinkHostDoesNotShadowLogin(t *testing.T) {
 	_, err := RegisterRedirects(echo.New(), nil, Config{SharedHost: "app.example.org"}, "", "https://app.example.org")
 	require.Error(t, err)
 }
+
+func TestCertificateRequiresBrandedClaimAndLiveDNS(t *testing.T) {
+	t.Parallel()
+	cfg := sharedConfig()
+	svc, db, dns := newTestService(t, cfg)
+	const host = "news.studio.example"
+	claim, err := svc.ManageDomain(t.Context(), "ws-1", "user-1", "add", host)
+	require.NoError(t, err)
+	e := echo.New()
+	r := &resolver{db: db, cfg: cfg, certificates: svc, apps: map[string]bool{"127.0.0.1": true}}
+	e.Pre(r.serve)
+	ask := func(addr string) int {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr+"/api/v1/internal/link-certificate?domain="+host, nil)
+		res := httptest.NewRecorder()
+		e.ServeHTTP(res, req)
+		return res.Code
+	}
+	const local = "127.0.0.1:8090"
+	require.Equal(t, http.StatusForbidden, ask(local))
+	dns.txt["_openpost."+host+"."] = claim.Challenge
+	require.Equal(t, http.StatusForbidden, ask(local))
+	dns.cname[host+"."] = cfg.CNAME + "."
+	require.Equal(t, http.StatusNoContent, ask(local))
+	require.Equal(t, http.StatusNotFound, ask(host))
+	_, err = svc.ManageDomain(t.Context(), "ws-1", "user-1", "disable", host)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusForbidden, ask(local))
+}

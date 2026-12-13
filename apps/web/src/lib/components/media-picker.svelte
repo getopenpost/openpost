@@ -715,7 +715,13 @@
 				<Popover.Root>
 					<Popover.Trigger>
 						{#snippet child({ props })}
-							<Button {...props} type="button" variant="outline" class="shrink-0 gap-1.5">
+							<Button
+								{...props}
+								type="button"
+								variant="outline"
+								aria-label={m.common_filters()}
+								class="shrink-0 gap-1.5"
+							>
 								<ThemeIcon role="filter" class="size-4" />
 								<span class="hidden sm:inline">{m.common_filters()}</span>
 								{#if activeLibraryFilterCount > 0}<span

@@ -123,7 +123,7 @@
 					title={m.common_plan()}
 					onclick={plan}
 				>
-					<ThemeIcon role="calendar" class="size-3.5" />{day}
+					<ThemeIcon role="calendar" class="size-3.5" />{day || m.common_plan()}
 				</Button>{/if}
 			<Button
 				variant="ghost"

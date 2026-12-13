@@ -275,7 +275,15 @@
 				expected_revision: n.revision,
 				planned_date: previous.get(n.id) ?? ''
 			}));
-			showToast(m.scratchpad_planned(), 'success');
+			const date = changes.length === 1 ? changes[0].planned_date : undefined;
+			showToast(
+				date === undefined
+					? m.scratchpad_planned()
+					: date
+						? m.scratchpad_single_plan({ date: dateLabel(date) })
+						: m.scratchpad_date_removed(),
+				'success'
+			);
 		});
 	}
 	function choose(date: string, selected = selecting) {

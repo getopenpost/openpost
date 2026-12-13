@@ -85,6 +85,6 @@
 			{/snippet}
 		</DonutChart>
 	{:else}
-		<p class="py-8 text-sm text-muted-foreground">{m.analytics_audience_empty()}</p>
+		<p class="max-w-prose text-sm text-muted-foreground">{m.analytics_audience_empty()}</p>
 	{/if}
 </div>

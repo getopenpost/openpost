@@ -119,6 +119,7 @@ function parseTime(input: string): { hour: number; minute: number } | null {
 	if (!Number.isFinite(hour) || !Number.isFinite(minute) || minute < 0 || minute > 59) {
 		return null;
 	}
+	if (meridiem && (hour < 1 || hour > 12)) return null;
 	if (meridiem === 'am') {
 		if (hour === 12) hour = 0;
 	} else if (meridiem === 'pm') {
@@ -196,6 +197,19 @@ export function parseNaturalScheduleInput(
 	const useUTC = Boolean(timeZone);
 	const referenceNow = timeZone ? workspaceWallClock(now, timeZone) : now;
 
+	const relativeClock = normalized.match(
+		/^in\s+(\d+)\s*(days?|d|weeks?|w)\s+(?:at\s+)?(noon|midnight|\d{1,2}(?::\d{2})?\s*(?:am|pm)?)$/
+	);
+	if (relativeClock) {
+		const time = parseTime(relativeClock[3]);
+		const days = Number(relativeClock[1]) * (relativeClock[2].startsWith('w') ? 7 : 1);
+		if (!time || !Number.isSafeInteger(days)) return null;
+		const date = new Date(referenceNow);
+		addCalendarDays(date, days, useUTC);
+		if (!Number.isFinite(date.getTime())) return null;
+		return parsed(applyTime(date, time, 9, useUTC), useUTC);
+	}
+
 	const relativeMatch = normalized.match(
 		/^in\s+(\d+)\s*(minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|w)$/
 	);
@@ -215,6 +229,9 @@ export function parseNaturalScheduleInput(
 		else next.setSeconds(0, 0);
 		return parsed(next, useUTC);
 	}
+
+	// Do not silently drop an invalid relative date and schedule by clock alone.
+	if (/^in\s/.test(normalized)) return null;
 
 	const tomorrowMatch = /\btomorrow\b/.test(normalized);
 	const todayMatch = /\btoday\b/.test(normalized);

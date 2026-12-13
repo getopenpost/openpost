@@ -29,6 +29,7 @@
 	} from '#lib/query/authorization-boundary.ts';
 	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
 	import { featureQueryAPI } from '#lib/query/features.ts';
+	import { sidebarPreferences } from '#lib/stores/sidebar-preferences.svelte.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
@@ -591,6 +592,7 @@
 			}
 			if (currentWorkspaceID !== requestedWorkspaceID) return;
 			ui.setRepurposeHandoff(response.data);
+			sidebarPreferences.requestComposer();
 			await goto(resolve('/'));
 		} catch (cause) {
 			if (currentWorkspaceID !== requestedWorkspaceID) return;
@@ -1251,6 +1253,9 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 					<SectionHeading level={2} size="section" id="analytics-chart-heading">
 						{chartTitle}
 					</SectionHeading>
+					{#if chartMetric === 'visibility'}
+						<p class="mt-1 text-sm text-muted-foreground">{m.analytics_visibility_help()}</p>
+					{/if}
 				</div>
 				<AnalyticsPerformanceChart
 					points={chartPoints}
@@ -1695,7 +1700,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 				{/if}
 			</section>
 
-			{#if overview?.last_synced_at}
+			{#if overview?.last_synced_at && Date.parse(overview.last_synced_at) > 0}
 				<p class="text-xs text-muted-foreground">
 					{m.common_last_updated({ date: formatDateTime(overview.last_synced_at) })}
 				</p>

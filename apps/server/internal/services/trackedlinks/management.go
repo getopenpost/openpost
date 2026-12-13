@@ -326,7 +326,7 @@ func (s *Service) Update(ctx context.Context, workspaceID, id string, input Trac
 	return updated, err
 }
 
-func (s *Service) applyUpdate(ctx context.Context, db bun.IDB, link *models.TrackedLink, input TrackedLinkUpdate, now time.Time) error {
+func validateLinkIdentity(link *models.TrackedLink, input TrackedLinkInput) error {
 	if domain, err := normalizeHost(input.Domain); err != nil || (domain != "" && domain != link.Domain) {
 		return invalid("A link keeps its domain. Create a new link to use another one")
 	}
@@ -335,6 +335,13 @@ func (s *Service) applyUpdate(ctx context.Context, db bun.IDB, link *models.Trac
 	}
 	if input.Origin != "" && input.Origin != link.Origin {
 		return invalid("You cannot change a link’s origin after creation")
+	}
+	return nil
+}
+
+func (s *Service) applyUpdate(ctx context.Context, db bun.IDB, link *models.TrackedLink, input TrackedLinkUpdate, now time.Time) error {
+	if err := validateLinkIdentity(link, input.TrackedLinkInput); err != nil {
+		return err
 	}
 	if !slices.Contains([]string{models.TrackedLinkActive, models.TrackedLinkPaused, models.TrackedLinkArchived}, input.Status) {
 		return invalid("Choose active, paused or archived")

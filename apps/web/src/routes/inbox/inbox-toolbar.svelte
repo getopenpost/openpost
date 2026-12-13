@@ -31,7 +31,7 @@
 		platformOptions: string[];
 		postFiltered?: boolean;
 		/** Engagement only: the view of items flagged for follow-up. */
-		followUp?: { active: boolean; onchange: (active: boolean) => void };
+		followUp?: { active: boolean; onchange: (view: 'unread' | 'all' | 'follow-up') => void };
 		children?: Snippet;
 	} = $props();
 
@@ -59,27 +59,12 @@
 			onclear={() => update({ search: '' })}
 			class="flex-1 basis-44 sm:max-w-72 [&_input]:h-11 sm:[&_input]:h-9"
 		/>
-		<div class="flex items-center gap-2">
+		<div class="flex min-w-0 flex-wrap items-center gap-2">
 			<InboxReadSwitch
-				unreadOnly={filters.unreadOnly}
-				onchange={(unreadOnly) => update({ unreadOnly })}
+				view={followUp?.active ? 'follow-up' : filters.unreadOnly ? 'unread' : 'all'}
+				includeFollowUp={!!followUp}
+				onchange={followUp?.onchange ?? ((view) => update({ unreadOnly: view === 'unread' }))}
 			/>
-			{#if followUp}
-				<Button
-					variant="outline"
-					class={[
-						'h-11 max-sm:min-w-11 max-sm:px-3 sm:h-9',
-						followUp.active && 'border-primary/40 bg-primary/10 text-primary hover:bg-primary/15'
-					]}
-					title={m.engagement_follow_up_filter()}
-					aria-pressed={followUp.active}
-					data-testid="inbox-follow-up-filter"
-					onclick={() => followUp.onchange(!followUp.active)}
-				>
-					<ThemeIcon role="time" class="size-4" />
-					<span class="max-[360px]:sr-only">{m.engagement_follow_up_filter()}</span>
-				</Button>
-			{/if}
 			<Popover.Root>
 				<Popover.Trigger>
 					{#snippet child({ props })}

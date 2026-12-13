@@ -281,12 +281,27 @@ test("Inbox follow-up flag survives a reload and clears from the follow-up view"
   // Flag Marta's question while reading it; reading does not clear the flag.
   await martaRow.getByRole("button", { name: "Flag for follow-up", exact: true }).click();
   await expect(page.getByText("Flagged for follow-up.")).toBeVisible();
-  await martaRow.getByRole("button", { name: /More actions/ }).click();
-  await page.getByRole("menuitem", { name: "Mark as read", exact: true }).click();
+  // Mark as read sits next to the flag, so neither action needs hover or the overflow menu.
+  const markRead = martaRow.getByRole("button", { name: "Mark as read", exact: true });
+  await expect(markRead).toBeVisible();
+  await markRead.click();
+  await expect(page.getByText("Item marked as read.")).toBeVisible();
+  await expect(markRead).toHaveCount(0);
+  await expect(page.locator(`[data-engagement-id="${praise}"]`)).toBeFocused();
+  // Undo brings the comment back and returns the keyboard to it instead of the page top.
+  await page
+    .locator("[data-sonner-toast]", { hasText: "Item marked as read." })
+    .getByRole("button", { name: "Undo", exact: true })
+    .click();
+  await expect(martaRow).toHaveAttribute("data-unread", "true");
+  await expect(martaRow).toBeFocused();
+  await markRead.click();
+  await expect(page.locator(`[data-engagement-id="${praise}"]`)).toBeFocused();
 
   const followUps = page.getByTestId("inbox-follow-up-filter");
   await followUps.click();
   await expect(followUps).toHaveAttribute("aria-pressed", "true");
+  await expect(followUps).toBeFocused();
   await expect(page).toHaveURL(/view=follow-up/);
   await page.reload();
   await expect(page.getByTestId("inbox-follow-up-filter")).toHaveAttribute("aria-pressed", "true");
@@ -294,8 +309,11 @@ test("Inbox follow-up flag survives a reload and clears from the follow-up view"
   await expect(martaRow.getByTestId("engagement-follow-up-badge")).toBeVisible();
   await expect(page.locator(`[data-engagement-id="${praise}"]`)).toHaveCount(0);
 
+  await page.setViewportSize({ width: 390, height: 844 });
+  const author = martaRow.getByRole("heading", { name: "Marta" });
+  await expect(author).toBeVisible();
+  expect(await author.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   if (process.env.OPENPOST_CAPTURE_LINKS) {
-    await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: "tmp/links-ux-mockups/inbox-new.png", animations: "disabled" });
   }
   await martaRow.getByRole("button", { name: "Clear follow-up", exact: true }).click();
@@ -308,4 +326,8 @@ test("Inbox follow-up flag survives a reload and clears from the follow-up view"
   await page.getByRole("button", { name: "Show all comments", exact: true }).click();
   await expect(page).not.toHaveURL(/view=follow-up/);
   await expect(martaRow).toHaveAttribute("data-unread", "false");
+  await martaRow.getByRole("button", { name: "Mark as unread", exact: true }).click();
+  await expect(martaRow).toHaveAttribute("data-unread", "true");
+  await page.reload();
+  await expect(martaRow).toHaveAttribute("data-unread", "true");
 });

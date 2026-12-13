@@ -822,11 +822,10 @@
 			<div
 				bind:this={conversationCard}
 				class={[
-					'min-h-0 flex-1 overflow-hidden rounded-lg border bg-card transition-opacity lg:grid lg:grid-cols-[20rem_minmax(0,1fr)]',
+					'min-h-0 flex-1 overflow-hidden rounded-lg border bg-card lg:grid lg:grid-cols-[20rem_minmax(0,1fr)]',
 					selectedId &&
 						'max-md:h-[calc(100dvh-3rem-env(safe-area-inset-top)-var(--mobile-bottom-nav-clearance)-1rem)] max-md:min-h-80 max-md:flex-none max-md:scroll-mb-[calc(var(--mobile-bottom-nav-clearance)+0.5rem)]'
 				]}
-				class:opacity-70={loading}
 				aria-busy={loading || loadingMore}
 			>
 				<section

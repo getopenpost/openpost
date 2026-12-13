@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.12.0] - 2026-12-13
+
+### Added
+
+- Write and autosave drafts in Create before connecting an account. Compare a suggested edit with your text, keep or dismiss it, and teach a voice from a rewrite.
+- Save public Inbox comments and Analytics posts as sources. Use Adapt to pair a reference with your own experience.
+- Pick posting days and a weekly goal. Plan week proposes drafts before ideas and leaves scheduled posts in place. Assistants can read the week with `get_content_week`.
+
+### Changed
+
+- Start a voice with a post you wrote. Mobile generation now uses account voices. Writing prompts leave out private interview answers.
+
 ## [9.11.1] - 2026-12-12
 
 ### Fixed

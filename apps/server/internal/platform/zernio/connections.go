@@ -145,6 +145,11 @@ func (c *Client) StartConnection(ctx context.Context, key string, input Connecti
 	if _, err := c.call(ctx, key, http.MethodPost, "/connections", "", body, &conn); err != nil {
 		return Connection{}, err
 	}
+	// Zernio appends a browser-only fragment to Instagram Login. Discard it
+	// before validation and navigation, keeping the OAuth query byte-for-byte.
+	if input.Platform == "instagram" && input.LoginMethod != "facebook_login" && strings.HasPrefix(conn.AuthURL, "https://www.instagram.com/") {
+		conn.AuthURL, _, _ = strings.Cut(conn.AuthURL, "#")
+	}
 	if !identifier.MatchString(conn.ID) || reflectsKey(key, conn.ID) ||
 		conn.Platform != remoteNetwork(input.Platform) || conn.ProfileID != input.ProfileID ||
 		conn.Status != "awaiting_authorization" || len(conn.AccountIDs) != 0 || !conn.ExpiresAt.After(time.Now()) ||

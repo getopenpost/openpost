@@ -10897,6 +10897,8 @@ export interface components {
             deleted_at?: string;
             /** Format: date-time */
             edited_at?: string;
+            /** Format: date-time */
+            follow_up_at?: string;
             hidden: boolean;
             id: string;
             is_ours: boolean;
@@ -13019,6 +13021,8 @@ export interface components {
             readonly $schema?: string;
             account_id?: string;
             archived?: boolean;
+            /** @description Limit to items flagged for follow-up, as in list-engagement */
+            follow_up_only?: boolean;
             /** @enum {string} */
             kind?: "comment" | "mention" | "review";
             platform?: string;
@@ -17161,6 +17165,8 @@ export interface components {
              */
             readonly $schema?: string;
             archived?: boolean;
+            /** @description Flag or clear follow-up for the Workspace, independently of read and archive state */
+            follow_up?: boolean;
             ids: string[] | null;
             read?: boolean;
             workspace_id: string;
@@ -30323,6 +30329,8 @@ export interface operations {
                 /** @description Match comment, mention or review text and author name or handle, ignoring case */
                 search?: string;
                 unread_only?: boolean;
+                /** @description Only items flagged for follow-up */
+                follow_up_only?: boolean;
                 archived?: boolean;
                 limit?: number;
                 offset?: number;

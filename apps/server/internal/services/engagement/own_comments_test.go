@@ -99,7 +99,7 @@ func TestPersistEngagementCommentsExcludesOwnRepliesAndDedupesNotifications(t *t
 
 	// Archive and mark the fan comment as read, then sync again 10 minutes later.
 	read, archived := true, true
-	require.NoError(t, s.SetEngagementState(t.Context(), Actor{UserID: "u"}, "w", []string{items[0].ID}, &read, &archived))
+	require.NoError(t, s.SetEngagementState(t.Context(), Actor{UserID: "u"}, "w", []string{items[0].ID}, StateChange{Read: &read, Archived: &archived}))
 	require.NoError(t, s.persistEngagementComments(t.Context(), rendition, account, publication, comments, now.Add(10*time.Minute)))
 
 	var after []models.EngagementItem

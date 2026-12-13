@@ -599,6 +599,7 @@ export interface PreparedMediaImage {
 export interface EngagementItem {
   account_username?: string;
   archived_at?: string;
+  follow_up_at?: string;
   attachments: EngagementAttachment[] | null;
   author_avatar_url: string;
   author_handle: string;

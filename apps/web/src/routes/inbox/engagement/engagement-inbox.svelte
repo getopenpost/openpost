@@ -76,6 +76,7 @@
 	import InboxRetryNotice from '../inbox-retry-notice.svelte';
 
 	type EngagementItem = components['schemas']['EngagementItem'];
+	const FOLLOW_UP_VIEW = 'follow-up';
 	type EngagementSyncState = components['schemas']['EngagementSyncState'];
 	type Publication = components['schemas']['PublicationResponse'];
 	type SocialAccount = components['schemas']['AccountResponse'];
@@ -85,12 +86,20 @@
 		itemID: string;
 		queryKey: EngagementQueryKey;
 		unreadOnly: boolean;
+		followUpOnly: boolean;
 	};
 
 	/** The Workspace this instance belongs to; the page remounts it on a switch. */
 	let { workspaceId }: { workspaceId: string } = $props();
 
-	let filters = $state.raw(initialInboxFilters);
+	// The follow-up view lives in the URL so it survives a reload. It shows read items too,
+	// since people usually flag a question while reading it.
+	const followUpOnly = $derived(page.url.searchParams.get('view') === FOLLOW_UP_VIEW);
+	let mainFilters = $state.raw(initialInboxFilters);
+	let followUpUnread = $state(false);
+	const filters = $derived(
+		followUpOnly ? { ...mainFilters, unreadOnly: followUpUnread } : mainFilters
+	);
 	const {
 		platform: platformFilter,
 		accountId: accountFilter,
@@ -122,6 +131,7 @@
 	const engagementFilters = $derived({
 		...filters,
 		kind: kindFilter,
+		followUpOnly,
 		publicationId: publicationFilter,
 		search: searchQuery,
 		limit: 100
@@ -349,7 +359,18 @@
 
 	function changeFilters(next: InboxFilters) {
 		if (next.search !== filters.search) searchInbox(next.search.trim());
-		filters = next;
+		if (followUpOnly) {
+			followUpUnread = next.unreadOnly;
+			mainFilters = { ...next, unreadOnly: mainFilters.unreadOnly };
+		} else mainFilters = next;
+	}
+
+	function showFollowUps(next: boolean) {
+		const url = new URL(page.url.href);
+		if (next) url.searchParams.set('view', FOLLOW_UP_VIEW);
+		else url.searchParams.delete('view');
+		if (next) followUpUnread = false;
+		void goto(url, { replaceState: true });
 	}
 
 	function selectPublication(value: string) {
@@ -387,6 +408,7 @@
 			publication_id: publicationFilter,
 			kind: kindFilter,
 			search: searchQuery || undefined,
+			follow_up_only: followUpOnly || undefined,
 			archived
 		};
 		const sequence = ++actionRequestSequence;
@@ -420,7 +442,7 @@
 
 	async function setState(
 		item: EngagementItem,
-		state: { read?: boolean; archived?: boolean },
+		state: { read?: boolean; archived?: boolean; follow_up?: boolean },
 		announce = true,
 		scope?: EngagementMutationScope & { action: ProviderAction }
 	) {
@@ -445,20 +467,30 @@
 				cancel: [{ queryKey: inboxQueryKeys.engagementRoot(view.workspaceID) }],
 				reconcile: () => {
 					// Replying or liking marks an item read without pulling it out from under the person.
-					if (state.archived !== undefined || (state.read && view.unreadOnly && announce)) {
+					if (
+						state.archived !== undefined ||
+						(state.read && view.unreadOnly && announce) ||
+						(state.follow_up === false && view.followUpOnly)
+					) {
 						updateInfinitePages<EngagementPage>(view.queryKey, (page) => ({
 							...page,
 							items: (page.items ?? []).filter((candidate) => candidate.id !== item.id),
 							total: Math.max(0, page.total - 1)
 						}));
-					} else if (state.read !== undefined) {
+					} else if (state.read !== undefined || state.follow_up !== undefined) {
+						const now = new Date().toISOString();
 						updateInfinitePages<EngagementPage>(view.queryKey, (page) => ({
 							...page,
 							items: (page.items ?? []).map((candidate) =>
 								candidate.id === item.id
 									? {
 											...candidate,
-											read_at: state.read ? new Date().toISOString() : undefined
+											...(state.read !== undefined && {
+												read_at: state.read ? now : undefined
+											}),
+											...(state.follow_up !== undefined && {
+												follow_up_at: state.follow_up ? candidate.follow_up_at || now : undefined
+											})
 										}
 									: candidate
 							)
@@ -475,19 +507,29 @@
 			if (!reconciled) return false;
 			if (announce && viewGuard.isCurrent(view)) {
 				const archivedState = state.archived;
+				const followUpState = state.follow_up;
 				showToast(
 					archivedState === true
 						? m.engagement_archived_success()
 						: archivedState === false
 							? m.engagement_restored_success()
-							: m.engagement_read_success(),
+							: followUpState === true
+								? m.engagement_follow_up_flagged()
+								: followUpState === false
+									? m.engagement_follow_up_cleared()
+									: m.engagement_read_success(),
 					'success',
-					archivedState === undefined
-						? undefined
-						: () =>
+					archivedState !== undefined
+						? () =>
 								void setState(item, { archived: !archivedState }, false).then(
 									() => void engagementQuery.refetch()
 								)
+						: followUpState !== undefined
+							? () =>
+									void setState(item, { follow_up: !followUpState }, false).then(
+										() => void engagementQuery.refetch()
+									)
+							: undefined
 				);
 			}
 			return true;
@@ -631,7 +673,8 @@
 			...viewGuard.capture(),
 			itemID,
 			queryKey: inboxQueryKeys.engagement(workspaceId, engagementFilters),
-			unreadOnly: requestedUnreadOnly
+			unreadOnly: requestedUnreadOnly,
+			followUpOnly
 		};
 	}
 
@@ -991,6 +1034,7 @@
 			{platformOptions}
 			{filters}
 			onchange={changeFilters}
+			followUp={{ active: followUpOnly, onchange: showFollowUps }}
 			active={kindFilter === 'comment' ? 'comments' : kindFilter === 'review' ? 'reviews' : 'all'}
 			postFiltered={Boolean(publicationFilter)}
 		>
@@ -1058,6 +1102,18 @@
 					title={m.engagement_search_empty_title({ query: searchQuery })}
 					actionLabel={m.posts_clear_search()}
 					onAction={() => changeFilters({ ...filters, search: '' })}
+					variant="muted"
+				/>
+			{:else if followUpOnly}
+				<EmptyState
+					themeIconRole="time"
+					title={m.engagement_follow_up_empty_title()}
+					description={m.engagement_follow_up_empty_description()}
+					actionLabel={m.engagement_follow_up_show_all()}
+					onAction={() => {
+						mainFilters = { ...mainFilters, unreadOnly: false };
+						showFollowUps(false);
+					}}
 					variant="muted"
 				/>
 			{:else if unreadOnly}
@@ -1156,6 +1212,7 @@
 	{@const attachments = item.attachments ?? []}
 	{@const sentReply = sentReplies.get(item.id)}
 	{@const replied = hasTimestamp(item.replied_at)}
+	{@const followUp = hasTimestamp(item.follow_up_at)}
 	{@const time = item.remote_created_at || item.created_at}
 	{@const limit = replyItemId === item.id ? replyLimit(item) : undefined}
 	<article
@@ -1216,6 +1273,12 @@
 				{#if hasTimestamp(item.edited_at) && !isDeleted}
 					<span class="shrink-0 text-xs text-muted-foreground">{m.engagement_edited()}</span>
 				{/if}
+				{#if followUp}
+					<span
+						class="shrink-0 rounded-sm bg-primary/10 px-1.5 text-xs font-medium text-primary"
+						data-testid="engagement-follow-up-badge">{m.engagement_follow_up_filter()}</span
+					>
+				{/if}
 				<div
 					class={[
 						'ms-auto flex shrink-0 items-center gap-0.5 transition-opacity motion-reduce:transition-none',
@@ -1237,6 +1300,25 @@
 							>
 						</Button>
 					{/if}
+					<Tip label={followUp ? m.engagement_follow_up_clear() : m.engagement_follow_up_flag()}>
+						{#snippet trigger(tipProps)}
+							<Button
+								{...tipProps}
+								variant="ghost"
+								size="icon-sm"
+								aria-label={followUp
+									? m.engagement_follow_up_clear()
+									: m.engagement_follow_up_flag()}
+								disabled={engagementAllDisabled ||
+									actionInFlight === item.id ||
+									!workspaceCtx.currentWorkspace?.can_edit}
+								data-testid={`engagement-follow-up-${item.id}`}
+								onclick={() => void setState(item, { follow_up: !followUp })}
+							>
+								<ThemeIcon role="time" class={followUp ? 'size-4 text-primary' : 'size-4'} />
+							</Button>
+						{/snippet}
+					</Tip>
 					{#if (item.can_like && !item.liked) || (item.can_unlike && item.liked)}
 						<Button
 							variant="ghost"

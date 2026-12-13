@@ -523,7 +523,7 @@ Read and answer comments, mentions and reviews.
 | [`list_inbox`](#list_inbox)                       | Read                    | Read stored comments, incoming mentions and Google Business reviews.                                      |
 | [`get_inbox_item`](#get_inbox_item)               | Read                    | Read one stored item and available parent context.                                                        |
 | [`refresh_inbox`](#refresh_inbox)                 | Full, reaches a network | Queue durable comment, mention and review collection for enabled accounts.                                |
-| [`set_inbox_state`](#set_inbox_state)             | Full                    | Set shared Workspace read or archive state for the selected items.                                        |
+| [`set_inbox_state`](#set_inbox_state)             | Full                    | Set shared Workspace read, archive or follow-up state for the selected items.                             |
 | [`mark_inbox_read`](#mark_inbox_read)             | Full                    | Mark all matching unread inbound items read across every page, using the same filters as list_inbox.      |
 | [`act_on_inbox_item`](#act_on_inbox_item)         | Full, reaches a network | Queue a supported action on a stored item.                                                                |
 | [`list_variant_comments`](#list_variant_comments) | Read, reaches a network | Read live comments before replying to or moderating a published variant.                                  |
@@ -543,6 +543,7 @@ Access: Read.
 | `account_id`              | string  |                                        |
 | `archived`                | boolean |                                        |
 | `cursor`                  | string  |                                        |
+| `follow_up_only`          | boolean |                                        |
 | `kind`                    | string  | One of `comment`, `mention`, `review`. |
 | `limit`                   | integer |                                        |
 | `platform`                | string  |                                        |
@@ -572,7 +573,7 @@ Access: Full, reaches a network.
 
 ### set_inbox_state
 
-**Update Inbox state.** Set shared Workspace read or archive state for the selected items. Returns updated in the structured result.
+**Update Inbox state.** Set shared Workspace read, archive or follow-up state for the selected items. Each field changes independently. Returns updated in the structured result.
 
 Access: Full.
 
@@ -581,6 +582,7 @@ Access: Full.
 | `ids` (required)          | string[] |             |
 | `workspace_id` (required) | string   |             |
 | `archived`                | boolean  |             |
+| `follow_up`               | boolean  |             |
 | `read`                    | boolean  |             |
 
 ### mark_inbox_read
@@ -594,6 +596,7 @@ Access: Full.
 | `workspace_id` (required) | string  |                                        |
 | `account_id`              | string  |                                        |
 | `archived`                | boolean |                                        |
+| `follow_up_only`          | boolean |                                        |
 | `kind`                    | string  | One of `comment`, `mention`, `review`. |
 | `platform`                | string  |                                        |
 | `post_id`                 | string  | Only items on this post.               |

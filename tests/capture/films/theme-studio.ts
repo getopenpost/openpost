@@ -4,7 +4,7 @@ import { expect } from "@playwright/test";
 import { authenticatePage, createWorkspace, registerUser } from "../../app/helpers";
 import type { FilmScript } from "../films.spec";
 
-// Theme Studio launch clip for X and LinkedIn, about 30 seconds.
+// Theme Studio launch clip for X and LinkedIn, under 30 seconds.
 export const themeStudio: FilmScript = {
   name: "theme-studio",
   async setup({ page, request }) {
@@ -44,13 +44,20 @@ export const themeStudio: FilmScript = {
     await film.say("Every screen updates live, as you shape it.");
     await film.click(page.getByRole("radio", { name: "Light", exact: true }), { settle: 450 });
     await film.click(page.getByRole("radio", { name: "Cream", exact: true }), { settle: 450 });
-    await film.click(page.getByRole("button", { name: "#7c3aed", exact: true }), { settle: 300 });
     await film.finishLine();
 
-    await film.say("Fine-tune goes deeper. Slide the accent hue,");
+    const style = (name: string) => page.getByRole("radio", { name, exact: true });
+    await film.say("Switch the whole look, from soft, to sharp, to editorial.");
+    await film.click(style("Soft"), { settle: 900 });
+    await film.click(style("Sharp"), { settle: 900 });
+    await film.click(style("Editorial"), { settle: 900 });
+    await film.finishLine();
+    await film.click(style("Dithered"), { settle: 500 });
+
+    await film.say("Then fine-tune it. Slide the accent hue,");
     await film.click(page.getByRole("tab", { name: "Fine-tune", exact: true }), { settle: 300 });
     const hue = page.getByRole("slider", { name: "Accent hue", exact: true });
-    await film.drag(hue, await film.point(hue.locator("xpath=.."), { x: 0.42, y: 0.5 }), {
+    await film.drag(hue, await film.point(hue.locator("xpath=.."), { x: 0.8, y: 0.5 }), {
       ms: 1800,
       settle: 300,
     });

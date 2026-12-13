@@ -68,13 +68,13 @@ func TestInboxEngagementReadAcknowledgesOnlyMatchingItems(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, count)
 	read := false
-	require.NoError(t, s.SetEngagementState(ctx, actor, "w", []string{"second"}, &read, nil))
+	require.NoError(t, s.SetEngagementState(ctx, actor, "w", []string{"second"}, StateChange{Read: &read}))
 	page, err := bell.List(ctx, actor.UserID, "w", "", "", 10)
 	require.NoError(t, err)
 	require.Equal(t, 1, page.UnreadCount)
 
 	read = true
-	require.NoError(t, s.SetEngagementState(ctx, actor, "w", []string{"second"}, &read, nil))
+	require.NoError(t, s.SetEngagementState(ctx, actor, "w", []string{"second"}, StateChange{Read: &read}))
 	page, err = bell.List(ctx, actor.UserID, "w", "", "", 10)
 	require.NoError(t, err)
 	require.Zero(t, page.UnreadCount)

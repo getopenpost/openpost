@@ -21,6 +21,7 @@
 		accounts,
 		platformOptions,
 		postFiltered,
+		followUp,
 		children
 	}: {
 		active: ComponentProps<typeof CommunicationsNavigation>['active'];
@@ -29,6 +30,8 @@
 		accounts: SocialAccount[];
 		platformOptions: string[];
 		postFiltered?: boolean;
+		/** Engagement only: the view of items flagged for follow-up. */
+		followUp?: { active: boolean; onchange: (active: boolean) => void };
 		children?: Snippet;
 	} = $props();
 
@@ -61,6 +64,22 @@
 				unreadOnly={filters.unreadOnly}
 				onchange={(unreadOnly) => update({ unreadOnly })}
 			/>
+			{#if followUp}
+				<Button
+					variant="outline"
+					class={[
+						'h-11 max-sm:min-w-11 max-sm:px-3 sm:h-9',
+						followUp.active && 'border-primary/40 bg-primary/10 text-primary hover:bg-primary/15'
+					]}
+					title={m.engagement_follow_up_filter()}
+					aria-pressed={followUp.active}
+					data-testid="inbox-follow-up-filter"
+					onclick={() => followUp.onchange(!followUp.active)}
+				>
+					<ThemeIcon role="time" class="size-4" />
+					<span class="max-[360px]:sr-only">{m.engagement_follow_up_filter()}</span>
+				</Button>
+			{/if}
 			<Popover.Root>
 				<Popover.Trigger>
 					{#snippet child({ props })}

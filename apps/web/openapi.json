@@ -8145,6 +8145,10 @@
 						"format": "date-time",
 						"type": "string"
 					},
+					"follow_up_at": {
+						"format": "date-time",
+						"type": "string"
+					},
 					"hidden": {
 						"type": "boolean"
 					},
@@ -13306,6 +13310,10 @@
 						"type": "string"
 					},
 					"archived": {
+						"type": "boolean"
+					},
+					"follow_up_only": {
+						"description": "Limit to items flagged for follow-up, as in list-engagement",
 						"type": "boolean"
 					},
 					"kind": {
@@ -23151,6 +23159,10 @@
 						"type": "string"
 					},
 					"archived": {
+						"type": "boolean"
+					},
+					"follow_up": {
+						"description": "Flag or clear follow-up for the Workspace, independently of read and archive state",
 						"type": "boolean"
 					},
 					"ids": {
@@ -43644,6 +43656,16 @@
 						"in": "query",
 						"name": "unread_only",
 						"schema": {
+							"type": "boolean"
+						}
+					},
+					{
+						"description": "Only items flagged for follow-up",
+						"explode": false,
+						"in": "query",
+						"name": "follow_up_only",
+						"schema": {
+							"description": "Only items flagged for follow-up",
 							"type": "boolean"
 						}
 					},

@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
 	confinedApproverRedirect,
 	isConfinedApprover,
+	isMoreNavigationRoute,
+	isNavigationItemActive,
 	isNavigationItemAvailable,
+	overviewNavigation,
 	primaryNavigation
 } from './app-navigation.ts';
 
@@ -43,6 +46,7 @@ const everythingButReview = [
 	'publications',
 	'communications',
 	'analytics',
+	'links',
 	'ideate',
 	'studio',
 	'media',
@@ -103,6 +107,8 @@ describe('review-only approver access', () => {
 			['/inbox/messages', null],
 			['/grow', null],
 			['/analytics', null],
+			['/analytics/links', null],
+			['/analytics/links/clicks', null],
 			['/ideate', null],
 			['/studio', null],
 			['/image-editor/abc', null],
@@ -130,5 +136,30 @@ describe('review-only approver access', () => {
 			expect(confinedApproverRedirect(workspace, '/media', null)).toBeNull();
 			expect(confinedApproverRedirect(workspace, '/settings', 'general')).toBeNull();
 		}
+	});
+});
+
+describe('Links destination', () => {
+	function activeIDs(pathname: string) {
+		return primaryNavigation
+			.filter((item) => isNavigationItemActive(item, pathname))
+			.map((item) => item.id);
+	}
+
+	it('sits directly below Analytics on the desktop sidebar', () => {
+		const ids = overviewNavigation.map((item) => item.id);
+		expect(ids.indexOf('links')).toBe(ids.indexOf('analytics') + 1);
+	});
+
+	it('selects exactly one destination across analytics and link routes', () => {
+		expect(activeIDs('/analytics')).toEqual(['analytics']);
+		expect(activeIDs('/analytics/links')).toEqual(['links']);
+		expect(activeIDs('/analytics/links/clicks')).toEqual(['links']);
+		expect(activeIDs('/analytics/links/link-1')).toEqual(['links']);
+		expect(activeIDs('/analytics/linksmith')).toEqual(['analytics']);
+	});
+
+	it('keeps Links in the phone More menu', () => {
+		expect(isMoreNavigationRoute('/analytics/links')).toBe(true);
 	});
 });

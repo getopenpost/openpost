@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { toUserMessage } from '#lib/errors.ts';
+	import { page } from '$app/state';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import WorkspaceZernioSettings from './settings/WorkspaceZernioSettings.svelte';
 	import { onDestroy } from 'svelte';
 	import { auth, type AuthIdentityToken } from '#lib/stores/auth.ts';
 	import type { components } from '#lib/api/types.js';
@@ -77,7 +80,9 @@
 		SETTINGS_INITIAL_LOAD_PARTICIPANT.instanceConfiguration
 	);
 	$effect(() => reportInitialLoad(active && !loaded && !error && (!loadAttempted || loading)));
-	let activeSection = $state<SectionID>('accounts');
+	let activeSection = $state<SectionID>(
+		page.url.searchParams.get('section') === 'provider-apps' ? 'provider-apps' : 'accounts'
+	);
 	let response = $state<SettingsResponse | null>(null);
 	let settings = $state<Setting[]>([]);
 	let providerApps = $state<ProviderApp[]>([]);
@@ -741,6 +746,11 @@
 		{:else}
 			<section class="space-y-6">
 				<SectionHeader title={m.settings_configuration_provider_apps()} />
+				{#if $auth.user?.is_admin && workspaceCtx.currentWorkspace?.role === 'admin'}
+					{#key workspaceCtx.currentWorkspace.id}
+						<WorkspaceZernioSettings workspace={workspaceCtx.currentWorkspace} />
+					{/key}
+				{/if}
 				<InlineNotice tone="info">
 					{m.settings_configuration_provider_restart_note()}
 				</InlineNotice>

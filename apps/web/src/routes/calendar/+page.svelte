@@ -33,7 +33,12 @@
 		publicationTentativeOccurrence
 	} from '#lib/publication-calendar.ts';
 	import { draftDrag } from '#lib/calendar/draft-drag.svelte.ts';
-	import { canDropDraft, defaultDraftTime, DRAFT_DRAG_TYPE } from '#lib/calendar/draft-plan.ts';
+	import {
+		canDropDraft,
+		defaultDraftTime,
+		draftScheduleAt,
+		DRAFT_DRAG_TYPE
+	} from '#lib/calendar/draft-plan.ts';
 	import { planDraft } from '#lib/calendar/plan-draft.ts';
 	import { calendarReviewMarker, type CalendarReviewMarker } from '#lib/calendar/review-marker.ts';
 	import CalendarDragOverlay from '#lib/calendar/calendar-drag-overlay.svelte';
@@ -923,13 +928,15 @@
 			: '';
 		const time =
 			targetTime || defaultDraftTime(day.key, clock.date.toString(), clock.minutes, currentTime);
-		const scheduledAt = time
-			? workspaceScheduleToISO(calendarDate(day.date), time, viewerTimeZone)
-			: undefined;
-		if (!scheduledAt || !isFutureSchedule(scheduledAt)) {
-			errorMessage = m.calendar_past_date();
+		const resolved = draftScheduleAt(calendarDate(day.date), time, viewerTimeZone);
+		if ('error' in resolved) {
+			errorMessage =
+				resolved.error === 'nonexistent'
+					? m.compose_invalid_timezone_time()
+					: m.calendar_past_date();
 			return;
 		}
+		const { scheduledAt } = resolved;
 		const sequence = ++rescheduleSequence;
 		const startLoadKey = loadKey;
 		reschedulingKey = `publication:${draft.id}`;
@@ -1143,7 +1150,7 @@
 					invalidate: [
 						{
 							queryKey: openPostQueryKeys.publications.list(view.workspaceID),
-							refetchType: 'none'
+							refetchType: item.tentative ? 'active' : 'none'
 						}
 					]
 				});
@@ -1505,11 +1512,13 @@
 				<div class="flex w-full flex-wrap items-center gap-2">
 					<PublicationViewSwitch view="calendar" />
 					<div class="ms-auto flex flex-wrap items-center justify-end gap-1">
-						{#if canPlan}
+						{#if canPlan && workspaceCtx.settingsReady}
 							{#key viewerWorkspaceId}<Undated
 									{collection}
 									workspaceId={viewerWorkspaceId}
 									today={workspaceTodayKey}
+									timeZone={viewerTimeZone}
+									selectedDate={selectedCompactDateKey}
 								/>{/key}
 						{/if}
 						<Popover.Root>
@@ -1820,7 +1829,9 @@
 						>
 							<ThemeIcon role="chevron-right" class="size-4" />
 						</Button>
-						<Button variant="outline" size="sm" onclick={goToToday}>{m.common_today()}</Button>
+						<Button variant="outline" size="sm" class="ms-1" onclick={goToToday}
+							>{m.common_today()}</Button
+						>
 					</div>
 					<div class="flex items-center gap-2 sm:ms-auto">
 						{#if workspaceCtx.currentWorkspace?.role === 'admin'}
@@ -1848,7 +1859,7 @@
 									'h-7 px-2.5',
 									viewMode === 'month'
 										? 'bg-background font-medium text-foreground shadow-xs hover:bg-background'
-										: 'text-muted-foreground'
+										: 'text-muted-foreground hover:text-foreground'
 								)}
 								aria-pressed={viewMode === 'month'}
 								onclick={() => changeView('month')}>{m.calendar_month_view()}</Button
@@ -1860,7 +1871,7 @@
 									'h-7 px-2.5',
 									viewMode === 'week'
 										? 'bg-background font-medium text-foreground shadow-xs hover:bg-background'
-										: 'text-muted-foreground'
+										: 'text-muted-foreground hover:text-foreground'
 								)}
 								aria-pressed={viewMode === 'week'}
 								onclick={() => changeView('week')}>{m.calendar_week_view()}</Button
@@ -2118,7 +2129,10 @@
 										{#if !isPastDay(day) && workspaceCtx.currentWorkspace?.can_edit}
 											<button
 												type="button"
-												class="ms-auto grid size-6 place-items-center rounded text-muted-foreground opacity-0 group-focus-within/day:opacity-100 group-hover/day:opacity-100 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:opacity-100"
+												class={cn(
+													'ms-auto grid size-6 place-items-center rounded text-muted-foreground opacity-0 group-focus-within/day:opacity-100 group-hover/day:opacity-100 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:opacity-100',
+													dropTargetKey === day.key && 'invisible'
+												)}
 												aria-label={`${m.common_create_post()} ${formatAgendaDate(day.date)}`}
 												onclick={() => createPostOnDate(day.date)}
 												><ThemeIcon role="add" class="size-4" /></button

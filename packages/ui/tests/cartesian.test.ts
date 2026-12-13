@@ -1,0 +1,98 @@
+import { describe, expect, test } from "vitest";
+import { labelAnchor, xLabelIndices } from "../src/lib/components/dither/cartesian.js";
+
+// Daily labels as the app formats them ("Dec 13"), ending on Dec 13, 2026.
+const dailyLabels = (days: number) =>
+  Array.from({ length: days }, (_, index) =>
+    new Date(Date.UTC(2026, 11, 13 - (days - 1 - index))).toLocaleDateString("en-US", {
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    }),
+  );
+
+// About 7px a character: 13px sans labels, as the web app sets them.
+const widthOf = (label: string) => label.length * 7;
+
+/** Shown labels' extents, drawn as the chart draws a point layout: first starts, last ends, the rest centre. */
+const extents = (labels: readonly string[], plotWidth: number, shown: ReadonlySet<number>) => {
+  const band = plotWidth / Math.max(1, labels.length - 1);
+  return [...shown]
+    .sort((a, b) => a - b)
+    .map((index) => {
+      const x = band * index;
+      const w = widthOf(labels[index] ?? "");
+      if (index === 0) return [x, x + w] as const;
+      if (index === labels.length - 1) return [x - w, x] as const;
+      return [x - w / 2, x + w / 2] as const;
+    });
+};
+
+const shownFor = (labels: readonly string[], plotWidth: number) =>
+  xLabelIndices({
+    count: labels.length,
+    layout: "point",
+    plotWidth,
+    widthOf: (index) => widthOf(labels[index] ?? ""),
+    xAt: (index) => (plotWidth / Math.max(1, labels.length - 1)) * index,
+  });
+
+describe("xLabelIndices", () => {
+  // 952 is the plot behind the reported Dec 8 / Dec 13 overlap; 270 to 340 are phone plots.
+  for (const days of [7, 30, 90, 365]) {
+    for (const plotWidth of [270, 300, 340, 600, 952, 1400]) {
+      test(`${days} days at ${plotWidth}px keeps first and last without overlap`, () => {
+        const labels = dailyLabels(days);
+        const shown = shownFor(labels, plotWidth);
+        expect(shown.has(0)).toBe(true);
+        expect(shown.has(days - 1)).toBe(true);
+        const boxes = extents(labels, plotWidth, shown);
+        for (let index = 1; index < boxes.length; index += 1) {
+          const left = boxes[index]?.[0] ?? 0;
+          const previousRight = boxes[index - 1]?.[1] ?? 0;
+          expect(left - previousRight).toBeGreaterThanOrEqual(4);
+        }
+      });
+    }
+  }
+
+  test("labels stay in an even rhythm when there is room", () => {
+    const labels = dailyLabels(90);
+    const shown = [...shownFor(labels, 952)].sort((a, b) => a - b);
+    expect(shown.slice(0, 4)).toEqual([0, 7, 14, 21]);
+  });
+
+  test("wider labels thin the rhythm instead of colliding", () => {
+    const plotWidth = 600;
+    const shown = xLabelIndices({
+      count: 30,
+      layout: "point",
+      plotWidth,
+      widthOf: () => 110,
+      xAt: (index) => (plotWidth / 29) * index,
+    });
+    const sorted = [...shown].sort((a, b) => a - b);
+    for (let index = 1; index < sorted.length; index += 1) {
+      const gap = (((sorted[index] ?? 0) - (sorted[index - 1] ?? 0)) * plotWidth) / 29;
+      expect(gap).toBeGreaterThanOrEqual(110);
+    }
+  });
+
+  test("hourly labels wider than their bars stay inside the plot on phones", () => {
+    expect(labelAnchor("band", 0, 24, 12, 55)).toBe("start");
+    expect(labelAnchor("band", 23, 24, 12, 55)).toBe("end");
+    expect(labelAnchor("band", 23, 24, 65, 55)).toBe("middle");
+  });
+
+  test("short band labels retain both endpoints", () => {
+    const shown = xLabelIndices({
+      count: 12,
+      layout: "band",
+      plotWidth: 300,
+      widthOf: () => 21,
+      xAt: (index) => 25 * (index + 0.5),
+    });
+    expect(shown.has(0)).toBe(true);
+    expect(shown.has(11)).toBe(true);
+  });
+});

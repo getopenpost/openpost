@@ -19,9 +19,16 @@
 	const destinations = $derived(
 		primaryNavigation.filter(
 			(item) =>
-				['analytics', 'ideate', 'studio', 'media', 'workflows', 'accounts', 'settings'].includes(
-					item.id
-				) && isNavigationItemAvailable(item, workspaceCtx.currentWorkspace)
+				[
+					'analytics',
+					'links',
+					'ideate',
+					'studio',
+					'media',
+					'workflows',
+					'accounts',
+					'settings'
+				].includes(item.id) && isNavigationItemAvailable(item, workspaceCtx.currentWorkspace)
 		)
 	);
 	const confined = $derived(isConfinedApprover(workspaceCtx.currentWorkspace));
@@ -31,6 +38,8 @@
 		switch (id) {
 			case 'analytics':
 				return 'analytics';
+			case 'links':
+				return 'link';
 			case 'ideate':
 				return 'sparkles';
 			case 'studio':
@@ -50,6 +59,8 @@
 		switch (id) {
 			case 'analytics':
 				return m.common_analytics();
+			case 'links':
+				return m.compose_ai_context_links();
 			case 'ideate':
 				return m.common_create();
 			case 'studio':
@@ -117,15 +128,6 @@
 			}}
 			><ThemeIcon role={itemIcon(item.id)} class="size-4" />{itemLabel(item.id)}</DropdownMenu.Item
 		>
-		{#if item.id === 'analytics'}
-			<DropdownMenu.Item
-				class="min-h-11 gap-3"
-				onclick={() => {
-					onNavigate();
-					goto(resolveAppPath('/analytics/links'));
-				}}><ThemeIcon role="link" class="size-4" />{m.compose_ai_context_links()}</DropdownMenu.Item
-			>
-		{/if}
 	{/each}
 	<DropdownMenu.Separator />
 	<DropdownMenu.Item

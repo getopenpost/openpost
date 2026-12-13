@@ -35,8 +35,7 @@ export async function planDraft(
 		reconcile: () => seedPublicationDetail(queryClient, data, draft.workspaceId),
 		invalidate: [
 			{
-				queryKey: openPostQueryKeys.publications.list(draft.workspaceId),
-				refetchType: 'none'
+				queryKey: openPostQueryKeys.publications.list(draft.workspaceId)
 			}
 		]
 	});

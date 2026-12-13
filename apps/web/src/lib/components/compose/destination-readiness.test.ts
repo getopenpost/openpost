@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
 	capabilityResolutionIsFresh,
 	capabilityResponseApplies,
-	hasUsableCapabilities
+	hasUsableCapabilities,
+	readinessNoticeMessages
 } from './capability-readiness';
 import type { components } from '#lib/api/types.js';
 import {
@@ -61,7 +62,50 @@ describe('capabilityResponseApplies', () => {
 	});
 
 	it('drops an answer for a state the user already changed', () => {
-		expect(capabilityResponseApplies({ ...base, currentSnapshot: '{"content":"ab"}' })).toBe(false);
+		expect(
+			capabilityResponseApplies({
+				...base,
+				currentSnapshot: '{"content":"ab"}'
+			})
+		).toBe(false);
+	});
+});
+
+describe('readinessNoticeMessages', () => {
+	const label = {
+		publishNow: (reason: string) => `Publish now: ${reason}`,
+		schedule: (reason: string) => `Schedule: ${reason}`
+	};
+	const reconnect = 'Reconnect this Bluesky account and approve the required access.';
+
+	it('says a blocker shared by both operations once', () => {
+		expect(
+			readinessNoticeMessages(
+				{ quiet: false, reason: reconnect },
+				{ quiet: false, reason: reconnect },
+				label
+			)
+		).toEqual([reconnect]);
+	});
+
+	it('names each operation when their blockers differ', () => {
+		expect(
+			readinessNoticeMessages(
+				{ quiet: false, reason: 'Needs approval.' },
+				{ quiet: false, reason: reconnect },
+				label
+			)
+		).toEqual(['Publish now: Needs approval.', `Schedule: ${reconnect}`]);
+	});
+
+	it('names the operation when only one is blocked', () => {
+		expect(
+			readinessNoticeMessages(
+				{ quiet: true, reason: '' },
+				{ quiet: false, reason: reconnect },
+				label
+			)
+		).toEqual([`Schedule: ${reconnect}`]);
 	});
 });
 

@@ -123,6 +123,8 @@
 				return 'check';
 			case 'analytics':
 				return 'analytics';
+			case 'links':
+				return 'link';
 			case 'ideate':
 				return 'sparkles';
 			case 'communications':
@@ -150,6 +152,8 @@
 				return m.nav_review();
 			case 'analytics':
 				return m.common_analytics();
+			case 'links':
+				return m.compose_ai_context_links();
 			case 'ideate':
 				return m.common_create();
 			case 'communications':

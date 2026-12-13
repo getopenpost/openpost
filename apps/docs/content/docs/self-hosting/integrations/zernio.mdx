@@ -33,7 +33,7 @@ Use either OpenPost or Docker Compose for this workspace.
 
 #### In OpenPost
 
-Open **Accounts → Set up Zernio** and enter the key. When you save, OpenPost encrypts it with `OPENPOST_ENCRYPTION_KEY`. You can set a different key in each workspace you administer.
+Open **Settings → Configuration → Provider apps → Set up Zernio** and enter the key. When you save, OpenPost encrypts it with `OPENPOST_ENCRYPTION_KEY`. You can set a different key in each workspace you administer.
 
 #### With Docker Compose
 
@@ -52,7 +52,7 @@ Recreate the container to load the settings.
 docker compose up -d --force-recreate openpost
 ```
 
-Open **Accounts → Manage Zernio**. When you save, the server key replaces any in-app key for that workspace. OpenPost stores only its fingerprint in the database.
+Open **Settings → Configuration → Provider apps → Manage Zernio**. When you save, the server key replaces any in-app key for that workspace. OpenPost stores only its fingerprint in the database.
 
 ### Choose a profile and allowed networks
 
@@ -135,13 +135,13 @@ Open **Accounts → ⋯ → Account details → Optional features** for each acc
 | **Inbox activity**                  | Google Business and Facebook                                                                                  | Read reviews and reply as the business. You can also remove your reply on Google Business.                                                      |
 | [Direct messages](/guides/messages) | Instagram, Facebook, WhatsApp Business, TikTok Business, X, Bluesky, Telegram and Slack                       | Read existing conversations and send text replies.                                                                                              |
 
-Allow the **analytics**, **engagement** or **messages** resource group on your key as needed. Read-only access to an optional resource lets you collect activity without sending replies. After changing permissions, save **Accounts → Manage Zernio** again to refresh access.
+Allow the **analytics**, **engagement** or **messages** resource group on your key as needed. Read-only access to an optional resource lets you collect activity without sending replies. After changing permissions, save **Settings → Configuration → Provider apps → Manage Zernio** again to refresh access.
 
 Instagram, Facebook and WhatsApp replies require an incoming message in the past 24 hours. [TikTok Business](https://docs.zernio.com/platforms/tiktok/inbox) has a 48-hour window and additional region and message limits. OpenPost does not start new conversations or send WhatsApp templates.
 
 ## Change or remove the key
 
-Open **Accounts → Manage Zernio** as the instance admin with workspace admin access. A replacement key must belong to the same Zernio user and workspace and cover the saved profile and every active account. Disconnect any accounts you want to drop first.
+Open **Settings → Configuration → Provider apps → Manage Zernio** as the instance admin with workspace admin access. A replacement key must belong to the same Zernio user and workspace and cover the saved profile and every active account. Disconnect any accounts you want to drop first.
 
 - **In OpenPost**, choose **Replace key**, enter the new key and choose **Save**. **Remove key** erases the key, disconnects all Zernio accounts and clears the allowed networks. The workspace keeps its profile. Members must authorize each account again after setup.
 - **With Docker Compose**, update the secret, recreate the containers and choose **Save** in **Manage Zernio**. OpenPost checks the new key before sign-in and delivery resume. To switch to an in-app key, remove the server settings, recreate the containers and save the replacement in OpenPost.

@@ -21,6 +21,7 @@
 		type MentionCandidate
 	} from '@openpost/platform-text/mentions';
 	import { firstComposerURL as accountTextURL } from './compose/composer-links';
+	import { readinessNoticeMessages } from './compose/capability-readiness';
 	import {
 		readLinkDraft,
 		linkChoice,
@@ -955,12 +956,20 @@
 		selectedAccounts.flatMap<TargetedComposerIssue>((account) => {
 			const provider = getPlatformKey(account.platform);
 			const targetLabel = accountContextLabel(account);
+			const readinessMessages = accountReadinessMessages(account);
+			const recoveryMessage = accountNeedsReconnect(account)
+				? accountReadiness(account, 'publish_immediate').action === 'reconnect'
+					? readinessMessages[0]
+					: readinessMessages.at(-1)
+				: undefined;
 			const runtimeMessages = uniqueIssueMessages([
 				configuredPollErrorForAccount(account),
-				...accountReadinessMessages(account)
+				...readinessMessages
 			]).map<TargetedComposerIssue>((message, index) => ({
 				id: `account-${account.id}-${index}-${message}`,
 				message,
+				recoveryHref:
+					message === recoveryMessage ? resolveAppPath(accountRecoveryHref(account.id)) : undefined,
 				accountId: account.id,
 				targetLabel,
 				provider
@@ -1972,15 +1981,36 @@
 		if (!capabilityResolver.capabilityReadinessKnown) return [];
 		const immediate = accountReadiness(account, 'publish_immediate');
 		const scheduled = accountReadiness(account, 'publish_scheduled');
-		return uniqueIssueMessages([
-			...(immediate.quiet
-				? []
-				: [m.compose_publish_now_readiness({ reason: readinessReason(account, immediate) })]),
+		return readinessNoticeMessages(
+			{
+				quiet: immediate.quiet,
+				reason: immediate.quiet ? '' : readinessReason(account, immediate)
+			},
+			{
+				quiet: scheduled.quiet,
+				reason: scheduled.quiet ? '' : readinessReason(account, scheduled)
+			},
+			{
+				publishNow: (reason) => m.compose_publish_now_readiness({ reason }),
+				schedule: (reason) => m.compose_schedule_readiness({ reason })
+			}
+		);
+	}
 
-			...(scheduled.quiet
-				? []
-				: [m.compose_schedule_readiness({ reason: readinessReason(account, scheduled) })])
-		]);
+	// Only offer reconnecting when readiness says reconnecting is the fix. Zernio accounts
+	// recover through their own connection check, which their message already names.
+	function accountNeedsReconnect(account: SocialAccount): boolean {
+		if (!capabilityResolver.capabilityReadinessKnown) return false;
+		if (account.publishing_backend === 'zernio') return false;
+		return (['publish_immediate', 'publish_scheduled'] as const).some(
+			(operation) => accountReadiness(account, operation).action === 'reconnect'
+		);
+	}
+
+	function accountRecoveryHref(accountID?: string): string {
+		return accountID
+			? `/settings?tab=accounts&account_id=${encodeURIComponent(accountID)}`
+			: '/settings?tab=accounts';
 	}
 
 	function operationReadinessBlocker(operation: DeliveryOperation): string {
@@ -5544,13 +5574,7 @@
 						const accountID = deliveryFeedback.find(
 							(rendition) => rendition.id === renditionID
 						)?.social_account_id;
-						return goto(
-							resolveAppPath(
-								accountID
-									? `/settings?tab=accounts&account_id=${encodeURIComponent(accountID)}`
-									: '/settings?tab=accounts'
-							)
-						);
+						return goto(resolveAppPath(accountRecoveryHref(accountID)));
 					}}
 					onCreateAnother={resetAfterDeliveryFeedback}
 				/>
@@ -5689,6 +5713,15 @@
 							{#each activeAccountIssues as issue (issue)}<li>{issue}</li>{/each}
 						</ul>
 						{#snippet actions()}
+							{#if accountNeedsReconnect(activeVariantAccount!)}
+								<Button
+									variant="ghost"
+									size="sm"
+									href={resolveAppPath(accountRecoveryHref(activeVariantAccount!.id))}
+									data-testid="composer-account-recovery"
+									>{m.compose_recovery_open_account()}</Button
+								>
+							{/if}
 							<Button
 								variant="ghost"
 								size="sm"

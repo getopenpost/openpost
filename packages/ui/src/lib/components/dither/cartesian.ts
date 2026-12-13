@@ -226,24 +226,70 @@ export const layoutPlot = ({
   return { band, plot, plotWidth, tickLabels, xAt, yAt };
 };
 
-/** Every `every`th label, plus the last; the one before the last drops when crowded. */
-export const xLabelIndices = (count: number, every: number) => {
-  const step = Math.max(1, every);
-  const shown = new Set<number>();
-  for (let index = 0; index < count; index += step) shown.add(index);
-  const last = count - 1;
-  if (last > 0 && !shown.has(last)) {
-    const previous = last - (last % step);
-    if (previous > 0 && last - previous < step * 0.7) shown.delete(previous);
-    shown.add(last);
-  }
-  return shown;
-};
-
-export const labelAnchor = (layout: "point" | "band", index: number, count: number) => {
-  if (layout === "band" || count === 1) return "middle";
+export const labelAnchor = (
+  layout: "point" | "band",
+  index: number,
+  count: number,
+  band: number,
+  width: number,
+) => {
+  if ((layout === "band" && width <= band) || count === 1) return "middle";
   if (index === 0) return "start";
   return index === count - 1 ? "end" : "middle";
+};
+
+/** The rendered estimate of an x label before it can be measured. */
+export const estimateLabelWidth = (label: string) => label.length * AXIS_FONT_WIDTH;
+
+const LABEL_GAP = 8;
+const LABEL_SPACING = 72;
+
+/**
+ * Which x labels to draw: an even rhythm spaced for the widest label, keeping
+ * the first and the last, and dropping any label whose box would touch its
+ * neighbour's. The SVG axes use the same physical coordinates in both directions.
+ */
+export const xLabelIndices = ({
+  count,
+  layout,
+  plotWidth,
+  widthOf,
+  xAt,
+}: {
+  count: number;
+  layout: "point" | "band";
+  plotWidth: number;
+  widthOf: (index: number) => number;
+  xAt: (index: number) => number;
+}) => {
+  const shown = new Set<number>();
+  if (count === 0) return shown;
+  const widths = Array.from({ length: count }, (_, index) => widthOf(index));
+  const spacing = Math.max(LABEL_SPACING, Math.max(...widths) + LABEL_GAP);
+  const every = Math.ceil(count / Math.max(1, Math.floor(plotWidth / spacing)));
+  const box = (index: number) => {
+    const x = xAt(index);
+    const width = widths[index] ?? 0;
+    const anchor = labelAnchor(layout, index, count, plotWidth / count, width);
+    if (anchor === "start") return { left: x, right: x + width };
+    if (anchor === "end") return { left: x - width, right: x };
+    return { left: x - width / 2, right: x + width / 2 };
+  };
+  const last = count - 1;
+  const lastBox = box(last);
+  let previous = box(0);
+  shown.add(0);
+  for (let index = every; index < last; index += every) {
+    const current = box(index);
+    if (current.left - previous.right < LABEL_GAP) continue;
+    if (lastBox.left - current.right < LABEL_GAP) break;
+    shown.add(index);
+    previous = current;
+  }
+  // When even the first and last would touch, the latest point keeps its label.
+  if (last > 0 && lastBox.left - box(0).right < LABEL_GAP) shown.delete(0);
+  shown.add(last);
+  return shown;
 };
 
 /** "Revenue and Costs" / "Revenue, Costs and Refunds". */

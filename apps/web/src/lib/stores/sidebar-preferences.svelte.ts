@@ -14,14 +14,16 @@ const landingStorageKey = 'openpost-landing';
 const composerSessionKey = 'openpost-composer-open';
 
 class SidebarPreferences {
-	draftsVisible = $state(browser && readLocalStorage(draftsStorageKey) === 'true');
+	#draftChoice = $state(browser ? readLocalStorage(draftsStorageKey) : null);
+	draftsVisible = $derived(this.#draftChoice === 'true');
+	draftsOnCalendar = $derived(this.#draftChoice !== 'false');
 	landing = $state<LandingPreference>(
 		browser && readLocalStorage(landingStorageKey) === 'compose' ? 'compose' : 'posts'
 	);
 	#composerRequested = false;
 
 	setDraftsVisible(visible: boolean) {
-		this.draftsVisible = visible;
+		this.#draftChoice = String(visible);
 		writeLocalStorage(draftsStorageKey, String(visible));
 	}
 

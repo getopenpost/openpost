@@ -1,5 +1,6 @@
 <script lang="ts">
 	import TruncatedText from '#lib/components/truncated-text.svelte';
+	import { getLocaleTag } from '#lib/i18n.ts';
 	import { formatRelativeTime } from '#lib/format-relative-time.ts';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -39,6 +40,9 @@
 	import ObjectMenuEntries, {
 		type ObjectMenuEntry
 	} from '#lib/components/object-menu-entries.svelte';
+	import PlanDraftDialog from '#lib/calendar/plan-draft-dialog.svelte';
+	import { draftDrag } from '#lib/calendar/draft-drag.svelte.ts';
+	import { DRAFT_DRAG_TYPE, type PlannableDraft } from '#lib/calendar/draft-plan.ts';
 
 	let { onNavigate }: { onNavigate: (href: string) => void } = $props();
 
@@ -52,6 +56,7 @@
 		postCount: number;
 		hasMedia: boolean;
 		createdAt: string;
+		scheduledAt: string;
 	};
 
 	let drafts = $state.raw<PlannerDraft[]>([]);
@@ -75,6 +80,39 @@
 	}
 	/** One id at a time: opened from Shift+F10 / the ContextMenu key on a focused row. */
 	let draftMenuOpenId = $state('');
+	let planDialogOpen = $state(false);
+	let draftToPlan = $state<PlannableDraft | null>(null);
+	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
+	const canPlanDrafts = $derived(
+		Boolean(workspaceCtx.currentWorkspace?.can_edit) &&
+			workspaceCtx.settingsWorkspaceID === workspaceId
+	);
+	const planTimeZone = $derived(
+		workspaceCtx.settingsWorkspaceID === workspaceId
+			? workspaceCtx.settings.timezone || 'UTC'
+			: 'UTC'
+	);
+
+	function plannableDraft(draft: PlannerDraft): PlannableDraft {
+		return {
+			id: draft.id,
+			workspaceId,
+			revision: draft.revision,
+			title: draft.title,
+			scheduledAt: draft.scheduledAt
+		};
+	}
+
+	function startDraftDrag(event: DragEvent, draft: PlannerDraft) {
+		if (!canPlanDrafts || !event.dataTransfer) return;
+		draftDrag.current = plannableDraft(draft);
+		event.dataTransfer.setData(DRAFT_DRAG_TYPE, draft.id);
+		event.dataTransfer.effectAllowed = 'move';
+	}
+
+	function endDraftDrag() {
+		draftDrag.current = null;
+	}
 
 	function draftMenuEntries(draft: PlannerDraft): ObjectMenuEntry[] {
 		return [
@@ -85,6 +123,20 @@
 				icon: 'file',
 				run: () => onNavigate(draft.href)
 			},
+			...(canPlanDrafts
+				? [
+						{
+							kind: 'item' as const,
+							id: 'plan',
+							label: m.calendar_plan_draft_action(),
+							icon: 'calendar' as const,
+							run: () => {
+								draftToPlan = plannableDraft(draft);
+								planDialogOpen = true;
+							}
+						}
+					]
+				: []),
 			{ kind: 'separator', id: 'delete-separator' },
 			{
 				kind: 'item',
@@ -105,9 +157,10 @@
 		draftMenuOpenId = draft.id;
 	}
 
-	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 	$effect(() => {
 		const currentWorkspaceId = workspaceId;
+		draftDrag.current = null;
+		planDialogOpen = false;
 		untrack(() => void loadDrafts(currentWorkspaceId));
 	});
 
@@ -196,7 +249,8 @@
 			hasMedia:
 				(publication.media?.length ?? 0) > 0 ||
 				segments.some((segment) => (segment.media?.length ?? 0) > 0),
-			createdAt: publication.created_at
+			createdAt: publication.created_at,
+			scheduledAt: publication.scheduled_at ?? ''
 		};
 	}
 
@@ -354,6 +408,9 @@
 											onpointerdown={() => prefetchDraftComposerData(draft.id, workspaceId)}
 											onfocus={() => prefetchDraftComposerData(draft.id, workspaceId)}
 											onkeydown={(event) => openDraftMenuFromKeyboard(event, draft)}
+											draggable={canPlanDrafts ? 'true' : undefined}
+											ondragstart={(event) => startDraftDrag(event, draft)}
+											ondragend={endDraftDrag}
 											aria-label={m.sidebar_resume_draft({ title: draft.title })}
 											aria-current={activeDraft ? 'page' : undefined}
 										>
@@ -366,7 +423,18 @@
 												<span
 													class="flex items-center gap-1 text-xs leading-4 text-sidebar-foreground/70"
 												>
-													<span>{formatRelativeTime(draft.createdAt)}</span>
+													{#if draft.scheduledAt}
+														<ThemeIcon role="calendar" class="size-3 shrink-0" />
+														<time datetime={draft.scheduledAt}
+															>{new Date(draft.scheduledAt).toLocaleString(getLocaleTag(), {
+																month: 'short',
+																day: 'numeric',
+																hour: 'numeric',
+																minute: '2-digit',
+																timeZone: planTimeZone
+															})}</time
+														>
+													{:else}<span>{formatRelativeTime(draft.createdAt)}</span>{/if}
 													{#if draft.isThread}
 														<span aria-hidden="true">·</span>
 														<span>{m.sidebar_thread_count({ count: draft.postCount })}</span>
@@ -404,6 +472,8 @@
 		</section>
 	</div>
 {/if}
+
+<PlanDraftDialog bind:open={planDialogOpen} draft={draftToPlan} timeZone={planTimeZone} />
 
 <DestructiveConfirmDialog
 	bind:open={deleteDraftDialogOpen}

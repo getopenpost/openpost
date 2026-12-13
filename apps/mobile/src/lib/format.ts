@@ -175,7 +175,7 @@ export function formatDateTime(iso: string | null | undefined): string {
  * When a publication counts on the calendar, using the same status-to-field
  * rule as the web owner `publicationCalendarOccurrence` in
  * `apps/web/src/lib/publication-calendar.ts` (separate bundle, so this is an
- * adapter, not an import): scheduled/publishing use the authored
+ * adapter, not an import): dated drafts and scheduled/publishing use the authored
  * `scheduled_at`; published prefers `actual_run_at`; every other status has
  * no occurrence. Keep the two in sync when statuses change.
  */
@@ -201,7 +201,7 @@ function occurrenceIso(pub: {
 }): string | null {
   // Planned views retain the authored schedule; queued dispatch may be
   // randomized, so actual_run_at is never used for scheduled/publishing.
-  if (pub.status === "scheduled" || pub.status === "publishing") {
+  if (pub.status === "draft" || pub.status === "scheduled" || pub.status === "publishing") {
     return pub.scheduled_at || null;
   }
   if (pub.status === "published") {

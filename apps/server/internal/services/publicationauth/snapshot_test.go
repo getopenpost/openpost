@@ -127,8 +127,9 @@ func TestBatchedSnapshotsKeepRecordedHashesWithBoundedQueries(t *testing.T) {
 		require.Equal(t, want, reviewed[index], renditionID)
 	}
 	// Rendition list, publication, renditions, accounts, segments, legacy
-	// media, segment media and setting media: independent of segment count.
-	require.LessOrEqual(t, counter.count.Load(), int64(8))
+	// media, segment media, tracked sources and setting media: independent of
+	// segment count.
+	require.LessOrEqual(t, counter.count.Load(), int64(9))
 
 	counter.count.Store(0)
 	_, receipts, err := publicationauth.CreateBatch(ctx, db, publicationauth.BatchInput{

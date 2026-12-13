@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
+	"github.com/openpost/backend/internal/services/publicationtracking"
 	"github.com/openpost/backend/internal/textutil"
 )
 
@@ -169,6 +170,9 @@ func (s *Service) requireProviderWriteReadiness(ctx context.Context, scope provi
 	}
 	if authorization.PublicationID != "" {
 		if err := publicationauth.RequireReview(ctx, s.db, authorization.PublicationID); err != nil {
+			return err
+		}
+		if err := publicationtracking.Require(ctx, s.db, authorization.PublicationID, authorization.RenditionID); err != nil {
 			return err
 		}
 	}

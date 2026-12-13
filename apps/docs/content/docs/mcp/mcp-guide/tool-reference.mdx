@@ -18,6 +18,7 @@ Assistants discover the exact input schema from the server, so this page is for 
 | [Delivery and results](#delivery-and-results)                      | 5     |
 | [Comments and Inbox](#comments-and-inbox)                          | 10    |
 | [Media](#media)                                                    | 7     |
+| [Tracked links](#tracked-links)                                    | 6     |
 | [Editor sessions and projects](#editor-sessions-and-projects)      | 12    |
 | [Video editing](#video-editing)                                    | 10    |
 | [Source media analysis](#source-media-analysis)                    | 13    |
@@ -760,6 +761,105 @@ Access: Full.
 | `confirm` (required)  | boolean | Explicit confirmation that the media may be moved to Trash. Pass confirm=true on the second call.                                                                       |
 | `media_id` (required) | string  | Media ID returned by list_media.                                                                                                                                        |
 | `idempotency_key`     | string  | Optional replay key scoped to the caller, workspace, and operation. Repeating a call with the same key returns the stored result instead of running the mutation again. |
+
+## Tracked links
+
+Create short links, connect a domain, download QR codes and read click reports for a workspace or post.
+
+| Tool                                            | Access                  | What it does                                                                                                   |
+| ----------------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
+| [`list_tracked_links`](#list_tracked_links)     | Read                    | Read saved tracked links with their 30-day clicks, link domains, the default domain and the monthly allowance. |
+| [`create_tracked_links`](#create_tracked_links) | Full                    | Create 1 to 100 tracked links, or none if any is invalid.                                                      |
+| [`update_tracked_link`](#update_tracked_link)   | Full                    | Replace every editable field of a link.                                                                        |
+| [`get_tracked_link_qr`](#get_tracked_link_qr)   | Read                    | Return a QR code for a tracked link's short URL.                                                               |
+| [`get_link_report`](#get_link_report)           | Read                    | Read stored clicks for the Workspace, one link or one post.                                                    |
+| [`manage_link_domain`](#manage_link_domain)     | Full, reaches a network | Add, verify, choose as default or disable a branded link domain.                                               |
+
+### list_tracked_links
+
+**List tracked links.** Read saved tracked links with their 30-day clicks, link domains, the default domain and the monthly allowance. Continue by raising offset until it reaches total. Returns structured operation data in the structured result.
+
+Access: Read.
+
+| Argument                  | Type    | Description                                           |
+| ------------------------- | ------- | ----------------------------------------------------- |
+| `workspace_id` (required) | string  |                                                       |
+| `limit`                   | integer |                                                       |
+| `offset`                  | integer |                                                       |
+| `q`                       | string  | Match title, campaign, tag, destination or short URL. |
+
+### create_tracked_links
+
+**Create tracked links.** Create 1 to 100 tracked links, or none if any is invalid. Returns links in request order. Destinations are kept exactly as given, so add UTM parameters yourself. Creating a link never changes a post: put the returned short_url in the post text to use it. Repeat request_id with the same links to retry safely.
+
+Access: Full.
+
+| Argument                  | Type     | Description                                                       |
+| ------------------------- | -------- | ----------------------------------------------------------------- |
+| `links` (required)        | object[] |                                                                   |
+| `request_id` (required)   | string   | Stable ID for this exact batch. A retry returns the first result. |
+| `workspace_id` (required) | string   |                                                                   |
+
+### update_tracked_link
+
+**Update a tracked link.** Replace every editable field of a link. Read the link first and send back the fields to keep, because an omitted field is cleared. Use status to pause, archive or resume. A locked link keeps its destinations. Its domain and slug never change. Returns the saved link.
+
+Access: Full.
+
+| Argument                  | Type     | Description                                                       |
+| ------------------------- | -------- | ----------------------------------------------------------------- |
+| `destination` (required)  | string   | Public HTTP or HTTPS URL, kept exactly as given                   |
+| `link_id` (required)      | string   | ID from list_tracked_links.                                       |
+| `revision` (required)     | integer  | Revision the edit was based on                                    |
+| `status` (required)       | string   | One of `active`, `paused`, `archived`.                            |
+| `workspace_id` (required) | string   |                                                                   |
+| `campaign`                | string   |                                                                   |
+| `domain`                  | string   | Active hostname. Defaults to the Workspace default when creating  |
+| `expires_at`              | string   | RFC 3339 time after which the link stops redirecting              |
+| `next_destination`        | string   | Destination used from switch_at                                   |
+| `slug`                    | string   | Custom path on the Workspace's own domain. Generated when omitted |
+| `switch_at`               | string   | RFC 3339 time when next_destination takes over                    |
+| `tags`                    | string[] |                                                                   |
+| `targets`                 | object[] | Two or more weighted destinations. Omit for a single destination  |
+| `title`                   | string   |                                                                   |
+
+### get_tracked_link_qr
+
+**Get a link QR code.** Return a QR code for a tracked link's short URL. PNG is returned as an image, SVG as markup.
+
+Access: Read.
+
+| Argument                  | Type   | Description                 |
+| ------------------------- | ------ | --------------------------- |
+| `link_id` (required)      | string | ID from list_tracked_links. |
+| `workspace_id` (required) | string |                             |
+| `format`                  | string | One of `png`, `svg`.        |
+
+### get_link_report
+
+**Get link clicks.** Read stored clicks for the Workspace, one link or one post. Breakdowns cover at most 30 days; longer ranges return daily totals. A placement marked shared uses a link that also appears elsewhere, so do not credit its clicks to that post. partial means some clicks were not counted.
+
+Access: Read.
+
+| Argument                  | Type    | Description                                                |
+| ------------------------- | ------- | ---------------------------------------------------------- |
+| `workspace_id` (required) | string  |                                                            |
+| `days`                    | integer | Defaults to 30.                                            |
+| `link_id`                 | string  | Only this link. Do not combine with post_id.               |
+| `post_id`                 | string  | Only links used by this post. Do not combine with link_id. |
+
+### manage_link_domain
+
+**Manage a link domain.** Add, verify, choose as default or disable a branded link domain. Requires Workspace admin access. After add, create the returned challenge as a TXT record at \_openpost.&lt;hostname&gt; and point a CNAME at the cname from list_tracked_links, then verify. Disabling stops every link on the domain at once and needs confirm=true.
+
+Access: Full, reaches a network.
+
+| Argument                  | Type    | Description                                   |
+| ------------------------- | ------- | --------------------------------------------- |
+| `action` (required)       | string  | One of `add`, `verify`, `default`, `disable`. |
+| `hostname` (required)     | string  |                                               |
+| `workspace_id` (required) | string  |                                               |
+| `confirm`                 | boolean | Must be true to disable a domain.             |
 
 ## Editor sessions and projects
 

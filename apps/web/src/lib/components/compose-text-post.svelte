@@ -224,7 +224,7 @@
 	import ComposerPreview from '#lib/components/composer-preview.svelte';
 	import { openPreviewWindow, type PreviewWindowSession } from '#lib/preview-window.ts';
 	import { uploadMediaFile } from '#lib/media-upload-client.ts';
-	import { firstComposerURL } from './compose/composer-links';
+	import { composerURLs, firstComposerURL } from './compose/composer-links';
 	import {
 		presentProviderReadiness,
 		type ProviderReadinessOperation,
@@ -232,6 +232,15 @@
 	} from '#lib/provider-readiness.ts';
 	import { hasUnsettledPasteMediaUploads } from '#lib/composer/media-queue.ts';
 	import { ComposerTextShortening } from './compose/text-shortening.svelte';
+	import { ComposerLinkTracking } from './compose/link-tracking.svelte';
+	import TrackedLinksButton from './compose/tracked-links-button.svelte';
+	import {
+		linkRanges,
+		projectTrackedLinks,
+		readTrackedLinks,
+		remapTrackedLinks,
+		validTrackedLinks
+	} from './compose/tracked-links';
 	import { ComposerMedia } from './compose/media.svelte';
 	import { ComposerEditorHandoff } from './compose/editor-handoff.svelte';
 	import { ComposerCapabilityResolver } from './compose/capability-resolver.svelte';
@@ -1214,6 +1223,7 @@
 			}
 			if (nextWorkspaceId !== selectedWorkspaceId) {
 				composerMedia.pasteMediaUploadQueue.reset();
+				linkTracking.reset();
 				selectedWorkspaceId = nextWorkspaceId;
 				variants = new Map();
 				activeVariantAccountId = null;
@@ -1452,12 +1462,12 @@
 		);
 	}
 
-	function pollProjection(post: PostItem, account: SocialAccount) {
+	function pollProjection(post: PostItem, account: SocialAccount, tracked = true) {
 		return resolvePollPreview(
 			post.poll,
 			account.id,
 			visibleSettings(account),
-			destinationText(post, account),
+			destinationPostText(post, account, tracked).body,
 			segmentSettingsByPost[post.key]?.[account.id] ?? {}
 		);
 	}
@@ -1560,7 +1570,7 @@
 					post.link,
 					account.id,
 					getPlatformKey(account.platform),
-					getVariantContent(account.id, post.key) ?? post.content,
+					outgoingBody(post, account),
 					{ ...settingsForAccount(account), ...projection.settings },
 					mediaIds.length
 				),
@@ -1629,7 +1639,7 @@
 					posts[0].link,
 					account.id,
 					getPlatformKey(account.platform),
-					authoredJoinedBody(account),
+					outgoingJoinedBody(account),
 					{ ...settingsForAccount(account), ...projection.settings },
 					segments.reduce((count, segment) => count + segment.media.length, 0)
 				)
@@ -2404,6 +2414,7 @@
 
 	async function initializeNewComposer(resolveAfter = true) {
 		composerMedia.pasteMediaUploadQueue.reset();
+		linkTracking.reset();
 		clearAutoSaveTimer();
 		ai.generationUndo = null;
 		ai.latestGenerationUndo = null;
@@ -2457,6 +2468,7 @@
 			draft: publicationDraft(publication)
 		});
 		composerMedia.pasteMediaUploadQueue.reset();
+		linkTracking.reset();
 		clearAutoSaveTimer();
 		ai.generationUndo = null;
 		ai.latestGenerationUndo = null;
@@ -2482,6 +2494,7 @@
 			mentions: readMentionMetadata(segment.body, segment.settings?.mentions),
 			poll: readSharedPoll(segment.settings),
 			link: readLinkDraft(segment.settings),
+			trackedLinks: readTrackedLinks(segment.settings),
 			mediaIds: (segment.media ?? []).map((media) => media.id)
 		}));
 		if (posts.length === 0) {
@@ -2665,6 +2678,7 @@
 	});
 
 	function invalidatePendingComposerRequests() {
+		linkTracking.reset();
 		composerMedia.invalidateImagePreparation();
 		workspaceRequestSequence++;
 		accountRequestSequence++;
@@ -2967,6 +2981,7 @@
 			posts.some((post) => post.mediaIds.length > 0)
 		);
 		composerMedia.pasteMediaUploadQueue.reset();
+		linkTracking.reset();
 		unsubscribeComposerSession?.();
 		unsubscribeComposerSession = null;
 		composerSession = null;
@@ -3389,6 +3404,12 @@
 				...existing,
 				content: segment.content,
 				mentions: undefined,
+				trackedLinks: remapTrackedLinks(
+					existing.content,
+					segment.content,
+					existing.trackedLinks,
+					(id) => getVariantContent(id, existing.key) === null
+				),
 				mediaIds: segment.mediaIds
 			};
 		});
@@ -3535,6 +3556,7 @@
 				{ immediate: true }
 			);
 			composerMedia.pasteMediaUploadQueue.reset();
+			linkTracking.reset();
 			posts = [makeEmptyPost()];
 			activePostIndex = 0;
 			publicationId = '';
@@ -3975,6 +3997,7 @@
 		const newVariants = new SvelteMap(variants);
 		const postKey = posts[index]?.key;
 		if (!postKey) return;
+		const previousContent = getVariantContent(accountId, postKey) ?? posts[index].content;
 		const current = {
 			...normalizeVariantRecord(newVariants.get(accountId), posts),
 			[postKey]: {
@@ -3995,7 +4018,36 @@
 		};
 		newVariants.set(accountId, current);
 		variants = newVariants;
+		moveAccountLinks(accountId, postKey, previousContent, value);
+		linkTracking.textChanged(postKey, accountId, previousContent, value);
 		scheduleAutoSave();
+	}
+
+	function moveAccountLinks(accountId: string, postKey: string, before: string, after: string) {
+		const post = posts.find((item) => item.key === postKey);
+		if (before === after || !post?.trackedLinks?.some((link) => link.account_id === accountId))
+			return;
+		posts = posts.map((item) =>
+			item.key === postKey
+				? {
+						...item,
+						trackedLinks: remapTrackedLinks(
+							before,
+							after,
+							item.trackedLinks,
+							(id) => id === accountId
+						)
+					}
+				: item
+		);
+	}
+
+	/** Follows the account's URLs back into the shared text before its own version goes. */
+	function returnLinksToSharedText(accountId: string) {
+		for (const { key, content } of posts) {
+			const own = getVariantContent(accountId, key);
+			if (own !== null) moveAccountLinks(accountId, key, own, content);
+		}
 	}
 
 	function activateVariantTab(accountId: string | null) {
@@ -4046,6 +4098,7 @@
 	function resyncAccount(accountId: string) {
 		composerMedia.resetAccountMediaAltTexts(accountId);
 		if (!variants.has(accountId)) return;
+		returnLinksToSharedText(accountId);
 		composerMedia.pasteMediaUploadQueue.discardWhere(
 			(upload) => upload.target.variantAccountId === accountId
 		);
@@ -4109,6 +4162,7 @@
 				(upload) => upload.target.variantAccountId === accountId
 			);
 		}
+		if (field === 'content') returnLinksToSharedText(accountId);
 		const nextRecord = normalizeVariantRecord(existing, posts);
 		for (const post of posts) {
 			const variant = nextRecord[post.key];
@@ -4431,8 +4485,14 @@
 			.filter(Boolean)
 			.join('\n\n');
 	}
+	function outgoingJoinedBody(account: SocialAccount): string {
+		return posts
+			.map((post) => outgoingBody(post, account).trim())
+			.filter(Boolean)
+			.join('\n\n');
+	}
 	function previewLinkURL(post: PostItem, account: SocialAccount): string {
-		const body = getVariantContent(account.id, post.key) ?? post.content;
+		const body = outgoingBody(post, account);
 		const mediaCount = (getVariantMediaIds(account.id, post.key) ?? post.mediaIds).length;
 		const values = {
 			...settingsForAccount(account),
@@ -4453,7 +4513,7 @@
 		return linkURL(
 			posts[0]?.link,
 			account.id,
-			authoredJoinedBody(account),
+			outgoingJoinedBody(account),
 			settingsForAccount(account)
 		);
 	}
@@ -4539,7 +4599,7 @@
 		activePostIndex = index;
 		unsyncAccount(account.id);
 		if (post.poll?.destinations[account.id]?.mode === 'text') {
-			const body = pollProjection(post, account).body;
+			const body = pollProjection(post, account, false).body;
 			handleVariantChange(account.id, index, body);
 			updateSharedPoll(post, {
 				...post.poll,
@@ -4549,16 +4609,24 @@
 	}
 
 	function setPostContent(index: number, value: string, mentions?: MentionMetadata) {
+		const before = posts[index];
 		posts = posts.map((p, pi) =>
 			pi === index
 				? {
 						...p,
 						content: value,
 						mentions: mentions ?? remapMentionMetadata(p.content, value, p.mentions),
+						trackedLinks: remapTrackedLinks(
+							p.content,
+							value,
+							p.trackedLinks,
+							(id) => getVariantContent(id, p.key) === null
+						),
 						link: p.link ?? (firstComposerURL(value) ? initialLinkDraft(p) : undefined)
 					}
 				: p
 		);
+		if (before) linkTracking.textChanged(before.key, null, before.content, value);
 		if (index === 0) linkUrl = firstComposerURL(value);
 		ai.postBuilderError = '';
 		scheduleAutoSave();
@@ -4700,18 +4768,95 @@
 		)
 			target.complete(savedMentionCandidate(entry));
 	}
-	function destinationPostText(post: PostItem, account: SocialAccount) {
+	function destinationPostText(post: PostItem, account: SocialAccount, tracked = true) {
 		const variant = variants.get(account.id)?.[post.key];
 		const body = getVariantContent(account.id, post.key) ?? post.content;
 		const metadata = variant && !variant.contentInherited ? variant.mentions : post.mentions;
+		const source = { body, mentions: metadata?.spans };
 		return postTextForDestination(
-			{ body, mentions: metadata?.spans },
+			tracked ? projectTrackedLinks(source, post.trackedLinks, account.id) : source,
 			account.platform,
 			account.instance_url
 		);
 	}
-	function destinationText(post: PostItem, account: SocialAccount) {
-		return destinationPostText(post, account).body;
+	/** The account's source text as it is sent, with tracked URLs in place. */
+	function outgoingBody(post: PostItem, account: SocialAccount): string {
+		const body = getVariantContent(account.id, post.key) ?? post.content;
+		return projectTrackedLinks({ body }, post.trackedLinks, account.id).body;
+	}
+	const linkTracking = new ComposerLinkTracking({
+		get posts() {
+			return posts;
+		},
+		set posts(value) {
+			posts = value;
+		},
+		get selectedWorkspaceId() {
+			return selectedWorkspaceId;
+		},
+		get selectedAccounts() {
+			return selectedAccounts;
+		},
+		get actorId() {
+			return get(auth).user?.id ?? '';
+		},
+		get editable() {
+			return !composerDestroyed && !isSubmitting;
+		},
+		getVariantContent,
+		usesSeparateCaption: (accountId) => {
+			const account = selectedAccounts.find((item) => item.id === accountId);
+			// YouTube and PeerTube save the description apart from the post text.
+			return Boolean(
+				account &&
+				(nativeDescriptionKey(account) === 'description' || nativeHasCaptionOverride(account))
+			);
+		},
+		onTracked: () => {
+			validationIssues = [];
+			scheduleAutoSave();
+			capabilityResolver.scheduleCapabilityResolve();
+		}
+	});
+	/** Whose text the open editor changes: one account's own version, or the shared text. */
+	function linkScope(post: PostItem): string | null {
+		return activeVariantAccountId && getVariantContent(activeVariantAccountId, post.key) !== null
+			? activeVariantAccountId
+			: null;
+	}
+	function trackedHighlights(post: PostItem, text: string) {
+		if (!post.trackedLinks) return [];
+		const ids = activeVariantAccountId
+			? [activeVariantAccountId]
+			: linkTracking.scopeAccounts(post.key, null).map((account) => account.id);
+		const starts = new Set(
+			ids.flatMap((id) => validTrackedLinks(text, post.trackedLinks, id).map((link) => link.start))
+		);
+		if (!starts.size) return [];
+		const urls = composerURLs(text);
+		return linkRanges(text).flatMap((range, index) =>
+			starts.has(range.start)
+				? [
+						{
+							start: urls[index].start,
+							end: urls[index].end,
+							class: 'underline decoration-dotted decoration-2 underline-offset-4'
+						}
+					]
+				: []
+		);
+	}
+	/** Counts what the longest destination sends, because a short URL changes the length. */
+	function countedText(post: PostItem): string {
+		const text = getEditorContentForPost(post);
+		if (activeVariantAccount || !post.trackedLinks) return text;
+		const outputs = linkTracking
+			.scopeAccounts(post.key, null)
+			.map((account) => outgoingBody(post, account));
+		return outputs.reduce(
+			(longest, output) => (output.length > longest.length ? output : longest),
+			outputs[0] ?? text
+		);
 	}
 	const textShortening = new ComposerTextShortening(composer);
 
@@ -4754,6 +4899,7 @@
 			});
 		}
 		composerMedia.pasteMediaUploadQueue.reset();
+		linkTracking.reset();
 		composerSession?.reset();
 		posts = [makeEmptyPost()];
 		writingPrompt = null;
@@ -4802,6 +4948,16 @@
 	{/key}
 {/if}
 
+{#if linkTracking.dialog}
+	{#await import('./compose/tracked-links-dialog.svelte') then { default: TrackedLinksDialog }}
+		<TrackedLinksDialog
+			tracking={linkTracking}
+			accountLabel={accountContextLabel}
+			disabled={isSubmitting || ai.buildingPost}
+		/>
+	{/await}
+{/if}
+
 {#snippet sharedPollControl(post: PostItem, i: number, presentation: 'summary' | 'dialog')}
 	<SharedPollEditor
 		{presentation}
@@ -4834,7 +4990,7 @@
 			unsyncAccount(id);
 			const account = selectedAccounts.find((item) => item.id === id);
 			if (account && post.poll?.destinations[id]?.mode === 'text') {
-				const text = pollProjection(post, account).body;
+				const text = pollProjection(post, account, false).body;
 				handleVariantChange(id, i, text);
 				updateSharedPoll(post, {
 					...post.poll,
@@ -4912,9 +5068,12 @@
 					value={editorValue(post, true)}
 					onchange={(value) => editorChanged(post, index, value, true)}
 					lookup={mentionLookup(true)}
-					highlight={activeVariantAccount
-						? previewTextHighlighter(activeVariantAccount.platform)
-						: undefined}
+					highlight={(text) => [
+						...(activeVariantAccount
+							? previewTextHighlighter(activeVariantAccount.platform)(text)
+							: []),
+						...trackedHighlights(post, text)
+					]}
 					minimumQueryLength={mentionMinimumQueryLength}
 					oncreate={activeVariantAccountId ? undefined : createSavedMention}
 					mentionScope={activeVariantAccount
@@ -4924,6 +5083,8 @@
 							}
 						: undefined}
 					onpaste={(event) => composerMedia.handlePaste(event, index)}
+					onpasted={({ start, end }) =>
+						void linkTracking.pasted(post.key, linkScope(post), start, end)}
 					onfocus={() => setActivePost(index)}
 					placeholder={m.compose_ai_idea_placeholder()}
 					disabled={isSubmitting || ai.buildingPost}
@@ -4932,7 +5093,11 @@
 				/>
 			{/key}
 			{#if !previewPollEditingKeys.has(post.key)}
-				{@const body = nativeEditableText(post).trim()}
+				{@const body = projectTrackedLinks(
+					{ body: nativeEditableText(post) },
+					post.trackedLinks,
+					activeVariantAccountId ?? ''
+				).body.trim()}
 				{@const output = (
 					sourcePosts.length === 1 ? segment.text : pollProjection(post, activeVariantAccount!).body
 				).trim()}
@@ -5679,6 +5844,11 @@
 											}}><ThemeIcon role="poll" class="size-4" /></Button
 										>
 									{/if}
+									<TrackedLinksButton
+										rows={linkTracking.rows(post.key, linkScope(post))}
+										disabled={isSubmitting || ai.buildingPost}
+										onclick={() => linkTracking.open(post.key, linkScope(post))}
+									/>
 									<ComposerCharCounter
 										content={accountPreview.segments[0]?.text ?? ''}
 										limits={editorPlatformLimits}
@@ -5829,6 +5999,9 @@
 														minimumQueryLength={mentionMinimumQueryLength}
 														oncreate={activeVariantAccountId ? undefined : createSavedMention}
 														onpaste={(event) => composerMedia.handlePaste(event, i)}
+														onpasted={({ start, end }) =>
+															void linkTracking.pasted(post.key, linkScope(post), start, end)}
+														highlight={(text) => trackedHighlights(post, text)}
 														onfocus={() => setActivePost(i)}
 														placeholder={i === 0
 															? editorTextIsYouTubeDescription
@@ -5959,10 +6132,16 @@
 												{/if}
 
 												<ComposerCharCounter
-													content={getEditorContentForPost(post)}
+													content={countedText(post)}
 													limits={editorPlatformLimits}
 													shortening={textShortening.shorteningKey === 'counter'}
 													onShorten={(limit) => textShortening.shortenFromCounter(i, limit)}
+												/>
+
+												<TrackedLinksButton
+													rows={linkTracking.rows(post.key, linkScope(post))}
+													disabled={isSubmitting || ai.buildingPost}
+													onclick={() => linkTracking.open(post.key, linkScope(post))}
 												/>
 
 												<button

@@ -23,6 +23,7 @@ import (
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
+	"github.com/openpost/backend/internal/services/publicationtracking"
 	"github.com/openpost/backend/internal/services/publicurl"
 	"github.com/openpost/backend/internal/settingx"
 	"github.com/openpost/backend/internal/textutil"
@@ -497,6 +498,9 @@ func (s *Service) uploadRenditionMediaToPlatform(ctx context.Context, target *me
 	if err := publicationauth.RequireReview(ctx, s.db, rendition.PublicationID); err != nil {
 		return "", err
 	}
+	if err := publicationtracking.Require(ctx, s.db, rendition.PublicationID, rendition.ID); err != nil {
+		return "", err
+	}
 	if uploader, ok := target.provider.(platform.MetadataMediaUploader); ok {
 		req, closeReaders, err := s.renditionUploadRequest(ctx, target.publication.WorkspaceID, rendition, media, settings, true)
 		if err != nil {
@@ -561,6 +565,9 @@ func (s *Service) renditionUploadRequest(ctx context.Context, workspaceID string
 		// review gate and the worker lease immediately before the write.
 		BeforeWrite: func(writeCtx context.Context) error {
 			if err := publicationauth.RequireReview(writeCtx, s.db, rendition.PublicationID); err != nil {
+				return &platform.MediaUploadError{RetryClassification: platform.MediaRetrySafeResume, Err: err}
+			}
+			if err := publicationtracking.Require(writeCtx, s.db, rendition.PublicationID, rendition.ID); err != nil {
 				return &platform.MediaUploadError{RetryClassification: platform.MediaRetrySafeResume, Err: err}
 			}
 			if err := providerwrite.RequireCurrentJobExecution(writeCtx, s.db, ""); err != nil {

@@ -14,6 +14,19 @@ import * as ts from "typescript";
 
 // SDK names are product names (post, variant); schema names are the API's.
 const SDK_TYPES = [
+  { sdk: "TrackedLink", schema: "TrackedLink" },
+  { sdk: "TrackedLinkInput", schema: "TrackedLinkInput" },
+  { sdk: "TrackedLinkUpdate", schema: "TrackedLinkUpdate" },
+  { sdk: "TrackedLinkTarget", schema: "TrackedLinkTarget" },
+  { sdk: "TrackedLinkLibrary", schema: "TrackedLinkLibrary" },
+  { sdk: "LinkDomain", schema: "LinkDomain" },
+  { sdk: "TrackedLinkReport", schema: "TrackedLinkReport" },
+  { sdk: "LinkDay", schema: "LinkDay" },
+  { sdk: "LinkBreakdown", schema: "LinkBreakdown" },
+  { sdk: "LinkPlacement", schema: "LinkPlacement" },
+  { sdk: "LinkNetworkResult", schema: "LinkNetworkResult" },
+  { sdk: "LinkVersion", schema: "LinkVersion" },
+
   { sdk: "EngagementItem", schema: "EngagementItem" },
   { sdk: "EngagementAttachment", schema: "EngagementAttachment" },
   { sdk: "EngagementSubject", schema: "EngagementSubject" },

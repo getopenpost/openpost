@@ -212,6 +212,17 @@ var operations = []Operation{
 	readResult("get-job", ExposureAlpha, ResultExtraction{IDPath: "$.id"}),
 	readDisabled("get-notification-preferences"),
 
+	withResult(withPagination(withSelectors(read("list-tracked-links", ExposureAlpha), workspaceSelector()), Pagination{
+		Style: "offset", OffsetParameter: "offset", LimitParameter: "limit", TotalPath: "total",
+	}), ResultExtraction{BodyPath: "links"}),
+	withSelectors(read("get-tracked-link-qr", ExposureAlpha), workspaceSelector(), trackedLinkSelector("id")),
+	withSelectors(read("get-link-report", ExposureAlpha), workspaceSelector(), trackedLinkSelector("link_id")),
+	// The body request_id is the retry identity.
+	withResult(withSelectors(write("create-tracked-links", EffectLocalMutation), workspaceSelector()), ResultExtraction{BodyPath: "links"}),
+	// The revision fences a repeated update, so a blind retry would conflict.
+	withSelectors(writeOnce("update-tracked-link", EffectLocalMutation), workspaceSelector(), trackedLinkSelector("id")),
+	writeDisabled("manage-link-domain", EffectDestructive),
+
 	withSelectors(write("create-publication", EffectLocalMutation), workspaceSelector()),
 	withSelectors(write("update-publication", EffectLocalMutation), workspaceSelector(), publicationSelector()),
 	withSelectors(write("upsert-publication-renditions", EffectLocalMutation), workspaceSelector(), publicationSelector()),
@@ -277,6 +288,12 @@ func write(operationID string, effect Effect) Operation {
 	}
 }
 
+func writeOnce(operationID string, effect Effect) Operation {
+	operation := writeDisabled(operationID, effect)
+	operation.Exposure = ExposureAlpha
+	return operation
+}
+
 func writeDisabled(operationID string, effect Effect) Operation {
 	return Operation{
 		OperationID: operationID,
@@ -322,6 +339,10 @@ func publicationSelector() SelectorHint {
 
 func socialSetSelector(parameter string) SelectorHint {
 	return SelectorHint{Parameter: parameter, OperationID: "list-social-sets", ValuePath: "id", LabelPath: "name"}
+}
+
+func trackedLinkSelector(parameter string) SelectorHint {
+	return SelectorHint{Parameter: parameter, OperationID: "list-tracked-links", ValuePath: "id", LabelPath: "short_url"}
 }
 
 func indexOperations(items []Operation) map[string]Operation {

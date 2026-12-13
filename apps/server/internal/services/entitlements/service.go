@@ -18,6 +18,7 @@ const (
 	LimitTeamMembers               LimitKey = "team_members"
 	LimitFeatureMessaging          LimitKey = "feature_messaging"
 	LimitFeatureEngagement         LimitKey = "feature_engagement"
+	LimitTrackedLinksMonthly       LimitKey = "tracked_links_monthly"
 	LimitFeatureAnalytics          LimitKey = "feature_analytics"
 	LimitFeatureGrow               LimitKey = "feature_grow"
 	LimitFeatureEditorAssistant    LimitKey = "feature_editor_assistant"
@@ -70,6 +71,7 @@ func NewCloudBootstrapService() *StaticService {
 			LimitMediaBytesUploadedMonthly: 0,
 			LimitProviderWriteCallsMonthly: 0,
 			LimitTeamMembers:               0,
+			LimitTrackedLinksMonthly:       0,
 			LimitFeatureEditorAssistant:    0,
 		},
 	})

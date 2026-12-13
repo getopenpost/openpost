@@ -49,14 +49,14 @@ func TestReusableMentionProjectionPreservesJoinedSourceDecisionsAndPollSuffix(t 
 	settings, err := json.Marshal(map[string]any{"mentions": mention})
 	require.NoError(t, err)
 	canonical := []models.PublicationSegment{{ID: "one", Body: " Hi @guest ", SettingsJSON: string(settings)}, {ID: "two", Body: "Plain @guest", SettingsJSON: "{}"}}
-	body, projection, err := DeliveryText(canonical, "one", "", nil, nil, true, "Hi @guest\n\nPlain @guest\n\nPoll: Which?", "x", "")
+	body, projection, err := DeliveryText(canonical, "one", "", nil, nil, true, "Hi @guest\n\nPlain @guest\n\nPoll: Which?", "x", "", "")
 	require.NoError(t, err)
 	require.Equal(t, "Hi @guest_x\n\nPlain @guest\n\nPoll: Which?", body)
 	require.Empty(t, projection.Spans)
 	require.Equal(t, []posttext.ByteRange{{Start: 13, End: 25}}, projection.LegacyRanges)
 	empty := ""
 	overrides, _ := json.Marshal([]RenditionSourceOverride{{PublicationSegmentID: "one", BodyOverride: &empty, Mentions: &posttext.Mentions{Version: 1, Spans: []posttext.MentionSpan{}}}})
-	body, _, err = DeliveryText(canonical, "one", string(overrides), nil, nil, true, "Plain @guest", "x", "")
+	body, _, err = DeliveryText(canonical, "one", string(overrides), nil, nil, true, "Plain @guest", "x", "", "")
 	require.NoError(t, err)
 	require.Equal(t, "Plain @guest", body)
 }

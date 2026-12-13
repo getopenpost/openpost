@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/publicationauth"
+	"github.com/openpost/backend/internal/services/publicationtracking"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
@@ -376,6 +377,13 @@ func (h *PublicationHandler) preparePublicationReviewTx(ctx context.Context, tx 
 	includesSchedule := !post.ScheduledAt.IsZero()
 	for _, rendition := range snapshot.response.Renditions {
 		includesSchedule = includesSchedule || rendition.ScheduleOverride != ""
+	}
+	// The reviewed destinations must be the ones that get published.
+	if err := publicationtracking.Lock(ctx, tx, post.ID, nil, nil); err != nil {
+		if errors.Is(err, publicationtracking.ErrUnavailable) {
+			return models.PublicationReview{}, huma.Error409Conflict(err.Error())
+		}
+		return models.PublicationReview{}, err
 	}
 	fingerprints, err := publicationauth.ReviewFingerprints(ctx, tx, post.ID)
 	if err != nil {

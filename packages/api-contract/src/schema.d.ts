@@ -7320,6 +7320,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspace_id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List tracked links, domains and the monthly allowance */
+        get: operations["list-tracked-links"];
+        put?: never;
+        /**
+         * Create tracked links
+         * @description Creates every link or none. Repeating a request_id with the same links returns the first result.
+         */
+        post: operations["create-tracked-links"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace_id}/links/domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add, verify, choose or disable a link domain
+         * @description Requires Workspace admin access. Verification checks the TXT record, the CNAME record and HTTPS. Disabling a domain stops its links immediately.
+         */
+        post: operations["manage-link-domain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace_id}/links/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read tracked clicks for a Workspace, link or post */
+        get: operations["get-link-report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace_id}/links/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update a tracked link
+         * @description Replaces every editable field. A locked link keeps its destinations, but its details, expiry and status can change.
+         */
+        patch: operations["update-tracked-link"];
+        trace?: never;
+    };
+    "/workspaces/{workspace_id}/links/{id}/qr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a QR code for a tracked link */
+        get: operations["get-tracked-link-qr"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspace_id}/mentions": {
         parameters: {
             query?: never;
@@ -12630,6 +12725,66 @@ export interface components {
             role: string;
             version?: string;
         };
+        LinkBreakdown: {
+            /** Format: int64 */
+            clicks: number;
+            dimension: string;
+            label: string;
+        };
+        LinkDay: {
+            /** Format: int64 */
+            clicks: number;
+            day: string;
+        };
+        LinkDomain: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/LinkDomain.json
+             */
+            readonly $schema?: string;
+            /** @description TXT value for _openpost.<hostname>. Admins only */
+            challenge?: string;
+            hostname: string;
+            id: string;
+            /** @description Run by this OpenPost installation for every Workspace */
+            shared: boolean;
+            /** @enum {string} */
+            status: "active" | "pending" | "disabled";
+        };
+        LinkDomainManageInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/LinkDomainManageInputBody.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            action: "add" | "verify" | "default" | "disable";
+            hostname: string;
+        };
+        LinkNetworkResult: {
+            account_id: string;
+            /** Format: int64 */
+            clicks?: number;
+            /** Format: int64 */
+            impressions?: number;
+            /** Format: int64 */
+            likes?: number;
+            platform: string;
+        };
+        LinkPlacement: {
+            account_id: string;
+            /** Format: int64 */
+            clicks: number;
+            link_id: string;
+            platform: string;
+            publication_id: string;
+            /** Format: date-time */
+            published_at: string;
+            shared: boolean;
+            title: string;
+        };
         LinkPreviewBody: {
             /**
              * Format: uri
@@ -12667,6 +12822,20 @@ export interface components {
             /** @description Return a conflict if another item already links this draft. Use when planning an unlinked draft. */
             require_unlinked?: boolean;
             workspace_id: string;
+        };
+        LinkVersion: {
+            /** Format: date-time */
+            changed_at: string;
+            destination: string;
+            /** Format: date-time */
+            expires_at?: string;
+            next_destination?: string;
+            /** Format: int64 */
+            revision: number;
+            status: string;
+            /** Format: date-time */
+            switch_at?: string;
+            targets?: components["schemas"]["TrackedLinkTarget"][] | null;
         };
         ListImageEditorDesignsOutputBody: {
             /**
@@ -18190,6 +18359,182 @@ export interface components {
             presentation_key: string;
             transactional: boolean;
         };
+        TrackedLink: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/TrackedLink.json
+             */
+            readonly $schema?: string;
+            campaign: string;
+            /**
+             * Format: int64
+             * @description Stored clicks in the last 30 days
+             */
+            clicks: number;
+            /** Format: date-time */
+            created_at: string;
+            destination: string;
+            domain: string;
+            /** Format: date-time */
+            expires_at?: string;
+            id: string;
+            /** @description A reviewed or published post uses this link, so its destinations are frozen */
+            locked: boolean;
+            next_destination?: string;
+            /** Format: int64 */
+            revision: number;
+            short_url: string;
+            slug: string;
+            /** @enum {string} */
+            status: "active" | "paused" | "archived";
+            /** Format: date-time */
+            switch_at?: string;
+            tags: string[];
+            targets?: components["schemas"]["TrackedLinkTarget"][];
+            title: string;
+        };
+        TrackedLinkCreateInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/TrackedLinkCreateInputBody.json
+             */
+            readonly $schema?: string;
+            links: components["schemas"]["TrackedLinkInput"][];
+            /** @description Stable ID for safe retries */
+            request_id: string;
+        };
+        TrackedLinkCreateOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/TrackedLinkCreateOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Created links in request order */
+            links: components["schemas"]["TrackedLink"][];
+        };
+        TrackedLinkInput: {
+            campaign?: string;
+            /** @description Public HTTP or HTTPS URL, kept exactly as given */
+            destination: string;
+            /** @description Active hostname. Defaults to the Workspace default when creating */
+            domain?: string;
+            /** @description RFC 3339 time after which the link stops redirecting */
+            expires_at?: string;
+            /** @description Destination used from switch_at */
+            next_destination?: string;
+            /** @description Custom path on the Workspace's own domain. Generated when omitted */
+            slug?: string;
+            /** @description RFC 3339 time when next_destination takes over */
+            switch_at?: string;
+            tags?: string[];
+            /** @description Two or more weighted destinations. Omit for a single destination */
+            targets?: components["schemas"]["TrackedLinkTarget"][];
+            title?: string;
+        };
+        TrackedLinkLibrary: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/TrackedLinkLibrary.json
+             */
+            readonly $schema?: string;
+            can_administer: boolean;
+            /** @description CNAME target for a branded domain. Empty when the installation has none */
+            cname: string;
+            /** @description Hostname for new links. Empty when none is ready */
+            default_domain: string;
+            domains: components["schemas"]["LinkDomain"][];
+            /**
+             * Format: int64
+             * @description Links this Workspace can create per UTC month. 0 means unlimited
+             */
+            limit: number;
+            links: components["schemas"]["TrackedLink"][];
+            /**
+             * Format: int64
+             * @description Links matching the search
+             */
+            total: number;
+            /**
+             * Format: int64
+             * @description Links created this UTC month
+             */
+            used: number;
+        };
+        TrackedLinkQROutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/TrackedLinkQROutputBody.json
+             */
+            readonly $schema?: string;
+            data_url: string;
+        };
+        TrackedLinkReport: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/TrackedLinkReport.json
+             */
+            readonly $schema?: string;
+            breakdowns: components["schemas"]["LinkBreakdown"][];
+            /** Format: int64 */
+            clicks: number;
+            daily: components["schemas"]["LinkDay"][];
+            /** Format: int64 */
+            days: number;
+            links: components["schemas"]["TrackedLink"][];
+            network: components["schemas"]["LinkNetworkResult"][];
+            partial: boolean;
+            placements: components["schemas"]["LinkPlacement"][];
+            /** Format: date-time */
+            updated_at: string;
+            versions?: components["schemas"]["LinkVersion"][];
+        };
+        TrackedLinkTarget: {
+            /** @description Public HTTP or HTTPS destination */
+            url: string;
+            /**
+             * Format: int64
+             * @description Relative share of clicks, 1 to 100
+             */
+            weight: number;
+        };
+        TrackedLinkUpdate: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/TrackedLinkUpdate.json
+             */
+            readonly $schema?: string;
+            campaign?: string;
+            /** @description Public HTTP or HTTPS URL, kept exactly as given */
+            destination: string;
+            /** @description Active hostname. Defaults to the Workspace default when creating */
+            domain?: string;
+            /** @description RFC 3339 time after which the link stops redirecting */
+            expires_at?: string;
+            /** @description Destination used from switch_at */
+            next_destination?: string;
+            /**
+             * Format: int64
+             * @description Revision the edit was based on
+             */
+            revision: number;
+            /** @description Custom path on the Workspace's own domain. Generated when omitted */
+            slug?: string;
+            /** @enum {string} */
+            status: "active" | "paused" | "archived";
+            /** @description RFC 3339 time when next_destination takes over */
+            switch_at?: string;
+            tags?: string[];
+            /** @description Two or more weighted destinations. Omit for a single destination */
+            targets?: components["schemas"]["TrackedLinkTarget"][];
+            title?: string;
+        };
         TranscriptSource: {
             /** Format: int64 */
             audio_track_index: number;
@@ -19245,7 +19590,7 @@ export interface components {
                 [key: string]: components["schemas"]["WorkflowValue"];
             };
             /** @enum {string} */
-            kind: "create_draft" | "build_draft" | "approval" | "schedule" | "reply" | "comment_reply" | "private_comment_reply" | "comment_handoff" | "wait" | "condition" | "metrics" | "http_request" | "code" | "ai_text" | "ai_decision" | "set_fields" | "text" | "parse_json" | "list_filter" | "list_sort" | "list_limit" | "merge" | "date" | "tracking_link" | "read_feed";
+            kind: "create_draft" | "build_draft" | "approval" | "schedule" | "reply" | "comment_reply" | "private_comment_reply" | "comment_handoff" | "wait" | "condition" | "metrics" | "http_request" | "code" | "ai_text" | "ai_decision" | "set_fields" | "text" | "parse_json" | "list_filter" | "list_sort" | "list_limit" | "merge" | "date" | "tracking_link" | "create_tracked_link" | "link_report" | "read_feed";
             name: string;
             then?: components["schemas"]["WorkflowStep"][] | null;
         };
@@ -51124,6 +51469,452 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceTeamOutputBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-tracked-links": {
+        parameters: {
+            query?: {
+                /** @description Match title, campaign, tag, destination or short URL */
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackedLinkLibrary"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "create-tracked-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackedLinkCreateInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackedLinkCreateOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Payment Required */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "manage-link-domain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkDomainManageInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkDomain"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Payment Required */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-link-report": {
+        parameters: {
+            query?: {
+                link_id?: string;
+                publication_id?: string;
+                /** @description 7, 30, 90 or 365 calendar days. Daily totals only beyond 30 days. */
+                days?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackedLinkReport"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "update-tracked-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackedLinkUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackedLink"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-tracked-link-qr": {
+        parameters: {
+            query?: {
+                format?: "png" | "svg";
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackedLinkQROutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
             /** @description Forbidden */

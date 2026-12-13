@@ -54,6 +54,7 @@ const post = await openpost.posts.wait(draft.id);
 - A finished job does not mean every network published. Use `summarizePost(post)`: status is `complete`, `partial`, or `pending`. An outcome of `unknown` needs a read of the post or the network before any retry.
 - Catch `OpenPostError` and switch on `error.code` and `error.disposition` (`never`, `after-delay`, `after-reconnect`, `reconcile-first`). Wait `retryAfterMs` on `rate_limited`. `reconcile-first` means the request may have run.
 - Inbox actions: reuse the same `client_operation_id` when resending an interrupted action, or a reply can post twice.
+- Tracked links: `links.create(workspaceId, requestId, links)` returns the first result when you repeat the same `requestId` and links. Creating a link never changes a post, so put `short_url` in the text yourself. `links.update` replaces every editable field.
 - Store the post ID and `job_id` in your job output so a rerun checks instead of creating again.
 
 ## Read more

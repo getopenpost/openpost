@@ -328,6 +328,20 @@ func previewOutput(step Step, inputs map[string]any) map[string]any {
 		output["comments"] = float64(2)
 		output["impressions"] = float64(100)
 		output["observed_at"] = time.Now().UTC().Format(time.RFC3339)
+	case KindCreateLink:
+		output["id"] = "preview-" + step.ID
+		output["short_url"] = "https://links.example.com/preview"
+		output["destination"] = inputs["destination"]
+		output["domain"] = "links.example.com"
+		output["slug"] = "preview"
+		output["status"] = "active"
+	case KindLinkReport:
+		output["clicks"] = float64(25)
+		output["partial"] = false
+		output["days"] = float64(30)
+		output["updated_at"] = time.Now().UTC().Format(time.RFC3339)
+		output["daily"] = []any{}
+		output["breakdowns"] = []any{}
 	}
 	return output
 }

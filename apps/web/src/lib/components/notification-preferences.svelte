@@ -470,6 +470,11 @@
 	settings page skeleton open. -->
 {#if workspaceID && workspaceCtx.currentWorkspace?.can_edit}
 	<div class="mt-6" hidden={loading}>
-		<QueueReminderSettings {workspaceID} {workspaceName} {notify} />
+		<QueueReminderSettings
+			{workspaceID}
+			{workspaceName}
+			emailAvailable={preferencesQuery.data?.email_available}
+			{notify}
+		/>
 	</div>
 {/if}

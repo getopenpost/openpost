@@ -76,6 +76,30 @@ func TestInstagramFragmentDoesNotBypassLoginValidation(t *testing.T) {
 	}
 }
 
+func TestStartTikTokLoginWithTrailingCallbackSlash(t *testing.T) {
+	const login = "https://www.tiktok.com/v2/auth/authorize?client_key=client&state=nonce&redirect_uri=https%3A%2F%2Fzernio.com%2Fapi%2Fv1%2Fconnect%2Ftiktok%2Fcallback%2F"
+	c := mock(t, exchange{request: "POST /v2/connections", status: 201, body: fmt.Sprintf(launchResponse, "tiktok", login)})
+	conn, err := c.StartConnection(t.Context(), "secret", ConnectionInput{Platform: "tiktok", ProfileID: "profile", RedirectURL: callbackURL})
+	require.NoError(t, err)
+	require.Equal(t, login, conn.AuthURL)
+}
+
+func TestTikTokLoginRejectsUntrustedCallback(t *testing.T) {
+	for _, callback := range []string{
+		"https://zernio.com.example/api/v1/connect/tiktok/callback/",
+		"https://zernio.com/api/v1/connect/tiktok/callback//",
+		"https://zernio.com/other/callback/",
+		"https://zernio.com/api/v1/connect/tiktok/callback/?next=other",
+		"https://zernio.com/api/v1/connect/tiktok/callback/&redirect_uri=https://example.com/callback",
+	} {
+		login := "https://www.tiktok.com/v2/auth/authorize?state=nonce&redirect_uri=" + callback
+		c := mock(t, exchange{request: "POST /v2/connections", status: 201, body: fmt.Sprintf(launchResponse, "tiktok", login)})
+		conn, err := c.StartConnection(t.Context(), "secret", ConnectionInput{Platform: "tiktok", ProfileID: "profile", RedirectURL: callbackURL})
+		require.ErrorIs(t, err, errResponse)
+		require.Empty(t, conn)
+	}
+}
+
 func TestRejectedConnectionInputsMakeNoRequests(t *testing.T) {
 	c := mock(t)
 	for _, input := range []ConnectionInput{
@@ -101,6 +125,7 @@ func TestStartRejectsUntrustedLogin(t *testing.T) {
 		"https://x.com/i/oauth2/authorize?redirect_uri=https://zernio.com/api/v1/connect/twitter/callback&redirect_uri=https://example.com",
 		"https://x.com/i/oauth2/authorize?state=sec%72et",
 		"https://x.com/i/oauth2/authorize?state=nonce#fragment",
+		"https://x.com/i/oauth2/authorize?redirect_uri=https://zernio.com/api/v1/connect/tiktok/callback/",
 		"https://www.instagram.com/oauth/authorize?state=nonce",
 		"https://zernio.com/connect/whatsapp/embedded-signup?token=token",
 	} {

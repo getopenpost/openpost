@@ -10,6 +10,10 @@
 	}: { rows: LinkRow[]; disabled?: boolean; onclick: () => void } = $props();
 
 	const tracked = $derived(rows.filter((row) => row.accounts.some(({ link }) => link)).length);
+	const total = $derived(
+		rows.filter((row) => row.eligibility === 'ready' || row.accounts.some(({ link }) => link))
+			.length
+	);
 </script>
 
 {#if rows.length > 0}
@@ -25,6 +29,12 @@
 		data-testid="composer-links"
 	>
 		<ThemeIcon role="link" class="size-3.5" />
-		{tracked ? m.compose_links_tracked_count({ count: tracked }) : m.compose_ai_context_links()}
+		{#if !tracked}
+			{m.compose_links_title()}
+		{:else if tracked < total}
+			{m.compose_links_tracked_partial({ count: tracked, total })}
+		{:else}
+			{m.compose_links_tracked_count({ count: tracked })}
+		{/if}
 	</button>
 {/if}

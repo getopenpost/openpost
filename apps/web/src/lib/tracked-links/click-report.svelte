@@ -69,10 +69,15 @@
 
 	function exportReport() {
 		if (!report) return;
+		const urls = new Map(report.links.map((link) => [link.id, link.short_url]));
 		const csv = writeCSV([
 			['dimension', 'label', 'clicks'],
 			...report.daily.map((item) => ['day', item.day, item.clicks]),
-			...report.breakdowns.map((item) => [item.dimension, item.label, item.clicks])
+			...report.breakdowns.map((item) => [
+				item.dimension,
+				item.dimension === 'link' ? (urls.get(item.label) ?? item.label) : item.label,
+				item.clicks
+			])
 		]);
 		downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `${filename}-clicks.csv`);
 	}
@@ -96,6 +101,7 @@
 				variant="outline"
 				size="icon"
 				aria-label={m.settings_audit_export_csv()}
+				title={m.settings_audit_export_csv()}
 				disabled={!report?.daily.length}
 				onclick={exportReport}
 			>

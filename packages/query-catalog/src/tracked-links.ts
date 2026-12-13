@@ -64,6 +64,8 @@ export interface TrackedLinkLibrary {
   links: TrackedLink[];
   domains: LinkDomain[];
   default_domain: string;
+  /** Active and pending branded domains per workspace. 0 means unlimited. */
+  domain_limit: number;
   can_administer: boolean;
   total: number;
   used: number;

@@ -269,15 +269,39 @@ func TestDomainActivationNeedsTXTCNAMEAndHTTPS(t *testing.T) {
 	verifier.txt["_openpost.go.studio.example."] = rival.Challenge
 	_, err = manage("ws-2", "verify", "go.studio.example")
 	require.ErrorIs(t, err, ErrConflict, "only one Workspace can serve a hostname")
-	_, err = manage("ws-1", "add", "second.studio.example")
-	require.ErrorIs(t, err, ErrConflict, "Hosted allows one domain per Workspace")
 
 	library, err := service.Library(ctx, "ws-1", ListOptions{}, false)
 	require.NoError(t, err)
+	require.Equal(t, 10, library.DomainLimit)
 	require.Len(t, library.Domains, 2)
 	for _, domain := range library.Domains {
 		require.Empty(t, domain.Challenge, "only admins see the claim value")
 	}
+}
+
+func TestBrandedDomainAllowance(t *testing.T) {
+	t.Parallel()
+	cfg := sharedConfig()
+	service, db, verifier := newTestService(t, cfg)
+	ctx := t.Context()
+	manage := func(action, host string) error {
+		_, err := service.ManageDomain(ctx, "ws-1", "user-1", action, host)
+		return err
+	}
+	activate(t, service, verifier, "ws-1", "go.studio.example")
+	for i := 2; i <= 10; i++ {
+		require.NoError(t, manage("add", fmt.Sprintf("brand%d.studio.example", i)))
+	}
+	require.NoError(t, manage("add", "brand9.studio.example"), "retrying an existing claim at capacity")
+	require.ErrorIs(t, manage("add", "another.studio.example"), ErrConflict)
+	require.NoError(t, manage("disable", "brand5.studio.example"))
+	require.NoError(t, manage("add", "another.studio.example"))
+	require.ErrorIs(t, manage("add", "brand5.studio.example"), ErrConflict)
+	_, err := service.ManageDomain(ctx, "ws-2", "user-1", "add", "test.studio.example")
+	require.NoError(t, err)
+	cfg.Hosted = false
+	service = NewService(db, cfg)
+	require.NoError(t, manage("add", "brand5.studio.example"))
 }
 
 func TestDefaultDomainNeverFallsBackSilentlyAndSlugsAreNotReissued(t *testing.T) {
@@ -343,4 +367,22 @@ func TestIssuanceGatesKeepExistingAddressesReadable(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, library.DefaultDomain)
 	require.Len(t, library.Links, 1)
+}
+
+func TestSweepRechecksMultipleDueDomainsIndependently(t *testing.T) {
+	t.Parallel()
+	service, db, verifier := newTestService(t, sharedConfig())
+	for i := range 10 {
+		activate(t, service, verifier, "ws-1", fmt.Sprintf("brand%d.studio.example", i))
+	}
+	delete(verifier.txt, "_openpost.brand3.studio.example.")
+	service.now = func() time.Time { return testNow.Add(38 * time.Hour) }
+	require.NoError(t, service.Sweep(t.Context()))
+	var renewed, pending int
+	err := db.NewRaw(`SELECT count(*) FILTER (WHERE verified_at = ? AND status = 'active'),
+		count(*) FILTER (WHERE hostname = 'brand3.studio.example' AND status = 'pending')
+		FROM tracked_link_domains`, service.now()).Scan(t.Context(), &renewed, &pending)
+	require.NoError(t, err)
+	require.Equal(t, 9, renewed)
+	require.Equal(t, 1, pending)
 }

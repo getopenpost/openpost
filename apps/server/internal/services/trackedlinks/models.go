@@ -83,6 +83,7 @@ type TrackedLinkLibrary struct {
 	Links         []TrackedLink `json:"links" nullable:"false"`
 	Domains       []LinkDomain  `json:"domains" nullable:"false"`
 	DefaultDomain string        `json:"default_domain" doc:"Hostname for new links. Empty when none is ready"`
+	DomainLimit   int           `json:"domain_limit" doc:"Active and pending branded domains per Workspace. 0 means unlimited"`
 	CanAdminister bool          `json:"can_administer"`
 	Total         int           `json:"total" doc:"Links matching the search"`
 	Used          int           `json:"used" doc:"Links created this UTC month"`

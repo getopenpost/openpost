@@ -65,6 +65,7 @@ type LinkLibrary struct {
 	Links         []Link       `json:"links"`
 	Domains       []LinkDomain `json:"domains"`
 	DefaultDomain string       `json:"default_domain"`
+	DomainLimit   int          `json:"domain_limit"`
 	CanAdminister bool         `json:"can_administer"`
 	Total         int          `json:"total"`
 	Used          int          `json:"used"`

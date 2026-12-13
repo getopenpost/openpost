@@ -25,7 +25,7 @@
 	import { getLibrary, linkLibraryQuery, type TrackedLink } from './client.ts';
 	import { linksCSV } from './csv.ts';
 	import { domainChoices, formatClicks, linkStateLabel, shortLabel } from './format.ts';
-	import { changeLinkStatus, linkMenuEntries } from './link-actions.ts';
+	import { changeLinkStatus, copyShortLink, linkMenuEntries } from './link-actions.ts';
 	import LinkDomainsDialog from './link-domains-dialog.svelte';
 	import LinkEditorDialog from './link-editor-dialog.svelte';
 	import LinkImportDialog from './link-import-dialog.svelte';
@@ -160,6 +160,10 @@
 					<ThemeIcon role="add" class="size-4" />
 					{m.links_new()}
 				</Button>
+			{:else if library.links.length && library.can_administer && library.cname}
+				<Button variant="outline" onclick={() => (domainsOpen = true)}>
+					{m.settings_sso_add_domain()}
+				</Button>
 			{/if}
 		{/if}
 	{/snippet}
@@ -292,10 +296,14 @@
 			<EmptyState
 				themeIconRole="link"
 				title={m.links_connect_domain()}
-				description={library.can_administer
-					? m.links_connect_domain_body()
-					: m.links_domain_admin_only()}
-				actionLabel={library.can_administer ? m.settings_sso_add_domain() : undefined}
+				description={!library.cname
+					? m.links_domain_unavailable()
+					: library.can_administer
+						? m.links_connect_domain_body()
+						: m.links_domain_admin_only()}
+				actionLabel={library.can_administer && library.cname
+					? m.settings_sso_add_domain()
+					: undefined}
 				onAction={() => (domainsOpen = true)}
 			/>
 		{:else}
@@ -318,8 +326,11 @@
 		link={editing}
 		onsaved={(link, created) =>
 			showToast(created ? m.links_created() : m.links_saved(), 'success', {
-				description: shortLabel(link)
+				description: shortLabel(link),
+				actionLabel: created ? m.common_copy_link() : undefined,
+				onAction: () => void copyShortLink(link)
 			})}
+		onmanagedomains={() => (domainsOpen = true)}
 	/>
 	<LinkQRDialog bind:open={qrOpen} {workspaceId} link={qrLink} />
 	<LinkDomainsDialog bind:open={domainsOpen} {workspaceId} {library} />

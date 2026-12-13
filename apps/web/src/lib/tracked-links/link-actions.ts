@@ -1,4 +1,5 @@
 import type { ObjectMenuEntry } from '#lib/components/object-menu-entries.svelte';
+import { writeClipboardText } from '#lib/clipboard.ts';
 import { toUserMessage } from '#lib/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { showToast } from '#lib/toast.ts';
@@ -12,10 +13,26 @@ interface LinkMenuOptions {
 	onStatus: (status: TrackedLinkStatus) => void;
 }
 
+export async function copyShortLink(link: TrackedLink): Promise<void> {
+	try {
+		await writeClipboardText(link.short_url);
+		showToast(m.common_copied(), 'success');
+	} catch {
+		showToast(m.interaction_copy_failed(), 'error', { description: link.short_url });
+	}
+}
+
 /** One action list for the library row and the link page. */
 export function linkMenuEntries(link: TrackedLink, options: LinkMenuOptions): ObjectMenuEntry[] {
 	const { canEdit, busy, onEdit, onQR, onStatus } = options;
 	const entries: ObjectMenuEntry[] = [
+		{
+			kind: 'item',
+			id: 'copy',
+			label: m.common_copy_link(),
+			icon: 'copy',
+			run: () => void copyShortLink(link)
+		},
 		{ kind: 'item', id: 'qr', label: m.links_qr(), icon: 'image', run: onQR },
 		{
 			kind: 'item',

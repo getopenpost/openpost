@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.12.2] - 2026-12-13
+
+### Fixed
+
+- TikTok via Zernio now explains that it needs an MP4 and lets you add it from platform settings before choosing your audience and confirming the video.
+
 ## [9.12.1] - 2026-12-13
 
 ### Fixed

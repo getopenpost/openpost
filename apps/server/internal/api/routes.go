@@ -59,6 +59,7 @@ import (
 	"github.com/openpost/backend/internal/services/repurpose"
 	"github.com/openpost/backend/internal/services/sessions"
 	telegramservice "github.com/openpost/backend/internal/services/telegram"
+	"github.com/openpost/backend/internal/services/trackedlinks"
 	"github.com/openpost/backend/internal/services/updatestatus"
 	"github.com/openpost/backend/internal/services/waitlist"
 	"github.com/openpost/backend/internal/services/workflows"
@@ -116,6 +117,7 @@ type RouteDeps struct {
 	ProviderApps                 []platform.AppConfig
 	ProviderRegistrars           []func(string, platform.Adapter)
 	MastodonAppService           *mastodonapps.Service
+	TrackedLinks                 trackedlinks.Config
 	FrontendURL                  string
 	PublicURL                    string
 	DisableRegistrations         bool
@@ -428,6 +430,8 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 
 	promptHandler := handlers.NewPromptHandler(deps.DB, deps.Authenticator)
 	handlers.RegisterSavedMentionRoutes(api, deps.DB, deps.Authenticator)
+	handlers.RegisterTrackedLinkRoutes(api, deps.DB, deps.Authenticator, deps.TrackedLinks)
+	handlers.RegisterLinkReportRoutes(api, deps.DB, deps.Authenticator)
 	promptHandler.ListPrompts(api)
 	promptHandler.CreatePrompt(api)
 	promptHandler.UpdatePrompt(api)
@@ -453,6 +457,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	oauthHandler.SetProviderReadiness(deps.ProviderReadinessService)
 	oauthHandler.SetConnectorRegistry(deps.ConnectorRegistry, deps.ConnectorStore)
 	if deps.MCPHandler != nil {
+		deps.MCPHandler.SetTrackedLinks(deps.TrackedLinks)
 		providerRegistrars = append(providerRegistrars, deps.MCPHandler.SetProvider)
 	}
 	oauthHandler.SetTelemetry(deps.Telemetry)
@@ -683,7 +688,7 @@ func NewPublicationHandlers(deps RouteDeps) *PublicationHandlers {
 
 func (p *PublicationHandlers) WireWorkflowActions(deps RouteDeps) {
 	workflowService := deps.WorkflowService
-	workflowService.SetActions(handlers.NewWorkflowActionsWithEngagement(p.publication, p.build, deps.AnalyticsService, deps.EngagementService))
+	workflowService.SetActions(handlers.NewWorkflowActionsWithEngagement(p.publication, p.build, deps.AnalyticsService, deps.EngagementService, deps.TrackedLinks))
 	workflowService.SetNotificationService(deps.NotificationService)
 	if deps.EngagementService != nil {
 		deps.EngagementService.SetAutomationRunStopper(workflowService.CancelCommentReplyRuns)

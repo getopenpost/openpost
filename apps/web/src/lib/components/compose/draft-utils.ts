@@ -1,10 +1,12 @@
 import { readMentionMetadata, type MentionMetadata } from '@openpost/platform-text/mentions';
 import { readLinkDraft, type LinkDraft } from './links';
 import { readSharedPoll, type SharedPoll } from './polls';
+import { readTrackedLinks, type ComposerTrackedLink } from './tracked-links';
 export interface PostItem {
 	mentions?: MentionMetadata;
 	poll?: SharedPoll;
 	link?: LinkDraft;
+	trackedLinks?: ComposerTrackedLink[];
 	id?: string;
 	key: string;
 	content: string;
@@ -65,7 +67,8 @@ export function encodeThreadDraft(posts: PostItem[], variants: ThreadVariantMap 
 			mentions: p.mentions,
 			m: p.mediaIds,
 			poll: p.poll,
-			link: p.link
+			link: p.link,
+			tracked_links: p.trackedLinks
 		})),
 		v: variants
 	};
@@ -131,7 +134,8 @@ function parseThreadPost(value: ThreadDraftJSONValue): DecodedThreadDraft['posts
 		content: value.c === undefined || value.c === null ? '' : String(value.c),
 		mediaIds: Array.isArray(value.m) ? value.m.map(String) : [],
 		poll: readSharedPoll(value),
-		link: readLinkDraft(value)
+		link: readLinkDraft(value),
+		trackedLinks: readTrackedLinks(value)
 	};
 }
 
@@ -177,7 +181,8 @@ export function getDraftSnapshot(posts: PostItem[]): string {
 			mentions: p.mentions,
 			mediaIds: p.mediaIds,
 			poll: p.poll,
-			link: p.link
+			link: p.link,
+			trackedLinks: p.trackedLinks
 		}))
 	);
 }

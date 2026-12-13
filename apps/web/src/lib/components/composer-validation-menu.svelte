@@ -59,7 +59,8 @@
 					data-testid="composer-validation-control"
 				>
 					<ProtectedIcon icon="warning" class="size-4 shrink-0" />
-					<span>{m.compose_issue_count({ count: issues.length })}</span>
+					<span class="sm:hidden">{issues.length}</span>
+					<span class="hidden sm:inline">{m.compose_issue_count({ count: issues.length })}</span>
 				</Button>
 			{/snippet}
 		</Popover.Trigger>

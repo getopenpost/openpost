@@ -33,6 +33,10 @@ export const generatedDescriptionProperties = [
         value: "socialSet",
       },
       {
+        name: "Tracked Link",
+        value: "trackedLink",
+      },
+      {
         name: "Workspace",
         value: "workspace",
       },
@@ -227,6 +231,45 @@ export const generatedDescriptionProperties = [
       },
     ],
     default: "get",
+  },
+  {
+    displayName: "Operation",
+    name: "operation",
+    type: "options",
+    noDataExpression: true,
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+      },
+    },
+    options: [
+      {
+        action: "Create tracked link",
+        name: "Create",
+        value: "create",
+      },
+      {
+        action: "Get many tracked links",
+        name: "Get Many",
+        value: "getMany",
+      },
+      {
+        action: "Get a QR code for a tracked link",
+        name: "Get QR Code",
+        value: "getQrCode",
+      },
+      {
+        action: "Get a tracked link report",
+        name: "Get Report",
+        value: "getReport",
+      },
+      {
+        action: "Update tracked link",
+        name: "Update",
+        value: "update",
+      },
+    ],
+    default: "create",
   },
   {
     displayName: "Operation",
@@ -1935,6 +1978,664 @@ export const generatedDescriptionProperties = [
     typeOptions: {
       minValue: 1,
     },
+  },
+  {
+    displayName: "Workspace",
+    name: "workspaceId",
+    type: "resourceLocator",
+    default: {
+      mode: "list",
+      value: "",
+    },
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["getMany"],
+      },
+    },
+    description: "Workspace ID",
+    required: true,
+    modes: [
+      {
+        displayName: "From List",
+        name: "list",
+        type: "list",
+        typeOptions: {
+          searchListMethod: "searchWorkspaces",
+        },
+      },
+      {
+        displayName: "By ID",
+        name: "id",
+        type: "string",
+      },
+    ],
+  },
+  {
+    displayName: "Search",
+    name: "search",
+    type: "string",
+    default: "",
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["getMany"],
+      },
+    },
+    description: "Match title, campaign, tag, destination or short URL",
+  },
+  {
+    displayName: "Limit",
+    name: "limit",
+    type: "number",
+    default: 50,
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["getMany"],
+      },
+    },
+    description: "Max number of results to return",
+    typeOptions: {
+      minValue: 1,
+    },
+  },
+  {
+    displayName: "Workspace",
+    name: "workspaceId",
+    type: "resourceLocator",
+    default: {
+      mode: "list",
+      value: "",
+    },
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["create"],
+      },
+    },
+    description: "Workspace ID",
+    required: true,
+    modes: [
+      {
+        displayName: "From List",
+        name: "list",
+        type: "list",
+        typeOptions: {
+          searchListMethod: "searchWorkspaces",
+        },
+      },
+      {
+        displayName: "By ID",
+        name: "id",
+        type: "string",
+      },
+    ],
+  },
+  {
+    displayName: "Destination",
+    name: "destination",
+    type: "string",
+    default: "",
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["create"],
+      },
+    },
+    description: "Full URL, kept exactly as given",
+    required: true,
+  },
+  {
+    displayName: "Title",
+    name: "title",
+    type: "string",
+    default: "",
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["create"],
+      },
+    },
+    description: "Name shown in the link library",
+  },
+  {
+    displayName: "Campaign",
+    name: "campaign",
+    type: "string",
+    default: "",
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["create"],
+      },
+    },
+    description: "Campaign name",
+  },
+  {
+    displayName: "Tags",
+    name: "tags",
+    type: "string",
+    default: "",
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["create"],
+      },
+    },
+    description: "Comma-separated tags",
+  },
+  {
+    displayName: "Expires At",
+    name: "expiresAt",
+    type: "dateTime",
+    default: "",
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["create"],
+      },
+    },
+    description: "When the link stops redirecting",
+  },
+  {
+    displayName: "Next Destination",
+    name: "nextDestination",
+    type: "string",
+    default: "",
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["create"],
+      },
+    },
+    description: "URL used from Switch At",
+  },
+  {
+    displayName: "Switch At",
+    name: "switchAt",
+    type: "dateTime",
+    default: "",
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["create"],
+      },
+    },
+    description: "When Next Destination takes over",
+  },
+  {
+    displayName: "Targets JSON",
+    name: "targetsJson",
+    type: "json",
+    default: "[]",
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["create"],
+      },
+    },
+    description: "Array of two or more weighted destinations, each with url and weight",
+  },
+  {
+    displayName: "Domain",
+    name: "domain",
+    type: "string",
+    default: "",
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["create"],
+      },
+    },
+    description: "Active link domain. Leave empty for the workspace default.",
+  },
+  {
+    displayName: "Slug",
+    name: "slug",
+    type: "string",
+    default: "",
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["create"],
+      },
+    },
+    description: "Custom ending on your own domain. Leave empty to generate one.",
+  },
+  {
+    displayName: "Idempotency Key",
+    name: "idempotencyKey",
+    type: "string",
+    default: "",
+    placeholder: "Leave empty to use the n8n execution ID and item index",
+    description: "Use a stable upstream event ID when retrying a write across workflow executions",
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["create"],
+      },
+    },
+  },
+  {
+    displayName: "Workspace",
+    name: "workspaceId",
+    type: "resourceLocator",
+    default: {
+      mode: "list",
+      value: "",
+    },
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["update"],
+      },
+    },
+    description: "Workspace ID",
+    required: true,
+    modes: [
+      {
+        displayName: "From List",
+        name: "list",
+        type: "list",
+        typeOptions: {
+          searchListMethod: "searchWorkspaces",
+        },
+      },
+      {
+        displayName: "By ID",
+        name: "id",
+        type: "string",
+      },
+    ],
+  },
+  {
+    displayName: "Tracked Link",
+    name: "linkId",
+    type: "resourceLocator",
+    default: {
+      mode: "list",
+      value: "",
+    },
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["update"],
+      },
+    },
+    description: "Tracked link ID",
+    required: true,
+    modes: [
+      {
+        displayName: "From List",
+        name: "list",
+        type: "list",
+        typeOptions: {
+          searchListMethod: "searchTrackedLinks",
+        },
+      },
+      {
+        displayName: "By ID",
+        name: "id",
+        type: "string",
+      },
+    ],
+  },
+  {
+    displayName: "Revision",
+    name: "revision",
+    type: "number",
+    default: 0,
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["update"],
+      },
+    },
+    description: "Revision loaded before updating",
+    required: true,
+  },
+  {
+    displayName: "Status",
+    name: "status",
+    type: "options",
+    default: "active",
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["update"],
+      },
+    },
+    options: [
+      {
+        name: "Active",
+        value: "active",
+      },
+      {
+        name: "Archived",
+        value: "archived",
+      },
+      {
+        name: "Paused",
+        value: "paused",
+      },
+    ],
+  },
+  {
+    displayName: "Destination",
+    name: "destination",
+    type: "string",
+    default: "",
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["update"],
+      },
+    },
+    description: "Full URL, kept exactly as given",
+    required: true,
+  },
+  {
+    displayName: "Title",
+    name: "title",
+    type: "string",
+    default: "",
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["update"],
+      },
+    },
+    description: "Name shown in the link library. Leave empty to clear it.",
+  },
+  {
+    displayName: "Campaign",
+    name: "campaign",
+    type: "string",
+    default: "",
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["update"],
+      },
+    },
+    description: "Campaign name. Leave empty to clear it.",
+  },
+  {
+    displayName: "Tags",
+    name: "tags",
+    type: "string",
+    default: "",
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["update"],
+      },
+    },
+    description: "Comma-separated tags. Leave empty to clear it.",
+  },
+  {
+    displayName: "Expires At",
+    name: "expiresAt",
+    type: "dateTime",
+    default: "",
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["update"],
+      },
+    },
+    description: "When the link stops redirecting. Leave empty to clear it.",
+  },
+  {
+    displayName: "Next Destination",
+    name: "nextDestination",
+    type: "string",
+    default: "",
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["update"],
+      },
+    },
+    description: "URL used from Switch At. Leave empty to clear it.",
+  },
+  {
+    displayName: "Switch At",
+    name: "switchAt",
+    type: "dateTime",
+    default: "",
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["update"],
+      },
+    },
+    description: "When Next Destination takes over. Leave empty to clear it.",
+  },
+  {
+    displayName: "Targets JSON",
+    name: "targetsJson",
+    type: "json",
+    default: "[]",
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["update"],
+      },
+    },
+    description:
+      "Array of two or more weighted destinations, each with url and weight. Leave empty to clear it.",
+  },
+  {
+    displayName: "Workspace",
+    name: "workspaceId",
+    type: "resourceLocator",
+    default: {
+      mode: "list",
+      value: "",
+    },
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["getQrCode"],
+      },
+    },
+    description: "Workspace ID",
+    required: true,
+    modes: [
+      {
+        displayName: "From List",
+        name: "list",
+        type: "list",
+        typeOptions: {
+          searchListMethod: "searchWorkspaces",
+        },
+      },
+      {
+        displayName: "By ID",
+        name: "id",
+        type: "string",
+      },
+    ],
+  },
+  {
+    displayName: "Tracked Link",
+    name: "linkId",
+    type: "resourceLocator",
+    default: {
+      mode: "list",
+      value: "",
+    },
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["getQrCode"],
+      },
+    },
+    description: "Tracked link ID",
+    required: true,
+    modes: [
+      {
+        displayName: "From List",
+        name: "list",
+        type: "list",
+        typeOptions: {
+          searchListMethod: "searchTrackedLinks",
+        },
+      },
+      {
+        displayName: "By ID",
+        name: "id",
+        type: "string",
+      },
+    ],
+  },
+  {
+    displayName: "Format",
+    name: "format",
+    type: "options",
+    default: "png",
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["getQrCode"],
+      },
+    },
+    options: [
+      {
+        name: "PNG",
+        value: "png",
+      },
+      {
+        name: "SVG",
+        value: "svg",
+      },
+    ],
+  },
+  {
+    displayName: "Workspace",
+    name: "workspaceId",
+    type: "resourceLocator",
+    default: {
+      mode: "list",
+      value: "",
+    },
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["getReport"],
+      },
+    },
+    description: "Workspace ID",
+    required: true,
+    modes: [
+      {
+        displayName: "From List",
+        name: "list",
+        type: "list",
+        typeOptions: {
+          searchListMethod: "searchWorkspaces",
+        },
+      },
+      {
+        displayName: "By ID",
+        name: "id",
+        type: "string",
+      },
+    ],
+  },
+  {
+    displayName: "Tracked Link",
+    name: "linkId",
+    type: "resourceLocator",
+    default: {
+      mode: "list",
+      value: "",
+    },
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["getReport"],
+      },
+    },
+    description: "Tracked link ID",
+    modes: [
+      {
+        displayName: "From List",
+        name: "list",
+        type: "list",
+        typeOptions: {
+          searchListMethod: "searchTrackedLinks",
+        },
+      },
+      {
+        displayName: "By ID",
+        name: "id",
+        type: "string",
+      },
+    ],
+  },
+  {
+    displayName: "Post",
+    name: "postId",
+    type: "resourceLocator",
+    default: {
+      mode: "list",
+      value: "",
+    },
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["getReport"],
+      },
+    },
+    description: "Only links in this post",
+    modes: [
+      {
+        displayName: "From List",
+        name: "list",
+        type: "list",
+        typeOptions: {
+          searchListMethod: "searchPosts",
+        },
+      },
+      {
+        displayName: "By ID",
+        name: "id",
+        type: "string",
+      },
+    ],
+  },
+  {
+    displayName: "Days",
+    name: "days",
+    type: "options",
+    default: 30,
+    displayOptions: {
+      show: {
+        resource: ["trackedLink"],
+        operation: ["getReport"],
+      },
+    },
+    options: [
+      {
+        name: "30 Days",
+        value: 30,
+      },
+      {
+        name: "365 Days",
+        value: 365,
+      },
+      {
+        name: "7 Days",
+        value: 7,
+      },
+      {
+        name: "90 Days",
+        value: 90,
+      },
+    ],
   },
   {
     displayName: "Job ID",

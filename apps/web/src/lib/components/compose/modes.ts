@@ -2,6 +2,7 @@ import type { MentionMetadata } from '@openpost/platform-text/mentions';
 import type { components } from '@openpost/api-contract';
 import { linkDraftSchema, stripsLegacyMediaTextLink, type LinkDraft } from './links';
 import { sharedPollSchema, type SharedPoll } from './polls';
+import type { ComposerTrackedLink } from './tracked-links';
 import { getPlatformKey } from '#lib/utils.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -73,6 +74,7 @@ export interface PublicationSegmentInput {
 	mentions?: MentionMetadata;
 	poll?: SharedPoll;
 	link?: LinkDraft;
+	trackedLinks?: ComposerTrackedLink[];
 	id: string;
 	content: string;
 	title?: string;
@@ -117,7 +119,12 @@ export interface ComposerPublicationPayload {
 	};
 	media: Array<{ media_id: string; role: string }>;
 	segments: Array<{
-		settings?: { poll?: SharedPoll; link?: LinkDraft; mentions?: MentionMetadata };
+		settings?: {
+			poll?: SharedPoll;
+			link?: LinkDraft;
+			mentions?: MentionMetadata;
+			tracked_links?: ComposerTrackedLink[];
+		};
 		id: string;
 		body: string;
 		title: string;
@@ -209,6 +216,11 @@ export function buildPublicationPayload(
 			payloadSegment.settings = {
 				...payloadSegment.settings,
 				link: linkDraftSchema.parse(segment.link)
+			};
+		if (segment.trackedLinks)
+			payloadSegment.settings = {
+				...payloadSegment.settings,
+				tracked_links: segment.trackedLinks
 			};
 		const segmentURL = segment.url?.trim();
 		if (segmentURL) payloadSegment.url = segmentURL;
@@ -425,6 +437,7 @@ function publicationSegments(input: PublicationComposerInput): PublicationSegmen
 			poll: source?.poll,
 			mentions: source?.mentions,
 			link: source?.link,
+			trackedLinks: source?.trackedLinks,
 			settingsByAccount: source?.settingsByAccount
 		}
 	];

@@ -274,7 +274,12 @@ function publicationUpdate(draft: PublicationDraft, expectedRevision: number): P
 		audience: draft.audience,
 		goal: draft.goal,
 		metadata: draft.metadata,
-		segments: draft.segments,
+		// Omission preserves assignments for older API clients. This editor owns
+		// the complete selection, including an explicit removal.
+		segments: draft.segments?.map((segment) => ({
+			...segment,
+			settings: { tracked_links: [], ...segment.settings }
+		})),
 		renditions: draft.renditions,
 		repost_override: draft.repost_override
 	};

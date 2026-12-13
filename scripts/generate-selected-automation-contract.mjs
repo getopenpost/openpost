@@ -248,6 +248,93 @@ export const desiredActions = [
       numberField("limit", "Limit", "Maximum events to return.", 50),
     ],
   }),
+  action("trackedLink", "getMany", "list-tracked-links", {
+    fields: [
+      linkWorkspaceField(),
+      field("search", "q", "Search", "Match title, campaign, tag, destination or short URL.", {
+        location: "query",
+      }),
+      numberField("limit", "Limit", "Maximum items to return.", 50),
+    ],
+  }),
+  action("trackedLink", "create", "create-tracked-links", {
+    fields: [
+      linkWorkspaceField(),
+      ...linkDetailFields(),
+      stringField("domain", "Domain", "Active link domain. Leave empty for the workspace default."),
+      stringField("slug", "Slug", "Custom ending on your own domain. Leave empty to generate one."),
+    ],
+  }),
+  action("trackedLink", "update", "update-tracked-link", {
+    fields: [
+      linkWorkspaceField(),
+      linkField("id", "path", { required: true }),
+      numberField("revision", "Revision", "Revision loaded before updating.", undefined, {
+        required: true,
+      }),
+      {
+        ...optionsField(
+          "status",
+          "Status",
+          [
+            ["Active", "active"],
+            ["Archived", "archived"],
+            ["Paused", "paused"],
+          ],
+          "active",
+        ),
+        location: "body",
+        body: true,
+      },
+      ...linkDetailFields("Leave empty to clear it."),
+    ],
+  }),
+  action("trackedLink", "getQrCode", "get-tracked-link-qr", {
+    fields: [
+      linkWorkspaceField(),
+      linkField("id", "path", { required: true }),
+      {
+        ...optionsField(
+          "format",
+          "Format",
+          [
+            ["PNG", "png"],
+            ["SVG", "svg"],
+          ],
+          "png",
+        ),
+        location: "query",
+        body: false,
+      },
+    ],
+  }),
+  action("trackedLink", "getReport", "get-link-report", {
+    fields: [
+      linkWorkspaceField(),
+      linkField("link_id", "query", {
+        description: "Only this link. Do not combine with a post.",
+      }),
+      field("postId", "publication_id", "Post", "Only links in this post.", {
+        selector: "searchPosts",
+        location: "query",
+      }),
+      {
+        ...optionsField(
+          "days",
+          "Days",
+          [
+            ["7 Days", 7],
+            ["30 Days", 30],
+            ["90 Days", 90],
+            ["365 Days", 365],
+          ],
+          30,
+        ),
+        location: "query",
+        body: false,
+      },
+    ],
+  }),
   action("job", "get", "get-job", {
     fields: [stringField("jobId", "Job ID", "OpenPost Job ID.", { required: true })],
   }),
@@ -260,6 +347,7 @@ const resourceLabels = {
   postingSchedule: "Posting Schedule",
   media: "Media",
   post: "Post",
+  trackedLink: "Tracked Link",
   job: "Job",
 };
 
@@ -279,6 +367,8 @@ const operationLabels = {
   publishNow: "Publish Now",
   retryFailedVariants: "Retry Failed Variants",
   getEvents: "Get Events",
+  getQrCode: "Get QR Code",
+  getReport: "Get Report",
 };
 
 export async function loadOpenApi(openApiPath = path.join(root, "apps/web/openapi.json")) {
@@ -769,6 +859,40 @@ function socialSetField(options = {}) {
   });
 }
 
+function linkWorkspaceField() {
+  return workspaceField({ location: "path" });
+}
+
+function linkField(apiName, location, options = {}) {
+  return field("linkId", apiName, "Tracked Link", "Tracked link ID.", {
+    selector: "searchTrackedLinks",
+    location,
+    ...options,
+  });
+}
+
+function linkDetailFields(emptyHint = "") {
+  const describe = (description) => [description, emptyHint].filter(Boolean).join(" ");
+  return [
+    stringField("destination", "Destination", "Full URL, kept exactly as given.", {
+      required: true,
+    }),
+    stringField("title", "Title", describe("Name shown in the link library.")),
+    stringField("campaign", "Campaign", describe("Campaign name.")),
+    stringField("tags", "Tags", describe("Comma-separated tags.")),
+    dateTimeField("expiresAt", "Expires At", describe("When the link stops redirecting.")),
+    stringField("nextDestination", "Next Destination", describe("URL used from Switch At.")),
+    dateTimeField("switchAt", "Switch At", describe("When Next Destination takes over.")),
+    field(
+      "targetsJson",
+      "targets",
+      "Targets JSON",
+      describe("Array of two or more weighted destinations, each with url and weight."),
+      { nodeType: "json", default: "[]", location: "body" },
+    ),
+  ];
+}
+
 function accountIdsField() {
   return field(
     "accountIds",
@@ -847,6 +971,8 @@ function nodeActionDescription(action) {
   if (action.operation === "getMany") {
     return action.resource === "media" ? "Get many media items" : `Get many ${resource}s`;
   }
+  if (action.operation === "getQrCode") return `Get a QR code for a ${resource}`;
+  if (action.operation === "getReport") return `Get a ${resource} report`;
   if (action.operation === "get") return `Get a ${resource}`;
   return `${action.operationLabel.charAt(0)}${action.operationLabel.slice(1).toLowerCase()} ${resource}`;
 }

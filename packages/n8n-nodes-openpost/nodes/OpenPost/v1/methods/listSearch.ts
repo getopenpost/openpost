@@ -9,6 +9,7 @@ type SearchItem = {
   slug?: string;
   platform?: string;
   account_username?: string;
+  short_url?: string;
 };
 
 export const listSearch = {
@@ -67,6 +68,33 @@ export const listSearch = {
       "",
     );
     return toResults(items, filter, (item) => String(item.name ?? item.id ?? ""));
+  },
+
+  async searchTrackedLinks(
+    this: ILoadOptionsFunctions,
+    filter?: string,
+    paginationToken?: string,
+  ): Promise<INodeListSearchResult> {
+    const workspaceId = currentLocatorValue(this.getCurrentNodeParameter("workspaceId"));
+    if (!workspaceId) return { results: [] };
+    const offset = Number(paginationToken ?? 0);
+    const response = await requestFull.call(
+      this,
+      `/workspaces/${encodeURIComponent(workspaceId)}/links`,
+      { ...(filter ? { q: filter } : {}), limit: 50, offset },
+    );
+    const links = getPath(response.body, "links");
+    const items = Array.isArray(links) ? (links as SearchItem[]) : [];
+    const next = offset + items.length;
+    return {
+      ...toResults(items, undefined, (item) =>
+        [item.title, item.short_url].filter(Boolean).join(" - "),
+      ),
+      paginationToken:
+        items.length > 0 && next < Number(getPath(response.body, "total"))
+          ? String(next)
+          : undefined,
+    };
   },
 };
 

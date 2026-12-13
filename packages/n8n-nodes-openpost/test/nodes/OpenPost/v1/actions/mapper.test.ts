@@ -104,3 +104,44 @@ test("mention lookup sends the search in the GET query", () => {
   expect(request.options.qs).toEqual({ query: "A & B" });
   expect(request.options.body).toBeUndefined();
 });
+
+test("tracked link creation carries the retry identity in the body", () => {
+  const fields = [
+    { name: "workspaceId", apiName: "workspace_id", location: "path", body: false },
+    { name: "destination", apiName: "destination", location: "body", body: true },
+    { name: "tags", apiName: "tags", location: "body", body: true },
+    { name: "targetsJson", apiName: "targets", location: "body", body: true },
+  ];
+  const mapper = {
+    ...findRequestMapper("post", "create"),
+    actionKey: "trackedLink.create",
+    path: "/workspaces/{workspace_id}/links",
+    fields,
+  } as unknown as ReturnType<typeof findRequestMapper>;
+  const build = (key?: string) =>
+    buildOpenPostRequest({
+      baseUrl: "https://example.com",
+      mapper,
+      itemIndex: 1,
+      executionId: "exec",
+      parameters: {
+        get(name, fallback) {
+          const values: Record<string, unknown> = {
+            workspaceId: "ws-1",
+            destination: "https://example.com/a?utm_source=n8n",
+            tags: "spring, launch",
+            targetsJson: "[]",
+            idempotencyKey: key,
+          };
+          return values[name] ?? fallback;
+        },
+      },
+    }).options;
+
+  expect(build().url).toBe("https://example.com/api/v1/workspaces/ws-1/links");
+  expect(build().body).toEqual({
+    request_id: "n8n:exec:trackedLink.create:1",
+    links: [{ destination: "https://example.com/a?utm_source=n8n", tags: ["spring", "launch"] }],
+  });
+  expect(build("order-7").body).toMatchObject({ request_id: "order-7" });
+});

@@ -357,6 +357,9 @@ func (h *PublicationHandler) insertPublicationSegments(
 	if mentionErr != nil {
 		return nil, mentionErr
 	}
+	if err := validateTrackedLinkInputs(ctx, tx, publication.WorkspaceID, inputs, nil); err != nil {
+		return nil, err
+	}
 	now := time.Now().UTC()
 	segments := make([]models.PublicationSegment, 0, len(inputs))
 	var media []models.PublicationSegmentMedia
@@ -422,9 +425,15 @@ func (h *PublicationHandler) replacePublicationSegments(
 	if mentionErr != nil {
 		return mentionErr
 	}
+	if err := validateTrackedLinkInputs(ctx, tx, publication.WorkspaceID, inputs, existing); err != nil {
+		return err
+	}
 	existingByID := make(map[string]models.PublicationSegment, len(existing))
 	for _, segment := range existing {
 		existingByID[segment.ID] = segment
+	}
+	if err := mergeTrackingChoices(ctx, tx, inputs, existingByID); err != nil {
+		return err
 	}
 	// Positions are unique per Publication but checked at commit, so segments
 	// can move in place. Keep IDs intact so destination overrides survive.
@@ -548,6 +557,9 @@ func syncPublicationFirstSegmentBodyTx(
 	nextSettings, mentionErr := posttext.PreserveSettings(segment.Body, body, oldSettings, nextSettings)
 	if mentionErr != nil {
 		return huma.Error400BadRequest(mentionErr.Error())
+	}
+	if nextSettings, err = remapSharedTrackedLinks(ctx, tx, segment, body, nextSettings); err != nil {
+		return err
 	}
 	segment.SettingsJSON = mustJSON(nextSettings)
 	segment.Body = body

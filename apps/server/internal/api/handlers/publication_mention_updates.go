@@ -48,7 +48,7 @@ func preserveRenditionSegmentMentions(input *RenditionInput, previous []models.R
 	for index, old := range previous {
 		if len(input.Segments) == 0 {
 			if index == 0 {
-				input.Body = normalizeMentionProjectionEcho(RenditionSegmentInput{Body: input.Body}, old, canonical, account.Platform, account.InstanceURL, len(previous) == 1 && len(canonical) > 1).Body
+				input.Body = normalizeMentionProjectionEcho(RenditionSegmentInput{Body: input.Body}, old, canonical, account.Platform, account.InstanceURL, input.SocialAccountID, len(previous) == 1 && len(canonical) > 1).Body
 			}
 			if err := requireRetainedMentionSegments(old); err != nil {
 				return err
@@ -63,7 +63,7 @@ func preserveRenditionSegmentMentions(input *RenditionInput, previous []models.R
 			if err := preserveCaptionMentionInput(input, next, old, account); err != nil {
 				return err
 			}
-			*next = normalizeMentionProjectionEcho(*next, old, canonical, account.Platform, account.InstanceURL, len(previous) == 1 && len(canonical) > 1)
+			*next = normalizeMentionProjectionEcho(*next, old, canonical, account.Platform, account.InstanceURL, input.SocialAccountID, len(previous) == 1 && len(canonical) > 1)
 			if len(next.SourceOverrides) == 0 {
 				if err := preserveRenditionTextMentions(next, old, canonical, len(previous) == 1 && len(canonical) > 1); err != nil {
 					return err

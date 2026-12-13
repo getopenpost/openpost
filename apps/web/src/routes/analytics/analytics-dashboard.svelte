@@ -37,6 +37,7 @@
 	import * as Popover from '@openpost/ui/components/popover';
 	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import PageContainer from '#lib/components/page-container.svelte';
+	import LinksNavigation from '#lib/tracked-links/links-navigation.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import AppToast from '#lib/components/app-toast.svelte';
@@ -1142,6 +1143,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 	loadingMessage={m.common_loading()}
 	loadingLayout="dashboard"
 >
+	{#snippet navigation()}<LinksNavigation active="overview" />{/snippet}
 	{#if analyticsEmptyIsFeatureDisabled}
 		<EmptyState
 			themeIconRole="users"

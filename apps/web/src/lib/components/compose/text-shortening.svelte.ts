@@ -71,6 +71,20 @@ export class ComposerTextShortening {
 				[undo.postKey]: structuredClone($state.snapshot(undo.variant))
 			});
 			this.host.variants = next;
+			// Shortening can drop this account's tracked URLs. Other accounts may have changed since.
+			const own = undo.post.trackedLinks?.filter((link) => link.account_id === undo.accountId);
+			if (own?.length)
+				this.host.posts = this.host.posts.map((post) =>
+					post.key === undo.postKey
+						? {
+								...post,
+								trackedLinks: [
+									...(post.trackedLinks ?? []).filter((link) => link.account_id !== undo.accountId),
+									...own
+								]
+							}
+						: post
+				);
 		} else if (!undo.accountId) {
 			this.host.posts = this.host.posts.map((post) =>
 				post.key === undo.postKey ? structuredClone($state.snapshot(undo.post)) : post

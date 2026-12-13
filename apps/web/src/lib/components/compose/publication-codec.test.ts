@@ -161,6 +161,14 @@ describe('publication-codec hydration and serialization', () => {
 			account_username: 'openpost'
 		};
 
+		const trackedLink = {
+			account_id: 'yt-1',
+			link_id: 'link-1',
+			url: 'https://studio.example/a',
+			short_url: 'https://go.example/x1',
+			start: 9,
+			end: 33
+		};
 		const payload = buildComposerPublicationPayload({
 			targetPublicationID: 'pub-2',
 			mode: 'thread',
@@ -168,7 +176,12 @@ describe('publication-codec hydration and serialization', () => {
 			selectedAccounts: [ytAccount],
 			posts: [
 				{ key: 'p1', content: 'Part one', mediaIds: ['vid-1'] },
-				{ key: 'p2', content: 'Part two', mediaIds: [] }
+				{
+					key: 'p2',
+					content: 'Part two https://studio.example/a',
+					mediaIds: [],
+					trackedLinks: [trackedLink, { ...trackedLink, account_id: 'not-selected' }]
+				}
 			],
 			linkUrl: '',
 			socialSetId: '',
@@ -223,6 +236,11 @@ describe('publication-codec hydration and serialization', () => {
 			authoredJoinedBody: () => 'Custom part one\n\nPart two'
 		});
 
+		expect(payload.segments[0].settings?.tracked_links).toBeUndefined();
+		expect(payload.segments[1]).toMatchObject({
+			body: 'Part two https://studio.example/a',
+			settings: { tracked_links: [trackedLink] }
+		});
 		expect(payload.renditions[0].description).toBe('Custom part one\n\nPart two');
 		expect(payload.renditions[0].segments[0].source_overrides).toEqual([
 			{

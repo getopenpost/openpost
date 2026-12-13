@@ -73,6 +73,18 @@ const asset = await openpost.media.upload({
 });
 ```
 
+## Tracked links
+
+Destinations are kept exactly as given, and no post changes when you create a link. Repeat the same request ID and links to retry safely.
+
+```ts
+const [link] = await openpost.links.create("ws_...", "launch-2027", [
+  { destination: "https://openpo.st/?utm_campaign=launch", title: "Launch" },
+]);
+const qrDataUrl = await openpost.links.qr("ws_...", link.id, "svg");
+const report = await openpost.links.report("ws_...", { link_id: link.id, days: 7 });
+```
+
 ## Accounts, Social Sets, jobs
 
 ```ts

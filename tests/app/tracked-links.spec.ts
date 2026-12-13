@@ -1,0 +1,176 @@
+import { expect, test } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { authenticatePage, createPublication, createWorkspace, registerUser } from "./helpers";
+import { execute } from "./database";
+
+test("create a short link, inspect its results and open a historical post", async ({
+  page,
+  request,
+}) => {
+  const auth = await registerUser(request, `link-report-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Launch studio");
+  const account = randomUUID();
+  const destination = "https://studio.example.com/releases?utm_source=blog#intro";
+  execute(
+    `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account}','${workspace.id}','launch','bluesky','${account}','studio.bsky.social','\\x00',true)`,
+  );
+  const publication = await createPublication(
+    request,
+    auth.token,
+    workspace.id,
+    "Our new release " + destination,
+    { title: "Product launch", renditions: [{ social_account_id: account }] },
+  );
+  await authenticatePage(page, auth.token);
+  await page.goto(`/analytics/links?workspace=${workspace.id}`);
+  await page.getByRole("button", { name: "New link", exact: true }).first().click();
+  await page.locator("#link-destination").fill(destination);
+  await page.locator("#link-title").fill("Product launch");
+  if (process.env.OPENPOST_CAPTURE_LINKS)
+    await page.screenshot({ animations: "disabled", path: "tmp/links-ux-mockups/create-live.png" });
+  const created = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().endsWith("/links"),
+  );
+  await page.getByRole("button", { name: "Create link", exact: true }).click();
+  const response = await created;
+  expect(response.ok(), await response.text()).toBeTruthy();
+  const {
+    links: [link],
+  } = await response.json();
+  expect(link.short_url).toMatch(/^https:\/\/go\.example\.net\/[a-zA-Z0-9]+$/);
+  const row = page.getByTestId("link-library").getByRole("link", { name: /Product launch/ });
+  await expect(row).toBeVisible();
+  const mapping = JSON.stringify([
+    {
+      account_id: account,
+      url: destination,
+      short_url: link.short_url,
+      link_id: link.id,
+      start: 16,
+      end: 16 + destination.length,
+    },
+  ]);
+  execute(`UPDATE publication_segments SET settings_json=jsonb_build_object('tracked_links','${mapping}'::jsonb) WHERE publication_id='${publication.id}';
+ UPDATE renditions SET body='Our new release ${link.short_url}',status='published' WHERE publication_id='${publication.id}';
+ UPDATE publications SET status='published',actual_run_at=now() WHERE id='${publication.id}';
+ INSERT INTO analytics_rendition_snapshots (id,workspace_id,publication_id,rendition_id,social_account_id,platform,metrics_json,capture_key,captured_at)
+ SELECT '${randomUUID()}','${workspace.id}',publication_id,id,social_account_id,platform,'{"impressions":1824,"likes":72,"clicks":23}','launch',now() FROM renditions WHERE publication_id='${publication.id}';
+ INSERT INTO tracked_link_rollups (link_id,day,published,dimension,label,clicks,partial,updated_at)
+ SELECT '${link.id}',current_date-i,true,'total','',1+i%4,false,now() FROM generate_series(0,6) AS i;
+ INSERT INTO tracked_link_rollups (link_id,day,published,dimension,label,clicks,partial,updated_at) VALUES
+ ('${link.id}',current_date,true,'referrer','bsky.app',16,false,now()),
+ ('${link.id}',current_date,true,'browser','Safari',16,false,now());`);
+  await page.reload();
+  await expect(row).toContainText("16");
+  if (process.env.OPENPOST_CAPTURE_LINKS)
+    await page.screenshot({
+      animations: "disabled",
+      path: "tmp/links-ux-mockups/library-live.png",
+    });
+  await row.click();
+  await expect(page.getByText("bsky.app", { exact: true })).toBeVisible();
+  if (process.env.OPENPOST_CAPTURE_LINKS)
+    await page.screenshot({ animations: "disabled", path: "tmp/links-ux-mockups/report-live.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByText("bsky.app", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  if (process.env.OPENPOST_CAPTURE_LINKS)
+    await page.screenshot({
+      animations: "disabled",
+      path: "tmp/links-ux-mockups/report-mobile.png",
+    });
+  await page.goto(`/publications/${publication.id}?workspace_id=${workspace.id}`);
+  await expect(page.getByText("Network stats", { exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "23", exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Publishing time will be chosen later.", { exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByText("Tracked link clicks", { exact: true }).first()).toBeVisible();
+  if (process.env.OPENPOST_CAPTURE_LINKS)
+    await page.screenshot({ animations: "disabled", path: "tmp/links-ux-mockups/post-mobile.png" });
+  await page.setViewportSize({ width: 1330, height: 940 });
+  if (process.env.OPENPOST_CAPTURE_LINKS)
+    await page.screenshot({ animations: "disabled", path: "tmp/links-ux-mockups/post-live.png" });
+});
+
+test("pasting offers tracking but only an explicit choice creates the link", async ({
+  page,
+  request,
+}) => {
+  const auth = await registerUser(request, `link-paste-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Studio");
+  const account = randomUUID();
+  execute(
+    `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account}','${workspace.id}','studio','bluesky','${account}','author.bsky.social','\\x00',true)`,
+  );
+  const publication = await createPublication(request, auth.token, workspace.id, "Launch 🚀", {
+    renditions: [{ social_account_id: account }],
+  });
+  await authenticatePage(page, auth.token);
+  await page.goto(`/publications/${publication.id}?workspace_id=${workspace.id}`);
+  const editor = page.getByRole("textbox", { name: "Post text", exact: true }).first();
+  await expect(editor).toContainText("Launch");
+  await editor.click();
+  await editor.press("End");
+  await editor.evaluate((element) => {
+    const transfer = new DataTransfer();
+    transfer.setData("text/plain", " https://studio.example.com/new");
+    element.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: transfer }),
+    );
+  });
+  const track = page.getByRole("button", { name: "Track", exact: true });
+  await expect(track).toBeVisible();
+  if (process.env.OPENPOST_CAPTURE_LINKS)
+    await page.screenshot({ animations: "disabled", path: "tmp/links-ux-mockups/paste-live.png" });
+  expect(
+    execute(`SELECT count(*) FROM tracked_links WHERE workspace_id='${workspace.id}'`).trim(),
+  ).toBe("0");
+  const saved = page.waitForResponse(
+    (r) =>
+      r.request().method() === "PUT" &&
+      r.url().endsWith("/publications/" + publication.id) &&
+      Boolean(r.request().postData()?.includes("short_url")),
+  );
+  await track.click();
+  const update = await saved;
+  expect(update.ok(), await update.text()).toBeTruthy();
+  await expect
+    .poll(() =>
+      execute(
+        `SELECT settings_json->'tracked_links'->0->>'short_url' FROM publication_segments WHERE publication_id='${publication.id}'`,
+      ).trim(),
+    )
+    .toMatch(/^https:\/\/go\.example\.net\//);
+  await expect(editor).toContainText("https://studio.example.com/new");
+  await page.reload();
+  await expect(editor).toContainText("https://studio.example.com/new");
+  const shortURL = execute(
+    `SELECT settings_json->'tracked_links'->0->>'short_url' FROM publication_segments WHERE publication_id='${publication.id}'`,
+  );
+  await expect(page.getByRole("complementary", { name: "Preview" })).toContainText(shortURL);
+  if (process.env.OPENPOST_CAPTURE_LINKS)
+    await page.screenshot({
+      animations: "disabled",
+      path: "tmp/links-ux-mockups/tracked-live.png",
+    });
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.getByRole("button", { name: "1 tracked", exact: true }).first().click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  if (process.env.OPENPOST_CAPTURE_LINKS)
+    await page.screenshot({
+      animations: "disabled",
+      path: "tmp/links-ux-mockups/tracking-dialog-mobile.png",
+    });
+  await page.getByRole("button", { name: "Use original URL", exact: true }).click();
+  await expect
+    .poll(() =>
+      execute(
+        `SELECT coalesce(jsonb_array_length(settings_json->'tracked_links'),0) FROM publication_segments WHERE publication_id='${publication.id}'`,
+      ).trim(),
+    )
+    .toBe("0");
+  await page.reload();
+  await expect(editor).toContainText("https://studio.example.com/new");
+  await expect(page.getByRole("button", { name: "1 tracked", exact: true })).toHaveCount(0);
+});

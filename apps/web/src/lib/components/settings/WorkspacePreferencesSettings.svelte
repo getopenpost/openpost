@@ -2,6 +2,7 @@
 	import * as Avatar from '@openpost/ui/components/avatar';
 	import * as Select from '@openpost/ui/components/select';
 	import { Button } from '@openpost/ui/components/button';
+	import { resolveAppPath } from '#lib/app-path.ts';
 	import { Label } from '@openpost/ui/components/label';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import { Input } from '@openpost/ui/components/input';
@@ -259,6 +260,13 @@
 					</Select.Root>
 				</div>
 			</div>
+		</section>
+
+		<section id="link-domains" class="flex scroll-mt-24 items-center justify-between gap-3">
+			<SectionHeader title={m.links_domains()} />
+			<Button variant="outline" size="sm" href={resolveAppPath('/analytics/links?domains')}>
+				{m.links_manage()}
+			</Button>
 		</section>
 
 		{#if isAdmin && (workspaceCtx.currentWorkspace?.client_reviews_enabled || workspaceCtx.savedSettings.require_client_review || workspaceCtx.savedSettings.approver_review_only)}

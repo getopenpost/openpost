@@ -35,6 +35,7 @@ Every command accepts these flags. Values you leave out come from the active pro
 | [`openpost inbox`](#openpost-inbox)           | Read and act on comments, incoming mentions and business reviews |
 | [`openpost instance`](#openpost-instance)     | Manage OpenPost instance profiles                                |
 | [`openpost jobs`](#openpost-jobs)             | List background jobs                                             |
+| [`openpost link`](#openpost-link)             | Create tracked links, QR codes and click reports                 |
 | [`openpost media`](#openpost-media)           | Upload and list media attachments                                |
 | [`openpost post`](#openpost-post)             | Create, list, view, update, schedule, and publish posts          |
 | [`openpost provider`](#openpost-provider)     | Inspect provider availability and publishing support             |
@@ -399,6 +400,139 @@ openpost jobs list [flags]
 | `--limit <int>`     | `0`     | Maximum number of jobs to return.             |
 | `--offset <int>`    | `0`     | Number of jobs to skip.                       |
 | `--status <string>` |         | Filter by status: pending, failed, completed. |
+
+## openpost link
+
+Create tracked links, QR codes and click reports.
+
+### openpost link create
+
+Create one tracked link, or a batch from a JSON file.
+
+Create one tracked link, or up to 100 from a JSON array with --file (use - for stdin). A batch creates every link or none. The destination is kept exactly as given, and no post changes: paste the short URL where you want it. Reuse --request-id to retry the same links without creating duplicates.
+
+```sh
+openpost link create [destination] [flags]
+```
+
+| Flag                          | Description                                                  |
+| ----------------------------- | ------------------------------------------------------------ |
+| `--campaign <string>`         | Campaign name.                                               |
+| `--domain <string>`           | Active link domain; defaults to the Workspace default.       |
+| `--expires-at <string>`       | RFC 3339 time when the link stops redirecting.               |
+| `--file <string>`             | JSON array of links, or - for stdin.                         |
+| `--next-destination <string>` | Destination used from --switch-at.                           |
+| `--request-id <string>`       | Stable ID for these exact links, for safe retries.           |
+| `--slug <string>`             | Custom ending on your own domain; generated when omitted.    |
+| `--switch-at <string>`        | RFC 3339 time when --next-destination takes over.            |
+| `--tag <strings>`             | Tag; repeat or separate with commas.                         |
+| `--target <stringArray>`      | Weighted destination as WEIGHT=URL; repeat for a split link. |
+| `--title <string>`            | Name shown in the library.                                   |
+
+### openpost link domain add
+
+Claim a domain and get its TXT challenge.
+
+```sh
+openpost link domain add <hostname>
+```
+
+### openpost link domain default
+
+Use this domain for new links.
+
+```sh
+openpost link domain default <hostname>
+```
+
+### openpost link domain disable
+
+Stop every link on this domain at once.
+
+```sh
+openpost link domain disable <hostname>
+```
+
+### openpost link domain list
+
+List link domains and the CNAME target.
+
+```sh
+openpost link domain list
+```
+
+### openpost link domain verify
+
+Check the TXT, CNAME and HTTPS setup.
+
+```sh
+openpost link domain verify <hostname>
+```
+
+### openpost link list
+
+List tracked links with their 30-day clicks.
+
+```sh
+openpost link list [flags]
+```
+
+| Flag                | Default | Description                                           |
+| ------------------- | ------- | ----------------------------------------------------- |
+| `--limit <int>`     | `50`    | Page size, from 1 to 200.                             |
+| `--offset <int>`    | `0`     | Links to skip.                                        |
+| `--search <string>` |         | Match title, campaign, tag, destination or short URL. |
+
+### openpost link qr
+
+Save a QR code for a tracked link.
+
+```sh
+openpost link qr <link-id> [flags]
+```
+
+| Flag                    | Default | Description    |
+| ----------------------- | ------- | -------------- |
+| `--format <string>`     | `png`   | Png or svg.    |
+| `-o, --output <string>` |         | File to write. |
+
+### openpost link report
+
+Read clicks for the Workspace, a link or a post.
+
+Read stored clicks for the Workspace, one link or one post. Breakdowns cover at most 30 days; longer ranges return daily totals. Pass --json for daily clicks, placements and network results.
+
+```sh
+openpost link report [flags]
+```
+
+| Flag                 | Default | Description                   |
+| -------------------- | ------- | ----------------------------- |
+| `--days <int>`       | `30`    | 7, 30, 90 or 365.             |
+| `--link-id <string>` |         | Only this link.               |
+| `--post-id <string>` |         | Only links used by this post. |
+
+### openpost link update
+
+Change, pause, archive or resume a tracked link.
+
+Change only the fields you pass. Pass an empty value to clear one. A link used by a reviewed or published post keeps its destinations. Its domain and ending never change.
+
+```sh
+openpost link update <link-id> [flags]
+```
+
+| Flag                          | Description                                                  |
+| ----------------------------- | ------------------------------------------------------------ |
+| `--campaign <string>`         | Campaign name.                                               |
+| `--destination <string>`      | New destination URL.                                         |
+| `--expires-at <string>`       | RFC 3339 time when the link stops redirecting.               |
+| `--next-destination <string>` | Destination used from --switch-at.                           |
+| `--status <string>`           | Active, paused or archived.                                  |
+| `--switch-at <string>`        | RFC 3339 time when --next-destination takes over.            |
+| `--tag <strings>`             | Tag; repeat or separate with commas.                         |
+| `--target <stringArray>`      | Weighted destination as WEIGHT=URL; repeat for a split link. |
+| `--title <string>`            | Name shown in the library.                                   |
 
 ## openpost media
 

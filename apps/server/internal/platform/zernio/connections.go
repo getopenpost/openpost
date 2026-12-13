@@ -95,7 +95,7 @@ func (input ConnectionInput) allowsLogin(key, raw string) bool {
 		return false
 	}
 	query, err := url.ParseQuery(u.RawQuery)
-	if err != nil || reflectsKey(key, raw) || !validOAuthCallback(query) {
+	if err != nil || reflectsKey(key, raw) || !input.validOAuthCallback(query) {
 		return false
 	}
 	for name, values := range query {
@@ -108,13 +108,18 @@ func (input ConnectionInput) allowsLogin(key, raw string) bool {
 
 // This is the provider's return to Zernio, distinct from OpenPost's
 // redirectUrl. Do not follow a login for an unrelated OAuth application.
-func validOAuthCallback(query url.Values) bool {
+func (input ConnectionInput) validOAuthCallback(query url.Values) bool {
 	callbacks, ok := query["redirect_uri"]
 	if !ok {
 		return true
 	}
 	if len(callbacks) != 1 {
 		return false
+	}
+	// Zernio registers this exact callback with TikTok, including the final
+	// slash. Keep the original redirect_uri intact for the authorization step.
+	if input.Platform == "tiktok" && callbacks[0] == "https://zernio.com/api/v1/connect/tiktok/callback/" {
+		return true
 	}
 	u, err := url.Parse(callbacks[0])
 	return err == nil && u.Scheme == "https" && u.User == nil && u.Fragment == "" &&

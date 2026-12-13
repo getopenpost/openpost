@@ -41,7 +41,7 @@ OpenPost serves solo founders and creators who do not want to waste time. Small 
 
 Desktop: logo, workspace switcher, notifications, New post. Then one list: Posts, Inbox, Analytics, Create, Studio, Media, Automations. Unlabeled groups read as an arbitrary split. Below it, Up next shows the scheduled count and the next few slots, then Drafts when enabled. Footer: Accounts, Settings, profile.
 
-Phone: Posts, New, Inbox, More, all labelled. More owns Analytics, Create, Studio, Media, Automations, Accounts, Settings, Workspace, and Profile.
+Phone: Posts, New, Inbox, More, all labelled. More owns Analytics, Links, Create, Studio, Media, Automations, Accounts, Settings, Workspace, and Profile.
 
 ⌘K (Ctrl+K elsewhere) opens one command palette everywhere signed in, including the editors: pages, settings tabs, Create actions, posts and the open editor's commands. The sidebar shows it under New post; phones open it from More.
 

@@ -88,6 +88,9 @@
 				{/each}
 			</tbody>
 		</table>
+		{#if exclusive && network.some((item) => item.clicks !== undefined)}
+			<p class="mt-2 text-sm text-muted-foreground">{m.links_click_counts()}</p>
+		{/if}
 	</section>
 {/if}
 

@@ -41,9 +41,18 @@
 		/** The link to edit. Omit to create one. */
 		link?: TrackedLink;
 		onsaved?: (link: TrackedLink, created: boolean) => void;
+		/** Opens domain setup above this dialog, so the typed link is kept. */
+		onmanagedomains?: () => void;
 	}
 
-	let { open = $bindable(false), workspaceId, library, link, onsaved }: Props = $props();
+	let {
+		open = $bindable(false),
+		workspaceId,
+		library,
+		link,
+		onsaved,
+		onmanagedomains
+	}: Props = $props();
 
 	let destination = $state('');
 	let domain = $state('');
@@ -298,6 +307,21 @@
 							</FormField>
 						{/if}
 					</div>
+				{/if}
+
+				{#if !link && onmanagedomains && library?.can_administer && library.cname}
+					<Button
+						type="button"
+						variant="link"
+						size="sm"
+						class="-mt-2 px-0"
+						disabled={saving}
+						onclick={onmanagedomains}
+					>
+						{choices.some((choice) => !choice.shared)
+							? m.links_domains()
+							: m.links_domain_use_own()}
+					</Button>
 				{/if}
 
 				<FormField id="link-title" label={m.workflows_sample_title()}>

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { authenticatePage, createPublication, createWorkspace, registerUser } from "./helpers";
 import { execute } from "./database";
@@ -25,6 +26,12 @@ test("create a short link, inspect its results and open a historical post", asyn
   await page.goto(`/analytics/links?workspace=${workspace.id}`);
   await page.getByRole("button", { name: "New link", exact: true }).first().click();
   await page.locator("#link-destination").fill(destination);
+  await page.getByRole("button", { name: "Use your own domain" }).click();
+  const setup = page.getByRole("dialog", { name: "Link domains" });
+  await expect(setup).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(setup).toBeHidden();
+  await expect(page.locator("#link-destination")).toHaveValue(destination);
   await page.locator("#link-title").fill("Product launch");
   if (process.env.OPENPOST_CAPTURE_LINKS)
     await page.screenshot({ animations: "disabled", path: "tmp/links-ux-mockups/create-live.png" });
@@ -52,7 +59,8 @@ test("create a short link, inspect its results and open a historical post", asyn
   ]);
   execute(`UPDATE publication_segments SET settings_json=jsonb_build_object('tracked_links','${mapping}'::jsonb) WHERE publication_id='${publication.id}';
  UPDATE renditions SET body='Our new release ${link.short_url}',status='published' WHERE publication_id='${publication.id}';
- UPDATE publications SET status='published',actual_run_at=now() WHERE id='${publication.id}';
+ UPDATE tracked_link_placements SET published_at=now()-interval '7 days' WHERE publication_id='${publication.id}';
+ UPDATE publications SET status='published',actual_run_at=now()-interval '7 days' WHERE id='${publication.id}';
  INSERT INTO analytics_rendition_snapshots (id,workspace_id,publication_id,rendition_id,social_account_id,platform,metrics_json,capture_key,captured_at)
  SELECT '${randomUUID()}','${workspace.id}',publication_id,id,social_account_id,platform,'{"impressions":1824,"likes":72,"clicks":23}','launch',now() FROM renditions WHERE publication_id='${publication.id}';
  INSERT INTO tracked_link_rollups (link_id,day,published,dimension,label,clicks,partial,updated_at)
@@ -88,6 +96,11 @@ test("create a short link, inspect its results and open a historical post", asyn
   await expect(page.getByText("Tracked link clicks", { exact: true }).first()).toBeVisible();
   if (process.env.OPENPOST_CAPTURE_LINKS)
     await page.screenshot({ animations: "disabled", path: "tmp/links-ux-mockups/post-mobile.png" });
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export CSV" }).click();
+  const csv = await readFile(await (await downloading).path(), "utf8");
+  expect(csv).toContain(`link,${link.short_url},16`);
+  expect(csv).not.toContain(link.id);
   await page.setViewportSize({ width: 1330, height: 940 });
   if (process.env.OPENPOST_CAPTURE_LINKS)
     await page.screenshot({ animations: "disabled", path: "tmp/links-ux-mockups/post-live.png" });
@@ -173,4 +186,49 @@ test("pasting offers tracking but only an explicit choice creates the link", asy
   await page.reload();
   await expect(editor).toContainText("https://studio.example.com/new");
   await expect(page.getByRole("button", { name: "1 tracked", exact: true })).toHaveCount(0);
+});
+
+test("a workspace admin can read DNS records and reconnect a disabled domain on a phone", async ({
+  page,
+  request,
+}) => {
+  const auth = await registerUser(request, `link-dns-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Studio");
+  const hostname = "news.studio.example.com";
+  await page.setViewportSize({ width: 390, height: 844 });
+  await authenticatePage(page, auth.token);
+  await page.goto(`/analytics/links?workspace=${workspace.id}`);
+  await page.getByRole("button", { name: "More options", exact: true }).first().click();
+  await page.getByRole("menuitem", { name: "Link domains" }).click();
+  const dialog = page.getByRole("dialog", { name: "Link domains" });
+  await dialog.getByPlaceholder("go.example.com").fill(hostname);
+  await dialog.getByRole("button", { name: "Add domain" }).click();
+  const challenge = dialog.getByText(/^openpost-verify=/);
+  await expect(challenge).toBeVisible();
+  const old = await challenge.innerText();
+  await expect(dialog.getByRole("button", { name: "Copy DNS records" })).toBeVisible();
+  await expect(dialog.getByText(/make it the default/i)).toBeVisible();
+  expect(
+    await dialog
+      .getByRole("button")
+      .evaluateAll((buttons) =>
+        buttons.every((button) => button.scrollWidth <= button.clientWidth + 1),
+      ),
+  ).toBe(true);
+  await expect(dialog.getByText("_openpost." + hostname, { exact: true })).toBeVisible();
+  if (process.env.OPENPOST_CAPTURE_LINKS)
+    await page.screenshot({
+      animations: "disabled",
+      path: "tmp/links-ux-mockups/domain-mobile.png",
+    });
+  const actions = dialog.getByRole("button", { name: "Actions for " + hostname });
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Disable", exact: true }).click();
+  await page.getByRole("button", { name: "Disable", exact: true }).click();
+  await expect(challenge).toHaveCount(0);
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Reconnect", exact: true }).click();
+  await expect(challenge).toBeVisible();
+  await expect(challenge).not.toHaveText(old);
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });

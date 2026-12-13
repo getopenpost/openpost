@@ -86,6 +86,7 @@ interface SavedLink {
 }
 
 const TOAST_ID = 'composer-link-tracking';
+const TRACKED_TOAST_ID = 'composer-link-tracked';
 // Captions on these networks show a URL as plain text, so nobody can click it.
 const PLAIN_TEXT_CAPTIONS = new Set(['instagram', 'tiktok']);
 
@@ -109,12 +110,14 @@ export class ComposerLinkTracking {
 	libraryError = $state('');
 	error = $state('');
 	busy = $state(false);
-	dialog = $state.raw<{ postKey: string; scope: LinkScope; picked?: number[] } | null>(null);
+	dialog = $state.raw<{ postKey: string; scope: LinkScope } | null>(null);
 
 	private readonly host: LinkTrackingHost;
 	private readonly api: LinkTrackingAPI;
 	private libraryWorkspace = $state('');
 	private askOverrides = new SvelteMap<string, boolean>();
+	/** Explicit choices in Links, kept for this draft while the dialog closes and reopens. */
+	private choices = new SvelteMap<string, boolean>();
 	private suggested: Anchor[] = [];
 	private pending: Anchor[] = [];
 	private saved: SavedLink[] = [];
@@ -219,6 +222,37 @@ export class ComposerLinkTracking {
 			}));
 	}
 
+	/** Names a URL by its occurrence, so typing around it keeps the choice. */
+	private rowChoiceKey(rows: LinkRow[], row: LinkRow, postKey: string, scope: LinkScope) {
+		const occurrence = rows.filter((item) => item.url === row.url && item.start < row.start).length;
+		return JSON.stringify(['url', postKey, scope, row.url, occurrence]);
+	}
+
+	/** Only a lone untracked URL is chosen for you; several need a deliberate choice. */
+	rowChosen(rows: LinkRow[], row: LinkRow, postKey: string, scope: LinkScope): boolean {
+		return (
+			this.choices.get(this.rowChoiceKey(rows, row, postKey, scope)) ??
+			(row.eligibility === 'ready' &&
+				!row.accounts.some(({ link }) => link) &&
+				rows.filter((item) => item.eligibility === 'ready').length === 1)
+		);
+	}
+
+	chooseRow(rows: LinkRow[], row: LinkRow, postKey: string, scope: LinkScope, chosen: boolean) {
+		this.choices.set(this.rowChoiceKey(rows, row, postKey, scope), chosen);
+	}
+
+	accountChosen(account: SocialAccount, postKey: string, scope: LinkScope): boolean {
+		return (
+			this.choices.get(JSON.stringify(['account', postKey, scope, account.id])) ??
+			linksAreClickable(account)
+		);
+	}
+
+	chooseAccount(account: SocialAccount, postKey: string, scope: LinkScope, chosen: boolean) {
+		this.choices.set(JSON.stringify(['account', postKey, scope, account.id]), chosen);
+	}
+
 	/** Keeps offers and unfinished requests on the URL they were made for. */
 	textChanged = (postKey: string, scope: LinkScope, before: string, after: string) => {
 		const follow = (anchors: Anchor[]) =>
@@ -243,6 +277,7 @@ export class ComposerLinkTracking {
 		this.dismissSuggestion();
 		this.pending = [];
 		this.saved = [];
+		this.choices.clear();
 		this.requestIds.clear();
 		this.library = null;
 		this.libraryWorkspace = '';
@@ -365,7 +400,13 @@ export class ComposerLinkTracking {
 	open = (postKey: string, scope: LinkScope, picked?: number[]) => {
 		this.dismissSuggestion();
 		this.error = '';
-		this.dialog = { postKey, scope, picked };
+		// A single pasted URL was already pointed at; several still need a choice.
+		if (picked?.length === 1) {
+			const rows = this.rows(postKey, scope);
+			const row = rows.find(({ start }) => start === picked[0]);
+			if (row) this.chooseRow(rows, row, postKey, scope, true);
+		}
+		this.dialog = { postKey, scope };
 		void this.loadLibrary();
 	};
 
@@ -513,23 +554,41 @@ export class ComposerLinkTracking {
 					}
 				: item
 		);
+		this.releaseChoices(postKey, scope, added);
 		this.host.onTracked();
 		showToast(m.compose_links_tracked(), 'success', {
+			id: TRACKED_TOAST_ID,
 			actionLabel: m.common_undo(),
-			onAction: () => this.useOriginal(postKey, added),
+			onAction: () => this.useOriginal(postKey, scope, added),
 			duration: 10_000
 		});
 		return true;
 	}
 
+	/** Tracked or restored URLs start unselected if they are offered again. */
+	private releaseChoices(postKey: string, scope: LinkScope, links: ComposerTrackedLink[]) {
+		const rows = this.rows(postKey, scope);
+		for (const row of rows)
+			if (
+				row.accounts.some(({ link }) =>
+					links.some(
+						(item) => item.account_id === link?.account_id && item.link_id === link.link_id
+					)
+				)
+			)
+				this.chooseRow(rows, row, postKey, scope, false);
+	}
+
 	/** Publishes the original URL again. The short link stays in the library. */
-	useOriginal = (postKey: string, links: ComposerTrackedLink[]) => {
+	useOriginal = (postKey: string, scope: LinkScope, links: ComposerTrackedLink[]) => {
 		const post = this.post(postKey);
 		if (!post?.trackedLinks || !this.host.editable) return;
 		const removes = (link: ComposerTrackedLink) =>
 			links.some((item) => item.account_id === link.account_id && item.link_id === link.link_id);
 		const rest = post.trackedLinks.filter((link) => !removes(link));
 		if (rest.length === post.trackedLinks.length) return;
+		this.releaseChoices(postKey, scope, links);
+		dismissToast(TRACKED_TOAST_ID);
 		this.host.posts = this.host.posts.map((item) =>
 			item.key === postKey ? { ...item, trackedLinks: rest.length ? rest : undefined } : item
 		);

@@ -117,6 +117,15 @@
 			}}
 			><ThemeIcon role={itemIcon(item.id)} class="size-4" />{itemLabel(item.id)}</DropdownMenu.Item
 		>
+		{#if item.id === 'analytics'}
+			<DropdownMenu.Item
+				class="min-h-11 gap-3"
+				onclick={() => {
+					onNavigate();
+					goto(resolveAppPath('/analytics/links'));
+				}}><ThemeIcon role="link" class="size-4" />{m.compose_ai_context_links()}</DropdownMenu.Item
+			>
+		{/if}
 	{/each}
 	<DropdownMenu.Separator />
 	<DropdownMenu.Item

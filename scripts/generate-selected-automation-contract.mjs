@@ -887,7 +887,7 @@ function linkDetailFields(emptyHint = "") {
       "targetsJson",
       "targets",
       "Targets JSON",
-      describe("Array of two or more weighted destinations, each with url and weight."),
+      describe("Array of 2 to 10 destinations, each with a URL and an integer weight."),
       { nodeType: "json", default: "[]", location: "body" },
     ),
   ];

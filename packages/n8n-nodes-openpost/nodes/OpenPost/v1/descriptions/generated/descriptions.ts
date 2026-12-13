@@ -2175,7 +2175,7 @@ export const generatedDescriptionProperties = [
         operation: ["create"],
       },
     },
-    description: "Array of two or more weighted destinations, each with url and weight",
+    description: "Array of 2 to 10 destinations, each with a URL and an integer weight",
   },
   {
     displayName: "Domain",
@@ -2425,7 +2425,7 @@ export const generatedDescriptionProperties = [
       },
     },
     description:
-      "Array of two or more weighted destinations, each with url and weight. Leave empty to clear it.",
+      "Array of 2 to 10 destinations, each with a URL and an integer weight. Leave empty to clear it.",
   },
   {
     displayName: "Workspace",

@@ -12,6 +12,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getPlatformName } from '#lib/utils.ts';
 	import { feedURLIssue } from './validation';
+	import { intervalLabel } from './catalog';
 	let {
 		source,
 		connections,
@@ -24,26 +25,11 @@
 		onchange: (source: Source) => void;
 	} = $props();
 	const feedIssue = $derived(feedURLIssue(source.url));
-	const intervals = $derived([
-		{ value: '15', label: m.workflows_interval_every_minutes({ count: 15 }) },
-		{ value: '30', label: m.workflows_interval_every_minutes({ count: 30 }) },
-		{ value: '60', label: m.workflows_interval_hourly() },
-		{ value: '360', label: m.workflows_interval_every_hours({ count: 6 }) },
-		{ value: '720', label: m.workflows_interval_every_hours({ count: 12 }) },
-		{ value: '1440', label: m.workflows_interval_daily() },
-		{ value: '10080', label: m.workflows_interval_weekly() }
-	]);
-	// A value saved before these choices existed stays selectable until it is changed.
 	const intervalOptions = $derived(
-		intervals.some((option) => option.value === String(source.interval_minutes))
-			? intervals
-			: [
-					...intervals,
-					{
-						value: String(source.interval_minutes ?? 1440),
-						label: m.workflows_interval_every_minutes({ count: source.interval_minutes ?? 1440 })
-					}
-				]
+		[15, 30, 60, 360, 720, 1440, 10080, source.interval_minutes ?? 1440]
+			// A value saved before these choices existed stays selectable until it is changed.
+			.filter((minutes, index, all) => all.indexOf(minutes) === index)
+			.map((minutes) => ({ value: String(minutes), label: intervalLabel(minutes) }))
 	);
 
 	function setAnySource(checked: boolean) {
@@ -92,7 +78,11 @@
 				value={String(source.interval_minutes ?? 1440)}
 				options={intervalOptions}
 				onchange={(value) => onchange({ ...source, interval_minutes: Number(value) })}
+				describedby="workflow-interval-timing"
 			/>
+			<p id="workflow-interval-timing" class="text-xs text-muted-foreground">
+				{m.workflows_interval_timing({ cadence: intervalLabel(source.interval_minutes ?? 1440) })}
+			</p>
 		</div>
 	{:else if source.kind === 'github_release'}
 		<div class="space-y-2">

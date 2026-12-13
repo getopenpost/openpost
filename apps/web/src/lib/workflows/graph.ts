@@ -7,6 +7,7 @@ import {
 	isBranch,
 	sources,
 	sourceLabel,
+	intervalLabel,
 	stepDisplayName,
 	type NodeCategory
 } from './catalog';
@@ -45,6 +46,7 @@ function host(value: string | undefined): string {
 function sourceSummary(source: Definition['source']): string {
 	if (source.kind === 'rss') return host(source.url) || m.workflows_trigger();
 	if (source.kind === 'github_release') return source.repository || m.workflows_trigger();
+	if (source.kind === 'interval') return intervalLabel(source.interval_minutes ?? 1440);
 	return m.workflows_trigger();
 }
 

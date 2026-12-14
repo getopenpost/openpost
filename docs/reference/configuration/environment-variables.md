@@ -268,6 +268,8 @@ If `redirect_uri` is omitted, OpenPost derives `https://your-domain.com/api/v1/a
 
 ## Zernio publishing
 
+Create the key in your [Zernio account](https://zernio.link/rodrigo-dias) (affiliate link).
+
 On Hosted or self-hosted instances, set `OPENPOST_ZERNIO_WORKSPACE_ID` to one OpenPost workspace ID. Supply `OPENPOST_ZERNIO_API_KEY` or mount a secret and set `OPENPOST_ZERNIO_API_KEY_FILE` on both web and worker processes. Recreate the containers after changes.
 
 Sign in through a browser as an instance admin who also administers that workspace. On first setup, open **Accounts → Manage Zernio** and choose an existing profile or let OpenPost create one with an unscoped key. Check each allowed network and choose **Save**. Removing a key keeps the profile reserved. Only workspaces with earlier imports from several profiles can switch sign-in between those profiles. OpenPost stores the verified server key's fingerprint in place of any encrypted key for that workspace. After rotating the server key, save the settings again to verify access before delivery resumes.

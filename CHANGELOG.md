@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.15.0] - 2026-12-14
+
+### Added
+
+- Publish TikTok photo posts and carousels (1–35 JPEG, PNG, or WebP images) through Zernio alongside MP4 video, with photo titles, cover selection, auto-add music, and the same audience, commercial disclosure, and confirmation controls.
+- Publish carousels, multi-image posts, Stories, Reels, videos, GIFs, and LinkedIn documents through Zernio across Instagram, Facebook, LinkedIn, X, Threads, Bluesky, Pinterest, Discord, and Telegram.
+- Publish threads on X, Threads, and Bluesky through Zernio. Each post keeps its own text, media, and alt text, and the whole thread is sent in one request so it never publishes halfway.
+
+### Fixed
+
+- Clients reviewing a post see the account's alias, or its @username when it has none, instead of its internal slug. Delivery history uses the same name.
+- Sending one post for review preselects the client when the workspace has exactly one.
+- The Schedule dialog says a date and time are still needed instead of leaving Schedule disabled without a reason.
+- Post previews follow the interface language, including timestamps, engagement counts, actions and empty-media hints.
+- Remove extra outer padding around the composer preview pane and revert thread posts to the clean hover drag handle without numbered badges.
+- Fix variable-height thread reordering glitches and oscillation when dragging posts in the composer.
+
 ## [9.14.0] - 2026-12-14
 
 ### Changed

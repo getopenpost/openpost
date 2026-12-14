@@ -84,12 +84,12 @@ describe('DestinationSettingsDialog', () => {
 						required: true,
 						options: ['PUBLIC_TO_EVERYONE', 'SELF_ONLY']
 					}),
-					setting('content_preview_confirmed', 'I previewed this video', {
+					setting('content_preview_confirmed', 'I previewed this post', {
 						control: 'boolean',
 						type: 'boolean',
 						required: true
 					}),
-					setting('express_consent_given', 'I agree to publish this video to TikTok', {
+					setting('express_consent_given', 'I agree to publish this post to TikTok', {
 						control: 'boolean',
 						type: 'boolean',
 						required: true
@@ -106,8 +106,8 @@ describe('DestinationSettingsDialog', () => {
 		await screen.getByRole('button', { name: 'Done' }).click();
 		await expect
 			.element(screen.getByRole('alert'))
-			.toHaveTextContent(/I agree to publish this video/);
-		await screen.getByRole('checkbox', { name: /I agree to publish this video/ }).click();
+			.toHaveTextContent(/I agree to publish this post/);
+		await screen.getByRole('checkbox', { name: /I agree to publish this post/ }).click();
 		expect(onChange).toHaveBeenCalledWith('express_consent_given', true);
 		await screen.getByRole('button', { name: 'Who can view this post' }).click();
 		await screen.getByRole('option', { name: 'Only me' }).click();

@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { previewLabels } from "./labels";
   import "./brand-accents.css";
   import type { PreviewPlatformKey } from "./model";
+  const t = previewLabels();
 
   interface Props {
     platform: PreviewPlatformKey;
@@ -13,7 +15,7 @@
 <span
   class={["verified-badge", `platform-${platform}`, className]}
   role="img"
-  aria-label="Verified"
+  aria-label={t().verified}
 >
   <svg viewBox="0 0 24 24" aria-hidden="true">
     {#if platform === "instagram" || platform === "threads" || platform === "x" || platform === "bluesky"}

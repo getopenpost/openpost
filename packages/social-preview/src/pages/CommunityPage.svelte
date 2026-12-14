@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fillLabel, previewLabels } from "../labels";
   import "../brand-accents.css";
   import Home from "@lucide/svelte/icons/house";
   import Search from "@lucide/svelte/icons/search";
@@ -12,6 +13,7 @@
   import { brand, search, bottom } from "./PageChrome.svelte";
   import "./page-shell.css";
   import type { PageShellProps } from "./types";
+  const t = previewLabels();
 
   let { model, scheme }: PageShellProps = $props();
   const platform = $derived(model.platform);
@@ -26,11 +28,11 @@
 >
   <header class="topbar forum-topbar">
     {@render brand(model.platform)}{#if platform === "reddit"}{@render search(
-        "Search Reddit",
+        fillLabel(t().searchPlatform, { platform: "Reddit" }),
       )}{:else}<div class="forum-links" aria-hidden="true">
         <strong>Communities</strong><span>Posts</span>
       </div>
-      {@render search("Search")}{/if}
+      {@render search(t().search)}{/if}
     <div class="top-icons" aria-hidden="true"><Plus /><Bell /><User /></div>
   </header>
   <div class="forum-layout">

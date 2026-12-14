@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fillLabel, previewLabels } from "./labels";
   import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import Play from "@lucide/svelte/icons/play";
@@ -12,6 +13,7 @@
   import RichText from "./RichText.svelte";
   import PreviewMedia from "./PreviewMedia.svelte";
   import VerticalPreview from "./VerticalPreview.svelte";
+  const t = previewLabels();
 
   const editing = previewEditing();
 
@@ -24,11 +26,11 @@
   let { model, platform = "youtube", compact = false }: Props = $props();
   const primary = $derived(model.segments[0] ?? { id: "primary", text: "" });
   const media = $derived(primary.media ?? model.media);
-  const title = $derived(model.title || primary.text || "Your video title");
+  const title = $derived(model.title || primary.text || t().yourVideoTitle);
   const description = $derived(
     model.subtitle ||
       primary.text ||
-      "Your video description will appear here.",
+      t().yourVideoDescription,
   );
 </script>
 
@@ -44,7 +46,7 @@
       {:else}
         <div class="empty-player">
           <PlatformGlyph {platform} />
-          <span>Video preview</span>
+          <span>{t().videoPreview}</span>
         </div>
       {/if}
       <div class="player-controls" aria-hidden="true">
@@ -62,7 +64,7 @@
     <h2 dir="auto">{#if editing()?.title}{@render editing()!.title!(title, primary)}{:else}{title}{/if}</h2>
     {#if platform === "peertube"}
       <div class="watch-info">
-        <span class="watch-stats">{model.createdAtLabel} • 0 views</span>
+        <span class="watch-stats">{model.createdAtLabel ?? t().now} • {t().zeroViews}</span>
         <div class="video-actions">
           <PreviewActions {platform} {compact} />
         </div>
@@ -70,20 +72,20 @@
       <div class="watch-channel">
         <PreviewAvatar identity={model.identity} size={35} />
         <div>
-          <strong>{model.identity.displayName}</strong>
-          <span>By {model.identity.handle.replace(/^@/u, "")}</span>
+          <strong>{model.identity.displayName || t().yourName}</strong>
+          <span>{fillLabel(t().byHandle, { handle: model.identity.handle.replace(/^@/u, "") })}</span>
         </div>
-        <span class="subscribe">Subscribe</span>
+        <span class="subscribe">{t().subscribe}</span>
       </div>
     {:else}
       <div class="video-meta">
         <div class="channel">
           <PreviewAvatar identity={model.identity} size={40} />
           <div>
-            <strong>{model.identity.displayName}</strong>
+            <strong>{model.identity.displayName || t().yourName}</strong>
             <span>@{model.identity.handle.replace(/^@/u, "")}</span>
           </div>
-          <span class="subscribe">Subscribe</span>
+          <span class="subscribe">{t().subscribe}</span>
         </div>
         <div class="video-actions">
           <PreviewActions {platform} {compact} />
@@ -92,25 +94,25 @@
     {/if}
 
     <div class="description">
-      {#if platform !== "peertube"}<strong>0 views · {model.createdAtLabel}</strong>{/if}
+      {#if platform !== "peertube"}<strong>{t().zeroViews} · {model.createdAtLabel ?? t().now}</strong>{/if}
       {#if editing()?.text}{@render editing()!.text(primary)}{:else}<p dir="auto"><RichText text={description} {platform} mentions={description === primary.text ? primary.mentions : undefined} /></p>{/if}
-      {#if platform !== "peertube"}<span class="more" aria-hidden="true">…more</span>{/if}
+      {#if platform !== "peertube"}<span class="more" aria-hidden="true">…{t().moreLower}</span>{/if}
     </div>
 
     <div class="comments">
       {#if platform === "peertube"}
         <div>
-          <strong>Comments</strong>
-          <p class="no-comments">No comments.</p>
+          <strong>{t().comments}</strong>
+          <p class="no-comments">{t().noComments}</p>
         </div>
       {:else}
         <div class="comments-header">
-          <strong>Comments</strong>
+          <strong>{t().comments}</strong>
           <span>0</span>
         </div>
         <span class="sort-by" aria-hidden="true">
           <ArrowDownWideNarrow />
-          Sort by
+          {t().sortBy}
         </span>
       {/if}
     </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { previewLabels } from "./labels";
   import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import MoreHorizontal from "@lucide/svelte/icons/ellipsis";
@@ -10,6 +11,7 @@
   import PreviewAvatar from "./PreviewAvatar.svelte";
   import RichText from "./RichText.svelte";
   import PreviewMedia from "./PreviewMedia.svelte";
+  const t = previewLabels();
 
   const editing = previewEditing();
 
@@ -31,9 +33,9 @@
       <PreviewAvatar identity={model.identity} size={40} />
       <div class="message-body">
         <header>
-          <strong>{model.identity.displayName}</strong>
+          <strong>{model.identity.displayName || t().yourName}</strong>
           <span class="app-badge">APP</span>
-          <span>{model.createdAtLabel}</span>
+          <span>{model.createdAtLabel ?? t().now}</span>
         </header>
         {#if editing()?.text}{@render editing()!.text(segment)}{:else if segment.text}<p dir="auto"><RichText text={segment.text} platform="discord" mentions={segment.mentions} /></p>{/if}
         {#if segment.card ?? (index === 0 ? model.card : undefined)}<PreviewAttachment {segment}
@@ -46,15 +48,15 @@
           <PreviewMedia
             media={[]}
             layout="discord"
-            emptyLabel="Video preview"
+            emptyLabel={t().videoPreview}
           />
         {/if}
       </div>
-      <div class="message-actions" aria-label="Message actions">
-        <SmilePlus aria-label="Add reaction" />
-        <Reply aria-label="Reply" />
-        <Pencil aria-label="Edit" />
-        <MoreHorizontal aria-label="More" />
+      <div class="message-actions" aria-label={t().messageActions}>
+        <SmilePlus aria-label={t().addReaction} />
+        <Reply aria-label={t().reply} />
+        <Pencil aria-label={t().edit} />
+        <MoreHorizontal aria-label={t().more} />
       </div>
     </div>
   {/each}

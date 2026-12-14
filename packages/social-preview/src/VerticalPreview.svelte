@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fillLabel, formatLabel, previewLabels } from "./labels";
   import { previewEditing } from "./editing";
   import { VideoPlayback } from "./video-playback.svelte";
   import PreviewVideo from "./PreviewVideo.svelte";
@@ -10,10 +11,11 @@
   import Send from "@lucide/svelte/icons/send";
   import Volume2 from "@lucide/svelte/icons/volume-2";
   import X from "@lucide/svelte/icons/x";
-  import type { PreviewModel, PreviewPlatform } from "./model";
+  import { platformNames, type PreviewModel, type PreviewPlatform } from "./model";
   import PreviewActions from "./PreviewActions.svelte";
   import PreviewAvatar from "./PreviewAvatar.svelte";
   import RichText from "./RichText.svelte";
+  const t = previewLabels();
 
   const editing = previewEditing();
   // Owned here so the player's progress line can follow it.
@@ -49,7 +51,10 @@
   );
   const isStory = $derived(model.format === "story");
   const playerLabel = $derived(
-    `${platform === "youtube" ? "YouTube" : platform[0]?.toUpperCase() + platform.slice(1)} ${model.format} player`,
+    fillLabel(t().playerOf, {
+      platform: platformNames[platform],
+      format: formatLabel(t(), model.format),
+    }),
   );
 </script>
 
@@ -76,10 +81,10 @@
         <Play aria-hidden="true" />
         <span
           >{model.format === "story"
-            ? "Story"
+            ? t().storyPreview
             : model.format === "photo"
-              ? "Photo"
-              : "Video"} preview</span
+              ? t().photoPreview
+              : t().videoPreview}</span
         >
       </div>
     {/if}
@@ -109,9 +114,9 @@
         ring={platform === "instagram"}
       />
       <strong
-        >{platform === "facebook" ? model.identity.displayName : handle}</strong
+        >{platform === "facebook" ? (model.identity.displayName || t().yourName) : handle}</strong
       >
-      <span>{model.createdAtLabel}</span>
+      <span>{model.createdAtLabel ?? t().now}</span>
       <MoreHorizontal aria-hidden="true" />
       <X aria-hidden="true" />
     </div>
@@ -135,7 +140,7 @@
 
   {#if isStory}
     <div class="story-reply">
-      <span>Send message…</span>
+      <span>{t().sendMessage}</span>
       <Heart aria-hidden="true" />
       <Send aria-hidden="true" />
     </div>
@@ -148,20 +153,20 @@
           />{/if}
         <strong
           >{platform === "facebook"
-            ? model.identity.displayName
+            ? (model.identity.displayName || t().yourName)
             : `@${handle}`}</strong
         >
         {#if platform === "instagram" || platform === "youtube"}
-          <span>{platform === "youtube" ? "Subscribe" : "Follow"}</span>
+          <span>{platform === "youtube" ? t().subscribe : t().follow}</span>
         {/if}
       </div>
-      {#if platform === "youtube" && editing()?.title}<div class="editable-caption">{@render editing()!.title!(caption ?? "", segment)}</div>{:else if editing()?.text}<div class="editable-caption">{@render editing()!.text(segment)}</div>{:else}<p dir="auto">{#if caption}<RichText text={caption} {platform} mentions={caption === segment.text ? segment.mentions : undefined} />{:else}Your caption will appear here.{/if}</p>{/if}
+      {#if platform === "youtube" && editing()?.title}<div class="editable-caption">{@render editing()!.title!(caption ?? "", segment)}</div>{:else if editing()?.text}<div class="editable-caption">{@render editing()!.text(segment)}</div>{:else}<p dir="auto">{#if caption}<RichText text={caption} {platform} mentions={caption === segment.text ? segment.mentions : undefined} />{:else}{t().yourCaption}{/if}</p>{/if}
       <div class="audio-row">
         <Music2 aria-hidden="true" />
         <span
           >{platform === "youtube"
-            ? "Original sound"
-            : `Original audio · ${handle}`}</span
+            ? t().originalSound
+            : fillLabel(t().originalAudio, { handle })}</span
         >
       </div>
     </div>

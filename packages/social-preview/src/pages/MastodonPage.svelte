@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { previewLabels } from "../labels";
   import "../brand-accents.css";
   import Home from "@lucide/svelte/icons/house";
   import Search from "@lucide/svelte/icons/search";
@@ -14,6 +15,7 @@
   import { brand, search, bottom, profile } from "./PageChrome.svelte";
   import "./page-shell.css";
   import type { PageShellProps } from "./types";
+  const t = previewLabels();
 
   let { model, scheme }: PageShellProps = $props();
 </script>
@@ -21,7 +23,7 @@
 <div class="native-page mastodon">
   <div class="mastodon-layout">
     <aside class="mastodon-compose" aria-hidden="true">
-      {@render brand(model.platform)}{@render search("Search")}
+      {@render brand(model.platform)}{@render search(t().search)}
       {@render profile(model.identity, 40)}
       <div class="compose-text">What's on your mind?</div>
       <div class="compose-tools"><Plus /><span>Publish!</span></div>

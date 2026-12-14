@@ -15,7 +15,13 @@
 
   import PreviewMediaView from "./PreviewMedia.svelte";
   import { providePreviewEditing, type PreviewEditing } from "./editing";
-  import { providePreviewVideoLabels, type PreviewVideoLabels } from "./video-playback.svelte";
+  import {
+    fillLabel,
+    formatLabel,
+    previewLabels,
+    providePreviewLabels,
+    type PreviewLabels,
+  } from "./labels";
 
   interface Props {
     model: PreviewModel;
@@ -23,8 +29,8 @@
     class?: string;
     compact?: boolean;
     scheme?: PreviewScheme;
-    /** Localized labels for the video play control; English by default. */
-    videoLabels?: PreviewVideoLabels;
+    /** Localized strings for everything the preview renders itself; English by default. */
+    labels?: PreviewLabels;
   }
 
   let {
@@ -33,12 +39,18 @@
     class: className = "",
     compact = false,
     scheme = "system",
-    videoLabels,
+    labels,
   }: Props = $props();
   providePreviewEditing(() => editor);
-  providePreviewVideoLabels(() => videoLabels);
+  providePreviewLabels(() => labels);
+  const t = previewLabels();
   const platformName = $derived(platformNames[model.platform]);
-  const previewLabel = $derived(`${platformName} ${model.format} preview`);
+  const previewLabel = $derived(
+    fillLabel(t().previewOf, {
+      platform: platformName,
+      format: formatLabel(t(), model.format),
+    }),
+  );
 </script>
 
 <div
@@ -57,7 +69,7 @@
   {#if model.platform === "unsupported"}
     {#if editor}
       <div class="fallback-editor">
-        <p role="status">We cannot show a preview for this account yet.</p>
+        <p role="status">{t().unavailableBody}</p>
         {#each model.segments as segment, index (segment.id)}
           {@render editor.text(segment)}
           <PreviewMediaView media={segment.media ?? (index === 0 ? model.media : [])} {segment} />
@@ -65,8 +77,8 @@
       </div>
     {:else}
       <div class="unsupported-preview" role="status">
-        <strong>Preview unavailable</strong>
-        <p>We cannot show a preview for this account yet.</p>
+        <strong>{t().unavailableTitle}</strong>
+        <p>{t().unavailableBody}</p>
       </div>
     {/if}
   {:else if model.platform === "pinterest"}

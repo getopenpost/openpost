@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { previewLabels } from "./labels";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  const t = previewLabels();
 
   interface Props {
     index: number;
@@ -18,7 +20,7 @@
     <button
       type="button"
       class={[buttonClass, "previous"]}
-      aria-label="Previous media"
+      aria-label={t().previousMedia}
       disabled={index === 0}
       onclick={() => onselect(index - 1)}
     >
@@ -29,7 +31,7 @@
     <button
       type="button"
       class={[buttonClass, "next"]}
-      aria-label="Next media"
+      aria-label={t().nextMedia}
       disabled={index === count - 1}
       onclick={() => onselect(index + 1)}
     >

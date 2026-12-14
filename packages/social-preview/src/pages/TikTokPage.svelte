@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { previewLabels } from "../labels";
   import "../brand-accents.css";
   import MessageCircle from "@lucide/svelte/icons/message-circle";
   import Plus from "@lucide/svelte/icons/plus";
@@ -10,6 +11,7 @@
   import { navItem, ghostRows, mobileNav, searchBox } from "./PageChrome.svelte";
   import "./page-shell.css";
   import type { PageShellProps } from "./types";
+  const t = previewLabels();
 
   let { model, scheme }: PageShellProps = $props();
 </script>
@@ -18,7 +20,7 @@
   <div class="tiktok-brand">
     <PlatformGlyph platform="tiktok" label="TikTok" /><strong>TikTok</strong>
   </div>
-  {@render searchBox("Search")}
+  {@render searchBox(t().search)}
   <div class="top-actions">
     <span class="upload"><Plus /> Upload</span><Send /><MessageCircle /><PreviewAvatar
       identity={model.identity}
@@ -29,12 +31,12 @@
 <div class="tiktok-page">
   <aside class="tiktok-left">
     {@render navItem("home", "For You", true)}
-    {@render navItem("compass", "Explore")}
-    {@render navItem("users", "Following")}
-    {@render navItem("users", "Friends")}
+    {@render navItem("compass", t().explore)}
+    {@render navItem("users", t().following)}
+    {@render navItem("users", t().friends)}
     {@render navItem("video", "LIVE")}
-    {@render navItem("message", "Messages")}
-    {@render navItem("user", "Profile")}
+    {@render navItem("message", t().messages)}
+    {@render navItem("user", t().profile)}
     <hr />
     <strong class="rail-label">Suggested accounts</strong>
     {@render ghostRows(4)}

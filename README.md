@@ -244,7 +244,7 @@ Docker Compose runs OpenPost in one container with PostgreSQL and local media st
 [Configure integrations](https://openpo.st/docs/self-hosting/integrations) · [Backups and upgrades](https://openpo.st/docs/self-hosting/maintenance)
 
 <p>
-  <a href="https://zernio.com/">
+  <a href="https://zernio.link/rodrigo-dias">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="./assets/logos/zernio-logo-white.svg">
       <img src="./assets/logos/zernio-logo.svg" alt="Zernio" width="95" height="20">
@@ -252,7 +252,7 @@ Docker Compose runs OpenPost in one container with PostgreSQL and local media st
   </a>
 </p>
 
-[Zernio](https://openpo.st/docs/self-hosting/integrations/zernio) lets you connect many networks with one key, without registering a developer app for each one. Mix native and Zernio connections in the same workspace.
+[Zernio](https://openpo.st/docs/self-hosting/integrations/zernio) lets you connect many networks with one key, without registering a developer app for each one. Mix native and Zernio connections in the same workspace. New to Zernio? [Create an account](https://zernio.link/rodrigo-dias) (affiliate link).
 
 ## Behind OpenPost
 

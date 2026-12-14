@@ -7,15 +7,18 @@
 		onReorder,
 		scope = 'workspace-1'
 	}: {
-		items: { key: string; name: string }[];
-		onReorder: (items: { key: string; name: string }[]) => void;
+		items: { key: string; name: string; height?: number }[];
+		onReorder: (items: { key: string; name: string; height?: number }[]) => void;
 		scope?: string;
 	} = $props();
 </script>
 
 <ReorderList {items} {onReorder} {scope} label="Posts">
 	{#snippet item(entry, index, handle)}
-		<div class="flex min-h-20 items-center gap-2 border-b p-3">
+		<div
+			class="flex min-h-20 items-center gap-2 border-b p-3"
+			style:min-height={entry.height ? `${entry.height}px` : undefined}
+		>
 			<button
 				{...handle}
 				class={buttonVariants({ variant: 'outline' })}

@@ -20,6 +20,7 @@
 	type Session = { key: string; mode: 'keyboard' | 'pointer'; source: T[]; scope: string };
 	let session = $state.raw<Session | null>(null);
 	let order = $state<string[] | null>(null);
+	let dragOffsetY = $state(0);
 	let announcement = $state('');
 	let root = $state<HTMLDivElement>();
 	let scrollFrame = 0;
@@ -30,6 +31,7 @@
 		id: number;
 		y: number;
 		currentY: number;
+		grabOffsetY: number;
 		capture: HTMLElement;
 		key: string;
 	} | null = null;
@@ -43,6 +45,28 @@
 	$effect(() => {
 		if (session && (session.source !== items || session.scope !== scope)) cancel();
 	});
+	$effect(() => {
+		// Re-anchor the grabbed row to the pointer immediately after a reorder commits
+		// to the DOM, before the browser paints, so it never jumps between slots.
+		void order;
+		if (session?.mode === 'pointer' && pointer) syncDragOffset();
+	});
+	function rowElement(key: string): HTMLElement | null {
+		return root?.querySelector<HTMLElement>(`[data-reorder-row="${CSS.escape(key)}"]`) ?? null;
+	}
+	function syncDragOffset() {
+		if (!root || !pointer || session?.mode !== 'pointer') {
+			dragOffsetY = 0;
+			return;
+		}
+		const row = rowElement(pointer.key);
+		if (!row) {
+			dragOffsetY = 0;
+			return;
+		}
+		const layoutTop = root.getBoundingClientRect().top + row.offsetTop;
+		dragOffsetY = pointer.currentY - pointer.grabOffsetY - layoutTop;
+	}
 	function focusHandle(key: string, mode: Session['mode'] = 'keyboard') {
 		const handle = root?.querySelector<HTMLButtonElement>(
 			`[data-reorder-key="${CSS.escape(key)}"]`
@@ -79,11 +103,12 @@
 			position: target + 1,
 			total: items.length
 		});
-		focusHandle(session.key, session.mode);
+		if (session.mode === 'keyboard') focusHandle(session.key, session.mode);
 	}
 	function releasePointer() {
 		const active = pointer;
 		pointer = null;
+		dragOffsetY = 0;
 		if (scrollFrame) cancelAnimationFrame(scrollFrame);
 		scrollFrame = 0;
 		if (active?.capture.hasPointerCapture(active.id))
@@ -151,20 +176,48 @@
 			id: event.pointerId,
 			y: event.clientY,
 			currentY: event.clientY,
+			grabOffsetY: 0,
 			capture: root,
 			key
 		};
-		root.setPointerCapture(event.pointerId);
+		try {
+			root.setPointerCapture(event.pointerId);
+		} catch {
+			// Synthetic pointer events have no active hardware pointer to capture.
+		}
 	}
 	function moveAtPointer() {
-		if (!pointer) return;
-		const clientY = pointer.currentY;
-		const rows = Array.from(root?.querySelectorAll<HTMLElement>('[data-reorder-row]') ?? []);
-		const target = rows.findIndex((row) => {
-			const rect = row.getBoundingClientRect();
-			return clientY >= rect.top && clientY <= rect.bottom;
-		});
-		if (target >= 0) move(target);
+		if (!pointer || !root || !session || !order) return;
+		const currentIndex = order.indexOf(session.key);
+		if (currentIndex < 0) return;
+		// Use offsetTop / offsetHeight relative to root rather than getBoundingClientRect
+		// so in-flight animate:flip transforms on neighbors never trigger false swaps,
+		// and compare the dragged row's leading edges against neighbor midpoints so
+		// variable-height rows can swap smoothly without oscillating.
+		const rootTop = root.getBoundingClientRect().top;
+		const rows = Array.from(root.querySelectorAll<HTMLElement>('[data-reorder-row]'));
+		const draggedRow = rows[currentIndex];
+		if (!draggedRow) return;
+		const dragTop = pointer.currentY - pointer.grabOffsetY;
+		const dragBottom = dragTop + draggedRow.offsetHeight;
+		let target = currentIndex;
+		for (let i = currentIndex - 1; i >= 0; i--) {
+			const row = rows[i];
+			if (!row) break;
+			const mid = rootTop + row.offsetTop + row.offsetHeight / 2;
+			if (dragTop < mid) target = i;
+			else break;
+		}
+		if (target === currentIndex) {
+			for (let i = currentIndex + 1; i < rows.length; i++) {
+				const row = rows[i];
+				if (!row) break;
+				const mid = rootTop + row.offsetTop + row.offsetHeight / 2;
+				if (dragBottom > mid) target = i;
+				else break;
+			}
+		}
+		if (target !== currentIndex) move(target);
 	}
 	function scrollAtEdge() {
 		scrollFrame = 0;
@@ -191,6 +244,7 @@
 			const target = scroller ?? document.scrollingElement;
 			if (target) target.scrollTop += offset * EDGE_SCROLL_SPEED;
 			moveAtPointer();
+			syncDragOffset();
 		}
 		scrollFrame = requestAnimationFrame(scrollAtEdge);
 	}
@@ -199,10 +253,15 @@
 		pointer.currentY = event.clientY;
 		if (!session) {
 			if (Math.abs(event.clientY - pointer.y) < POINTER_DRAG_THRESHOLD) return;
+			const row = rowElement(pointer.key);
+			if (root && row) {
+				pointer.grabOffsetY = pointer.y - (root.getBoundingClientRect().top + row.offsetTop);
+			}
 			begin(pointer.key, 'pointer');
 			scrollFrame = requestAnimationFrame(scrollAtEdge);
 		}
 		moveAtPointer();
+		syncDragOffset();
 	}
 	function handleProps(entry: T, index: number): HTMLButtonAttributes {
 		return {
@@ -243,6 +302,8 @@
 <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</span>
 <div
 	bind:this={root}
+	class="reorder-list"
+	class:dragging={session?.mode === 'pointer'}
 	onlostpointercapture={() => {
 		if (pointer) cancel();
 	}}
@@ -250,11 +311,15 @@
 	aria-label={label}
 >
 	{#each displayed as entry, index (entry.key)}
+		{@const isGrabbed = session?.key === entry.key}
+		{@const isPointerGrabbed = isGrabbed && session?.mode === 'pointer'}
 		<div
 			data-reorder-row={entry.key}
 			role="listitem"
-			class:grabbed={session?.key === entry.key}
-			animate:flip={{ duration: prefersReducedMotion.current ? 0 : 180 }}
+			class:grabbed={isGrabbed}
+			class:pointer-grabbed={isPointerGrabbed}
+			style:transform={isPointerGrabbed ? `translate3d(0, ${dragOffsetY}px, 0)` : undefined}
+			animate:flip={{ duration: prefersReducedMotion.current || isPointerGrabbed ? 0 : 180 }}
 		>
 			{@render item(entry, index, handleProps(entry, index))}
 		</div>
@@ -262,13 +327,30 @@
 </div>
 
 <style>
+	.reorder-list {
+		position: relative;
+	}
+	.reorder-list.dragging {
+		user-select: none;
+		cursor: grabbing;
+	}
+	.reorder-list.dragging :global(*) {
+		cursor: grabbing !important;
+	}
 	[data-reorder-row] {
+		position: relative;
 		border-radius: var(--radius);
 		transition: background-color 160ms ease;
 	}
 	.grabbed {
 		background: color-mix(in oklch, var(--primary) 5%, transparent);
 		outline: 1px solid color-mix(in oklch, var(--primary) 45%, transparent);
+	}
+	.pointer-grabbed {
+		z-index: 20;
+		background: var(--background);
+		box-shadow: 0 8px 24px -8px color-mix(in oklch, var(--foreground) 18%, transparent);
+		will-change: transform;
 	}
 	.grabbed :global([data-reorder-key]) {
 		opacity: 1 !important;

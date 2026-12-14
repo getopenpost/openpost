@@ -5992,22 +5992,11 @@
 											<div class="relative flex flex-col items-center pt-3">
 												<button
 													type="button"
-													class="drag-handle group/handle relative z-10 -ms-6 flex size-11 cursor-grab items-center justify-center text-xs font-medium text-muted-foreground tabular-nums active:cursor-grabbing md:-ms-4 md:size-6 [@media(pointer:coarse)]:size-11"
+													class="drag-handle -ms-6 flex size-11 cursor-grab items-center justify-center rounded-md text-muted-foreground opacity-70 transition-opacity hover:bg-muted hover:opacity-100 focus-visible:opacity-100 active:cursor-grabbing md:-ms-4 md:size-6 md:opacity-0 md:group-hover/post:opacity-60 [@media(pointer:coarse)]:size-11"
 													aria-label={`${m.compose_thread_post({ number: i + 1 })}. ${m.common_drag_to_reorder()}`}
 													{...handle}
 												>
-													<span
-														class="flex size-6 items-center justify-center rounded-full border bg-background transition-colors group-hover/handle:bg-muted group-hover/handle:text-foreground"
-													>
-														<span
-															class="group-hover/handle:hidden group-focus-visible/handle:hidden"
-															aria-hidden="true">{i + 1}</span
-														>
-														<ThemeIcon
-															role="drag"
-															class="hidden size-3.5 group-hover/handle:block group-focus-visible/handle:block"
-														/>
-													</span>
+													<ThemeIcon role="drag" class="h-4 w-4" />
 												</button>
 											</div>
 										{/if}
@@ -6311,7 +6300,7 @@
 						<ThemeIcon role="close" class="size-4" />
 					</Button>
 				</div>
-				<div class="min-h-0 flex-1 overflow-y-auto p-4">
+				<div class="min-h-0 flex-1 overflow-y-auto">
 					<ComposerPreview model={sidePreviewModel} />
 				</div>
 			</aside>
@@ -6362,7 +6351,7 @@
 				<Sheet.Title class="sr-only">{m.compose_preview()}</Sheet.Title>
 				{@render previewHeading(sidePreviewAccount)}
 			</Sheet.Header>
-			<div class="min-h-0 flex-1 overflow-y-auto p-4">
+			<div class="min-h-0 flex-1 overflow-y-auto">
 				<ComposerPreview model={previewForAccount(sidePreviewAccount)} />
 			</div>
 		</Sheet.Content>

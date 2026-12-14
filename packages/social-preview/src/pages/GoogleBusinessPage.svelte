@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { previewLabels } from "../labels";
   import "../brand-accents.css";
   import MapPin from "@lucide/svelte/icons/map-pin";
   import PreviewAvatar from "../PreviewAvatar.svelte";
@@ -6,6 +7,7 @@
   import { search } from "./PageChrome.svelte";
   import "./page-shell.css";
   import type { PageShellProps } from "./types";
+  const t = previewLabels();
 
   let { model, scheme }: PageShellProps = $props();
 </script>
@@ -13,7 +15,7 @@
 <div class="native-page googlebusiness">
   <header class="topbar google-topbar">
     <strong class="google-wordmark" aria-hidden="true">Google</strong>{@render search(
-      model.identity.displayName,
+      (model.identity.displayName || t().yourName),
     )}<PreviewAvatar identity={model.identity} size={32} />
   </header>
   <div class="google-tabs" aria-hidden="true">
@@ -21,7 +23,7 @@
   </div>
   <section class="business-layout">
     <header>
-      <h2>{model.identity.displayName}</h2>
+      <h2>{model.identity.displayName || t().yourName}</h2>
       <span class="business-label"><MapPin />Business profile</span>
     </header>
     <div class="tabs" aria-hidden="true">

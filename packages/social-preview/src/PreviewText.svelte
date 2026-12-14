@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { previewLabels } from "./labels";
   import { tick } from "svelte";
   import type { PreviewMentionRange, PreviewPlatformKey } from "./model";
   import RichText from "./RichText.svelte";
+  const t = previewLabels();
 
   interface Props {
     text: string;
@@ -17,7 +19,7 @@
     text,
     lines = 3,
     class: className = "",
-    buttonLabel = "See more",
+    buttonLabel,
     author,
     platform = "unsupported",
     mentions,
@@ -73,7 +75,7 @@
       aria-expanded={expanded}
       aria-controls={contentId}
       onclick={() => (expanded = !expanded)}
-      >{expanded ? "See less" : buttonLabel}</button
+      >{expanded ? t().seeLess : (buttonLabel ?? t().seeMore)}</button
     >
   {/if}
 </div>

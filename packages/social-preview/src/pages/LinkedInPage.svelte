@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { previewLabels } from "../labels";
   import "../brand-accents.css";
   import Bookmark from "@lucide/svelte/icons/bookmark";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
@@ -14,6 +15,7 @@
   import { navItem, nativeContextPost, mobileNav, searchBox } from "./PageChrome.svelte";
   import "./page-shell.css";
   import type { PageShellProps } from "./types";
+  const t = previewLabels();
 
   let { model, scheme }: PageShellProps = $props();
   const handle = $derived(model.identity.handle.replace(/^@/u, ""));
@@ -21,13 +23,13 @@
 
 <header class="linkedin-topbar">
   <PlatformGlyph platform="linkedin" label="LinkedIn" />
-  {@render searchBox("Search")}
+  {@render searchBox(t().search)}
   <nav aria-hidden="true" aria-label="LinkedIn navigation">
-    {@render navItem("home", "Home", true)}
+    {@render navItem("home", t().home, true)}
     {@render navItem("users", "My Network")}
     {@render navItem("play", "Jobs")}
     {@render navItem("message", "Messaging")}
-    {@render navItem("bell", "Notifications")}
+    {@render navItem("bell", t().notifications)}
     {@render navItem("user", "Me")}
   </nav>
 </header>
@@ -36,7 +38,7 @@
     <div class="profile-cover"></div>
     <PreviewAvatar identity={model.identity} size={68} />
     <span class="identity-name profile-name"
-      ><strong>{model.identity.displayName}</strong>{#if model.identity.verified}<VerifiedBadge
+      ><strong>{model.identity.displayName || t().yourName}</strong>{#if model.identity.verified}<VerifiedBadge
           platform="linkedin"
         />{/if}</span
     >

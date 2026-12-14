@@ -135,7 +135,7 @@ describe("feed video playback", () => {
   it("uses the host's labels", async () => {
     const screen = render(SocialPreview, {
       model: createPreviewModel({ platform: "x", media: [clip("a")] }),
-      videoLabels: { play: "Reproduzir vídeo" },
+      labels: { play: "Reproduzir vídeo" },
     });
     await expect.element(screen.getByRole("button", { name: "Reproduzir vídeo" })).toBeVisible();
   });

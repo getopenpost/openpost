@@ -295,7 +295,8 @@ export function createPreviewModel(
       input.format ??
       (input.platform === "unsupported" ? "post" : previewCapabilities[input.platform].formats[0]),
     identity: {
-      displayName: input.identity?.displayName || "Your name",
+      // An empty name renders the host's "your name" placeholder.
+      displayName: input.identity?.displayName ?? "",
       handle: input.identity?.handle?.replace(/^@/u, "") || "yourhandle",
       avatarUrl: input.identity?.avatarUrl,
       verified: input.identity?.verified,
@@ -309,7 +310,7 @@ export function createPreviewModel(
     location: input.location,
     title: input.title,
     subtitle: input.subtitle,
-    createdAtLabel: input.createdAtLabel ?? "Now",
+    createdAtLabel: input.createdAtLabel,
     approximate: input.approximate ?? true,
     business: input.business,
   };

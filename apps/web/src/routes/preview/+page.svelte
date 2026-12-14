@@ -11,6 +11,7 @@
 	} from '@openpost/social-preview';
 	import { Button } from '@openpost/ui/components/button';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
+	import { previewLabels } from '#lib/preview-labels.ts';
 	import { channelName } from '#lib/preview-window.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -103,15 +104,7 @@
 
 	<div class="preview-stage" tabindex="0" role="region" aria-label={m.compose_preview()}>
 		<div class="preview-frame" style:width={previewWidth ? `${previewWidth}px` : '100%'}>
-			<SocialPreviewPage
-				{model}
-				{scheme}
-				videoLabels={{
-					play: m.preview_video_play(),
-					pause: m.preview_video_pause(),
-					error: m.preview_video_error()
-				}}
-			/>
+			<SocialPreviewPage {model} {scheme} labels={previewLabels()} />
 		</div>
 	</div>
 	{#if !connected}

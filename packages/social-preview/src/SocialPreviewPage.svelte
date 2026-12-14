@@ -24,7 +24,7 @@
   } from "./model";
   import type { PageShellProps } from "./pages/types";
   import SocialPreview from "./SocialPreview.svelte";
-  import { providePreviewVideoLabels, type PreviewVideoLabels } from "./video-playback.svelte";
+  import { fillLabel, previewLabels, providePreviewLabels, type PreviewLabels } from "./labels";
 
   const pages = {
     x: MicroPage,
@@ -52,12 +52,13 @@
     model: PreviewModel;
     class?: string;
     scheme?: PreviewScheme;
-    /** Localized labels for the video play control; English by default. */
-    videoLabels?: PreviewVideoLabels;
+    /** Localized strings for everything the preview renders itself; English by default. */
+    labels?: PreviewLabels;
   }
 
-  let { model, class: className = "", scheme = "system", videoLabels }: Props = $props();
-  providePreviewVideoLabels(() => videoLabels);
+  let { model, class: className = "", scheme = "system", labels }: Props = $props();
+  providePreviewLabels(() => labels);
+  const t = previewLabels();
   const platformName = $derived(platformNames[model.platform]);
   const Shell = $derived(model.platform === "unsupported" ? undefined : pages[model.platform]);
 </script>
@@ -70,7 +71,7 @@
   <main
     class={["preview-page", `platform-${model.platform}`, `format-${model.format}`, className]}
     data-preview-shell={model.platform}
-    aria-label={`${platformName} page preview`}
+    aria-label={fillLabel(t().pagePreview, { platform: platformName })}
   >
     {#if Shell}
       <Shell {model} {scheme} />

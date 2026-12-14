@@ -1,23 +1,25 @@
 <script lang="ts">
+  import { previewLabels } from "./labels";
   import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import type { PreviewModel } from "./model";
   import PreviewAvatar from "./PreviewAvatar.svelte";
   import PreviewMedia from "./PreviewMedia.svelte";
+  const t = previewLabels();
 
   const editing = previewEditing();
 
   let { model, compact = false }: { model: PreviewModel; compact?: boolean } =
     $props();
-  const actionLabels = {
-    book: "Book",
-    order: "Order online",
-    shop: "Shop",
-    learn_more: "Learn more",
-    sign_up: "Sign up",
-    call: "Call now",
-  };
+  const actionLabels = $derived({
+    book: t().book,
+    order: t().orderOnline,
+    shop: t().shop,
+    learn_more: t().learnMore,
+    sign_up: t().signUp,
+    call: t().callNow,
+  });
   const primary = $derived(model.segments[0]);
   const media = $derived(primary?.media ?? model.media);
 </script>
@@ -26,8 +28,8 @@
   <header>
     <PreviewAvatar identity={model.identity} size={36} />
     <div>
-      <strong>{model.identity.displayName}</strong><span
-        >{model.createdAtLabel}</span
+      <strong>{model.identity.displayName || t().yourName}</strong><span
+        >{model.createdAtLabel ?? t().now}</span
       >
     </div>
     <Ellipsis aria-hidden="true" />
@@ -49,10 +51,10 @@
     {#if editing()?.text && primary}{@render editing()!.text(primary)}{:else if primary?.text}<p dir="auto">{primary.text}</p>{/if}
     {#if model.business?.topic === "offer"}
       {#if model.business.couponCode}<span class="coupon"
-          >Code: <strong>{model.business.couponCode}</strong></span
+          >{t().code} <strong>{model.business.couponCode}</strong></span
         >{/if}
       {#if model.business.terms}<small>{model.business.terms}</small>{/if}
-      <span class="link-label">View offer</span>
+      <span class="link-label">{t().viewOffer}</span>
     {:else if model.business?.action}<span class="link-label"
         >{actionLabels[model.business.action]}</span
       >

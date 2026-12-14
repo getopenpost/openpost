@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { previewLabels } from "./labels";
   import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
@@ -7,6 +8,7 @@
   import type { PreviewModel } from "./model";
   import PreviewAvatar from "./PreviewAvatar.svelte";
   import PreviewMedia from "./PreviewMedia.svelte";
+  const t = previewLabels();
 
   const editing = previewEditing();
 
@@ -18,28 +20,28 @@
 
 <article class={["pinterest-preview", compact && "compact"]}>
   <div class="pin-image">
-    <PreviewMedia {media} layout="single" emptyLabel="Pin image preview" />
+    <PreviewMedia {media} layout="single" emptyLabel={t().pinImagePreview} />
   </div>
   <div class="pin-details">
-    <div class="pin-toolbar" aria-label="Pin actions">
-      <Heart aria-label="React" /><Upload aria-label="Share" /><Ellipsis
-        aria-label="More"
+    <div class="pin-toolbar" aria-label={t().pinActions}>
+      <Heart aria-label={t().react} /><Upload aria-label={t().share} /><Ellipsis
+        aria-label={t().more}
       />
-      <span class="save">Save</span>
+      <span class="save">{t().save}</span>
     </div>
     {#if model.card?.domain}<span class="domain">{model.card.domain}</span>{/if}
     {#if model.title || editing()?.title}<h2 dir="auto">{#if editing()?.title && primary}{@render editing()!.title!(model.title ?? "", primary)}{:else}{model.title}{/if}</h2>{/if}
     {#if editing()?.text && primary}{@render editing()!.text(primary)}{:else if primary?.text}<p dir="auto">{primary.text}</p>{/if}
     <div class="author">
       <PreviewAvatar identity={model.identity} size={32} />
-      <strong>{model.identity.displayName}</strong>
-      <span class="follow">Follow</span>
+      <strong>{model.identity.displayName || t().yourName}</strong>
+      <span class="follow">{t().follow}</span>
     </div>
     <div class="comments" aria-hidden="true">
-      <span class="comment-count">0 Comments</span>
+      <span class="comment-count">0 {t().comments}</span>
       <div class="comment-input">
         <PreviewAvatar identity={model.identity} size={28} />
-        <span>Add a comment</span>
+        <span>{t().addComment}</span>
       </div>
     </div>
   </div>

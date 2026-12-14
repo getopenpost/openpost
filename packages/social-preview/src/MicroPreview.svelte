@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fillLabel, previewLabels } from "./labels";
   import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import Globe2 from "@lucide/svelte/icons/globe-2";
@@ -12,6 +13,7 @@
   import PreviewMediaView from "./PreviewMedia.svelte";
   import PreviewPollView from "./PreviewPoll.svelte";
   import VerifiedBadge from "./VerifiedBadge.svelte";
+  const t = previewLabels();
 
   const editing = previewEditing();
 
@@ -50,12 +52,12 @@
   <div class="author-meta">
     <div class="name-line">
       <strong
-        >{platform === "threads" ? handle : model.identity.displayName}</strong
+        >{platform === "threads" ? handle : (model.identity.displayName || t().yourName)}</strong
       >
       {#if model.identity.verified}<VerifiedBadge {platform} />{/if}
       {#if platform === "x" || platform === "bluesky" || platform === "devnull"}<span>@{handle}</span
         >{/if}
-      {#if platform !== "mastodon"}<span>· {model.createdAtLabel}</span>{/if}
+      {#if platform !== "mastodon"}<span>· {model.createdAtLabel ?? t().now}</span>{/if}
     </div>
     {#if platform === "mastodon"}
       <span class="mastodon-handle">@{handle}</span>
@@ -68,7 +70,7 @@
   <div class="content-warning">
     <div>
       <strong>{warning}</strong>
-      <span>Content warning</span>
+      <span>{t().contentWarning}</span>
     </div>
     <button
       type="button"
@@ -76,7 +78,7 @@
       onclick={() =>
         (revealedWarnings[segmentId] = warningHidden ? warning : undefined)}
     >
-      {warningHidden ? "Show more" : "Hide"}
+      {warningHidden ? t().showMore : t().hide}
     </button>
   </div>
 {/snippet}
@@ -103,7 +105,7 @@
 {/snippet}
 
 {#snippet mastodonVisibility()}
-  <span class="visibility" title={model.visibility || "Public"}>
+  <span class="visibility" title={model.visibility || t().public}>
     {#if model.visibility === "private" || model.visibility === "direct"}
       <LockKeyhole aria-hidden="true" />
     {:else}
@@ -139,12 +141,12 @@
           {#if platform === "mastodon"}
             <div class="post-time">
               {@render mastodonVisibility()}
-              <span>{model.createdAtLabel}</span>
+              <span>{model.createdAtLabel ?? t().now}</span>
             </div>
           {:else}
             {#if platform === "devnull"}
               {@const hash = devnullCommitHash(segment.text)}
-              <span class="commit-hash" title={"Commit " + hash}>{hash}</span>
+              <span class="commit-hash" title={fillLabel(t().commit, { hash })}>{hash}</span>
             {/if}
             <MoreHorizontal class="more" aria-hidden="true" />
           {/if}

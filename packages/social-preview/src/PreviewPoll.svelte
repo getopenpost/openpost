@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { fillLabel, previewLabels } from "./labels";
   import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import type { PreviewSegment } from "./model";
   import type { PreviewPlatformKey, PreviewPoll } from "./model";
+  const t = previewLabels();
 
   const editing = previewEditing();
 
@@ -19,17 +21,17 @@
   {#if poll.question}<p class="poll-question">{poll.question}</p>{/if}
   {#each poll.options as option, index (`${option}-${index}`)}
     <div class="poll-option">
-      <span>{option || `Option ${index + 1}`}</span>
+      <span>{option || fillLabel(t().option, { number: index + 1 })}</span>
     </div>
   {/each}
   <small>
-    {poll.allowMultiple ? "Choose one or more" : "Choose one"}
+    {poll.allowMultiple ? t().chooseMany : t().chooseOne}
     {#if poll.durationLabel}
       · {poll.durationLabel}{/if}
   </small>
 {/snippet}
 
-<div class={["preview-poll", `platform-${platform}`]} aria-label="Poll preview">
+<div class={["preview-poll", `platform-${platform}`]} aria-label={t().pollPreview}>
   {#if editing()?.poll && segment}{@render editing()!.poll!(poll, segment, display)}{:else}
   {@render display()}
   {/if}

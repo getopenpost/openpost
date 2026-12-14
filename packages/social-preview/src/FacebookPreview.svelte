@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { previewLabels } from "./labels";
   import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import Globe2 from "@lucide/svelte/icons/globe-2";
@@ -11,6 +12,7 @@
   import PreviewMedia from "./PreviewMedia.svelte";
   import VerticalPreview from "./VerticalPreview.svelte";
   import PreviewText from "./PreviewText.svelte";
+  const t = previewLabels();
 
   const editing = previewEditing();
 
@@ -37,8 +39,8 @@
     <header>
       <PreviewAvatar identity={model.identity} size={40} />
       <div class="identity">
-        <strong>{model.identity.displayName}</strong>
-        <span>{model.createdAtLabel} · <Globe2 aria-label="Public" /></span>
+        <strong>{model.identity.displayName || t().yourName}</strong>
+        <span>{model.createdAtLabel ?? t().now} · <Globe2 aria-label={t().public} /></span>
       </div>
       <div class="header-actions">
         <MoreHorizontal aria-hidden="true" />
@@ -54,13 +56,13 @@
     {#if media.length > 0}
       <PreviewMedia {media} layout="facebook" />
     {:else if model.format === "video"}
-      <PreviewMedia media={[]} layout="single" emptyLabel="Video preview" />
+      <PreviewMedia media={[]} layout="single" emptyLabel={t().videoPreview} />
     {/if}
 
     <div class="engagement">
       <span class="reactions" aria-hidden="true"><i>👍</i><i>♥</i></span>
       <span>0</span>
-      <span class="right">0 comments · 0 shares</span>
+      <span class="right">{t().engagementFacebook}</span>
     </div>
     <div class="action-row">
       <PreviewActions platform="facebook" {compact} />

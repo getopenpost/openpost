@@ -28,4 +28,4 @@ export type {
 export { richTextTokens } from "./rich-text";
 export type { RichTextKind, RichTextToken } from "./rich-text";
 export type { PreviewEditing } from "./editing";
-export type { PreviewVideoLabels } from "./video-playback.svelte";
+export type { PreviewLabels } from "./labels";

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fillLabel, previewLabels } from "./labels";
   import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import PreviewDocument from "./PreviewDocument.svelte";
@@ -7,6 +8,7 @@
   import FileText from "@lucide/svelte/icons/file-text";
   import Play from "@lucide/svelte/icons/play";
   import type { PreviewMedia, PreviewSegment } from "./model";
+  const t = previewLabels();
 
   type Layout =
     | "grid"
@@ -134,12 +136,12 @@
         count={media.length}
         onselect={(index) => (currentIndex = index)}
       />
-      <div class="carousel-dots" aria-label="Media position">
+      <div class="carousel-dots" aria-label={t().mediaPosition}>
         {#each visiblePositions as item, offset (item.id)}
           {@const index = positionStart + offset}
           <button
             type="button"
-            aria-label={`Show media ${index + 1}`}
+            aria-label={fillLabel(t().showMedia, { number: index + 1 })}
             aria-current={index === safeIndex ? "true" : undefined}
             onclick={() => (currentIndex = index)}
           >
@@ -160,7 +162,7 @@
       <div class="file-attachment">
         <FileText aria-hidden="true" />
         <div>
-          <strong>{item.alt || "Document"}</strong><span>File attachment</span>
+          <strong>{item.alt || t().document}</strong><span>{t().fileAttachment}</span>
         </div>
       </div>
     {/each}

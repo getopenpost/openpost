@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { previewLabels } from "../labels";
   import Home from "@lucide/svelte/icons/house";
   import Search from "@lucide/svelte/icons/search";
   import User from "@lucide/svelte/icons/user-round";
@@ -9,6 +10,7 @@
   import { brand, search, bottom } from "./PageChrome.svelte";
   import "./page-shell.css";
   import type { PageShellProps } from "./types";
+  const t = previewLabels();
 
   let { model, scheme }: PageShellProps = $props();
 </script>
@@ -18,7 +20,7 @@
     {@render brand(model.platform)}<strong aria-hidden="true">Home</strong><span
       class="desktop"
       aria-hidden="true">Create</span
-    >{@render search("Search")}
+    >{@render search(t().search)}
     <div class="top-icons" aria-hidden="true">
       <Bell /><MessageCircle /><User /><ChevronDown />
     </div>

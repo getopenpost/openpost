@@ -2,7 +2,8 @@
   import Play from "@lucide/svelte/icons/play";
   import { tick } from "svelte";
   import { previewVideoFrame } from "./video-frame";
-  import { previewVideoLabels, VideoPlayback } from "./video-playback.svelte";
+  import { previewLabels } from "./labels";
+  import { VideoPlayback } from "./video-playback.svelte";
   import type { PreviewMedia } from "./model";
 
   interface Props {
@@ -20,7 +21,7 @@
   }
 
   let { item, mode = "player", playback = new VideoPlayback(), onloadedmetadata }: Props = $props();
-  const labels = previewVideoLabels();
+  const labels = previewLabels();
   let video = $state<HTMLVideoElement>();
 
   async function start() {
@@ -38,7 +39,7 @@
   {@attach previewVideoFrame(item.previewFrameSeconds)}
   {@attach mode === "still" ? undefined : playback.attach}
   controls={mode === "player" && playback.started}
-  aria-label={item.alt || "Video preview"}
+  aria-label={item.alt || labels().videoPreview}
   muted
   playsinline
   preload="metadata"

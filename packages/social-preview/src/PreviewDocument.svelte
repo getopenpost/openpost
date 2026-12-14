@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fillLabel, previewLabels } from "./labels";
   import "./brand-accents.css";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
@@ -8,6 +9,7 @@
     RenderTask,
   } from "pdfjs-dist";
   import type { PreviewMedia } from "./model";
+  const t = previewLabels();
 
   let { media }: { media: PreviewMedia } = $props();
   let document = $state.raw<PDFDocumentProxy | null>(null);
@@ -62,7 +64,7 @@
         task.onPassword = () => {
           if (!disposed)
             loadError =
-              "This document needs a password. Upload an unlocked PDF to preview it.";
+              t().documentPasswordError;
           void task?.destroy().catch(() => {});
         };
         const loaded = await task.promise;
@@ -71,7 +73,7 @@
       } catch {
         if (!disposed && !loadError)
           loadError =
-            "The document could not load. Check the file and its access permissions, then try again.";
+            t().documentLoadError;
       } finally {
         if (!disposed) loading = false;
       }
@@ -128,7 +130,7 @@
       .catch(() => {
         if (!disposed)
           renderError =
-            "This page could not render. Try another page or upload a new PDF.";
+            t().pageRenderError;
       })
       .finally(() => {
         if (!disposed) rendering = false;
@@ -143,7 +145,7 @@
 
 <div
   class="document-preview"
-  aria-label={media.alt || "Document preview"}
+  aria-label={media.alt || t().documentPreview}
   role="region"
 >
   <div
@@ -155,34 +157,34 @@
       class="page-image"
       class:pending={loading || rendering || Boolean(loadError || renderError)}
       role="img"
-      aria-label={`Document page ${pageNumber}`}
+      aria-label={fillLabel(t().documentPage, { number: pageNumber })}
     >
       <canvas bind:this={canvas} aria-hidden="true"></canvas>
     </div>
     {#if loadError || renderError}
       <div class="document-notice">
         <p role="alert">{loadError || renderError}</p>
-        <button type="button" onclick={() => (retry += 1)}>Try again</button>
+        <button type="button" onclick={() => (retry += 1)}>{t().tryAgain}</button>
       </div>
     {:else if loading || rendering}
-      <p class="document-notice" role="status">Loading document…</p>
+      <p class="document-notice" role="status">{t().loadingDocument}</p>
     {/if}
     {#if pageText}<p class="sr-only">{pageText}</p>{/if}
   </div>
   <footer>
-    <strong>{media.alt || "Document"}</strong>
+    <strong>{media.alt || t().document}</strong>
     {#if document}
       <div class="page-controls">
         <button
           type="button"
-          aria-label="Previous page"
+          aria-label={t().previousPage}
           disabled={pageNumber === 1}
           onclick={() => (pageNumber -= 1)}><ChevronLeft /></button
         >
         <span aria-live="polite">{pageNumber} / {document.numPages}</span>
         <button
           type="button"
-          aria-label="Next page"
+          aria-label={t().nextPage}
           disabled={pageNumber === document.numPages}
           onclick={() => (pageNumber += 1)}><ChevronRight /></button
         >

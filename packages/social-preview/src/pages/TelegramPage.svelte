@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { previewLabels } from "../labels";
   import Menu from "@lucide/svelte/icons/menu";
   import MoreHorizontal from "@lucide/svelte/icons/ellipsis";
   import Search from "@lucide/svelte/icons/search";
@@ -7,6 +8,7 @@
   import "./page-shell.css";
   import VerifiedBadge from "../VerifiedBadge.svelte";
   import type { PageShellProps } from "./types";
+  const t = previewLabels();
 
   let { model, scheme }: PageShellProps = $props();
 </script>
@@ -19,12 +21,12 @@
       <PreviewAvatar identity={model.identity} size={46} />
       <span
         ><span class="identity-name"
-          ><strong>{model.identity.displayName}</strong>{#if model.identity.verified}<VerifiedBadge
+          ><strong>{model.identity.displayName || t().yourName}</strong>{#if model.identity.verified}<VerifiedBadge
               platform={model.platform}
             />{/if}</span
         ><small>{model.segments[0]?.text || "Channel"}</small></span
       >
-      <time>{model.createdAtLabel}</time>
+      <time>{model.createdAtLabel ?? t().now}</time>
     </div>
   </aside>
   <section class="telegram-conversation">
@@ -32,7 +34,7 @@
       <PreviewAvatar identity={model.identity} size={40} />
       <span
         ><span class="identity-name"
-          ><h2>{model.identity.displayName}</h2>
+          ><h2>{model.identity.displayName || t().yourName}</h2>
           {#if model.identity.verified}<VerifiedBadge platform={model.platform} />{/if}</span
         >
         <small>channel</small></span

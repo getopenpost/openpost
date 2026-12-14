@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { previewLabels } from "./labels";
   import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import MoreHorizontal from "@lucide/svelte/icons/ellipsis";
@@ -8,6 +9,7 @@
   import PreviewAvatar from "./PreviewAvatar.svelte";
   import RichText from "./RichText.svelte";
   import PreviewMedia from "./PreviewMedia.svelte";
+  const t = previewLabels();
 
   const editing = previewEditing();
 
@@ -20,7 +22,7 @@
   let { model, platform, compact = false }: Props = $props();
   const primary = $derived(model.segments[0] ?? { id: "primary", text: "" });
   const media = $derived(primary.media ?? model.media);
-  const title = $derived(model.title || primary.text || "Untitled post");
+  const title = $derived(model.title || primary.text || t().untitledPost);
   const body = $derived(model.title ? primary.text : "");
   const communityLabel = $derived.by(() => {
     const raw = model.subtitle?.trim();
@@ -30,8 +32,8 @@
   });
   const authorLabel = $derived(
     platform === "reddit"
-      ? `u/${model.identity.displayName.replace(/^u?\//u, "")}`
-      : model.identity.displayName,
+      ? `u/${(model.identity.displayName || t().yourName).replace(/^u?\//u, "")}`
+      : (model.identity.displayName || t().yourName),
   );
 </script>
 
@@ -40,9 +42,9 @@
   {#if communityLabel}
     <span class="community-name" dir="auto">{communityLabel}</span>
   {/if}
-  <span class="created-by">by</span>
+  <span class="created-by">{t().by}</span>
   <bdi class="author-name">{authorLabel}</bdi>
-  <span class="published-time">{model.createdAtLabel}</span>
+  <span class="published-time">{model.createdAtLabel ?? t().now}</span>
 {/snippet}
 
 <article
@@ -56,7 +58,7 @@
           <strong class="community-name">{communityLabel}</strong>
         {/if}
         <span class="author-line">
-          {authorLabel} · {model.createdAtLabel}
+          {authorLabel} · {model.createdAtLabel ?? t().now}
         </span>
       </div>
       <span class="header-more" aria-hidden="true"

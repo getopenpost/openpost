@@ -127,6 +127,33 @@ test.describe("approver review", () => {
     await expect(page.getByText("Client approved", { exact: true })).toHaveCount(2);
   });
 
+  test("one post goes to the only client, who sees the account alias", async ({
+    page,
+    request,
+    browser,
+  }, testInfo) => {
+    const fixture = await reviewWorkspace(request, "Single review E2E");
+    execute(`UPDATE social_accounts SET alias='Acme Studio' WHERE id='${fixture.accountID}';`);
+    const post = await draft(request, fixture, "Quarterly update");
+    await setReviewOnly(request, fixture);
+
+    await authenticatePage(page, fixture.ownerToken);
+    await page.goto(`/publications/${post.id}?workspace_id=${fixture.workspaceID}`);
+    await page.getByRole("button", { name: "Post settings", exact: true }).first().click();
+    await page.getByRole("button", { name: "Send to client", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Client review" });
+    await expect(dialog).toContainText(fixture.approver.email);
+    await dialog.getByRole("button", { name: "Send to client", exact: true }).click();
+    await expect(dialog.getByText("Awaiting client approval", { exact: true })).toBeVisible();
+
+    const approver = await approverPage(browser, testInfo, fixture.approver.token);
+    await approver.goto(`/review?workspace_id=${fixture.workspaceID}`);
+    const item = inboxItem(approver, "Quarterly update");
+    await expect(item.getByRole("heading", { level: 3 })).toHaveText("Acme Studio · Bluesky");
+    await expect(item).not.toContainText(`review-${fixture.accountID}`);
+    await approver.context().close();
+  });
+
   test("review-only access confines the approver to their review inbox", async ({
     page,
     request,

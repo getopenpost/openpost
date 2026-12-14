@@ -3,59 +3,124 @@ package capabilities
 import (
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/providerlimits"
 	"github.com/openpost/backend/internal/settingx"
 )
 
+type zernioTarget struct {
+	profile string
+	output  string
+}
+
 // Keep the intersection of OpenPost profiles and Zernio v2 destinations here.
 // A new native format or a new remote network cannot become enabled implicitly.
-var zernioProfiles = map[string][]string{
-	ProviderInstagram:      {models.ContentProfileImagePost},
-	ProviderFacebook:       {models.ContentProfileShortText, models.ContentProfileImagePost},
-	ProviderLinkedIn:       {models.ContentProfileShortText, models.ContentProfileImagePost},
-	ProviderX:              {models.ContentProfileShortText, models.ContentProfileImagePost},
-	ProviderThreads:        {models.ContentProfileShortText, models.ContentProfileImagePost},
-	ProviderBluesky:        {models.ContentProfileShortText, models.ContentProfileImagePost},
-	ProviderGoogleBusiness: {models.ContentProfileShortText, models.ContentProfileImagePost},
-	ProviderSlack:          {models.ContentProfileShortText},
-	ProviderSnapchat:       {models.ContentProfileImagePost, models.ContentProfileShortVideo},
-	ProviderDiscord:        {models.ContentProfileShortText, models.ContentProfileImagePost},
-	ProviderTelegram:       {models.ContentProfileShortText, models.ContentProfileImagePost},
-	ProviderPinterest:      {models.ContentProfileImagePost},
-	ProviderYouTube:        {models.ContentProfileLongVideo, models.ContentProfileShortVideo},
-	ProviderTikTok:         {models.ContentProfileShortVideo},
+var zernioTargets = map[string][]zernioTarget{
+	ProviderInstagram: {
+		{models.ContentProfileImagePost, "instagram.feed"},
+		{models.ContentProfileCarousel, "instagram.carousel"},
+		{models.ContentProfileStory, "instagram.story"},
+		{models.ContentProfileShortVideo, "instagram.reel"},
+	},
+	ProviderFacebook: {
+		{models.ContentProfileShortText, "facebook.post"},
+		{models.ContentProfileImagePost, "facebook.photo"},
+		{models.ContentProfileCarousel, "facebook.carousel"},
+		{models.ContentProfileStory, "facebook.story"},
+		{models.ContentProfileShortVideo, "facebook.reel"},
+		{models.ContentProfileLongVideo, "facebook.video"},
+	},
+	ProviderLinkedIn: {
+		{models.ContentProfileShortText, "linkedin.post"},
+		{models.ContentProfileImagePost, "linkedin.post"},
+		{models.ContentProfileCarousel, "linkedin.multi_image"},
+		{models.ContentProfileCarousel, "linkedin.document"},
+		{models.ContentProfileShortVideo, "linkedin.video"},
+		{models.ContentProfileLongVideo, "linkedin.video"},
+	},
+	ProviderX: {
+		{models.ContentProfileShortText, "x.post"},
+		{models.ContentProfileImagePost, "x.post"},
+		{models.ContentProfileShortVideo, "x.video"},
+		{models.ContentProfileLongVideo, "x.video"},
+	},
+	ProviderThreads: {
+		{models.ContentProfileShortText, "threads.post"},
+		{models.ContentProfileImagePost, "threads.post"},
+		{models.ContentProfileCarousel, "threads.carousel"},
+		{models.ContentProfileShortVideo, "threads.video"},
+	},
+	ProviderBluesky: {
+		{models.ContentProfileShortText, "bluesky.post"},
+		{models.ContentProfileImagePost, "bluesky.post"},
+		{models.ContentProfileShortVideo, "bluesky.video"},
+	},
+	ProviderGoogleBusiness: {
+		{models.ContentProfileShortText, "googlebusiness.post"},
+		{models.ContentProfileImagePost, "googlebusiness.post"},
+	},
+	ProviderSlack: {
+		{models.ContentProfileShortText, "slack.post"},
+	},
+	ProviderSnapchat: {
+		{models.ContentProfileImagePost, "snapchat.saved_story"},
+		{models.ContentProfileShortVideo, "snapchat.spotlight"},
+	},
+	ProviderDiscord: {
+		{models.ContentProfileShortText, "discord.post"},
+		{models.ContentProfileImagePost, "discord.post"},
+		{models.ContentProfileShortVideo, "discord.video"},
+		{models.ContentProfileLongVideo, "discord.video"},
+	},
+	ProviderTelegram: {
+		{models.ContentProfileShortText, "telegram.post"},
+		{models.ContentProfileImagePost, "telegram.post"},
+		{models.ContentProfileShortVideo, "telegram.video"},
+	},
+	ProviderPinterest: {
+		{models.ContentProfileImagePost, "pinterest.post"},
+		{models.ContentProfileShortVideo, "pinterest.video"},
+	},
+	ProviderYouTube: {
+		{models.ContentProfileLongVideo, "youtube.video"},
+		{models.ContentProfileShortVideo, "youtube.short"},
+	},
+	ProviderTikTok: {
+		{models.ContentProfileShortVideo, "tiktok.video"},
+		{models.ContentProfileCarousel, "tiktok.photo"},
+	},
 }
 
 // SupportsZernio includes inbox-only destinations. Only networks with
 // a delivery profile can be selected for publication.
 func SupportsZernio(provider string) bool {
-	return provider == ProviderWhatsApp || len(zernioProfiles[provider]) > 0
+	return provider == ProviderWhatsApp || len(zernioTargets[provider]) > 0
+}
+
+func findZernioNative(provider, profile, output string) (Capability, bool) {
+	for _, c := range All() {
+		if c.Provider == provider && c.Profile == profile && c.OutputProfile == output {
+			return c, true
+		}
+	}
+	return Capability{}, false
 }
 
 // Keep canonical output identities, text limits and media validation. Only
 // expose controls that the v2 adapter can actually send.
 func ZernioCatalog(provider string) []Capability {
 	var catalog []Capability
-	for _, profile := range zernioProfiles[provider] {
-		c, ok := Find(provider, profile)
+	for _, target := range zernioTargets[provider] {
+		c, ok := findZernioNative(provider, target.profile, target.output)
 		if !ok {
 			continue
 		}
 		c.RequiresPublicMedia, c.RequiresAppReview = false, false
 		c.Media.RequiresPublicURL, c.Media.RequiresHTTPSFetchable = false, false
 		c.UnavailableReason, c.Notices, c.Caveats = "", nil, nil
-		if profile == models.ContentProfileImagePost {
-			c.Media.MinCount, c.Media.MaxCount = 1, 1
-			c.MediaShapes = []string{MediaShapeSingleImage}
-			c.Media.AllowedMIMEs = []string{"image/jpeg", "image/png"}
-			c.Media.MaxSizeBytes = zernioLimit(c.Media.MaxSizeBytes, providerlimits.ZernioImageMaxBytes)
-		} else if profile != models.ContentProfileShortText {
-			c.Media.MinCount, c.Media.MaxCount = 1, 1
-			c.Media.AllowedMIMEs = []string{"video/mp4"}
-			c.Media.MaxSizeBytes = zernioLimit(c.Media.MaxSizeBytes, providerlimits.ZernioVideoMaxBytes)
-		}
+		c.Media, c.MediaShapes = zernioMedia(c)
 		c.Settings = zernioSettings(c)
 		if provider == ProviderPinterest || provider == ProviderTikTok {
 			c.Settings = normalizeSettingDefinitions(c)
@@ -63,6 +128,83 @@ func ZernioCatalog(provider string) []Capability {
 		catalog = append(catalog, c)
 	}
 	return catalog
+}
+
+func zernioMedia(c Capability) (MediaConstraint, []string) {
+	media := c.Media
+	if c.Profile == models.ContentProfileShortText {
+		return media, c.MediaShapes
+	}
+	if c.OutputProfile == "linkedin.document" {
+		media.MinCount, media.MaxCount = 1, 1
+		media.MaxSizeBytes = zernioLimit(media.MaxSizeBytes, providerlimits.ZernioVideoMaxBytes)
+		return media, []string{MediaShapeDocument}
+	}
+	switch c.Profile {
+	case models.ContentProfileShortVideo, models.ContentProfileLongVideo:
+		media.MinCount, media.MaxCount = 1, 1
+		media.AllowedMIMEs = []string{"video/mp4"}
+		media.MaxSizeBytes = zernioLimit(media.MaxSizeBytes, providerlimits.ZernioVideoMaxBytes)
+		switch c.OutputProfile {
+		case "facebook.reel":
+			media.MaxDurationSeconds = 90
+		case "bluesky.video":
+			media.MaxSizeBytes = zernioLimit(media.MaxSizeBytes, 50<<20)
+			media.MaxDurationSeconds = 60
+		}
+		return media, []string{MediaShapeVideo}
+	case models.ContentProfileStory:
+		media.MinCount, media.MaxCount = 1, 1
+		media.AllowedMIMEs = []string{"image/jpeg", "image/png", "video/mp4"}
+		media.MaxImageSizeBytes = zernioLimit(media.MaxImageSizeBytes, providerlimits.ZernioImageMaxBytes)
+		media.MaxSizeBytes = zernioLimit(media.MaxSizeBytes, providerlimits.ZernioVideoMaxBytes)
+		media.MaxDurationSeconds = 60
+		return media, []string{MediaShapeSingleImage, MediaShapeVideo}
+	case models.ContentProfileCarousel:
+		switch c.OutputProfile {
+		case "instagram.carousel":
+			media.MinCount, media.MaxCount = 2, providerlimits.InstagramCarouselMaxItems
+			media.AllowedMIMEs = []string{"image/jpeg", "image/png", "video/mp4"}
+			media.MaxImageSizeBytes = zernioLimit(media.MaxImageSizeBytes, providerlimits.ZernioImageMaxBytes)
+			media.MaxSizeBytes = zernioLimit(media.MaxSizeBytes, providerlimits.ZernioVideoMaxBytes)
+			media.MaxDurationSeconds = 90
+			return media, []string{MediaShapeMultipleImage, MediaShapeMixedMedia, MediaShapeVideo}
+		case "threads.carousel":
+			media.MinCount, media.MaxCount = 2, 20
+			media.AllowedMIMEs = []string{"image/jpeg", "image/png", "video/mp4"}
+			media.MaxImageSizeBytes = zernioLimit(media.MaxImageSizeBytes, providerlimits.ZernioImageMaxBytes)
+			media.MaxSizeBytes = zernioLimit(media.MaxSizeBytes, providerlimits.ZernioVideoMaxBytes)
+			media.MaxDurationSeconds = 300
+			return media, []string{MediaShapeMultipleImage, MediaShapeMixedMedia, MediaShapeVideo}
+		}
+	}
+	// Image-only profiles: image_post, tiktok.photo, facebook.carousel, linkedin.multi_image.
+	media.AllowedMIMEs = zernioImageMIMEs(c.Provider)
+	media.MaxSizeBytes = zernioLimit(media.MaxSizeBytes, providerlimits.ZernioImageMaxBytes)
+	if c.Provider == ProviderBluesky {
+		media.MaxCount = min(media.MaxCount, 4)
+	}
+	switch {
+	case media.MinCount >= 2:
+		return media, []string{MediaShapeMultipleImage}
+	case media.MaxCount > 1:
+		return media, []string{MediaShapeSingleImage, MediaShapeMultipleImage}
+	default:
+		return media, []string{MediaShapeSingleImage}
+	}
+}
+
+func zernioImageMIMEs(provider string) []string {
+	switch provider {
+	case ProviderLinkedIn:
+		return []string{"image/jpeg", "image/png", "image/gif"}
+	case ProviderTikTok, ProviderPinterest:
+		return []string{"image/jpeg", "image/png", "image/webp"}
+	case ProviderX, ProviderBluesky, ProviderDiscord, ProviderTelegram:
+		return []string{"image/jpeg", "image/png", "image/webp", "image/gif"}
+	default:
+		return []string{"image/jpeg", "image/png"}
+	}
 }
 
 func zernioLimit(native, maximum int64) int64 {
@@ -90,8 +232,12 @@ func zernioSettings(c Capability) []SettingDefinition {
 	case ProviderPinterest:
 		settings = append(settings, SettingDefinition{Key: "board_id", Label: "Pinterest board ID", Type: "text", Required: true, Help: "Enter the numeric ID of the board this account can publish to."})
 		keys = []string{"alt_text", "pin_title", "destination_link", "is_ai_generated"}
+	case ProviderLinkedIn:
+		if c.OutputProfile == "linkedin.document" {
+			keys = []string{"document_title"}
+		}
 	case ProviderTikTok:
-		return zernioTikTokSettings()
+		return zernioTikTokSettings(c.Profile)
 	}
 	for _, field := range c.Settings {
 		if slices.Contains(keys, field.Key) {
@@ -101,18 +247,34 @@ func zernioSettings(c Capability) []SettingDefinition {
 	return settings
 }
 
-func zernioTikTokSettings() []SettingDefinition {
-	return []SettingDefinition{
+func zernioTikTokSettings(profile string) []SettingDefinition {
+	settings := []SettingDefinition{
 		{Key: "privacy_level", Label: "Who can view this post", Type: "select", Required: true, Options: []string{"PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"}},
 		{Key: "comment", Label: "Allow comments", Type: "boolean"},
-		{Key: "duet", Label: "Allow Duet", Type: "boolean"},
-		{Key: "stitch", Label: "Allow Stitch", Type: "boolean"},
-		{Key: "brand_organic_toggle", Label: "Promotes your brand", Type: "boolean"},
-		{Key: "brand_content_toggle", Label: "Paid partnership", Type: "boolean"},
-		{Key: "is_aigc", Label: "AI-generated content", Type: "boolean"},
-		{Key: "content_preview_confirmed", Label: "I previewed this video", Type: "boolean", Required: true, PostOnly: true},
-		{Key: "express_consent_given", Label: "I agree to publish this video to TikTok", Type: "boolean", Required: true, PostOnly: true},
 	}
+	if profile == models.ContentProfileCarousel {
+		settings = append(settings,
+			SettingDefinition{Key: "photo_title", Label: "Photo post title", Type: "text", Constraints: SettingConstraint{MaxLength: providerlimits.TikTokPhotoTitleMaxUTF16}},
+			SettingDefinition{Key: "cover_index", Label: "Cover image", Type: "number", Control: "cover_index"},
+			SettingDefinition{Key: "auto_add_music", Label: "Auto-add music", Type: "boolean"},
+		)
+	} else {
+		settings = append(settings,
+			SettingDefinition{Key: "duet", Label: "Allow Duet", Type: "boolean"},
+			SettingDefinition{Key: "stitch", Label: "Allow Stitch", Type: "boolean"},
+		)
+	}
+	settings = append(settings,
+		SettingDefinition{Key: "brand_organic_toggle", Label: "Promotes your brand", Type: "boolean"},
+		SettingDefinition{Key: "brand_content_toggle", Label: "Paid partnership", Type: "boolean"},
+	)
+	if profile != models.ContentProfileCarousel {
+		settings = append(settings, SettingDefinition{Key: "is_aigc", Label: "AI-generated content", Type: "boolean"})
+	}
+	return append(settings,
+		SettingDefinition{Key: "content_preview_confirmed", Label: "I previewed this post", Type: "boolean", Required: true, PostOnly: true},
+		SettingDefinition{Key: "express_consent_given", Label: "I agree to publish this post to TikTok", Type: "boolean", Required: true, PostOnly: true},
+	)
 }
 
 func ResolveZernio(provider string, input ResolveInput) ResolvedCapability {
@@ -123,6 +285,8 @@ func ResolveZernio(provider string, input ResolveInput) ResolvedCapability {
 	resolved.Issues = append(resolved.Issues, ZernioSettingsIssues(resolved.Capability, input.Settings)...)
 	for _, segment := range input.Segments {
 		resolved.Issues = append(resolved.Issues, ZernioSettingsIssues(resolved.Capability, segment.Settings)...)
+	}
+	for _, segment := range destinationSegments(input.Segments, resolved.SegmentStrategy) {
 		resolved.Issues = append(resolved.Issues, zernioMediaIssues(provider, segment.Media)...)
 	}
 	resolved.Compatible = resolved.Compatible && !hasErrorIssues(resolved.Issues)
@@ -172,15 +336,37 @@ func ZernioSettingsIssues(c Capability, settings map[string]any) []ValidationIss
 }
 
 func zernioMediaIssues(provider string, media []MediaItem) []ValidationIssue {
-	if provider != ProviderSnapchat || len(media) != 1 {
+	if len(media) == 0 {
 		return nil
 	}
-	item := media[0]
-	if item.Width <= 0 || item.Height <= 0 || int64(item.Width)*16 != int64(item.Height)*9 {
-		return []ValidationIssue{validationIssue("invalid_media", "Snapchat needs a vertical 9:16 photo or video.", provider, "", "media")}
-	}
-	if item.MimeType == "video/mp4" && (item.DurationMS < 5000 || item.DurationMS > 60000) {
-		return []ValidationIssue{validationIssue("invalid_media", "Snapchat videos must be 5 to 60 seconds long.", provider, "", "media")}
+	switch provider {
+	case ProviderSnapchat:
+		if len(media) != 1 {
+			return nil
+		}
+		item := media[0]
+		if item.Width <= 0 || item.Height <= 0 || int64(item.Width)*16 != int64(item.Height)*9 {
+			return []ValidationIssue{validationIssue("invalid_media", "Snapchat needs a vertical 9:16 photo or video.", provider, "", "media")}
+		}
+		if item.MimeType == "video/mp4" && (item.DurationMS < 5000 || item.DurationMS > 60000) {
+			return []ValidationIssue{validationIssue("invalid_media", "Snapchat videos must be 5 to 60 seconds long.", provider, "", "media")}
+		}
+	case ProviderThreads:
+		if len(media) > 10 && slices.ContainsFunc(media, func(item MediaItem) bool { return strings.HasPrefix(strings.ToLower(item.MimeType), "video/") }) {
+			return []ValidationIssue{validationIssue("invalid_media", "Threads carousels with video support at most 10 items.", provider, "", "media")}
+		}
+	case ProviderX:
+		if len(media) > 1 && slices.ContainsFunc(media, func(item MediaItem) bool { return strings.EqualFold(strings.TrimSpace(item.MimeType), "image/gif") }) {
+			return []ValidationIssue{validationIssue("gif_exclusive", "A GIF must be the only attachment for X.", provider, "", "media")}
+		}
+	case ProviderPinterest:
+		if len(media) == 1 && media[0].MimeType == "video/mp4" && media[0].DurationMS > 0 && media[0].DurationMS < 4000 {
+			return []ValidationIssue{validationIssue("invalid_media", "Pinterest videos must be at least 4 seconds long.", provider, "", "media")}
+		}
+	case ProviderLinkedIn:
+		if len(media) == 1 && media[0].MimeType == "video/mp4" && media[0].DurationMS > 0 && media[0].DurationMS < 3000 {
+			return []ValidationIssue{validationIssue("invalid_media", "LinkedIn videos must be at least 3 seconds long.", provider, "", "media")}
+		}
 	}
 	return nil
 }

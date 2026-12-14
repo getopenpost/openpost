@@ -145,37 +145,9 @@ func zernioMedia(c Capability) (MediaConstraint, []string) {
 	}
 	switch c.Profile {
 	case models.ContentProfileThread:
-		// Each post of a thread is a threadItem with its own media.
-		media.MinCount = 0
-		media.MaxImageSizeBytes = zernioLimit(media.MaxImageSizeBytes, providerlimits.ZernioImageMaxBytes)
-		media.MaxSizeBytes = zernioLimit(media.MaxSizeBytes, providerlimits.ZernioVideoMaxBytes)
-		switch c.Provider {
-		case ProviderThreads:
-			media.MaxCount = 20
-			media.AllowedMIMEs = []string{"image/jpeg", "image/png", "video/mp4"}
-			media.MaxDurationSeconds = 300
-		case ProviderBluesky:
-			media.MaxCount, media.VideoExclusive = 4, true
-			media.AllowedMIMEs = append(zernioImageMIMEs(c.Provider), "video/mp4")
-			media.MaxSizeBytes = zernioLimit(media.MaxSizeBytes, 50<<20)
-			media.MaxDurationSeconds = 60
-		default:
-			media.MaxCount, media.VideoExclusive = 4, true
-			media.AllowedMIMEs = append(zernioImageMIMEs(c.Provider), "video/mp4")
-		}
-		return media, c.MediaShapes
+		return zernioThreadMedia(c)
 	case models.ContentProfileShortVideo, models.ContentProfileLongVideo:
-		media.MinCount, media.MaxCount = 1, 1
-		media.AllowedMIMEs = []string{"video/mp4"}
-		media.MaxSizeBytes = zernioLimit(media.MaxSizeBytes, providerlimits.ZernioVideoMaxBytes)
-		switch c.OutputProfile {
-		case "facebook.reel":
-			media.MaxDurationSeconds = 90
-		case "bluesky.video":
-			media.MaxSizeBytes = zernioLimit(media.MaxSizeBytes, 50<<20)
-			media.MaxDurationSeconds = 60
-		}
-		return media, []string{MediaShapeVideo}
+		return zernioVideoMedia(c)
 	case models.ContentProfileStory:
 		media.MinCount, media.MaxCount = 1, 1
 		media.AllowedMIMEs = []string{"image/jpeg", "image/png", "video/mp4"}
@@ -184,24 +156,72 @@ func zernioMedia(c Capability) (MediaConstraint, []string) {
 		media.MaxDurationSeconds = 60
 		return media, []string{MediaShapeSingleImage, MediaShapeVideo}
 	case models.ContentProfileCarousel:
-		switch c.OutputProfile {
-		case "instagram.carousel":
-			media.MinCount, media.MaxCount = 2, providerlimits.InstagramCarouselMaxItems
-			media.AllowedMIMEs = []string{"image/jpeg", "image/png", "video/mp4"}
-			media.MaxImageSizeBytes = zernioLimit(media.MaxImageSizeBytes, providerlimits.ZernioImageMaxBytes)
-			media.MaxSizeBytes = zernioLimit(media.MaxSizeBytes, providerlimits.ZernioVideoMaxBytes)
-			media.MaxDurationSeconds = 90
-			return media, []string{MediaShapeMultipleImage, MediaShapeMixedMedia, MediaShapeVideo}
-		case "threads.carousel":
-			media.MinCount, media.MaxCount = 2, 20
-			media.AllowedMIMEs = []string{"image/jpeg", "image/png", "video/mp4"}
-			media.MaxImageSizeBytes = zernioLimit(media.MaxImageSizeBytes, providerlimits.ZernioImageMaxBytes)
-			media.MaxSizeBytes = zernioLimit(media.MaxSizeBytes, providerlimits.ZernioVideoMaxBytes)
-			media.MaxDurationSeconds = 300
-			return media, []string{MediaShapeMultipleImage, MediaShapeMixedMedia, MediaShapeVideo}
+		if carousel, shapes, ok := zernioMixedCarouselMedia(c); ok {
+			return carousel, shapes
 		}
 	}
+	return zernioImageOnlyMedia(c)
+}
+
+func zernioThreadMedia(c Capability) (MediaConstraint, []string) {
+	// Each post of a thread is a threadItem with its own media.
+	media := c.Media
+	media.MinCount = 0
+	media.MaxImageSizeBytes = zernioLimit(media.MaxImageSizeBytes, providerlimits.ZernioImageMaxBytes)
+	media.MaxSizeBytes = zernioLimit(media.MaxSizeBytes, providerlimits.ZernioVideoMaxBytes)
+	switch c.Provider {
+	case ProviderThreads:
+		media.MaxCount = 20
+		media.AllowedMIMEs = []string{"image/jpeg", "image/png", "video/mp4"}
+		media.MaxDurationSeconds = 300
+	case ProviderBluesky:
+		media.MaxCount, media.VideoExclusive = 4, true
+		media.AllowedMIMEs = append(zernioImageMIMEs(c.Provider), "video/mp4")
+		media.MaxSizeBytes = zernioLimit(media.MaxSizeBytes, 50<<20)
+		media.MaxDurationSeconds = 60
+	default:
+		media.MaxCount, media.VideoExclusive = 4, true
+		media.AllowedMIMEs = append(zernioImageMIMEs(c.Provider), "video/mp4")
+	}
+	return media, c.MediaShapes
+}
+
+func zernioVideoMedia(c Capability) (MediaConstraint, []string) {
+	media := c.Media
+	media.MinCount, media.MaxCount = 1, 1
+	media.AllowedMIMEs = []string{"video/mp4"}
+	media.MaxSizeBytes = zernioLimit(media.MaxSizeBytes, providerlimits.ZernioVideoMaxBytes)
+	switch c.OutputProfile {
+	case "facebook.reel":
+		media.MaxDurationSeconds = 90
+	case "bluesky.video":
+		media.MaxSizeBytes = zernioLimit(media.MaxSizeBytes, 50<<20)
+		media.MaxDurationSeconds = 60
+	}
+	return media, []string{MediaShapeVideo}
+}
+
+func zernioMixedCarouselMedia(c Capability) (MediaConstraint, []string, bool) {
+	media := c.Media
+	switch c.OutputProfile {
+	case "instagram.carousel":
+		media.MinCount, media.MaxCount = 2, providerlimits.InstagramCarouselMaxItems
+		media.MaxDurationSeconds = 90
+	case "threads.carousel":
+		media.MinCount, media.MaxCount = 2, 20
+		media.MaxDurationSeconds = 300
+	default:
+		return MediaConstraint{}, nil, false
+	}
+	media.AllowedMIMEs = []string{"image/jpeg", "image/png", "video/mp4"}
+	media.MaxImageSizeBytes = zernioLimit(media.MaxImageSizeBytes, providerlimits.ZernioImageMaxBytes)
+	media.MaxSizeBytes = zernioLimit(media.MaxSizeBytes, providerlimits.ZernioVideoMaxBytes)
+	return media, []string{MediaShapeMultipleImage, MediaShapeMixedMedia, MediaShapeVideo}, true
+}
+
+func zernioImageOnlyMedia(c Capability) (MediaConstraint, []string) {
 	// Image-only profiles: image_post, tiktok.photo, facebook.carousel, linkedin.multi_image.
+	media := c.Media
 	media.AllowedMIMEs = zernioImageMIMEs(c.Provider)
 	media.MaxSizeBytes = zernioLimit(media.MaxSizeBytes, providerlimits.ZernioImageMaxBytes)
 	if c.Provider == ProviderBluesky {
@@ -370,32 +390,48 @@ func zernioMediaIssues(provider string, media []MediaItem) []ValidationIssue {
 	}
 	switch provider {
 	case ProviderSnapchat:
-		if len(media) != 1 {
-			return nil
-		}
-		item := media[0]
-		if item.Width <= 0 || item.Height <= 0 || int64(item.Width)*16 != int64(item.Height)*9 {
-			return []ValidationIssue{validationIssue("invalid_media", "Snapchat needs a vertical 9:16 photo or video.", provider, "", "media")}
-		}
-		if item.MimeType == "video/mp4" && (item.DurationMS < 5000 || item.DurationMS > 60000) {
-			return []ValidationIssue{validationIssue("invalid_media", "Snapchat videos must be 5 to 60 seconds long.", provider, "", "media")}
-		}
+		return zernioSnapchatMediaIssues(media)
 	case ProviderThreads:
-		if len(media) > 10 && slices.ContainsFunc(media, func(item MediaItem) bool { return strings.HasPrefix(strings.ToLower(item.MimeType), "video/") }) {
+		if len(media) > 10 && slices.ContainsFunc(media, isVideoMediaItem) {
 			return []ValidationIssue{validationIssue("invalid_media", "Threads carousels with video support at most 10 items.", provider, "", "media")}
 		}
 	case ProviderX:
-		if len(media) > 1 && slices.ContainsFunc(media, func(item MediaItem) bool { return strings.EqualFold(strings.TrimSpace(item.MimeType), "image/gif") }) {
+		if len(media) > 1 && slices.ContainsFunc(media, isGIFMediaItem) {
 			return []ValidationIssue{validationIssue("gif_exclusive", "A GIF must be the only attachment for X.", provider, "", "media")}
 		}
 	case ProviderPinterest:
-		if len(media) == 1 && media[0].MimeType == "video/mp4" && media[0].DurationMS > 0 && media[0].DurationMS < 4000 {
-			return []ValidationIssue{validationIssue("invalid_media", "Pinterest videos must be at least 4 seconds long.", provider, "", "media")}
-		}
+		return zernioMinVideoDurationIssue(provider, media, 4000, "Pinterest videos must be at least 4 seconds long.")
 	case ProviderLinkedIn:
-		if len(media) == 1 && media[0].MimeType == "video/mp4" && media[0].DurationMS > 0 && media[0].DurationMS < 3000 {
-			return []ValidationIssue{validationIssue("invalid_media", "LinkedIn videos must be at least 3 seconds long.", provider, "", "media")}
-		}
+		return zernioMinVideoDurationIssue(provider, media, 3000, "LinkedIn videos must be at least 3 seconds long.")
 	}
 	return nil
+}
+
+func zernioSnapchatMediaIssues(media []MediaItem) []ValidationIssue {
+	if len(media) != 1 {
+		return nil
+	}
+	item := media[0]
+	if item.Width <= 0 || item.Height <= 0 || int64(item.Width)*16 != int64(item.Height)*9 {
+		return []ValidationIssue{validationIssue("invalid_media", "Snapchat needs a vertical 9:16 photo or video.", ProviderSnapchat, "", "media")}
+	}
+	if item.MimeType == "video/mp4" && (item.DurationMS < 5000 || item.DurationMS > 60000) {
+		return []ValidationIssue{validationIssue("invalid_media", "Snapchat videos must be 5 to 60 seconds long.", ProviderSnapchat, "", "media")}
+	}
+	return nil
+}
+
+func zernioMinVideoDurationIssue(provider string, media []MediaItem, minMS int64, message string) []ValidationIssue {
+	if len(media) == 1 && media[0].MimeType == "video/mp4" && media[0].DurationMS > 0 && media[0].DurationMS < minMS {
+		return []ValidationIssue{validationIssue("invalid_media", message, provider, "", "media")}
+	}
+	return nil
+}
+
+func isVideoMediaItem(item MediaItem) bool {
+	return strings.HasPrefix(strings.ToLower(item.MimeType), "video/")
+}
+
+func isGIFMediaItem(item MediaItem) bool {
+	return strings.EqualFold(strings.TrimSpace(item.MimeType), "image/gif")
 }

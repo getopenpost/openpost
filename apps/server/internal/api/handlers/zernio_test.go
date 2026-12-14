@@ -244,8 +244,10 @@ func TestZernioSchedulesPrivateImageWithoutMeta(t *testing.T) {
 	require.Equal(t, http.StatusOK, scheduled.Code, scheduled.Body.String())
 	require.Equal(t, 1, remote.calls, "scheduling must not contact Zernio")
 	story := schedule(draft("instagram.story"))
-	require.GreaterOrEqual(t, story.Code, 400, story.Body.String())
-	require.Less(t, story.Code, 500, story.Body.String())
+	require.Equal(t, http.StatusOK, story.Code, story.Body.String())
+	unsupported := schedule(draft("instagram.reel"))
+	require.GreaterOrEqual(t, unsupported.Code, 400, unsupported.Body.String())
+	require.Less(t, unsupported.Code, 500, unsupported.Body.String())
 	_, err = db.ExecContext(ctx, "UPDATE users SET is_admin = TRUE WHERE id = 'user-1'")
 	require.NoError(t, err)
 	started := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/zernio/connect", map[string]string{"workspace_id": "ws-1", "platform": "instagram"})
@@ -373,6 +375,20 @@ func TestZernioOneKeySchedulesAcrossNetworks(t *testing.T) {
 			require.NoError(t, json.Unmarshal(created.Body.Bytes(), &pub))
 			res := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/publications/"+pub.ID+"/schedule", map[string]any{"expected_revision": pub.Revision})
 			require.Equal(t, 200, res.Code, res.Body.String())
+			if network == "tiktok" {
+				photoCreated := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/publications", map[string]any{
+					"workspace_id": "ws-1", "content_profile": "carousel", "source_text": "Orchard photos", "title": "Orchard",
+					"scheduled_at": time.Now().UTC().Add(time.Hour),
+					"segments":     []map[string]any{{"body": "Orchard photos", "media": []map[string]string{{"media_id": "photo"}}}},
+					"renditions":   []map[string]any{{"social_account_id": id, "settings": map[string]any{"privacy_level": "SELF_ONLY", "content_preview_confirmed": true, "express_consent_given": true}}},
+				})
+				require.Equal(t, 200, photoCreated.Code, photoCreated.Body.String())
+				var photoPub PublicationResponse
+				require.NoError(t, json.Unmarshal(photoCreated.Body.Bytes(), &photoPub))
+				require.Equal(t, "tiktok.photo", photoPub.Renditions[0].OutputProfile)
+				photoRes := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/publications/"+photoPub.ID+"/schedule", map[string]any{"expected_revision": photoPub.Revision})
+				require.Equal(t, 200, photoRes.Code, photoRes.Body.String())
+			}
 		})
 	}
 	require.Equal(t, 1, remote.calls)

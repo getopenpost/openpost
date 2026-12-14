@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"reflect"
@@ -70,22 +71,26 @@ func supportedFile(file platform.UploadMediaRequest) bool {
 }
 
 func validate(network string, req *platform.PublishRequest, media []platform.UploadMediaRequest) error {
-	if len(media) > 1 || len(req.Media) > len(media) || len(req.PlatformMediaIDs) != 0 || req.ReplyToID != "" ||
-		len(req.MediaSettings) > len(media) || (len(req.MediaSettings) == 1 && hasMediaSettings(req.MediaSettings[0])) || len(req.MediaAltTexts) > len(media) {
+	if len(req.Media) > len(media) || len(req.PlatformMediaIDs) != 0 || req.ReplyToID != "" ||
+		len(req.MediaSettings) > len(media) || len(req.MediaAltTexts) > len(media) {
 		return errUnsupported
+	}
+	for _, ms := range req.MediaSettings {
+		if hasMediaSettings(ms) {
+			return errUnsupported
+		}
 	}
 	if !settingsMatch(req) {
 		return errUnsupported
 	}
-	var items []capabilities.MediaItem
-	if len(media) == 1 {
-		file := media[0]
+	items := make([]capabilities.MediaItem, 0, len(media))
+	for i, file := range media {
 		if !supportedFile(file) {
 			return errUnsupported
 		}
 		item := capabilities.MediaItem{MimeType: file.MimeType, Size: file.Size, Width: file.Width, Height: file.Height, DurationMS: file.DurationMS, AnalysisStatus: "ready"}
-		if len(req.MediaAltTexts) == 1 {
-			item.AltText = req.MediaAltTexts[0]
+		if i < len(req.MediaAltTexts) {
+			item.AltText = req.MediaAltTexts[i]
 		}
 		items = append(items, item)
 	}
@@ -98,6 +103,36 @@ func validate(network string, req *platform.PublishRequest, media []platform.Upl
 	return nil
 }
 
+func uploadFilename(mimeType string) string {
+	switch mimeType {
+	case "application/pdf":
+		return "document.pdf"
+	case "application/msword":
+		return "document.doc"
+	case "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+		return "document.docx"
+	case "application/vnd.ms-powerpoint":
+		return "document.ppt"
+	case "application/vnd.openxmlformats-officedocument.presentationml.presentation":
+		return "document.pptx"
+	default:
+		return strings.Replace(mimeType, "/", ".", 1)
+	}
+}
+
+func zernioMediaKind(mimeType string) string {
+	switch {
+	case mimeType == "image/gif":
+		return "gif"
+	case strings.HasPrefix(mimeType, "image/"):
+		return "image"
+	case strings.HasPrefix(mimeType, "video/"):
+		return "video"
+	default:
+		return "document"
+	}
+}
+
 func (p *publisher) upload(ctx context.Context, key string, file platform.UploadMediaRequest) (string, error) {
 	if file.BeforeWrite != nil {
 		if err := file.BeforeWrite(ctx); err != nil {
@@ -105,7 +140,7 @@ func (p *publisher) upload(ctx context.Context, key string, file platform.Upload
 		}
 	}
 	payload := map[string]any{
-		"filename":    strings.Replace(file.MimeType, "/", ".", 1),
+		"filename":    uploadFilename(file.MimeType),
 		"contentType": file.MimeType, "size": file.Size,
 	}
 	var upload struct{ ID, UploadURL string }
@@ -170,17 +205,24 @@ func (p *publisher) publish(ctx context.Context, req *platform.PublishRequest, m
 	if err != nil {
 		return platform.PublishResult{}, err
 	}
-	if len(media) == 1 {
-		mediaURL, err := p.upload(ctx, req.IdempotencyKey, media[0])
-		if err != nil {
-			return platform.PublishResult{}, err
+	if len(media) > 0 {
+		mediaItems := make([]map[string]string, 0, len(media))
+		for i, file := range media {
+			uploadKey := req.IdempotencyKey
+			if len(media) > 1 {
+				uploadKey = fmt.Sprintf("%s-%d", req.IdempotencyKey, i)
+			}
+			mediaURL, err := p.upload(ctx, uploadKey, file)
+			if err != nil {
+				return platform.PublishResult{}, err
+			}
+			item := map[string]string{"type": zernioMediaKind(file.MimeType), "url": mediaURL}
+			if i < len(req.MediaAltTexts) && req.MediaAltTexts[i] != "" {
+				item["altText"] = req.MediaAltTexts[i]
+			}
+			mediaItems = append(mediaItems, item)
 		}
-		kind, _, _ := strings.Cut(media[0].MimeType, "/")
-		item := map[string]string{"type": kind, "url": mediaURL}
-		if len(req.MediaAltTexts) == 1 && req.MediaAltTexts[0] != "" {
-			item["altText"] = req.MediaAltTexts[0]
-		}
-		body["mediaItems"] = []map[string]string{item}
+		body["mediaItems"] = mediaItems
 	}
 	return p.submit(ctx, req, body)
 }

@@ -14,7 +14,7 @@ import { readFile } from "node:fs/promises";
 import { type components } from "@openpost/api-contract";
 
 test.describe("account media", () => {
-  test("TikTok via Zernio explains the MP4 requirement before showing audience and consent", async ({
+  test("TikTok via Zernio explains the media requirement before showing audience and consent", async ({
     page,
     request,
   }) => {
@@ -38,7 +38,7 @@ test.describe("account media", () => {
     await page.locator(`#composer-destination-${id}`).click();
     await openComposerPlatformSettings(page);
     const settings = page.getByRole("dialog", { name: "TikTok via Zernio settings" });
-    await expect(settings).toContainText("Add one MP4 video.");
+    await expect(settings).toContainText("Needs media");
     await settings.getByRole("button", { name: "Add media" }).click();
     await page
       .getByRole("dialog")
@@ -48,10 +48,10 @@ test.describe("account media", () => {
     await openComposerPlatformSettings(page);
     await expect(settings.getByRole("button", { name: "Who can view this post" })).toBeVisible();
     await expect(
-      settings.getByRole("checkbox", { name: /I previewed this video/ }),
+      settings.getByRole("checkbox", { name: /I previewed this post/ }),
     ).not.toBeChecked();
     await expect(settings.getByRole("checkbox", { name: /I agree to publish/ })).not.toBeChecked();
-    await expect(settings).not.toContainText("Add one MP4 video.");
+    await expect(settings).not.toContainText("Needs media");
   });
 
   test("a portrait opens uncropped and returns from the editor in its original slot", async ({

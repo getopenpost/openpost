@@ -107,21 +107,24 @@ OpenPost manages the schedule and sends to each destination separately. A queued
 
 ## What you can publish
 
-| Network                                         | Supported post                         | What to choose                                                                                                                                  |
-| ----------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Facebook Pages, Threads, LinkedIn and X         | Text or one photo                      | Choose the connected account.                                                                                                                   |
-| Google Business                                 | Standard update with text or one photo | Check the location you authorized.                                                                                                              |
-| Discord                                         | A message with text or one photo       | Check the connected channel. Discord notifications from mentions are disabled.                                                                  |
-| [Slack](/self-hosting/integrations/slack)       | Text                                   | Each account represents one channel.                                                                                                            |
-| [Snapchat](/self-hosting/integrations/snapchat) | Saved Story photo or Spotlight video   | Requires an eligible Public Profile. New connections are currently blocked by Snap.                                                             |
-| Instagram                                       | One feed photo                         | Add a caption and alt text if you like.                                                                                                         |
-| Pinterest                                       | One image Pin                          | Enter the numeric board ID. You can also set a title and destination link.                                                                      |
-| YouTube                                         | One MP4 video                          | Enter the title and select visibility. The post text supplies the description unless you add one.                                               |
-| TikTok                                          | One MP4 video                          | Select an audience, review the video and confirm permission to publish. OpenPost checks the audience and duration with Zernio before uploading. |
+| Network                                         | Supported posts                                                    | What to choose                                                                                                                               |
+| ----------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Instagram                                       | Feed photo, carousel (2–20 items), Reel or Story                   | Choose Feed, Carousel, Reel or Story. Add a caption and alt text on photos if you like.                                                      |
+| Facebook Pages                                  | Text, photo, multi-photo carousel, Story, Reel or video            | Choose Photo, Story, Reel or Video when attaching media.                                                                                     |
+| LinkedIn                                        | Text, 1–20 images, document (PDF/DOC/PPT) or video                 | Add a document title for document posts.                                                                                                     |
+| X                                               | Text, 1–4 images, one GIF or one video                             | Choose the connected account.                                                                                                                |
+| Threads                                         | Text, photo, carousel (up to 20 images, or 10 with video) or video | Choose the connected account.                                                                                                                |
+| Google Business                                 | Standard update with text or one photo                             | Check the location you authorized.                                                                                                           |
+| Discord                                         | Text, up to 10 images/GIFs or one video                            | Check the connected channel. Discord notifications from mentions are disabled.                                                               |
+| [Slack](/self-hosting/integrations/slack)       | Text                                                               | Each account represents one channel.                                                                                                         |
+| [Snapchat](/self-hosting/integrations/snapchat) | Saved Story photo or Spotlight video                               | Requires an eligible Public Profile. New connections are currently blocked by Snap.                                                          |
+| Pinterest                                       | Image Pin or video Pin                                             | Enter the numeric board ID. You can also set a title and destination link.                                                                   |
+| YouTube                                         | One MP4 video or Short                                             | Enter the title and select visibility. The post text supplies the description unless you add one.                                            |
+| TikTok                                          | One MP4 video or photo post (1–35 images)                          | Select an audience, review the post and confirm permission to publish. OpenPost checks the audience and limits with Zernio before uploading. |
 
-Existing Bluesky and Telegram connections through Zernio also support text or one photo.
+Existing Bluesky and Telegram connections through Zernio also support text, multi-image posts and video.
 
-Use a JPEG or PNG up to 8 MB, or an MP4 up to 100 MB. Smaller [account and format limits](/guides/media-limits) still apply. OpenPost uploads the file to Zernio at publish time, so your OpenPost media URL can stay private.
+Images are capped at 8 MB each and MP4 videos at 100 MB (documents on LinkedIn up to 100 MB). Smaller [account and format limits](/guides/media-limits) still apply. OpenPost uploads each file to Zernio at publish time, so your OpenPost media URL can stay private.
 
 [WhatsApp Business](/self-hosting/integrations/whatsapp) appears in Messages only. Use a supported direct connection for other formats or [post imports](/guides/accounts#import-posts-you-published-elsewhere). Imports start when you enable them and skip older posts. Mastodon, Pixelfed, PeerTube, Lemmy and PieFed use direct connections only.
 

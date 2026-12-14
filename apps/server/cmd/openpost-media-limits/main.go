@@ -59,11 +59,7 @@ Sizes are exact bytes, durations are seconds, and attachment counts apply to eac
 		}
 		providers[native.Provider] = true
 		for _, c := range capabilities.ZernioCatalog(native.Provider) {
-			if c.Provider == capabilities.ProviderYouTube || c.Provider == capabilities.ProviderSnapchat {
-				c.Label += " via Zernio"
-			} else {
-				c.Label = capabilities.ProviderDisplayName(c.Provider) + " via Zernio"
-			}
+			c.Label += " via Zernio"
 			catalog = append(catalog, c)
 		}
 	}

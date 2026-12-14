@@ -13,9 +13,14 @@ export function destinationMediaRequirement(
 	publishingBackend?: string
 ): 'image' | 'mp4' | 'video' | 'media' | null {
 	if (publishingBackend === 'zernio') {
-		if (provider === 'instagram' || provider === 'pinterest') return 'image';
-		if (provider === 'youtube' || provider === 'tiktok') return 'mp4';
-		if (provider === 'snapchat') return 'media';
+		if (provider === 'youtube') return 'mp4';
+		if (
+			provider === 'instagram' ||
+			provider === 'pinterest' ||
+			provider === 'tiktok' ||
+			provider === 'snapchat'
+		)
+			return 'media';
 		return null;
 	}
 	const formats = capabilities.filter((capability) => capability.provider === provider);

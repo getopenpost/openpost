@@ -105,7 +105,7 @@ A workspace member with permission to connect accounts [signs in through a brows
 
 `GET /accounts` identifies these connections with `publishing_backend: "zernio"`. Use the OpenPost account's `id` as `social_account_id`. The `platform` still names the social network. Leave the backend and the Zernio key out of your post request. WhatsApp Business supports message replies only.
 
-Use the account's resolved formats and settings. For example, an Instagram feed photo uses `image_post` with `instagram.feed`, one JPEG or PNG and no text card settings. Pinterest needs a numeric `board_id` string. YouTube needs a title and `privacy`. TikTok needs `privacy_level` plus `content_preview_confirmed` and `express_consent_given` from the person publishing the video.
+Use the account's resolved formats and settings. For example, an Instagram feed photo uses `image_post` with `instagram.feed`, one JPEG or PNG and no text card settings. Pinterest needs a numeric `board_id` string. YouTube needs a title and `privacy`. TikTok video (`tiktok.video`) and photo (`tiktok.photo`, 1–35 images) posts need `privacy_level` plus `content_preview_confirmed` and `express_consent_given` from the person publishing the post.
 
 OpenPost schedules and checks each destination separately. If a write times out, inspect the existing post before creating another one.
 

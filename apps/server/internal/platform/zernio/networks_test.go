@@ -130,3 +130,115 @@ func TestSlackConnectionEscapesChannelMentions(t *testing.T) {
 	require.Equal(t, "1720000000.123456", result.ExternalID)
 	require.NotEmpty(t, result.ExternalURL)
 }
+
+func TestTikTokPhotoCarouselPublish(t *testing.T) {
+	limits := exchange{
+		request: "GET /v2/accounts/dest/publishing-limits?mediaType=photo",
+		status:  200,
+		body:    `{"platform":"tiktok","canPostMore":true,"privacyLevels":[{"value":"PUBLIC_TO_EVERYONE"}],"postingLimits":{"maxVideoDurationSec":0}}`,
+	}
+	steps := []exchange{
+		limits,
+		{request: "POST /v2/media/uploads", status: 201, body: `{"id":"u0","uploadUrl":"https://storage.example/u0","url":"https://media.example/p0"}`, check: func(r *http.Request) {
+			require.Equal(t, "upload-pw_photo-0", r.Header.Get("Idempotency-Key"))
+		}},
+		{request: "PUT https://storage.example/u0", status: 200, check: func(r *http.Request) {
+			require.Equal(t, "image/jpeg", r.Header.Get("Content-Type"))
+		}},
+		{request: "POST /v2/media/uploads/u0/complete", status: 200, body: `{"id":"u0","status":"completed","url":"https://media.example/confirmed-0"}`},
+		{request: "POST /v2/media/uploads", status: 201, body: `{"id":"u1","uploadUrl":"https://storage.example/u1","url":"https://media.example/p1"}`, check: func(r *http.Request) {
+			require.Equal(t, "upload-pw_photo-1", r.Header.Get("Idempotency-Key"))
+		}},
+		{request: "PUT https://storage.example/u1", status: 200, check: func(r *http.Request) {
+			require.Equal(t, "image/webp", r.Header.Get("Content-Type"))
+		}},
+		{request: "POST /v2/media/uploads/u1/complete", status: 200, body: `{"id":"u1","status":"completed","url":"https://media.example/confirmed-1"}`},
+		{request: "POST /v2/posts", status: 201, body: `{"id":"42","platforms":[]}`, check: func(r *http.Request) {
+			var body map[string]any
+			require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+			require.Equal(t, "Orchard gallery", body["title"])
+			require.Equal(t, "Fresh harvest photos", body["content"])
+			require.Equal(t, []any{
+				map[string]any{"type": "image", "url": "https://media.example/confirmed-0", "altText": "First"},
+				map[string]any{"type": "image", "url": "https://media.example/confirmed-1"},
+			}, body["mediaItems"])
+			platforms := body["platforms"].([]any)
+			require.Len(t, platforms, 1)
+			opts := platforms[0].(map[string]any)["platformOptions"].(map[string]any)
+			require.Equal(t, map[string]any{
+				"privacyLevel":            "PUBLIC_TO_EVERYONE",
+				"contentPreviewConfirmed": true,
+				"expressConsentGiven":     true,
+				"allowComment":            true,
+				"brandPartnerPromote":     false,
+				"isBrandOrganicPost":      false,
+				"photoCoverIndex":         float64(1),
+				"autoAddMusic":            true,
+				"description":             "Fresh harvest photos",
+			}, opts)
+		}},
+	}
+	req := &platform.PublishRequest{
+		Profile: "carousel", OutputProfile: "tiktok.photo", Content: "Fresh harvest photos",
+		MediaAltTexts:  []string{"First", ""},
+		IdempotencyKey: "pw_photo",
+		Settings: map[string]any{
+			"privacy_level": "PUBLIC_TO_EVERYONE", "comment": true,
+			"photo_title": "Orchard gallery", "cover_index": 1, "auto_add_music": true,
+			"content_preview_confirmed": true, "express_consent_given": true,
+		},
+	}
+	media := []platform.UploadMediaRequest{
+		{Reader: strings.NewReader("jpeg"), MimeType: "image/jpeg", Size: 4, Width: 1080, Height: 1350},
+		{Reader: strings.NewReader("webp"), MimeType: "image/webp", Size: 4, Width: 1080, Height: 1350},
+	}
+	result, err := mock(t, steps...).Publisher("secret", "tiktok", "dest", nil).(platform.DirectMediaPublisher).PublishWithMedia(t.Context(), "", "", req, media)
+	require.NoError(t, err)
+	require.Equal(t, platform.PublishSubmissionPending, result.SubmissionState)
+}
+
+func TestFormatPlatformOptionsAndDocumentKinds(t *testing.T) {
+	for _, tt := range []struct {
+		name, network, profile, output, mime, wantKind string
+		settings                                       map[string]any
+		wantOptions                                    map[string]any
+	}{
+		{"instagram story", "instagram", "story", "instagram.story", "image/jpeg", "image", nil, map[string]any{"contentType": "story"}},
+		{"instagram reel", "instagram", "short_video", "instagram.reel", "video/mp4", "video", nil, nil},
+		{"facebook story", "facebook", "story", "facebook.story", "image/png", "image", nil, map[string]any{"contentType": "story"}},
+		{"facebook reel", "facebook", "short_video", "facebook.reel", "video/mp4", "video", nil, map[string]any{"contentType": "reel"}},
+		{"facebook video", "facebook", "long_video", "facebook.video", "video/mp4", "video", nil, nil},
+		{"linkedin document", "linkedin", "carousel", "linkedin.document", "application/pdf", "document", map[string]any{"document_title": "Deck"}, map[string]any{"documentTitle": "Deck"}},
+		{"x gif", "x", "image_post", "x.post", "image/gif", "gif", nil, nil},
+		{"pinterest video", "pinterest", "short_video", "pinterest.video", "video/mp4", "video", map[string]any{"board_id": "123"}, map[string]any{"boardId": "123", "isAiGenerated": false}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			upload := uploadSteps(t)
+			upload[0].check = nil
+			upload[1].check = func(r *http.Request) { require.Equal(t, tt.mime, r.Header.Get("Content-Type")) }
+			steps := append(upload, exchange{request: "POST /v2/posts", status: 201, body: `{"id":"42","platforms":[]}`, check: func(r *http.Request) {
+				var body struct {
+					Platforms []struct {
+						PlatformOptions map[string]any
+					}
+					MediaItems []struct{ Type string }
+				}
+				require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+				require.Len(t, body.MediaItems, 1)
+				require.Equal(t, tt.wantKind, body.MediaItems[0].Type)
+				require.Equal(t, tt.wantOptions, body.Platforms[0].PlatformOptions)
+			}})
+			req := &platform.PublishRequest{
+				Content: "Caption", Profile: tt.profile, OutputProfile: tt.output,
+				Settings: tt.settings, IdempotencyKey: "pw_operation",
+			}
+			media := []platform.UploadMediaRequest{{
+				Reader: strings.NewReader("data"), MimeType: tt.mime, Size: 4,
+				Width: 1080, Height: 1920, DurationMS: 10000,
+			}}
+			result, err := mock(t, steps...).Publisher("secret", tt.network, "dest", nil).(platform.DirectMediaPublisher).PublishWithMedia(t.Context(), "", "", req, media)
+			require.NoError(t, err)
+			require.Equal(t, platform.PublishSubmissionPending, result.SubmissionState)
+		})
+	}
+}

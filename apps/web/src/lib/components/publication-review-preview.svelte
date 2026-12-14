@@ -86,7 +86,7 @@
 		if (!identity) return undefined;
 		return {
 			platform: identity.platform,
-			account_username: identity.display_name,
+			account_username: identity.username || identity.display_name.replace(/^@/u, ''),
 			slug: '',
 			account_avatar_url: identity.avatar_url ?? ''
 		};

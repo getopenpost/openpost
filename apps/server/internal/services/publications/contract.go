@@ -197,7 +197,8 @@ type RenditionResponse struct {
 // the live stored photo URL; reads never fetch provider content.
 type RenditionAccountIdentity struct {
 	Platform    string `json:"platform" doc:"Destination platform"`
-	DisplayName string `json:"display_name" doc:"Account slug, @username, or platform fallback"`
+	DisplayName string `json:"display_name" doc:"Account alias, @username, slug, or platform fallback"`
+	Username    string `json:"username,omitempty" doc:"Provider username without the leading @, empty when the account has none"`
 	AvatarURL   string `json:"avatar_url,omitempty" doc:"Stored account avatar URL, empty when the account has no photo"`
 }
 

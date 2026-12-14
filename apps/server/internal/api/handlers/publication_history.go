@@ -340,12 +340,18 @@ func sanitizedLifecycleEvent(
 	return response
 }
 
+// historyDestinationLabel names an account the way its workspace does: the
+// alias people gave it, then the provider @username. The slug is an internal
+// identifier and only labels accounts with neither.
 func historyDestinationLabel(account models.SocialAccount, rendition models.Rendition) string {
-	if value := strings.TrimSpace(account.Slug); value != "" {
+	if value := strings.TrimSpace(account.Alias); value != "" {
 		return value
 	}
 	if value := strings.TrimSpace(account.AccountUsername); value != "" {
 		return "@" + strings.TrimPrefix(value, "@")
+	}
+	if value := strings.TrimSpace(account.Slug); value != "" {
+		return value
 	}
 	return publicationFirstNonEmpty(rendition.Platform, rendition.TargetKey)
 }

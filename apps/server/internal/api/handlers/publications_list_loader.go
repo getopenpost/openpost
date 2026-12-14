@@ -170,7 +170,7 @@ func (h *PublicationHandler) loadRenditionAccounts(
 	var accounts []models.SocialAccount
 	if err := db.NewSelect().
 		Model(&accounts).
-		Column("id", "workspace_id", "platform", "slug", "account_username", "account_avatar_url", "instance_url").
+		Column("id", "workspace_id", "platform", "slug", "alias", "account_username", "account_avatar_url", "instance_url").
 		Where("workspace_id IN (?)", bun.List(workspaceIDs)).
 		Where("id IN (?)", bun.List(accountIDs)).
 		Scan(ctx); err != nil {
@@ -193,6 +193,7 @@ func renditionAccountIdentity(account models.SocialAccount, rendition models.Ren
 	return &RenditionAccountIdentity{
 		Platform:    publicationFirstNonEmpty(rendition.Platform, account.Platform),
 		DisplayName: historyDestinationLabel(account, rendition),
+		Username:    strings.TrimPrefix(strings.TrimSpace(account.AccountUsername), "@"),
 		AvatarURL:   strings.TrimSpace(account.AccountAvatarURL),
 	}
 }

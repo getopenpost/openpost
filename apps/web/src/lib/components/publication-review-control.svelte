@@ -74,6 +74,9 @@
 			workspaceCtx.currentWorkspace?.id === workspaceId && workspaceCtx.currentWorkspace.can_edit
 		)
 	);
+	$effect(() => {
+		if (open && !reviewerId && clients.length === 1) reviewerId = clients[0].user_id;
+	});
 	const latest = $derived(reviews.data?.[0]);
 	const canDecide = $derived(
 		latest?.current &&

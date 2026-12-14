@@ -19806,11 +19806,15 @@
 						"type": "string"
 					},
 					"display_name": {
-						"description": "Account slug, @username, or platform fallback",
+						"description": "Account alias, @username, slug, or platform fallback",
 						"type": "string"
 					},
 					"platform": {
 						"description": "Destination platform",
+						"type": "string"
+					},
+					"username": {
+						"description": "Provider username without the leading @, empty when the account has none",
 						"type": "string"
 					}
 				},

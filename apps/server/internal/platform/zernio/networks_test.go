@@ -111,7 +111,7 @@ func TestVideoDispatchBounds(t *testing.T) {
 	require.True(t, ok)
 	req := &platform.PublishRequest{Profile: c.Profile, OutputProfile: c.OutputProfile, Content: "Orchard", Settings: map[string]any{"privacy_level": "SELF_ONLY", "content_preview_confirmed": true, "express_consent_given": true}, IdempotencyKey: "pw_operation"}
 	files := []platform.UploadMediaRequest{{Reader: strings.NewReader("data"), MimeType: "video/mp4", Size: 100 << 20, Width: 1920, Height: 1080, DurationMS: 15000}}
-	require.NoError(t, validate("tiktok", req, files), "landscape is advisory")
+	require.NoError(t, validate("tiktok", req, files, 1), "landscape is advisory")
 	files[0].Size++
 	_, err := mock(t).Publisher("secret", "tiktok", "dest", nil).(platform.DirectMediaPublisher).PublishWithMedia(t.Context(), "", "", req, files)
 	require.ErrorIs(t, err, errUnsupported)

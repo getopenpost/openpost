@@ -3,6 +3,7 @@ package publisher
 import (
 	"context"
 	"fmt"
+	"io"
 	"log"
 	"path/filepath"
 	"strings"
@@ -57,16 +58,57 @@ func (s *Service) publishProvider(
 	if !ok || len(media) == 0 {
 		return provider.Publish(ctx, token, accountID, req)
 	}
+	inputs, closeMedia, err := s.openUploadMedia(ctx, media)
+	defer closeMedia()
+	if err != nil {
+		return platform.PublishResult{}, err
+	}
+	return direct.PublishWithMedia(ctx, token, accountID, req, inputs)
+}
+
+// publishThreadProvider opens every post's files and sends the whole thread in
+// one provider call. All files stay open until the call returns.
+func (s *Service) publishThreadProvider(
+	ctx context.Context,
+	provider platform.ThreadPublisher,
+	token, accountID string,
+	req *platform.PublishRequest,
+	posts []threadDelivery,
+) (platform.PublishResult, error) {
+	threadPosts := make([]platform.ThreadPost, 0, len(posts))
+	for _, post := range posts {
+		inputs, closeMedia, err := s.openUploadMedia(ctx, post.media)
+		defer closeMedia()
+		if err != nil {
+			return platform.PublishResult{}, err
+		}
+		threadPosts = append(threadPosts, platform.ThreadPost{Request: post.request, Media: inputs})
+	}
+	return provider.PublishThread(ctx, token, accountID, req, threadPosts)
+}
+
+// openUploadMedia opens stored files for a direct upload. The returned close
+// function is always safe to call, also after an error.
+func (s *Service) openUploadMedia(ctx context.Context, media []models.MediaAttachment) ([]platform.UploadMediaRequest, func(), error) {
+	var readers []io.Closer
+	closeAll := func() {
+		for _, reader := range readers {
+			reader.Close()
+		}
+	}
+	if len(media) == 0 {
+		return nil, closeAll, nil
+	}
 	if s.storage == nil {
-		return platform.PublishResult{}, fmt.Errorf("media storage is not configured")
+		return nil, closeAll, fmt.Errorf("media storage is not configured")
 	}
 	inputs := make([]platform.UploadMediaRequest, 0, len(media))
 	for _, item := range media {
 		reader, err := s.storage.Open(ctx, filepath.Base(item.FilePath))
 		if err != nil {
-			return platform.PublishResult{}, fmt.Errorf("opening media file %s: %w", item.FilePath, err)
+			return nil, closeAll, fmt.Errorf("opening media file %s: %w", item.FilePath, err)
 		}
-		defer reader.Close()
+		readers = append(readers, reader)
 		inputs = append(inputs, platform.UploadMediaRequest{
 			MimeType:   item.MimeType,
 			Filename:   textutil.FirstNonEmptyRaw(item.OriginalFilename, filepath.Base(item.FilePath)),
@@ -77,7 +119,14 @@ func (s *Service) publishProvider(
 			DurationMS: item.DurationMS,
 		})
 	}
-	return direct.PublishWithMedia(ctx, token, accountID, req, inputs)
+	return inputs, closeAll, nil
+}
+
+func requireWriteOwnership(scope providerWriteScope) error {
+	if scope.deliveryTarget == nil || scope.operationID == "" || scope.authorization == nil || scope.authorization.SocialAccountID == "" || scope.authorization.TargetKey == "" {
+		return fmt.Errorf("provider write ownership is required")
+	}
+	return nil
 }
 
 func (s *Service) publishProviderWithUsage(
@@ -87,16 +136,66 @@ func (s *Service) publishProviderWithUsage(
 	req *platform.PublishRequest,
 	media []models.MediaAttachment,
 ) (platform.PublishResult, error) {
-	if scope.deliveryTarget == nil || scope.operationID == "" || scope.authorization == nil || scope.authorization.SocialAccountID == "" || scope.authorization.TargetKey == "" {
-		return platform.PublishResult{}, fmt.Errorf("provider write ownership is required")
+	if err := requireWriteOwnership(scope); err != nil {
+		return platform.PublishResult{}, err
 	}
-	authorization := scope.authorization
-	workspaceID, providerName := scope.publication.WorkspaceID, scope.account.Platform
-	provider, token, accountID := scope.provider, scope.token, scope.account.AccountID
-	fingerprint, err := providerPublishFingerprint(authorization, req, media)
+	fingerprint, err := providerPublishFingerprint(scope.authorization, req, media)
 	if err != nil {
 		return platform.PublishResult{}, err
 	}
+	provider, token, accountID := scope.provider, scope.token, scope.account.AccountID
+	resumer, _ := provider.(platform.PublishResumer)
+	return s.executeProviderWrite(ctx, scope, phase, req, fingerprint, func(ctx context.Context, request *platform.PublishRequest) (platform.PublishResult, error) {
+		return s.publishProvider(ctx, provider, token, accountID, request, media)
+	}, resumer)
+}
+
+// publishThreadWithUsage sends a whole thread as one fenced provider write.
+// A retry or restarted worker reconciles the stored reference instead of
+// sending the thread again.
+func (s *Service) publishThreadWithUsage(
+	ctx context.Context,
+	scope providerWriteScope,
+	phase string,
+	provider platform.ThreadPublisher,
+	req *platform.PublishRequest,
+	posts []threadDelivery,
+) (platform.PublishResult, error) {
+	if err := requireWriteOwnership(scope); err != nil {
+		return platform.PublishResult{}, err
+	}
+	fingerprints := make([]string, 0, len(posts))
+	for _, post := range posts {
+		fingerprint, err := providerPublishFingerprint(scope.authorization, post.request, post.media)
+		if err != nil {
+			return platform.PublishResult{}, err
+		}
+		fingerprints = append(fingerprints, fingerprint)
+	}
+	fingerprint, err := providerwrite.Fingerprint("provider-thread-v1", fingerprints)
+	if err != nil {
+		return platform.PublishResult{}, err
+	}
+	token, accountID := scope.token, scope.account.AccountID
+	return s.executeProviderWrite(ctx, scope, phase, req, fingerprint, func(ctx context.Context, request *platform.PublishRequest) (platform.PublishResult, error) {
+		return s.publishThreadProvider(ctx, provider, token, accountID, request, posts)
+	}, nil)
+}
+
+// executeProviderWrite runs one provider mutation behind the durable write
+// fence, with readiness, quota and cost admission before every send.
+func (s *Service) executeProviderWrite(
+	ctx context.Context,
+	scope providerWriteScope,
+	phase string,
+	req *platform.PublishRequest,
+	fingerprint string,
+	publish func(context.Context, *platform.PublishRequest) (platform.PublishResult, error),
+	resumer platform.PublishResumer,
+) (platform.PublishResult, error) {
+	authorization := scope.authorization
+	workspaceID, providerName := scope.publication.WorkspaceID, scope.account.Platform
+	provider, token, accountID := scope.provider, scope.token, scope.account.AccountID
 	execution, _ := providerwrite.JobExecutionFromContext(ctx)
 	input := providerwrite.Input{
 		OperationID: scope.operationID, JobID: execution.ID,
@@ -124,7 +223,7 @@ func (s *Service) publishProviderWithUsage(
 	}
 	send := func(sendCtx context.Context, control *providerwrite.Control) (platform.PublishResult, error) {
 		return dispatch(sendCtx, control, phase, func(request *platform.PublishRequest) (platform.PublishResult, error) {
-			return s.publishProvider(sendCtx, provider, token, accountID, request, media)
+			return publish(sendCtx, request)
 		})
 	}
 	var reconcile providerwrite.ReconcileFunc
@@ -139,7 +238,7 @@ func (s *Service) publishProviderWithUsage(
 		}
 	}
 	var resume providerwrite.ResumeFunc
-	if resumer, ok := provider.(platform.PublishResumer); ok {
+	if resumer != nil {
 		resume = func(resumeCtx context.Context, control *providerwrite.Control, reference string) (platform.PublishResult, error) {
 			return dispatch(resumeCtx, control, phase+"-resume", func(request *platform.PublishRequest) (platform.PublishResult, error) {
 				return resumer.ResumePublish(resumeCtx, token, accountID, request, reference)

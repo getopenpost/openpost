@@ -45,17 +45,20 @@ var zernioTargets = map[string][]zernioTarget{
 		{models.ContentProfileImagePost, "x.post"},
 		{models.ContentProfileShortVideo, "x.video"},
 		{models.ContentProfileLongVideo, "x.video"},
+		{models.ContentProfileThread, "x.thread"},
 	},
 	ProviderThreads: {
 		{models.ContentProfileShortText, "threads.post"},
 		{models.ContentProfileImagePost, "threads.post"},
 		{models.ContentProfileCarousel, "threads.carousel"},
 		{models.ContentProfileShortVideo, "threads.video"},
+		{models.ContentProfileThread, "threads.thread"},
 	},
 	ProviderBluesky: {
 		{models.ContentProfileShortText, "bluesky.post"},
 		{models.ContentProfileImagePost, "bluesky.post"},
 		{models.ContentProfileShortVideo, "bluesky.video"},
+		{models.ContentProfileThread, "bluesky.thread"},
 	},
 	ProviderGoogleBusiness: {
 		{models.ContentProfileShortText, "googlebusiness.post"},
@@ -141,6 +144,26 @@ func zernioMedia(c Capability) (MediaConstraint, []string) {
 		return media, []string{MediaShapeDocument}
 	}
 	switch c.Profile {
+	case models.ContentProfileThread:
+		// Each post of a thread is a threadItem with its own media.
+		media.MinCount = 0
+		media.MaxImageSizeBytes = zernioLimit(media.MaxImageSizeBytes, providerlimits.ZernioImageMaxBytes)
+		media.MaxSizeBytes = zernioLimit(media.MaxSizeBytes, providerlimits.ZernioVideoMaxBytes)
+		switch c.Provider {
+		case ProviderThreads:
+			media.MaxCount = 20
+			media.AllowedMIMEs = []string{"image/jpeg", "image/png", "video/mp4"}
+			media.MaxDurationSeconds = 300
+		case ProviderBluesky:
+			media.MaxCount, media.VideoExclusive = 4, true
+			media.AllowedMIMEs = append(zernioImageMIMEs(c.Provider), "video/mp4")
+			media.MaxSizeBytes = zernioLimit(media.MaxSizeBytes, 50<<20)
+			media.MaxDurationSeconds = 60
+		default:
+			media.MaxCount, media.VideoExclusive = 4, true
+			media.AllowedMIMEs = append(zernioImageMIMEs(c.Provider), "video/mp4")
+		}
+		return media, c.MediaShapes
 	case models.ContentProfileShortVideo, models.ContentProfileLongVideo:
 		media.MinCount, media.MaxCount = 1, 1
 		media.AllowedMIMEs = []string{"video/mp4"}
@@ -277,9 +300,15 @@ func zernioTikTokSettings(profile string) []SettingDefinition {
 	)
 }
 
+// Only a thread publishes several destination segments, as one request.
+func zernioSegmentCountSupported(profile string, count int) bool {
+	return count == 1 || (count > 1 && profile == models.ContentProfileThread)
+}
+
 func ResolveZernio(provider string, input ResolveInput) ResolvedCapability {
 	resolved := ResolveCatalog(provider, ZernioCatalog(provider), input)
-	if input.DestinationSegmentCount > 1 || (input.RequestedOutputProfile != "" && input.RequestedOutputProfile != resolved.OutputProfile) {
+	if (input.DestinationSegmentCount > 1 && !zernioSegmentCountSupported(resolved.Profile, input.DestinationSegmentCount)) ||
+		(input.RequestedOutputProfile != "" && input.RequestedOutputProfile != resolved.OutputProfile) {
 		resolved.Issues = append(resolved.Issues, unsupportedZernioFormat(provider))
 	}
 	resolved.Issues = append(resolved.Issues, ZernioSettingsIssues(resolved.Capability, input.Settings)...)
@@ -299,7 +328,7 @@ func unsupportedZernioFormat(provider string) ValidationIssue {
 
 func ValidateZernioSegment(rendition models.Rendition, count int, body, title, description string, media []MediaItem, settings map[string]any) []ValidationIssue {
 	c, ok := ZernioCapability(rendition.Platform, rendition.Profile, rendition.OutputProfile)
-	if count != 1 || !ok {
+	if !ok || !zernioSegmentCountSupported(c.Profile, count) {
 		return []ValidationIssue{unsupportedZernioFormat(rendition.Platform)}
 	}
 	issues := validateCapability(c, body, title, description, media, settings)

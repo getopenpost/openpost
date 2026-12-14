@@ -393,3 +393,84 @@ func TestZernioOneKeySchedulesAcrossNetworks(t *testing.T) {
 	}
 	require.Equal(t, 1, remote.calls)
 }
+
+func TestZernioSchedulesThreadsWithEachPost(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := newMCPTestServer(t).db
+	e := echo.New()
+	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
+	oauth := NewOAuthHandler(db, crypto.NewTokenEncryptor("test-master-key"), nil, browserSessionTestAuthenticator(), false, "https://openpost.test")
+	remote := &zernioStub{}
+	oauth.registerZernio(api, remote)
+	h := NewPublicationHandler(db, testAuthenticator{}, nil)
+	h.SetTextCardStorage(mediastore.NewLocalStorage(t.TempDir(), ""))
+	h.SetProviderReadiness(providerreadiness.NewService(providerreadiness.NewRepository(db), providerreadiness.ServiceOptions{ManagedProduction: true, DefaultControl: providerreadiness.RuntimeControlStateEnabled}))
+	h.RegisterRoutes(api)
+	_, err := db.ExecContext(ctx, "UPDATE users SET is_admin = TRUE WHERE id='user-1'")
+	require.NoError(t, err)
+	setupSignIn(t, e, []string{"x", "threads"})
+	_, err = db.ExecContext(ctx, "UPDATE users SET is_admin = FALSE WHERE id='user-1'")
+	require.NoError(t, err)
+	for _, item := range []*models.MediaAttachment{
+		{ID: "photo", WorkspaceID: "ws-1", FilePath: "test.png", MimeType: "image/png", Size: 1 << 20, Width: 1080, Height: 1080, ProcessingStatus: "ready"},
+		{ID: "video", FileHash: "video-hash", WorkspaceID: "ws-1", FilePath: "test.mp4", MimeType: "video/mp4", Size: 4 << 20, Width: 1080, Height: 1920, DurationMS: 15000, ProcessingStatus: "ready"},
+	} {
+		_, err = db.NewInsert().Model(item).Exec(ctx)
+		require.NoError(t, err)
+	}
+	create := func(rendition map[string]any) *httptest.ResponseRecorder {
+		return publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/publications", map[string]any{
+			"workspace_id": "ws-1", "content_profile": models.ContentProfileThread, "source_text": "Orchard", "title": "Orchard",
+			"scheduled_at": time.Now().UTC().Add(time.Hour),
+			"segments": []map[string]any{
+				{"body": "First", "media": []map[string]any{{"media_id": "photo", "alt_text": "Blossom"}}},
+				{"body": "Second"},
+				{"body": "Third", "media": []map[string]string{{"media_id": "video"}}},
+			},
+			"renditions": []map[string]any{rendition},
+		})
+	}
+	for _, network := range []string{"x", "threads", "bluesky"} {
+		t.Run(network, func(t *testing.T) {
+			var id string
+			if network == "bluesky" {
+				// Bluesky accounts are linked in Zernio, not through its sign-in.
+				var connection string
+				require.NoError(t, db.NewSelect().Table("publishing_connections").Column("id").Where("workspace_id = 'ws-1'").Scan(ctx, &connection))
+				id = "bluesky-zernio"
+				_, err := db.NewInsert().Model(&models.SocialAccount{
+					ID: id, WorkspaceID: "ws-1", Platform: "bluesky", AccountID: "did:plc:orchard", Slug: "orchard-bsky", AccessTokenEnc: []byte{},
+					PublishingBackend: models.PublishingBackendZernio, PublishingConnectionID: connection, BackendAccountID: "zernio-bluesky",
+					CapabilityCheckedAt: time.Now().UTC(), IsActive: true,
+				}).Exec(ctx)
+				require.NoError(t, err)
+			} else {
+				id = remote.signIn(t, e, network)
+			}
+			created := create(map[string]any{"social_account_id": id})
+			require.Equal(t, http.StatusOK, created.Code, created.Body.String())
+			var pub PublicationResponse
+			require.NoError(t, json.Unmarshal(created.Body.Bytes(), &pub))
+			require.Len(t, pub.Renditions, 1)
+			rendition := pub.Renditions[0]
+			require.Equal(t, network+".thread", rendition.OutputProfile)
+			require.Len(t, rendition.Segments, 3)
+			for i, body := range []string{"First", "Second", "Third"} {
+				require.Equal(t, body, rendition.Segments[i].Body)
+			}
+			scheduled := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/publications/"+pub.ID+"/schedule", map[string]any{"expected_revision": pub.Revision})
+			require.Equal(t, http.StatusOK, scheduled.Code, scheduled.Body.String())
+
+			// A single-post format cannot carry several destination posts.
+			explicit := create(map[string]any{"social_account_id": id, "output_profile": network + ".post", "segments": []map[string]any{{"body": "First"}, {"body": "Second"}}})
+			if explicit.Code == http.StatusOK {
+				require.NoError(t, json.Unmarshal(explicit.Body.Bytes(), &pub))
+				explicit = publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/publications/"+pub.ID+"/schedule", map[string]any{"expected_revision": pub.Revision})
+			}
+			require.GreaterOrEqual(t, explicit.Code, 400, explicit.Body.String())
+			require.Less(t, explicit.Code, 500, explicit.Body.String())
+		})
+	}
+	require.Equal(t, 1, remote.calls, "scheduling must not contact Zernio")
+}

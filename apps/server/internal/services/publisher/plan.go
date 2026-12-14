@@ -265,7 +265,11 @@ func (s *Service) buildDeliveryPlan(
 		return nil, err
 	}
 	if plan.account.PublishingConnectionID != "" && len(plan.segments) != 1 {
-		return nil, fmt.Errorf("expected one post segment for Zernio")
+		// Zernio sends a thread as one request, never as a reply chain.
+		_, threads := plan.provider.(platform.ThreadPublisher)
+		if len(plan.segments) == 0 || plan.readiness.capability.Profile != models.ContentProfileThread || !threads {
+			return nil, fmt.Errorf("expected one post segment for this Zernio format")
+		}
 	}
 	for i := range plan.segments {
 		segment := &plan.segments[i]

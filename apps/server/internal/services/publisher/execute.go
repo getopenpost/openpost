@@ -3,6 +3,7 @@ package publisher
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -42,6 +43,10 @@ func (s *Service) publishRendition(
 // executePlan delivers a validated plan in order. Each output replies to the
 // previous one; already published outputs are reused as thread parents.
 func (s *Service) executePlan(ctx context.Context, plan *deliveryPlan) error {
+	if provider, ok := plan.provider.(platform.ThreadPublisher); ok && len(plan.segments) > 1 &&
+		!slices.ContainsFunc(plan.segments, func(segment preparedSegment) bool { return segment.published() }) {
+		return s.executeThreadPlan(ctx, plan, provider)
+	}
 	publication, rendition := plan.publication, plan.rendition
 	parentExternalID, rootExternalID, rootExternalURL := "", "", ""
 	var lastOperationID string
@@ -67,7 +72,7 @@ func (s *Service) executePlan(ctx context.Context, plan *deliveryPlan) error {
 		externalID := result.ExternalID
 		externalURL := textutil.FirstNonEmptyRaw(result.ExternalURL, publisherExternalURL(externalID))
 		if !plan.legacy {
-			if err := s.completeSegment(ctx, rendition.ID, segment.id, externalID, externalURL, rootExternalID == ""); err != nil {
+			if err := s.completeSegments(ctx, rendition.ID, []string{segment.id}, externalID, externalURL, rootExternalID == ""); err != nil {
 				return err
 			}
 			s.recordPublishedPost(ctx, publication.WorkspaceID, scope.operationID)
@@ -85,7 +90,67 @@ func (s *Service) executePlan(ctx context.Context, plan *deliveryPlan) error {
 		parentExternalID = externalID
 		lastOperationID = scope.operationID
 	}
+	return s.finishRendition(ctx, plan, rootExternalID, rootExternalURL, lastOperationID)
+}
 
+// threadDelivery is one post of a thread sent in a single provider call.
+type threadDelivery struct {
+	request *platform.PublishRequest
+	media   []models.MediaAttachment
+}
+
+// executeThreadPlan publishes a whole thread as one provider write. The
+// provider identifies the thread by its first post, so every segment records
+// that identity.
+func (s *Service) executeThreadPlan(ctx context.Context, plan *deliveryPlan, provider platform.ThreadPublisher) error {
+	publication, rendition := plan.publication, plan.rendition
+	posts := make([]threadDelivery, 0, len(plan.segments))
+	segmentIDs := make([]string, 0, len(plan.segments))
+	for i := range plan.segments {
+		segment := &plan.segments[i]
+		req, err := s.prepareSegmentRequest(ctx, plan, segment, "")
+		if err != nil {
+			return s.persistRenditionSegmentOutcome(ctx, segment.row, err)
+		}
+		posts = append(posts, threadDelivery{request: req, media: segment.media})
+		segmentIDs = append(segmentIDs, segment.id)
+	}
+	first := posts[0].request
+	root := &platform.PublishRequest{
+		Content: first.Content, RenditionID: rendition.ID, Profile: rendition.Profile, OutputProfile: rendition.OutputProfile,
+		Title: first.Title, Description: first.Description,
+	}
+	scope := plan.writeScope(rendition.ID, "publish")
+	result, err := s.writeWithFreshToken(ctx, scope, func(phase string) (platform.PublishResult, error) {
+		return s.publishThreadWithUsage(ctx, scope, phase, provider, root, posts)
+	})
+	if err != nil {
+		for i := range plan.segments {
+			_ = s.persistRenditionSegmentOutcome(ctx, plan.segments[i].row, err)
+		}
+		return err
+	}
+	externalID := result.ExternalID
+	externalURL := textutil.FirstNonEmptyRaw(result.ExternalURL, publisherExternalURL(externalID))
+	if err := s.completeSegments(ctx, rendition.ID, segmentIDs, externalID, externalURL, true); err != nil {
+		return err
+	}
+	s.recordPublishedPost(ctx, publication.WorkspaceID, scope.operationID)
+	for _, segment := range plan.segments {
+		s.recordPublicationLifecycleEvent(ctx, publication.WorkspaceID, publication.ID, rendition.ID, lifecycle.EventPublished, lifecycle.StatusSucceeded, "rendition segment published", map[string]any{
+			"platform":     rendition.Platform,
+			"segment_id":   segment.id,
+			"position":     segment.row.Position,
+			"external_id":  externalID,
+			"external_url": externalURL,
+		})
+	}
+	return s.finishRendition(ctx, plan, externalID, externalURL, scope.operationID)
+}
+
+// finishRendition records the published rendition and starts its follow-ups.
+func (s *Service) finishRendition(ctx context.Context, plan *deliveryPlan, rootExternalID, rootExternalURL, lastOperationID string) error {
+	publication, rendition := plan.publication, plan.rendition
 	publishedAt := time.Now().UTC()
 	if err := s.completeRendition(ctx, publication, rendition, rootExternalID, rootExternalURL, publishedAt); err != nil {
 		return err
@@ -110,10 +175,25 @@ func (s *Service) publishPreparedSegment(
 	scope providerWriteScope,
 	replyToID string,
 ) (platform.PublishResult, error) {
+	req, err := s.prepareSegmentRequest(ctx, plan, segment, replyToID)
+	if err != nil {
+		return platform.PublishResult{}, err
+	}
+	return s.publishWithFreshToken(ctx, scope, req, segment.media)
+}
+
+// prepareSegmentRequest uploads media that the provider does not take
+// directly, marks the segment publishing and builds its request.
+func (s *Service) prepareSegmentRequest(
+	ctx context.Context,
+	plan *deliveryPlan,
+	segment *preparedSegment,
+	replyToID string,
+) (*platform.PublishRequest, error) {
 	publication, rendition, account := plan.publication, plan.rendition, plan.account
 	settings := segment.settings
 	if err := s.hydratePublicSettingMediaURLs(ctx, publication.WorkspaceID, account.Platform, settings); err != nil {
-		return platform.PublishResult{}, err
+		return nil, err
 	}
 	upload := *rendition
 	upload.Title, upload.Body, upload.Description, upload.SettingsJSON = segment.title, segment.body, segment.description, mustPublisherJSON(settings)
@@ -141,7 +221,7 @@ func (s *Service) publishPreparedSegment(
 				return uploadErr
 			})
 			if err != nil {
-				return platform.PublishResult{}, fmt.Errorf("media upload failed for %s: %w", media.ID, err)
+				return nil, fmt.Errorf("media upload failed for %s: %w", media.ID, err)
 			}
 			platformMediaIDs = append(platformMediaIDs, mediaID)
 		}
@@ -159,7 +239,7 @@ func (s *Service) publishPreparedSegment(
 	message, metadata := "provider publish started", map[string]any{"platform": rendition.Platform, "provider_key": plan.providerKey}
 	if !plan.legacy {
 		if err := s.markDeliveryPublishing(ctx, (*models.RenditionSegment)(nil), segment.id); err != nil {
-			return platform.PublishResult{}, err
+			return nil, err
 		}
 		message, metadata["segment_id"], metadata["position"] = "rendition segment publish started", segment.id, segment.row.Position
 	}
@@ -179,7 +259,7 @@ func (s *Service) publishPreparedSegment(
 		ReplyToID:        replyToID,
 	}
 	s.recordPublicationLifecycleEvent(ctx, publication.WorkspaceID, publication.ID, rendition.ID, lifecycle.EventProviderProcessing, lifecycle.StatusStarted, message, metadata)
-	return s.publishWithFreshToken(ctx, scope, req, segment.media)
+	return req, nil
 }
 
 func (s *Service) publishRenditionReply(
@@ -219,6 +299,14 @@ func (s *Service) publishRenditionReply(
 }
 
 func (s *Service) publishWithFreshToken(ctx context.Context, scope providerWriteScope, req *platform.PublishRequest, media []models.MediaAttachment) (platform.PublishResult, error) {
+	return s.writeWithFreshToken(ctx, scope, func(phase string) (platform.PublishResult, error) {
+		return s.publishProviderWithUsage(ctx, scope, phase, req, media)
+	})
+}
+
+// writeWithFreshToken runs a fenced provider write and repeats it once under
+// a refreshed token phase when the provider reports an expired token.
+func (s *Service) writeWithFreshToken(ctx context.Context, scope providerWriteScope, write func(phase string) (platform.PublishResult, error)) (platform.PublishResult, error) {
 	var result platform.PublishResult
 	err := s.withFreshToken(ctx, scope.deliveryTarget, func(_ string, refreshed bool) error {
 		phase := scope.operation
@@ -231,7 +319,7 @@ func (s *Service) publishWithFreshToken(ctx context.Context, scope providerWrite
 			}
 		}
 		var publishErr error
-		result, publishErr = s.publishProviderWithUsage(ctx, scope, phase, req, media)
+		result, publishErr = write(phase)
 		return publishErr
 	})
 	return result, err

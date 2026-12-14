@@ -70,7 +70,8 @@ func supportedFile(file platform.UploadMediaRequest) bool {
 	return file.Reader != nil && file.Size > 0 && file.ThumbnailReader == nil && file.CaptionReader == nil && !hasMediaSettings(file.Settings)
 }
 
-func validate(network string, req *platform.PublishRequest, media []platform.UploadMediaRequest) error {
+// count is the number of posts sent in the same request.
+func validate(network string, req *platform.PublishRequest, media []platform.UploadMediaRequest, count int) error {
 	if len(req.Media) > len(media) || len(req.PlatformMediaIDs) != 0 || req.ReplyToID != "" ||
 		len(req.MediaSettings) > len(media) || len(req.MediaAltTexts) > len(media) {
 		return errUnsupported
@@ -95,7 +96,7 @@ func validate(network string, req *platform.PublishRequest, media []platform.Upl
 		items = append(items, item)
 	}
 	r := models.Rendition{Platform: network, Profile: req.Profile, OutputProfile: req.OutputProfile}
-	for _, issue := range capabilities.ValidateZernioSegment(r, 1, req.Content, req.Title, req.Description, items, req.Settings) {
+	for _, issue := range capabilities.ValidateZernioSegment(r, count, req.Content, req.Title, req.Description, items, req.Settings) {
 		if issue.Severity == "error" {
 			return errUnsupported
 		}
@@ -198,7 +199,7 @@ func (p *publisher) publish(ctx context.Context, req *platform.PublishRequest, m
 	if req.ResumeProviderState != "" || req.ResumeExternalID != "" || !identifier.MatchString(req.IdempotencyKey) {
 		return platform.PublishResult{}, errors.New("invalid Zernio publish operation")
 	}
-	if err := validate(p.network, req, media); err != nil {
+	if err := validate(p.network, req, media, 1); err != nil {
 		return platform.PublishResult{}, err
 	}
 	body, err := p.postBody(ctx, req, media)
@@ -206,23 +207,85 @@ func (p *publisher) publish(ctx context.Context, req *platform.PublishRequest, m
 		return platform.PublishResult{}, err
 	}
 	if len(media) > 0 {
-		mediaItems := make([]map[string]string, 0, len(media))
-		for i, file := range media {
-			uploadKey := req.IdempotencyKey
-			if len(media) > 1 {
-				uploadKey = fmt.Sprintf("%s-%d", req.IdempotencyKey, i)
+		uploadKey := func(i int) string {
+			if len(media) == 1 {
+				return req.IdempotencyKey
 			}
-			mediaURL, err := p.upload(ctx, uploadKey, file)
+			return fmt.Sprintf("%s-%d", req.IdempotencyKey, i)
+		}
+		if body["mediaItems"], err = p.uploadAll(ctx, uploadKey, req.MediaAltTexts, media); err != nil {
+			return platform.PublishResult{}, err
+		}
+	}
+	return p.submit(ctx, req, body)
+}
+
+// uploadAll uploads files in order. Each upload has its own idempotency key.
+func (p *publisher) uploadAll(ctx context.Context, key func(int) string, altTexts []string, media []platform.UploadMediaRequest) ([]map[string]string, error) {
+	items := make([]map[string]string, 0, len(media))
+	for i, file := range media {
+		mediaURL, err := p.upload(ctx, key(i), file)
+		if err != nil {
+			return nil, err
+		}
+		item := map[string]string{"type": zernioMediaKind(file.MimeType), "url": mediaURL}
+		if i < len(altTexts) && altTexts[i] != "" {
+			item["altText"] = altTexts[i]
+		}
+		items = append(items, item)
+	}
+	return items, nil
+}
+
+// PublishThread sends every post of a thread as v2 threadItems in one request.
+// Zernio creates one post with one platform leg for the whole thread.
+func (p *publisher) PublishThread(ctx context.Context, _, _ string, req *platform.PublishRequest, posts []platform.ThreadPost) (platform.PublishResult, error) {
+	if req != nil && req.ResumeProviderReference != "" {
+		return p.ReconcilePublish(ctx, "", "", req.ResumeProviderReference)
+	}
+	result, err := p.publishThread(ctx, req, posts)
+	p.checkAuthorization(ctx, err)
+	return result, err
+}
+
+func (p *publisher) publishThread(ctx context.Context, req *platform.PublishRequest, posts []platform.ThreadPost) (platform.PublishResult, error) {
+	if req == nil || len(posts) == 0 || req.Profile != models.ContentProfileThread || !identifier.MatchString(p.destination) {
+		return platform.PublishResult{}, errUnsupported
+	}
+	if req.ResumeProviderState != "" || req.ResumeExternalID != "" || !identifier.MatchString(req.IdempotencyKey) {
+		return platform.PublishResult{}, errors.New("invalid Zernio publish operation")
+	}
+	// Reject the whole thread before the first upload.
+	for _, post := range posts {
+		if post.Request == nil || post.Request.Profile != req.Profile || post.Request.OutputProfile != req.OutputProfile {
+			return platform.PublishResult{}, errUnsupported
+		}
+		if err := validate(p.network, post.Request, post.Media, len(posts)); err != nil {
+			return platform.PublishResult{}, err
+		}
+	}
+	items := make([]map[string]any, 0, len(posts))
+	for s, post := range posts {
+		item := map[string]any{"content": post.Request.Content}
+		if len(post.Media) > 0 {
+			key := func(i int) string { return fmt.Sprintf("%s-s%d-%d", req.IdempotencyKey, s, i) }
+			media, err := p.uploadAll(ctx, key, post.Request.MediaAltTexts, post.Media)
 			if err != nil {
 				return platform.PublishResult{}, err
 			}
-			item := map[string]string{"type": zernioMediaKind(file.MimeType), "url": mediaURL}
-			if i < len(req.MediaAltTexts) && req.MediaAltTexts[i] != "" {
-				item["altText"] = req.MediaAltTexts[i]
-			}
-			mediaItems = append(mediaItems, item)
+			item["mediaItems"] = media
 		}
-		body["mediaItems"] = mediaItems
+		items = append(items, item)
+	}
+	leg := map[string]any{
+		"platform": remoteNetwork(p.network), "accountId": p.destination,
+		"platformOptions": map[string]any{"threadItems": items},
+	}
+	// Zernio publishes only threadItems. The top-level content is kept for
+	// display and search.
+	body := map[string]any{"publishNow": true, "platforms": []map[string]any{leg}}
+	if content := posts[0].Request.Content; content != "" {
+		body["content"] = content
 	}
 	return p.submit(ctx, req, body)
 }

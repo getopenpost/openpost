@@ -152,16 +152,18 @@ func (s *Service) completeRendition(ctx context.Context, publication *models.Pub
 	return nil
 }
 
-// completeSegment records an accepted segment and, for the thread root, the
-// rendition's remote identity in one commit.
-func (s *Service) completeSegment(ctx context.Context, renditionID, segmentID, externalID, externalURL string, root bool) error {
+// completeSegments records accepted segments and, for the thread root, the
+// rendition's remote identity in one commit. A thread published in one
+// provider call completes all of its segments together.
+func (s *Service) completeSegments(ctx context.Context, renditionID string, segmentIDs []string, externalID, externalURL string, root bool) error {
 	err := s.fencedTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		if _, err := clearDeliveryError(tx.NewUpdate().Model((*models.RenditionSegment)(nil)).
 			Set("status = ?", models.RenditionStatusPublished).
 			Set("external_id = ?", externalID).
 			Set("external_url = ?", externalURL)).
 			Set("updated_at = ?", time.Now().UTC()).
-			Where("id = ?", segmentID).
+			Where("id IN (?)", bun.List(segmentIDs)).
+			Where("rendition_id = ?", renditionID).
 			Exec(ctx); err != nil {
 			return fmt.Errorf("persisting rendition segment result: %w", err)
 		}

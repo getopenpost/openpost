@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import { expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
@@ -35,4 +36,63 @@ it('commits a pointer reorder once while preserving the controlled input array',
 		'one'
 	]);
 	expect(items.map((item) => item.key)).toEqual(['one', 'two', 'three']);
+});
+
+it('does not oscillate when dragging a short row past a tall row', async () => {
+	const onReorder = vi.fn();
+	const variableItems = [
+		{ key: 'tall', name: 'Tall', height: 320 },
+		{ key: 'short', name: 'Short', height: 80 }
+	];
+	const screen = await render(Fixture, { items: variableItems, onReorder });
+	const handle = screen.getByRole('button', { name: 'Move Short' }).element() as HTMLButtonElement;
+	const tallRow = document.querySelector('[data-reorder-row="tall"]') as HTMLElement;
+	const tallRect = tallRow.getBoundingClientRect();
+	const handleRect = handle.getBoundingClientRect();
+	const startX = handleRect.left + handleRect.width / 2;
+	const startY = handleRect.top + handleRect.height / 2;
+
+	handle.dispatchEvent(
+		new PointerEvent('pointerdown', {
+			bubbles: true,
+			button: 0,
+			isPrimary: true,
+			pointerId: 1,
+			clientX: startX,
+			clientY: startY
+		})
+	);
+	// Move the dragged row's top edge past the tall row's midpoint, then nudge further up:
+	// the short row must move to index 0 once and stay there without bouncing back.
+	const crossY = tallRect.top + tallRect.height / 2 + (startY - handleRect.top) - 20;
+	for (const y of [startY - 20, crossY, crossY - 2, crossY - 4]) {
+		window.dispatchEvent(
+			new PointerEvent('pointermove', {
+				bubbles: true,
+				isPrimary: true,
+				pointerId: 1,
+				clientX: startX,
+				clientY: y
+			})
+		);
+		await tick();
+	}
+	const orderedKeys = Array.from(document.querySelectorAll('[data-reorder-row]')).map((el) =>
+		el.getAttribute('data-reorder-row')
+	);
+	expect(orderedKeys).toEqual(['short', 'tall']);
+	window.dispatchEvent(
+		new PointerEvent('pointerup', {
+			bubbles: true,
+			isPrimary: true,
+			pointerId: 1,
+			clientX: startX,
+			clientY: crossY - 4
+		})
+	);
+	expect(onReorder).toHaveBeenCalledOnce();
+	expect(onReorder.mock.calls[0][0].map((item: { key: string }) => item.key)).toEqual([
+		'short',
+		'tall'
+	]);
 });

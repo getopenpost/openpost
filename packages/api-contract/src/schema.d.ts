@@ -15837,10 +15837,12 @@ export interface components {
         RenditionAccountIdentity: {
             /** @description Stored account avatar URL, empty when the account has no photo */
             avatar_url?: string;
-            /** @description Account slug, @username, or platform fallback */
+            /** @description Account alias, @username, slug, or platform fallback */
             display_name: string;
             /** @description Destination platform */
             platform: string;
+            /** @description Provider username without the leading @, empty when the account has none */
+            username?: string;
         };
         RenditionActionOutcome: {
             delivery?: components["schemas"]["ProviderDeliveryResponse"];

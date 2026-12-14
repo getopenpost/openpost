@@ -216,7 +216,7 @@ func TestFormatPlatformOptionsAndDocumentKinds(t *testing.T) {
 			upload := uploadSteps(t)
 			upload[0].check = nil
 			upload[1].check = func(r *http.Request) { require.Equal(t, tt.mime, r.Header.Get("Content-Type")) }
-			steps := append(upload, exchange{request: "POST /v2/posts", status: 201, body: `{"id":"42","platforms":[]}`, check: func(r *http.Request) {
+			upload = append(upload, exchange{request: "POST /v2/posts", status: 201, body: `{"id":"42","platforms":[]}`, check: func(r *http.Request) {
 				var body struct {
 					Platforms []struct {
 						PlatformOptions map[string]any
@@ -236,7 +236,7 @@ func TestFormatPlatformOptionsAndDocumentKinds(t *testing.T) {
 				Reader: strings.NewReader("data"), MimeType: tt.mime, Size: 4,
 				Width: 1080, Height: 1920, DurationMS: 10000,
 			}}
-			result, err := mock(t, steps...).Publisher("secret", tt.network, "dest", nil).(platform.DirectMediaPublisher).PublishWithMedia(t.Context(), "", "", req, media)
+			result, err := mock(t, upload...).Publisher("secret", tt.network, "dest", nil).(platform.DirectMediaPublisher).PublishWithMedia(t.Context(), "", "", req, media)
 			require.NoError(t, err)
 			require.Equal(t, platform.PublishSubmissionPending, result.SubmissionState)
 		})

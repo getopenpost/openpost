@@ -85,6 +85,7 @@ export function previewLabels(): PreviewLabels {
 		views: m.analytics_views(),
 		boost: m.preview_boost(),
 		favorite: m.preview_favorite(),
+		// oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- Reuses the existing translated Paraglide message key.
 		star: m.video_editor_shape_primitive_star(),
 		quote: m.video_editor_text_preset_quote(),
 		send: m.messages_send(),

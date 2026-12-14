@@ -45,8 +45,9 @@ it('does not oscillate when dragging a short row past a tall row', async () => {
 		{ key: 'short', name: 'Short', height: 80 }
 	];
 	const screen = await render(Fixture, { items: variableItems, onReorder });
-	const handle = screen.getByRole('button', { name: 'Move Short' }).element() as HTMLButtonElement;
-	const tallRow = document.querySelector('[data-reorder-row="tall"]') as HTMLElement;
+	const handle = screen.getByRole('button', { name: 'Move Short' }).element();
+	const tallRow = document.querySelector('[data-reorder-row="tall"]');
+	if (!tallRow) throw new Error('Expected tall reorder row to render');
 	const tallRect = tallRow.getBoundingClientRect();
 	const handleRect = handle.getBoundingClientRect();
 	const startX = handleRect.left + handleRect.width / 2;

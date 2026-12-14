@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { previewLabels } from "./labels";
   import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import Eye from "@lucide/svelte/icons/eye";
@@ -8,6 +9,7 @@
   import RichText from "./RichText.svelte";
   import PreviewMedia from "./PreviewMedia.svelte";
   import PreviewAttachment from "./PreviewAttachment.svelte";
+  const t = previewLabels();
 
   const editing = previewEditing();
 
@@ -29,31 +31,31 @@
 
 <article
   class={["telegram-preview", compact && "compact"]}
-  aria-label="Telegram channel message"
+  aria-label={t().telegramMessage}
 >
   <div class="message">
     <PreviewAvatar identity={model.identity} size={36} />
     <div class="bubble">
-      <strong class="sender">{model.identity.displayName}</strong>
+      <strong class="sender">{model.identity.displayName || t().yourName}</strong>
       {#if document}
         <div class="document">
           <span class="document-icon"><FileText aria-hidden="true" /></span>
           <span
-            ><strong>{document.alt || "Document"}</strong><small
-              >File attachment</small
+            ><strong>{document.alt || t().document}</strong><small
+              >{t().fileAttachment}</small
             ></span
           >
         </div>
       {:else if media.length > 0}
         <PreviewMedia {media} layout="album" />
       {:else if model.format === "video"}
-        <PreviewMedia media={[]} emptyLabel="Video preview" />
+        <PreviewMedia media={[]} emptyLabel={t().videoPreview} />
       {/if}
       {#if editing()?.text && segment}{@render editing()!.text(segment)}{:else if segment?.text}<p dir="auto"><RichText text={segment.text} platform="telegram" mentions={segment.mentions} /></p>{/if}
       {#if card?.kind === "link"}<PreviewAttachment {card} {segment} platform="telegram" />{/if}
       <footer>
         <span class="views"><Eye aria-hidden="true" />0</span>
-        <span>{model.createdAtLabel}</span>
+        <span>{model.createdAtLabel ?? t().now}</span>
       </footer>
     </div>
   </div>

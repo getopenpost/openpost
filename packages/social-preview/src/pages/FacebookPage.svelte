@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fillLabel, previewLabels } from "../labels";
   import "../brand-accents.css";
   import Home from "@lucide/svelte/icons/house";
   import ImageIcon from "@lucide/svelte/icons/image";
@@ -13,6 +14,7 @@
   import { navIcon, navItem, nativeContextPost, mobileNav, searchBox } from "./PageChrome.svelte";
   import "./page-shell.css";
   import type { PageShellProps } from "./types";
+  const t = previewLabels();
 
   let { model, scheme }: PageShellProps = $props();
 </script>
@@ -28,11 +30,11 @@
   <div class="facebook-brand">
     <PlatformGlyph platform="facebook" label="Facebook" />
   </div>
-  {@render searchBox("Search Facebook")}
+  {@render searchBox(fillLabel(t().searchPlatform, { platform: "Facebook" }))}
   <nav aria-hidden="true" aria-label="Facebook navigation">
-    {@render navItem("home", "Home", true)}
-    {@render navItem("video", "Video")}
-    {@render navItem("users", "Groups")}
+    {@render navItem("home", t().home, true)}
+    {@render navItem("video", t().videoNav)}
+    {@render navItem("users", t().groups)}
   </nav>
   <div class="top-actions">
     {@render navIcon("menu")}{@render navIcon("message")}{@render navIcon("bell")}<PreviewAvatar
@@ -45,16 +47,16 @@
   <aside class="facebook-left">
     <div class="account-row">
       <PreviewAvatar identity={model.identity} size={36} /><span class="identity-name"
-        ><strong>{model.identity.displayName}</strong>{#if model.identity.verified}<VerifiedBadge
+        ><strong>{model.identity.displayName || t().yourName}</strong>{#if model.identity.verified}<VerifiedBadge
             platform={model.platform}
           />{/if}</span
       >
     </div>
-    {@render navItem("users", "Friends")}
-    {@render navItem("video", "Video")}
-    {@render navItem("bookmark", "Saved")}
-    {@render navItem("users", "Groups")}
-    {@render navItem("compass", "Feeds")}
+    {@render navItem("users", t().friends)}
+    {@render navItem("video", t().videoNav)}
+    {@render navItem("bookmark", t().saved)}
+    {@render navItem("users", t().groups)}
+    {@render navItem("compass", t().feeds)}
   </aside>
   <section class="facebook-feed">
     <div class="facebook-stories" aria-hidden="true">

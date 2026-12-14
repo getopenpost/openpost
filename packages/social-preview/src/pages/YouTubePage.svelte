@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { previewLabels } from "../labels";
   import Bell from "@lucide/svelte/icons/bell";
   import Home from "@lucide/svelte/icons/house";
   import Menu from "@lucide/svelte/icons/menu";
@@ -11,6 +12,7 @@
   import { navItem, mobileNav, searchBox } from "./PageChrome.svelte";
   import "./page-shell.css";
   import type { PageShellProps } from "./types";
+  const t = previewLabels();
 
   let { model, scheme }: PageShellProps = $props();
 </script>
@@ -21,7 +23,7 @@
     <PlatformGlyph platform="youtube" label="YouTube" /><strong>YouTube</strong>
   </div>
   <div class="youtube-search">
-    {@render searchBox("Search")}<span aria-hidden="true"><Search /></span><span><Mic /></span>
+    {@render searchBox(t().search)}<span aria-hidden="true"><Search /></span><span><Mic /></span>
   </div>
   <div class="top-actions">
     <Video /><Bell /><PreviewAvatar identity={model.identity} size={34} />
@@ -29,13 +31,13 @@
 </header>
 <div class="youtube-page">
   <aside class="youtube-left">
-    {@render navItem("home", "Home", true)}
+    {@render navItem("home", t().home, true)}
     {@render navItem("play", "Shorts")}
     {@render navItem("video", "Subscriptions")}
     <hr />
     {@render navItem("user", "You")}
-    {@render navItem("bookmark", "Playlists")}
-    {@render navItem("history", "History")}
+    {@render navItem("bookmark", t().playlists)}
+    {@render navItem("history", t().history)}
   </aside>
   <section class={["youtube-watch", model.format === "short" && "shorts-view"]}>
     <div class="youtube-main">

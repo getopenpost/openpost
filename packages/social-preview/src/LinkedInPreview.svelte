@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { previewLabels } from "./labels";
   import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import Globe2 from "@lucide/svelte/icons/globe-2";
@@ -11,6 +12,7 @@
   import PreviewPoll from "./PreviewPoll.svelte";
   import VerifiedBadge from "./VerifiedBadge.svelte";
   import PreviewText from "./PreviewText.svelte";
+  const t = previewLabels();
 
   const editing = previewEditing();
 
@@ -36,7 +38,7 @@
 
 {#snippet postText(segment: PreviewSegment)}
   <div class="post-text">
-    {#if editing()?.text}{@render editing()!.text(segment)}{:else}<PreviewText text={segment.text || "Your post will appear here."} lines={2} buttonLabel="… more" platform="linkedin" mentions={segment.text ? segment.mentions : undefined} />{/if}
+    {#if editing()?.text}{@render editing()!.text(segment)}{:else}<PreviewText text={segment.text || t().yourPost} lines={2} buttonLabel={`… ${t().moreLower}`} platform="linkedin" mentions={segment.text ? segment.mentions : undefined} />{/if}
   </div>
 {/snippet}
 
@@ -45,13 +47,13 @@
     <PreviewAvatar identity={model.identity} size={48} />
     <div class="identity">
       <div class="name">
-        <strong>{model.identity.displayName}</strong>
+        <strong>{model.identity.displayName || t().yourName}</strong>
         {#if model.identity.verified}<VerifiedBadge platform="linkedin" />{/if}
-        <span>· You</span>
+        <span>· {t().you}</span>
       </div>
       {#if model.subtitle}<span>{model.subtitle}</span>{/if}
       <span class="timestamp"
-        >{model.createdAtLabel} · <Globe2 aria-label="Public" /></span
+        >{model.createdAtLabel ?? t().now} · <Globe2 aria-label={t().public} /></span
       >
     </div>
     <span class="more"><MoreHorizontal aria-hidden="true" /></span>
@@ -83,11 +85,11 @@
           : "single"}
     />
   {:else if model.format === "video"}
-    <PreviewMedia media={[]} layout="single" emptyLabel="Video preview" />
+    <PreviewMedia media={[]} layout="single" emptyLabel={t().videoPreview} />
   {:else if model.format === "document"}
     <div class="empty-document">
       <span>1</span>
-      <strong>{model.title || "Your document title"}</strong>
+      <strong>{model.title || t().yourDocumentTitle}</strong>
       <small>PDF</small>
     </div>
   {/if}
@@ -95,7 +97,7 @@
   <div class="engagement" aria-hidden="true">
     <span class="reaction-cluster"><i>👍</i><i>♥</i><i>👏</i></span>
     <span>0</span>
-    <span class="right">0 comments · 0 reposts</span>
+    <span class="right">{t().engagementLinkedIn}</span>
   </div>
   <div class="action-row">
     <div class="actions"><PreviewActions platform="linkedin" {compact} /></div>
@@ -108,8 +110,8 @@
           <PreviewAvatar identity={model.identity} size={32} />
           <div>
             <div class="comment-bubble">
-              <strong>{model.identity.displayName}</strong>
-              <span>Author</span>
+              <strong>{model.identity.displayName || t().yourName}</strong>
+              <span>{t().author}</span>
               {@render postText(reply)}
               {#if reply.card}<PreviewAttachment segment={reply}
                   card={reply.card}
@@ -125,7 +127,7 @@
                   layout="grid"
                 />{/if}
             </div>
-            <small>Like · Reply · {model.createdAtLabel}</small>
+            <small>{t().like} · {t().reply} · {model.createdAtLabel ?? t().now}</small>
           </div>
         </div>
       {/each}

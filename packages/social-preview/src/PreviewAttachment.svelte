@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { previewLabels } from "./labels";
   import "./brand-accents.css";
   import { previewEditing } from "./editing";
   import type { PreviewSegment } from "./model";
@@ -6,6 +7,7 @@
   import type { PreviewCard, PreviewPlatformKey } from "./model";
   import PreviewAvatar from "./PreviewAvatar.svelte";
   import VerifiedBadge from "./VerifiedBadge.svelte";
+  const t = previewLabels();
 
   const editing = previewEditing();
 
@@ -42,7 +44,7 @@
         <span>@{card.author.handle.replace(/^@/u, "")}</span>
       {:else}
         <Link2 aria-hidden="true" />
-        <strong>Quoted post</strong>
+        <strong>{t().quotedPost}</strong>
       {/if}
     </div>
     <p>{card.title}</p>

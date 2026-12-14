@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { previewLabels } from "../labels";
   import "../brand-accents.css";
   import Home from "@lucide/svelte/icons/house";
   import Plus from "@lucide/svelte/icons/plus";
@@ -12,6 +13,7 @@
   import { mobileNav, navItem, ghostRows, followRow, searchBox } from "./PageChrome.svelte";
   import "./page-shell.css";
   import type { PageShellProps } from "./types";
+  const t = previewLabels();
 
   let { model, scheme }: PageShellProps = $props();
   const handle = $derived(model.identity.handle.replace(/^@/u, ""));
@@ -24,23 +26,23 @@
       <PlatformGlyph platform="instagram" />
     </div>
     <nav aria-hidden="true" aria-label="Instagram navigation">
-      {@render navItem("home", "Home", true)}
-      {@render navItem("search", "Search")}
-      {@render navItem("compass", "Explore")}
+      {@render navItem("home", t().home, true)}
+      {@render navItem("search", t().search)}
+      {@render navItem("compass", t().explore)}
       {@render navItem("video", "Reels")}
-      {@render navItem("message", "Messages")}
-      {@render navItem("bell", "Notifications")}
-      {@render navItem("plus", "Create")}
-      {@render navItem("user", "Profile")}
+      {@render navItem("message", t().messages)}
+      {@render navItem("bell", t().notifications)}
+      {@render navItem("plus", t().create)}
+      {@render navItem("user", t().profile)}
     </nav>
-    {@render navItem("settings", "More")}
+    {@render navItem("settings", t().more)}
   </aside>
   <section
     class={["instagram-feed", (model.format === "story" || model.format === "reel") && "immersive"]}
   >
     <header class="instagram-mobile-header">
       <strong>Instagram</strong>
-      {@render searchBox("Search")}
+      {@render searchBox(t().search)}
     </header>
     {#if model.format === "post"}
       <div class="story-strip" aria-hidden="true">
@@ -62,7 +64,7 @@
             ><strong>{handle}</strong>{#if model.identity.verified}<VerifiedBadge
                 platform={model.platform}
               />{/if}</span
-          ><small>{model.identity.displayName}</small></span
+          ><small>{model.identity.displayName || t().yourName}</small></span
         ><b>Switch</b>
       </div>
       <div class="suggested-heading">

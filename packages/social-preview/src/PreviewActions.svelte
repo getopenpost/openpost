@@ -17,10 +17,11 @@
   import ThumbsDown from "@lucide/svelte/icons/thumbs-down";
   import ThumbsUp from "@lucide/svelte/icons/thumbs-up";
   import Upload from "@lucide/svelte/icons/upload";
+  import type { PreviewLabelKey } from "./labels";
   import type { PreviewPlatformKey } from "./model";
 
   interface Action {
-    label: string;
+    label: PreviewLabelKey;
     icon: typeof Heart;
   }
 
@@ -28,20 +29,20 @@
     | { layout: "icons" | "labels"; items: readonly Action[] }
     | { layout: "community"; commentFirst: boolean; items: readonly Action[] };
 
-  const action = (label: string, icon: Action["icon"]): Action => ({ label, icon });
-  const upvote = action("Upvote", ArrowUp);
-  const downvote = action("Downvote", ArrowDown);
-  const reply = action("Reply", MessageCircle);
-  const repost = action("Repost", Repeat2);
-  const like = action("Like", Heart);
-  const approval = action("Like", ThumbsUp);
-  const dislike = action("Dislike", ThumbsDown);
-  const bookmark = action("Bookmark", Bookmark);
-  const save = action("Save", Bookmark);
-  const share = action("Share", Share2);
-  const comment = action("Comment", MessageCircle);
-  const download = action("Download", Download);
-  const more = action("More", MoreHorizontal);
+  const action = (label: PreviewLabelKey, icon: Action["icon"]): Action => ({ label, icon });
+  const upvote = action("upvote", ArrowUp);
+  const downvote = action("downvote", ArrowDown);
+  const reply = action("reply", MessageCircle);
+  const repost = action("repost", Repeat2);
+  const like = action("like", Heart);
+  const approval = action("like", ThumbsUp);
+  const dislike = action("dislike", ThumbsDown);
+  const bookmark = action("bookmark", Bookmark);
+  const save = action("save", Bookmark);
+  const share = action("share", Share2);
+  const comment = action("comment", MessageCircle);
+  const download = action("download", Download);
+  const more = action("more", MoreHorizontal);
 
   const icons = (...items: Action[]): ActionPolicy => ({ layout: "icons", items });
   const labels = (...items: Action[]): ActionPolicy => ({ layout: "labels", items });
@@ -51,19 +52,19 @@
     items: [more],
   };
   const policies: Partial<Record<PreviewPlatformKey, ActionPolicy>> = {
-    x: icons(reply, repost, like, action("Views", BarChart3), bookmark, action("Share", Upload)),
-    mastodon: icons(reply, action("Boost", Repeat2), action("Favorite", Star), bookmark, more),
-    pixelfed: icons(like, comment, action("Share", Repeat2), save),
+    x: icons(reply, repost, like, action("views", BarChart3), bookmark, action("share", Upload)),
+    mastodon: icons(reply, action("boost", Repeat2), action("favorite", Star), bookmark, more),
+    pixelfed: icons(like, comment, action("share", Repeat2), save),
     bluesky: icons(reply, repost, like, more),
-    devnull: icons(action("Star", Star), action("Quote", Quote), reply, more),
-    linkedin: icons(approval, comment, repost, action("Send", Send)),
-    threads: icons(like, reply, repost, action("Share", Send)),
-    instagram: icons(like, comment, action("Share", Send), save),
+    devnull: icons(action("star", Star), action("quote", Quote), reply, more),
+    linkedin: icons(approval, comment, repost, action("send", Send)),
+    threads: icons(like, reply, repost, action("share", Send)),
+    instagram: icons(like, comment, action("share", Send), save),
     facebook: labels(approval, comment, share),
     youtube: labels(approval, dislike, share, download, save, more),
     tiktok: icons(like, comment, save, share),
-    peertube: labels(approval, dislike, action("Support", HandHeart), share, download, more),
-    discord: icons(action("Add reaction", Heart), reply, more),
+    peertube: labels(approval, dislike, action("support", HandHeart), share, download, more),
+    discord: icons(action("addReaction", Heart), reply, more),
     reddit: { layout: "community", commentFirst: false, items: [share, save, more] },
     lemmy: federatedCommunity,
     piefed: federatedCommunity,
@@ -72,7 +73,9 @@
 </script>
 
 <script lang="ts">
+  import { previewLabels } from "./labels";
   import { previewEditing } from "./editing";
+  const t = previewLabels();
 
   const editing = previewEditing();
 
@@ -89,22 +92,22 @@
 </script>
 
 {#snippet communityCommentAction()}
-  <span class="action" title="Comments">
+  <span class="action" title={t().comments}>
     <span class="icon" aria-hidden="true"><MessageCircle /></span>
     <strong class="count">0</strong>
-    <span class="sr-only">Comments</span>
+    <span class="sr-only">{t().comments}</span>
   </span>
 {/snippet}
 
 {#snippet actionItem(item: Action, community = false)}
-  <span class="action" title={item.label}>
+  <span class="action" title={t()[item.label]}>
     <span class="icon" aria-hidden="true"><item.icon /></span>
     {#if !community && vertical}
-      <small>{item.label}</small>
+      <small>{t()[item.label]}</small>
     {:else if !community && showText}
-      <span>{item.label}</span>
+      <span>{t()[item.label]}</span>
     {:else}
-      <span class="sr-only">{item.label}</span>
+      <span class="sr-only">{t()[item.label]}</span>
     {/if}
   </span>
 {/snippet}
@@ -119,11 +122,11 @@
       showText && "with-labels",
       compact && "compact",
     ]}
-    aria-label="Post actions"
+    aria-label={t().postActions}
   >
     {#if policy.layout === "community"}
       {#if policy.commentFirst}{@render communityCommentAction()}{/if}
-      <span class="vote-pill" title="Votes">
+      <span class="vote-pill" title={t().votes}>
         {@render actionItem(upvote, true)}
         <strong class="count score">0</strong>
         {@render actionItem(downvote, true)}

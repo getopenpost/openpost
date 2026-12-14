@@ -39,6 +39,39 @@ describe("SocialPreview destination presentations", () => {
     await expect.element(screen.getByText("Views", { exact: true })).toBeVisible();
   });
 
+  it("shows English chrome by default and the host's labels when it passes them", async () => {
+    const model = createPreviewModel({
+      platform: "facebook",
+      identity: { displayName: "", handle: "openpost" },
+      segments: [{ id: "primary", text: "Launch update" }],
+    });
+    const english = await render(SocialPreview, { model });
+    await expect.element(english.getByText("Your name", { exact: true })).toBeVisible();
+    await expect.element(english.getByText("Now ·")).toBeVisible();
+    await expect.element(english.getByText("0 comments · 0 shares")).toBeVisible();
+    await expect.element(english.getByText("Comment", { exact: true })).toBeVisible();
+    english.unmount();
+
+    const german = await render(SocialPreview, {
+      model,
+      labels: {
+        yourName: "Dein Name",
+        now: "Jetzt",
+        engagementFacebook: "0 Kommentare · 0 Mal geteilt",
+        comment: "Kommentieren",
+        previewOf: "{platform} {format}-Vorschau",
+        formatPost: "Beitrag",
+      },
+    });
+    await expect.element(german.getByText("Dein Name", { exact: true })).toBeVisible();
+    await expect.element(german.getByText("Jetzt ·")).toBeVisible();
+    await expect.element(german.getByText("0 Kommentare · 0 Mal geteilt")).toBeVisible();
+    await expect.element(german.getByText("Kommentieren", { exact: true })).toBeVisible();
+    await expect.element(german.getByLabelText("Facebook Beitrag-Vorschau")).toBeVisible();
+    // A label the host leaves out stays English.
+    await expect.element(german.getByText("Share", { exact: true })).toBeVisible();
+  });
+
   it.each([
     "x",
     "discord",

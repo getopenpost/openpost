@@ -261,6 +261,7 @@ type RenditionSegment struct {
 type RenditionAccountIdentity struct {
 	Platform    string `json:"platform"`
 	DisplayName string `json:"display_name"`
+	Username    string `json:"username,omitempty"`
 	AvatarURL   string `json:"avatar_url,omitempty"`
 }
 

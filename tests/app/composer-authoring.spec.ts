@@ -1243,3 +1243,26 @@ test.describe("activity recovery", () => {
     expect(savedWorkspaceIDs).toEqual([first.id, second.id]);
   });
 });
+
+test.describe("schedule dialog", () => {
+  test("says a date and time are missing while scheduling waits for them", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `schedule-reason-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Schedule reason");
+    const accountID = randomUUID();
+    execute(
+      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${accountID}','${workspace.id}','schedule-${accountID}','bluesky','${accountID}','brand.bsky.social','\\x00',true);`,
+    );
+    await authenticatePage(page, auth.token);
+    await page.goto(`/?workspace_id=${workspace.id}`);
+    await page.getByRole("textbox", { name: "Post text" }).fill("Launch day is coming.");
+    await clickComposerDeliveryAction(page, "Schedule");
+    const dialog = page.getByTestId("schedule-dialog-shell");
+    const time = dialog.getByLabel("Publish time", { exact: true });
+    await expect(time).toHaveAccessibleDescription("Select a date and time.");
+    await time.fill("23:59");
+    await expect(dialog.getByText("Select a date and time.", { exact: true })).toHaveCount(0);
+  });
+});

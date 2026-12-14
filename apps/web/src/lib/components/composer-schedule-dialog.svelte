@@ -98,6 +98,8 @@
 	const isPastDay = $derived(
 		Boolean(browsedDate && browsedDate.compare(workspaceClock(timezone).date) < 0)
 	);
+	// The confirm button stays disabled until a time is chosen; say why next to the field.
+	const needsDateTime = $derived(!scheduleInput.trim() && (!selectedDate || !selectedTime));
 	const agendaDate = $derived(browsedDate ?? workspaceClock(timezone).date);
 	const agendaDateLabel = $derived(
 		agendaDate.toDate(timezone).toLocaleDateString(getLocaleTag(), {
@@ -420,6 +422,7 @@
 									step="60"
 									value={selectedTime ?? ''}
 									oninput={(event) => selectTime(event.currentTarget.value)}
+									aria-describedby={needsDateTime ? 'composer-schedule-time-hint' : undefined}
 									class="tabular-nums"
 								/>
 								{#if selectedDate || selectedTime}
@@ -432,6 +435,11 @@
 									>
 								{/if}
 							</div>
+							{#if needsDateTime}
+								<p id="composer-schedule-time-hint" class="text-xs text-muted-foreground">
+									{m.compose_select_date_time()}
+								</p>
+							{/if}
 						</div>
 					{/if}
 					<div class="mt-4 min-h-0 border-t pt-3">

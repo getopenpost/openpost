@@ -4,6 +4,25 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.14.0] - 2026-12-14
+
+### Changed
+
+- Read comments on one post together across networks, reply from the receiving account and switch between Unread, All and Follow-up.
+- Open Links from the sidebar. The library starts with standalone and imported links, with separate views for post links and all links. Existing addresses stay in Standalone.
+- Compare click sources, countries, devices, browsers and times side by side. A link shared by several accounts on one post now counts once in that post’s total.
+- Compare networks by metric in Analytics, including follower losses and missing measurements.
+- Accounts flags known publishing issues automatically. Instance admins can manage Zernio for their workspace in Settings → Configuration → Provider apps.
+
+### Fixed
+
+- Keep Inbox content legible during refresh, restore link searches when going back, and prevent chart dates from overlapping.
+- Keep sentence punctuation outside tracked URLs in Arabic and East Asian text. Preserve tags with punctuation when exporting and importing links.
+- If a session ends while changing a link’s status, show which link stayed unchanged and offer the action again after sign-in.
+- Remove the unavailable title from scheduled workflow templates and point to account settings when a post needs reconnection.
+- Plan or move a draft with a time from Calendar or Posts, including on phones. Ideas keep their tentative dates.
+- Reopen cloud video projects directly from Studio.
+
 ## [9.13.1] - 2026-12-13
 
 ### Fixed

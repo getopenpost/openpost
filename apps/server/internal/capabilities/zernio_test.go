@@ -258,3 +258,52 @@ func TestZernioJoinsOnlySharedSourceSegments(t *testing.T) {
 	input.DestinationSegmentCount = 2
 	require.False(t, ResolveZernio("facebook", input).Compatible)
 }
+
+func TestZernioThreadsKeepEachPostSeparate(t *testing.T) {
+	photo := MediaItem{ID: "photo", MimeType: "image/png", Size: 1 << 20, Width: 1080, Height: 1080, AnalysisStatus: "ready"}
+	video := MediaItem{ID: "clip", MimeType: "video/mp4", Size: 4 << 20, Width: 1080, Height: 1920, DurationMS: 15000, AnalysisStatus: "ready"}
+	photos := func(n int) []MediaItem {
+		items := make([]MediaItem, n)
+		for i := range items {
+			items[i] = photo
+		}
+		return items
+	}
+	for network, output := range map[string]string{"x": "x.thread", "threads": "threads.thread", "bluesky": "bluesky.thread"} {
+		t.Run(network, func(t *testing.T) {
+			segments := []ResolveSegment{{ID: "a", Body: "First", Media: []MediaItem{photo}}, {ID: "b", Body: "Second"}, {ID: "c", Body: "Third", Media: []MediaItem{video}}}
+			for _, count := range []int{0, 3} {
+				r := ResolveZernio(network, ResolveInput{DestinationSegmentCount: count, Segments: segments})
+				require.True(t, r.Compatible, "%+v", r.Issues)
+				require.Equal(t, output, r.OutputProfile)
+				require.Equal(t, "preserve", r.SegmentStrategy)
+				require.False(t, r.RequiresPublicMedia)
+			}
+			rendition := models.Rendition{Platform: network, Profile: models.ContentProfileThread, OutputProfile: output}
+			require.Empty(t, ValidateZernioSegment(rendition, 3, "Third", "", "", []MediaItem{video}, nil))
+			require.Empty(t, ValidateZernioSegment(rendition, 1, "Only", "", "", nil, nil))
+			require.NotEmpty(t, ValidateZernioSegment(rendition, 0, "None", "", "", nil, nil))
+			// The post format still has exactly one segment.
+			post := models.Rendition{Platform: network, Profile: models.ContentProfileShortText, OutputProfile: network + ".post"}
+			require.NotEmpty(t, ValidateZernioSegment(post, 2, "First", "", "", nil, nil))
+			require.False(t, ResolveZernio(network, ResolveInput{DestinationSegmentCount: 2, RequestedOutputProfile: network + ".post", Segments: segments[:2]}).Compatible)
+		})
+	}
+	tooLong := video
+	tooLong.DurationMS = 61000
+	largeImage := photo
+	largeImage.Size = 2<<20 + 1
+	for _, tc := range []struct {
+		network string
+		media   []MediaItem
+		want    bool
+	}{
+		{"x", photos(4), true}, {"x", photos(5), false}, {"x", []MediaItem{photo, video}, false},
+		{"bluesky", photos(4), true}, {"bluesky", []MediaItem{largeImage}, false}, {"bluesky", []MediaItem{tooLong}, false},
+		{"threads", photos(20), true}, {"threads", append(photos(10), video), false}, {"threads", []MediaItem{photo, video}, true},
+	} {
+		r := ResolveZernio(tc.network, ResolveInput{Segments: []ResolveSegment{{ID: "a", Body: "First"}, {ID: "b", Body: "Second", Media: tc.media}}})
+		require.Equal(t, tc.network+".thread", r.OutputProfile)
+		require.Equal(t, tc.want, r.Compatible, "%s %d %+v", tc.network, len(tc.media), r.Issues)
+	}
+}

@@ -249,33 +249,12 @@ func (p *publisher) PublishThread(ctx context.Context, _, _ string, req *platfor
 }
 
 func (p *publisher) publishThread(ctx context.Context, req *platform.PublishRequest, posts []platform.ThreadPost) (platform.PublishResult, error) {
-	if req == nil || len(posts) == 0 || req.Profile != models.ContentProfileThread || !identifier.MatchString(p.destination) {
-		return platform.PublishResult{}, errUnsupported
+	if err := p.validateThreadRequest(req, posts); err != nil {
+		return platform.PublishResult{}, err
 	}
-	if req.ResumeProviderState != "" || req.ResumeExternalID != "" || !identifier.MatchString(req.IdempotencyKey) {
-		return platform.PublishResult{}, errors.New("invalid Zernio publish operation")
-	}
-	// Reject the whole thread before the first upload.
-	for _, post := range posts {
-		if post.Request == nil || post.Request.Profile != req.Profile || post.Request.OutputProfile != req.OutputProfile {
-			return platform.PublishResult{}, errUnsupported
-		}
-		if err := validate(p.network, post.Request, post.Media, len(posts)); err != nil {
-			return platform.PublishResult{}, err
-		}
-	}
-	items := make([]map[string]any, 0, len(posts))
-	for s, post := range posts {
-		item := map[string]any{"content": post.Request.Content}
-		if len(post.Media) > 0 {
-			key := func(i int) string { return fmt.Sprintf("%s-s%d-%d", req.IdempotencyKey, s, i) }
-			media, err := p.uploadAll(ctx, key, post.Request.MediaAltTexts, post.Media)
-			if err != nil {
-				return platform.PublishResult{}, err
-			}
-			item["mediaItems"] = media
-		}
-		items = append(items, item)
+	items, err := p.buildThreadItems(ctx, req.IdempotencyKey, posts)
+	if err != nil {
+		return platform.PublishResult{}, err
 	}
 	leg := map[string]any{
 		"platform": remoteNetwork(p.network), "accountId": p.destination,
@@ -288,6 +267,42 @@ func (p *publisher) publishThread(ctx context.Context, req *platform.PublishRequ
 		body["content"] = content
 	}
 	return p.submit(ctx, req, body)
+}
+
+func (p *publisher) validateThreadRequest(req *platform.PublishRequest, posts []platform.ThreadPost) error {
+	if req == nil || len(posts) == 0 || req.Profile != models.ContentProfileThread || !identifier.MatchString(p.destination) {
+		return errUnsupported
+	}
+	if req.ResumeProviderState != "" || req.ResumeExternalID != "" || !identifier.MatchString(req.IdempotencyKey) {
+		return errors.New("invalid Zernio publish operation")
+	}
+	// Reject the whole thread before the first upload.
+	for _, post := range posts {
+		if post.Request == nil || post.Request.Profile != req.Profile || post.Request.OutputProfile != req.OutputProfile {
+			return errUnsupported
+		}
+		if err := validate(p.network, post.Request, post.Media, len(posts)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p *publisher) buildThreadItems(ctx context.Context, idempotencyKey string, posts []platform.ThreadPost) ([]map[string]any, error) {
+	items := make([]map[string]any, 0, len(posts))
+	for s, post := range posts {
+		item := map[string]any{"content": post.Request.Content}
+		if len(post.Media) > 0 {
+			key := func(i int) string { return fmt.Sprintf("%s-s%d-%d", idempotencyKey, s, i) }
+			media, err := p.uploadAll(ctx, key, post.Request.MediaAltTexts, post.Media)
+			if err != nil {
+				return nil, err
+			}
+			item["mediaItems"] = media
+		}
+		items = append(items, item)
+	}
+	return items, nil
 }
 
 func (p *publisher) submit(ctx context.Context, req *platform.PublishRequest, body map[string]any) (platform.PublishResult, error) {

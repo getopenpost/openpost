@@ -209,7 +209,10 @@ func TestZernioTikTokPhotoLimitsAndSettings(t *testing.T) {
 	require.Equal(t, "tiktok.photo", r.OutputProfile)
 	require.False(t, r.FormatSelectionRequired)
 
-	thirtySix := append(thirtyFive, photo)
+	thirtySix := make([]MediaItem, 36)
+	for i := range thirtySix {
+		thirtySix[i] = photo
+	}
 	require.False(t, ResolveZernio(ProviderTikTok, ResolveInput{Settings: baseSettings(), Segments: []ResolveSegment{{Body: "Orchard", Media: thirtySix}}}).Compatible)
 
 	// Video-only settings are rejected on photo posts.
@@ -228,11 +231,13 @@ func TestZernioTikTokPhotoLimitsAndSettings(t *testing.T) {
 	video := MediaItem{ID: "clip", MimeType: "video/mp4", Size: 4 << 20, Width: 1080, Height: 1920, DurationMS: 15000, AnalysisStatus: "ready"}
 	for _, key := range []string{"photo_title", "cover_index", "auto_add_music"} {
 		settings := baseSettings()
-		settings[key] = true
-		if key == "photo_title" {
+		switch key {
+		case "photo_title":
 			settings[key] = "Title"
-		} else if key == "cover_index" {
+		case "cover_index":
 			settings[key] = 0
+		default:
+			settings[key] = true
 		}
 		require.False(t, ResolveZernio(ProviderTikTok, ResolveInput{Settings: settings, Segments: []ResolveSegment{{Body: "Orchard", Media: []MediaItem{video}}}}).Compatible, key)
 	}

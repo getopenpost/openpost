@@ -21,13 +21,16 @@ import { sliceClipFades } from '../../media/clip-fades';
 import type {
 	TimelineItem,
 	TimelineMarker,
-	TimelineTrack
+	TimelineTrack,
+	PointerTrack
 } from '#lib/video-editor/project/types.ts';
 import type { AudioEqSettings } from '#lib/video-editor/audio/types.ts';
 import { clampTimelineZoom } from '#lib/video-editor/timeline/zoom.ts';
 import { calculateTrimSourceUpdate } from '../utils/trim-utils';
 import { calculateSplitSourceBoundaries } from '../utils/source-calculations';
 import { hasVariableSpeed, variableSpeedSplitBoundaries } from '../source-time-map';
+import { trimFocus } from '../../demo/focus-timeline.ts';
+import { remapScreen } from '../../demo/demo-layout.ts';
 import { synchronizeTranscriptCaptionsAfterSplit } from '../../transcript/split-transcript-captions';
 import { playhead } from '../../preview/playhead.svelte';
 import { sameItems } from '../../preview/stable-list';
@@ -138,9 +141,6 @@ interface TimelineState {
 
 let index = $state.raw(buildIndex([]));
 let tracks = $state.raw<TimelineTrack[]>([]);
-import { trimFocus } from '../../demo/focus-timeline.ts';
-import { remapScreen } from '../../demo/demo-layout.ts';
-import type { PointerTrack } from '../../project/types.ts';
 let pointerTracks = $state.raw<PointerTrack[]>([]);
 let markers = $state.raw<TimelineMarker[]>([]);
 

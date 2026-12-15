@@ -3793,7 +3793,8 @@
 						canJoinSelection={canJoinSelectedItems}
 						canLinkSelection={canLinkSelectedItems}
 						canUnlinkSelection={canUnlinkSelectedItems}
-						bentoAvailable={bentoEligibleIds.length >= 2}
+						bentoAvailable={bentoEligibleIds.length >= 2 ||
+							timelineStore.itemById.get(bentoEligibleIds[0] ?? '')?.type === 'video'}
 						{captionConsolidationTarget}
 						{clearableKeyframeCount}
 						{lockedAnimatedSelectionCount}

@@ -31,6 +31,8 @@ export type InspectorSectionId =
 	| 'animated-image'
 	| 'effects'
 	| 'text-box'
+	| 'focus'
+	| 'cursor'
 	| 'crop'
 	| 'speed'
 	| 'eq'
@@ -58,6 +60,7 @@ export interface InspectorSelection {
 	/** All items of the active sequence, used to resolve linked audio companions. */
 	sequenceItems: readonly TimelineItem[];
 	/** Whether the item's media carries an audio stream (unknown media counts as audible). */
+	captureKind?: (item: TimelineItem) => string | undefined;
 	hasAudio?: (item: TimelineItem) => boolean;
 }
 
@@ -67,6 +70,8 @@ const VIDEO: readonly Rule[] = [
 	['frame', 'essential'],
 	['appearance', 'essential'],
 	['audio', 'essential'],
+	['focus', 'more'],
+	['cursor', 'more'],
 	['effects', 'more'],
 	['crop', 'more'],
 	['speed', 'more'],
@@ -289,6 +294,21 @@ export function inspectorSections(
 	);
 	const sections: InspectorSection[] = [];
 	for (const [id, tier] of rulesFor(primary, audioTargets.get(primary.id) !== null)) {
+		if (id === 'focus' || id === 'cursor') {
+			const linked =
+				primary.linkedGroupId && unique.every((i) => i.linkedGroupId === primary.linkedGroupId);
+			const screen =
+				unique.length === 1
+					? primary
+					: linked
+						? unique.find(
+								(i) => i.demo?.role === 'screen' || selection.captureKind?.(i) === 'screen'
+							)
+						: undefined;
+			if (screen && screen.demo?.role !== 'camera' && selection.captureKind?.(screen) !== 'camera')
+				sections.push({ id, tier, targetIds: [screen.id] });
+			continue;
+		}
 		if (!supported.every((ids) => ids.has(id))) continue;
 		const targetIds = AUDIO_SECTIONS.has(id)
 			? [...new Set([...audioTargets.values()].flatMap((target) => (target ? [target.id] : [])))]

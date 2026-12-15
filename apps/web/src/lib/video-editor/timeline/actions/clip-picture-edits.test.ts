@@ -176,6 +176,15 @@ describe('reframeItems', () => {
 	});
 
 	it('fits with a muted blurred fill backdrop on a lower track in one undo step', () => {
+		timelineStore._updateItems([
+			{
+				id: 'talk',
+				patch: {
+					demo: { role: 'screen', framing: 'follow-focus' },
+					clipShadow: { color: '#000000', blur: 8, offsetX: 0, offsetY: 4 }
+				}
+			}
+		]);
 		expect(reframeItems('fit-blur', ['talk'])).toBe(1);
 		const talk = timelineStore.itemById.get('talk')!;
 		expect(talk.transform).toMatchObject({ x: 0, y: 0, width: 1080, height: 608 });
@@ -183,6 +192,8 @@ describe('reframeItems', () => {
 			(item) => item.id !== 'talk' && item.mediaId === 'talk'
 		);
 		expect(backdrop).toBeDefined();
+		expect(backdrop?.demo).toBeUndefined();
+		expect(backdrop?.clipShadow).toBeUndefined();
 		expect(backdrop?.transform).toMatchObject({ x: 0, y: 0, width: 3413, height: 1920 });
 		expect(backdrop?.audioDetached).toBe(true);
 		expect(

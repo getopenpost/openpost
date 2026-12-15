@@ -64,7 +64,7 @@ export class ItemRasterizer {
 			width,
 			height,
 			cue,
-			animated ? frame : undefined,
+			animated || item.callout ? frame : undefined,
 			karaoke ? activeWordIndexAtFrame(cue?.words, cueFrame) : undefined,
 			item.type === 'shape' ? undefined : textRasterFontKey()
 		]);

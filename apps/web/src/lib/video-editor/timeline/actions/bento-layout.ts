@@ -52,7 +52,7 @@ function orderedBentoChains(
 	return [...ordered, ...buildBentoTransitionChains(missing, transitionsStore.list)];
 }
 
-function clearControlledTransformDrivers(item: TimelineItem): Partial<TimelineItem> {
+export function clearControlledTransformDrivers(item: TimelineItem): Partial<TimelineItem> {
 	const keyframes = { ...(item.keyframes ?? {}) };
 	for (const property of CONTROLLED_SCALARS) delete keyframes[property];
 	const vectorKeyframes: NonNullable<TimelineItem['vectorKeyframes']> = {

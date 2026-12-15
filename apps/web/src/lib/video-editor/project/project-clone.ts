@@ -32,6 +32,7 @@ interface ProjectIdMaps {
 	motionLayer: Map<string, string>;
 }
 
+import { remapScreen } from '../demo/demo-layout.ts';
 function allItems(timeline: ProjectTimeline): TimelineItem[] {
 	return [...timeline.items, ...(timeline.compositions ?? []).flatMap((entry) => entry.items)];
 }
@@ -137,6 +138,7 @@ function remapItem(
 			fontAssetId: mapped(span.fontAssetId, mediaIdMap)
 		})),
 		originId: mapped(item.originId, maps.origin),
+		...remapScreen(item, maps.item),
 		linkedGroupId: mapped(item.linkedGroupId, maps.linkedGroup),
 		compositionId: mapped(item.compositionId, maps.composition),
 		compositionControlOverrides: item.compositionControlOverrides

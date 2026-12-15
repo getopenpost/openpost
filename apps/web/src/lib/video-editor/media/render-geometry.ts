@@ -4,7 +4,10 @@ import { calculateMediaCropLayout, type CropInsets, type Rect } from './crop-lay
 import { TEXT_DEFAULTS } from '../typography/text-style';
 import { readNumber } from '../effects/gpu/types';
 
+import { frameOf } from '../demo/demo-frame.ts';
+import type { CursorPose } from '../demo/cursor-timeline.ts';
 export interface MediaDrawGeometry {
+	pointer?: CursorPose;
 	centerX: number;
 	centerY: number;
 	drawWidth: number;
@@ -33,6 +36,14 @@ export function scaleItemForCanvas(
 	const paddingY = item.paddingY ?? (item.type === 'text' ? TEXT_DEFAULTS.paddingY : undefined);
 	return {
 		...item,
+		clipShadow: item.clipShadow
+			? {
+					...item.clipShadow,
+					blur: item.clipShadow.blur * radiusScale,
+					offsetX: item.clipShadow.offsetX * scaleX,
+					offsetY: item.clipShadow.offsetY * scaleY
+				}
+			: undefined,
 		effects: item.effects?.map((effect) =>
 			effect.effectId === 'gpu-gaussian-blur'
 				? {
@@ -101,6 +112,8 @@ export function mediaDrawGeometry(
 	const defaultHeight = sourceHeight * fit;
 	const drawWidth = Math.max(1, transform.width ?? defaultWidth);
 	const drawHeight = Math.max(1, transform.height ?? defaultHeight);
+	const demo = frameOf(item);
+	const window = demo?.view.window;
 	const cropLayout = calculateMediaCropLayout(
 		sourceWidth,
 		sourceHeight,
@@ -114,12 +127,13 @@ export function mediaDrawGeometry(
 		centerY: canvasHeight / 2 + (transform.y ?? 0),
 		drawWidth,
 		drawHeight,
-		sourceX: 0,
-		sourceY: 0,
-		sourceWidth,
-		sourceHeight,
-		mediaRect: cropLayout.mediaRect,
-		viewportRect: cropLayout.viewportRect,
+		pointer: demo?.pointer,
+		sourceX: (window?.x ?? 0) * sourceWidth,
+		sourceY: (window?.y ?? 0) * sourceHeight,
+		sourceWidth: (window?.width ?? 1) * sourceWidth,
+		sourceHeight: (window?.height ?? 1) * sourceHeight,
+		mediaRect: demo?.view.slot ?? cropLayout.mediaRect,
+		viewportRect: demo?.view.slot ?? cropLayout.viewportRect,
 		featherPixels: cropLayout.featherPixels,
 		anchorX: transform.anchorX ?? drawWidth / 2,
 		anchorY: transform.anchorY ?? drawHeight / 2

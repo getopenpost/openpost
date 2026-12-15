@@ -54,7 +54,83 @@ export const TIMELINE_ITEM_KINDS = [
 
 export type TimelineItemKind = (typeof TIMELINE_ITEM_KINDS)[number];
 
+export interface DemoPoint {
+	x: number;
+	y: number;
+}
+export interface DemoRegion extends DemoPoint {
+	width: number;
+	height: number;
+}
+export type DemoMotion = 'gentle' | 'smooth' | 'quick';
+/** Half-open seconds in the original display-oriented source. */
+export interface FocusZoom {
+	id: string;
+	start: number;
+	end: number;
+	target: DemoPoint;
+	zoom: number;
+	motion: DemoMotion | 'instant';
+	/** 'auto' dynamically follows cursor click/move clusters inside this segment. */
+	mode?: 'manual' | 'auto';
+	/** Edge-snap margin (0–0.45) used by 'auto' mode so corners are cleanly reachable. */
+	edgeSnapRatio?: number;
+}
+export interface DemoShadow {
+	color: string;
+	blur: number;
+	offsetX: number;
+	offsetY: number;
+}
+export interface PointerSample extends DemoPoint {
+	time: number;
+	glyph?: 'arrow' | 'hand' | 'text';
+}
+export interface PointerButton extends PointerSample {
+	down: boolean;
+	button: number;
+}
+export interface PointerTrack {
+	id: string;
+	samples: PointerSample[];
+	buttons: PointerButton[];
+}
+export interface ManualPointerPoint extends PointerSample {
+	id: string;
+	click?: boolean;
+}
+export interface DemoCursor {
+	trackId?: string;
+	points?: ManualPointerPoint[];
+	mode: 'pointer' | 'indicators' | 'hidden';
+	size: number;
+	smoothing: DemoMotion | 'off';
+	halo: boolean;
+	clickRing: boolean;
+	color: string;
+}
+export interface DemoScreen {
+	role: 'screen';
+	focus?: FocusZoom[];
+	framing?: 'fit' | 'cover' | 'follow-focus';
+	cursor?: DemoCursor;
+}
+export interface DemoCamera {
+	role: 'camera';
+	screenItemId: string;
+	scaleDuringZoom: number;
+	pivot: DemoPoint;
+}
+export interface DemoCallout {
+	screenItemId: string;
+	region: DemoRegion;
+	ellipse?: boolean;
+}
+
 export type ShapeType =
+	| 'arrow'
+	| 'highlight'
+	| 'spotlight'
 	| 'rectangle'
 	| 'circle'
 	| 'triangle'
@@ -663,6 +739,9 @@ export interface TimelineItem
 	durationInFrames: number;
 	label: string;
 	type: TimelineItemKind;
+	demo?: DemoScreen | DemoCamera;
+	clipShadow?: DemoShadow;
+	callout?: DemoCallout;
 	/** Disabled clips (Shift+E) keep their place but are neither seen nor heard in export. */
 	disabled?: boolean;
 	/** Dedicated sequence-wide adjustment layer used by the Color workspace. */
@@ -880,6 +959,7 @@ export interface TimelineTransition {
 }
 
 export interface ProjectTimeline {
+	pointerTracks?: PointerTrack[];
 	tracks: TimelineTrack[];
 	items: TimelineItem[];
 
@@ -907,6 +987,7 @@ export interface ProjectTimeline {
 }
 
 export interface SubComposition {
+	pointerTracks?: PointerTrack[];
 	/** Editable hold between fixed entrance and exit events in a saved block. */
 	reusableHold?: { start: number; end: number };
 	id: string;

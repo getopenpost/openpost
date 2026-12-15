@@ -199,6 +199,23 @@ export function buildShapePath(
 
 	path.beginPath();
 	switch (item.shapeType ?? 'rectangle') {
+		case 'arrow': {
+			polygonPath(
+				path,
+				[
+					[0, 0.39],
+					[0.58, 0.39],
+					[0.58, 0.13],
+					[1, 0.5],
+					[0.58, 0.87],
+					[0.58, 0.61],
+					[0, 0.61]
+				].map(([x, y]) => ({ x: left + x * drawWidth, y: top + y * drawHeight })),
+				0
+			);
+			break;
+		}
+		case 'highlight':
 		case 'rectangle': {
 			const radius = Math.min(cornerRadius, drawWidth / 2, drawHeight / 2);
 			if (radius > 0 && path.roundRect) path.roundRect(left, top, drawWidth, drawHeight, radius);
@@ -336,6 +353,48 @@ export function renderShapeItemRaster(
 	try {
 		context.clearRect(0, 0, width, height);
 		if (item.isMask) return;
+		if (item.shapeType === 'spotlight') {
+			const r = item.callout?.region ?? { x: 0.25, y: 0.3, width: 0.5, height: 0.4 };
+			context.beginPath();
+			context.rect(0, 0, width, height);
+			if (item.callout?.ellipse) {
+				context.moveTo((r.x + r.width) * width, (r.y + r.height / 2) * height);
+				context.ellipse(
+					(r.x + r.width / 2) * width,
+					(r.y + r.height / 2) * height,
+					(r.width * width) / 2,
+					(r.height * height) / 2,
+					0,
+					0,
+					TAU
+				);
+			} else
+				context.roundRect(
+					r.x * width,
+					r.y * height,
+					r.width * width,
+					r.height * height,
+					item.shapeCornerRadius ?? 10
+				);
+			context.fillStyle = 'rgba(0,0,0,.58)';
+			context.fill('evenodd');
+			return;
+		}
+		if (item.shapeType === 'highlight') {
+			const stroke = Math.min(item.strokeWidth ?? 5, width / 2, height / 2);
+			context.beginPath();
+			context.roundRect(
+				stroke / 2,
+				stroke / 2,
+				width - stroke,
+				height - stroke,
+				item.shapeCornerRadius ?? 10
+			);
+			context.strokeStyle = item.strokeColor ?? item.fillColor ?? '#f97316';
+			context.lineWidth = stroke;
+			context.stroke();
+			return;
+		}
 		buildShapePath(context, item, width, height);
 		const closedPath = item.shapeType !== 'path' || item.pathClosed !== false;
 		if ((item.fillEnabled ?? true) && closedPath) {

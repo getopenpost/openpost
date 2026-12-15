@@ -76,6 +76,7 @@
 		renderTextItemRaster
 	} from '#lib/video-editor/media/text-raster.ts';
 	import { isTextMotionActive } from '#lib/video-editor/timeline/text-motion-eval.ts';
+	import { demoFrame } from '../demo/demo-frame.ts';
 	import { renderShapeItemRaster } from '#lib/video-editor/shapes/render.ts';
 	import {
 		requestTextFonts,
@@ -246,7 +247,23 @@
 		})
 	);
 	const resolved = $derived({
-		...baseResolved,
+		...(item.callout
+			? demoFrame(baseResolved, {
+					width: canvasWidth,
+					height: canvasHeight,
+					fps: timelineStore.fps,
+					frame: visualFrame,
+					items: timelineStore.items,
+					resolve: (i) =>
+						resolveAnimatedItemAt(i, visualFrame, {
+							fps: timelineStore.fps,
+							frameWidth: canvasWidth,
+							frameHeight: canvasHeight,
+							itemById: timelineStore.itemById,
+							items: timelineStore.items
+						})
+				})
+			: baseResolved),
 		crop: overrideCrop ?? baseResolved.crop,
 		text: overrideText ?? baseResolved.text,
 		textSpans:
@@ -719,6 +736,7 @@
 			activeSubtitle?.id,
 			activeSubtitle?.words?.length,
 			visualFrame,
+			resolved.callout,
 			resolved.shapeType,
 			resolved.fillColor,
 			resolved.fillEnabled,
@@ -943,6 +961,7 @@
 					backgroundColor: composition.backgroundColor ?? '#000000'
 				},
 				timeline: {
+					pointerTracks: composition.pointerTracks,
 					items: compositionItems,
 					tracks: composition.tracks,
 					transitions: composition.transitions,

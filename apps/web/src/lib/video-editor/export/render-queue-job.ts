@@ -59,6 +59,9 @@ function captureRenderSnapshot(
 		backgroundColor: project.metadata.backgroundColor,
 		tracks: cloneTimeline([...tracks]),
 		items: cloneTimeline([...items]),
+		pointerTracks: project.timeline?.pointerTracks
+			? cloneTimeline(project.timeline.pointerTracks)
+			: undefined,
 		transitions: cloneTimeline([...transitions]),
 		compositions: cloneTimeline([...compositions]),
 		masterVolumeDb,
@@ -190,6 +193,7 @@ export function projectForRenderJob(job: RenderQueueJob): Project {
 			items: snapshot.items,
 			transitions: snapshot.transitions,
 			compositions: snapshot.compositions,
+			pointerTracks: snapshot.pointerTracks,
 			masterVolumeDb: snapshot.masterVolumeDb ?? 0,
 			masterMuted: snapshot.masterMuted ?? false,
 			busAudioEq: snapshot.busAudioEq

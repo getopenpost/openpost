@@ -1,5 +1,6 @@
 /** Timeline item edits ported from FreeCut (MIT), item-actions.ts and split-actions.ts. */
 
+import { m } from '#lib/paraglide/messages.js';
 import { sliceClipFades } from '../../media/clip-fades';
 import type {
 	EasingType,
@@ -159,17 +160,32 @@ export function addTransformController(label: string): string {
 	});
 }
 
-const SHAPE_LABELS = {
-	rectangle: 'Rectangle',
-	circle: 'Circle',
-	triangle: 'Triangle',
-	ellipse: 'Ellipse',
-	star: 'Star',
-	polygon: 'Polygon',
-	heart: 'Heart',
-	path: 'Path'
-} satisfies Record<ShapeType, string>;
-
+function shapeLabel(type: ShapeType) {
+	switch (type) {
+		case 'arrow':
+			return m.video_editor_transition_shape_arrow();
+		case 'highlight':
+			return m.demo_highlight();
+		case 'spotlight':
+			return m.demo_spotlight();
+		case 'rectangle':
+			return m.common_rectangle();
+		case 'circle':
+			return m.common_circle();
+		case 'triangle':
+			return m.video_editor_shape_primitive_triangle();
+		case 'ellipse':
+			return m.common_ellipse();
+		case 'star':
+			return m.video_editor_shape_primitive_star();
+		case 'polygon':
+			return m.video_editor_shape_primitive_polygon();
+		case 'heart':
+			return m.video_editor_shape_primitive_heart();
+		case 'path':
+			return m.video_editor_path_pen_mode();
+	}
+}
 export interface AddShapeItemStyle {
 	fillType?: TimelineItem['fillType'];
 	fillColor?: string;
@@ -181,7 +197,7 @@ export interface AddShapeItemStyle {
 
 export function addShapeItem(
 	shapeType: ShapeType,
-	label = SHAPE_LABELS[shapeType],
+	label: string = shapeLabel(shapeType),
 	style: AddShapeItemStyle = {},
 	placement: VisualPlacement = {}
 ): string {
@@ -200,9 +216,9 @@ export function addShapeItem(
 			gradientStartColor: style.gradientStartColor,
 			gradientEndColor: style.gradientEndColor,
 			gradientAngle: style.gradientAngle,
-			fillEnabled: shapeType !== 'path',
-			strokeColor: '#ffffff',
-			strokeEnabled: shapeType === 'path',
+			fillEnabled: shapeType !== 'path' && shapeType !== 'highlight',
+			strokeColor: shapeType === 'highlight' ? '#f97316' : '#ffffff',
+			strokeEnabled: shapeType === 'path' || shapeType === 'highlight',
 			strokeWidth: 8,
 			shapePoints: shapeType === 'star' ? 5 : shapeType === 'polygon' ? 6 : undefined,
 			shapeInnerRadius: shapeType === 'star' ? 0.5 : undefined,

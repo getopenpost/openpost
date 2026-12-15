@@ -27,6 +27,8 @@
 	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';
 	import { registerCommandProvider } from '#lib/components/command-palette/palette-store.svelte.ts';
 	import { createVideoEditorCommandProvider } from '#lib/components/command-palette/video-editor-commands.ts';
+	import { demoCommands } from '#lib/video-editor/commands/demo-commands.ts';
+	import { cancelActivity, demoSession } from '#lib/video-editor/demo/session.svelte.ts';
 	import { timelineCommands } from '#lib/video-editor/commands/timeline-commands.ts';
 	import { cutCommands } from '#lib/video-editor/commands/cut-commands.ts';
 	import { speechCommands } from '#lib/video-editor/commands/speech-commands.ts';
@@ -181,6 +183,7 @@
 			editorCommands.register([
 				...createShellCommands(shell),
 				...timelineCommands,
+				...demoCommands,
 				...cutCommands,
 				...speechCommands,
 				...inspectorCommands,
@@ -191,6 +194,8 @@
 			])
 		);
 		return () => {
+			cancelActivity();
+			demoSession.target = null;
 			unregister();
 			editorCommands.setPresenter(null);
 		};

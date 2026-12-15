@@ -10,6 +10,9 @@ export const GENERATED_ITEM_DRAG_MIME = 'application/x-openpost-generated-item-v
 
 const GENERATED_ITEM_DRAG_VERSION = 1;
 const SHAPE_TYPES = [
+	'arrow',
+	'highlight',
+	'spotlight',
 	'rectangle',
 	'circle',
 	'triangle',

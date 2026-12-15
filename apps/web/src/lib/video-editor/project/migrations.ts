@@ -13,7 +13,7 @@ import { migrateProjectEasings } from './easing-migration';
 import { bakeLiveMotion } from './legacy-live-motion/bake';
 import type { LegacyLiveMotionItem } from './legacy-live-motion/types';
 
-export const CURRENT_SCHEMA_VERSION = 16;
+export const CURRENT_SCHEMA_VERSION = 17;
 
 export interface ProjectMigration {
 	version: number;
@@ -510,6 +510,14 @@ const PROJECT_MIGRATIONS: ReadonlyMap<number, ProjectMigration> = new Map([
 			description:
 				'Open Motion compositions as nested sequences and bake live motion into keyframes',
 			migrate: (project) => bakeProjectLiveMotion(openCompositionsAsSequences(project))
+		}
+	],
+	[
+		17,
+		{
+			version: 17,
+			description: 'Support optional screen focus, pointer tracks and callouts',
+			migrate: (project) => project
 		}
 	]
 ]);

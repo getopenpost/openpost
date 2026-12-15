@@ -1,4 +1,8 @@
 <script lang="ts">
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { editorCommands } from '../commands/registry.ts';
+	import { demoLayout, demoLayouts, roles } from '../demo/demo-layout.ts';
+	import { mediaPool } from '../media/pool.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
@@ -72,7 +76,33 @@
 	const eligibleIds = $derived(eligibleBentoItemIds(itemIds));
 	const itemsById = $derived(timelineStore.itemById);
 	const config = $derived.by(resolveConfig);
+	let shrink = $state(true);
+	const demo = $derived(demoLayouts.find((key) => selectedKey === 'demo:' + key));
+	const pair = $derived(
+		roles(
+			timelineStore.items.filter((i) => eligibleIds.includes(i.id)),
+			(i) => (i.mediaId ? mediaPool.get(i.mediaId)?.capture?.kind : undefined)
+		)
+	);
+	const labels = [
+		m.demo_clean,
+		m.demo_pad,
+		m.demo_pair,
+		m.demo_round,
+		m.demo_split,
+		m.demo_portrait
+	];
+	const portrait = $derived(demo?.startsWith('portrait') && canvasWidth >= canvasHeight);
+	const width = $derived(portrait ? canvasHeight : canvasWidth);
+	const height = $derived(portrait ? Math.round((width * 16) / 9) : canvasHeight);
 	const previewTransforms = $derived.by(() => {
+		if (demo && pair.screen)
+			return new Map(
+				demoLayout(demo, width, height, pair.screen, pair.camera, shrink).map((u) => [
+					u.id,
+					u.patch.transform!
+				])
+			);
 		const representatives = chainOrder.flatMap((chain) => {
 			const item = itemsById.get(chain[0] ?? '');
 			return item ? [{ id: item.id, ...bentoSourceSize(item, canvasWidth, canvasHeight) }] : [];
@@ -169,7 +199,19 @@
 		if (selectedKey === `custom:${id}`) selectedKey = 'builtin:auto';
 	}
 
-	function applyLayout(): void {
+	async function applyLayout() {
+		if (demo) {
+			const result = await editorCommands.invoke('demo.layout', {
+				preset: demo,
+				itemIds: eligibleIds,
+				shrink
+			});
+			if (result.ok) {
+				onapplied(eligibleIds);
+				open = false;
+			}
+			return;
+		}
 		const applied = applyBentoLayout({
 			itemIds: eligibleIds,
 			canvasWidth,
@@ -185,10 +227,9 @@
 	function previewStyle(id: string): string {
 		const transform = previewTransforms.get(id);
 		if (!transform?.width || !transform.height) return 'display:none';
-		const left = ((canvasWidth / 2 + (transform.x ?? 0) - transform.width / 2) / canvasWidth) * 100;
-		const top =
-			((canvasHeight / 2 + (transform.y ?? 0) - transform.height / 2) / canvasHeight) * 100;
-		return `left:${left}%;top:${top}%;width:${(transform.width / canvasWidth) * 100}%;height:${(transform.height / canvasHeight) * 100}%`;
+		const left = ((width / 2 + (transform.x ?? 0) - transform.width / 2) / width) * 100;
+		const top = ((height / 2 + (transform.y ?? 0) - transform.height / 2) / height) * 100;
+		return `left:${left}%;top:${top}%;width:${(transform.width / width) * 100}%;height:${(transform.height / height) * 100}%`;
 	}
 </script>
 
@@ -204,6 +245,26 @@
 		</Dialog.Header>
 
 		<div class="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+			{#if pair.screen}
+				<h3 class="text-xs font-medium">{m.demo_layout()}</h3>
+				<div class="flex flex-wrap gap-1">
+					{#each demoLayouts as key, index (key)}
+						{#if pair.camera || !['screen-camera', 'round-camera', 'portrait-split'].includes(key)}
+							<Button
+								size="sm"
+								variant={demo === key ? 'secondary' : 'outline'}
+								aria-pressed={demo === key}
+								onclick={() => (selectedKey = 'demo:' + key)}>{labels[index]()}</Button
+							>
+						{/if}
+					{/each}
+				</div>
+				{#if pair.camera && (demo === 'round-camera' || demo === 'screen-camera')}
+					<label class="flex min-h-11 items-center gap-2 text-xs"
+						><Checkbox bind:checked={shrink} />{m.demo_shrink()}</label
+					>
+				{/if}
+			{/if}
 			<div class="flex flex-wrap gap-1.5" role="group" aria-label={m.video_editor_bento_title()}>
 				{#each builtIns as preset (preset.id)}
 					<button
@@ -242,7 +303,7 @@
 			<div
 				class="editor-protected-surface relative mx-auto w-full max-w-xl overflow-hidden rounded-lg border border-[var(--canvas-grid)] bg-[var(--canvas-pasteboard)]"
 				data-editor-protected="bento-layout-preview"
-				style={`aspect-ratio:${Math.max(1, canvasWidth)}/${Math.max(1, canvasHeight)}`}
+				style={`aspect-ratio:${Math.max(1, width)}/${Math.max(1, height)}`}
 				role="group"
 				aria-label={m.video_editor_bento_preview()}
 			>
@@ -267,51 +328,52 @@
 				{/each}
 			</div>
 
-			<div class="grid gap-2 sm:grid-cols-[1fr_auto]">
-				<section class="rounded-lg border border-border p-2" aria-labelledby="bento-order-title">
-					<h3 id="bento-order-title" class="text-xs font-medium">
-						{m.video_editor_bento_order()}
-					</h3>
-					<div class="mt-2 grid gap-1 sm:grid-cols-2">
-						{#each chainOrder as chain, index (chain[0])}
-							<div class="flex min-w-0 items-center gap-1 rounded bg-muted p-1 ps-2">
-								<span class="min-w-0 flex-1 truncate text-xs">{index + 1}. {chainName(chain)}</span>
-								<button
-									type="button"
-									class="flex size-[22px] items-center justify-center rounded hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-30 [@media(pointer:coarse)]:size-11"
-									disabled={index === 0}
-									aria-label={m.video_editor_bento_move_earlier({ name: chainName(chain) })}
-									onclick={() => moveChain(index, index - 1)}
-								>
-									<ThemeIcon role="chevron-up" class="size-3.5" />
-								</button>
-								<button
-									type="button"
-									class="flex size-[22px] items-center justify-center rounded hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-30 [@media(pointer:coarse)]:size-11"
-									disabled={index === chainOrder.length - 1}
-									aria-label={m.video_editor_bento_move_later({ name: chainName(chain) })}
-									onclick={() => moveChain(index, index + 1)}
-								>
-									<ThemeIcon role="chevron-down" class="size-3.5" />
-								</button>
-							</div>
-						{/each}
+			{#if !demo}<div class="grid gap-2 sm:grid-cols-[1fr_auto]">
+					<section class="rounded-lg border border-border p-2" aria-labelledby="bento-order-title">
+						<h3 id="bento-order-title" class="text-xs font-medium">
+							{m.video_editor_bento_order()}
+						</h3>
+						<div class="mt-2 grid gap-1 sm:grid-cols-2">
+							{#each chainOrder as chain, index (chain[0])}
+								<div class="flex min-w-0 items-center gap-1 rounded bg-muted p-1 ps-2">
+									<span class="min-w-0 flex-1 truncate text-xs"
+										>{index + 1}. {chainName(chain)}</span
+									>
+									<button
+										type="button"
+										class="flex size-[22px] items-center justify-center rounded hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-30 [@media(pointer:coarse)]:size-11"
+										disabled={index === 0}
+										aria-label={m.video_editor_bento_move_earlier({ name: chainName(chain) })}
+										onclick={() => moveChain(index, index - 1)}
+									>
+										<ThemeIcon role="chevron-up" class="size-3.5" />
+									</button>
+									<button
+										type="button"
+										class="flex size-[22px] items-center justify-center rounded hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-30 [@media(pointer:coarse)]:size-11"
+										disabled={index === chainOrder.length - 1}
+										aria-label={m.video_editor_bento_move_later({ name: chainName(chain) })}
+										onclick={() => moveChain(index, index + 1)}
+									>
+										<ThemeIcon role="chevron-down" class="size-3.5" />
+									</button>
+								</div>
+							{/each}
+						</div>
+					</section>
+
+					<div class="grid grid-cols-2 content-start gap-2 sm:w-48">
+						<label class="space-y-1 text-xs">
+							<span class="text-[var(--video-editor-muted)]">{m.video_editor_bento_gap()}</span>
+							<Input type="number" min="0" max="500" bind:value={gap} class="h-[25px]" />
+						</label>
+						<label class="space-y-1 text-xs">
+							<span class="text-[var(--video-editor-muted)]">{m.video_editor_bento_padding()}</span>
+							<Input type="number" min="0" max="500" bind:value={padding} class="h-[25px]" />
+						</label>
 					</div>
-				</section>
-
-				<div class="grid grid-cols-2 content-start gap-2 sm:w-48">
-					<label class="space-y-1 text-xs">
-						<span class="text-[var(--video-editor-muted)]">{m.video_editor_bento_gap()}</span>
-						<Input type="number" min="0" max="500" bind:value={gap} class="h-[25px]" />
-					</label>
-					<label class="space-y-1 text-xs">
-						<span class="text-[var(--video-editor-muted)]">{m.video_editor_bento_padding()}</span>
-						<Input type="number" min="0" max="500" bind:value={padding} class="h-[25px]" />
-					</label>
 				</div>
-			</div>
-
-			{#if savingPreset}
+			{/if}{#if savingPreset && !demo}
 				<div
 					class="flex flex-col gap-2 rounded-lg border border-border p-3 sm:flex-row sm:items-end"
 				>
@@ -337,7 +399,12 @@
 		<Dialog.Footer
 			class="flex-row justify-between border-t border-border px-3 py-2 sm:justify-between"
 		>
-			<Button variant="ghost" size="sm" onclick={() => (savingPreset = !savingPreset)}>
+			<Button
+				disabled={!!demo}
+				variant="ghost"
+				size="sm"
+				onclick={() => (savingPreset = !savingPreset)}
+			>
 				{m.video_editor_bento_new_preset()}
 			</Button>
 			<p class="text-[11px] leading-5 text-muted-foreground">
@@ -347,7 +414,7 @@
 				<Button variant="ghost" onclick={() => (open = false)}>
 					{m.common_cancel()}
 				</Button>
-				<Button disabled={eligibleIds.length < 2} onclick={applyLayout}>
+				<Button disabled={!demo && eligibleIds.length < 2} onclick={applyLayout}>
 					{m.video_editor_bento_apply()}
 				</Button>
 			</div>

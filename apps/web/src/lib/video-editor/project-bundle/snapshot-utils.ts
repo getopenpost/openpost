@@ -8,6 +8,7 @@ import {
 } from './snapshot-types';
 import { TIMELINE_ITEM_KINDS } from '../project/types';
 
+import { pointerTracksSchema, checkPointerBudget } from '../demo/cursor-import.ts';
 const nonNegativeNumber = z.number().finite().nonnegative();
 const positiveNumber = z.number().finite().positive();
 const shortText = z.string().max(4_096);
@@ -60,6 +61,7 @@ const markerSchema = z.looseObject({
 });
 
 const compositionSchema = z.looseObject({
+	pointerTracks: pointerTracksSchema.optional(),
 	id: requiredText,
 	name: shortText,
 	items: collection(itemSchema),
@@ -73,6 +75,7 @@ const compositionSchema = z.looseObject({
 });
 
 const timelineSchema = z.looseObject({
+	pointerTracks: pointerTracksSchema.optional(),
 	tracks: collection(trackSchema),
 	items: collection(itemSchema),
 	markers: collection(markerSchema).optional(),
@@ -131,6 +134,15 @@ export function validateProjectSnapshot(
 				return `${path}${issue.message}`;
 			})
 		};
+	}
+	const timeline = result.data.project.timeline;
+	try {
+		checkPointerBudget([
+			...(timeline?.pointerTracks ?? []),
+			...(timeline?.compositions?.flatMap((c) => c.pointerTracks ?? []) ?? [])
+		]);
+	} catch {
+		return { errors: ['Pointer tracks exceed project budget'] };
 	}
 	// SAFETY: Zod validated the stored project and media boundary while loose objects preserved typed optional fields.
 	return { snapshot: result.data as ProjectSnapshot, errors: [] };

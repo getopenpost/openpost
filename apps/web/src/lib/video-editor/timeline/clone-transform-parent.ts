@@ -1,3 +1,4 @@
+import { remapScreen } from '../demo/demo-layout.ts';
 import type { TimelineItem } from '../project/types';
 
 /**
@@ -7,9 +8,11 @@ import type { TimelineItem } from '../project/types';
 export function cloneTransformParent(
 	item: TimelineItem,
 	duplicatedItemIdMap: ReadonlyMap<string, string>
-): Pick<TimelineItem, 'transformParent'> {
-	if (!item.transformParent) return {};
+): Partial<TimelineItem> {
+	const refs = remapScreen(item, duplicatedItemIdMap);
+	if (!item.transformParent) return refs;
 	return {
+		...refs,
 		transformParent: {
 			...item.transformParent,
 			parentItemId: item.transformParent.parentItemId

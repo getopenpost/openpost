@@ -51,6 +51,7 @@
 	import { videoTimerPresets } from '#lib/video-editor/timers/presets.ts';
 	import type { TimerSettings } from '#lib/video-editor/timers/timer.ts';
 	import { addBackgroundItem } from '#lib/video-editor/timeline/actions/backgrounds.ts';
+	import { editorCommands } from '../commands/registry.ts';
 	import { addShapeItem } from '#lib/video-editor/timeline/actions/items.ts';
 	import { insertMediaAtFrame } from '#lib/video-editor/timeline/actions/insert-media.ts';
 	import {
@@ -371,7 +372,11 @@
 	async function activate(item: ElementItem): Promise<void> {
 		switch (item.kind) {
 			case 'shape':
-				oninserted(addShapeItem(item.shape.type, item.shape.label(), item.shape.style));
+				if (['arrow', 'highlight', 'spotlight'].includes(item.shape.type)) {
+					const result = await editorCommands.invoke('callout.add', { type: item.shape.type });
+					if (result.ok && 'itemId' in result && timelineStore.itemById.has(String(result.itemId)))
+						oninserted(String(result.itemId));
+				} else oninserted(addShapeItem(item.shape.type, item.shape.label(), item.shape.style));
 				return;
 			case 'background':
 				oninserted(addBackgroundItem(item.presetId));
@@ -461,7 +466,9 @@
 				<svg viewBox="0 0 24 24" class="size-7">
 					<path
 						d={item.shape.path}
-						class={item.shape.type === 'path' ? 'shape-outline' : 'shape-fill'}
+						class={item.shape.type === 'path' || item.shape.type === 'highlight'
+							? 'shape-outline'
+							: 'shape-fill'}
 						stroke-width="1"
 						stroke-linejoin="round"
 					/>

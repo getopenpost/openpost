@@ -43,6 +43,7 @@ import {
 	type AnimatedItemMotionContext
 } from '../timeline/animated-properties';
 import { scaleItemForCanvas } from './render-geometry';
+import { demoFrame } from '../demo/demo-frame.ts';
 import { ItemRasterizer } from './item-rasterizer';
 import { animatedFrameIndexForItem, isAnimatedImageMedia } from './animated-image-plan';
 import { animatedImageCache } from './animated-image-client';
@@ -384,6 +385,7 @@ export class TimelineFrameRenderer {
 			{
 				width: this.width,
 				height: this.height,
+				preserveSource: item.demo?.role === 'screen',
 				reverse: item.isReversed
 			}
 		);
@@ -519,6 +521,7 @@ export class TimelineFrameRenderer {
 							backgroundColor: composition.backgroundColor ?? '#000000'
 						},
 						timeline: {
+							pointerTracks: composition.pointerTracks,
 							items: compositionItems,
 							tracks: composition.tracks,
 							transitions: composition.transitions,
@@ -693,7 +696,7 @@ export class TimelineFrameRenderer {
 			item: TimelineItem
 		): Promise<StackTransitionParticipant | null> => {
 			const animatedItem = resolveAnimatedItemAt(item, frame, this.motionContext);
-			const resolvedItem = scaleItemForCanvas(
+			const scaled = scaleItemForCanvas(
 				{
 					...animatedItem,
 					effects: effectsForItemAtFrame(
@@ -706,6 +709,20 @@ export class TimelineFrameRenderer {
 				this.width / this.project.metadata.width,
 				this.height / this.project.metadata.height
 			);
+			const resolvedItem = demoFrame(scaled, {
+				width: this.width,
+				height: this.height,
+				fps: this.fps,
+				frame,
+				tracks: this.project.timeline?.pointerTracks,
+				items: this.orderedItems,
+				resolve: (i) =>
+					scaleItemForCanvas(
+						resolveAnimatedItemAt(i, frame, this.motionContext),
+						this.width / this.project.metadata.width,
+						this.height / this.project.metadata.height
+					)
+			});
 			const source = await this.sourceForItem(resolvedItem, item, frame, animatedFrames);
 			if (!source && resolvedItem.type !== 'background') return null;
 			return {

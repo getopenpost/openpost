@@ -11,7 +11,7 @@ import { isTrackEffectivelyLocked } from '../utils/track-groups';
 import { setAnimatedProperties } from './keyframes';
 import { ensureOpenTrackForRange } from './track-placement';
 
-export type ReframeMode = 'fit' | 'fill' | 'fit-blur';
+export type ReframeMode = 'fit' | 'fill' | 'fit-blur' | 'follow-focus';
 
 const BLUR_BACKDROP_RADIUS = 28;
 const BLUR_BACKDROP_SAMPLES = 16;
@@ -42,6 +42,14 @@ function reframeBox(size: ReframeSize, frame: ReframeSize, mode: 'fit' | 'fill')
 }
 
 /** Photos and videos a reframe can act on: the given ones, or every one on the timeline. */
+export function canFollow(item: TimelineItem) {
+	return (
+		item.type === 'video' &&
+		item.demo?.role !== 'camera' &&
+		(item.demo?.role === 'screen' ||
+			(!!item.mediaId && mediaPool.get(item.mediaId)?.capture?.kind === 'screen'))
+	);
+}
 export function reframeTargets(itemIds?: readonly string[]): TimelineItem[] {
 	const wanted = itemIds ? new Set(itemIds) : null;
 	return timelineStore.items.filter(
@@ -82,6 +90,9 @@ function addBlurredBackdrop(item: TimelineItem, size: ReframeSize, frame: Refram
 		trackId: backdropTrack.id,
 		label: `${item.label} (blur)`,
 		linkedGroupId: undefined,
+		demo: undefined,
+		clipShadow: undefined,
+		callout: undefined,
 		audioDetached: true,
 		volume: -60,
 		audioDucking: undefined,
@@ -124,12 +135,30 @@ export function reframeItems(mode: ReframeMode, itemIds?: readonly string[]): nu
 	execute('REFRAME_CLIPS', () => {
 		for (const item of targets) {
 			const size = reframeSourceSize(item)!;
-			const box = reframeBox(size, frame, mode === 'fill' ? 'fill' : 'fit');
+			const follow = mode === 'follow-focus';
+			if (follow && !canFollow(item)) continue;
+			if (follow || item.demo?.role === 'screen') {
+				timelineStore._updateItems([
+					{
+						id: item.id,
+						patch: {
+							demo: {
+								...(item.demo?.role === 'screen' ? item.demo : undefined),
+								role: 'screen',
+								framing: follow ? 'follow-focus' : 'fit'
+							},
+							sourceWidth: size.width,
+							sourceHeight: size.height
+						}
+					}
+				]);
+			}
+			const box = follow ? frame : reframeBox(size, frame, mode === 'fill' ? 'fill' : 'fit');
 			const moved = setAnimatedProperties(item.id, item.from, { x: 0, y: 0, ...box }, () => false);
 			if (mode === 'fit-blur' && !blurredBackdropOf(item)) {
 				addBlurredBackdrop(item, size, frame);
 				changed += 1;
-			} else if (moved) {
+			} else if (moved || follow || item.demo?.role === 'screen') {
 				changed += 1;
 			}
 		}

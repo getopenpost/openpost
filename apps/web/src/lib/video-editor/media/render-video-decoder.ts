@@ -20,6 +20,7 @@ const MAX_REVERSE_CACHE_FRAMES = 30;
 interface DecoderOptions {
 	width: number;
 	height: number;
+	preserveSource?: boolean;
 	reverse?: boolean;
 }
 
@@ -59,7 +60,10 @@ export class ResilientVideoFrameDecoder {
 						1,
 						Math.min(
 							MAX_REVERSE_CACHE_FRAMES,
-							Math.floor(REVERSE_CACHE_BYTES / (options.width * options.height * 4))
+							Math.floor(
+								REVERSE_CACHE_BYTES /
+									((options.preserveSource ? 3840 * 3840 : options.width * options.height) * 4)
+							)
 						)
 					)
 				: 0;
@@ -160,11 +164,13 @@ export class ResilientVideoFrameDecoder {
 	private async renderSample(sample: VideoSample): Promise<RenderedVideoFrame> {
 		// Decode a bounded source image, not a project-sized letterboxed canvas. The compositor
 		// owns placement and crop; padding here would be stretched into the clip's transform.
-		const scale = Math.min(
-			1,
-			this.options.width / sample.displayWidth,
-			this.options.height / sample.displayHeight
-		);
+		const scale = this.options.preserveSource
+			? Math.min(1, 3840 / Math.max(sample.displayWidth, sample.displayHeight))
+			: Math.min(
+					1,
+					this.options.width / sample.displayWidth,
+					this.options.height / sample.displayHeight
+				);
 		const width = Math.max(1, Math.round(sample.displayWidth * scale));
 		const height = Math.max(1, Math.round(sample.displayHeight * scale));
 		const transformed = await sample.transform({

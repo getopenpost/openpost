@@ -179,6 +179,7 @@ function normalizeShapeStrokeStyle(item: TimelineItem): TimelineItem {
 	return changed ? { ...item, ...patch } : item;
 }
 
+import { checkPointerBudget, pointerTracksSchema } from '../demo/cursor-import.ts';
 export function normalizeProject(project: Project): NormalizedProject {
 	const warnings: ProjectWarning[] = [];
 	let shapeStylesRepaired = false;
@@ -199,6 +200,10 @@ export function normalizeProject(project: Project): NormalizedProject {
 			return normalizeItemKeyframeOrder(normalized);
 		});
 	const timeline = project.timeline ?? createEmptyTimeline();
+	const tracks = [timeline, ...(timeline.compositions ?? [])].flatMap((t) =>
+		t.pointerTracks ? pointerTracksSchema.parse(t.pointerTracks) : []
+	);
+	if (tracks.length) checkPointerBudget(tracks);
 	if (!project.timeline) {
 		warnings.push({
 			code: 'TIMELINE_MISSING',

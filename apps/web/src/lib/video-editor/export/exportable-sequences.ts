@@ -35,7 +35,7 @@ function liveTimeline(snapshot: TimelineSnapshot): ProjectTimeline {
 		outPoint: snapshot.outPoint ?? undefined,
 		currentFrame: snapshot.currentFrame,
 		scrollPosition: snapshot.scrollPosition,
-		pointerTracks: snapshot.pointerTracks,
+		pointerTracks: copy(snapshot.pointerTracks ?? []),
 		masterVolumeDb: snapshot.masterVolumeDb,
 		masterMuted: snapshot.masterMuted,
 		busAudioEq: copy(snapshot.busAudioEq)
@@ -148,7 +148,7 @@ export function createExportableSequences(
 				markers: copy(composition.markers ?? []),
 				inPoint: composition.inPoint ?? undefined,
 				outPoint: composition.outPoint ?? undefined,
-				pointerTracks: composition.pointerTracks,
+				pointerTracks: copy(composition.pointerTracks ?? []),
 				masterVolumeDb: composition.masterVolumeDb,
 				masterMuted: composition.masterMuted,
 				busAudioEq: copy(composition.busAudioEq)

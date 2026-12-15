@@ -108,7 +108,7 @@ func (s *Service) persistWebhookComment(ctx context.Context, account models.Soci
 		if len(normalized) == 0 {
 			return nil
 		}
-		item, isNew, err := persistEngagementComment(ctx, tx, models.Rendition{}, account, normalized[0], s.now())
+		item, isNew, err := s.persistEngagementComment(ctx, tx, models.Rendition{}, account, normalized[0], s.now())
 		if err != nil {
 			return err
 		}
@@ -121,7 +121,7 @@ func (s *Service) persistWebhookComment(ctx context.Context, account models.Soci
 			return err
 		}
 		item.SubjectJSON = string(raw)
-		if err := saveEngagementItem(ctx, tx, item); err != nil {
+		if err := s.saveEngagementItem(ctx, tx, item); err != nil {
 			return err
 		}
 		if isNew && s.notifications != nil {

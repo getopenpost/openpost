@@ -2790,6 +2790,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/engagement/triage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get comment triage settings for this Workspace */
+        get: operations["get-comment-triage"];
+        /** Enable or disable triage for new public comments in this Workspace */
+        put: operations["set-comment-triage"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/engagement/{id}/automation": {
         parameters: {
             query?: never;
@@ -2852,6 +2870,23 @@ export interface paths {
         put?: never;
         /** Queue a reply or moderation action */
         post: operations["queue-engagement-action"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/engagement/{item_id}/triage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Dismiss or restore comment labels or a suspected spam flag */
+        put: operations["dismiss-comment-triage"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9051,6 +9086,12 @@ export interface components {
             rendition_id: string;
             text: string;
         };
+        CommentTriage: {
+            /** @enum {string} */
+            intent?: "lead" | "question" | "support" | "feedback" | "praise" | "other";
+            needs_reply: boolean;
+            suspected_spam: boolean;
+        };
         CommitPublicationBuildOutputBody: {
             /**
              * Format: uri
@@ -10581,6 +10622,18 @@ export interface components {
             model: string;
             opportunities: components["schemas"]["Opportunity"][] | null;
         };
+        DismissCommentTriageInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/DismissCommentTriageInputBody.json
+             */
+            readonly $schema?: string;
+            dismissed: boolean;
+            /** @enum {string} */
+            field: "spam" | "labels";
+            workspace_id: string;
+        };
         DismissGrowthInputBody: {
             /**
              * Format: uri
@@ -10944,6 +10997,7 @@ export interface components {
             reply_operation_state?: string;
             social_account_id: string;
             subject?: components["schemas"]["EngagementSubject"];
+            triage?: components["schemas"]["CommentTriage"];
             /** Format: date-time */
             updated_at: string;
             workspace_id: string;
@@ -10960,6 +11014,7 @@ export interface components {
             sync_states: components["schemas"]["EngagementSyncState"][] | null;
             /** Format: int64 */
             total: number;
+            triage_enabled?: boolean;
         };
         EngagementSubject: {
             kind: string;
@@ -11452,6 +11507,16 @@ export interface components {
             client_version: string;
             expires_at: string;
             requested_scopes: string;
+        };
+        GetCommentTriageOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/GetCommentTriageOutputBody.json
+             */
+            readonly $schema?: string;
+            available: boolean;
+            enabled: boolean;
         };
         GetMediaStorageOutputBody: {
             /**
@@ -13049,6 +13114,8 @@ export interface components {
             publication_id?: string;
             /** @description Limit to items whose text or author matches, as in list-engagement */
             search?: string;
+            /** @enum {string} */
+            triage_filter?: "needs_reply" | "leads" | "questions" | "support" | "suspected_spam";
             workspace_id: string;
         };
         MarkEngagementReadOutputBody: {
@@ -17188,6 +17255,16 @@ export interface components {
             project_name: string;
             revision: string;
             storage: string;
+            workspace_id: string;
+        };
+        SetCommentTriageInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/SetCommentTriageInputBody.json
+             */
+            readonly $schema?: string;
+            enabled: boolean;
             workspace_id: string;
         };
         SetConversationStateInputBody: {
@@ -30418,6 +30495,7 @@ export interface operations {
                 /** @description Match comment, mention or review text and author name or handle, ignoring case */
                 search?: string;
                 unread_only?: boolean;
+                triage_filter?: "needs_reply" | "leads" | "questions" | "support" | "suspected_spam";
                 /** @description Only items flagged for follow-up */
                 follow_up_only?: boolean;
                 archived?: boolean;
@@ -30600,6 +30678,122 @@ export interface operations {
             };
             /** @description Error */
             default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-comment-triage": {
+        parameters: {
+            query: {
+                workspace_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetCommentTriageOutputBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "set-comment-triage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCommentTriageInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30806,6 +31000,75 @@ export interface operations {
             };
             /** @description Error */
             default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "dismiss-comment-triage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissCommentTriageInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

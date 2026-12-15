@@ -733,10 +733,12 @@ func main() {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize OpenRouter text generator: %v", err)
 		}
 		if decisionConfig, enabled := openRouterDecisionConfig(cfg); enabled {
-			decisionGenerator, err = ai.NewOpenRouter(decisionConfig)
+			evaluator, err := ai.NewOpenRouter(decisionConfig)
 			if err != nil {
 				fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize AI decisions: %v", err)
 			}
+			decisionGenerator = evaluator
+			engagementService.SetCommentTriage(evaluator, cfg.EffectiveDecisionModel())
 			log.Printf(
 				"AI decisions enabled with model %s provider %s zero_data_retention=%t",
 				cfg.EffectiveDecisionModel(),
@@ -957,6 +959,7 @@ func main() {
 			newLaneWorker(jobregistry.LaneInboxSend),
 			newLaneWorker(jobregistry.LanePlanning),
 			newLaneWorker(jobregistry.LaneMediaVerify),
+			newLaneWorker(jobregistry.LaneCommentTriage),
 		}
 		for _, laneWorker := range append(inboxWorkers{worker}, laneWorkers...) {
 			if err := laneWorker.ValidateExecutors(); err != nil {

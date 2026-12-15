@@ -18,8 +18,8 @@ import (
 // instance_encryption_key (0070), planning_runs (0077), publishing_connections (0079),
 // scratchpad_items, scratchpad_media and scratchpad_references (0083), plus four
 // management tables (0084), four analytics tables and the totals view (0085),
-// and decision_ai_calls (0090).
-const v8Tables = 228
+// decision_ai_calls (0090), and two comment triage tables (0091).
+const v8Tables = 230
 
 func appliedSchemaVersions(t *testing.T, db *bun.DB) []int64 {
 	t.Helper()

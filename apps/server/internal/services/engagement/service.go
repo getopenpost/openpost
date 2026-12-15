@@ -59,6 +59,7 @@ type FeatureGate interface {
 }
 
 type Service struct {
+	triage               commentTriage
 	ConnectionFeatures   platform.FeatureResolver
 	automationRunStopper func(context.Context, bun.Tx, string, []string) error
 	db                   *bun.DB
@@ -134,6 +135,8 @@ func (s *Service) ScheduleSweep(ctx context.Context, runAt time.Time) error {
 
 func (s *Service) HandleJob(ctx context.Context, jobType, payload string) error {
 	switch jobType {
+	case jobregistry.TypeEngagementCommentTriage:
+		return s.assessComment(ctx, payload)
 	case JobTypeSweep:
 		return s.handleSweep(ctx)
 	case JobTypeEngagementSync:
@@ -497,7 +500,7 @@ func (s *Service) persistXCommentPage(
 			return err
 		}
 		for _, comment := range normalized {
-			item, isNew, err := persistEngagementComment(ctx, tx, rendition, account, comment, now)
+			item, isNew, err := s.persistEngagementComment(ctx, tx, rendition, account, comment, now)
 			if err != nil {
 				return err
 			}
@@ -560,7 +563,7 @@ func (s *Service) persistEngagementComments(
 			return err
 		}
 		for _, comment := range normalized {
-			item, isNew, err := persistEngagementComment(ctx, tx, rendition, account, comment, now)
+			item, isNew, err := s.persistEngagementComment(ctx, tx, rendition, account, comment, now)
 			if err != nil {
 				return err
 			}
@@ -717,7 +720,7 @@ func reconcileOwnEngagementComment(
 	return nil
 }
 
-func persistEngagementComment(
+func (s *Service) persistEngagementComment(
 	ctx context.Context,
 	tx bun.Tx,
 	rendition models.Rendition,
@@ -742,7 +745,7 @@ func persistEngagementComment(
 		return models.EngagementItem{}, false, existingErr
 	}
 	item := engagementItemFromComment(rendition, account, existing, comment, now)
-	err := saveEngagementItem(ctx, tx, item)
+	err := s.saveEngagementItem(ctx, tx, item)
 	return item, !exists && !comment.IsOurs, err
 }
 
@@ -1395,6 +1398,7 @@ type Cursor struct {
 }
 
 type Query struct {
+	TriageFilter  string
 	Kind          string
 	WorkspaceID   string
 	Platform      string
@@ -1412,9 +1416,10 @@ type Query struct {
 }
 
 type Page struct {
-	Items      []models.EngagementItem
-	Total      int
-	NextCursor *Cursor
+	TriageEnabled bool
+	Items         []models.EngagementItem
+	Total         int
+	NextCursor    *Cursor
 }
 
 const engagementOccurredAtSQL = "COALESCE(remote_created_at, created_at)"
@@ -1463,7 +1468,11 @@ func (s *Service) listEngagement(ctx context.Context, input Query) (Page, error)
 	if err := s.hydrateEngagementProviderURLs(ctx, items); err != nil {
 		return Page{}, err
 	}
-	page := Page{Items: items, Total: int(count)}
+	enabled, err := s.triageEnabled(ctx, input.WorkspaceID)
+	if err != nil {
+		return Page{}, err
+	}
+	page := Page{Items: items, Total: int(count), TriageEnabled: enabled}
 	if hasMore && len(items) > 0 {
 		last := items[len(items)-1]
 		occurredAt := last.RemoteCreatedAt
@@ -1478,6 +1487,9 @@ func (s *Service) listEngagement(ctx context.Context, input Query) (Page, error)
 func (s *Service) hydrateEngagementProviderURLs(ctx context.Context, items []models.EngagementItem) error {
 	if len(items) == 0 {
 		return nil
+	}
+	if err := s.hydrateTriage(ctx, items); err != nil {
+		return err
 	}
 	hydration, err := s.loadEngagementHydrationContext(ctx, items)
 	if err != nil {
@@ -1630,6 +1642,9 @@ func (s *Service) resolveRenditionAccount(ctx context.Context, accountID string)
 
 func engagementFilters(query *bun.SelectQuery, input Query) *bun.SelectQuery {
 	query = query.Where("is_ours = ?", false)
+	if input.TriageFilter != "" {
+		query = filterTriage(query, input.TriageFilter)
+	}
 	if input.Kind != "" {
 		query = query.Where("kind = ?", input.Kind)
 	}
@@ -2139,7 +2154,7 @@ func boundedText(value string, limit int) string {
 	return textutil.TruncateRunes(value, limit)
 }
 
-func saveEngagementItem(ctx context.Context, tx bun.Tx, item models.EngagementItem) error {
+func (s *Service) saveEngagementItem(ctx context.Context, tx bun.Tx, item models.EngagementItem) error {
 	_, err := tx.NewInsert().Model(&item).
 		On("CONFLICT (social_account_id, remote_id) DO UPDATE").
 		Set("parent_remote_id = EXCLUDED.parent_remote_id").
@@ -2168,7 +2183,10 @@ func saveEngagementItem(ctx context.Context, tx bun.Tx, item models.EngagementIt
 		Set("remote_created_at = EXCLUDED.remote_created_at").
 		Set("last_seen_at = EXCLUDED.last_seen_at").
 		Set("updated_at = EXCLUDED.updated_at").
-		Exec(ctx)
+		Returning("id, created_at").Exec(ctx)
+	if err == nil {
+		err = s.enqueueCommentTriage(ctx, tx, item)
+	}
 	if err == nil {
 		err = appendEngagementChange(ctx, tx, item)
 	}

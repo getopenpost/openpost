@@ -52,3 +52,11 @@ A successful `engagement_sync` job means the collection outcome was saved. It do
 Inspect `sync_states` in `GET /api/v1/engagement?workspace_id=...` for each post's status, error code and next collection time. A successful provider read clears that post's error, including when no new replies exist. Other failed posts retain their state.
 
 Worker logs report failed collection with the rendition, account, platform, recovery status, stable provider code, and bounded subcode or trace ID when available. They never include provider response text, request URLs or credentials. Meta permission and expired-token codes require account recovery, even when Graph reports HTTP 400.
+
+## Public comment triage
+
+Workspace admins opt in under Settings → General → Inbox. The activation time gates both first collection and the provider timestamp when available. Disabling triage stops pending assessments and removes labels from view. Enabling it again starts a new window.
+
+Each worker process handles one `engagement_comment_triage` job at a time in a dedicated lane. Each Workspace can reserve 100 assessments per UTC day and 1,000 per UTC month. Reservations expire at midnight UTC and count toward the monthly limit even if the request fails. Toggling the setting preserves both counts. Inspect `decision_ai_calls` for feature `inbox_comment_triage` to see dispatched attempts. Jobs contain identifiers and a fingerprint, never the author or comment text.
+
+The decision provider receives only the public author name and comment text. The worker asks for intent, reply need and spam probability together. It flags suspected spam at 0.98 or higher. A correction applies to the item across edits. Neither assessment nor correction changes provider moderation, read status or notifications.

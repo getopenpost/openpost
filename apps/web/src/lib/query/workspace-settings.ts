@@ -8,6 +8,18 @@ type QueryTransport = Pick<typeof client, 'GET'>;
 
 function createWorkspaceSettingsQueryAPI(transport: QueryTransport): WorkspaceSettingsQueryAPI {
 	return {
+		async getCommentTriage(workspaceId, signal) {
+			const { data } = await queryGET({
+				signal,
+				fallback: m.settings_workspace_load_failed(),
+				request: (requestSignal) =>
+					transport.GET('/engagement/triage', {
+						params: { query: { workspace_id: workspaceId } },
+						signal: requestSignal
+					})
+			});
+			return data;
+		},
 		async getWorkspaceTeam(workspaceId, signal) {
 			const { data } = await queryGET({
 				signal,

@@ -1,8 +1,12 @@
 name: Product screenshots refresh
 
+# CI is the canonical screenshot renderer: local captures are never committed,
+# because macOS rasterization byte-drifts against this runner and floods the
+# weekly drift check with re-render noise. After a UI change, dispatch this
+# workflow or wait for the weekly cron; a human reviews and merges the PR.
+
 on:
   schedule:
-    # Weekly drift check; a human merges the resulting PR after review.
     - cron: "17 5 * * 1"
   workflow_dispatch:
 
@@ -151,7 +155,7 @@ jobs:
           remote_head="$(git ls-remote --heads origin "refs/heads/$branch" | cut -f1)"
           git push --force-with-lease="refs/heads/$branch:$remote_head" origin "$branch"
           # \140 is a backtick: literal markdown fences without tripping SC2016 (no expansion in single quotes).
-          body="$(printf 'Scheduled re-capture drifted on %s changed file(s).\n\nReview the images before merging; guides embed these shots directly.\n\n\140\140\140\n%s\n\140\140\140' "$count" "$files")"
+          body="$(printf 'Scheduled re-capture drifted on %s changed file(s), captured at %s.\n\nReview the images before merging; guides embed these shots directly. Expect only scenes whose UI really changed; a full-set diff means local captures were committed or the runner image changed.\n\n\140\140\140\n%s\n\140\140\140' "$count" "${GITHUB_SHA:0:10}" "$files")"
           body_file="$(mktemp)"
           trap 'rm -f "$body_file"' EXIT
           printf '%s\n' "$body" > "$body_file"

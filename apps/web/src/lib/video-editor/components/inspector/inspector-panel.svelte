@@ -37,6 +37,8 @@
 	import AnchorSection from './anchor-section.svelte';
 	import AppearanceSection from './appearance-section.svelte';
 	import AudioSection from './audio-section.svelte';
+	import FocusSection from './focus-section.svelte';
+	import CursorSection from './cursor-section.svelte';
 	import CropSection from './crop-section.svelte';
 	import EffectsSection from './effects-section.svelte';
 	import EqSection from './eq-section.svelte';
@@ -126,6 +128,7 @@
 			? inspectorSections(primary, {
 					items: selected,
 					sequenceItems: timelineStore.items,
+					captureKind: (i) => (i.mediaId ? mediaPool.get(i.mediaId)?.capture?.kind : undefined),
 					hasAudio
 				})
 			: []
@@ -201,6 +204,14 @@
 			<AudioDuckingPanel {items} {defaultOpen} {onedit} />
 		{:else if section.id === 'fade-shapes'}
 			<FadeShapesSection {items} {defaultOpen} {onedit} />
+		{:else if section.id === 'focus'}<FocusSection
+				item={items[0]}
+				defaultOpen={inspectorView.reveal?.id === 'focus'}
+			/>
+		{:else if section.id === 'cursor'}<CursorSection
+				item={items[0]}
+				defaultOpen={inspectorView.reveal?.id === 'cursor'}
+			/>
 		{:else if section.id === 'crop'}
 			<CropSection {items} {defaultOpen} {onedit} />
 		{:else if section.id === 'speed'}

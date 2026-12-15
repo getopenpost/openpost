@@ -9,6 +9,14 @@ import { migrateLegacyEasing, migrateProjectEasings } from './easing-migration';
 import { evaluateEasing } from '../timeline/easing';
 
 describe('project migration registry', () => {
+	it('opens v16 projects without adding demo state', () => {
+		const project = createBlankProject();
+		project.schemaVersion = 16;
+		const migrated = migrateProjectDocument(project).project;
+		expect(migrated.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+		expect(migrated.timeline?.pointerTracks).toBeUndefined();
+		expect(migrated.timeline?.items).toEqual(project.timeline?.items);
+	});
 	it('fails closed when a target version has no migration', () => {
 		expect(() => getMigrationsToApply(CURRENT_SCHEMA_VERSION, CURRENT_SCHEMA_VERSION + 1)).toThrow(
 			`Missing project migration for schema ${CURRENT_SCHEMA_VERSION + 1}`

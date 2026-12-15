@@ -7,6 +7,7 @@ import type { GpuRenderEffect } from '../effects/gpu/compositor';
 import { getGpuEffectDefaultParams } from '../effects/gpu/registry';
 import { isNonNormalBlend } from '../effects/gpu/blend-modes';
 import { blendImageData } from '../effects/gpu/cpu-blend';
+import { drawCursor } from '../demo/cursor-render.ts';
 import { mediaDrawGeometry, type MediaDrawGeometry } from './render-geometry';
 import { applyCropFeatherMask, hasCropFeather } from './crop-layout';
 import { transitionRegistry } from '../transitions';
@@ -123,7 +124,7 @@ function drawTransformedLayer(
 ): void {
 	const transform = item.transform ?? {};
 	const geometry = mediaDrawGeometry(item, sourceWidth, sourceHeight, canvasWidth, canvasHeight);
-	if (hasCropFeather(geometry.featherPixels)) {
+	if (geometry.pointer || hasCropFeather(geometry.featherPixels)) {
 		const width = Math.max(1, Math.ceil(geometry.drawWidth));
 		const height = Math.max(1, Math.ceil(geometry.drawHeight));
 		const localCanvas = acquireCanvas(width, height);
@@ -203,6 +204,7 @@ function drawMediaIntoLocalCanvas(
 		geometry.mediaRect.width,
 		geometry.mediaRect.height
 	);
+	if (geometry.pointer) drawCursor(context, geometry.pointer);
 	context.restore();
 	if (applyFeather) applyCropFeatherMask(context, geometry.viewportRect, geometry.featherPixels);
 }
@@ -661,7 +663,10 @@ export class CanvasStackCompositor {
 		const processed = this.renderGpuEffects(effectiveSource, item, time);
 		const blendMode = item.blendMode ?? 'normal';
 		const needsLayerCanvas =
-			masks.length > 0 || isNonNormalBlend(blendMode) || hasCornerPin(item.cornerPin);
+			!!item.clipShadow ||
+			masks.length > 0 ||
+			isNonNormalBlend(blendMode) ||
+			hasCornerPin(item.cornerPin);
 		if (!needsLayerCanvas) {
 			drawTransformedLayer(
 				this.context,
@@ -683,6 +688,26 @@ export class CanvasStackCompositor {
 		this.drawLayer(this.layerContext, processed, effectiveSource, item, alpha);
 		this.maskRasterizer.apply(this.layerContext, masks, this.width, this.height);
 
+		if (item.clipShadow) {
+			// Use the isolated, clipped layer as the alpha mask, including corner pins.
+			const ctx = this.layerContext,
+				shadow = item.clipShadow;
+			const copy = acquireCanvas(this.width, this.height);
+			const copyContext = copy.getContext('2d');
+			if (copyContext) {
+				copyContext.clearRect(0, 0, this.width, this.height);
+				copyContext.drawImage(this.layerCanvas, 0, 0);
+				ctx.save();
+				ctx.clearRect(0, 0, this.width, this.height);
+				ctx.shadowColor = shadow.color;
+				ctx.shadowBlur = shadow.blur;
+				ctx.shadowOffsetX = shadow.offsetX;
+				ctx.shadowOffsetY = shadow.offsetY;
+				ctx.drawImage(copy, 0, 0);
+				ctx.restore();
+			}
+			releaseCanvas(copy);
+		}
 		if (!isNonNormalBlend(blendMode)) {
 			this.context.globalAlpha = 1;
 			this.context.globalCompositeOperation = 'source-over';

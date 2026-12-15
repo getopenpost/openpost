@@ -91,6 +91,8 @@ export async function insertRecordingArtifacts(
 	const imported: Array<{
 		kind: RecorderKind;
 		mediaId: string;
+		width?: number;
+		height?: number;
 		duration: number;
 		fps: number;
 		fileName: string;
@@ -127,6 +129,8 @@ export async function insertRecordingArtifacts(
 					capture
 				});
 				imported.push({
+					width: media.width,
+					height: media.height,
 					kind: kindLabel,
 					mediaId: media.id,
 					duration: media.duration,
@@ -188,6 +192,8 @@ export async function insertRecordingArtifacts(
 					durationInFrames,
 					label: name,
 					type: trackKind === 'audio' ? 'audio' : 'video',
+					sourceWidth: importedEntry.width,
+					sourceHeight: importedEntry.height,
 					mediaId: importedEntry.mediaId,
 					originId: crypto.randomUUID(),
 					linkedGroupId,

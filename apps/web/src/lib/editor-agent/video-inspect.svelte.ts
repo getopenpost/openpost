@@ -27,6 +27,8 @@ type FieldRule = readonly (keyof TimelineItem)[] | RegExp;
 
 /** The item fields each inspector section edits, in agent-readable units. */
 const SECTION_FIELDS = {
+	focus: [],
+	cursor: [],
 	text: ['text', 'textSpans', 'fontFamily', 'fontSize', 'fontWeight', 'color', 'textAlign'],
 	captions: [
 		'captionSource',
@@ -39,6 +41,7 @@ const SECTION_FIELDS = {
 	],
 	shape: [
 		'shapeType',
+		'callout',
 		'fillEnabled',
 		'fillColor',
 		'strokeEnabled',
@@ -73,6 +76,35 @@ const SECTION_FIELDS = {
 
 /** Commands that write each section, so an agent can go from a read to an edit. */
 const SECTION_COMMANDS = new Map<InspectorSectionId, readonly string[]>([
+	[
+		'focus',
+		[
+			'focus.add',
+			'focus.update',
+			'focus.remove',
+			'focus.clear',
+			'focus.autoFromCursor',
+			'focus.analyze',
+			'focus.analysisStatus',
+			'focus.cancelAnalysis',
+			'focus.applySuggestions',
+			'demo.layout',
+			'demo.camera',
+			'clips.reframe'
+		]
+	],
+	[
+		'cursor',
+		[
+			'cursor.import',
+			'cursor.set',
+			'cursor.addPoint',
+			'cursor.updatePoint',
+			'cursor.removePoint',
+			'cursor.remove'
+		]
+	],
+	['shape', ['callout.add', 'callout.set']],
 	['text', ['text.set', 'text.style']],
 	['captions', ['captions.style']],
 	['composition', ['template.setFields']],
@@ -114,6 +146,9 @@ export function inspectVideoItem(itemId: string, frame?: number) {
 		item.from + item.durationInFrames - 1
 	);
 	const resolved = resolveAnimatedItemAt(item, at);
+	const screen = item.demo?.role === 'screen' ? item.demo : undefined;
+	const cursor = screen?.cursor;
+	const pointer = timelineStore.pointerTracks.find((t) => t.id === cursor?.trackId);
 	const composition = item.compositionId
 		? sequenceStore.compositionById.get(item.compositionId)
 		: undefined;
@@ -130,17 +165,28 @@ export function inspectVideoItem(itemId: string, frame?: number) {
 		sections: inspectorSections(item, {
 			items: [item],
 			sequenceItems: timelineStore.items,
+			captureKind: (i) => (i.mediaId ? mediaPool.get(i.mediaId)?.capture?.kind : undefined),
 			hasAudio
 		}).map((section) => ({
 			id: section.id,
 			tier: section.tier,
 			target_ids: section.targetIds,
-			values: sectionValues(
-				section.targetIds[0] === item.id
-					? resolved
-					: (timelineStore.itemById.get(section.targetIds[0]!) ?? resolved),
-				SECTION_FIELDS[section.id]
-			),
+			values:
+				section.id === 'focus'
+					? { framing: screen?.framing, zooms: screen?.focus ?? [] }
+					: section.id === 'cursor'
+						? {
+								...cursor,
+								points: cursor?.points?.map((p) => ({ id: p.id, time: p.time })),
+								samples: pointer?.samples.length ?? 0,
+								clicks: pointer?.buttons.filter((b) => b.down).length ?? 0
+							}
+						: sectionValues(
+								section.targetIds[0] === item.id
+									? resolved
+									: (timelineStore.itemById.get(section.targetIds[0]!) ?? resolved),
+								SECTION_FIELDS[section.id]
+							),
 			commands: SECTION_COMMANDS.get(section.id) ?? []
 		})),
 		template_fields:

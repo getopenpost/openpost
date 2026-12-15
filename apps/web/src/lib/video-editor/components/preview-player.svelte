@@ -55,6 +55,10 @@
 	import { playhead } from '#lib/video-editor/preview/playhead.svelte.ts';
 	import { sameItems } from '#lib/video-editor/preview/stable-list.ts';
 	import { isTrackEffectivelyLocked } from '#lib/video-editor/timeline/utils/track-groups.ts';
+	import TargetOverlay from './demo/target-overlay.svelte';
+	import ActivityReviewSheet from './demo/activity-review-sheet.svelte';
+	import { demoSession } from '../demo/session.svelte.ts';
+	import { demoFrame } from '../demo/demo-frame.ts';
 	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 	import { getMediaObjectUrl, revokeMediaObjectUrl } from '#lib/video-editor/media/media-source.ts';
 	import {
@@ -370,7 +374,9 @@
 		collectAdjustmentLayers(timelineStore.items, timelineStore.tracks)
 	);
 	const needsStackedComposition = $derived(
-		activeTransitions.size > 0 ||
+		!!demoSession.preview ||
+			activeItems.some((item) => item.demo || item.clipShadow || item.callout) ||
+			activeTransitions.size > 0 ||
 			adjustmentLayers.some(({ layer }) => layer.sequenceColorGrade === true) ||
 			colorPreviewStore.comparisonMode !== 'after' ||
 			colorPreviewStore.activePicker !== null ||
@@ -397,6 +403,12 @@
 		selectedItem ? resolveAnimatedItemAt(selectedItem, displayFrame, motionContext) : undefined
 	);
 	const selectedItems = $derived(activeItems.filter((item) => selectedItemIds.includes(item.id)));
+	const demoTarget = $derived.by(() => {
+		const id = demoSession.target?.itemId;
+		if (!id || !(selectedItemId === id || selectedItemIds.includes(id))) return;
+		const item = timelineStore.itemById.get(id);
+		return item && resolveAnimatedItemAt(item, displayFrame, motionContext);
+	});
 	const selectedResolvedItems = $derived(
 		selectedItems.map((item) => resolveAnimatedItemAt(item, displayFrame, motionContext))
 	);
@@ -722,7 +734,27 @@
 				inputs.width / canvasWidth,
 				inputs.height / canvasHeight
 			);
-			return resolved;
+			const preview = demoSession.preview;
+			if (preview?.itemId === item.id)
+				resolved.demo = {
+					...(resolved.demo?.role === 'screen' ? resolved.demo : undefined),
+					role: 'screen',
+					focus: [preview.focus]
+				};
+			return demoFrame(resolved, {
+				width: inputs.width,
+				height: inputs.height,
+				frame,
+				fps: timelineStore.fps,
+				items: timelineStore.items,
+				tracks: timelineStore.pointerTracks,
+				resolve: (i) =>
+					scaleItemForCanvas(
+						resolveAnimatedItemAt(i, frame, motionContext),
+						inputs.width / canvasWidth,
+						inputs.height / canvasHeight
+					)
+			});
 		};
 		const activeMasks = inputs.items
 			.filter((item) => item.type === 'shape' && item.isMask === true)
@@ -1436,11 +1468,15 @@
 		void draftTransform;
 		void groupDraftTransforms;
 		void draftCrop;
+		void demoSession.preview;
+		void timelineStore.pointerTracks;
 		void draftCornerPin;
 		void colorPreviewStore.effectDraft;
 		if (needsStackedComposition) scheduleStackFrame();
 	});
 </script>
+
+{#if demoSession.review}<ActivityReviewSheet />{/if}
 
 <div
 	class="editor-protected-surface fullscreen:p-6 [container-type:size] flex min-h-0 flex-1 overflow-auto bg-[var(--canvas-pasteboard)] p-2 sm:p-2 xl:p-3"
@@ -1469,6 +1505,14 @@
 						? `aspect-ratio:${aspect}; width:min(100cqw, calc(100cqh * ${canvasWidth / canvasHeight})); max-width:100%; max-height:100%;`
 						: `aspect-ratio:${aspect}; width:${canvasWidth * previewPlaybackSettings.zoom}px;`}
 				>
+					{#if demoTarget}
+						<TargetOverlay
+							item={demoTarget}
+							width={canvasWidth}
+							height={canvasHeight}
+							frame={displayFrame}
+						/>
+					{/if}
 					{#if activeItems.length === 0}
 						<div
 							class="flex size-full items-center justify-center"

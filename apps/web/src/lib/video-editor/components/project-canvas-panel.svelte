@@ -20,7 +20,11 @@
 	} from '#lib/video-editor/project/active-canvas.ts';
 	import ProjectFormatPicker from './project-format-picker.svelte';
 	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
-	import { reframeTargets, type ReframeMode } from '#lib/video-editor/timeline/actions/reframe.ts';
+	import {
+		canFollow,
+		reframeTargets,
+		type ReframeMode
+	} from '#lib/video-editor/timeline/actions/reframe.ts';
 
 	let { onedit }: { onedit: () => void } = $props();
 
@@ -88,6 +92,11 @@
 			>
 				<p class="text-xs text-[var(--video-editor-text)]">{m.video_editor_reframe_prompt()}</p>
 				<div class="flex flex-wrap gap-1.5">
+					{#if reframeTargets().some(canFollow)}<Button
+							size="sm"
+							variant="outline"
+							onclick={() => reframe('follow-focus')}>{m.demo_follow()}</Button
+						>{/if}
 					<Button size="sm" variant="outline" onclick={() => reframe('fill')}>
 						{m.video_editor_reframe_fill()}
 					</Button>

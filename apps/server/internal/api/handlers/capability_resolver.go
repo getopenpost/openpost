@@ -28,7 +28,11 @@ import (
 	"github.com/uptrace/bun"
 )
 
+type ConnectionCapabilityResolver func(context.Context, models.SocialAccount, platform.AccountCapabilityInput) (platform.AccountCapabilityResult, error)
+
 type CapabilityResolverHandler struct {
+	ConnectionCapabilities ConnectionCapabilityResolver
+
 	db          *bun.DB
 	auth        middleware.Authenticator
 	providers   map[string]platform.Adapter
@@ -437,7 +441,11 @@ func (h *CapabilityResolverHandler) resolveAccountCapability(
 	input capabilities.ResolveInput,
 ) (capabilities.ResolvedCapability, bool, error) {
 	if account.PublishingConnectionID != "" {
-		return capabilities.ResolveZernio(account.Platform, input), false, nil
+		resolved := capabilities.ResolveZernio(account.Platform, input)
+		if account.Platform == capabilities.ProviderTikTok && resolved.OutputProfile != "" {
+			h.mergeZernioTikTok(ctx, account, input, &resolved)
+		}
+		return resolved, false, nil
 	}
 	resolved, connectorBacked, err := h.resolveConnectorCapability(ctx, account, input)
 	if err != nil || connectorBacked {
@@ -446,6 +454,46 @@ func (h *CapabilityResolverHandler) resolveAccountCapability(
 	resolved = capabilities.Resolve(account.Platform, input)
 	h.mergeAccountCapability(ctx, account, locale, region, input.Settings, input.Segments, &resolved)
 	return resolved, false, nil
+}
+
+// External connections use their own verified binding. Never persist creator
+// limits over capability_state_json, which holds Zernio feature permissions.
+func (resolve ConnectionCapabilityResolver) tikTok(ctx context.Context, account models.SocialAccount, output string) platform.AccountCapabilityResult {
+	if resolve != nil {
+		result, err := resolve(ctx, account, platform.AccountCapabilityInput{OutputProfile: output})
+		if err == nil {
+			return result
+		}
+	}
+	return platform.AccountCapabilityResult{UnavailableReason: "Couldn’t load TikTok audiences.", SettingOptions: map[string][]string{"privacy_level": nil}}
+}
+
+func (h *CapabilityResolverHandler) mergeZernioTikTok(ctx context.Context, account models.SocialAccount, input capabilities.ResolveInput, resolved *capabilities.ResolvedCapability) {
+	key := strings.Join([]string{account.ID, accountCapabilityTenantKey(account), account.PublishingConnectionID, account.BackendAccountID, resolved.OutputProfile}, "|")
+	result, expires, ok := h.cachedAccountCapability(key)
+	if !ok {
+		result = h.ConnectionCapabilities.tikTok(ctx, account, resolved.OutputProfile)
+		if result.UnavailableReason == "" {
+			expires = time.Now().UTC().Add(accountCapabilityTTL(account.Platform))
+			h.storeAccountCapability(key, result, expires)
+		}
+	}
+	if result.UnavailableReason != "" {
+		result.AvailableFeatures = map[string]bool{"privacy_level": false}
+		result.FeatureUnavailableReasons = map[string]string{"privacy_level": result.UnavailableReason}
+	}
+	h.applyAccountCapability(input.Settings, input.Segments, resolved, result, expires)
+	if result.UnavailableReason != "" {
+		return
+	}
+	rendition := models.Rendition{Platform: account.Platform, Profile: resolved.Profile, OutputProfile: resolved.OutputProfile}
+	for _, segment := range input.Segments {
+		issues := dynamicSettingIssues(rendition, segment.ID, mergePublicationSettings(input.Settings, segment.Settings), result)
+		if len(issues) > 0 {
+			resolved.Compatible = false
+			resolved.Issues = append(resolved.Issues, issues...)
+		}
+	}
 }
 
 func (h *CapabilityResolverHandler) resolveConnectorCapability(
@@ -762,13 +810,15 @@ func (h *CapabilityResolverHandler) mergeAccountCapability(
 		expiresAt = time.Now().UTC().Add(accountCapabilityTTL(account.Platform))
 		h.storeAccountCapability(cacheKey, result, expiresAt)
 	}
-	resolved.ExpiresAt = expiresAt.Format(time.RFC3339)
+	h.applyAccountCapability(settings, segments, resolved, result, expiresAt)
+}
+
+func (h *CapabilityResolverHandler) applyAccountCapability(settings map[string]any, segments []capabilities.ResolveSegment, resolved *capabilities.ResolvedCapability, result platform.AccountCapabilityResult, expiresAt time.Time) {
+	if !expiresAt.IsZero() {
+		resolved.ExpiresAt = expiresAt.Format(time.RFC3339)
+	}
 	if result.Revision != "" {
 		resolved.CapabilityRevision += "+" + result.Revision
-	}
-	if result.UnavailableReason != "" {
-		resolved.UnavailableReason = result.UnavailableReason
-		resolved.Compatible = false
 	}
 	resolved.PostingAs = result.PostingAs
 	resolved.DynamicOptions = map[string][]capabilities.Option{}
@@ -802,6 +852,9 @@ func (h *CapabilityResolverHandler) mergeAccountCapability(
 		}
 	}
 	if result.UnavailableReason != "" {
+		resolved.UnavailableReason = result.UnavailableReason
+		resolved.Compatible = false
+
 		// The provider already explained why this account cannot post; a
 		// missing-options failure would only repeat it less clearly.
 		return

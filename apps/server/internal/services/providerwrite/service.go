@@ -1034,6 +1034,10 @@ func safeError(err error) (string, string, int) {
 	if errors.Is(err, ErrReconciliationExpired) {
 		return "reconciliation_expired", reconciliationExpiredCode, 0
 	}
+	var limit platform.TikTokPublishError
+	if errors.As(err, &limit) && limit.Valid() {
+		return "validation", string(limit), 0
+	}
 	var providerErr *platform.HTTPError
 	if errors.As(err, &providerErr) {
 		class := "provider_rejected"
@@ -1064,6 +1068,8 @@ func storedAttemptError(attempt *models.ProviderWriteAttempt) error {
 		err = &platform.HTTPError{StatusCode: attempt.ErrorHTTPStatus, Code: code, Subcode: subcode}
 	case attempt.Status == StatusAmbiguous:
 		err = ErrOutcomeAmbiguous
+	case attempt.SafeErrorClass == "validation" && platform.TikTokPublishError(attempt.SafeErrorCode).Valid():
+		err = platform.TikTokPublishError(attempt.SafeErrorCode)
 	default:
 		err = errors.New("provider write definitely failed")
 	}

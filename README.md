@@ -10,7 +10,8 @@
 <h3 align="center">Open-source social media scheduling with built-in image and video editors</h3>
 
 <p align="center">
-  Write a thread, preview it on each network, and schedule it from one workspace.
+  Write a thread, preview it on each network, and schedule it from one workspace.<br>
+  The social work you did in Buffer, CapCut, Photoshop and now Bitly, in one app.
 </p>
 
 <p align="center">

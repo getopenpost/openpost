@@ -31,6 +31,7 @@ the real clock; nothing is recorded. `play` drives the recording:
 | `film.drag(from, to)`                  | Presses, glides in a straight line, releases (sliders)         |
 | `film.type(text)` / `film.paste(text)` | Types at a human pace, or all at once                          |
 | `film.zoom(level, { target })`         | Eases the camera; it centres `target`, then follows the cursor |
+| `film.scroll(locator)`                 | Eases the target's scroll container until it reaches the top   |
 | `film.wait(ms)` / `film.until(check)`  | Advances frames for a time or until the app reaches a state    |
 
 The recorder installs Playwright's clock and pauses every CSS transition and Web

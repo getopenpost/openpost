@@ -304,6 +304,38 @@ export class Film {
     if (options.wait) await this.wait(ms);
   }
 
+  /** Eases the target's scroll container until the target sits `offset` pixels below its top. */
+  async scroll(target: Locator, options: { ms?: number; offset?: number } = {}) {
+    const { from, to } = await target.evaluate((element, offset) => {
+      let node = element.parentElement;
+      while (
+        node &&
+        !(
+          node.scrollHeight > node.clientHeight &&
+          /(auto|scroll)/.test(getComputedStyle(node).overflowY)
+        )
+      )
+        node = node.parentElement;
+      const scroller = node ?? document.scrollingElement!;
+      const top = node ? scroller.getBoundingClientRect().top : 0;
+      const from = scroller.scrollTop;
+      const limit = scroller.scrollHeight - scroller.clientHeight;
+      window.__filmScroller = scroller;
+      return {
+        from,
+        to: Math.max(0, Math.min(limit, from + element.getBoundingClientRect().top - top - offset)),
+      };
+    }, options.offset ?? 24);
+    const frames = Math.max(1, Math.round((options.ms ?? 1400) / this.frameMs));
+    for (let frame = 1; frame <= frames; frame += 1) {
+      const y = from + (to - from) * easeInOut(frame / frames);
+      await this.page.evaluate((top) => {
+        window.__filmScroller!.scrollTop = top;
+      }, y);
+      await this.tick();
+    }
+  }
+
   /** Types into the focused element at once, as a paste does. */
   async paste(text: string) {
     await this.page.keyboard.press("ControlOrMeta+A");
@@ -494,6 +526,7 @@ async function trimSilence(input: string, output: string) {
 
 declare global {
   interface Window {
+    __filmScroller?: Element;
     __film: {
       step: (
         frameMs: number,

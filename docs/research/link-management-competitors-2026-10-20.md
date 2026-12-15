@@ -1,12 +1,38 @@
-# Link management: Shlink, Dub, and pricing checks
+# Link management: Shlink, Dub, Zernio and pricing checks
 
-**Retrieved:** 2026-10-20. Official public pages and source only. No customer accounts, paid checkouts, performance benchmarks, or production redirects were exercised. Recommendations are product judgment, not existing OpenPost behavior.
+Original review dated 2026-10-20, with a targeted recheck on 2026-12-13. Only official public pages and source were reviewed. No customer accounts, paid checkouts, performance benchmarks, or production redirects were exercised.
 
-The [synthesized proposal](link-management-proposal-2026-10-20.md) records the final recommended scope and pricing. Recommendations below are the independent competitor review, including alternatives considered during synthesis.
+See the [synthesized proposal](link-management-proposal-2026-10-20.md) for scope and pricing recommendations. The October review below preserves alternatives considered at the time.
+
+## Recheck, 2026-12-13
+
+**What to charge for.** [Dub Links](https://dub.co/pricing/links) shows two Pro tiers. The comparison lists $30/month for 1,000 new links and 50,000 tracked events. The card shows $60/month for up to 5,000 links and 150,000 events. [Dub’s pricing code](https://github.com/dubinc/dub/blob/cd8a4f5816a953fffefcbd780c84f86d9e6a6ba2/packages/utils/src/constants/pricing/pricing-plans.tsx#L159-L194) already distinguished these tiers in October. [Bitly](https://bitly.com/pages/pricing/) allows unlimited link clicks across plans. Core includes 100 new links per month and 30 days of history. Growth includes 500 and four months. Neither comparison establishes what OpenPost customers would pay for extra clicks.
+
+**What happens after a spike.** [Dub’s analytics policy](https://dub.co/help/article/dub-analytics-limits) keeps ordinary redirects and tracking running over quota, gates analytics access behind an upgrade and charges no automatic overage. Usage above four times the monthly Free limit or twice a paid limit can prevent a reset. Abuse can still disable links. For OpenPost, keep published links working and previous reports readable. If collection pauses, mark the missing interval so a launch spike cannot look like zero interest.
+
+**What a click measures.** Dub documents [bot exclusion](https://dub.co/changelog/bot-clicks-not-counted) and [one-hour deduplication using IP and user agent](https://dub.co/changelog/deduplicate-clicks-tracking). [Shlink](https://getshlink.org/documentation/some-features/) flags likely bots for optional filtering. Its [tracking controls](https://getshlink.org/documentation/tracking-visits/) allow counts without saving IP, referrer or user agent. Its [5.2 geolocation guide](https://getshlink.org/documentation/geolocating-visitors/) also supports Cloudflare headers alongside GeoLite2. OpenPost can count filtered redirects without retaining a visitor fingerprint. Repeat opens count under that rule, and automation can slip through.
+
+**Which post gets credit.** Give each variant its own short URL when separate reporting matters. A copied URL still identifies that original placement. If two posts share one URL, report a single shared total. A redirect alone cannot establish that the destination loaded or a sale occurred. [Dub’s conversion flow](https://dub.co/help/article/dub-conversions) adds a click ID, a first-party cookie on the destination site and downstream events.
+
+## Zernio tracking links, checked 13 December 2026
+
+Zernio has a dedicated short-link product within server-side tracking. It also exposes social post metrics. They answer different questions.
+
+| Question                        | What the public API supports                                                                                                                                                                                                                                                                                                                    | Implication for OpenPost                                                                                                                                                                                                      |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Can it shorten a URL?           | [Create a tracking link](https://docs.zernio.com/v2/tracking/create-tracking-link) on a tracking site with an idempotency key. Supply a name, one to ten weighted HTTPS destinations and optional campaign hints. Repeat visitors keep their assigned destination.                                                                              | Useful for landing-page experiments. Split destinations on one URL measure a different thing from separate URLs per social placement.                                                                                         |
+| Can we brand it?                | The [tracking guide](https://docs.zernio.com/products/server-side-tracking/tracking-links) uses a generated path such as `/r/aB3dE5fG` and the site's [active custom subdomain](https://docs.zernio.com/products/server-side-tracking/custom-subdomain). The [v2 creation schema](https://zernio.com/openapi-v2.json) has no custom slug field. | Keep direct branded paths like `go.studio.example/launch` and independent destination URLs under our control. Do not promise existing printed URLs will migrate automatically.                                                |
+| What does the link measure?     | [Link results](https://docs.zernio.com/v2/tracking/get-tracking-link-stats) cover up to 90 UTC days of retained clicks. They exclude bots, report destination counts separately from former destinations and include conversions, rate and revenue by currency.                                                                                 | Keep destination revision history. The link results schema has no country, referring site, device, browser, OS, post ID or variant breakdown. Avoid inferring these from site or account reports.                             |
+| How does attribution work?      | The [redirect guide](https://docs.zernio.com/products/server-side-tracking/tracking-links) describes a 302 that carries a click ID and selected campaign parameters. A site tag or a network postback supplies conversion evidence.                                                                                                             | A possible opt-in conversion source for customers already using Zernio. Preserve ordinary URLs exactly by default. Never wrap a Zernio tracking link a second time or expose a private postback URL in a post, log or report. |
+| What happens on pause?          | [Pausing](https://docs.zernio.com/v2/tracking/update-tracking-link) turns off recording and sends traffic to the first target. [Deleting](https://docs.zernio.com/v2/tracking/delete-tracking-link) disables the share and postback URLs.                                                                                                       | Give “Stop tracking” and “Disable link” distinct consequences. The latter must stop navigation, including during abuse response.                                                                                              |
+| Can we inspect a previous post? | [Post metrics](https://docs.zernio.com/v2/metrics/get-post-metrics) can return synced figures for a known platform post, including some published outside Zernio. Availability depends on platform, scope and snapshots.                                                                                                                        | Show available network metrics independently. A post-level counter cannot reconstruct earlier requests for a particular URL.                                                                                                  |
+| What does it cost?              | The [pricing table](https://docs.zernio.com/pricing) lists product meters, including X usage. I found no separate price per tracking link or redirect.                                                                                                                                                                                          | Confirm quotas, access and commercial terms before budgeting for an integration. No inference of unlimited free tracking.                                                                                                     |
+
+**Recommendation.** Keep native Go redirects for direct connections, Zernio-published posts and self-hosted customers. Do not automatically create a second provider link when publishing through Zernio. The existing [v2 adapter](../../apps/server/internal/platform/zernio/analytics.go) maps measured post counters, including clicks when supplied. It does not create tracking links or fetch link results. A future explicit connection could associate an existing provider link ID with a placement after verifying the Workspace's profile and site. Sync in the background, label source and coverage, and keep the provider's 90-day history separate from the proposed OpenPost rollups. No private customer data or paid API calls were used in this review.
+
+## October 2026 recommendation
 
 **Source snapshots:** Dub [`cd8a4f5`](https://github.com/dubinc/dub/tree/cd8a4f5816a953fffefcbd780c84f86d9e6a6ba2); Shlink develop [`63261c7`](https://github.com/shlinkio/shlink/tree/63261c70e1827df30bbc1243618b6b339e26e1d6). Shlink's snapshot can include unreleased work. Pricing pages describe public offers; repository constants corroborate them, but are not proof of checkout state.
-
-## Recommendation
 
 Build branded links as the measurable final step of publishing: one campaign or destination link can point back to its post, variant, social account, and campaign. Preserve links created outside a post too. A useful first release is substantially smaller than either competitor's whole product.
 
@@ -14,9 +40,9 @@ Keep domains, links, and analytics authorized inside a Workspace. Apply paid ent
 
 Do not stop redirects because normal analytics allowance runs out. Put allowance, retention, and explicit add-ons around analytics and creation, with an independent abuse control. No shortener can establish every clicker's identity, guarantee bot-free counts, or recover analytics already discarded.
 
-## Current Dub offer
+## Dub base plans in October 2026
 
-The current [Dub Links pricing page](https://dub.co/pricing/links) uses **tracked events**. Older indexed results still show $25/$75/$250 annual-equivalent pricing. Those figures are stale relative to the live page and current [pricing constants](https://github.com/dubinc/dub/blob/cd8a4f5816a953fffefcbd780c84f86d9e6a6ba2/packages/utils/src/constants/pricing/pricing-plans.tsx).
+The October [Dub Links comparison](https://dub.co/pricing/links) used **tracked events**. The table shows base allowances from the [October pricing constants](https://github.com/dubinc/dub/blob/cd8a4f5816a953fffefcbd780c84f86d9e6a6ba2/packages/utils/src/constants/pricing/pricing-plans.tsx).
 
 | Plan       | Monthly | Annual equivalent / annual payment | New links / month | Tracked events / month | Custom domains | Analytics retention  |
 | ---------- | ------: | ---------------------------------: | ----------------: | ---------------------: | -------------: | -------------------- |
@@ -26,7 +52,7 @@ The current [Dub Links pricing page](https://dub.co/pricing/links) uses **tracke
 | Advanced   |    $300 |                      $270 / $3,240 |            50,000 |              1,000,000 |            250 | 5 years              |
 | Enterprise |  Custom |              Custom annual billing |        Negotiated |             Negotiated |     Negotiated | Unlimited advertised |
 
-Annual payments above are arithmetic from source constants. The live page advertises 10% annual savings and 12 times usage upfront. Annual tracked-event pools are explicitly 600,000, 3 million, and 12 million, respectively. Public Enterprise marketing says unlimited for several dimensions, while source has finite configurable defaults, so do not treat “unlimited” as contractual capacity. [Pricing](https://dub.co/pricing/links), [constants](https://github.com/dubinc/dub/blob/cd8a4f5816a953fffefcbd780c84f86d9e6a6ba2/packages/utils/src/constants/pricing/pricing-plans.tsx), [analytics allowances](https://dub.co/help/article/dub-analytics-limits)
+Annual payments above are arithmetic from source constants. The October page advertised 10% annual savings and 12 times usage upfront. Annual tracked-event pools are explicitly 600,000, 3 million, and 12 million, respectively. Public Enterprise marketing says unlimited for several dimensions, while source has finite configurable defaults, so do not treat “unlimited” as contractual capacity. [Pricing](https://dub.co/pricing/links), [constants](https://github.com/dubinc/dub/blob/cd8a4f5816a953fffefcbd780c84f86d9e6a6ba2/packages/utils/src/constants/pricing/pricing-plans.tsx), [analytics allowances](https://dub.co/help/article/dub-analytics-limits)
 
 **Exceeding analytics allowance:** Dub continues redirecting and tracking, but requires an upgrade to view analytics. It says it does not currently bill overages. Usage exceeding four times Free allowance or twice paid allowance can prevent the next-period reset. Excessive abuse may disable links. This is materially different from a hard redirect cap. [Allowance and overage policy](https://dub.co/help/article/dub-analytics-limits)
 
@@ -36,7 +62,7 @@ Annual payments above are arithmetic from source constants. The live page advert
 
 Shlink is MIT-licensed, self-hosted PHP software with API, CLI, and separate web client. It offers custom slugs, multiple domains, tags, dynamic routing, date/visit access limits, scoped API keys, and third-party imports including Bitly and YOURLS. There is no per-click SaaS price in the reviewed upstream offer: operators supply infrastructure and operations. [Project](https://shlink.io/), [features](https://shlink.io/features/), [license](https://github.com/shlinkio/shlink/blob/63261c70e1827df30bbc1243618b6b339e26e1d6/LICENSE)
 
-Visit analytics include location, user agent, and referrer. Geolocation uses MaxMind GeoLite2 and requires the operator's license key for updates. IP anonymization is the default; IP, user-agent, referrer, or all tracking can be disabled. No subscription-based analytics-retention tier was found in the reviewed documentation. This is not evidence that storage, backups, or deletion take care of themselves. [Tracking documentation](https://shlink.io/documentation/tracking-visits/)
+Visit analytics include location, user agent, and referrer. The MaxMind GeoLite2 option requires the operator's license key for updates. IP anonymization is the default; IP, user-agent, referrer, or all tracking can be disabled. No subscription-based analytics-retention tier was found in the reviewed documentation. This is not evidence that storage, backups, or deletion take care of themselves. [Tracking documentation](https://shlink.io/documentation/tracking-visits/)
 
 Shlink flags **potential** bots using user-agent detection and lets API consumers filter them. Its documentation explicitly says detection cannot be completely accurate. Query forwarding merges incoming parameters and allows them to override stored values by default, with per-link opt-out. QR generation through the Shlink server is deprecated from 4.5.0, so new OpenPost work should not depend on that endpoint. [Detailed behavior](https://shlink.io/documentation/some-features/)
 
@@ -70,7 +96,9 @@ Dub separates link cache resolution from analytic ingestion. Middleware reads it
 
 For OpenPost, adopt the separation of fast redirect lookup from ingestion, enrichment, aggregation, billing, and webhook delivery. Do not copy the entire Dub stack merely to get this property. Measure warm and cold lookup latency, mutation propagation, and analytics loss under failure before promising speed or completeness.
 
-## Adopt, defer, avoid
+## October scope comparison
+
+The [revised first release](link-management-composer-and-launch-2026-12-13.md#first-release) supersedes this historical comparison.
 
 | Disposition         | Capability                                                                                             | Reason                                                                                                                                                  |
 | ------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -87,19 +115,17 @@ For OpenPost, adopt the separation of fast redirect lookup from ingestion, enric
 
 This disposition is an OpenPost recommendation, not a claim that the competitors lack deferred capabilities.
 
-## Pricing assessment for OpenPost
+## October pricing assumptions, superseded in December
 
-Against current Solo $29/month, Team $59, Agency $99, the proposed inclusion of **one domain, 1,000 new links, and 100,000 tracked filtered clicks per Workspace per month**, with no normal redirect cap, is credible bundled value. Solo approximately matches Dub Pro's new-link allowance and doubles its event volume, but Dub includes ten domains and is a fuller dedicated product. The distinction should be joined-up publishing outcomes, not a claim to be the cheapest shortener.
+The first estimate gave each Workspace one domain, 1,000 new links and 100,000 filtered clicks per month. That matched the base Dub Pro link allowance, though Dub included ten domains. Different counting rules make a direct comparison of click volumes unreliable.
 
-One domain is enough for a brand; an agency may need one per client Workspace. With ten workspaces, Agency could consume ten domains, 10,000 new links, and one million events for $99. Validate that aggregate scenario, concentrated bursts, malicious traffic, and non-paying link persistence before committing to it. Organization-level pooled analytics with Workspace-level access boundaries avoids stranded allowance, if compatible with existing billing behavior.
+The original $5 extra domain and $10 per 100,000 extra clicks were untested ideas. The [December proposal](link-management-proposal-2026-10-20.md#ownership-and-pricing) sizes creation around publishing, keeps usage per Workspace and drops paid overages. Test bursts and abusive traffic separately from ordinary customer volume.
 
-**$5/month per extra domain and $10 per extra 100,000 tracked clicks** are reasonable initial value-pricing hypotheses, not infrastructure-cost-derived prices. Domain count mostly expresses brand/support value, while event volume should reflect ingestion and retention cost. Use prepaid, explicit opt-in capacity or a visible analytics pause at the allowance. Show a coverage gap if collection stops; never silently discard data and imply complete charts. Keep normal redirects working. Do not enable automatic overage billing by default.
-
-### Sanity checks
+### October comparisons
 
 Bitly lists Free, annual-only Core $10/month, Growth $35 monthly or $29 annual-equivalent, and Premium $300 monthly or $199 annual-equivalent. Branded links start at Growth, with 500 links/month and 120 days of history; Premium gives 3,000 and one year. All list unlimited link clicks. Bitly's pricing row called “Redirects” means **destination edits**, not visits served, a terminology trap to avoid. [Official pricing](https://bitly.com/pages/pricing?_sm_nck=1)
 
-Rebrandly's current page offers two custom domains/250 monthly links on Essentials, three/1,500 on Professional, and ten/3,500 on Growth. Its extracted HTML includes multiple price variants ($11/$8 and $16/$9 for Essentials, for example), so a single current monthly-versus-annual price is **not confirmed** here. Do not use it as a precise price anchor without checking the rendered locale and purchase flow. Its free plan advertises unlimited clicks/scans. [Official pricing](https://www.rebrandly.com/pricing)
+Rebrandly's October page offered two custom domains/250 monthly links on Essentials, three/1,500 on Professional, and ten/3,500 on Growth. Its extracted HTML included multiple price variants ($11/$8 and $16/$9 for Essentials, for example), so the monthly and annual prices remain **unconfirmed**. Do not use it as a precise price anchor without checking the rendered locale and purchase flow. Its free plan advertises unlimited clicks/scans. [Official pricing](https://www.rebrandly.com/pricing)
 
 ## Reuse and licensing
 

@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/providerlimits"
 	"github.com/openpost/backend/internal/services/aiprompts"
+	"github.com/openpost/backend/internal/services/contentreview"
 	"github.com/rivo/uniseg"
 )
 
@@ -63,6 +64,7 @@ type Result struct {
 }
 
 type Service struct {
+	decisions contentreview.Checker
 	generator ai.Generator
 	model     string
 	prompts   aiprompts.Resolver
@@ -369,3 +371,5 @@ func (p *promptVoices) key(voice *Voice) string {
 	}
 	return key
 }
+
+func (s *Service) SetContentReview(checker contentreview.Checker) { s.decisions = checker }

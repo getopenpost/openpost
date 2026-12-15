@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/contentreview"
 	"github.com/openpost/backend/internal/services/postgeneration"
 	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/services/voiceprofiles"
@@ -157,7 +158,7 @@ func (h *PostBuilderHandler) suggest(ctx context.Context, input *SuggestScratchp
 			Excerpt: reference.SourceExcerpt, Note: reference.Note,
 		})
 	}
-	result, err := h.builder.Suggest(ctx, postgeneration.SuggestInput{
+	result, err := h.builder.Suggest(contentreview.WithScope(ctx, workspaceID, userID, brief.ItemID), postgeneration.SuggestInput{
 		Mode: postgeneration.SuggestMode(body.Mode), Notes: brief.AuthorNotes, Draft: body.Text, Sources: sources, Voice: voice,
 	})
 	if err != nil {

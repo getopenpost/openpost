@@ -48,12 +48,14 @@ import (
 	accountpreflightservice "github.com/openpost/backend/internal/services/accountpreflight"
 	"github.com/openpost/backend/internal/services/accountprovisioning"
 	"github.com/openpost/backend/internal/services/aiprompts"
+	"github.com/openpost/backend/internal/services/aiusage"
 	analyticsservice "github.com/openpost/backend/internal/services/analytics"
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/botingress"
 	cliauth "github.com/openpost/backend/internal/services/cli_auth"
+	"github.com/openpost/backend/internal/services/contentreview"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/discordpresence"
 	"github.com/openpost/backend/internal/services/emailchange"
@@ -740,6 +742,8 @@ func main() {
 		}
 	}
 
+	evaluator, _ := decisionGenerator.(ai.Evaluator)
+	contentChecks := contentreview.Checker{Evaluator: evaluator, Model: cfg.EffectiveDecisionModel(), Usage: aiusage.NewService(db)}
 	var imageCaptioner imagecaption.Captioner
 	var postBuilder postgeneration.Builder
 	if imageGenerator != nil {
@@ -755,10 +759,12 @@ func main() {
 		)
 	}
 	if contentGenerator != nil {
-		postBuilder, err = postgeneration.New(contentGenerator, cfg.TextGenerationModel, aiPromptService)
+		posts, err := postgeneration.New(contentGenerator, cfg.TextGenerationModel, aiPromptService)
 		if err != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize AI post builder: %v", err)
 		}
+		posts.SetContentReview(contentChecks)
+		postBuilder = posts
 		log.Printf(
 			"AI post builder enabled with model %s provider %s zero_data_retention=%t",
 			cfg.TextGenerationModel,
@@ -782,7 +788,7 @@ func main() {
 		if err != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize public source loader: %v", err)
 		}
-		publicationBuilderService, err = publicationbuilder.New(contentGenerator, publicationbuilder.Config{Model: cfg.TextGenerationModel, Timeout: publicationBuilderTimeout, Decider: decisionGenerator, DecisionModel: cfg.EffectiveDecisionModel()})
+		publicationBuilderService, err = publicationbuilder.New(contentGenerator, publicationbuilder.Config{Model: cfg.TextGenerationModel, Timeout: publicationBuilderTimeout, Decisions: contentChecks})
 		if err != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize publication builder: %v", err)
 		}
@@ -824,11 +830,13 @@ func main() {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize built-in meme catalog: %v", err)
 		}
 		if contentGenerator != nil {
-			memeSuggester, err = memegeneration.New(contentGenerator, cfg.MemeGenerationModel)
+			memeService, err := memegeneration.New(contentGenerator, cfg.MemeGenerationModel)
 			if err != nil {
 				fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize AI meme suggestions: %v", err)
 			}
-			memeSuggester.(*memegeneration.Service).SetTemplateProvider(memeProvider)
+			memeService.SetTemplateProvider(memeProvider)
+			memeService.SetContentReview(contentChecks)
+			memeSuggester = memeService
 			log.Printf("AI meme suggestions enabled with model %s", cfg.MemeGenerationModel)
 		}
 		log.Printf("Meme generator enabled with renderer %s", memeProvider.Key())

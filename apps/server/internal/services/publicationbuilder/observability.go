@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	maxGenerationCalls   = (1 + maxDestinationCount + 2) * maxGenerationAttempts
+	maxGenerationCalls   = (1+maxDestinationCount+2)*maxGenerationAttempts + 1
 	maxGenerationModel   = 200
 	maxGenerationRequest = 256
 	maxGenerationAccount = 200
@@ -20,7 +20,14 @@ const (
 	maxGenerationCostUSD = 1_000_000.0
 )
 
+type generationMetrics struct {
+	LatencyMS int64    `json:"latency_ms"`
+	Outcome   string   `json:"outcome,omitempty"`
+	Defects   []string `json:"defects,omitempty"`
+}
+
 type generationCall struct {
+	generationMetrics
 	Stage        string   `json:"stage"`
 	AccountID    string   `json:"account_id,omitempty"`
 	Model        string   `json:"model,omitempty"`
@@ -32,18 +39,20 @@ type generationCall struct {
 }
 
 type generationUsage struct {
-	Calls        []generationCall `json:"calls"`
-	InputTokens  int64            `json:"input_tokens"`
-	OutputTokens int64            `json:"output_tokens"`
-	TotalTokens  int64            `json:"total_tokens"`
-	CostUSD      float64          `json:"cost_usd"`
+	FirstReviewApproved *bool            `json:"first_review_approved,omitempty"`
+	Calls               []generationCall `json:"calls"`
+	InputTokens         int64            `json:"input_tokens"`
+	OutputTokens        int64            `json:"output_tokens"`
+	TotalTokens         int64            `json:"total_tokens"`
+	CostUSD             float64          `json:"cost_usd"`
 }
 
 type generationTraceKey struct{}
 
 type generationTrace struct {
-	mu    sync.Mutex
-	calls []generationCall
+	mu                  sync.Mutex
+	calls               []generationCall
+	firstReviewApproved *bool
 }
 
 func withGenerationTrace(ctx context.Context) (context.Context, *generationTrace) {
@@ -51,20 +60,21 @@ func withGenerationTrace(ctx context.Context) (context.Context, *generationTrace
 	return context.WithValue(ctx, generationTraceKey{}, trace), trace
 }
 
-func recordGeneration(ctx context.Context, stage, accountID string, result ai.GenerateResult) {
+func recordGeneration(ctx context.Context, stage, accountID string, result ai.GenerateResult, metrics generationMetrics) {
 	trace, _ := ctx.Value(generationTraceKey{}).(*generationTrace)
 	if trace == nil {
 		return
 	}
 	call := generationCall{
-		Stage:        safeGenerationStage(stage),
-		AccountID:    boundedGenerationText(accountID, maxGenerationAccount),
-		Model:        boundedGenerationText(result.Model, maxGenerationModel),
-		RequestID:    boundedGenerationText(result.RequestID, maxGenerationRequest),
-		InputTokens:  nonnegative(result.Usage.InputTokens),
-		OutputTokens: nonnegative(result.Usage.OutputTokens),
-		TotalTokens:  nonnegative(result.Usage.TotalTokens),
-		CostUSD:      safeCost(result.Usage.CostUSD),
+		generationMetrics: metrics,
+		Stage:             safeGenerationStage(stage),
+		AccountID:         boundedGenerationText(accountID, maxGenerationAccount),
+		Model:             boundedGenerationText(result.Model, maxGenerationModel),
+		RequestID:         boundedGenerationText(result.RequestID, maxGenerationRequest),
+		InputTokens:       nonnegative(result.Usage.InputTokens),
+		OutputTokens:      nonnegative(result.Usage.OutputTokens),
+		TotalTokens:       nonnegative(result.Usage.TotalTokens),
+		CostUSD:           safeCost(result.Usage.CostUSD),
 	}
 	trace.mu.Lock()
 	defer trace.mu.Unlock()
@@ -73,12 +83,25 @@ func recordGeneration(ctx context.Context, stage, accountID string, result ai.Ge
 	}
 }
 
+// Record the validated first verdict separately from a possible follow-up
+// approval. A disagreement is a signal for evaluation, not proof of a miss.
+func recordFirstReview(ctx context.Context, approved bool) {
+	trace, _ := ctx.Value(generationTraceKey{}).(*generationTrace)
+	if trace == nil {
+		return
+	}
+	trace.mu.Lock()
+	defer trace.mu.Unlock()
+	trace.firstReviewApproved = &approved
+}
+
 func (trace *generationTrace) encoded() (model, requestID, usageJSON string) {
 	if trace == nil {
 		return "", "", "{}"
 	}
 	trace.mu.Lock()
 	calls := append([]generationCall(nil), trace.calls...)
+	approved := trace.firstReviewApproved
 	trace.mu.Unlock()
 	sort.SliceStable(calls, func(left, right int) bool {
 		leftRank := generationStageRank(calls[left].Stage)
@@ -92,7 +115,7 @@ func (trace *generationTrace) encoded() (model, requestID, usageJSON string) {
 		return false
 	})
 
-	usage := generationUsage{Calls: calls}
+	usage := generationUsage{Calls: calls, FirstReviewApproved: approved}
 	for _, call := range calls {
 		if model == "" && call.Model != "" {
 			model = call.Model
@@ -116,7 +139,7 @@ func (trace *generationTrace) encoded() (model, requestID, usageJSON string) {
 
 func safeGenerationStage(stage string) string {
 	switch stage {
-	case "angles", "director", "adapter", "reviewer", "options_director", "options_writer", "options_decision", "options_review":
+	case "angles", "director", "adapter", "single_decision", "reviewer", "options_director", "options_writer", "options_decision", "options_review":
 		return stage
 	default:
 		return "unknown"
@@ -131,8 +154,10 @@ func generationStageRank(stage string) int {
 		return 0
 	case "adapter":
 		return 1
-	case "reviewer":
+	case "single_decision":
 		return 2
+	case "reviewer":
+		return 3
 	default:
 		return 3
 	}

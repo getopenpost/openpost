@@ -46,7 +46,35 @@ test.describe("account media", () => {
       .setInputFiles("tests/app/fixtures/product-screenshots/study-sos-demo.mp4");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await openComposerPlatformSettings(page);
-    await expect(settings.getByRole("button", { name: "Who can view this post" })).toBeVisible();
+    // The fixture has no Zernio credential. A failed lookup must not expose
+    // the catalogue's audiences. Simulate a public-only creator on retry.
+    await expect(settings).toContainText("Couldn’t load TikTok audiences.");
+    await expect(settings.getByRole("button", { name: "Who can view this post" })).toHaveCount(0);
+    await page.route("**/api/v1/capabilities/resolve", async (route) => {
+      const response = await route.fetch();
+      const data: components["schemas"]["ResolveCapabilitiesOutputBody"] = await response.json();
+      const account = data.accounts?.find((item) => item.account_id === id);
+      if (account) {
+        delete account.unavailable_reason;
+        for (const field of [
+          ...(account.settings ?? []),
+          ...(account.setting_groups ?? []).flatMap((group) => group.settings ?? []),
+        ]) {
+          if (field.key !== "privacy_level") continue;
+          delete field.unavailable_reason;
+          field.options = ["PUBLIC_TO_EVERYONE"];
+        }
+      }
+      await route.fulfill({ response, json: data });
+    });
+    await settings.getByRole("button", { name: "Try again" }).click();
+    const audience = settings.getByRole("button", {
+      name: "Who can view this post",
+    });
+    await expect(audience).toContainText("Choose one");
+    await audience.click();
+    await expect(page.getByRole("option")).toHaveText(["Everyone"]);
+    await page.keyboard.press("Escape");
     await expect(
       settings.getByRole("checkbox", { name: /I previewed this post/ }),
     ).not.toBeChecked();

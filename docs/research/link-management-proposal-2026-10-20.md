@@ -1,195 +1,99 @@
-# Link management for OpenPost
+# Branded links and click reports for OpenPost
 
-Research date: 20 October 2026. Proposal only, not an implemented capability or a pricing change. Companion evidence: [Shlink and Dub review](link-management-competitors-2026-10-20.md).
+Proposed 20 October 2026, revised 13 December 2026. This is a product and engineering proposal. No feature, price or service level has been announced. See the [competitor review](link-management-competitors-2026-10-20.md) for primary sources and earlier alternatives. The [composer and release plan](link-management-composer-and-launch-2026-12-13.md) details paste behavior, defaults, shipping scope and failure cases.
 
-## Recommendation
+## The decision
 
-Build a focused Links feature inside each Workspace. Include one branded domain, link creation, and useful click analytics in every paid Workspace. Connect those links to the posts and variants that distribute them. Keep the existing Solo, Team, and Agency prices for launch.
+Give a founder one action in the composer, **Track clicks**, and one answer beside a published post, **which version got clicks?** Keep a searchable link library for newsletters, bios, events and links people need to copy again. A post should work without tracking, and a link should work without a post.
 
-Use the existing Go backend for redirects as well as management, permissions, subscriptions, and reports. Start with the application database and existing durable workers. Hosted uses PostgreSQL; self-hosting retains SQLite support. Add caching or a separate redirect deployment only when measurements establish a need. Workers, D1, and an external queue are not part of the initial design.
+Use one verified branded subdomain per Workspace in the pilot. Run redirects through the existing Go binary and PostgreSQL. Include Links in the current paid plans. Limit creation and reporting history first. Keep ordinary links working through traffic spikes. Start with a small Hosted pilot on owner-controlled subdomains before opening a shared short domain to customers.
 
-This replaces the initial edge-first recommendation following the user's architecture review. The initial proposal optimized for hypothetical global traffic before establishing a backend limitation. No redirect benchmark was performed, so neither backend capacity nor a need for serverless infrastructure has been demonstrated.
+[Dub](https://dub.co/help/article/dub-analytics-limits) keeps links running over quota but restricts access to analytics. [Shlink](https://getshlink.org/documentation/tracking-visits/) lets operators control what visit details they save. [Bitly](https://bitly.com/pages/pricing/) varies history by plan. Borrow continued redirects and minimal collection. Preserve access to previously collected results. Keep [Zernio tracking links](link-management-competitors-2026-10-20.md#zernio-tracking-links-checked-13-december-2026) separate from the network metrics we already sync. The advantage for OpenPost is knowing which variant used a URL even when the browser sends no referrer.
 
-Published links must keep redirecting when a monthly analytics allowance runs out. Restrict analytics collection or detail, rather than turning a successful campaign into broken links. This commitment does not override deliberate deletion, expiry, abuse intervention, or an explicitly disclosed account-closure policy.
+## What a founder sees
 
-## Existing product and ownership
+1. **Compose.** Paste normally. After a successful paste, offer **Track clicks?** with the actual domain and number of links. One action saves an unambiguous choice. Group multiple URLs for review. Keep **Links** available after dismissal and offer **Undo** after saving. Show the final short URL and full destination for each eligible account. Default to separate links per variant. Offer one shared link with “You’ll see one total across these posts.” Leave unsupported variants unchanged and explain why. Never rewrite a whole draft on paste.
+2. **Publish.** Keep the assigned links stable across save, review, scheduling and retries. Opening [any published post](link-management-composer-and-launch-2026-12-13.md#open-a-published-post-and-see-results-immediately) shows saved results next to the corresponding variants. From a link, open its source posts directly. Ordinary URLs have no retroactive click history. Keep the network's own [click metric](../../apps/server/internal/services/analytics/overview_query.go) separate. Never add those numbers together or silently divide by incompatible impressions.
+3. **Compare.** In Analytics → Links, show one row per short URL with destination, placement, status, clicks and copy. A post opens its own comparison directly. Use one optional campaign label as a filter across posts and standalone links. Keep domain setup in Workspace settings. Test discovery before adding another permanent sidebar item to the [existing navigation](../specs/calm-ux.md).
+4. **Inspect.** Select a row to see the time series, original placement, referring sites, countries, devices, browsers, operating systems, last update and data gaps. Show the URL that actually received traffic and a destination change history. Support CSV export of links and aggregates. Offer pause, resume and destination edits where allowed, with the affected placements visible before confirmation.
 
-The [live pricing page](https://openpo.st/pricing) and [plan catalogue](../../packages/plan-catalog/src/catalog.json) currently agree: Solo is $29/month or $290/year for one Workspace; Team is $59/$590 for three; Agency is $99/$990 for ten. Prices are USD before tax. The existing plans share tools and most per-Workspace allowances. There is no current Pro tier.
+Example with fictional counts. One launch has 684 clicks on the LinkedIn link, 397 on the X link and 159 on the Bluesky link. That makes 1,240 recorded clicks. If 204 clicks on the LinkedIn link had no referrer, they still belong in the 684. If someone forwards that URL in a chat, it remains the LinkedIn **link**. We cannot infer where the reader saw it. If two posts use the same short URL, count it once in the Workspace total and mark it shared. Never split the result equally or credit all of it to each post. Separate totals for QR require a distinct URL too.
 
-[Billing and usage](../development/billing-and-usage.md) records Organization subscriptions, Workspace usage counters, saved entitlement snapshots, and no automatic usage billing. [PRODUCT.md](../../PRODUCT.md) makes Workspaces the boundary for a brand's accounts, content, and collaborators. The [models](../../apps/server/internal/models/models.go) and [workspace access service](../../apps/server/internal/services/workspaceaccess/access.go) implement that split.
+## Ownership and pricing
 
-| Resource or decision                                | Proposed owner                | Reason                                                                                |
-| --------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------- |
-| Links, destinations, tags, campaigns, click reports | Workspace                     | Keep a client's brand and results together and isolated from other clients.           |
-| Connected branded hostname                          | One Workspace                 | Avoid ambiguous slug ownership, domain transfers, and cross-client analytics.         |
-| Subscription and purchased capacity                 | Organization                  | Reuse existing billing and entitlement authority.                                     |
-| Included allowances                                 | Each Workspace, independently | Match current pricing. Do not introduce pooled link allowances in this first release. |
-| Hostname uniqueness                                 | Whole deployment              | The same hostname cannot be claimed by two Workspaces or Organizations.               |
+Follow the [product](../../PRODUCT.md), [plan catalogue](../../packages/plan-catalog/src/catalog.json), [Hosted pricing](https://openpo.st/pricing) and [usage rules](../development/billing-and-usage.md). An Organization buys a plan. Each Workspace owns its hostnames, links, history, placements and allowances independently. A customer hostname belongs to only one Workspace across the installation. A service-owned Hosted hostname uses globally unique paths and isolates each mapping by Workspace. Start with a subdomain like `go.studio.example`, excluding apex domains, wildcards and transfers. The customer owns the parent domain.
 
-Workspace admins connect or remove domains; editors manage links and placement choices; viewers can inspect authorized reports. Implement through existing access checks rather than a new role system. Require a distinct audited workflow for any later domain or Workspace transfer. Domain verification establishes control of a hostname, not ownership of every brand name in its slug space.
+| Hosted plan | Existing monthly / annual USD | Workspaces | Proposed branded subdomains at full use |
+| ----------- | ----------------------------: | ---------: | --------------------------------------: |
+| Solo        |                    $29 / $290 |          1 |                                       1 |
+| Team        |                    $59 / $590 |          3 |                                       3 |
+| Agency      |                    $99 / $990 |         10 |                                      10 |
 
-Do not share one branded hostname across Workspaces initially. An Organization-wide domain pool could come later if real customers need it. It introduces reservation, assignment, transfer, and namespace policies without improving the first founder workflow.
+**Pilot allowances per Workspace**
 
-## Product scope
+- **5,000 new short URLs per UTC month.** Current plans allow 500 scheduled posts across 10 active accounts. One URL per variant at full use is 500 × 10 = 5,000. The original 1,000 would cover only 100 such posts. This is a sizing example. Multiple links, immediate posts and standalone URLs draw from that same allowance, and creation month may differ from schedule month. Count each committed alias once. Reuse, retries, pauses and edits cost nothing. Reserve a multi-variant batch atomically. If it will not fit, offer fewer tracked variants, one shared link or the original URL before saving. Never silently change a schedule.
+- **30 days of breakdowns and 12 months of daily totals.** Keep reports readable for those windows. Start with 100,000 recorded clicks per Workspace per month as an internal cost alert only. At full Agency use this is one million clicks across ten Workspaces. A viral launch should keep collecting. Avoid promising unlimited throughput. Apply separate operational abuse and overload controls, flag any lost coverage and measure costs before a wide rollout.
+- **No new tier, automatic overages or add-ons.** A proposed $5 extra hostname or $10 per 100,000 clicks has no demonstrated demand or cost basis. Revisit only after measuring domain support time, usage percentiles, event storage, backup growth and peak interference with publishing. Prefer expanding history or adding hostnames before metering clicks.
 
-The [competitor review](link-management-competitors-2026-10-20.md) supports three concrete lessons. [Shlink](https://shlink.io/features/) provides a strong self-hosted baseline: multiple domains, custom slugs, tags, API access, and visit reporting. [Dub](https://dub.co/pricing/links) adds a polished hosted experience and a larger attribution product; Pro currently lists $30/month, 1,000 new links, 50,000 tracked events, and ten domains. Its free plan already includes three domains, so a single bundled domain is useful convenience rather than a category-leading domain allowance. [Dub keeps redirects running over normal analytics quotas](https://dub.co/help/article/dub-analytics-limits), but gates analytics access. OpenPost should preserve already-collected history and disclose any subsequent gap instead.
+Use [Workspace authorization](../../apps/server/internal/services/workspaceaccess/access.go) for every web and API operation. Require administer for DNS and domain changes, edit for creation and permitted edits, read for reports. Confined reviewers see the effective URLs for the posts they review only. Preserve existing account restrictions when linking to posts, including exports. Keep signed-in trial use within existing entitlements and stricter creation rate limits. Self-hosted installations use operator-configured hosts and the existing unlimited entitlement defaults.
 
-Shlink is MIT-licensed; Dub's core is AGPLv3 with separate enterprise terms. The companion report pins reviewed source revisions and licensing links. Build the small native OpenPost boundary rather than embedding another product's authorization and subscription model. This proposal makes the final recommendation where the independent review suggests alternatives: keep allowances per Workspace, defer bulk migration until the core works, and offer basic expiry in the first release.
+**Leaving Hosted.** Separate public resolution from paid API access. Proposed policy for ordinary cancellation is advance notice and export while subscribed, then 30 days of redirect-only grace after paid access ends. Display the exact end date. Do not promise dashboard access after cancellation. Explicit deletion, abuse, loss of DNS control and emergency suspension can end service sooner. Confirm treatment of trial expiry, payment failure and deletion with billing before public launch. A customer who owns the hostname can move the same paths elsewhere. A shared OpenPost hostname cannot offer that portability.
 
-### Ship first
+## Click reporting contract
 
-1. **Link library:** destination URL, generated or custom slug, title, campaign/tags, search, copy, edit, pause, optional expiry, and export. Keep an audit trail for destination edits. Do not reuse deleted slugs. Pausing a link must be a deliberate action with an inspectable result.
-2. **Branded domains:** start with a subdomain such as `go.example.com`, DNS ownership verification, managed HTTPS, a default domain, and useful pending/error/recovery states. Offer an OpenPost-managed short domain so users can start before changing DNS. Keep that domain separate from the main marketing, login, and transactional-email domains.
-3. **Composer integration:** an explicit “Track this link” action, destination preview, optional UTMs, and the choice to use one link or separate links for each variant. Save link identities before publishing, reuse them on retries, and preserve the user's original URL and authored text decisions.
-4. **Reports:** clicks over time, country, referrer domain, broad device category, campaign, and originating post/variant. Show last processed time, collection gaps, and unknown dimensions. Export reports. Distinguish our link clicks from provider-reported clicks and impressions.
-5. **Portable access:** typed HTTP API and the same Workspace/scoped authorization through CLI and MCP; basic mobile create/copy/view support. Reuse generated contracts and query-catalog reads. Web owns initial DNS setup and detailed reports.
-6. **Simple QR download:** encode the saved short URL locally as SVG/PNG. The QR stays useful after destination edits; do not introduce a separate “dynamic QR” object or charge per scan.
-7. **Abuse controls:** authenticated creation, creation-rate limits, destination validation, reporting/takedown, and domain-level or link-level suspension. Domain certificates and traffic must never be accepted solely because someone typed a hostname. Accept only HTTP(S) destinations, reject embedded credentials, control characters, unsafe/local targets, and known redirect loops. Any server-side preview or safety fetch must also validate DNS resolution and every redirect hop against SSRF. Do not fetch destinations on the redirect path.
+Count a successfully recorded eligible GET that resolved to an active redirect. Repeat opens count. Exclude HEAD, errors, probes, known preview crawlers, bots and [identifiable prefetch](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Purpose). Some automation will slip through. Do not label the metric people, page views, successful arrivals or sales. A conversion would need a separate destination integration.
 
-Illustrative workflow: a founder publishes a launch to LinkedIn and X and shares it in a newsletter. Each placement gets a stable branded link pointing to the launch page. The founder sees which placement generated clicks next to its post. Sharing a placement link elsewhere still attributes to that link, so this measures link placement, not a provable visitor acquisition source.
+| Question                          | Display                                         | Derivation and limits                                                                                                                                                                                                                                                                               |
+| --------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which content used this link?     | Post, account, variant, campaign or standalone  | Explicit saved assignment. Reuse produces shared totals. A channel label is never evidence of a referring site.                                                                                                                                                                                     |
+| Where did this request come from? | Referring site or Unknown                       | Extract a bounded registrable domain from a valid HTTP(S) Referer. Drop path, query and fragment. [Browser policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Referrer-Policy) can omit it. Avoid inferring direct visits from a missing header.                           |
+| Where was the network?            | Approximate country or Unknown                  | Use a trusted, overwritten ingress country signal or a licensed, refreshed local database. Drop the address. [VPNs and mobile networks](https://support.maxmind.com/knowledge-base/articles/maxmind-geolocation-accuracy) limit precision. Finer location needs suitable data and privacy controls. |
+| What did they use?                | Device, browser family and OS family            | Classify all three locally in the first release. Use Unknown when ambiguous and discard raw headers. [Reduced user-agent data](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/User-agent_reduction) limits detail.                                                                        |
+| When?                             | Hourly and daily trends, freshness and coverage | Record UTC occurrence time. Retain hourly detail for 30 days and daily totals for 12 months. Record the reporting zone and distinguish repeated local hours at clock changes. Keep the UTC allowance month independent. Show missing intervals as gaps and partial totals as partial.               |
 
-### Defer until demand exists
+Keep totals and each dimension separately. Bound referrer cardinality with Other, keep Unknown distinct, and avoid combinations that reveal individual visits. No visitor timeline, cookies, fingerprinting, unique-person estimates, raw IP, full referring URL, raw user agent, language profile or per-recipient identifiers. Avoid visitor-supplied query data in events and exports. Audit ingress, application, error and tracing logs as well. The [existing HTTP logger](../../apps/server/cmd/openpost/main.go) emits remote IP and path. Use route-level counters and redacted errors for redirects. Review [logging minimization](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html), retention, notices and regional privacy requirements before launch.
 
-| Feature                                        | Disposition                                                                                                                                  |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| CSV/domain migration from Dub or Shlink        | Add after the core path works; preserving existing URLs requires control of the original hostname and slug. Export is available from launch. |
-| Estimated unique visitors                      | Add only with a documented privacy-preserving definition and accuracy limits. V1 click counts are simpler and more honest.                   |
-| Geographic/device routing and A/B destinations | Defer. They complicate cache keys, statistical interpretation, and previews.                                                                 |
-| Password-protected links                       | Defer. Authentication/interstitials are a separate product contract.                                                                         |
-| Conversion/purchase attribution                | Defer. A redirect cannot observe a sale without destination-side integration.                                                                |
-| Custom social preview cards                    | Defer. They need crawler-specific behavior, safe asset handling, and platform tests.                                                         |
-| Link-in-bio pages                              | Separate product decision; these are hosted pages rather than redirects.                                                                     |
-| Click event webhooks                           | Later, through the existing external-webhook owner, not an independent delivery system.                                                      |
-| Apex domains and wildcard domains              | Defer. Subdomain CNAME onboarding covers the useful first case.                                                                              |
-| Organization-shared branded domains            | Defer until cross-Workspace namespace rules are justified.                                                                                   |
+## Publication integrity
 
-Do not build affiliate programs, payouts, ad retargeting pixels, fingerprinting, arbitrary scripts, a domain registrar, or a public anonymous shortening endpoint as part of this feature. The useful connection to OpenPost is publishing and understanding content outcomes.
+The current [publicationlink service](../../apps/server/internal/services/publicationlink/link.go) selects native provider URLs from post text, custom choices or legacy settings. Keep its [preview and media rules](../development/social-previews.md). It does not shorten links. Store short links separately. Keep the authored URL, selected occurrence, account, segment, short-link ID and destination revision. Generate the effective body and native card URL consistently before length checks, previews, review and delivery. Respect custom card targets and conflicting media. If a selected occurrence changes or becomes ambiguous, ask for a new selection. Do not rewrite mentions or unrelated occurrences. Start with unambiguous supported text and card cases.
 
-### Existing URL semantics to preserve
+Create only on explicit confirmation, including the toast’s Track action, with a stable idempotency key and unique placement constraint. Never create during rendering, autosave of an untracked paste, or provider retry. Copying a post normally creates fresh assignments on confirmation. Deleting a post must not silently break a distributed link. A destination edit records an immutable revision, actor and time. Associate each recorded click with the revision actually served. Preserve the query and fragment by default. Include optional UTM presets and a final URL preview. Change only the selected fields after confirmation. Never merge visitor query parameters or rewrite signed destinations.
 
-[`services/publicationlink`](../../apps/server/internal/services/publicationlink/link.go) already resolves canonical segment `settings.link.destinations[accountID]` into provider URL settings. [Social preview contracts](../development/social-previews.md) distinguish authored choices from generated projections. This service is not an existing URL shortener.
+**An approved short URL cannot become a back door around review.** [Approval](../../apps/server/internal/services/publicationauth/review.go) already pins the effective post. Include the resolved destination and revision in review and dispatch checks, including known managed URLs pasted as text. Freeze targets while under review, approved or queued, and permanently for a published reviewed placement. Changing a protected target requires a new URL and, where required, renewed review. Check and lock the same records during assignment and edits so they cannot race. Emergency pause stays available. A shared link inherits its strictest protection. This protects the managed redirect, not changes to an external site. An unprotected standalone link may be retargeted with an impact preview and history.
 
-Introduce a separate link-management owner. Integrate through the existing composer and Publication mutation boundaries, with explicit stored placement references. Do not create short URLs inside a provider retry, silently replace all authored URLs, flatten independent account choices, or make opening a preview create links. Resolve relevant provider rules and previews using the effective URL that will actually publish. Saved placements retain the link ID, Publication/Rendition/segment identity where applicable, and destination version used for interpretation. Deleting a post does not delete its distributed link.
+## Serving a click
 
-UTM application is opt-in and previews the resulting destination. Preserve saved query strings and fragments; warn or decline mutation of signed URLs. Do not blindly append arbitrary visitor query parameters to the destination. Never interpret `?url=...` as an alternative redirect destination.
+1. Route only allowlisted application hosts to the app. Route verified short hosts to a minimal handler in the same Go binary, isolated from session, SPA, API and ordinary request logging. Reject unknown hosts. Preserve the actual Host at ingress. [Trusted proxy handling](../../apps/server/internal/api/middleware/proxy.go) strips forwarded host and validates client hops. Reuse it for IP derivation.
+2. Resolve a normalized hostname and exact single path slug through unique indexes on hostname and (domain ID, slug). Check domain state, link state, expiry, suspension and grace in that read. A committed edit takes effect on the next lookup. No remote API, billing request, destination fetch or cache. Invalid paths return 404, retired links 410 and unsupported methods 405.
+3. For eligible GETs only, attempt one append with a small deadline covering pool wait and execution. Bound analytics concurrency separately so saturated writes yield to redirects and publishing. On failure still redirect, increment aggregate failure telemetry and mark affected intervals incomplete where known. Do not retry an uncertain insert without an event ID. A failed lookup is distinct from a missing link and should return a temporary error.
+4. Send a [302](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.3) to the stored destination with [Cache-Control: no-store](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control). Disable proxy caching on these hosts. HEAD returns equivalent headers without recording. This is one database read and at most one write. The bounded insert costs latency but avoids an external queue or unreliable per-click goroutine.
+5. The existing [Go job processors](../development/background-jobs.md) run a periodic bounded aggregation job through `jobregistry.Enqueue`. Claim pending events, update hourly and daily counts and dimension summaries and remove consumed events in one transaction. Retry only uncommitted batches. Preserve late arrivals and month boundaries. Monitor age, backlog and failed writes. Expire unrecoverable backlog under a stated retention policy and flag gaps. No permanent raw click history and no job per request.
 
-## Pricing proposal
+Hosted and self-hosted use PostgreSQL. SQLite is only a [legacy import path](../../apps/server/internal/sqliteimport). Neither deployment needs Cloudflare Workers, Redis or a second link database. The shared origin still has shared failure modes. If publishing contention is measurable, isolate database concurrency and then Go processes. Add a cache only after profiling, with tested invalidation across replicas for edits, expiry and takedowns. Consider regional replicas or edge serving only for measured geographic latency or availability needs.
 
-### Included at the current prices
+### Domains and abuse
 
-|                                          |      Solo |      Team |    Agency |
-| ---------------------------------------- | --------: | --------: | --------: |
-| Existing monthly price                   |       $29 |       $59 |       $99 |
-| Existing annual total                    |      $290 |      $590 |      $990 |
-| Workspaces                               |         1 |         3 |        10 |
-| Included branded hostnames               |         1 |         3 |        10 |
-| New links per month, per Workspace       |     1,000 |     1,000 |     1,000 |
-| Analyzed clicks per month, per Workspace |   100,000 |   100,000 |   100,000 |
-| Daily total history                      | 12 months | 12 months | 12 months |
-| Dimension breakdown history              |   30 days |   30 days |   30 days |
+An admin supplies a subdomain, proves control with a unique per-claim TXT challenge and points a CNAME at the prescribed ingress. Verify both, authorize certificates only for accepted names, and probe HTTPS before activation. Expose waiting for DNS, certificate pending, active and actionable errors. Renew and recheck in durable jobs. Handle CAA problems, expired claims, abandoned CNAMEs and duplicate claims. Revoke routing on loss of control. Never assign old mappings to a new owner or recycle a retired slug. Verify the actual Hosted ingress and automation with a staging domain. Self-hosted operators configure their own reverse proxy and certificates.
 
-One branded hostname means one connected hostname, such as `go.example.com`; it is not a supplied domain registration. It does not include wildcard hostnames. New-link and click allowances reset in the UTC calendar month, including annual subscriptions. Custom and shared-domain links consume the same link allowance. Destination edits and publish retries do not create a new billable link. A deliberate clone or distinct channel placement does.
+Require authenticated creation, rate limits, destination validation on creation and changes, an abuse contact, audited takedown and per-host suspension. Allow public HTTP(S) only. Reject credentials, control characters, local targets and managed redirect chains. Do not fetch destinations to render reports. Pilot verified custom hosts first. Plan an OpenPost-managed default for eligible Hosted Workspaces at launch, contingent on an isolated registrable domain, abuse response and reputation monitoring. Prefer an explicit per-link selection, then the active Workspace default. Never silently replace a disabled domain or rename existing links.
 
-This retains the existing “same tools, more Workspaces and people” pricing model. Agency has up to one million analyzed clicks across ten independent Workspace allowances; include that scenario in load and cost verification. Avoid a separate Pro plan or a compulsory links subscription.
+## Performance evidence and release checks
 
-**Launch with fixed included allowances and no paid overages.** At 80% and 100%, show clear usage notices. At the analytics limit, retain the history already collected, mark subsequent reporting as incomplete, and keep redirects working. Stop persisting further detailed click events for that Workspace after the asynchronous limit decision propagates. The limit is a product allowance, not an exact synchronous traffic gate; account for a bounded pipeline overshoot. Never show capped totals as actual total traffic or hide already-earned analytics behind an upgrade.
+Local PostgreSQL 17.11 on an Apple M4 via a private Unix socket, 13 December 2026.
 
-Later add-on hypothesis, only after observing usage: **$5/month for another hostname** and **$10/month for another 100,000 analyzed clicks**, assigned to a named Workspace and bought explicitly. These are proposed value/support prices, not measured cost pass-throughs. They need catalogue, checkout, tax, entitlement, cancellation, and copy work. The current public “no additional usage charges” claim must be revised accurately before offering paid capacity; do not quietly introduce usage invoices. Do not offer paid analytics recovery unless those events were actually retained.
+| Workload                 | Completed | Scripts/s | p50 ms | p95 ms | p99 ms | Errors |
+| ------------------------ | --------: | --------: | -----: | -----: | -----: | -----: |
+| Lookup                   | 1,406,945 |   175,845 |  0.036 |  0.069 |  0.111 |      0 |
+| Lookup + committed click |   456,868 |    57,080 |  0.126 |  0.209 |  0.318 |      0 |
 
-Normal quota exhaustion and cancellation are different. Proposed closure contract: redirects survive through the paid period and a clearly notified 30-day migration grace; then return a deliberate gone response. Export destinations and reports, never recycle slugs, and explain that OpenPost-managed shared-domain URLs cannot be moved to another provider under that hostname. Cancellation behavior needs an explicit product decision before launch; indefinite free hosting is not assumed in these economics.
+One 8-second run per workload after 2 seconds of warmup, with 8 persistent clients, 4 pgbench threads and prepared statements. Percentiles use nearest ranks from every successful script in the pgbench logs. Connection startup is excluded.
 
-## Backend architecture
+Uniform random hits across 100,000 active links on 100 active hosts. Unique indexes cover hostname and (domain_id, slug). The join checks both states and expiry, returning one link ID and destination. The second workload then inserts one click in a separate autocommit statement using that ID, a timestamp and two fixed labels. Clicks have an identity primary key, link foreign key and (link_id, clicked_at) index. Verified the measured insert count and that fsync, synchronous_commit and full_page_writes were on.
 
-### Redirect request
+This is a warm local database measurement. It excludes HTTP, TLS, remote database latency, pool waits, application logic and misses. It does not establish production redirect latency or sustained capacity.
 
-Use a small public handler in the existing Go HTTP stack. It resolves a verified hostname and slug before authenticated application or SPA fallback handling. It does not render the frontend, hydrate a session, invoke AI, call providers, or query billing. Keep application hostnames on their existing routing path.
+Before launch, test the real Go route through TLS and ingress from representative regions. Measure p50/p95/p99, pool waits, event loss, queue lag, storage and impact on publishing under hot links, invalid scans, cold reads, concurrent edits, exhausted writes and deploys. Require no lost redirects solely due to analytics failure. Verify a disabled link cannot be served from a proxy cache. Prove recovery with an actual branded test host.
 
-1. Normalize and validate the hostname, method, and slug. Resolve only a registered active domain, with a globally unique hostname and a unique slug within that domain. Trust forwarded host/client information only through the existing trusted-proxy boundary.
-2. Look up the destination, status, expiry, Workspace, and revision through an indexed database query. Check expiry at request time. Start with database reads rather than an extra replicated projection.
-3. For an eligible click, attempt one compact event insert with a short bounded database deadline. Keep parsing/filtering bounded. If recording fails or times out, count the collection failure and still return the valid redirect. Heavy aggregation, enrichment, and reporting run later.
-4. Return one `302` redirect to the saved destination, with browser caching disabled. `HEAD` resolves without counting a click; unsupported methods are rejected. Go already provides [HTTP redirect support](https://pkg.go.dev/net/http#Redirect); there is no need for an external redirect runtime.
+Also exercise cross-Workspace slug collisions, permissions, reviewer confinement, copied links, multi-account saves, approval races, schedule retries, billing transitions, abusive traffic, bot exclusions, unknown dimensions, late events, aggregation retries, export and deletion. Roll out behind a creation switch. If creation is halted, keep the resolver and existing aliases available. Stop ingestion independently if it threatens publishing.
 
-The compact insert is deliberately on the request path to make accepted events durable without a new queue service. It adds a database operation, so measure its cost rather than describing collection as latency-free. Do not spawn an untracked goroutine per click or use an in-memory buffer as the only event record. If this write becomes the bottleneck, investigate bounded batching or a durable spool as a measured next step.
-
-This is a single authoritative link store. A saved link is available after its transaction commits and its verified domain is active. There is no separate edge Preparing state or projection acknowledgement. Publication dispatch checks referenced links are still active and respects the author's explicit tracking choice. Retrying publishing never creates another link.
-
-### Background analytics
-
-Persist append-only sanitized click events in the same database. Reuse the existing database-backed worker for bounded aggregation batches and retention cleanup. Do not create a full job for every click. Aggregate a batch and mark its events processed in the same transaction, so job retries cannot increment totals twice. Multiple workers must claim batches safely and reports must not rescan the entire raw-event history on every read.
-
-Keep 7 days of sanitized raw events, 30 days of bounded dimension breakdowns, and 12 months of daily totals. Aggregate before pruning. Preserve occurrence time across delayed processing and month boundaries. Bound dimension cardinality with an Other bucket. Treat filter changes as versioned semantics, not a silent historical rewrite.
-
-V1 **analyzed click** means a successfully resolved GET after known bots, preview/prefetch requests, and our probes are filtered. Repeated valid GETs count again. This is neither unique people nor verified human activity. HEADs, failed lookups, and known crawlers do not consume the customer allowance. Country and referrer can be unknown or approximate. Country reporting needs an explicitly trusted ingress signal or a separately selected local geolocation database; do not trust arbitrary incoming location headers or add a remote geolocation call to each click.
-
-Record timestamp, stable link/revision IDs, broad device category, country when available, and referrer hostname only. Do not persist full IPs, raw user agents, full referrer paths/queries, cookies, or URL secrets in click events or logs. Destination-side JavaScript is unnecessary for click counting. Review the actual data flow before launch rather than assuming cookie-free collection settles privacy obligations.
-
-Enforce analytics admission through the existing durable usage owner and bounded batch transactions, outside destination resolution. Once a Workspace exhausts its allowance, stop retaining additional detailed analytics, preserve collected history, mark the gap, and continue redirects. Do not serialize all clicks on an Organization-wide usage row or call Paddle per request. Bound and measure any batch allowance overshoot.
-
-### Cache only if needed
-
-First benchmark indexed lookup plus compact event insertion. If lookups are a material contributor, add a bounded per-process cache keyed by hostname and slug. Keep status, destination revision, and expiry together. Invalidate local entries after committed mutations; handle delete, pause, and hostname removal as well as destination edits.
-
-With multiple web replicas, local invalidation alone is insufficient. Keep reads authoritative until there is a tested cross-replica invalidation strategy and a documented stale-state bound. Never introduce a cache that makes emergency suspension or a just-created link unreliable merely to improve a benchmark. Avoid negative caching initially. Never cache the final HTTP redirect in a way that bypasses click collection.
-
-### Custom-domain onboarding
-
-Domains need DNS ownership verification, ingress routing, and certificates regardless of where the redirect code runs. Use the existing reverse-proxy/TLS boundary. Confirm its actual deployment and supported dynamic-hostname mechanism before choosing implementation details; the repository's Compose manifests alone do not establish the live ingress configuration.
-
-Start with customer subdomains such as `go.example.com`, an unpredictable ownership challenge, and a CNAME to the short-link ingress. Provision routing and TLS only for verified hostnames. Show pending DNS, certificate, active, and recovery states; activate after live HTTPS and redirect probes pass. Reconcile renewal and failed provisioning through durable jobs. Limit pending reservations, and test CAA errors, domain removal, abandoned CNAMEs, and re-verification after loss of control. A random Host header must never authorize a domain claim or certificate issuance.
-
-Managed certificate services can be considered if the existing ingress cannot safely automate this. They do not require moving redirects or analytics into serverless functions. This is the principal deployment integration still to inspect, rather than a reason to redesign the request runtime.
-
-### Availability and scale
-
-The first version shares the backend/database failure domain. It does not promise redirects continue through an application outage. Use existing readiness checks and deployment practices, and measure whether shared resource contention affects redirects or ordinary application use.
-
-The larger reason for edge execution would be visitor-to-origin network distance or demonstrated availability/capacity requirements. It is not established that Go request handling is too slow. A very fast handler cannot remove a long network round trip, while a serverless label alone does not demonstrate faster user navigation.
-
-Grow only in response to evidence:
-
-| Observed limitation                                     | Next step to evaluate                                                                   |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Lookup latency or database read pressure                | Query/index tuning, then a bounded cache with tested invalidation.                      |
-| Analytics writes or aggregation contend with publishing | Tune batching, retention, and worker concurrency; isolate ingestion capacity if needed. |
-| Redirect bursts disrupt the app                         | Separate redirect-serving Go processes using the same link owner and contracts.         |
-| Single-origin availability is insufficient              | Dedicated redirect replicas/deployment and explicit failover requirements.              |
-| Remote-region network latency misses the product target | Regional or edge serving behind the existing backend-owned model.                       |
-
-Cloudflare Workers/D1/Queues are deferred options, not launch dependencies. The previous edge-vendor estimate is not a backend cost model and has been removed from this recommendation.
-
-## Cost and verification
-
-Reuse existing compute, database, and workers. This avoids another platform's fixed services and synchronization path, but traffic, event writes, retention, backups, domain certificates, and abuse response still consume resources. Do not claim zero incremental cost or quote a requests-per-second figure without measurement.
-
-The proposed allowance is a monthly quantity, not a required instantaneous rate. For perspective, 100,000 clicks spread evenly across a 30-day month average about 0.039 requests/second; ten Workspaces using that amount average about 0.386 requests/second. Real campaigns have bursts, and abusive/filtered requests also consume server capacity, so these averages are not a capacity test.
-
-Measure before adding infrastructure:
-
-- Handler p50/p95/p99, separated into lookup, event insert, and other work; report errors and recording timeouts.
-- End-to-end DNS/TLS/redirect timing from representative visitor regions, separately from handler duration.
-- A viral hot link, many cold links, invalid-slug scans, and concurrent destination edits or suspensions.
-- Event write throughput, connection-pool wait time, SQLite write contention, PostgreSQL pressure, and worker backlog while publishing and normal app reads continue.
-- Compact event insertion versus bounded-write-failure behavior; successful navigation must not wait indefinitely for analytics.
-- Analytics freshness, failed collection, duplicates, retention cleanup, and accurate quota-gap reporting.
-- Backend restarts, multi-replica behavior, and the actual availability during deployment.
-
-Keep the proposed product allowances and prices as hypotheses until these measurements establish operating headroom. No redirect benchmark or additional server deployment has been performed in this research session.
-
-## Self-hosting and release boundary
-
-Hosted and self-hosted use the same Go link owner, redirect behavior, database-backed events, and workers. Self-hosting supports SQLite by default and PostgreSQL as already documented. Operators map their verified short-link hostnames through their reverse proxy. No Cloudflare account, Redis, external queue, or analytics vendor is required.
-
-Before implementation, record the spec and dependencies in a GitHub issue. This file records research and a proposal, not approved product state or a mutable task board.
-
-## Acceptance inputs for a future implementation
-
-1. A paid Workspace connects a domain with verified DNS and TLS, creates a link, scans its QR, and changes the destination without changing the distributed URL.
-2. Identical slugs on two domains never leak destinations or analytics. Workspace roles, delegated applications, API tokens, CLI, MCP, and mobile respect the same boundary.
-3. Explicit per-variant tracking survives save/reopen, revision conflicts, scheduling, and publish retries. Provider previews and actual published URLs agree. A committed link on an active domain resolves without a separate projection step.
-4. Bot/HEAD/prefetch requests do not consume the analyzed-click allowance; repeated valid GETs do. An aggregation retry increments totals once. Reports identify collection gaps and filter version.
-5. Quota exhaustion preserves redirects and historical reports. Capacity is never billed without an explicit purchase. Annual subscriptions retain monthly UTC limits.
-6. Destination edits, pause/delete, expiry, and hostname removal have authoritative outcomes. Any later cache addition proves cross-replica invalidation and refill races. Deleted slugs are not recycled.
-7. Failed or slow analytics recording does not indefinitely delay navigation. Recording failures are visible; events never durably saved are not described as recoverable backlog. Backend/database outages are reported honestly.
-8. DNS/CAA failure, certificate renewal failure, abandoned CNAMEs, duplicate claims, cancellation/export, and emergency takedown have exercised recovery paths.
-9. Hosted ingress and backend revisions are proven against a test domain before rollout. Self-hosted SQLite works with the same feature. Relevant contracts and billing catalogue checks pass when those sources change.
-10. Publish measured latency, burst capacity, resource contention, analytics freshness/loss, and operating costs before making performance claims.
+**First release.** Include device, browser and OS reports, QR downloads, campaigns, optional UTMs, CSV migration, scheduled changes, expiry and the same scoped operations across supported clients and automation. Keep paste suggestions lightweight. See the [launch scope and acceptance cases](link-management-composer-and-launch-2026-12-13.md#first-release) for dependencies and unresolved product decisions.

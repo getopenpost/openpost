@@ -6596,7 +6596,14 @@
 				}
 			}}
 			onRetry={() => {
-				if (settingsAccount) void capabilityResolver.loadDestinationOptions(settingsAccount, true);
+				if (
+					settingsAccount?.publishing_backend === 'zernio' &&
+					settingsAccount.platform === 'tiktok'
+				) {
+					void capabilityResolver.resolveCapabilities();
+				} else if (settingsAccount) {
+					void capabilityResolver.loadDestinationOptions(settingsAccount, true);
+				}
 			}}
 			onFileChange={uploadDestinationSettingFile}
 			onEditCover={editorHandoff.editDestinationCover}

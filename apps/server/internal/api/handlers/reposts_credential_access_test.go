@@ -156,7 +156,7 @@ func TestRepostCrossWorkspaceTargetsRequireCredentialAccessBeforeGrant(t *testin
 			"delay_seconds": 0, "evaluation_window_seconds": 900,
 			"threshold_mode": "all", "plateau_checks": 2,
 			"min_likes": 0, "min_comments": 0, "min_reposts": 0, "min_views": 0,
-			"require_plateau": false,
+			"require_plateau": false, "check_freshness": true,
 		},
 	}
 	denied := server.request(t, http.MethodPut, "/api/v1/repost-automation", map[string]any{
@@ -194,7 +194,10 @@ func TestRepostCrossWorkspaceTargetsRequireCredentialAccessBeforeGrant(t *testin
 	require.Equal(t, http.StatusOK, delegatedSettings.Code, delegatedSettings.Body.String())
 	require.Contains(t, repostAccountIDs(t, delegatedSettings), repostCredentialTargetAccountID,
 		"the active workspace grant deliberately delegates this account to source-workspace admins")
-	require.Equal(t, []string{repostCredentialTargetAccountID}, repostSettings(t, delegatedSettings).Policies[0].TargetAccountIDs)
+	policies := repostSettings(t, delegatedSettings).Policies
+	require.Len(t, policies, 1)
+	require.True(t, policies[0].Rule.CheckFreshness)
+	require.Equal(t, []string{repostCredentialTargetAccountID}, policies[0].TargetAccountIDs)
 
 	_, err := server.db.NewUpdate().Model((*models.SocialAccount)(nil)).
 		Set("is_active = ?", false).

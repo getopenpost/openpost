@@ -160,4 +160,25 @@
 		<ThemeIcon role="add" class="size-4" />
 		{m.repost_add_stage()}
 	</Button>
+	<label class="flex min-h-11 items-start gap-3 text-sm">
+		<Checkbox
+			class="mt-0.5"
+			{disabled}
+			checked={rule.check_freshness ?? false}
+			aria-labelledby={`${idPrefix}-freshness`}
+			aria-describedby={`${idPrefix}-freshness-hint`}
+			onCheckedChange={(checked) => {
+				rule.check_freshness = checked;
+				onChange?.();
+			}}
+		/>
+		<span class="min-w-0">
+			<span id={`${idPrefix}-freshness`} class="block font-medium"
+				>{m.repost_check_freshness()}</span
+			>
+			<span id={`${idPrefix}-freshness-hint`} class="mt-1 block text-xs text-muted-foreground"
+				>{m.repost_check_freshness_hint()}</span
+			>
+		</span>
+	</label>
 </fieldset>

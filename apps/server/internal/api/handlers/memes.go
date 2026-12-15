@@ -31,6 +31,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/memes"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/contentreview"
 	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/memegeneration"
@@ -652,7 +653,7 @@ func (h *MemeHandler) generateSuggestions(ctx context.Context, input *GenerateMe
 			voiceGuidance = string(voice)
 		}
 	}
-	generated, err := h.suggester.Suggest(ctx, memegeneration.Input{
+	generated, err := h.suggester.Suggest(contentreview.WithScope(ctx, input.Body.WorkspaceID, middleware.GetUserID(ctx), ""), memegeneration.Input{
 		Idea: input.Body.Idea, Tone: input.Body.Tone, Language: input.Body.Language,
 		CandidateCount: count, Templates: generationTemplates, VoiceGuidance: voiceGuidance,
 	})

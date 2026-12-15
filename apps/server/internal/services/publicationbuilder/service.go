@@ -11,6 +11,7 @@ import (
 
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/memes"
+	"github.com/openpost/backend/internal/services/contentreview"
 )
 
 const defaultTimeout = 90 * time.Second
@@ -22,16 +23,17 @@ type Config struct {
 	Timeout       time.Duration
 	Decider       ai.Decider
 	DecisionModel string
+	Decisions     contentreview.Checker
 	Memes         memes.Provider
 }
 
 type Service struct {
-	generator     ai.Generator
-	model         string
-	timeout       time.Duration
-	decider       ai.Decider
-	decisionModel string
-	memes         memes.Provider
+	generator ai.Generator
+	model     string
+	timeout   time.Duration
+	decider   ai.Decider
+	decisions contentreview.Checker
+	memes     memes.Provider
 }
 
 func New(generator ai.Generator, config Config) (*Service, error) {
@@ -46,7 +48,14 @@ func New(generator ai.Generator, config Config) (*Service, error) {
 	if timeout <= 0 {
 		timeout = defaultTimeout
 	}
-	return &Service{generator: generator, model: model, timeout: timeout, decider: config.Decider, decisionModel: strings.TrimSpace(config.DecisionModel), memes: config.Memes}, nil
+	decisions := config.Decisions
+	if decisions.Evaluator == nil {
+		decisions.Evaluator, _ = config.Decider.(ai.Evaluator)
+	}
+	if decisions.Model == "" {
+		decisions.Model = strings.TrimSpace(config.DecisionModel)
+	}
+	return &Service{generator: generator, model: model, timeout: timeout, decider: config.Decider, decisions: decisions, memes: config.Memes}, nil
 }
 
 func (service *Service) Build(ctx context.Context, input BuildInput) (BuildResult, error) {
@@ -99,10 +108,17 @@ func (service *Service) buildSingle(ctx context.Context, input BuildInput, repor
 	if err := reportBuildProgress(report, BuildPhaseReviewing); err != nil {
 		return BuildResult{}, err
 	}
-	flags, replacements, approved, err := service.review(requestCtx, input, director, destinationPlans)
+	state := map[string]any{"source_ledger": generationSources(input), "locked_direction": input.Direction, "candidate_destinations": supported, "director_plan": director, "destination_plans": destinationPlans}
+	defects, err := service.checkPosts(requestCtx, "single_decision", state, hasTemplate(destinationPlans))
 	if err != nil {
 		return BuildResult{}, err
 	}
+	// Always retain the generative reviewer until recall has been measured.
+	flags, replacements, approved, err := service.review(requestCtx, input, director, destinationPlans, defects)
+	if err != nil {
+		return BuildResult{}, err
+	}
+	recordFirstReview(requestCtx, approved)
 	if !approved {
 		if len(replacements) == 0 {
 			return BuildResult{}, &generationFailure{code: failureReviewRejected, cause: errors.New("publication review rejected the generated package")}
@@ -110,7 +126,7 @@ func (service *Service) buildSingle(ctx context.Context, input BuildInput, repor
 		if err := applyReviewReplacements(destinationPlans, replacements, supported, sourceReferenceCatalogFor(input)); err != nil {
 			return BuildResult{}, err
 		}
-		secondFlags, _, secondApproved, err := service.review(requestCtx, input, director, destinationPlans)
+		secondFlags, _, secondApproved, err := service.review(requestCtx, input, director, destinationPlans, nil)
 		if err != nil {
 			return BuildResult{}, err
 		}
@@ -253,10 +269,14 @@ func (service *Service) review(
 	input BuildInput,
 	director DirectorPlan,
 	destinations []DestinationPlan,
+	defects []string,
 ) ([]ReviewFlag, []reviewReplacement, bool, error) {
 	prompt, err := reviewerPrompt(input, director, destinations)
 	if err != nil {
 		return nil, nil, false, err
+	}
+	if len(defects) > 0 {
+		prompt += "\nCheck these possible defects against the original source and locked choices. Replace affected segments if confirmed: " + strings.Join(defects, ", ")
 	}
 	result, err := generateValidated(ctx, service, "reviewer", "", ai.GenerateRequest{
 		SystemPrompt: reviewerSystemPrompt, UserPrompt: prompt,
@@ -271,11 +291,11 @@ func (service *Service) review(
 	return result.Flags, result.Replacements, result.Approved, err
 }
 
-func (service *Service) recordGeneration(ctx context.Context, stage, accountID string, generated ai.GenerateResult) {
+func (service *Service) recordGeneration(ctx context.Context, stage, accountID string, generated ai.GenerateResult, metrics generationMetrics) {
 	if strings.TrimSpace(generated.Model) == "" {
 		generated.Model = service.model
 	}
-	recordGeneration(ctx, stage, accountID, generated)
+	recordGeneration(ctx, stage, accountID, generated, metrics)
 }
 
 func applyReviewReplacements(

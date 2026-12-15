@@ -126,6 +126,7 @@ export function stepFields(kind: Step['kind'], inputs?: Step['inputs']): FieldSp
 				multiline: true
 			})
 		],
+		ai_router: () => [field('text', m.workflows_input(), { ...required, multiline: true })],
 		ai_decision: () => [
 			field('text', m.workflows_input(), {
 				...required,
@@ -246,6 +247,16 @@ const outputs = {
 	approval: ['publication_id', 'revision', 'text', 'title', 'approved'],
 	metrics: ['likes', 'comments', 'impressions', 'observed_at'],
 	condition: ['matched'],
+	ai_router: [
+		'route',
+		'matched',
+		'probability',
+		'margin',
+		'probabilities',
+		'uncertainty_reason',
+		'status',
+		'usage'
+	],
 	ai_decision: ['matched', 'probability', 'reason', 'usage'],
 	ai_text: ['text', 'usage'],
 	http_request: ['status', 'body', 'headers'],

@@ -16,7 +16,7 @@
 	import WorkflowNode, { type WorkflowNodeData } from './node.svelte';
 	import RevealStep from './reveal-step.svelte';
 	import CanvasControls from './canvas-controls.svelte';
-	import { workflowGraph, connectionWouldLoop, type Port } from './graph';
+	import { routeHeight, workflowGraph, connectionWouldLoop, type Port } from './graph';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import type { Definition, Run } from './api';
 	import type { Issue } from './validation';
@@ -77,7 +77,10 @@
 		graph.nodes.map((node) => ({
 			id: node.id,
 			type: 'workflow',
-			position: positions[node.id] ?? { x: node.x, y: node.y },
+			position: positions[node.id] ?? {
+				x: node.x,
+				y: node.y - ((node.routes?.length ?? 0) * routeHeight) / 2
+			},
 			selected: node.id === selectedID,
 			data: {
 				...node,
@@ -106,7 +109,8 @@
 		}))
 	);
 	function outputPort(handle: string | null | undefined): Port {
-		return handle === 'then' || handle === 'else' ? handle : 'after';
+		if (handle?.startsWith('route:')) return `route:${handle.slice(6)}`;
+		return handle === 'then' || handle === 'else' || handle === 'fallback_steps' ? handle : 'after';
 	}
 	function validConnection(connection: Pick<Connection, 'source' | 'target'>) {
 		return (

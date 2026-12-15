@@ -567,3 +567,102 @@ it.each([
 		expect(post).not.toHaveBeenCalled();
 	}
 );
+
+it('edits named routes on a phone while keeping the canvas left to right', async () => {
+	await page.viewport(320, 800);
+	const original = document.documentElement.dir;
+	document.documentElement.dir = 'rtl';
+	try {
+		const screen = await renderEditor({
+			...initial,
+			definition: {
+				schema: 1,
+				source: { kind: 'manual' },
+				steps: [
+					{
+						id: 'router',
+						name: 'Sort comments',
+						kind: 'ai_router',
+						inputs: { text: { reference: 'source.body' } },
+						routes: [
+							{ id: 'a', label: 'Sales', description: 'Price' },
+							{ id: 'b', label: 'Other', description: 'Other' }
+						],
+						fallback: 'skip'
+					}
+				]
+			}
+		});
+		screen.container.style.height = '780px';
+		expect(screen.container.querySelector('.workflow-canvas')?.getAttribute('dir')).toBe('ltr');
+		await expect.element(screen.getByRole('button', { name: 'Add to Sales' })).toBeInTheDocument();
+		await screen.getByText('Sort comments', { exact: true }).click();
+		page.getByRole('button', { name: 'Add route', exact: true }).element().scrollIntoView();
+		await page.screenshot({ path: '__screenshots__/router610-phone.png' });
+		await page.getByRole('button', { name: 'Add route', exact: true }).click();
+		const input = page.getByRole('textbox', { name: 'Route 3', exact: true });
+		await input.fill('Help');
+		await page.getByRole('button', { name: 'Move route 3 up' }).click();
+		await expect
+			.element(page.getByRole('textbox', { name: 'Route 2', exact: true }))
+			.toHaveValue('Help');
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+		await page.viewport(390, 844);
+		document.documentElement.classList.add('dark');
+		await page.screenshot({ path: '__screenshots__/router610-dark.png' });
+		document.documentElement.classList.remove('dark');
+		await page.getByRole('button', { name: 'Remove route 2' }).click();
+		await expect
+			.element(page.getByRole('textbox', { name: 'Route 2', exact: true }))
+			.toHaveValue('Other');
+	} finally {
+		document.documentElement.dir = original;
+	}
+});
+
+it('explains skipped routes from the immutable history snapshot', async () => {
+	await page.viewport(1280, 900);
+	run = {
+		...run,
+		mode: 'live',
+		definition: {
+			schema: 1,
+			source: { kind: 'manual' },
+			steps: [
+				{
+					id: 'router',
+					name: 'Sort comments',
+					kind: 'ai_router',
+					inputs: {},
+					fallback: 'skip',
+					routes: [
+						{ id: 'help', label: 'Customer support', description: 'Questions' },
+						{ id: 'other', label: 'Other', description: 'Other' }
+					]
+				}
+			]
+		},
+		steps: [
+			{
+				step_id: 'router',
+				kind: 'ai_router',
+				name: 'Sort comments',
+				state: 'succeeded',
+				started_at: initial.created_at,
+				inputs: {},
+				output: {
+					matched: false,
+					route: 'help',
+					probability: 0.54,
+					margin: 0.08,
+					status: 'skipped',
+					uncertainty_reason: 'low_margin'
+				}
+			}
+		]
+	};
+	const screen = await openHistory();
+	await screen.getByRole('button', { name: /^Completed/ }).click();
+	for (const text of ['Customer support', '54%', '8%', 'Too close to the next route', 'Skipped'])
+		await expect.element(screen.getByText(text, { exact: true }).first()).toBeVisible();
+});

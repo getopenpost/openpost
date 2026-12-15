@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { components } from '#lib/api/types.js';
 	import { resolve } from '$app/paths';
 	import { Button } from '@openpost/ui/components/button';
@@ -12,12 +13,14 @@
 		busy = false,
 		canEdit = false,
 		onrepurpose,
+		freshness,
 		formatValue
 	}: {
 		items: Content[];
 		busy?: boolean;
 		canEdit?: boolean;
 		onrepurpose: (item: Content) => void;
+		freshness: Snippet<[Content]>;
 		formatValue: (value: number) => string;
 	} = $props();
 </script>
@@ -53,6 +56,7 @@
 								? formatValue(item.engagement)
 								: '-'}
 						</p>
+						{@render freshness(item)}
 					</div>
 					<div class="flex flex-wrap gap-1">
 						{#if item.external_url}<Button

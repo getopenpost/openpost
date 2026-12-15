@@ -59,6 +59,7 @@ type Rule struct {
 	MinComments             int64   `json:"min_comments" minimum:"0" doc:"Minimum comments; zero disables this gate"`
 	MinReposts              int64   `json:"min_reposts" minimum:"0" doc:"Minimum reposts or shares; zero disables this gate"`
 	MinViews                int64   `json:"min_views" minimum:"0" doc:"Minimum views; zero disables this gate"`
+	CheckFreshness          bool    `json:"check_freshness,omitempty" doc:"Skip time-sensitive posts and skip when freshness is uncertain or unavailable"`
 	RequirePlateau          bool    `json:"require_plateau" doc:"Wait until stored engagement has stopped changing"`
 	PlateauChecks           int     `json:"plateau_checks" minimum:"2" maximum:"12" doc:"Consecutive unchanged analytics checks required"`
 	Stages                  []Stage `json:"stages,omitempty" maxItems:"20" doc:"Ordered repost times measured from the original publish time"`
@@ -328,6 +329,7 @@ type RepostExecutionResponse struct {
 	CurrentStage    int                 `json:"current_stage"`
 	TotalStages     int                 `json:"total_stages"`
 	NextCheckAt     *time.Time          `json:"next_check_at,omitempty"`
+	ErrorCode       string              `json:"error_code,omitempty"`
 	Error           string              `json:"error,omitempty"`
 	Rule            Rule                `json:"rule"`
 	History         []StageHistoryEntry `json:"history"`

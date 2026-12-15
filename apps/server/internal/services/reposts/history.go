@@ -33,7 +33,13 @@ func (s *Service) executionHistory(ctx context.Context, workspaceID string) ([]R
 		if err := json.Unmarshal([]byte(record.StageHistoryJSON), &history); err != nil {
 			return nil, fmt.Errorf("decode repost history: %w", err)
 		}
-		item := RepostExecutionResponse{ID: record.ID, PolicyID: record.PolicyID, PolicyName: snapshot.PolicyName, PublicationID: record.PublicationID, TargetAccountID: record.TargetAccountID, Status: record.Status, CurrentStage: record.CurrentStage, TotalStages: record.TotalStages, Error: record.ErrorMessage, Rule: snapshot.Rule, History: history, CreatedAt: record.CreatedAt}
+		item := RepostExecutionResponse{
+			ID: record.ID, PolicyID: record.PolicyID, PolicyName: snapshot.PolicyName,
+			PublicationID: record.PublicationID, TargetAccountID: record.TargetAccountID,
+			Status: record.Status, CurrentStage: record.CurrentStage, TotalStages: record.TotalStages,
+			ErrorCode: record.ErrorCode, Error: record.ErrorMessage,
+			Rule: snapshot.Rule, History: history, CreatedAt: record.CreatedAt,
+		}
 		if !record.NextCheckAt.IsZero() {
 			item.NextCheckAt = &record.NextCheckAt
 		}

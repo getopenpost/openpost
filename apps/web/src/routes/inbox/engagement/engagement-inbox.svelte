@@ -14,6 +14,7 @@
 		engagementQueryOptions,
 		inboxPublicationsQueryOptions,
 		inboxQueryKeys,
+		type CommentTriageFilter,
 		type EngagementPage
 	} from '@openpost/query-catalog';
 	import { createInfiniteQuery } from '@tanstack/svelte-query';
@@ -39,6 +40,8 @@
 		triageCommand
 	} from '#lib/inbox-triage.ts';
 	import { formatSocialAccountName, getPlatformKey, getPlatformName } from '#lib/utils.ts';
+	import CommentLabelFilter from './comment-label-filter.svelte';
+	import CommentLabels from './comment-labels.svelte';
 	import InboxToolbar from '../inbox-toolbar.svelte';
 	import InboxUpdates from '#lib/components/inbox-updates.svelte';
 	import InboxCollectionIssues, {
@@ -125,7 +128,10 @@
 	/** Replies sent from this view, shown under their comment until the provider confirms them. */
 	const sentReplies = new SvelteMap<string, string>();
 
+	let selectedLabel = $state<CommentTriageFilter>();
+	const triageFilter = $derived(kindFilter === 'review' ? undefined : selectedLabel);
 	const engagementFilters = $derived({
+		triageFilter,
 		...filters,
 		kind: kindFilter,
 		followUpOnly,
@@ -151,6 +157,10 @@
 	const items = $derived(
 		uniqueByID((engagementQuery.data?.pages ?? []).flatMap((page) => page.items ?? []))
 	);
+	const triageEnabled = $derived(engagementQuery.data?.pages[0]?.triage_enabled);
+	$effect(() => {
+		if (engagementQuery.data && !triageEnabled) selectedLabel = undefined;
+	});
 	const syncStates = $derived(engagementQuery.data?.pages[0]?.sync_states ?? []);
 	const nextCursor = $derived(engagementQuery.data?.pages.at(-1)?.next_cursor ?? '');
 	const loadingMore = $derived(engagementQuery.isFetchingNextPage);
@@ -372,6 +382,39 @@
 		if (!engagementAllDisabled) return refreshState.run();
 	}
 
+	async function dismissLabel(item: EngagementItem, field: 'spam' | 'labels', dismissed = true) {
+		if (!workspaceCtx.currentWorkspace?.can_edit || actionInFlight) return;
+		const view = viewGuard.capture();
+		const sequence = ++actionRequestSequence;
+		actionInFlight = item.id;
+		try {
+			const { error, response } = await client.PUT('/engagement/{item_id}/triage', {
+				params: { path: { item_id: item.id } },
+				body: { workspace_id: view.workspaceID, field, dismissed }
+			});
+			if (!settleQueryMutationSession(view.session, response)) return;
+			if (error) throw error;
+			const affected = [{ queryKey: inboxQueryKeys.engagementRoot(view.workspaceID) }];
+			await reconcileQueryMutation(queryClient, view.session, {
+				cancel: affected,
+				invalidate: affected
+			});
+			if (dismissed && viewGuard.isCurrent(view))
+				showToast(
+					field === 'spam' ? m.engagement_triage_cleared() : m.engagement_triage_dismissed(),
+					'success',
+					() => {
+						if (viewGuard.isCurrent(view)) void dismissLabel(item, field, false);
+					}
+				);
+		} catch (cause) {
+			if (viewGuard.isCurrent(view))
+				showToast(toUserMessage(cause, m.engagement_action_failed()), 'error');
+		} finally {
+			if (sequence === actionRequestSequence) actionInFlight = '';
+		}
+	}
+
 	async function markAllMatchingRead() {
 		if (!workspaceId || !workspaceCtx.currentWorkspace?.can_edit || actionInFlight) return;
 		const view = captureEngagementMutationView('', unreadOnly);
@@ -383,6 +426,7 @@
 			kind: kindFilter,
 			search: searchQuery || undefined,
 			follow_up_only: followUpOnly || undefined,
+			triage_filter: triageFilter,
 			archived
 		};
 		const sequence = ++actionRequestSequence;
@@ -1055,6 +1099,7 @@
 			followUp={{ active: followUpOnly, onchange: selectView }}
 			active={kindFilter === 'comment' ? 'comments' : kindFilter === 'review' ? 'reviews' : 'all'}
 			postFiltered={Boolean(publicationFilter)}
+			labelFiltered={Boolean(triageFilter)}
 		>
 			<div class="grid gap-1.5">
 				<label for="engagement-publication-filter" class="text-xs font-medium text-muted-foreground"
@@ -1081,6 +1126,9 @@
 					onRetry={() => void publicationQuery.refetch()}
 				/>
 			</div>
+			{#if kindFilter !== 'review' && (triageEnabled || triageFilter)}
+				<CommentLabelFilter value={triageFilter} onchange={(filter) => (selectedLabel = filter)} />
+			{/if}
 		</InboxToolbar>
 	{/snippet}
 
@@ -1120,6 +1168,14 @@
 					title={m.engagement_search_empty_title({ query: searchQuery })}
 					actionLabel={m.posts_clear_search()}
 					onAction={() => changeFilters({ ...filters, search: '' })}
+					variant="muted"
+				/>
+			{:else if triageFilter}
+				<EmptyState
+					themeIconRole="tag"
+					title={m.engagement_triage_empty()}
+					actionLabel={m.engagement_triage_clear()}
+					onAction={() => (selectedLabel = undefined)}
 					variant="muted"
 				/>
 			{:else if followUpOnly}
@@ -1403,6 +1459,15 @@
 								{archived ? m.common_restore() : m.engagement_archive()}
 								<DropdownMenu.Shortcut>E</DropdownMenu.Shortcut>
 							</DropdownMenu.Item>
+							{#if workspaceCtx.currentWorkspace?.can_edit && item.triage && !item.triage.suspected_spam && (item.triage.needs_reply || (item.triage.intent && item.triage.intent !== 'other'))}
+								<DropdownMenu.Item
+									disabled={Boolean(actionInFlight)}
+									reason={actionInFlight ? m.common_saving() : undefined}
+									onSelect={() => void dismissLabel(item, 'labels')}
+								>
+									<ThemeIcon role="tag" class="size-4" />{m.engagement_triage_dismiss()}
+								</DropdownMenu.Item>
+							{/if}
 							{#if workspaceCtx.currentWorkspace?.can_edit && commentReference(workspaceId, item)}
 								<DropdownMenu.Item
 									class="min-h-9"
@@ -1482,6 +1547,15 @@
 									? m.engagement_rating_only()
 									: m.engagement_empty_reply_content()}
 							</p>
+						{/if}
+						{#if item.triage}
+							<CommentLabels
+								triage={item.triage}
+								busy={Boolean(actionInFlight)}
+								onclear={workspaceCtx.currentWorkspace?.can_edit
+									? () => void dismissLabel(item, 'spam')
+									: undefined}
+							/>
 						{/if}
 						{#if attachments.length}
 							<div class="mt-2 flex flex-wrap gap-2">

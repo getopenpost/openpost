@@ -635,6 +635,9 @@ test.describe("repost cycles", () => {
     const settings = page.getByTestId("repost-automation-settings");
     await expect(settings).toBeVisible();
     await page.getByRole("tab", { name: "Runs", exact: true }).click();
+    const reason = page.getByText("The post contains time-sensitive wording.");
+    await expect(reason).toBeVisible();
+    await expect(page.getByText("Skipped · 2/2")).toBeVisible();
     await page.getByText("Original launch rule", { exact: true }).click();
     await expect(page.getByText("Waiting · 1/2", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Open post", exact: true })).toHaveAttribute(
@@ -642,6 +645,23 @@ test.describe("repost cycles", () => {
       "/publications/existing-publication",
     );
     await page.getByRole("tab", { name: "Configure", exact: true }).click();
+    const freshness = settings.getByRole("checkbox", { name: "Skip time-sensitive posts" });
+    await expect(freshness).not.toBeChecked();
+    await freshness.focus();
+    await freshness.press("Space");
+    await expect(freshness).toBeChecked();
+    for (const width of [1280, 390, 320]) {
+      await page.setViewportSize({ width, height: 820 });
+      await page.emulateMedia({
+        colorScheme: width === 390 ? "dark" : "light",
+        reducedMotion: "reduce",
+      });
+      await freshness.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await settings.getByRole("button", { name: "Save changes" }).click({ trial: true });
+      if (process.env.OPENPOST_CAPTURE_REPOSTS)
+        await page.screenshot({ path: `tmp/ux-review/612-rule-${width}.png` });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
     const addRepost = settings.getByRole("button", { name: "Add repost" });
     await addRepost.focus();
     await expect(addRepost).toBeFocused();
@@ -657,6 +677,7 @@ test.describe("repost cycles", () => {
         policies: [
           expect.objectContaining({
             rule: expect.objectContaining({
+              check_freshness: true,
               stages: [
                 { delay_seconds: 0, unrepost_previous: false },
                 { delay_seconds: 900, unrepost_previous: true },
@@ -675,6 +696,20 @@ test.describe("repost cycles", () => {
       can_manage: true,
       revision: "saved-revision",
       executions: [
+        {
+          id: "skipped-run",
+          policy_name: "Launch reminder",
+          publication_id: "skipped-publication",
+          target_account_id: `${workspaceID}-account`,
+          status: "skipped",
+          current_stage: 2,
+          total_stages: 2,
+          created_at: "2026-09-21T12:00:00Z",
+          error_code: "freshness_time_sensitive",
+          error: "Provider independent fallback",
+          rule: { check_freshness: true },
+          history: [],
+        },
         {
           id: "existing-run",
           policy_id: `${workspaceID}-policy`,

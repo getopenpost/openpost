@@ -24,7 +24,7 @@ Create the key, check its billing and model access, then add it to the `.env` yo
 ```dotenv
 OPENPOST_AI_API_KEY=your-openrouter-key
 OPENPOST_TEXT_GENERATION_MODEL=openai/gpt-6-luna
-OPENPOST_WORKFLOW_DECISION_MODEL=typesafe/jev-1.13
+OPENPOST_DECISION_MODEL=typesafe/jev-1.13
 OPENPOST_IMAGE_CAPTION_MODEL=openai/gpt-6-luna
 ```
 
@@ -35,7 +35,10 @@ The three model lines show this release's defaults, so you can leave them out. C
 | `OPENPOST_TEXT_GENERATION_MODEL`   | Builds post copy from an idea.                                                                                                                            |
 | `OPENPOST_IMAGE_CAPTION_MODEL`     | Writes suggested alt text for images.                                                                                                                     |
 | `OPENPOST_MEME_GENERATION_MODEL`   | Picks meme templates and writes captions. Defaults to `openai/gpt-6-luna`.                                                                                |
-| `OPENPOST_WORKFLOW_DECISION_MODEL` | Answers Yes/No branches in automations.                                                                                                                   |
+| `OPENPOST_DECISION_AI_ENABLED`     | Set `false` to disable AI decision evaluations independently of text generation.                                                                          |
+| `OPENPOST_DECISION_MODEL`          | Decision model for workflow routing, Post Builder checks, and structured classifications. `OPENPOST_WORKFLOW_DECISION_MODEL` still works as an alias.     |
+| `OPENPOST_DECISION_AI_PROVIDER`    | Pins AI decision requests to one exact OpenRouter provider. Defaults to `typesafe` for `typesafe/*` models.                                               |
+| `OPENPOST_DECISION_AI_REQUIRE_ZDR` | Set `true` to allow only zero-retention endpoints for AI decisions. Inherits `OPENPOST_CONTENT_AI_REQUIRE_ZDR` when unset.                                |
 | `OPENPOST_CONTENT_AI_PROVIDER`     | Pins text and meme requests to one exact OpenRouter provider.                                                                                             |
 | `OPENPOST_CONTENT_AI_REQUIRE_ZDR`  | Set `true` to allow only [zero-retention endpoints](https://openrouter.ai/docs/guides/features/zdr). Check that your model and provider support it first. |
 
@@ -52,7 +55,7 @@ OPENPOST_AI_API_KEY=your-gateway-key
 OPENPOST_TEXT_GENERATION_MODEL=your-text-model
 OPENPOST_IMAGE_CAPTION_MODEL=your-vision-model
 OPENPOST_MEME_GENERATION_MODEL=your-text-model
-OPENPOST_WORKFLOW_DECISION_MODEL=your-decision-model
+OPENPOST_DECISION_MODEL=your-decision-model
 ```
 
 Set each model to an ID your gateway serves. Captions need image input. Post drafts, meme suggestions and workflow decisions need structured JSON output. A provider's native API must be exposed through an OpenAI-compatible endpoint to work.
@@ -88,7 +91,7 @@ If a request fails, check the container logs and your provider or gateway for au
 
 Post generation sends the idea and the selected context to the configured model. Automatic alt text sends a 400 px JPEG thumbnail and up to 1,000 characters of related post text, not the original image. Background removal, video editing and local transcription run in the browser and need no key.
 
-With the default endpoint, workflow decisions use Jev through OpenRouter's Decisions API, routed through TypeSafe, and keep the content zero-retention requirement. With a custom endpoint they use chat completions with structured probability output and `OPENPOST_WORKFLOW_DECISION_MODEL`.
+With the default endpoint, AI decisions use OpenRouter's `POST /api/v1/decisions` API (supporting binary `noul`, categorical `choice`, and rubric `score` questions in a single request), pinned to `OPENPOST_DECISION_AI_PROVIDER` (defaulting to `typesafe` for `typesafe/*` models) and enforcing `OPENPOST_DECISION_AI_REQUIRE_ZDR`. With a custom endpoint they run a single strict structured chat completion using `OPENPOST_DECISION_MODEL` (or the legacy `OPENPOST_WORKFLOW_DECISION_MODEL` alias).
 
 </details>
 

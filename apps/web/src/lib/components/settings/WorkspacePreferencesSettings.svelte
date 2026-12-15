@@ -24,6 +24,7 @@
 	import { showToast } from '#lib/toast.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import CommentTriageSettings from './CommentTriageSettings.svelte';
 	import TimezoneSelect from '#lib/components/timezone-select.svelte';
 
 	let {
@@ -318,6 +319,11 @@
 </form>
 
 {#if isAdmin}
+	{#if workspaceCtx.currentWorkspace}
+		{#key workspaceCtx.currentWorkspace.id}
+			<CommentTriageSettings workspaceId={workspaceCtx.currentWorkspace.id} />
+		{/key}
+	{/if}
 	<section
 		id="workspace-danger"
 		class="mt-12 scroll-mt-24 space-y-3 border-t pt-8"

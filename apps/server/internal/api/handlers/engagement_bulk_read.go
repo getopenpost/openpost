@@ -17,6 +17,7 @@ type MarkEngagementReadInput struct {
 		PublicationID string `json:"publication_id,omitempty"`
 		Kind          string `json:"kind,omitempty" enum:"comment,mention,review"`
 		Search        string `json:"search,omitempty" maxLength:"200" doc:"Limit to items whose text or author matches, as in list-engagement"`
+		TriageFilter  string `json:"triage_filter,omitempty" enum:"needs_reply,leads,questions,support,suspected_spam"`
 		FollowUpOnly  bool   `json:"follow_up_only,omitempty" doc:"Limit to items flagged for follow-up, as in list-engagement"`
 		Archived      bool   `json:"archived,omitempty"`
 	}
@@ -43,7 +44,7 @@ func (h *EngagementMessagingHandler) markEngagementRead(ctx context.Context, inp
 	}
 	count, err := h.engagement.MarkAllRead(ctx, engagementActor(ctx), engagement.Query{
 		WorkspaceID: input.Body.WorkspaceID, Platform: input.Body.Platform, AccountID: input.Body.AccountID,
-		PublicationID: input.Body.PublicationID, Kind: input.Body.Kind, Search: input.Body.Search, FollowUpOnly: input.Body.FollowUpOnly, Archived: input.Body.Archived,
+		PublicationID: input.Body.PublicationID, Kind: input.Body.Kind, Search: input.Body.Search, TriageFilter: input.Body.TriageFilter, FollowUpOnly: input.Body.FollowUpOnly, Archived: input.Body.Archived,
 	})
 	if err != nil {
 		return nil, engagementHTTPError(err, "failed to mark matching engagement read")

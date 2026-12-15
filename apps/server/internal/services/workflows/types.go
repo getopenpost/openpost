@@ -43,6 +43,7 @@ const (
 	KindHTTP           = "http_request"
 	KindCode           = "code"
 	KindAIText         = "ai_text"
+	KindAIRouter       = "ai_router"
 	KindAIDecision     = "ai_decision"
 	KindFields         = "set_fields"
 	KindText           = "text"
@@ -104,13 +105,25 @@ type WorkflowValue struct {
 	Reference string `json:"reference,omitempty" maxLength:"200"`
 }
 
+type WorkflowRoute struct {
+	ID          string `json:"id" maxLength:"64"`
+	Label       string `json:"label" maxLength:"60"`
+	Description string `json:"description" maxLength:"900"`
+	Steps       []Step `json:"steps,omitempty" maxItems:"40"`
+}
+
 type WorkflowStep struct {
-	ID     string           `json:"id" maxLength:"64"`
-	Kind   string           `json:"kind" enum:"create_draft,build_draft,approval,schedule,reply,comment_reply,private_comment_reply,comment_handoff,wait,condition,metrics,http_request,code,ai_text,ai_decision,set_fields,text,parse_json,list_filter,list_sort,list_limit,merge,date,tracking_link,create_tracked_link,link_report,read_feed"`
-	Name   string           `json:"name" maxLength:"100"`
-	Inputs map[string]Value `json:"inputs"`
-	Then   []Step           `json:"then,omitempty" maxItems:"40"`
-	Else   []Step           `json:"else,omitempty" maxItems:"40"`
+	Routes             []WorkflowRoute  `json:"routes,omitempty" minItems:"2" maxItems:"12"`
+	MinimumProbability *float64         `json:"minimum_probability,omitempty" exclusiveMinimum:"0" maximum:"1"`
+	MinimumMargin      *float64         `json:"minimum_margin,omitempty" minimum:"0" exclusiveMaximum:"1"`
+	Fallback           string           `json:"fallback,omitempty" enum:"skip,review,fallback_branch"`
+	FallbackSteps      []Step           `json:"fallback_steps,omitempty" maxItems:"40"`
+	ID                 string           `json:"id" maxLength:"64"`
+	Kind               string           `json:"kind" enum:"create_draft,build_draft,approval,schedule,reply,comment_reply,private_comment_reply,comment_handoff,wait,condition,metrics,http_request,code,ai_text,ai_decision,ai_router,set_fields,text,parse_json,list_filter,list_sort,list_limit,merge,date,tracking_link,create_tracked_link,link_report,read_feed"`
+	Name               string           `json:"name" maxLength:"100"`
+	Inputs             map[string]Value `json:"inputs"`
+	Then               []Step           `json:"then,omitempty" maxItems:"40"`
+	Else               []Step           `json:"else,omitempty" maxItems:"40"`
 }
 
 type Workflow struct {

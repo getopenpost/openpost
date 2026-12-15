@@ -13,6 +13,18 @@
 		...repostAutomationQueryOptions(schedulingQueryAPI, workspaceID),
 		refetchInterval: 15000
 	}));
+	function freshnessReason(code?: string) {
+		switch (code) {
+			case 'freshness_time_sensitive':
+				return m.repost_freshness_time_sensitive();
+			case 'freshness_uncertain':
+				return m.repost_freshness_uncertain();
+			case 'freshness_unavailable':
+				return m.repost_freshness_unavailable();
+			default:
+				return '';
+		}
+	}
 	function status(value: string): string {
 		return value === 'pending'
 			? m.common_waiting()
@@ -35,14 +47,24 @@
 {:else}
 	<div class="divide-y rounded-lg border bg-card">
 		{#each query.data.executions as run (run.id)}
-			<Disclosure class="p-4" summary={run.policy_name || m.composer_repost_custom()}>
+			{@const reason = freshnessReason(run.error_code)}
+			<Disclosure
+				class="p-4"
+				description={reason}
+				summary={run.policy_name || m.composer_repost_custom()}
+			>
 				{#snippet summaryEnd()}
 					<span class="flex flex-col items-end text-xs font-normal text-muted-foreground">
 						<span>{status(run.status)} · {run.current_stage}/{run.total_stages}</span>
-						<span>{new Date(run.created_at).toLocaleString()}</span>
+						<time class="hidden sm:block" datetime={run.created_at}
+							>{new Date(run.created_at).toLocaleString()}</time
+						>
 					</span>
 				{/snippet}
 				<div class="mt-3 space-y-3 text-sm">
+					<time class="block text-xs text-muted-foreground sm:hidden" datetime={run.created_at}
+						>{new Date(run.created_at).toLocaleString()}</time
+					>
 					<p>
 						{query.data.accounts?.find((account) => account.id === run.target_account_id)
 							?.username || run.target_account_id}
@@ -50,7 +72,7 @@
 					{#if run.next_check_at && (run.status === 'pending' || run.status === 'ready')}<p>
 							{m.common_waiting()}: {new Date(run.next_check_at).toLocaleString()}
 						</p>{/if}
-					{#if run.error}<InlineNotice
+					{#if run.error && !reason}<InlineNotice
 							tone={run.status === 'failed' ? 'error' : 'info'}
 							message={run.error}
 						/>{/if}

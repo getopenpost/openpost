@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/contentreview"
 	"github.com/openpost/backend/internal/services/sourcecontext"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/telemetry"
@@ -438,7 +439,7 @@ func (application *Application) HandleJob(ctx context.Context, jobType, payload 
 	record.State = BuildStateBuilding
 	record.Phase = BuildPhaseSources
 	record.LeaseToken = leaseToken
-	buildCtx, trace := withGenerationTrace(ctx)
+	buildCtx, trace := withGenerationTrace(contentreview.WithScope(ctx, record.WorkspaceID, record.CreatedByID, record.ID))
 
 	var authority workspaceaccess.StoredAuthority
 	if err := decodeStoredJSON(record.AuthorityJSON, &authority); err != nil {

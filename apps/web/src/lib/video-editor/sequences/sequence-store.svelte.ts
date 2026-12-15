@@ -77,7 +77,7 @@ function activeTimelineSnapshot(): ProjectTimeline {
 		inPoint: timelineStore.inPoint ?? undefined,
 		outPoint: timelineStore.outPoint ?? undefined,
 		markers: copy(timelineStore.markers),
-		pointerTracks: timelineStore.pointerTracks,
+		pointerTracks: copy(timelineStore.pointerTracks),
 		masterVolumeDb: timelineStore.masterVolumeDb,
 		masterMuted: timelineStore.masterMuted,
 		busAudioEq: copy(timelineStore.busAudioEq)
@@ -96,7 +96,7 @@ function applyTimeline(timeline: ProjectTimeline, fps: number): void {
 		markers: copy(timeline.markers ?? []),
 		zoomLevel: timeline.zoomLevel ?? 1,
 		scrollPosition: timeline.scrollPosition ?? 0,
-		pointerTracks: timeline.pointerTracks,
+		pointerTracks: copy(timeline.pointerTracks ?? []),
 		masterVolumeDb: timeline.masterVolumeDb ?? 0,
 		masterMuted: timeline.masterMuted ?? false,
 		busAudioEq: copy(timeline.busAudioEq)
@@ -114,7 +114,7 @@ function sequenceTimeline(composition: SubComposition, view?: SequenceViewState)
 		currentFrame: view?.currentFrame ?? 0,
 		zoomLevel: view?.zoomLevel ?? 1,
 		scrollPosition: view?.scrollPosition ?? 0,
-		pointerTracks: composition.pointerTracks,
+		pointerTracks: copy(composition.pointerTracks ?? []),
 		masterVolumeDb: composition.masterVolumeDb ?? 0,
 		masterMuted: composition.masterMuted ?? false,
 		busAudioEq: copy(composition.busAudioEq)

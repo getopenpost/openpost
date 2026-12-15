@@ -3,6 +3,7 @@ package publicationbuilder
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -137,6 +138,12 @@ func TestSourceBackedOptionEditsSurviveReloadAndCommit(t *testing.T) {
 
 func TestFourPostCreativeFeedbackGetsOneRewriteWithConsistencyRechecked(t *testing.T) {
 	t.Parallel()
+	for _, scenario := range []string{"creative repair", "fact repair", "overlong repair", "decision unavailable"} {
+		t.Run(scenario, func(t *testing.T) { testOptionRepair(t, scenario) })
+	}
+}
+
+func testOptionRepair(t *testing.T, scenario string) {
 	writerCalls, reviewCalls, decisionCalls := 0, 0, 0
 	service, err := New(generationFunc(func(_ context.Context, request ai.GenerateRequest) (ai.GenerateResult, error) {
 		var value any
@@ -150,12 +157,23 @@ func TestFourPostCreativeFeedbackGetsOneRewriteWithConsistencyRechecked(t *testi
 		case "openpost_four_complete_posts":
 			writerCalls++
 			if writerCalls == 2 {
-				require.Contains(t, request.UserPrompt, "Give the confession a different payoff")
+				if scenario == "creative repair" {
+					require.Contains(t, request.UserPrompt, "Give the confession a different payoff")
+				} else {
+					require.Contains(t, request.UserPrompt, "invented_evidence")
+					require.NotContains(t, request.UserPrompt, "source_appropriation")
+				}
 			}
 			posts := make([]PostOption, 4)
 			for i, text := range []string{"Deleted 15,000 lines. More features now.", "The delete key did my product work.", "My refactor added features by removing code.", "Less code to maintain. More product to use."} {
+				if writerCalls == 1 && i == 1 && (scenario == "fact repair" || scenario == "overlong repair") {
+					text = "We saved 200 hours."
+				}
 				if writerCalls == 2 && i == 1 {
 					text = "My most productive day involved mostly deleting things."
+					if scenario == "overlong repair" {
+						text = strings.Repeat("x", 281)
+					}
 				}
 				posts[i] = PostOption{Destinations: []DestinationPlan{{AccountID: "x-1", Objective: "shares", Archetype: "technical_opinion", OutputProfile: "x.post", Preview: text, Segments: []SegmentPlan{{Body: text}}, Media: MediaPlan{Treatment: "none", Role: "none", Brief: "Text is sufficient."}}}}
 			}
@@ -163,6 +181,9 @@ func TestFourPostCreativeFeedbackGetsOneRewriteWithConsistencyRechecked(t *testi
 		case "openpost_four_post_review":
 			reviewCalls++
 			require.Contains(t, request.UserPrompt, `"platform_policies"`)
+			if scenario != "creative repair" {
+				return ai.GenerateResult{Text: `{"approved":true,"issue":""}`}, nil
+			}
 			return ai.GenerateResult{Text: `{"approved":false,"issue":"Give the confession a different payoff."}`}, nil
 		default:
 			t.Fatalf("unexpected schema %s", request.ResponseSchema.Name)
@@ -170,18 +191,46 @@ func TestFourPostCreativeFeedbackGetsOneRewriteWithConsistencyRechecked(t *testi
 		data, err := json.Marshal(value)
 		require.NoError(t, err)
 		return ai.GenerateResult{Text: string(data)}, nil
-	}), Config{Model: "writer", DecisionModel: "decision", Decider: decisionFunc(func(_ context.Context, request ai.DecisionRequest) (ai.DecisionResult, error) {
+	}), Config{Model: "writer", DecisionModel: "decision", Decider: evaluationFunc(func(_ context.Context, request ai.EvaluationRequest) (ai.EvaluationResult, error) {
 		decisionCalls++
-		require.Contains(t, request.Criteria, "concrete contradiction")
-		require.Contains(t, request.Criteria, "Do not judge humor, writing quality, voice fit, distinctness, engagement")
-		if decisionCalls == 2 {
-			return ai.DecisionResult{Probability: 0}, nil
+		require.Len(t, request.Questions, 4)
+		require.Contains(t, string(request.State), `"angle":"the cleanup"`)
+		if scenario == "decision unavailable" {
+			return ai.EvaluationResult{}, ai.ErrDecisionUnavailable
 		}
-		return ai.DecisionResult{Probability: 1}, nil
+		answers := map[string]ai.Answer{}
+		for key := range request.Questions {
+			probability := 0.01
+			if key == "invented_evidence" && (strings.Contains(string(request.State), "200 hours") || (scenario == "creative repair" && decisionCalls == 2)) {
+				probability = 0.95
+			}
+			answers[key] = ai.Answer{Kind: ai.QuestionNoul, Probability: &probability}
+		}
+		return ai.EvaluationResult{Answers: answers}, nil
 	})})
 	require.NoError(t, err)
-	_, err = service.Build(t.Context(), BuildInput{OptionCount: 4, Idea: "I deleted 15,000 lines. More features now.", DestinationPolicy: DestinationPolicyRequireAll, Destinations: []Destination{{AccountID: "x-1", Platform: "x", AllowedOutputProfiles: []OutputProfile{{Key: "x.post", TextLimit: 280, MaxSegments: 1}}}}})
-	require.ErrorContains(t, err, "decision review found a concrete source contradiction")
+	result, err := service.Build(t.Context(), BuildInput{OptionCount: 4, Direction: DirectionInput{Angle: " the cleanup "}, Idea: "I deleted 15,000 lines. More features now.", DestinationPolicy: DestinationPolicyRequireAll, Destinations: []Destination{{AccountID: "x-1", Platform: "x", AllowedOutputProfiles: []OutputProfile{{Key: "x.post", TextLimit: 280, MaxSegments: 1}}}}})
+	switch scenario {
+	case "creative repair":
+		require.ErrorContains(t, err, "invented_evidence")
+	case "overlong repair":
+		require.ErrorContains(t, err, "exceeds x text limit of 280")
+		require.Equal(t, 2, writerCalls)
+		require.Equal(t, 1, decisionCalls)
+		require.Zero(t, reviewCalls)
+		return
+	default:
+		require.NoError(t, err)
+		require.Len(t, result.Options, 4)
+		require.Equal(t, "the cleanup", result.Options[1].Direction.Angle)
+		if scenario == "decision unavailable" {
+			require.Equal(t, 1, writerCalls)
+			require.Equal(t, 1, reviewCalls)
+			require.Equal(t, 1, decisionCalls)
+			return
+		}
+		require.NotContains(t, result.Options[1].CanonicalText, "200 hours")
+	}
 	require.Equal(t, 2, writerCalls)
 	require.Equal(t, 1, reviewCalls, "a subjective critic must not loop after its rewrite")
 	require.Equal(t, 2, decisionCalls, "the replacement must be consistency checked without opening another rewrite")

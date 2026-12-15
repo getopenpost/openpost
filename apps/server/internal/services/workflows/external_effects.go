@@ -85,7 +85,7 @@ func (s *Service) externalEffect(ctx context.Context, record runRecord, step Ste
 	switch step.Kind {
 	case KindHTTP:
 		output, err = s.request(ctx, record.WorkspaceID, record.ID+":"+step.ID, inputs)
-	case KindAIText, KindAIDecision:
+	case KindAIText, KindAIDecision, KindAIRouter:
 		output, err = s.generate(ctx, record, step, inputs)
 	default:
 		err = errors.New("unsupported external effect")
@@ -105,8 +105,19 @@ func (s *Service) externalEffect(ctx context.Context, record runRecord, step Ste
 	return output, err
 }
 
+func (s *Service) hasAIProvider(kind string) bool {
+	switch kind {
+	case KindAIRouter:
+		return s.evaluator != nil
+	case KindAIDecision:
+		return s.decider != nil
+	default:
+		return s.generator != nil
+	}
+}
+
 func (s *Service) generate(ctx context.Context, record runRecord, step Step, inputs map[string]any) (map[string]any, error) {
-	if (step.Kind == KindAIDecision && s.decider == nil) || (step.Kind == KindAIText && s.generator == nil) {
+	if !s.hasAIProvider(step.Kind) {
 		return nil, errors.New("configure an AI provider before using this node")
 	}
 	var authority workspaceaccess.StoredAuthority
@@ -114,7 +125,7 @@ func (s *Service) generate(ctx context.Context, record runRecord, step Step, inp
 		return nil, err
 	}
 	model := s.model
-	if step.Kind == KindAIDecision {
+	if step.Kind == KindAIDecision || step.Kind == KindAIRouter {
 		model = s.decisionModel
 	}
 	usage := usageRecord{ID: record.ID + ":" + step.ID, WorkspaceID: record.WorkspaceID, UserID: authority.UserID, WorkflowID: record.WorkflowID, RunID: record.ID, StepID: step.ID, Kind: step.Kind, Model: model, State: StateRunning, CreatedAt: time.Now().UTC()}
@@ -123,7 +134,7 @@ func (s *Service) generate(ctx context.Context, record runRecord, step Step, inp
 	}
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	result, output, err := s.generateOutput(ctx, step, model, inputs)
+	result, output, err := s.generateOutput(ctx, step, usage, inputs)
 	if result.Model != "" {
 		usage.Model = result.Model
 	}
@@ -172,7 +183,11 @@ func (s *Service) reserveAIUsage(ctx context.Context, usage *usageRecord) error 
 	})
 }
 
-func (s *Service) generateOutput(ctx context.Context, step Step, model string, inputs map[string]any) (ai.GenerateResult, map[string]any, error) {
+func (s *Service) generateOutput(ctx context.Context, step Step, usage usageRecord, inputs map[string]any) (ai.GenerateResult, map[string]any, error) {
+	model := usage.Model
+	if step.Kind == KindAIRouter {
+		return s.routeAI(ctx, step, usage, inputs)
+	}
 	if step.Kind == KindAIDecision {
 		decision, decisionErr := s.decider.Decide(ctx, ai.DecisionRequest{Model: model, Input: textInput(inputs, "text"), Criteria: textInput(inputs, "instructions")})
 		result := ai.GenerateResult{Model: decision.Model, RequestID: decision.RequestID, Usage: decision.Usage}

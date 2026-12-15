@@ -32,7 +32,7 @@ func (s *Service) TestNode(ctx context.Context, actor workspaceaccess.ActorFacts
 		return Run{}, ErrNotFound
 	}
 	// Build draft tests generate the posts but never commit them to a draft.
-	if !isTransform(step.Kind) && !slices.Contains([]string{KindHTTP, KindFeed, KindAIText, KindAIDecision, KindCondition, KindBuild}, step.Kind) {
+	if !isTransform(step.Kind) && !slices.Contains([]string{KindHTTP, KindFeed, KindAIText, KindAIDecision, KindAIRouter, KindCondition, KindBuild}, step.Kind) {
 		return Run{}, invalid("use a workflow run to test publication actions")
 	}
 	encoded, err := json.Marshal(request.Data)
@@ -49,6 +49,10 @@ func (s *Service) TestNode(ctx context.Context, actor workspaceaccess.ActorFacts
 	}
 	step.Then = nil
 	step.Else = nil
+	step.FallbackSteps = nil
+	for i := range step.Routes {
+		step.Routes[i].Steps = nil
+	}
 	definition := Definition{Schema: SchemaVersion, Source: Source{Kind: "manual"}, Steps: []Step{*step}}
 	prepared := StepResult{StepID: step.ID, Kind: step.Kind, Name: step.Name, State: StateRunning, Inputs: inputs, Output: map[string]any{}, StartedAt: time.Now().UTC()}
 

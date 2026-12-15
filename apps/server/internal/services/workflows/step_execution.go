@@ -70,8 +70,8 @@ func (s *Service) evaluateStep(ctx context.Context, record runRecord, authority 
 		return progress, err
 	}
 	switch step.Kind {
-	case KindHTTP, KindAIText, KindAIDecision:
-		return s.evaluateExternalStep(ctx, record, step, progress)
+	case KindAIRouter, KindHTTP, KindAIText, KindAIDecision:
+		return s.evaluateExternalStep(ctx, record, authority, step, progress)
 	case KindFeed:
 		return s.evaluateFeedStep(ctx, record.Mode, progress)
 	case KindCondition:
@@ -102,15 +102,21 @@ func (s *Service) evaluateStep(ctx context.Context, record runRecord, authority 
 	}
 	return progress, nil
 }
-func (s *Service) evaluateExternalStep(ctx context.Context, record runRecord, step Step, progress stepProgress) (stepProgress, error) {
-	if record.Mode == ModePreview {
+func (s *Service) evaluateExternalStep(ctx context.Context, record runRecord, authority workspaceaccess.StoredAuthority, step Step, progress stepProgress) (stepProgress, error) {
+	switch {
+	case record.Mode == ModePreview && step.Kind == KindAIRouter:
+		progress.result.Output = previewRouter(step)
+	case record.Mode == ModePreview:
 		progress.result.Output = map[string]any{"preview": true, "text": textInput(progress.result.Inputs, "text"), "matched": true, "probability": 0.75, "reason": "", "body": map[string]any{}, "status": 200}
-	} else {
+	default:
 		output, err := s.externalEffect(ctx, record, step, progress.result.Inputs)
 		progress.result.Output = output
 		if err != nil {
 			return progress, err
 		}
+	}
+	if step.Kind == KindAIRouter {
+		return s.routeProgress(ctx, record, authority, step, progress)
 	}
 	if step.Kind == KindAIDecision {
 		branch := step.Else

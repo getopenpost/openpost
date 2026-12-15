@@ -23,7 +23,14 @@ export function isReplyWindowClosed(
   return Number.isNaN(expiry) ? required === true : expiry <= now;
 }
 
+export type CommentTriageFilter =
+  | "needs_reply"
+  | "leads"
+  | "questions"
+  | "support"
+  | "suspected_spam";
 export interface EngagementFilters {
+  readonly triageFilter?: CommentTriageFilter | undefined;
   readonly kind?: EngagementKind | undefined;
   readonly platform?: string;
   readonly accountId?: string;
@@ -222,6 +229,7 @@ export type NormalizedInboxPublicationSearch = ReturnType<typeof normalizeInboxP
 export function normalizeEngagementFilters(filters: EngagementFilters) {
   return {
     kind: filters.kind,
+    triageFilter: filters.triageFilter,
     platform: filters.platform?.trim() ?? "",
     accountId: filters.accountId?.trim() ?? "",
     publicationId: filters.publicationId?.trim() ?? "",

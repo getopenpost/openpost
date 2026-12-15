@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/contentfreshness"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/usage"
@@ -19,6 +20,7 @@ type TokenSource interface {
 }
 
 type Service struct {
+	freshness   *contentfreshness.Service
 	db          *bun.DB
 	tokenSource TokenSource
 	lifecycle   *lifecycle.Service
@@ -38,6 +40,8 @@ func NewService(db *bun.DB, tokenSource TokenSource) *Service {
 		providers:   make(map[string]platform.Adapter),
 	}
 }
+
+func (s *Service) SetFreshness(service *contentfreshness.Service) { s.freshness = service }
 
 func (s *Service) SetUsage(service *usage.Service) {
 	if service != nil {

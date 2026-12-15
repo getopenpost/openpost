@@ -40,7 +40,7 @@
 {#if visible}
 	<div
 		data-slot="settings-save-bar"
-		class="sticky bottom-4 z-20 mt-6"
+		class="sticky bottom-4 z-20 mt-6 max-md:bottom-[calc(var(--mobile-bottom-nav-clearance,0px)+1rem)]"
 		transition:fly={{ y: 12, duration: prefersReducedMotion.current ? 0 : 200, easing: cubicOut }}
 	>
 		<div

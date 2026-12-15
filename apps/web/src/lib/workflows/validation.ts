@@ -116,6 +116,36 @@ export function workflowIssues(definition: Definition, sourceData?: WorkflowData
 		issues.push({ node: 'source', field: 'repository', message: m.workflows_repository_help() });
 	for (const { step } of stepLocations(definition.steps)) {
 		const references = referencesForStep(step.id);
+		if (step.kind === 'ai_router') {
+			if (step.routes?.some((route) => !route.label.trim() || !route.description.trim()))
+				issues.push({ node: step.id, field: 'routes', message: m.workflows_route_configure() });
+			if (step.fallback === 'review' && source.kind !== 'comment_received')
+				issues.push({
+					node: step.id,
+					field: 'fallback',
+					message: m.workflows_route_review_trigger()
+				});
+			if (step.fallback === 'fallback_branch') {
+				if (!step.fallback_steps?.length)
+					issues.push({
+						node: step.id,
+						field: 'fallback',
+						message: m.workflows_route_fallback_empty()
+					});
+				for (const { step: child } of stepLocations(step.fallback_steps)) {
+					if (
+						['http_request', 'schedule', 'reply'].includes(child.kind) ||
+						(['comment_reply', 'private_comment_reply'].includes(child.kind) &&
+							child.inputs.delivery?.literal === 'automatic')
+					)
+						issues.push({
+							node: child.id,
+							field: 'delivery',
+							message: m.workflows_route_review_only()
+						});
+				}
+			}
+		}
 		if (step.kind === 'create_draft' || step.kind === 'build_draft') {
 			const message = draftDestinationIssue(step.inputs ?? {});
 			if (message) issues.push({ node: step.id, field: 'account_ids', message });

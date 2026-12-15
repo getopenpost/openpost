@@ -21,6 +21,7 @@
 		accounts,
 		platformOptions,
 		postFiltered,
+		labelFiltered,
 		followUp,
 		children
 	}: {
@@ -30,6 +31,7 @@
 		accounts: SocialAccount[];
 		platformOptions: string[];
 		postFiltered?: boolean;
+		labelFiltered?: boolean;
 		/** Engagement only: the view of items flagged for follow-up. */
 		followUp?: { active: boolean; onchange: (view: 'unread' | 'all' | 'follow-up') => void };
 		children?: Snippet;
@@ -37,7 +39,9 @@
 
 	const selectedAccount = $derived(accounts.find((account) => account.id === filters.accountId));
 	const activeFilterCount = $derived(
-		[filters.platform, filters.accountId, filters.archived, postFiltered].filter(Boolean).length
+		[filters.platform, filters.accountId, filters.archived, postFiltered, labelFiltered].filter(
+			Boolean
+		).length
 	);
 	function update(patch: Partial<InboxFilters>) {
 		onchange({ ...filters, ...patch });
@@ -87,7 +91,10 @@
 						</Button>
 					{/snippet}
 				</Popover.Trigger>
-				<Popover.Content align="start" class="w-80 max-w-[calc(100vw-1rem)]">
+				<Popover.Content
+					align="start"
+					class="max-h-[var(--bits-popover-content-available-height)] w-80 max-w-[calc(100vw-1rem)] overflow-y-auto"
+				>
 					<div class="grid gap-3">
 						<div class="grid gap-1.5">
 							<span class="text-xs font-medium text-muted-foreground" id="inbox-platform-label"

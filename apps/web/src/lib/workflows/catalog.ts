@@ -43,6 +43,7 @@ export const actions = {
 	http_request: action('tools', 'link', m.workflows_http, m.workflows_http_help),
 	code: action('tools', 'code', m.workflows_code, m.workflows_code_help),
 	ai_text: action('ai', 'sparkles', m.workflows_ai_text, m.workflows_ai_text_help),
+	ai_router: action('ai', 'share', m.workflows_router, m.workflows_router_help),
 	ai_decision: action('ai', 'assistant', m.workflows_ai_decision, m.workflows_ai_decision_help),
 	set_fields: action('data', 'edit', m.workflows_fields, m.workflows_fields_help),
 	text: action('data', 'edit', m.workflows_text, m.workflows_text_help),
@@ -159,6 +160,7 @@ const defaults = {
 	}),
 	ai_text: aiInputs,
 	ai_decision: aiInputs,
+	ai_router: () => ({ text: reference('source.body') }),
 	set_fields: () => ({ fields: literal({}) }),
 	text: () => ({ text: reference('source.body'), operation: literal('trim'), limit: literal(280) }),
 	parse_json: () => ({ text: reference('source.body') }),
@@ -207,7 +209,7 @@ const defaults = {
 } satisfies Record<Step['kind'], () => Record<string, Value>>;
 
 export function isBranch(kind: Step['kind']) {
-	return kind === 'condition' || kind === 'ai_decision';
+	return kind === 'condition' || kind === 'ai_decision' || kind === 'ai_router';
 }
 
 function node(
@@ -216,7 +218,14 @@ function node(
 	inputs: Record<string, Value> = defaults[kind]()
 ): Step {
 	const step: Step = { id, kind, name: actions[kind].label(), inputs };
-	if (isBranch(kind)) {
+	if (kind === 'ai_router') {
+		step.routes = [1, 2].map((n) => ({
+			id: 'route_' + n,
+			label: m.workflows_route_number({ number: n }),
+			description: ''
+		}));
+		step.fallback = 'skip';
+	} else if (isBranch(kind)) {
 		step.then = [];
 		step.else = [];
 	}
@@ -242,6 +251,7 @@ export function templates(): {
 	const approval = node('review', 'approval', { publication_id: reference('draft.id') });
 	return [
 		...commentTemplates(),
+		...filterTemplates(draft, approval),
 		{
 			id: 'digest',
 			name: m.workflows_template_digest(),
@@ -363,6 +373,37 @@ export function templates(): {
 		}
 	];
 }
+function filterTemplates(draft: Step, approval: Step) {
+	return (['rss', 'github_release'] as const).map((kind) => {
+		const rss = kind === 'rss';
+		const router = node('router', 'ai_router', {
+			text: literal('{{source.title}}\n{{source.body}}')
+		});
+		router.routes = [
+			{
+				id: 'include',
+				label: rss ? m.workflows_route_relevant() : m.workflows_route_significant(),
+				description: rss ? m.workflows_route_relevant_help() : m.workflows_route_significant_help(),
+				steps: [draft, approval]
+			},
+			{
+				id: 'ignore',
+				label: m.workflows_route_ignore(),
+				description: rss ? m.workflows_route_off_topic() : m.workflows_route_patch()
+			}
+		];
+		return {
+			id: kind + '-filter',
+			name: rss ? m.workflows_rss_filter() : m.workflows_release_filter(),
+			description: rss ? m.workflows_rss_filter_help() : m.workflows_release_filter_help(),
+			definition: {
+				schema: 1,
+				source: rss ? { kind, url: '' } : { kind, repository: '' },
+				steps: [router]
+			}
+		};
+	});
+}
 export function commentTemplates() {
 	const reply = (
 		kind: 'comment_reply' | 'private_comment_reply',
@@ -388,6 +429,40 @@ export function commentTemplates() {
 		post_scope: 'all'
 	};
 	return [
+		{
+			id: 'comment-intent',
+			name: m.workflows_comment_intent(),
+			description: m.workflows_comment_intent_help(),
+			definition: {
+				schema: 1,
+				source: { ...source, daily_limit: 20 },
+				steps: [
+					{
+						...node('router', 'ai_router'),
+						fallback: 'review',
+						routes: [
+							{
+								id: 'pricing',
+								label: m.workflows_route_pricing(),
+								description: m.workflows_route_pricing_help(),
+								steps: [reply('comment_reply', 'review')]
+							},
+							{
+								id: 'support',
+								label: m.preview_support(),
+								description: m.workflows_route_support_help(),
+								steps: [handoff]
+							},
+							{
+								id: 'ignore',
+								label: m.workflows_route_ignore(),
+								description: m.workflows_route_ignore_help()
+							}
+						]
+					}
+				]
+			}
+		},
 		{
 			id: 'instagram-playbook',
 			name: m.workflows_comment_campaign(),
@@ -555,6 +630,12 @@ export function createAvailableReferences(
 			];
 			visit(step.then ?? [], current);
 			visit(step.else ?? [], current);
+			for (const route of step.routes ?? []) {
+				const path = appendReferencePath(step.id + '.probabilities', route.id);
+				current = [...current, { value: path, label: step.name + ': ' + route.label }];
+			}
+			for (const route of step.routes ?? []) visit(route.steps ?? [], current);
+			visit(step.fallback_steps ?? [], current);
 		}
 	}
 	visit(steps, sources);

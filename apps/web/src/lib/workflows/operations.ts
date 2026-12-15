@@ -4,7 +4,7 @@ import type { Step, Value } from './api';
 
 type StepLocation = { step: Step; siblings: Step[]; index: number };
 
-// Depth-first document order, including both branches. Binding scopes and graph
+// Depth-first document order, including all branches. Binding scopes and graph
 // layout still walk each path independently.
 export function* stepLocations(siblings: Step[] | null | undefined): Generator<StepLocation> {
 	if (!siblings) return;
@@ -12,6 +12,8 @@ export function* stepLocations(siblings: Step[] | null | undefined): Generator<S
 		yield { step, siblings, index };
 		if (step.then) yield* stepLocations(step.then);
 		if (step.else) yield* stepLocations(step.else);
+		for (const route of step.routes ?? []) yield* stepLocations(route.steps);
+		yield* stepLocations(step.fallback_steps);
 	}
 }
 
@@ -50,4 +52,24 @@ export function duplicateStep(original: Step): Step {
 		}
 	}
 	return copy;
+}
+
+export type BranchPort = 'then' | 'else' | 'fallback_steps' | `route:${string}`;
+
+export function branchSteps(step: Step, port: BranchPort): Step[] {
+	if (port === 'then' || port === 'else' || port === 'fallback_steps') return (step[port] ??= []);
+	const route = step.routes?.find((item) => port === `route:${item.id}`);
+	if (!route) throw new Error('Unknown workflow route');
+	return (route.steps ??= []);
+}
+
+export function testConfiguration(step: Step) {
+	return {
+		kind: step.kind,
+		inputs: step.inputs ?? {},
+		routes: step.routes?.map(({ id, label, description }) => ({ id, label, description })),
+		minimum_probability: step.minimum_probability,
+		minimum_margin: step.minimum_margin,
+		fallback: step.fallback
+	};
 }

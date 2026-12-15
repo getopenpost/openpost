@@ -180,7 +180,10 @@
 
 			<li>Send content to the social networks and accounts you select.</li>
 
-			<li>Draft image alternative text when automatic captioning is enabled.</li>
+			<li>
+				Draft image alternative text, generate or check post content, and run workflow AI or
+				structured decision steps when you use those optional features.
+			</li>
 
 			<li>Process subscriptions, enforce plan limits, and keep billing records.</li>
 
@@ -219,10 +222,16 @@
 				and backups under their service terms.
 			</li>
 			<li>
-				<strong>OpenRouter and selected AI model providers</strong>, when automatic image captioning
-				is enabled, to process a 400-pixel JPEG thumbnail and up to 1,000 characters of the relevant
-				draft or thread segment as untrusted context. OpenPost does not send the original image for
-				this feature. Their service and privacy terms apply.
+				<strong>OpenRouter and selected AI model providers</strong>, when you use optional AI
+				features: automatic image captioning sends a 400-pixel JPEG thumbnail and up to 1,000
+				characters of related draft context (never the original image); AI post building, ideation,
+				meme suggestions, and workflow text steps send the idea, prompt, or selected context to
+				OpenRouter-routed zero-retention endpoints (pinned to Microsoft Azure EU where supported);
+				and structured AI decision evaluations (such as workflow decision steps and Post Builder
+				checks) send bounded structured state and criteria through OpenRouter's Decisions API with
+				data collection denied and zero data retention required, routed to the configured decision
+				provider (such as TypeSafe for Jev). Their service and privacy terms apply, and the trust
+				register records provider locations and transfer facts.
 			</li>
 			<li>
 				<strong>Paddle and prior payment providers</strong> for checkout, subscriptions, tax, billing

@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	analyticsservice "github.com/openpost/backend/internal/services/analytics"
+	"github.com/openpost/backend/internal/services/contentfreshness"
 	"github.com/uptrace/bun"
 )
 
@@ -68,12 +69,24 @@ type RepurposeAnalyticsInput struct {
 	}
 }
 
+type CheckContentFreshnessInput struct {
+	Body struct {
+		WorkspaceID string                            `json:"workspace_id" minLength:"1"`
+		Reference   analyticsservice.ContentReference `json:"reference"`
+	}
+}
+
+type CheckContentFreshnessOutput struct {
+	Body contentfreshness.ContentFreshness
+}
+
 type RepurposeAnalyticsOutput struct {
 	Body analyticsservice.RepurposeSource
 }
 
 func (h *AnalyticsHandler) RegisterRoutes(api huma.API) {
 	h.registerExportRoute(api)
+	h.registerFreshnessRoute(api)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "get-analytics-overview",
@@ -165,4 +178,31 @@ func (h *AnalyticsHandler) requireWorkspaceAccess(ctx context.Context, workspace
 		return huma.Error500InternalServerError("analytics service is unavailable")
 	}
 	return requireWorkspaceLevel(ctx, h.db, workspaceID, middleware.GetUserID(ctx), workspaceEditOrRead(edit))
+}
+
+func (h *AnalyticsHandler) registerFreshnessRoute(api huma.API) {
+	huma.Register(api, huma.Operation{
+		OperationID: "check-analytics-freshness",
+		Method:      http.MethodPost,
+		Path:        "/analytics/repurpose/freshness",
+		Summary:     "Check published wording before repurposing",
+		Description: "Checks the published variant for time-sensitive wording using AI. Reuses a current assessment. Does not verify offers or factual claims.",
+		Tags:        []string{tagAnalytics},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
+		Errors:      []int{400, 403, 404, 503},
+	}, func(ctx context.Context, input *CheckContentFreshnessInput) (*CheckContentFreshnessOutput, error) {
+		if err := h.requireWorkspaceAccess(ctx, input.Body.WorkspaceID, true); err != nil {
+			return nil, err
+		}
+		result, err := h.service.CheckFreshness(ctx, input.Body.WorkspaceID, middleware.GetUserID(ctx), input.Body.Reference)
+		switch {
+		case errors.Is(err, analyticsservice.ErrInvalidRepurposeReference):
+			return nil, huma.Error400BadRequest("invalid repurpose source")
+		case errors.Is(err, contentfreshness.ErrNotFound):
+			return nil, huma.Error404NotFound("published post not found")
+		case err != nil:
+			return nil, huma.NewError(http.StatusServiceUnavailable, "Freshness check unavailable. Review dates and offers before reusing this post.")
+		}
+		return &CheckContentFreshnessOutput{Body: result}, nil
+	})
 }

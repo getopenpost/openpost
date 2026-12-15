@@ -17,8 +17,10 @@ import (
 // v8Tables is the v7 baseline's 212 tables plus those later files add:
 // instance_encryption_key (0070), planning_runs (0077), publishing_connections (0079),
 // scratchpad_items, scratchpad_media and scratchpad_references (0083), plus four
-// management tables (0084), four analytics tables and the totals view (0085).
-const v8Tables = 227
+// management tables (0084), four analytics tables and the totals view (0085),
+// decision_ai_calls (0090), two comment triage tables (0091), and
+// content_freshness_assessments (0092).
+const v8Tables = 231
 
 func appliedSchemaVersions(t *testing.T, db *bun.DB) []int64 {
 	t.Helper()

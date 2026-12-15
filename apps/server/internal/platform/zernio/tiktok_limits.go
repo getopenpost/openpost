@@ -51,11 +51,10 @@ func (p *publisher) tiktokLimits(ctx context.Context, output string) (tiktokLimi
 	default:
 		return tiktokLimits{}, errUnsupported
 	}
-	type audience struct{ Value string }
 	var response struct {
 		Platform      string
 		CanPostMore   bool
-		PrivacyLevels []audience
+		PrivacyLevels []tiktokAudienceOption
 		PostingLimits struct{ MaxVideoDurationSec int64 }
 	}
 	if err := p.client.get(ctx, p.key, "/accounts/"+p.destination+"/publishing-limits?mediaType="+mediaType, &response); err != nil {
@@ -69,16 +68,7 @@ func (p *publisher) tiktokLimits(ctx context.Context, output string) (tiktokLimi
 	if !ok {
 		return tiktokLimits{}, errUnsupported
 	}
-	for _, setting := range catalog.Settings {
-		if setting.Key != "privacy_level" {
-			continue
-		}
-		for _, value := range setting.Options {
-			if slices.Contains(response.PrivacyLevels, audience{Value: value}) {
-				limits.audiences = append(limits.audiences, value)
-			}
-		}
-	}
+	limits.audiences = allowedTikTokAudiences(catalog, response.PrivacyLevels)
 	if len(limits.audiences) == 0 {
 		return tiktokLimits{unavailable: platform.TikTokPostingUnavailable}, nil
 	}
@@ -92,4 +82,21 @@ func (p *publisher) tiktokLimits(ctx context.Context, output string) (tiktokLimi
 		}
 	}
 	return limits, nil
+}
+
+type tiktokAudienceOption struct{ Value string }
+
+func allowedTikTokAudiences(catalog capabilities.Capability, live []tiktokAudienceOption) []string {
+	var allowed []string
+	for _, setting := range catalog.Settings {
+		if setting.Key != "privacy_level" {
+			continue
+		}
+		for _, value := range setting.Options {
+			if slices.Contains(live, tiktokAudienceOption{Value: value}) {
+				allowed = append(allowed, value)
+			}
+		}
+	}
+	return allowed
 }

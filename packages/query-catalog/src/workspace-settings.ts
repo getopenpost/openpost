@@ -11,6 +11,10 @@ export type WorkspaceSettings = components["schemas"]["GetWorkspaceSettingsOutpu
 export type WorkspaceDeletionPreview = components["schemas"]["WorkspaceDeletionPreview"];
 
 export interface WorkspaceSettingsQueryAPI {
+  getCommentTriage(
+    workspaceId: string,
+    signal: AbortSignal,
+  ): Promise<components["schemas"]["GetCommentTriageOutputBody"]>;
   getWorkspaceTeam(workspaceId: string, signal: AbortSignal): Promise<WorkspaceTeam>;
   listWorkspaceAccessAudit(
     workspaceId: string,
@@ -26,6 +30,7 @@ export interface WorkspaceSettingsQueryAPI {
 }
 
 export const workspaceSettingsQueryKeys = {
+  commentTriage: (workspaceId: string) => openPostWorkspaceKey(workspaceId, "comment-triage"),
   team: (workspaceId: string) => openPostWorkspaceKey(workspaceId, "team"),
   accessAudit: (workspaceId: string, limit: number) =>
     openPostWorkspaceKey(workspaceId, "access-audit", { limit }),
@@ -113,5 +118,19 @@ export function workspaceDeletionPreviewQueryOptions(
     enabled: Boolean(workspaceId),
     queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
       api.getWorkspaceDeletionPreview(workspaceId, signal),
+  };
+}
+
+export function commentTriageQueryOptions(
+  api: Pick<WorkspaceSettingsQueryAPI, "getCommentTriage">,
+  workspaceId: string,
+) {
+  const queryKey = workspaceSettingsQueryKeys.commentTriage(workspaceId);
+  return {
+    ...openPostQueryPolicy(queryStaleTime),
+    queryKey,
+    enabled: Boolean(workspaceId),
+    queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
+      api.getCommentTriage(workspaceId, signal),
   };
 }

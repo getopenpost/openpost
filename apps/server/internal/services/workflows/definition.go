@@ -34,7 +34,7 @@ func Validate(def Definition, complete bool) error {
 			return invalid("add at least one step")
 		}
 	}
-	validator := definitionValidator{seen: map[string]bool{"source": true}, complete: complete}
+	validator := definitionValidator{comment: def.Source.Kind == "comment_received", seen: map[string]bool{"source": true}, complete: complete}
 	return validator.walk(def.Steps, map[string]bool{"source": true}, 0)
 }
 func validateSource(source Source) error {
@@ -59,6 +59,7 @@ func validateSource(source Source) error {
 }
 
 type definitionValidator struct {
+	comment  bool
 	seen     map[string]bool
 	count    int
 	complete bool
@@ -88,11 +89,15 @@ func (v *definitionValidator) walk(steps []Step, available map[string]bool, dept
 			}
 			available[step.ID+separator+field] = true
 		}
-		if err := v.walk(step.Then, maps.Clone(available), depth+1); err != nil {
-			return err
+		if step.Fallback == "review" && !v.comment && v.complete {
+			return invalid("Inbox review requires a comment trigger")
 		}
-		if err := v.walk(step.Else, maps.Clone(available), depth+1); err != nil {
-			return err
+		for _, branch := range step.Branches() {
+			if len(branch) > 0 {
+				if err := v.walk(branch, maps.Clone(available), depth+1); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	return nil
@@ -104,8 +109,8 @@ func validateStep(step Step, available map[string]bool, complete bool) error {
 	if len(step.Name) > 100 || len(step.Inputs) > 20 {
 		return invalid("step configuration is too large")
 	}
-	if step.Kind != KindCondition && step.Kind != KindAIDecision && (len(step.Then) > 0 || len(step.Else) > 0) {
-		return invalid("only conditions can contain branches")
+	if err := validateBranches(step, complete); err != nil {
+		return err
 	}
 	for name, binding := range step.Inputs {
 		if err := validateStepBinding(step.Kind, name, binding, available, complete); err != nil {
@@ -127,6 +132,12 @@ func validateStep(step Step, available map[string]bool, complete bool) error {
 		return err
 	}
 	return validateRequiredInputs(step)
+}
+func validateBranches(step Step, complete bool) error {
+	if step.Kind != KindCondition && step.Kind != KindAIDecision && (len(step.Then) > 0 || len(step.Else) > 0) {
+		return invalid("only conditions can contain branches")
+	}
+	return validateRouter(step, complete)
 }
 func validateStepBinding(kind, name string, binding Value, available map[string]bool, complete bool) error {
 	if kind == KindCode && name == "code" {
@@ -239,7 +250,7 @@ func validateTextBinding(text string, available map[string]bool, complete bool) 
 
 var requiredInputs = map[string][]string{
 	KindDraft: {"text"}, KindBuild: {"text"}, KindApproval: {"publication_id"}, KindSchedule: {"publication_id", "revision", "minutes"},
-	KindHTTP: {"url", "method"}, KindCode: {"code"}, KindAIText: {"text"}, KindAIDecision: {"text", "instructions"}, KindFields: {"fields"}, KindText: {"text", "operation"}, KindJSON: {"text"}, KindFilter: {"items", "field", "operator", "right"}, KindSort: {"items", "field"}, KindLimit: {"items", "limit"}, KindMerge: {"first", "second"}, KindDate: {"date", "format"}, KindURL: {"url", "campaign", "source", "medium"}, KindFeed: {"url"},
+	KindHTTP: {"url", "method"}, KindCode: {"code"}, KindAIText: {"text"}, KindAIDecision: {"text", "instructions"}, KindAIRouter: {"text"}, KindFields: {"fields"}, KindText: {"text", "operation"}, KindJSON: {"text"}, KindFilter: {"items", "field", "operator", "right"}, KindSort: {"items", "field"}, KindLimit: {"items", "limit"}, KindMerge: {"first", "second"}, KindDate: {"date", "format"}, KindURL: {"url", "campaign", "source", "medium"}, KindFeed: {"url"},
 	KindPrivateReply: {"engagement_id", "text", "delivery"}, KindCommentHandoff: {"engagement_id"}, KindCommentReply: {"engagement_id", "text", "delivery"}, KindReply: {"rendition_id", "text"}, KindWait: {"minutes"}, KindCondition: {"left", "operator", "right"}, KindMetrics: {"rendition_id"},
 	KindCreateLink: {"destination"}, KindLinkReport: {},
 }
@@ -261,11 +272,10 @@ func findStep(steps []Step, matches func(Step) bool) *Step {
 		if matches(step) {
 			return &step
 		}
-		if match := findStep(step.Then, matches); match != nil {
-			return match
-		}
-		if match := findStep(step.Else, matches); match != nil {
-			return match
+		for _, branch := range step.Branches() {
+			if match := findStep(branch, matches); match != nil {
+				return match
+			}
 		}
 	}
 	return nil
@@ -399,6 +409,14 @@ var stepOutputFields = map[string][]string{
 }
 
 func outputFields(step Step) []string {
+	if step.Kind == KindAIRouter {
+		fields := make([]string, 0, 8+len(step.Routes))
+		fields = append(fields, "route", "probability", "margin", "matched", "probabilities", "uncertainty_reason", "usage.*", "status")
+		for _, route := range step.Routes {
+			fields = append(fields, appendReferencePath("probabilities", route.ID))
+		}
+		return fields
+	}
 	if step.Kind != KindFields {
 		return stepOutputFields[step.Kind]
 	}

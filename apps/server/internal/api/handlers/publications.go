@@ -20,6 +20,7 @@ import (
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicationcards"
+	"github.com/openpost/backend/internal/services/publicationpreflight"
 	publicationservice "github.com/openpost/backend/internal/services/publications"
 	"github.com/openpost/backend/internal/services/publicurl"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
@@ -47,22 +48,22 @@ var (
 )
 
 type PublicationHandler struct {
+	preflight              *publicationpreflight.Service
 	ConnectionCapabilities ConnectionCapabilityResolver
-
-	notifications *notifications.Service
-	db            *bun.DB
-	auth          middleware.Authenticator
-	entitlement   entitlements.Service
-	usage         *usage.Service
-	providers     map[string]platform.Adapter
-	providersMu   sync.RWMutex
-	tokenSource   AccessTokenSource
-	publicMedia   *publicurl.MediaVerifier
-	reposts       *repostservice.Service
-	readiness     *providerreadiness.Service
-	connectors    *connectors.Registry
-	telemetry     telemetry.Recorder
-	textCards     *publicationcards.Service
+	notifications          *notifications.Service
+	db                     *bun.DB
+	auth                   middleware.Authenticator
+	entitlement            entitlements.Service
+	usage                  *usage.Service
+	providers              map[string]platform.Adapter
+	providersMu            sync.RWMutex
+	tokenSource            AccessTokenSource
+	publicMedia            *publicurl.MediaVerifier
+	reposts                *repostservice.Service
+	readiness              *providerreadiness.Service
+	connectors             *connectors.Registry
+	telemetry              telemetry.Recorder
+	textCards              *publicationcards.Service
 	// beforeQueueTransaction is a deterministic concurrency seam for tests.
 	// Production constructors leave it nil.
 	beforeQueueTransaction func(context.Context) error
@@ -108,7 +109,7 @@ func NewPublicationHandler(db *bun.DB, authenticator middleware.Authenticator, e
 	if entitlement == nil {
 		entitlement = entitlements.NewSelfHostedService()
 	}
-	return &PublicationHandler{db: db, auth: authenticator, entitlement: entitlement, usage: usage.NewService(db)}
+	return &PublicationHandler{preflight: publicationpreflight.New(db, nil, ""), db: db, auth: authenticator, entitlement: entitlement, usage: usage.NewService(db)}
 }
 
 func (h *PublicationHandler) SetUsage(service *usage.Service) {
@@ -296,6 +297,7 @@ func (h *PublicationHandler) RegisterRoutes(api huma.API) {
 	h.deletePublication(api)
 	h.upsertRenditions(api)
 	h.deleteRendition(api)
+	h.registerPreflight(api)
 	h.validatePublication(api)
 	h.schedulePublication(api)
 	h.cancelPublication(api)

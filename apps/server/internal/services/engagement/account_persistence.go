@@ -87,7 +87,7 @@ func (s *Service) persistAccountActivity(ctx context.Context, tx bun.Tx, account
 	if err != nil {
 		return err
 	}
-	if err := saveEngagementItem(ctx, tx, item); err != nil {
+	if err := s.saveEngagementItem(ctx, tx, item); err != nil {
 		return err
 	}
 	if existing.ID != "" || s.notifications == nil {

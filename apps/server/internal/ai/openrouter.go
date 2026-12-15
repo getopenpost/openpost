@@ -57,10 +57,11 @@ type OpenRouterConfig struct {
 }
 
 type OpenRouter struct {
-	client         openai.Client
-	customEndpoint bool
-	provider       string
-	requireZDR     bool
+	client             openai.Client
+	decisionHTTPClient HTTPClient
+	customEndpoint     bool
+	provider           string
+	requireZDR         bool
 }
 
 // OpenRouter may return assistant content as either a string or an array of
@@ -131,11 +132,22 @@ func NewOpenRouter(config OpenRouterConfig) (*OpenRouter, error) {
 		options = append(options, option.WithHTTPClient(config.HTTPClient))
 	}
 
+	var decisionHTTPClient HTTPClient
+	if config.HTTPClient == nil {
+		decisionHTTPClient = &http.Client{
+			Timeout: timeout,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		}
+	}
+
 	return &OpenRouter{
-		client:         openai.NewClient(options...),
-		customEndpoint: config.CompatibleEndpoint,
-		provider:       strings.TrimSpace(config.Provider),
-		requireZDR:     config.RequireZDR,
+		client:             openai.NewClient(options...),
+		decisionHTTPClient: decisionHTTPClient,
+		customEndpoint:     config.CompatibleEndpoint,
+		provider:           strings.TrimSpace(config.Provider),
+		requireZDR:         config.RequireZDR,
 	}, nil
 }
 

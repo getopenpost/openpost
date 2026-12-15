@@ -16,6 +16,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/config"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/platform/zernio"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/mediastore"
@@ -321,6 +322,11 @@ func TestZernioOneKeySchedulesAcrossNetworks(t *testing.T) {
 	networks := zernio.ConnectionPlatforms()
 	oauth.registerZernio(api, remote)
 	h := NewPublicationHandler(db, testAuthenticator{}, nil)
+	h.ConnectionCapabilities = func(_ context.Context, account models.SocialAccount, input platform.AccountCapabilityInput) (platform.AccountCapabilityResult, error) {
+		require.Equal(t, "tiktok", account.Platform)
+		require.Contains(t, []string{"tiktok.video", "tiktok.photo"}, input.OutputProfile)
+		return platform.AccountCapabilityResult{SettingOptions: map[string][]string{"privacy_level": {"SELF_ONLY"}}}, nil
+	}
 	h.SetTextCardStorage(mediastore.NewLocalStorage(t.TempDir(), ""))
 	h.SetProviderReadiness(providerreadiness.NewService(providerreadiness.NewRepository(db), providerreadiness.ServiceOptions{DefaultControl: providerreadiness.RuntimeControlStateEnabled}))
 	h.RegisterRoutes(api)

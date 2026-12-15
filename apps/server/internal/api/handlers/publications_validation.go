@@ -85,7 +85,7 @@ func (h *PublicationHandler) validateDynamicPublicationCapabilities(ctx context.
 	var issues []capabilities.ValidationIssue
 	for i := range snapshot.destinations {
 		destination := &snapshot.destinations[i]
-		if destination.account.ID == "" || destination.account.PublishingConnectionID != "" {
+		if destination.account.ID == "" || (destination.account.PublishingConnectionID != "" && destination.account.Platform != capabilities.ProviderTikTok) {
 			continue
 		}
 		result, problem := h.refreshDestinationCapabilities(ctx, destination)
@@ -106,6 +106,14 @@ func (h *PublicationHandler) validateDynamicPublicationCapabilities(ctx context.
 
 func (h *PublicationHandler) refreshDestinationCapabilities(ctx context.Context, destination *validationDestination) (*platform.AccountCapabilityResult, *capabilities.ValidationIssue) {
 	account, rendition := destination.account, destination.rendition
+	if account.PublishingConnectionID != "" {
+		result := h.ConnectionCapabilities.tikTok(ctx, account, renditionCapability(account, rendition).OutputProfile)
+		if result.UnavailableReason != "" {
+			problem := dynamicPublicationIssue(rendition, "account_capability_refresh_failed", result.UnavailableReason, "privacy_level")
+			return nil, &problem
+		}
+		return &result, nil
+	}
 	// X can still check a post against its standard limits if a live lookup fails.
 	failure := func(code, message, field string) (*platform.AccountCapabilityResult, *capabilities.ValidationIssue) {
 		problem := dynamicPublicationIssue(rendition, code, message, field)
@@ -739,6 +747,9 @@ func renditionSegmentMedia(segments []RenditionSegmentResponse, renditionMedia [
 }
 
 func unavailableSettingOptionMessage(provider, key string) string {
+	if provider == capabilities.ProviderTikTok && key == "privacy_level" {
+		return platform.TikTokAudienceUnavailable.Error()
+	}
 	if provider == capabilities.ProviderDiscord && key == "mention_policy" {
 		return "That Discord mention setting is not allowed by the bot's permissions in this channel."
 	}

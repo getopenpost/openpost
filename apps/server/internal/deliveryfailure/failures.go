@@ -125,6 +125,14 @@ func classifyCredentialFailure(cause error) Failure {
 }
 
 func classifyLocalFailure(err error) (Failure, bool) {
+	var limit platform.TikTokPublishError
+	if errors.As(err, &limit) && limit.Valid() {
+		action := ActionEdit
+		if limit == platform.TikTokPostingUnavailable {
+			action = ActionProvider
+		}
+		return Failure{Kind: KindValidation, Code: string(limit), Action: action, Message: limit.Error()}, true
+	}
 	if errors.Is(err, posttext.ErrInvalid) || errors.Is(err, posttext.ErrMetadataRequired) {
 		return failureForKind(KindValidation, "mention_choice_invalid", 0, 0), true
 	}

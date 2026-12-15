@@ -877,6 +877,7 @@ func main() {
 	linkConfig.Plans = entitlementService
 	linkConfig.StopSharedIssuance = cfg.LinkStopIssuance
 	publicationDeps := apiroutes.RouteDeps{
+		TokenEncryptor: tokenEncryptor, Zernio: cfg.Zernio,
 		TrackedLinks: linkConfig,
 		DB:           db, Authenticator: authenticator, Entitlement: entitlementService,
 		MediaStorage: storage, Providers: providers, TokenSource: tokenManager,

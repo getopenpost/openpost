@@ -56,6 +56,7 @@
 
 	interface Props {
 		open?: boolean;
+		initialSetting?: string;
 		account: SocialAccount | null;
 		settings: SettingDefinition[];
 		values: DestinationSettings;
@@ -101,6 +102,7 @@
 
 	let {
 		open = $bindable(false),
+		initialSetting,
 		account,
 		settings,
 		values,
@@ -535,6 +537,19 @@
 
 <Dialog.Root bind:open>
 	<Dialog.Content
+		onOpenAutoFocus={(event) => {
+			if (!initialSetting) return;
+			const field = document.getElementById(`destination-setting-${initialSetting}`);
+			if (!field) return;
+			event.preventDefault();
+			field.focus({ preventScroll: true });
+			field.scrollIntoView({
+				block: 'center',
+				behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+					? 'instant'
+					: 'smooth'
+			});
+		}}
 		mobileLayout="fullscreen"
 		class="flex flex-col gap-0 overflow-clip p-0 sm:max-h-[85vh] sm:max-w-xl sm:rounded-lg"
 	>

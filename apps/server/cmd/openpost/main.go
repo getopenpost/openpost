@@ -95,6 +95,7 @@ import (
 	"github.com/openpost/backend/internal/services/proxyauth"
 	"github.com/openpost/backend/internal/services/publicationbuilder"
 	"github.com/openpost/backend/internal/services/publicationdiscovery"
+	"github.com/openpost/backend/internal/services/publicationpreflight"
 	"github.com/openpost/backend/internal/services/publicurl"
 	"github.com/openpost/backend/internal/services/publisher"
 	"github.com/openpost/backend/internal/services/publishingconnections"
@@ -716,7 +717,10 @@ func main() {
 	profileHandler := handlers.NewProfileHandler(db, authenticator, storage)
 
 	var imageGenerator ai.Generator
-	var decisionGenerator ai.Decider
+	var decisionGenerator interface {
+		ai.Decider
+		ai.Evaluator
+	}
 	var contentGenerator ai.Generator
 	if cfg.AIAPIKey != "" {
 		imageConfig, contentConfig := openRouterConfigs(cfg)
@@ -891,7 +895,8 @@ func main() {
 	linkConfig.Plans = entitlementService
 	linkConfig.StopSharedIssuance = cfg.LinkStopIssuance
 	publicationDeps := apiroutes.RouteDeps{
-		TokenEncryptor: tokenEncryptor, Zernio: cfg.Zernio,
+		PublicationPreflight: publicationpreflight.New(db, decisionGenerator, cfg.EffectiveDecisionModel()),
+		TokenEncryptor:       tokenEncryptor, Zernio: cfg.Zernio,
 		TrackedLinks: linkConfig,
 		DB:           db, Authenticator: authenticator, Entitlement: entitlementService,
 		MediaStorage: storage, Providers: providers, TokenSource: tokenManager,

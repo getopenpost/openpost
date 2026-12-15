@@ -5324,6 +5324,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/publications/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a draft for possible omissions
+         * @description Advisory only. Never saves the snapshot or changes provider readiness. Checks placeholders even without a configured decision model.
+         */
+        post: operations["preflight-publication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/publications/preview-text-card": {
         parameters: {
             query?: never;
@@ -14420,6 +14440,43 @@ export interface components {
             preferences: {
                 [key: string]: components["schemas"]["ChannelPreference"];
             };
+        };
+        PreflightFinding: {
+            account_id: string;
+            /** @enum {string} */
+            code: "missing_attachment" | "missing_first_comment" | "first_comment_unsupported" | "unfinished_placeholder" | "voice_avoid_conflict" | "disclosure_review_recommended";
+            /** @enum {string} */
+            field: "text" | "media" | "first_comment";
+            rendition_id?: string;
+            segment_id: string;
+            /** @enum {string} */
+            severity: "warning";
+        };
+        PreflightPublicationInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/PreflightPublicationInputBody.json
+             */
+            readonly $schema?: string;
+            disclosure_review?: boolean;
+            /** @description Current composer snapshot including unsaved edits and segment references. */
+            draft: components["schemas"]["CreatePublicationBody"];
+            /** Format: int64 */
+            expected_revision?: number;
+            /** @description Saved post being edited. Requires expected_revision. */
+            publication_id?: string;
+        };
+        PreflightResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/PreflightResult.json
+             */
+            readonly $schema?: string;
+            ai_evaluated: boolean;
+            findings: components["schemas"]["PreflightFinding"][];
+            fingerprint: string;
         };
         PrepareMediaImageBody: {
             /**
@@ -40945,6 +41002,84 @@ export interface operations {
             };
             /** @description Error */
             default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "preflight-publication": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreflightPublicationInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreflightResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

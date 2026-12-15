@@ -53,6 +53,7 @@ import (
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicationbuilder"
 	"github.com/openpost/backend/internal/services/publicationdiscovery"
+	"github.com/openpost/backend/internal/services/publicationpreflight"
 	"github.com/openpost/backend/internal/services/publicurl"
 	"github.com/openpost/backend/internal/services/ratelimit"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
@@ -68,6 +69,7 @@ import (
 )
 
 type RouteDeps struct {
+	PublicationPreflight         *publicationpreflight.Service
 	PublicationHandlers          *PublicationHandlers
 	AccountFeatures              *accountfeatures.Service
 	ImageGeneration              *imagegeneration.Service
@@ -677,6 +679,7 @@ func NewPublicationHandlers(deps RouteDeps) *PublicationHandlers {
 	publicationHandler.SetPublicMediaVerifier(deps.PublicMediaVerifier)
 	publicationHandler.SetRepostService(deps.RepostService)
 	publicationHandler.SetProviderReadiness(deps.ProviderReadinessService)
+	publicationHandler.SetPreflight(deps.PublicationPreflight)
 	publicationHandler.SetTelemetry(deps.Telemetry)
 	publicationHandler.SetNotificationService(deps.NotificationService)
 	publicationBuildHandler := handlers.NewPublicationBuildHandler(deps.DB, deps.Authenticator, deps.PublicationBuilder)

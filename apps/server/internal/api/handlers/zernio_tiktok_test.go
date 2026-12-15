@@ -23,7 +23,7 @@ func TestZernioTikTokLiveAudience(t *testing.T) {
 		Settings: map[string]any{"privacy_level": "SELF_ONLY", "content_preview_confirmed": true, "express_consent_given": true},
 	}
 	calls := 0
-	lookup := func(_ context.Context, account models.SocialAccount, in platform.AccountCapabilityInput) (platform.AccountCapabilityResult, error) {
+	var lookup ConnectionCapabilityResolver = func(_ context.Context, account models.SocialAccount, in platform.AccountCapabilityInput) (platform.AccountCapabilityResult, error) {
 		calls++
 		require.Equal(t, a.ID, account.ID)
 		require.Equal(t, "tiktok.video", in.OutputProfile)

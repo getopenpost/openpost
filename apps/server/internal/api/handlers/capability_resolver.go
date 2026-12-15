@@ -813,6 +813,19 @@ func (h *CapabilityResolverHandler) mergeAccountCapability(
 	h.applyAccountCapability(settings, segments, resolved, result, expiresAt)
 }
 
+func applyResolvedAccountSettings(resolved *capabilities.ResolvedCapability, result platform.AccountCapabilityResult) {
+	for i := range resolved.Settings {
+		applyFeatureAvailability(&resolved.Settings[i], result)
+		narrowSettingOptions(&resolved.Settings[i], result.SettingOptions)
+	}
+	for g := range resolved.SettingGroups {
+		for i := range resolved.SettingGroups[g].Settings {
+			applyFeatureAvailability(&resolved.SettingGroups[g].Settings[i], result)
+			narrowSettingOptions(&resolved.SettingGroups[g].Settings[i], result.SettingOptions)
+		}
+	}
+}
+
 func (h *CapabilityResolverHandler) applyAccountCapability(settings map[string]any, segments []capabilities.ResolveSegment, resolved *capabilities.ResolvedCapability, result platform.AccountCapabilityResult, expiresAt time.Time) {
 	if !expiresAt.IsZero() {
 		resolved.ExpiresAt = expiresAt.Format(time.RFC3339)
@@ -835,22 +848,7 @@ func (h *CapabilityResolverHandler) applyAccountCapability(settings map[string]a
 		resolved.ActiveConstraints[key] = value
 	}
 	applyDynamicCapabilityConstraints(resolved, result.Constraints, segments, settings)
-	for settingIndex := range resolved.Settings {
-		applyFeatureAvailability(&resolved.Settings[settingIndex], result)
-	}
-	for groupIndex := range resolved.SettingGroups {
-		for settingIndex := range resolved.SettingGroups[groupIndex].Settings {
-			applyFeatureAvailability(&resolved.SettingGroups[groupIndex].Settings[settingIndex], result)
-		}
-	}
-	for index := range resolved.Settings {
-		narrowSettingOptions(&resolved.Settings[index], result.SettingOptions)
-	}
-	for groupIndex := range resolved.SettingGroups {
-		for settingIndex := range resolved.SettingGroups[groupIndex].Settings {
-			narrowSettingOptions(&resolved.SettingGroups[groupIndex].Settings[settingIndex], result.SettingOptions)
-		}
-	}
+	applyResolvedAccountSettings(resolved, result)
 	if result.UnavailableReason != "" {
 		resolved.UnavailableReason = result.UnavailableReason
 		resolved.Compatible = false

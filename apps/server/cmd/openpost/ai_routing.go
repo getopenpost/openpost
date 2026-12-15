@@ -35,3 +35,22 @@ func openRouterConfigs(cfg *config.Config) (ai.OpenRouterConfig, ai.OpenRouterCo
 	contentConfig.RequireZDR = cfg.ContentAIRequireZDR
 	return imageConfig, contentConfig
 }
+
+// openRouterDecisionConfig builds the dedicated decision-model client config.
+// It returns ok=false when decisions are disabled, no AI key is configured, or
+// no decision model is set.
+func openRouterDecisionConfig(cfg *config.Config) (ai.OpenRouterConfig, bool) {
+	if strings.TrimSpace(cfg.AIAPIKey) == "" || !cfg.DecisionAIEnabled || cfg.EffectiveDecisionModel() == "" {
+		return ai.OpenRouterConfig{}, false
+	}
+	return ai.OpenRouterConfig{
+		APIKey:             cfg.AIAPIKey,
+		BaseURL:            cfg.AIBaseURL,
+		CompatibleEndpoint: strings.TrimSpace(cfg.AIBaseURL) != "",
+		HTTPReferer:        cfg.PublicURL,
+		XTitle:             "OpenPost",
+		Timeout:            contentAIRequestTimeout,
+		Provider:           cfg.EffectiveDecisionProvider(),
+		RequireZDR:         cfg.DecisionAIRequireZDR,
+	}, true
+}

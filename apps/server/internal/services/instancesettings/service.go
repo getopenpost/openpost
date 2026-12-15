@@ -80,10 +80,27 @@ func (s *Service) ApplyStored(ctx context.Context, cfg *config.Config) error {
 	if err != nil {
 		return err
 	}
+	// Apply legacy aliases before canonical keys so a saved canonical setting
+	// always takes precedence when both exist in the table.
+	var canonicalRows []models.InstanceSetting
 	for _, row := range rows {
-		if _, ok := config.ManagedSettingDefinitionFor(row.Key); !ok {
+		canonicalKey, isLegacy := config.CanonicalManagedSettingKey(row.Key)
+		if _, ok := config.ManagedSettingDefinitionFor(canonicalKey); !ok {
 			continue
 		}
+		if !isLegacy {
+			canonicalRows = append(canonicalRows, row)
+			continue
+		}
+		value, err := s.decrypt(row)
+		if err != nil {
+			return err
+		}
+		if err := cfg.ApplyManagedValue(canonicalKey, value); err != nil {
+			return fmt.Errorf("failed to apply stored instance setting %s: %w", row.Key, err)
+		}
+	}
+	for _, row := range canonicalRows {
 		value, err := s.decrypt(row)
 		if err != nil {
 			return err
@@ -103,15 +120,21 @@ func (s *Service) List(ctx context.Context) ([]State, error) {
 	stored := make(map[string]models.InstanceSetting, len(rows))
 	storedValues := make(map[string]string, len(rows))
 	for _, row := range rows {
-		if _, ok := config.ManagedSettingDefinitionFor(row.Key); !ok {
+		canonicalKey, isLegacy := config.CanonicalManagedSettingKey(row.Key)
+		if _, ok := config.ManagedSettingDefinitionFor(canonicalKey); !ok {
 			continue
+		}
+		if isLegacy {
+			if _, hasCanonical := stored[canonicalKey]; hasCanonical {
+				continue
+			}
 		}
 		value, err := s.decrypt(row)
 		if err != nil {
 			return nil, err
 		}
-		stored[row.Key] = row
-		storedValues[row.Key] = value
+		stored[canonicalKey] = row
+		storedValues[canonicalKey] = value
 	}
 
 	definitions := config.ManagedSettingDefinitions()
@@ -188,10 +211,16 @@ func (s *Service) persistUpdates(ctx context.Context, userID string, updates []U
 	return s.db.RunInTx(ctx, &sql.TxOptions{}, func(ctx context.Context, tx bun.Tx) error {
 		for _, update := range updates {
 			if update.Unset {
-				if _, err := tx.NewDelete().Model((*models.InstanceSetting)(nil)).Where("key = ?", update.Key).Exec(ctx); err != nil {
+				keys := append([]string{update.Key}, config.LegacyManagedSettingKeys(update.Key)...)
+				if _, err := tx.NewDelete().Model((*models.InstanceSetting)(nil)).Where("key IN (?)", bun.List(keys)).Exec(ctx); err != nil {
 					return fmt.Errorf("failed to remove instance setting: %w", err)
 				}
 				continue
+			}
+			if legacyKeys := config.LegacyManagedSettingKeys(update.Key); len(legacyKeys) > 0 {
+				if _, err := tx.NewDelete().Model((*models.InstanceSetting)(nil)).Where("key IN (?)", bun.List(legacyKeys)).Exec(ctx); err != nil {
+					return fmt.Errorf("failed to retire legacy instance setting: %w", err)
+				}
 			}
 			encrypted, err := s.encrypt(*update.Value)
 			if err != nil {
@@ -235,12 +264,8 @@ func (s *Service) validateCandidate(ctx context.Context, updates []Update) error
 	if err != nil {
 		return err
 	}
-	for _, row := range rows {
-		value, err := s.decrypt(row)
-		if err != nil {
-			return err
-		}
-		candidateValues[row.Key] = value
+	if err := s.applyRowsToCandidate(rows, candidateValues); err != nil {
+		return err
 	}
 	for _, update := range updates {
 		if update.Unset {
@@ -262,6 +287,26 @@ func (s *Service) validateCandidate(ctx context.Context, updates []Update) error
 	}
 	if err := candidate.ValidateManagedRuntimeSettings(); err != nil {
 		return ValidationError{Message: err.Error()}
+	}
+	return nil
+}
+
+func (s *Service) applyRowsToCandidate(rows []models.InstanceSetting, target map[string]string) error {
+	for _, wantLegacy := range []bool{true, false} {
+		for _, row := range rows {
+			canonicalKey, isLegacy := config.CanonicalManagedSettingKey(row.Key)
+			if isLegacy != wantLegacy {
+				continue
+			}
+			if _, ok := config.ManagedSettingDefinitionFor(canonicalKey); !ok {
+				continue
+			}
+			value, err := s.decrypt(row)
+			if err != nil {
+				return err
+			}
+			target[canonicalKey] = value
+		}
 	}
 	return nil
 }

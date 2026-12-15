@@ -726,11 +726,17 @@ func main() {
 		if err != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize OpenRouter text generator: %v", err)
 		}
-		decisionConfig := contentConfig
-		decisionConfig.Provider = "typesafe"
-		decisionGenerator, err = ai.NewOpenRouter(decisionConfig)
-		if err != nil {
-			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize workflow decisions: %v", err)
+		if decisionConfig, enabled := openRouterDecisionConfig(cfg); enabled {
+			decisionGenerator, err = ai.NewOpenRouter(decisionConfig)
+			if err != nil {
+				fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize AI decisions: %v", err)
+			}
+			log.Printf(
+				"AI decisions enabled with model %s provider %s zero_data_retention=%t",
+				cfg.EffectiveDecisionModel(),
+				decisionConfig.Provider,
+				decisionConfig.RequireZDR,
+			)
 		}
 	}
 
@@ -776,7 +782,7 @@ func main() {
 		if err != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize public source loader: %v", err)
 		}
-		publicationBuilderService, err = publicationbuilder.New(contentGenerator, publicationbuilder.Config{Model: cfg.TextGenerationModel, Timeout: publicationBuilderTimeout, Decider: decisionGenerator, DecisionModel: cfg.WorkflowDecisionModel})
+		publicationBuilderService, err = publicationbuilder.New(contentGenerator, publicationbuilder.Config{Model: cfg.TextGenerationModel, Timeout: publicationBuilderTimeout, Decider: decisionGenerator, DecisionModel: cfg.EffectiveDecisionModel()})
 		if err != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize publication builder: %v", err)
 		}
@@ -859,7 +865,7 @@ func main() {
 	workflowService.SetTelemetry(telemetryRecorder)
 	workflowService.SetAI(contentGenerator, cfg.TextGenerationModel)
 	workflowService.SetAILimits(cfg.WorkflowsAIEnabled, cfg.WorkflowsAIMonthlyCalls)
-	workflowService.SetDecisionAI(decisionGenerator, cfg.WorkflowDecisionModel)
+	workflowService.SetDecisionAI(decisionGenerator, cfg.EffectiveDecisionModel())
 	features := accountfeatures.NewService(db, providers, &accountfeatures.EntitlementPlanPolicy{Entitlements: entitlementService})
 	if telegramConnectionService != nil {
 		features.SetAnalyticsSource(capabilities.ProviderTelegram, telegramConnectionService)
@@ -877,6 +883,7 @@ func main() {
 	linkConfig.Plans = entitlementService
 	linkConfig.StopSharedIssuance = cfg.LinkStopIssuance
 	publicationDeps := apiroutes.RouteDeps{
+		TokenEncryptor: tokenEncryptor, Zernio: cfg.Zernio,
 		TrackedLinks: linkConfig,
 		DB:           db, Authenticator: authenticator, Entitlement: entitlementService,
 		MediaStorage: storage, Providers: providers, TokenSource: tokenManager,

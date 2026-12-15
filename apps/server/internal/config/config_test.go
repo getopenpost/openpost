@@ -54,6 +54,10 @@ var configTestEnvKeys = []string{
 	"OPENPOST_AI_BASE_URL",
 	"OPENPOST_CONTENT_AI_PROVIDER",
 	"OPENPOST_CONTENT_AI_REQUIRE_ZDR",
+	"OPENPOST_DECISION_AI_ENABLED",
+	"OPENPOST_DECISION_MODEL",
+	"OPENPOST_DECISION_AI_PROVIDER",
+	"OPENPOST_DECISION_AI_REQUIRE_ZDR",
 	"OPENPOST_IMAGE_CAPTION_MODEL",
 	"OPENPOST_IMAGE_CAPTION_PROVIDER",
 	"OPENPOST_IMAGE_CAPTION_REQUIRE_ZDR",
@@ -516,4 +520,64 @@ func TestCloudRegistersNativeSlack(t *testing.T) {
 	providers, _, err := platform.BuildAdapterRegistry(Load().ProviderApps, platform.RegistryOptions{})
 	require.NoError(t, err)
 	require.IsType(t, &platform.SlackAdapter{}, providers["slack"])
+}
+
+func TestDecisionAIConfigPrecedenceAndHostedPrivacyGate(t *testing.T) {
+	// Default resolves pinned typesafe/jev-1.13 with implicit typesafe provider.
+	cfg := Load()
+	require.True(t, cfg.DecisionAIEnabled)
+	require.Equal(t, "typesafe/jev-1.13", cfg.EffectiveDecisionModel())
+	require.Equal(t, "typesafe", cfg.EffectiveDecisionProvider())
+
+	// Legacy OPENPOST_WORKFLOW_DECISION_MODEL still works when canonical env is absent.
+	t.Setenv("OPENPOST_WORKFLOW_DECISION_MODEL", "typesafe/jev-1.14")
+	cfg = Load()
+	require.Equal(t, "typesafe/jev-1.14", cfg.EffectiveDecisionModel())
+	require.Equal(t, "typesafe/jev-1.14", cfg.WorkflowDecisionModel)
+
+	// Canonical OPENPOST_DECISION_MODEL wins over legacy env var.
+	t.Setenv("OPENPOST_DECISION_MODEL", "openai/gpt-6-luna-decisions")
+	cfg = Load()
+	require.Equal(t, "openai/gpt-6-luna-decisions", cfg.EffectiveDecisionModel())
+	require.Empty(t, cfg.EffectiveDecisionProvider())
+
+	// Explicit provider pin and ZDR inheritance work cleanly.
+	t.Setenv("OPENPOST_DECISION_AI_PROVIDER", "azure/eu")
+	t.Setenv("OPENPOST_CONTENT_AI_REQUIRE_ZDR", "true")
+	cfg = Load()
+	require.Equal(t, "azure/eu", cfg.EffectiveDecisionProvider())
+	require.True(t, cfg.DecisionAIRequireZDR)
+
+	// Custom gateway clears OpenRouter provider pin.
+	t.Setenv("OPENPOST_AI_BASE_URL", "https://gateway.example.test/v1")
+	require.Empty(t, Load().EffectiveDecisionProvider())
+
+	// Hosted validation rejects unpinned provider, missing ZDR, and moving latest aliases when AI is active.
+	cloud := validCloudRuntimeConfig()
+	cloud.AIAPIKey = "or-key"
+	cloud.ImageCaptionProvider = "azure/eu"
+	cloud.ImageCaptionRequireZDR = true
+	cloud.ContentAIProvider = "azure/eu"
+	cloud.ContentAIRequireZDR = true
+	cloud.DecisionAIEnabled = true
+	cloud.DecisionModel = "typesafe/jev-latest"
+	cloud.DecisionAIRequireZDR = false
+	err := cloud.ValidateRuntime()
+	require.ErrorContains(t, err, "moving latest alias")
+	require.ErrorContains(t, err, "OPENPOST_DECISION_AI_REQUIRE_ZDR=true")
+
+	cloud.DecisionModel = "openai/gpt-6-luna-decisions"
+	cloud.DecisionAIProvider = ""
+	cloud.DecisionAIRequireZDR = true
+	err = cloud.ValidateRuntime()
+	require.ErrorContains(t, err, "OPENPOST_DECISION_AI_PROVIDER")
+
+	cloud.DecisionAIProvider = "azure/eu"
+	require.NoError(t, cloud.ValidateRuntime())
+
+	// Disabling DecisionAIEnabled allows Hosted to run content AI without decision AI.
+	cloud.DecisionAIEnabled = false
+	cloud.DecisionAIProvider = ""
+	cloud.DecisionAIRequireZDR = false
+	require.NoError(t, cloud.ValidateRuntime())
 }

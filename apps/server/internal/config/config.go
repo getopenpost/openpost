@@ -82,6 +82,10 @@ type Config struct {
 	FalAPIKey                                string
 	ContentAIProvider                        string
 	ContentAIRequireZDR                      bool
+	DecisionAIEnabled                        bool
+	DecisionModel                            string
+	DecisionAIProvider                       string
+	DecisionAIRequireZDR                     bool
 	ImageCaptionModel                        string
 	ImageCaptionProvider                     string
 	ImageCaptionRequireZDR                   bool
@@ -299,10 +303,14 @@ func Load() *Config {
 		FalAPIKey:               strings.TrimSpace(getEnvDefault("FAL_KEY", "")),
 		ContentAIProvider:       strings.TrimSpace(getEnvWithFallbacks("OPENPOST_CONTENT_AI_PROVIDER", "", "OPENPOST_IMAGE_CAPTION_PROVIDER")),
 		ContentAIRequireZDR:     getEnvBoolWithAliases(false, "OPENPOST_CONTENT_AI_REQUIRE_ZDR", "OPENPOST_IMAGE_CAPTION_REQUIRE_ZDR"),
+		DecisionAIEnabled:       getEnvBoolWithAliases(true, "OPENPOST_DECISION_AI_ENABLED"),
+		DecisionModel:           strings.TrimSpace(getEnvWithFallbacks("OPENPOST_DECISION_MODEL", "typesafe/jev-1.13", "OPENPOST_WORKFLOW_DECISION_MODEL")),
+		DecisionAIProvider:      strings.TrimSpace(getEnvDefault("OPENPOST_DECISION_AI_PROVIDER", "")),
+		DecisionAIRequireZDR:    getEnvBoolWithAliases(false, "OPENPOST_DECISION_AI_REQUIRE_ZDR", "OPENPOST_CONTENT_AI_REQUIRE_ZDR", "OPENPOST_IMAGE_CAPTION_REQUIRE_ZDR"),
 		ImageCaptionModel:       strings.TrimSpace(getEnvDefault("OPENPOST_IMAGE_CAPTION_MODEL", "openai/gpt-6-luna")),
 		ImageCaptionProvider:    strings.TrimSpace(getEnvDefault("OPENPOST_IMAGE_CAPTION_PROVIDER", "")),
 		ImageCaptionRequireZDR:  getEnvBoolWithAliases(false, "OPENPOST_IMAGE_CAPTION_REQUIRE_ZDR"),
-		WorkflowDecisionModel:   strings.TrimSpace(getEnvDefault("OPENPOST_WORKFLOW_DECISION_MODEL", "typesafe/jev-1.13")),
+		WorkflowDecisionModel:   strings.TrimSpace(getEnvWithFallbacks("OPENPOST_DECISION_MODEL", "typesafe/jev-1.13", "OPENPOST_WORKFLOW_DECISION_MODEL")),
 		TextGenerationModel:     strings.TrimSpace(getEnvDefault("OPENPOST_TEXT_GENERATION_MODEL", "openai/gpt-6-luna")),
 		EditorAgentModel:        strings.TrimSpace(getEnvDefault("OPENPOST_EDITOR_AGENT_MODEL", "google/gemini-3.8-flash")),
 		MemeGeneratorEnabled:    getEnvBoolWithAliases(true, "OPENPOST_MEME_GENERATOR_ENABLED"),
@@ -802,6 +810,7 @@ func (c *Config) missingCloudManagedConfig() []string {
 	missing := append([]string{}, c.missingCloudBillingConfig()...)
 	missing = append(missing, c.missingCloudAccountConfig()...)
 	missing = append(missing, c.invalidCloudContentAIConfig()...)
+	missing = append(missing, c.invalidCloudDecisionAIConfig()...)
 	missing = append(missing, c.missingCloudTelemetryConfig()...)
 	missing = append(missing, c.invalidCloudUsageBudgetConfig()...)
 	return missing
@@ -965,6 +974,56 @@ func (c *Config) invalidCloudContentAIConfig() []string {
 	}
 	if !c.ContentAIRequireZDR {
 		invalid = append(invalid, "OPENPOST_CONTENT_AI_REQUIRE_ZDR=true")
+	}
+	return invalid
+}
+
+// EffectiveDecisionModel returns the canonical decision model, falling back to
+// the legacy workflow decision field if only the legacy field was populated.
+func (c *Config) EffectiveDecisionModel() string {
+	if model := strings.TrimSpace(c.DecisionModel); model != "" {
+		return model
+	}
+	return strings.TrimSpace(c.WorkflowDecisionModel)
+}
+
+// EffectiveDecisionProvider returns the OpenRouter provider pin for AI
+// decisions. Custom gateways return an empty provider because OpenRouter
+// provider routing does not apply to them.
+func (c *Config) EffectiveDecisionProvider() string {
+	if strings.TrimSpace(c.AIBaseURL) != "" {
+		return ""
+	}
+	if provider := strings.TrimSpace(c.DecisionAIProvider); provider != "" {
+		return provider
+	}
+	if strings.HasPrefix(strings.ToLower(c.EffectiveDecisionModel()), "typesafe/") {
+		return "typesafe"
+	}
+	return ""
+}
+
+func isMovingDecisionModelAlias(model string) bool {
+	lower := strings.ToLower(strings.TrimSpace(model))
+	return lower == "latest" || strings.HasSuffix(lower, ":latest") || strings.HasSuffix(lower, "-latest") || strings.HasSuffix(lower, "/latest")
+}
+
+func (c *Config) invalidCloudDecisionAIConfig() []string {
+	if strings.TrimSpace(c.AIAPIKey) == "" || !c.DecisionAIEnabled {
+		return nil
+	}
+	var invalid []string
+	model := c.EffectiveDecisionModel()
+	if model == "" {
+		invalid = append(invalid, "OPENPOST_DECISION_MODEL")
+	} else if isMovingDecisionModelAlias(model) {
+		invalid = append(invalid, "OPENPOST_DECISION_MODEL must pin a tested model version instead of a moving latest alias")
+	}
+	if c.EffectiveDecisionProvider() == "" {
+		invalid = append(invalid, "OPENPOST_DECISION_AI_PROVIDER")
+	}
+	if !c.DecisionAIRequireZDR {
+		invalid = append(invalid, "OPENPOST_DECISION_AI_REQUIRE_ZDR=true")
 	}
 	return invalid
 }

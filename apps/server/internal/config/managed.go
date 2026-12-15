@@ -103,7 +103,10 @@ var managedSettingDefinitions = []ManagedSettingDefinition{
 	{Key: "FAL_KEY", Group: "features", Label: "fal API key", Description: "Server-only key for Image Editor generation and edits, including request billing access.", Kind: ManagedSettingSecret, Secret: true, Optional: true, EnvVars: []string{"FAL_KEY"}},
 	{Key: "OPENPOST_CONTENT_AI_PROVIDER", Group: "features", Label: "Content AI provider", Description: "Exact OpenRouter provider used for post and meme generation.", Kind: ManagedSettingString, Optional: true, EnvVars: []string{"OPENPOST_CONTENT_AI_PROVIDER"}},
 	{Key: "OPENPOST_CONTENT_AI_REQUIRE_ZDR", Group: "features", Label: "Content AI zero retention", Description: "Restrict post and meme generation to OpenRouter endpoints with zero data retention.", Kind: ManagedSettingBoolean, EnvVars: []string{"OPENPOST_CONTENT_AI_REQUIRE_ZDR"}},
-	{Key: "OPENPOST_WORKFLOW_DECISION_MODEL", Group: "features", Label: "Workflow decision model", Description: "OpenRouter Decisions model used for workflow Yes/No branches.", Kind: ManagedSettingString, EnvVars: []string{"OPENPOST_WORKFLOW_DECISION_MODEL"}},
+	{Key: "OPENPOST_DECISION_AI_ENABLED", Group: "features", Label: "AI decisions", Description: "Enable structured AI decision evaluations independently of text generation.", Kind: ManagedSettingBoolean, EnvVars: []string{"OPENPOST_DECISION_AI_ENABLED"}},
+	{Key: "OPENPOST_DECISION_MODEL", Group: "features", Label: "Decision model", Description: "OpenRouter Decisions model (or compatible gateway model) used for workflow routing, Post Builder checks, and structured classifications.", Kind: ManagedSettingString, EnvVars: []string{"OPENPOST_DECISION_MODEL", "OPENPOST_WORKFLOW_DECISION_MODEL"}},
+	{Key: "OPENPOST_DECISION_AI_PROVIDER", Group: "features", Label: "Decision AI provider", Description: "Exact OpenRouter provider used for AI decisions. Defaults to typesafe for typesafe/* models.", Kind: ManagedSettingString, Optional: true, EnvVars: []string{"OPENPOST_DECISION_AI_PROVIDER"}},
+	{Key: "OPENPOST_DECISION_AI_REQUIRE_ZDR", Group: "features", Label: "Decision AI zero retention", Description: "Restrict AI decisions to OpenRouter endpoints with zero data retention.", Kind: ManagedSettingBoolean, EnvVars: []string{"OPENPOST_DECISION_AI_REQUIRE_ZDR", "OPENPOST_CONTENT_AI_REQUIRE_ZDR", "OPENPOST_IMAGE_CAPTION_REQUIRE_ZDR"}},
 	{Key: "OPENPOST_TEXT_GENERATION_MODEL", Group: "features", Label: "Text generation model", Description: "OpenRouter model used to build publication copy from an idea.", Kind: ManagedSettingString, EnvVars: []string{"OPENPOST_TEXT_GENERATION_MODEL"}},
 	{Key: "OPENPOST_EDITOR_AGENT_MODEL", Group: "features", Label: "Editor assistant model", Description: "OpenRouter model used by the paid Hosted image and video editor assistant.", Kind: ManagedSettingString, EnvVars: []string{"OPENPOST_EDITOR_AGENT_MODEL"}},
 	{Key: "OPENPOST_MEME_GENERATION_MODEL", Group: "features", Label: "Meme generation model", Description: "OpenRouter model used to select templates and write meme captions.", Kind: ManagedSettingString, EnvVars: []string{"OPENPOST_MEME_GENERATION_MODEL"}},
@@ -140,6 +143,30 @@ func ManagedSettingDefinitions() []ManagedSettingDefinition {
 	definitions := make([]ManagedSettingDefinition, len(managedSettingDefinitions))
 	copy(definitions, managedSettingDefinitions)
 	return definitions
+}
+
+var legacyManagedSettingAliases = map[string]string{
+	"OPENPOST_WORKFLOW_DECISION_MODEL": "OPENPOST_DECISION_MODEL",
+}
+
+// CanonicalManagedSettingKey resolves a renamed setting key to its current
+// canonical managed key and reports whether the input was a legacy alias.
+func CanonicalManagedSettingKey(key string) (string, bool) {
+	if canonical, ok := legacyManagedSettingAliases[key]; ok {
+		return canonical, true
+	}
+	return key, false
+}
+
+// LegacyManagedSettingKeys returns deprecated keys that map to canonicalKey.
+func LegacyManagedSettingKeys(canonicalKey string) []string {
+	var keys []string
+	for legacy, canonical := range legacyManagedSettingAliases {
+		if canonical == canonicalKey {
+			keys = append(keys, legacy)
+		}
+	}
+	return keys
 }
 
 func ManagedSettingDefinitionFor(key string) (ManagedSettingDefinition, bool) {
@@ -180,6 +207,17 @@ func trimmedStringBinding(field func(*Config) *string) managedSettingBinding {
 	binding := stringBinding(field)
 	binding.set = func(c *Config, value string) { *field(c) = strings.TrimRight(value, "/") }
 	return binding
+}
+
+func decisionModelBinding() managedSettingBinding {
+	return managedSettingBinding{
+		get: func(c *Config) string { return c.EffectiveDecisionModel() },
+		set: func(c *Config, value string) {
+			trimmed := strings.TrimRight(strings.TrimSpace(value), "/")
+			c.DecisionModel = trimmed
+			c.WorkflowDecisionModel = trimmed
+		},
+	}
 }
 
 func boolBinding(field func(*Config) *bool) managedSettingBinding {
@@ -274,7 +312,11 @@ var managedSettingBindings = map[string]managedSettingBinding{
 	"OPENPOST_MEME_GENERATOR_ENABLED":               boolBinding(func(c *Config) *bool { return &c.MemeGeneratorEnabled }),
 	"OPENPOST_CONTENT_AI_PROVIDER":                  trimmedStringBinding(func(c *Config) *string { return &c.ContentAIProvider }),
 	"OPENPOST_CONTENT_AI_REQUIRE_ZDR":               boolBinding(func(c *Config) *bool { return &c.ContentAIRequireZDR }),
-	"OPENPOST_WORKFLOW_DECISION_MODEL":              trimmedStringBinding(func(c *Config) *string { return &c.WorkflowDecisionModel }),
+	"OPENPOST_DECISION_AI_ENABLED":                  boolBinding(func(c *Config) *bool { return &c.DecisionAIEnabled }),
+	"OPENPOST_DECISION_MODEL":                       decisionModelBinding(),
+	"OPENPOST_DECISION_AI_PROVIDER":                 trimmedStringBinding(func(c *Config) *string { return &c.DecisionAIProvider }),
+	"OPENPOST_DECISION_AI_REQUIRE_ZDR":              boolBinding(func(c *Config) *bool { return &c.DecisionAIRequireZDR }),
+	"OPENPOST_WORKFLOW_DECISION_MODEL":              decisionModelBinding(),
 	"OPENPOST_TEXT_GENERATION_MODEL":                trimmedStringBinding(func(c *Config) *string { return &c.TextGenerationModel }),
 	"OPENPOST_EDITOR_AGENT_MODEL":                   trimmedStringBinding(func(c *Config) *string { return &c.EditorAgentModel }),
 	"OPENPOST_MEME_GENERATION_MODEL":                trimmedStringBinding(func(c *Config) *string { return &c.MemeGenerationModel }),

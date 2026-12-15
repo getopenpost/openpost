@@ -14,6 +14,7 @@ import type { ExportPathReport } from '../media/persist-rendered-export';
 export type RenderQueueJobStatus = 'queued' | 'rendering' | 'completed' | 'failed' | 'cancelled';
 
 export interface RenderQueueSnapshot {
+	pointerTracks?: import('../project/types.ts').PointerTrack[];
 	projectId: string;
 	projectName: string;
 	fps: number;

@@ -902,9 +902,9 @@ const reframeCommand = defineEditorCommand({
 	label: m.video_editor_reframe_command,
 	scope: 'timeline',
 	description:
-		'Centre photos and videos and fit them inside the canvas ("fit"), fill it ("fill"), or fit with a blurred backdrop ("fit-blur"). Acts on itemIds, or every photo and video when omitted.',
+		'Centre photos and videos and fit them inside the canvas ("fit"), fill it ("fill"), or fit with a blurred backdrop ("fit-blur"). Use follow-focus to cover the canvas while tracking screen zooms. Acts on itemIds, or every photo and video when omitted.',
 	args: z.object({
-		mode: z.enum(['fit', 'fill', 'fit-blur']),
+		mode: z.enum(['fit', 'fill', 'fit-blur', 'follow-focus']),
 		itemIds: z.array(z.string().min(1)).optional()
 	}),
 	enabled: (_ctx, args) =>

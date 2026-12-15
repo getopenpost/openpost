@@ -14,6 +14,20 @@ export interface ShapePreset {
 /** The Elements gallery's shapes: two full-canvas fills, then primitives and the pen. */
 export const SHAPE_PRESETS: readonly ShapePreset[] = [
 	{
+		id: 'arrow',
+		type: 'arrow',
+		label: m.video_editor_transition_shape_arrow,
+		path: 'M2 10H13V5L22 12L13 19V14H2Z'
+	},
+	{ id: 'highlight', type: 'highlight', label: m.demo_highlight, path: 'M3 5H21V19H3Z' },
+	{
+		id: 'spotlight',
+		type: 'spotlight',
+		label: m.demo_spotlight,
+		style: { sizeMode: 'canvas' },
+		path: 'M2 3H22V21H2Z M7 8V16H17V8Z'
+	},
+	{
 		id: 'solid',
 		type: 'rectangle',
 		label: m.video_editor_shape_fill_solid,

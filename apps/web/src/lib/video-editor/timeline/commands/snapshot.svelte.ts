@@ -31,6 +31,7 @@ export function captureSnapshot(): TimelineSnapshot {
 		scrollPosition: timelineStore.scrollPosition,
 		snapEnabled: timelineStore.snapEnabled,
 		currentFrame: timelineStore.currentFrame,
+		pointerTracks: timelineStore.pointerTracks,
 		masterVolumeDb: timelineStore.masterVolumeDb,
 		masterMuted: timelineStore.masterMuted,
 		busAudioEq: $state.snapshot(timelineStore.busAudioEq),
@@ -71,6 +72,7 @@ export function restoreSnapshot(
 		outPoint: sanitized.outPoint,
 		currentFrame: plainSnapshot.currentFrame,
 		fps: plainSnapshot.fps,
+		pointerTracks: plainSnapshot.pointerTracks,
 		masterVolumeDb: plainSnapshot.masterVolumeDb,
 		masterMuted: plainSnapshot.masterMuted,
 		busAudioEq: plainSnapshot.busAudioEq
@@ -96,6 +98,7 @@ export function snapshotsEqual(a: TimelineSnapshot, b: TimelineSnapshot): boolea
 		sameJson(a.tracks, b.tracks) &&
 		sameJson(a.transitions, b.transitions) &&
 		sameJson(a.markers, b.markers) &&
+		sameJson(a.pointerTracks ?? [], b.pointerTracks ?? []) &&
 		sameJson(a.items, b.items) &&
 		JSON.stringify(a.sequenceRegistry) === JSON.stringify(b.sequenceRegistry)
 	);

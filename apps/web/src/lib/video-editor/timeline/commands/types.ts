@@ -17,6 +17,7 @@ import type { AudioEqSettings } from '../../audio/types';
 import type { SequenceRegistrySnapshot } from '../../sequences/sequence-store.svelte';
 
 export interface TimelineSnapshot {
+	pointerTracks?: import('../../project/types.ts').PointerTrack[];
 	items: TimelineItem[];
 	tracks: TimelineTrack[];
 	transitions: TimelineTransition[];

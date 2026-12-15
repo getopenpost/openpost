@@ -19,6 +19,8 @@
 	only reports what was pressed where.
 -->
 <script lang="ts">
+	import FocusStrip from './demo/focus-strip.svelte';
+	import { demoSession } from '../demo/session.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
@@ -457,6 +459,16 @@
 		></div>
 	{/if}
 
+	{#if item.demo?.role === 'screen' && item.demo.focus?.length}
+		{#if demoSession.editing === item.id && !trackLocked && tool === 'select'}
+			{#each item.demo.focus as z (z.id)}<FocusStrip {item} {fps} {pxPerFrame} {z} />{/each}
+		{:else}
+			<span
+				class="pointer-events-none absolute end-1 bottom-1 z-30 rounded-sm bg-[var(--video-editor-panel)] px-1 text-[10px] text-[var(--video-editor-text)]"
+				>{m.demo_count({ count: item.demo.focus.length })}</span
+			>
+		{/if}
+	{/if}
 	<TimelineFadeHandles
 		{item}
 		{selected}

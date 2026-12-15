@@ -9,6 +9,8 @@
 		SwitchRow
 	} from '#lib/components/editor-density/index.ts';
 	import { Disclosure } from '#lib/components/editor-density/index.ts';
+	import { editorCommands } from '../../commands/registry.ts';
+	import { timelineStore } from '../../timeline/stores/timeline-store.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		animatedPropertyGesture,
@@ -36,6 +38,9 @@
 	}: { items: TimelineItem[]; defaultOpen: boolean; onedit: () => void } = $props();
 
 	const SHAPES: Array<{ value: ShapeType; label: string }> = [
+		{ value: 'arrow', label: m.video_editor_transition_shape_arrow() },
+		{ value: 'highlight', label: m.demo_highlight() },
+		{ value: 'spotlight', label: m.demo_spotlight() },
 		{ value: 'rectangle', label: m.common_rectangle() },
 		{ value: 'circle', label: m.common_circle() },
 		{ value: 'ellipse', label: m.common_ellipse() },
@@ -45,12 +50,43 @@
 		{ value: 'heart', label: m.video_editor_shape_primitive_heart() },
 		{ value: 'path', label: m.video_editor_path_pen_mode() }
 	];
-	const RADIUS_SHAPES = new Set(['rectangle', 'triangle', 'star', 'polygon']);
+	const RADIUS_SHAPES = new Set([
+		'highlight',
+		'spotlight',
+		'rectangle',
+		'triangle',
+		'star',
+		'polygon'
+	]);
 
 	const locked = $derived(targetsLocked(items));
 	const resolved = $derived(resolveInActiveSequence(items));
 	const view = (item: TimelineItem) => resolved.get(item.id) ?? item;
 	const shapeType = $derived(sharedValue(items, (item) => item.shapeType ?? 'rectangle'));
+	const callout = $derived(
+		items.length === 1 && ['arrow', 'highlight', 'spotlight'].includes(shapeType ?? '')
+			? items[0]
+			: undefined
+	);
+	const screens = $derived(
+		callout
+			? timelineStore.items.filter(
+					(i) =>
+						i.type === 'video' &&
+						i.demo?.role !== 'camera' &&
+						i.from < callout.from + callout.durationInFrames &&
+						callout.from < i.from + i.durationInFrames
+				)
+			: []
+	);
+	function attach(screenItemId: string) {
+		if (!callout) return;
+		const region = callout.callout?.region ?? { x: 0.35, y: 0.35, width: 0.3, height: 0.3 };
+		void editorCommands.invoke('callout.set', {
+			itemId: callout.id,
+			attachment: screenItemId ? { screenItemId, region } : null
+		});
+	}
 	const topologyLocked = $derived(
 		items.some((item) => item.shapeType === 'path' && hasPathVertexKeyframes(item.keyframes))
 	);
@@ -219,9 +255,85 @@
 			options={SHAPES}
 			disabled={locked || topologyLocked}
 			tooltip={topologyLocked ? m.video_editor_path_topology_locked() : undefined}
-			onchange={(next) => commit({ shapeType: next as ShapeType })}
+			onchange={(next) => {
+				const shapeType = SHAPES.find((s) => s.value === next)?.value;
+				if (!shapeType) return;
+				if (shapeType === 'highlight')
+					commit({ shapeType, fillEnabled: false, strokeEnabled: true });
+				else if (callout)
+					commit({
+						shapeType,
+						callout: undefined,
+						fillEnabled: shapeType !== 'path',
+						strokeEnabled: shapeType === 'path'
+					});
+				else commit({ shapeType });
+			}}
 		/>
-		{#if !isMask}
+		{#if callout && (screens.length || callout.callout)}
+			<SelectRow
+				label={m.demo_attach()}
+				value={callout.callout?.screenItemId ?? 'none'}
+				options={[
+					{ value: 'none', label: m.common_none() },
+					...screens.map((i) => ({ value: i.id, label: i.label }))
+				]}
+				disabled={locked}
+				onchange={(id) => attach(id === 'none' ? '' : id)}
+			/>
+			{#if callout.callout}
+				{@const attachment = callout.callout}
+				{@const r = attachment.region}
+				{#each ['x', 'y', 'width', 'height'] as key (key)}
+					<NumberControl
+						label={key === 'width'
+							? m.image_editor_width()
+							: key === 'height'
+								? m.common_height()
+								: key.toUpperCase()}
+						disabled={locked}
+						value={key === 'x' ? r.x : key === 'y' ? r.y : key === 'width' ? r.width : r.height}
+						min={key === 'x' || key === 'y' ? 0 : 0.01}
+						max={1 - (key === 'x' ? r.width : key === 'y' ? r.height : key === 'width' ? r.x : r.y)}
+						step={0.001}
+						unit="%"
+						displayScale={100}
+						oncommit={(n) =>
+							editorCommands.invoke('callout.set', {
+								itemId: callout?.id,
+								attachment: { ...attachment, region: { ...r, [key]: n } }
+							})}
+					/>
+				{/each}
+				{#if shapeType === 'spotlight'}<SwitchRow
+						label={m.common_ellipse()}
+						checked={!!attachment.ellipse}
+						disabled={locked}
+						onchange={(ellipse) =>
+							editorCommands.invoke('callout.set', {
+								itemId: callout?.id,
+								attachment: { ...attachment, ellipse }
+							})}
+					/>{/if}
+			{/if}
+		{/if}
+		{#if !isMask && shapeType === 'highlight'}
+			<ColorRow
+				label={m.demo_highlight()}
+				value={sharedValue(items, (i) => i.strokeColor ?? '#f97316') ?? '#f97316'}
+				disabled={locked}
+				oncommit={(strokeColor) => commit({ strokeColor })}
+			/>
+			<NumberControl
+				label={m.image_editor_width()}
+				value={sharedNumber(items, (i) => i.strokeWidth ?? 5)}
+				min={1}
+				max={100}
+				unit="px"
+				disabled={locked}
+				{...gestures.strokeWidth}
+			/>
+		{:else if !isMask && shapeType !== 'spotlight'}
 			<SwitchRow
 				label={m.image_editor_fill()}
 				checked={fillEnabled}

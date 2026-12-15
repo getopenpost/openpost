@@ -247,6 +247,17 @@ describe('instant export plan: layout', () => {
 	it('blocks edited clips and transitions with the clip id', () => {
 		// SAFETY: each patch is a partial clip; effects only need the fields the planner reads.
 		const edited = [
+			{ demo: { role: 'screen', framing: 'follow-focus' } },
+			{
+				demo: {
+					role: 'screen',
+					focus: [
+						{ id: 'one', start: 0, end: 2, target: { x: 0, y: 0 }, zoom: 2, motion: 'smooth' }
+					]
+				}
+			},
+			{ demo: { role: 'screen', cursor: { mode: 'pointer' } } },
+			{ clipShadow: { color: '#000000', blur: 10, offsetX: 0, offsetY: 3 } },
 			{ speed: 2 },
 			{ crop: { top: 0.1 } },
 			{ effects: [{ id: 'e', type: 'brightness', enabled: true }] },

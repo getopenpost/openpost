@@ -149,7 +149,7 @@ export function applyCropFeatherMask(
 	context.restore();
 }
 
-function resolveCrop(crop?: CropSettings) {
+export function resolveCrop(crop?: CropSettings) {
 	const [left, right] = clampAxisPair(clamp01(crop?.left ?? 0), clamp01(crop?.right ?? 0));
 	const [top, bottom] = clampAxisPair(clamp01(crop?.top ?? 0), clamp01(crop?.bottom ?? 0));
 	return { left, right, top, bottom, softness: clampSigned01(crop?.softness ?? 0) };

@@ -304,6 +304,16 @@ function unmodifiedVideo(item: TimelineItem, media: MediaMetadata): boolean {
 		untimed(item) &&
 		item.videoStreamIndex === undefined &&
 		neutralTransform(item, media) &&
+		!item.clipShadow &&
+		!item.callout &&
+		!(
+			item.demo?.role === 'camera' ||
+			(item.demo?.role === 'screen' &&
+				(item.demo.focus?.length ||
+					item.demo.framing === 'follow-focus' ||
+					item.demo.framing === 'cover' ||
+					(item.demo.cursor && item.demo.cursor.mode !== 'hidden')))
+		) &&
 		neutralCrop(item) &&
 		!item.cornerPin &&
 		!item.transformParent &&

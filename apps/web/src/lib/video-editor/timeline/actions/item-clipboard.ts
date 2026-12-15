@@ -1,3 +1,5 @@
+import { checkPointerBudget } from '../../demo/cursor-import.ts';
+import { sequenceStore } from '../../sequences/sequence-store.svelte.ts';
 import { addItems, removeItems, setCurrentFrame } from './items';
 import { planTimelineClipboardPaste } from '../item-clipboard';
 import { itemClipboardStore } from '../stores/item-clipboard-store.svelte';
@@ -30,6 +32,21 @@ function pasteTrackId(activeTrackId: string | null): string | null {
 
 function pasteTimelineItemClipboard(activeTrackId: string | null): string[] {
 	if (!itemClipboardStore.hasItems) return [];
+	const missing = itemClipboardStore.pointerTracks.filter(
+		(t) => !timelineStore.pointerTracks.some((existing) => existing.id === t.id)
+	);
+	if (missing.length) {
+		const project = sequenceStore.projectTimeline();
+		try {
+			checkPointerBudget([
+				...(project.pointerTracks ?? []),
+				...(project.compositions?.flatMap((c) => c.pointerTracks ?? []) ?? []),
+				...missing
+			]);
+		} catch {
+			return [];
+		}
+	}
 	return execute('PASTE_ITEMS', () => {
 		const items = planTimelineClipboardPaste({
 			clipboard: itemClipboardStore.items.map((item) => snapshotTimelineState(item)),
@@ -39,6 +56,8 @@ function pasteTimelineItemClipboard(activeTrackId: string | null): string[] {
 			activeTrackId: pasteTrackId(activeTrackId)
 		});
 		if (items.length === 0) return [];
+		if (missing.length)
+			timelineStore._setPointerTracks([...timelineStore.pointerTracks, ...missing]);
 		addItems(items);
 		if (itemClipboardStore.operation === 'cut') itemClipboardStore.clear();
 		return items.map((item) => item.id);
@@ -62,7 +81,7 @@ export function copyTimelineItems(input: {
 		if (removed.size === 0) return { ok: false, code: 'nothing-removed' };
 		copied = copied.filter((item) => removed.has(item.id));
 	}
-	itemClipboardStore.copy(copied, input.cut ? 'cut' : 'copy');
+	itemClipboardStore.copy(copied, input.cut ? 'cut' : 'copy', timelineStore.pointerTracks);
 	return { ok: true, copied: copied.length };
 }
 

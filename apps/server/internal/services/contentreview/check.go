@@ -71,7 +71,10 @@ func (c Checker) Check(ctx context.Context, feature, operation string, state any
 	if result.Generation.Model == "" {
 		result.Generation.Model = c.Model
 	}
-	if err != nil || checkCtx.Err() != nil {
+	if checkCtx.Err() != nil {
+		return result, ctx.Err()
+	}
+	if err != nil && len(evaluation.Answers) == 0 {
 		return result, ctx.Err()
 	}
 	result.classify(evaluation, questions)

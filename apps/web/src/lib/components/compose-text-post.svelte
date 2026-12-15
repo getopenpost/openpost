@@ -1012,12 +1012,12 @@
 	function checkDraft() {
 		return draftCheck.run(async (signal) => {
 			const draft = publicationPayload(publicationId || `publication-draft:${posts[0].key}`);
+			const body = publicationId
+				? { draft, publication_id: publicationId, expected_revision: revision }
+				: { draft };
 			const { data } = await client.POST('/publications/preflight', {
 				signal,
-				body: {
-					draft,
-					...(publicationId ? { publication_id: publicationId, expected_revision: revision } : {})
-				}
+				body
 			});
 			return data;
 		});

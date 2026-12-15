@@ -56,7 +56,13 @@ func (h *EngagementMessagingHandler) registerCommentTriage(api huma.API) {
 		Summary: "Enable or disable triage for new public comments in this Workspace",
 		Tags:    []string{tagEngagement}, MaxBodyBytes: 4096, Middlewares: auth, Errors: []int{403, 500, 503},
 	}, func(ctx context.Context, input *SetCommentTriageInput) (*struct{}, error) {
-		if h.engagement == nil || input.Body.Enabled && !h.engagement.TriageAvailable() {
+		if h.engagement == nil {
+			return nil, huma.Error503ServiceUnavailable("comment triage is unavailable")
+		}
+		if err := h.engagement.AuthorizeTriageAdmin(ctx, engagementActor(ctx), input.Body.WorkspaceID); err != nil {
+			return nil, engagementHTTPError(err, "failed to change comment triage")
+		}
+		if input.Body.Enabled && !h.engagement.TriageAvailable() {
 			return nil, huma.Error503ServiceUnavailable("comment triage is unavailable")
 		}
 		if err := h.engagement.SetTriageEnabled(ctx, engagementActor(ctx), input.Body.WorkspaceID, input.Body.Enabled); err != nil {

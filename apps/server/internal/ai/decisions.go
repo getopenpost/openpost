@@ -21,7 +21,7 @@ import (
 const (
 	maxDecisionStateBytes        = 256 * 1024
 	maxDecisionQuestions         = 32
-	maxDecisionInstructionRunes  = 4000
+	maxDecisionInstructionRunes  = 32_000
 	maxDecisionCriteriaTextRunes = 1000
 	minDecisionChoiceOptions     = 2
 	maxDecisionChoiceOptions     = 255
@@ -365,8 +365,13 @@ func (o *OpenRouter) evaluateNativeDecisions(ctx context.Context, request Evalua
 	}
 
 	var rawBody json.RawMessage
-	// A durable caller owns recovery. Do not repeat a potentially accepted request.
-	err := o.client.Post(ctx, "decisions", body, &rawBody, option.WithMaxRetries(0))
+	// A durable caller owns recovery. Do not repeat a potentially accepted request
+	// via SDK retries or HTTP 307/308 redirects.
+	reqOptions := []option.RequestOption{option.WithMaxRetries(0)}
+	if o.decisionHTTPClient != nil {
+		reqOptions = append(reqOptions, option.WithHTTPClient(o.decisionHTTPClient))
+	}
+	err := o.client.Post(ctx, "decisions", body, &rawBody, reqOptions...)
 	result := EvaluationResult{
 		RequestedModel: request.Model,
 		Model:          request.Model,
@@ -583,7 +588,11 @@ func (o *OpenRouter) evaluateWithStructuredChat(ctx context.Context, request Eva
 
 	var response openRouterChatCompletion
 	// A durable caller owns recovery, including requests accepted before a failure.
-	_, err = o.client.Chat.Completions.New(ctx, params, option.WithMaxRetries(0), option.WithResponseBodyInto(&response))
+	reqOptions := []option.RequestOption{option.WithMaxRetries(0), option.WithResponseBodyInto(&response)}
+	if o.decisionHTTPClient != nil {
+		reqOptions = append(reqOptions, option.WithHTTPClient(o.decisionHTTPClient))
+	}
+	_, err = o.client.Chat.Completions.New(ctx, params, reqOptions...)
 	result := EvaluationResult{
 		RequestedModel: request.Model,
 		Model:          strings.TrimSpace(response.Model),

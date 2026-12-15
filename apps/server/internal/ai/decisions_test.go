@@ -26,6 +26,25 @@ func TestOpenRouterDecisionDoesNotRetryAnUncertainResponse(t *testing.T) {
 	require.Equal(t, 1, calls)
 }
 
+func TestOpenRouterDecisionDoesNotFollowRedirects(t *testing.T) {
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 {
+			w.Header().Set("Location", r.URL.Path+"/redirected")
+			w.WriteHeader(http.StatusTemporaryRedirect)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	adapter, err := NewOpenRouter(OpenRouterConfig{APIKey: "test-key", BaseURL: server.URL + "/api/v1"})
+	require.NoError(t, err)
+	_, err = adapter.Decide(t.Context(), DecisionRequest{Model: "typesafe/jev-1.13", Input: "A report", Criteria: "Is this a bug?"})
+	require.Error(t, err)
+	require.Equal(t, 1, calls)
+}
+
 func TestCompatibleEndpointDecisionDoesNotRetryAnUncertainResponse(t *testing.T) {
 	calls := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

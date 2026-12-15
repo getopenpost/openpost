@@ -86,6 +86,7 @@ type Config struct {
 	DecisionModel                            string
 	DecisionAIProvider                       string
 	DecisionAIRequireZDR                     bool
+	decisionAIRequireZDRSet                  bool
 	ImageCaptionModel                        string
 	ImageCaptionProvider                     string
 	ImageCaptionRequireZDR                   bool
@@ -307,6 +308,7 @@ func Load() *Config {
 		DecisionModel:           strings.TrimSpace(getEnvWithFallbacks("OPENPOST_DECISION_MODEL", "typesafe/jev-1.13", "OPENPOST_WORKFLOW_DECISION_MODEL")),
 		DecisionAIProvider:      strings.TrimSpace(getEnvDefault("OPENPOST_DECISION_AI_PROVIDER", "")),
 		DecisionAIRequireZDR:    getEnvBoolWithAliases(false, "OPENPOST_DECISION_AI_REQUIRE_ZDR", "OPENPOST_CONTENT_AI_REQUIRE_ZDR", "OPENPOST_IMAGE_CAPTION_REQUIRE_ZDR"),
+		decisionAIRequireZDRSet: isEnvSet("OPENPOST_DECISION_AI_REQUIRE_ZDR"),
 		ImageCaptionModel:       strings.TrimSpace(getEnvDefault("OPENPOST_IMAGE_CAPTION_MODEL", "openai/gpt-6-luna")),
 		ImageCaptionProvider:    strings.TrimSpace(getEnvDefault("OPENPOST_IMAGE_CAPTION_PROVIDER", "")),
 		ImageCaptionRequireZDR:  getEnvBoolWithAliases(false, "OPENPOST_IMAGE_CAPTION_REQUIRE_ZDR"),
@@ -1008,6 +1010,16 @@ func isMovingDecisionModelAlias(model string) bool {
 	return lower == "latest" || strings.HasSuffix(lower, ":latest") || strings.HasSuffix(lower, "-latest") || strings.HasSuffix(lower, "/latest")
 }
 
+// EffectiveDecisionRequireZDR returns the explicit decision ZDR setting when
+// configured, otherwise inheriting ContentAIRequireZDR (including runtime
+// managed-setting overrides).
+func (c *Config) EffectiveDecisionRequireZDR() bool {
+	if c.decisionAIRequireZDRSet {
+		return c.DecisionAIRequireZDR
+	}
+	return c.DecisionAIRequireZDR || c.ContentAIRequireZDR
+}
+
 func (c *Config) invalidCloudDecisionAIConfig() []string {
 	if strings.TrimSpace(c.AIAPIKey) == "" || !c.DecisionAIEnabled {
 		return nil
@@ -1022,7 +1034,7 @@ func (c *Config) invalidCloudDecisionAIConfig() []string {
 	if c.EffectiveDecisionProvider() == "" {
 		invalid = append(invalid, "OPENPOST_DECISION_AI_PROVIDER")
 	}
-	if !c.DecisionAIRequireZDR {
+	if !c.EffectiveDecisionRequireZDR() {
 		invalid = append(invalid, "OPENPOST_DECISION_AI_REQUIRE_ZDR=true")
 	}
 	return invalid

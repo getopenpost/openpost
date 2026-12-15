@@ -4,10 +4,15 @@ import (
 	"context"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/inboxchanges"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
+
+func (s *Service) AuthorizeTriageAdmin(ctx context.Context, actor Actor, workspaceID string) error {
+	return s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelAdminister)
+}
 
 func (s *Service) TriageEnabled(ctx context.Context, actor Actor, workspaceID string) (bool, error) {
 	if err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelRead); err != nil {
@@ -38,11 +43,17 @@ func (s *Service) changeTriage(ctx context.Context, actor Actor, workspaceID str
 
 func (s *Service) SetTriageEnabled(ctx context.Context, actor Actor, workspaceID string, enabled bool) error {
 	return s.changeTriage(ctx, actor, workspaceID, workspaceaccess.LevelAdminister, func(tx bun.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO workspace_triage_settings(workspace_id,enabled_at)
+		res, err := tx.ExecContext(ctx, `INSERT INTO workspace_triage_settings(workspace_id,enabled_at)
  VALUES (?,CASE WHEN ? THEN ?::timestamptz END)
  ON CONFLICT (workspace_id) DO UPDATE SET enabled_at=EXCLUDED.enabled_at
  WHERE (workspace_triage_settings.enabled_at IS NULL)<>(EXCLUDED.enabled_at IS NULL)`, workspaceID, enabled, s.now())
-		return err
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err == nil && n > 0 {
+			return inboxchanges.Append(ctx, tx, workspaceID, inboxchanges.Change{Kind: "engagement"})
+		}
+		return nil
 	})
 }
 

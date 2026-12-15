@@ -9,6 +9,13 @@
 		value: CommentTriageFilter | undefined;
 		onchange: (filter: CommentTriageFilter | undefined) => void;
 	} = $props();
+	const filterOptions: readonly CommentTriageFilter[] = [
+		'needs_reply',
+		'leads',
+		'questions',
+		'support',
+		'suspected_spam'
+	];
 	const labels = $derived({
 		needs_reply: m.engagement_triage_reply(),
 		leads: m.engagement_triage_leads(),
@@ -17,7 +24,7 @@
 		suspected_spam: m.engagement_triage_spam()
 	} satisfies Record<CommentTriageFilter, string>);
 	function select(key: string) {
-		onchange((Object.keys(labels) as CommentTriageFilter[]).find((option) => option === key));
+		onchange(filterOptions.find((option) => option === key));
 	}
 </script>
 

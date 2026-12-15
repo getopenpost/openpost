@@ -51,6 +51,6 @@ func openRouterDecisionConfig(cfg *config.Config) (ai.OpenRouterConfig, bool) {
 		XTitle:             "OpenPost",
 		Timeout:            contentAIRequestTimeout,
 		Provider:           cfg.EffectiveDecisionProvider(),
-		RequireZDR:         cfg.DecisionAIRequireZDR,
+		RequireZDR:         cfg.EffectiveDecisionRequireZDR(),
 	}, true
 }

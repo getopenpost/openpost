@@ -2185,7 +2185,15 @@ func (s *Service) saveEngagementItem(ctx context.Context, tx bun.Tx, item models
 		Set("updated_at = EXCLUDED.updated_at").
 		Returning("id, created_at").Exec(ctx)
 	if err == nil {
-		err = s.enqueueCommentTriage(ctx, tx, item)
+		// Isolate optional triage enqueue inside a savepoint so a triage-only
+		// failure never rolls back Inbox comment persistence or notifications.
+		if _, spErr := tx.ExecContext(ctx, "SAVEPOINT comment_triage"); spErr == nil {
+			if triageErr := s.enqueueCommentTriage(ctx, tx, item); triageErr != nil {
+				log.Printf("engagement: skip comment triage enqueue for %s: %v", item.ID, triageErr)
+				_, _ = tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT comment_triage")
+			}
+			_, _ = tx.ExecContext(ctx, "RELEASE SAVEPOINT comment_triage")
+		}
 	}
 	if err == nil {
 		err = appendEngagementChange(ctx, tx, item)

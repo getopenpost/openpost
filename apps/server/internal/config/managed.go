@@ -220,6 +220,17 @@ func decisionModelBinding() managedSettingBinding {
 	}
 }
 
+func decisionRequireZDRBinding() managedSettingBinding {
+	return managedSettingBinding{
+		get: func(c *Config) string { return strconv.FormatBool(c.EffectiveDecisionRequireZDR()) },
+		set: func(c *Config, value string) {
+			parsed, _ := strconv.ParseBool(value)
+			c.DecisionAIRequireZDR = parsed
+			c.decisionAIRequireZDRSet = true
+		},
+	}
+}
+
 func boolBinding(field func(*Config) *bool) managedSettingBinding {
 	return managedSettingBinding{
 		get: func(c *Config) string { return strconv.FormatBool(*field(c)) },
@@ -315,7 +326,7 @@ var managedSettingBindings = map[string]managedSettingBinding{
 	"OPENPOST_DECISION_AI_ENABLED":                  boolBinding(func(c *Config) *bool { return &c.DecisionAIEnabled }),
 	"OPENPOST_DECISION_MODEL":                       decisionModelBinding(),
 	"OPENPOST_DECISION_AI_PROVIDER":                 trimmedStringBinding(func(c *Config) *string { return &c.DecisionAIProvider }),
-	"OPENPOST_DECISION_AI_REQUIRE_ZDR":              boolBinding(func(c *Config) *bool { return &c.DecisionAIRequireZDR }),
+	"OPENPOST_DECISION_AI_REQUIRE_ZDR":              decisionRequireZDRBinding(),
 	"OPENPOST_WORKFLOW_DECISION_MODEL":              decisionModelBinding(),
 	"OPENPOST_TEXT_GENERATION_MODEL":                trimmedStringBinding(func(c *Config) *string { return &c.TextGenerationModel }),
 	"OPENPOST_EDITOR_AGENT_MODEL":                   trimmedStringBinding(func(c *Config) *string { return &c.EditorAgentModel }),

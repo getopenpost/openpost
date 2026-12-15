@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { SvelteSet } from 'svelte/reactivity';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import AnalyticsDateRange from '#lib/components/analytics-date-range.svelte';
@@ -564,6 +565,32 @@
 		if (featuresQuery.isError) void featuresQuery.refetch();
 	}
 
+	const checkingFreshness = new SvelteSet<string>();
+
+	async function checkFreshness(item: AnalyticsContent) {
+		const workspaceID = currentWorkspaceID;
+		const key = contentIdentity(item);
+		if (!canEdit || !workspaceID || checkingFreshness.has(key)) return;
+		const session = captureQueryMutationSession();
+		checkingFreshness.add(key);
+		try {
+			const response = await client.POST('/analytics/repurpose/freshness', {
+				body: { workspace_id: workspaceID, reference: item.reference }
+			});
+			if (!settleQueryMutationSession(session, response.response)) return;
+			if (response.error || !response.data) throw new Error();
+			await reconcileQueryMutation(queryClient, session, {
+				invalidate: [{ queryKey: analyticsQueryKeys.all(workspaceID) }]
+			});
+		} catch {
+			if (currentWorkspaceID !== workspaceID || !queryMutationSessionIsCurrent(session)) return;
+			toastTone = 'error';
+			toastMessage = m.freshness_failed();
+		} finally {
+			checkingFreshness.delete(key);
+		}
+	}
+
 	async function repurposeContent(item: AnalyticsContent) {
 		return repurposeReference(item.reference, contentIdentity(item));
 	}
@@ -888,6 +915,41 @@
 			: m.analytics_evidence_engagement_actions();
 	}
 </script>
+
+{#snippet freshness(item: AnalyticsContent)}
+	{@const label = item.freshness?.freshness}
+	{@const checking = checkingFreshness.has(contentIdentity(item))}
+	{#if canEdit && item.reference.publication_id && item.reference.rendition_id}
+		<div role="status" class="mt-1 text-xs text-muted-foreground">
+			{#if label}
+				<span class="inline-flex items-center gap-1 font-medium text-foreground">
+					<ThemeIcon role="calendar" class="size-3.5 shrink-0" />
+					{label === 'time_sensitive'
+						? m.freshness_time_sensitive()
+						: label === 'evergreen'
+							? m.freshness_evergreen()
+							: label === 'historical'
+								? m.freshness_historical()
+								: m.freshness_uncertain()}
+				</span>
+				{#if label === 'time_sensitive' || label === 'uncertain'}
+					<p>{m.freshness_review()}</p>
+				{/if}
+			{:else}
+				<Button
+					size="sm"
+					variant="ghost"
+					class="-ms-2"
+					disabled={checking}
+					onclick={() => checkFreshness(item)}
+				>
+					<ThemeIcon role="calendar" class="size-3.5" />
+					{checking ? m.freshness_checking() : m.freshness_check()}
+				</Button>
+			{/if}
+		</div>
+	{/if}
+{/snippet}
 
 <!--
 THESIS: Analytics leads with measured outcomes, then audience and account performance.
@@ -1322,6 +1384,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 				defaultSort={chartMetric}
 			/>
 			<AnalyticsPostHighlights
+				{freshness}
 				{canEdit}
 				items={overview?.highlights ?? []}
 				busy={Boolean(repurposingReferenceKey)}
@@ -1523,6 +1586,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 											<p class="analytics-mobile-date mt-1 text-xs text-muted-foreground">
 												{formatDate(item.published_at)}
 											</p>
+											{@render freshness(item)}
 										</div>
 										<div
 											class="analytics-destination flex min-w-0 items-center gap-2 text-sm"

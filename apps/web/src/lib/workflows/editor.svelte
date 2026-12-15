@@ -52,6 +52,9 @@
 	import { workflowReadiness, describeRunError } from './readiness';
 	import BuildTestPreview from './build-test-preview.svelte';
 	import { publicationBuilderConfigQuery } from '#lib/query/publication-builds.ts';
+	import { branchSteps, testConfiguration } from './operations';
+	import RouterFields from './router-fields.svelte';
+	import RouterResult from './router-result.svelte';
 	import { stepFields } from './fields';
 	import { connectionWouldLoop, type Port } from './graph';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -207,8 +210,8 @@
 			// Node tests snapshot one step and omit its branches; its output proves only the supplied inputs.
 			const testedStep = findStep(inspectedRun.definition.steps, selectedID);
 			if (!step || !testedStep) return true;
-			const current = { kind: step.kind, inputs: step.inputs ?? {} };
-			const tested = { kind: testedStep.kind, inputs: testedStep.inputs ?? {} };
+			const current = testConfiguration(step);
+			const tested = testConfiguration(testedStep);
 
 			return (
 				stringify(current) !== stringify(tested) ||
@@ -375,7 +378,7 @@
 				const parent = locateStep(next.definition.steps, selectedID);
 				if (!parent) return;
 				if (addPort === 'after') parent.siblings.splice(parent.index + 1, 0, ...steps);
-				else (parent.step[addPort] ??= []).push(...steps);
+				else branchSteps(parent.step, addPort).push(...steps);
 			}
 			if (kind !== 'approval' && kind !== 'schedule') return;
 			const available = availableReferences(next.definition.steps, added.id);
@@ -420,7 +423,7 @@
 				return;
 			}
 			if (port === 'after') parent.siblings.splice(parent.index + 1, 0, moving.step);
-			else (parent.step[port] ??= []).unshift(moving.step);
+			else branchSteps(parent.step, port).unshift(moving.step);
 		});
 	}
 	async function save(): Promise<void> {
@@ -1070,6 +1073,11 @@
 											{accounts}
 											{connections}
 										/>
+										{#if step.kind === 'ai_router'}<RouterFields
+												{step}
+												comment={doc.definition.source.kind === 'comment_received'}
+												onchange={editStep}
+											/>{/if}
 									{/key}
 
 									<div class="flex flex-wrap gap-2 border-t pt-4">
@@ -1107,7 +1115,11 @@
 							error={selectedError?.message ?? ''}
 							fix={selectedError?.fix}
 							actions={selectedBuildID && !buildTestOutput ? inspectBuildAction : undefined}
-							preview={buildTestOutput ? buildTestPreview : undefined}
+							preview={buildTestOutput
+								? buildTestPreview
+								: selectedResult?.kind === 'ai_router' && selectedResult.state === 'succeeded'
+									? routerPreview
+									: undefined}
 						/>
 					</div>
 				</div>
@@ -1162,6 +1174,12 @@
 	</main>
 </div>
 
+{#snippet routerPreview()}
+	{#if selectedResult}<RouterResult
+			step={inspectedRun && findStep(inspectedRun.definition.steps, selectedID)}
+			output={selectedResult.output}
+		/>{/if}
+{/snippet}
 {#snippet buildTestPreview()}
 	<BuildTestPreview output={buildTestOutput} {accounts} />
 {/snippet}

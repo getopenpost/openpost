@@ -3670,6 +3670,27 @@
 				"required": ["in_app", "email_frequency"],
 				"type": "object"
 			},
+			"CheckContentFreshnessInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/CheckContentFreshnessInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"reference": {
+						"$ref": "#/components/schemas/ContentReference"
+					},
+					"workspace_id": {
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id", "reference"],
+				"type": "object"
+			},
 			"CheckResult": {
 				"additionalProperties": false,
 				"properties": {
@@ -3945,6 +3966,23 @@
 					"can_hide",
 					"can_delete"
 				],
+				"type": "object"
+			},
+			"CommentTriage": {
+				"additionalProperties": false,
+				"properties": {
+					"intent": {
+						"enum": ["lead", "question", "support", "feedback", "praise", "other"],
+						"type": "string"
+					},
+					"needs_reply": {
+						"type": "boolean"
+					},
+					"suspected_spam": {
+						"type": "boolean"
+					}
+				},
+				"required": ["needs_reply", "suspected_spam"],
 				"type": "object"
 			},
 			"CommitPublicationBuildOutputBody": {
@@ -4439,6 +4477,28 @@
 				"required": ["body", "title", "description", "alt_text"],
 				"type": "object"
 			},
+			"ContentFreshness": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/ContentFreshness.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"evaluated_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"freshness": {
+						"enum": ["evergreen", "time_sensitive", "historical", "uncertain"],
+						"type": "string"
+					}
+				},
+				"required": ["freshness", "evaluated_at"],
+				"type": "object"
+			},
 			"ContentMeasurement": {
 				"additionalProperties": false,
 				"properties": {
@@ -4489,6 +4549,9 @@
 					},
 					"external_url": {
 						"type": "string"
+					},
+					"freshness": {
+						"$ref": "#/components/schemas/ContentFreshness"
 					},
 					"last_synced_at": {
 						"format": "date-time",
@@ -7361,6 +7424,31 @@
 				"required": ["generated_at", "model", "opportunities"],
 				"type": "object"
 			},
+			"DismissCommentTriageInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/DismissCommentTriageInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"dismissed": {
+						"type": "boolean"
+					},
+					"field": {
+						"enum": ["spam", "labels"],
+						"type": "string"
+					},
+					"workspace_id": {
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id", "field", "dismissed"],
+				"type": "object"
+			},
 			"DismissGrowthInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -8216,6 +8304,9 @@
 					"subject": {
 						"$ref": "#/components/schemas/EngagementSubject"
 					},
+					"triage": {
+						"$ref": "#/components/schemas/CommentTriage"
+					},
 					"updated_at": {
 						"format": "date-time",
 						"type": "string"
@@ -8280,6 +8371,9 @@
 					"total": {
 						"format": "int64",
 						"type": "integer"
+					},
+					"triage_enabled": {
+						"type": "boolean"
 					}
 				},
 				"required": ["items", "total", "sync_states"],
@@ -9371,6 +9465,26 @@
 					"requested_scopes",
 					"expires_at"
 				],
+				"type": "object"
+			},
+			"GetCommentTriageOutputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/GetCommentTriageOutputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"available": {
+						"type": "boolean"
+					},
+					"enabled": {
+						"type": "boolean"
+					}
+				},
+				"required": ["enabled", "available"],
 				"type": "object"
 			},
 			"GetMediaStorageOutputBody": {
@@ -13331,6 +13445,10 @@
 						"maxLength": 200,
 						"type": "string"
 					},
+					"triage_filter": {
+						"enum": ["needs_reply", "leads", "questions", "support", "suspected_spam"],
+						"type": "string"
+					},
 					"workspace_id": {
 						"type": "string"
 					}
@@ -16644,6 +16762,97 @@
 					}
 				},
 				"required": ["preferences", "digest_time", "digest_timezone"],
+				"type": "object"
+			},
+			"PreflightFinding": {
+				"additionalProperties": false,
+				"properties": {
+					"account_id": {
+						"type": "string"
+					},
+					"code": {
+						"enum": [
+							"missing_attachment",
+							"missing_first_comment",
+							"first_comment_unsupported",
+							"unfinished_placeholder",
+							"voice_avoid_conflict",
+							"disclosure_review_recommended"
+						],
+						"type": "string"
+					},
+					"field": {
+						"enum": ["text", "media", "first_comment"],
+						"type": "string"
+					},
+					"rendition_id": {
+						"type": "string"
+					},
+					"segment_id": {
+						"type": "string"
+					},
+					"severity": {
+						"enum": ["warning"],
+						"type": "string"
+					}
+				},
+				"required": ["code", "severity", "account_id", "segment_id", "field"],
+				"type": "object"
+			},
+			"PreflightPublicationInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/PreflightPublicationInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"disclosure_review": {
+						"type": "boolean"
+					},
+					"draft": {
+						"$ref": "#/components/schemas/CreatePublicationBody",
+						"description": "Current composer snapshot including unsaved edits and segment references."
+					},
+					"expected_revision": {
+						"format": "int64",
+						"minimum": 1,
+						"type": "integer"
+					},
+					"publication_id": {
+						"description": "Saved post being edited. Requires expected_revision.",
+						"type": "string"
+					}
+				},
+				"required": ["draft"],
+				"type": "object"
+			},
+			"PreflightResult": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/PreflightResult.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"ai_evaluated": {
+						"type": "boolean"
+					},
+					"findings": {
+						"items": {
+							"$ref": "#/components/schemas/PreflightFinding"
+						},
+						"type": "array"
+					},
+					"fingerprint": {
+						"type": "string"
+					}
+				},
+				"required": ["findings", "ai_evaluated", "fingerprint"],
 				"type": "object"
 			},
 			"PrepareMediaImageBody": {
@@ -20343,6 +20552,9 @@
 					"error": {
 						"type": "string"
 					},
+					"error_code": {
+						"type": "string"
+					},
 					"history": {
 						"items": {
 							"$ref": "#/components/schemas/StageHistoryEntry"
@@ -20524,6 +20736,9 @@
 							"$ref": "#/components/schemas/RepurposeEvidence"
 						},
 						"type": ["array", "null"]
+					},
+					"freshness": {
+						"$ref": "#/components/schemas/ContentFreshness"
 					},
 					"handoff_id": {
 						"type": "string"
@@ -21741,6 +21956,10 @@
 			"Rule": {
 				"additionalProperties": false,
 				"properties": {
+					"check_freshness": {
+						"description": "Skip time-sensitive posts and skip when freshness is uncertain or unavailable",
+						"type": "boolean"
+					},
 					"delay_seconds": {
 						"description": "Wait after publishing before the first eligibility check",
 						"format": "int64",
@@ -23103,6 +23322,27 @@
 					"expires_at",
 					"last_activity_at"
 				],
+				"type": "object"
+			},
+			"SetCommentTriageInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/SetCommentTriageInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"enabled": {
+						"type": "boolean"
+					},
+					"workspace_id": {
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id", "enabled"],
 				"type": "object"
 			},
 			"SetConversationStateInputBody": {
@@ -29046,6 +29286,32 @@
 				"required": ["token"],
 				"type": "object"
 			},
+			"WorkflowRoute": {
+				"additionalProperties": false,
+				"properties": {
+					"description": {
+						"maxLength": 900,
+						"type": "string"
+					},
+					"id": {
+						"maxLength": 64,
+						"type": "string"
+					},
+					"label": {
+						"maxLength": 60,
+						"type": "string"
+					},
+					"steps": {
+						"items": {
+							"$ref": "#/components/schemas/WorkflowStep"
+						},
+						"maxItems": 40,
+						"type": ["array", "null"]
+					}
+				},
+				"required": ["id", "label", "description"],
+				"type": "object"
+			},
 			"WorkflowRun": {
 				"additionalProperties": false,
 				"properties": {
@@ -29439,6 +29705,17 @@
 						"maxItems": 40,
 						"type": ["array", "null"]
 					},
+					"fallback": {
+						"enum": ["skip", "review", "fallback_branch"],
+						"type": "string"
+					},
+					"fallback_steps": {
+						"items": {
+							"$ref": "#/components/schemas/WorkflowStep"
+						},
+						"maxItems": 40,
+						"type": ["array", "null"]
+					},
 					"id": {
 						"maxLength": 64,
 						"type": "string"
@@ -29466,6 +29743,7 @@
 							"code",
 							"ai_text",
 							"ai_decision",
+							"ai_router",
 							"set_fields",
 							"text",
 							"parse_json",
@@ -29481,9 +29759,29 @@
 						],
 						"type": "string"
 					},
+					"minimum_margin": {
+						"exclusiveMaximum": 1,
+						"format": "double",
+						"minimum": 0,
+						"type": "number"
+					},
+					"minimum_probability": {
+						"exclusiveMinimum": 0,
+						"format": "double",
+						"maximum": 1,
+						"type": "number"
+					},
 					"name": {
 						"maxLength": 100,
 						"type": "string"
+					},
+					"routes": {
+						"items": {
+							"$ref": "#/components/schemas/WorkflowRoute"
+						},
+						"maxItems": 12,
+						"minItems": 2,
+						"type": ["array", "null"]
 					},
 					"then": {
 						"items": {
@@ -36149,6 +36447,96 @@
 					}
 				},
 				"summary": "Prepare a fresh local repurpose handoff",
+				"tags": ["Analytics"]
+			}
+		},
+		"/analytics/repurpose/freshness": {
+			"post": {
+				"description": "Checks the published variant for time-sensitive wording using AI. Reuses a current assessment. Does not verify offers or factual claims.",
+				"operationId": "check-analytics-freshness",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CheckContentFreshnessInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ContentFreshness"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Check published wording before repurposing",
 				"tags": ["Analytics"]
 			}
 		},
@@ -43683,6 +44071,15 @@
 						}
 					},
 					{
+						"explode": false,
+						"in": "query",
+						"name": "triage_filter",
+						"schema": {
+							"enum": ["needs_reply", "leads", "questions", "support", "suspected_spam"],
+							"type": "string"
+						}
+					},
+					{
 						"description": "Only items flagged for follow-up",
 						"explode": false,
 						"in": "query",
@@ -43964,6 +44361,136 @@
 					}
 				},
 				"summary": "Mark engagement read or archived",
+				"tags": ["Engagement"]
+			}
+		},
+		"/engagement/triage": {
+			"get": {
+				"operationId": "get-comment-triage",
+				"parameters": [
+					{
+						"explode": false,
+						"in": "query",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GetCommentTriageOutputBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Get comment triage settings for this Workspace",
+				"tags": ["Engagement"]
+			},
+			"put": {
+				"operationId": "set-comment-triage",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SetCommentTriageInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"204": {
+						"description": "No Content"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Enable or disable triage for new public comments in this Workspace",
 				"tags": ["Engagement"]
 			}
 		},
@@ -44264,6 +44791,88 @@
 					}
 				},
 				"summary": "Queue a reply or moderation action",
+				"tags": ["Engagement"]
+			}
+		},
+		"/engagement/{item_id}/triage": {
+			"put": {
+				"operationId": "dismiss-comment-triage",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "item_id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DismissCommentTriageInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"204": {
+						"description": "No Content"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Dismiss or restore comment labels or a suspected spam flag",
 				"tags": ["Engagement"]
 			}
 		},
@@ -58058,6 +58667,96 @@
 					}
 				},
 				"summary": "Preview exact dates for selected drafts without queuing them",
+				"tags": ["Publications"]
+			}
+		},
+		"/publications/preflight": {
+			"post": {
+				"description": "Advisory only. Never saves the snapshot or changes provider readiness. Checks placeholders even without a configured decision model.",
+				"operationId": "preflight-publication",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PreflightPublicationInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PreflightResult"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Check a draft for possible omissions",
 				"tags": ["Publications"]
 			}
 		},

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/openpost/backend/internal/ai"
 )
@@ -29,13 +30,15 @@ func generateValidated[T any](
 		if err := ctx.Err(); err != nil {
 			return zero, err
 		}
+		started := time.Now()
 		generated, err := service.generator.Generate(ctx, request)
+		metrics := generationMetrics{LatencyMS: time.Since(started).Milliseconds()}
 		if err != nil {
 			return zero, fmt.Errorf("generate publication %s: %w", stage, err)
 		}
-		service.recordGeneration(ctx, stage, accountID, generated)
 		var result T
 		validationErr = decodeStrictJSON(generated.Text, &result)
+		service.recordGeneration(ctx, stage, accountID, generated, metrics)
 		if validationErr == nil {
 			validationErr = validate(&result)
 		}

@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	analyticsservice "github.com/openpost/backend/internal/services/analytics"
+	"github.com/openpost/backend/internal/services/contentfreshness"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -72,14 +73,20 @@ func TestAnalyticsRepurposeRequiresEditorAndKeepsOpaqueReferencesWorkspaceScoped
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	NewAnalyticsHandler(db, testAuthenticator{}, service).RegisterRoutes(api)
 
-	invoke := func(body string) *httptest.ResponseRecorder {
-		request := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/analytics/repurpose", bytes.NewBufferString(body))
+	service.SetFreshness(contentfreshness.NewService(db, nil, ""))
+	post := func(path, body string) *httptest.ResponseRecorder {
+		request := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/analytics/repurpose"+path, bytes.NewBufferString(body))
 		request.Header.Set("Authorization", "Bearer web-token")
 		request.Header.Set("Content-Type", "application/json")
 		response := httptest.NewRecorder()
 		e.ServeHTTP(response, request)
 		return response
 	}
+	invoke := func(body string) *httptest.ResponseRecorder { return post("", body) }
+	check := func(id string) *httptest.ResponseRecorder {
+		return post("/freshness", `{"workspace_id":"ws-1","reference":{"type":"openpost","publication_id":"publication-1","rendition_id":"`+id+`"}}`)
+	}
+	require.Equal(t, http.StatusForbidden, check("rendition-1").Code)
 	body := `{"workspace_id":"ws-1","reference":{"type":"openpost","publication_id":"publication-1","rendition_id":"rendition-1"},"range":{"days":30}}`
 	require.Equal(t, http.StatusForbidden, invoke(body).Code, "viewers cannot prepare repurpose state")
 	_, err = db.NewUpdate().Model((*models.WorkspaceMember)(nil)).Set("role = ?", models.WorkspaceRoleEditor).
@@ -88,6 +95,8 @@ func TestAnalyticsRepurposeRequiresEditorAndKeepsOpaqueReferencesWorkspaceScoped
 
 	forged := `{"workspace_id":"ws-1","reference":{"type":"openpost","publication_id":"publication-1","rendition_id":"forged-rendition"},"range":{"days":30}}`
 	require.Equal(t, http.StatusNotFound, invoke(forged).Code)
+	require.Equal(t, http.StatusNotFound, check("forged-rendition").Code)
+	require.Equal(t, http.StatusServiceUnavailable, check("rendition-1").Code)
 	crossWorkspace := `{"workspace_id":"another-workspace","reference":{"type":"openpost","publication_id":"publication-1","rendition_id":"rendition-1"},"range":{"days":30}}`
 	require.Equal(t, http.StatusForbidden, invoke(crossWorkspace).Code)
 

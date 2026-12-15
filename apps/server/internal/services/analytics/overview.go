@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/services/contentfreshness"
 	"github.com/openpost/backend/internal/textutil"
 
 	"github.com/openpost/backend/internal/models"
@@ -104,6 +105,7 @@ type ContentMeasurement struct {
 }
 
 type ContentOverview struct {
+	Freshness          *contentfreshness.ContentFreshness          `json:"freshness,omitempty"`
 	Visibility         *ContentVisibility                          `json:"visibility,omitempty"`
 	Reference          ContentReference                            `json:"reference"`
 	PublicationID      string                                      `json:"publication_id,omitempty"`
@@ -292,12 +294,34 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 	}
 	endIndex := min(offset+options.Limit, len(allContent))
 	result.Content = allContent[offset:endIndex]
+	if err := s.addFreshness(ctx, workspaceID, &result, now); err != nil {
+		return Overview{}, err
+	}
 	result.Publications = buildPublicationOverviews(result.Content)
 	applyPublicationVisibility(result.Publications, allContent)
 	nextCursor := s.encodeOverviewNextCursor(workspaceID, offset, len(result.Content), len(allContent), options, days, populationRevision, now)
 	result.ContentNextCursor = nextCursor
 	result.PublicationNextCursor = nextCursor
 	return result, nil
+}
+
+func (s *Service) addFreshness(ctx context.Context, workspaceID string, result *Overview, now time.Time) error {
+	ids := make([]string, 0, len(result.Highlights)+len(result.Content))
+	for _, items := range [][]ContentOverview{result.Highlights, result.Content} {
+		for _, item := range items {
+			ids = append(ids, item.RenditionID)
+		}
+	}
+	stored, err := contentfreshness.Stored(ctx, s.db, workspaceID, ids, now)
+	if err != nil {
+		return err
+	}
+	for _, items := range [][]ContentOverview{result.Highlights, result.Content} {
+		for i := range items {
+			items[i].Freshness = stored[items[i].RenditionID]
+		}
+	}
+	return nil
 }
 
 func normalizeOverviewOptions(options OverviewOptions) OverviewOptions {

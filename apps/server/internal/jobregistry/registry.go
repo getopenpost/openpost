@@ -535,3 +535,18 @@ func repurposeIdentity(payload string) (Identity, error) {
 	}
 	return Identity{ScopeID: decoded.SuggestionID, DedupeKey: fmt.Sprint(decoded.Generation)}, nil
 }
+
+type CommentTriagePayload struct {
+	WorkspaceID string `json:"workspace_id"`
+	ItemID      string `json:"item_id"`
+	Fingerprint string `json:"fingerprint"`
+	Day         string `json:"day"`
+}
+
+func commentTriageIdentity(payload string) (Identity, error) {
+	var p CommentTriagePayload
+	if json.Unmarshal([]byte(payload), &p) != nil || p.WorkspaceID == "" || p.ItemID == "" || p.Fingerprint == "" || p.Day == "" {
+		return Identity{}, &InvalidPayloadError{err: errors.New("invalid comment triage payload")}
+	}
+	return Identity{ScopeID: p.WorkspaceID, DedupeKey: p.ItemID + ":" + p.Fingerprint}, nil
+}

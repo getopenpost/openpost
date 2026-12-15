@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { stepLocations } from './operations';
 	import { untrack } from 'svelte';
 	import type { SocialAccount } from '@openpost/query-catalog';
 	import { Input } from '@openpost/ui/components/input';
@@ -35,7 +36,9 @@
 		ack = $state('Sent! Check your messages.'),
 		mode = $state(
 			untrack(() =>
-				['comment-ai', 'comment-review'].includes(template.id) ? 'review' : 'automatic'
+				['comment-ai', 'comment-review', 'comment-intent'].includes(template.id)
+					? 'review'
+					: 'automatic'
 			)
 		);
 	const privateCampaign = $derived(template.id === 'instagram-playbook');
@@ -45,7 +48,7 @@
 		const definition = structuredClone($state.snapshot(template.definition));
 		definition.source = source;
 		function configure(steps: Step[]) {
-			for (const step of steps) {
+			for (const { step } of stepLocations(steps)) {
 				if (step.kind === 'ai_text')
 					step.inputs!.instructions = {
 						literal:
@@ -59,8 +62,6 @@
 						if (!ai) step.inputs!.text = { literal: body };
 					}
 				}
-				configure(step.then ?? []);
-				configure(step.else ?? []);
 			}
 		}
 		configure(definition.steps ?? []);

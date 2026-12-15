@@ -203,11 +203,10 @@ func validateStepConnections(ctx context.Context, db bun.IDB, workspaceID string
 				return invalid("HTTP connection is unavailable in this workspace")
 			}
 		}
-		if err := validateStepConnections(ctx, db, workspaceID, step.Then); err != nil {
-			return err
-		}
-		if err := validateStepConnections(ctx, db, workspaceID, step.Else); err != nil {
-			return err
+		for _, branch := range step.Branches() {
+			if err := validateStepConnections(ctx, db, workspaceID, branch); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

@@ -20,6 +20,7 @@ const (
 	TypeAnalyticsAccount        = "analytics_account_sync"
 	TypeAnalyticsRendition      = "analytics_rendition_sync"
 	TypeBillingWebhook          = "billing_paddle_webhook"
+	TypeEngagementCommentTriage = "engagement_comment_triage"
 	TypeEngagementSweep         = "engagement_sweep"
 	TypeMessagingSweep          = "messaging_sweep"
 	TypeEngagementSync          = "engagement_sync"
@@ -126,6 +127,8 @@ const (
 	// LaneMediaVerify hashes large uploads, which can take minutes, so they
 	// never hold up the general lane.
 	LaneMediaVerify Lane = "media_verify"
+	// LaneCommentTriage keeps optional model calls off collection and user-facing lanes.
+	LaneCommentTriage Lane = "comment_triage"
 )
 
 // StaleProcessingAge is how long a processing Job may go without a heartbeat
@@ -180,6 +183,10 @@ var definitions = withRuntimePolicy(map[string]Definition{
 	TypeAnalyticsRendition: providerReadDefinition(TypeAnalyticsRendition, 3, ExecuteAnalytics, RecoveryRequeue,
 		"Analytics collection failed. OpenPost will retry when the failure is temporary.", ""),
 	TypeBillingWebhook: definition(TypeBillingWebhook, 8, ExecuteBilling, FailureDefault, RecoveryRequeue),
+	TypeEngagementCommentTriage: {
+		Type: TypeEngagementCommentTriage, DefaultMaxAttempts: 1, Execution: ExecuteEngagement,
+		Failure: FailureDefault, Recovery: RecoveryRequeue, identity: commentTriageIdentity,
+	},
 	TypeEngagementSweep: providerReadDefinition(TypeEngagementSweep, 5, ExecuteEngagement, RecoverySupersedeSweep,
 		"Engagement collection failed. OpenPost will retry when the failure is temporary.",
 		"A later engagement sweep remains queued; this sweep will not retry."),
@@ -257,27 +264,29 @@ var definitions = withRuntimePolicy(map[string]Definition{
 // Execution deadlines and lanes that differ from the defaults.
 var (
 	timeouts = map[string]time.Duration{
-		TypePublishPublication:   30 * time.Minute, // large video uploads and provider processing polls
-		TypePublicationBuild:     10 * time.Minute,
-		TypeImageGeneration:      5 * time.Minute,
-		TypeRepurposeSuggestions: 5 * time.Minute,
-		TypePlanningRun:          10 * time.Minute, // source loading plus an 8-minute direction budget
-		TypeMediaAnalyze:         10 * time.Minute,
-		TypeMediaUploadVerify:    30 * time.Minute, // hashes up to 16 GiB from cold object storage
-		TypeMediaCleanup:         15 * time.Minute,
-		TypeStorageDelete:        15 * time.Minute,
-		TypePostImportSync:       15 * time.Minute,
-		TypeMessagesSync:         2 * time.Minute,
-		TypeMessageSend:          2 * time.Minute,
-		TypeEngagementAction:     2 * time.Minute,
+		TypePublishPublication:      30 * time.Minute, // large video uploads and provider processing polls
+		TypePublicationBuild:        10 * time.Minute,
+		TypeImageGeneration:         5 * time.Minute,
+		TypeRepurposeSuggestions:    5 * time.Minute,
+		TypePlanningRun:             10 * time.Minute, // source loading plus an 8-minute direction budget
+		TypeMediaAnalyze:            10 * time.Minute,
+		TypeMediaUploadVerify:       30 * time.Minute, // hashes up to 16 GiB from cold object storage
+		TypeMediaCleanup:            15 * time.Minute,
+		TypeStorageDelete:           15 * time.Minute,
+		TypePostImportSync:          15 * time.Minute,
+		TypeMessagesSync:            2 * time.Minute,
+		TypeMessageSend:             2 * time.Minute,
+		TypeEngagementAction:        2 * time.Minute,
+		TypeEngagementCommentTriage: 30 * time.Second,
 	}
 	lanes = map[string]Lane{
-		TypePublishPublication: LanePublish,
-		TypeMessagesSync:       LaneInboxCollection,
-		TypeMessageSend:        LaneInboxSend,
-		TypeEngagementAction:   LaneInboxSend,
-		TypePlanningRun:        LanePlanning,
-		TypeMediaUploadVerify:  LaneMediaVerify,
+		TypePublishPublication:      LanePublish,
+		TypeMessagesSync:            LaneInboxCollection,
+		TypeMessageSend:             LaneInboxSend,
+		TypeEngagementAction:        LaneInboxSend,
+		TypePlanningRun:             LanePlanning,
+		TypeEngagementCommentTriage: LaneCommentTriage,
+		TypeMediaUploadVerify:       LaneMediaVerify,
 	}
 )
 

@@ -1,7 +1,7 @@
 import { execute } from "./database";
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { authenticatePage, createWorkspace, registerUser } from "./helpers";
+import { authenticatePage, createPublication, createWorkspace, registerUser } from "./helpers";
 
 test.describe("analytics date range", () => {
   test.describe(`analytics dates light 1280`, () => {
@@ -231,4 +231,66 @@ test("all accounts shows the full count in the phone filter", async ({ page, req
       path: "tmp/ux-review/analytics-selection.png",
       animations: "disabled",
     });
+});
+
+test("freshness warnings keep manual repurposing available", async ({ page, request }) => {
+  const { token } = await registerUser(request, `freshness-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, token, "Launch studio");
+  await authenticatePage(page, token);
+  const title = "Join our livestream this Friday";
+  const publication = await createPublication(request, token, workspace.id, title);
+  const account = randomUUID();
+  const id = randomUUID();
+  execute(`INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active)
+    VALUES ('${account}','${workspace.id}','studio','bluesky','${account}','studio.bsky.social','\\x00',true);
+    UPDATE publications SET status='published',actual_run_at=now()-interval '1 hour' WHERE id='${publication.id}';
+    INSERT INTO renditions (id,publication_id,social_account_id,target_key,platform,profile,status,body)
+    VALUES ('${id}','${publication.id}','${account}','post','bluesky','short_text','published','${title}');
+    INSERT INTO analytics_sync_states (id,workspace_id,subject_type,subject_id,social_account_id,platform,status,metrics_json,last_success_at)
+    VALUES ('rendition:${id}','${workspace.id}','rendition','${id}','${account}','bluesky','ok','{"views":184,"likes":42}',now());`);
+  const reference = { type: "openpost", publication_id: publication.id, rendition_id: id };
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  const finding = { freshness: "time_sensitive", evaluated_at: new Date().toISOString() };
+  let checked: unknown;
+  await page.route("**/api/v1/analytics/repurpose/freshness", (route) => {
+    checked = route.request().postDataJSON();
+    return route.fulfill({ json: finding });
+  });
+  await page.route("**/api/v1/analytics?**", async (route) => {
+    const data = await (await route.fetch()).json();
+    if (checked)
+      for (const entry of [...data.content, ...data.highlights]) entry.freshness = finding;
+    await route.fulfill({ json: data });
+  });
+  await page.goto(`/analytics?workspace=${workspace.id}`);
+  const highlight = page.getByTestId("analytics-highlight");
+  const row = page.getByTestId("analytics-content-row");
+  await expect(highlight).toBeVisible();
+  const check = highlight.getByRole("button", { name: "Check freshness" });
+  await check.focus();
+  await expect(check).toBeFocused();
+  await check.press("Enter");
+  await expect(highlight.getByText("Time-sensitive wording")).toBeVisible();
+  expect(checked).toEqual({ workspace_id: workspace.id, reference });
+  await expect(row.getByText("Review dates and offers before reusing this post.")).toBeVisible();
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 820 });
+    await page.emulateMedia({
+      colorScheme: width === 390 ? "dark" : "light",
+      reducedMotion: "reduce",
+    });
+    for (const entry of [highlight, row]) {
+      await expect(entry.getByRole("button", { name: "Repurpose", exact: true })).toBeEnabled();
+      expect(await entry.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    }
+  }
+  await highlight.getByRole("button", { name: "Repurpose", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Post text", exact: true }).first()).toContainText(
+    title,
+  );
+  expect(errors).toEqual([]);
 });

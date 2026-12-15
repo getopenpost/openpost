@@ -17,7 +17,9 @@
 	import { describeRunError } from './readiness';
 	import DataView from './data-view.svelte';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
-	import { runModeLabel, runStateLabel, stepDisplayName } from './catalog';
+	import RouterResult from './router-result.svelte';
+	import { stepLocations } from './operations';
+	import { findStep, runModeLabel, runStateLabel, stepDisplayName } from './catalog';
 	import { Button } from '@openpost/ui/components/button';
 	import ApprovalContent from './approval-content.svelte';
 	import EngagementAutomation from '#lib/components/engagement-automation.svelte';
@@ -125,12 +127,10 @@
 	);
 	const runError = $derived(run?.error ? describeRunError(run.error) : undefined);
 	function hasCommentAction(steps: Step[] | null | undefined): boolean {
-		return (steps ?? []).some(
-			(step) =>
-				['comment_reply', 'private_comment_reply', 'comment_handoff'].includes(step.kind) ||
-				hasCommentAction(step.then) ||
-				hasCommentAction(step.else)
-		);
+		for (const { step } of stepLocations(steps))
+			if (['comment_reply', 'private_comment_reply', 'comment_handoff'].includes(step.kind))
+				return true;
+		return false;
 	}
 	async function act(action: 'approve' | 'cancel' | 'failed_step' | 'start') {
 		if (!run) return;
@@ -268,7 +268,9 @@
 				boxed
 				class="bg-card"
 				summaryClass="px-3 py-2"
-				open={step.state === 'failed' || step.state === 'awaiting_approval'}
+				open={step.kind === 'ai_router' ||
+					step.state === 'failed' ||
+					step.state === 'awaiting_approval'}
 			>
 				{#snippet summaryEnd()}
 					<span
@@ -285,6 +287,10 @@
 					>
 				{/snippet}
 				<div class="px-3 pb-3">
+					{#if step.kind === 'ai_router' && step.state === 'succeeded'}<RouterResult
+							step={findStep(run.definition.steps, step.step_id)}
+							output={step.output}
+						/>{/if}
 					{#if usage.success}<p class="mt-2 text-xs text-muted-foreground">
 							{m.workflows_usage_tokens({
 								count: usage.data.total_tokens

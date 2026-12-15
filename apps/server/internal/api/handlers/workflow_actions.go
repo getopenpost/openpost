@@ -396,8 +396,9 @@ func (a workflowActions) ValidateCommentSource(ctx context.Context, authority wo
 			if step.Kind == workflows.KindPrivateReply || (step.Kind == workflows.KindCommentReply && step.Inputs["channel"].Literal == "private") {
 				private = true
 			}
-			inspect(step.Then)
-			inspect(step.Else)
+			for _, branch := range step.Branches() {
+				inspect(branch)
+			}
 		}
 	}
 	inspect(steps)

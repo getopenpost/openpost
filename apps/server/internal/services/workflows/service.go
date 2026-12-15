@@ -27,6 +27,7 @@ type Service struct {
 	aiEnabled      bool
 	aiMonthlyCalls int64
 	telemetry      telemetry.Recorder
+	evaluator      ai.Evaluator
 	decider        ai.Decider
 	decisionModel  string
 	generator      ai.Generator
@@ -346,6 +347,7 @@ func (s *Service) SetAI(generator ai.Generator, model string) {
 
 func (s *Service) SetDecisionAI(decider ai.Decider, model string) {
 	s.decider = decider
+	s.evaluator, _ = decider.(ai.Evaluator)
 	s.decisionModel = model
 }
 

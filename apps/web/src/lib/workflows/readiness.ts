@@ -10,7 +10,7 @@ export type Fix = { label: string; href: string; external?: boolean };
 /** A step that validates but cannot succeed until something outside the workflow changes. */
 export type Readiness = { node: string; message: string; fix: Fix };
 
-const aiKinds = new Set<Step['kind']>(['build_draft', 'ai_text', 'ai_decision']);
+const aiKinds = new Set<Step['kind']>(['build_draft', 'ai_text', 'ai_decision', 'ai_router']);
 const destinationKinds = new Set<Step['kind']>(['build_draft', 'create_draft']);
 
 function aiFix(): Fix {

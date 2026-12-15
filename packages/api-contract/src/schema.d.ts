@@ -19531,6 +19531,12 @@ export interface components {
             readonly $schema?: string;
             token: string;
         };
+        WorkflowRoute: {
+            description: string;
+            id: string;
+            label: string;
+            steps?: components["schemas"]["WorkflowStep"][] | null;
+        };
         WorkflowRun: {
             /**
              * Format: uri
@@ -19671,13 +19677,21 @@ export interface components {
         };
         WorkflowStep: {
             else?: components["schemas"]["WorkflowStep"][] | null;
+            /** @enum {string} */
+            fallback?: "skip" | "review" | "fallback_branch";
+            fallback_steps?: components["schemas"]["WorkflowStep"][] | null;
             id: string;
             inputs: {
                 [key: string]: components["schemas"]["WorkflowValue"];
             };
             /** @enum {string} */
-            kind: "create_draft" | "build_draft" | "approval" | "schedule" | "reply" | "comment_reply" | "private_comment_reply" | "comment_handoff" | "wait" | "condition" | "metrics" | "http_request" | "code" | "ai_text" | "ai_decision" | "set_fields" | "text" | "parse_json" | "list_filter" | "list_sort" | "list_limit" | "merge" | "date" | "tracking_link" | "create_tracked_link" | "link_report" | "read_feed";
+            kind: "create_draft" | "build_draft" | "approval" | "schedule" | "reply" | "comment_reply" | "private_comment_reply" | "comment_handoff" | "wait" | "condition" | "metrics" | "http_request" | "code" | "ai_text" | "ai_decision" | "ai_router" | "set_fields" | "text" | "parse_json" | "list_filter" | "list_sort" | "list_limit" | "merge" | "date" | "tracking_link" | "create_tracked_link" | "link_report" | "read_feed";
+            /** Format: double */
+            minimum_margin?: number;
+            /** Format: double */
+            minimum_probability?: number;
             name: string;
+            routes?: components["schemas"]["WorkflowRoute"][] | null;
             then?: components["schemas"]["WorkflowStep"][] | null;
         };
         WorkflowStepResult: {

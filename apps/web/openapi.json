@@ -29137,6 +29137,32 @@
 				"required": ["token"],
 				"type": "object"
 			},
+			"WorkflowRoute": {
+				"additionalProperties": false,
+				"properties": {
+					"description": {
+						"maxLength": 900,
+						"type": "string"
+					},
+					"id": {
+						"maxLength": 64,
+						"type": "string"
+					},
+					"label": {
+						"maxLength": 60,
+						"type": "string"
+					},
+					"steps": {
+						"items": {
+							"$ref": "#/components/schemas/WorkflowStep"
+						},
+						"maxItems": 40,
+						"type": ["array", "null"]
+					}
+				},
+				"required": ["id", "label", "description"],
+				"type": "object"
+			},
 			"WorkflowRun": {
 				"additionalProperties": false,
 				"properties": {
@@ -29530,6 +29556,17 @@
 						"maxItems": 40,
 						"type": ["array", "null"]
 					},
+					"fallback": {
+						"enum": ["skip", "review", "fallback_branch"],
+						"type": "string"
+					},
+					"fallback_steps": {
+						"items": {
+							"$ref": "#/components/schemas/WorkflowStep"
+						},
+						"maxItems": 40,
+						"type": ["array", "null"]
+					},
 					"id": {
 						"maxLength": 64,
 						"type": "string"
@@ -29557,6 +29594,7 @@
 							"code",
 							"ai_text",
 							"ai_decision",
+							"ai_router",
 							"set_fields",
 							"text",
 							"parse_json",
@@ -29572,9 +29610,29 @@
 						],
 						"type": "string"
 					},
+					"minimum_margin": {
+						"exclusiveMaximum": 1,
+						"format": "double",
+						"minimum": 0,
+						"type": "number"
+					},
+					"minimum_probability": {
+						"exclusiveMinimum": 0,
+						"format": "double",
+						"maximum": 1,
+						"type": "number"
+					},
 					"name": {
 						"maxLength": 100,
 						"type": "string"
+					},
+					"routes": {
+						"items": {
+							"$ref": "#/components/schemas/WorkflowRoute"
+						},
+						"maxItems": 12,
+						"minItems": 2,
+						"type": ["array", "null"]
 					},
 					"then": {
 						"items": {

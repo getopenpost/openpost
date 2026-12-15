@@ -137,7 +137,7 @@ func commentWorkflowWins(ctx context.Context, db bun.IDB, current workflowRecord
 }
 
 func commentResponseSteps(steps []Step) bool {
-	return findStep(steps, func(step Step) bool { return isCommentAction(step.Kind) }) != nil
+	return findStep(steps, func(step Step) bool { return isCommentAction(step.Kind) || step.Fallback == "review" }) != nil
 }
 
 func commentPhraseMatches(body, keyword string) bool {

@@ -97,3 +97,11 @@ Inbox exposes compact stored automation summaries and loads full reply text only
 Signed Instagram comment receipts may hydrate media not authored in OpenPost through the Instagram adapter, then persist it under the current canonical account/grant fence. No synthetic Publication is created. The post picker includes published/scheduled native Publications and imported Instagram inventory. No private reply establishes a new normal messaging window or enables follow-up DMs. New provider-specific interaction triggers require their own canonical ingestion and native action owner before appearing in discovery.
 
 Migration 175 adds reply receipts, private-recipient uniqueness, opt-outs and takeover timestamps. Stop comment workflows before downgrading and retain the additive data for recovery.
+
+## AI Router
+
+An `ai_router` classifies its bound `text` against 2 to 12 ordered routes. Each route owns a stable ID, label, description and step list. Only input text is interpolated. The model chooses an ID and never supplies actions. The selected branch rejoins subsequent steps. A terminal route without steps records a skipped outcome.
+
+The default minimum probability is 0.85 and the default lead over the runner-up is 0.15. A positive lead requires a full distribution. With a zero lead, an explicit provider confidence can substitute for the distribution. Missing evidence, refusal and low confidence end the normal path. The configured fallback skips, runs a separate branch without automatic sends, or hands the incoming comment to Inbox through Engagement. The winning campaign retains ownership. Provider failures stop the run.
+
+Previews simulate the first route. A node test records a real decision and omits downstream steps. Live decisions use the workflow effect receipt, monthly reservation and decision usage ledger. Inspect the snapshot for route IDs, probabilities, margin, uncertainty and action status.

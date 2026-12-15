@@ -46,6 +46,7 @@
 		'wait',
 		'condition',
 		'ai_text',
+		'ai_router',
 		'ai_decision'
 	];
 	const rank = (kind: Step['kind']) => {

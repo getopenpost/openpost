@@ -17,7 +17,33 @@ export type GraphRun = {
 	source?: Run['source'];
 	steps?: { step_id: string; state: string }[] | null;
 };
-export type Port = 'after' | 'then' | 'else';
+import type { BranchPort } from './operations';
+export type Port = 'after' | BranchPort;
+type Branch = { port: BranchPort; label: string; steps: Step[] };
+export const routerHeader = 76;
+export const routeHeight = 44;
+function branches(step: Step): Branch[] {
+	if (step.kind === 'ai_router') {
+		const items: Branch[] = (step.routes ?? []).map((route, i) => ({
+			port: `route:${route.id}`,
+			label: route.label || m.workflows_route_number({ number: i + 1 }),
+			steps: route.steps ?? []
+		}));
+		if (step.fallback === 'fallback_branch')
+			items.push({
+				port: 'fallback_steps',
+				label: m.workflows_route_fallback(),
+				steps: step.fallback_steps ?? []
+			});
+		return items;
+	}
+	return isBranch(step.kind)
+		? [
+				{ port: 'then', label: m.common_yes(), steps: step.then ?? [] },
+				{ port: 'else', label: m.common_no(), steps: step.else ?? [] }
+			]
+		: [];
+}
 export type GraphNode = {
 	id: string;
 	x: number;
@@ -28,6 +54,7 @@ export type GraphNode = {
 	category: NodeCategory;
 	source?: boolean;
 	branch?: boolean;
+	routes?: Pick<Branch, 'port' | 'label'>[];
 	issues: number;
 	state?: string;
 };
@@ -53,6 +80,8 @@ function sourceSummary(source: Definition['source']): string {
 function stepSummary(step: Step): string {
 	const inputs = step.inputs ?? {};
 	switch (step.kind) {
+		case 'ai_router':
+			return m.workflows_route_count({ count: step.routes?.length ?? 0 });
 		case 'build_draft':
 		case 'create_draft': {
 			if (inputs.social_set_id?.literal) return m.workflows_summary_set();
@@ -107,16 +136,15 @@ export function workflowGraph(
 	function height(steps: Step[]): number {
 		return Math.max(
 			1,
-			...steps.map((step) =>
-				isBranch(step.kind) ? height(step.then ?? []) + height(step.else ?? []) : 1
-			)
+			...steps.map((step) => branches(step).reduce((sum, b) => sum + height(b.steps), 0))
 		);
 	}
 	type SequenceTail = { x: number; ends: End[] };
 	function sequence(steps: Step[], x: number, y: number, ends: End[]): SequenceTail {
 		for (const step of steps) {
 			const entry = actions[step.kind];
-			const branch = isBranch(step.kind);
+			const paths = branches(step);
+			const branch = paths.length > 0;
 			const label = stepDisplayName(step);
 			const kindLabel = entry?.label?.() ?? '';
 			nodes.push({
@@ -128,6 +156,8 @@ export function workflowGraph(
 				icon: entry?.icon ?? 'settings',
 				category: entry?.category ?? 'data',
 				branch,
+				routes:
+					step.kind === 'ai_router' ? paths.map(({ port, label }) => ({ port, label })) : undefined,
 				issues: issues.filter((issue) => issue.node === step.id).length,
 				state: run?.steps?.find((result) => result.step_id === step.id)?.state
 			});
@@ -141,14 +171,18 @@ export function workflowGraph(
 			x += 300;
 			ends = [{ id: step.id, port: 'after' }];
 			if (branch) {
-				const yes = sequence(step.then ?? [], x, y - height(step.else ?? []) * 80, [
-					{ id: step.id, port: 'then' }
-				]);
-				const no = sequence(step.else ?? [], x, y + height(step.then ?? []) * 80, [
-					{ id: step.id, port: 'else' }
-				]);
-				x = Math.max(yes.x, no.x);
-				ends = [...yes.ends, ...no.ends];
+				const sizes = paths.map((path) => height(path.steps));
+				let top = y - sizes.reduce((a, b) => a + b, 0) * 80;
+				let right = x;
+				ends = [];
+				for (const [index, path] of paths.entries()) {
+					const center = top + sizes[index] * 80;
+					const tail = sequence(path.steps, x, center, [{ id: step.id, port: path.port }]);
+					top += sizes[index] * 160;
+					right = Math.max(right, tail.x);
+					if (path.port !== 'fallback_steps') ends.push(...tail.ends);
+				}
+				x = right;
 			}
 		}
 		return { x, ends };

@@ -298,3 +298,36 @@ it('keeps the scheduled content prompt to fields a scheduled trigger provides', 
 	const write = weekly.steps?.find((step) => step.kind === 'ai_text');
 	expect(String(write?.inputs.instructions?.literal ?? '')).not.toMatch(/update/i);
 });
+
+it('projects stable router ports and keeps fallback steps out of the normal continuation', () => {
+	const router = newStep('ai_router');
+	router.routes = [
+		{ id: 'support', label: 'Support', description: 'Questions', steps: [newStep('text')] },
+		{ id: 'other', label: 'Other', description: 'Everything else' }
+	];
+	router.fallback = 'fallback_branch';
+	const fallback = newStep('wait');
+	router.fallback_steps = [fallback];
+	const next = newStep('text');
+	const graph = workflowGraph({ schema: 1, source: { kind: 'manual' }, steps: [router, next] });
+	expect(graph.nodes[1].routes?.map((r) => r.port)).toEqual([
+		'route:support',
+		'route:other',
+		'fallback_steps'
+	]);
+	expect(graph.edges.filter((e) => e.source === router.id).map((e) => e.port)).toEqual([
+		'route:support',
+		'fallback_steps',
+		'route:other'
+	]);
+	expect(graph.edges.some((e) => e.source === fallback.id)).toBe(false);
+	const copy = duplicateStep(router);
+	expect(copy.routes?.[0].steps?.[0].id).not.toBe(router.routes[0].steps?.[0].id);
+	expect(copy.routes?.[0].id).toBe('support');
+	expect(
+		templates()
+			.filter((t) => t.definition.steps?.[0].kind === 'ai_router')
+			.map((t) => t.definition.source.kind)
+			.sort()
+	).toEqual(['comment_received', 'github_release', 'rss']);
+});

@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/contentfreshness"
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/providerwrite"
@@ -390,6 +391,14 @@ func (s *Service) execute(ctx context.Context, executionID string) error {
 	if err != nil {
 		return s.failExecution(ctx, execution, "invalid_stage_history", "The saved repost stage history is invalid.")
 	}
+	if rule.CheckFreshness {
+		if code, message := s.freshnessSkip(ctx, execution); code != "" {
+			return s.finishExecution(ctx, execution, code, message)
+		}
+		if !time.Now().Before(execution.DeadlineAt) {
+			return s.finishExecution(ctx, execution, "evaluation_window_expired", "The repost evaluation window ended before this stage could run.")
+		}
+	}
 	token, err := s.tokenSource.GetValidAccessToken(ctx, target.ID)
 	if err != nil {
 		if persistErr := s.failExecution(ctx, execution, "authentication_failed", "The target account needs to be reconnected."); persistErr != nil {
@@ -608,6 +617,24 @@ func (s *Service) executeUnrepostWrite(
 		return platform.AcceptedPublishResult(previous.RepostExternalID), nil
 	}, nil)
 	return err
+}
+
+func (s *Service) freshnessSkip(ctx context.Context, execution *models.RepostExecution) (string, string) {
+	const unavailable = "OpenPost couldn’t check the post’s freshness."
+	if s.freshness == nil {
+		return "freshness_unavailable", unavailable
+	}
+	result, err := s.freshness.Check(ctx, execution.WorkspaceID, execution.PublicationID, execution.RenditionID, "", time.Now().UTC())
+	if err != nil {
+		return "freshness_unavailable", unavailable
+	}
+	switch result.Freshness {
+	case contentfreshness.TimeSensitive:
+		return "freshness_time_sensitive", "The post contains time-sensitive wording."
+	case contentfreshness.Uncertain:
+		return "freshness_uncertain", "OpenPost couldn’t tell whether the wording was still current."
+	}
+	return "", ""
 }
 
 func decodeStageHistory(raw string) ([]StageHistoryEntry, error) {

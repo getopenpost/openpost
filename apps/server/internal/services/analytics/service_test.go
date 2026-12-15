@@ -5,8 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/contentfreshness"
 	"github.com/openpost/backend/internal/services/usage"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -295,4 +297,78 @@ func TestUnchangedMetricsBackOffTheNextSync(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, state.UnchangedStreak)
 	require.Equal(t, now.Add(-time.Hour).Add(2*time.Hour), state.NextSyncAt)
+}
+
+type freshnessRecorder struct{ requests []ai.EvaluationRequest }
+
+func (r *freshnessRecorder) Evaluate(_ context.Context, request ai.EvaluationRequest) (ai.EvaluationResult, error) {
+	r.requests = append(r.requests, request)
+	p := .99
+	return ai.EvaluationResult{Model: "test", Answers: map[string]ai.Answer{
+		"freshness":                {Kind: ai.QuestionChoice, Choice: "time_sensitive", Confidence: &p},
+		"contains_expiry_language": {Kind: ai.QuestionNoul, Probability: &p},
+		"event_dependent":          {Kind: ai.QuestionNoul, Probability: &p},
+	}}, nil
+}
+
+func TestRepurposeReadsOnlyCurrentStoredFreshness(t *testing.T) {
+	ctx := t.Context()
+	db := newAnalyticsTestDB(t)
+	account := seedAnalyticsAccount(t, db, "")
+	now := time.Date(2026, 1, 2, 7, 30, 0, 0, time.UTC)
+	pub := seedAnalyticsPublication(t, db, account.WorkspaceID, "launch", now)
+	_, err := db.NewUpdate().Model((*models.Workspace)(nil)).Set("timezone = ?", "America/Los_Angeles").Where("id = ?", account.WorkspaceID).Exec(ctx)
+	require.NoError(t, err)
+	rendition := models.Rendition{ID: "output", PublicationID: pub.ID, SocialAccountID: account.ID, Platform: account.Platform, Profile: "short_text", Body: "Offer ends tonight!", Status: models.RenditionStatusPublished, CreatedAt: now, UpdatedAt: now}
+	_, err = db.NewInsert().Model(&rendition).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.AnalyticsRenditionSnapshot{ID: "snapshot", WorkspaceID: account.WorkspaceID, PublicationID: pub.ID, RenditionID: rendition.ID, SocialAccountID: account.ID, Platform: account.Platform, MetricsJSON: `{"likes":42}`, MetricMetadataJSON: `{"likes":{"unit":"count","aggregation":"lifetime_total"}}`, CapturedAt: now.Add(-time.Minute)}).Exec(ctx)
+	require.NoError(t, err)
+	service := NewService(db, staticTokenSource{})
+	service.now = func() time.Time { return now }
+	recorder := &freshnessRecorder{}
+	service.SetFreshness(contentfreshness.NewService(db, recorder, "test"))
+	reference := ContentReference{Type: "openpost", PublicationID: pub.ID, RenditionID: rendition.ID}
+	resolve := func() RepurposeSource {
+		source, err := service.ResolveRepurposeSource(ctx, account.WorkspaceID, reference, RepurposeRange{Days: 30})
+		require.NoError(t, err)
+		return source
+	}
+	original := resolve()
+	require.Nil(t, original.Freshness)
+	require.Empty(t, recorder.requests)
+	require.Len(t, original.Evidence, 1)
+	require.Equal(t, "lifetime", original.Evidence[0].Scope)
+	require.Equal(t, int64(42), original.Evidence[0].Value)
+	check := func() {
+		result, err := service.CheckFreshness(ctx, account.WorkspaceID, "", reference)
+		require.NoError(t, err)
+		require.Equal(t, "time_sensitive", result.Freshness)
+	}
+	check()
+	require.Len(t, recorder.requests, 1)
+	request := recorder.requests[0]
+	require.Len(t, request.Questions, 3)
+	require.Equal(t, ai.QuestionChoice, request.Questions["freshness"].Kind)
+	require.Equal(t, ai.QuestionNoul, request.Questions["contains_expiry_language"].Kind)
+	require.Equal(t, ai.QuestionNoul, request.Questions["event_dependent"].Kind)
+	require.JSONEq(t, `{"text":"Offer ends tonight!","workspace_timezone":"America/Los_Angeles","published_at":"2026-01-01T22:30:00-08:00","evaluated_at":"2026-01-01T23:30:00-08:00"}`, string(request.State))
+	source := resolve()
+	require.NotNil(t, source.Freshness)
+	require.Equal(t, original.Evidence, source.Evidence)
+	require.Equal(t, original.Provenance, source.Provenance)
+	require.Equal(t, original.SourceText, source.SourceText)
+	overview, err := service.Overview(ctx, account.WorkspaceID, 30)
+	require.NoError(t, err)
+	require.Len(t, overview.Content, 1)
+	require.Equal(t, source.Freshness, overview.Content[0].Freshness)
+	now = now.Add(time.Hour)
+	require.Nil(t, resolve().Freshness)
+	require.Len(t, recorder.requests, 1)
+	check()
+	_, err = db.NewUpdate().Model(&rendition).Set("body = ?", "New wording").WherePK().Exec(ctx)
+	require.NoError(t, err)
+	require.Nil(t, resolve().Freshness)
+	check()
+	require.Len(t, recorder.requests, 3)
 }

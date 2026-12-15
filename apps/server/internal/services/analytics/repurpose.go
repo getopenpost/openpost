@@ -10,6 +10,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/openpost/backend/internal/ai"
+	"github.com/openpost/backend/internal/services/contentfreshness"
 	"github.com/openpost/backend/internal/textutil"
 
 	"github.com/google/uuid"
@@ -52,15 +54,16 @@ type RepurposeEvidence struct {
 // fresh local composer invocation; it is never persisted and does not identify
 // the provider item.
 type RepurposeSource struct {
-	HandoffID             string              `json:"handoff_id"`
-	WorkspaceID           string              `json:"workspace_id"`
-	Title                 string              `json:"title"`
-	SourceText            string              `json:"source_text"`
-	ContentProfile        string              `json:"content_profile"`
-	DestinationAccountIDs []string            `json:"destination_account_ids"`
-	Range                 RepurposeRange      `json:"range"`
-	Provenance            RepurposeProvenance `json:"provenance"`
-	Evidence              []RepurposeEvidence `json:"evidence"`
+	Freshness             *contentfreshness.ContentFreshness `json:"freshness,omitempty"`
+	HandoffID             string                             `json:"handoff_id"`
+	WorkspaceID           string                             `json:"workspace_id"`
+	Title                 string                             `json:"title"`
+	SourceText            string                             `json:"source_text"`
+	ContentProfile        string                             `json:"content_profile"`
+	DestinationAccountIDs []string                           `json:"destination_account_ids"`
+	Range                 RepurposeRange                     `json:"range"`
+	Provenance            RepurposeProvenance                `json:"provenance"`
+	Evidence              []RepurposeEvidence                `json:"evidence"`
 }
 
 type repurposeSnapshot struct {
@@ -107,7 +110,12 @@ func (s *Service) ResolveRepurposeSource(
 		return RepurposeSource{}, err
 	}
 
+	stored, err := contentfreshness.Stored(ctx, s.db, workspaceID, []string{reference.RenditionID}, s.now())
+	if err != nil {
+		return RepurposeSource{}, err
+	}
 	return RepurposeSource{
+		Freshness: stored[reference.RenditionID],
 		HandoffID: uuid.NewString(), WorkspaceID: workspaceID, Title: title,
 		SourceText: sourceText, ContentProfile: profile, DestinationAccountIDs: destinationIDs,
 		Range: rangeInput,
@@ -116,6 +124,17 @@ func (s *Service) ResolveRepurposeSource(
 		},
 		Evidence: repurposeEvidence(snapshot, rangeStart, rangeEnd),
 	}, nil
+}
+
+// CheckFreshness is the explicit, editor-initiated counterpart to the read-only handoff.
+func (s *Service) CheckFreshness(ctx context.Context, workspaceID, userID string, reference ContentReference) (contentfreshness.ContentFreshness, error) {
+	if reference.Type != string(platform.AccountContentOriginOpenPost) || strings.TrimSpace(reference.PublicationID) == "" || strings.TrimSpace(reference.RenditionID) == "" {
+		return contentfreshness.ContentFreshness{}, ErrInvalidRepurposeReference
+	}
+	if s.freshness == nil {
+		return contentfreshness.ContentFreshness{}, ai.ErrDecisionUnavailable
+	}
+	return s.freshness.Check(ctx, workspaceID, reference.PublicationID, reference.RenditionID, userID, s.now())
 }
 
 func (s *Service) resolveRepurposeReference(

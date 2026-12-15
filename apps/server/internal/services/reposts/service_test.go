@@ -7,8 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/contentfreshness"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -222,4 +224,69 @@ func insertModels(ctx context.Context, db *bun.DB, values ...any) error {
 		}
 	}
 	return nil
+}
+
+type freshnessEvaluator struct {
+	calls  int
+	choice string
+}
+
+func (e *freshnessEvaluator) Evaluate(_ context.Context, request ai.EvaluationRequest) (ai.EvaluationResult, error) {
+	e.calls++
+	confidence, negative := .95, .01
+	return ai.EvaluationResult{Model: request.Model, Answers: map[string]ai.Answer{
+		"freshness":                {Kind: ai.QuestionChoice, Choice: e.choice, Confidence: &confidence},
+		"contains_expiry_language": {Kind: ai.QuestionNoul, Probability: &negative},
+		"event_dependent":          {Kind: ai.QuestionNoul, Probability: &negative},
+	}}, nil
+}
+
+func TestFreshnessBeforeUnrepost(t *testing.T) {
+	for _, tc := range []struct{ name, choice, code string }{
+		{"expired", "time_sensitive", "freshness_time_sensitive"},
+		{"uncertain", "uncertain", "freshness_uncertain"},
+		{"unavailable", "", "freshness_unavailable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			rule := DefaultRule()
+			rule.CheckFreshness = true
+			rule.DelaySeconds = 0
+			rule.Stages = []Stage{{}, {DelaySeconds: 900, UnrepostPrevious: true}, {DelaySeconds: 1800, UnrepostPrevious: true}}
+			db, svc, adapter, execution := preparedRepostExecutionWithRule(t, rule, time.Now().UTC().Add(-time.Hour))
+			evaluator := &freshnessEvaluator{choice: "evergreen"}
+			svc.SetFreshness(contentfreshness.NewService(db, evaluator, "test"))
+			require.NoError(t, svc.ScheduleForRendition(ctx, execution.RenditionID))
+			count, err := db.NewSelect().Model((*models.RepostExecution)(nil)).Count(ctx)
+			require.NoError(t, err)
+			require.Equal(t, int64(1), count)
+			for range 2 {
+				require.NoError(t, svc.evaluate(ctx, execution.ID))
+				require.NoError(t, svc.execute(ctx, execution.ID))
+			}
+			require.Len(t, adapter.requests, 2)
+			require.Len(t, adapter.unrepostRequests, 1)
+			require.Equal(t, 1, evaluator.calls)
+			_, err = db.NewUpdate().Table("content_freshness_assessments").Set("evaluated_at = ?", time.Now().Add(-48*time.Hour)).Where("rendition_id = ?", execution.RenditionID).Exec(ctx)
+			require.NoError(t, err)
+			evaluator.choice = tc.choice
+			if tc.choice == "" {
+				svc.SetFreshness(contentfreshness.NewService(db, nil, ""))
+			}
+			require.NoError(t, svc.evaluate(ctx, execution.ID))
+			require.NoError(t, svc.execute(ctx, execution.ID))
+			require.NoError(t, svc.execute(ctx, execution.ID))
+			require.Len(t, adapter.requests, 2)
+			require.Len(t, adapter.unrepostRequests, 1)
+			runs, err := svc.executionHistory(ctx, execution.WorkspaceID)
+			require.NoError(t, err)
+			require.Len(t, runs, 1)
+			require.True(t, runs[0].Rule.CheckFreshness)
+			require.Equal(t, StatusSkipped, runs[0].Status)
+			require.Equal(t, tc.code, runs[0].ErrorCode)
+			require.NotEmpty(t, runs[0].Error)
+			require.Len(t, runs[0].History, 2)
+			require.True(t, runs[0].History[1].UnrepostedAt.IsZero())
+		})
+	}
 }

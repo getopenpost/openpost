@@ -86,6 +86,7 @@ type RepostPolicy struct {
 	MinComments             int64     `bun:"min_comments,notnull,default:0" json:"min_comments"`
 	MinReposts              int64     `bun:"min_reposts,notnull,default:0" json:"min_reposts"`
 	MinViews                int64     `bun:"min_views,notnull,default:0" json:"min_views"`
+	CheckFreshness          bool      `bun:"check_freshness,notnull,default:false" json:"check_freshness,omitempty"`
 	RequirePlateau          bool      `bun:"require_plateau,notnull,default:false" json:"require_plateau"`
 	PlateauChecks           int       `bun:"plateau_checks,notnull,default:2" json:"plateau_checks"`
 	StagesJSON              string    `bun:"stages_json,notnull,default:'[]'" json:"stages_json"`

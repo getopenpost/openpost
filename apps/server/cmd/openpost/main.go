@@ -55,6 +55,7 @@ import (
 	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/botingress"
 	cliauth "github.com/openpost/backend/internal/services/cli_auth"
+	"github.com/openpost/backend/internal/services/contentfreshness"
 	"github.com/openpost/backend/internal/services/contentreview"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/discordpresence"
@@ -733,12 +734,12 @@ func main() {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize OpenRouter text generator: %v", err)
 		}
 		if decisionConfig, enabled := openRouterDecisionConfig(cfg); enabled {
-			evaluator, err := ai.NewOpenRouter(decisionConfig)
+			decisions, err := ai.NewOpenRouter(decisionConfig)
 			if err != nil {
 				fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize AI decisions: %v", err)
 			}
-			decisionGenerator = evaluator
-			engagementService.SetCommentTriage(evaluator, cfg.EffectiveDecisionModel())
+			decisionGenerator = decisions
+			engagementService.SetCommentTriage(decisions, cfg.EffectiveDecisionModel())
 			log.Printf(
 				"AI decisions enabled with model %s provider %s zero_data_retention=%t",
 				cfg.EffectiveDecisionModel(),
@@ -750,6 +751,9 @@ func main() {
 
 	evaluator, _ := decisionGenerator.(ai.Evaluator)
 	contentChecks := contentreview.Checker{Evaluator: evaluator, Model: cfg.EffectiveDecisionModel(), Usage: aiusage.NewService(db)}
+	freshness := contentfreshness.NewService(db, evaluator, cfg.EffectiveDecisionModel())
+	analyticsService.SetFreshness(freshness)
+	repostService.SetFreshness(freshness)
 	var imageCaptioner imagecaption.Captioner
 	var postBuilder postgeneration.Builder
 	if imageGenerator != nil {

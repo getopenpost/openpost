@@ -1056,6 +1056,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/analytics/repurpose/freshness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check published wording before repurposing
+         * @description Checks the published variant for time-sensitive wording using AI. Reuses a current assessment. Does not verify offers or factual claims.
+         */
+        post: operations["check-analytics-freshness"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api-tokens": {
         parameters: {
             query?: never;
@@ -8977,6 +8997,16 @@ export interface components {
             email_frequency: "off" | "immediate" | "daily";
             in_app: boolean;
         };
+        CheckContentFreshnessInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/CheckContentFreshnessInputBody.json
+             */
+            readonly $schema?: string;
+            reference: components["schemas"]["ContentReference"];
+            workspace_id: string;
+        };
         CheckResult: {
             /** Format: date-time */
             completed_at: string;
@@ -9319,6 +9349,18 @@ export interface components {
             description: components["schemas"]["TextConstraint"];
             title: components["schemas"]["TextConstraint"];
         };
+        ContentFreshness: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ContentFreshness.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            evaluated_at: string;
+            /** @enum {string} */
+            freshness: "evergreen" | "time_sensitive" | "historical" | "uncertain";
+        };
         ContentMeasurement: {
             /** @enum {string} */
             availability: "available";
@@ -9339,6 +9381,7 @@ export interface components {
             error_message?: string;
             excerpt: string;
             external_url?: string;
+            freshness?: components["schemas"]["ContentFreshness"];
             /** Format: date-time */
             last_synced_at?: string;
             measurements: {
@@ -16176,6 +16219,7 @@ export interface components {
             /** Format: int64 */
             current_stage: number;
             error?: string;
+            error_code?: string;
             history: components["schemas"]["StageHistoryEntry"][] | null;
             id: string;
             /** Format: date-time */
@@ -16250,6 +16294,7 @@ export interface components {
             content_profile: string;
             destination_account_ids: string[] | null;
             evidence: components["schemas"]["RepurposeEvidence"][] | null;
+            freshness?: components["schemas"]["ContentFreshness"];
             handoff_id: string;
             provenance: components["schemas"]["RepurposeProvenance"];
             range: components["schemas"]["RepurposeRange"];
@@ -16744,6 +16789,8 @@ export interface components {
             client_secret: string;
         };
         Rule: {
+            /** @description Skip time-sensitive posts and skip when freshness is uncertain or unavailable */
+            check_freshness?: boolean;
             /**
              * Format: int64
              * @description Wait after publishing before the first eligibility check
@@ -24321,6 +24368,84 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "check-analytics-freshness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckContentFreshnessInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentFreshness"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

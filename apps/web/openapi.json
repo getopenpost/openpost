@@ -3670,6 +3670,27 @@
 				"required": ["in_app", "email_frequency"],
 				"type": "object"
 			},
+			"CheckContentFreshnessInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/CheckContentFreshnessInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"reference": {
+						"$ref": "#/components/schemas/ContentReference"
+					},
+					"workspace_id": {
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id", "reference"],
+				"type": "object"
+			},
 			"CheckResult": {
 				"additionalProperties": false,
 				"properties": {
@@ -4456,6 +4477,28 @@
 				"required": ["body", "title", "description", "alt_text"],
 				"type": "object"
 			},
+			"ContentFreshness": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/ContentFreshness.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"evaluated_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"freshness": {
+						"enum": ["evergreen", "time_sensitive", "historical", "uncertain"],
+						"type": "string"
+					}
+				},
+				"required": ["freshness", "evaluated_at"],
+				"type": "object"
+			},
 			"ContentMeasurement": {
 				"additionalProperties": false,
 				"properties": {
@@ -4506,6 +4549,9 @@
 					},
 					"external_url": {
 						"type": "string"
+					},
+					"freshness": {
+						"$ref": "#/components/schemas/ContentFreshness"
 					},
 					"last_synced_at": {
 						"format": "date-time",
@@ -20506,6 +20552,9 @@
 					"error": {
 						"type": "string"
 					},
+					"error_code": {
+						"type": "string"
+					},
 					"history": {
 						"items": {
 							"$ref": "#/components/schemas/StageHistoryEntry"
@@ -20687,6 +20736,9 @@
 							"$ref": "#/components/schemas/RepurposeEvidence"
 						},
 						"type": ["array", "null"]
+					},
+					"freshness": {
+						"$ref": "#/components/schemas/ContentFreshness"
 					},
 					"handoff_id": {
 						"type": "string"
@@ -21904,6 +21956,10 @@
 			"Rule": {
 				"additionalProperties": false,
 				"properties": {
+					"check_freshness": {
+						"description": "Skip time-sensitive posts and skip when freshness is uncertain or unavailable",
+						"type": "boolean"
+					},
 					"delay_seconds": {
 						"description": "Wait after publishing before the first eligibility check",
 						"format": "int64",
@@ -36391,6 +36447,96 @@
 					}
 				},
 				"summary": "Prepare a fresh local repurpose handoff",
+				"tags": ["Analytics"]
+			}
+		},
+		"/analytics/repurpose/freshness": {
+			"post": {
+				"description": "Checks the published variant for time-sensitive wording using AI. Reuses a current assessment. Does not verify offers or factual claims.",
+				"operationId": "check-analytics-freshness",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CheckContentFreshnessInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ContentFreshness"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Check published wording before repurposing",
 				"tags": ["Analytics"]
 			}
 		},

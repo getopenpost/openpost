@@ -4,6 +4,29 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.16.0] - 2026-12-15
+
+### Added
+
+- AI decision models now support typed yes/no, choice, and rubric evaluations in one request through OpenRouter `/api/v1/decisions` or an OpenAI-compatible gateway, with `OPENPOST_DECISION_MODEL` settings, shared usage accounting, and Hosted zero-retention routing enforcement.
+- Choose Check draft in the composer to catch placeholders and, when AI decisions are enabled, missing attachments, promised comments and wording your voice profile avoids. Warnings take you to the relevant field and never block scheduling.
+- Route comments, feed items and releases by intent with AI Router. Set confidence thresholds, send uncertain comments to Inbox and inspect each decision in Runs.
+- Workspace admins can opt in to labels for new public comments. Filter Inbox by reply needs, questions, support, leads or suspected spam. Dismiss labels without changing read status or hiding comments.
+- Repost rules and per-post schedules can skip time-sensitive wording before removing or creating a repost. Analytics lets editors check the wording of a published post and still repurpose it manually.
+- Focus Zooms in the Video Editor: spring-smoothed zooms aimed by clicking or dragging on the preview, with Gentle, Smooth, Quick and Instant presets, a timeline strip for dragging and trimming each zoom, and exports that keep screen detail by decoding zoomed clips up to native 4K.
+- Find activity suggests zoom moments from a screen recording's own pixels, Auto-zoom clicks turns cursor clicks into smooth zooms, and Follow cursor tracking keeps a zoom on the pointer between clicks. Every suggestion is reviewed before it applies.
+- Demo layouts reframe a recording for portrait or square destinations: six presets including Screen + camera and Portrait focus, camera shrink during zooms, and Follow focus when switching aspect ratios.
+- Pointer tools import Cap or OpenPost cursor sidecars, smooth cursor motion with click rings, and scale the pointer up to 3×, with an honest notice when the recording already shows its own cursor.
+- Arrow, Highlight box and Spotlight callouts in Shapes, dimming everything outside the spotlight cutout.
+
+### Changed
+
+- When a decision model is configured, Post Builder checks drafts against your facts and direction. Draft suggestions check saved references and voice rules, and meme suggestions check caption order.
+
+### Fixed
+
+- TikTok posts through Zernio now show only the audiences available for the selected account and format. If a saved audience is no longer available, OpenPost asks you to choose another before publishing.
+
 ## [9.15.0] - 2026-12-14
 
 ### Added

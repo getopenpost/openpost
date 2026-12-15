@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/openpost/backend/internal/models"
@@ -140,8 +141,18 @@ func (p *publisher) tiktokOptions(ctx context.Context, req *platform.PublishRequ
 	if len(media) == 0 {
 		return nil, "", errUnsupported
 	}
-	if err := p.checkTikTokLimits(ctx, privacy, isPhoto, media[0].DurationMS); err != nil {
+	limits, err := p.tiktokLimits(ctx, req.OutputProfile)
+	if err != nil {
 		return nil, "", err
+	}
+	if limits.unavailable != "" {
+		return nil, "", limits.unavailable
+	}
+	if !isPhoto && (media[0].DurationMS <= 0 || media[0].DurationMS > limits.maxVideoSeconds*1000) {
+		return nil, "", platform.TikTokVideoDurationUnavailable
+	}
+	if !slices.Contains(limits.audiences, privacy) {
+		return nil, "", platform.TikTokAudienceUnavailable
 	}
 	options := map[string]any{
 		"privacyLevel":            privacy,
@@ -162,34 +173,6 @@ func (p *publisher) tiktokOptions(ctx context.Context, req *platform.PublishRequ
 	options["allowStitch"] = settingx.Bool(settings, "stitch")
 	options["videoMadeWithAi"] = settingx.Bool(settings, "is_aigc")
 	return options, "", nil
-}
-
-func (p *publisher) checkTikTokLimits(ctx context.Context, privacy string, isPhoto bool, durationMS int64) error {
-	mediaType := "video"
-	if isPhoto {
-		mediaType = "photo"
-	}
-	var limits struct {
-		Platform      string
-		CanPostMore   bool
-		PrivacyLevels []struct{ Value string }
-		PostingLimits struct{ MaxVideoDurationSec int64 }
-	}
-	if err := p.client.get(ctx, p.key, "/accounts/"+p.destination+"/publishing-limits?mediaType="+mediaType, &limits); err != nil {
-		return err
-	}
-	if limits.Platform != "tiktok" || !limits.CanPostMore {
-		return errors.New("this TikTok account cannot publish right now")
-	}
-	if !isPhoto && (durationMS <= 0 || durationMS > limits.PostingLimits.MaxVideoDurationSec*1000) {
-		return errors.New("this TikTok account cannot publish the selected video right now")
-	}
-	for _, option := range limits.PrivacyLevels {
-		if option.Value == privacy {
-			return nil
-		}
-	}
-	return errors.New("the selected audience is unavailable for this TikTok account")
 }
 
 func applyTikTokPhotoOptions(options map[string]any, req *platform.PublishRequest, mediaCount int) (string, error) {

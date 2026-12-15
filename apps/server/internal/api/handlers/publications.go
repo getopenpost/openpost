@@ -47,6 +47,8 @@ var (
 )
 
 type PublicationHandler struct {
+	ConnectionCapabilities ConnectionCapabilityResolver
+
 	notifications *notifications.Service
 	db            *bun.DB
 	auth          middleware.Authenticator

@@ -29,6 +29,21 @@ func NewPublisherResolver(db bun.IDB, enc *crypto.TokenEncryptor, serverKey conf
 	}
 }
 
+func NewCapabilityResolver(db bun.IDB, enc *crypto.TokenEncryptor, serverKey config.ZernioKey) func(context.Context, models.SocialAccount, platform.AccountCapabilityInput) (platform.AccountCapabilityResult, error) {
+	resolve := NewPublisherResolver(db, enc, serverKey)
+	return func(ctx context.Context, account models.SocialAccount, input platform.AccountCapabilityInput) (platform.AccountCapabilityResult, error) {
+		publisher, err := resolve(ctx, account)
+		if err != nil {
+			return platform.AccountCapabilityResult{}, err
+		}
+		provider, ok := publisher.(platform.AccountCapabilityProvider)
+		if !ok {
+			return platform.AccountCapabilityResult{}, ErrDiscovery
+		}
+		return provider.ResolveAccountPublishingCapabilities(ctx, "", input)
+	}
+}
+
 // NewFeatureResolver reads only validated capability metadata on page loads.
 // Workers resolve the workspace secret immediately before each remote call.
 func NewFeatureResolver(db bun.IDB, enc *crypto.TokenEncryptor, serverKey config.ZernioKey) platform.FeatureResolver {

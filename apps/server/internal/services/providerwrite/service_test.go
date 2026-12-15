@@ -133,6 +133,20 @@ func TestClassifiedRejectionOverridesPendingCheckpoint(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, attempt.ErrorHTTPStatus)
 }
 
+func TestTikTokLimitsReceiptRetainsOnlyKnownReasons(t *testing.T) {
+	class, code, status := safeError(fmt.Errorf("private provider details: %w", platform.TikTokAudienceUnavailable))
+	require.Equal(t, "validation", class)
+	require.Equal(t, "tiktok_audience_unavailable", code)
+	require.Zero(t, status)
+	replayed := storedAttemptError(&models.ProviderWriteAttempt{
+		Status: StatusDefiniteFailure, SafeErrorClass: class, SafeErrorCode: code,
+	})
+	require.ErrorIs(t, replayed, platform.TikTokAudienceUnavailable)
+
+	_, code, _ = safeError(platform.TikTokPublishError("private provider details"))
+	require.Empty(t, code)
+}
+
 func TestStoredMetaFailureReconstructsCodeAndSubcodeForReplay(t *testing.T) {
 	db := newProviderWriteTestDB(t)
 	service := New(db)

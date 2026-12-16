@@ -38,7 +38,7 @@ func TestFeaturePermissions(t *testing.T) {
 		{"x", true, true, true, false}, {"bluesky", true, true, true, false}, {"tiktok", true, true, true, false},
 		{"linkedin", true, true, false, false}, {"threads", true, true, false, false}, {"youtube", true, true, false, false},
 		{"pinterest", true, false, false, false}, {"googlebusiness", false, false, false, true},
-		{"telegram", false, false, true, false}, {"slack", false, false, true, false}, {"whatsapp", false, false, true, false}, {"snapchat", true, false, false, false}, {"discord", false, false, false, false},
+		{"telegram", false, false, true, false}, {"slack", false, false, true, false}, {"whatsapp", false, false, true, false}, {"discord", false, false, false, false},
 	} {
 		t.Run(test.network, func(t *testing.T) {
 			f := mockAccount(t, test.network)

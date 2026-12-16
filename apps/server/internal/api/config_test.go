@@ -120,9 +120,7 @@ func TestPublishingConnectionsAvailableInEveryEdition(t *testing.T) {
 		RegisterHumaRoutes(api, RouteDeps{Edition: edition})
 		catalog := systemGET(t, e, "/api/v1/capabilities")
 		require.Equal(t, 200, catalog.Code)
-		for _, network := range []string{"slack", "snapchat"} {
-			require.Contains(t, catalog.Body.String(), `"provider":"`+network+`"`, "%s %s", edition, network)
-		}
+		require.Contains(t, catalog.Body.String(), `"provider":"slack"`, edition)
 		for _, obsolete := range []string{"/accounts/zernio/discover", "/accounts/zernio/import"} {
 			require.NotContains(t, api.OpenAPI().Paths, obsolete)
 		}

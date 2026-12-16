@@ -17,7 +17,6 @@ export function statusColor(
 
 const PLATFORM_LABEL: Record<string, string> = {
   slack: "Slack",
-  snapchat: "Snapchat",
   whatsapp: "WhatsApp",
   x: "X",
   twitter: "X",
@@ -94,7 +93,6 @@ export function platformKey(platform: string): string {
  */
 const PLATFORM_COLORS = {
   slack: "#6b21a8",
-  snapchat: "#facc15",
   whatsapp: "#16a34a",
   x: "#000000",
   mastodon: "#6366f1",

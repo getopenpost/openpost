@@ -1675,22 +1675,6 @@ export const docsPageCatalog = Object.freeze([
     }
   },
   {
-    "page": "self-hosting/integrations/snapchat.mdx",
-    "title": "Snapchat",
-    "description": "Check Public Profile eligibility and prepare a Saved Story or Spotlight for Zernio.",
-    "route": "/self-hosting/integrations/snapchat",
-    "agentRepresentation": {
-      "membership": "ordinary"
-    },
-    "agentDiscovery": {
-      "membership": "unlisted"
-    },
-    "agentCorpus": {
-      "membership": "included",
-      "section": "self-hosting"
-    }
-  },
-  {
     "page": "self-hosting/integrations/telegram.mdx",
     "title": "Telegram",
     "description": "Connect a Telegram channel or group to your self-hosted instance through one instance-owned bot.",

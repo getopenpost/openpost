@@ -122,7 +122,7 @@ func (f *Features) AnalyticsSupport() platform.AnalyticsSupport {
 		switch f.network {
 		case "googlebusiness":
 			return platform.AnalyticsSupport{Account: true}
-		case "instagram", "facebook", "linkedin", "twitter", "threads", "bluesky", "tiktok", "youtube", "pinterest", "snapchat":
+		case "instagram", "facebook", "linkedin", "twitter", "threads", "bluesky", "tiktok", "youtube", "pinterest":
 			return platform.AnalyticsSupport{Account: true, Content: true}
 		}
 	}

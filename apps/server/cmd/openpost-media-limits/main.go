@@ -49,9 +49,7 @@ Sizes are exact bytes, durations are seconds, and attachment counts apply to eac
 | --- | --- | --- | --- | --- | --- | --- |
 `)
 	seenRows := make(map[string]bool)
-	catalog := slices.DeleteFunc(slices.Clone(capabilities.All()), func(c capabilities.Capability) bool {
-		return c.Provider == capabilities.ProviderSnapchat
-	})
+	catalog := slices.Clone(capabilities.All())
 	providers := make(map[string]bool)
 	for _, native := range capabilities.All() {
 		if providers[native.Provider] {

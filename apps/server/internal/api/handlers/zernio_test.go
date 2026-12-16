@@ -355,9 +355,6 @@ func TestZernioOneKeySchedulesAcrossNetworks(t *testing.T) {
 				if network == "pinterest" {
 					rendition["settings"] = map[string]any{"board_id": "123"}
 				}
-			case "snapchat":
-				profile = "short_video"
-				segment["media"] = []map[string]string{{"media_id": "video"}}
 			case "youtube", "tiktok":
 				profile = "short_video"
 				segment["media"] = []map[string]string{{"media_id": "video"}}

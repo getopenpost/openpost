@@ -14,12 +14,7 @@ export function destinationMediaRequirement(
 ): 'image' | 'mp4' | 'video' | 'media' | null {
 	if (publishingBackend === 'zernio') {
 		if (provider === 'youtube') return 'mp4';
-		if (
-			provider === 'instagram' ||
-			provider === 'pinterest' ||
-			provider === 'tiktok' ||
-			provider === 'snapchat'
-		)
+		if (provider === 'instagram' || provider === 'pinterest' || provider === 'tiktok')
 			return 'media';
 		return null;
 	}

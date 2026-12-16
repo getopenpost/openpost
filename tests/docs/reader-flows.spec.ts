@@ -121,7 +121,6 @@ const socialNetworks = [
   "telegram",
   "slack",
   "whatsapp",
-  "snapchat",
   "linkedin",
   "x",
   "facebook",

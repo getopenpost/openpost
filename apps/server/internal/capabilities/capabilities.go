@@ -568,6 +568,15 @@ func buildCatalog() []Capability {
 	}
 }
 
+// A required checkbox label states what the person confirms, so it reads as an
+// instruction rather than as a field name.
+func requiredSettingMessage(field SettingDefinition) string {
+	if field.Type == "boolean" {
+		return fmt.Sprintf("Confirm %q", field.Label)
+	}
+	return fmt.Sprintf("%s is required", field.Label)
+}
+
 //nolint:gocyclo
 func outputProfileFor(provider, profile string, media MediaConstraint) string {
 	suffix := "post"
@@ -1875,7 +1884,7 @@ func ValidateMediaSettings(provider, outputProfile, fallbackProfile string, medi
 	for _, field := range active {
 		value := settingsValue(settings, field.Key)
 		if field.Required && settingDependenciesMet(field, settings, 1) && (value == "" || (field.Type == "boolean" && !settingBooleanValue(settings, field.Key))) {
-			issues = append(issues, settingValidationIssue(capability, field, "setting_required", fmt.Sprintf("%s is required", field.Label)))
+			issues = append(issues, settingValidationIssue(capability, field, "setting_required", requiredSettingMessage(field)))
 			continue
 		}
 		if value == "" || (field.Type == "boolean" && !settingBooleanValue(settings, field.Key)) {
@@ -1980,7 +1989,7 @@ func validateTitleDescriptionSettings(capability Capability, title, description 
 		}
 		if value == "" {
 			if field.Required && !requiredByContent {
-				issues = append(issues, settingValidationIssue(capability, field, "setting_required", fmt.Sprintf("%s is required", field.Label)))
+				issues = append(issues, settingValidationIssue(capability, field, "setting_required", requiredSettingMessage(field)))
 			}
 			continue
 		}
@@ -2044,7 +2053,7 @@ func validateCapability(capability Capability, body, title, description string, 
 		}
 		value := settingsValue(settings, field.Key)
 		if field.Required && settingDependenciesMet(field, settings, len(media)) && (value == "" || (field.Type == "boolean" && !settingBooleanValue(settings, field.Key))) {
-			issues = append(issues, settingValidationIssue(capability, field, "setting_required", fmt.Sprintf("%s is required", field.Label)))
+			issues = append(issues, settingValidationIssue(capability, field, "setting_required", requiredSettingMessage(field)))
 			continue
 		}
 		if value == "" || (field.Type == "boolean" && !settingBooleanValue(settings, field.Key)) {

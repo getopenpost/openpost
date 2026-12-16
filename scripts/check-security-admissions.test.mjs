@@ -39,6 +39,16 @@ test("security admission rejects changed dependencies, editor configuration and 
       `{\n  "packages": {\n    "left-pad/minimatch": ["minimatch@11.0.8", "", {}, ""],\n    "filelist/minimatch": ["minimatch@5.1.9", "", {}, ""],\n  }\n}\n`,
     );
     expect(run()).toBe(0);
+    writeFileSync(
+      path.join(fixture, "bun.lock"),
+      `{\n  "packages": {\n    "left-pad/semver": ["semver@7.8.5", "", {}, ""],\n  }\n}\n`,
+    );
+    expect(run()).toBe(1);
+    writeFileSync(
+      path.join(fixture, "bun.lock"),
+      `{\n  "packages": {\n    "node-abi/semver": ["semver@7.8.5", "", {}, ""],\n    "left-pad/semver": ["semver@7.8.6", "", {}, ""],\n    "@babel/core/semver": ["semver@6.3.1", "", {}, ""],\n  }\n}\n`,
+    );
+    expect(run()).toBe(0);
     copyFileSync(path.join(root, "bun.lock"), path.join(fixture, "bun.lock"));
     writeFileSync(path.join(fixture, worker), "removeBackground(image, event.data.configuration)");
     expect(run()).toBe(1);
@@ -52,6 +62,7 @@ test("security admission rejects changed dependencies, editor configuration and 
       "import deepmerge from 'deepmerge'",
       "const merge = require('deepmerge/dist/cjs.js')",
       "import { minimatch } from 'minimatch'",
+      "import semver from 'semver'",
     ]) {
       writeFileSync(helper, api);
       expect(run()).toBe(1);

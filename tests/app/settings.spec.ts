@@ -404,17 +404,18 @@ test("a draft publishing warning leads directly to the correct account repair", 
   await expect(page.getByRole("dialog").getByLabel("Handle")).toHaveValue("studio.bsky.social");
 });
 
-test("platform grid separates sign-in from instance administration", async ({ page, request }) => {
+test("a workspace owner sets up Zernio from Accounts without instance admin", async ({
+  page,
+  request,
+}) => {
   const email = `platforms-${randomUUID()}@example.com`;
   const { token } = await registerUser(request, email);
-  execute(`UPDATE users SET is_admin = TRUE WHERE email = '${email}'`);
   await createWorkspace(request, token, "Launch studio");
   await authenticatePage(page, token);
   await page.setViewportSize({ width: 1280, height: 840 });
   await page.goto("/accounts");
   const list = page.getByTestId("provider-list");
   await expect(list).toBeVisible();
-  await expect(page.getByRole("button", { name: /Set up Zernio|Manage Zernio/ })).toHaveCount(0);
   await expect(page.getByPlaceholder("Search platforms")).toHaveCount(0);
   const cards = list.locator(":scope > li");
   const top = await cards.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
@@ -429,12 +430,8 @@ test("platform grid separates sign-in from instance administration", async ({ pa
       });
   }
   await page.setViewportSize({ width: 1280, height: 840 });
-  await page.goto("/settings?tab=configuration");
-  await page.getByRole("tab", { name: "Provider apps" }).click();
   const setup = page.getByRole("button", { name: "Set up Zernio" });
   await expect(setup).toBeVisible();
-  if (process.env.OPENPOST_CAPTURE_LINKS)
-    await page.screenshot({ path: "tmp/ux-review/provider-apps.png", animations: "disabled" });
   await setup.click();
   await expect(page.getByRole("dialog").getByLabel("Zernio API key")).toBeVisible();
 });

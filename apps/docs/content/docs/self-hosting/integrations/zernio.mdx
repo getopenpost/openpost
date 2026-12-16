@@ -12,7 +12,7 @@ If your admin has already enabled your network, [connect your account](#connect-
 
 <BeforeYouStart>
 
-- Sign in through a browser as an **instance admin** who also administers the target workspace. An OpenPost API token cannot manage the key.
+- Sign in through a browser as an admin of the target workspace. An OpenPost API token cannot manage the key.
 - Set [`OPENPOST_APP_URL`](/self-hosting/configuration#public-addresses) to the HTTPS address members use to open OpenPost. The server builds the return URL for **Accounts** from this address. There is no redirect URL to enter or provider app to register in OpenPost.
 
 </BeforeYouStart>
@@ -35,7 +35,7 @@ Use either OpenPost or Docker Compose for this workspace.
 
 #### In OpenPost
 
-Open **Settings → Configuration → Provider apps → Set up Zernio** and enter the key. When you save, OpenPost encrypts it with `OPENPOST_ENCRYPTION_KEY`. You can set a different key in each workspace you administer.
+Open **Accounts → Set up Zernio** and enter the key. When you save, OpenPost encrypts it with `OPENPOST_ENCRYPTION_KEY`. You can set a different key in each workspace you administer.
 
 #### With Docker Compose
 
@@ -141,13 +141,13 @@ Open **Accounts → ⋯ → Account details → Optional features** for each acc
 | **Inbox activity**                  | Google Business and Facebook                                                                                  | Read reviews and reply as the business. You can also remove your reply on Google Business.                                                      |
 | [Direct messages](/guides/messages) | Instagram, Facebook, WhatsApp Business, TikTok Business, X, Bluesky, Telegram and Slack                       | Read existing conversations and send text replies.                                                                                              |
 
-Allow the **analytics**, **engagement** or **messages** resource group on your key as needed. Read-only access to an optional resource lets you collect activity without sending replies. After changing permissions, save **Settings → Configuration → Provider apps → Manage Zernio** again to refresh access.
+Allow the **analytics**, **engagement** or **messages** resource group on your key as needed. Read-only access to an optional resource lets you collect activity without sending replies. After changing permissions, save **Accounts → Manage Zernio** again to refresh access.
 
 Instagram, Facebook and WhatsApp replies require an incoming message in the past 24 hours. [TikTok Business](https://docs.zernio.com/platforms/tiktok/inbox) has a 48-hour window and additional region and message limits. OpenPost does not start new conversations or send WhatsApp templates.
 
 ## Change or remove the key
 
-Open **Settings → Configuration → Provider apps → Manage Zernio** as the instance admin with workspace admin access. A replacement key must belong to the same Zernio user and workspace and cover the saved profile and every active account. Disconnect any accounts you want to drop first.
+Open **Accounts → Manage Zernio** as a workspace admin. A replacement key must belong to the same Zernio user and workspace and cover the saved profile and every active account. Disconnect any accounts you want to drop first.
 
 - **In OpenPost**, choose **Replace key**, enter the new key and choose **Save**. **Remove key** erases the key, disconnects all Zernio accounts and clears the allowed networks. The workspace keeps its profile. Members must authorize each account again after setup.
 - **With Docker Compose**, update the secret, recreate the containers and choose **Save** in **Manage Zernio**. OpenPost checks the new key before sign-in and delivery resume. To switch to an in-app key, remove the server settings, recreate the containers and save the replacement in OpenPost.
@@ -159,8 +159,8 @@ Pause scheduled posts for Zernio accounts and wait for pending sends to finish. 
 
 ## Troubleshoot
 
-- **Setup is missing.** Check that you have both instance and workspace admin access. Look for **Manage Zernio** if a key is already configured.
+- **Setup is missing.** Check that you are an admin of this workspace. Look for **Manage Zernio** if a key is already configured.
 - **Continue with Zernio is missing.** Check your workspace and permission to connect accounts. Ask your admin to check **Allowed networks** and save the settings. After an upgrade, existing connections keep working, but new sign-ins require a profile and enabled networks.
 - **Sign-in did not finish.** If confirmation is pending, keep the page open and choose **Try again** after a few minutes. If you closed the page, check **Connected accounts** before starting again. An expired session or a change to the workspace's Zernio settings invalidates a pending sign-in.
 - **The key was rejected.** Check profile access and write permissions for Accounts and Publishing. For a server key, check the OpenPost workspace ID and recreate the containers after changing the environment. [Save the replacement key](#change-or-remove-the-key) to verify access.
-- **A post timed out.** Check the social network and ask the instance admin to verify delivery in Zernio before sending another copy. With a saved receipt, OpenPost checks the original request. If delivery is uncertain and there is no receipt, automatic resubmission stops to avoid duplicate posts.
+- **A post timed out.** Check the social network and ask a workspace admin to verify delivery in Zernio before sending another copy. With a saved receipt, OpenPost checks the original request. If delivery is uncertain and there is no receipt, automatic resubmission stops to avoid duplicate posts.

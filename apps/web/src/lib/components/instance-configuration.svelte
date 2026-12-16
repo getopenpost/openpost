@@ -1,8 +1,6 @@
 <script lang="ts">
 	import { toUserMessage } from '#lib/errors.ts';
 	import { page } from '$app/state';
-	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-	import WorkspaceZernioSettings from './settings/WorkspaceZernioSettings.svelte';
 	import { onDestroy } from 'svelte';
 	import { auth, type AuthIdentityToken } from '#lib/stores/auth.ts';
 	import type { components } from '#lib/api/types.js';
@@ -746,11 +744,6 @@
 		{:else}
 			<section class="space-y-6">
 				<SectionHeader title={m.settings_configuration_provider_apps()} />
-				{#if $auth.user?.is_admin && workspaceCtx.currentWorkspace?.role === 'admin'}
-					{#key workspaceCtx.currentWorkspace.id}
-						<WorkspaceZernioSettings workspace={workspaceCtx.currentWorkspace} />
-					{/key}
-				{/if}
 				<InlineNotice tone="info">
 					{m.settings_configuration_provider_restart_note()}
 				</InlineNotice>

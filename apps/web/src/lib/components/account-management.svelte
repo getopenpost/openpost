@@ -22,6 +22,7 @@
 	import SectionHeader from '#lib/components/section-header.svelte';
 	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import WorkspaceZernioSettings from '#lib/components/settings/WorkspaceZernioSettings.svelte';
 	import CredentialConnectDialog from '#lib/components/credential-connect-dialog.svelte';
 	import OAuthConfirmDialog from '#lib/components/oauth-confirm-dialog.svelte';
 	import AccountSlackDialog from './account-slack-dialog.svelte';
@@ -1768,7 +1769,7 @@
 												<Button
 													variant="link"
 													class="mt-1 h-auto min-h-9 px-0 text-current"
-													href={resolveAppPath('/settings?tab=configuration&section=provider-apps')}
+													href="#zernio-settings"
 												>
 													{m.common_reconnect_account()}
 												</Button>
@@ -1987,6 +1988,13 @@
 					</div>
 				</Disclosure>
 			{/if}
+		{/if}
+		{#if workspace && zernioAdminProvider}
+			<div id="zernio-settings" class="mt-6 scroll-mt-20">
+				{#key workspace.id}
+					<WorkspaceZernioSettings {workspace} />
+				{/key}
+			</div>
 		{/if}
 	</div>
 {/snippet}

@@ -12,7 +12,7 @@ import (
 	"github.com/openpost/backend/internal/services/publishingconnections"
 )
 
-const adminConnectionAccess = "Requires an instance administrator signed in through a browser with admin access to the selected workspace."
+const adminConnectionAccess = "Requires a workspace administrator signed in through a browser."
 const memberConnectionAccess = "Requires a browser session with permission to connect accounts in the configured workspace."
 
 type ZernioWorkspaceInput struct {

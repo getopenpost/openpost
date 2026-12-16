@@ -31934,7 +31934,7 @@
 		},
 		"/accounts/slack/channel": {
 			"post": {
-				"description": "Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
+				"description": "Requires a workspace administrator signed in through a browser.",
 				"operationId": "connect-slack-channel",
 				"requestBody": {
 					"content": {
@@ -32185,7 +32185,7 @@
 		},
 		"/accounts/zernio": {
 			"delete": {
-				"description": "Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
+				"description": "Requires a workspace administrator signed in through a browser.",
 				"operationId": "disconnect-zernio",
 				"parameters": [
 					{
@@ -32267,7 +32267,7 @@
 				"tags": ["Accounts"]
 			},
 			"get": {
-				"description": "Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
+				"description": "Requires a workspace administrator signed in through a browser.",
 				"operationId": "get-zernio-settings",
 				"parameters": [
 					{
@@ -32356,7 +32356,7 @@
 				"tags": ["Accounts"]
 			},
 			"put": {
-				"description": "Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
+				"description": "Requires a workspace administrator signed in through a browser.",
 				"operationId": "configure-zernio",
 				"requestBody": {
 					"content": {
@@ -32626,7 +32626,7 @@
 		},
 		"/accounts/zernio/profiles": {
 			"post": {
-				"description": "Requires an instance administrator signed in through a browser with admin access to the selected workspace.",
+				"description": "Requires a workspace administrator signed in through a browser.",
 				"operationId": "list-zernio-profiles",
 				"requestBody": {
 					"content": {

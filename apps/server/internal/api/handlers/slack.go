@@ -43,7 +43,7 @@ func (h *OAuthHandler) connectSlack(ctx context.Context, input *SlackChannelInpu
 	actor := workspaceActor(ctx, user)
 	workspace := input.Body.WorkspaceID
 	if publishingconnections.AuthorizeManagement(ctx, h.db, actor, workspace) != nil {
-		return nil, huma.Error403Forbidden("Slack setup requires an instance administrator with workspace admin access.")
+		return nil, huma.Error403Forbidden("Slack setup requires workspace admin access.")
 	}
 	adapter, _ := h.provider("slack")
 	slack, ok := adapter.(slackChannelProvider)

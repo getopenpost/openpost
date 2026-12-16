@@ -144,9 +144,6 @@ func TestZernioWorkspaceRoutes(t *testing.T) {
 	request(token, "?workspace_id=ws-1", "", 403)
 	_, err := db.ExecContext(ctx, "UPDATE workspace_members SET role = 'admin' WHERE workspace_id = 'ws-1'")
 	require.NoError(t, err)
-	request(token, "", settings, 403)
-	_, err = db.ExecContext(ctx, "UPDATE users SET is_admin = TRUE WHERE id = 'user-1'")
-	require.NoError(t, err)
 	var initial ZernioSettings
 	require.NoError(t, json.Unmarshal([]byte(request(token, "?workspace_id=ws-1", "GET", 200)), &initial))
 	require.Equal(t, []string{}, initial.EnabledPlatforms)
@@ -163,7 +160,7 @@ func TestZernioWorkspaceRoutes(t *testing.T) {
 	require.Contains(t, response, "Orchard")
 	require.NotContains(t, response, "account_id")
 	request(token, "", settings, 204)
-	_, err = db.ExecContext(ctx, "UPDATE users SET is_admin = FALSE WHERE id = 'user-1'; UPDATE workspace_members SET role = 'editor' WHERE workspace_id='ws-1'")
+	_, err = db.ExecContext(ctx, "UPDATE workspace_members SET role = 'editor' WHERE workspace_id='ws-1'")
 	require.NoError(t, err)
 	request(token, "/profiles", profiles, 403)
 	request(token, "", settings, 403)
@@ -183,7 +180,7 @@ func TestZernioWorkspaceRoutes(t *testing.T) {
 	require.NotContains(t, completed, "z-instagram")
 	request(token, "/complete", `{"state":"`+state+`"}`, 400)
 	request(token, "?workspace_id=ws-1", "", 403)
-	_, err = db.ExecContext(ctx, "UPDATE users SET is_admin = TRUE WHERE id = 'user-1'; UPDATE workspace_members SET role = 'admin' WHERE workspace_id='ws-1'")
+	_, err = db.ExecContext(ctx, "UPDATE workspace_members SET role = 'admin' WHERE workspace_id='ws-1'")
 	require.NoError(t, err)
 	require.Empty(t, request(token, "?workspace_id=ws-1", "", 204))
 	request(token, "/connect", connect, 403)
@@ -208,11 +205,9 @@ func TestZernioSchedulesPrivateImageWithoutMeta(t *testing.T) {
 	handler.SetTextCardStorage(mediastore.NewLocalStorage(t.TempDir(), ""))
 	handler.SetProviderReadiness(providerreadiness.NewService(providerreadiness.NewRepository(db), providerreadiness.ServiceOptions{ManagedProduction: true, DefaultControl: providerreadiness.RuntimeControlStateEnabled}))
 	handler.RegisterRoutes(api)
-	_, err := db.ExecContext(ctx, "UPDATE users SET is_admin = TRUE WHERE id = 'user-1'")
-	require.NoError(t, err)
 	setupSignIn(t, e, []string{"instagram"})
 	id := remote.signIn(t, e, "instagram")
-	_, err = db.ExecContext(ctx, "UPDATE users SET is_admin = FALSE WHERE id = 'user-1'")
+	_, err := db.ExecContext(ctx, "UPDATE workspace_members SET role = 'editor' WHERE workspace_id = 'ws-1' AND user_id = 'user-1'")
 	require.NoError(t, err)
 	for _, path := range []string{"/api/v1/accounts/" + id, "/api/v1/accounts/zernio?workspace_id=ws-1"} {
 		denied := publicationApplicationRequest(ctx, t, e, http.MethodDelete, path, nil)
@@ -249,7 +244,7 @@ func TestZernioSchedulesPrivateImageWithoutMeta(t *testing.T) {
 	unsupported := schedule(draft("instagram.reel"))
 	require.GreaterOrEqual(t, unsupported.Code, 400, unsupported.Body.String())
 	require.Less(t, unsupported.Code, 500, unsupported.Body.String())
-	_, err = db.ExecContext(ctx, "UPDATE users SET is_admin = TRUE WHERE id = 'user-1'")
+	_, err = db.ExecContext(ctx, "UPDATE workspace_members SET role = 'admin' WHERE workspace_id = 'ws-1' AND user_id = 'user-1'")
 	require.NoError(t, err)
 	started := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/zernio/connect", map[string]string{"workspace_id": "ws-1", "platform": "instagram"})
 	require.Equal(t, 200, started.Code)
@@ -262,10 +257,10 @@ func TestZernioSchedulesPrivateImageWithoutMeta(t *testing.T) {
 	require.True(t, configured)
 }
 
-func TestServerZernioKeyRequiresInstanceAdminAndMatchingWorkspace(t *testing.T) {
+func TestServerZernioKeyRequiresWorkspaceAdminAndMatchingWorkspace(t *testing.T) {
 	ctx := t.Context()
 	srv := newMCPTestServer(t)
-	_, err := srv.db.ExecContext(ctx, "UPDATE workspace_members SET role='admin' WHERE workspace_id='ws-2'")
+	_, err := srv.db.ExecContext(ctx, "UPDATE workspace_members SET role='editor' WHERE workspace_id='ws-1'; UPDATE workspace_members SET role='admin' WHERE workspace_id='ws-2'")
 	require.NoError(t, err)
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
@@ -282,7 +277,7 @@ func TestServerZernioKeyRequiresInstanceAdminAndMatchingWorkspace(t *testing.T) 
 	require.NotContains(t, hidden.Body.String(), "zernio_")
 	denied := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/zernio/profiles", map[string]string{"workspace_id": "ws-1"})
 	require.Equal(t, 403, denied.Code)
-	_, err = srv.db.ExecContext(ctx, "UPDATE users SET is_admin = TRUE WHERE id = 'user-1'")
+	_, err = srv.db.ExecContext(ctx, "UPDATE workspace_members SET role='admin' WHERE workspace_id='ws-1'")
 	require.NoError(t, err)
 	for _, id := range []string{"ws-1", "ws-2"} {
 		response := publicationApplicationRequest(ctx, t, e, http.MethodGet, "/api/v1/accounts/providers?workspace_id="+id, nil)
@@ -330,11 +325,8 @@ func TestZernioOneKeySchedulesAcrossNetworks(t *testing.T) {
 	h.SetTextCardStorage(mediastore.NewLocalStorage(t.TempDir(), ""))
 	h.SetProviderReadiness(providerreadiness.NewService(providerreadiness.NewRepository(db), providerreadiness.ServiceOptions{DefaultControl: providerreadiness.RuntimeControlStateEnabled}))
 	h.RegisterRoutes(api)
-	_, err := db.ExecContext(ctx, "UPDATE users SET is_admin = TRUE WHERE id='user-1'")
-	require.NoError(t, err)
 	setupSignIn(t, e, networks)
-	_, err = db.ExecContext(ctx, "UPDATE users SET is_admin = FALSE WHERE id='user-1'")
-	require.NoError(t, err)
+	var err error
 	for _, item := range []*models.MediaAttachment{
 		{ID: "photo", WorkspaceID: "ws-1", FilePath: "test.png", MimeType: "image/png", Size: 1 << 20, Width: 1080, Height: 1080, ProcessingStatus: "ready"},
 		{ID: "video", FileHash: "video-hash", WorkspaceID: "ws-1", FilePath: "test.mp4", MimeType: "video/mp4", Size: 4 << 20, Width: 1080, Height: 1920, DurationMS: 15000, ProcessingStatus: "ready"},
@@ -410,11 +402,8 @@ func TestZernioSchedulesThreadsWithEachPost(t *testing.T) {
 	h.SetTextCardStorage(mediastore.NewLocalStorage(t.TempDir(), ""))
 	h.SetProviderReadiness(providerreadiness.NewService(providerreadiness.NewRepository(db), providerreadiness.ServiceOptions{ManagedProduction: true, DefaultControl: providerreadiness.RuntimeControlStateEnabled}))
 	h.RegisterRoutes(api)
-	_, err := db.ExecContext(ctx, "UPDATE users SET is_admin = TRUE WHERE id='user-1'")
-	require.NoError(t, err)
 	setupSignIn(t, e, []string{"x", "threads"})
-	_, err = db.ExecContext(ctx, "UPDATE users SET is_admin = FALSE WHERE id='user-1'")
-	require.NoError(t, err)
+	var err error
 	for _, item := range []*models.MediaAttachment{
 		{ID: "photo", WorkspaceID: "ws-1", FilePath: "test.png", MimeType: "image/png", Size: 1 << 20, Width: 1080, Height: 1080, ProcessingStatus: "ready"},
 		{ID: "video", FileHash: "video-hash", WorkspaceID: "ws-1", FilePath: "test.mp4", MimeType: "video/mp4", Size: 4 << 20, Width: 1080, Height: 1920, DurationMS: 15000, ProcessingStatus: "ready"},

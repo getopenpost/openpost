@@ -21,7 +21,7 @@ const backend = models.PublishingBackendZernio
 
 var (
 	ErrCredential = errors.New("a valid Zernio API key is required")
-	ErrForbidden  = errors.New("managing publishing connections requires an instance administrator with admin access to this workspace")
+	ErrForbidden  = errors.New("managing publishing connections requires workspace admin access in a browser session")
 	ErrConflict   = errors.New("the Zernio connection or account identity changed")
 	ErrSelection  = errors.New("invalid Zernio network or profile")
 	ErrState      = errors.New("invalid or expired sign-in")
@@ -132,18 +132,12 @@ func revoke(ctx context.Context, tx bun.IDB, workspaceID, id string, remove bool
 	return err
 }
 
-// AuthorizeManagement requires the same unscoped browser session as instance
-// settings, plus authority over the workspace receiving the destinations.
-// Check both again after provider I/O before applying its result.
+// AuthorizeManagement requires an unscoped browser session with admin
+// authority over the workspace receiving the destinations. The workspace
+// brings its own credential, so instance administration is not required.
+// Check again after provider I/O before applying its result.
 func AuthorizeManagement(ctx context.Context, db bun.IDB, actor workspaceaccess.ActorFacts, workspaceID string) error {
 	if strings.TrimSpace(actor.SessionID) == "" || actor.TokenID != "" || actor.CredentialWorkspaceID != "" || actor.ExternalInstallationID != "" {
-		return ErrForbidden
-	}
-	admin, err := db.NewSelect().Model((*models.User)(nil)).Where("id = ? AND is_admin", actor.UserID).Exists(ctx)
-	if err != nil {
-		return err
-	}
-	if !admin {
 		return ErrForbidden
 	}
 	decision, err := workspaceaccess.NewAuthorizer(db).Authorize(ctx, workspaceID, actor, workspaceaccess.LevelAdminister)

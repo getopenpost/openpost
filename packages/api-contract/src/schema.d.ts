@@ -288,7 +288,7 @@ export interface paths {
         put?: never;
         /**
          * Connect one Slack channel using a bot token
-         * @description Requires an instance administrator signed in through a browser with admin access to the selected workspace.
+         * @description Requires a workspace administrator signed in through a browser.
          */
         post: operations["connect-slack-channel"];
         delete?: never;
@@ -360,18 +360,18 @@ export interface paths {
         };
         /**
          * Read Zernio settings
-         * @description Requires an instance administrator signed in through a browser with admin access to the selected workspace.
+         * @description Requires a workspace administrator signed in through a browser.
          */
         get: operations["get-zernio-settings"];
         /**
          * Set the Zernio profile and enabled networks
-         * @description Requires an instance administrator signed in through a browser with admin access to the selected workspace.
+         * @description Requires a workspace administrator signed in through a browser.
          */
         put: operations["configure-zernio"];
         post?: never;
         /**
          * Remove the Zernio key and disconnect its accounts
-         * @description Requires an instance administrator signed in through a browser with admin access to the selected workspace.
+         * @description Requires a workspace administrator signed in through a browser.
          */
         delete: operations["disconnect-zernio"];
         options?: never;
@@ -430,7 +430,7 @@ export interface paths {
         put?: never;
         /**
          * List accessible Zernio profiles
-         * @description Requires an instance administrator signed in through a browser with admin access to the selected workspace.
+         * @description Requires a workspace administrator signed in through a browser.
          */
         post: operations["list-zernio-profiles"];
         delete?: never;

@@ -14,9 +14,30 @@ import (
 
 type conversation struct {
 	ID, AccountID, Platform, ParticipantID, ParticipantName, LastMessage string
-	UpdatedTime                                                          time.Time
+	UpdatedTime                                                          timestamp
 	UnreadCount                                                          *int
 	ContentNotRetained                                                   bool
+}
+
+// timestamp accepts RFC 3339 and the Graph API form Zernio relays for some
+// Instagram conversations, whose offset has no colon (+0000).
+type timestamp struct{ time.Time }
+
+func (t *timestamp) UnmarshalJSON(data []byte) error {
+	var raw string
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if raw == "" {
+		t.Time = time.Time{}
+		return nil
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil {
+		parsed, err = time.Parse("2006-01-02T15:04:05.999999999-0700", raw)
+	}
+	t.Time = parsed
+	return err
 }
 
 type message struct {
@@ -204,7 +225,7 @@ func (c conversation) project(history messageHistory, window time.Duration) plat
 		}
 	}
 	out := platform.ProviderConversation{ID: c.ID, CounterpartRemoteID: c.ParticipantID, CounterpartName: c.ParticipantName,
-		LastMessageAt: c.UpdatedTime, LastMessagePreview: c.LastMessage, Messages: messages}
+		LastMessageAt: c.UpdatedTime.Time, LastMessagePreview: c.LastMessage, Messages: messages}
 	if c.UnreadCount != nil {
 		out.UnreadCountKnown = true
 		out.UnreadCount = *c.UnreadCount

@@ -100,7 +100,7 @@ func setup(t *testing.T) (Service, workspaceaccess.ActorFacts, *loginClient) {
 	t.Helper()
 	db, ctx := testdb.New(t), t.Context()
 	for _, row := range []any{
-		&models.User{ID: "admin", Email: "admin@example.test", IsAdmin: true},
+		&models.User{ID: "admin", Email: "admin@example.test"},
 		&models.Organization{ID: "org", Name: "Org"},
 		&models.Workspace{ID: "one", OrganizationID: "org", Name: "One"},
 		&models.Workspace{ID: "two", OrganizationID: "org", Name: "Two"},
@@ -286,21 +286,6 @@ func TestZernioQuotaAndAuthorizationAreAtomic(t *testing.T) {
 	err = s.Configure(ctx, actor, "one", "replacement", "p1", []string{"instagram", "linkedin"})
 	require.ErrorIs(t, err, ErrForbidden)
 	require.ErrorIs(t, Disconnect(ctx, s.DB, actor, "one"), ErrForbidden)
-}
-
-func TestZernioConfigurationRechecksInstanceAdmin(t *testing.T) {
-	s, actor, remote := setup(t)
-	ctx := t.Context()
-	remote.during = func() {
-		_, err := s.DB.ExecContext(ctx, "UPDATE users SET is_admin = FALSE WHERE id = 'admin'")
-		require.NoError(t, err)
-	}
-	err := s.Configure(ctx, actor, "one", "test-key", "", []string{"instagram", "linkedin"})
-	require.ErrorIs(t, err, ErrForbidden)
-	require.Zero(t, remote.created)
-	saved, err := Configured(ctx, s.DB, "one")
-	require.NoError(t, err)
-	require.False(t, saved)
 }
 
 func TestServerKeyDoesNotLeakAcrossWorkspacesOrSilentlyRetarget(t *testing.T) {

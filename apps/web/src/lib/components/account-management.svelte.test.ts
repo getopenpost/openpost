@@ -533,25 +533,23 @@ async function renderZernioAccount(
 	return { get, remove, actions, card };
 }
 
-it('offers a connection repair only to the instance admin after a Zernio rejection', async () => {
+it('offers Zernio repair on the Accounts page to a workspace admin who manages Zernio', async () => {
 	const { card } = await renderZernioAccount(true, 'instagram', false);
 	await expect
 		.element(card.getByRole('link', { name: 'Reconnect account' }))
-		.toHaveAttribute('href', '/settings?tab=configuration&section=provider-apps');
-	await expect
-		.element(page.getByRole('button', { name: /Set up Zernio|Manage Zernio/ }))
-		.not.toBeInTheDocument();
+		.toHaveAttribute('href', '#zernio-settings');
+	await expect.element(page.getByRole('button', { name: 'Manage Zernio' })).toBeVisible();
 });
 
-it('tells workspace admins who can restore a rejected connection without exposing key actions', async () => {
+it('tells members who can restore a rejected connection without exposing key actions', async () => {
 	const { card } = await renderZernioAccount(false, 'instagram', false);
-	await expect.element(card).toHaveTextContent(/Ask an instance admin to reconnect/);
+	await expect.element(card).toHaveTextContent(/Ask a workspace admin to reconnect/);
 	await expect
 		.element(card.getByRole('link', { name: 'Reconnect account' }))
 		.not.toBeInTheDocument();
 });
 
-it('lets a workspace admin inspect a Zernio account without disconnecting it', async () => {
+it('lets a member inspect a Zernio account without disconnecting it', async () => {
 	const { actions } = await renderZernioAccount(false);
 	await actions.click();
 	await expect

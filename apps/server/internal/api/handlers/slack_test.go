@@ -29,8 +29,6 @@ func TestSlackBotSetupAndScheduling(t *testing.T) {
 	db := newMCPTestServer(t).db
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
-	_, err := db.ExecContext(ctx, "UPDATE users SET is_admin = TRUE WHERE id='user-1'")
-	require.NoError(t, err)
 	apps := []platform.AppConfig{{Provider: "slack"}}
 	providers, _, err := platform.BuildAdapterRegistry(apps, platform.RegistryOptions{})
 	require.NoError(t, err)

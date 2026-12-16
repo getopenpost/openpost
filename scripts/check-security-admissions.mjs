@@ -31,6 +31,16 @@ const reviewedMinimatchKeys = new Set([
   "@n8n/node-cli/@n8n/eslint-plugin-community-nodes/@typescript-eslint/typescript-estree/minimatch",
   "eslint-plugin-n8n-nodes-base/@typescript-eslint/utils/@typescript-eslint/typescript-estree/minimatch",
 ]);
+// GHSA-rfgr-cjwv-66j6: semver 7.0.0 to 7.8.5 copies pinned exactly by native
+// prebuild installers and n8n development lint tools. Every other consumer
+// resolves the patched 7.8.6. A new parent, or a first-party import, requires
+// re-review.
+const reviewedSemverKeys = new Set([
+  "node-abi/semver",
+  "kokoro-js/@huggingface/transformers/onnxruntime-node/global-agent/semver",
+  "@n8n/node-cli/@n8n/eslint-plugin-community-nodes/@typescript-eslint/typescript-estree/semver",
+  "eslint-plugin-n8n-nodes-base/@typescript-eslint/utils/@typescript-eslint/typescript-estree/semver",
+]);
 function compareVersions(a, b) {
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i];
   return 0;
@@ -66,6 +76,9 @@ function inspectSources(directory) {
     if (/(?:from\s*|import\s*\(|require\s*\()\s*["']deepmerge(?:["'/])/.test(source)) {
       throw new Error(`Re-review deepmerge development-only admission: ${sourcePath}`);
     }
+    if (/(?:from\s*|import\s*\(|require\s*\()\s*["']semver(?:["'/])/.test(source)) {
+      throw new Error(`Re-review semver development-only admission: ${sourcePath}`);
+    }
     if (/(?:from\s*|import\s*\(|require\s*\()\s*["']minimatch(?:["'/])/.test(source)) {
       throw new Error(`Re-review minimatch development-only admission: ${sourcePath}`);
     }
@@ -90,6 +103,13 @@ try {
       compareVersions(parts, [7, 0, 0]) >= 0 && compareVersions(parts, [11, 0, 7]) <= 0;
     if (affected && !reviewedMinimatchKeys.has(key))
       throw new Error(`Re-review minimatch development-only admission: ${key}`);
+  }
+  for (const [, key, version] of lock.matchAll(/^ {4}"([^"]+)": \["semver@(\d+\.\d+\.\d+)"/gm)) {
+    const parts = version.split(".").map(Number);
+    const affected =
+      compareVersions(parts, [7, 0, 0]) >= 0 && compareVersions(parts, [7, 8, 5]) <= 0;
+    if (affected && !reviewedSemverKeys.has(key))
+      throw new Error(`Re-review semver development-only admission: ${key}`);
   }
   for (const [file, expected] of Object.entries(reviewedArtifacts)) {
     const actual = createHash("sha256").update(readFileSync(file)).digest("hex");

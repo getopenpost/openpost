@@ -37,6 +37,11 @@ set -euo pipefail
 # carries no runtime dependencies. No Node packages ship in the Go image or
 # static sites. Remove these admissions when the consuming tools adopt the
 # patched majors.
+# GHSA-rfgr-cjwv-66j6 (semver range-parsing ReDoS) was published 2026-12-16.
+# Most consumers resolve the patched 7.8.6. The remaining 7.8.5 copies are
+# exact pins in canvas's and onnxruntime-node's native prebuild installers and
+# the n8n development lint graph; none ship in the Go image or static sites.
+# Remove this admission when those tools move to a patched semver.
 bun "$(dirname "${BASH_SOURCE[0]}")/check-braces-security-patch.mjs"
 # These admissions fail closed when the reviewed dependency/source boundaries
 # change. See the linked advisory conditions in check-security-admissions.mjs.
@@ -68,7 +73,8 @@ while [ "$attempt" -le 3 ]; do
   --ignore GHSA-g3hv-75wg-m249 \
   --ignore GHSA-3g3m-2fjr-6pw4 \
   --ignore GHSA-mrwp-f3q8-3g9p \
-  --ignore GHSA-c859-jr93-m5j4
+  --ignore GHSA-c859-jr93-m5j4 \
+  --ignore GHSA-rfgr-cjwv-66j6
   then
     break
   fi

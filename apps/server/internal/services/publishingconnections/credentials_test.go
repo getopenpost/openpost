@@ -427,7 +427,7 @@ func TestZernioFeatureOptInAndRotation(t *testing.T) {
 		}))
 	}
 	check("messaging", true)
-	check("analytics", false)
+	check("analytics", true) // on from the connection default
 	check("engagement", true)
 	_, err = features.Read(ctx, "two", actor, []string{id})
 	require.Error(t, err)

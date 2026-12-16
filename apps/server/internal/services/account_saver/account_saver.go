@@ -334,6 +334,9 @@ func persistSaveAccountRows(txCtx context.Context, tx bun.Tx, first SaveAccountI
 			if _, err := tx.NewInsert().Model(account).Exec(txCtx); err != nil {
 				return err
 			}
+			if err := enableConnectDefaults(txCtx, tx, account, first.UserID, now); err != nil {
+				return err
+			}
 			continue
 		}
 		if _, err := tx.NewUpdate().
@@ -918,11 +921,39 @@ func (s *AccountSaver) SavePublishingAccounts(ctx context.Context, tx bun.Tx, ac
 	}
 	now := time.Now().UTC()
 	for _, a := range accounts {
+		inserted := a.ID == ""
 		if err := persistPublishingAccount(ctx, tx, a, used, now); err != nil {
 			return err
 		}
+		if inserted {
+			if err := enableConnectDefaults(ctx, tx, a, actor.UserID, now); err != nil {
+				return err
+			}
+		}
 	}
 	return claimFirstConnection(ctx, tx, SaveAccountInput{WorkspaceID: workspaceID}, accounts[0], now)
+}
+
+// connectDefaultFeatures start for every new account so its Analytics and
+// Inbox fill without a separate visit to account settings. Direct messages
+// stay opt-in. Direct X reads spend the workspace's paid X budget, so X waits
+// for an explicit choice. Supported-feature checks still gate collection.
+var connectDefaultFeatures = []string{"analytics", "engagement"}
+
+func enableConnectDefaults(ctx context.Context, tx bun.Tx, a *models.SocialAccount, userID string, now time.Time) error {
+	if a.Platform == "x" && a.PublishingConnectionID == "" {
+		return nil
+	}
+	for _, feature := range connectDefaultFeatures {
+		row := &models.AccountFeature{
+			SocialAccountID: a.ID, WorkspaceID: a.WorkspaceID, Feature: feature, Enabled: true,
+			DecidedByUserID: userID, Source: "connect_default", DecidedAt: now,
+		}
+		if _, err := tx.NewInsert().Model(row).On("CONFLICT (social_account_id, feature) DO NOTHING").Exec(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func persistPublishingAccount(ctx context.Context, tx bun.Tx, a *models.SocialAccount, used map[string]string, now time.Time) error {

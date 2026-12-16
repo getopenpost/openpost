@@ -112,3 +112,54 @@ func TestThreadsLocationOptionsRequireLocationTaggingScope(t *testing.T) {
 	require.Empty(t, tokenSource.accountID)
 	require.Empty(t, adapter.token)
 }
+
+type connectionBoardsProvider struct{ calls int }
+
+func (p *connectionBoardsProvider) ListDestinationOptions(context.Context, string, platform.DestinationOptionsInput) (map[string][]platform.DestinationOption, error) {
+	p.calls++
+	return map[string][]platform.DestinationOption{"pinterest_boards": {
+		{Value: "111", Label: "Quick Saves"}, {Value: "222", Label: "Recipes"},
+	}}, nil
+}
+
+func TestZernioPinterestBoardsUseTheConnection(t *testing.T) {
+	t.Parallel()
+	db := testdb.New(t)
+	ctx := context.Background()
+	seedFKWorkspace(t, db, "ws-1", "", "user-1")
+	_, err := db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws-1", UserID: "user-1", Role: models.WorkspaceRoleViewer}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, "INSERT INTO publishing_connections (id, workspace_id, backend, backend_user_id, backend_workspace_id) VALUES ('pc-1','ws-1','zernio','u','w')")
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.SocialAccount{
+		ID: "pin-1", WorkspaceID: "ws-1", Slug: "pin", Platform: "pinterest", AccountID: "pinterest-user", AccessTokenEnc: []byte{},
+		PublishingConnectionID: "pc-1", PublishingBackend: models.PublishingBackendZernio, BackendAccountID: "zernio-account", IsActive: true,
+	}).Exec(ctx)
+	require.NoError(t, err)
+
+	direct := &destinationOptionsTestAdapter{}
+	tokens := &destinationOptionsTokenSource{}
+	boards := &connectionBoardsProvider{}
+	e := echo.New()
+	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
+	handler := NewDestinationOptionsHandler(db, testAuthenticator{}, map[string]platform.Adapter{"pinterest": direct}, tokens)
+	handler.ConnectionOptions = func(_ context.Context, account models.SocialAccount) (platform.DestinationOptionsProvider, error) {
+		require.Equal(t, "pin-1", account.ID)
+		return boards, nil
+	}
+	handler.RegisterRoutes(api)
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/accounts/pin-1/publishing-options/pinterest_boards?search=rec", nil)
+	req.Header.Set("Authorization", "Bearer web-token")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var output struct {
+		Options []platform.DestinationOption `json:"options"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &output))
+	require.Equal(t, []platform.DestinationOption{{Value: "222", Label: "Recipes"}}, output.Options)
+	require.Equal(t, 1, boards.calls)
+	require.Empty(t, tokens.accountID, "a Zernio account has no direct OAuth token")
+	require.Empty(t, direct.token)
+}

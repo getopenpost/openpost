@@ -8,3 +8,4 @@
 ### Changed
 
 - Zernio Pinterest accounts now pick a board from a list in the composer instead of typing its numeric ID. The API still takes the numeric `board_id`.
+- New accounts start with Analytics and Inbox activity on where the network supports them, so they fill without a trip to account settings. Direct messages and Grow stay opt-in. Directly connected X accounts start with everything off, because their reads spend the workspace's X budget. Existing accounts keep their current choices.

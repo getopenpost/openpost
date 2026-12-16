@@ -204,3 +204,54 @@ func TestNativeReconnectDoesNotClaimPublishingAccount(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, native.ID, again.ID)
 }
+
+func storedFeatures(t *testing.T, db *bun.DB, accountID string) map[string]bool {
+	t.Helper()
+	var rows []models.AccountFeature
+	require.NoError(t, db.NewSelect().Model(&rows).Where("social_account_id = ?", accountID).Scan(t.Context()))
+	out := map[string]bool{}
+	for _, row := range rows {
+		out[row.Feature] = row.Enabled
+	}
+	return out
+}
+
+func TestNewAccountsStartWithAnalyticsAndInbox(t *testing.T) {
+	ctx, db := t.Context(), createTestDB(t)
+	seedWorkspaceMember(t, db, "ws", "user")
+	saver := NewAccountSaver(db, crypto.NewTokenEncryptor("test-master-key"))
+	input := SaveAccountInput{Actor: accountSaverActor("user"), UserID: "user", WorkspaceID: "ws", PlatformName: "instagram", AccountID: "ig", AccountUsername: "ada", Token: &platform.TokenResult{AccessToken: "token"}}
+	account, err := saver.SaveAccountFromInput(ctx, input)
+	require.NoError(t, err)
+	require.Equal(t, map[string]bool{"analytics": true, "engagement": true}, storedFeatures(t, db, account.ID), "direct messages stay opt-in")
+
+	// A reconnect keeps the owner's later choices.
+	_, err = db.NewUpdate().Model((*models.AccountFeature)(nil)).Set("enabled = false").Where("social_account_id = ? AND feature = 'analytics'", account.ID).Exec(ctx)
+	require.NoError(t, err)
+	_, err = saver.SaveAccountFromInput(ctx, input)
+	require.NoError(t, err)
+	require.Equal(t, map[string]bool{"analytics": false, "engagement": true}, storedFeatures(t, db, account.ID))
+
+	// Direct X reads spend the workspace's paid X budget.
+	x, err := saver.SaveAccountFromInput(ctx, SaveAccountInput{Actor: accountSaverActor("user"), UserID: "user", WorkspaceID: "ws", PlatformName: "x", AccountID: "x-user", AccountUsername: "ada", Token: &platform.TokenResult{AccessToken: "token"}})
+	require.NoError(t, err)
+	require.Empty(t, storedFeatures(t, db, x.ID))
+}
+
+func TestNewPublishingAccountsStartWithAnalyticsAndInbox(t *testing.T) {
+	ctx, db := t.Context(), createTestDB(t)
+	seedWorkspaceMember(t, db, "ws", "user")
+	_, err := db.ExecContext(ctx, "INSERT INTO publishing_connections (id, workspace_id, backend, backend_user_id, backend_workspace_id) VALUES ('connection','ws','zernio','u','w')")
+	require.NoError(t, err)
+	saver := NewAccountSaver(db, crypto.NewTokenEncryptor("test-master-key"))
+	accounts := []*models.SocialAccount{
+		{WorkspaceID: "ws", Platform: "x", AccountID: "x-user", AccountUsername: "ada", PublishingBackend: models.PublishingBackendZernio, PublishingConnectionID: "connection", BackendAccountID: "zx"},
+		{WorkspaceID: "ws", Platform: "threads", AccountID: "th-user", AccountUsername: "ada", PublishingBackend: models.PublishingBackendZernio, PublishingConnectionID: "connection", BackendAccountID: "zt"},
+	}
+	require.NoError(t, db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		return saver.SavePublishingAccounts(ctx, tx, accountSaverActor("user"), "ws", accounts)
+	}))
+	for _, account := range accounts {
+		require.Equal(t, map[string]bool{"analytics": true, "engagement": true}, storedFeatures(t, db, account.ID), account.Platform)
+	}
+}

@@ -79,8 +79,6 @@ export function getPlatformName(platform: string): string {
 			return 'WhatsApp';
 		case 'slack':
 			return 'Slack';
-		case 'snapchat':
-			return 'Snapchat';
 		case 'telegram':
 			return 'Telegram';
 		case 'reddit':
@@ -177,7 +175,6 @@ export const PLATFORM_COLORS = {
 	reddit: 'bg-orange-600',
 	slack: 'bg-purple-800',
 	whatsapp: 'bg-green-600',
-	snapchat: 'bg-yellow-400',
 	telegram: 'bg-sky-500',
 	googlebusiness: 'bg-blue-600'
 } as const;

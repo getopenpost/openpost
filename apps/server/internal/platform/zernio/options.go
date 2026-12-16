@@ -45,8 +45,6 @@ func (p *publisher) platformPayload(ctx context.Context, req *platform.PublishRe
 		return content, "", facebookOptions(req), nil
 	case "linkedin":
 		return content, "", linkedinOptions(req.Settings), nil
-	case "snapchat":
-		return content, "", snapchatOptions(req), nil
 	case "pinterest":
 		return content, "", pinterestOptions(req.Settings), nil
 	case "youtube":
@@ -94,14 +92,6 @@ func linkedinOptions(settings map[string]any) any {
 		return map[string]string{"documentTitle": docTitle}
 	}
 	return nil
-}
-
-func snapchatOptions(req *platform.PublishRequest) any {
-	kind := "saved_story"
-	if req.Profile == models.ContentProfileShortVideo || req.OutputProfile == "snapchat.spotlight" {
-		kind = "spotlight"
-	}
-	return map[string]string{"contentType": kind}
 }
 
 func pinterestOptions(settings map[string]any) map[string]any {

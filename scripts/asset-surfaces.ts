@@ -59,7 +59,6 @@ export const assetSurfaceManifest = {
     "logos/bluesky.svg",
     "logos/slack.svg",
     "logos/whatsapp-glyph.svg",
-    "logos/snapchat.svg",
     "logos/telegram.svg",
     "logos/casaos.svg",
     "logos/coolify.svg",

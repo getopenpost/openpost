@@ -183,8 +183,6 @@ func TestZernioNetworkFormats(t *testing.T) {
 		want    bool
 	}{
 		{"slack", nil, true}, {"slack", []MediaItem{photo}, false},
-		{"snapchat", []MediaItem{portrait}, true}, {"snapchat", []MediaItem{photo}, false},
-		{"snapchat", []MediaItem{video}, true}, {"snapchat", []MediaItem{short}, false},
 	} {
 		r := ResolveZernio(tc.network, ResolveInput{Segments: []ResolveSegment{{Body: "Orchard", Media: tc.media}}})
 		require.Equal(t, tc.want, r.Compatible, "%s %+v", tc.network, r.Issues)

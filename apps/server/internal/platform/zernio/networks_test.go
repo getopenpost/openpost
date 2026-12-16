@@ -53,8 +53,6 @@ func TestNetworkOptionsAndUploads(t *testing.T) {
 		settings, options      map[string]any
 	}{
 		{"youtube", "long_video", "video/mp4", map[string]any{"privacy": "unlisted", "self_declared_made_for_kids": true}, map[string]any{"title": "Test", "visibility": "unlisted", "madeForKids": true, "containsSyntheticMedia": false, "notifySubscribers": true}},
-		{"snapchat", "image_post", "image/jpeg", nil, map[string]any{"contentType": "saved_story"}},
-		{"snapchat", "short_video", "video/mp4", nil, map[string]any{"contentType": "spotlight"}},
 		{"pinterest", "image_post", "image/jpeg", map[string]any{"board_id": "123", "pin_title": "Title"}, map[string]any{"boardId": "123", "title": "Title", "isAiGenerated": false}},
 		{"tiktok", "short_video", "video/mp4", map[string]any{"privacy_level": "SELF_ONLY", "content_preview_confirmed": true, "express_consent_given": true}, map[string]any{"privacyLevel": "SELF_ONLY", "contentPreviewConfirmed": true, "expressConsentGiven": true, "allowComment": false, "allowDuet": false, "allowStitch": false, "videoMadeWithAi": false, "brandPartnerPromote": false, "isBrandOrganicPost": false}},
 	} {

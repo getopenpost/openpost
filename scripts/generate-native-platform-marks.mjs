@@ -20,7 +20,6 @@ const platforms = [
   "pinterest",
   "whatsapp",
   "slack",
-  "snapchat",
   "telegram",
   "discord",
 ];

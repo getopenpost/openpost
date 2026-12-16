@@ -383,7 +383,6 @@ describe('media requirements', () => {
 			expect(destinationMediaRequirement('youtube', catalog, 'zernio')).toBe('mp4');
 			expect(destinationMediaRequirement('instagram', catalog, 'zernio')).toBe('media');
 			expect(destinationMediaRequirement('pinterest', catalog, 'zernio')).toBe('media');
-			expect(destinationMediaRequirement('snapchat', catalog, 'zernio')).toBe('media');
 			expect(
 				destinationMediaRequirement('facebook', [format('facebook', 1, ['image/jpeg'])], 'zernio')
 			).toBeNull();

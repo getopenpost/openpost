@@ -67,10 +67,6 @@ var zernioTargets = map[string][]zernioTarget{
 	ProviderSlack: {
 		{models.ContentProfileShortText, "slack.post"},
 	},
-	ProviderSnapchat: {
-		{models.ContentProfileImagePost, "snapchat.saved_story"},
-		{models.ContentProfileShortVideo, "snapchat.spotlight"},
-	},
 	ProviderDiscord: {
 		{models.ContentProfileShortText, "discord.post"},
 		{models.ContentProfileImagePost, "discord.post"},
@@ -389,8 +385,6 @@ func zernioMediaIssues(provider string, media []MediaItem) []ValidationIssue {
 		return nil
 	}
 	switch provider {
-	case ProviderSnapchat:
-		return zernioSnapchatMediaIssues(media)
 	case ProviderThreads:
 		if len(media) > 10 && slices.ContainsFunc(media, isVideoMediaItem) {
 			return []ValidationIssue{validationIssue("invalid_media", "Threads carousels with video support at most 10 items.", provider, "", "media")}
@@ -403,20 +397,6 @@ func zernioMediaIssues(provider string, media []MediaItem) []ValidationIssue {
 		return zernioMinVideoDurationIssue(provider, media, 4000, "Pinterest videos must be at least 4 seconds long.")
 	case ProviderLinkedIn:
 		return zernioMinVideoDurationIssue(provider, media, 3000, "LinkedIn videos must be at least 3 seconds long.")
-	}
-	return nil
-}
-
-func zernioSnapchatMediaIssues(media []MediaItem) []ValidationIssue {
-	if len(media) != 1 {
-		return nil
-	}
-	item := media[0]
-	if item.Width <= 0 || item.Height <= 0 || int64(item.Width)*16 != int64(item.Height)*9 {
-		return []ValidationIssue{validationIssue("invalid_media", "Snapchat needs a vertical 9:16 photo or video.", ProviderSnapchat, "", "media")}
-	}
-	if item.MimeType == "video/mp4" && (item.DurationMS < 5000 || item.DurationMS > 60000) {
-		return []ValidationIssue{validationIssue("invalid_media", "Snapchat videos must be 5 to 60 seconds long.", ProviderSnapchat, "", "media")}
 	}
 	return nil
 }

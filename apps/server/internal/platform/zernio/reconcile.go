@@ -133,7 +133,7 @@ var permalinkHosts = map[string][]string{
 	"instagram": {"instagram.com"}, "facebook": {"facebook.com", "fb.watch"},
 	"linkedin": {"linkedin.com"}, "x": {"x.com", "twitter.com"},
 	"threads": {"threads.net", "threads.com"}, "bluesky": {"bsky.app"},
-	"snapchat": {"snapchat.com"}, "telegram": {"t.me"}, "discord": {"discord.com"},
+	"telegram": {"t.me"}, "discord": {"discord.com"},
 	"pinterest": {"pinterest.com", "pin.it"}, "googlebusiness": {"google.com", "maps.google.com", "search.google.com", "business.google.com", "maps.app.goo.gl", "g.co"},
 	"youtube": {"youtube.com", "youtu.be"}, "tiktok": {"tiktok.com"},
 }

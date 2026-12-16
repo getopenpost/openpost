@@ -17,7 +17,6 @@ const providerIcons: Record<string, string> = {
   devnull: docsPath("/assets/logos/devnull.svg"),
   slack: docsPath("/assets/logos/slack.svg"),
   whatsapp: docsPath("/assets/logos/whatsapp-glyph.svg"),
-  snapchat: docsPath("/assets/logos/snapchat.svg"),
   telegram: docsPath("/assets/logos/telegram.svg"),
   mastodon: docsPath("/assets/logos/mastodon.svg"),
   pixelfed: docsPath("/assets/logos/pixelfed.svg"),

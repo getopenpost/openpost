@@ -25,6 +25,10 @@ type TelegramChatOptionSource interface {
 }
 
 type DestinationOptionsHandler struct {
+	// ConnectionOptions lists options through an external publishing
+	// connection, such as Zernio. Those accounts hold no provider OAuth token.
+	ConnectionOptions func(context.Context, models.SocialAccount) (platform.DestinationOptionsProvider, error)
+
 	db          *bun.DB
 	auth        middleware.Authenticator
 	providers   map[string]platform.Adapter
@@ -164,6 +168,9 @@ func (h *DestinationOptionsHandler) registerPublishingOptions(api huma.API) {
 		if account.Platform == "telegram" {
 			return h.telegramPublishingOptions(ctx, account, input)
 		}
+		if account.PublishingConnectionID != "" {
+			return h.connectionPublishingOptions(ctx, account, input)
+		}
 		adapter := h.adapterForDestinationAccount(account)
 		if adapter == nil {
 			return nil, huma.Error400BadRequest("provider is not configured")
@@ -227,6 +234,26 @@ func (h *DestinationOptionsHandler) telegramPublishingOptions(ctx context.Contex
 	}
 	limit := publishingOptionsPageLimit(input.Limit)
 	page := paginatePublishingOptions(options, input.Search, input.Cursor, limit)
+	output := &PublishingOptionsOutput{}
+	output.Body.Options = page.Options
+	output.Body.NextCursor = page.NextCursor
+	return output, nil
+}
+
+func (h *DestinationOptionsHandler) connectionPublishingOptions(ctx context.Context, account models.SocialAccount, input *PublishingOptionsInput) (*PublishingOptionsOutput, error) {
+	if h.ConnectionOptions == nil {
+		return nil, huma.Error400BadRequest("provider does not expose account-specific publishing options")
+	}
+	provider, err := h.ConnectionOptions(ctx, account)
+	if err != nil {
+		return nil, huma.Error502BadGateway("failed to authorize provider options")
+	}
+	groups, err := provider.ListDestinationOptions(ctx, "", platform.DestinationOptionsInput{RegionCode: input.Region, Language: localeLanguage(input.Locale)})
+	if err != nil {
+		log.Printf("failed to load connection publishing options account=%s provider=%s source=%s: %v", account.ID, account.Platform, input.Source, err)
+		return nil, huma.Error502BadGateway("failed to load provider publishing options")
+	}
+	page := paginatePublishingOptions(groups[input.Source], input.Search, input.Cursor, publishingOptionsPageLimit(input.Limit))
 	output := &PublishingOptionsOutput{}
 	output.Body.Options = page.Options
 	output.Body.NextCursor = page.NextCursor

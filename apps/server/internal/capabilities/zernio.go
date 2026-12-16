@@ -269,8 +269,8 @@ func zernioSettings(c Capability) []SettingDefinition {
 	case ProviderYouTube:
 		keys = []string{"title", "description", "privacy", "self_declared_made_for_kids", "contains_synthetic_media", "notify_subscribers"}
 	case ProviderPinterest:
-		settings = append(settings, SettingDefinition{Key: "board_id", Label: "Pinterest board ID", Type: "text", Required: true, Help: "Enter the numeric ID of the board this account can publish to."})
-		keys = []string{"alt_text", "pin_title", "destination_link", "is_ai_generated"}
+		// Boards come from Zernio's account destinations. Zernio has no board sections.
+		keys = []string{"board_id", "alt_text", "pin_title", "destination_link", "is_ai_generated"}
 	case ProviderLinkedIn:
 		if c.OutputProfile == "linkedin.document" {
 			keys = []string{"document_title"}
@@ -372,7 +372,7 @@ func ZernioSettingsIssues(c Capability, settings map[string]any) []ValidationIss
 		issues = append(issues, validationIssue("unsupported_setting", "This setting is unavailable through Zernio.", c.Provider, c.Profile, key))
 	}
 	if board := settingx.String(settings, "board_id"); board != "" && !zernioBoardID.MatchString(board) {
-		issues = append(issues, validationIssue("invalid_setting", "Enter a numeric Pinterest board ID.", c.Provider, c.Profile, "board_id"))
+		issues = append(issues, validationIssue("invalid_setting", "Choose a Pinterest board this account can publish to.", c.Provider, c.Profile, "board_id"))
 	}
 	if settingBooleanValue(settings, "brand_content_toggle") && settingx.String(settings, "privacy_level") == "SELF_ONLY" {
 		issues = append(issues, validationIssue("invalid_setting", tiktokBrandedContentPrivateReason, c.Provider, c.Profile, "privacy_level"))

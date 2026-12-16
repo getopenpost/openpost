@@ -327,6 +327,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	handlers.NewProviderReadinessHandler(deps.DB, deps.Authenticator, deps.ProviderReadinessService, deps.Providers).RegisterRoutes(api)
 	handlers.NewProviderReadinessAdminHandler(deps.DB, deps.Authenticator, deps.ProviderReadinessService).RegisterRoutes(api)
 	destinationOptionsHandler := handlers.NewDestinationOptionsHandler(deps.DB, deps.Authenticator, deps.Providers, deps.TokenSource)
+	destinationOptionsHandler.ConnectionOptions = publishingconnections.NewOptionsResolver(deps.DB, deps.TokenEncryptor, deps.Zernio)
 	providerRegistrars = append(providerRegistrars, destinationOptionsHandler.SetProvider)
 	if deps.TelegramService != nil {
 		destinationOptionsHandler.SetTelegramChatOptions(deps.TelegramService)

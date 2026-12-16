@@ -44,6 +44,23 @@ func NewCapabilityResolver(db bun.IDB, enc *crypto.TokenEncryptor, serverKey con
 	}
 }
 
+// NewOptionsResolver lists account choices, such as Pinterest boards, through
+// the connection that owns the account.
+func NewOptionsResolver(db bun.IDB, enc *crypto.TokenEncryptor, serverKey config.ZernioKey) func(context.Context, models.SocialAccount) (platform.DestinationOptionsProvider, error) {
+	resolve := NewPublisherResolver(db, enc, serverKey)
+	return func(ctx context.Context, account models.SocialAccount) (platform.DestinationOptionsProvider, error) {
+		publisher, err := resolve(ctx, account)
+		if err != nil {
+			return nil, err
+		}
+		provider, ok := publisher.(platform.DestinationOptionsProvider)
+		if !ok {
+			return nil, ErrDiscovery
+		}
+		return provider, nil
+	}
+}
+
 // NewFeatureResolver reads only validated capability metadata on page loads.
 // Workers resolve the workspace secret immediately before each remote call.
 func NewFeatureResolver(db bun.IDB, enc *crypto.TokenEncryptor, serverKey config.ZernioKey) platform.FeatureResolver {

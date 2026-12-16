@@ -106,3 +106,14 @@ func TestInboxChangesCheckOneOlderPageForDeletions(t *testing.T) {
 		require.Equal(t, time.Date(2026, 12, 11, 11, 59, 0, 0, time.UTC), c.ReplyWindowExpiresAt)
 	}
 }
+
+func TestConversationsAcceptGraphStyleTimestamps(t *testing.T) {
+	// Instagram conversations synced from Graph carry offsets without a colon.
+	f := mockAccount(t, "instagram",
+		exchange{request: "GET /v2/conversations?accountId=dest&include=unreadCount&limit=10", status: 200, body: `{"data":[{"accountId":"dest","platform":"instagram","id":"thread","updatedTime":"2026-09-13T11:11:05+0000"}],"pagination":{"hasMore":false}}`},
+		exchange{request: "GET /v2/conversations/thread/messages?limit=100&sort=sent-desc", status: 200, body: `{"data":[],"pagination":{"hasMore":false}}`})
+	page, err := f.FetchMessages(t.Context(), "", platform.FetchMessagesRequest{AccountID: "user", Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, page.Conversations, 1)
+	require.True(t, page.Conversations[0].LastMessageAt.Equal(time.Date(2026, 9, 13, 11, 11, 5, 0, time.UTC)))
+}

@@ -1090,6 +1090,8 @@ func safeAnalyticsMessage(status platform.AnalyticsStatus) string {
 		return "The provider no longer returns this content."
 	case platform.AnalyticsStatusUnsupported:
 		return "Analytics are not available for this account."
+	case platform.AnalyticsStatusPending:
+		return "The provider has not reported these metrics yet."
 	default:
 		return "Analytics collection failed and will be retried."
 	}

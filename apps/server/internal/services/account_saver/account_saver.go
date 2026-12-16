@@ -921,14 +921,8 @@ func (s *AccountSaver) SavePublishingAccounts(ctx context.Context, tx bun.Tx, ac
 	}
 	now := time.Now().UTC()
 	for _, a := range accounts {
-		inserted := a.ID == ""
-		if err := persistPublishingAccount(ctx, tx, a, used, now); err != nil {
+		if err := persistPublishingAccount(ctx, tx, a, actor.UserID, used, now); err != nil {
 			return err
-		}
-		if inserted {
-			if err := enableConnectDefaults(ctx, tx, a, actor.UserID, now); err != nil {
-				return err
-			}
 		}
 	}
 	return claimFirstConnection(ctx, tx, SaveAccountInput{WorkspaceID: workspaceID}, accounts[0], now)
@@ -956,7 +950,7 @@ func enableConnectDefaults(ctx context.Context, tx bun.Tx, a *models.SocialAccou
 	return nil
 }
 
-func persistPublishingAccount(ctx context.Context, tx bun.Tx, a *models.SocialAccount, used map[string]string, now time.Time) error {
+func persistPublishingAccount(ctx context.Context, tx bun.Tx, a *models.SocialAccount, userID string, used map[string]string, now time.Time) error {
 	insert := a.ID == ""
 	if insert {
 		a.ID = uuid.NewString()
@@ -971,8 +965,10 @@ func persistPublishingAccount(ctx context.Context, tx bun.Tx, a *models.SocialAc
 	a.IsActive = true
 	a.ErrorMessage = ""
 	if insert {
-		_, err := tx.NewInsert().Model(a).Exec(ctx)
-		return err
+		if _, err := tx.NewInsert().Model(a).Exec(ctx); err != nil {
+			return err
+		}
+		return enableConnectDefaults(ctx, tx, a, userID, now)
 	}
 	result, err := tx.NewUpdate().Model(a).Column("slug", "account_username", "account_avatar_url", "profile_fetched_at", "capability_checked_at", "capability_state_json", "is_active", "error_message").
 		WherePK().Where("workspace_id = ? AND publishing_connection_id = ? AND backend_account_id = ? AND account_id = ?", a.WorkspaceID, a.PublishingConnectionID, a.BackendAccountID, a.AccountID).Exec(ctx)

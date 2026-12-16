@@ -464,7 +464,7 @@ func buildPublicationRenditions(profile, content string, flags postFormatFlags, 
 			Body:            body,
 			Title:           title,
 			Description:     description,
-			Settings:        publicationSettingsForAccount(account.Platform, profile, flags, title, description),
+			Settings:        publicationSettingsForAccount(account, profile, flags, title, description),
 			Media:           append([]api.PublicationMediaInput(nil), media...),
 		})
 	}
@@ -488,7 +488,8 @@ func publicationFieldsForAccount(platform, profile, content string, flags postFo
 	}
 }
 
-func publicationSettingsForAccount(platform, profile string, flags postFormatFlags, title, description string) map[string]interface{} {
+func publicationSettingsForAccount(account api.SocialAccount, profile string, flags postFormatFlags, title, description string) map[string]interface{} {
+	platform := account.Platform
 	settings := map[string]interface{}{}
 	if profile == "link_share" && flags.url != "" {
 		if platform == "bluesky" {
@@ -515,8 +516,19 @@ func publicationSettingsForAccount(platform, profile string, flags postFormatFla
 	}
 
 	if platform == "tiktok" && (profile == "short_video" || profile == "carousel") {
-		settings["content_posting_method"] = cmp.Or(flags.tiktokMethod, defaultTikTokMethod)
-		settings["privacy_level"] = cmp.Or(flags.tiktokPrivacy, defaultTikTokPrivacy)
+		// Zernio has no posting-method choice, and its audiences depend on the
+		// creator and media type, so only send what the author chose.
+		if account.PublishingBackend == "zernio" {
+			if flags.tiktokMethod != "" {
+				settings["content_posting_method"] = flags.tiktokMethod
+			}
+			if flags.tiktokPrivacy != "" {
+				settings["privacy_level"] = flags.tiktokPrivacy
+			}
+		} else {
+			settings["content_posting_method"] = cmp.Or(flags.tiktokMethod, defaultTikTokMethod)
+			settings["privacy_level"] = cmp.Or(flags.tiktokPrivacy, defaultTikTokPrivacy)
+		}
 	}
 
 	if platform == "instagram" && profile == "short_video" {

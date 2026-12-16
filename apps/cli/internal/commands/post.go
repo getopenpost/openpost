@@ -672,8 +672,8 @@ func addFormatPostFlags(cmd *cobra.Command, flags *postFormatFlags) {
 	cmd.Flags().StringVar(&flags.videoTitle, "video-title", "", "YouTube video title")
 	cmd.Flags().StringVar(&flags.videoDescription, "video-description", "", "YouTube video description")
 	cmd.Flags().StringVar(&flags.privacy, "privacy", "", "YouTube privacy status: private, unlisted, or public")
-	cmd.Flags().StringVar(&flags.tiktokMethod, "tiktok-method", defaultTikTokMethod, "TikTok content posting method")
-	cmd.Flags().StringVar(&flags.tiktokPrivacy, "tiktok-privacy", defaultTikTokPrivacy, "TikTok privacy level")
+	cmd.Flags().StringVar(&flags.tiktokMethod, "tiktok-method", "", "TikTok content posting method (direct connections default to "+defaultTikTokMethod+")")
+	cmd.Flags().StringVar(&flags.tiktokPrivacy, "tiktok-privacy", "", "TikTok privacy level (direct connections default to "+defaultTikTokPrivacy+"; Zernio accounts need an explicit choice)")
 }
 
 func applyPostFormat(input *api.CreatePublicationInput, format postFormatFlags, explicitProfile bool, accounts []api.SocialAccount, mediaIDs []string) {

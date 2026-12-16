@@ -161,7 +161,7 @@ func TestPostCreateMapsFormatsToDestinationPayloads(t *testing.T) {
 			},
 		},
 		{
-			name: "short video", profile: "short_video", accounts: "youtube,tiktok",
+			name: "short video", profile: "short_video", accounts: "youtube,acc_tt",
 			flags: []string{"--video-title", "Walkthrough", "--video-description", "Full demo.", "--caption", "Social caption", "--media", "med_video"},
 			want: []api.RenditionInput{
 				{SocialAccountID: "acc_yt", Profile: "short_video", Body: "Full demo.", Title: "Walkthrough", Description: "Full demo.",
@@ -170,6 +170,23 @@ func TestPostCreateMapsFormatsToDestinationPayloads(t *testing.T) {
 				{SocialAccountID: "acc_tt", Profile: "short_video", Body: "Social caption",
 					Settings: map[string]any{"content_posting_method": "DIRECT_POST", "privacy_level": "SELF_ONLY"},
 					Media:    []api.PublicationMediaInput{{MediaID: "med_video", Role: "attachment"}}},
+			},
+		},
+		{
+			name: "Zernio TikTok leaves audience to the author", profile: "short_video", accounts: "acc_ztt",
+			flags: []string{"--media", "med_video"},
+			want: []api.RenditionInput{
+				{SocialAccountID: "acc_ztt", Profile: "short_video", Body: "",
+					Media: []api.PublicationMediaInput{{MediaID: "med_video", Role: "attachment"}}},
+			},
+		},
+		{
+			name: "Zernio TikTok explicit audience", profile: "carousel", accounts: "acc_ztt",
+			flags: []string{"--tiktok-privacy", "FOLLOWER_OF_CREATOR", "--media", "med_photo"},
+			want: []api.RenditionInput{
+				{SocialAccountID: "acc_ztt", Profile: "carousel", Body: "",
+					Settings: map[string]any{"privacy_level": "FOLLOWER_OF_CREATOR"},
+					Media:    []api.PublicationMediaInput{{MediaID: "med_photo", Role: "attachment"}}},
 			},
 		},
 		{
@@ -200,7 +217,8 @@ func TestPostCreateMapsFormatsToDestinationPayloads(t *testing.T) {
 						{"id":"acc_fb","platform":"facebook","is_active":true},
 						{"id":"acc_bsky","platform":"bluesky","is_active":true},
 						{"id":"acc_yt","platform":"youtube","is_active":true},
-						{"id":"acc_tt","platform":"tiktok","is_active":true}
+						{"id":"acc_tt","platform":"tiktok","is_active":true},
+						{"id":"acc_ztt","platform":"tiktok","publishing_backend":"zernio","is_active":true}
 					]`))
 				case "GET /api/v1/media":
 					_, _ = w.Write([]byte(`{"media":[]}`))

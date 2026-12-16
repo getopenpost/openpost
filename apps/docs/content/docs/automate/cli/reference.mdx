@@ -643,27 +643,27 @@ Create a draft or scheduled post.
 openpost post create [flags]
 ```
 
-| Flag                           | Default       | Description                                                                                            |
-| ------------------------------ | ------------- | ------------------------------------------------------------------------------------------------------ |
-| `--accounts <string>`          |               | Comma-separated account selectors.                                                                     |
-| `--caption <string>`           |               | Caption for image, carousel, story, or social video outputs.                                           |
-| `--content <string>`           |               | Post content.                                                                                          |
-| `--content-profile <string>`   |               | Content profile: short_text, thread, link_share, image_post, carousel, story, short_video, long_video. |
-| `--description <string>`       |               | Description field for link/video outputs.                                                              |
-| `--file <string>`              |               | Read post content from a file.                                                                         |
-| `--media <stringArray>`        |               | Media id or local file path; repeatable.                                                               |
-| `--media-alt <stringArray>`    |               | Alt text for the matching uploaded --media.                                                            |
-| `--privacy <string>`           |               | YouTube privacy status: private, unlisted, or public.                                                  |
-| `--random-delay <int>`         | `0`           | Random delay in minutes.                                                                               |
-| `--schedule <string>`          |               | Natural-language, RFC3339, next-slot, now, or draft.                                                   |
-| `--segments-file <string>`     |               | Ordered segment JSON with settings.mentions and UTF-8 byte ranges; use - for stdin.                    |
-| `--thread-draft <string>`      |               | Encoded thread draft to attach.                                                                        |
-| `--tiktok-method <string>`     | `DIRECT_POST` | TikTok content posting method.                                                                         |
-| `--tiktok-privacy <string>`    | `SELF_ONLY`   | TikTok privacy level.                                                                                  |
-| `--title <string>`             |               | Post title.                                                                                            |
-| `--url <string>`               |               | Source URL for link shares.                                                                            |
-| `--video-description <string>` |               | YouTube video description.                                                                             |
-| `--video-title <string>`       |               | YouTube video title.                                                                                   |
+| Flag                           | Default | Description                                                                                             |
+| ------------------------------ | ------- | ------------------------------------------------------------------------------------------------------- |
+| `--accounts <string>`          |         | Comma-separated account selectors.                                                                      |
+| `--caption <string>`           |         | Caption for image, carousel, story, or social video outputs.                                            |
+| `--content <string>`           |         | Post content.                                                                                           |
+| `--content-profile <string>`   |         | Content profile: short_text, thread, link_share, image_post, carousel, story, short_video, long_video.  |
+| `--description <string>`       |         | Description field for link/video outputs.                                                               |
+| `--file <string>`              |         | Read post content from a file.                                                                          |
+| `--media <stringArray>`        |         | Media id or local file path; repeatable.                                                                |
+| `--media-alt <stringArray>`    |         | Alt text for the matching uploaded --media.                                                             |
+| `--privacy <string>`           |         | YouTube privacy status: private, unlisted, or public.                                                   |
+| `--random-delay <int>`         | `0`     | Random delay in minutes.                                                                                |
+| `--schedule <string>`          |         | Natural-language, RFC3339, next-slot, now, or draft.                                                    |
+| `--segments-file <string>`     |         | Ordered segment JSON with settings.mentions and UTF-8 byte ranges; use - for stdin.                     |
+| `--thread-draft <string>`      |         | Encoded thread draft to attach.                                                                         |
+| `--tiktok-method <string>`     |         | TikTok content posting method (direct connections default to DIRECT_POST)                               |
+| `--tiktok-privacy <string>`    |         | TikTok privacy level (direct connections default to SELF_ONLY; Zernio accounts need an explicit choice) |
+| `--title <string>`             |         | Post title.                                                                                             |
+| `--url <string>`               |         | Source URL for link shares.                                                                             |
+| `--video-description <string>` |         | YouTube video description.                                                                              |
+| `--video-title <string>`       |         | YouTube video title.                                                                                    |
 
 ### openpost post delete
 

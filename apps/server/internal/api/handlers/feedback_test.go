@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/feedback"
+	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
@@ -39,6 +41,14 @@ func TestFeedbackHandlerQueuesOptionalReportAndRateLimits(t *testing.T) {
 	group := e.Group("/api/v1")
 	api := humaecho.NewV4WithGroup(e, group, huma.DefaultConfig("Test", "1.0.0"))
 	NewFeedbackHandler(service, testAuthenticator{}).RegisterRoutes(api)
+
+	stale := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/feedback",
+		bytes.NewBufferString(`{"category":"bug","message":"Private report","recipient":"Previous operator"}`))
+	stale.Header.Set("Authorization", "Bearer web-token")
+	stale.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, stale)
+	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 
 	for attempt := 0; attempt < feedbackRateLimit; attempt++ {
 		submit := httptest.NewRequestWithContext(
@@ -81,4 +91,96 @@ func TestFeedbackHandlerQueuesOptionalReportAndRateLimits(t *testing.T) {
 		require.NotContains(t, job.Payload, "screenshot")
 		require.NotContains(t, job.Payload, "diagnostics")
 	}
+}
+
+type feedbackTransport func(*http.Request) (*http.Response, error)
+
+func (f feedbackTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestFeedbackSelfHostedDelivery(t *testing.T) {
+	// Intercept both HTTPS hops. Keep this test serial while replacing the
+	// default transport so no real report can leave the test process.
+	db := testdb.New(t)
+	sender, err := feedback.NewConfiguredService(db, feedback.Config{Enabled: true, AppVersion: "9.18.0"}, "")
+	require.NoError(t, err)
+	require.True(t, sender.PublicConfig().Enabled)
+	require.Equal(t, "the OpenPost team on Discord", sender.PublicConfig().Recipient)
+	require.False(t, sender.ReceivesFeedback())
+
+	const hook = "https://discord.test/api/webhooks/test"
+	hosted, err := feedback.NewConfiguredService(db, feedback.Config{Enabled: true, Hosted: true, Recipient: "OpenPost team", AppVersion: "other"}, hook)
+	require.NoError(t, err)
+	e := echo.New()
+	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
+	RegisterFeedbackReceiver(api, hosted, ratelimit.NewShared(db))
+	original := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = original })
+	var deliveries []string
+	status := http.StatusServiceUnavailable
+	http.DefaultTransport = feedbackTransport(func(req *http.Request) (*http.Response, error) {
+		require.Equal(t, http.MethodPost, req.Method)
+		body, err := io.ReadAll(req.Body)
+		require.NoError(t, err)
+		require.NotContains(t, string(body), "private-user")
+		require.NotContains(t, string(body), "private-token")
+		rec := httptest.NewRecorder()
+		switch req.URL.String() {
+		case "https://app.openpo.st/api/v1/feedback/ingest":
+			require.Empty(t, req.Header.Get("Authorization"))
+			in := httptest.NewRequestWithContext(req.Context(), req.Method, req.URL.Path, bytes.NewReader(body))
+			in.Header = req.Header
+			e.ServeHTTP(rec, in)
+		case hook:
+			deliveries = append(deliveries, string(body))
+			rec.WriteHeader(status)
+		default:
+			t.Fatalf("unexpected destination %s", req.URL.Host)
+		}
+		return rec.Result(), nil
+	})
+
+	id, err := sender.Enqueue(t.Context(), feedback.Report{
+		UserID: "private-user", Category: "bug", Message: "Please fix this",
+		Diagnostics: &feedback.Diagnostics{RoutePath: "/posts?access_token=private-token"},
+		Screenshot:  &feedback.Screenshot{MIMEType: "image/png", Data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a41cAAAAASUVORK5CYII="},
+	})
+	require.NoError(t, err)
+	var job models.Job
+	require.NoError(t, db.NewSelect().Model(&job).Where("id = ?", id).Scan(t.Context()))
+	require.ErrorContains(t, sender.HandleDeliveryJob(t.Context(), job.Payload), "503")
+	status = http.StatusNoContent
+	require.NoError(t, sender.HandleDeliveryJob(t.Context(), job.Payload))
+	require.Len(t, deliveries, 2)
+	require.Contains(t, deliveries[1], "Self-hosted")
+	require.Contains(t, deliveries[1], "9.18.0")
+	require.Contains(t, deliveries[1], "Please fix this")
+	require.Contains(t, deliveries[1], "/posts")
+	require.Contains(t, deliveries[1], "openpost-feedback.png")
+
+	// Never redirect an existing operator's pending jobs to the maintainer.
+	require.ErrorContains(t, sender.HandleDeliveryJob(t.Context(), `{"message":"private","category":"bug"}`), "destination changed")
+	require.ErrorContains(t, hosted.HandleDeliveryJob(t.Context(), job.Payload), "destination changed")
+	require.Len(t, deliveries, 2)
+}
+
+func TestFeedbackReceiverLimitsUntrustedReports(t *testing.T) {
+	t.Parallel()
+	e := echo.New()
+	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
+	svc := feedback.NewService(nil, feedback.Config{Hosted: true, Enabled: true, Recipient: "Team"}, feedbackTestDestination{})
+	RegisterFeedbackReceiver(api, svc, ratelimit.New())
+	send := func(body string) int {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/feedback/ingest", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	require.Equal(t, http.StatusBadRequest, send(`{"app_version":"dev","category":"idea","message":"  "}`))
+	require.Equal(t, http.StatusUnprocessableEntity, send(`{"app_version":"dev","category":"idea","message":"Hi","user_id":"forged"}`))
+	const valid = `{"app_version":"dev","category":"idea","message":"Hi"}`
+	for range 8 {
+		require.Equal(t, http.StatusNoContent, send(valid))
+	}
+	require.Equal(t, http.StatusTooManyRequests, send(valid))
 }

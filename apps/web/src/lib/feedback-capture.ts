@@ -162,31 +162,6 @@ export function markShot(shot: FeedbackShot, area: FeedbackArea | null): HTMLCan
 	return marked;
 }
 
-/**
- * The marked area with some of the page around it, for the form's preview;
- * the whole marked page is what gets sent.
- */
-export function closeUp(
-	marked: HTMLCanvasElement,
-	shot: FeedbackShot,
-	area: FeedbackArea | null
-): string {
-	if (!area) return marked.toDataURL('image/jpeg', 0.85);
-	const scale = marked.width / shot.width;
-	const margin = Math.max(area.width, area.height) * 0.25 + 24;
-	const left = Math.max(0, area.x - margin) * scale;
-	const top = Math.max(0, area.y - margin) * scale;
-	const right = Math.min(shot.width, area.x + area.width + margin) * scale;
-	const bottom = Math.min(shot.height, area.y + area.height + margin) * scale;
-	const crop = document.createElement('canvas');
-	crop.width = Math.max(1, Math.round(right - left));
-	crop.height = Math.max(1, Math.round(bottom - top));
-	crop
-		.getContext('2d')
-		?.drawImage(marked, left, top, crop.width, crop.height, 0, 0, crop.width, crop.height);
-	return crop.toDataURL('image/jpeg', 0.85);
-}
-
 /** A JPEG data URL within `maxBytes`, shrinking the image once if needed. */
 export function encodeShot(
 	canvas: HTMLCanvasElement,

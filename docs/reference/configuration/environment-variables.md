@@ -122,9 +122,9 @@ Bootstrap and data-plane settings stay deployment-only because OpenPost needs th
 | `OPENPOST_IMAGE_CAPTION_REQUIRE_ZDR` | No | `false` | Require OpenRouter to use a zero-data-retention endpoint for automatic image alt text. Verify the configured model/provider pair supports ZDR before enabling. |
 | `OPENPOST_MEME_GENERATOR_ENABLED` | No | `true` | Enables the built-in template catalog, local previews and rendering, and durable OpenPost recipes. |
 | `OPENPOST_MEME_GENERATION_MODEL` | No | `openai/gpt-6-luna` | AI endpoint model used for optional meme template and caption suggestions. |
-| `OPENPOST_FEEDBACK_ENABLED` | No | `false` | Shows the authenticated feedback form only when a valid destination and recipient are also configured. |
-| `OPENPOST_FEEDBACK_DESTINATION_URL` | Required when feedback is enabled | empty | Server-only HTTPS Discord-compatible webhook. Use `OPENPOST_FEEDBACK_DESTINATION_URL_FILE` for a managed secret. |
-| `OPENPOST_FEEDBACK_RECIPIENT` | Required when feedback is enabled | empty | Plain recipient name shown to users before they send a report, such as `OpenPost team` or `Example operator`. |
+| `OPENPOST_FEEDBACK_ENABLED` | No | `true` on self-hosted | Signed-in users can send reports to the OpenPost team on Discord. Set to `false` to show the support link instead. |
+| `OPENPOST_FEEDBACK_DESTINATION_URL` | For a custom recipient | empty | Server-only HTTPS Discord webhook. Use `OPENPOST_FEEDBACK_DESTINATION_URL_FILE` for a mounted secret. Overrides delivery to the OpenPost team. |
+| `OPENPOST_FEEDBACK_RECIPIENT` | With a custom webhook | empty | Name of the recipient shown before users send a report. |
 | `OPENPOST_FEEDBACK_SUPPORT_URL` | No | OpenPost GitHub new-issue URL | HTTPS support link shown when the report form is disabled. Query strings and fragments are removed. |
 | `OPENPOST_DISCORD_PRESENCE_STREAM_URL` | No | empty | Optional HTTPS Twitch or YouTube URL for the instance Discord bot's rotating `Streaming` presence. Leave empty to use `Watching`. |
 | `OPENPOST_DIAGNOSTICS_ENABLED` | No | `true` | Sends privacy-limited diagnostic reports to OpenPost. Set `false` to opt out; the environment disable always wins. See `docs/reference/configuration/diagnostics.md`. |

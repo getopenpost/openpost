@@ -24709,6 +24709,10 @@
 						"minLength": 1,
 						"type": "string"
 					},
+					"recipient": {
+						"description": "Recipient shown to the sender. A change requires confirmation before resubmitting.",
+						"type": "string"
+					},
 					"screenshot": {
 						"$ref": "#/components/schemas/Screenshot",
 						"description": "Optional user-approved PNG or JPEG screenshot"
@@ -45426,6 +45430,16 @@
 							}
 						},
 						"description": "Bad Request"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
 					},
 					"413": {
 						"content": {

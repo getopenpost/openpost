@@ -17,7 +17,6 @@
 	} from '#lib/feedback-diagnostics.ts';
 	import {
 		captureViewport,
-		closeUp,
 		encodeShot,
 		markShot,
 		type FeedbackArea,
@@ -48,14 +47,11 @@
 	let returnFocus: HTMLElement | null = null;
 	let sending = $state(false);
 	let error = $state('');
-	let success = $state(false);
+	let sentTo = $state('');
 	let category = $state<FeedbackCategory>('bug');
 	let message = $state('');
-	let includeScreenshot = $state(false);
 	let screenshotDataURL = $state('');
-	let screenshotPreview = $state('');
 	let screenshotError = $state('');
-	let includeDiagnostics = $state(false);
 	let diagnosticsPreview = $state<FeedbackDiagnosticsSnapshot | null>(null);
 	let recentProblems = $state(0);
 	const feedbackConfigQuery = createQuery(() => ({
@@ -81,7 +77,8 @@
 	async function start() {
 		step = 'capturing';
 		returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-		if (success) resetForm();
+		if (sentTo) resetForm();
+		diagnosticsPreview = null;
 		error = '';
 		screenshotError = '';
 		shot = null;
@@ -137,6 +134,13 @@
 		step = 'writing';
 	}
 
+	function skipScreenshot() {
+		area = null;
+		remarking = false;
+		clearScreenshot();
+		step = 'writing';
+	}
+
 	function cancelMarking() {
 		if (remarking) {
 			remarking = false;
@@ -160,33 +164,23 @@
 		}
 		screenshotError = '';
 		screenshotDataURL = encoded.dataURL;
-		screenshotPreview = closeUp(marked, shot, area);
-		includeScreenshot = true;
 	}
 
 	function clearScreenshot() {
-		includeScreenshot = false;
 		screenshotDataURL = '';
-		screenshotPreview = '';
-	}
-
-	function diagnosticsSnapshot() {
-		const snapshot = feedbackDiagnostics.snapshot(page.url.pathname, page.route.id ?? '');
-		diagnosticsPreview = snapshot;
-		return snapshot;
 	}
 
 	function resetForm() {
-		success = false;
+		sentTo = '';
 		error = '';
 		category = 'bug';
 		message = '';
-		includeDiagnostics = false;
 		diagnosticsPreview = null;
 		clearScreenshot();
 	}
 
 	async function submit() {
+		if (!config?.recipient || sending) return;
 		if (!message.trim()) {
 			error = m.feedback_message_required();
 			return;
@@ -197,19 +191,29 @@
 			const encodedScreenshot = screenshotDataURL.split(',', 2)[1] ?? '';
 			const body: components['schemas']['SubmitFeedbackInputBody'] = {
 				category,
+				recipient: config.recipient,
 				message: message.trim()
 			};
-			if (includeScreenshot && encodedScreenshot) {
+			if (encodedScreenshot) {
 				body.screenshot = { mime_type: 'image/jpeg', data: encodedScreenshot };
 			}
-			if (includeDiagnostics) body.diagnostics = diagnosticsSnapshot();
-			const { error: submitError } = await client.POST('/feedback', {
+			if (diagnosticsPreview) body.diagnostics = diagnosticsPreview;
+			const {
+				data,
+				error: submitError,
+				response
+			} = await client.POST('/feedback', {
 				body
 			});
-			if (submitError) {
-				throw new Error(submitError.detail || m.feedback_send_failed());
+			if (response.status === 409) {
+				await feedbackConfigQuery.refetch();
+				error = m.feedback_recipient_changed();
+				return;
 			}
-			success = true;
+			if (!data) {
+				throw new Error(submitError?.detail || m.feedback_send_failed());
+			}
+			sentTo = data.recipient;
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : m.feedback_send_failed();
 		} finally {
@@ -230,7 +234,12 @@
 		{m.feedback_screenshot_capturing()}
 	</div>
 {:else if step === 'marking' && shot}
-	<FeedbackMarkArea {shot} onMark={finishMarking} onCancel={cancelMarking} />
+	<FeedbackMarkArea
+		{shot}
+		onMark={finishMarking}
+		onSkip={skipScreenshot}
+		onCancel={cancelMarking}
+	/>
 {/if}
 
 <Dialog.Root open={dialogOpen} onOpenChange={handleOpenChange}>
@@ -242,6 +251,11 @@
 	>
 		<Dialog.Header>
 			<Dialog.Title>{m.feedback_open()}</Dialog.Title>
+			{#if config?.enabled && config.recipient && !sentTo}
+				<Dialog.Description class="pe-8 wrap-anywhere">
+					{m.feedback_recipient({ recipient: config.recipient })}
+				</Dialog.Description>
+			{/if}
 		</Dialog.Header>
 		{#if config && feedbackConfigQuery.isError}
 			<InlineNotice
@@ -292,13 +306,13 @@
 					</Button>
 				{/if}
 			</div>
-		{:else if success}
+		{:else if sentTo}
 			<div class="space-y-5 py-4 text-center">
 				<ProtectedIcon icon="success" class="mx-auto size-10 text-emerald-600" />
 				<div>
 					<h3 class="font-medium">{m.feedback_success_title()}</h3>
 					<p class="mt-1 text-sm text-muted-foreground">
-						{m.feedback_success_body({ recipient: config.recipient || '' })}
+						{m.feedback_success_body({ recipient: sentTo })}
 					</p>
 				</div>
 				<div class="flex justify-center gap-2">
@@ -324,7 +338,7 @@
 						{#each [['bug', m.feedback_category_bug()], ['idea', m.feedback_category_idea()]] as option (option[0])}
 							<label
 								class={[
-									'relative flex min-h-10 cursor-pointer items-center justify-center rounded-md border px-3 text-sm has-[[data-slot=radio-group-item]:focus-visible]:ring-2 has-[[data-slot=radio-group-item]:focus-visible]:ring-ring has-[[data-slot=radio-group-item]:focus-visible]:outline-none',
+									'relative flex min-h-10 cursor-pointer items-center justify-center rounded-md border px-3 text-sm has-[[data-slot=radio-group-item]:focus-visible]:ring-2 has-[[data-slot=radio-group-item]:focus-visible]:ring-ring has-[[data-slot=radio-group-item]:focus-visible]:outline-none pointer-coarse:min-h-11',
 									category === option[0] && 'border-primary bg-primary/8 text-primary'
 								]}
 							>
@@ -346,11 +360,11 @@
 						required
 					/>
 
-					{#if includeScreenshot && screenshotDataURL}
+					{#if screenshotDataURL}
 						<div class="space-y-2">
 							<div class="overflow-hidden rounded-md border bg-muted">
 								<img
-									src={screenshotPreview || screenshotDataURL}
+									src={screenshotDataURL}
 									alt={m.feedback_screenshot()}
 									class="max-h-[min(21dvh,13rem)] w-full object-contain"
 								/>
@@ -380,9 +394,11 @@
 						<label class="flex cursor-pointer items-start gap-3">
 							<Checkbox
 								class="mt-0.5"
-								bind:checked={includeDiagnostics}
-								onCheckedChange={() => {
-									diagnosticsPreview = includeDiagnostics ? diagnosticsSnapshot() : null;
+								checked={!!diagnosticsPreview}
+								onCheckedChange={(checked) => {
+									diagnosticsPreview = checked
+										? feedbackDiagnostics.snapshot(page.url.pathname, page.route.id ?? '')
+										: null;
 								}}
 							/>
 							<span>
@@ -396,7 +412,7 @@
 								</span>
 							</span>
 						</label>
-						{#if includeDiagnostics && diagnosticsPreview}
+						{#if diagnosticsPreview}
 							<Disclosure
 								summary={m.feedback_diagnostics_preview()}
 								class="ms-7 rounded-md bg-muted/45 p-2 text-xs"
@@ -410,9 +426,8 @@
 							</Disclosure>
 						{/if}
 					</div>
-
-					{#if error}<InlineNotice tone="error" message={error} />{/if}
 				</div>
+				{#if error}<InlineNotice tone="error" message={error} />{/if}
 				<Dialog.Footer class="shrink-0 flex-row justify-end">
 					<Button type="button" variant="outline" onclick={() => ui.closeFeedback()}>
 						{m.common_cancel()}

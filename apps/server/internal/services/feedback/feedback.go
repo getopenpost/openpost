@@ -17,7 +17,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openpost/backend/internal/discordwebhook"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/uptrace/bun"
 )
@@ -54,6 +53,7 @@ var safeClientErrorMessages = map[string]struct{}{
 }
 
 type Config struct {
+	Hosted     bool
 	Enabled    bool
 	Recipient  string
 	SupportURL string
@@ -106,6 +106,7 @@ type Screenshot struct {
 }
 
 type Report struct {
+	ToOpenPost  bool         `json:"to_openpost,omitempty"`
 	Category    string       `json:"category"`
 	Message     string       `json:"message"`
 	UserID      string       `json:"user_id"`
@@ -123,6 +124,7 @@ type Service struct {
 	db          *bun.DB
 	config      Config
 	destination Destination
+	toOpenPost  bool
 	now         func() time.Time
 }
 
@@ -134,8 +136,10 @@ func NewService(db *bun.DB, config Config, destination Destination) *Service {
 		config.AppVersion = "dev"
 	}
 	config.Enabled = config.Enabled && destination != nil && config.Recipient != ""
+	_, toOpenPost := destination.(*openPostDestination)
 	return &Service{
-		db: db, config: config, destination: destination,
+		toOpenPost: toOpenPost,
+		db:         db, config: config, destination: destination,
 		now: func() time.Time { return time.Now().UTC() },
 	}
 }
@@ -218,6 +222,10 @@ func (s *Service) Enqueue(ctx context.Context, report Report) (string, error) {
 		return "", errors.New("feedback destination is not configured")
 	}
 	report.AppVersion = s.config.AppVersion
+	report.ToOpenPost = s.toOpenPost
+	if report.ToOpenPost {
+		report.UserID = ""
+	}
 	report.CreatedAt = time.Now().UTC().Format(time.RFC3339)
 	if err := SanitizeReport(&report); err != nil {
 		return "", err
@@ -241,11 +249,15 @@ func (s *Service) HandleDeliveryJob(ctx context.Context, payload string) error {
 	if err := json.Unmarshal([]byte(payload), &report); err != nil {
 		return errors.New("invalid feedback job payload")
 	}
-	report.AppVersion = s.config.AppVersion
+	// Jobs created for a private webhook must never switch to the public
+	// receiver, including legacy jobs queued before the default changed.
+	if report.ToOpenPost != s.toOpenPost {
+		return errors.New("feedback destination changed since submission")
+	}
 	if err := SanitizeReport(&report); err != nil {
 		return err
 	}
-	deliverCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	deliverCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	return s.destination.Deliver(deliverCtx, report)
 }
@@ -461,15 +473,4 @@ func safeSupportURL(value string) string {
 	parsed.RawQuery = ""
 	parsed.Fragment = ""
 	return parsed.String()
-}
-
-func NewDiscordDestination(webhookURL string) (Destination, error) {
-	parsed, err := url.Parse(strings.TrimSpace(webhookURL))
-	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil {
-		return nil, errors.New("feedback destination URL must be an HTTPS webhook URL")
-	}
-	return &DiscordDestination{
-		webhookURL: parsed.String(),
-		client:     discordwebhook.NewClient(),
-	}, nil
 }

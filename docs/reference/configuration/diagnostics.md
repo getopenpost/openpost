@@ -74,4 +74,4 @@ Use the `_FILE` companions (`OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL_FILE`) for
 
 ## User feedback
 
-User-written feedback stays between the user and their instance operator: it is delivered only to the operator-configured `OPENPOST_FEEDBACK_DESTINATION_URL` (Discord-compatible webhook) with the operator-chosen recipient label. The Hosted service points that destination at the maintainer feedback channel. Self-hosted feedback is never copied to the maintainer.
+[User feedback](feedback.md) has a separate setting. On self-hosted instances, signed-in users can send a report to the OpenPost team on Discord by default. The form shows the recipient and lets users choose whether to include a screenshot or diagnostics. Operators can set their own destination or turn off the form.

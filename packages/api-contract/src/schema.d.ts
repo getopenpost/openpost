@@ -17873,6 +17873,8 @@ export interface components {
             diagnostics?: components["schemas"]["Diagnostics"];
             /** @description User-written report */
             message: string;
+            /** @description Recipient shown to the sender. A change requires confirmation before resubmitting. */
+            recipient?: string;
             /** @description Optional user-approved PNG or JPEG screenshot */
             screenshot?: components["schemas"]["Screenshot"];
         };
@@ -31637,6 +31639,15 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

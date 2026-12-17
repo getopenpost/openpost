@@ -6,28 +6,21 @@ test("send feedback marks part of the page before the form opens", async ({ page
   const auth = await registerUser(request, `feedback-${randomUUID()}@example.com`);
   await createWorkspace(request, auth.token, "Feedback workspace");
   await authenticatePage(page, auth.token);
-  // The suite's server has no feedback destination; the browser flow is what is under test.
-  await page.route("**/api/v1/feedback/config", (route) =>
-    route.fulfill({
-      json: {
-        enabled: true,
-        recipient: "the OpenPost team",
-        app_version: "e2e",
-        max_message_characters: 4000,
-        max_screenshot_bytes: 1_048_576,
-        diagnostic_categories: ["Current route", "Recent errors"],
-      },
-    }),
-  );
+  const team = "the OpenPost team on Discord";
+  let recipient = team;
   let submitted: {
     category?: string;
+    recipient?: string;
     screenshot?: { data: string };
     diagnostics?: { failed_requests: unknown[] };
   } = {};
   await page.route("**/api/v1/feedback", (route) => {
     submitted = route.request().postDataJSON();
+    if (submitted.recipient !== recipient) {
+      return route.fulfill({ status: 409, json: { detail: "Recipient changed" } });
+    }
     return route.fulfill({
-      json: { queued: true, job_id: "job", recipient: "the OpenPost team" },
+      json: { queued: true, job_id: "job", recipient },
     });
   });
   // An API failure before a reload still counts as a recent error.
@@ -42,7 +35,8 @@ test("send feedback marks part of the page before the form opens", async ({ page
   await page.reload();
   await expect(page.getByTestId("sidebar-new-post")).toBeVisible();
 
-  await page.keyboard.press("ControlOrMeta+Alt+KeyF");
+  await page.getByTestId("profile-menu-trigger").click();
+  await page.getByRole("menuitem", { name: /^Send feedback\b/ }).click();
   const marking = page.getByRole("dialog", { name: "Mark the part you mean" });
   await expect(marking).toBeVisible();
   await page.mouse.move(120, 120);
@@ -53,7 +47,10 @@ test("send feedback marks part of the page before the form opens", async ({ page
   const form = page.getByRole("dialog", { name: "Send feedback" });
   await expect(form).toBeVisible();
   await expect(marking).toHaveCount(0);
-  await expect(form.getByRole("img", { name: "Include a screenshot" })).toBeVisible();
+  await expect(form.getByText(team, { exact: false })).toBeInViewport();
+  const image = form.getByRole("img", { name: "Include a screenshot" });
+  await expect(image).toBeVisible();
+  const screenshot = await image.getAttribute("src");
   await form.getByRole("button", { name: "Mark again" }).click();
   await expect(marking).toBeVisible();
   await page.keyboard.press("Escape");
@@ -66,6 +63,8 @@ test("send feedback marks part of the page before the form opens", async ({ page
   await expect(form.getByRole("textbox")).toBeInViewport({ ratio: 1 });
 
   await form.getByRole("checkbox", { name: /Include diagnostics/ }).click();
+  await form.getByText("Preview diagnostics").click();
+  const preview = JSON.parse(await form.locator("pre").innerText());
   const send = form.getByRole("button", { name: "Send report" });
   await expect(send).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 390, height: 710 });
@@ -74,10 +73,25 @@ test("send feedback marks part of the page before the form opens", async ({ page
   await expect(form.getByText("Report received")).toBeVisible();
   expect(submitted.category).toBe("idea");
   expect(submitted.screenshot?.data.length).toBeGreaterThan(1000);
+  expect(screenshot).toBe(`data:image/jpeg;base64,${submitted.screenshot?.data}`);
   expect(submitted.diagnostics?.failed_requests.length).toBeGreaterThan(0);
-  await form.getByRole("button", { name: "Send another" }).click();
+  expect(submitted.diagnostics).toEqual(preview);
+  await form.getByRole("button", { name: "Done" }).click();
+  await page.keyboard.press("ControlOrMeta+Alt+KeyF");
+  await marking.getByRole("button", { name: "Skip screenshot" }).click();
+  await expect(form.getByRole("checkbox", { name: /Include diagnostics/ })).not.toBeChecked();
   await form.getByRole("textbox").fill("A date was missing.");
+  // The operator changed the destination while this report was open.
+  recipient = "Example support";
+  await page.route("**/api/v1/feedback/config", async (route) => {
+    const config = await route.fetch();
+    return route.fulfill({ json: { ...(await config.json()), recipient } });
+  });
+  await send.click();
+  await expect(form.getByText(/The recipient changed/)).toBeInViewport();
+  await expect(form.getByText(/Example support/)).toBeInViewport();
+  expect(submitted).toEqual({ category: "bug", message: "A date was missing.", recipient: team });
   await send.click();
   await expect(form.getByText("Report received")).toBeVisible();
-  expect(submitted).toEqual({ category: "bug", message: "A date was missing." });
+  expect(submitted).toEqual({ category: "bug", message: "A date was missing.", recipient });
 });

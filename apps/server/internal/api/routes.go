@@ -445,6 +445,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 
 	handlers.NewJobHandler(deps.DB, deps.Authenticator).RegisterRoutes(api)
 	handlers.NewFeedbackHandler(deps.FeedbackService, deps.Authenticator).RegisterRoutes(api)
+	handlers.RegisterFeedbackReceiver(api, deps.FeedbackService, ratelimit.NewShared(deps.DB))
 	handlers.NewDiagnosticsHandler(deps.DiagnosticsReporter, deps.Authenticator).RegisterRoutes(api)
 	handlers.NewIngestHandler(deps.DiagnosticsIngester).RegisterRoutes(api)
 

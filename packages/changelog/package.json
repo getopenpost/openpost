@@ -6,7 +6,8 @@
     ".": {
       "types": "./src/index.d.ts",
       "default": "./src/index.js"
-    }
+    },
+    "./release-items": "./src/release-items.ts"
   },
   "scripts": {
     "test": "bun test src/index.test.mjs"

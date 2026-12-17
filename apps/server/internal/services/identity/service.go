@@ -1001,7 +1001,7 @@ func (s *Service) insertJITUser(
 	user *models.User,
 	linkedIdentity *models.UserIdentity,
 ) error {
-	if s.config.WaitlistEnabled && !waitlist.HasSignupAccess(ctx) {
+	if waitlist.BlocksSignup(ctx, s.config.WaitlistEnabled) {
 		return ErrRegistrationsClosed
 	}
 	if err := credentialguard.LockFirstUserBootstrap(ctx, tx); err != nil {

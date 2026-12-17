@@ -32,6 +32,7 @@ func (s *Service) WithSignupAccess(ctx context.Context, code string) context.Con
 	return context.WithValue(ctx, signupAccessKey{}, true)
 }
 
-func HasSignupAccess(ctx context.Context) bool {
-	return ctx.Value(signupAccessKey{}) == true
+// BlocksSignup checks the configured waitlist against this request’s invitation.
+func BlocksSignup(ctx context.Context, enabled bool) bool {
+	return enabled && ctx.Value(signupAccessKey{}) != true
 }

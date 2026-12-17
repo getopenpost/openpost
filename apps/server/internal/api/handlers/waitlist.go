@@ -37,7 +37,7 @@ func (h *AuthHandler) signupAccess(ctx huma.Context, next func(huma.Context)) {
 }
 
 func (h *AuthHandler) waitlisted(ctx context.Context) bool {
-	return h.waitlist != nil && !waitlist.HasSignupAccess(ctx)
+	return waitlist.BlocksSignup(ctx, h.waitlist != nil)
 }
 
 func (h *AuthHandler) JoinWaitlist(api huma.API) {

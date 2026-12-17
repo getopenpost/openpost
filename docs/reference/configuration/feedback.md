@@ -1,44 +1,37 @@
-# User Feedback
+# User feedback
 
-This page is for operators configuring feedback delivery, diagnostics, and privacy limits.
+On a self-hosted instance, **Send feedback** sends reports to the OpenPost team on Discord by default. Open the profile menu and select **Send feedback** to check who receives them. Closing the form sends nothing.
 
-OpenPost can show authenticated users a report form for bugs, ideas, and questions. It is disabled by default and has no hardcoded destination.
+If you copied an older example with `OPENPOST_FEEDBACK_ENABLED=false`, remove that line or set it to `true` and restart. A saved value in **Settings → Instance → Configuration** takes precedence over the environment.
 
-## Configure a destination
+## Choose a destination
 
-Set all three values and restart OpenPost:
+- **OpenPost team**. Leave the webhook and recipient empty. Your server needs HTTPS access to `https://app.openpo.st/api/v1/feedback/ingest`. The OpenPost server forwards the report to Discord without receiving the local account ID.
+- **Your own team**. Set both values below and restart. Reports go only to your webhook. The form shows your recipient name before users send a report.
+- **Support link only**. Set `OPENPOST_FEEDBACK_ENABLED=false` and restart. The link opens GitHub Issues by default. Set `OPENPOST_FEEDBACK_SUPPORT_URL` to use your own HTTPS support page.
+
+For a custom destination, put an HTTPS Discord-compatible webhook URL in a file accessible to your server and worker.
 
 ```sh
-OPENPOST_FEEDBACK_ENABLED=true
 OPENPOST_FEEDBACK_DESTINATION_URL_FILE=/run/secrets/openpost-feedback-webhook
-OPENPOST_FEEDBACK_RECIPIENT="Example operator"
+OPENPOST_FEEDBACK_RECIPIENT="Example support team"
 ```
 
-`OPENPOST_FEEDBACK_DESTINATION_URL` must be an HTTPS Discord-compatible webhook. The first implementation supports that destination format only. The URL stays on the server. `OPENPOST_FEEDBACK_RECIPIENT` is the exact name users see before sending.
+## What users send
 
-Hosted OpenPost uses the same configuration. A self-hosted instance does not send reports to the OpenPost maintainers unless its operator explicitly configures such a destination and names that recipient.
+Reports include the category, message and OpenPost version. Custom webhooks also receive the local user ID. Signed-in users can choose **Skip screenshot** to send text alone. Highlighting an area marks the full screenshot. Users can review or remove it before sending. Diagnostics are optional and have a separate preview.
 
-Set `OPENPOST_FEEDBACK_SUPPORT_URL` to an HTTPS issue or support page. When delivery is disabled, the app shows this link instead of a dead form. Its query string and fragment are removed before display.
-
-## What the user controls
-
-The message is required. Screenshot and diagnostics are off by default and independent:
-
-- A screenshot is captured only after the user enables it. The user sees it and can remove it.
-- Diagnostics show their categories and exact JSON before send.
-- Closing the form sends nothing.
-
-A saved response means OpenPost saved the report and will send it in the background. It does not mean the receiving service has it yet. OpenPost retries a failed webhook up to the job limit.
+OpenPost queues reports locally and retries failed deliveries. **Report received** confirms that the instance saved the report. Administrators can check the delivery job for failures. Reports queued for a custom webhook stay out of the OpenPost team's channel if you switch back to the default.
 
 ## Privacy limits
 
 Diagnostics may contain:
 
-- OpenPost version and current route path;
-- the Svelte route template when known;
-- viewport and browser family/version;
-- up to 10 recent route paths;
-- up to 15 failed OpenPost API requests with method, path, status, duration, and time;
+- Current route path,
+- the Svelte route template when known,
+- viewport and browser family and version,
+- up to 10 recent route paths,
+- up to 15 failed OpenPost API requests with method, path, status, duration, and time,
 - up to 10 client errors reduced to coarse messages.
 
 Diagnostics never include cookies, headers, tokens, OAuth codes, request or response bodies, post text, uploaded files, arbitrary page state, full browser user-agent strings, local paths, private hosts, or query values. The browser sanitizes the report first and the server repeats validation before queueing and again before delivery.
@@ -47,9 +40,4 @@ Screenshots omit the feedback dialog, form controls, cross-origin images, and el
 
 Normal logs contain job and destination failure status, not report diagnostics or provider response bodies.
 
-## Current decisions
-
-- Feedback is available only to authenticated users and is limited to five submissions per user per minute. The fixed window is stored in the database, so a restart or a second hosted app instance does not reset the limit.
-- The destination is server-configured; there is no browser-to-webhook path and no maintainer endpoint.
-- Queued delivery and failed attempts remain visible through the existing jobs administration surface. Normal logs do not contain the report body or diagnostics.
-- A post retry uses the same saved job. You can retry one failed account or all failed accounts without posting again to accounts that worked.
+Signed-in users can submit up to five reports per minute. Hosted also limits incoming self-hosted reports by IP address and across all instances.

@@ -12,10 +12,11 @@
 	interface Props {
 		shot: FeedbackShot;
 		onMark: (area: FeedbackArea | null) => void;
+		onSkip: () => void;
 		onCancel: () => void;
 	}
 
-	let { shot, onMark, onCancel }: Props = $props();
+	let { shot, onMark, onSkip, onCancel }: Props = $props();
 
 	let dialog = $state<HTMLDialogElement>();
 	let drag = $state<{ start: { x: number; y: number }; now: { x: number; y: number } } | null>(
@@ -85,13 +86,24 @@
 	{/if}
 	<div
 		class={[
-			'absolute start-1/2 top-4 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 cursor-default items-center gap-2 rounded-full border bg-popover py-1 ps-4 pe-1 text-popover-foreground shadow-lg transition-opacity motion-reduce:transition-none rtl:translate-x-1/2',
+			'absolute start-1/2 top-4 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 cursor-default flex-wrap items-center justify-center gap-2 rounded-xl border bg-popover p-2 text-popover-foreground shadow-lg transition-opacity motion-reduce:transition-none sm:rounded-full sm:py-1 sm:ps-4 sm:pe-1 rtl:translate-x-1/2',
 			box && 'pointer-events-none opacity-0'
 		]}
 	>
-		<p class="text-sm">{m.feedback_mark_hint()}</p>
-		<Button type="button" variant="outline" size="sm" onclick={() => onMark(null)}>
+		<p class="flex-1 text-sm max-sm:basis-[calc(100%-3.5rem)] max-sm:ps-1 sm:flex-auto">
+			{m.feedback_mark_hint()}
+		</p>
+		<Button
+			type="button"
+			variant="outline"
+			size="sm"
+			class="max-sm:order-last"
+			onclick={() => onMark(null)}
+		>
 			{m.feedback_mark_whole_page()}
+		</Button>
+		<Button type="button" variant="outline" size="sm" class="max-sm:order-last" onclick={onSkip}>
+			{m.feedback_screenshot_skip()}
 		</Button>
 		<Button
 			type="button"

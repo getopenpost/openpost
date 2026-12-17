@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/services/feedback"
+	"github.com/openpost/backend/internal/services/ratelimit"
 )
 
 const feedbackRateLimit = 5
@@ -35,6 +36,7 @@ type FeedbackConfigOutput struct {
 
 type SubmitFeedbackInput struct {
 	Body struct {
+		Recipient   string                `json:"recipient,omitempty" doc:"Recipient shown to the sender. A change requires confirmation before resubmitting."`
 		Category    string                `json:"category" enum:"bug,idea,question" doc:"Report category"`
 		Message     string                `json:"message" minLength:"1" maxLength:"4000" doc:"User-written report"`
 		Screenshot  *feedback.Screenshot  `json:"screenshot,omitempty" doc:"Optional user-approved PNG or JPEG screenshot"`
@@ -72,12 +74,15 @@ func (h *FeedbackHandler) RegisterRoutes(api huma.API) {
 		Tags:         []string{"Feedback"},
 		MaxBodyBytes: maxFeedbackRequestBytes,
 		Middlewares:  huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:       []int{400, 413, 429, 503},
+		Errors:       []int{400, 409, 413, 429, 503},
 	}, func(ctx context.Context, input *SubmitFeedbackInput) (*SubmitFeedbackOutput, error) {
 		userID := middleware.GetUserID(ctx)
 		config := h.service.PublicConfig()
 		if !config.Enabled {
 			return nil, huma.Error503ServiceUnavailable("feedback delivery is not configured")
+		}
+		if input.Body.Recipient != "" && input.Body.Recipient != config.Recipient {
+			return nil, huma.Error409Conflict("The feedback recipient changed. Check who will receive your report before sending again.")
 		}
 		allowed, err := h.service.AllowSubmission(ctx, userID, feedbackRateLimit, time.Minute)
 		if err != nil {
@@ -104,5 +109,45 @@ func (h *FeedbackHandler) RegisterRoutes(api huma.API) {
 		output.Body.JobID = jobID
 		output.Body.Recipient = config.Recipient
 		return output, nil
+	})
+}
+
+// RegisterFeedbackReceiver accepts server-to-server reports only on Hosted.
+// Sending installations have no Hosted account. Limit requests before decoding
+// a screenshot and cap total forwards across all web replicas.
+func RegisterFeedbackReceiver(api huma.API, service *feedback.Service, limiter *ratelimit.Limiter) {
+	if !service.ReceivesFeedback() {
+		return
+	}
+	type input struct {
+		Body feedback.RelayReport
+	}
+	huma.Register(api, huma.Operation{
+		OperationID:   "ingest-feedback",
+		Method:        http.MethodPost,
+		Path:          "/feedback/ingest",
+		Hidden:        true,
+		DefaultStatus: http.StatusNoContent,
+		MaxBodyBytes:  maxFeedbackRequestBytes,
+		Middlewares: huma.Middlewares{
+			middleware.RequestMetadataMiddleware(),
+			func(ctx huma.Context, next func(huma.Context)) {
+				ip := middleware.GetClientIP(ctx.Context())
+				if !limiter.Allow("feedback:ip:"+ip, 10, time.Minute) || !limiter.Allow("feedback:global", 60, time.Minute) {
+					_ = huma.WriteErr(api, ctx, http.StatusTooManyRequests, "feedback limit reached")
+					return
+				}
+				next(ctx)
+			},
+		},
+	}, func(ctx context.Context, in *input) (*struct{}, error) {
+		err := service.Receive(ctx, in.Body)
+		if errors.Is(err, feedback.ErrInvalidReport) {
+			return nil, huma.Error400BadRequest("invalid feedback report")
+		}
+		if err != nil {
+			return nil, huma.Error503ServiceUnavailable("feedback delivery is unavailable")
+		}
+		return nil, nil
 	})
 }

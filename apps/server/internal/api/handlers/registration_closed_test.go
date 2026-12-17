@@ -1,8 +1,12 @@
 package handlers
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +15,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/auth"
+	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/sessions"
 	"github.com/openpost/backend/internal/services/waitlist"
 	"github.com/openpost/backend/internal/services/workspaceteam"
@@ -108,4 +113,57 @@ func TestHostedWaitlistAdmitsInviteesWithoutAPurchaseChoice(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, register("invitee@example.com", ""))
 	require.Equal(t, http.StatusForbidden, register("stranger@example.com", token))
 	require.Equal(t, http.StatusOK, register("invitee@example.com", token))
+}
+
+func TestPrivateHostedSignupKeepsPublicWaitlistAndRequiresPlan(t *testing.T) {
+	t.Parallel()
+	db := testdb.New(t)
+	handler := NewAuthHandler(db, auth.NewService("signup-handler-secret"), nil, nil, nil, false)
+	handler.SetSessionService(sessions.NewService(db))
+	gate := waitlist.NewService(db, "")
+	code := strings.Repeat("a", 64)
+	gate.SetSignupLinkHash(fmt.Sprintf("%x", sha256.Sum256([]byte(code))))
+	handler.SetWaitlist(gate)
+	plans := billing.NewService(nil, "", billing.PaddleConfig{
+		Plans:                billing.DefaultPlanCatalog(billing.PaddlePriceIDs{}, billing.PaddlePriceIDs{}, billing.PaddlePriceIDs{}),
+		PurchaseChoiceSecret: strings.Repeat("p", 32),
+	})
+	handler.SetPurchaseChoices(plans, true)
+	e := echo.New()
+	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
+	handler.Configuration(api)
+	handler.Register(api)
+	NewOIDCHandler(nil, handler, nil).registerPublicRoutes(api)
+	request := func(path, key, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		method := http.MethodGet
+		if body != "" {
+			method = http.MethodPost
+		}
+		req := httptest.NewRequest(method, "/api/v1/auth/"+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		if key != "" {
+			req.AddCookie(&http.Cookie{Name: "__Secure-openpost_signup", Value: key})
+		}
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		return rec
+	}
+	choice, err := plans.CreatePurchaseChoice("founder", "monthly")
+	require.NoError(t, err)
+	payload := `{"email":"new@example.com","password":"password-1234","purchase_choice_token":"` + choice.Token + `"}`
+	for _, invalid := range []string{"", strings.Repeat("b", 64)} {
+		require.Contains(t, request("config", invalid, "").Body.String(), `"waitlist_enabled":true`)
+		require.Equal(t, http.StatusForbidden, request("register", invalid, payload).Code)
+		require.Equal(t, http.StatusForbidden, request("oidc/google/start?signup=true", invalid, "").Code)
+	}
+	cfg := request("config", code, "")
+	require.Contains(t, cfg.Body.String(), `"registration_enabled":true`)
+	require.Contains(t, cfg.Body.String(), `"waitlist_enabled":false`)
+	require.Contains(t, request("oidc/google/start?signup=true", code, "").Body.String(), "purchase choice is required")
+	require.Equal(t, http.StatusBadRequest, request("register", code, `{"email":"new@example.com","password":"password-1234"}`).Code)
+	created := request("register", code, payload)
+	require.Equal(t, http.StatusOK, created.Code, created.Body.String())
+	gate.SetSignupLinkHash("")
+	require.Contains(t, request("config", code, "").Body.String(), `"waitlist_enabled":true`)
 }

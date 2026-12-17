@@ -34,10 +34,11 @@ type notificationPayload struct {
 }
 
 type Service struct {
-	db         *bun.DB
-	webhookURL string
-	client     *http.Client
-	telemetry  telemetry.Recorder
+	signupLinkHash []byte
+	db             *bun.DB
+	webhookURL     string
+	client         *http.Client
+	telemetry      telemetry.Recorder
 }
 
 func NewService(db *bun.DB, webhookURL string) *Service {

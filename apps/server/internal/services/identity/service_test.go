@@ -21,6 +21,7 @@ import (
 	josejwt "github.com/go-jose/go-jose/v4/jwt"
 	"github.com/openpost/backend/internal/models"
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/services/waitlist"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -451,6 +452,33 @@ func TestOIDCRejectsIssuerAudienceAndUserInfoSubject(t *testing.T) {
 			require.NoError(t, countErr)
 			require.Zero(t, identities, "a rejected login must not link an identity")
 		})
+	}
+}
+
+func TestPrivateSignupAdmitsOnlyInvitedOIDCCallback(t *testing.T) {
+	t.Parallel()
+	fake := newFakeOIDCIssuer(t)
+	service, db := newIdentityTestService(t, fake)
+	service.config.WaitlistEnabled = true
+	gate := waitlist.NewService(db, "")
+	code := strings.Repeat("b", 64)
+	gate.SetSignupLinkHash(fmt.Sprintf("%x", sha256.Sum256([]byte(code))))
+	for _, admitted := range []bool{false, true} {
+		ctx := context.Background()
+		result, err := service.Begin(ctx, BeginInput{ProviderID: EnvironmentProviderID, Intent: models.OIDCIntentSignup, ReturnPath: "/onboarding"})
+		require.NoError(t, err)
+		fake.configureAuthorization(result.AuthorizationURL)
+		parsed, err := url.Parse(result.AuthorizationURL)
+		require.NoError(t, err)
+		if admitted {
+			ctx = gate.WithSignupAccess(ctx, code)
+		}
+		_, err = service.Complete(ctx, EnvironmentProviderID, parsed.Query().Get("state"), "authorization-code", result.BrowserBinding)
+		if admitted {
+			require.NoError(t, err)
+		} else {
+			require.ErrorIs(t, err, ErrRegistrationsClosed)
+		}
 	}
 }
 

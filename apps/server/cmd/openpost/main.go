@@ -1085,6 +1085,7 @@ func main() {
 		githubStarsService := githubstars.NewService(githubstars.Options{})
 		var registrationWaitlist *waitlist.Service
 		if cfg.HostedWaitlistEnabled {
+			waitlistService.SetSignupLinkHash(cfg.HostedSignupLinkHash)
 			registrationWaitlist = waitlistService
 		}
 		apiroutes.RegisterHumaRoutes(api, apiroutes.RouteDeps{

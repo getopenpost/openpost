@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.18.0] - 2026-12-17
+
+### Fixed
+
+- Scheduled posts keep temporary attachments when a file is reused or another destination fails. Interrupted upload retries can no longer delete a video awaiting analysis.
+- Uploading the same file again repairs a missing copy. If a file is missing or in Trash at publish time, OpenPost explains how to upload or restore it.
+
+### Added
+
+- Self-hosted users can send feedback to the OpenPost team on Discord by default. The form names the recipient, lets you skip the screenshot and shows exactly what you attach. Existing custom destinations and explicit opt-outs still apply.
+
 ## [9.17.0] - 2026-12-16
 
 ### Removed

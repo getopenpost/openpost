@@ -106,7 +106,7 @@ func (s *Service) openUploadMedia(ctx context.Context, media []models.MediaAttac
 	for _, item := range media {
 		reader, err := s.storage.Open(ctx, filepath.Base(item.FilePath))
 		if err != nil {
-			return nil, closeAll, fmt.Errorf("opening media file %s: %w", item.FilePath, err)
+			return nil, closeAll, mediaAccessError(item, err)
 		}
 		readers = append(readers, reader)
 		inputs = append(inputs, platform.UploadMediaRequest{

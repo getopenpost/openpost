@@ -100,11 +100,16 @@ func enqueueAnalysisJob(ctx context.Context, db bun.IDB, jobID, payload string) 
 	}
 }
 
+// A pending hash belongs to an upload reservation, even after deduplication
+// removes its file. Legacy media can have no hash.
+const finalizedUpload = "(file_hash IS NULL OR file_hash NOT LIKE 'pending:%')"
+
 func (s *Service) EnqueuePendingAnalysis(ctx context.Context) error {
 	var mediaIDs []string
 	if err := s.db.NewSelect().
 		Model((*models.MediaAttachment)(nil)).
 		Column("id").
+		Where(finalizedUpload).
 		Where("(mime_type LIKE 'video/%' OR mime_type LIKE 'audio/%')").
 		Where("processing_status != ?", "uploading").
 		WhereGroup(" AND ", func(query *bun.SelectQuery) *bun.SelectQuery {
@@ -165,7 +170,7 @@ func (s *Service) analyze(ctx context.Context, mediaID string) error {
 
 func (s *Service) loadMedia(ctx context.Context, mediaID string) (models.MediaAttachment, bool, error) {
 	var media models.MediaAttachment
-	if err := s.db.NewSelect().Model(&media).Where("id = ?", mediaID).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&media).Where("id = ?", mediaID).Where(finalizedUpload).Scan(ctx); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return media, false, nil
 		}

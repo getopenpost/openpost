@@ -29,6 +29,25 @@ type SeekableBlobStorage interface {
 	OpenSeeker(context.Context, string) (io.ReadSeekCloser, error)
 }
 
+// CheckObject verifies availability without reading the body. OpenSeeker uses
+// HEAD on S3 and preserves fs.ErrNotExist separately from transport failures.
+func CheckObject(ctx context.Context, storage BlobStorage, key string) error {
+	if storage == nil {
+		return fmt.Errorf("media storage is not configured")
+	}
+	var file io.Closer
+	var err error
+	if seekable, ok := storage.(SeekableBlobStorage); ok {
+		file, err = seekable.OpenSeeker(ctx, key)
+	} else {
+		file, err = storage.Open(ctx, key)
+	}
+	if err != nil {
+		return err
+	}
+	return file.Close()
+}
+
 // RangeBlobStorage is an optional extension for provider resumable uploads.
 // It avoids downloading or reading bytes that the provider already committed.
 type RangeBlobStorage interface {

@@ -134,6 +134,31 @@ func TestDeferredUploadVerification(t *testing.T) {
 		require.Equal(t, mediaFailedStatus, loadUploadRow(t, srv, mediaID).ProcessingStatus, "the duplicate reservation is retired")
 	})
 
+	t.Run("repair only copies the verified video", func(t *testing.T) {
+		storage := newFakeDirectUploadStorage()
+		srv := newMediaDirectUploadTestServer(t, storage, entitlements.NewSelfHostedService())
+		content := deferredTestVideo(4096)
+		hash := sha256.Sum256(content)
+		_, err := srv.db.NewInsert().Model(&models.MediaAttachment{
+			ID: "missing", WorkspaceID: "ws-1", FilePath: "missing.mp4", FileHash: hex.EncodeToString(hash[:]),
+			Size: int64(len(content)), MimeType: "video/mp4", ProcessingStatus: mediaReadyStatus,
+		}).Exec(t.Context())
+		require.NoError(t, err)
+		id := srv.createUploadSession(t, "again.mp4", "video/mp4", int64(len(content)))
+		storage.objects[id+".mp4"] = content
+		requireVerifying(t, completeUpload(t, srv, id, true), id)
+		require.Equal(t, 1, runVerifyJobs(t, srv, id))
+		storage.objects[id+".mp4"] = bytes.Repeat([]byte("x"), len(content))
+		failed := completeUpload(t, srv, id, true)
+		require.Equal(t, http.StatusServiceUnavailable, failed.Code)
+		require.NotContains(t, storage.objects, "missing.mp4")
+		storage.objects[id+".mp4"] = content
+		repaired := completeUpload(t, srv, id, true)
+		require.Equal(t, http.StatusOK, repaired.Code, repaired.Body.String())
+		require.Equal(t, content, storage.objects["missing.mp4"])
+		require.NotContains(t, storage.objects, id+".mp4")
+	})
+
 	t.Run("a size mismatch found by the job fails completion", func(t *testing.T) {
 		storage := newFakeDirectUploadStorage()
 		srv := newMediaDirectUploadTestServer(t, storage, entitlements.NewSelfHostedService())

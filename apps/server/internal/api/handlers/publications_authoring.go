@@ -736,6 +736,9 @@ func (h *PublicationHandler) insertRenditions(
 			return err
 		}
 	}
+	if err := medialifecycle.KeepPublicationMedia(ctx, tx, publication); err != nil {
+		return err
+	}
 	return medialifecycle.TouchWithDB(
 		ctx,
 		tx,

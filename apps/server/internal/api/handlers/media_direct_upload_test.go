@@ -7,7 +7,6 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"image"
 	"image/png"
 	"io"
@@ -193,7 +192,7 @@ func (s *fakeDirectUploadStorage) GetURL(id string) string {
 func (s *fakeDirectUploadStorage) Open(_ context.Context, id string) (io.ReadCloser, error) {
 	data, ok := s.objects[id]
 	if !ok {
-		return nil, errors.New("media not found")
+		return nil, os.ErrNotExist
 	}
 	return io.NopCloser(bytes.NewReader(data)), nil
 }
@@ -754,4 +753,91 @@ func TestDeduplicatedUploadSessionLeavesOnlyTheExistingMediaInTheLibrary(t *test
 		ids = append(ids, item.ID)
 	}
 	require.Equal(t, []string{"existing"}, ids, "the retired reservation must not show as a broken library tile")
+}
+
+func TestReuploadVideoRepairsMissingFileAndHonorsRetention(t *testing.T) {
+	t.Parallel()
+	content := deferredTestVideo(2048)
+	hash := sha256.Sum256(content)
+	digest := hex.EncodeToString(hash[:])
+	for _, tc := range []struct {
+		name       string
+		clientHash string
+		hasFile    bool
+	}{
+		{"missing with client hash", digest, false},
+		{"missing at completion", "", false},
+		{"trashed", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			storage := newFakeDirectUploadStorage()
+			srv := newMediaDirectUploadTestServer(t, storage, entitlements.NewSelfHostedService())
+			old := models.MediaAttachment{ID: "previous", WorkspaceID: "ws-1", FilePath: "previous.mp4", FileHash: digest, MimeType: "video/mp4", Size: int64(len(content)), RetentionClass: "temporary", StorageType: "s3"}
+			if tc.hasFile {
+				storage.objects[old.FilePath] = content
+				old.TrashedAt, old.TrashReason, old.PurgeAfter = time.Now(), "published", time.Now().Add(time.Hour)
+			}
+			_, err := srv.db.NewInsert().Model(&old).Exec(t.Context())
+			require.NoError(t, err)
+			body := map[string]any{
+				"workspace_id": "ws-1", "filename": "again.mp4", "mime_type": "video/mp4", "size": len(content), "retention_class": "library",
+			}
+			if tc.clientHash != "" {
+				body["client_sha256"] = tc.clientHash
+			}
+			resp := srv.postJSON(t, "/api/v1/media/upload-session", body)
+			require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+			var session CreateMediaUploadSessionResponse
+			require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &session))
+			require.False(t, session.Deduped)
+			storage.objects[session.MediaID+".mp4"] = content
+			resp = completeUpload(t, srv, session.MediaID, false)
+			require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+			var result MediaUploadResult
+			require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &result))
+			require.Equal(t, old.ID, result.ID)
+			saved := loadUploadRow(t, srv, result.ID)
+			require.Equal(t, content, storage.objects[saved.FilePath])
+			require.True(t, saved.TrashedAt.IsZero() && saved.PurgeAfter.IsZero())
+			require.Empty(t, saved.TrashReason)
+			require.Equal(t, "library", saved.RetentionClass)
+		})
+	}
+}
+
+func TestLateUploadRetryCannotDeleteVideoAwaitingAnalysis(t *testing.T) {
+	t.Parallel()
+	storage := mediastore.NewLocalStorage(t.TempDir(), "/media")
+	srv := newMediaDirectUploadTestServer(t, storage, entitlements.NewSelfHostedService())
+	_, err := srv.db.NewInsert().Model(&models.Organization{ID: "org", Name: "Agency"}).Exec(t.Context())
+	require.NoError(t, err)
+	_, err = srv.db.NewUpdate().Model((*models.Workspace)(nil)).Set("organization_id = 'org'").Where("id = 'ws-1'").Exec(t.Context())
+	require.NoError(t, err)
+	srv.handler.SetVideoProcessor(videoprocessing.NewService(srv.db, storage, mediaanalysis.FFmpegAnalyzer{}))
+	content := deferredTestVideo(2048)
+	id := srv.createUploadSession(t, "post.mp4", "video/mp4", int64(len(content)))
+	put := func(body []byte) int {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/api/v1/media/upload-session/"+id+"/content", bytes.NewReader(body))
+		req.ContentLength = int64(len(content))
+		req.Header.Set("Authorization", "Bearer web-token")
+		req.Header.Set("Content-Type", "video/mp4")
+		rec := httptest.NewRecorder()
+		srv.echo.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	require.Equal(t, http.StatusBadRequest, put(content[:10]))
+	require.Equal(t, http.StatusNoContent, put(content))
+	resp := completeUpload(t, srv, id, false)
+	require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+	saved := loadUploadRow(t, srv, id)
+	require.Equal(t, "processing", saved.ProcessingStatus)
+	require.NotContains(t, saved.FileHash, "pending:")
+	// A second request is interrupted after the upload has been finalized.
+	require.Equal(t, http.StatusBadRequest, put(content[:10]))
+	file, err := storage.Open(t.Context(), filepath.Base(saved.FilePath))
+	require.NoError(t, err)
+	defer file.Close()
+	stored, err := io.ReadAll(file)
+	require.NoError(t, err)
+	require.Equal(t, content, stored)
 }

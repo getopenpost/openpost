@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/entitlements"
+	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/stretchr/testify/require"
 )
@@ -193,4 +194,51 @@ func TestSchedulingRechecksQuotaInsideQueueTransaction(t *testing.T) {
 	value, err := handler.usage.CurrentMonthly(t.Context(), "ws-1", entitlements.LimitScheduledPostsMonthly, scheduledAt)
 	require.NoError(t, err)
 	require.Equal(t, int64(1), value)
+}
+
+func TestReusedTemporaryMediaSurvivesScheduledPublication(t *testing.T) {
+	t.Parallel()
+	srv := newMCPTestServer(t)
+	ctx := t.Context()
+	app := srv.handler.publicationHandler().publicationApplication()
+	now := time.Now().UTC()
+	scheduled := now.Add(30 * 24 * time.Hour)
+	photo := models.MediaAttachment{ID: "reused", WorkspaceID: "ws-1", FilePath: "photo.jpg", MimeType: "image/jpeg", Size: 1234, Width: 1080, Height: 1080, RetentionClass: "temporary"}
+	_, err := srv.db.NewInsert().Model(&photo).Exec(ctx)
+	require.NoError(t, err)
+	lifecycle := medialifecycle.NewService(srv.db, nil)
+	create := func() PublicationResponse {
+		post, err := app.Create(ctx, "user-1", CreatePublicationBody{
+			WorkspaceID: "ws-1", ContentProfile: models.ContentProfileImagePost, SourceText: "A photo", ScheduledAt: &scheduled,
+			Media: []PublicationMediaInput{{MediaID: photo.ID}}, SocialAccountIDs: []string{"account-1"},
+		})
+		require.NoError(t, err)
+		return post
+	}
+	first := create()
+	_, err = srv.db.NewUpdate().Model((*models.Publication)(nil)).Set("status = 'published'").Where("id = ?", first.ID).Exec(ctx)
+	require.NoError(t, err)
+	require.NoError(t, lifecycle.TrashTemporaryForPublication(ctx, first.ID))
+	load := func() models.MediaAttachment {
+		var stored models.MediaAttachment
+		require.NoError(t, srv.db.NewSelect().Model(&stored).Where("id = ?", photo.ID).Scan(ctx))
+		return stored
+	}
+	require.Equal(t, "published", load().TrashReason)
+	second := create()
+	require.True(t, load().TrashedAt.IsZero(), "a draft must be able to preview and validate the attachment before scheduling")
+	_, err = app.Schedule(ctx, "user-1", second.ID, second.Revision, providerreadiness.ExecutionIntentProduction)
+	require.NoError(t, err)
+	require.True(t, load().TrashedAt.IsZero())
+	// One destination failed while the original destination is still scheduled.
+	_, err = srv.db.NewInsert().Model(&models.Rendition{ID: "earlier", PublicationID: second.ID, SocialAccountID: "account-inactive", Platform: "mastodon", Status: models.RenditionStatusFailed, Position: 1}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = srv.db.NewUpdate().Model((*models.Publication)(nil)).Set("status = 'failed'").Where("id = ?", second.ID).Exec(ctx)
+	require.NoError(t, err)
+	require.NoError(t, lifecycle.TrashTemporaryForPublication(ctx, first.ID))
+	require.NoError(t, lifecycle.Sweep(ctx, "ws-1", scheduled.Add(-time.Hour)))
+	stored := load()
+	require.True(t, stored.TrashedAt.IsZero(), "scheduled attachment must be fetchable")
+	require.True(t, stored.PurgeAfter.IsZero())
+	require.Equal(t, "temporary", stored.RetentionClass)
 }

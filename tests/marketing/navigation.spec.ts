@@ -143,6 +143,13 @@ test.describe("marketing", () => {
       "href",
       "https://github.com/getopenpost/openpost/blob/main/CHANGELOG.md",
     );
+
+    const older = page.locator('article[id^="v"]').nth(1);
+    const anchor = await older.getAttribute("id");
+    await page.goto("about:blank");
+    await page.goto(`/changelog#${anchor}`);
+    await expect(older.locator("details").first()).toHaveAttribute("open", "");
+    await expect(older.getByRole("heading").first()).toBeInViewport();
   });
 });
 

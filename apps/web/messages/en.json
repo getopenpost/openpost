@@ -1490,6 +1490,7 @@
 	"release_older": "Previous release",
 	"release_newer": "Next release",
 	"release_full": "Full changelog",
+	"release_view_all": "View all {count} changes",
 	"release_maintenance": "This release includes maintenance updates. See the full changelog for details.",
 	"release_fixed": "Fixed",
 	"release_improved": "Improved",

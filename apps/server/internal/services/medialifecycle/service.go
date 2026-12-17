@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -61,10 +63,10 @@ type protectionRow struct {
 }
 
 type jsonReferenceRow struct {
-	Kind    string `bun:"reference_kind"`
-	OwnerID string `bun:"owner_id"`
-	Status  string `bun:"owner_status"`
-	Payload string `bun:"payload"`
+	Kind      string `bun:"reference_kind"`
+	OwnerID   string `bun:"owner_id"`
+	Protected bool   `bun:"protected"`
+	Payload   string `bun:"payload"`
 }
 
 type lifecycleBatchResult struct {
@@ -187,8 +189,17 @@ func (s *Service) TrashTemporaryForPublication(ctx context.Context, publicationI
 			return nil
 		}
 		var ids []string
-		err := tx.NewSelect().
-			TableExpr(`(
+		err := publicationMedia(tx, publicationID).Scan(txCtx, &ids)
+		if err != nil {
+			return err
+		}
+		return trashTemporaryMedia(txCtx, tx, publication.WorkspaceID, ids, TrashReasonPublished, now)
+	})
+}
+
+func publicationMedia(tx bun.Tx, publicationID string) *bun.SelectQuery {
+	return tx.NewSelect().
+		TableExpr(`(
 				SELECT asset.media_id AS media_id
 				FROM publication_assets asset
 				WHERE asset.publication_id = ?
@@ -209,13 +220,35 @@ func (s *Service) TrashTemporaryForPublication(ctx context.Context, publicationI
 				JOIN renditions r ON r.id = rs.rendition_id
 				WHERE r.publication_id = ?
 			) AS lifecycle_media`, publicationID, publicationID, publicationID, publicationID).
-			Column("media_id").
-			Scan(txCtx, &ids)
-		if err != nil {
-			return err
-		}
-		return trashTemporaryMedia(txCtx, tx, publication.WorkspaceID, ids, TrashReasonPublished, now)
-	})
+		Column("media_id")
+}
+
+func publicationSettingMedia(tx bun.Tx, publicationID string) *bun.SelectQuery {
+	return tx.NewSelect().TableExpr(`(
+		SELECT settings_json FROM renditions WHERE publication_id = ?
+		UNION ALL
+		SELECT rs.settings_json FROM rendition_segments rs
+		JOIN renditions r ON r.id = rs.rendition_id WHERE r.publication_id = ?
+	) AS settings`, publicationID, publicationID).
+		ColumnExpr("jsonb_extract_path_text(settings_json, key)").
+		Join("CROSS JOIN unnest(?::text[]) AS key", pgdialect.Array(slices.Collect(maps.Keys(settingMediaKeys))))
+}
+
+// KeepPublicationMedia restores temporary files cleaned up after an earlier
+// post. A new reference prevents future cleanup, but does not undo a 410.
+func KeepPublicationMedia(ctx context.Context, tx bun.Tx, publication *models.Publication) error {
+	_, err := tx.NewUpdate().Model((*models.MediaAttachment)(nil)).
+		Set("trashed_at = NULL").Set("purge_after = NULL").Set("trash_reason = ''").
+		Set("last_used_at = ?", time.Now().UTC()).
+		Set("public_url_checked_at = NULL").
+		Where("workspace_id = ? AND retention_class = ?", publication.WorkspaceID, RetentionTemporary).
+		Where("trashed_at IS NOT NULL AND trash_reason IN (?, ?)", TrashReasonPublished, TrashReasonExpired).
+		WhereGroup(" AND ", func(q *bun.UpdateQuery) *bun.UpdateQuery {
+			return q.Where("id IN (?)", publicationMedia(tx, publication.ID)).
+				WhereOr("id IN (?)", publicationSettingMedia(tx, publication.ID))
+		}).
+		Exec(ctx)
+	return err
 }
 
 func trashTemporaryMedia(
@@ -604,6 +637,18 @@ func loadProtectionSnapshot(ctx context.Context, tx bun.Tx, workspaceID string, 
 	return snapshot, nil
 }
 
+// A failed destination can mark the whole post failed while a later
+// destination is still queued. Apply the same rule to attachments and settings.
+const mediaOwnersSQL = `media_owners AS NOT MATERIALIZED (
+	SELECT p.id, p.workspace_id,
+		(p.status NOT IN ('published', 'failed') OR
+		 (p.status = 'failed' AND EXISTS (
+			SELECT 1 FROM renditions r WHERE r.publication_id = p.id
+			AND r.status IN ('scheduled', 'publishing')
+		 ))) AS protected
+	FROM publications p
+)`
+
 func (snapshot *protectionSnapshot) loadNormalized(
 	ctx context.Context,
 	tx bun.Tx,
@@ -613,7 +658,7 @@ func (snapshot *protectionSnapshot) loadNormalized(
 	values := strings.TrimSuffix(strings.Repeat("(?),", len(candidateIDs)), ",")
 	query := fmt.Sprintf(`
 		WITH candidate_media(media_id) AS (VALUES %s),
-		batch_scope(workspace_id) AS (VALUES (?))
+		batch_scope(workspace_id) AS (VALUES (?)), `+mediaOwnersSQL+`
 		SELECT protection_kind, media_id FROM (
 			SELECT 'organized' AS protection_kind, assignment.media_id
 			FROM media_tag_assignments assignment
@@ -701,31 +746,31 @@ func (snapshot *protectionSnapshot) loadNormalized(
 			UNION
 			SELECT 'reference', asset.media_id
 			FROM publication_assets asset
-			JOIN publications publication ON publication.id = asset.publication_id
+			JOIN media_owners publication ON publication.id = asset.publication_id
 			JOIN candidate_media candidate ON candidate.media_id = asset.media_id
-			WHERE publication.workspace_id = (SELECT workspace_id FROM batch_scope) AND publication.status NOT IN ('published', 'failed')
+			WHERE publication.workspace_id = (SELECT workspace_id FROM batch_scope) AND publication.protected
 			UNION
 			SELECT 'reference', segment_media.media_id
 			FROM publication_segment_media segment_media
 			JOIN publication_segments segment ON segment.id = segment_media.segment_id
-			JOIN publications publication ON publication.id = segment.publication_id
+			JOIN media_owners publication ON publication.id = segment.publication_id
 			JOIN candidate_media candidate ON candidate.media_id = segment_media.media_id
-			WHERE publication.workspace_id = (SELECT workspace_id FROM batch_scope) AND publication.status NOT IN ('published', 'failed')
+			WHERE publication.workspace_id = (SELECT workspace_id FROM batch_scope) AND publication.protected
 			UNION
 			SELECT 'reference', rendition_media.media_id
 			FROM rendition_media
 			JOIN renditions rendition ON rendition.id = rendition_media.rendition_id
-			JOIN publications publication ON publication.id = rendition.publication_id
+			JOIN media_owners publication ON publication.id = rendition.publication_id
 			JOIN candidate_media candidate ON candidate.media_id = rendition_media.media_id
-			WHERE publication.workspace_id = (SELECT workspace_id FROM batch_scope) AND publication.status NOT IN ('published', 'failed')
+			WHERE publication.workspace_id = (SELECT workspace_id FROM batch_scope) AND publication.protected
 			UNION
 			SELECT 'reference', segment_media.media_id
 			FROM rendition_segment_media segment_media
 			JOIN rendition_segments segment ON segment.id = segment_media.rendition_segment_id
 			JOIN renditions rendition ON rendition.id = segment.rendition_id
-			JOIN publications publication ON publication.id = rendition.publication_id
+			JOIN media_owners publication ON publication.id = rendition.publication_id
 			JOIN candidate_media candidate ON candidate.media_id = segment_media.media_id
-			WHERE publication.workspace_id = (SELECT workspace_id FROM batch_scope) AND publication.status NOT IN ('published', 'failed')
+			WHERE publication.workspace_id = (SELECT workspace_id FROM batch_scope) AND publication.protected
 			UNION
 			SELECT 'reference', relation.related_media_id
 			FROM rendition_media_delivery_relations relation
@@ -733,9 +778,9 @@ func (snapshot *protectionSnapshot) loadNormalized(
 			  ON delivery.rendition_id = relation.rendition_id
 			 AND delivery.media_id = relation.delivery_media_id
 			 AND delivery.workspace_id = relation.workspace_id
-			JOIN publications publication ON publication.id = delivery.publication_id
+			JOIN media_owners publication ON publication.id = delivery.publication_id
 			JOIN candidate_media candidate ON candidate.media_id = relation.related_media_id
-			WHERE publication.workspace_id = (SELECT workspace_id FROM batch_scope) AND publication.status NOT IN ('published', 'failed')
+			WHERE publication.workspace_id = (SELECT workspace_id FROM batch_scope) AND publication.protected
 		) AS protected_media`, values)
 	args := make([]any, 0, len(candidateIDs)+1)
 	for _, id := range candidateIDs {
@@ -769,37 +814,37 @@ func (snapshot *protectionSnapshot) loadJSON(
 	// still decides which keys count as media references.
 	candidates := pgdialect.Array(candidateIDs)
 	var rows []jsonReferenceRow
-	err := tx.NewRaw(`
+	err := tx.NewRaw(`WITH `+mediaOwnersSQL+`
 		SELECT 'rendition_settings' AS reference_kind, rendition.id AS owner_id,
-		       publication.status AS owner_status, rendition.settings_json AS payload
+		       publication.protected AS protected, rendition.settings_json AS payload
 		FROM renditions rendition
-		JOIN publications publication ON publication.id = rendition.publication_id
+		JOIN media_owners publication ON publication.id = rendition.publication_id
 		WHERE publication.workspace_id = ? AND EXISTS (SELECT 1 FROM jsonb_path_query(rendition.settings_json, 'strict $.**') AS value WHERE jsonb_typeof(value) = 'string' AND btrim(value #>> '{}') = ANY(?))
 		UNION ALL
-		SELECT 'publication_segment_settings', segment.id, publication.status, segment.settings_json
+		SELECT 'publication_segment_settings', segment.id, publication.protected, segment.settings_json
 		FROM publication_segments segment
-		JOIN publications publication ON publication.id = segment.publication_id
+		JOIN media_owners publication ON publication.id = segment.publication_id
 		WHERE publication.workspace_id = ? AND EXISTS (SELECT 1 FROM jsonb_path_query(segment.settings_json, 'strict $.**') AS value WHERE jsonb_typeof(value) = 'string' AND btrim(value #>> '{}') = ANY(?))
 		UNION ALL
-		SELECT 'rendition_segment_settings', segment.id, publication.status, segment.settings_json
+		SELECT 'rendition_segment_settings', segment.id, publication.protected, segment.settings_json
 		FROM rendition_segments segment
 		JOIN renditions rendition ON rendition.id = segment.rendition_id
-		JOIN publications publication ON publication.id = rendition.publication_id
+		JOIN media_owners publication ON publication.id = rendition.publication_id
 		WHERE publication.workspace_id = ? AND EXISTS (SELECT 1 FROM jsonb_path_query(segment.settings_json, 'strict $.**') AS value WHERE jsonb_typeof(value) = 'string' AND btrim(value #>> '{}') = ANY(?))
 		UNION ALL
 		SELECT 'publication_segment_media_settings', segment_media.segment_id || ':' || segment_media.media_id,
-		       publication.status, segment_media.settings_json
+		       publication.protected, segment_media.settings_json
 		FROM publication_segment_media segment_media
 		JOIN publication_segments segment ON segment.id = segment_media.segment_id
-		JOIN publications publication ON publication.id = segment.publication_id
+		JOIN media_owners publication ON publication.id = segment.publication_id
 		WHERE publication.workspace_id = ? AND EXISTS (SELECT 1 FROM jsonb_path_query(segment_media.settings_json, 'strict $.**') AS value WHERE jsonb_typeof(value) = 'string' AND btrim(value #>> '{}') = ANY(?))
 		UNION ALL
 		SELECT 'rendition_segment_media_settings', segment_media.rendition_segment_id || ':' || segment_media.media_id,
-		       publication.status, segment_media.settings_json
+		       publication.protected, segment_media.settings_json
 		FROM rendition_segment_media segment_media
 		JOIN rendition_segments segment ON segment.id = segment_media.rendition_segment_id
 		JOIN renditions rendition ON rendition.id = segment.rendition_id
-		JOIN publications publication ON publication.id = rendition.publication_id
+		JOIN media_owners publication ON publication.id = rendition.publication_id
 		WHERE publication.workspace_id = ? AND EXISTS (SELECT 1 FROM jsonb_path_query(segment_media.settings_json, 'strict $.**') AS value WHERE jsonb_typeof(value) = 'string' AND btrim(value #>> '{}') = ANY(?))
 	`, workspaceID, candidates, workspaceID, candidates, workspaceID, candidates, workspaceID, candidates, workspaceID, candidates).Scan(ctx, &rows)
 	if err != nil {
@@ -814,7 +859,7 @@ func (snapshot *protectionSnapshot) loadJSON(
 		if decodeErr != nil {
 			return fmt.Errorf("decode %s %s media references: %w", row.Kind, row.OwnerID, decodeErr)
 		}
-		if lifecycleStatusProtected(row.Status) {
+		if row.Protected {
 			for _, id := range ids {
 				if _, ok := candidateSet[id]; ok {
 					snapshot.referenced[id] = struct{}{}
@@ -872,11 +917,6 @@ func walkSettingMedia(node any, visit func(string)) error {
 		}
 	}
 	return nil
-}
-
-func lifecycleStatusProtected(status string) bool {
-	status = strings.ToLower(strings.TrimSpace(status))
-	return status != models.PublicationStatusPublished && status != models.PublicationStatusFailed
 }
 
 func (snapshot *protectionSnapshot) isReferenced(mediaID string) bool {

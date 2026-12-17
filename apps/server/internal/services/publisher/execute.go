@@ -192,8 +192,8 @@ func (s *Service) prepareSegmentRequest(
 ) (*platform.PublishRequest, error) {
 	publication, rendition, account := plan.publication, plan.rendition, plan.account
 	settings := segment.settings
-	if err := s.hydratePublicSettingMediaURLs(ctx, publication.WorkspaceID, account.Platform, settings); err != nil {
-		return nil, err
+	if segment.cover != nil {
+		settings["cover_media_id"] = s.getPublicMediaURL(*segment.cover)
 	}
 	upload := *rendition
 	upload.Title, upload.Body, upload.Description, upload.SettingsJSON = segment.title, segment.body, segment.description, mustPublisherJSON(settings)

@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1250" viewBox="0 0 2000 1250" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif">
+<defs>
+<marker id="a-neutral" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+<marker id="a-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/></marker>
+<marker id="a-good" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#15803d"/></marker>
+</defs>
+<rect width="2000" height="1250" fill="#ffffff"/>
+<text x="40" y="58" font-size="34" font-weight="700" fill="#0f172a">0004  Automate the release cadence and promotion</text>
+<text x="40" y="92" font-size="20" fill="#475569">Left: a release is whatever an agent is asked to ship. Right: schedules and labels move releases; people confirm regressions.</text>
+<rect x="37.5" y="150" width="950" height="1062.5" rx="16" fill="#fff7f7" stroke="#b91c1c" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="57.5" y="186" font-size="24" font-weight="700" fill="#b91c1c">TODAY</text>
+<rect x="1012.5" y="150" width="950" height="1062.5" rx="16" fill="#f6fdf8" stroke="#15803d" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="1032.5" y="186" font-size="24" font-weight="700" fill="#15803d">PROPOSED</text>
+<line x1="268.75" y1="325" x2="268.75" y2="412.5" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="268.75" y1="512.5" x2="268.75" y2="600" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="425" y1="462.5" x2="625" y2="475" stroke="#b91c1c" stroke-width="3" marker-end="url(#a-bad)"/>
+<line x1="425" y1="650" x2="625" y2="687.5" stroke="#b91c1c" stroke-width="3" marker-end="url(#a-bad)"/>
+<line x1="1362.5" y1="275" x2="1562.5" y2="275" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="1362.5" y1="468.75" x2="1562.5" y2="468.75" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="1731.25" y1="412.5" x2="1731.25" y2="325" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="1362.5" y1="681.25" x2="1562.5" y2="681.25" stroke="#b91c1c" stroke-width="3" marker-end="url(#a-bad)"/>
+<line x1="1731.25" y1="750" x2="1731.25" y2="837.5" stroke="#15803d" stroke-width="3" marker-end="url(#a-good)"/>
+<line x1="1562.5" y1="893.75" x2="1362.5" y2="893.75" stroke="#15803d" stroke-width="3" marker-end="url(#a-good)"/>
+<rect x="112.5" y="225" width="312.5" height="100" rx="10" fill="#e0e7ff" stroke="#3730a3" stroke-width="2.5"/>
+<text x="268.75" y="282" font-size="19" text-anchor="middle" fill="#1e1b4b" font-weight="700">Request to release</text>
+<rect x="112.5" y="412.5" width="312.5" height="100" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
+<text x="268.75" y="457.5" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">Agent runs</text>
+<text x="268.75" y="481.5" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">release ship</text>
+<rect x="112.5" y="600" width="312.5" height="100" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2.5"/>
+<text x="268.75" y="645" font-size="19" text-anchor="middle" fill="#78350f" font-weight="700">Tag and publish</text>
+<text x="268.75" y="669" font-size="17" text-anchor="middle" fill="#78350f" font-weight="400">to everyone</text>
+<rect x="625" y="412.5" width="312.5" height="125" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2.5"/>
+<text x="781.25" y="458" font-size="19" text-anchor="middle" fill="#7f1d1d" font-weight="700">No soak time</text>
+<text x="781.25" y="482" font-size="17" text-anchor="middle" fill="#7f1d1d" font-weight="400">no regression check</text>
+<text x="781.25" y="506" font-size="17" text-anchor="middle" fill="#7f1d1d" font-weight="400">no upgrade gate</text>
+<rect x="625" y="625" width="312.5" height="125" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2.5"/>
+<text x="781.25" y="670.5" font-size="19" text-anchor="middle" fill="#7f1d1d" font-weight="700">Cadence depends on</text>
+<text x="781.25" y="694.5" font-size="17" text-anchor="middle" fill="#7f1d1d" font-weight="400">how often someone</text>
+<text x="781.25" y="718.5" font-size="17" text-anchor="middle" fill="#7f1d1d" font-weight="400">asks</text>
+<rect x="1075" y="225" width="287.5" height="100" rx="10" fill="#e0e7ff" stroke="#3730a3" stroke-width="2.5"/>
+<text x="1218.75" y="270" font-size="19" text-anchor="middle" fill="#1e1b4b" font-weight="700">Every 2nd Monday</text>
+<text x="1218.75" y="294" font-size="17" text-anchor="middle" fill="#1e1b4b" font-weight="400">cut release/X.Y</text>
+<rect x="1562.5" y="225" width="337.5" height="100" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2.5"/>
+<text x="1731.25" y="270" font-size="19" text-anchor="middle" fill="#78350f" font-weight="700">rc.1, rc.N</text>
+<text x="1731.25" y="294" font-size="17" text-anchor="middle" fill="#78350f" font-weight="400">to beta and Hosted</text>
+<rect x="1075" y="412.5" width="287.5" height="112.5" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
+<text x="1218.75" y="463.75" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">Fix on main</text>
+<text x="1218.75" y="487.75" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">label backport</text>
+<rect x="1562.5" y="412.5" width="337.5" height="112.5" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
+<text x="1731.25" y="463.75" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">Bot cherry-picks</text>
+<text x="1731.25" y="487.75" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">into release/X.Y</text>
+<rect x="1075" y="612.5" width="287.5" height="137.5" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
+<text x="1218.75" y="664.25" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">Bug report form</text>
+<text x="1218.75" y="688.25" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">version field</text>
+<text x="1218.75" y="712.25" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">confirmed regression</text>
+<rect x="1562.5" y="612.5" width="337.5" height="137.5" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
+<text x="1731.25" y="652.25" font-size="19" text-anchor="middle" fill="#14532d" font-weight="700">Daily gate</text>
+<text x="1731.25" y="676.25" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">7 days on beta,</text>
+<text x="1731.25" y="700.25" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">no open regression,</text>
+<text x="1731.25" y="724.25" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">upgrade test green</text>
+<rect x="1075" y="837.5" width="287.5" height="112.5" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
+<text x="1218.75" y="888.75" font-size="19" text-anchor="middle" fill="#14532d" font-weight="700">Patch vX.Y.Z</text>
+<text x="1218.75" y="912.75" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">security, data loss</text>
+<rect x="1562.5" y="837.5" width="337.5" height="112.5" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
+<text x="1731.25" y="888.75" font-size="19" text-anchor="middle" fill="#14532d" font-weight="700">Promote vX.Y.0</text>
+<text x="1731.25" y="912.75" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">to stable</text>
+<rect x="1075" y="1025" width="825" height="125" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
+<text x="1487.5" y="1082.5" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">Maintainer: label backports, confirm regressions,</text>
+<text x="1487.5" y="1106.5" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">override promotion with a recorded reason</text>
+<rect x="241.55" y="353.75" width="54.4" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="268.75" y="373.75" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">asks</text>
+<rect x="241.55" y="541.25" width="54.4" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="268.75" y="561.25" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">tags</text>
+<rect x="1440.1" y="260" width="44.8" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="1462.5" y="280" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">tag</text>
+<rect x="1430.5" y="453.75" width="64" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="1462.5" y="473.75" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">label</text>
+<rect x="1704.05" y="353.75" width="54.4" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="1731.25" y="373.75" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">rc.N</text>
+<rect x="1425.7" y="666.25" width="73.6" height="28" rx="6" fill="#ffffff" stroke="#b91c1c" stroke-width="1.5"/>
+<text x="1462.5" y="686.25" font-size="17" text-anchor="middle" fill="#b91c1c" font-weight="600">blocks</text>
+<rect x="1694.45" y="778.75" width="73.6" height="28" rx="6" fill="#ffffff" stroke="#15803d" stroke-width="1.5"/>
+<text x="1731.25" y="798.75" font-size="17" text-anchor="middle" fill="#15803d" font-weight="600">passes</text>
+<rect x="1435.3" y="878.75" width="54.4" height="28" rx="6" fill="#ffffff" stroke="#15803d" stroke-width="1.5"/>
+<text x="1462.5" y="898.75" font-size="17" text-anchor="middle" fill="#15803d" font-weight="600">then</text>
+</svg>

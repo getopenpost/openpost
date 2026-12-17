@@ -38,6 +38,7 @@
         "assets/badges/"
       ],
       "paths": [
+        "ADR.md",
         "AGENTS.md",
         "CHANGELOG.md",
         ".github/CODE_OF_CONDUCT.md",

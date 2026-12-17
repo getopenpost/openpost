@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1250" viewBox="0 0 2000 1250" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif">
+<defs>
+<marker id="a-neutral" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+<marker id="a-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/></marker>
+<marker id="a-good" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#15803d"/></marker>
+</defs>
+<rect width="2000" height="1250" fill="#ffffff"/>
+<text x="40" y="58" font-size="34" font-weight="700" fill="#0f172a">0003  Gate stable releases on an upgrade test</text>
+<text x="40" y="92" font-size="20" fill="#475569">Left: what is tested today. Right: the upgrade users actually take, tested before latest moves.</text>
+<rect x="37.5" y="150" width="950" height="1062.5" rx="16" fill="#fff7f7" stroke="#b91c1c" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="57.5" y="186" font-size="24" font-weight="700" fill="#b91c1c">TODAY</text>
+<rect x="1012.5" y="150" width="950" height="1062.5" rx="16" fill="#f6fdf8" stroke="#15803d" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="1032.5" y="186" font-size="24" font-weight="700" fill="#15803d">PROPOSED</text>
+<line x1="268.75" y1="350" x2="525" y2="450" stroke="#b91c1c" stroke-width="3" marker-end="url(#a-bad)"/>
+<line x1="781.25" y1="350" x2="525" y2="450" stroke="#b91c1c" stroke-width="3" marker-end="url(#a-bad)"/>
+<line x1="425" y1="756.25" x2="625" y2="756.25" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="781.25" y1="812.5" x2="525" y2="925" stroke="#b91c1c" stroke-width="3" marker-end="url(#a-bad)"/>
+<line x1="1362.5" y1="275" x2="1562.5" y2="275" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="1731.25" y1="325" x2="1218.75" y2="425" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="1562.5" y1="475" x2="1362.5" y2="475" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="1218.75" y1="525" x2="1218.75" y2="625" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="1562.5" y1="687.5" x2="1362.5" y2="687.5" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="1218.75" y1="750" x2="1487.5" y2="850" stroke="#15803d" stroke-width="3" marker-end="url(#a-good)"/>
+<rect x="112.5" y="225" width="312.5" height="125" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
+<text x="268.75" y="270.5" font-size="19" text-anchor="middle" fill="#14532d" font-weight="700">Migration unit tests</text>
+<text x="268.75" y="294.5" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">fixtures inside</text>
+<text x="268.75" y="318.5" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">the test process</text>
+<rect x="625" y="225" width="312.5" height="125" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
+<text x="781.25" y="270.5" font-size="19" text-anchor="middle" fill="#14532d" font-weight="700">Image smoke test</text>
+<text x="781.25" y="294.5" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">candidate on an</text>
+<text x="781.25" y="318.5" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">empty /data</text>
+<rect x="112.5" y="450" width="825" height="137.5" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2.5"/>
+<text x="525" y="501.75" font-size="19" text-anchor="middle" fill="#7f1d1d" font-weight="700">Not tested: the candidate image starting on a /data</text>
+<text x="525" y="525.75" font-size="17" text-anchor="middle" fill="#7f1d1d" font-weight="400">volume the previous release created and filled</text>
+<text x="525" y="549.75" font-size="17" text-anchor="middle" fill="#7f1d1d" font-weight="400">(entrypoint, bundled PostgreSQL, real data, secrets)</text>
+<rect x="112.5" y="700" width="312.5" height="112.5" rx="10" fill="#e0e7ff" stroke="#3730a3" stroke-width="2.5"/>
+<text x="268.75" y="751.25" font-size="19" text-anchor="middle" fill="#1e1b4b" font-weight="700">Self-hoster</text>
+<text x="268.75" y="775.25" font-size="17" text-anchor="middle" fill="#1e1b4b" font-weight="400">v7 /data</text>
+<rect x="625" y="700" width="312.5" height="112.5" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
+<text x="781.25" y="751.25" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">New image</text>
+<text x="781.25" y="775.25" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">on latest</text>
+<rect x="112.5" y="925" width="825" height="137.5" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2.5"/>
+<text x="525" y="1000.75" font-size="19" text-anchor="middle" fill="#7f1d1d" font-weight="700">The first real upgrade test happens on a user&#x27;s install</text>
+<rect x="1075" y="225" width="287.5" height="100" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
+<text x="1218.75" y="270" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">Previous stable</text>
+<text x="1218.75" y="294" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">image from GHCR</text>
+<rect x="1562.5" y="225" width="337.5" height="100" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
+<text x="1731.25" y="270" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">Seed via API</text>
+<text x="1731.25" y="294" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">posts, media, tokens</text>
+<rect x="1075" y="425" width="287.5" height="100" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
+<text x="1218.75" y="470" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">Stop, then start</text>
+<text x="1218.75" y="494" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">candidate image</text>
+<rect x="1562.5" y="425" width="337.5" height="100" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="2.5"/>
+<text x="1731.25" y="470" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">Same /data</text>
+<text x="1731.25" y="494" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">same environment</text>
+<rect x="1075" y="625" width="287.5" height="125" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
+<text x="1218.75" y="670.5" font-size="19" text-anchor="middle" fill="#14532d" font-weight="700">Assert</text>
+<text x="1218.75" y="694.5" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">data, auth, schedule,</text>
+<text x="1218.75" y="718.5" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">clean restart</text>
+<rect x="1562.5" y="625" width="337.5" height="125" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
+<text x="1731.25" y="670.5" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">Variants</text>
+<text x="1731.25" y="694.5" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">external PostgreSQL,</text>
+<text x="1731.25" y="718.5" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">oldest source</text>
+<rect x="1075" y="850" width="825" height="112.5" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
+<text x="1487.5" y="901.25" font-size="19" text-anchor="middle" fill="#14532d" font-weight="700">Green for the candidate&#x27;s exact digest</text>
+<text x="1487.5" y="925.25" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">before it may become stable</text>
+<rect x="1075" y="1025" width="825" height="112.5" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
+<text x="1487.5" y="1088.25" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">Runs on every rc tag and nightly on main</text>
+<rect x="483.4" y="741.25" width="83.2" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="525" y="761.25" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">upgrade</text>
+<rect x="1435.3" y="260" width="54.4" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="1462.5" y="280" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">fill</text>
+<rect x="1430.5" y="460" width="64" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="1462.5" y="480" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">mount</text>
+<rect x="1186.75" y="560" width="64" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="1218.75" y="580" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">check</text>
+<rect x="1425.7" y="672.5" width="73.6" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="1462.5" y="692.5" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">repeat</text>
+</svg>

@@ -35,6 +35,9 @@
     "apps/marketing/functions/**/*.{js,jsx,ts,tsx}",
     // The launch film is loaded by its HTML page and run by its renderer.
     "apps/marketing/launch-film/*.{js,mjs}",
+    // ADR diagram sources are data modules that scripts/generate-adr-diagrams.mjs
+    // loads with a dynamic import, invisible to static import analysis.
+    "docs/adr/*/adr-*-visual.mjs",
     // Fumadocs content roots (MDX pages are entries, not dead files).
     "apps/docs/content/docs/**/*.mdx",
     "apps/docs/*.{mjs,ts}",

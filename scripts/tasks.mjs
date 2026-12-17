@@ -74,6 +74,7 @@ const checks = {
     bunTest("apps/docs/lib/api-document.test.ts", "apps/docs/lib/search-ranking.test.ts"),
     bun("scripts/check-doc-links.mjs"),
     bun("scripts/check-doc-redirects.mjs"),
+    bun("scripts/generate-adr-diagrams.mjs", "--check"),
   ]),
   "release-version": stage("release version", [
     bunTest("tests/build/posthog-source-maps.test.ts"),
@@ -755,6 +756,7 @@ function testPlan(requestedScope, args = []) {
       "scripts/check-doc-redirects.test.mjs",
       "scripts/check-doc-telemetry.test.mjs",
       "scripts/docs-automation-examples.test.mjs",
+      "scripts/generate-adr-diagrams.test.mjs",
       "scripts/sync-docs-external.test.mjs",
     ),
   ]);

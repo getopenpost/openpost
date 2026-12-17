@@ -140,7 +140,7 @@ func TestPrivateHostedSignupKeepsPublicWaitlistAndRequiresPlan(t *testing.T) {
 		if body != "" {
 			method = http.MethodPost
 		}
-		req := httptest.NewRequest(method, "/api/v1/auth/"+path, strings.NewReader(body))
+		req := httptest.NewRequestWithContext(t.Context(), method, "/api/v1/auth/"+path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		if key != "" {
 			req.AddCookie(&http.Cookie{Name: "__Secure-openpost_signup", Value: key})

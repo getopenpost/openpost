@@ -481,6 +481,22 @@
       ]
     },
     {
+      "id": "cookie-hosted-signup",
+      "technology": "cookie",
+      "owner": "OpenPost authentication service",
+      "identifier_kind": "exact",
+      "identifier": "__Secure-openpost_signup",
+      "purpose": "Lets people who open a private Hosted signup link continue registration while the public waitlist is active.",
+      "scope": "Application origin, limited to /api/v1/auth over HTTPS. SameSite=Lax. The registration page sets it from the link fragment.",
+      "duration": "Two hours after opening the link or until browser site data is cleared.",
+      "necessity": "strictly_necessary",
+      "source_refs": [
+        "apps/web/src/app.html",
+        "apps/server/internal/api/handlers/waitlist.go",
+        "apps/server/internal/services/waitlist/signup.go"
+      ]
+    },
+    {
       "id": "cookie-oidc-binding",
       "technology": "cookie",
       "owner": "OpenPost identity service",

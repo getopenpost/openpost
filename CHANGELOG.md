@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.19.0] - 2026-12-17
+
+### Added
+
+- People with a private OpenPost Hosted signup link can choose a plan and create an account while public registration stays on the waitlist.
+
 ## [9.18.0] - 2026-12-17
 
 ### Fixed

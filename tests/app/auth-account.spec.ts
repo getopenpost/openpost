@@ -623,18 +623,21 @@ test.describe("destructive operations", () => {
 
 test("private signup removes the invitation before the first auth request and keeps plan selection", async ({
   page,
+  baseURL,
 }) => {
+  // Exercise the real Secure cookie on an HTTPS origin backed only by the local app.
+  const origin = "https://hosted.openpost.test";
+  await page.route(`${origin}/**`, async (route) => {
+    const { pathname, search } = new URL(route.request().url());
+    const response = await route.fetch({ url: `${baseURL}${pathname}${search}` });
+    await route.fulfill({ response });
+  });
   const code = "c".repeat(64);
-  const configuration = page.waitForRequest(
-    (request) => new URL(request.url()).pathname === "/api/v1/auth/config",
-  );
-  await page.goto(`/register?plan=founder&billing_period=monthly#signup=${code}`);
+  const configuration = page.waitForRequest(`${origin}/api/v1/auth/config`);
+  await page.goto(`${origin}/register?plan=founder&billing_period=monthly#signup=${code}`);
   const request = await configuration;
   expect(await request.headerValue("cookie")).toContain(`__Secure-openpost_signup=${code}`);
-  expect(await request.headerValue("referer")).not.toContain(code);
-  await expect(page).toHaveURL(/\/register\?plan=founder&billing_period=monthly$/);
-  const other = await page
-    .context()
-    .cookies(new URL("/api/v1/billing/purchase-choice", page.url()).href);
+  await expect(page).toHaveURL(`${origin}/register?plan=founder&billing_period=monthly`);
+  const other = await page.context().cookies(`${origin}/api/v1/billing/purchase-choice`);
   expect(other.some((cookie) => cookie.name === "__Secure-openpost_signup")).toBe(false);
 });

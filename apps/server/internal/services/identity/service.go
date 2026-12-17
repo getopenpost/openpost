@@ -25,6 +25,7 @@ import (
 	"github.com/openpost/backend/internal/netguard"
 	"github.com/openpost/backend/internal/services/credentialguard"
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/services/waitlist"
 	"github.com/openpost/backend/internal/usernames"
 	"github.com/uptrace/bun"
 	"golang.org/x/oauth2"
@@ -1000,7 +1001,7 @@ func (s *Service) insertJITUser(
 	user *models.User,
 	linkedIdentity *models.UserIdentity,
 ) error {
-	if s.config.WaitlistEnabled {
+	if s.config.WaitlistEnabled && !waitlist.HasSignupAccess(ctx) {
 		return ErrRegistrationsClosed
 	}
 	if err := credentialguard.LockFirstUserBootstrap(ctx, tx); err != nil {

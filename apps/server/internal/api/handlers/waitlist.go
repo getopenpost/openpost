@@ -27,6 +27,19 @@ func (h *AuthHandler) SetWaitlist(service *waitlist.Service) {
 	h.waitlist = service
 }
 
+func (h *AuthHandler) signupAccess(ctx huma.Context, next func(huma.Context)) {
+	if h != nil && h.waitlist != nil {
+		if cookie, err := huma.ReadCookie(ctx, "__Secure-openpost_signup"); err == nil {
+			ctx = huma.WithContext(ctx, h.waitlist.WithSignupAccess(ctx.Context(), cookie.Value))
+		}
+	}
+	next(ctx)
+}
+
+func (h *AuthHandler) waitlisted(ctx context.Context) bool {
+	return h.waitlist != nil && !waitlist.HasSignupAccess(ctx)
+}
+
 func (h *AuthHandler) JoinWaitlist(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID:  "join-hosted-waitlist",

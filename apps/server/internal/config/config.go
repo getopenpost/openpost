@@ -57,6 +57,7 @@ type Config struct {
 	ProxyAuthWorkspaceName                   string
 	DisableRegistrations                     bool
 	HostedWaitlistEnabled                    bool
+	HostedSignupLinkHash                     string
 	OAuthDCR                                 bool
 	MCPMode                                  string
 	PublicProfilesEnabled                    bool
@@ -282,6 +283,7 @@ func Load() *Config {
 		// Self-hosted registration closes after the first account unless the
 		// operator sets false; Hosted admission is governed by the waitlist.
 		DisableRegistrations:    getEnvBoolWithAliases(edition != EditionCloud, "OPENPOST_DISABLE_REGISTRATIONS"),
+		HostedSignupLinkHash:    getEnvDefault("OPENPOST_HOSTED_SIGNUP_LINK_SHA256", ""),
 		HostedWaitlistEnabled:   edition == EditionCloud && getEnvBoolWithAliases(true, "OPENPOST_HOSTED_WAITLIST_ENABLED"),
 		OAuthDCR:                getEnvBoolWithAliases(false, "OPENPOST_OAUTH_DYNAMIC_REGISTRATION_ENABLED"),
 		MCPMode:                 getEnvEnum("OPENPOST_MCP_MODE", MCPModeDirect, MCPModeDirect, MCPModeSearch, MCPModeBoth),

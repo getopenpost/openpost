@@ -234,7 +234,7 @@ func (h *OIDCHandler) registerPublicRoutes(api huma.API) {
 		Summary:     "Start an OIDC login",
 		Tags:        []string{tagAuth},
 		Hidden:      true,
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware()},
+		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), h.auth.signupAccess},
 	}, h.start)
 
 	huma.Register(api, huma.Operation{
@@ -244,7 +244,7 @@ func (h *OIDCHandler) registerPublicRoutes(api huma.API) {
 		Summary:     "Complete an OIDC authentication request",
 		Tags:        []string{tagAuth},
 		Hidden:      true,
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware()},
+		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), h.auth.signupAccess},
 	}, h.callback)
 
 	huma.Register(api, huma.Operation{
@@ -308,7 +308,7 @@ func (h *OIDCHandler) start(ctx context.Context, input *OIDCStartInput) (*huma.S
 	intent := models.OIDCIntentLogin
 	returnPath := input.ReturnPath
 	if input.Signup {
-		if h.auth.waitlist != nil {
+		if h.auth.waitlisted(ctx) {
 			return nil, huma.Error403Forbidden("Hosted registration is not open yet; join the waitlist")
 		}
 		if h.auth.purchaseChoiceRequired &&

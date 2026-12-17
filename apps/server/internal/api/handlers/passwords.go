@@ -111,6 +111,7 @@ type AcceptAccountPolicyInput struct {
 func (h *AuthHandler) Configuration(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "get-auth-configuration",
+		Middlewares: huma.Middlewares{h.signupAccess},
 		Method:      http.MethodGet,
 		Path:        "/auth/config",
 		Summary:     "Get public authentication configuration",
@@ -126,9 +127,9 @@ func (h *AuthHandler) Configuration(api huma.API) {
 			}
 			out.Body.WorkAccountSignIn = available
 		}
-		out.Body.WaitlistEnabled = h.waitlist != nil
+		out.Body.WaitlistEnabled = h.waitlisted(ctx)
 		registrationOpen := !h.registrationsDisabled
-		if !registrationOpen && h.waitlist == nil {
+		if !registrationOpen && !out.Body.WaitlistEnabled {
 			// The first account can always register, so a fresh instance
 			// offers sign-up even when registration closes after it.
 			hasUsers, err := h.db.NewSelect().Model((*models.User)(nil)).Exists(ctx)
@@ -137,7 +138,7 @@ func (h *AuthHandler) Configuration(api huma.API) {
 			}
 			registrationOpen = !hasUsers
 		}
-		out.Body.RegistrationEnabled = registrationOpen && h.waitlist == nil
+		out.Body.RegistrationEnabled = registrationOpen && !out.Body.WaitlistEnabled
 		out.Body.PasswordResetEnabled = h.passwordResetSender != nil
 		out.Body.EmailVerificationRequired = h.emailVerificationRequired
 		out.Body.PublicProfilesEnabled = h.publicProfilesEnabled

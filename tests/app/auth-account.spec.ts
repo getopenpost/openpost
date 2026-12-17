@@ -620,3 +620,21 @@ test.describe("destructive operations", () => {
     expect(remaining).not.toContain(doomed.id);
   });
 });
+
+test("private signup removes the invitation before the first auth request and keeps plan selection", async ({
+  page,
+}) => {
+  const code = "c".repeat(64);
+  const configuration = page.waitForRequest(
+    (request) => new URL(request.url()).pathname === "/api/v1/auth/config",
+  );
+  await page.goto(`/register?plan=founder&billing_period=monthly#signup=${code}`);
+  const request = await configuration;
+  expect(await request.headerValue("cookie")).toContain(`__Secure-openpost_signup=${code}`);
+  expect(await request.headerValue("referer")).not.toContain(code);
+  await expect(page).toHaveURL(/\/register\?plan=founder&billing_period=monthly$/);
+  const other = await page
+    .context()
+    .cookies(new URL("/api/v1/billing/purchase-choice", page.url()).href);
+  expect(other.some((cookie) => cookie.name === "__Secure-openpost_signup")).toBe(false);
+});

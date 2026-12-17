@@ -441,7 +441,7 @@ func (h *AuthHandler) Register(api huma.API) {
 		Path:        "/auth/register",
 		Summary:     "Register a new user",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware()},
+		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), h.signupAccess},
 		Errors:      []int{400, 403, 409, 429, 503},
 	}, h.handleRegister)
 }
@@ -500,7 +500,7 @@ func (h *AuthHandler) checkRegistrationAdmission(ctx context.Context, input *Reg
 	if invited && strings.TrimSpace(input.Body.InvitationToken) != "" {
 		return nil
 	}
-	if h.waitlist != nil {
+	if h.waitlisted(ctx) {
 		return huma.Error403Forbidden("Hosted registration is not open yet; join the waitlist")
 	}
 	_, err = h.resolvePurchaseChoice(input.Body.PurchaseChoiceToken, "", "")
@@ -613,7 +613,7 @@ func (h *AuthHandler) insertRegistrationUser(ctx context.Context, tx bun.Tx, use
 			return err
 		}
 	}
-	if h.waitlist != nil && !invited {
+	if h.waitlisted(ctx) && !invited {
 		return errRegistrationsDisabled
 	}
 	if err := credentialguard.LockFirstUserBootstrap(ctx, tx); err != nil {

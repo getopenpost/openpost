@@ -130,3 +130,12 @@ func TestPublicProfileHTML(t *testing.T) {
 	unavailable := renderPublicProfileHTML([]byte("<html><head></head><body>app</body></html>"), nil, "")
 	require.Contains(t, string(unavailable), `name="robots" content="noindex"`)
 }
+
+func TestAppShellIncludesInstalledVersion(t *testing.T) {
+	for _, managed := range []bool{false, true} {
+		rec := httptest.NewRecorder()
+		ctx := echo.New().NewContext(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/publications", nil), rec)
+		require.NoError(t, writeHTMLResponse(ctx, []byte("<html><head></head><body></body></html>"), managed))
+		require.Contains(t, rec.Body.String(), `<meta name="openpost-version" content="`+version+`">`)
+	}
+}

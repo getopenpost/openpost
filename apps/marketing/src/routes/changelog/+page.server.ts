@@ -1,5 +1,5 @@
 import { parseChangelog, type ChangelogSection } from '@openpost/changelog';
-import { firstSentence, isHighlight, presentRelease } from './release-items';
+import { firstSentence, isHighlight, presentRelease } from '@openpost/changelog/release-items';
 import { readCanonicalChangelog } from '../../lib/changelog';
 import type { PageServerLoad } from './$types';
 

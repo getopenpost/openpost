@@ -1,3 +1,4 @@
+import { releaseHighlights } from '../../scripts/release-highlights.ts';
 import adapter from '@sveltejs/adapter-static';
 import { pdfPreviewAssets } from '../../packages/social-preview/pdf-assets.ts';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
@@ -167,6 +168,9 @@ export default defineConfig(({ command, isSsrBuild }) => {
 					? `node_modules/.vite-vitest-slot-${process.env.OPENPOST_VITEST_CACHE_SLOT}`
 					: undefined,
 		define: {
+			__OPENPOST_RELEASES__: JSON.stringify(
+				releaseHighlights(fileURLToPath(new URL('../..', import.meta.url)))
+			),
 			'import.meta.env.VITE_APP_MODE': JSON.stringify(process.env.VITE_APP_MODE || 'web')
 		},
 		plugins: [

@@ -9,6 +9,7 @@
 
 	let index = $state(0);
 	const release = $derived(releases.history[index]);
+	const shown = $derived(release.groups.reduce((sum, group) => sum + group.items.length, 0));
 	const headings = $derived<Record<string, string>>({
 		New: m.sidebar_new(),
 		Fixed: m.release_fixed(),
@@ -89,11 +90,13 @@
 			<Button
 				variant="ghost"
 				size="sm"
-				href="https://openpo.st/changelog"
+				href={`https://openpo.st/changelog#v${release.version}`}
 				target="_blank"
 				rel="noopener noreferrer"
 			>
-				{m.release_full()}
+				{release.total > 1 && release.total > shown
+					? m.release_view_all({ count: release.total })
+					: m.release_full()}
 				<ThemeIcon role="external-link" class="size-3.5 text-muted-foreground" />
 			</Button>
 			<div class="flex gap-1">

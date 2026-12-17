@@ -5,6 +5,7 @@
 	import HeroAccent from '../_components/HeroAccent.svelte';
 	import { reveal, STAGGER_MS } from '../_components/motion/reveal';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { githubUrl } from '../_marketing';
 	import PaceChart from './PaceChart.svelte';
 	import type { Group, Inline, ReleaseView } from '@openpost/changelog/release-items';
@@ -43,6 +44,7 @@
 			(label) => ({ label, id: monthId(label) })
 		)
 	);
+	const linkedRelease = $derived(typeof window === 'undefined' ? '' : page.url.hash);
 	/* Open the newest release, and every release up to the first one with notes for customers. */
 	const firstUserIndex = $derived(
 		Math.max(
@@ -158,7 +160,7 @@
 						class="release scroll-mt-24"
 						aria-labelledby={`release-${entry.label}`}
 					>
-						<details open={index <= firstUserIndex}>
+						<details open={index <= firstUserIndex || linkedRelease === `#v${entry.label}`}>
 							<summary class="focus-ring">
 								<span class="release-title">
 									<h4 id={`release-${entry.label}`}>{heading(entry.label)}</h4>

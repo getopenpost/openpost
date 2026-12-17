@@ -3,6 +3,7 @@ package publisher
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/lifecycle"
+	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicationauth"
@@ -157,7 +159,12 @@ type publisherLifecycleTestServer struct {
 func newPublisherLifecycleTestServer(t *testing.T, adapter platform.Adapter) *publisherLifecycleTestServer {
 	t.Helper()
 
-	db := testdb.NewNoFK(t)
+	// Legacy tests deliberately move an account to a nonexistent workspace.
+	return newProviderLifecycleTestServer(t, testdb.NewNoFK(t), adapter, "x", models.ContentProfileShortText, "")
+}
+
+func newProviderLifecycleTestServer(t *testing.T, db *bun.DB, adapter platform.Adapter, provider, profile, scopes string) *publisherLifecycleTestServer {
+	t.Helper()
 
 	encryptor := crypto.NewTokenEncryptor("test-secret-key")
 	encAccess, err := encryptor.Encrypt("access-token")
@@ -173,16 +180,16 @@ func newPublisherLifecycleTestServer(t *testing.T, adapter platform.Adapter) *pu
 	}).Exec(ctx)
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.OAuthGrant{
-		ID: "grant-1", WorkspaceID: "ws-1", Provider: "x", AccessTokenEnc: encAccess,
+		ID: "grant-1", WorkspaceID: "ws-1", Provider: provider, AccessTokenEnc: encAccess, GrantedScopes: scopes,
 		ValidationStatus: "valid", ValidatedAt: time.Now().UTC().Add(-time.Minute),
 	}).Exec(ctx)
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.SocialAccount{
 		ID:             "account-1",
 		WorkspaceID:    "ws-1",
-		Platform:       "x",
-		AccountID:      "x-account",
-		Slug:           "x-account",
+		Platform:       provider,
+		AccountID:      provider + "-account",
+		Slug:           provider + "-account",
 		AccessTokenEnc: encAccess,
 		OAuthGrantID:   "grant-1",
 		IsActive:       true,
@@ -194,7 +201,7 @@ func newPublisherLifecycleTestServer(t *testing.T, adapter platform.Adapter) *pu
 		WorkspaceID:    "ws-1",
 		CreatedByID:    "user-1",
 		Title:          "Launch",
-		ContentProfile: models.ContentProfileShortText,
+		ContentProfile: profile,
 		SourceText:     "Launch update",
 		SourceContent:  "Launch update",
 		Status:         models.PublicationStatusReady,
@@ -204,21 +211,21 @@ func newPublisherLifecycleTestServer(t *testing.T, adapter platform.Adapter) *pu
 		ID:              "rendition-1",
 		PublicationID:   "publication-1",
 		SocialAccountID: "account-1",
-		Platform:        "x",
-		Profile:         models.ContentProfileShortText,
+		Platform:        provider,
+		Profile:         profile,
 		Body:            "Launch update",
 		Status:          models.RenditionStatusReady,
 	}).Exec(ctx)
 	require.NoError(t, err)
 
 	manager := tokenmanager.NewTokenManager(db, encryptor)
-	manager.SetProvider("x", adapter)
+	manager.SetProvider(provider, adapter)
 	service := NewService(db, manager)
-	service.SetProvider("x", adapter)
+	service.SetProvider(provider, adapter)
 	catalog, err := providerreadiness.NewConfigurationCatalog(providerreadiness.RuntimeApps(
 		[]platform.AppConfig{{
-			Provider: "x", ClientID: "x-client",
-			RedirectURI: "https://openpost.test/api/v1/accounts/x/callback",
+			Provider: provider, ClientID: provider + "-client",
+			RedirectURI: "https://openpost.test/api/v1/accounts/" + provider + "/callback",
 		}},
 		providerreadiness.ConfigurationSourceEnvironment,
 		providerreadiness.ProviderEnvironmentDevelopment,
@@ -327,4 +334,81 @@ func TestPublicationSegmentLoadFailureDoesNotFallBackToSingleBodyPublish(t *test
 
 	require.ErrorContains(t, err, "rendition_segments")
 	require.Zero(t, adapter.publishCalls, "a failed thread read must not publish the flattened body")
+}
+
+func TestScheduledThreadsVideoChecksStoredFileBeforePublishing(t *testing.T) {
+	t.Parallel()
+	for _, state := range []string{"missing", "trashed", "ready", "storage unavailable"} {
+		t.Run(state, func(t *testing.T) {
+			ctx := t.Context()
+			adapter := &fakePublisherAdapter{}
+			srv := newProviderLifecycleTestServer(t, testdb.New(t), adapter, "threads", models.ContentProfileShortVideo, "threads_basic threads_content_publish")
+			storage := mediastore.NewLocalStorage(t.TempDir(), "https://media.example")
+			srv.service.SetStorage(storage)
+			srv.service.SetPublicMediaURL("https://media.example")
+			video := models.MediaAttachment{
+				ID: "video", WorkspaceID: "ws-1", FilePath: "media/clip.mp4", FileHash: "clip",
+				MimeType: "video/mp4", Size: 4, ProcessingStatus: "ready", RetentionClass: "temporary",
+			}
+			if state != "missing" {
+				_, err := storage.Save(ctx, "clip.mp4", strings.NewReader("clip"))
+				require.NoError(t, err)
+			}
+			if state == "trashed" {
+				video.TrashedAt = time.Now().UTC()
+			}
+			_, err := srv.db.NewUpdate().Model((*models.Rendition)(nil)).Set("output_profile = ?", "threads.video").Set("target_key = ?", "threads").Where("id = ?", "rendition-1").Exec(ctx)
+			require.NoError(t, err)
+			for _, row := range []any{
+				&video,
+				&models.PublicationSegment{ID: "source", PublicationID: "publication-1", Body: "Launch update"},
+				&models.RenditionSegment{ID: "output", RenditionID: "rendition-1", PublicationSegmentID: "source", Body: "Launch update", Status: models.RenditionStatusReady},
+				&models.RenditionSegmentMedia{RenditionSegmentID: "output", MediaID: video.ID, Role: "attachment"},
+			} {
+				_, err := srv.db.NewInsert().Model(row).Exec(ctx)
+				require.NoError(t, err)
+			}
+			if state == "ready" {
+				// The receipt remains authoritative if the file disappears
+				// after the provider has received the post.
+				pending := &pendingPublisherAdapter{fakePublisherAdapter: adapter}
+				srv.service.SetProvider("threads", pending)
+				var continuation *RetryableError
+				require.ErrorAs(t, srv.publishPublication(t), &continuation)
+				require.Equal(t, "provider_submission_pending", continuation.Failure.Code)
+				require.NoError(t, storage.Delete(ctx, "clip.mp4"))
+				pending.published = true
+				_, err = srv.db.NewUpdate().Model((*models.ProviderWriteAttempt)(nil)).Set("reconcile_after = ?", time.Now().Add(-time.Minute)).Where("rendition_id = ?", "rendition-1").Exec(ctx)
+				require.NoError(t, err)
+			}
+			if state == "storage unavailable" {
+				srv.service.SetStorage(&fakePublisherStorage{openErr: context.DeadlineExceeded})
+				var unavailable *RetryableError
+				require.ErrorAs(t, srv.publishPublication(t), &unavailable)
+				require.Equal(t, "media_storage_unavailable", unavailable.Failure.Code)
+				require.Zero(t, adapter.publishCalls)
+				return
+			}
+			require.NoError(t, srv.publishPublication(t))
+			var result models.Rendition
+			require.NoError(t, srv.db.NewSelect().Model(&result).Where("id = ?", "rendition-1").Scan(ctx))
+			if state == "ready" {
+				require.Equal(t, models.RenditionStatusPublished, result.Status, result.ErrorMessage)
+				require.Equal(t, 1, adapter.publishCalls)
+				return
+			}
+			require.Zero(t, adapter.publishCalls)
+			require.Equal(t, models.RenditionStatusFailed, result.Status)
+			require.Equal(t, FailureActionEdit, result.ErrorAction, result.ErrorMessage)
+			require.False(t, result.ErrorRetryable)
+			require.Contains(t, result.ErrorMessage, "video")
+			require.NotContains(t, result.ErrorMessage, "reconnect")
+			if state == "missing" {
+				require.Contains(t, result.ErrorMessage, "missing")
+				require.Contains(t, result.ErrorMessage, "upload")
+			} else {
+				require.Contains(t, result.ErrorMessage, "Trash")
+			}
+		})
+	}
 }

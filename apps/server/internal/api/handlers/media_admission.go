@@ -25,7 +25,9 @@ import (
 	"github.com/gen2brain/avif"
 	"github.com/openpost/backend/internal/mediacodec/ico"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/mediaanalysis"
 	"github.com/openpost/backend/internal/services/medialifecycle"
+	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/publicurl"
 	"github.com/openpost/backend/internal/services/themes"
 	"github.com/uptrace/bun"
@@ -581,7 +583,7 @@ func (h *MediaHandler) reusableMediaForClientHash(
 		return nil, huma.Error400BadRequest("client_sha256 must be a SHA-256 hex digest")
 	}
 	var media models.MediaAttachment
-	query := h.db.NewSelect().Model(&media).
+	query := h.db.NewSelect().Model(&media).Where("trashed_at IS NULL").
 		Where("workspace_id = ? AND file_hash = ? AND size = ? AND mime_type = ? AND processing_status = ?", workspaceID, hash, size, mimeType, mediaReadyStatus)
 	if assetKind == "project_asset" {
 		query = query.Where("asset_kind NOT IN (?, ?)", "design_preview", "template_preview")
@@ -613,8 +615,32 @@ func (h *MediaHandler) reusableMediaForClientHash(
 		if readErr != nil || int64(len(content)) > MaxBufferedMediaUploadBytes || validateMediaImageContent(media.MimeType, content) != nil {
 			return nil, nil
 		}
+	} else if mediastore.CheckObject(ctx, h.storage, filepath.Base(media.FilePath)) != nil {
+		return nil, nil
 	}
 	return &media, nil
+}
+
+// An explicit library upload promotes a temporary copy. Attaching the
+// same bytes directly to a post must never demote an existing library file.
+func retainUpload(ctx context.Context, db bun.IDB, media *models.MediaAttachment, retention string, reanalyze bool) error {
+	update := db.NewUpdate().Model(media).
+		Set("last_used_at = ?", time.Now().UTC()).
+		Set("trashed_at = NULL").Set("purge_after = NULL").Set("trash_reason = ''").
+		Where("id = ? AND workspace_id = ? AND file_hash = ?", media.ID, media.WorkspaceID, media.FileHash)
+	if retention == medialifecycle.RetentionLibrary {
+		update = update.Set("retention_class = ?", retention)
+	}
+	if !media.PublicURLReady || !media.TrashedAt.IsZero() {
+		update = update.Set("public_url_checked_at = NULL")
+	}
+	if reanalyze {
+		update = update.Set("processing_status = ?", mediaProcessingStatus).Set("analysis_status = ?", mediaanalysis.AnalysisStatusPending).Set("analysis_error = ''")
+	}
+	if err := update.Returning("*").Scan(ctx); err != nil {
+		return huma.Error500InternalServerError("failed to retain uploaded media")
+	}
+	return nil
 }
 
 func defaultMediaSource(value string) string {

@@ -538,6 +538,10 @@ func (s *S3Storage) open(ctx context.Context, id, byteRange string) (io.ReadClos
 	out, err := s.client.GetObject(getCtx, input)
 	if err != nil {
 		cancel()
+		var missing *s3types.NoSuchKey
+		if errors.As(err, &missing) {
+			return nil, fmt.Errorf("media object %q: %w", id, fs.ErrNotExist)
+		}
 		return nil, err
 	}
 	return &cancelReadCloser{ReadCloser: out.Body, cancel: cancel}, nil

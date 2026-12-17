@@ -3,17 +3,20 @@ package publisher
 import (
 	"context"
 	"io"
+	"io/fs"
 	"strings"
 	"testing"
 
+	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/stretchr/testify/require"
 )
 
 type fakePublisherStorage struct {
-	opened []string
-	body   string
+	opened  []string
+	openErr error
+	body    string
 }
 
 func (f *fakePublisherStorage) Driver() string { return "s3" }
@@ -24,6 +27,9 @@ func (f *fakePublisherStorage) Delete(context.Context, string) error { return ni
 func (f *fakePublisherStorage) GetURL(string) string                 { return "" }
 func (f *fakePublisherStorage) Open(_ context.Context, id string) (io.ReadCloser, error) {
 	f.opened = append(f.opened, id)
+	if f.openErr != nil {
+		return nil, f.openErr
+	}
 	return io.NopCloser(strings.NewReader(f.body)), nil
 }
 
@@ -97,4 +103,13 @@ func TestPublishProviderPassesVideoSizeToDirectMediaPublisher(t *testing.T) {
 	require.Equal(t, 1080, provider.media[0].Width)
 	require.Equal(t, 1920, provider.media[0].Height)
 	require.Equal(t, int64(46863), provider.media[0].DurationMS)
+}
+
+func TestDirectUploadReportsMissingVideo(t *testing.T) {
+	provider := &capturingDirectPublisher{}
+	service := &Service{storage: &fakePublisherStorage{openErr: fs.ErrNotExist}}
+	_, err := service.publishProvider(t.Context(), provider, "token", "account", &platform.PublishRequest{}, []models.MediaAttachment{{FilePath: "clip.mp4", MimeType: "video/mp4"}})
+	require.Error(t, err)
+	require.Equal(t, "media_file_missing", deliveryfailure.Classify(err).Code)
+	require.Empty(t, provider.media)
 }

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net"
 	"net/url"
@@ -518,7 +519,7 @@ func (s *Service) uploadRenditionMediaToPlatform(ctx context.Context, target *me
 	}
 	data, err := s.storage.Open(ctx, filepath.Base(media.FilePath))
 	if err != nil {
-		return "", fmt.Errorf("opening media file %s: %w", media.FilePath, err)
+		return "", mediaAccessError(media, err)
 	}
 	defer data.Close()
 	return uploader.UploadMedia(ctx, target.token, account.AccountID, media.MimeType, data)
@@ -539,7 +540,7 @@ func (s *Service) renditionUploadRequest(ctx context.Context, workspaceID string
 	if openPrimaryReader {
 		var err error
 		if data, err = s.storage.Open(ctx, storageKey); err != nil {
-			return platform.UploadMediaRequest{}, nil, fmt.Errorf("opening media file %s: %w", media.FilePath, err)
+			return platform.UploadMediaRequest{}, nil, mediaAccessError(media, err)
 		}
 		readers = append(readers, data)
 	}
@@ -588,7 +589,11 @@ func (s *Service) renditionUploadRequest(ctx context.Context, workspaceID string
 		Settings:      settings,
 		Reader:        data,
 		OpenReaderAt: func(offset int64) (io.ReadCloser, error) {
-			return s.openMediaReaderAt(ctx, storageKey, offset)
+			reader, err := s.openMediaReaderAt(ctx, storageKey, offset)
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil, mediaAccessError(media, err)
+			}
+			return reader, err
 		},
 	}
 	if thumbnail != nil {
@@ -649,26 +654,94 @@ func (s *Service) openSettingMedia(ctx context.Context, workspaceID, role, media
 	}
 	reader, err := s.storage.Open(ctx, filepath.Base(media.FilePath))
 	if err != nil {
-		return nil, nil, fmt.Errorf("opening %s media file %s: %w", role, media.FilePath, err)
+		return nil, nil, mediaAccessError(media, err)
 	}
 	return &media, reader, nil
 }
 
-// hydratePublicSettingMediaURLs replaces a cover media ID with its signed
-// public URL for providers that fetch the cover themselves.
-func (s *Service) hydratePublicSettingMediaURLs(ctx context.Context, workspaceID, provider string, settings map[string]interface{}) error {
+// A signed link can be created even if the attachment would return 404 or
+// 410. Check every unpublished segment before sending the first one.
+func (s *Service) validatePublicMedia(ctx context.Context, plan *deliveryPlan, segment *preparedSegment) error {
+	if _, direct := plan.provider.(platform.DirectMediaPublisher); direct {
+		return nil
+	}
+	for _, media := range segment.media {
+		if providerFetchesMedia(plan.account.Platform, plan.rendition.Profile, segment.settings, media.MimeType) {
+			if err := s.checkPublicMediaFile(ctx, plan, segment, media); err != nil {
+				return err
+			}
+		}
+	}
+	provider := plan.account.Platform
 	if provider != "instagram" && provider != "pinterest" {
 		return nil
 	}
-	mediaID := settingStringPublisher(settings, "cover_media_id")
-	if mediaID == "" || strings.HasPrefix(mediaID, "https://") {
+	id := settingStringPublisher(segment.settings, "cover_media_id")
+	if id == "" || strings.HasPrefix(id, "https://") {
 		return nil
 	}
-	var media models.MediaAttachment
-	if err := s.db.NewSelect().Model(&media).Where("id = ? AND workspace_id = ?", mediaID, workspaceID).Scan(ctx); err != nil {
-		return fmt.Errorf("loading cover_media_id media %s: %w", mediaID, err)
+	var cover models.MediaAttachment
+	if err := s.db.NewSelect().Model(&cover).Where("id = ? AND workspace_id = ?", id, plan.publication.WorkspaceID).Scan(ctx); err != nil {
+		return fmt.Errorf("loading cover_media_id media %s: %w", id, err)
 	}
-	settings["cover_media_id"] = s.getPublicMediaURL(media)
+	if err := s.checkPublicMediaFile(ctx, plan, segment, cover); err != nil {
+		return err
+	}
+	segment.cover = &cover
+	return nil
+}
+
+func (s *Service) checkPublicMediaFile(ctx context.Context, plan *deliveryPlan, segment *preparedSegment, media models.MediaAttachment) error {
+	var err error
+	if media.TrashedAt.IsZero() {
+		err = mediastore.CheckObject(ctx, s.storage, filepath.Base(media.FilePath))
+		if err == nil {
+			return nil
+		}
+	}
+	// Reconcile an earlier submission even if the local copy disappeared.
+	scope := plan.writeScope(segment.id, "publish")
+	receipt, lookupErr := providerwrite.New(s.db).HasReceipt(ctx, scope.operationID)
+	if lookupErr != nil {
+		return &renditionRecoveryError{cause: lookupErr}
+	}
+	if receipt {
+		return nil
+	}
+	return mediaAccessError(media, err)
+}
+
+type mediaFileError Failure
+
+func (e mediaFileError) Error() string            { return e.Message }
+func (e mediaFileError) DeliveryFailure() Failure { return Failure(e) }
+
+func mediaAccessError(media models.MediaAttachment, err error) error {
+	kind := "file"
+	switch {
+	case strings.HasPrefix(media.MimeType, "video/"):
+		kind = "video"
+	case strings.HasPrefix(media.MimeType, "image/"):
+		kind = "image"
+	}
+	if !media.TrashedAt.IsZero() {
+		return mediaFileError{
+			Kind: FailureValidation, Code: "media_in_trash", Action: FailureActionEdit,
+			Message: "The " + kind + " for this post is in Trash. Restore it in the Media Library before publishing again.",
+		}
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return mediaFileError{
+			Kind: FailureValidation, Code: "media_file_missing", Action: FailureActionEdit,
+			Message: "The " + kind + " for this post is missing. Remove it and upload it again before publishing.",
+		}
+	}
+	if err != nil {
+		return mediaFileError{
+			Kind: FailureNetwork, Code: "media_storage_unavailable", Action: FailureActionRetry, Retryable: true,
+			Message: "OpenPost couldn’t access the " + kind + " for this post. Try again later.",
+		}
+	}
 	return nil
 }
 

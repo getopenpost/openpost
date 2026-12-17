@@ -592,15 +592,41 @@ func (s *Service) persistAmbiguous(ctx context.Context, attempt *models.Provider
 	})
 }
 
-func (s *Service) loadOrCreateAttempt(ctx context.Context, input Input) (*models.ProviderWriteAttempt, error) {
+// HasReceipt reports whether the latest write can finish without a new
+// submission. Older attempts must not exempt a fresh send from preflight.
+func (s *Service) HasReceipt(ctx context.Context, operationID string) (bool, error) {
+	attempt, err := s.latestAttempt(ctx, operationID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	switch attempt.Status {
+	case StatusAccepted:
+		return true, nil
+	case StatusSending:
+		return attempt.ProviderReference != "" && attempt.SubmissionState == string(platform.PublishSubmissionPending), nil
+	case StatusAmbiguous:
+		return attempt.ProviderReference != "", nil
+	}
+	return false, nil
+}
+
+func (s *Service) latestAttempt(ctx context.Context, operationID string) (*models.ProviderWriteAttempt, error) {
 	var attempt models.ProviderWriteAttempt
 	err := s.db.NewSelect().Model(&attempt).
-		Where("operation_id = ?", input.OperationID).
+		Where("operation_id = ?", operationID).
 		Order("attempt_number DESC").
 		Limit(1).
 		Scan(ctx)
+	return &attempt, err
+}
+
+func (s *Service) loadOrCreateAttempt(ctx context.Context, input Input) (*models.ProviderWriteAttempt, error) {
+	attempt, err := s.latestAttempt(ctx, input.OperationID)
 	if err == nil {
-		return &attempt, nil
+		return attempt, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("load provider write attempt: %w", err)

@@ -74,6 +74,7 @@ type preparedSegment struct {
 	description   string
 	settings      map[string]any
 	media         []models.MediaAttachment
+	cover         *models.MediaAttachment
 	altTexts      []string
 	mediaSettings []map[string]any
 }
@@ -492,6 +493,9 @@ func capabilityMedia(attachments []models.MediaAttachment) []capabilities.MediaI
 // output before the first provider write of the rendition.
 func (s *Service) validatePreparedSegment(ctx context.Context, plan *deliveryPlan, segment *preparedSegment) error {
 	account := plan.account
+	if err := s.validatePublicMedia(ctx, plan, segment); err != nil {
+		return err
+	}
 	if validator, ok := plan.provider.(platform.MentionTargetValidator); ok && !plan.legacy {
 		request := &platform.PublishRequest{Content: segment.body, Settings: segment.settings}
 		if err := s.withFreshToken(ctx, plan.deliveryTarget, func(token string, _ bool) error {

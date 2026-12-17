@@ -456,8 +456,9 @@ func (h *MediaHandler) processStreamUpload(
 		}
 	}
 	fileHash := hex.EncodeToString(hasher.Sum(nil))
+	media := h.newUploadedMedia(input, mediaID, savedPath, mimeType, fileHash)
 	if mediaUploadSupportsDeduplication(input.Source, input.AssetKind) {
-		if existing, found, duplicateErr := h.findDuplicateMedia(ctx, input.WorkspaceID, fileHash, mediaID); duplicateErr != nil {
+		if existing, found, duplicateErr := h.reuseVerifiedUpload(ctx, *media, nil); duplicateErr != nil {
 			_ = mediastore.DeleteForCleanup(ctx, h.storage, objectKey)
 			return nil, duplicateErr
 		} else if found {
@@ -467,7 +468,6 @@ func (h *MediaHandler) processStreamUpload(
 		}
 	}
 
-	media := h.newUploadedMedia(input, mediaID, savedPath, mimeType, fileHash)
 	return h.saveUploadedMedia(ctx, input, media)
 }
 
@@ -531,7 +531,8 @@ func (h *MediaHandler) processUploadBytes(ctx context.Context, input mediaUpload
 		}
 	}
 	if mediaUploadSupportsDeduplication(input.Source, input.AssetKind) {
-		if existing, found, duplicateErr := h.findDuplicateMedia(ctx, input.WorkspaceID, fileHash, ""); duplicateErr != nil {
+		upload := h.newUploadedMedia(input, "", "", mimeType, fileHash)
+		if existing, found, duplicateErr := h.reuseVerifiedUpload(ctx, *upload, input.Content); duplicateErr != nil {
 			return nil, duplicateErr
 		} else if found {
 			if err := h.repairDimensionlessDirectUploadDuplicate(ctx, &existing, input.Content); err != nil {
@@ -620,7 +621,7 @@ func (h *MediaHandler) recoverFailedMediaInsert(ctx context.Context, input media
 	var found bool
 	var lookupErr error
 	if mediaUploadSupportsDeduplication(media.Source, media.AssetKind) {
-		existing, found, lookupErr = h.findDuplicateMedia(ctx, media.WorkspaceID, media.FileHash, media.ID)
+		existing, found, lookupErr = h.reuseVerifiedUpload(ctx, *media, input.Content)
 	}
 	cleanupErr := h.rollbackMediaRecord(ctx, media, true)
 	if cleanupErr != nil {

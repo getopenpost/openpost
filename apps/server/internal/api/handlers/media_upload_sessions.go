@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -8,7 +9,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"path/filepath"
@@ -170,39 +173,38 @@ func (h *MediaHandler) markMediaUploadQuotaExceeded(ctx context.Context, actor w
 
 func (h *MediaHandler) createMediaUploadSessionFromReuse(ctx context.Context, actor workspaceaccess.ActorFacts, params *createMediaUploadParams, reusable *models.MediaAttachment, input *CreateMediaUploadSessionInput) (*CreateMediaUploadSessionOutput, error) {
 	response := CreateMediaUploadSessionResponse{MediaID: reusable.ID, Deduped: true, ProjectAssetID: params.projectAssetID}
-	if params.idempotencyRequest != nil {
-		params.idempotencyRequest.ResourceID = reusable.ID
-		result, executeErr := idempotency.Execute(ctx, h.db, *params.idempotencyRequest, func(txCtx context.Context, tx bun.Tx) (CreateMediaUploadSessionResponse, error) {
-			if params.projectAssetID != "" {
-				if err := videoprojects.BindAssetMediaWithDB(txCtx, tx, actor, params.workspaceID, params.projectAssetID, reusable.ID, models.ProjectAssetStatusReady, input.Body.ClientSHA256); err != nil {
-					return CreateMediaUploadSessionResponse{}, videoProjectError(err, "reuse media for")
-				}
+	apply := func(txCtx context.Context, tx bun.Tx) (CreateMediaUploadSessionResponse, error) {
+		if params.projectAssetID != "" {
+			if err := videoprojects.BindAssetMediaWithDB(txCtx, tx, actor, params.workspaceID, params.projectAssetID, reusable.ID, models.ProjectAssetStatusReady, input.Body.ClientSHA256); err != nil {
+				return CreateMediaUploadSessionResponse{}, videoProjectError(err, "reuse media for")
 			}
-			if err := h.persistStockMediaProvenanceWithDB(txCtx, tx, reusable.ID, input.Body.StockProvenance); err != nil {
-				return CreateMediaUploadSessionResponse{}, huma.Error500InternalServerError("failed to save stock media provenance")
-			}
-			if err := h.addMediaTagWithDB(txCtx, tx, params.tagID, reusable.ID); err != nil {
+		}
+		if err := h.persistStockMediaProvenanceWithDB(txCtx, tx, reusable.ID, input.Body.StockProvenance); err != nil {
+			return CreateMediaUploadSessionResponse{}, huma.Error500InternalServerError("failed to save stock media provenance")
+		}
+		if err := h.addMediaTagWithDB(txCtx, tx, params.tagID, reusable.ID); err != nil {
+			return CreateMediaUploadSessionResponse{}, err
+		}
+		if params.assetKind == "library" {
+			if err := retainUpload(txCtx, tx, reusable, params.retentionClass, false); err != nil {
 				return CreateMediaUploadSessionResponse{}, err
 			}
-			return response, nil
-		})
-		if executeErr != nil {
-			return nil, publicationMutationHTTPError(executeErr, "failed to reserve media upload")
+		}
+		return response, nil
+	}
+	if params.idempotencyRequest != nil {
+		params.idempotencyRequest.ResourceID = reusable.ID
+		result, err := idempotency.Execute(ctx, h.db, *params.idempotencyRequest, apply)
+		if err != nil {
+			return nil, publicationMutationHTTPError(err, "failed to reserve media upload")
 		}
 		return &CreateMediaUploadSessionOutput{Body: result.Value}, nil
 	}
-	if err := h.persistStockMediaProvenance(ctx, reusable.ID, input.Body.StockProvenance); err != nil {
-		return nil, huma.Error500InternalServerError("failed to save stock media provenance")
-	}
-	if err := h.addMediaTag(ctx, params.tagID, reusable.ID); err != nil {
+	if err := h.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		_, err := apply(ctx, tx)
+		return err
+	}); err != nil {
 		return nil, err
-	}
-	if params.projectAssetID != "" {
-		if err := h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-			return videoprojects.BindAssetMediaWithDB(txCtx, tx, actor, params.workspaceID, params.projectAssetID, reusable.ID, models.ProjectAssetStatusReady, input.Body.ClientSHA256)
-		}); err != nil {
-			return nil, videoProjectError(err, "reuse media for")
-		}
 	}
 	return &CreateMediaUploadSessionOutput{Body: response}, nil
 }
@@ -416,7 +418,7 @@ func (h *MediaHandler) completeDirectMediaUpload(ctx context.Context, userID, wo
 	}
 
 	fileHash := inspection.FileHash
-	if duplicate, found, err := h.deduplicateDirectMediaUpload(ctx, workspaceID, fileHash, media, inspection.Content); err != nil {
+	if duplicate, found, err := h.deduplicateDirectMediaUpload(ctx, fileHash, media, inspection.Content); err != nil {
 		return result, err
 	} else if found {
 		return duplicate, nil
@@ -424,7 +426,7 @@ func (h *MediaHandler) completeDirectMediaUpload(ctx context.Context, userID, wo
 
 	media, err = h.finalizeDirectMediaUploadRecord(ctx, media, inspection)
 	if err != nil {
-		return h.recoverDirectUploadFinalization(ctx, workspaceID, fileHash, media, inspection.Content, err)
+		return h.recoverDirectUploadFinalization(ctx, fileHash, media, inspection.Content, err)
 	}
 	return h.completeProjectAssetUpload(ctx, workspaceID, media, fileHash)
 }
@@ -482,7 +484,6 @@ var errDirectUploadImageDimensions = errors.New("uploaded image dimensions could
 
 func (h *MediaHandler) recoverDirectUploadFinalization(
 	ctx context.Context,
-	workspaceID string,
 	fileHash string,
 	media models.MediaAttachment,
 	inspectedContent []byte,
@@ -492,7 +493,7 @@ func (h *MediaHandler) recoverDirectUploadFinalization(
 		h.discardInvalidDirectUpload(ctx, &media)
 		return MediaUploadResult{}, huma.Error400BadRequest(err.Error())
 	}
-	if duplicate, deduped := h.resolveDirectUploadDeduplication(ctx, workspaceID, fileHash, media, inspectedContent); deduped {
+	if duplicate, deduped, _ := h.deduplicateDirectMediaUpload(ctx, fileHash, media, inspectedContent); deduped {
 		return duplicate, nil
 	}
 	return MediaUploadResult{}, err
@@ -546,11 +547,13 @@ func (h *MediaHandler) checkDirectUploadQuota(ctx context.Context, workspaceID s
 	return nil
 }
 
-func (h *MediaHandler) deduplicateDirectMediaUpload(ctx context.Context, workspaceID, fileHash string, media models.MediaAttachment, inspectedContent []byte) (MediaUploadResult, bool, error) {
+func (h *MediaHandler) deduplicateDirectMediaUpload(ctx context.Context, fileHash string, media models.MediaAttachment, inspectedContent []byte) (MediaUploadResult, bool, error) {
 	if !mediaUploadSupportsDeduplication(media.Source, media.AssetKind) {
 		return MediaUploadResult{}, false, nil
 	}
-	existing, found, err := h.findDuplicateMedia(ctx, workspaceID, fileHash, media.ID)
+	verified := media
+	verified.FileHash = fileHash
+	existing, found, err := h.reuseVerifiedUpload(ctx, verified, inspectedContent)
 	if err != nil || !found {
 		return MediaUploadResult{}, false, err
 	}
@@ -580,33 +583,6 @@ func (h *MediaHandler) completeProjectAssetForMedia(ctx context.Context, workspa
 		return huma.Error500InternalServerError("failed to complete Project Asset")
 	}
 	return nil
-}
-
-func (h *MediaHandler) resolveDirectUploadDeduplication(
-	ctx context.Context,
-	workspaceID string,
-	fileHash string,
-	media models.MediaAttachment,
-	inspectedContent []byte,
-) (MediaUploadResult, bool) {
-	if !mediaUploadSupportsDeduplication(media.Source, media.AssetKind) {
-		return MediaUploadResult{}, false
-	}
-	existing, found, err := h.findDuplicateMedia(ctx, workspaceID, fileHash, media.ID)
-	if err != nil || !found {
-		return MediaUploadResult{}, false
-	}
-	if err := h.repairDimensionlessDirectUploadDuplicate(ctx, &existing, inspectedContent); err != nil {
-		return MediaUploadResult{}, false
-	}
-	if err := h.transferMediaTagAssignments(ctx, media.ID, existing.ID); err != nil {
-		return MediaUploadResult{}, false
-	}
-	if rollbackErr := h.retirePendingDirectUpload(ctx, &media); rollbackErr != nil {
-		log.Printf("failed to retire deduplicated direct upload %s: %v", media.ID, rollbackErr)
-		return MediaUploadResult{}, false
-	}
-	return mediaUploadResultFromAttachment(existing, true), true
 }
 
 // repairDimensionlessDirectUploadDuplicate prevents a newly validated image
@@ -751,20 +727,68 @@ func directUploadVerificationError(err error, sizeLimit int64) error {
 	}
 }
 
-func (h *MediaHandler) findDuplicateMedia(ctx context.Context, workspaceID, fileHash, mediaID string) (models.MediaAttachment, bool, error) {
+func (h *MediaHandler) reuseVerifiedUpload(ctx context.Context, upload models.MediaAttachment, content []byte) (models.MediaAttachment, bool, error) {
 	var existing models.MediaAttachment
 	err := h.db.NewSelect().Model(&existing).
-		Where("workspace_id = ? AND file_hash = ? AND id != ?", workspaceID, fileHash, mediaID).
+		Where("workspace_id = ? AND file_hash = ? AND id != ?", upload.WorkspaceID, upload.FileHash, upload.ID).
 		Where("(source = ? OR source = '' OR source IS NULL)", "upload").
 		Where("(asset_kind = ? OR asset_kind = '' OR asset_kind IS NULL)", "library").
 		Scan(ctx)
-	if err == nil {
-		return existing, true, nil
-	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return existing, false, nil
 	}
-	return existing, false, huma.Error500InternalServerError("failed to check duplicate media")
+	if err != nil {
+		return existing, false, huma.Error500InternalServerError("failed to check duplicate media")
+	}
+	key := filepath.Base(existing.FilePath)
+	err = mediastore.CheckObject(ctx, h.storage, key)
+	if errors.Is(err, fs.ErrNotExist) {
+		err = h.restoreMissingObject(ctx, existing, upload, content)
+	}
+	if err != nil {
+		return existing, false, huma.Error503ServiceUnavailable("OpenPost couldn’t access the file. Try uploading it again.")
+	}
+	reanalyze := existing.ProcessingStatus == mediaFailedStatus && mediaanalysis.IsTimeBased(existing.MimeType) && h.video != nil
+	if err := retainUpload(ctx, h.db, &existing, upload.RetentionClass, reanalyze); err != nil {
+		return existing, false, err
+	}
+	if reanalyze {
+		h.enqueueVideoAnalysis(ctx, existing.ID)
+	}
+	return existing, true, nil
+}
+
+// Only server-verified uploads reach this path. Repair the original key before
+// retiring the duplicate so existing posts and signed links still work.
+func (h *MediaHandler) restoreMissingObject(ctx context.Context, existing, upload models.MediaAttachment, content []byte) error {
+	var source io.Reader = bytes.NewReader(content)
+	if len(content) == 0 {
+		file, err := h.storage.Open(ctx, filepath.Base(upload.FilePath))
+		if err != nil {
+			return err
+		}
+		defer file.Close()
+		source = &repairReader{source: io.LimitReader(file, upload.Size+1), digest: sha256.New(), expected: existing.FileHash}
+	}
+	_, err := mediastore.SaveWithContentType(ctx, h.storage, filepath.Base(existing.FilePath), source, existing.MimeType)
+	return err
+}
+
+// A large object may have changed since inspection. Fail the storage write
+// before it commits if this stream differs from the original attachment.
+type repairReader struct {
+	source   io.Reader
+	digest   hash.Hash
+	expected string
+}
+
+func (r *repairReader) Read(p []byte) (int, error) {
+	n, err := r.source.Read(p)
+	_, _ = r.digest.Write(p[:n])
+	if err == io.EOF && hex.EncodeToString(r.digest.Sum(nil)) != r.expected {
+		return 0, errors.New("uploaded media changed after verification")
+	}
+	return n, err
 }
 
 // directUploadImageMetadata measures an uploaded image. A ready image with
@@ -821,7 +845,7 @@ func (h *MediaHandler) finalizeDirectMediaUploadRecord(ctx context.Context, medi
 		res, err := tx.NewUpdate().
 			Model(&media).
 			Column("mime_type", "processing_status", "processing_progress", "size", "file_hash", "width", "height", "duration_ms", "frame_rate", "thumbnails", "dominant_type", "aspect_ratio", "analysis_status", "analysis_error", "thumbnail_object_key", "public_url_ready", "public_url_checked_at", "public_url_status", "public_url_error").
-			Where("id = ? AND workspace_id = ? AND file_hash LIKE ? AND processing_status IN (?, ?)", media.ID, media.WorkspaceID, "pending:%", mediaProcessingStatus, mediaUploadingStatus).
+			Where("id = ? AND workspace_id = ? AND file_hash LIKE ? AND processing_status = ?", media.ID, media.WorkspaceID, "pending:%", mediaProcessingStatus).
 			Exec(ctx)
 		if err != nil {
 			return err
@@ -868,7 +892,9 @@ func (h *MediaHandler) uploadMediaSessionContent(c echo.Context) error {
 	if h.storage == nil || media.StorageType != h.storage.Driver() {
 		return writeProblem(c, http.StatusBadRequest, "", "media upload session does not use this instance's storage")
 	}
-	if media.ProcessingStatus != mediaProcessingStatus {
+	// Finalized videos also use "processing" while awaiting analysis.
+	// Only a pending reservation may accept bytes or clean up a failed PUT.
+	if media.ProcessingStatus != mediaProcessingStatus || !strings.HasPrefix(media.FileHash, "pending:") {
 		return writeProblem(c, http.StatusBadRequest, "", "This upload already finished or expired. Start the upload again.")
 	}
 	if media.MultipartUploadID != "" {
@@ -890,7 +916,7 @@ func (h *MediaHandler) uploadMediaSessionContent(c echo.Context) error {
 	claimResult, err := h.db.NewUpdate().
 		Model(&media).
 		Set("processing_status = ?", mediaUploadingStatus).
-		Where("id = ? AND processing_status = ?", media.ID, mediaProcessingStatus).
+		Where("id = ? AND file_hash = ? AND processing_status = ?", media.ID, media.FileHash, mediaProcessingStatus).
 		Exec(ctx)
 	if err != nil {
 		return writeProblem(c, http.StatusInternalServerError, "", "failed to claim media upload session")
@@ -903,24 +929,30 @@ func (h *MediaHandler) uploadMediaSessionContent(c echo.Context) error {
 	cleanupFailedUpload := func() error {
 		cleanupCtx, cancelCleanup := context.WithTimeout(context.WithoutCancel(ctx), mediaUploadCleanupTimeout)
 		defer cancelCleanup()
-		result, err := h.db.NewUpdate().
-			Model((*models.MediaAttachment)(nil)).
-			Set("processing_status = ?", mediaProcessingStatus).
-			Where("id = ? AND processing_status = ?", media.ID, mediaUploadingStatus).
-			Exec(cleanupCtx)
-		if err != nil {
-			return err
-		}
-		updated, err := result.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if updated != 1 {
-			return fmt.Errorf("reset media upload session updated %d rows", updated)
-		}
-		deleteCtx, cancelDelete := context.WithTimeout(cleanupCtx, mediaUploadDeleteTimeout)
-		defer cancelDelete()
-		return h.storage.Delete(deleteCtx, objectKey)
+		// Hold the claim until the delete finishes. A retry must not be able
+		// to save a replacement that this request then removes.
+		var deleteErr error
+		err := h.db.RunInTx(cleanupCtx, nil, func(ctx context.Context, tx bun.Tx) error {
+			result, err := tx.NewUpdate().Model((*models.MediaAttachment)(nil)).
+				Set("processing_status = ?", mediaProcessingStatus).
+				Where("id = ? AND file_hash = ? AND processing_status = ?", media.ID, media.FileHash, mediaUploadingStatus).
+				Exec(ctx)
+			if err != nil {
+				return err
+			}
+			updated, err := result.RowsAffected()
+			if err != nil {
+				return err
+			}
+			if updated != 1 {
+				return fmt.Errorf("reset media upload session updated %d rows", updated)
+			}
+			deleteCtx, cancelDelete := context.WithTimeout(ctx, mediaUploadDeleteTimeout)
+			defer cancelDelete()
+			deleteErr = h.storage.Delete(deleteCtx, objectKey)
+			return nil
+		})
+		return errors.Join(err, deleteErr)
 	}
 
 	counter := &countingReader{
@@ -948,7 +980,7 @@ func (h *MediaHandler) uploadMediaSessionContent(c echo.Context) error {
 	updateResult, err := h.db.NewUpdate().
 		Model(&media).
 		Set("file_path = ?, processing_status = ?", savedPath, mediaProcessingStatus).
-		Where("id = ? AND processing_status = ?", media.ID, mediaUploadingStatus).
+		Where("id = ? AND file_hash = ? AND processing_status = ?", media.ID, media.FileHash, mediaUploadingStatus).
 		Exec(c.Request().Context())
 	if err != nil {
 		if cleanupErr := cleanupFailedUpload(); cleanupErr != nil {

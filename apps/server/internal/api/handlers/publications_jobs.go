@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/lifecycle"
+	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/providerwrite"
@@ -369,6 +370,9 @@ func (h *PublicationHandler) replacePublicationJobsTx(
 	}
 	var publication models.Publication
 	if err := tx.NewSelect().Model(&publication).Where("id = ?", publicationID).Scan(ctx); err != nil {
+		return "", err
+	}
+	if err := medialifecycle.KeepPublicationMedia(ctx, tx, &publication); err != nil {
 		return "", err
 	}
 	actor := publicationAuthorizationActor(ctx, publication.CreatedByID)

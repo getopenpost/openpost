@@ -593,3 +593,20 @@ func TestDecisionAIConfigPrecedenceAndHostedPrivacyGate(t *testing.T) {
 	cloud.DecisionAIRequireZDR = false
 	require.NoError(t, cloud.ValidateRuntime())
 }
+
+func TestSelfHostedFeedbackDefaults(t *testing.T) {
+	cfg := Load()
+	require.True(t, cfg.FeedbackEnabled)
+	require.Empty(t, cfg.FeedbackDestinationURL)
+	require.NoError(t, cfg.ValidateManagedRuntimeSettings())
+	cfg.FeedbackRecipient = "My team"
+	// Older installations could save partial settings while feedback was off.
+	require.NoError(t, cfg.ValidateManagedSettings())
+	require.ErrorContains(t, cfg.ValidateManagedRuntimeSettings(), "OPENPOST_FEEDBACK_DESTINATION_URL")
+	cfg.FeedbackDestinationURL = "http://example.test/feedback"
+	require.ErrorContains(t, cfg.ValidateManagedRuntimeSettings(), "HTTPS")
+	cfg.FeedbackDestinationURL = "https://example.test/feedback"
+	require.NoError(t, cfg.ValidateManagedRuntimeSettings())
+	t.Setenv("OPENPOST_FEEDBACK_ENABLED", "false")
+	require.False(t, Load().FeedbackEnabled)
+}

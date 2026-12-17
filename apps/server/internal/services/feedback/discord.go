@@ -36,6 +36,10 @@ type discordEmbedField struct {
 }
 
 func (d *DiscordDestination) Deliver(ctx context.Context, report Report) error {
+	source := discordEmbedField{Name: "User", Value: report.UserID, Inline: true}
+	if report.UserID == "" {
+		source = discordEmbedField{Name: "Source", Value: "Self-hosted", Inline: true}
+	}
 	payload := discordWebhookPayload{
 		Username: "OpenPost feedback",
 		Embeds: []discordEmbed{{
@@ -43,7 +47,7 @@ func (d *DiscordDestination) Deliver(ctx context.Context, report Report) error {
 			Description: report.Message,
 			Fields: []discordEmbedField{
 				{Name: "OpenPost version", Value: report.AppVersion, Inline: true},
-				{Name: "User", Value: report.UserID, Inline: true},
+				source,
 				{Name: "Received", Value: report.CreatedAt, Inline: true},
 			},
 		}},

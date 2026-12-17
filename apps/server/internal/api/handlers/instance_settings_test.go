@@ -92,10 +92,13 @@ func TestInstanceSettingsAdminListsAndSavesRedactedSettings(t *testing.T) {
 		{"key": "OPENPOST_EMAIL_FROM", "value": "OpenPost <hello@example.com>"},
 		{"key": "OPENPOST_RESEND_API_KEY", "value": "re_private"},
 		{"key": "FAL_KEY", "value": "fal_private"},
+		{"key": "OPENPOST_FEEDBACK_RECIPIENT", "value": "My team"},
+		{"key": "OPENPOST_FEEDBACK_DESTINATION_URL", "value": "https://example.test/hook_private"},
 	}})
 	require.Equal(t, http.StatusOK, save.Code, save.Body.String())
 	require.NotContains(t, save.Body.String(), "re_private")
 	require.NotContains(t, save.Body.String(), "fal_private")
+	require.NotContains(t, save.Body.String(), "hook_private")
 	var saved InstanceSettingsResponse
 	require.NoError(t, json.Unmarshal(save.Body.Bytes(), &saved))
 	require.True(t, saved.RequiresRestart)

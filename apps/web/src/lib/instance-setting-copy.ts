@@ -212,15 +212,16 @@ const portugueseCopyDefinitions = {
 	},
 	OPENPOST_FEEDBACK_ENABLED: {
 		label: 'Comentários na aplicação',
-		description: 'Mostra a ação de comentários e envia as submissões para o destino configurado.'
+		description: 'Por predefinição, a equipa do OpenPost recebe os comentários no Discord.'
 	},
 	OPENPOST_FEEDBACK_DESTINATION_URL: {
 		label: 'Destino dos comentários',
-		description: 'Webhook ou formulário que recebe os comentários enviados.'
+		description:
+			'Para receber os comentários em vez da equipa do OpenPost, indique um webhook HTTPS compatível com o Discord e o nome do destinatário.'
 	},
 	OPENPOST_FEEDBACK_RECIPIENT: {
 		label: 'Destinatário dos comentários',
-		description: 'Identificador opcional do destinatário enviado com os comentários.'
+		description: 'Nome apresentado antes do envio. É obrigatório se configurar um webhook.'
 	},
 	OPENPOST_FEEDBACK_SUPPORT_URL: {
 		label: 'Ligação de suporte',

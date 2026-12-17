@@ -8,7 +8,7 @@ import {
 	plainText,
 	presentRelease,
 	readsPlain
-} from './release-items';
+} from '@openpost/changelog/release-items';
 
 describe('parseInline', () => {
 	it('reads bold, code and links', () => {

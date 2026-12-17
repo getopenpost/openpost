@@ -43,6 +43,11 @@
 				"$TURBO_ROOT$/scripts/asset-surfaces.ts",
 				"$TURBO_ROOT$/scripts/sync-assets.mjs",
 				"$TURBO_ROOT$/scripts/frontend-vite-build.mjs",
+				"$TURBO_ROOT$/CHANGELOG.md",
+				"$TURBO_ROOT$/changes/*.md",
+				"$TURBO_ROOT$/packages/changelog/src/**",
+				"$TURBO_ROOT$/scripts/changelog-fragments.mjs",
+				"$TURBO_ROOT$/scripts/release-highlights.ts",
 				"$TURBO_ROOT$/scripts/generate-app-route-manifest.mjs",
 				"$TURBO_ROOT$/scripts/precompress-static.mjs",
 				"$TURBO_ROOT$/scripts/posthog-source-maps.ts"

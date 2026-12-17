@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { parseChangelog } from "../../packages/changelog/src/index.js";
-import { plainText, presentRelease } from "../../apps/marketing/src/routes/changelog/release-items";
+import { plainText, presentRelease } from "../../packages/changelog/src/release-items";
 import { dismissTelemetryConsent } from "./helpers";
 
 test.describe("marketing", () => {

@@ -1,13 +1,6 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-
 import { prepareReleaseChangelog, releaseNotesForTag } from "../packages/changelog/src/index.js";
 import { publishedStableReleaseTag } from "./published-release-tag.mjs";
-import {
-  changelogFragmentEntries,
-  mergeFragmentGroupsIntoChangelog,
-  parseChangelogFragment,
-} from "./changelog-fragments.mjs";
+import { readReleaseChangelog } from "./changelog-fragments.mjs";
 
 const tag = process.argv[2];
 if (!tag) {
@@ -20,24 +13,7 @@ if (!tag) {
 // in memory, so tagging needs no changelog commit. The post-publish
 // recorder reuses the same merge, which keeps the published notes and the
 // recorded CHANGELOG section identical.
-const changelogPath = resolve("CHANGELOG.md");
-const changesDirectory = resolve("changes");
-const current = readFileSync(changelogPath, "utf8");
-
-const byGroup = new Map();
-for (const entry of changelogFragmentEntries(changesDirectory)) {
-  const groups = parseChangelogFragment(
-    entry,
-    readFileSync(resolve(changesDirectory, entry), "utf8"),
-  );
-  for (const [group, items] of groups) {
-    const merged = byGroup.get(group) ?? [];
-    merged.push(...items);
-    byGroup.set(group, merged);
-  }
-}
-
-const merged = mergeFragmentGroupsIntoChangelog(current, byGroup);
+const merged = readReleaseChangelog(process.cwd());
 const releaseDate = new Date().toISOString().slice(0, 10);
 let publishedTag = "";
 try {

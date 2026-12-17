@@ -646,6 +646,18 @@
       "source_refs": ["apps/docs/components/providers.tsx"]
     },
     {
+      "id": "local-release-seen",
+      "technology": "localStorage",
+      "owner": "OpenPost application shell",
+      "identifier_kind": "prefix",
+      "identifier": "openpost-release-seen:",
+      "purpose": "Remembers the last release you opened or dismissed so the update reminder stays hidden until the next version.",
+      "scope": "Per account and application origin in this browser.",
+      "duration": "Until a newer version replaces it or browser site data is cleared.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/stores/releases.svelte.ts"]
+    },
+    {
       "id": "local-current-workspace",
       "technology": "localStorage",
       "owner": "OpenPost application shell",

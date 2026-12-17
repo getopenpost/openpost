@@ -1,15 +1,19 @@
-import { readdirSync } from "node:fs";
+import { resolve } from "node:path";
+import { readFileSync, readdirSync } from "node:fs";
 
 const fragmentPattern = /^.+\.md$/u;
 const groupPattern = /^### (.+)$/u;
 const itemPattern = /^-\s+(.+)$/u;
 
+/** @param {string} changesDirectory */
 export function changelogFragmentEntries(changesDirectory) {
   return readdirSync(changesDirectory)
     .filter((name) => name !== "README.md" && fragmentPattern.test(name))
     .sort();
 }
 
+/** @param {string} entry
+ * @param {string} content */
 export function parseChangelogFragment(entry, content) {
   const groups = new Map();
   let currentGroup = null;
@@ -56,6 +60,8 @@ export function parseChangelogFragment(entry, content) {
 // Unreleased items in their group; brand-new groups append after the body.
 // Both the release-notes builder and the post-publish recorder use this so
 // the published notes and the recorded CHANGELOG section always agree.
+/** @param {string} changelog
+ * @param {Map<string, string[]>} byGroup */
 export function mergeFragmentGroupsIntoChangelog(changelog, byGroup) {
   const source = String(changelog);
   const marker = "## [Unreleased]";
@@ -100,4 +106,26 @@ export function mergeFragmentGroupsIntoChangelog(changelog, byGroup) {
     body = body.trim().length > 0 ? `${body.trimEnd()}\n\n${block}\n` : `\n\n${block}\n`;
   }
   return `${before}${body}${after}`;
+}
+
+/** @param {string} root */
+export function readReleaseChangelog(root) {
+  const changelogPath = resolve(root, "CHANGELOG.md");
+  const changesDirectory = resolve(root, "changes");
+  const current = readFileSync(changelogPath, "utf8");
+
+  const byGroup = new Map();
+  for (const entry of changelogFragmentEntries(changesDirectory)) {
+    const groups = parseChangelogFragment(
+      entry,
+      readFileSync(resolve(changesDirectory, entry), "utf8"),
+    );
+    for (const [group, items] of groups) {
+      const merged = byGroup.get(group) ?? [];
+      merged.push(...items);
+      byGroup.set(group, merged);
+    }
+  }
+
+  return mergeFragmentGroupsIntoChangelog(current, byGroup);
 }

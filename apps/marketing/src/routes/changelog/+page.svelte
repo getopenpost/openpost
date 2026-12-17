@@ -7,7 +7,7 @@
 	import { resolve } from '$app/paths';
 	import { githubUrl } from '../_marketing';
 	import PaceChart from './PaceChart.svelte';
-	import type { Group, Inline, ReleaseView } from './release-items';
+	import type { Group, Inline, ReleaseView } from '@openpost/changelog/release-items';
 
 	type ChangelogPageData = {
 		sections: Array<

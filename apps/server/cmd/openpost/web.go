@@ -200,6 +200,9 @@ func writeHTMLStatusResponse(c echo.Context, data []byte, managedEdition bool, s
 	if managedEdition {
 		data = renderManagedEditionMetadata(data, normalizedRequestPath(c.Request().URL))
 	}
+	// The frontend artifact is built before tagging. Use the version of the
+	// serving binary so cached pages never announce a different release.
+	data = bytes.Replace(data, []byte("<head>"), []byte(`<head><meta name="openpost-version" content="`+html.EscapeString(version)+`">`), 1)
 	data, contentEncoding, err := compressHTML(data, c.Request().Header.Get("Accept-Encoding"))
 	if err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to compress application HTML")

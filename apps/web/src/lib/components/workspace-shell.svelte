@@ -7,6 +7,10 @@
 	import MobileWorkspaceSwitcher from './mobile-workspace-switcher.svelte';
 	import BillingRecoveryNotice from './billing-recovery-notice.svelte';
 	import DayPostsModal from './day-posts-modal.svelte';
+	import ReleaseNotice from './release-notice.svelte';
+	import ReleaseDialog from './release-dialog.svelte';
+	import { auth } from '#lib/stores/auth.ts';
+	import { releases } from '#lib/stores/releases.svelte.ts';
 	import FeedbackDialog from './feedback-dialog.svelte';
 	import PersonalPreferencesDialog from './personal-preferences-dialog.svelte';
 	import IdeateHost from './post-builder/ideate-host.svelte';
@@ -20,6 +24,7 @@
 	const confined = $derived(isConfinedApprover(workspaceCtx.currentWorkspace));
 
 	$effect(() => trackOnScreenKeyboard());
+	$effect(() => releases.watch($auth.user?.id));
 
 	$effect(() => {
 		const workspaceId = workspaceCtx.currentWorkspace?.id ?? '';
@@ -55,6 +60,7 @@
 			<MobileWorkspaceSwitcher />
 			<NotificationBell />
 		</div>
+		<ReleaseNotice mobile />
 		{#if !confined}
 			<BillingRecoveryNotice workspaceID={workspaceCtx.currentWorkspace?.id ?? ''} />
 		{/if}
@@ -64,6 +70,7 @@
 		<MobileBottomNav />
 		<DayPostsModal />
 		<FeedbackDialog />
+		<ReleaseDialog />
 		<PersonalPreferencesDialog />
 		{#if !confined}<IdeateHost />{/if}
 	</Sidebar.Inset>

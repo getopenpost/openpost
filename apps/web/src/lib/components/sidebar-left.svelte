@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ReleaseNotice from './release-notice.svelte';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { sidebarPreferences } from '#lib/stores/sidebar-preferences.svelte.ts';
 	import { publicationView } from '#lib/stores/publication-view.svelte.ts';
@@ -408,6 +409,7 @@
 
 	<Sidebar.Footer class="p-2" data-testid="sidebar-workspace-footer">
 		{@render navigationList(footerItems, 'sidebar-footer-navigation')}
+		<ReleaseNotice collapsed={sidebar.state === 'collapsed'} />
 		<Sidebar.Menu data-testid="sidebar-secondary-navigation">
 			<Sidebar.MenuItem>
 				<DropdownMenu.Root bind:open={profileMenuOpen}>

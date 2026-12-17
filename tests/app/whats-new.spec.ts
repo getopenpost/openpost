@@ -47,10 +47,13 @@ test("release highlights follow the installed version and can be reopened after 
   await expect(dialog).toContainText(version);
   await expect(dialog.getByRole("listitem").first()).toBeVisible();
   await page.setViewportSize({ width: 320, height: 585 });
-  await expect(dialog.getByRole("link", { name: "Full changelog" })).toBeInViewport();
+  const changelog = dialog.getByRole("link");
+  await expect(changelog).toBeInViewport();
+  await expect(changelog).toHaveAttribute("href", `https://openpo.st/changelog#v${version}`);
   await page.setViewportSize({ width: 1220, height: 820 });
   await dialog.getByRole("button", { name: "Previous release" }).click();
   await expect(dialog).toContainText(versions[1]);
+  await expect(changelog).toHaveAttribute("href", `https://openpo.st/changelog#v${versions[1]}`);
   await page.keyboard.press("Escape");
   await expect(notice).toHaveCount(0);
   await page.getByTestId("profile-menu-trigger").click();

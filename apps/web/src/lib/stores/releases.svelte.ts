@@ -17,8 +17,8 @@ function newer(version: string, previous: string) {
 // recorded tag must never display changes intended for a later version.
 const history = published.filter((release) => !installed || !newer(release.version, installed));
 if (installed && history[0]?.version !== installed) {
-	const groups = newer(installed, published[0].version) ? pending.groups : [];
-	history.unshift({ version: installed, date: '', groups });
+	const notes = newer(installed, published[0].version) ? pending : { groups: [], total: 0 };
+	history.unshift({ ...notes, version: installed, date: '' });
 }
 
 class Releases {

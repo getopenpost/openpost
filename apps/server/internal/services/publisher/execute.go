@@ -152,7 +152,7 @@ func (s *Service) executeThreadPlan(ctx context.Context, plan *deliveryPlan, pro
 func (s *Service) finishRendition(ctx context.Context, plan *deliveryPlan, rootExternalID, rootExternalURL, lastOperationID string) error {
 	publication, rendition := plan.publication, plan.rendition
 	publishedAt := time.Now().UTC()
-	if err := s.completeRendition(ctx, publication, rendition, rootExternalID, rootExternalURL, publishedAt); err != nil {
+	if err := s.completeRendition(ctx, plan, rootExternalID, rootExternalURL, publishedAt); err != nil {
 		return err
 	}
 	var properties map[string]any
@@ -163,7 +163,7 @@ func (s *Service) finishRendition(ctx context.Context, plan *deliveryPlan, rootE
 	}
 	s.captureRenditionEvent(ctx, telemetry.EventRenditionPublished, publication, rendition, properties, rendition.ID, publishedAt)
 	s.scheduleReposts(ctx, rendition.ID)
-	s.publishFirstCommentBestEffort(ctx, plan.deliveryTarget, rootExternalID, firstCommentSettingsForSegments(plan.baseSettings, plan.segments))
+	s.publishFirstCommentBestEffort(ctx, plan, rootExternalID)
 	return nil
 }
 

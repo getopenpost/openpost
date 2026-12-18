@@ -54,7 +54,8 @@ func (t *deliveryTarget) writeScope(subject, operation string) providerWriteScop
 // plan, so a thread never stops half-published on a predictable failure.
 type deliveryPlan struct {
 	*deliveryTarget
-	segments []preparedSegment
+	segments     []preparedSegment
+	firstComment *models.RenditionSegment
 	// destinationMedia is every attachment of the rendition, including those
 	// of segments already published, so a retried thread keeps the shape its
 	// settings were validated against.
@@ -261,6 +262,9 @@ func (s *Service) buildDeliveryPlan(
 		return validatePublishingTarget(ctx, target.provider, token, target.account.AccountID, plan.baseSettings)
 	}); err != nil {
 		return nil, err
+	}
+	if _, ok := target.provider.(platform.FirstCommentPoster); ok {
+		rows, plan.firstComment = platform.SplitFirstComment(rendition.Platform, rows)
 	}
 	if err := s.prepareSegments(ctx, plan, rows); err != nil {
 		return nil, err

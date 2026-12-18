@@ -42,6 +42,7 @@ func TestStartConnection(t *testing.T) {
 						want["loginMethod"] = tt.method
 					}
 				case "whatsapp":
+					delete(want, "hostedSelection")
 					want["signup"] = "hosted"
 				}
 				require.Equal(t, want, body)

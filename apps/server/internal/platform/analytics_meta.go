@@ -23,17 +23,17 @@ var metaInsightMetricByName = map[string]string{
 	"reach":                              MetricReach,
 	"post_total_media_view_unique":       MetricReach,
 	"page_story_impressions_by_story_id_unique": MetricReach,
-	"likes":                     MetricLikes,
-	"post_reactions_like_total": MetricLikes,
-	"comments":                  MetricComments,
-	"replies":                   MetricComments,
-	"pages_fb_story_replies":    MetricComments,
-	"reposts":                   MetricReposts,
-	"quotes":                    MetricQuotes,
-	"shares":                    MetricShares,
-	"pages_fb_story_shares":     MetricShares,
-	"saved":                     MetricSaves,
-	"post_clicks":               MetricClicks,
+	"likes":                   MetricLikes,
+	"post_impressions_unique": MetricReach,
+	"comments":                MetricComments,
+	"replies":                 MetricComments,
+	"pages_fb_story_replies":  MetricComments,
+	"reposts":                 MetricReposts,
+	"quotes":                  MetricQuotes,
+	"shares":                  MetricShares,
+	"pages_fb_story_shares":   MetricShares,
+	"saved":                   MetricSaves,
+	"post_clicks":             MetricClicks,
 	"pages_fb_story_thread_lightweight_reactions": MetricReactions,
 	"post_video_likes_by_reaction_type":           MetricReactions,
 	"story_interaction":                           MetricEngagements,
@@ -41,10 +41,23 @@ var metaInsightMetricByName = map[string]string{
 }
 
 func (f *FacebookAdapter) AnalyticsSupport() AnalyticsSupport {
-	return AnalyticsSupport{
-		Account: true,
-		Content: true,
+	notice := "Ask your administrator to enable Facebook Page insights for visibility and reach, then reconnect the Page."
+	if f.requestInsights {
+		notice = "Reconnect the Page and grant read_insights to see visibility and reach."
 	}
+	return AnalyticsSupport{
+		Account:               true,
+		Content:               true,
+		ContentOptionalScopes: []string{facebookInsightsScope},
+		ContentScopeNotice:    notice,
+	}
+}
+
+func (f *FacebookAdapter) AnalyticsFailureMessage(status AnalyticsStatus, code string) string {
+	if status == AnalyticsStatusPermissionRequired && code == facebookInsightsScope {
+		return f.AnalyticsSupport().ContentScopeNotice
+	}
+	return ""
 }
 
 func (f *FacebookAdapter) FetchAccountAnalytics(ctx context.Context, accessToken string, input AccountAnalyticsRequest) (AnalyticsValues, error) {
@@ -73,6 +86,7 @@ func (f *FacebookAdapter) FetchAccountAnalytics(ctx context.Context, accessToken
 }
 
 func (f *FacebookAdapter) FetchContentAnalytics(ctx context.Context, accessToken string, input ContentAnalyticsRequest) (AnalyticsValues, error) {
+	canReadInsights := len(MissingAnalyticsScopes(strings.Join(input.GrantedScopes, " "), f.AnalyticsSupport().ContentOptionalScopes)) == 0
 	total := AnalyticsValues{}
 	for _, externalID := range uniqueNonEmpty(input.ExternalIDs) {
 		edge, metrics, feedPost := facebookContentInsightRequest(input, externalID)
@@ -80,6 +94,11 @@ func (f *FacebookAdapter) FetchContentAnalytics(ctx context.Context, accessToken
 			if err := f.fetchFacebookFeedEngagement(ctx, accessToken, externalID, total); err != nil {
 				return nil, err
 			}
+			if !canReadInsights {
+				continue
+			}
+		} else if !canReadInsights {
+			return nil, NewAnalyticsError(AnalyticsStatusPermissionRequired, facebookInsightsScope)
 		}
 		response, err := fetchMetaInsightsWithPeriod(ctx, f.graphURL(externalID+"/"+edge), accessToken, metrics, "lifetime")
 		if err != nil {
@@ -105,19 +124,17 @@ func facebookContentInsightRequest(input ContentAnalyticsRequest, externalID str
 		return "insights", []string{
 			"post_media_view",
 			"post_total_media_view_unique",
-			"post_reactions_like_total",
 			"post_clicks",
 		}, true
 	}
-	viewMetric := "fb_reels_total_plays"
+	metrics := []string{"post_video_likes_by_reaction_type", "post_video_social_actions"}
 	if input.Profile == "long_video" || input.OutputProfile == "facebook.video" {
-		viewMetric = "total_video_views"
+		// Unique three-second video views are not reach.
+		metrics = append(metrics, "total_video_views")
+	} else {
+		metrics = append(metrics, "fb_reels_total_plays", "post_impressions_unique")
 	}
-	return "video_insights", []string{
-		viewMetric,
-		"post_video_likes_by_reaction_type",
-		"post_video_social_actions",
-	}, false
+	return "video_insights", metrics, false
 }
 
 func (f *FacebookAdapter) fetchFacebookFeedEngagement(ctx context.Context, accessToken, externalID string, total AnalyticsValues) error {
@@ -147,7 +164,8 @@ func (f *FacebookAdapter) fetchFacebookFeedEngagement(ctx context.Context, acces
 	if err := json.Unmarshal(body, &response); err != nil {
 		return fmt.Errorf("decoding facebook content analytics: %w", err)
 	}
-	addOptionalMetric(total, MetricLikes, response.Reactions.Summary.TotalCount)
+	// Reactions already include likes. Requesting likes from insights as well inflates engagement.
+	addOptionalMetric(total, MetricReactions, response.Reactions.Summary.TotalCount)
 	addOptionalMetric(total, MetricComments, response.Comments.Summary.TotalCount)
 	addOptionalMetric(total, MetricShares, response.Shares.Count)
 	return nil

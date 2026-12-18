@@ -62,6 +62,9 @@ type AnalyticsSupport struct {
 	Content               bool
 	AccountRequiredScopes []string
 	ContentRequiredScopes []string
+	// Optional scopes unlock additional metrics without blocking collection.
+	ContentOptionalScopes []string
+	ContentScopeNotice    string
 	AccountUnavailable    string
 	ContentUnavailable    string
 }

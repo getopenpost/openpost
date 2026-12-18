@@ -85,6 +85,31 @@ func (f *fakeAnalyticsAdapter) FetchContentAnalytics(context.Context, string, pl
 	return f.content, f.contentErr
 }
 
+func TestFacebookOverviewReportsMissingInsightsAlongsideSyncedEngagement(t *testing.T) {
+	service := NewService(nil, staticTokenSource{})
+	account := models.SocialAccount{Platform: "facebook", GrantedScopes: "pages_read_engagement"}
+	state := models.AnalyticsSyncState{ID: "synced", Status: "ok", MetricsJSON: `{"followers":27}`}
+	for _, enabled := range []bool{false, true} {
+		adapters, _, err := platform.BuildAdapterRegistry([]platform.AppConfig{{Provider: "facebook", ClientID: "app"}}, platform.RegistryOptions{EnableFacebookInsights: enabled})
+		require.NoError(t, err)
+		service.SetProvider("facebook", adapters["facebook"])
+		overview := service.buildAccountOverview(account, state)
+		require.Equal(t, "ok", overview.Status)
+		require.Equal(t, int64(27), overview.Metrics[platform.MetricFollowers])
+		require.Equal(t, []string{"read_insights"}, overview.MissingContentScopes)
+		require.Contains(t, overview.ErrorMessage, "reach")
+		if enabled {
+			require.Contains(t, overview.ErrorMessage, "Reconnect")
+		} else {
+			require.Contains(t, overview.ErrorMessage, "administrator")
+		}
+	}
+	account.GrantedScopes += " read_insights"
+	overview := service.buildAccountOverview(account, state)
+	require.Empty(t, overview.MissingContentScopes)
+	require.Empty(t, overview.ErrorMessage)
+}
+
 func TestPinterestAnalyticsReadinessFailsClosedBeforeProviderCallAndPreservesHistory(t *testing.T) {
 	t.Parallel()
 	db := newAnalyticsTestDB(t)

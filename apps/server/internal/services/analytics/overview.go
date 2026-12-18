@@ -474,12 +474,14 @@ func (s *Service) buildAccountOverview(account models.SocialAccount, state model
 		MissingAccountScopes: []string{},
 		MissingContentScopes: []string{},
 	}
+	var support platform.AnalyticsSupport
 	adapter := s.analyticsAdapter(account)
 	if adapter == nil {
 		overview.Status = string(platform.AnalyticsStatusUnsupported)
 		overview.ErrorMessage = "Analytics are not available for this provider."
 	} else {
-		applyAnalyticsSupport(&overview, account, analyticsSupportForAccount(adapter, account))
+		support = analyticsSupportForAccount(adapter, account)
+		applyAnalyticsSupport(&overview, account, support)
 	}
 	if state.ID != "" {
 		overview.Status = state.Status
@@ -494,6 +496,13 @@ func (s *Service) buildAccountOverview(account models.SocialAccount, state model
 			platform.AnalyticsMetricSubjectAccount,
 			state.Platform,
 		)
+	}
+	// A successful account sync does not establish access to every content metric.
+	if len(overview.MissingContentScopes) == 0 && len(support.ContentOptionalScopes) > 0 {
+		overview.MissingContentScopes = platform.MissingAnalyticsScopes(account.GrantedScopes, support.ContentOptionalScopes)
+		if len(overview.MissingContentScopes) > 0 && overview.ErrorMessage == "" {
+			overview.ErrorMessage = support.ContentScopeNotice
+		}
 	}
 	return overview
 }

@@ -64,7 +64,9 @@ Direct messages, Comments and replies, and Analytics are optional and per connec
 
 ## Analytics
 
-Analytics is an optional feature per connected Facebook Page. It starts off for a new account. Enable it after connection or in Account details. OpenPost collects Page follower totals and published-post reactions, comments, and shares when enabled. It uses `pages_read_engagement`, keeps missing counters distinct from measured zero, and does not use deprecated Page impression metrics. Disabling Analytics stops future Facebook analytics collection without deleting stored metrics or revoking authorization.
+Turn on **Analytics** in **Account details** for each Page. OpenPost uses `pages_read_engagement` to collect follower totals and feed post reactions, comments and shares. Missing counters stay distinct from measured zero.
+
+For visibility and reach, [Meta's Page Insights API](https://developers.facebook.com/docs/graph-api/reference/insights/) also requires `read_insights`. After the Meta app has access, set `OPENPOST_ENABLE_FACEBOOK_INSIGHTS=true` and reload the server environment. Reconnect existing Pages with a user who can perform the `ANALYZE` task on each Page. Leave the setting off for apps without access to avoid sign-in failures.
 
 ## Troubleshooting
 

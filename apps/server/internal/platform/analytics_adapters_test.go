@@ -81,7 +81,7 @@ func TestAnalyticsAdaptersNormalizeProviderMetrics(t *testing.T) {
 	require.Equal(t, int64(100), account[MetricFollowers])
 	content, err = facebook.FetchContentAnalytics(ctx, "token", ContentAnalyticsRequest{ExternalIDs: []string{"page_post"}})
 	require.NoError(t, err)
-	require.Equal(t, int64(9), content[MetricLikes])
+	require.Equal(t, int64(9), content[MetricReactions])
 
 	instagram := NewInstagramAdapter("", "", "")
 	account, err = instagram.FetchAccountAnalytics(ctx, "token", AccountAnalyticsRequest{AccountID: "person"})
@@ -120,6 +120,81 @@ func TestAnalyticsAdaptersNormalizeProviderMetrics(t *testing.T) {
 
 	linkedin := NewLinkedInAdapter("", "", "", false)
 	require.False(t, linkedin.AnalyticsSupport().Content)
+}
+
+func TestFacebookAnalyticsPermissions(t *testing.T) {
+	app := AppConfig{Provider: "facebook", ClientID: "page-app"}
+	for _, enabled := range []bool{false, true} {
+		adapters, _, err := BuildAdapterRegistry([]AppConfig{app}, RegistryOptions{EnableFacebookInsights: enabled})
+		require.NoError(t, err)
+		authURL, _ := adapters["facebook"].GenerateAuthURL("state")
+		scopes := strings.Split(mustParseQuery(t, authURL).Get("scope"), ",")
+		require.Contains(t, scopes, "pages_read_engagement")
+		if enabled {
+			require.Contains(t, scopes, "read_insights")
+		} else {
+			require.NotContains(t, scopes, "read_insights")
+		}
+	}
+}
+
+func TestFacebookContentInsights(t *testing.T) {
+	t.Setenv("META_GRAPH_API_VERSION", "v25.0")
+	originalClient := httpClient
+	defer func() { httpClient = originalClient }()
+	facebook := NewFacebookAdapter("", "", "")
+	for _, tc := range []struct {
+		name, profile, id string
+		insights          bool
+		want              AnalyticsValues
+	}{
+		{"existing Page", "facebook.post", "123_456", false, AnalyticsValues{MetricReactions: 9, MetricComments: 4, MetricShares: 2}},
+		{"feed post", "facebook.post", "123_456", true, AnalyticsValues{MetricReactions: 9, MetricComments: 4, MetricShares: 2, MetricReach: 65, MetricImpressions: 98}},
+		{"photo", "facebook.photo", "123_789", true, AnalyticsValues{MetricReactions: 9, MetricComments: 4, MetricShares: 2, MetricReach: 65, MetricImpressions: 98}},
+		{"Reel without insights", "facebook.reel", "789", false, nil},
+		{"Reel", "facebook.reel", "789", true, AnalyticsValues{MetricViews: 80, MetricReach: 47}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var paths []string
+			httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				paths = append(paths, req.URL.Path)
+				switch req.URL.Path {
+				case "/v25.0/123_456", "/v25.0/123_789":
+					return jsonResponse(req, `{"reactions":{"summary":{"total_count":9}},"comments":{"summary":{"total_count":4}},"shares":{"count":2}}`), nil
+				case "/v25.0/123_456/insights", "/v25.0/123_789/insights", "/v25.0/789/video_insights":
+					require.Equal(t, "lifetime", req.URL.Query().Get("period"))
+					var values []string
+					for _, metric := range strings.Split(req.URL.Query().Get("metric"), ",") {
+						value, ok := map[string]int{"post_total_media_view_unique": 65, "post_media_view": 98, "post_reactions_like_total": 6, "fb_reels_total_plays": 80, "post_impressions_unique": 47}[metric]
+						if ok {
+							values = append(values, fmt.Sprintf(`{"name":%q,"values":[{"value":%d}]}`, metric, value))
+						}
+					}
+					return jsonResponse(req, `{"data":[`+strings.Join(values, ",")+`]}`), nil
+				default:
+					return nil, fmt.Errorf("unexpected path %s", req.URL.Path)
+				}
+			})}
+			scopes := []string{"pages_read_engagement"}
+			if tc.insights {
+				scopes = append(scopes, "read_insights")
+			}
+			got, err := facebook.FetchContentAnalytics(t.Context(), "page-token", ContentAnalyticsRequest{ExternalIDs: []string{tc.id}, OutputProfile: tc.profile, GrantedScopes: scopes})
+			if tc.want == nil {
+				var failure *AnalyticsError
+				require.ErrorAs(t, err, &failure)
+				require.Equal(t, AnalyticsStatusPermissionRequired, failure.Status)
+				require.Equal(t, "read_insights", failure.Code)
+				require.Empty(t, paths)
+				return
+			}
+			require.NoError(t, err)
+			if !tc.insights {
+				require.Equal(t, []string{"/v25.0/123_456"}, paths)
+			}
+			require.Equal(t, tc.want, got)
+		})
+	}
 }
 
 func TestXAnalyticsUsesPublicMetricsAndKeepsMetricKindsDistinct(t *testing.T) {

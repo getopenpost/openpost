@@ -180,6 +180,7 @@ type Config struct {
 	ThreadsClientSecret string
 	ThreadsRedirectURI  string
 
+	EnableFacebookInsights   bool
 	DisableTikTokDisplayAPI  bool
 	DisableTikTokDirectPost  bool
 	DisableTikTokInboxUpload bool
@@ -412,6 +413,7 @@ func Load() *Config {
 		ThreadsClientID:               getEnvWithFallbacks("THREADS_CLIENT_ID", ""),
 		ThreadsClientSecret:           getEnvWithFallbacks("THREADS_CLIENT_SECRET", ""),
 		ThreadsRedirectURI:            oauthRedirectFromFrontend("THREADS_REDIRECT_URI", "", frontendURL, "/api/v1/accounts/threads/callback"),
+		EnableFacebookInsights:        getEnvBoolWithAliases(false, "OPENPOST_ENABLE_FACEBOOK_INSIGHTS"),
 		DisableTikTokDisplayAPI:       getEnvBoolWithAliases(false, "OPENPOST_DISABLE_TIKTOK_DISPLAY_API"),
 		DisableTikTokDirectPost:       getEnvBoolWithAliases(false, "OPENPOST_DISABLE_TIKTOK_DIRECT_POST"),
 		DisableTikTokInboxUpload:      getEnvBoolWithAliases(false, "OPENPOST_DISABLE_TIKTOK_INBOX_UPLOAD"),

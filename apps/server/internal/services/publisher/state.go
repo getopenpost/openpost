@@ -132,7 +132,8 @@ func (s *Service) persistRenditionSegmentOutcome(ctx context.Context, segment *m
 
 // The published state and its durable event are one commit. Source consumers can
 // recover missed worker wakeups by reading the event after a process restart.
-func (s *Service) completeRendition(ctx context.Context, publication *models.Publication, rendition *models.Rendition, externalID, externalURL string, publishedAt time.Time) error {
+func (s *Service) completeRendition(ctx context.Context, plan *deliveryPlan, externalID, externalURL string, publishedAt time.Time) error {
+	publication, rendition := plan.publication, plan.rendition
 	err := s.fencedTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		if _, err := clearDeliveryError(tx.NewUpdate().Model((*models.Rendition)(nil)).
 			Set("status = ?", models.RenditionStatusPublished).
@@ -142,6 +143,11 @@ func (s *Service) completeRendition(ctx context.Context, publication *models.Pub
 			Where("id = ?", rendition.ID).
 			Exec(ctx); err != nil {
 			return fmt.Errorf("updating rendition status: %w", err)
+		}
+		if plan.firstComment != nil && plan.segments[0].published() {
+			if err := providerwrite.New(s.db).RestorePostDelivery(ctx, tx, rendition.ID, externalID, plan.segments[0].id, plan.firstComment.ID); err != nil {
+				return err
+			}
 		}
 		_, err := lifecycle.NewService(tx).Record(ctx, lifecycle.EventInput{WorkspaceID: publication.WorkspaceID, PublicationID: publication.ID, RenditionID: rendition.ID, Type: lifecycle.EventPublished, Status: lifecycle.StatusSucceeded, Message: "rendition published", CreatedAt: publishedAt, Metadata: map[string]any{"platform": rendition.Platform, "external_id": externalID, "external_url": externalURL}})
 		return err

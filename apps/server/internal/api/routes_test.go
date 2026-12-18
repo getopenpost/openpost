@@ -64,6 +64,15 @@ func TestVersionReportsRunningRevision(t *testing.T) {
 	require.Equal(t, "cloud", versionOut["edition"])
 }
 
+func TestHealthAcceptsHeadProbes(t *testing.T) {
+	t.Parallel()
+	e, _ := newSystemTestServer(nil, nil)
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodHead, "/api/v1/health", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Empty(t, rec.Body.Bytes())
+}
+
 func TestReadinessLifecycle(t *testing.T) {
 	t.Parallel()
 

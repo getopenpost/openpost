@@ -32,18 +32,19 @@ LABEL org.opencontainers.image.title="OpenPost" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${COMMIT}" \
       org.opencontainers.image.source="https://github.com/getopenpost/openpost" \
-      org.opencontainers.image.base.name="docker.io/library/alpine:3.24.4" \
-      org.opencontainers.image.base.digest="sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf"
+      org.opencontainers.image.base.name="docker.io/library/alpine:3.25.0" \
+      org.opencontainers.image.base.digest="sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc"
 
 # PostgreSQL 17 and its contrib extensions (citext, pg_trgm, unaccent) serve
 # the bundled database when OPENPOST_DATABASE_URL is unset. su-exec lets the
-# entrypoint drop root after fixing /data ownership.
+# entrypoint drop root after fixing /data ownership. Create the user before
+# removing BusyBox, which provides Alpine's adduser.
 RUN apk add --no-cache ca-certificates ffmpeg tzdata su-exec \
     postgresql17 postgresql17-contrib \
     'libcrypto3>=3.5.9-r2' 'libssl3>=3.5.9-r2' \
-    'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32'
-
-RUN adduser -D -u 1000 openpost
+    oils-for-unix-binsh coreutils findutils procps-ng wget grep sed gzip tar \
+    && adduser -D -u 1000 openpost \
+    && apk del --no-network busybox
 
 WORKDIR /app
 

@@ -690,6 +690,36 @@ func (s *Service) syncDeliveryTx(
 	if err := tx.NewSelect().Model(&attempt).Where("id = ?", attemptID).Scan(ctx); err != nil {
 		return err
 	}
+	return s.projectDelivery(ctx, tx, attempt, reconciled, "")
+}
+
+// RestorePostDelivery repairs the old two-publish representation on retry.
+// Only a rejected write for this comment may be superseded, and only by the
+// accepted receipt for this post. Keep both attempts in the history.
+func (s *Service) RestorePostDelivery(ctx context.Context, tx bun.Tx, renditionID, externalID, rootID, commentID string) error {
+	var root struct {
+		models.ProviderWriteAttempt
+		RejectedID string `bun:"rejected_id"`
+	}
+	err := tx.NewSelect().Model((*models.ProviderWriteAttempt)(nil)).
+		ColumnExpr("provider_write_attempt.*, rejected.id AS rejected_id").
+		Join("JOIN provider_deliveries AS d ON d.rendition_id = provider_write_attempt.rendition_id AND d.target_key = provider_write_attempt.target_key").
+		Join("JOIN provider_write_attempts AS rejected ON rejected.id = d.current_attempt_id").
+		Where("d.rendition_id = ? AND d.state = ?", renditionID, DeliveryRejected).
+		Where("rejected.operation_id = 'authorization:' || rejected.authorization_id || ?", ":"+commentID+":publish").
+		Where("provider_write_attempt.operation_id = 'authorization:' || provider_write_attempt.authorization_id || ?", ":"+rootID+":publish").
+		Where("provider_write_attempt.status = ? AND provider_write_attempt.external_id = ?", StatusAccepted, externalID).
+		Order("provider_write_attempt.created_at DESC").Limit(1).Scan(ctx, &root)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return s.projectDelivery(ctx, tx, root.ProviderWriteAttempt, false, root.RejectedID)
+}
+
+func (s *Service) projectDelivery(ctx context.Context, tx bun.Tx, attempt models.ProviderWriteAttempt, reconciled bool, rejectedID string) error {
 	if attempt.PublicationID == "" || attempt.RenditionID == "" {
 		return nil
 	}
@@ -743,13 +773,17 @@ func (s *Service) syncDeliveryTx(
 		Set("media_failure = EXCLUDED.media_failure").
 		Set("error_http_status = EXCLUDED.error_http_status").
 		Set("next_reconciliation_at = EXCLUDED.next_reconciliation_at").
-		Set("updated_at = EXCLUDED.updated_at").
-		Where(
+		Set("updated_at = EXCLUDED.updated_at")
+	if rejectedID != "" {
+		query = query.Where("provider_delivery.current_attempt_id = ? AND provider_delivery.state = ?", rejectedID, DeliveryRejected)
+	} else {
+		query = query.Where(
 			"? < EXCLUDED.current_attempt_created_at OR (? = EXCLUDED.current_attempt_created_at AND ? = EXCLUDED.current_attempt_id)",
 			bun.Ident(targetAlias+".current_attempt_created_at"),
 			bun.Ident(targetAlias+".current_attempt_created_at"),
 			bun.Ident(targetAlias+".current_attempt_id"),
 		)
+	}
 	if reconciled {
 		query = query.Set("last_reconciled_at = EXCLUDED.last_reconciled_at")
 	}

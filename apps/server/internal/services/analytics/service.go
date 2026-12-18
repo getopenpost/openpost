@@ -1004,6 +1004,7 @@ func (s *Service) renditionExternalIDs(ctx context.Context, rendition models.Ren
 		Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("list rendition analytics segments: %w", err)
 	}
+	segments, _ = platform.SplitFirstComment(rendition.Platform, segments)
 	for _, segment := range segments {
 		ids = append(ids, segment.ExternalID)
 	}

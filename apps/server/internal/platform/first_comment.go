@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/openpost/backend/internal/models"
 )
 
 // FirstCommentSettingKey is the pipeline setting shared by every provider
@@ -22,6 +24,16 @@ func SupportsFirstComment(provider string) bool {
 	default:
 		return false
 	}
+}
+
+// SplitFirstComment recognizes the composer's standalone follow-up. It
+// shares its source with the post, unlike the next post in a thread.
+// Callers supply segments in position order.
+func SplitFirstComment(provider string, rows []models.RenditionSegment) ([]models.RenditionSegment, *models.RenditionSegment) {
+	if len(rows) == 2 && rows[0].PublicationSegmentID != "" && rows[1].PublicationSegmentID == rows[0].PublicationSegmentID && SupportsFirstComment(provider) {
+		return rows[:1], &rows[1]
+	}
+	return rows, nil
 }
 
 // FirstCommentMessage extracts the configured follow-up comment. Empty means

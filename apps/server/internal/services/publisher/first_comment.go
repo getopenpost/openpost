@@ -6,6 +6,8 @@ import (
 	"log"
 	"strings"
 
+	"github.com/openpost/backend/internal/deliveryfailure"
+	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/providerwrite"
@@ -30,19 +32,34 @@ func firstCommentSettingsForSegments(destination map[string]interface{}, segment
 	return mergePublisherSettings(destination, settings)
 }
 
+func (plan *deliveryPlan) firstCommentMessage() string {
+	if comment := plan.firstComment; comment != nil {
+		if comment.Status == models.RenditionStatusPublished {
+			return ""
+		}
+		if comment.BodyOverride != nil {
+			return *comment.BodyOverride
+		}
+		return comment.Body
+	}
+	settings := firstCommentSettingsForSegments(plan.baseSettings, plan.segments)
+	return platform.FirstCommentMessage(plan.rendition.Platform, settings)
+}
+
 // publishFirstCommentBestEffort posts the configured first comment as a
 // post-success child operation. The parent rendition is already persisted as
 // published; a comment failure records its own outcome and never fails or
 // republishes the parent.
 func (s *Service) publishFirstCommentBestEffort(
 	ctx context.Context,
-	target *deliveryTarget,
+	plan *deliveryPlan,
 	externalID string,
-	settings map[string]interface{},
 ) {
+	target := plan.deliveryTarget
 	publication, rendition := target.publication, target.rendition
 	platformName := rendition.Platform
-	message := platform.FirstCommentMessage(platformName, settings)
+	comment := plan.firstComment
+	message := plan.firstCommentMessage()
 	if strings.TrimSpace(message) == "" || strings.TrimSpace(externalID) == "" {
 		return
 	}
@@ -68,13 +85,31 @@ func (s *Service) publishFirstCommentBestEffort(
 		return postErr
 	})
 	if err != nil {
-		log.Printf("[Publisher] first comment for rendition %s failed: %v", rendition.ID, err)
-		s.recordPublicationLifecycleEvent(ctx, publication.WorkspaceID, publication.ID, rendition.ID, lifecycle.EventModerationActionFailed, lifecycle.StatusFailed, "first comment publish failed", map[string]any{
+		failure := deliveryfailure.Classify(err).Named(platformName)
+		if comment != nil {
+			// A best-effort comment has no automatic retry job.
+			failure.Retryable = false
+			if saveErr := s.persistDeliveryFailure(ctx, (*models.RenditionSegment)(nil), comment.ID, failure); saveErr != nil {
+				log.Printf("[Publisher] recording first comment failure for %s: %v", rendition.ID, saveErr)
+			}
+		}
+		metadata := map[string]any{
 			"platform":     platformName,
 			"provider_key": platformName,
-			"error":        err.Error(),
-		})
+			"error_kind":   failure.Kind,
+			"error_code":   failure.Code,
+			"http_status":  failure.HTTPStatus,
+		}
+		if diagnostic := platform.ProviderErrorDiagnostic(err); diagnostic != "" {
+			log.Printf("[Publisher] First comment for rendition %s failed (%s)", rendition.ID, diagnostic)
+		}
+		s.recordPublicationLifecycleEvent(ctx, publication.WorkspaceID, publication.ID, rendition.ID, lifecycle.EventModerationActionFailed, lifecycle.StatusFailed, "first comment publish failed", metadata)
 		return
+	}
+	if comment != nil {
+		if saveErr := s.completeSegments(ctx, rendition.ID, []string{comment.ID}, commentID, "", false); saveErr != nil {
+			log.Printf("[Publisher] recording first comment for %s: %v", rendition.ID, saveErr)
+		}
 	}
 	s.recordPublicationLifecycleEvent(ctx, publication.WorkspaceID, publication.ID, rendition.ID, lifecycle.EventCommentActionSucceeded, lifecycle.StatusSucceeded, "first comment published", map[string]any{
 		"platform":            platformName,

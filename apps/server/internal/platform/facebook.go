@@ -31,10 +31,11 @@ var facebookVideoUploadPollDelay = 5 * time.Second
 var ErrNoFacebookPages = errors.New("facebook account has no manageable pages")
 
 type FacebookAdapter struct {
-	clientID     string
-	clientSecret string
-	redirectURI  string
-	graphVersion string
+	clientID        string
+	clientSecret    string
+	redirectURI     string
+	graphVersion    string
+	requestInsights bool
 }
 
 func NewFacebookAdapter(clientID, clientSecret, redirectURI string) *FacebookAdapter {
@@ -70,7 +71,7 @@ func (f *FacebookAdapter) GenerateAuthURL(state string) (string, map[string]stri
 	params.Set(oauthParamClientID, f.clientID)
 	params.Set(oauthParamRedirectURI, f.redirectURI)
 	params.Set("response_type", oauthResponseType)
-	params.Set("scope", strings.Join(facebookScopes(), ","))
+	params.Set("scope", strings.Join(f.facebookScopes(), ","))
 	params.Set("state", state)
 	params.Set("auth_type", "rerequest")
 	return facebookOAuthBaseURL + "/" + f.graphVersion + "/dialog/oauth?" + params.Encode(), nil
@@ -980,8 +981,10 @@ func facebookPublishedID(label string, respBody []byte) (string, error) {
 	return id, nil
 }
 
-func facebookScopes() []string {
-	return []string{
+const facebookInsightsScope = "read_insights"
+
+func (f *FacebookAdapter) facebookScopes() []string {
+	scopes := []string{
 		metaBusinessManagementScope,
 		"pages_show_list",
 		"pages_read_engagement",
@@ -991,6 +994,10 @@ func facebookScopes() []string {
 		"pages_manage_posts",
 		"pages_messaging",
 	}
+	if f.requestInsights {
+		scopes = append(scopes, facebookInsightsScope)
+	}
+	return scopes
 }
 
 func pendingFacebookVideo(stage, videoID string) PublishResult {

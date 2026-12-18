@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.20.0] - 2026-12-18
+
+### Fixed
+
+- Facebook Page analytics now show when visibility and reach need additional access, keep feed engagement available and count reactions once. Operators with Meta approval can set `OPENPOST_ENABLE_FACEBOOK_INSIGHTS=true` and reconnect Pages to grant `read_insights`.
+- A failed first comment no longer marks a live YouTube Short or Instagram Reel as failed. Retry an affected destination to reuse the published video and send the comment without uploading the video again. Analytics now exclude first comments.
+- WhatsApp Business sign-in now opens Meta’s number picker without requesting a second selection from Zernio.
+
+### Changed
+
+- The container uses Alpine’s Oils shell and standalone utilities in place of BusyBox. Update custom scripts that invoke BusyBox applets directly. The health endpoint now accepts HEAD probes from GNU Wget.
+
+### Added
+
+- Instance admins can choose which networks use a shared Zernio key in Settings or Docker Compose. Team members sign in directly from Accounts without setting up Zernio. Each workspace gets its own profile, and existing connections keep their credentials.
+- Open What’s new from your profile to see highlights and a link to every change in that release. A reminder appears when your OpenPost instance updates.
+
 ## [9.19.0] - 2026-12-17
 
 ### Added

@@ -11,6 +11,7 @@ import (
 // projection.
 type SocialAccount struct {
 	PublishingBackend      string `json:"publishing_backend,omitempty"`
+	ZernioManaged          bool   `json:"zernio_managed,omitempty"`
 	ID                     string `json:"id"`
 	Slug                   string `json:"slug"`
 	Platform               string `json:"platform"`

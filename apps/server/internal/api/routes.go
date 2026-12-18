@@ -595,6 +595,17 @@ func RegisterVersion(api huma.API, info BuildInfo) {
 }
 
 func RegisterHealth(api huma.API, db *bun.DB, readiness *Readiness, storage mediastore.BlobStorage) {
+	// GNU wget --spider probes with HEAD. Like GET, liveness stays up while draining.
+	huma.Register(api, huma.Operation{
+		OperationID:   "health-probe",
+		Method:        http.MethodHead,
+		Path:          "/health",
+		DefaultStatus: http.StatusOK,
+		Hidden:        true,
+	}, func(_ context.Context, _ *struct{}) (*struct{}, error) {
+		return nil, nil
+	})
+
 	huma.Register(api, huma.Operation{
 		OperationID: "health-check",
 		Method:      http.MethodGet,

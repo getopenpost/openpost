@@ -78,7 +78,7 @@ wait_for_probes "initial start"
   printf 'bundled PostgreSQL data is not owned by the openpost user\n' >&2
   exit 1
 }
-processes="$(docker exec "$container" ps -o user,comm)"
+processes="$(docker exec "$container" ps -A -o user,comm)"
 grep -Eq '^openpost +postgres$' <<<"$processes" && ! grep -E ' (openpost|postgres)$' <<<"$processes" | grep -vq '^openpost ' || {
   printf 'OpenPost or PostgreSQL runs as a user other than openpost\n' >&2
   printf '%s\n' "$processes" >&2

@@ -1789,7 +1789,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "self-hosting/integrations/zernio.mdx",
     "title": "Zernio",
-    "description": "Let members connect accounts on OpenPost Hosted or your own server without sharing the workspace API key.",
+    "description": "Set up social sign-in for every workspace or let a workspace admin bring a separate key.",
     "route": "/self-hosting/integrations/zernio",
     "agentRepresentation": {
       "membership": "ordinary"

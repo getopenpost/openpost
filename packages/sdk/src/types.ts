@@ -414,6 +414,7 @@ export interface PostEvent {
 export interface SocialAccount {
   id: string;
   publishing_backend?: string;
+  zernio_managed?: boolean;
   platform: string;
   slug?: string;
   account_id?: string;

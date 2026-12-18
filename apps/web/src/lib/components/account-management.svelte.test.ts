@@ -150,12 +150,14 @@ async function openNetwork({
 	authMode = 'oauth',
 	native = false,
 	available = true,
-	readiness = native ? 'healthy' : 'needs_configuration'
+	managed = false,
+	readiness = native || managed ? 'healthy' : 'needs_configuration'
 }: {
 	platform?: string;
 	authMode?: string;
 	native?: boolean;
 	available?: boolean;
+	managed?: boolean;
 	readiness?: string;
 } = {}) {
 	const workspace = { ...setupWorkspace(), can_edit: false };
@@ -174,10 +176,11 @@ async function openNetwork({
 				{
 					platform,
 					auth_mode: authMode,
-					status: native ? 'available' : readiness,
-					configured: native,
+					status: native || managed ? 'available' : readiness,
+					configured: native || managed,
 					configured_connection_modes: native ? ['instagram_login', 'oauth'] : [],
-					readiness: { state: readiness, connectable: native },
+					readiness: { state: readiness, connectable: native || managed },
+					zernio_managed: managed,
 					zernio_available: available
 				}
 			]
@@ -201,6 +204,51 @@ async function openNetwork({
 
 const viaZernio = () =>
 	page.getByRole('dialog').getByRole('button', { name: /Continue with Zernio/ });
+
+it.each(['tiktok', 'facebook', 'threads', 'slack', 'whatsapp'])(
+	'starts managed %s sign-in directly from Connect',
+	async (platform) => {
+		const url = 'https://login.example/sign-in';
+		const post = vi
+			.spyOn(client, 'POST')
+			.mockResolvedValue({ data: { auth_url: url }, response: new Response() });
+		const { workspace, onContinue } = await openNetwork({
+			platform,
+			managed: true,
+			authMode: 'zernio'
+		});
+		await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+		expect(post).toHaveBeenCalledWith(
+			'/accounts/zernio/connect',
+			expect.objectContaining({ body: { workspace_id: workspace.id, platform } })
+		);
+		await expect
+			.poll(() => onContinue.mock.calls)
+			.toEqual([[{ kind: 'external-oauth', url, workspaceID: workspace.id }]]);
+	}
+);
+
+it.each(['Instagram', 'Facebook'])('connects managed Instagram with %s Login', async (network) => {
+	const post = vi.spyOn(client, 'POST').mockResolvedValue({
+		data: { auth_url: 'https://login.example/sign-in' },
+		response: new Response()
+	});
+	const { workspace } = await openNetwork({ managed: true, authMode: 'zernio' });
+	const dialog = page.getByRole('dialog', { name: 'Connect Instagram' });
+	await expect.element(dialog).toBeVisible();
+	expect(dialog.element().textContent).not.toContain('Zernio');
+	await dialog.getByRole('button', { name: new RegExp(`Continue with ${network}`) }).click();
+	expect(post).toHaveBeenCalledWith(
+		'/accounts/zernio/connect',
+		expect.objectContaining({
+			body: {
+				workspace_id: workspace.id,
+				platform: 'instagram',
+				...(network === 'Facebook' && { login_method: 'facebook_login' })
+			}
+		})
+	);
+});
 
 it('keeps native Instagram sign-in options when Zernio is unavailable', async () => {
 	await openNetwork({ native: true, available: false });
@@ -344,7 +392,7 @@ it('rejects unsafe authorization URLs without reflecting provider data', async (
 	await viaZernio().click();
 	await expect
 		.element(page.getByTestId('provider-connection-error'))
-		.toHaveTextContent(/Couldn’t connect through Zernio/);
+		.toHaveTextContent(/Couldn’t connect this account/);
 	expect(document.body.textContent).not.toContain('secret');
 	expect(onContinue).not.toHaveBeenCalled();
 });
@@ -384,9 +432,9 @@ it('clears provider data before completing and opens the composer only with serv
 
 it.each([
 	['zernio_state=opaque&error=access_denied&error_description=private', /Connection cancelled/],
-	['connected=true&connectionId=private&account_id=fake', /Couldn’t connect through Zernio/],
-	['zernio_state=&connected=true&connectionId=private', /Couldn’t connect through Zernio/],
-	['zernio_state=opaque&zernio_state=private', /Couldn’t connect through Zernio/]
+	['connected=true&connectionId=private&account_id=fake', /Couldn’t connect this account/],
+	['zernio_state=&connected=true&connectionId=private', /Couldn’t connect this account/],
+	['zernio_state=opaque&zernio_state=private', /Couldn’t connect this account/]
 ] as const)(
 	'discards failed and ambiguous callbacks without posting %s',
 	async (query, message) => {
@@ -413,7 +461,7 @@ it('retries a pending connection and ignores the callback’s request for a new 
 			response: new Response()
 		});
 	renderPage();
-	await expect.element(page.getByText('Account connected through Zernio.')).toBeVisible();
+	await expect.element(page.getByText('Account connected.')).toBeVisible();
 	expect(post).toHaveBeenCalledTimes(2);
 	expect((route.shallow?.url ?? route.url).href).toBe('https://app.example/accounts');
 });
@@ -432,7 +480,7 @@ it('rechecks the original pending connection without opening another login', asy
 		response: new Response()
 	});
 	await retry.click();
-	await expect.element(page.getByText('Account connected through Zernio.')).toBeVisible();
+	await expect.element(page.getByText('Account connected.')).toBeVisible();
 	expect(post).toHaveBeenCalledTimes(4);
 	expect(post).toHaveBeenLastCalledWith(
 		'/accounts/zernio/complete',
@@ -462,7 +510,7 @@ it('does not retry a rejected connection or display provider details', async () 
 		response: new Response(null, { status: 409 })
 	});
 	renderPage();
-	await expect.element(page.getByText(/Couldn’t connect through Zernio/)).toBeVisible();
+	await expect.element(page.getByText(/Couldn’t connect this account/)).toBeVisible();
 	expect(post).toHaveBeenCalledTimes(1);
 	expect(document.body.textContent).not.toContain('private');
 });
@@ -470,15 +518,18 @@ it('does not retry a rejected connection or display provider details', async () 
 async function renderZernioAccount(
 	instanceAdmin: boolean,
 	platform = 'instagram',
-	verified = true
+	verified = true,
+	managed = false,
+	role: Workspace['role'] = 'admin'
 ) {
-	const workspace = setupWorkspace(instanceAdmin);
+	const workspace = { ...setupWorkspace(instanceAdmin), role };
 	const account = {
 		id: 'local',
 		slug: 'orchard',
 		platform,
 		account_username: 'orchard',
 		publishing_backend: 'zernio',
+		zernio_managed: managed,
 		capability_checked_at: verified ? '2026-12-10T12:00:00Z' : undefined,
 		is_active: true,
 		grant_destination_count: 1
@@ -505,10 +556,11 @@ async function renderZernioAccount(
 								{
 									platform,
 									display_name: platform,
-									auth_mode: 'oauth',
+									auth_mode: managed ? 'zernio' : 'oauth',
 									status: 'available',
 									configured: true,
 									zernio_configured: instanceAdmin,
+									zernio_managed: managed,
 									zernio_available: true,
 									zernio_manage: instanceAdmin
 								}
@@ -528,10 +580,51 @@ async function renderZernioAccount(
 	const card = page.getByTestId('account-card-local');
 	await expect
 		.element(card)
-		.toHaveTextContent(platform === 'x' ? 'X via Zernio' : 'Instagram via Zernio');
+		.toHaveTextContent(
+			managed ? 'Instagram' : platform === 'x' ? 'X via Zernio' : 'Instagram via Zernio'
+		);
 	const actions = card.getByRole('button', { name: /Actions for/ });
 	return { get, remove, actions, card };
 }
+
+it('lets a workspace admin reconnect or remove a managed account without managing a key', async () => {
+	const { card, actions, remove } = await renderZernioAccount(false, 'instagram', false, true);
+	expect(card.element().textContent).not.toContain('Zernio');
+	await card.getByRole('button', { name: 'Reconnect account' }).click();
+	await expect.element(page.getByRole('button', { name: /Continue with Instagram/ })).toBeVisible();
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	await actions.click();
+	await page.getByRole('menuitem', { name: 'Disconnect this destination' }).click();
+	const confirmation = page.getByRole('dialog', { name: /Disconnect/ });
+	await expect.element(confirmation).toBeVisible();
+	expect(confirmation.element().textContent).not.toContain('Zernio');
+	await confirmation.getByRole('button', { name: 'Disconnect this destination' }).click();
+	expect(remove).toHaveBeenCalledWith('/accounts/{account_id}', {
+		params: { path: { account_id: 'local' } }
+	});
+});
+
+it('lets editors renew managed access in account details without removing the account', async () => {
+	const { actions } = await renderZernioAccount(false, 'instagram', true, true, 'editor');
+	await actions.click();
+	await expect
+		.element(page.getByRole('menuitem', { name: /Disconnect|Remove/ }))
+		.not.toBeInTheDocument();
+	await page.getByRole('menuitem', { name: 'Account details' }).click();
+	const drawer = page.getByTestId('account-settings-drawer');
+	await drawer.getByRole('button', { name: 'Reconnect account' }).click();
+	const post = vi.spyOn(client, 'POST').mockResolvedValue({
+		data: { auth_url: 'https://login.example/sign-in' },
+		response: new Response()
+	});
+	await page.getByRole('button', { name: /Continue with Instagram/ }).click();
+	expect(post).toHaveBeenCalledWith(
+		'/accounts/zernio/connect',
+		expect.objectContaining({
+			body: { platform: 'instagram', workspace_id: 'workspace-google-business' }
+		})
+	);
+});
 
 it('offers Zernio repair on the Accounts page to a workspace admin who manages Zernio', async () => {
 	const { card } = await renderZernioAccount(true, 'instagram', false);

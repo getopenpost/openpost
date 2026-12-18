@@ -4,7 +4,7 @@ description: Learn which settings live in your environment and which you can cha
 icon: Settings2
 ---
 
-OpenPost reads environment variables before it opens the database. Instance admins can manage other server settings in **Settings → Instance → Configuration** and [Zernio publishing](#zernio-publishing) in **Accounts**.
+OpenPost reads environment variables before it opens the database. Instance admins can manage other server settings, including [Zernio publishing](#zernio-publishing), in **Settings → Instance → Configuration**.
 
 ## How configuration works
 
@@ -159,12 +159,10 @@ X direct-message inbox support has its own OAuth 2.0 credentials, separate from 
 
 ## Zernio publishing
 
-An instance admin who also administers the workspace can [enable sign-in through Zernio](/self-hosting/integrations/zernio). Use one key per workspace and keep it out of `OPENPOST_PROVIDER_APPS`.
+Keep Zernio keys out of `OPENPOST_PROVIDER_APPS`.
 
-- **In OpenPost**, open **Settings → Configuration → Provider apps → Set up Zernio** and enter the key. OpenPost encrypts it with `OPENPOST_ENCRYPTION_KEY` when you save.
-- **In Docker Compose**, set `OPENPOST_ZERNIO_WORKSPACE_ID` and either `OPENPOST_ZERNIO_API_KEY` or `OPENPOST_ZERNIO_API_KEY_FILE`. Recreate the container and open **Settings → Configuration → Provider apps → Manage Zernio**. Saving replaces any in-app key for that workspace with a fingerprint of the server key.
-
-Select an existing profile or let OpenPost create one with an unscoped key. Check **Allowed networks** and choose **Save**. Members can now sign in to those networks from **Accounts**. After rotating a server key, recreate the container and save the settings again to verify access.
+- [Enable networks for every workspace](/self-hosting/integrations/zernio#enable-networks-for-every-workspace) in **Provider behavior** or set `OPENPOST_ZERNIO_INSTANCE_API_KEY` and `OPENPOST_ZERNIO_INSTANCE_PLATFORMS`. OpenPost creates a separate profile for each workspace on first sign-in.
+- [Set up one workspace](/self-hosting/integrations/zernio#set-up-the-workspace) in **Accounts** or set `OPENPOST_ZERNIO_WORKSPACE_ID` and `OPENPOST_ZERNIO_API_KEY`. A workspace admin chooses the profile and allowed networks in **Accounts → Manage Zernio**.
 
 ## MCP tools
 

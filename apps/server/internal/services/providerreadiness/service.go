@@ -14,6 +14,7 @@ import (
 )
 
 type ServiceOptions struct {
+	ZernioInstanceFingerprint    string
 	ZernioKeyFingerprint         string
 	Now                          func() time.Time
 	DisabledProviders            []string
@@ -26,21 +27,22 @@ type ServiceOptions struct {
 }
 
 type Service struct {
-	zernioKeyFingerprint string
-	ledger               Ledger
-	authorizations       AuthorizationSource
-	now                  func() time.Time
-	disabledProviders    map[string]struct{}
-	implemented          map[string]struct{}
-	dynamicRegistration  map[string]struct{}
-	defaultControl       RuntimeControlState
-	configurations       *ConfigurationCatalog
-	managedProduction    bool
-	enforceCertification bool
-	currentRevision      string
-	deployment           DeploymentEnvironment
-	providerEnv          ProviderEnvironment
-	cache                *readCache
+	zernioInstanceFingerprint string
+	zernioKeyFingerprint      string
+	ledger                    Ledger
+	authorizations            AuthorizationSource
+	now                       func() time.Time
+	disabledProviders         map[string]struct{}
+	implemented               map[string]struct{}
+	dynamicRegistration       map[string]struct{}
+	defaultControl            RuntimeControlState
+	configurations            *ConfigurationCatalog
+	managedProduction         bool
+	enforceCertification      bool
+	currentRevision           string
+	deployment                DeploymentEnvironment
+	providerEnv               ProviderEnvironment
+	cache                     *readCache
 }
 
 func NewService(ledger Ledger, options ServiceOptions) *Service {
@@ -76,19 +78,20 @@ func NewService(ledger Ledger, options ServiceOptions) *Service {
 		providerEnv = ProviderEnvironmentProduction
 	}
 	service := &Service{
-		zernioKeyFingerprint: options.ZernioKeyFingerprint,
-		ledger:               ledger,
-		now:                  now,
-		disabledProviders:    disabled,
-		implemented:          implemented,
-		dynamicRegistration:  dynamicRegistration,
-		defaultControl:       defaultControl,
-		configurations:       options.Configurations,
-		managedProduction:    options.ManagedProduction,
-		enforceCertification: options.EnforceCertification,
-		currentRevision:      strings.TrimSpace(options.CurrentRevision),
-		deployment:           deployment,
-		providerEnv:          providerEnv,
+		zernioInstanceFingerprint: options.ZernioInstanceFingerprint,
+		zernioKeyFingerprint:      options.ZernioKeyFingerprint,
+		ledger:                    ledger,
+		now:                       now,
+		disabledProviders:         disabled,
+		implemented:               implemented,
+		dynamicRegistration:       dynamicRegistration,
+		defaultControl:            defaultControl,
+		configurations:            options.Configurations,
+		managedProduction:         options.ManagedProduction,
+		enforceCertification:      options.EnforceCertification,
+		currentRevision:           strings.TrimSpace(options.CurrentRevision),
+		deployment:                deployment,
+		providerEnv:               providerEnv,
 	}
 	service.authorizations, _ = ledger.(AuthorizationSource)
 	return service
@@ -256,7 +259,11 @@ func (s *Service) DecideAccountPublication(
 	err = errors.Join(err, referenceErr)
 	if account.PublishingConnectionID != "" {
 		// Use the backend binding and runtime controls independently of native OAuth.
-		if authorization.serverKeyFingerprint != "" && authorization.serverKeyFingerprint != s.zernioKeyFingerprint {
+		expected := s.zernioKeyFingerprint
+		if account.InstanceManaged() {
+			expected = s.zernioInstanceFingerprint
+		}
+		if authorization.serverKeyFingerprint != "" && authorization.serverKeyFingerprint != expected {
 			authorization = AuthorizationEvidence{State: AuthorizationStateReconnectRequired}
 		}
 		feed, supported := capabilities.ZernioCapability(account.Platform, capability.Profile, capability.OutputProfile)

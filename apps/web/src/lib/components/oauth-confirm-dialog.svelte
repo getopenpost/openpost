@@ -30,7 +30,8 @@
 		canConfigure
 	}: Props = $props();
 	let instagram = $derived(provider?.platform === 'instagram');
-	const zernio = $derived(provider?.zernio_available);
+	const managed = $derived(provider?.zernio_managed);
+	const zernio = $derived(provider?.zernio_available && !managed);
 	const native = $derived(provider && providerHasNativeConnection(provider));
 	let instagramModes = $derived(provider?.configured_connection_modes ?? ['oauth']);
 </script>
@@ -44,7 +45,7 @@
 				})}
 			</Dialog.Title>
 			<Dialog.Description>
-				{#if instagram && native}
+				{#if instagram && (native || managed)}
 					{m.accounts_instagram_professional_required()}
 				{:else if instagram}
 					{m.accounts_instagram_choose_method()}
@@ -59,16 +60,17 @@
 		</Dialog.Header>
 		{#if instagram || zernio}
 			<div class="grid min-w-0 gap-2">
-				{#if native && instagram}
+				{#if (native || managed) && instagram}
 					{#each ['instagram_login', 'oauth'] as const as mode (mode)}
 						{@const direct = mode === 'instagram_login'}
-						{@const available = instagramModes.includes(mode)}
+						{@const available = managed || instagramModes.includes(mode)}
 						<Button
 							multiline
 							variant={direct ? 'default' : 'outline'}
 							class="min-h-11 w-full items-start gap-3 px-3 py-2.5 text-start"
 							disabled={!available}
-							onclick={() => onConfirm(mode)}
+							onclick={() =>
+								managed ? onZernio(direct ? undefined : 'facebook_login') : onConfirm(mode)}
 						>
 							<PlatformIcon platform={direct ? 'instagram' : 'facebook'} class="mt-0.5 size-4" />
 							<span class="min-w-0 flex-1 space-y-0.5">

@@ -448,8 +448,10 @@ func Load() *Config {
 		PaddleAgencyAnnualPriceID:   getEnvDefault("OPENPOST_PADDLE_AGENCY_ANNUAL_PRICE_ID", ""),
 	}
 	cfg.Zernio = ZernioKey{
-		WorkspaceID: strings.TrimSpace(getEnvDefault("OPENPOST_ZERNIO_WORKSPACE_ID", "")),
-		APIKey:      strings.TrimSpace(getEnvDefault("OPENPOST_ZERNIO_API_KEY", "")),
+		WorkspaceID:       strings.TrimSpace(getEnvDefault("OPENPOST_ZERNIO_WORKSPACE_ID", "")),
+		APIKey:            strings.TrimSpace(getEnvDefault("OPENPOST_ZERNIO_API_KEY", "")),
+		InstanceAPIKey:    strings.TrimSpace(getEnvDefault("OPENPOST_ZERNIO_INSTANCE_API_KEY", "")),
+		InstancePlatforms: parseStringList(getEnvDefault("OPENPOST_ZERNIO_INSTANCE_PLATFORMS", "")),
 	}
 	cfg.registrationsClosedByDefault = edition != EditionCloud && !envValueSet("OPENPOST_DISABLE_REGISTRATIONS")
 	finalizeLoadedConfig(cfg, encryptionKeyIDErr)
@@ -759,9 +761,6 @@ func getEncryptionKeyringEnvDefault(key, fallback string) (string, error) {
 }
 
 func (c *Config) ValidateRuntime() error {
-	if err := c.Zernio.validate(); err != nil {
-		return err
-	}
 	if err := c.ValidateEncryptionKeyring(); err != nil {
 		return err
 	}
@@ -1050,6 +1049,9 @@ func (c *Config) invalidCloudDecisionAIConfig() []string {
 }
 
 func (c *Config) ValidateManagedSettings() error {
+	if err := c.Zernio.validate(); err != nil {
+		return err
+	}
 	if c.Edition == EditionCloud && strings.TrimSpace(c.ConnectorsFile) != "" {
 		return fmt.Errorf("operator-installed connectors are limited to self-hosted deployments")
 	}

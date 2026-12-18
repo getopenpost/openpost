@@ -104,6 +104,8 @@ Bootstrap and data-plane settings stay deployment-only because OpenPost needs th
 | `OPENPOST_IMAGE_EDITOR_ENABLED` | No | `true` | Enables OpenPost Image Editor routes and APIs. Set `false` for an operational rollback; Media upload and library features remain available and OpenPost Image Editor migrations still run. |
 | `OPENPOST_IMAGE_EDITOR_MODEL_BASE_URL` | No | `/image-editor-models` | Base URL for the background-removal model, WASM, and runtime assets. Leave unset to use the files embedded with OpenPost. |
 | `OPENPOST_STOCK_MEDIA_ENABLED` | No | `false` | Enables rate-limited stock search for providers that also have a configured server-side key. |
+| `OPENPOST_ZERNIO_INSTANCE_API_KEY` | No | empty | Dedicated read and write key for [instance-wide sign-in](#zernio-publishing). Supports `OPENPOST_ZERNIO_INSTANCE_API_KEY_FILE`. |
+| `OPENPOST_ZERNIO_INSTANCE_PLATFORMS` | No | empty | Comma-separated network IDs for new sign-ins in every workspace. Requires the instance key. |
 | `OPENPOST_ZERNIO_WORKSPACE_ID` | No | empty | OpenPost workspace allowed to use the server Zernio key. Required with the key. |
 | `OPENPOST_ZERNIO_API_KEY` | No | empty | Server key for [Zernio publishing](#zernio-publishing). Supports `OPENPOST_ZERNIO_API_KEY_FILE`. Save the profile and allowed networks in **Accounts → Manage Zernio** after setting or changing the key. |
 | `OPENPOST_PEXELS_API_KEY` | No | empty | Server-only Pexels API key for photo and video search. |
@@ -274,9 +276,22 @@ If `redirect_uri` is omitted, OpenPost derives `https://your-domain.com/api/v1/a
 
 Create the key in your [Zernio account](https://zernio.link/rodrigo-dias) (affiliate link).
 
-On Hosted or self-hosted instances, set `OPENPOST_ZERNIO_WORKSPACE_ID` to one OpenPost workspace ID. Supply `OPENPOST_ZERNIO_API_KEY` or mount a secret and set `OPENPOST_ZERNIO_API_KEY_FILE` on both web and worker processes. Recreate the containers after changes.
+### Every workspace
 
-Sign in through a browser as an instance admin who also administers that workspace. On first setup, open **Accounts → Manage Zernio** and choose an existing profile or let OpenPost create one with an unscoped key. Check each allowed network and choose **Save**. Removing a key keeps the profile reserved. Only workspaces with earlier imports from several profiles can switch sign-in between those profiles. OpenPost stores the verified server key's fingerprint in place of any encrypted key for that workspace. After rotating the server key, save the settings again to verify access before delivery resumes.
+Use a dedicated key with **All profiles** access. Set the same values on web and worker processes and recreate the containers, or use **Settings → Instance → Configuration → Provider behavior** and restart.
+
+```dotenv
+OPENPOST_ZERNIO_INSTANCE_API_KEY=your-instance-key
+OPENPOST_ZERNIO_INSTANCE_PLATFORMS=tiktok,instagram,facebook,threads,whatsapp,googlebusiness,pinterest
+```
+
+OpenPost creates a profile for each workspace when someone starts sign-in. The selected networks use the instance key for new connections. Clearing the list leaves existing connections in place. See [instance setup and key rotation](https://openpo.st/docs/self-hosting/integrations/zernio#enable-networks-for-every-workspace).
+
+### One workspace
+
+For a separate workspace key, set `OPENPOST_ZERNIO_WORKSPACE_ID` to one OpenPost workspace ID. Supply `OPENPOST_ZERNIO_API_KEY` or mount a secret and set `OPENPOST_ZERNIO_API_KEY_FILE` on both web and worker processes. Recreate the containers after changes.
+
+Sign in through a browser as an admin of that workspace. On first setup, open **Accounts → Manage Zernio** and choose an existing profile or let OpenPost create one with an unscoped key. Check each allowed network and choose **Save**. Removing a key keeps the profile reserved. Only workspaces with earlier imports from several profiles can switch sign-in between those profiles. OpenPost stores the verified server key's fingerprint in place of any encrypted key for that workspace. After rotating the server key, save the settings again to verify access before delivery resumes.
 
 Alternatively, leave these variables unset and enter the key in **Accounts → Set up Zernio**. OpenPost encrypts it when you save. Members with permission to connect accounts sign in to each enabled network from OpenPost. See the [Zernio setup guide](https://openpo.st/docs/self-hosting/integrations/zernio).
 

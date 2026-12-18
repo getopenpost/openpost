@@ -267,6 +267,7 @@ type MastodonServerInfo struct {
 }
 
 type ProviderInfo struct {
+	ZernioManaged             bool                                  `json:"zernio_managed,omitempty" doc:"The instance handles sign-in for this network. Start a connection without workspace key setup."`
 	ZernioManage              bool                                  `json:"zernio_manage,omitempty" doc:"May manage this workspace's Zernio key and network permissions."`
 	ZernioServerKey           bool                                  `json:"zernio_server_key,omitempty" doc:"This workspace can use a server-managed Zernio key."`
 	ZernioAvailable           bool                                  `json:"zernio_available,omitempty" doc:"The signed-in workspace member may connect this network through Zernio."`
@@ -352,6 +353,7 @@ type ListAccountsInput struct {
 }
 
 type AccountResponse struct {
+	ZernioManaged          bool       `json:"zernio_managed,omitempty" doc:"This account is linked through an instance-managed publishing connection."`
 	PublishingBackend      string     `json:"publishing_backend,omitempty" doc:"Publishing backend when the account uses an external service."`
 	ID                     string     `json:"id" doc:"Account ID"`
 	ProviderInstallationID string     `json:"provider_installation_id,omitempty" doc:"Operator connector installation used by this account"`

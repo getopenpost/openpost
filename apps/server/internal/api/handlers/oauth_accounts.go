@@ -504,6 +504,7 @@ func accountResponse(acc models.SocialAccount, disableLinkedInThreadReplies bool
 	}
 	return AccountResponse{
 		PublishingBackend:      backend,
+		ZernioManaged:          acc.InstanceManaged(),
 		ID:                     acc.ID,
 		Slug:                   acc.Slug,
 		Alias:                  acc.Alias,

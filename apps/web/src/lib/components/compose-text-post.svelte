@@ -1994,7 +1994,11 @@
 		account: SocialAccount,
 		presentation: ProviderReadinessPresentation
 	): string {
-		if (account.publishing_backend === 'zernio' && presentation.state === 'reconnect_required') {
+		if (
+			account.publishing_backend === 'zernio' &&
+			!account.zernio_managed &&
+			presentation.state === 'reconnect_required'
+		) {
 			return m.accounts_zernio_check_connection();
 		}
 		return readinessStateMessage(presentation.state, destinationPlatformName(account));
@@ -2020,11 +2024,10 @@
 		);
 	}
 
-	// Only offer reconnecting when readiness says reconnecting is the fix. Zernio accounts
-	// recover through their own connection check, which their message already names.
+	// Workspace-owned Zernio credentials need a key check before reconnecting.
 	function accountNeedsReconnect(account: SocialAccount): boolean {
 		if (!capabilityResolver.capabilityReadinessKnown) return false;
-		if (account.publishing_backend === 'zernio') return false;
+		if (account.publishing_backend === 'zernio' && !account.zernio_managed) return false;
 		return (['publish_immediate', 'publish_scheduled'] as const).some(
 			(operation) => accountReadiness(account, operation).action === 'reconnect'
 		);

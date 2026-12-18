@@ -103,10 +103,19 @@ func (s Service) ConnectionOptions(ctx context.Context, actor workspaceaccess.Ac
 	if err != nil {
 		return nil, err
 	}
-	if c.ProfileID == "" || !c.configured() || !c.RevokedAt.IsZero() || (c.ServerKeyFingerprint != "" && (s.ServerKey.ForWorkspace(workspace) == "" || c.ServerKeyFingerprint != s.ServerKey.Fingerprint())) {
-		return nil, nil
+	var enabled []string
+	if s.ServerKey.InstanceAPIKey != "" {
+		enabled = slices.Clone(s.ServerKey.InstancePlatforms)
 	}
-	return c.EnabledPlatforms, nil
+	if c.ProfileID == "" || !c.configured() || !c.RevokedAt.IsZero() || (c.ServerKeyFingerprint != "" && (s.ServerKey.ForWorkspace(workspace) == "" || c.ServerKeyFingerprint != s.ServerKey.Fingerprint())) {
+		return enabled, nil
+	}
+	for _, n := range c.EnabledPlatforms {
+		if !slices.Contains(enabled, n) {
+			enabled = append(enabled, n)
+		}
+	}
+	return enabled, nil
 }
 
 type configuration struct {
@@ -147,7 +156,7 @@ func (s Service) configurationKey(c connection, workspace, key string) (string, 
 	} else if key == "" {
 		key, _ = s.key(c)
 	}
-	if s.Encryptor == nil || key == "" || strings.ContainsAny(key, " \t\r\n") {
+	if s.Encryptor == nil || key == "" || key == s.ServerKey.InstanceAPIKey || strings.ContainsAny(key, " \t\r\n") {
 		return "", ErrCredential
 	}
 	return key, nil
@@ -181,6 +190,11 @@ func (s Service) prepare(ctx context.Context, actor workspaceaccess.ActorFacts, 
 	if err := AuthorizeManagement(ctx, s.DB, actor, workspace); err != nil {
 		return configuration{}, err
 	}
+	// A separate workspace credential may belong to the same remote team.
+	// Keep instance-created profiles out of both discovery and manual selection.
+	profiles = slices.DeleteFunc(slices.Clone(profiles), func(p zernio.Profile) bool {
+		return strings.HasPrefix(p.ExternalID, instanceProfilePrefix)
+	})
 	return configuration{before: c, identity: identity, key: key, profiles: profiles, loginIDs: ids}, nil
 }
 
@@ -332,7 +346,7 @@ func (s Service) Configure(ctx context.Context, actor workspaceaccess.ActorFacts
 		if err := setup.before.checkCurrent(ctx, tx, workspace); err != nil {
 			return err
 		}
-		if err := checkProfileOwnership(ctx, tx, workspace, chosen.ID, verified); err != nil {
+		if err := checkProfileOwnership(ctx, tx, setup.before.ID, chosen.ID, verified); err != nil {
 			return err
 		}
 		c := setup.before
@@ -341,7 +355,7 @@ func (s Service) Configure(ctx context.Context, actor workspaceaccess.ActorFacts
 		}
 		c.ProfileID, c.ProfileName = chosen.ID, chosen.Name
 		c.EnabledPlatforms = append([]string{}, networks...)
-		if err := s.store(ctx, tx, c, setup.key); err != nil {
+		if err := s.store(ctx, tx, &c, setup.key); err != nil {
 			return err
 		}
 		return c.refreshBound(ctx, tx, verified, setup.key)
@@ -350,7 +364,7 @@ func (s Service) Configure(ctx context.Context, actor workspaceaccess.ActorFacts
 
 // The unique index reserves the login profile. Check historical bindings too,
 // including accounts outside the chosen profile and disconnected accounts.
-func checkProfileOwnership(ctx context.Context, tx bun.Tx, workspace, profile string, verified []zernio.Destination) error {
+func checkProfileOwnership(ctx context.Context, tx bun.Tx, binding, profile string, verified []zernio.Destination) error {
 	ids := []string{profile}
 	for _, d := range verified {
 		if !slices.Contains(ids, d.ProfileID) {
@@ -358,7 +372,7 @@ func checkProfileOwnership(ctx context.Context, tx bun.Tx, workspace, profile st
 		}
 	}
 	conflict, err := tx.NewSelect().Model((*models.SocialAccount)(nil)).
-		Where("publishing_backend = ? AND workspace_id <> ?", backend, workspace).
+		Where("publishing_backend = ? AND publishing_connection_id <> ?", backend, binding).
 		Where("backend_profile_id IN (?)", bun.List(ids)).Exists(ctx)
 	if err != nil {
 		return err
@@ -369,11 +383,15 @@ func checkProfileOwnership(ctx context.Context, tx bun.Tx, workspace, profile st
 	return nil
 }
 
-func (s Service) store(ctx context.Context, tx bun.Tx, c connection, key string) error {
-	if s.ServerKey.ForWorkspace(c.WorkspaceID) != "" {
+func (s Service) store(ctx context.Context, tx bun.Tx, c *connection, key string) error {
+	switch {
+	case c.InstanceManaged:
+		c.ServerKeyFingerprint = s.ServerKey.InstanceFingerprint()
+		c.CredentialEncrypted = nil
+	case s.ServerKey.ForWorkspace(c.WorkspaceID) != "":
 		c.ServerKeyFingerprint = s.ServerKey.Fingerprint()
 		c.CredentialEncrypted = nil
-	} else {
+	default:
 		encrypted, err := s.Encryptor.Encrypt(key)
 		if err != nil {
 			return ErrCredential
@@ -383,7 +401,7 @@ func (s Service) store(ctx context.Context, tx bun.Tx, c connection, key string)
 	}
 	c.RevokedAt = time.Time{}
 	c.Generation++
-	_, err := tx.NewInsert().Model(&c).On("CONFLICT (id) DO UPDATE").
+	_, err := tx.NewInsert().Model(c).On("CONFLICT (id) DO UPDATE").
 		Set("credential_encrypted = EXCLUDED.credential_encrypted").Set("server_key_fingerprint = EXCLUDED.server_key_fingerprint").
 		Set("profile_id = EXCLUDED.profile_id").Set("profile_name = EXCLUDED.profile_name").
 		Set("generation = EXCLUDED.generation").Set("enabled_platforms = EXCLUDED.enabled_platforms").Set("revoked_at = NULL").Exec(ctx)

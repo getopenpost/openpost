@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/openpost/backend/internal/platform/zernio"
 )
 
 type ManagedSettingKind string
@@ -129,6 +131,8 @@ var managedSettingDefinitions = []ManagedSettingDefinition{
 	{Key: "OPENPOST_LINKEDIN_AUTH_MODE", Group: "providers", Label: "LinkedIn authentication", Description: "Use OpenID Connect for self-service apps or the Profile API for an approved Community Management app.", Kind: ManagedSettingEnum, EnvVars: []string{"OPENPOST_LINKEDIN_AUTH_MODE"}, Options: []ManagedSettingOption{{Value: "openid", Label: "OpenID Connect"}, {Value: "community_management", Label: "Community Management"}}},
 	{Key: "OPENPOST_LINKEDIN_ORGANIZATIONS_ENABLED", Group: "providers", Label: "LinkedIn organizations", Description: "Allow publishing through LinkedIn organization pages when the app has permission.", Kind: ManagedSettingBoolean, EnvVars: []string{"OPENPOST_LINKEDIN_ORGANIZATIONS_ENABLED"}},
 	{Key: "OPENPOST_LINKEDIN_MEMBER_ANALYTICS_ENABLED", Group: "providers", Label: "LinkedIn member analytics", Description: "Request r_member_profileAnalytics and r_member_postAnalytics with approved Community Management API access. Initial Development Tier access requires a separate app without other products; approved Standard Tier access can be added to an existing Advertising API app.", Kind: ManagedSettingBoolean, EnvVars: []string{"OPENPOST_LINKEDIN_MEMBER_ANALYTICS_ENABLED"}},
+	{Key: "OPENPOST_ZERNIO_INSTANCE_API_KEY", Group: "providers", Label: "Zernio instance API key", Description: "Use a dedicated read and write key with access to all profiles. OpenPost creates a profile for each workspace on first sign-in.", Kind: ManagedSettingSecret, Secret: true, Optional: true, EnvVars: []string{"OPENPOST_ZERNIO_INSTANCE_API_KEY"}},
+	{Key: "OPENPOST_ZERNIO_INSTANCE_PLATFORMS", Group: "providers", Label: "Zernio networks", Description: "Route new connections in every workspace through Zernio. Enter a comma-separated selection from " + strings.Join(zernio.ConnectionPlatforms(), ", ") + ".", Kind: ManagedSettingList, Optional: true, EnvVars: []string{"OPENPOST_ZERNIO_INSTANCE_PLATFORMS"}},
 	{Key: "OPENPOST_ENABLE_FACEBOOK_INSIGHTS", Group: "providers", Label: "Request Facebook Page insights", Description: "Enable only if your Meta app can request read_insights. Reconnect each Page to collect visibility and reach.", Kind: ManagedSettingBoolean, EnvVars: []string{"OPENPOST_ENABLE_FACEBOOK_INSIGHTS"}},
 	{Key: "OPENPOST_DISABLE_TIKTOK_DISPLAY_API", Group: "providers", Label: "Disable TikTok Display API scopes", Description: "Request only the TikTok publishing scopes (user.info.basic plus video.publish and video.upload for the enabled posting modes) for apps without Display API approval. Usernames, analytics, and public video ID reconciliation stay unavailable.", Kind: ManagedSettingBoolean, EnvVars: []string{"OPENPOST_DISABLE_TIKTOK_DISPLAY_API"}},
 	{Key: "OPENPOST_DISABLE_TIKTOK_DIRECT_POST", Group: "providers", Label: "Disable TikTok Direct Post", Description: "Stop requesting the video.publish scope and offer only Upload to TikTok inbox. Use this when the TikTok app has only video.upload. Cannot be combined with disabling inbox upload.", Kind: ManagedSettingBoolean, EnvVars: []string{"OPENPOST_DISABLE_TIKTOK_DIRECT_POST"}},
@@ -350,6 +354,8 @@ var managedSettingBindings = map[string]managedSettingBinding{
 	"OPENPOST_LINKEDIN_AUTH_MODE":                   stringBinding(func(c *Config) *string { return &c.LinkedInAuthMode }),
 	"OPENPOST_LINKEDIN_ORGANIZATIONS_ENABLED":       boolBinding(func(c *Config) *bool { return &c.EnableLinkedInOrganizations }),
 	"OPENPOST_LINKEDIN_MEMBER_ANALYTICS_ENABLED":    boolBinding(func(c *Config) *bool { return &c.EnableLinkedInMemberAnalytics }),
+	"OPENPOST_ZERNIO_INSTANCE_API_KEY":              stringBinding(func(c *Config) *string { return &c.Zernio.InstanceAPIKey }),
+	"OPENPOST_ZERNIO_INSTANCE_PLATFORMS":            listBinding(func(c *Config) *[]string { return &c.Zernio.InstancePlatforms }),
 	"OPENPOST_ENABLE_FACEBOOK_INSIGHTS":             boolBinding(func(c *Config) *bool { return &c.EnableFacebookInsights }),
 	"OPENPOST_DISABLE_TIKTOK_DISPLAY_API":           boolBinding(func(c *Config) *bool { return &c.DisableTikTokDisplayAPI }),
 	"OPENPOST_DISABLE_TIKTOK_DIRECT_POST":           boolBinding(func(c *Config) *bool { return &c.DisableTikTokDirectPost }),

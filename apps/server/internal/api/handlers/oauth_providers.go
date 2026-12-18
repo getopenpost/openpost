@@ -449,9 +449,16 @@ func (h *OAuthHandler) withPublishingConnections(ctx context.Context, workspace 
 			return nil, err
 		}
 	}
+	// Do not prompt new workspace admins to supply credentials for an
+	// instance that manages sign-in. Existing workspace keys stay editable.
+	manage = manage && (len(h.zernio.InstancePlatforms) == 0 || configured || h.zernio.ForWorkspace(workspace) != "")
+	return h.applyConnectionOptions(workspace, infos, enabled, manage, configured), nil
+}
+
+func (h *OAuthHandler) applyConnectionOptions(workspace string, infos []ProviderInfo, enabled []string, manage, configured bool) []ProviderInfo {
 	for _, network := range enabled {
 		if !slices.ContainsFunc(infos, func(i ProviderInfo) bool { return i.Platform == network && i.InstallationID == "" }) {
-			infos = append(infos, ProviderInfo{Platform: network, DisplayName: capabilities.ProviderDisplayName(network), AuthMode: "zernio", Status: providerStatusAvailable, Configured: true, Readiness: providerreadiness.Decision{State: providerreadiness.EffectiveStateHealthy, Connectable: true}})
+			infos = append(infos, connectionProvider(network, capabilities.ProviderDisplayName(network)))
 		}
 	}
 	for i := range infos {
@@ -460,9 +467,23 @@ func (h *OAuthHandler) withPublishingConnections(ctx context.Context, workspace 
 			continue
 		}
 		info.ZernioAvailable = slices.Contains(enabled, info.Platform)
+		if info.ZernioAvailable && h.zernio.InstanceEnabled(info.Platform) {
+			// Native app configuration and approvals do not describe the managed route.
+			*info = connectionProvider(info.Platform, info.DisplayName)
+			info.ZernioManaged = true
+			continue
+		}
 		info.ZernioManage = manage
 		info.ZernioServerKey = manage && h.zernio.ForWorkspace(workspace) != ""
 		info.ZernioConfigured = manage && configured
 	}
-	return infos, nil
+	return infos
+}
+
+func connectionProvider(network, name string) ProviderInfo {
+	return ProviderInfo{
+		Platform: network, DisplayName: name, AuthMode: "zernio",
+		Configured: true, Status: providerStatusAvailable, ZernioAvailable: true,
+		Readiness: providerreadiness.Decision{State: providerreadiness.EffectiveStateHealthy, Connectable: true},
+	}
 }

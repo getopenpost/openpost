@@ -7942,6 +7942,8 @@ export interface components {
             slug: string;
             /** @description Whether this account supports thread replies in current server config */
             thread_replies_supported: boolean;
+            /** @description This account is linked through an instance-managed publishing connection. */
+            zernio_managed?: boolean;
         };
         AccountSelectionCompletionResponse: {
             /**
@@ -8011,6 +8013,8 @@ export interface components {
             thread_replies_supported: boolean;
             /** @description Workspace receiving the connected destinations */
             workspace_id: string;
+            /** @description This account is linked through an instance-managed publishing connection. */
+            zernio_managed?: boolean;
         };
         AccountSelectionOption: {
             avatar_url?: string;
@@ -14970,6 +14974,8 @@ export interface components {
             zernio_configured?: boolean;
             /** @description May manage this workspace's Zernio key and network permissions. */
             zernio_manage?: boolean;
+            /** @description The instance handles sign-in for this network. Start a connection without workspace key setup. */
+            zernio_managed?: boolean;
             /** @description This workspace can use a server-managed Zernio key. */
             zernio_server_key?: boolean;
         };

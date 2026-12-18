@@ -1082,6 +1082,10 @@
 					"thread_replies_supported": {
 						"description": "Whether this account supports thread replies in current server config",
 						"type": "boolean"
+					},
+					"zernio_managed": {
+						"description": "This account is linked through an instance-managed publishing connection.",
+						"type": "boolean"
 					}
 				},
 				"required": [
@@ -1212,6 +1216,10 @@
 					"workspace_id": {
 						"description": "Workspace receiving the connected destinations",
 						"type": "string"
+					},
+					"zernio_managed": {
+						"description": "This account is linked through an instance-managed publishing connection.",
+						"type": "boolean"
 					}
 				},
 				"required": [
@@ -17631,6 +17639,10 @@
 					},
 					"zernio_manage": {
 						"description": "May manage this workspace's Zernio key and network permissions.",
+						"type": "boolean"
+					},
+					"zernio_managed": {
+						"description": "The instance handles sign-in for this network. Start a connection without workspace key setup.",
 						"type": "boolean"
 					},
 					"zernio_server_key": {

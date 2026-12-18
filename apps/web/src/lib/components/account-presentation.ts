@@ -34,10 +34,10 @@ export function accountSoftwareName(account: SocialAccount): string {
 }
 
 export function destinationPlatformName(
-	account: Pick<SocialAccount, 'platform' | 'publishing_backend'>
+	account: Pick<SocialAccount, 'platform' | 'publishing_backend' | 'zernio_managed'>
 ): string {
 	const platform = getPlatformName(account.platform);
-	return account.publishing_backend === 'zernio'
+	return account.publishing_backend === 'zernio' && !account.zernio_managed
 		? m.accounts_zernio_platform({ platform })
 		: platform;
 }
@@ -45,7 +45,12 @@ export function destinationPlatformName(
 export function destinationAccountLabel(
 	account: Pick<
 		SocialAccount,
-		'account_username' | 'platform' | 'slug' | 'account_id' | 'publishing_backend'
+		| 'account_username'
+		| 'platform'
+		| 'slug'
+		| 'account_id'
+		| 'publishing_backend'
+		| 'zernio_managed'
 	>
 ): string {
 	return formatAccountPlatformLabel(

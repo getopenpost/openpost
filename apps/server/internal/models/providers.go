@@ -1,6 +1,7 @@
 package models
 
 import (
+	"strings"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -510,4 +511,10 @@ type Prompt struct {
 	Category    string    `bun:",notnull" json:"category"`
 	IsBuiltIn   bool      `bun:",default:false" json:"is_built_in"`
 	CreatedAt   time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
+}
+
+// InstanceManaged reports whether this account is bound to the instance's
+// reserved connection namespace. Credential access also checks the stored row.
+func (a SocialAccount) InstanceManaged() bool {
+	return a.PublishingBackend == PublishingBackendZernio && strings.HasPrefix(a.PublishingConnectionID, "instance:")
 }

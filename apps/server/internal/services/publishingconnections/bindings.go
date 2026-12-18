@@ -14,7 +14,7 @@ import (
 )
 
 func (c connection) checkCurrent(ctx context.Context, tx bun.IDB, workspaceID string) error {
-	current, err := load(ctx, tx, workspaceID)
+	current, err := loadBinding(ctx, tx, workspaceID, c.InstanceManaged)
 	if err != nil {
 		return err
 	}

@@ -97,7 +97,7 @@ test("a member connects Instagram through Zernio and sees only the confirmed acc
   confirm.resolve();
 
   await expect(page.getByTestId(`account-card-${account.id}`)).toContainText("confirmed_studio");
-  await expect(page.getByText("Account connected through Zernio.")).toBeVisible();
+  await expect(page.getByText("Account connected.")).toBeVisible();
   await expect(page.getByText(/spoofed/)).toHaveCount(0);
   await expect(page).toHaveURL(accountsURL.href);
   expect(calls).toEqual([

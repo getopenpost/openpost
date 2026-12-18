@@ -515,6 +515,7 @@ func main() {
 		providerreadiness.NewRepository(db),
 		providerreadiness.ServiceOptions{
 			ZernioKeyFingerprint:         cfg.Zernio.Fingerprint(),
+			ZernioInstanceFingerprint:    cfg.Zernio.InstanceFingerprint(),
 			Configurations:               providerConfigurationCatalog,
 			ManagedProduction:            managedProviderProduction,
 			EnforceCertification:         enforceProviderCertification,

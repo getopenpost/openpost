@@ -35,6 +35,7 @@ type connection struct {
 	ID                   string `bun:",pk"`
 	WorkspaceID          string
 	Backend              string
+	InstanceManaged      bool
 	BackendUserID        string
 	BackendWorkspaceID   string
 	ProfileID            string
@@ -48,10 +49,17 @@ type connection struct {
 
 func Configured(ctx context.Context, db bun.IDB, workspaceID string) (bool, error) {
 	return db.NewSelect().Model((*connection)(nil)).
-		Where("workspace_id = ? AND backend = ? AND (octet_length(credential_encrypted) > 0 OR server_key_fingerprint <> '')", workspaceID, backend).Exists(ctx)
+		Where("workspace_id = ? AND backend = ? AND NOT instance_managed AND (octet_length(credential_encrypted) > 0 OR server_key_fingerprint <> '')", workspaceID, backend).Exists(ctx)
 }
 
 func (s Service) key(c connection) (string, error) {
+	if c.InstanceManaged {
+		key := s.ServerKey.InstanceAPIKey
+		if key == "" || !c.RevokedAt.IsZero() || c.ServerKeyFingerprint != s.ServerKey.InstanceFingerprint() {
+			return "", ErrCredential
+		}
+		return key, nil
+	}
 	if c.ServerKeyFingerprint != "" {
 		key := s.ServerKey.ForWorkspace(c.WorkspaceID)
 		if !c.RevokedAt.IsZero() || key == "" || c.ServerKeyFingerprint != s.ServerKey.Fingerprint() {
@@ -80,6 +88,7 @@ func (s Service) credential(ctx context.Context, db bun.IDB, account models.Soci
 	query := db.NewSelect().Model(&c).
 		Join("JOIN social_accounts AS a ON a.publishing_connection_id = pc.id AND a.workspace_id = pc.workspace_id").
 		Where("pc.id = ? AND pc.workspace_id = ? AND pc.backend = ?", account.PublishingConnectionID, account.WorkspaceID, backend).
+		Where("NOT pc.instance_managed OR pc.profile_id = a.backend_profile_id").
 		Where("a.id = ? AND a.platform = ? AND a.account_id = ? AND a.backend_account_id = ? AND a.backend_profile_id = ? AND a.is_active AND a.capability_checked_at IS NOT NULL", account.ID, account.Platform, account.AccountID, account.BackendAccountID, account.BackendProfileID)
 	// An adapter created before a permissions refresh must not execute a
 	// now-disallowed operation with the replacement credential.
@@ -123,7 +132,11 @@ func revoke(ctx context.Context, tx bun.IDB, workspaceID, id string, remove bool
 		change = change.Set("enabled_platforms = '{}'").Set("credential_encrypted = NULL").Set("server_key_fingerprint = ''")
 		accounts = accounts.Set("is_active = FALSE").Set("error_message = ''")
 	} else {
-		accounts = accounts.Set("capability_checked_at = NULL").Set("error_message = ?", "Zernio rejected the API key. Reconnect Zernio.")
+		message := "Zernio rejected the API key. Reconnect Zernio."
+		if strings.HasPrefix(id, "instance:") {
+			message = "Sign-in is unavailable. Ask your administrator to check the connection."
+		}
+		accounts = accounts.Set("capability_checked_at = NULL").Set("error_message = ?", message)
 	}
 	if _, err := change.Exec(ctx); err != nil {
 		return err
@@ -151,8 +164,12 @@ func AuthorizeManagement(ctx context.Context, db bun.IDB, actor workspaceaccess.
 }
 
 func load(ctx context.Context, db bun.IDB, workspaceID string) (connection, error) {
+	return loadBinding(ctx, db, workspaceID, false)
+}
+
+func loadBinding(ctx context.Context, db bun.IDB, workspaceID string, managed bool) (connection, error) {
 	var c connection
-	err := db.NewSelect().Model(&c).Where("workspace_id = ? AND backend = ?", workspaceID, backend).Scan(ctx)
+	err := db.NewSelect().Model(&c).Where("workspace_id = ? AND backend = ? AND instance_managed = ?", workspaceID, backend, managed).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return connection{}, nil
 	}

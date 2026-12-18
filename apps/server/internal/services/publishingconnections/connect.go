@@ -48,15 +48,25 @@ func authorizeConnect(ctx context.Context, db bun.IDB, actor workspaceaccess.Act
 	return nil
 }
 
-func (s Service) loginKey(ctx context.Context, actor workspaceaccess.ActorFacts, workspace, network string) (connection, string, error) {
+func (s Service) loginKey(ctx context.Context, actor workspaceaccess.ActorFacts, workspace, network string, start bool) (connection, string, error) {
 	if err := authorizeConnect(ctx, s.DB, actor, workspace); err != nil {
 		return connection{}, "", err
 	}
-	c, err := load(ctx, s.DB, workspace)
+	if !slices.Contains(zernio.ConnectionPlatforms(), network) {
+		return connection{}, "", ErrLogin
+	}
+	managed := s.ServerKey.InstanceEnabled(network)
+	c, err := loadBinding(ctx, s.DB, workspace, managed)
 	if err != nil {
 		return connection{}, "", err
 	}
-	if c.ProfileID == "" || !slices.Contains(c.EnabledPlatforms, network) || !slices.Contains(zernio.ConnectionPlatforms(), network) {
+	if managed && start && (c.ID == "" || !c.RevokedAt.IsZero() || c.ServerKeyFingerprint != s.ServerKey.InstanceFingerprint()) {
+		c, err = s.provision(ctx, actor, workspace, c)
+		if err != nil {
+			return connection{}, "", err
+		}
+	}
+	if c.ProfileID == "" || (!managed && !slices.Contains(c.EnabledPlatforms, network)) {
 		return connection{}, "", ErrLogin
 	}
 	key, err := s.key(c)
@@ -86,12 +96,12 @@ func (s Service) Start(ctx context.Context, actor workspaceaccess.ActorFacts, wo
 	if method != "" && (network != "instagram" || (method != "instagram_login" && method != "facebook_login")) {
 		return "", ErrSelection
 	}
-	c, key, err := s.loginKey(ctx, actor, workspace, network)
+	state := uuid.NewString()
+	redirect, err := callbackURL(base, state)
 	if err != nil {
 		return "", err
 	}
-	state := uuid.NewString()
-	redirect, err := callbackURL(base, state)
+	c, key, err := s.loginKey(ctx, actor, workspace, network, true)
 	if err != nil {
 		return "", err
 	}
@@ -163,7 +173,7 @@ func (s Service) Complete(ctx context.Context, actor workspaceaccess.ActorFacts,
 	if err != nil {
 		return nil, err
 	}
-	c, key, err := s.loginKey(ctx, actor, l.Workspace, l.Network)
+	c, key, err := s.loginKey(ctx, actor, l.Workspace, l.Network, false)
 	if err != nil {
 		return nil, err
 	}

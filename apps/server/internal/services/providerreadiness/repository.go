@@ -643,6 +643,7 @@ func (r *Repository) publishingAuthorization(ctx context.Context, account models
 	var fingerprint string
 	err := r.db.NewSelect().Table("publishing_connections").Column("server_key_fingerprint").
 		Where("id = ? AND workspace_id = ? AND backend = ?", account.PublishingConnectionID, account.WorkspaceID, account.PublishingBackend).
+		Where("instance_managed = ? AND (NOT instance_managed OR profile_id = ?)", account.InstanceManaged(), account.BackendProfileID).
 		Where("(octet_length(credential_encrypted)>0 OR server_key_fingerprint <> '') AND revoked_at IS NULL").Scan(ctx, &fingerprint)
 	if errors.Is(err, sql.ErrNoRows) {
 		return reconnect, nil

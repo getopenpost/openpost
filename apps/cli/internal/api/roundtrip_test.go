@@ -378,6 +378,7 @@ func TestSocialAccountJSONProjectionMatchesOpenAPI(t *testing.T) {
 		"slug": "main-instagram",
 		"platform": "instagram",
 		"publishing_backend": "zernio",
+		"zernio_managed": true,
 		"account_id": "ig_handle",
 		"account_username": "@rodrigo",
 		"account_kind": "person",

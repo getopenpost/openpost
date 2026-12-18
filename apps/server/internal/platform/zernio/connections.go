@@ -48,7 +48,7 @@ func (input ConnectionInput) payload(key string) (map[string]any, error) {
 	}
 	body := map[string]any{
 		"platform": remoteNetwork(input.Platform), "profileId": input.ProfileID,
-		"redirectUrl": input.RedirectURL, "hostedSelection": true,
+		"redirectUrl": input.RedirectURL,
 	}
 	if input.Platform == "instagram" {
 		switch input.LoginMethod {
@@ -63,7 +63,10 @@ func (input ConnectionInput) payload(key string) (map[string]any, error) {
 		return nil, errRequest
 	}
 	if input.Platform == "whatsapp" {
+		// Meta's embedded signup already selects the number.
 		body["signup"] = "hosted"
+	} else {
+		body["hostedSelection"] = true
 	}
 	return body, nil
 }

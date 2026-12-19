@@ -34,7 +34,7 @@ type RegistryOptions struct {
 	EnableLinkedInOrganizations   bool
 	EnableLinkedInMemberReads     bool
 	EnableLinkedInMemberAnalytics bool
-	EnableFacebookInsights        bool
+	DisableFacebookInsights       bool
 	DisableTikTokDisplayAPI       bool
 	DisableTikTokDirectPost       bool
 	DisableTikTokInboxUpload      bool
@@ -108,7 +108,7 @@ var appBuilders = map[string]appBuilder{
 			return nil, fmt.Errorf("facebook provider app requires client_id")
 		}
 		adapter := NewFacebookAdapter(app.ClientID, app.ClientSecret, app.RedirectURI)
-		adapter.requestInsights = opts.EnableFacebookInsights
+		adapter.disableInsights = opts.DisableFacebookInsights
 		return adapter, nil
 	},
 	providerGoogleBusiness: func(app AppConfig, _ RegistryOptions) (Adapter, error) {

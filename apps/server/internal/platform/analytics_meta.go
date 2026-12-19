@@ -42,7 +42,7 @@ var metaInsightMetricByName = map[string]string{
 
 func (f *FacebookAdapter) AnalyticsSupport() AnalyticsSupport {
 	notice := "Ask your administrator to enable Facebook Page insights for visibility and reach, then reconnect the Page."
-	if f.requestInsights {
+	if !f.disableInsights {
 		notice = "Reconnect the Page and grant read_insights to see visibility and reach."
 	}
 	return AnalyticsSupport{

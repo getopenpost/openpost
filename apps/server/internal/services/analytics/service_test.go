@@ -90,7 +90,7 @@ func TestFacebookOverviewReportsMissingInsightsAlongsideSyncedEngagement(t *test
 	account := models.SocialAccount{Platform: "facebook", GrantedScopes: "pages_read_engagement"}
 	state := models.AnalyticsSyncState{ID: "synced", Status: "ok", MetricsJSON: `{"followers":27}`}
 	for _, enabled := range []bool{false, true} {
-		adapters, _, err := platform.BuildAdapterRegistry([]platform.AppConfig{{Provider: "facebook", ClientID: "app"}}, platform.RegistryOptions{EnableFacebookInsights: enabled})
+		adapters, _, err := platform.BuildAdapterRegistry([]platform.AppConfig{{Provider: "facebook", ClientID: "app"}}, platform.RegistryOptions{DisableFacebookInsights: !enabled})
 		require.NoError(t, err)
 		service.SetProvider("facebook", adapters["facebook"])
 		overview := service.buildAccountOverview(account, state)

@@ -250,9 +250,9 @@ Example:
 
 If `redirect_uri` is omitted, OpenPost derives `https://your-domain.com/api/v1/accounts/facebook/callback` from `OPENPOST_APP_URL`. Facebook media publishing requires `OPENPOST_MEDIA_URL` or `OPENPOST_S3_PUBLIC_BASE_URL` to point at public HTTPS media URLs.
 
-| Variable                            | Required | Default | Description                                                                                                                                                       |
-| ----------------------------------- | -------: | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OPENPOST_ENABLE_FACEBOOK_INSIGHTS` |       No | `false` | Request `read_insights` for Facebook Page analytics. Enable only if the Meta app has access, then [reconnect existing Pages](../providers/facebook.md#analytics). |
+| Variable                            | Required | Default | Description                                                                                                                                                                 |
+| ----------------------------------- | -------: | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENPOST_ENABLE_FACEBOOK_INSIGHTS` |       No | `true`  | Request `read_insights` for Facebook Page analytics. [Reconnect existing Pages](../providers/facebook.md#analytics). Set to `false` if Meta has not granted the app access. |
 
 ## Instagram
 

@@ -66,7 +66,7 @@ Direct messages, Comments and replies, and Analytics are optional and per connec
 
 Turn on **Analytics** in **Account details** for each Page. OpenPost uses `pages_read_engagement` to collect follower totals and feed post reactions, comments and shares. Missing counters stay distinct from measured zero.
 
-For visibility and reach, [Meta's Page Insights API](https://developers.facebook.com/docs/graph-api/reference/insights/) also requires `read_insights`. After the Meta app has access, set `OPENPOST_ENABLE_FACEBOOK_INSIGHTS=true` and reload the server environment. Reconnect existing Pages with a user who can perform the `ANALYZE` task on each Page. Leave the setting off for apps without access to avoid sign-in failures.
+For visibility and reach, [Meta's Page Insights API](https://developers.facebook.com/docs/graph-api/reference/insights/) also requires `read_insights`. OpenPost requests it by default. Reconnect existing Pages with a user who can perform the `ANALYZE` task on each Page. If the Meta app lacks access, set `OPENPOST_ENABLE_FACEBOOK_INSIGHTS=false` and reload the server environment to avoid sign-in failures.
 
 ## Troubleshooting
 

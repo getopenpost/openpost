@@ -7,6 +7,8 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { githubUrl } from '../_marketing';
+	import ChangeClip from './ChangeClip.svelte';
+	import { plainText } from '@openpost/changelog/release-items';
 	import PaceChart from './PaceChart.svelte';
 	import type { Group, Inline, ReleaseView } from '@openpost/changelog/release-items';
 
@@ -32,6 +34,17 @@
 	};
 
 	let { data }: { data: ChangelogPageData } = $props();
+
+	// Keep ordinary release links intact in the feed, GitHub and text-only readers.
+	function demoURL(item: Inline[]) {
+		const link = item.at(-1);
+		if (
+			link?.type !== 'link' ||
+			!/^https:\/\/openpo\.st\/changelog-clips\/[a-z0-9]+(?:-[a-z0-9]+)*\.mp4$/.test(link.href)
+		)
+			return;
+		return new URL(link.href).pathname;
+	}
 
 	const changelogUrl = `${githubUrl}/blob/main/CHANGELOG.md`;
 	const numberFormat = new Intl.NumberFormat('en');
@@ -230,7 +243,13 @@
 			</p>
 			<ul>
 				{#each group.items as item, itemIndex (itemIndex)}
-					<li>{@render inline(item)}</li>
+					{@const clip = demoURL(item)}
+					<li>
+						{@render inline(item)}
+						{#if clip}
+							<ChangeClip src={clip} label={plainText(item.slice(0, -1)).trim()} />
+						{/if}
+					</li>
 				{/each}
 			</ul>
 		</section>

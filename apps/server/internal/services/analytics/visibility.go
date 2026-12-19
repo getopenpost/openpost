@@ -79,6 +79,9 @@ func buildAccountPerformance(content []ContentOverview, accounts []AccountOvervi
 			publications[item.AccountID] = map[string]bool{}
 		}
 		publications[item.AccountID][item.PublicationID] = true
+		if item.Platform == "youtube" {
+			continue
+		}
 		addVisibility(&row.Visibility, item.Visibility)
 		values := compatibleContentValues(item.Metrics, item.MetricMetadata)
 		if platform.HasEngagementMetric(values) {
@@ -124,6 +127,9 @@ func accountPerformanceBefore(left, right AccountPerformance) bool {
 }
 
 func contentMetricKnown(item ContentOverview, order string) bool {
+	if item.Platform == "youtube" && order != "newest" {
+		return false
+	}
 	switch order {
 	case "visibility":
 		return item.Visibility != nil

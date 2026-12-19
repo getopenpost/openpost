@@ -250,11 +250,18 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 		return Overview{}, err
 	}
 
-	result.Accounts = s.buildAccountOverviews(activeAccounts, stateByID, history, &result.Summary)
+	result.Accounts = s.buildAccountOverviews(activeAccounts, stateByID, history)
 	selectedAccounts := filterOverviewAccounts(result.Accounts, options.AccountIDs)
-	result.Summary.Followers = selectedFollowerSummary(selectedAccounts)
-	result.FollowerSeries = combinedFollowerSeries(selectedAccounts)
-	result.Trends.Followers = dailyFollowerTrend(selectedAccounts)
+	// YouTube API Services policies III.E.2 and III.E.4(h) restrict aggregation
+	// and derived metrics. Preserve provider values on their source rows only.
+	comparableAccounts := make([]AccountOverview, 0, len(selectedAccounts))
+	for _, account := range selectedAccounts {
+		if account.Platform != "youtube" {
+			comparableAccounts = append(comparableAccounts, account)
+		}
+	}
+	result.FollowerSeries = combinedFollowerSeries(comparableAccounts)
+	result.Trends.Followers = dailyFollowerTrend(comparableAccounts)
 	result.Trends.Engagement, result.Trends.Views, result.Trends.Visibility, err = s.loadDailyContentTrends(ctx, workspaceID, start, end, options.AccountIDs, location)
 	if err != nil {
 		return Overview{}, err
@@ -263,24 +270,31 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 	if err != nil {
 		return Overview{}, err
 	}
-	insightContent, err := s.loadStoredInsightContent(ctx, workspaceID, allContent)
+	projectContentVisibility(allContent)
+	orderContentOverviews(allContent, options.Sort)
+	comparableContent := make([]ContentOverview, 0, len(allContent))
+	for _, item := range allContent {
+		if item.Platform != "youtube" {
+			comparableContent = append(comparableContent, item)
+		}
+	}
+	insightContent, err := s.loadStoredInsightContent(ctx, workspaceID, comparableContent)
 	if err != nil {
 		return Overview{}, err
 	}
-	result.Insights = buildOverviewInsights(insightContent, selectedAccounts, start, end)
-	projectContentVisibility(allContent)
-	result.VisibilityBreakdown = buildVisibilityBreakdown(allContent)
+	result.Insights = buildOverviewInsights(insightContent, comparableAccounts, start, end)
+	result.VisibilityBreakdown = buildVisibilityBreakdown(comparableContent)
 	result.Performance = buildAccountPerformance(allContent, selectedAccounts)
+	// Account recovery notices use sync status, including YouTube connection failures.
 	result.Takeaways = buildTakeaways(insightContent, selectedAccounts)
-	orderContentOverviews(allContent, options.Sort)
-	result.Highlights = buildHighlights(allContent, options.Sort)
+	result.Highlights = buildHighlights(comparableContent, options.Sort)
 	result.ContentMetricKeys = measuredContentMetrics(allContent)
 	result.ContentTotal = len(allContent)
 	result.PublicationTotal = uniquePublicationCount(allContent)
-	contentSummary := summarizeWholeAccountContent(allContent)
-	contentSummary.Followers = result.Summary.Followers
-	contentSummary.FollowerScope = "account_wide"
-	result.Summary = contentSummary
+	result.Summary = summarizeWholeAccountContent(comparableContent)
+	result.Summary.Published = result.ContentTotal
+	result.Summary.Followers = selectedFollowerSummary(comparableAccounts)
+	result.Summary.FollowerScope = "account_wide"
 
 	if options.Unpaged {
 		result.Content = allContent
@@ -298,7 +312,7 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 		return Overview{}, err
 	}
 	result.Publications = buildPublicationOverviews(result.Content)
-	applyPublicationVisibility(result.Publications, allContent)
+	applyPublicationVisibility(result.Publications, comparableContent)
 	nextCursor := s.encodeOverviewNextCursor(workspaceID, offset, len(result.Content), len(allContent), options, days, populationRevision, now)
 	result.ContentNextCursor = nextCursor
 	result.PublicationNextCursor = nextCursor
@@ -449,13 +463,15 @@ func (s *Service) buildAccountOverviews(
 	accounts []models.SocialAccount,
 	stateByID map[string]models.AnalyticsSyncState,
 	history map[string][]SeriesPoint,
-	summary *Summary,
 ) []AccountOverview {
 	overviews := make([]AccountOverview, 0, len(accounts))
 	for _, account := range accounts {
 		overview := s.buildAccountOverview(account, stateByID[stateID(subjectAccount, account.ID)])
-		overview.FollowerSeries, overview.FollowerDelta = followerSeriesDelta(history[account.ID])
-		addFollowerSummary(&summary.Followers, overview)
+		if account.Platform == "youtube" {
+			overview.FollowerSeries = append(overview.FollowerSeries, history[account.ID]...)
+		} else {
+			overview.FollowerSeries, overview.FollowerDelta = followerSeriesDelta(history[account.ID])
+		}
 		overviews = append(overviews, overview)
 	}
 	return overviews
@@ -548,7 +564,6 @@ func buildContentOverviews(
 	accountByID map[string]models.SocialAccount,
 	stateByID map[string]models.AnalyticsSyncState,
 	now time.Time,
-	summary *Summary,
 ) []ContentOverview {
 	content := make([]ContentOverview, 0, len(renditions))
 	for _, rendition := range renditions {
@@ -568,25 +583,11 @@ func buildContentOverviews(
 			state,
 			now,
 		)
-		compatible := compatibleContentValues(item.Metrics, item.MetricMetadata)
-		item.Engagement = projectedContentEngagement(item.Metrics, item.MetricMetadata)
-		summary.Engagement.Value += platform.EngagementTotal(compatible)
-		if platform.HasEngagementMetric(compatible) {
-			summary.Engagement.Measured++
+		if item.Platform != "youtube" {
+			item.Engagement = projectedContentEngagement(item.Metrics, item.MetricMetadata)
 		}
-		addMeasuredSummary(&summary.Views, compatible, platform.MetricViews)
-		addMeasuredSummary(&summary.Impressions, compatible, platform.MetricImpressions)
-		addMeasuredSummary(&summary.Reach, compatible, platform.MetricReach)
 		content = append(content, item)
 	}
-	sort.SliceStable(content, func(i, j int) bool {
-		if content[i].Engagement != content[j].Engagement {
-			return content[i].Engagement > content[j].Engagement
-		}
-		left, _ := compatibleCountMetricValue(content[i].Metrics, content[i].MetricMetadata, platform.MetricViews, platform.AnalyticsMetricAggregationLifetimeTotal)
-		right, _ := compatibleCountMetricValue(content[j].Metrics, content[j].MetricMetadata, platform.MetricViews, platform.AnalyticsMetricAggregationLifetimeTotal)
-		return left > right
-	})
 	return content
 }
 
@@ -668,6 +669,12 @@ func buildPublicationOverviews(content []ContentOverview) []PublicationOverview 
 			order = append(order, item.PublicationID)
 		}
 		publication.Renditions = append(publication.Renditions, item)
+		if item.LastSyncedAt.After(publication.LastSyncedAt) {
+			publication.LastSyncedAt = item.LastSyncedAt
+		}
+		if item.Platform == "youtube" {
+			continue
+		}
 		addVisibility(&publication.Visibility, projectedVisibility(item))
 		compatible := compatibleContentValues(item.Metrics, item.MetricMetadata)
 		publication.Engagement += platform.EngagementTotal(compatible)
@@ -677,9 +684,6 @@ func buildPublicationOverviews(content []ContentOverview) []PublicationOverview 
 		for metric, value := range compatible {
 			publication.Metrics[metric] += value
 			publication.Measured[metric]++
-		}
-		if item.LastSyncedAt.After(publication.LastSyncedAt) {
-			publication.LastSyncedAt = item.LastSyncedAt
 		}
 	}
 	publications := make([]PublicationOverview, 0, len(order))
@@ -834,15 +838,12 @@ func (s *Service) loadManagedContent(
 	if err != nil {
 		return nil, err
 	}
-	unused := Summary{}
-	return buildContentOverviews(renditions, publicationByID, accountByID, states, now, &unused), nil
+	return buildContentOverviews(renditions, publicationByID, accountByID, states, now), nil
 }
 
-// summarizeWholeAccountContent sets Summary.Published to the number of
-// published destination outputs (len(content)), not the number of
-// publications. See loadManagedContent and Summary.Published.
+// Published inventory includes every output, even when its metrics cannot be combined.
 func summarizeWholeAccountContent(content []ContentOverview) Summary {
-	summary := Summary{Published: len(content)}
+	var summary Summary
 	for _, item := range content {
 		addVisibility(&summary.Visibility, projectedVisibility(item))
 		compatible := compatibleContentValues(item.Metrics, item.MetricMetadata)
@@ -874,16 +875,14 @@ func orderContentOverviews(content []ContentOverview, order string) {
 		if leftKnown != rightKnown {
 			return leftKnown
 		}
-		switch order {
-		case "visibility":
+		// Unranked rows, including YouTube videos, stay in publication order.
+		switch {
+		case !leftKnown || order == "newest":
+		case order == "visibility":
 			if left.Visibility != nil && right.Visibility != nil && left.Visibility.Value != right.Visibility.Value {
 				return left.Visibility.Value > right.Visibility.Value
 			}
-		case "newest":
-			if !left.PublishedAt.Equal(right.PublishedAt) {
-				return left.PublishedAt.After(right.PublishedAt)
-			}
-		case "views":
+		case order == "views":
 			leftViews, _ := compatibleCountMetricValue(left.Metrics, left.MetricMetadata, platform.MetricViews, platform.AnalyticsMetricAggregationLifetimeTotal)
 			rightViews, _ := compatibleCountMetricValue(right.Metrics, right.MetricMetadata, platform.MetricViews, platform.AnalyticsMetricAggregationLifetimeTotal)
 			if leftViews != rightViews {

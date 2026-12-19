@@ -7,7 +7,8 @@ export type AnalyticsSortMode = "engagement" | "views" | "visibility" | "newest"
 
 const engagementKeys = ["likes", "comments", "reposts", "quotes", "shares", "saves", "clicks"];
 
-export function hasEngagementMeasurement(item: Pick<AnalyticsContent, "metrics">) {
+export function hasEngagementMeasurement(item: Pick<AnalyticsContent, "platform" | "metrics">) {
+  if (item.platform === "youtube") return false;
   return engagementKeys.some((metric) => metric in item.metrics);
 }
 

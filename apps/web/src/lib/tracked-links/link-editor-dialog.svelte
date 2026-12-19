@@ -74,13 +74,16 @@
 
 	const choices = $derived(domainChoices(library));
 	const selectedDomain = $derived(choices.find((choice) => choice.hostname === domain));
+	const customEnding = $derived(
+		!link && selectedDomain && !selectedDomain.shared ? slug.trim() : ''
+	);
 	const remaining = $derived(linksRemaining(library));
 	const limitReached = $derived(!link && remaining === 0);
 	const destinationError = $derived(
 		parseDestination(destination) ? '' : m.links_destination_invalid()
 	);
 	const slugError = $derived(
-		slug.trim() && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/.test(slug.trim())
+		customEnding && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/.test(customEnding)
 			? m.links_slug_invalid()
 			: ''
 	);
@@ -134,9 +137,11 @@
 	$effect(() => {
 		if (open) untrack(reset);
 	});
-	// The library can arrive after a fast open.
+	// Domain setup can disable the selected host while this dialog stays open.
 	$effect(() => {
-		if (open && !link && !domain && choices[0]) domain = choices[0].hostname;
+		if (!open || link || !library || selectedDomain) return;
+		domain = choices[0]?.hostname ?? '';
+		slug = '';
 	});
 
 	/** Typing or pasting a destination that already carries UTM values fills the fields. */
@@ -173,7 +178,7 @@
 
 	function input(): TrackedLinkInput {
 		const main = link?.locked ? link.destination : applyUTM(destination, utm);
-		const customSlug = link ? link.slug : selectedDomain?.shared ? '' : slug.trim();
+		const customSlug = link ? link.slug : customEnding;
 		return {
 			destination: main,
 			domain: domain || undefined,
@@ -196,7 +201,7 @@
 	async function save() {
 		submitted = true;
 		const routingError = !link?.locked && (destinationError || switchError || splitError);
-		if (saving || limitReached || routingError || slugError) return;
+		if (saving || limitReached || routingError || slugError || (!link && !selectedDomain)) return;
 		const body = input();
 		const editing = link;
 		const serialized = JSON.stringify(body);
@@ -230,11 +235,14 @@
 <Dialog.Root bind:open>
 	<Dialog.Content
 		class="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-w-lg"
+		showCloseButton={!saving}
 		escapeKeydownBehavior={saving ? 'ignore' : 'close'}
 		interactOutsideBehavior={saving ? 'ignore' : 'close'}
 	>
 		<Dialog.Header>
-			<Dialog.Title>{link ? m.links_edit() : m.links_new()}</Dialog.Title>
+			<Dialog.Title class="text-base font-semibold"
+				>{link ? m.links_edit() : m.links_new()}</Dialog.Title
+			>
 			{#if link}
 				<Dialog.Description class="break-all" dir="ltr">{shortLabel(link)}</Dialog.Description>
 			{/if}
@@ -247,233 +255,266 @@
 				void save();
 			}}
 		>
-			<div class="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pb-1">
-				<FormField
-					id="link-destination"
-					label={m.links_destination()}
-					error={destinationError}
-					touched={submitted}
-					description={link?.locked ? m.links_locked_reason() : undefined}
-				>
-					{#snippet children({ id, describedBy, invalid })}
-						<Input
-							{id}
-							type="url"
-							inputmode="url"
-							dir="ltr"
-							autocomplete="off"
-							placeholder="https://"
-							readonly={link?.locked}
-							bind:value={destination}
-							oninput={destinationChanged}
-							aria-describedby={describedBy}
-							aria-invalid={invalid}
-						/>
-					{/snippet}
-				</FormField>
-
-				{#if !link && choices.length > 0}
-					<div class={['grid gap-4', !selectedDomain?.shared && 'sm:grid-cols-2']}>
-						<FormField id="link-domain" label={m.settings_sso_domain()}>
-							{#snippet children({ id })}
-								<AppSelect
-									{id}
-									bind:value={domain}
-									options={choices.map(({ hostname }) => ({ value: hostname, label: hostname }))}
-								/>
-							{/snippet}
-						</FormField>
-						{#if !selectedDomain?.shared}
-							<FormField
-								id="link-slug"
-								label={m.links_ending()}
-								error={slugError}
-								touched={submitted || Boolean(slug)}
-							>
-								{#snippet children({ id, describedBy, invalid })}
-									<Input
-										{id}
-										dir="ltr"
-										autocomplete="off"
-										autocapitalize="none"
-										spellcheck={false}
-										maxlength={100}
-										placeholder={m.image_ai_automatic()}
-										bind:value={slug}
-										aria-describedby={describedBy}
-										aria-invalid={invalid}
-									/>
-								{/snippet}
-							</FormField>
-						{/if}
-					</div>
-				{/if}
-
-				{#if !link && onmanagedomains && library?.can_administer && library.cname}
-					<Button
-						type="button"
-						variant="link"
-						size="sm"
-						class="-mt-2 px-0"
-						disabled={saving}
-						onclick={onmanagedomains}
+			<div class="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-1">
+				<fieldset disabled={saving} class="min-w-0 space-y-4">
+					<FormField
+						id="link-destination"
+						required={!link?.locked}
+						label={m.links_destination()}
+						error={destinationError}
+						touched={submitted}
+						description={link?.locked ? m.links_locked_reason() : undefined}
 					>
-						{choices.some((choice) => !choice.shared)
-							? m.links_domains()
-							: m.links_domain_use_own()}
-					</Button>
-				{/if}
-
-				<FormField id="link-title" label={m.workflows_sample_title()}>
-					{#snippet children({ id })}
-						<Input {id} maxlength={200} placeholder={m.common_optional()} bind:value={title} />
-					{/snippet}
-				</FormField>
-
-				<div class="grid gap-4 sm:grid-cols-2">
-					<FormField id="link-campaign" label={m.workflows_utm_campaign()}>
-						{#snippet children({ id })}
-							<Input {id} maxlength={100} placeholder={m.common_optional()} bind:value={campaign} />
+						{#snippet children({ id, describedBy, invalid })}
+							<Input
+								{id}
+								type="url"
+								inputmode="url"
+								dir="ltr"
+								autocomplete="off"
+								placeholder="https://"
+								readonly={link?.locked}
+								bind:value={destination}
+								oninput={destinationChanged}
+								aria-describedby={describedBy}
+								aria-invalid={invalid}
+							/>
 						{/snippet}
 					</FormField>
-					<FormField id="link-tags" label={m.common_tags()}>
-						{#snippet children({ id })}
-							<Input {id} placeholder={m.links_tags_placeholder()} bind:value={tags} />
-						{/snippet}
-					</FormField>
-				</div>
 
-				{#if !link?.locked}
-					<Disclosure
-						summary={m.links_utm()}
-						open={Object.values(link ? readUTM(link.destination) : {}).some(Boolean)}
-					>
-						<div class="grid gap-4 pt-3 sm:grid-cols-2">
-							{#each UTM_FIELDS as field (field)}
-								<FormField id={`link-utm-${field}`} label={utmLabels[field]()}>
-									{#snippet children({ id })}
-										<Input {id} autocapitalize="none" bind:value={utm[field]} />
-									{/snippet}
-								</FormField>
-							{/each}
-						</div>
-						{#if parseDestination(destination) && Object.values(utm).some(Boolean)}
-							<p class="mt-3 text-xs break-all text-muted-foreground" dir="ltr">
-								{applyUTM(destination, utm)}
-							</p>
-						{/if}
-					</Disclosure>
-				{/if}
-
-				<Disclosure
-					summary={m.common_more_options()}
-					open={Boolean(link?.expires_at || link?.switch_at || link?.targets) ||
-						(submitted && Boolean(switchError || splitError))}
-				>
-					<div class="space-y-4 pt-3">
-						<FormField id="link-expires" label={m.settings_expires()}>
-							{#snippet children({ id })}
-								<Input {id} type="datetime-local" bind:value={expires} />
-							{/snippet}
-						</FormField>
-						{#if !link?.locked}
-							<fieldset class="space-y-4 border-t pt-4">
-								<legend class="sr-only">{m.links_switch()}</legend>
-								<FormField id="link-switch-at" label={m.links_switch()}>
-									{#snippet children({ id })}
-										<Input {id} type="datetime-local" bind:value={switchAt} />
-									{/snippet}
-								</FormField>
-								<FormField
-									id="link-next-destination"
-									label={m.links_next_destination()}
-									error={switchError}
-									touched={submitted}
-								>
-									{#snippet children({ id, describedBy, invalid })}
-										<Input
-											{id}
-											type="url"
-											dir="ltr"
-											placeholder="https://"
-											bind:value={nextDestination}
-											aria-describedby={describedBy}
-											aria-invalid={invalid}
-										/>
-									{/snippet}
-								</FormField>
-							</fieldset>
-							<fieldset class="space-y-3 border-t pt-4">
-								<legend class="sr-only">{m.links_split()}</legend>
-								<p class="text-sm font-medium" aria-hidden="true">{m.links_split()}</p>
-								{#if splits.length}
-									<div class="flex items-center gap-2">
-										<p class="min-w-0 flex-1 truncate text-sm">{m.links_split_main()}</p>
-										<Input
-											type="number"
-											min="1"
-											max="100"
-											class="w-20"
-											aria-label={m.links_split_weight({ name: m.links_split_main() })}
-											bind:value={mainWeight}
-										/>
-										<span class="w-9 shrink-0"></span>
-									</div>
-									{#each splits as split, index (split.id)}
-										<div class="flex items-center gap-2">
-											<Input
-												type="url"
-												dir="ltr"
-												class="min-w-0 flex-1"
-												placeholder="https://"
-												aria-label={m.links_split_url({ number: index + 2 })}
-												bind:value={split.url}
-											/>
-											<Input
-												type="number"
-												min="1"
-												max="100"
-												class="w-20"
-												aria-label={m.links_split_weight({
-													name: m.links_split_url({ number: index + 2 })
-												})}
-												bind:value={split.weight}
-											/>
-											<Button
-												type="button"
-												variant="ghost"
-												size="icon"
-												class="w-9 shrink-0"
-												aria-label={m.common_remove()}
-												onclick={() => (splits = splits.filter((item) => item.id !== split.id))}
-											>
-												<ThemeIcon role="remove" class="size-4" />
-											</Button>
+					{#if !link}
+						<div class="space-y-2">
+							{#if choices.length > 0}
+								<div class={['grid gap-4', !selectedDomain?.shared && 'sm:grid-cols-2']}>
+									{#if choices.length === 1}
+										<div class="min-w-0 space-y-1">
+											<p class="text-xs font-medium text-muted-foreground">
+												{m.links_domain_label()}
+											</p>
+											<p class="flex items-center gap-1.5 text-sm font-medium">
+												<ThemeIcon role="link" class="size-4 shrink-0 text-muted-foreground" /><bdi
+													class="wrap-anywhere"
+													dir="ltr">{choices[0].hostname}</bdi
+												>
+											</p>
 										</div>
-									{/each}
-									{#if submitted && splitError}
-										<p class="text-sm text-destructive" role="alert">{splitError}</p>
+									{:else}
+										<FormField id="link-domain" label={m.links_domain_label()}>
+											{#snippet children({ id })}
+												<AppSelect
+													{id}
+													bind:value={domain}
+													options={choices.map(({ hostname }) => ({
+														value: hostname,
+														label: hostname
+													}))}
+												/>
+											{/snippet}
+										</FormField>
 									{/if}
-								{/if}
+									{#if selectedDomain && !selectedDomain.shared}
+										<FormField
+											id="link-slug"
+											label={m.links_ending()}
+											error={slugError}
+											touched={submitted || Boolean(slug)}
+										>
+											{#snippet children({ id, describedBy, invalid })}
+												<Input
+													{id}
+													dir="ltr"
+													autocomplete="off"
+													autocapitalize="none"
+													spellcheck={false}
+													maxlength={100}
+													placeholder={m.image_ai_automatic()}
+													bind:value={slug}
+													aria-describedby={describedBy}
+													aria-invalid={invalid}
+												/>
+											{/snippet}
+										</FormField>
+									{/if}
+								</div>
+							{/if}
+							{#if onmanagedomains && library?.can_administer && library.cname}
 								<Button
 									type="button"
-									variant="outline"
+									variant="link"
 									size="sm"
-									disabled={splits.length >= 9}
-									onclick={() =>
-										(splits = [...splits, { id: crypto.randomUUID(), url: '', weight: 50 }])}
+									class="px-0"
+									disabled={saving}
+									onclick={onmanagedomains}
 								>
-									<ThemeIcon role="add" class="size-4" />
-									{m.links_add_destination()}
+									{choices.some((choice) => !choice.shared)
+										? m.links_domains()
+										: m.links_domain_use_own()}
 								</Button>
-							</fieldset>
+							{/if}
+						</div>
+					{/if}
+					<FormField id="link-title" label={m.workflows_sample_title()}>
+						{#snippet children({ id })}
+							<Input {id} maxlength={200} placeholder={m.common_optional()} bind:value={title} />
+						{/snippet}
+					</FormField>
+
+					<div class="divide-y border-y">
+						<Disclosure
+							summary={m.links_organize()}
+							open={Boolean(link?.campaign || link?.tags.length)}
+						>
+							<div class="grid gap-3 pb-3 sm:grid-cols-2">
+								<FormField id="link-campaign" label={m.workflows_utm_campaign()}>
+									{#snippet children({ id })}
+										<Input
+											{id}
+											maxlength={100}
+											placeholder={m.common_optional()}
+											bind:value={campaign}
+										/>
+									{/snippet}
+								</FormField>
+								<FormField id="link-tags" label={m.common_tags()}>
+									{#snippet children({ id })}
+										<Input {id} placeholder={m.links_tags_placeholder()} bind:value={tags} />
+									{/snippet}
+								</FormField>
+							</div>
+						</Disclosure>
+						{#if !link?.locked}
+							<Disclosure
+								summary={m.links_utm()}
+								open={Object.values(link ? readUTM(link.destination) : {}).some(Boolean)}
+							>
+								<div class="grid gap-3 pb-3 sm:grid-cols-2">
+									{#each UTM_FIELDS as field (field)}
+										<FormField id={`link-utm-${field}`} label={utmLabels[field]()}>
+											{#snippet children({ id })}
+												<Input {id} autocapitalize="none" bind:value={utm[field]} />
+											{/snippet}
+										</FormField>
+									{/each}
+								</div>
+								{#if parseDestination(destination) && Object.values(utm).some(Boolean)}
+									<p class="pb-3 text-xs break-all text-muted-foreground" dir="ltr">
+										{applyUTM(destination, utm)}
+									</p>
+								{/if}
+							</Disclosure>
 						{/if}
+
+						<Disclosure
+							summary={m.links_routing()}
+							open={Boolean(link?.expires_at || link?.switch_at || link?.targets) ||
+								(submitted && Boolean(switchError || splitError))}
+						>
+							<div class="space-y-4 pb-3">
+								<FormField id="link-expires" label={m.settings_expires()}>
+									{#snippet children({ id })}
+										<Input {id} type="datetime-local" bind:value={expires} />
+									{/snippet}
+								</FormField>
+								{#if !link?.locked}
+									<fieldset class="space-y-4 border-t pt-4">
+										<legend class="sr-only">{m.links_switch()}</legend>
+										<FormField id="link-switch-at" label={m.links_switch()}>
+											{#snippet children({ id })}
+												<Input {id} type="datetime-local" bind:value={switchAt} />
+											{/snippet}
+										</FormField>
+										<FormField
+											id="link-next-destination"
+											label={m.links_next_destination()}
+											error={switchError}
+											touched={submitted}
+										>
+											{#snippet children({ id, describedBy, invalid })}
+												<Input
+													{id}
+													type="url"
+													dir="ltr"
+													placeholder="https://"
+													bind:value={nextDestination}
+													aria-describedby={describedBy}
+													aria-invalid={invalid}
+												/>
+											{/snippet}
+										</FormField>
+									</fieldset>
+									<fieldset class="space-y-3 border-t pt-4">
+										<legend class="sr-only">{m.links_split()}</legend>
+										<p class="text-sm font-medium" aria-hidden="true">{m.links_split()}</p>
+										{#if splits.length}
+											<div class="flex items-center gap-2">
+												<p class="min-w-0 flex-1 truncate text-sm">{m.links_split_main()}</p>
+												<Input
+													type="number"
+													min="1"
+													max="100"
+													class="w-20"
+													aria-label={m.links_split_weight({ name: m.links_split_main() })}
+													bind:value={mainWeight}
+												/>
+												<span class="w-9 shrink-0"></span>
+											</div>
+											{#each splits as split, index (split.id)}
+												<div class="flex items-center gap-2">
+													<Input
+														type="url"
+														dir="ltr"
+														class="min-w-0 flex-1"
+														placeholder="https://"
+														aria-label={m.links_split_url({ number: index + 2 })}
+														bind:value={split.url}
+													/>
+													<Input
+														type="number"
+														min="1"
+														max="100"
+														class="w-20"
+														aria-label={m.links_split_weight({
+															name: m.links_split_url({ number: index + 2 })
+														})}
+														bind:value={split.weight}
+													/>
+													<Button
+														type="button"
+														variant="ghost"
+														size="icon"
+														class="w-9 shrink-0"
+														aria-label={m.common_remove()}
+														onclick={() => (splits = splits.filter((item) => item.id !== split.id))}
+													>
+														<ThemeIcon role="remove" class="size-4" />
+													</Button>
+												</div>
+											{/each}
+											{#if submitted && splitError}
+												<p class="text-sm text-destructive" role="alert">{splitError}</p>
+											{/if}
+										{/if}
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											disabled={splits.length >= 9}
+											onclick={() =>
+												(splits = [...splits, { id: crypto.randomUUID(), url: '', weight: 50 }])}
+										>
+											<ThemeIcon role="add" class="size-4" />
+											{m.links_add_destination()}
+										</Button>
+									</fieldset>
+								{/if}
+							</div>
+						</Disclosure>
 					</div>
-				</Disclosure>
+				</fieldset>
 			</div>
 			{#if error}<InlineNotice tone="error" message={error} />{/if}
 			{#if limitReached}<InlineNotice tone="warning" message={m.links_limit_reached()} />{/if}
-			<Dialog.Footer>
+			<Dialog.Footer class="shrink-0 flex-row flex-wrap justify-end">
 				<Button type="button" variant="outline" disabled={saving} onclick={() => (open = false)}>
 					{m.common_cancel()}
 				</Button>
@@ -481,7 +522,7 @@
 					type="submit"
 					intent="primary"
 					state={saving ? 'pending' : 'idle'}
-					disabled={limitReached || (!link && choices.length === 0)}
+					disabled={limitReached || (!link && !selectedDomain)}
 					label={link ? m.common_save() : m.links_create()}
 				/>
 			</Dialog.Footer>

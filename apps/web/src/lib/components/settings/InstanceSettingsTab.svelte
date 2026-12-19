@@ -3,6 +3,7 @@
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import ProviderHealth from './ProviderHealth.svelte';
 	import InstanceAdminOverview from '#lib/components/instance-admin-overview.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import SectionHeader from '#lib/components/section-header.svelte';
@@ -24,7 +25,7 @@
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
 	} from '#lib/settings-initial-load.svelte.ts';
 
-	let { userID, active }: { userID: string; active: boolean } = $props();
+	let { userID, active, hosted }: { userID: string; active: boolean; hosted: boolean } = $props();
 	let authorizationError = $state('');
 	const updateStatusQuery = createQuery(() => ({
 		...updateStatusQueryOptions(adminQueryAPI),
@@ -80,6 +81,9 @@
 
 <div class="space-y-6">
 	<InstanceAdminOverview />
+	{#if hosted && active && userID}
+		<ProviderHealth {userID} />
+	{/if}
 	<div>
 		<SectionHeader title={m.settings_instance_status()} class="mb-4" />
 

@@ -28,7 +28,6 @@
 	import { queryAPI } from '#lib/query/api.ts';
 	import { createCollection } from './collection.svelte.ts';
 	import { voiceProfileQueryAPI } from '#lib/query/voice-profiles.ts';
-	import { showToast } from '#lib/toast.ts';
 	import { saveNote, linkDraft } from './client.ts';
 	import { splitCapture } from './plan.ts';
 	import Week from './week.svelte';
@@ -86,6 +85,7 @@
 	}
 	function open(note: ScratchpadItem, mode: Editor['mode'], startAI = false) {
 		editorVersion++;
+		justSaved = false;
 		if (interrupted?.id === note.id) interrupted = undefined;
 		current = { note, mode, startAI };
 		view = 'write';
@@ -104,6 +104,7 @@
 	}
 	async function chooseView(next: View, selection?: typeof selecting) {
 		if (writer && !(await writer.finish())) return;
+		justSaved = false;
 		close();
 		view = next;
 		selecting = selection;
@@ -147,6 +148,7 @@
 	});
 	let busy = $state(false),
 		loading = $state(false);
+	let justSaved = $state(false);
 	let files = $state<HTMLInputElement | null>(null);
 	let opportunities = $state.raw<PublicationOpportunity[]>([]);
 	const controller = new AbortController();
@@ -260,6 +262,7 @@
 	) {
 		if (busy || (!text.trim() && !file)) return;
 		const startedAt = editorVersion;
+		justSaved = false;
 		busy = true;
 		failure = '';
 		try {
@@ -284,7 +287,6 @@
 				media_ids: media ? [media.id] : []
 			});
 			if (controller.signal.aborted) return;
-			if (kind === 'capture' && !reference) showToast(m.scratchpad_note_saved(), 'success');
 			if (kind === 'import') {
 				earlier = '';
 				try {
@@ -311,7 +313,10 @@
 			search = '';
 			filter = 'recent';
 			if (kind === 'write' || kind === 'assist') open(saved, 'draft', kind === 'assist');
-			else if (kind === 'capture' && isInspiration(saved)) filter = 'sources';
+			else if (kind === 'capture') {
+				justSaved = true;
+				if (isInspiration(saved)) filter = 'sources';
+			}
 		} catch (cause) {
 			failure = toUserMessage(cause, m.scratchpad_failed());
 		} finally {
@@ -425,10 +430,7 @@
 	</div>
 	{#snippet captureForm()}
 		<form
-			class={[
-				'grid min-w-0 gap-2 rounded-xl border bg-card p-3 focus-within:border-ring/60',
-				view === 'write' && 'sm:p-5'
-			]}
+			class={['grid min-w-0 gap-2 rounded-xl border bg-card p-3', view === 'write' && 'sm:p-5']}
 			onsubmit={(e) => {
 				e.preventDefault();
 				void add(capture);
@@ -436,7 +438,7 @@
 		>
 			{#if view === 'write'}
 				<div class="flex flex-wrap items-center justify-between gap-2">
-					<h2 class="flex items-center gap-2 text-sm font-medium">
+					<h2 class="flex items-center gap-2 text-sm font-semibold">
 						<ThemeIcon
 							role={asSource ? 'link' : 'edit'}
 							class="size-4 text-muted-foreground"
@@ -448,12 +450,14 @@
 			<Textarea
 				bind:value={capture}
 				aria-label={m.scratchpad_capture()}
+				dir="auto"
 				rows={view === 'write' ? 6 : 1}
 				maxlength={50000}
-				disabled={busy}
+				readonly={busy}
+				oninput={() => (justSaved = false)}
 				class={[
-					'field-sizing-content max-h-96 min-h-11 resize-none border-0 bg-transparent px-1 text-base leading-relaxed shadow-none focus-visible:ring-0',
-					view === 'write' && 'min-h-40'
+					'max-h-96 min-h-11 border-0 bg-transparent px-1 shadow-none focus-visible:ring-ring/50 md:text-base/relaxed',
+					view === 'write' && 'min-h-24 sm:min-h-40'
 				]}
 				placeholder={asSource ? m.scratchpad_inspiration_hint() : m.scratchpad_placeholder()}
 				onkeydown={(e) => {
@@ -477,7 +481,7 @@
 					maxlength={500}
 					placeholder={m.scratchpad_author()}
 					aria-label={m.scratchpad_author()}
-					disabled={busy}
+					readonly={busy}
 				/>
 				<p class="px-1 text-xs text-muted-foreground">{m.scratchpad_source_only()}</p>
 			{/if}
@@ -508,10 +512,12 @@
 					size="icon-sm"
 					variant={asSource ? 'secondary' : 'ghost'}
 					aria-label={m.scratchpad_save_inspiration()}
-					title={m.scratchpad_save_inspiration()}
 					aria-pressed={asSource}
 					disabled={busy}
-					onclick={() => (asSource = !asSource)}><ThemeIcon role="link" class="size-4" /></Button
+					onclick={() => {
+						justSaved = false;
+						asSource = !asSource;
+					}}><ThemeIcon role="link" class="size-4" /></Button
 				>
 				{#if available && !asSource && destinations.length && !splitCapture(capture).source_url}
 					<Button
@@ -543,11 +549,19 @@
 							onclick={() => add(capture, undefined, 'write')}>{m.scratchpad_start()}</Button
 						>
 					{/if}
-					<Button type="submit" size="sm" disabled={busy || !capture.trim()}
-						>{asSource || splitCapture(capture).source_url
-							? m.create_work_save_source()
-							: m.scratchpad_save_note()}</Button
-					>
+					<div aria-live="polite">
+						{#if justSaved}
+							<span class="flex items-center gap-1 px-2 text-sm text-muted-foreground">
+								<ThemeIcon role="check" class="size-4" />{m.image_editor_saved()}
+							</span>
+						{:else}
+							<Button type="submit" size="sm" disabled={busy || !capture.trim()}
+								>{asSource || splitCapture(capture).source_url
+									? m.create_work_save_source()
+									: m.scratchpad_save_note()}</Button
+							>
+						{/if}
+					</div>
 				</div>
 				{#if view !== 'write'}<span class="w-full px-1 text-xs text-muted-foreground"
 						>{m.scratchpad_shared()}</span
@@ -655,13 +669,21 @@
 				<article
 					tabindex="-1"
 					id={'scratch-' + row.id}
-					class="grid min-w-0 gap-2 rounded-xl border border-border/70 bg-card p-3 text-card-foreground"
+					class={view === 'write'
+						? 'grid min-w-0 gap-1 px-2 py-2.5'
+						: 'grid min-w-0 gap-2 rounded-xl border border-border/70 bg-card p-3 text-card-foreground'}
 				>
-					<div class="flex items-center gap-2 text-sm text-muted-foreground">
+					<div class="flex items-center gap-1.5 text-xs text-muted-foreground">
 						<ThemeIcon role="edit" class="size-4" />{m.activity_status_draft()}
 					</div>
-					<p class="line-clamp-4 text-sm wrap-anywhere whitespace-pre-wrap" dir="auto">{label}</p>
-					<div class="flex items-center justify-between border-t pt-2">
+					<p
+						class="line-clamp-4 text-sm wrap-anywhere whitespace-pre-wrap"
+						class:font-medium={view === 'write'}
+						dir="auto"
+					>
+						{label}
+					</p>
+					<div class="flex flex-wrap items-center justify-between gap-1">
 						<Button
 							size="sm"
 							variant="ghost"
@@ -670,7 +692,7 @@
 						>
 						<Button
 							size="sm"
-							variant="outline"
+							variant={view === 'write' ? 'ghost' : 'outline'}
 							href={resolveAppPath('/publications/' + encodeURIComponent(row.id))}
 							>{m.common_open_draft()}</Button
 						>
@@ -703,7 +725,7 @@
 						{@render captureForm()}
 					{/if}
 				</div>
-				<div class="grid min-w-0 gap-2 lg:col-start-1 lg:row-start-1">
+				<div class="grid min-w-0 lg:col-start-1 lg:row-start-1">
 					<div class="flex min-w-0 flex-wrap items-center gap-0.5 border-b pb-2">
 						{#each tabs as tab (tab.key)}
 							<Button
@@ -722,23 +744,24 @@
 								variant="ghost"
 								class="ms-auto"
 								aria-label={m.create_work_new()}
-								title={m.create_work_new()}
 								onclick={() => chooseView('write')}><ThemeIcon role="add" class="size-4" /></Button
 							>{/if}
 					</div>
-					{#each recent as row (row.id)}
-						{@render card(row)}
-					{:else}
-						<p class="px-2 py-4 text-sm text-muted-foreground">
-							{search
-								? m.scratchpad_no_results()
-								: filter === 'sources'
-									? m.scratchpad_empty_links()
-									: filter === 'drafts'
-										? m.scratchpad_empty_drafts()
-										: m.scratchpad_empty()}
-						</p>
-					{/each}
+					<div class="min-w-0 divide-y divide-border/70">
+						{#each recent as row (row.id)}
+							<div class="py-1">{@render card(row)}</div>
+						{:else}
+							<p class="px-2 py-4 text-sm text-muted-foreground">
+								{search
+									? m.scratchpad_no_results()
+									: filter === 'sources'
+										? m.scratchpad_empty_links()
+										: filter === 'drafts'
+											? m.scratchpad_empty_drafts()
+											: m.scratchpad_empty()}
+							</p>
+						{/each}
+					</div>
 				</div>
 			</div>
 		{:else if cards.length}

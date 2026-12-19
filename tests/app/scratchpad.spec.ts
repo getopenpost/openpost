@@ -41,6 +41,8 @@ test("capture, plan, and turn a note into one draft without publishing a saved r
     .filter({ hasText: "The seventh glaze test worked." })
     .first();
   await expect(note).toBeVisible();
+  await expect(input).toHaveValue("");
+  await expect(input).toBeFocused();
 
   await page.getByRole("button", { name: "Adapt", exact: true }).click();
   await page.getByRole("button", { name: "The seventh glaze test worked." }).click();

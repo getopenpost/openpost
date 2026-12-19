@@ -160,7 +160,7 @@
 	loadingLayout="gallery"
 >
 	{#snippet navigation()}
-		<Tabs value={kind} onValueChange={selectKind} class="pb-4">
+		<Tabs value={kind} onValueChange={selectKind}>
 			<TabsList
 				class="no-scrollbar w-full justify-start overflow-x-auto overflow-y-hidden sm:w-auto"
 				aria-label={m.templates_choose()}
@@ -244,34 +244,52 @@
 				</div>
 			</section>
 		{:else if kind === 'screenshots'}
-			<section aria-label={m.templates_screenshots()}>
-				<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-					{#each examples as document (document.template_id)}<button
+			<section aria-labelledby="template-picker-heading" class="space-y-3">
+				<SectionHeading id="template-picker-heading">{m.templates_choose()}</SectionHeading>
+				<div class="grid grid-cols-2 gap-3 @sm:gap-4 @3xl:grid-cols-4">
+					{#each examples as document (document.template_id)}
+						{@const thumbnail = thumbnails.get(`${workspaceId}:${document.template_id}`)}
+						<button
 							type="button"
-							class="group overflow-hidden rounded-xl border text-start transition-colors hover:border-ring focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-60"
+							class="group flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-start transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring enabled:hover:border-ring disabled:opacity-60"
 							disabled={!canEdit || Boolean(busy)}
 							onclick={() => create(document, document.template_id)}
 						>
-							<div class="relative h-56 overflow-hidden bg-muted/50 p-4" aria-hidden="true">
-								{#if thumbnails.get(`${workspaceId}:${document.template_id}`)}<div
-										class="absolute top-4 left-1/2 origin-top -translate-x-1/2 scale-[.44] ring-1 ring-border"
-									>
-										<ServerPreview
-											image={thumbnails.get(`${workspaceId}:${document.template_id}`)!}
+							<span class="relative aspect-square max-h-64 w-full bg-muted/50" aria-hidden="true">
+								<span class="absolute inset-1.5 flex items-center justify-center @sm:inset-4">
+									{#if thumbnail}
+										<img
+											src={thumbnail.url}
+											width={thumbnail.width}
+											height={thumbnail.height}
+											alt=""
+											class="max-h-full w-auto rounded-sm ring-1 ring-border"
 										/>
-									</div>{:else}<Skeleton class="mx-auto h-full w-3/5 rounded-md" />{/if}
-							</div>
-							<div class="flex items-center justify-between border-t bg-card px-4 py-3">
-								<span class="text-sm font-medium">{templateName(document.template_id)}</span>
-								{#if busy === document.template_id}<ProtectedIcon
+									{:else}
+										<Skeleton class="size-full rounded-sm" />
+									{/if}
+								</span>
+							</span>
+							<span
+								class="flex min-h-11 w-full flex-1 items-center justify-between gap-2 border-t px-3 py-2 @sm:px-4 @sm:py-3"
+							>
+								<span class="text-sm font-semibold [overflow-wrap:anywhere]"
+									>{templateName(document.template_id)}</span
+								>
+								{#if busy === document.template_id}
+									<ProtectedIcon
 										icon="loading"
-										class="size-4 animate-spin motion-reduce:animate-none"
-									/>{:else}<ThemeIcon
+										class="size-4 shrink-0 animate-spin motion-reduce:animate-none"
+									/>
+								{:else if canEdit}
+									<ThemeIcon
 										role="arrow-right"
-										class="size-4 text-muted-foreground"
-									/>{/if}
-							</div>
-						</button>{/each}
+										class="size-4 shrink-0 text-muted-foreground group-hover:text-primary"
+									/>
+								{/if}
+							</span>
+						</button>
+					{/each}
 				</div>
 			</section>
 		{:else}
@@ -288,13 +306,17 @@
 		{/if}
 
 		{#if kind !== 'designs'}
-			<section class="mt-10 space-y-3" aria-labelledby="template-drafts-heading">
-				<SectionHeading level={2} size="section" id="template-drafts-heading"
-					>{m.common_your_designs()}</SectionHeading
-				>
+			<section class="mt-8 space-y-3" aria-label={m.common_your_designs()}>
 				{#if !designs.data?.designs?.length}
-					<EmptyState themeIconRole="layout" title={m.templates_no_drafts()} size="sm" />
+					<EmptyState
+						themeIconRole="layout"
+						title={m.common_your_designs()}
+						description={m.templates_no_drafts()}
+						size="sm"
+						variant="muted"
+					/>
 				{:else}
+					<SectionHeading>{m.common_your_designs()}</SectionHeading>
 					<ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
 						{#each designs.data?.designs ?? [] as design (design.id)}
 							{@const thumbnail = thumbnails.get(`${workspaceId}:${design.template_id}`)}

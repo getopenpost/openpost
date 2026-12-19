@@ -83,7 +83,7 @@
 		}
 	}
 
-	const moreActive = $derived(isMoreNavigationRoute(pathname));
+	const moreActive = $derived(isMoreNavigationRoute(pathname, items));
 
 	// Destinations are links; New is an action that starts a fresh post first.
 	function startNewPost() {

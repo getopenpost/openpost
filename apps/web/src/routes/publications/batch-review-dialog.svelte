@@ -47,7 +47,10 @@
 		blockedId = $state(''),
 		reviewerId = $state(''),
 		note = $state('');
-	const team = createQuery(() => workspaceTeamQueryOptions(workspaceSettingsQueryAPI, workspaceId));
+	const team = createQuery(() => ({
+		...workspaceTeamQueryOptions(workspaceSettingsQueryAPI, workspaceId),
+		enabled: open
+	}));
 	const clients = $derived(
 		(team.data?.members ?? []).filter(
 			(member) => member.role === 'approver' && member.status === 'active'
@@ -74,7 +77,7 @@
 		open = true;
 	}
 	async function send() {
-		if (busy || !reviewer || !batchReviewSendable(posts.length)) return;
+		if (busy || team.error || !reviewer || !batchReviewSendable(posts.length)) return;
 		const batch = posts.map(({ id, revision }) => ({ id, expected_revision: revision })),
 			ids = batch.map((post) => post.id),
 			name = reviewer.display_name || reviewer.email,
@@ -129,10 +132,12 @@
 			if (current()) busy = false;
 		}
 	}
-	function removeBlocked() {
-		const id = blockedId;
-		blockedId = '';
-		error = '';
+	function removePost(id: string) {
+		if (id === blockedId) {
+			blockedId = '';
+			error = '';
+		}
+		if (posts.length === 1) open = false;
 		onRemove(id);
 	}
 </script>
@@ -141,87 +146,111 @@
 	>{m.review_send()}</Button
 >
 <Dialog.Root bind:open>
-	<Dialog.Content class="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-w-xl">
-		<Dialog.Header
-			><Dialog.Title>{m.review_send()}</Dialog.Title><Dialog.Description
-				>{m.review_batch_description()}</Dialog.Description
-			></Dialog.Header
-		>
+	<Dialog.Content
+		class="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-w-lg"
+		showCloseButton={!busy}
+		escapeKeydownBehavior={busy ? 'ignore' : 'close'}
+		interactOutsideBehavior={busy ? 'ignore' : 'close'}
+	>
+		<Dialog.Header>
+			<Dialog.Title>{m.review_send()}</Dialog.Title>
+			<Dialog.Description>{m.review_batch_description()}</Dialog.Description>
+		</Dialog.Header>
 		<form
-			class="grid min-h-0 gap-4 overflow-y-auto"
+			class="flex min-h-0 flex-col gap-4"
 			onsubmit={(event) => {
 				event.preventDefault();
 				void send();
 			}}
 		>
-			{#if error}<InlineNotice tone="error" message={error} />{/if}
-			{#if blockedPost}<Button
-					type="button"
-					variant="outline"
-					class="justify-self-start"
-					onclick={removeBlocked}
-					disabled={busy}>{m.review_batch_remove_blocked()}</Button
-				>{/if}
-			{#if skipped}<p class="text-sm text-muted-foreground">{m.review_batch_skipped()}</p>{/if}
-			{#if overLimit}<InlineNotice
-					tone="warning"
-					message={m.review_batch_limit({ limit: BATCH_REVIEW_LIMIT, count: overLimit })}
-				/>{/if}
-			<ul class="divide-y rounded-md border">
-				{#each posts as post (post.id)}
-					<li
-						class={[
-							'flex min-w-0 items-center gap-2 ps-3',
-							post.id === blockedId && 'bg-destructive/5'
-						]}
+			<div class="min-w-0 space-y-3 overflow-y-auto overscroll-contain">
+				{#if team.isPending}
+					<p role="status" class="text-sm">{m.common_loading()}</p>
+				{:else if team.error}
+					<InlineNotice tone="error" message={m.review_failed()} />
+				{:else if !clients.length}
+					<p class="text-sm">{m.review_batch_no_clients()}</p>
+					<Button variant="outline" href={resolveAppPath('/settings?tab=members')}
+						>{m.review_batch_invite()}</Button
 					>
-						<span class="min-w-0 flex-1 truncate text-sm">{post.label || post.id}</span>
-						<Button
-							type="button"
-							variant="ghost"
-							size="icon"
-							class="size-11 shrink-0"
-							aria-label={m.media_upload_remove({ name: post.label || post.id })}
-							onclick={() => {
-								if (post.id === blockedId) removeBlocked();
-								else onRemove(post.id);
-							}}
-							disabled={busy}><ThemeIcon role="close" class="size-4" /></Button
+				{:else if clients.length === 1 && reviewer}
+					<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+						<span class="text-muted-foreground">{m.review_only_approver()}</span>
+						<bdi class="font-medium wrap-anywhere">{reviewer.email}</bdi>
+					</div>
+				{:else}
+					<AppSelect
+						value={reviewerId}
+						options={clients.map((member) => ({ value: member.user_id, label: member.email }))}
+						onValueChange={(value) => (reviewerId = value)}
+						ariaLabel={m.review_client()}
+						placeholder={m.review_client()}
+						disabled={busy}
+					/>
+				{/if}
+				{#if skipped}<p class="text-sm text-muted-foreground">{m.review_batch_skipped()}</p>{/if}
+				{#if overLimit}<InlineNotice
+						tone="warning"
+						message={m.review_batch_limit({ limit: BATCH_REVIEW_LIMIT, count: overLimit })}
+					/>{/if}
+				<ul class="divide-y border-y">
+					{#each posts as post (post.id)}
+						<li
+							class={[
+								'flex min-w-0 items-center gap-2',
+								post.id === blockedId && 'bg-destructive/5'
+							]}
 						>
-					</li>
-				{/each}
-			</ul>
-			{#if team.isPending}<p role="status" class="text-sm">{m.common_loading()}</p>
-			{:else if team.error}<InlineNotice tone="error" message={m.review_failed()} />
-			{:else if !clients.length}
-				<p class="text-sm">{m.review_batch_no_clients()}</p>
-				<Button
-					variant="outline"
-					class="justify-self-start"
-					href={resolveAppPath('/settings?tab=members')}>{m.review_batch_invite()}</Button
-				>
-			{:else}
-				<AppSelect
-					value={reviewerId}
-					options={clients.map((member) => ({ value: member.user_id, label: member.email }))}
-					onValueChange={(value) => (reviewerId = value)}
-					ariaLabel={m.review_client()}
-					placeholder={m.review_client()}
-					disabled={busy}
-				/>
-				<label class="grid gap-2 text-sm"
-					>{m.review_note()}<Textarea bind:value={note} maxlength={4000} disabled={busy} /></label
-				>
-				<Button
-					type="submit"
-					class="justify-self-start"
-					disabled={busy || !reviewer || !batchReviewSendable(posts.length)}
-					>{busy
-						? m.common_loading()
-						: posts.length === 1
-							? m.review_batch_send_one()
-							: m.review_batch_send({ count: posts.length })}</Button
-				>
+							<bdi class="min-w-0 flex-1 py-2 text-sm wrap-anywhere">{post.label || post.id}</bdi>
+							<Button
+								type="button"
+								variant="ghost"
+								size="icon"
+								class="size-11 shrink-0"
+								aria-label={m.media_upload_remove({ name: post.label || post.id })}
+								onclick={() => removePost(post.id)}
+								disabled={busy}><ThemeIcon role="close" class="size-4" /></Button
+							>
+						</li>
+					{/each}
+				</ul>
+				{#if clients.length}
+					<label class="grid min-w-0 gap-1.5 text-sm font-medium"
+						>{m.review_note()}
+						<Textarea
+							bind:value={note}
+							placeholder={m.common_optional()}
+							maxlength={4000}
+							disabled={busy}
+						/>
+					</label>
+				{/if}
+				{#if error}<InlineNotice tone="error" message={error} />{/if}
+				{#if blockedPost}
+					<Button
+						type="button"
+						variant="outline"
+						onclick={() => removePost(blockedId)}
+						disabled={busy}>{m.review_batch_remove_blocked()}</Button
+					>
+				{/if}
+			</div>
+			{#if clients.length}
+				<Dialog.Footer class="shrink-0 flex-row flex-wrap justify-end">
+					<Button type="button" variant="ghost" onclick={() => (open = false)} disabled={busy}
+						>{m.common_cancel()}</Button
+					>
+					<Button
+						type="submit"
+						disabled={busy || !reviewer || !!team.error || !batchReviewSendable(posts.length)}
+					>
+						{busy
+							? m.common_loading()
+							: posts.length === 1
+								? m.review_batch_send_one()
+								: m.review_batch_send({ count: posts.length })}
+					</Button>
+				</Dialog.Footer>
 			{/if}
 		</form>
 	</Dialog.Content>

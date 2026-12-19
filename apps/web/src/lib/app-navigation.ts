@@ -286,8 +286,11 @@ export function isEditorRoute(pathname: string): boolean {
 	);
 }
 
-export function isMoreNavigationRoute(pathname: string): boolean {
-	return !mobileNavigation.some((item) => isNavigationItemActive(item, pathname));
+export function isMoreNavigationRoute(
+	pathname: string,
+	items: readonly PrimaryNavigationItem[] = mobileNavigation
+): boolean {
+	return !items.some((item) => isNavigationItemActive(item, pathname));
 }
 
 export function isOrganizationOwnershipSettingsRoute(url: ReadonlyURL): boolean {

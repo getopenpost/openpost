@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { tick } from 'svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Input } from '@openpost/ui/components/input';
@@ -33,8 +35,14 @@
 		onNotify?: (message: string, tone?: 'neutral' | 'success' | 'error') => void;
 	} = $props();
 
-	let editingId = $state('');
-	let name = $state('');
+	let input = $state<HTMLInputElement | null>(null);
+	let draft = $state({ name: '' });
+	let editing = $state<{
+		id: string;
+		name: string;
+		trigger: HTMLElement;
+	} | null>(null);
+	const form = $derived(editing ?? draft);
 	let saving = $state(false);
 	let error = $state('');
 	let pendingDelete = $state<MediaTag | null>(null);
@@ -63,23 +71,40 @@
 		);
 	}
 
-	function resetForm(): void {
-		editingId = '';
-		name = '';
+	let formWorkspace: string | undefined;
+	$effect(() => {
+		if (formWorkspace === workspaceId) return;
+		formWorkspace = workspaceId;
+		mutationSequence++;
+		draft.name = '';
+		editing = null;
+		error = '';
+		saving = false;
+		pendingDelete = null;
+		deleteDialogOpen = false;
+	});
+
+	function cancelEdit(): void {
+		editing?.trigger.focus();
+		editing = null;
 		error = '';
 	}
 
-	function edit(tag: MediaTag): void {
-		editingId = tag.id;
-		name = tag.name;
-		error = '';
+	async function edit(tag: MediaTag, trigger: HTMLElement): Promise<void> {
+		if (editing?.id !== tag.id) {
+			editing = { id: tag.id, name: tag.name, trigger };
+			error = '';
+		}
+		await tick();
+		input?.focus();
+		input?.select();
 	}
 
 	async function submit(): Promise<void> {
-		const nextName = name.trim();
-		if (!nextName) return;
+		const nextName = form.name.trim();
+		if (saving || !nextName) return;
 		const view = captureMediaTagMutationView();
-		const targetID = editingId;
+		const targetID = editing?.id;
 		saving = true;
 		error = '';
 		try {
@@ -92,11 +117,16 @@
 				if (!mediaTagMutationViewIsCurrent(view)) return;
 				onNotify?.(m.media_tag_created(), 'success');
 			}
-			resetForm();
+			if (targetID) editing = null;
+			else draft.name = '';
+			input?.focus();
 			await onChanged();
 		} catch (cause) {
 			if (!mediaTagMutationViewIsCurrent(view)) return;
-			error = toUserMessage(cause, m.media_tag_update_failed());
+			error = toUserMessage(
+				cause,
+				targetID ? m.media_tag_update_failed() : m.media_tag_create_failed()
+			);
 		} finally {
 			if (view.sequence === mutationSequence) saving = false;
 		}
@@ -113,7 +143,10 @@
 		const view = captureMediaTagMutationView();
 		await deleteMediaTag(view.workspaceId, target.id);
 		if (!mediaTagMutationViewIsCurrent(view)) return { ok: false };
-		if (editingId === target.id) resetForm();
+		if (editing?.id === target.id) {
+			editing = null;
+			error = '';
+		}
 		pendingDelete = null;
 		await onChanged();
 		if (!mediaTagMutationViewIsCurrent(view)) return { ok: false };
@@ -123,76 +156,100 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="sm:max-w-2xl">
+	<Dialog.Content
+		class="sm:max-w-lg"
+		onEscapeKeydown={(event) => {
+			if (!editing || deleteDialogOpen || saving) return;
+			event.preventDefault();
+			cancelEdit();
+		}}
+	>
 		<Dialog.Header>
 			<Dialog.Title>{m.media_manage_tags()}</Dialog.Title>
 			<Dialog.Description>{m.media_tags_description()}</Dialog.Description>
 		</Dialog.Header>
 
-		<div class="grid gap-5 py-2 sm:grid-cols-[minmax(0,1fr)_15rem]">
-			<div class="max-h-96 space-y-1 overflow-y-auto">
+		<form
+			class="grid min-w-0 gap-2"
+			onsubmit={(event) => {
+				event.preventDefault();
+				void submit();
+			}}
+		>
+			<div class="flex flex-wrap items-end gap-2">
+				<label class="grid min-w-0 flex-[1_1_9rem] gap-1.5 text-sm font-medium">
+					<span>{editing ? m.media_rename_tag() : m.media_new_tag()}</span>
+					<Input
+						bind:ref={input}
+						bind:value={form.name}
+						readonly={saving}
+						maxlength={64}
+						placeholder={m.media_tag_name()}
+					/>
+				</label>
+				<div class="ms-auto flex flex-wrap justify-end gap-2">
+					{#if editing}
+						<Button type="button" variant="outline" onclick={cancelEdit} disabled={saving}
+							>{m.common_cancel()}</Button
+						>
+					{/if}
+					<Button type="submit" disabled={saving || !form.name.trim()}>
+						{#if saving}<ProtectedIcon
+								icon="loading"
+								class="animate-spin motion-reduce:animate-none"
+							/>{/if}
+						{editing ? m.common_rename() : m.media_create_tag()}
+					</Button>
+				</div>
+			</div>
+			{#if error}<InlineNotice tone="error" size="compact" message={error} />{/if}
+		</form>
+
+		{#if tags.length}
+			<ul class="max-h-96 min-w-0 overflow-y-auto border-t pt-2">
 				{#each tags as tag (tag.id)}
-					<div class="flex min-h-11 items-center gap-2 rounded-lg px-2 hover:bg-muted/60">
+					<li
+						class="flex min-h-11 items-center gap-2 rounded-lg ps-2 pe-1 hover:bg-muted/60 aria-current:bg-muted"
+						aria-current={editing?.id === tag.id ? 'true' : undefined}
+					>
 						<ThemeIcon role="tag" class="size-4 shrink-0 text-muted-foreground" />
 						<div class="min-w-0 flex-1">
-							<p class="flex items-center gap-1.5 truncate text-sm font-medium">
-								<span class="truncate">{tag.name}</span>
+							<p class="text-sm font-medium wrap-anywhere" dir="auto">
+								{tag.name}
 							</p>
-							<p class="text-xs text-muted-foreground">
-								{m.media_tag_assets({ count: tag.item_count })}
-							</p>
+							{#if tag.item_count > 0}
+								<p class="text-xs text-muted-foreground">
+									{m.media_tag_assets({ count: tag.item_count })}
+								</p>
+							{/if}
 						</div>
 						<Button
 							variant="ghost"
-							size="icon-sm"
-							onclick={() => edit(tag)}
-							aria-label={m.image_editor_image_edit_title({ name: tag.name })}
+							size="sm"
+							disabled={saving}
+							onclick={(event) => edit(tag, event.currentTarget)}
+							aria-label={`${m.common_rename()} ${tag.name}`}
 						>
-							<ThemeIcon role="edit" />
+							{m.common_rename()}
 						</Button>
 						<Button
 							variant="ghost"
 							size="icon-sm"
+							disabled={saving}
+							class="text-muted-foreground hover:text-destructive"
 							onclick={() => requestDelete(tag)}
 							aria-label={m.templates_delete_named({ name: tag.name })}
 						>
 							<ThemeIcon role="delete" />
 						</Button>
-					</div>
+					</li>
 				{/each}
-				{#if tags.length === 0}
-					<p class="rounded-lg border border-dashed p-5 text-center text-sm text-muted-foreground">
-						{m.media_no_tags()}
-					</p>
-				{/if}
-			</div>
-
-			<form
-				class="space-y-3"
-				onsubmit={(event) => {
-					event.preventDefault();
-					void submit();
-				}}
-			>
-				<label class="grid gap-1.5 text-sm font-medium">
-					<span>{editingId ? m.media_rename_tag() : m.media_new_tag()}</span>
-					<Input bind:value={name} maxlength={64} placeholder={m.media_tag_name()} />
-				</label>
-				<div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-					{#if editingId}
-						<Button type="button" variant="outline" onclick={resetForm}>{m.common_cancel()}</Button>
-					{/if}
-					<Button type="submit" disabled={saving || !name.trim()}>
-						{#if saving}<ProtectedIcon
-								icon="loading"
-								class="animate-spin motion-reduce:animate-none"
-							/>{/if}
-						{editingId ? m.common_save() : m.media_create_tag()}
-					</Button>
-				</div>
-			</form>
-		</div>
-		{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
+			</ul>
+		{:else}
+			<p class="border-t pt-4 text-center text-sm text-muted-foreground">
+				{m.media_no_tags()}
+			</p>
+		{/if}
 	</Dialog.Content>
 </Dialog.Root>
 

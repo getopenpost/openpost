@@ -187,9 +187,7 @@ export async function reusedDownloads(options, dependencies = {}) {
       `- ${pkg.name}: [${pkg.version}](https://www.npmjs.com/package/${pkg.name}/v/${pkg.version})${key === "cli" ? ` (wrapper pins ${pkg.pin})` : ""}.`,
     );
   }
-  return lines.length
-    ? `\n\n### Unchanged distributions\n\nThese distributions retain their existing versions and downloads.\n\n${lines.join("\n")}\n`
-    : "";
+  return lines.length ? `\n\n### Unchanged downloads\n\n${lines.join("\n")}\n` : "";
 }
 
 if (import.meta.main) {

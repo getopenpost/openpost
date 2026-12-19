@@ -122,9 +122,12 @@
 		loop = createFrameLoop(
 			(time) => {
 				const linear = Math.min(1, time / duration);
-				reveal = Math.round((1 - (1 - linear) ** 3) * 16) / 16;
+				// Reduced motion invokes this callback synchronously during setup.
+				// Reading reveal here would make the effect restart its own animation.
+				const progress = Math.round((1 - (1 - linear) ** 3) * 16) / 16;
+				reveal = progress;
 				// Settled: hold the last frame instead of drawing forever.
-				if (reveal >= 1) loop?.update({ enabled: false, stillTime: duration });
+				if (progress >= 1) loop?.update({ enabled: false, stillTime: duration });
 			},
 			{ stillTime: duration, target: root }
 		);

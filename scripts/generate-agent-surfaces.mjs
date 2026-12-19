@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { access, readFile, writeFile } from "node:fs/promises";
+import { access, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -715,7 +715,8 @@ function corpusLinks(markdown, page, artifactsByCanonical) {
         if (artifact) return `${imageMarker}[${label}](${artifact}${url.hash})`;
         const intentionalNative =
           publicContentOrigins.has(url.origin) &&
-          (url.pathname.startsWith("/assets/") ||
+          (url.pathname.startsWith("/changelog-clips/") ||
+            url.pathname.startsWith("/assets/") ||
             url.pathname.startsWith("/docs/assets/") ||
             url.pathname.startsWith("/clients/") ||
             url.pathname.startsWith("/docs/clients/") ||
@@ -1302,6 +1303,16 @@ async function main() {
       ...projection.knownCanonicalURLs,
       ...[...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]),
     ];
+  }
+  if (surface === "marketing") {
+    const directory = path.join(projection.outputDirectory, "changelog-clips");
+    for (const file of await readdir(directory)) {
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*\.mp4$/.test(file)) continue;
+      await access(path.join(directory, file.replace(/\.mp4$/, ".webp")));
+      projection.knownCanonicalURLs.push(
+        new URL("/changelog-clips/" + file, marketingSiteUrl).href,
+      );
+    }
   }
   await generateAgentSurface(projection);
   if (surface === "marketing") {

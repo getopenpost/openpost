@@ -148,10 +148,14 @@ test.describe("inbox mentions and reviews", () => {
     await expect(
       page.locator("section").filter({ has: mentionRow }).locator("[data-engagement-id]"),
     ).toHaveCount(1);
-    await page
-      .getByTestId("communications-navigation")
-      .getByRole("link", { name: "Reviews", exact: true })
-      .click();
+    const navigation = page.getByTestId("communications-navigation");
+    const mentions = navigation.getByRole("link", { name: "Mentions", exact: true });
+    await mentions.click();
+    await expect(mentions).toHaveAttribute("aria-current", "page");
+    await expect(reviewRow).toHaveCount(0);
+    await expect(mentionRow).toBeVisible();
+    await expect(page.locator(`[data-engagement-id="${anotherMention}"]`)).toBeVisible();
+    await navigation.getByRole("link", { name: "Reviews", exact: true }).click();
     await expect(mentionRow).toHaveCount(0);
     await expect(reviewRow).toBeVisible();
     await reviewRow.getByRole("button", { name: "Reply", exact: true }).click();

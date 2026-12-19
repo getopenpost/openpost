@@ -399,7 +399,7 @@ func (e *instagramPublishOutcome) Error() string { return e.err.Error() }
 func (e *instagramPublishOutcome) Unwrap() error { return e.err }
 
 func (i *InstagramAdapter) publish(ctx context.Context, accessToken, instagramUserID string, req *PublishRequest) (string, error) {
-	if err := i.validateLoginSettings(req); err != nil {
+	if err := i.validatePublishSettings(req); err != nil {
 		return "", err
 	}
 	if req.ReplyToID != "" {
@@ -458,6 +458,8 @@ func (i *InstagramAdapter) createMediaContainer(ctx context.Context, accessToken
 	if carouselItem {
 		values["is_carousel_item"] = "true"
 		delete(values, "caption")
+	} else if settingBool(req.Settings, "paid_partnership") {
+		values["is_paid_partnership"] = "true"
 	}
 	if collaborators := settingString(req.Settings, "collaborators"); collaborators != "" && !carouselItem && !instagramIsStory(req) && !settingBool(req.Settings, "is_trial_reel") {
 		values["collaborators"] = stringListJSON(collaborators)
@@ -661,6 +663,9 @@ func (i *InstagramAdapter) createCarouselContainer(ctx context.Context, accessTo
 		"children":            strings.Join(childIDs, ","),
 		"caption":             strings.TrimSpace(req.Content),
 		oauthParamAccessToken: accessToken,
+	}
+	if settingBool(req.Settings, "paid_partnership") {
+		values["is_paid_partnership"] = "true"
 	}
 	if collaborators := settingString(req.Settings, "collaborators"); collaborators != "" {
 		values["collaborators"] = stringListJSON(collaborators)
@@ -1223,7 +1228,7 @@ func isAllZeroDigits(value string) bool {
 }
 
 func (i *InstagramAdapter) ResumePublish(ctx context.Context, accessToken, instagramUserID string, req *PublishRequest, providerReference string) (PublishResult, error) {
-	if err := i.validateLoginSettings(req); err != nil {
+	if err := i.validatePublishSettings(req); err != nil {
 		return PublishResult{}, err
 	}
 	checkpoint, err := parseInstagramPublishCheckpoint(providerReference)

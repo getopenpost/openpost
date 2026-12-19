@@ -1799,6 +1799,10 @@ func NormalizeSettings(capability Capability, settings map[string]any, mediaCoun
 		if _, ok := active[key]; ok {
 			continue
 		}
+		// A format change must block an enabled disclosure, never publish without it.
+		if capability.Provider == ProviderInstagram && key == "paid_partnership" && settingBooleanValue(settings, key) {
+			continue
+		}
 		if _, ok := known[key]; ok {
 			drop(key)
 		}
@@ -3132,6 +3136,9 @@ func instagramSettings(profile string) []SettingDefinition {
 	settings := []SettingDefinition{
 		{Key: "is_trial_reel", Label: "Trial Reel", Type: "boolean", Intents: []string{IntentShortVideo}},
 		{Key: "graduation_strategy", Label: "Trial graduation", Type: "select", Required: true, Intents: []string{IntentShortVideo}, Options: []string{"MANUAL", "SS_PERFORMANCE"}, Dependencies: []SettingCondition{{Key: "is_trial_reel", Operator: "equals", Value: true}}},
+	}
+	if providerlimits.InstagramPaidPartnershipSupported(profile) {
+		settings = append(settings, SettingDefinition{Key: "paid_partnership", Label: "Paid partnership", Type: "boolean", PostOnly: true})
 	}
 	if !providerlimits.InstagramOmitsCollaborators(profile) {
 		settings = append(settings, SettingDefinition{

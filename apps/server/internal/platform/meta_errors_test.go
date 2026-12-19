@@ -48,11 +48,13 @@ func TestInstagramResumePublishedIDRecoverySwallowsRecentMediaFailure(t *testing
 	originalClient := httpClient
 	defer func() { httpClient = originalClient }()
 
+	lookedUp := false
 	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch req.URL.Path {
 		case "/v25.0/container-1":
 			return jsonResponse(req, `{"status_code":"PUBLISHED"}`), nil
 		case "/v25.0/ig-1/media":
+			lookedUp = true
 			resp := jsonResponse(req, `{"error":{"message":"permissions went away","type":"OAuthException","code":200}}`)
 			resp.StatusCode = http.StatusBadRequest
 			return resp, nil
@@ -66,7 +68,8 @@ func TestInstagramResumePublishedIDRecoverySwallowsRecentMediaFailure(t *testing
 		Content:          "Launch image",
 		PlatformMediaIDs: []string{"https://media.example/image.jpg"},
 		Media:            []MediaItem{{ID: "media-1", MimeType: "image/jpeg"}},
-	}, "ig1:container-1")
+	}, "ig1:p:container-1:1740000000")
+	require.True(t, lookedUp)
 	if err != nil {
 		t.Fatalf("a failed recovery lookup must not fail the accepted publish: %v", err)
 	}

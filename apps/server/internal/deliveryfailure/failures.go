@@ -250,10 +250,17 @@ var providerFailureOverrides = map[string]providerFailureOverride{
 	},
 }
 
+var dailyPublishingLimits = map[string]string{
+	"youtube:daily_upload_quota_exceeded": "YouTube's daily upload quota for this application is exhausted. Reschedule this post after the daily quota resets.",
+	"spam_risk_too_many_posts":            "This TikTok account reached its daily post limit. Reschedule after the limit resets.",
+	"reached_active_user_cap":             "This app reached TikTok’s daily limit on creators. Reschedule for tomorrow.",
+	"uploadLimitExceeded":                 "This YouTube channel reached its upload limit. Reschedule after the limit resets.",
+}
+
 func classifyProviderSpecificFailure(err error, providerErr *platform.HTTPError) (Failure, bool) {
-	if providerErr.Code == "youtube:daily_upload_quota_exceeded" {
+	if message, ok := dailyPublishingLimits[providerErr.Code]; ok {
 		failure := failureForKind(KindRateLimited, providerErr.Code, providerErr.StatusCode, 0)
-		failure.Message = "YouTube's daily upload quota for this application is exhausted. Reschedule this post after the daily quota resets."
+		failure.Message = message
 		failure.Retryable = false
 		failure.Action = ActionEdit
 		return failure, true

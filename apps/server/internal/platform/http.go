@@ -101,6 +101,18 @@ func providerRedirectPolicy(policy netguard.URLPolicy) func(*http.Request, []*ht
 	}
 }
 
+// Give binary transfers the same ceiling as YouTube uploads. A shorter
+// caller deadline still wins. Preserve the transport and redirect rules.
+func mediaHTTPClient(base *http.Client) *http.Client {
+	client := *base
+	client.Timeout = 10 * time.Minute
+	return &client
+}
+
+func doMediaRequest(ctx context.Context, method, url string, body io.Reader, headers map[string]string) ([]byte, error) {
+	return doRequestWithClient(ctx, mediaHTTPClient(httpClient), method, url, body, headers)
+}
+
 // DoRequest executes an HTTP request and returns the response body.
 // Non-2xx responses retain only status, stable provider code, and Retry-After.
 func DoRequest(ctx context.Context, method, url string, body io.Reader, headers map[string]string) ([]byte, error) {
@@ -110,7 +122,11 @@ func DoRequest(ctx context.Context, method, url string, body io.Reader, headers 
 // DoRequestNoRedirect is for credential-bearing URLs whose redirect target
 // must never receive the original request implicitly.
 func DoRequestNoRedirect(ctx context.Context, method, url string, body io.Reader, headers map[string]string) ([]byte, error) {
-	client := *httpClient
+	return requestWithoutRedirect(ctx, httpClient, method, url, body, headers)
+}
+
+func requestWithoutRedirect(ctx context.Context, base *http.Client, method, url string, body io.Reader, headers map[string]string) ([]byte, error) {
+	client := *base
 	client.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
@@ -240,7 +256,7 @@ func decodeJSONResponse[T any](body []byte, requestErr error, label string) (*T,
 	return &result, nil
 }
 
-// DoMultipart builds a multipart/form-data body with a single file field and calls DoRequest.
+// DoMultipart uploads a single file with related form fields.
 func DoMultipart(ctx context.Context, url string, fieldName string, reader io.Reader, filename string, extraFields map[string]string, headers map[string]string) ([]byte, error) {
 	var buf bytes.Buffer
 	writer := multipart.NewWriter(&buf)
@@ -268,7 +284,7 @@ func DoMultipart(ctx context.Context, url string, fieldName string, reader io.Re
 	}
 	headers[headerContentType] = writer.FormDataContentType()
 
-	return DoRequest(ctx, "POST", url, &buf, headers)
+	return doMediaRequest(ctx, "POST", url, &buf, headers)
 }
 
 // DoFormURLEncoded encodes values as application/x-www-form-urlencoded and calls DoRequest.

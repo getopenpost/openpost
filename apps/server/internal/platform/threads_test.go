@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -220,21 +219,25 @@ func TestThreadsCarouselFailureDiagnostics(t *testing.T) {
 			})
 
 			request := threadsThreeImageCarousel()
-			entered := false
-			request.SetWriteFence(func(PublishResult) error { entered = true; return nil }, nil)
+			var stages []string
+			track := func(result PublishResult) error {
+				stages = append(stages, result.ProviderState)
+				return nil
+			}
+			request.SetWriteFence(track, track)
 			result, err := NewThreadsAdapter("", "", "").Publish(t.Context(), "threads-token", "user-1", request)
 			require.Error(t, err)
 			require.NotContains(t, err.Error(), "secret")
 			require.NotContains(t, err.Error(), "carousel item 0")
 			require.Equal(t, tc.item, FailedMediaItem(err))
 			if tc.path == "/v1.0/user-1/threads_publish" {
-				require.True(t, entered)
+				require.Contains(t, stages, "threads:v1:publishing")
 				require.NotEqual(t, PublishSubmissionRejected, result.SubmissionState)
-				require.Equal(t, PublishRetryNever, result.RetrySafety)
+				require.Equal(t, PublishRetryReconcileOnly, result.RetrySafety)
 			} else {
 				require.False(t, *published)
 				require.Equal(t, PublishSubmissionRejected, result.SubmissionState)
-				require.False(t, entered)
+				require.NotContains(t, stages, "threads:v1:publishing")
 			}
 			var providerErr *HTTPError
 			if tc.containerStatus != "" {
@@ -250,7 +253,7 @@ func TestThreadsCarouselFailureDiagnostics(t *testing.T) {
 	}
 }
 
-func TestThreadsContainerPollingFailsBeforePublish(t *testing.T) {
+func TestThreadsChildProcessingResumesWithoutRecreatingItems(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		status int
@@ -261,25 +264,40 @@ func TestThreadsContainerPollingFailsBeforePublish(t *testing.T) {
 		{"still processing", http.StatusOK, `{"status":"IN_PROGRESS"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				_, published := threadsCarouselWithFailingDownloads(t, 0)
-				success := httpClient.Transport
-				polls := 0
-				httpClient.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
-					if req.URL.Path != "/v1.0/child-2" {
-						return success.RoundTrip(req)
-					}
-					polls++
-					return jsonResponseWithStatus(req, tc.status, tc.body), nil
-				})
-				result, err := NewThreadsAdapter("", "", "").Publish(t.Context(), "threads-token", "user-1", threadsThreeImageCarousel())
+			attempts, published := threadsCarouselWithFailingDownloads(t, 0)
+			success := httpClient.Transport
+			polls := 0
+			httpClient.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.URL.Path != "/v1.0/child-2" {
+					return success.RoundTrip(req)
+				}
+				polls++
+				return jsonResponseWithStatus(req, tc.status, tc.body), nil
+			})
+			adapter := NewThreadsAdapter("", "", "")
+			request := threadsThreeImageCarousel()
+			var saved PublishResult
+			request.SetWriteFence(nil, func(result PublishResult) error { saved = result; return nil })
+			result, err := adapter.Publish(t.Context(), "threads-token", "user-1", request)
+			require.Equal(t, PublishSubmissionPending, result.SubmissionState)
+			require.Equal(t, PublishRetryReconcileOnly, result.RetrySafety)
+			require.Equal(t, saved.ProviderReference, result.ProviderReference)
+			require.NotContains(t, saved.ProviderReference, "https")
+			if tc.status != http.StatusOK {
 				require.Error(t, err)
 				require.NotContains(t, err.Error(), "secret")
-				require.Equal(t, 10, polls)
-				require.False(t, *published)
 				require.Equal(t, "media_item=2 operation=container_status", ProviderErrorDiagnostic(err))
-				require.Equal(t, PublishSubmissionRejected, result.SubmissionState)
-			})
+			} else {
+				require.NoError(t, err)
+			}
+			require.Equal(t, 1, polls)
+			require.False(t, *published)
+			httpClient.Transport = success
+			result, err = adapter.ResumePublish(t.Context(), "threads-token", "user-1", request, saved.ProviderReference)
+			require.NoError(t, err)
+			require.Equal(t, "thread-1", result.ExternalID)
+			require.True(t, *published)
+			require.Equal(t, 1, *attempts)
 		})
 	}
 }
@@ -337,4 +355,45 @@ func TestThreadsTextReplyOmitsSpoilerMedia(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Publish returned error: %v", err)
 	}
+}
+
+func TestThreadsCarouselParentWaitsThroughReadinessRejection(t *testing.T) {
+	_, published := threadsCarouselWithFailingDownloads(t, 0)
+	success := httpClient.Transport
+	status := "IN_PROGRESS"
+	parents, rejections := 0, 0
+	var saved string
+	httpClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Path {
+		case "/v1.0/user-1/threads":
+			if r.PostFormValue("media_type") == "CAROUSEL" {
+				parents++
+			}
+		case "/v1.0/carousel-1":
+			require.Equal(t, "th1:container:carousel-1", saved, "persist the parent before polling")
+			return jsonResponse(r, `{"status":"`+status+`"}`), nil
+		case "/v1.0/user-1/threads_publish":
+			require.Equal(t, "carousel-1", r.PostFormValue("creation_id"))
+			if rejections < 5 {
+				rejections++
+				return jsonResponseWithStatus(r, http.StatusBadRequest, `{"error":{"code":24,"error_subcode":4279009,"message":"not ready"}}`), nil
+			}
+		}
+		return success.RoundTrip(r)
+	})
+	adapter := NewThreadsAdapter("", "", "")
+	req := threadsThreeImageCarousel()
+	req.SetWriteFence(func(result PublishResult) error { return nil }, func(result PublishResult) error { saved = result.ProviderReference; return nil })
+	result, err := adapter.Publish(t.Context(), "token", "user-1", req)
+	require.NoError(t, err)
+	require.Equal(t, PublishSubmissionPending, result.SubmissionState)
+	status = "FINISHED"
+	retry, err := adapter.ResumePublish(t.Context(), "token", "user-1", req, result.ProviderReference)
+	require.Error(t, err)
+	require.Equal(t, result.ProviderReference, retry.ProviderReference)
+	require.False(t, *published)
+	result, err = adapter.ResumePublish(t.Context(), "token", "user-1", req, retry.ProviderReference)
+	require.NoError(t, err)
+	require.Equal(t, "thread-1", result.ExternalID)
+	require.Equal(t, 1, parents)
 }

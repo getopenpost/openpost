@@ -290,3 +290,9 @@ func TestFreshnessBeforeUnrepost(t *testing.T) {
 		})
 	}
 }
+
+func TestRepostThresholdPrefersMeasuredReposts(t *testing.T) {
+	rule := Rule{MinReposts: 2}
+	require.False(t, thresholdsSatisfied(rule, platform.AnalyticsValues{platform.MetricReposts: 0, platform.MetricShares: 4}))
+	require.True(t, thresholdsSatisfied(rule, platform.AnalyticsValues{platform.MetricShares: 2}))
+}

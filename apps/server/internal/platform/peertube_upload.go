@@ -41,7 +41,11 @@ func peertubeRawRequest(ctx context.Context, method, rawURL string, headers map[
 	for key, value := range headers {
 		req.Header.Set(key, value)
 	}
-	resp, err := httpClient.Do(req)
+	client := httpClient
+	if method == http.MethodPut || strings.HasPrefix(req.Header.Get(headerContentType), "multipart/") {
+		client = mediaHTTPClient(client)
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return peertubeRawResponse{}, &MediaUploadError{RetryClassification: MediaRetrySafeResume, Err: fmt.Errorf("peertube request failed: %w", sanitizeTransportError(err))}
 	}

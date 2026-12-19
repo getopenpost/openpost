@@ -428,7 +428,7 @@ func TestTikTokCreatorInfoPostingLimitAsksToTryLater(t *testing.T) {
 				Settings: map[string]any{"content_posting_method": "DIRECT_POST"},
 			})
 			require.NoError(t, err)
-			require.Equal(t, "TikTok isn't accepting more posts from this account right now. Try again later.", result.UnavailableReason)
+			require.Contains(t, result.UnavailableReason, "daily post limit")
 			require.Empty(t, result.Options)
 		})
 	}

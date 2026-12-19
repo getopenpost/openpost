@@ -1809,6 +1809,8 @@
 	"accounts_oauth_failed": "OpenPost could not connect that destination. Check the provider setup and try again.",
 	"accounts_oauth_token_exchange_failed": "OpenPost could not exchange the authorization code. Check the provider app credentials and redirect URL, then reconnect.",
 	"accounts_oauth_profile_fetch_failed": "OpenPost could not read the provider profile. Check the app permissions and account eligibility, then reconnect.",
+	"accounts_oauth_youtube_no_channel": "This Google account has no YouTube channel. Create one on YouTube or choose another account.",
+	"accounts_oauth_youtube_channel_suspended": "YouTube suspended this channel. Check its status on YouTube or choose another channel.",
 	"accounts_oauth_account_selection_failed": "OpenPost could not list the available accounts. Check your provider permissions and account access, then reconnect.",
 	"accounts_oauth_account_save_failed": "OpenPost could not save the connection. Check workspace access and plan limits, then reconnect.",
 	"accounts_oauth_facebook_no_pages": "Facebook did not share any manageable Pages. Create a Page, request Page access, or check the Facebook app permissions, then try again.",

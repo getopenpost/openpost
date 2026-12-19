@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -41,4 +42,24 @@ func TestPinterestVideoUploadRejectsOversizedResponse(t *testing.T) {
 	}
 	err := uploadPinterestVideo(context.Background(), session, UploadMediaRequest{}, strings.NewReader("video-bytes"))
 	require.ErrorContains(t, err, "provider response exceeds")
+}
+
+func TestMediaDeadlineLeavesAPICallsShort(t *testing.T) {
+	original := httpClient
+	defer func() { httpClient = original }()
+	var deadlines []time.Duration
+	httpClient = &http.Client{Timeout: 30 * time.Second, Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		end, ok := r.Context().Deadline()
+		require.True(t, ok)
+		deadlines = append(deadlines, time.Until(end))
+		return jsonResponse(r, `{}`), nil
+	})}
+	_, err := DoMultipart(t.Context(), "https://provider.test/media", "file", strings.NewReader("bytes"), "image.jpg", nil, nil)
+	require.NoError(t, err)
+	_, err = DoRequest(t.Context(), "GET", "https://provider.test/me", nil, nil)
+	require.NoError(t, err)
+	require.Len(t, deadlines, 2)
+	require.Greater(t, deadlines[0], time.Minute)
+	require.LessOrEqual(t, deadlines[0], 10*time.Minute)
+	require.LessOrEqual(t, deadlines[1], 30*time.Second)
 }

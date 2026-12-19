@@ -2,6 +2,7 @@ package platform
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -245,4 +246,14 @@ func TestGoogleBusinessLocationValidation(t *testing.T) {
 	require.NoError(t, adapter.ValidatePublishingTarget(context.Background(), "access", "accounts/111/locations/aaa", map[string]interface{}{}))
 	require.ErrorContains(t, adapter.ValidatePublishingTarget(context.Background(), "access", "accounts/111/locations/bbb", map[string]interface{}{}), "no longer operable")
 	require.ErrorContains(t, adapter.ValidatePublishingTarget(context.Background(), "access", "", map[string]interface{}{}), "requires a selected location")
+}
+
+func TestGoogleBusinessCallUsesListingPhone(t *testing.T) {
+	for _, target := range []string{"", "tel:+15551234567"} {
+		post, err := buildGoogleBusinessLocalPost(&PublishRequest{Content: "Open today", Profile: "short_text", Settings: map[string]any{"call_to_action": "call", "action_url": target}})
+		require.NoError(t, err)
+		payload, err := json.Marshal(post.CallToAction)
+		require.NoError(t, err)
+		require.JSONEq(t, `{"actionType":"CALL"}`, string(payload))
+	}
 }

@@ -215,6 +215,11 @@ func (s *Service) resumablePlatformMediaID(
 	}
 	defer closeReaders()
 	providerMediaID, uploadErr := uploader.UploadMediaResumable(ctx, target.token, account.AccountID, req, state, checkpoint)
+	if errors.Is(uploadErr, platform.ErrMediaProcessingPending) {
+		// Keep the accepted media checkpoint. A continuation runs through the same
+		// upload owner without spending a failed-attempt retry or creating a post.
+		return "", &providerwrite.OutcomeError{Kind: string(platform.PublishSubmissionPending), ProviderState: "media_processing", RetryAfter: 30 * time.Second, Err: uploadErr}
+	}
 	if uploadErr != nil {
 		return "", s.recordRenditionMediaUploadFailure(ctx, target, media.ID, state, uploadErr)
 	}

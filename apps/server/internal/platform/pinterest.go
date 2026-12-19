@@ -746,7 +746,7 @@ func uploadPinterestVideo(ctx context.Context, session pinterestUploadSession, r
 		return fmt.Errorf("creating pinterest video upload: %w", err)
 	}
 	request.Header.Set(headerContentType, writer.FormDataContentType())
-	client := *httpClient
+	client := mediaHTTPClient(httpClient)
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	response, err := client.Do(request)
 	if err != nil {

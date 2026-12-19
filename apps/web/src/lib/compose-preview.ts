@@ -195,7 +195,10 @@ export function buildComposerPreview(input: ComposerPreviewInput): PreviewModel 
 								const start = mention.start - leadTrim;
 								const end = mention.end - leadTrim;
 								if (start >= 0 && end > start && end <= trimmed.length) {
-									joinedMentions.push({ start: offset + start, end: offset + end });
+									joinedMentions.push({
+										start: offset + start,
+										end: offset + end
+									});
 								}
 							}
 							parts.push(trimmed);
@@ -338,7 +341,10 @@ function uniqueMedia(items: ComposerPreviewMedia[]): ComposerPreviewMedia[] {
 
 function previewMedia(item: ComposerPreviewMedia, context: MediaPreviewContext): PreviewMedia {
 	const mimeType = item.mimeType ?? '';
-	const cover = previewCover({ ...context, settings: { ...context.settings, ...item.settings } });
+	const cover = previewCover({
+		...context,
+		settings: { ...context.settings, ...item.settings }
+	});
 	return {
 		id: item.id,
 		kind: mimeType.startsWith('video/')
@@ -385,7 +391,9 @@ function previewCover(
 	}
 	const coverID = coverKey ? parseSettingText(context.settings, coverKey) : '';
 	if (coverID)
-		return { poster: /^https?:\/\//u.test(coverID) ? coverID : getAuthenticatedMediaByID(coverID) };
+		return {
+			poster: /^https?:\/\//u.test(coverID) ? coverID : getAuthenticatedMediaByID(coverID)
+		};
 	const frame = coverFrameMilliseconds.safeParse(context.settings[frameKey]);
 	return frame.success ? { previewFrameSeconds: frame.data / 1000 } : {};
 }
@@ -500,8 +508,10 @@ function previewBusinessPost(settings: ComposerSettings): PreviewBusinessPost {
 				? action
 				: undefined,
 		actionUrl:
-			parseSettingText(settings, topic === 'offer' ? 'offer_redeem_url' : 'action_url') ||
-			undefined,
+			topic !== 'offer' && action === 'call'
+				? undefined
+				: parseSettingText(settings, topic === 'offer' ? 'offer_redeem_url' : 'action_url') ||
+					undefined,
 		couponCode: parseSettingText(settings, 'offer_coupon_code') || undefined,
 		terms: parseSettingText(settings, 'offer_terms') || undefined
 	};

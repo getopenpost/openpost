@@ -599,15 +599,30 @@ type facebookVideoPhase struct {
 	} `json:"error"`
 }
 
+func facebookVideoFailed(status string) bool {
+	switch status {
+	case "error", "expired", "failed", "upload_failed", "processing_failed", "publishing_failed", "publish_failed":
+		return true
+	}
+	return false
+}
+
+func (phase facebookVideoPhase) complete() bool {
+	return phase.Status == "complete" || phase.Status == "completed"
+}
+
 func (s facebookVideoStatus) failed() bool {
-	return s.UploadingPhase.Error.Message != "" || s.ProcessingPhase.Error.Message != "" || s.PublishingPhase.Error.Message != "" || s.PublishingPhase.Status == "error" ||
-		s.UploadingPhase.Status == "error" || s.ProcessingPhase.Status == "error" ||
-		s.VideoStatus == "error" || s.VideoStatus == "expired"
+	for _, phase := range []facebookVideoPhase{s.UploadingPhase, s.ProcessingPhase, s.PublishingPhase} {
+		if phase.Error.Message != "" || facebookVideoFailed(phase.Status) {
+			return true
+		}
+	}
+	return facebookVideoFailed(s.VideoStatus)
 }
 
 func (s facebookVideoStatus) uploadComplete() bool {
 	// Finish starts provider processing, so upload readiness cannot wait for it.
-	return !s.failed() && (s.UploadingPhase.Status == "complete" || s.VideoStatus == "upload_complete" || s.VideoStatus == "ready")
+	return !s.failed() && (s.UploadingPhase.complete() || s.VideoStatus == "upload_complete" || s.VideoStatus == "upload_completed" || s.VideoStatus == "ready")
 }
 
 func isTransientFacebookVideoPollError(err error) bool {
@@ -1034,7 +1049,7 @@ func (f *FacebookAdapter) ResumePublish(ctx context.Context, token, pageID strin
 		pending.RetrySafety = PublishRetryNever
 		return pending, &HTTPError{StatusCode: http.StatusBadRequest, Code: "facebook_video_processing_failed"}
 	}
-	if status.PublishingPhase.Status == "complete" || status.VideoStatus == "published" {
+	if status.PublishingPhase.complete() || status.VideoStatus == "published" || status.VideoStatus == "publish_complete" {
 		// Reel comments and video insights use the upload's video ID. The
 		// finish response may instead identify its associated feed post.
 		if req.Profile != "story" && req.OutputProfile != "facebook.story" {

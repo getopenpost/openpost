@@ -2088,7 +2088,6 @@
 	"prompts_create_failed": "Impuls konnte nicht erstellt werden",
 	"prompts_delete_failed": "Impuls konnte nicht gelöscht werden",
 	"prompts_load_failed": "Impulse konnten nicht geladen werden",
-	"prompts_random_failed": "Zufälliger Impuls konnte nicht gewählt werden",
 	"prompts_example": "Beispiel­beitrag",
 	"prompts_example_label": "Beispiel",
 	"prompts_example_placeholder": "z. B. Wir haben gerade Ein-Klick-Übersetzung in unsere App gebracht. Klingt klein, oder?",

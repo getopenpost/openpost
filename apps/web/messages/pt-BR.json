@@ -2119,7 +2119,6 @@
 	"prompts_create_failed": "Falha ao criar prompt",
 	"prompts_delete_failed": "Falha ao excluir prompt",
 	"prompts_load_failed": "Falha ao carregar prompts",
-	"prompts_random_failed": "Falha ao escolher um prompt aleatório",
 	"prompts_example": "Publicação de exemplo",
 	"prompts_example_label": "Exemplo",
 	"prompts_example_placeholder": "p. ex. Acabamos de lançar tradução com um clique no nosso app. Parece pouco, né?",

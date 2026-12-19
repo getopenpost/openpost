@@ -5,13 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse } from "svelte/compiler";
 import ts from "typescript";
 
-import {
-  isQueryAdapter,
-  lineAt,
-  mobileQueryAdapters,
-  sourceExtensions,
-  sourceFiles,
-} from "./check-query-shared.mjs";
+import { isQueryAdapter, lineAt, sourceFiles } from "./check-query-shared.mjs";
 
 const sourceRoots = ["apps/web/src", "apps/mobile/src"];
 const rawFetchMutationMethods = new Set(["DELETE", "PATCH", "POST", "PUT"]);
@@ -181,12 +175,6 @@ const imperativeReadAllowlist = [
     count: 1,
     reason:
       "invitation-token preview for the invite, login and register pages, before any session or workspace state exists",
-  },
-  {
-    file: "apps/web/src/routes/prompts/+page.svelte",
-    endpoint: "/prompts/random",
-    count: 1,
-    reason: "user-triggered random prompt fetch for the prompt button",
   },
 ];
 

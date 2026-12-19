@@ -2088,7 +2088,6 @@
 	"prompts_create_failed": "프롬프트를 만들지 못했습니다",
 	"prompts_delete_failed": "프롬프트를 삭제하지 못했습니다",
 	"prompts_load_failed": "프롬프트를 불러오지 못했습니다",
-	"prompts_random_failed": "무작위 프롬프트를 고르지 못했습니다",
 	"prompts_example": "게시물 예시",
 	"prompts_example_label": "예시",
 	"prompts_example_placeholder": "예: 앱에 원클릭 번역을 방금 출시했습니다. 별거 아닌 것 같죠?",

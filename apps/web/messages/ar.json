@@ -2125,7 +2125,6 @@
 	"prompts_create_failed": "تعذّر إنشاء المطالبة",
 	"prompts_delete_failed": "تعذّر حذف المطالبة",
 	"prompts_load_failed": "تعذّر تحميل المطالبات",
-	"prompts_random_failed": "تعذّر اختيار مطالبة عشوائية",
 	"prompts_example": "منشور مثال",
 	"prompts_example_label": "مثال",
 	"prompts_example_placeholder": "مثال: أطلقنا للتو الترجمة بنقرة واحدة في تطبيقنا. يبدو الأمر بسيطًا، أليس كذلك؟",

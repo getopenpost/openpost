@@ -2,6 +2,40 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { authenticatePage, createWorkspace, registerUser } from "./helpers";
 
+test("feedback stays intact while sending and can be edited after a failed attempt", async ({
+  page,
+  request,
+}) => {
+  const { token } = await registerUser(request, `feedback-pending-${randomUUID()}@example.com`);
+  await createWorkspace(request, token, "Studio");
+  await authenticatePage(page, token);
+  const pending = Promise.withResolvers<void>();
+  await page.route("**/api/v1/feedback", async (route) => {
+    await pending.promise;
+    await route.fulfill({ status: 503, json: { detail: "Try later." } });
+  });
+  await page.goto("/publications");
+  await expect(page.getByTestId("sidebar-new-post")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+Alt+KeyF");
+  await page.getByRole("button", { name: "Skip screenshot" }).click();
+  const dialog = page.getByRole("dialog", { name: "Send feedback" });
+  const text = dialog.getByRole("textbox");
+  await text.fill("The date disappeared.");
+  const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/feedback"));
+  await dialog.getByRole("button", { name: "Send report" }).click();
+  await sent;
+  try {
+    await expect(text).not.toBeEditable({ timeout: 1500 });
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeVisible();
+  } finally {
+    pending.resolve();
+  }
+  await expect(dialog.getByText("Try later.")).toBeVisible();
+  await expect(text).toBeEditable();
+  await expect(text).toHaveValue("The date disappeared.");
+});
+
 test("send feedback marks part of the page before the form opens", async ({ page, request }) => {
   const auth = await registerUser(request, `feedback-${randomUUID()}@example.com`);
   await createWorkspace(request, auth.token, "Feedback workspace");
@@ -51,6 +85,14 @@ test("send feedback marks part of the page before the form opens", async ({ page
   const image = form.getByRole("img", { name: "Include a screenshot" });
   await expect(image).toBeVisible();
   const screenshot = await image.getAttribute("src");
+  const inspect = form.getByRole("button", { name: "Preview screenshot" });
+  await inspect.click({ timeout: 3000 });
+  const previewDialog = page.getByRole("dialog", { name: "Image preview" });
+  await expect(previewDialog.locator("img")).toHaveAttribute("src", screenshot!);
+  await previewDialog.getByRole("button", { name: "Zoom in" }).click();
+  await expect(previewDialog.getByRole("button", { name: "Zoom out" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(inspect).toBeFocused();
   await form.getByRole("button", { name: "Mark again" }).click();
   await expect(marking).toBeVisible();
   await page.keyboard.press("Escape");
@@ -81,6 +123,11 @@ test("send feedback marks part of the page before the form opens", async ({ page
   await marking.getByRole("button", { name: "Skip screenshot" }).click();
   await expect(form.getByRole("checkbox", { name: /Include diagnostics/ })).not.toBeChecked();
   await form.getByRole("textbox").fill("A date was missing.");
+  await form.getByRole("button", { name: "Include a screenshot" }).click();
+  await expect(marking).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(form.getByRole("textbox")).toHaveValue("A date was missing.");
+  await expect(image).toHaveCount(0);
   // The operator changed the destination while this report was open.
   recipient = "Example support";
   await page.route("**/api/v1/feedback/config", async (route) => {

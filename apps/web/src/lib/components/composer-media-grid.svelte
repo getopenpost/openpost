@@ -6,6 +6,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getAuthenticatedMediaByID } from '#lib/media-url.ts';
 	import type { ComposerEditorHandoff } from './compose/editor-handoff.svelte';
+	import ZoomableImage from './zoomable-image.svelte';
 	import ComposerMediaTile from './composer-media-tile.svelte';
 	import PasteUploadList from './paste-upload-list.svelte';
 	import {
@@ -51,12 +52,10 @@
 
 	let selected = $state('');
 	let opener: HTMLButtonElement | undefined;
-	let zoomed = $state(false);
 	const images = $derived(mediaIds.filter((id) => !isVideoMedia(id)));
 	const position = $derived(images.indexOf(selected));
 	function show(id: string) {
 		selected = id;
-		zoomed = false;
 	}
 	function step(delta: number) {
 		show(images[(position + delta + images.length) % images.length]);
@@ -125,24 +124,12 @@
 				<Dialog.Title class="pe-10 text-sm">{m.compose_image_preview()}</Dialog.Title>
 			</Dialog.Header>
 			{#if position >= 0}
-				<div class="max-h-[70dvh] overflow-auto rounded-md bg-muted/30">
-					<button
-						type="button"
-						class={zoomed
-							? 'block w-max min-w-full cursor-zoom-out'
-							: 'block w-full cursor-zoom-in'}
-						aria-label={zoomed ? m.common_zoom_out() : m.common_zoom_in()}
-						onclick={() => (zoomed = !zoomed)}
-					>
-						<img
-							src={getAuthenticatedMediaByID(selected)}
-							alt={altTexts.get(selected) ?? ''}
-							class={zoomed
-								? 'mx-auto max-w-none'
-								: 'mx-auto max-h-[70dvh] max-w-full object-contain'}
-						/>
-					</button>
-				</div>
+				{#key selected}
+					<ZoomableImage
+						src={getAuthenticatedMediaByID(selected)}
+						alt={altTexts.get(selected) ?? ''}
+					/>
+				{/key}
 				{#if images.length > 1}
 					<div class="flex items-center justify-center gap-3">
 						<Button

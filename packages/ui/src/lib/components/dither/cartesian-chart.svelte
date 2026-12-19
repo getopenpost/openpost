@@ -136,8 +136,9 @@
 
 	const count = $derived(data.length);
 	const width = $derived(measured?.width ?? 0);
+	let measureLabel = $state<(label: string) => number>(estimateLabelWidth);
 	const frame = $derived(
-		layoutPlot({ axes, count, formatTick, height, layout, scale, width })
+		layoutPlot({ axes, count, formatTick, height, layout, measureLabel, scale, width })
 	);
 	const focus = $derived(interactive ? (hoveredSeries ?? lockedSeries) : null);
 	const scrubbing = $derived(scrub?.visible === true);
@@ -191,9 +192,8 @@
 		};
 	});
 	const showReadout = $derived(interactive && tooltip && scrubbing);
-	// Measure x labels in the font they render with, so spacing holds for any theme font and size.
+	// Both axes use the rendered theme font, including in exported charts.
 	let labelProbe = $state<SVGTextElement>();
-	let measureLabel = $state<(label: string) => number>(estimateLabelWidth);
 	$effect(() => {
 		const probe = labelProbe;
 		const context = probe ? document.createElement('canvas').getContext('2d') : null;

@@ -14,7 +14,7 @@
 		ApiRendition,
 		'id' | 'platform' | 'target_key' | 'status' | 'external_url' | 'delivery' | 'account'
 	> &
-		Partial<Pick<ApiRendition, 'error_message' | 'error_action'>>;
+		Partial<Pick<ApiRendition, 'error_message' | 'error_action' | 'remote_unavailable_at'>>;
 
 	let {
 		rendition,
@@ -41,6 +41,7 @@
 	} = $props();
 
 	const delivery = $derived(rendition.delivery);
+	const unavailable = $derived(Boolean(rendition.remote_unavailable_at));
 	const externalURL = $derived(delivery?.external_url || rendition.external_url);
 	const presentedState = $derived(delivery?.state || rendition.status);
 	const recoveryAction = $derived(deliveryRecoveryAction(delivery, rendition.status));
@@ -101,7 +102,11 @@
 		<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
 			<p class="min-w-0 truncate font-medium">{projectedName}</p>
 			<span class="text-xs text-muted-foreground">{platformName}</span>
-			<Badge {tone} class="shrink-0">{deliveryStateLabel(presentedState)}</Badge>
+			{#if unavailable}
+				<Badge tone="neutral">{m.analytics_evidence_unavailable()}</Badge>
+			{:else}
+				<Badge {tone} class="shrink-0">{deliveryStateLabel(presentedState)}</Badge>
+			{/if}
 		</div>
 		{#if reason}
 			<p class="mt-1.5 text-sm text-destructive">{reason}</p>
@@ -148,7 +153,7 @@
 			{/if}
 		{/if}
 	</div>
-	{#if externalURL}
+	{#if !unavailable && externalURL}
 		<Button
 			href={externalURL}
 			target="_blank"

@@ -302,3 +302,41 @@ func splitCommunityCommentRef(provider, ref string) (int64, int64, error) {
 	}
 	return postID, commentID, nil
 }
+
+func communityContentAnalytics(ctx context.Context, instanceURL, path, token string, input ContentAnalyticsRequest) (AnalyticsValues, error) {
+	total := AnalyticsValues{}
+	for _, id := range uniqueNonEmpty(input.ExternalIDs) {
+		postID, err := strconv.ParseInt(id, 10, 64)
+		if err != nil || postID <= 0 {
+			return nil, NewAnalyticsError(AnalyticsStatusFailed, "invalid_post_id")
+		}
+		response, err := communityJSONGet[struct {
+			PostView struct {
+				Post struct {
+					ID      int64 `json:"id"`
+					Deleted bool  `json:"deleted"`
+					Removed bool  `json:"removed"`
+				} `json:"post"`
+				Counts struct {
+					Comments *int64 `json:"comments"`
+					Upvotes  *int64 `json:"upvotes"`
+				} `json:"counts"`
+			} `json:"post_view"`
+		}](ctx, instanceURL, path, url.Values{"id": {id}}, token, "community content analytics")
+		if err != nil {
+			return nil, err
+		}
+		view := response.PostView
+		if view.Post.ID != postID {
+			return nil, NewAnalyticsError(AnalyticsStatusFailed, "post_identity_mismatch")
+		}
+		if view.Post.Deleted || view.Post.Removed {
+			return nil, unavailablePostError(id)
+		}
+		// Upvotes are approvals. Net score is not a like count.
+		addOptionalMetric(total, MetricLikes, view.Counts.Upvotes)
+		addOptionalMetric(total, MetricComments, view.Counts.Comments)
+	}
+	subtractOwnReplies(total, input.OwnReplyCount)
+	return total, nil
+}

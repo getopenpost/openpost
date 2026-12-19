@@ -142,7 +142,14 @@ export function isCanonicalSyncStatus(status: string): status is CanonicalSyncSt
 export function syncErrorKind(
 	syncState: SyncStateView | null | undefined
 ): 'rate_limited' | 'auth' | 'failed' | null {
-	if (!syncState) return null;
+	// A retry retains the previous error code until the worker finishes.
+	if (
+		!syncState ||
+		isSyncBusy(syncState) ||
+		syncState.status === 'ok' ||
+		syncState.status === 'idle'
+	)
+		return null;
 	const code = (syncState.error_code ?? '').toLowerCase();
 	const status = syncState.status;
 	if (code.includes('rate') || status === 'rate_limited' || code.includes('429'))
@@ -157,6 +164,15 @@ export function syncErrorKind(
 		return 'auth';
 	if (status === 'failed' || status === 'temporarily_unavailable' || code) return 'failed';
 	return null;
+}
+
+export function growthRefreshPlacement(
+	status: SyncStateView['status'] | undefined,
+	itemCount: number
+) {
+	if (itemCount === 0 && (!status || status === 'idle')) return 'first';
+	if (itemCount === 0 && status === 'ok') return 'empty';
+	return 'toolbar';
 }
 
 export function growthRankBucket(position: number): string {

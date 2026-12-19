@@ -1,7 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { authenticatePage, createWorkspace, registerUser, createPublication } from "./helpers";
+import { openDisabledGrow } from "./find-people-fixture";
 import { execute } from "./database";
+
+test("Find people opens the only compatible account when Grow is off", async ({
+  page,
+  request,
+}) => {
+  await openDisabledGrow(page, request);
+  await page.getByRole("link", { name: "Open account details" }).click();
+  await expect(page.getByRole("dialog")).toContainText("garden.bsky.social");
+});
 
 test("Inbox refresh recovers offline and ignores errors after leaving Messages", async ({
   page,

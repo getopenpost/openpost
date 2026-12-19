@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { Command as CommandPrimitive } from 'bits-ui';
+	import { MediaQuery } from 'svelte/reactivity';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import * as Command from '@openpost/ui/components/command';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
@@ -34,8 +36,10 @@
 	$effect(() => registerCommandProvider('app', appCommands));
 	registerPostCommands();
 
-	// bits points aria-controls at a Viewport this palette does not render.
-	const listId = 'command-palette-list';
+	const compact = new MediaQuery('max-width: 24rem');
+	const placeholder = $derived(
+		compact.current ? m.command_palette_compact() : m.command_palette_placeholder()
+	);
 	const groups = $derived(commandPalette.isOpen ? commandPalette.groups() : []);
 	const recent = $derived(commandPalette.query.trim() ? [] : commandPalette.recentItems(groups));
 
@@ -65,13 +69,13 @@
 	}
 </script>
 
-{#snippet row(item: CommandPaletteItem, valuePrefix: string, context: string | undefined)}
+{#snippet row(item: CommandPaletteItem, valuePrefix: string)}
 	<Command.Item
 		value={`${valuePrefix}${item.id}`}
 		keywords={searchTerms(item)}
 		disabled={item.disabled}
 		onSelect={() => run(item)}
-		class="min-h-10 gap-3 [@media(pointer:coarse)]:min-h-11"
+		class="min-h-10 gap-3 data-[disabled=true]:text-muted-foreground data-[disabled=true]:opacity-100 data-selected:font-medium [&>.cn-command-item-indicator]:hidden [@media(pointer:coarse)]:min-h-11"
 		data-testid="command-palette-item"
 		data-command-id={item.id}
 	>
@@ -81,10 +85,13 @@
 			<span class="size-4 shrink-0" aria-hidden="true"></span>
 		{/if}
 		<span class="flex min-w-0 flex-1 flex-col">
-			<span class="flex min-w-0 items-baseline gap-2">
+			<span class="flex min-w-0 flex-wrap items-baseline gap-x-3 sm:flex-nowrap">
 				<span class="min-w-0 truncate">{item.label}</span>
-				{#if context}
-					<span class="max-w-[45%] shrink-0 truncate text-xs text-muted-foreground">{context}</span>
+				{#if item.context && !item.label.startsWith(`${item.context} `)}
+					<span
+						class="ms-auto truncate text-xs font-normal text-muted-foreground sm:max-w-[45%] sm:shrink-0"
+						>{item.context}</span
+					>
 				{/if}
 			</span>
 			{#if item.disabled && item.reason}
@@ -92,8 +99,14 @@
 			{/if}
 		</span>
 		{#if item.shortcut}
-			<Command.Shortcut class="text-xs tracking-normal"
+			<Command.Shortcut class="shrink-0 text-xs font-normal tracking-normal"
 				>{formatShortcut(item.shortcut)}</Command.Shortcut
+			>
+		{:else}
+			<kbd
+				aria-hidden="true"
+				class="hidden shrink-0 rounded border border-foreground/15 bg-background px-1.5 font-sans text-xs font-normal text-muted-foreground sm:group-data-selected/command-item:inline-block"
+				>{formatShortcut('enter')}</kbd
 			>
 		{/if}
 	</Command.Item>
@@ -101,45 +114,52 @@
 
 <Dialog.Root bind:open={commandPalette.isOpen} {onOpenChange}>
 	<Dialog.Content
-		showCloseButton={false}
 		onOpenAutoFocus={focusSearch}
 		overlayProps={{ class: 'bg-black/40 motion-reduce:animate-none' }}
-		class="top-[max(1rem,12dvh)] w-[min(36rem,calc(100vw-1rem))] max-w-none translate-y-0 gap-0 overflow-hidden bg-popover p-0 shadow-xl motion-reduce:animate-none sm:w-[min(36rem,calc(100vw-2rem))] sm:max-w-none"
+		class="top-4 w-[min(36rem,calc(100vw-1rem))] max-w-none translate-y-0 gap-0 overflow-hidden bg-popover p-0 shadow-xl motion-reduce:animate-none sm:top-[max(1rem,12dvh)] sm:w-[min(36rem,calc(100vw-2rem))] sm:max-w-none sm:[&_[data-slot=dialog-close]]:top-3"
 		data-testid="command-palette"
 	>
 		<Dialog.Title class="sr-only">{m.command_palette_title()}</Dialog.Title>
 		<Dialog.Description class="sr-only">{m.command_palette_description()}</Dialog.Description>
-		<Command.Root {filter} loop class="min-w-0 rounded-none bg-popover p-0">
+		<Command.Root
+			{filter}
+			label={placeholder}
+			loop
+			class="min-w-0 rounded-none bg-popover p-0 [&_[data-slot=command-input-wrapper]]:pe-14"
+		>
 			<Command.Input
 				bind:value={commandPalette.query}
 				bind:ref={input}
-				placeholder={m.command_palette_placeholder()}
+				{placeholder}
 				class="text-sm"
-				aria-controls={listId}
 				data-testid="command-palette-input"
 			/>
 			<Command.List
-				id={listId}
 				aria-label={m.command_palette_title()}
-				class="max-h-[min(26rem,calc(100dvh-10rem))] px-1 pb-1"
+				class="max-h-[min(25rem,calc(100dvh-10rem))] overscroll-contain px-1 pb-1 [@media(pointer:coarse)]:max-h-[min(24.5rem,calc(100dvh-10rem))]"
 			>
-				<Command.Empty class="py-8 text-sm text-muted-foreground">
-					{m.command_palette_empty()}
-				</Command.Empty>
-				{#if recent.length > 0}
-					<Command.Group heading={m.command_palette_group_recent()} value="recent">
-						{#each recent as item (item.id)}
-							{@render row(item, 'recent:', item.context)}
+				<!-- Share one listbox node so Bits can rank groups and announce the active option. -->
+				{#snippet child({ props })}
+					<CommandPrimitive.Viewport {...props}>
+						<Command.Empty class="py-8 text-sm text-muted-foreground">
+							{m.command_palette_empty()}
+						</Command.Empty>
+						{#if recent.length > 0}
+							<Command.Group heading={m.command_palette_group_recent()} value="recent">
+								{#each recent as item (item.id)}
+									{@render row(item, 'recent:')}
+								{/each}
+							</Command.Group>
+						{/if}
+						{#each groups as group (group.id)}
+							<Command.Group heading={group.heading} value={`group:${group.id}`}>
+								{#each group.items as item (item.id)}
+									{@render row(item, '')}
+								{/each}
+							</Command.Group>
 						{/each}
-					</Command.Group>
-				{/if}
-				{#each groups as group (group.id)}
-					<Command.Group heading={group.heading} value={`group:${group.id}`}>
-						{#each group.items as item (item.id)}
-							{@render row(item, '', item.context)}
-						{/each}
-					</Command.Group>
-				{/each}
+					</CommandPrimitive.Viewport>
+				{/snippet}
 			</Command.List>
 		</Command.Root>
 	</Dialog.Content>

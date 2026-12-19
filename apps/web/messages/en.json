@@ -7345,7 +7345,7 @@
 	"compose_poll_customize": "Customize poll",
 	"compose_poll_use_shared": "Use shared poll",
 	"compose_poll_review_accounts": "Choose how to post the poll on these accounts.",
-	"compose_poll_unsupported_accounts": "Polls are unavailable on {accounts}. Choose a version in each account tab.",
+	"compose_poll_unsupported_accounts": "Polls are unavailable on {accounts}. In each affected tab, use text or skip the poll.",
 	"compose_poll_text_notice": "Text only, without voting buttons.",
 	"compose_full_preview": "Full preview",
 	"compose_link_use_post_url": "Use post URL",

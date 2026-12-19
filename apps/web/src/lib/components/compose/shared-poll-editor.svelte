@@ -173,12 +173,16 @@
 {/if}
 
 <Dialog.Root {open} {onOpenChange}>
-	<Dialog.Content class="sm:max-w-md" aria-describedby={undefined}>
+	<Dialog.Content
+		mobileLayout="sheet"
+		class="pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-md"
+		aria-describedby={undefined}
+	>
 		<Dialog.Header
 			><Dialog.Title>{value ? m.compose_poll_edit() : m.compose_add_poll()}</Dialog.Title
 			></Dialog.Header
 		>
-		{#if !value && creationAccountID}<p class="text-sm text-muted-foreground">
+		{#if !value && creationAccountID}<p class="text-sm wrap-anywhere text-muted-foreground">
 				{destinations.find((item) => item.id === creationAccountID)?.label}
 			</p>{/if}
 		{#if draft}<PollContentFields
@@ -187,12 +191,14 @@
 				onChange={(content) => (draft = { ...draft!, ...content })}
 			/>{/if}
 		{#if !value && !creationAccountID && unsupported.length}<InlineNotice
+				size="compact"
+				class="wrap-anywhere"
 				message={m.compose_poll_unsupported_accounts({
 					accounts: unsupported.map((destination) => destination.label).join(', ')
 				})}
 			/>{/if}
-		<Dialog.Footer>
-			<Button variant="outline" onclick={() => onOpenChange(false)}>{m.common_cancel()}</Button>
+		<Dialog.Footer class="flex-row flex-wrap justify-end">
+			<Button variant="ghost" onclick={() => onOpenChange(false)}>{m.common_cancel()}</Button>
 			<Button
 				disabled={!canSave}
 				onclick={() => {

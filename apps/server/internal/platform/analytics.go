@@ -126,6 +126,14 @@ type AnalyticsError struct {
 	Status     AnalyticsStatus
 	Code       string
 	RetryAfter time.Duration
+
+	// Only explicit provider evidence for this exact post. Missing metrics
+	// and generic 404s are inconclusive.
+	UnavailableExternalID string
+}
+
+func unavailablePostError(externalID string) error {
+	return &AnalyticsError{Status: AnalyticsStatusNotFound, Code: "remote_post_unavailable", UnavailableExternalID: externalID}
 }
 
 func (e *AnalyticsError) Error() string {

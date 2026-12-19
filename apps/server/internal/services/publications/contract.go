@@ -190,6 +190,8 @@ type RenditionResponse struct {
 	Delivery         *ProviderDeliveryResponse  `json:"delivery,omitempty"`
 	Segments         []RenditionSegmentResponse `json:"segments"`
 	Media            []MediaSummary             `json:"media"`
+
+	RemoteUnavailableAt time.Time `json:"remote_unavailable_at,omitempty,omitzero" doc:"When the provider reported this post unavailable. Omitted without active evidence."`
 }
 
 // RenditionAccountIdentity is the bounded destination account identity

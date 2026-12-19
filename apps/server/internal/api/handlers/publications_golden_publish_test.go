@@ -160,4 +160,28 @@ func testPublicationAPIThroughWorker(t *testing.T, network string) {
 		require.Empty(t, result.Renditions[0].Segments[0].Media)
 		require.Equal(t, "text_card", result.Renditions[0].Segments[0].OutputMedia[0].Role)
 	}
+
+	// Analytics may later discover that the remote post is unavailable.
+	// Keep the receipt and the published outcome, but suppress every open link.
+	require.NotNil(t, result.Renditions[0].Delivery)
+	require.NotEmpty(t, result.Renditions[0].Delivery.ExternalURL)
+	_, err = db.NewUpdate().Model((*models.Rendition)(nil)).
+		Set("remote_unavailable_at = CURRENT_TIMESTAMP").Where("id = ?", result.Renditions[0].ID).Exec(t.Context())
+	require.NoError(t, err)
+	var unavailable PublicationResponse
+	response := request(http.MethodGet, "/api/v1/publications/"+publication.ID, "")
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &unavailable))
+	require.Equal(t, result.Status, unavailable.Status)
+	require.Equal(t, result.Revision, unavailable.Revision)
+	require.Len(t, unavailable.Renditions, 1)
+	output := unavailable.Renditions[0]
+	require.Equal(t, models.RenditionStatusPublished, output.Status)
+	require.Equal(t, "remote-42", output.ExternalID)
+	require.Empty(t, output.ExternalURL)
+	require.NotNil(t, output.Delivery)
+	require.Equal(t, result.Renditions[0].Delivery.State, output.Delivery.State)
+	require.Empty(t, output.Delivery.ExternalURL)
+	require.Len(t, output.Segments, 1)
+	require.Empty(t, output.Segments[0].ExternalURL)
+	require.False(t, output.RemoteUnavailableAt.IsZero())
 }

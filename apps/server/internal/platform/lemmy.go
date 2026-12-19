@@ -267,15 +267,6 @@ type lemmyPost struct {
 	Published string  `json:"published"`
 }
 
-type lemmyPostView struct {
-	Post   lemmyPost `json:"post"`
-	Counts struct {
-		Comments int64 `json:"comments"`
-		Score    int64 `json:"score"`
-		Upvotes  int64 `json:"upvotes"`
-	} `json:"counts"`
-}
-
 func (l *LemmyAdapter) Publish(ctx context.Context, accessToken, _ string, req *PublishRequest) (PublishResult, error) {
 	communityRef := settingString(req.Settings, CommunitySettingCommunity)
 	title := communityTitle(req.Title, req.Settings)
@@ -320,7 +311,9 @@ func (l *LemmyAdapter) Publish(ctx context.Context, accessToken, _ string, req *
 		payload["language_id"] = languageID
 	}
 	response, err := communityJSONPost[struct {
-		PostView lemmyPostView `json:"post_view"`
+		PostView struct {
+			Post lemmyPost `json:"post"`
+		} `json:"post_view"`
 	}](ctx, l.instanceURL, "/api/v3/post", payload, accessToken, "lemmy post creation")
 	if err != nil {
 		return prepared, err
@@ -546,26 +539,7 @@ func (l *LemmyAdapter) FetchAccountAnalytics(ctx context.Context, accessToken st
 }
 
 func (l *LemmyAdapter) FetchContentAnalytics(ctx context.Context, accessToken string, input ContentAnalyticsRequest) (AnalyticsValues, error) {
-	total := AnalyticsValues{}
-	for _, externalID := range uniqueNonEmpty(input.ExternalIDs) {
-		postID, err := strconv.ParseInt(strings.TrimSpace(externalID), 10, 64)
-		if err != nil || postID <= 0 {
-			continue
-		}
-		response, err := communityJSONGet[struct {
-			PostView lemmyPostView `json:"post_view"`
-		}](ctx, l.instanceURL, "/api/v3/post", url.Values{"id": {strconv.FormatInt(postID, 10)}}, accessToken, "lemmy content analytics")
-		if err != nil {
-			return nil, err
-		}
-		// Upvotes are the native approval counter, reported as likes with
-		// that provenance; the net score is never relabelled.
-		upvotes, comments := response.PostView.Counts.Upvotes, response.PostView.Counts.Comments
-		addOptionalMetric(total, MetricLikes, &upvotes)
-		addOptionalMetric(total, MetricComments, &comments)
-	}
-	subtractOwnReplies(total, input.OwnReplyCount)
-	return total, nil
+	return communityContentAnalytics(ctx, l.instanceURL, "/api/v3/post", accessToken, input)
 }
 
 func stringValue(value *string) string {

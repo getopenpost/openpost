@@ -437,7 +437,7 @@ func (s *Service) syncAccount(ctx context.Context, accountID string) error {
 	if err != nil {
 		return s.recordFailure(ctx, subjectAccount, account.ID, account, adapter, err)
 	}
-	return s.recordSuccess(ctx, subjectAccount, account.ID, account, "", "", values, metadata, accountCadence)
+	return s.recordSuccess(ctx, account, nil, values, metadata, accountCadence)
 }
 
 //nolint:gocyclo // Sync keeps feature, readiness, scope, identity, and provider failure gates before one read.
@@ -528,7 +528,7 @@ func (s *Service) syncRendition(ctx context.Context, renditionID string) error {
 	if err != nil {
 		return s.recordFailure(ctx, subjectRendition, rendition.ID, account, adapter, err)
 	}
-	return s.recordSuccess(ctx, subjectRendition, rendition.ID, account, rendition.PublicationID, rendition.ID, values, metadata, providerContentCadence(account.Platform, s.now().Sub(publishedAt)))
+	return s.recordSuccess(ctx, account, &rendition, values, metadata, providerContentCadence(account.Platform, s.now().Sub(publishedAt)))
 }
 
 func (s *Service) resolveAndStoreContentURL(
@@ -579,13 +579,16 @@ func (s *Service) resolveAndStoreContentURL(
 
 func (s *Service) recordSuccess(
 	ctx context.Context,
-	subjectType, subjectID string,
 	account models.SocialAccount,
-	publicationID, renditionID string,
+	rendition *models.Rendition,
 	values platform.AnalyticsValues,
 	metadata map[string]platform.AnalyticsMetricMetadata,
 	baseCadence time.Duration,
 ) error {
+	subjectType, subjectID := subjectAccount, account.ID
+	if rendition != nil {
+		subjectType, subjectID = subjectRendition, rendition.ID
+	}
 	if values == nil {
 		values = platform.AnalyticsValues{}
 	}
@@ -630,11 +633,18 @@ func (s *Service) recordSuccess(
 				return fmt.Errorf("store account analytics snapshot: %w", err)
 			}
 		} else {
+			if !rendition.RemoteUnavailableAt.IsZero() {
+				if _, err := tx.NewUpdate().Model(rendition).WherePK().
+					Where("external_id = ? AND remote_unavailable_at = ?", rendition.ExternalID, rendition.RemoteUnavailableAt).
+					Set("remote_unavailable_at = NULL").Exec(ctx); err != nil {
+					return fmt.Errorf("restore remote post availability: %w", err)
+				}
+			}
 			snapshot := &models.AnalyticsRenditionSnapshot{
 				ID:                 uuid.NewString(),
 				WorkspaceID:        account.WorkspaceID,
-				PublicationID:      publicationID,
-				RenditionID:        renditionID,
+				PublicationID:      rendition.PublicationID,
+				RenditionID:        rendition.ID,
 				SocialAccountID:    account.ID,
 				Platform:           account.Platform,
 				MetricsJSON:        string(metricsJSON),
@@ -741,7 +751,7 @@ func (s *Service) recordFailure(ctx context.Context, subjectType, subjectID stri
 		lastSuccessAt = state.LastSuccessAt
 		unchangedStreak = state.UnchangedStreak
 	}
-	err = upsertState(ctx, s.db, &models.AnalyticsSyncState{
+	failed := &models.AnalyticsSyncState{
 		ID:                 stateID(subjectType, subjectID),
 		WorkspaceID:        account.WorkspaceID,
 		SubjectType:        subjectType,
@@ -759,14 +769,23 @@ func (s *Service) recordFailure(ctx context.Context, subjectType, subjectID stri
 		UnchangedStreak:    unchangedStreak,
 		CreatedAt:          now,
 		UpdatedAt:          now,
-	})
-	if err != nil {
-		return err
 	}
-	// Provider failures are persisted with their own retry time. Completing the
-	// queue job avoids an immediate generic job retry that could amplify a rate
-	// limit or repeatedly call a degraded provider.
-	return nil
+	// A generic analytics failure says nothing about the remote post. Even
+	// an explicit removal of a reply must not hide the root post's link.
+	var evidence *platform.AnalyticsError
+	if subjectType != subjectRendition || status != platform.AnalyticsStatusNotFound ||
+		!errors.As(cause, &evidence) || evidence.UnavailableExternalID == "" {
+		return upsertState(ctx, s.db, failed)
+	}
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if _, err := tx.NewUpdate().Model((*models.Rendition)(nil)).
+			Where("id = ? AND external_id = ? AND status = ?", subjectID, evidence.UnavailableExternalID, models.RenditionStatusPublished).
+			Where("remote_unavailable_at IS NULL").
+			Set("remote_unavailable_at = ?", now).Exec(ctx); err != nil {
+			return fmt.Errorf("record remote post unavailability: %w", err)
+		}
+		return upsertState(ctx, tx, failed)
+	})
 }
 
 func upsertState(ctx context.Context, db bun.IDB, state *models.AnalyticsSyncState) error {
@@ -1088,7 +1107,7 @@ func safeAnalyticsMessage(status platform.AnalyticsStatus) string {
 	case platform.AnalyticsStatusRateLimited:
 		return "The provider rate limit delayed analytics collection."
 	case platform.AnalyticsStatusNotFound:
-		return "The provider no longer returns this content."
+		return "The provider did not return these analytics."
 	case platform.AnalyticsStatusUnsupported:
 		return "Analytics are not available for this account."
 	case platform.AnalyticsStatusPending:

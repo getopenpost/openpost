@@ -5,6 +5,7 @@ import { expect, test, type Page, type APIRequestContext } from "@playwright/tes
 import { execute } from "../app/database";
 import { analyticsShare } from "./analytics-share";
 import { openClientLinks } from "../app/connection-link-fixture";
+import { openDisabledGrow } from "../app/find-people-fixture";
 import { repeatPostDemo } from "./repeat-post";
 import {
   authenticatePage,
@@ -28,6 +29,108 @@ test.setTimeout(90000);
 
 test("analytics-share", async ({ page, request }) => analyticsShare(page, request, record));
 test("repeat-post", async ({ page, request }) => repeatPostDemo(page, request, record));
+
+async function openStudioPage(page: Page, request: APIRequestContext, path: string) {
+  const { token } = await registerUser(request, test.info().title + "@studio.example");
+  await createWorkspace(request, token, "Acorn Studio");
+  await authenticatePage(page, token);
+  await page.goto(path);
+  if (path !== "/themes") {
+    await page.getByRole("button", { name: "Toggle sidebar", exact: true }).press("Enter");
+  }
+}
+
+test("scratchpad-capture", async ({ page, request }) => {
+  await openStudioPage(page, request, "/ideas");
+  const note = page.getByRole("textbox", { name: "Add to Scratchpad" });
+  await note.focus();
+  await record(page, async () => {
+    for (const text of ["Show the new prints", "Film a studio tour"]) {
+      await page.keyboard.type(text, { delay: 70 });
+      await page.keyboard.press("Enter");
+      await expect(page.getByText(text, { exact: true }).first()).toBeVisible();
+      await expect(note).toBeFocused();
+      await page.waitForTimeout(600);
+    }
+  });
+});
+
+test("find-people", async ({ page, request }) => {
+  await openDisabledGrow(page, request);
+  await page.getByRole("button", { name: "Toggle sidebar", exact: true }).press("Enter");
+  const open = page.getByRole("link", { name: "Open account details" });
+  await expect(open).toBeVisible();
+  await record(page, async () => {
+    await page.waitForTimeout(1000);
+    await open.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("garden.bsky.social");
+    await page.waitForTimeout(950);
+    const grow = dialog.getByRole("checkbox", { name: /^Grow/ });
+    await grow.click();
+    await expect(grow).toBeChecked();
+    await page.mouse.move(790, 710);
+    await page.waitForTimeout(800);
+  });
+});
+
+test("studio-templates", async ({ page, request }) => {
+  await openStudioPage(page, request, "/studio");
+  const templates = page.getByRole("link", { name: "Templates", exact: true });
+  await expect(templates).toBeVisible();
+  await record(page, async () => {
+    await page.waitForTimeout(750);
+    await templates.click();
+    await page.waitForTimeout(800);
+    await page.getByRole("tab", { name: "Screenshots" }).click();
+    const chat = page.getByRole("button", { name: "Group chat", exact: true });
+    await expect(chat.locator("img")).toBeVisible();
+    await page.waitForTimeout(1500);
+    await chat.click();
+    await expect(page.getByRole("textbox", { name: "Message 1", exact: true })).toBeVisible();
+    await page.mouse.move(790, 710);
+  });
+});
+
+test("workspace-theme", async ({ page, request }) => {
+  await openStudioPage(page, request, "/themes");
+  await page.getByRole("button", { name: "New theme", exact: true }).click();
+  await page.getByRole("textbox", { name: "Theme name" }).fill("Acorn blue");
+  await page.getByRole("radio", { name: "Flat", exact: true }).check();
+  await page.getByRole("textbox", { name: "Brand color" }).fill("#2656bb");
+  await page.getByRole("button", { name: "Create and edit" }).click();
+  await expect(page.getByTestId("theme-preview")).toHaveAttribute("aria-busy", "false");
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(page.getByTestId("theme-editor-status")).toContainText("Published");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  const selector = page.getByRole("button", { name: "Theme for Acorn Studio" });
+  await expect(selector).toContainText("Organization default");
+  await selector.scrollIntoViewIfNeeded();
+  await record(page, async () => {
+    await page.waitForTimeout(950);
+    await selector.click();
+    await page.waitForTimeout(1300);
+    await page.getByRole("option", { name: "Acorn blue" }).click();
+    await expect(selector).toHaveText("Acorn blue");
+    await page.mouse.move(790, 710);
+    await page.waitForTimeout(800);
+  });
+});
+
+test("prompt-examples", async ({ page, request }) => {
+  await openStudioPage(page, request, "/prompts");
+  const search = page.getByRole("searchbox", { name: "Search prompts" });
+  const row = page.getByRole("article").filter({ hasText: "top 3 priorities" });
+  await expect(row).toBeVisible();
+  await record(page, async () => {
+    await search.pressSequentially("priorities", { delay: 150 });
+    await page.waitForTimeout(950);
+    await page.getByText("Show examples", { exact: true }).click();
+    await expect(row).toContainText("ship the beta");
+    await page.mouse.move(790, 710);
+    await page.waitForTimeout(2000);
+  });
+});
 
 test("media-filters", async ({ page, request }) => {
   const { token } = await registerUser(request, "iris@studio.example");

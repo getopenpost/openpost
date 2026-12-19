@@ -1,3 +1,4 @@
+import { throwIfAborted } from "@openpost/query-catalog";
 import type { Api } from "./api/client";
 import { errorMessage } from "./api/client";
 
@@ -134,8 +135,9 @@ export async function uploadMultipartFile(options: MultipartUploadOptions): Prom
     }
     let resign = false;
     for (let attempt = 0; ; attempt++) {
-      inflight.signal.throwIfAborted();
+      throwIfAborted(inflight.signal);
       const part = await sign(partNumber, resign);
+      throwIfAborted(inflight.signal);
       resign = false;
       const headers: Record<string, string> = {};
       for (const [name, value] of Object.entries(part.headers ?? {})) {
@@ -150,6 +152,7 @@ export async function uploadMultipartFile(options: MultipartUploadOptions): Prom
           body: bytes,
           signal: inflight.signal,
         });
+        throwIfAborted(inflight.signal);
         if (response.status >= 200 && response.status < 300) {
           uploadedBytes += length;
           onProgress?.(uploadedBytes / size);
@@ -176,7 +179,7 @@ export async function uploadMultipartFile(options: MultipartUploadOptions): Prom
   let next = 1;
   const worker = async () => {
     while (next <= plan.part_count) {
-      inflight.signal.throwIfAborted();
+      throwIfAborted(inflight.signal);
       await uploadPart(next++);
     }
   };
@@ -192,6 +195,7 @@ export async function uploadMultipartFile(options: MultipartUploadOptions): Prom
     );
     await Promise.all(workers);
     if (firstError) throw firstError.error;
+    throwIfAborted(signal);
   } catch (error) {
     await client
       .POST("/media/upload-session/{id}/abort", {

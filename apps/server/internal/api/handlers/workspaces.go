@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/config"
+	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/auditprojection"
 	authservice "github.com/openpost/backend/internal/services/auth"
@@ -87,7 +88,8 @@ func (h *WorkspaceHandler) SetSensitiveActionServices(authService *authservice.S
 }
 
 type CreateWorkspaceInput struct {
-	Body struct {
+	IdempotencyKey string `header:"Idempotency-Key" maxLength:"200" doc:"Reuse this key with the same request to retry workspace creation for this user within 24 hours."`
+	Body           struct {
 		Name           string `json:"name" minLength:"1" maxLength:"100" doc:"Workspace name"`
 		OrganizationID string `json:"organization_id,omitempty" doc:"Organization ID. Omit to use the signed-in owner's active subscribed organization when available, or create a personal organization."`
 	}
@@ -446,134 +448,182 @@ type WorkspaceInvitationPreviewOutput struct {
 	Body WorkspaceInvitationPreviewResponse
 }
 
+const createWorkspaceOperation = "create-workspace"
+
 func (h *WorkspaceHandler) CreateWorkspace(api huma.API) {
 	huma.Register(api, huma.Operation{
-		OperationID:   "create-workspace",
+		OperationID:   createWorkspaceOperation,
 		Method:        http.MethodPost,
 		Path:          "/workspaces",
 		Summary:       "Create a new workspace",
 		Tags:          []string{tagWorkspaces},
 		DefaultStatus: http.StatusOK,
 		Middlewares:   huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:        []int{402, 403, 500},
-	}, func(ctx context.Context, input *CreateWorkspaceInput) (*CreateWorkspaceOutput, error) {
-		userID := middleware.GetUserID(ctx)
-		if middleware.GetWorkspaceID(ctx) != "" {
-			return nil, huma.Error403Forbidden(errWorkspaceAccessDenied)
-		}
+		Errors:        []int{400, 402, 403, 409, 500},
+	}, h.createWorkspace)
+}
 
-		organizationID := strings.TrimSpace(input.Body.OrganizationID)
-		if organizationID == "" {
-			var resolveErr error
-			organizationID, resolveErr = h.preferredOrganizationForNewWorkspace(ctx, userID)
-			if resolveErr != nil {
-				return nil, huma.Error500InternalServerError("failed to resolve workspace organization")
-			}
+func (h *WorkspaceHandler) createWorkspace(ctx context.Context, input *CreateWorkspaceInput) (*CreateWorkspaceOutput, error) {
+	userID := middleware.GetUserID(ctx)
+	if middleware.GetWorkspaceID(ctx) != "" {
+		return nil, huma.Error403Forbidden(errWorkspaceAccessDenied)
+	}
+	create := func(ctx context.Context, tx bun.Tx) (*CreateWorkspaceOutput, error) {
+		return h.provisionWorkspace(ctx, tx, userID, input)
+	}
+	key := strings.TrimSpace(input.IdempotencyKey)
+	if key == "" {
+		var output *CreateWorkspaceOutput
+		err := h.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+			var err error
+			output, err = create(ctx, tx)
+			return err
+		})
+		if err != nil {
+			return nil, workspaceCreationError(err)
 		}
-		if organizationID != "" {
-			if err := h.requireOrganizationAdmin(ctx, organizationID, userID); err != nil {
-				return nil, err
-			}
-		}
-		if err := h.checkCreateWorkspaceEntitlement(ctx, organizationID, userID); err != nil {
+		return output, nil
+	}
+
+	// Claim before resolving the default organization or checking remaining quota.
+	// Either may have changed because the first attempt succeeded.
+	hash, err := idempotency.Hash(input.Body)
+	if err != nil {
+		return nil, workspaceCreationError(err)
+	}
+	result, err := idempotency.ExecuteWithIdentity(ctx, h.db, idempotency.Request{
+		PrincipalID: "user:" + userID, WorkspaceID: idempotency.PrincipalScope,
+		OperationID: createWorkspaceOperation, Key: key, RequestHash: hash,
+	}, create, func(output *CreateWorkspaceOutput) (string, string) {
+		return output.Body.WorkspaceID, ""
+	})
+	if err != nil {
+		return nil, workspaceCreationError(err)
+	}
+	if result.Replayed {
+		if err := h.requireOrganizationAdmin(ctx, result.Value.Body.OrganizationID, userID); err != nil {
 			return nil, err
 		}
-		now := time.Now().UTC()
-		var organization *models.Organization
-		var organizationMember *models.OrganizationMember
-		if organizationID == "" {
-			organization = &models.Organization{
-				ID:          uuid.New().String(),
-				Name:        input.Body.Name,
-				CreatedByID: userID,
-				CreatedAt:   now,
-				UpdatedAt:   now,
-			}
-			organizationID = organization.ID
-			organizationMember = &models.OrganizationMember{
-				OrganizationID: organizationID,
-				UserID:         userID,
-				Role:           models.OrganizationRoleOwner,
-				CreatedAt:      now,
-			}
+		if err := requireWorkspaceLevel(ctx, h.db, result.Value.Body.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
+			return nil, err
 		}
+	}
+	return result.Value, nil
+}
 
-		workspace := &models.Workspace{
-			ID:             uuid.New().String(),
-			OrganizationID: organizationID,
-			Name:           input.Body.Name,
-			WeekStart:      1,
-			CreatedAt:      now,
+func workspaceCreationError(err error) error {
+	var statusError huma.StatusError
+	switch {
+	case errors.As(err, &statusError):
+		return statusError
+	case errors.Is(err, idempotency.ErrConflict), errors.Is(err, idempotency.ErrInProgress):
+		return huma.Error409Conflict(err.Error())
+	case errors.Is(err, idempotency.ErrInvalid):
+		return huma.Error400BadRequest("invalid idempotency key")
+	case errors.Is(err, errOrganizationChangedDuringWorkspaceCreation):
+		return huma.Error409Conflict("Organization access changed; review the Workspace destination and try again")
+	default:
+		return huma.Error500InternalServerError("failed to create workspace")
+	}
+}
+
+func (h *WorkspaceHandler) provisionWorkspace(ctx context.Context, tx bun.Tx, userID string, input *CreateWorkspaceInput) (*CreateWorkspaceOutput, error) {
+	organizationID := strings.TrimSpace(input.Body.OrganizationID)
+	if organizationID == "" {
+		var resolveErr error
+		organizationID, resolveErr = preferredOrganizationForNewWorkspace(ctx, tx, userID)
+		if resolveErr != nil {
+			return nil, huma.Error500InternalServerError("failed to resolve workspace organization")
 		}
+	}
+	if organizationID != "" {
+		if err := requireOrganizationAdminAccess(ctx, tx, organizationID, userID); err != nil {
+			return nil, err
+		}
+	}
+	if err := h.checkCreateWorkspaceEntitlement(ctx, tx, organizationID, userID); err != nil {
+		return nil, err
+	}
+	if err := lockWorkspaceCreation(ctx, tx, organizationID, userID); err != nil {
+		return nil, err
+	}
+	if err := h.checkCreateWorkspaceEntitlement(ctx, tx, organizationID, userID); err != nil {
+		return nil, err
+	}
 
-		member := &models.WorkspaceMember{
-			WorkspaceID: workspace.ID,
-			UserID:      userID,
-			Role:        models.WorkspaceRoleAdmin,
-			Status:      models.WorkspaceMemberStatusActive,
+	now := time.Now().UTC()
+	var organization *models.Organization
+	var organizationMember *models.OrganizationMember
+	if organizationID == "" {
+		organization = &models.Organization{
+			ID:          uuid.New().String(),
+			Name:        input.Body.Name,
+			CreatedByID: userID,
 			CreatedAt:   now,
 			UpdatedAt:   now,
 		}
-
-		err := h.insertWorkspaceBoundary(ctx, organization, organizationMember, workspace, member, userID)
-		if err != nil {
-			var statusError huma.StatusError
-			if errors.As(err, &statusError) {
-				return nil, err
-			}
-			if errors.Is(err, errOrganizationChangedDuringWorkspaceCreation) {
-				return nil, huma.Error409Conflict("Organization access changed; review the Workspace destination and try again")
-			}
-			return nil, huma.Error500InternalServerError("failed to create workspace")
+		organizationID = organization.ID
+		organizationMember = &models.OrganizationMember{
+			OrganizationID: organizationID,
+			UserID:         userID,
+			Role:           models.OrganizationRoleOwner,
+			CreatedAt:      now,
 		}
-		resp := &CreateWorkspaceOutput{}
-		resp.Body.WorkspaceID = workspace.ID
-		resp.Body.OrganizationID = workspace.OrganizationID
-		resp.Body.WorkspaceName = workspace.Name
-		resp.Body.WorkspaceCreatedAt = workspace.CreatedAt.Format(time.RFC3339)
-		return resp, nil
-	})
+	}
+
+	workspace := &models.Workspace{
+		ID:             uuid.New().String(),
+		OrganizationID: organizationID,
+		Name:           input.Body.Name,
+		WeekStart:      1,
+		CreatedAt:      now,
+	}
+
+	member := &models.WorkspaceMember{
+		WorkspaceID: workspace.ID,
+		UserID:      userID,
+		Role:        models.WorkspaceRoleAdmin,
+		Status:      models.WorkspaceMemberStatusActive,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}
+
+	if err := workspaceprovisioning.Create(ctx, tx, workspaceprovisioning.Boundary{
+		Organization:       organization,
+		OrganizationMember: organizationMember,
+		Workspace:          workspace,
+		WorkspaceMember:    member,
+	}); err != nil {
+		return nil, err
+	}
+	resp := &CreateWorkspaceOutput{}
+	resp.Body.WorkspaceID = workspace.ID
+	resp.Body.OrganizationID = workspace.OrganizationID
+	resp.Body.WorkspaceName = workspace.Name
+	resp.Body.WorkspaceCreatedAt = workspace.CreatedAt.Format(time.RFC3339)
+	return resp, nil
 }
 
 var errOrganizationChangedDuringWorkspaceCreation = errors.New("organization changed during workspace creation")
 
-func (h *WorkspaceHandler) insertWorkspaceBoundary(ctx context.Context, organization *models.Organization, organizationMember *models.OrganizationMember, workspace *models.Workspace, member *models.WorkspaceMember, userID string) error {
-	return h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		quotaOrganizationID := workspace.OrganizationID
-		if organization != nil {
-			// Serialize Organization creation by actor, before counting
-			// memberships, on the key billing's first-Workspace confirmation
-			// also takes. FOR KEY SHARE keeps the user from being deleted.
-			if _, err := tx.ExecContext(txCtx, "SELECT pg_advisory_xact_lock(hashtextextended('openpost:first-workspace:' || ?, 0))", userID); err != nil {
-				return err
-			}
-			var lockedUserID string
-			if err := tx.NewSelect().Model((*models.User)(nil)).Column("id").Where("id = ?", userID).For("KEY SHARE").Scan(txCtx, &lockedUserID); err != nil {
-				if errors.Is(err, sql.ErrNoRows) {
-					return errOrganizationChangedDuringWorkspaceCreation
-				}
-				return err
-			}
-			quotaOrganizationID = ""
-		}
-		if organization == nil {
-			if err := lockOrganizationForWorkspaceCreation(txCtx, tx, workspace.OrganizationID, userID); err != nil {
-				return err
-			}
-		}
-		if err := h.checkCreateWorkspaceEntitlementWithDB(txCtx, tx, quotaOrganizationID, userID); err != nil {
+func lockWorkspaceCreation(ctx context.Context, tx bun.Tx, organizationID, userID string) error {
+	if organizationID == "" {
+		// Serialize Organization creation by actor, before counting
+		// memberships, on the key billing's first-Workspace confirmation
+		// also takes. FOR KEY SHARE keeps the user from being deleted.
+		if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('openpost:first-workspace:' || ?, 0))", userID); err != nil {
 			return err
 		}
-		return workspaceprovisioning.Create(txCtx, tx, workspaceprovisioning.Boundary{
-			Organization:       organization,
-			OrganizationMember: organizationMember,
-			Workspace:          workspace,
-			WorkspaceMember:    member,
-		})
-	})
-}
+		var lockedUserID string
+		if err := tx.NewSelect().Model((*models.User)(nil)).Column("id").Where("id = ?", userID).For("KEY SHARE").Scan(ctx, &lockedUserID); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return errOrganizationChangedDuringWorkspaceCreation
+			}
+			return err
+		}
+		return nil
+	}
 
-func lockOrganizationForWorkspaceCreation(ctx context.Context, tx bun.Tx, organizationID, userID string) error {
 	if err := organizationguard.LockOrganization(ctx, tx, organizationID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return errOrganizationChangedDuringWorkspaceCreation
@@ -590,9 +640,9 @@ func lockOrganizationForWorkspaceCreation(ctx context.Context, tx bun.Tx, organi
 	return nil
 }
 
-func (h *WorkspaceHandler) preferredOrganizationForNewWorkspace(ctx context.Context, userID string) (string, error) {
+func preferredOrganizationForNewWorkspace(ctx context.Context, db bun.IDB, userID string) (string, error) {
 	var organizationID string
-	err := h.db.NewSelect().
+	err := db.NewSelect().
 		TableExpr("organizations AS o").
 		ColumnExpr("o.id").
 		Join("JOIN organization_members AS om ON om.organization_id = o.id").
@@ -1020,10 +1070,7 @@ func (h *WorkspaceHandler) invitationPreview(ctx context.Context, invitation mod
 	}, nil
 }
 
-func (h *WorkspaceHandler) checkCreateWorkspaceEntitlement(ctx context.Context, organizationID, userID string) error {
-	return h.checkCreateWorkspaceEntitlementWithDB(ctx, h.db, organizationID, userID)
-}
-func (h *WorkspaceHandler) checkCreateWorkspaceEntitlementWithDB(ctx context.Context, db bun.IDB, organizationID, userID string) error {
+func (h *WorkspaceHandler) checkCreateWorkspaceEntitlement(ctx context.Context, db bun.IDB, organizationID, userID string) error {
 	var current int
 	if organizationID != "" {
 		if err := db.NewSelect().

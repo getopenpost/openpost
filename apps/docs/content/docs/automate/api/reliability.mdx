@@ -21,6 +21,8 @@ After a `409`, read the current Publication, compare it with your change, and re
 
 Send a stable `Idempotency-Key` on operations that declare it in the [API reference](/api-reference). Reuse a key only to retry the same request with the same input. A key reused with different input returns `409`.
 
+For `POST /workspaces`, retry with the same key and body within 24 hours to get the original workspace. OpenPost checks that you still have access. Start a new key for each new workspace, even if it has the same name.
+
 <Callout type="warning" title="An uncertain write can double-post">
   If a write times out or returns `5xx`, do not send it again until you read the saved post, unless
   you send the same `Idempotency-Key` with the same body.

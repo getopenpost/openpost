@@ -146,12 +146,7 @@ func (s *workspaceTestServer) createWorkspace(t *testing.T, name string) *httpte
 
 	var payload bytes.Buffer
 	require.NoError(t, json.NewEncoder(&payload).Encode(map[string]string{"name": name}))
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/workspaces", &payload)
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer web-token")
-	rec := httptest.NewRecorder()
-	s.echo.ServeHTTP(rec, req)
-	return rec
+	return s.createWithKey(t.Context(), "web-token", "", payload.String())
 }
 
 func (s *workspaceTestServer) postJSON(t *testing.T, path string, body any, token string) *httptest.ResponseRecorder {
@@ -237,6 +232,84 @@ func seedWorkspaceUserAndMember(t *testing.T, db *bun.DB, userID, email, role st
 		Role:        role,
 	}).Exec(ctx)
 	require.NoError(t, err)
+}
+
+func (s *workspaceTestServer) createWithKey(ctx context.Context, token, key, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/workspaces", bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	if key != "" {
+		req.Header.Set("Idempotency-Key", key)
+	}
+	rec := httptest.NewRecorder()
+	s.echo.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestCreateWorkspaceIdempotency(t *testing.T) {
+	t.Parallel()
+	srv := newWorkspaceTestServerWithAuthenticator(t, entitlements.NewSelfHostedService(), workspaceTestAuthenticator{
+		"first":  {UserID: "user-1", SessionID: "session-1"},
+		"second": {UserID: "user-2", SessionID: "session-2"},
+		"scoped": {UserID: "user-1", WorkspaceID: "other"},
+	})
+	seedHandlerUsers(t, srv.db, "user-1", "user-2")
+	ctx := t.Context()
+	const body = `{"name":"Launch"}`
+	responses := make(chan *httptest.ResponseRecorder, 2)
+	for range 2 {
+		go func() { responses <- srv.createWithKey(ctx, "first", "retry", body) }()
+	}
+	first, second := <-responses, <-responses
+	require.Equal(t, http.StatusOK, first.Code, first.Body.String())
+	require.Equal(t, http.StatusOK, second.Code, second.Body.String())
+	require.JSONEq(t, first.Body.String(), second.Body.String())
+	require.Equal(t, http.StatusConflict, srv.createWithKey(ctx, "first", "retry", `{"name":"Other"}`).Code)
+	require.Equal(t, http.StatusConflict, srv.createWithKey(ctx, "first", "retry", `{"name":"Launch","organization_id":"other"}`).Code)
+	require.Equal(t, http.StatusForbidden, srv.createWithKey(ctx, "scoped", "retry", body).Code)
+
+	var created CreateWorkspaceOutput
+	require.NoError(t, json.Unmarshal(first.Body.Bytes(), &created.Body))
+	ids := make([]string, 1, 5)
+	ids[0] = created.Body.WorkspaceID
+	for _, request := range []struct{ token, key string }{
+		{"second", "retry"},
+		{"first", "new"},
+		{"first", ""},
+		{"first", ""},
+	} {
+		resp := srv.createWithKey(ctx, request.token, request.key, body)
+		require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+		require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &created.Body))
+		require.NotContains(t, ids, created.Body.WorkspaceID)
+		ids = append(ids, created.Body.WorkspaceID)
+	}
+	for _, model := range []any{(*models.Workspace)(nil), (*models.Organization)(nil)} {
+		count, err := srv.db.NewSelect().Model(model).Count(ctx)
+		require.NoError(t, err)
+		require.EqualValues(t, len(ids), count)
+	}
+}
+
+func TestCreateWorkspaceRetryAfterLastSlot(t *testing.T) {
+	t.Parallel()
+	srv := newWorkspaceTestServerWithAuthenticator(t, entitlements.NewCloudBootstrapService(), workspaceTestAuthenticator{
+		"first":   {UserID: "user-1", SessionID: "session-1"},
+		"renewed": {UserID: "user-1", SessionID: "session-2"},
+	})
+	seedHandlerUsers(t, srv.db, "user-1")
+	ctx := t.Context()
+	const body = `{"name":"Launch"}`
+	first := srv.createWithKey(ctx, "first", "retry", body)
+	require.Equal(t, http.StatusOK, first.Code, first.Body.String())
+	require.Equal(t, http.StatusPaymentRequired, srv.createWithKey(ctx, "renewed", "new", body).Code)
+	retry := srv.createWithKey(ctx, "renewed", "retry", body)
+	require.Equal(t, http.StatusOK, retry.Code, retry.Body.String())
+	require.JSONEq(t, first.Body.String(), retry.Body.String())
+
+	_, err := srv.db.NewDelete().Model((*models.WorkspaceMember)(nil)).Where("user_id = ?", "user-1").Exec(ctx)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusForbidden, srv.createWithKey(ctx, "renewed", "retry", body).Code)
 }
 
 func TestCreateWorkspaceReusesOwnersActiveSubscribedOrganization(t *testing.T) {

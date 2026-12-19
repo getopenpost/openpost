@@ -271,11 +271,15 @@ func TestCreateWorkspaceRechecksPreferredOrganizationCredentialAccess(t *testing
 	denied := server.postJSON(t, "/api/v1/workspaces", map[string]string{"name": "Denied"}, "unbound-token")
 	require.Equal(t, http.StatusForbidden, denied.Code, denied.Body.String())
 
-	allowed := server.postJSON(t, "/api/v1/workspaces", map[string]string{"name": "Allowed"}, "browser-token")
+	const body = `{"name":"Allowed"}`
+	allowed := server.createWithKey(t.Context(), "browser-token", "retry", body)
 	require.Equal(t, http.StatusOK, allowed.Code, allowed.Body.String())
 	var output CreateWorkspaceOutput
 	require.NoError(t, json.Unmarshal(allowed.Body.Bytes(), &output.Body))
 	require.Equal(t, orgID, output.Body.OrganizationID)
+
+	replay := server.createWithKey(t.Context(), "unbound-token", "retry", body)
+	require.Equal(t, http.StatusForbidden, replay.Code, replay.Body.String())
 
 	workspaceCount, err := server.db.NewSelect().Model((*models.Workspace)(nil)).
 		Where("organization_id = ?", orgID).Count(t.Context())

@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/openpost/cli/internal/accountpicker"
 	"github.com/openpost/cli/internal/api"
 )
 
@@ -51,10 +52,14 @@ func newAccountListCmd() *cobra.Command {
 			}
 
 			return printList(cfg, accounts, []string{"ID", "SLUG", "PLATFORM", "USERNAME", "LABEL", "INSTANCE", "ACTIVE"}, emptyAccountsMessage(platform, cfg.Instance), func(acc api.SocialAccount) []string {
+				platformLabel := acc.Platform
+				if acc.MessagingOnly {
+					platformLabel += " (messages only)"
+				}
 				return []string{
 					acc.ID,
 					emptyDash(acc.Slug),
-					acc.Platform,
+					platformLabel,
 					emptyDash(acc.AccountUsername),
 					emptyDash(acc.Alias),
 					emptyDash(acc.InstanceURL),
@@ -84,7 +89,7 @@ func newAccountRenameCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			accountIDs, _, err := resolveAccounts(cmd, client, workspaceID, []string{args[0]})
+			accountIDs, _, err := resolveAccounts(cmd, client, workspaceID, []string{args[0]}, accountpicker.ForManagement)
 			if err != nil {
 				return err
 			}
@@ -174,7 +179,7 @@ func newAccountMentionsCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		ids, _, err := resolveAccounts(cmd, client, workspaceID, []string{args[0]})
+		ids, _, err := resolveAccounts(cmd, client, workspaceID, []string{args[0]}, accountpicker.ForManagement)
 		if err != nil {
 			return err
 		}

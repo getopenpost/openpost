@@ -39,7 +39,7 @@ func mcpListAccountsTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
 		"name":        mcpToolAccounts,
 		"title":       "List social accounts",
-		"description": "List connected destinations before drafting or scheduling for a workspace. Returns active social account IDs, platforms, slugs, usernames, and instance URLs. Pair with list_provider_catalog for platform availability and get_provider_readiness for account-scoped checks before scheduling.",
+		"description": "List active accounts in a workspace with IDs, platforms, slugs, usernames, and instance URLs. Exclude accounts marked messaging_only from posts. Check list_provider_catalog for platform availability and get_provider_readiness before scheduling.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{

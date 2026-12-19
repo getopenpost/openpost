@@ -203,7 +203,7 @@ func newMediaPrepareCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		ids, _, err := resolveAccounts(cmd, client, workspaceID, []string{account})
+		ids, _, err := resolvePostAccounts(cmd, client, workspaceID, []string{account})
 		if err != nil {
 			return err
 		}

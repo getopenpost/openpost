@@ -16,15 +16,27 @@
 package accountpicker
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/openpost/cli/internal/api"
 )
 
+// Purpose determines which accounts can be selected.
+type Purpose uint8
+
+const (
+	// ForManagement includes messaging-only accounts.
+	ForManagement Purpose = iota
+	// ForPost restricts selection to post destinations.
+	ForPost
+)
+
 // Resolve maps each selector to a social_account.id. The returned
 // slice preserves the order of the input selectors.
-func Resolve(workspaceID string, selectors []string, accounts []api.SocialAccount) ([]string, error) {
+func Resolve(workspaceID string, selectors []string, accounts []api.SocialAccount, purpose Purpose) ([]string, error) {
 	if len(selectors) == 0 {
 		return nil, nil
 	}
@@ -33,9 +45,9 @@ func Resolve(workspaceID string, selectors []string, accounts []api.SocialAccoun
 	for _, raw := range selectors {
 		s := strings.TrimSpace(raw)
 		if s == "" {
-			continue
+			return nil, fmt.Errorf("account selector cannot be blank")
 		}
-		id, err := resolveOne(workspaceID, s, accounts)
+		id, err := resolveOne(workspaceID, s, accounts, purpose)
 		if err != nil {
 			return nil, err
 		}
@@ -48,7 +60,7 @@ func Resolve(workspaceID string, selectors []string, accounts []api.SocialAccoun
 	return out, nil
 }
 
-func resolveOne(workspaceID, sel string, accounts []api.SocialAccount) (string, error) {
+func bestMatches(sel string, accounts []api.SocialAccount) []api.SocialAccount {
 	var matches []api.SocialAccount
 	best := noAccountMatch
 	for _, a := range accounts {
@@ -65,6 +77,21 @@ func resolveOne(workspaceID, sel string, accounts []api.SocialAccount) (string, 
 		}
 		if kind == best {
 			matches = append(matches, a)
+		}
+	}
+	return matches
+}
+
+func resolveOne(workspaceID, sel string, accounts []api.SocialAccount, purpose Purpose) (string, error) {
+	matches := bestMatches(sel, accounts)
+	if purpose == ForPost && len(matches) > 0 {
+		label := sel
+		if len(matches) == 1 {
+			label = cmp.Or(matches[0].Slug, matches[0].ID)
+		}
+		matches = slices.DeleteFunc(matches, func(a api.SocialAccount) bool { return a.MessagingOnly })
+		if len(matches) == 0 {
+			return "", fmt.Errorf("%s supports messages only. Choose another account for this post", label)
 		}
 	}
 	switch len(matches) {

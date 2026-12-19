@@ -446,7 +446,7 @@ func (h *SocialSetHandler) validateSocialSetAccounts(ctx context.Context, worksp
 		return nil, huma.Error400BadRequest("one or more accounts are disconnected or outside this workspace")
 	}
 	for _, account := range rows {
-		if account.Platform == capabilities.ProviderWhatsApp {
+		if accountMessagingOnly(account.Platform) {
 			return nil, huma.Error400BadRequest("WhatsApp is available for messages only.")
 		}
 		accounts[account.ID] = account

@@ -324,6 +324,31 @@ func TestMCPAuthenticatesSupportedTokenScopes(t *testing.T) {
 	}
 }
 
+func TestMCPListAccountsIdentifiesMessagingOnlyAccounts(t *testing.T) {
+	t.Parallel()
+	srv := newMCPTestServer(t)
+	_, err := srv.db.NewInsert().Model(&models.SocialAccount{
+		ID: "wa-1", WorkspaceID: "ws-1", Platform: "whatsapp", AccountID: "phone-1",
+		Slug: "support", AccessTokenEnc: []byte("token"), IsActive: true,
+	}).Exec(t.Context())
+	require.NoError(t, err)
+
+	out := mcpCallOperation(t, srv, "web-token", "accounts", mcpToolAccounts, map[string]any{"workspace_id": "ws-1"})
+	accounts := mcpStructuredContent(t, out)["accounts"].([]any)
+	require.Len(t, accounts, 2)
+	byID := map[string]any{}
+	for _, entry := range accounts {
+		account := entry.(map[string]any)
+		byID[account["id"].(string)] = account["messaging_only"]
+	}
+	require.Equal(t, true, byID["wa-1"])
+	require.Contains(t, byID, "account-1")
+	require.NotEqual(t, true, byID["account-1"])
+	content := out["result"].(map[string]any)["content"].([]any)
+	require.NotEmpty(t, content)
+	require.Contains(t, content[0].(map[string]any)["text"], "whatsapp:support (messages only)")
+}
+
 func TestMCPReadOnlyScopeHidesAndRejectsMutations(t *testing.T) {
 	t.Parallel()
 

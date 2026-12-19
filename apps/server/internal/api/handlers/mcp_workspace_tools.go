@@ -119,6 +119,7 @@ func (h *MCPHandler) listProviderCatalog(ctx context.Context) any {
 }
 
 type mcpAccount struct {
+	MessagingOnly   bool   `json:"messaging_only,omitempty"`
 	Alias           string `json:"alias,omitempty"`
 	ID              string `json:"id"`
 	Platform        string `json:"platform"`
@@ -153,7 +154,9 @@ func (h *MCPHandler) listAccounts(ctx context.Context, userID string, args map[s
 	accounts := make([]mcpAccount, 0, len(rows))
 	labels := make([]string, 0, len(rows))
 	for _, row := range rows {
+		messagingOnly := accountMessagingOnly(row.Platform)
 		accounts = append(accounts, mcpAccount{
+			MessagingOnly:   messagingOnly,
 			ID:              row.ID,
 			Platform:        row.Platform,
 			Slug:            row.Slug,
@@ -162,7 +165,11 @@ func (h *MCPHandler) listAccounts(ctx context.Context, userID string, args map[s
 			AccountUsername: row.AccountUsername,
 			InstanceURL:     row.InstanceURL,
 		})
-		labels = append(labels, row.Platform+":"+row.Slug)
+		label := row.Platform + ":" + row.Slug
+		if messagingOnly {
+			label += " (messages only)"
+		}
+		labels = append(labels, label)
 	}
 
 	text := "No active social accounts connected."

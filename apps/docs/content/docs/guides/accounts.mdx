@@ -44,11 +44,23 @@ Connect each social account once per workspace, then pick it in the composer. On
 
 On a self-hosted server, a network marked **Admin setup required** needs your administrator to configure a connection method first. See [provider setup](/self-hosting/integrations). People who are not instance admins see **Ask admin** instead.
 
+## Ask a client to connect an account
+
+If your workspace offers browser sign-in through Zernio, editors and admins can send a single-use link. The client can connect accounts on one network without joining the workspace.
+
+1. In **Accounts**, choose **Client connection links**. Select the networks your client can choose from and a lifetime of one, three or seven days.
+2. Choose **Create link**. Copy it before closing the dialog and send it privately. Signing out ends the link early.
+3. The client opens the link, checks the workspace name, chooses a network and signs in. In the same tab, they review the accounts and choose **Share access** or **Cancel**.
+4. Check **Recent links** for the result. To cancel a pending request, choose **Revoke link**. Completed accounts appear in **Accounts**.
+
+Send a separate link for each network. Direct connections, Telegram codes and WhatsApp messaging use their usual setup. If the account is already connected, use **Reconnect account** instead.
+
 ## What each network needs
 
 | Network                                                                                      | What you need                                                                                                                         |
 | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | X, LinkedIn, Threads, Facebook Pages, Instagram, YouTube, TikTok, Pinterest, Google Business | Your sign-in for that network, with access to the destination                                                                         |
+| [Snapchat](/self-hosting/integrations/snapchat)                                              | A Public Profile and an approved Snap app on a self-hosted instance                                                                   |
 | Bluesky                                                                                      | Your **Handle** and an **App password** from Bluesky's Settings → App Passwords (not your login password)                             |
 | Mastodon, Pixelfed                                                                           | Your **Server address**, such as `mastodon.social`, then that server's sign-in                                                        |
 | PeerTube, Lemmy, PieFed                                                                      | The **Instance URL**, your **Username** and **Password**. With several channels, choose one.                                          |

@@ -1,0 +1,164 @@
+<script lang="ts">
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Button } from '@openpost/ui/components/button';
+	import { createQuery } from '@tanstack/svelte-query';
+	import { connectionLinksQueryOptions } from '@openpost/query-catalog';
+	import { accountCatalogQueryAPI } from '#lib/query/accounts.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { client } from '#lib/api/client.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getPlatformName } from '#lib/utils.ts';
+	import PlatformIcon from './platform-icon.svelte';
+	import CopyButton from './copy-button.svelte';
+	import InlineNotice from './inline-notice.svelte';
+	let { workspaceID, networks }: { workspaceID: string; networks: string[] } = $props();
+	let open = $state(false);
+	let selected = $state<string[]>([]);
+	let days = $state(3);
+	let url = $state('');
+	let busy = $state(false);
+	let error = $state('');
+	const options = $derived([...new Set(networks)]);
+	const history = createQuery(
+		() => ({ ...connectionLinksQueryOptions(accountCatalogQueryAPI, workspaceID), enabled: open }),
+		() => queryClient
+	);
+	const status = {
+		open: m.common_pending,
+		completed: m.common_completed,
+		revoked: m.settings_invitation_status_revoked,
+		expired: m.settings_invitation_status_expired
+	};
+	function changeOpen(next: boolean) {
+		if (busy) return;
+		open = next;
+		selected = [];
+		days = 3;
+		url = error = '';
+	}
+	async function update(id?: string) {
+		if (busy) return;
+		busy = true;
+		error = '';
+		try {
+			if (id) {
+				const result = await client.POST('/connection-links/revoke', {
+					body: { workspace_id: workspaceID, id }
+				});
+				if (result.error) throw result.error;
+			} else {
+				const { data } = await client.POST('/connection-links', {
+					body: { workspace_id: workspaceID, platforms: selected, days },
+					cache: 'no-store'
+				});
+				if (!data?.token) throw new Error();
+				url = window.location.origin + '/connect#link=' + data.token;
+			}
+			await history.refetch();
+		} catch {
+			error = m.accounts_links_failed();
+		} finally {
+			busy = false;
+		}
+	}
+</script>
+
+{#if options.length}
+	<Button size="sm" variant="outline" onclick={() => changeOpen(true)}
+		>{m.accounts_links_title()}</Button
+	>
+{/if}
+<Dialog.Root {open} onOpenChange={changeOpen}>
+	<Dialog.Content class="sm:max-w-md">
+		<Dialog.Header>
+			<Dialog.Title>{m.accounts_links_title()}</Dialog.Title>
+			<Dialog.Description>{m.accounts_links_intro()}</Dialog.Description>
+		</Dialog.Header>
+		{#if error || history.isError}<InlineNotice
+				tone="error"
+				message={error || m.accounts_links_failed()}
+			/>{/if}
+		{#if url}
+			<p class="text-sm">{m.accounts_links_ready()}</p>
+			<CopyButton
+				label={m.common_copy_link()}
+				fallbackLabel={m.accounts_links_title()}
+				scopeKey={workspaceID}
+				value={url}
+				errorMessage={m.interaction_copy_failed()}
+			/>
+			<Dialog.Footer
+				><Button variant="outline" onclick={() => changeOpen(false)}>{m.common_done()}</Button
+				></Dialog.Footer
+			>
+		{:else}
+			<fieldset disabled={busy}>
+				<legend class="mb-2 text-sm font-medium">{m.accounts_zernio_networks()}</legend>
+				<div class="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
+					{#each options as network (network)}
+						{@const active = selected.includes(network)}
+						<Button
+							variant={active ? 'secondary' : 'outline'}
+							aria-pressed={active}
+							class="min-h-10 justify-start text-start whitespace-normal {active
+								? 'border-primary ring-1 ring-primary'
+								: ''}"
+							onclick={() =>
+								(selected = active
+									? selected.filter((n) => n !== network)
+									: [...selected, network])}
+						>
+							<PlatformIcon platform={network} class="size-4 shrink-0" />
+							{getPlatformName(network)}
+						</Button>
+					{/each}
+				</div>
+			</fieldset>
+			<fieldset disabled={busy}>
+				<legend class="mb-2 text-sm font-medium">{m.accounts_links_expires()}</legend>
+				<div class="flex flex-wrap gap-2">
+					{#each [1, 3, 7] as count (count)}
+						<Button
+							variant={days === count ? 'default' : 'outline'}
+							aria-pressed={days === count}
+							onclick={() => (days = count)}
+							>{count === 1
+								? m.public_profile_days_one()
+								: m.public_profile_days_many({ count })}</Button
+						>
+					{/each}
+				</div>
+			</fieldset>
+			<Button disabled={busy || !selected.length} onclick={() => void update()}
+				>{m.links_create()}</Button
+			>
+			{#if history.data?.length}
+				<section class="space-y-2 border-t pt-3">
+					<h3 class="text-sm font-medium">{m.accounts_links_history()}</h3>
+					<ul class="max-h-44 space-y-3 overflow-y-auto">
+						{#each history.data as item (item.id)}
+							<li class="flex flex-wrap items-center justify-between gap-2 text-sm">
+								<div class="min-w-0 flex-1">
+									<p class="break-words">
+										{(item.platforms ?? []).map((n) => getPlatformName(n)).join(', ')}
+									</p>
+									<p class="text-xs text-muted-foreground">
+										{status[item.status]()}
+										{#if item.status === 'open'}· {m.settings_expires()}
+											{new Date(item.expires_at).toLocaleDateString()}{/if}
+									</p>
+								</div>
+								{#if item.status === 'open'}<Button
+										size="sm"
+										variant="outline"
+										disabled={busy}
+										onclick={() => void update(item.id)}>{m.accounts_links_revoke()}</Button
+									>{/if}
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>

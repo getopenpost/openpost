@@ -5,6 +5,10 @@ import './lib/browser-capabilities';
 import '@webgpu/types';
 
 declare global {
+	interface Window {
+		openPostConnection?: { state?: string; token?: string };
+	}
+
 	namespace App {
 		// interface Error {}
 		// interface Locals {}

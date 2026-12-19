@@ -9,6 +9,19 @@ type QueryTransport = Pick<typeof client, 'GET'>;
 
 export function createAccountCatalogQueryAPI(transport: QueryTransport): AccountCatalogQueryAPI {
 	return {
+		async connectionLinks(workspaceId, signal) {
+			const { data } = await queryGET({
+				signal,
+				fallback: m.accounts_links_failed(),
+				request: (requestSignal) =>
+					transport.GET('/connection-links', {
+						params: { query: { workspace_id: workspaceId } },
+						signal: requestSignal,
+						cache: 'no-store'
+					})
+			});
+			return data ?? [];
+		},
 		// Read stored grants once per workspace. Resolving a post may refresh tokens or call a provider.
 		async publishingReadiness(workspaceId, signal) {
 			const { data } = await queryGET({

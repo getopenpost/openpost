@@ -220,6 +220,7 @@ func runReviewOnlySweep(t *testing.T) map[string]sweepResult {
 		Payload: `{"Workspace":"ws-1","Network":"linkedin","RemoteID":"pending-1"}`,
 	})
 	bodies := map[string]any{
+		"revoke-connection-link": map[string]string{"workspace_id": "ws-1", "id": "5cd9b01c-8e95-41d9-b633-6aef9ab3e956"},
 		"complete-zernio":        map[string]string{"state": state},
 		"update-scratchpad-item": scratchpad.ScratchpadInput{WorkspaceID: note.WorkspaceID, Text: "Client edit", ExpectedRevision: note.Revision},
 		"plan-scratchpad": map[string]any{"workspace_id": note.WorkspaceID, "items": []scratchpad.ScratchpadPlanChange{
@@ -403,6 +404,10 @@ func TestReviewOnlyClientIsRefusedEveryUnlistedOperation(t *testing.T) {
 // reviewOnlySweepReachable is every operation that answers a confined client
 // with something other than a refusal, and why that is acceptable.
 var reviewOnlySweepReachable = map[string]string{
+	"preview-connection-link":             "public, only a valid single-use link reveals the destination name and allowed networks",
+	"start-connection-link":               "public, requires a live connection link independent of the signed-in user",
+	"review-connection-link":              "public, requires the recipient tab and matching provider challenge",
+	"confirm-connection-link":             "public, requires the recipient tab, exact reviewed account set and current issuing editor",
 	"approve-publication-reviews":         "decides the caller's own reviews; any other post answers unavailable",
 	"batch-delete-media":                  "answers 200 with every id in failed_ids; nothing is deleted",
 	"confirm-batch-schedule":              "answers 200 with a per-post access failure; nothing is scheduled",

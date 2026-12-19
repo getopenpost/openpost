@@ -2103,7 +2103,6 @@
 	"prompts_create_failed": "Не удалось создать промпт",
 	"prompts_delete_failed": "Не удалось удалить промпт",
 	"prompts_load_failed": "Не удалось загрузить промпты",
-	"prompts_random_failed": "Не удалось выбрать случайный промпт",
 	"prompts_example": "Пример поста",
 	"prompts_example_label": "Пример",
 	"prompts_example_placeholder": "Например: мы только что добавили в приложение перевод одним нажатием. Звучит как мелочь, правда?",

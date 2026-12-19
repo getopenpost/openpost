@@ -2088,7 +2088,6 @@
 	"prompts_create_failed": "İstem oluşturulamadı",
 	"prompts_delete_failed": "Yazı fikri silinemedi",
 	"prompts_load_failed": "Yazı fikirleri yüklenemedi",
-	"prompts_random_failed": "Rastgele yazı fikri seçilemedi",
 	"prompts_example": "Örnek gönderi",
 	"prompts_example_label": "Örnek",
 	"prompts_example_placeholder": "ör. Uygulamamıza tek tıkla çeviri özelliğini az önce ekledik. Kulağa küçük geliyor, değil mi?",

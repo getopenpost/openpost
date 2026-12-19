@@ -2088,7 +2088,6 @@
 	"prompts_create_failed": "プロンプトを作成できませんでした",
 	"prompts_delete_failed": "プロンプトを削除できませんでした",
 	"prompts_load_failed": "プロンプトを読み込めませんでした",
-	"prompts_random_failed": "ランダムなプロンプトを選べませんでした",
 	"prompts_example": "投稿例",
 	"prompts_example_label": "例",
 	"prompts_example_placeholder": "例：アプリにワンクリック翻訳を導入しました。小さなことに聞こえますよね?",

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { client } from '#lib/api/client.ts';
-	import type { operations } from '#lib/api/types.js';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Label } from '@openpost/ui/components/label';
 	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
@@ -38,12 +39,10 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
-	type PromptsQueryParams = NonNullable<operations['get-random-prompt']['parameters']['query']>;
 
-	let selectedCategory = $state<string>('all');
-	let randomPrompt = $state.raw<Prompt | null>(null);
-	let randomLoading = $state(false);
-	let randomSequence = 0;
+	let selectedCategory = $state('all');
+	let showExamples = $state(false);
+	let randomID = $state('');
 	let showAddPrompt = $state(false);
 	let editingPrompt = $state.raw<Prompt | null>(null);
 	let editorContent = $state<HTMLDivElement | null>(null);
@@ -70,27 +69,24 @@
 		readonly sequence: number;
 		readonly workspaceID: string;
 	}
-	/** 'all', 'mine' (prompts you or your Workspace added), or one category. */
-	const categoryParam = $derived(
-		selectedCategory === 'all' || selectedCategory === 'mine' ? '' : selectedCategory
-	);
-	const promptsQuery = createQuery(() => ({
-		...promptsQueryOptions(promptQueryAPI, workspaceID, categoryParam),
-		placeholderData: (previousData, previousQuery) =>
-			previousQuery?.queryKey[3] === workspaceID ? previousData : undefined
-	}));
+	const promptsQuery = createQuery(() => promptsQueryOptions(promptQueryAPI, workspaceID));
 	const categoriesQuery = createQuery(() => promptCategoriesQueryOptions(promptQueryAPI));
-	const prompts = $derived.by<Prompt[]>(() => {
-		const query = search.trim().toLocaleLowerCase();
-		return (promptsQuery.data ?? []).filter(
-			(prompt) =>
-				(selectedCategory !== 'mine' || !prompt.is_built_in) &&
-				(!query ||
-					prompt.text.toLocaleLowerCase().includes(query) ||
-					(prompt.example ?? '').toLocaleLowerCase().includes(query) ||
-					prompt.category.toLocaleLowerCase().includes(query))
-		);
-	});
+	const query = $derived(search.trim().toLocaleLowerCase());
+	const prompts = $derived(
+		(promptsQuery.data ?? []).filter((prompt) => {
+			if (selectedCategory === 'mine' && prompt.is_built_in) return false;
+			if (
+				selectedCategory !== 'mine' &&
+				selectedCategory !== 'all' &&
+				selectedCategory !== prompt.category
+			)
+				return false;
+			return !query || matchesPrompt(prompt) || prompt.example?.toLocaleLowerCase().includes(query);
+		})
+	);
+	const groups = $derived(Map.groupBy(prompts, (prompt) => prompt.category));
+	const randomPrompt = $derived(prompts.find((prompt) => prompt.id === randomID));
+
 	const hasPromptData = $derived(promptsQuery.data !== undefined);
 	const categories = $derived(categoriesQuery.data ?? []);
 	const loading = $derived(promptsQuery.isFetching);
@@ -124,9 +120,7 @@
 		mutationWorkspaceID = workspaceID;
 		mutationActorID = actorID;
 		mutationSequence += 1;
-		randomSequence += 1;
-		randomPrompt = null;
-		randomLoading = false;
+		randomID = '';
 		showAddPrompt = false;
 		editingPrompt = null;
 		editorOrigin = null;
@@ -172,7 +166,10 @@
 		editingPrompt = prompt;
 		newPromptText = prompt?.text ?? '';
 		newPromptExample = prompt?.example ?? '';
-		newPromptCategory = prompt?.category ?? categories[0] ?? '';
+		newPromptCategory =
+			prompt?.category ??
+			(categories.includes(selectedCategory) ? selectedCategory : categories[0]) ??
+			'';
 		editorOrigin = {
 			target: event?.currentTarget ?? null,
 			workspaceID,
@@ -204,7 +201,8 @@
 	}
 
 	async function savePrompt() {
-		if (!workspaceCtx.currentWorkspace || !newPromptText.trim() || !newPromptCategory) return;
+		if (submitting || !workspaceCtx.currentWorkspace || !newPromptText.trim() || !newPromptCategory)
+			return;
 		const view = capturePromptMutationView();
 		const target = editingPrompt;
 		const text = newPromptText.trim();
@@ -227,7 +225,6 @@
 				invalidate: [{ queryKey: promptQueryKeys.lists(view.workspaceID) }]
 			});
 			if (!reconciled || !promptMutationViewIsCurrent(view)) return;
-			if (target && randomPrompt?.id === target.id && result.data) randomPrompt = result.data;
 			showAddPrompt = false;
 			newPromptText = '';
 			newPromptExample = '';
@@ -270,37 +267,22 @@
 		}
 	}
 
-	async function getRandomPrompt() {
-		if (!workspaceID || randomLoading) return;
-		const session = captureQueryMutationSession();
-		const sequence = ++randomSequence;
-		const selectedWorkspace = workspaceID;
-		const category = selectedCategory;
-		const isCurrent = () =>
-			sequence === randomSequence &&
-			selectedWorkspace === workspaceID &&
-			category === selectedCategory &&
-			queryMutationSessionIsCurrent(session);
-		randomLoading = true;
-		try {
-			const params: PromptsQueryParams = { workspace_id: selectedWorkspace };
-			if (category !== 'all' && category !== 'mine') params.category = category;
-			const {
-				data,
-				error: err,
-				response
-			} = await client.GET('/prompts/random', {
-				params: { query: params }
-			});
-			if (!isCurrent()) return;
-			if (err || !data) throw { detail: err?.detail, status: response.status };
-			randomPrompt = data;
-		} catch (e) {
-			if (!isCurrent()) return;
-			showToast(toUserMessage(e, m.prompts_random_failed()), 'error');
-		} finally {
-			if (sequence === randomSequence) randomLoading = false;
-		}
+	function matchesPrompt(prompt: Prompt) {
+		return (
+			prompt.text.toLocaleLowerCase().includes(query) ||
+			prompt.category.toLocaleLowerCase().includes(query)
+		);
+	}
+
+	function getRandomPrompt() {
+		const choices =
+			prompts.length > 1 ? prompts.filter((prompt) => prompt.id !== randomID) : prompts;
+		randomID = choices[Math.floor(Math.random() * choices.length)]?.id ?? '';
+	}
+
+	function setSearch(value: string) {
+		search = value;
+		randomID = '';
 	}
 
 	function usePrompt(prompt: Prompt) {
@@ -320,84 +302,106 @@
 
 <PageContainer
 	title={m.sidebar_prompts()}
+	description={m.prompts_choose_to_start()}
 	themeIconRole="idea"
 	loading={routeLoading}
 	loadingMessage={m.common_loading()}
-	loadingLayout="grid"
+	headerActionLayout="inline"
 >
 	{#snippet actions()}
-		<Button
-			onclick={getRandomPrompt}
-			variant="outline"
-			class="gap-2"
-			disabled={!workspaceID}
-			aria-disabled={randomLoading}
-			aria-busy={randomLoading}
-		>
-			<ProtectedIcon icon="editor-shuffle" class="size-4" />
-			{m.prompts_random()}
-		</Button>
-		<Button onclick={(event) => openPromptEditor(null, event)} class="gap-2">
-			<ThemeIcon role="add" class="size-4" />
-			{m.prompts_add()}
-		</Button>
+		{#if workspaceCtx.currentWorkspace?.can_edit}
+			<Button onclick={(event) => openPromptEditor(null, event)} class="gap-2">
+				<ThemeIcon role="add" class="size-4" />
+				{m.prompts_add()}
+			</Button>
+		{/if}
 	{/snippet}
 
 	{#snippet navigation()}
-		<div class="flex flex-col gap-2 pb-4 min-[420px]:flex-row min-[420px]:items-center">
-			<ListSearch bind:value={search} label={m.prompts_search()} class="min-w-0 flex-1" />
-			<Select.Root
-				type="single"
-				value={selectedCategory}
-				onValueChange={(value) => {
-					selectedCategory = value;
-					randomSequence += 1;
-					randomPrompt = null;
-					randomLoading = false;
-				}}
-			>
-				<Select.Trigger
-					bind:ref={categoryFilter}
-					class="w-full shrink-0 min-[420px]:w-36 sm:w-48"
-					aria-label={m.common_category()}
+		<div class="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-4">
+			<div class="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+				<ListSearch
+					bind:value={() => search, setSearch}
+					label={m.prompts_search()}
+					onclear={() => setSearch('')}
+					class="min-w-0 flex-1"
+				/>
+				<Select.Root
+					type="single"
+					value={selectedCategory}
+					onValueChange={(value) => {
+						selectedCategory = value;
+						randomID = '';
+					}}
 				>
-					<span class="truncate">
-						{selectedCategory === 'all'
-							? m.prompts_all_categories()
-							: selectedCategory === 'mine'
-								? m.prompts_yours()
-								: categoryLabel(selectedCategory)}
-					</span>
-				</Select.Trigger>
-				<Select.Content>
-					<Select.Item value="all">{m.prompts_all_categories()}</Select.Item>
-					<Select.Item value="mine">{m.prompts_yours()}</Select.Item>
-					<Select.Separator />
-					{#each categories as category (category)}
-						<Select.Item value={category}>{categoryLabel(category)}</Select.Item>
-					{/each}
-				</Select.Content>
-			</Select.Root>
+					<Select.Trigger
+						bind:ref={categoryFilter}
+						class="w-full shrink-0 sm:w-52"
+						aria-label={m.common_category()}
+					>
+						<span class="truncate">
+							{selectedCategory === 'all'
+								? m.prompts_all_categories()
+								: selectedCategory === 'mine'
+									? m.prompts_yours()
+									: categoryLabel(selectedCategory)}
+						</span>
+					</Select.Trigger>
+					<Select.Content>
+						<Select.Item value="all">{m.prompts_all_categories()}</Select.Item>
+						<Select.Item value="mine">{m.prompts_yours()}</Select.Item>
+						<Select.Separator />
+						{#each categories as category (category)}
+							<Select.Item value={category}>{categoryLabel(category)}</Select.Item>
+						{/each}
+					</Select.Content>
+				</Select.Root>
+			</div>
+			<div class="flex items-center justify-between gap-3">
+				<Label
+					class="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium"
+					for="show-examples"
+				>
+					<Checkbox id="show-examples" bind:checked={showExamples} />
+					{m.prompts_show_examples()}
+				</Label>
+				<Button
+					onclick={getRandomPrompt}
+					variant="outline"
+					class="gap-2"
+					disabled={!prompts.length}
+				>
+					<ProtectedIcon icon="editor-shuffle" class="size-4" />
+					{m.prompts_random()}
+				</Button>
+			</div>
 		</div>
 	{/snippet}
 
 	<div class="space-y-6">
-		{#if randomLoading}
-			<p class="text-sm text-muted-foreground" role="status">{m.common_loading()}</p>
-		{/if}
 		{#if randomPrompt}
 			<section
 				class="rounded-md border bg-card p-4"
 				aria-label={m.compose_writing_prompt()}
 				aria-live="polite"
 			>
-				<p class="text-sm leading-relaxed whitespace-pre-wrap" dir="auto">
-					{randomPrompt.text}
-				</p>
+				<div class="flex items-start justify-between gap-3">
+					<p class="text-base leading-6 font-medium wrap-anywhere whitespace-pre-wrap" dir="auto">
+						{randomPrompt.text}
+					</p>
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						aria-label={m.common_dismiss()}
+						onclick={() => (randomID = '')}
+					>
+						<ThemeIcon role="close" class="size-4" />
+					</Button>
+				</div>
 				{#if randomPrompt.example}
 					<div class="mt-3 border-t pt-3">
 						<p class="text-xs font-medium text-muted-foreground">{m.prompts_example_label()}</p>
-						<p class="mt-2 text-sm leading-relaxed whitespace-pre-wrap" dir="auto">
+						<p class="mt-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap" dir="auto">
 							{randomPrompt.example}
 						</p>
 					</div>
@@ -430,7 +434,6 @@
 			</InlineNotice>
 		{/if}
 
-		<!-- Prompts Grid -->
 		{#if loading && hasPromptData}
 			<span class="sr-only" role="status">{m.common_loading()}</span>
 		{/if}
@@ -439,86 +442,66 @@
 				themeIconRole="search"
 				title={m.prompts_no_match()}
 				actionLabel={m.posts_clear_search()}
-				onAction={() => (search = '')}
+				onAction={() => setSearch('')}
 				variant="dashed"
 				size="lg"
 			/>
 		{:else if hasPromptData && prompts.length === 0}
 			<EmptyState themeIconRole="idea" title={m.prompts_empty()} variant="dashed" size="lg" />
 		{:else if hasPromptData}
-			{@const groupedPrompts = prompts.reduce(
-				(acc, prompt) => {
-					if (!acc[prompt.category]) acc[prompt.category] = [];
-					acc[prompt.category].push(prompt);
-					return acc;
-				},
-				{} as Record<string, Prompt[]>
-			)}
-
-			<div class="space-y-6">
-				{#each Object.entries(groupedPrompts) as [category, categoryPrompts] (category)}
-					<section>
-						<SectionHeading level={2} size="compact" class="mb-3">
-							{categoryLabel(category)}
-						</SectionHeading>
-						<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-							{#each categoryPrompts as prompt (prompt.id)}
-								<article
-									class="group flex flex-col rounded-md border bg-card transition-colors hover:border-accent"
+			{#each groups as [category, categoryPrompts] (category)}
+				<section>
+					<SectionHeading class="mb-2">{categoryLabel(category)}</SectionHeading>
+					<div class="divide-y rounded-lg border bg-card">
+						{#each categoryPrompts as prompt (prompt.id)}
+							<article class="flex items-center gap-1 first:rounded-t-lg last:rounded-b-lg">
+								<button
+									type="button"
+									class="group flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-[inherit] px-4 py-3 text-start hover:bg-card-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+									onclick={() => usePrompt(prompt)}
+									aria-label={m.prompts_write_from({ prompt: prompt.text })}
+									title={m.common_new_post()}
 								>
-									<button
-										type="button"
-										class="flex-1 rounded-md p-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-										onclick={() => usePrompt(prompt)}
-										aria-label={m.prompts_write_from({ prompt: prompt.text })}
-									>
-										<p
-											class="line-clamp-3 text-sm leading-relaxed text-foreground/80 group-hover:text-foreground"
-											dir="auto"
-										>
-											{prompt.text}
-										</p>
-										{#if prompt.example}
-											<p
-												class="mt-2 line-clamp-3 border-t pt-2 text-xs leading-relaxed text-muted-foreground group-hover:text-muted-foreground/80"
-												dir="auto"
+									<span class="min-w-0 flex-1 text-sm leading-6 wrap-anywhere">
+										<span dir="auto" class="block whitespace-pre-wrap">{prompt.text}</span>
+										{#if prompt.example && (showExamples || (query && !matchesPrompt(prompt)))}
+											<span
+												class="mt-2 block border-s-2 ps-3 whitespace-pre-wrap text-muted-foreground"
+												dir="auto">{prompt.example}</span
 											>
-												<span class="font-medium">{m.prompts_example_label()}:</span>
-												{prompt.example}
-											</p>
 										{/if}
-									</button>
-									{#if !prompt.is_built_in}
-										<div
-											class="flex min-h-10 w-full items-center justify-end gap-1 border-t px-2 py-1"
+									</span>
+									<ThemeIcon
+										role="arrow-right"
+										class="size-4 shrink-0 text-muted-foreground group-hover:text-foreground group-focus-visible:text-foreground"
+									/>
+								</button>
+								{#if canEditPrompt(prompt)}
+									<div class="flex items-center gap-1 pe-2">
+										<Button
+											variant="ghost"
+											size="icon-sm"
+											onclick={(event) => openPromptEditor(prompt, event)}
+											aria-label={m.prompts_edit_title()}
 										>
-											{#if canEditPrompt(prompt)}
-												<Button
-													variant="ghost"
-													size="icon-sm"
-													onclick={(event) => openPromptEditor(prompt, event)}
-													aria-label={m.prompts_edit_title()}
-												>
-													<ThemeIcon role="edit" class="size-3.5" />
-												</Button>
-											{/if}
-											<Button
-												variant="ghost"
-												size="icon-sm"
-												class="text-muted-foreground hover:text-destructive"
-												onclick={() => requestDeletePrompt(prompt)}
-												aria-label={m.prompts_delete()}
-											>
-												<ThemeIcon role="delete" class="size-3.5" />
-											</Button>
-										</div>
-									{/if}
-								</article>
-							{/each}
-						</div>
-					</section>
-				{/each}
-			</div>
+											<ThemeIcon role="edit" class="size-4" />
+										</Button>
+										<Button
+											variant="ghost"
+											size="icon-sm"
+											class="text-muted-foreground hover:text-destructive"
+											onclick={() => requestDeletePrompt(prompt)}
+											aria-label={m.prompts_delete()}
+										>
+											<ThemeIcon role="delete" class="size-4" />
+										</Button>
+									</div>
+								{/if}
+							</article>
+						{/each}
+					</div>
+				</section>
+			{/each}
 		{/if}
 
 		<Dialog.Root

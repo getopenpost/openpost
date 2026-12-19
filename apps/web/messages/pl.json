@@ -2154,7 +2154,6 @@
 	"prompts_create_failed": "Nie udało się utworzyć tego promptu.",
 	"prompts_delete_failed": "Nie udało się usunąć tego promptu.",
 	"prompts_load_failed": "Nie udało się załadować Twoich promptów.",
-	"prompts_random_failed": "Nie udało się wylosować promptu.",
 	"prompts_example": "Przykładowy post",
 	"prompts_example_label": "Przykład",
 	"prompts_example_placeholder": "np. Właśnie dodaliśmy do aplikacji tłumaczenie jednym kliknięciem. Drobiazg, prawda?",

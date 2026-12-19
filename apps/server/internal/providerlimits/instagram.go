@@ -45,6 +45,7 @@ type InstagramSettingsViolation struct {
 // InstagramLoginSettingUnavailable describes direct-login restrictions shared
 // by capability admission and delivery. Shopping tags and paid partnership
 // labels require Facebook Login. The location picker needs Page search access.
+// Verified 2026-10-17 against Meta's Content Publishing guide:
 // https://developers.facebook.com/documentation/instagram-platform/content-publishing
 func InstagramLoginSettingUnavailable(key string) bool {
 	switch key {

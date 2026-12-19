@@ -13,6 +13,16 @@ function asGeneratedMessageRegistry<Module extends object>(module: Module) {
 const messageRegistry = asGeneratedMessageRegistry(m);
 
 export function settingLabel(setting: SettingDefinition): string {
+	switch (setting.message_key) {
+		case 'publishing.setting.paid.partnership':
+			return m.publishing_setting_paid_partnership();
+		case 'publishing.setting.default.language':
+			return m.publishing_setting_default_language();
+		case 'publishing.setting.localizations':
+			return m.publishing_setting_localizations();
+		case 'publishing.setting.caption.tracks':
+			return m.publishing_setting_caption_tracks();
+	}
 	const messageKey = setting.message_key.replaceAll('.', '_');
 	return messageRegistry[messageKey]?.() ?? setting.label;
 }

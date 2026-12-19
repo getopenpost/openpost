@@ -30,6 +30,7 @@ const (
 	EventPublishQueued          = "publish_queued"
 	EventCancelled              = "cancelled"
 	EventCommentActionSucceeded = "comment_action_succeeded"
+	EventVideoCoverFailed       = "video_cover_failed"
 	EventModerationActionFailed = "moderation_action_failed"
 
 	// MediaDeliveryProviderFetch marks an upload_started event whose media

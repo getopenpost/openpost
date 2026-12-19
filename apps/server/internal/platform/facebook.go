@@ -695,7 +695,8 @@ func (f *FacebookAdapter) publishVideo(ctx context.Context, accessToken, pageID 
 	if err != nil {
 		return "", fmt.Errorf("facebook video publish: %w", err)
 	}
-	return facebookPublishedID("facebook video publish", respBody)
+	// Comments, insights and preferred thumbnails all use the video ID.
+	return facebookPublishedObjectID("facebook video publish", respBody, true)
 }
 
 func facebookVideoDescription(req *PublishRequest) string {
@@ -964,6 +965,10 @@ func (f *FacebookAdapter) DeleteComment(ctx context.Context, accessToken, _ stri
 }
 
 func facebookPublishedID(label string, respBody []byte) (string, error) {
+	return facebookPublishedObjectID(label, respBody, false)
+}
+
+func facebookPublishedObjectID(label string, respBody []byte, preferVideoID bool) (string, error) {
 	var publishResp struct {
 		ID     string `json:"id"`
 		PostID string `json:"post_id"`
@@ -988,6 +993,9 @@ func facebookPublishedID(label string, respBody []byte) (string, error) {
 			Code:       code,
 			Subcode:    firstSafeProviderCode([]any{publishResp.Error.Subcode}),
 		})
+	}
+	if preferVideoID && strings.TrimSpace(publishResp.ID) != "" {
+		return strings.TrimSpace(publishResp.ID), nil
 	}
 	id := textutil.FirstNonEmpty(publishResp.PostID, publishResp.ID)
 	if id == "" {

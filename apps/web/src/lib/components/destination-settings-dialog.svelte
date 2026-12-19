@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { SocialAccount } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/types.js';
+	import { getAuthenticatedMediaByID } from '#lib/media-url.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import * as Dialog from '@openpost/ui/components/dialog';
@@ -18,6 +19,7 @@
 	import { onDestroy } from 'svelte';
 	import InlineNotice from './inline-notice.svelte';
 	import SocialSetDefaultFormat from './social-set-default-format.svelte';
+	import YoutubeLanguages from './compose/youtube-languages.svelte';
 	import PollBuilder from './compose/poll-builder.svelte';
 	import MediaTagEditor from './compose/media-tag-editor.svelte';
 	import TagInput from './tag-input.svelte';
@@ -61,6 +63,7 @@
 		settings: SettingDefinition[];
 		values: DestinationSettings;
 		mediaItems?: DestinationMediaItem[];
+		coverImages?: Array<{ id: string; mimeType: string; size?: number }>;
 		mediaValues?: Record<string, DestinationSettings>;
 		optionGroups?: Record<string, DestinationOption[]>;
 		optionNextCursors?: Record<string, string>;
@@ -87,6 +90,7 @@
 		onOptionSearch?: (setting: SettingDefinition, search: string) => void;
 		onOptionLoadMore?: (setting: SettingDefinition) => void;
 		onRetry?: () => void;
+		onCaptionUpload?: (file: File) => Promise<string>;
 		onFileChange?: (
 			setting: SettingDefinition,
 			file: File,
@@ -107,6 +111,7 @@
 		settings,
 		values,
 		mediaItems = [],
+		coverImages = [],
 		mediaValues = {},
 		optionGroups = {},
 		optionNextCursors = {},
@@ -131,6 +136,7 @@
 		onOptionLoadMore,
 		onRetry,
 		onFileChange,
+		onCaptionUpload,
 		onEditCover,
 		onRemove
 	}: Props = $props();
@@ -164,6 +170,7 @@
 				settings: settings.filter(
 					(setting) =>
 						setting.key !== 'text_card' &&
+						!(setting.key === 'caption_tracks' && values.caption_media_id) &&
 						!setting.key.startsWith('text_card_') &&
 						setting.scope !== 'media_item' &&
 						setting.group === group &&
@@ -192,6 +199,12 @@
 						!mediaItems.some((item) => hasVisibleValue(setting, mediaValues[item.id] ?? {}))
 					: dependenciesMet(setting, values) && !hasVisibleValue(setting, values))
 		)
+	);
+	const needsBurnedInCaptions = $derived(
+		mediaItems.some((item) => item.mimeType.startsWith('video/')) &&
+			(['facebook.reel', 'instagram.reel'].includes(formatValue) ||
+				settings.some((field) => field.control === 'captions_file' && field.unavailable_reason)) &&
+			!settings.some((field) => field.key === 'caption_tracks' && !field.unavailable_reason)
 	);
 	const videoMediaItem = $derived(
 		mediaItems.find((item) => item.mimeType.startsWith('video/')) ??
@@ -507,8 +520,23 @@
 		return ['thumbnail_media_id', 'cover_media_id'].includes(setting.key);
 	}
 
+	function coverAccepted(setting: SettingDefinition, mime: string, size = 0) {
+		const accepted = setting.constraints?.accept;
+		if (accepted?.length && !accepted.includes(mime)) return false;
+		return account?.platform !== 'facebook' || size <= 10 * 1024 * 1024;
+	}
+
+	function chooseCover(key: string, id: string) {
+		uploadErrorBySetting[key] = '';
+		onChange(key, id);
+	}
+
 	async function uploadSelectedFile(setting: SettingDefinition, file: File) {
 		if (!onFileChange || uploadingSettingKey) return;
+		if (supportsGeneratedCover(setting) && !coverAccepted(setting, file.type, file.size)) {
+			uploadErrorBySetting[setting.key] = m.compose_destination_file_upload_failed();
+			return;
+		}
 		uploadErrorBySetting = { ...uploadErrorBySetting, [setting.key]: '' };
 		uploadingSettingKey = setting.key;
 		try {
@@ -663,6 +691,9 @@
 					{onChange}
 				/>
 			{/if}
+			{#if needsBurnedInCaptions}
+				<p class="text-xs text-muted-foreground">{m.compose_captions_burn_in()}</p>
+			{/if}
 			{#each groupedSettings as entry (entry.group)}
 				<section class="space-y-3" aria-labelledby="setting-group-{entry.group}">
 					<h3
@@ -781,6 +812,16 @@
 												onChange={(value) => onChange(setting.key, value)}
 											/>
 										</div>
+									{:else if setting.key === 'localizations' || setting.key === 'caption_tracks'}
+										{#key account?.id}
+											<YoutubeLanguages
+												field={setting.key}
+												{values}
+												{onChange}
+												{onCaptionUpload}
+												onUploading={(active) => (uploadingSettingKey = active ? setting.key : '')}
+											/>
+										{/key}
 									{:else if control === 'structured_editor' && setting.key === 'embed'}
 										<DiscordEmbedEditor
 											id="destination-setting-{setting.key}"
@@ -909,7 +950,7 @@
 												</label>
 											{/each}
 										</div>
-									{:else if control === 'language' && setting.key === 'language'}
+									{:else if control === 'language' && (setting.key === 'language' || (setting.type === 'text' && ['default_language', 'caption_language'].includes(setting.key)))}
 										<Input
 											id="destination-setting-{setting.key}"
 											class="mt-1 h-11"
@@ -943,6 +984,7 @@
 											onchange={(event) => {
 												const file = event.currentTarget.files?.[0];
 												if (file) void uploadSelectedFile(setting, file);
+												if (supportsGeneratedCover(setting)) event.currentTarget.value = '';
 											}}
 										/>
 										{#if uploadingSettingKey === setting.key}
@@ -954,8 +996,59 @@
 												{uploadErrorBySetting[setting.key]}
 											</p>
 										{/if}
+										{#if setting.key === 'caption_media_id' && values.caption_media_id}
+											<Button
+												type="button"
+												class="min-h-11"
+												variant="ghost"
+												onclick={() => {
+													onChange('caption_media_id', '');
+												}}>{m.common_remove()}</Button
+											>
+										{/if}
+										{#if supportsGeneratedCover(setting)}
+											{#if account?.platform === 'facebook'}
+												<p class="mt-1 text-xs text-muted-foreground">
+													{m.compose_facebook_cover_hint()}
+												</p>
+											{/if}
+											{@const choices = coverImages.filter((item) =>
+												coverAccepted(setting, item.mimeType, item.size)
+											)}
+											{#if choices.length || values[setting.key]}
+												<div class="mt-2 flex flex-wrap items-center gap-2">
+													{#each choices as item, index (item.id)}
+														<Button
+															type="button"
+															class="size-14 min-h-14 overflow-hidden p-0 aria-pressed:ring-2 aria-pressed:ring-primary aria-pressed:ring-offset-2"
+															variant="outline"
+															aria-pressed={item.id === values[setting.key]}
+															aria-label={m.compose_cover_from_post({ number: index + 1 })}
+															disabled={Boolean(uploadingSettingKey)}
+															onclick={() => chooseCover(setting.key, item.id)}
+														>
+															<img
+																src={getAuthenticatedMediaByID(item.id)}
+																class="size-full object-cover"
+																alt=""
+															/>
+														</Button>
+													{/each}
+													{#if values[setting.key]}
+														<Button
+															type="button"
+															class="min-h-11"
+															variant="ghost"
+															disabled={Boolean(uploadingSettingKey)}
+															onclick={() => chooseCover(setting.key, '')}
+															>{m.common_remove()}</Button
+														>
+													{/if}
+												</div>
+											{/if}
+										{/if}
 										{#if supportsGeneratedCover(setting) && videoMediaItem}
-											{#key videoMediaItem.id}
+											{#key [videoMediaItem.id, values[setting.key]].join(':')}
 												<VideoCoverFramePicker
 													mediaId={videoMediaItem.id}
 													value={values[setting.key]}
@@ -1259,7 +1352,12 @@
 					{m.compose_delete_destination()}
 				</Button>
 			{/if}
-			<Button type="button" class="h-11 sm:h-9" onclick={finish}>
+			<Button
+				type="button"
+				class="h-11 sm:h-9"
+				onclick={finish}
+				disabled={Boolean(uploadingSettingKey)}
+			>
 				{m.common_done()}
 			</Button>
 		</Dialog.Footer>

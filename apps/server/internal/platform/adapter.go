@@ -163,6 +163,12 @@ type MediaItem struct {
 	OriginalFilename string
 }
 
+type CaptionFile struct {
+	MimeType string
+	Size     int64
+	Open     func() (io.ReadCloser, error)
+}
+
 type UploadMediaRequest struct {
 	// BeforeWrite revalidates the owning publication immediately before upload
 	// mutations. Resumable adapters must leave read-only reconciliation available.
@@ -187,6 +193,7 @@ type UploadMediaRequest struct {
 	CaptionFilename   string
 	CaptionSize       int64
 	CaptionReader     io.Reader
+	CaptionFiles      map[string]CaptionFile
 	// OpenReaderAt returns a fresh reader positioned at an exact byte offset.
 	// Resumable adapters use it after a worker restart or an ambiguous network
 	// response; ordinary upload adapters can keep using Reader.

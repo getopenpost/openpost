@@ -2,6 +2,7 @@ package publisher
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"testing"
@@ -9,9 +10,11 @@ import (
 
 	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/stretchr/testify/require"
+	"github.com/uptrace/bun"
 )
 
 func TestMediaDeliveryRejectsMalformedPersistedSettingsBeforeProviderAccess(t *testing.T) {
@@ -71,12 +74,43 @@ func TestUploadSettingMediaIsScopedToThePublicationWorkspace(t *testing.T) {
 		{"thumbnail_media_id": "foreign-thumbnail"},
 		{"cover_media_id": "foreign-thumbnail"},
 		{"caption_media_id": "foreign-caption"},
+		{"caption_tracks": []any{map[string]any{"media_id": "foreign-caption", "language_code": "fr"}}},
 	} {
 		_, _, err := srv.service.renditionUploadRequest(ctx, "ws-1", &srv.rendition, srv.media, settings, false)
 		require.ErrorContains(t, err, "loading", "%v must not read another workspace's media", settings)
 	}
 	require.NotContains(t, srv.storage.opened, "foreign-thumbnail")
 	require.NotContains(t, srv.storage.opened, "foreign-caption")
+}
+
+func TestYouTubeCaptionFilesSurviveMediaCleanupAndRetry(t *testing.T) {
+	ctx := t.Context()
+	fixture := newMediaFixture(t, "youtube", "video", `{"caption_tracks":[{"media_id":"track-a","language_code":"en"},{"media_id":"track-b","language_code":"es"}]}`, models.MediaAttachment{ID: "video", FilePath: "clip.mp4", MimeType: "video/mp4"})
+	for _, id := range []string{"track-a", "track-b"} {
+		_, err := fixture.db.NewInsert().Model(&models.MediaAttachment{
+			ID: id, FileHash: "hash-" + id, FilePath: id + ".vtt", MimeType: "text/vtt", Size: 12, WorkspaceID: "ws-1",
+			RetentionClass: medialifecycle.RetentionTemporary, TrashedAt: time.Now(), TrashReason: medialifecycle.TrashReasonExpired,
+		}).Exec(ctx)
+		require.NoError(t, err)
+	}
+	err := fixture.db.RunInTx(ctx, &sql.TxOptions{}, func(ctx context.Context, tx bun.Tx) error {
+		return medialifecycle.KeepPublicationMedia(ctx, tx, &fixture.publication)
+	})
+	require.NoError(t, err)
+	count, err := fixture.db.NewSelect().Model((*models.MediaAttachment)(nil)).Where("trashed_at IS NULL AND mime_type = ?", "text/vtt").Count(ctx)
+	require.NoError(t, err)
+	require.Equal(t, int64(2), count)
+	adapter := &fakeResumablePublisherAdapter{}
+	_, err = fixture.upload(t, adapter)
+	require.ErrorContains(t, err, "simulated worker interruption")
+	_, err = fixture.upload(t, adapter)
+	require.NoError(t, err)
+	var ids []string
+	require.NoError(t, fixture.db.NewSelect().Table("rendition_media_delivery_relations").Column("related_media_id").Order("role").Scan(ctx, &ids))
+	require.Equal(t, []string{"track-a", "track-b"}, ids)
+	_, err = fixture.upload(t, adapter)
+	require.NoError(t, err)
+	require.Equal(t, 2, adapter.uploadCalls)
 }
 
 func TestLaterSegmentValidationFailsBeforeTheFirstSegmentPublishes(t *testing.T) {

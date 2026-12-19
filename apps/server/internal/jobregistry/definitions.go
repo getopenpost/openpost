@@ -7,6 +7,7 @@ import (
 
 // Type is a durable Job kind stored in jobs.type.
 const (
+	TypeFacebookThumbnail       = "facebook_thumbnail"
 	TypePublishPost             = "publish_post"
 	TypePublishPublication      = "publish_publication"
 	TypeRefreshToken            = "refresh_token"
@@ -60,6 +61,7 @@ const (
 type ExecutionKind string
 
 const (
+	ExecuteFacebookThumbnail     ExecutionKind = TypeFacebookThumbnail
 	ExecutePublishPublication    ExecutionKind = "publish_publication"
 	ExecuteRefreshToken          ExecutionKind = "refresh_token"
 	ExecuteMediaCleanup          ExecutionKind = "media_cleanup"
@@ -144,6 +146,7 @@ const DefaultTimeout = 10 * time.Minute
 type Definition struct {
 	Type               string
 	DefaultMaxAttempts int
+	RetryDelays        []time.Duration
 	Recurrence         time.Duration
 	Execution          ExecutionKind
 	Failure            FailurePolicy
@@ -161,6 +164,11 @@ var definitions = withRuntimePolicy(map[string]Definition{
 	TypeYouTubeProfileSweep:   providerReadDefinition(TypeYouTubeProfileSweep, 5, ExecuteYouTubeProfile, RecoveryRequeue, "YouTube profile refresh failed.", ""),
 	TypeYouTubeProfileAccount: providerReadDefinition(TypeYouTubeProfileAccount, 5, ExecuteYouTubeProfile, RecoveryRequeue, "YouTube profile refresh failed.", ""),
 	TypeWaitlistNotification:  definition(TypeWaitlistNotification, 10, ExecuteWaitlist, FailureDefault, RecoveryRequeue),
+	TypeFacebookThumbnail: {
+		Type: TypeFacebookThumbnail, DefaultMaxAttempts: 5, RetryDelays: []time.Duration{time.Minute, 2 * time.Minute, 5 * time.Minute, 10 * time.Minute},
+		Execution: ExecuteFacebookThumbnail, Failure: FailureProviderWrite, Recovery: RecoveryRequeue,
+		FailureMessage: "Facebook could not apply the video cover.",
+	},
 	TypePublishPublication: {
 		Type: TypePublishPublication, DefaultMaxAttempts: 3,
 		Execution: ExecutePublishPublication, Failure: FailurePublish, Recovery: RecoveryReconcilePublication,

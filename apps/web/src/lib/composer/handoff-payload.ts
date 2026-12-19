@@ -1,3 +1,4 @@
+import { readLanguageSetting } from '#lib/components/compose/youtube-languages.ts';
 import { readSharedPoll } from '#lib/components/compose/polls.ts';
 import { readTrackedLinks } from '#lib/components/compose/tracked-links.ts';
 import type { components } from '#lib/api/types.js';
@@ -99,7 +100,10 @@ export function parseComposerSettingValue(
 
 export function parseComposerSettings(value: HandoffJSONValue | undefined): ComposerSettings {
 	return Object.fromEntries(
-		[...valueFields(value)].map(([key, entry]) => [key, parseComposerSettingValue(entry)])
+		[...valueFields(value)].map(([key, entry]) => [
+			key,
+			readLanguageSetting(key, entry) ?? parseComposerSettingValue(entry)
+		])
 	);
 }
 

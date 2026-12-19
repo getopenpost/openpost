@@ -91,15 +91,15 @@ func Report(ctx context.Context, db *bun.DB, f ReportFilter) (TrackedLinkReport,
 			return err
 		}
 		first := end.AddDate(0, 0, 1-f.Days)
-		if err = out.buckets(ctx, tx, f, first); err != nil {
+		if err = out.buckets(ctx, tx, f, first, today); err != nil {
 			return err
 		}
-		return out.related(ctx, tx, f, first.Format(time.DateOnly))
+		return out.related(ctx, tx, f, first.Format(time.DateOnly), today)
 	})
 	return out, err
 }
 
-func (out *TrackedLinkReport) buckets(ctx context.Context, db bun.IDB, f ReportFilter, first time.Time) error {
+func (out *TrackedLinkReport) buckets(ctx context.Context, db bun.IDB, f ReportFilter, first time.Time, today string) error {
 	var rows []struct {
 		Dimension, Label string
 		Clicks           int64
@@ -109,27 +109,36 @@ func (out *TrackedLinkReport) buckets(ctx context.Context, db bun.IDB, f ReportF
 	// A link delivered only by one post counts once for that post, however many
 	// accounts carried it. A link reused across posts cannot identify which post
 	// drove the click, so it is excluded.
-	err := db.NewRaw(`WITH eligible AS (
+	err := db.NewRaw(`WITH period AS (
+  SELECT ?::date AS first_day, ?::date AS last_day, COALESCE(NULLIF(timezone,''),'UTC') AS zone
+  FROM workspaces WHERE id=?
+ ), eligible AS (
   SELECT l.id FROM tracked_links l WHERE l.workspace_id=? AND (?='' OR l.id=?)
    AND (?='' OR (SELECT coalesce(bool_and(publication_id IS NOT DISTINCT FROM ?),false) FROM tracked_link_placements WHERE link_id=l.id))
  ), buckets AS (
-  SELECT r.* FROM tracked_link_rollups r JOIN eligible l ON l.id=r.link_id
-  WHERE r.day>=?::date AND (?='' OR r.published) AND (?<=30 OR r.dimension='total')
+  SELECT r.* FROM tracked_link_rollups r JOIN eligible l ON l.id=r.link_id CROSS JOIN period
+  WHERE r.day BETWEEN first_day AND last_day AND (?='' OR r.published) AND (?<=30 OR r.dimension='total')
  ), combined AS (
   SELECT CASE WHEN dimension='total' THEN 'day' ELSE dimension END AS dimension,
      CASE WHEN dimension='total' THEN to_char(day,'YYYY-MM-DD') ELSE label END AS label,
      sum(clicks)::bigint AS clicks,bool_or(partial) AS partial,max(updated_at) AS updated_at
   FROM buckets GROUP BY 1,2
   UNION ALL
-  SELECT 'link',link_id,sum(clicks)::bigint,bool_or(partial),max(updated_at) FROM buckets WHERE dimension='total' GROUP BY link_id
+  SELECT 'link',link_id,sum(clicks)::bigint,bool_or(partial),max(updated_at) FROM buckets WHERE ? AND dimension='total' GROUP BY link_id
   UNION ALL
-  SELECT 'pending','',0,EXISTS(SELECT FROM tracked_link_events e JOIN eligible l ON l.id=e.link_id),now()
+  SELECT 'pending','',0,EXISTS(
+    SELECT FROM tracked_link_events e JOIN eligible l ON l.id=e.link_id CROSS JOIN period
+    WHERE (e.occurred_at AT TIME ZONE zone)::date BETWEEN first_day AND last_day
+      AND (?='' OR EXISTS(SELECT FROM tracked_link_placements p WHERE p.link_id=e.link_id AND p.published_at<=e.occurred_at))
+  ),now()
   UNION ALL
   SELECT 'attributable','',0,?<>'' AND EXISTS(SELECT FROM eligible),now()
  ), ranked AS (
   SELECT *,row_number() OVER(PARTITION BY dimension ORDER BY clicks DESC,label) AS rank FROM combined
  ) SELECT dimension,label,clicks,partial,updated_at FROM ranked WHERE dimension='day' OR rank<=50 ORDER BY dimension,rank`,
-		f.WorkspaceID, f.LinkID, f.LinkID, f.PublicationID, f.PublicationID, first.Format(time.DateOnly), f.PublicationID, f.Days, f.PublicationID).Scan(ctx, &rows)
+		first.Format(time.DateOnly), today, f.WorkspaceID,
+		f.WorkspaceID, f.LinkID, f.LinkID, f.PublicationID, f.PublicationID,
+		f.PublicationID, f.Days, f.LinkID == "" && f.Days <= 30, f.PublicationID, f.PublicationID).Scan(ctx, &rows)
 	if err != nil {
 		return err
 	}
@@ -152,9 +161,7 @@ func (out *TrackedLinkReport) buckets(ctx context.Context, db bun.IDB, f ReportF
 				out.UpdatedAt = r.UpdatedAt
 			}
 		default:
-			if r.Dimension != "link" || (f.LinkID == "" && f.Days <= 30) {
-				out.Breakdowns = append(out.Breakdowns, LinkBreakdown{r.Dimension, r.Label, r.Clicks})
-			}
+			out.Breakdowns = append(out.Breakdowns, LinkBreakdown{r.Dimension, r.Label, r.Clicks})
 		}
 	}
 	for i := range f.Days {
@@ -164,7 +171,7 @@ func (out *TrackedLinkReport) buckets(ctx context.Context, db bun.IDB, f ReportF
 	return nil
 }
 
-func (out *TrackedLinkReport) related(ctx context.Context, db bun.IDB, f ReportFilter, first string) error {
+func (out *TrackedLinkReport) related(ctx context.Context, db bun.IDB, f ReportFilter, first, today string) error {
 	ids := []string{}
 	if f.LinkID != "" {
 		if err := db.NewRaw("SELECT revision,changed_at,destination,next_destination,switch_at,targets,status,expires_at FROM tracked_link_versions WHERE link_id=? ORDER BY revision DESC LIMIT 100", f.LinkID).Scan(ctx, &out.Versions); err != nil {
@@ -176,11 +183,11 @@ func (out *TrackedLinkReport) related(ctx context.Context, db bun.IDB, f ReportF
 		if err := db.NewRaw(`SELECT a.link_id,a.publication_id,a.account_id,a.platform,p.title,a.published_at,
    EXISTS(SELECT FROM tracked_link_placements x WHERE x.link_id=a.link_id AND x.rendition_id<>a.rendition_id) AS shared,
    CASE WHEN EXISTS(SELECT FROM tracked_link_placements x WHERE x.link_id=a.link_id AND x.rendition_id<>a.rendition_id) THEN 0
-   ELSE coalesce((SELECT sum(r.clicks) FROM tracked_link_rollups r WHERE r.link_id=a.link_id AND r.day>=?::date
+   ELSE coalesce((SELECT sum(r.clicks) FROM tracked_link_rollups r WHERE r.link_id=a.link_id AND r.day BETWEEN ?::date AND ?::date
    AND r.dimension='total' AND r.published),0) END::bigint AS clicks
    FROM tracked_link_placements a JOIN publications p ON p.id=a.publication_id JOIN tracked_links l ON l.id=a.link_id
    WHERE p.workspace_id=? AND l.workspace_id=p.workspace_id AND (?='' OR a.publication_id=?) AND (?='' OR a.link_id=?)
-   ORDER BY a.published_at DESC,a.link_id,a.rendition_id LIMIT 1000`, first, f.WorkspaceID, f.PublicationID, f.PublicationID, f.LinkID, f.LinkID).Scan(ctx, &out.Placements); err != nil {
+   ORDER BY a.published_at DESC,a.link_id,a.rendition_id LIMIT 1000`, first, today, f.WorkspaceID, f.PublicationID, f.PublicationID, f.LinkID, f.LinkID).Scan(ctx, &out.Placements); err != nil {
 			return err
 		}
 		for _, p := range out.Placements {

@@ -18,7 +18,7 @@ test("composes both builds and keeps control files at the deployment root", asyn
     writeFile(path.join(marketing, "tools/example.md"), "tool Markdown"),
     writeFile(
       path.join(marketing, "_headers"),
-      "/\n  Vary: Accept\n/*.md\n  Content-Type: text/markdown; charset=utf-8\n  Vary: Accept\n",
+      "/*\n  Strict-Transport-Security: max-age=31536000\n/\n  Vary: Accept\n/*.md\n  Content-Type: text/markdown; charset=utf-8\n  Vary: Accept\n",
     ),
     writeFile(
       path.join(marketing, "_redirects"),
@@ -27,7 +27,7 @@ test("composes both builds and keeps control files at the deployment root", asyn
     writeFile(path.join(docs, "index.html"), "documentation"),
     writeFile(
       path.join(docs, "_headers"),
-      "/*.md\n  Content-Type: text/markdown; charset=utf-8\n  Vary: Accept\n  Cache-Control: public, max-age=60\n/docs/guides/quickstart\n  X-Already-Mounted: yes\n/api/search\n  Content-Type: application/json\n/docs/*\n  Vary: Accept\n",
+      "/*\n  Strict-Transport-Security: max-age=31536000\n\n/*.md\n  Content-Type: text/markdown; charset=utf-8\n  Vary: Accept\n  Cache-Control: public, max-age=60\n/docs/guides/quickstart\n  X-Already-Mounted: yes\n/api/search\n  Content-Type: application/json\n/docs/*\n  Vary: Accept\n",
     ),
     writeFile(
       path.join(docs, "_redirects"),
@@ -44,6 +44,9 @@ test("composes both builds and keeps control files at the deployment root", asyn
   assert.equal(await readFile(path.join(output, "index.html"), "utf8"), "marketing");
   assert.equal(await readFile(path.join(output, "docs/index.html"), "utf8"), "documentation");
   const headers = await readFile(path.join(output, "_headers"), "utf8");
+  assert.match(headers, /^\/\*\n  Strict-Transport-Security: max-age=31536000$/mu);
+  assert.doesNotMatch(headers, /^\/docs\/\*\n\s*$/mu);
+  assert.match(headers, /^\/docs\/\*\n  Vary: Accept$/mu);
   assert.match(headers, /\/docs\/api\/search/u);
   assert.match(headers, /^\/docs\/guides\/quickstart\n  X-Already-Mounted: yes$/mu);
   assert.doesNotMatch(headers, /\/docs\/docs\//u);

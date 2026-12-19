@@ -2,6 +2,8 @@ import type { components, paths } from "@openpost/api-contract";
 import type { QueryFunctionContext } from "@tanstack/query-core";
 import { openPostQueryPolicy, queryStaleTime, stableQueryStaleTime } from "./policies";
 
+type HealthQuery = NonNullable<paths["/admin/provider-health"]["get"]["parameters"]["query"]>;
+type HealthWindow = NonNullable<HealthQuery["hours"]>;
 export type InstanceOverview = components["schemas"]["InstanceOverviewResponse"];
 export type InstanceUserPage = components["schemas"]["InstanceUserPage"];
 export type AIPrompts = components["schemas"]["AIPromptsResponse"];
@@ -19,6 +21,10 @@ export interface InstanceUsersFilters {
 }
 
 export interface AdminQueryAPI {
+  getProviderHealth(
+    hours: HealthWindow,
+    signal: AbortSignal,
+  ): Promise<components["schemas"]["ProviderHealthReport"]>;
   getInstanceOverview(signal: AbortSignal): Promise<InstanceOverview>;
   listInstanceUsers(
     filters: NormalizedInstanceUsersFilters,
@@ -34,6 +40,8 @@ const adminRoot = ["openpost", "v1", "admin"] as const;
 
 export const adminQueryKeys = {
   all: adminRoot,
+  providerHealth: (userID: string, hours: HealthWindow) =>
+    [...adminRoot, "provider-health", userID, hours] as const,
   overview: () => [...adminRoot, "overview"] as const,
   usersRoot: () => [...adminRoot, "users"] as const,
   users: (filters: InstanceUsersFilters) =>
@@ -43,6 +51,22 @@ export const adminQueryKeys = {
   providerApps: () => [...adminRoot, "provider-apps"] as const,
   updateStatus: () => [...adminRoot, "update-status"] as const,
 };
+
+export function providerHealthQueryOptions(
+  api: Pick<AdminQueryAPI, "getProviderHealth">,
+  userID: string,
+  hours: HealthWindow,
+) {
+  const queryKey = adminQueryKeys.providerHealth(userID, hours);
+  return {
+    ...openPostQueryPolicy(queryStaleTime),
+    queryKey,
+    // Drop operator incident identifiers as soon as the panel closes.
+    gcTime: 0,
+    queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
+      api.getProviderHealth(hours, signal),
+  };
+}
 
 export function instanceOverviewQueryOptions(api: Pick<AdminQueryAPI, "getInstanceOverview">) {
   const queryKey = adminQueryKeys.overview();

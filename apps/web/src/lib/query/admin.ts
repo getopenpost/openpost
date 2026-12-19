@@ -6,6 +6,14 @@ type QueryTransport = Pick<typeof client, 'GET'>;
 
 export function createAdminQueryAPI(transport: QueryTransport): AdminQueryAPI {
 	return {
+		async getProviderHealth(hours, signal) {
+			return queryData(signal, 'Unable to load publishing health', (requestSignal) =>
+				transport.GET('/admin/provider-health', {
+					params: { query: { hours } },
+					signal: requestSignal
+				})
+			);
+		},
 		async getInstanceOverview(signal) {
 			return queryData(signal, 'Unable to load instance overview', (requestSignal) =>
 				transport.GET('/admin/overview', { signal: requestSignal })

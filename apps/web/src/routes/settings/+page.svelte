@@ -366,7 +366,11 @@
 						{:else if authState.user?.is_admin && activeSettingsTab === 'instance'}
 							{#if panels['instance']}
 								{@const InstanceSettingsTab = panels['instance'].default}
-								<InstanceSettingsTab userID={authState.user?.id ?? ''} active />
+								<InstanceSettingsTab
+									hosted={showHostedBilling}
+									userID={authState.user?.id ?? ''}
+									active
+								/>
 							{/if}
 						{:else if authState.user?.is_admin && activeSettingsTab === 'configuration'}
 							{#if panels['configuration']}

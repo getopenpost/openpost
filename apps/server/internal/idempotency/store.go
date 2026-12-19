@@ -18,6 +18,10 @@ import (
 )
 
 const (
+	// PrincipalScope is an explicit partition for operations that precede
+	// workspace selection. An accidentally omitted workspace is still invalid.
+	PrincipalScope = "@principal"
+
 	stateProcessing = "processing"
 	stateCompleted  = "completed"
 	defaultTTL      = 24 * time.Hour
@@ -98,17 +102,8 @@ func Replay[T any](ctx context.Context, db *bun.DB, request Request) (Result[T],
 	if !existing.ExpiresAt.After(time.Now().UTC()) {
 		return zero, false, nil
 	}
-	if existing.RequestHash != request.RequestHash {
-		return zero, true, ErrConflict
-	}
-	if existing.State != stateCompleted {
-		return zero, true, ErrInProgress
-	}
-	var value T
-	if err := json.Unmarshal([]byte(existing.ResponseJSON), &value); err != nil {
-		return zero, true, fmt.Errorf("decode stored idempotent response: %w", err)
-	}
-	return Result[T]{Value: value, HTTPStatus: existing.HTTPStatus, Replayed: true}, true, nil
+	result, err := replayClaim[T](existing, request)
+	return result, true, err
 }
 
 func Execute[T any](

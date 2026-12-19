@@ -9,6 +9,7 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { client } from '#lib/api/client.ts';
+	import { workspaceCreationAttempt } from '#lib/query/create-workspace.ts';
 	import type { AuthConfiguration } from '#lib/api/client.ts';
 	import {
 		authConfigurationQueryOptions,
@@ -59,6 +60,7 @@
 	let managedAccount = $state(false);
 	let managedOrganizationName = $state('');
 	let workspaceName = $state('');
+	const createWorkspace = workspaceCreationAttempt();
 	let selectedPlanID = $state<HostedPlanID>('founder');
 	let billingPeriod = $state<BillingPeriod>('monthly');
 	let purchaseChoice = $state.raw<PurchaseChoice | null>(null);
@@ -280,9 +282,7 @@
 		const isSameActor = () => Boolean(actorID) && get(auth).user?.id === actorID;
 		try {
 			if (!purchaseChoiceRequired) {
-				const { data, error } = await client.POST('/workspaces', {
-					body: { name: workspaceName.trim() }
-				});
+				const { data, error } = await createWorkspace(actorID, workspaceName.trim());
 				if (error || !data?.id) {
 					throw new Error(error?.detail || m.onboarding_create_failed());
 				}

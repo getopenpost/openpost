@@ -6,8 +6,7 @@
 	import FormField from '#lib/components/form-field.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
-	import { client } from '#lib/api/client.ts';
-	import type { components } from '#lib/api/types.js';
+	import { workspaceCreationAttempt } from '#lib/query/create-workspace.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { get } from 'svelte/store';
@@ -27,8 +26,10 @@
 	let requestSequence = 0;
 	let active = true;
 	const canCreate = $derived(Boolean(workspaceName.trim()) && !pending);
+	let submit = workspaceCreationAttempt();
 
 	function reset() {
+		submit = workspaceCreationAttempt();
 		workspaceName = '';
 		error = '';
 	}
@@ -67,11 +68,7 @@
 		const isSelectionCurrent = () => isSameActor();
 		try {
 			const organizationID = workspaceCtx.currentWorkspace?.organization_id?.trim() ?? '';
-			const body: components['schemas']['CreateWorkspaceInputBody'] = { name };
-			if (organizationID) body.organization_id = organizationID;
-			const { data, error: responseError } = await client.POST('/workspaces', {
-				body
-			});
+			const { data, error: responseError } = await submit(actorID, name, organizationID);
 			if (responseError || !data?.id) {
 				throw new Error(responseError?.detail || m.onboarding_create_failed());
 			}

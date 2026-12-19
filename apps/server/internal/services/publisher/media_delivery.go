@@ -251,6 +251,7 @@ func (s *Service) recordRenditionMediaUploadFailure(
 	uploadErr = redactResumableMediaStateFromError(uploadErr, state.OpaqueState)
 	state.Status = platform.MediaUploadFailed
 	classification, classified := platform.MediaRetryClassificationForError(uploadErr)
+	failureCode := deliveryfailure.Classify(uploadErr).Code
 	switch {
 	case classified:
 		state.RetryClassification = classification
@@ -258,7 +259,7 @@ func (s *Service) recordRenditionMediaUploadFailure(
 		state.RetryClassification = platform.MediaRetryReconcile
 	case state.OpaqueState != "":
 		state.RetryClassification = platform.MediaRetrySafeResume
-	case isExpiredTokenError(uploadErr), deliveryfailure.Classify(uploadErr).Code == "youtube:daily_upload_quota_exceeded":
+	case isExpiredTokenError(uploadErr), failureCode == "youtube:daily_upload_quota_exceeded", failureCode == "uploadLimitExceeded":
 		// The provider rejected the request before accepting media: an expired
 		// credential is refreshed and retried, and a quota rejection keeps a later
 		// explicit attempt possible while the publication policy stops retries.

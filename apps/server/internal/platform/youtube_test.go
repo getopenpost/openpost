@@ -309,3 +309,14 @@ func TestYouTubeChannelFailures(t *testing.T) {
 		}
 	}
 }
+
+func TestYouTubeChannelQuotaIsNotATemporarySlowdown(t *testing.T) {
+	err := youtubeAPIError(&youtubeHTTPResponse{
+		statusCode: http.StatusBadRequest,
+		body:       []byte(`{"error":{"code":400,"errors":[{"reason":"uploadLimitExceeded","domain":"youtube.video"}]}}`),
+	})
+	var rejection *HTTPError
+	if !errors.As(err, &rejection) || rejection.Code != "uploadLimitExceeded" || rejection.RetryAfter != 0 {
+		t.Fatalf("want channel upload limit, got %#v", err)
+	}
+}

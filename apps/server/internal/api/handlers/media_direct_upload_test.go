@@ -841,3 +841,20 @@ func TestLateUploadRetryCannotDeleteVideoAwaitingAnalysis(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, content, stored)
 }
+
+func TestTimedCaptionUpload(t *testing.T) {
+	storage := newFakeDirectUploadStorage()
+	srv := newMediaDirectUploadTestServer(t, storage, entitlements.NewSelfHostedService())
+	for _, c := range []struct{ ext, declared, content, want string }{
+		{".vtt", "text/vtt", "WEBVTT\n\n00:00.000 --> 00:01.000\nHello", "text/vtt"},
+		{".srt", "application/octet-stream", "1\r\n00:00:00,000 --> 00:00:01,000\r\nHello", "application/x-subrip"},
+	} {
+		id := srv.createUploadSession(t, "captions"+c.ext, c.declared, int64(len(c.content)))
+		storage.objects[id+c.ext] = []byte(c.content)
+		resp := srv.postJSON(t, "/api/v1/media/upload-session/"+id+"/complete", map[string]any{"workspace_id": "ws-1"})
+		require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+		var media models.MediaAttachment
+		require.NoError(t, srv.db.NewSelect().Model(&media).Where("id = ?", id).Scan(t.Context()))
+		require.Equal(t, c.want, media.MimeType)
+	}
+}

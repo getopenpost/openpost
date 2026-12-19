@@ -167,6 +167,13 @@ func TestSnapshotRejectsSettingMediaOutsideWorkspace(t *testing.T) {
 	_, err = publicationauth.SnapshotForRendition(ctx, db, "publication-1", "rendition-legacy")
 	require.ErrorIs(t, err, sql.ErrNoRows)
 	require.ErrorContains(t, err, "cover_media_id")
+	_, err = db.NewUpdate().Model((*models.Rendition)(nil)).
+		Set("settings_json = ?", `{"caption_tracks":[{"language_code":"de","media_id":"media-cover"}]}`).
+		Where("id = ?", "rendition-legacy").Exec(ctx)
+	require.NoError(t, err)
+	_, err = publicationauth.SnapshotForRendition(ctx, db, "publication-1", "rendition-legacy")
+	require.ErrorIs(t, err, sql.ErrNoRows)
+	require.ErrorContains(t, err, "caption_tracks")
 	// A destination that does not reference the setting is unaffected.
 	_, err = publicationauth.SnapshotForRendition(ctx, db, "publication-1", "rendition-plain")
 	require.NoError(t, err)

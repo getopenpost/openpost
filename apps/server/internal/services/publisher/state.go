@@ -144,6 +144,9 @@ func (s *Service) completeRendition(ctx context.Context, plan *deliveryPlan, ext
 			Exec(ctx); err != nil {
 			return fmt.Errorf("updating rendition status: %w", err)
 		}
+		if err := enqueueFacebookThumbnail(ctx, tx, plan, externalID); err != nil {
+			return err
+		}
 		if plan.firstComment != nil && plan.segments[0].published() {
 			if err := providerwrite.New(s.db).RestorePostDelivery(ctx, tx, rendition.ID, externalID, plan.segments[0].id, plan.firstComment.ID); err != nil {
 				return err

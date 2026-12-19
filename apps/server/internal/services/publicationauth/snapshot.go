@@ -20,6 +20,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/providerpolicy"
 	"github.com/openpost/backend/internal/services/publicationtracking"
+	"github.com/openpost/backend/internal/settingx"
 	"github.com/uptrace/bun"
 )
 
@@ -229,9 +230,9 @@ func loadSnapshotInputs(ctx context.Context, db bun.IDB, publicationID string, r
 			// The per-rendition projection reports the decode error in order.
 			continue
 		}
-		for _, key := range settingMediaKeys {
-			if mediaID := settingMediaID(settings, key); mediaID != "" {
-				settingMediaIDs = append(settingMediaIDs, mediaID)
+		for _, ref := range settings {
+			if ref.id != "" {
+				settingMediaIDs = append(settingMediaIDs, ref.id)
 			}
 		}
 	}
@@ -402,14 +403,24 @@ func mediaItemsFromRows(rows []renditionMediaRow, segmentPosition int) ([]mediaI
 	return items, nil
 }
 
-func decodeSettingMedia(settingsJSON string) (map[string]any, error) {
+type settingMediaReference struct{ key, id string }
+
+func decodeSettingMedia(settingsJSON string) ([]settingMediaReference, error) {
 	settings := map[string]any{}
 	if strings.TrimSpace(settingsJSON) != "" {
 		if err := json.Unmarshal([]byte(settingsJSON), &settings); err != nil {
 			return nil, fmt.Errorf("decode setting media: %w", err)
 		}
 	}
-	return settings, nil
+	// Retain the three existing display-order positions in signed snapshots.
+	refs := make([]settingMediaReference, 0, len(settingMediaKeys))
+	for _, key := range settingMediaKeys {
+		refs = append(refs, settingMediaReference{key: key, id: settingMediaID(settings, key)})
+	}
+	for index, id := range settingx.CaptionMediaIDs(settings) {
+		refs = append(refs, settingMediaReference{key: fmt.Sprintf("caption_tracks[%d].media_id", index), id: id})
+	}
+	return refs, nil
 }
 
 func settingMediaID(settings map[string]any, key string) string {
@@ -430,9 +441,9 @@ func (inputs *snapshotInputs) settingMediaItems(settingsJSON string, existing []
 	for _, item := range existing {
 		seen[item.MediaID] = true
 	}
-	out := make([]mediaItemFingerprint, 0, len(settingMediaKeys))
-	for order, key := range settingMediaKeys {
-		mediaID := settingMediaID(settings, key)
+	out := make([]mediaItemFingerprint, 0, len(settings))
+	for order, ref := range settings {
+		key, mediaID := ref.key, ref.id
 		if mediaID == "" || seen[mediaID] {
 			continue
 		}

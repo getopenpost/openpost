@@ -125,28 +125,36 @@ describe('account link previews', () => {
 });
 
 describe('selected media presentation', () => {
-	it('uses the authored account cover instead of the default video poster', () => {
-		const model = buildComposerPreview({
-			account: { ...account, platform: 'youtube' },
-			mode: 'post',
-			outputProfile: 'youtube.video',
-			destinationSettings: { thumbnail_media_id: 'authored-cover' },
-			segments: [
-				{
-					id: 'source',
-					text: 'Caption',
-					media: [
-						{
-							id: 'video',
-							mimeType: 'video/mp4',
-							poster: 'https://default.example/poster.jpg'
-						}
-					]
-				}
-			]
-		});
-		expect(model.media[0].poster).toContain('authored-cover');
-	});
+	it.each([
+		['youtube', 'youtube.video', 'thumbnail_media_id'],
+		['facebook', 'facebook.reel', 'thumbnail_media_id'],
+		['facebook', 'facebook.video', 'thumbnail_media_id'],
+		['instagram', 'instagram.reel', 'cover_media_id']
+	])(
+		'uses the authored %s account cover instead of the default video poster',
+		(platform, outputProfile, key) => {
+			const model = buildComposerPreview({
+				account: { ...account, platform },
+				mode: 'post',
+				outputProfile,
+				destinationSettings: { [key]: 'authored-cover' },
+				segments: [
+					{
+						id: 'source',
+						text: 'Caption',
+						media: [
+							{
+								id: 'video',
+								mimeType: 'video/mp4',
+								poster: 'https://default.example/poster.jpg'
+							}
+						]
+					}
+				]
+			});
+			expect(model.media[0].poster).toContain('authored-cover');
+		}
+	);
 	it('deduplicates joined media in source order while keeping the first authored item', () => {
 		const model = buildComposerPreview({
 			account: { ...account, platform: 'linkedin' },
@@ -236,7 +244,12 @@ describe('link card metadata', () => {
 			account: { ...account, platform },
 			mode: 'post',
 			segments: [
-				{ id: 'one', text: 'Launch day https://openpo.st', url: 'https://openpo.st', settings }
+				{
+					id: 'one',
+					text: 'Launch day https://openpo.st',
+					url: 'https://openpo.st',
+					settings
+				}
 			]
 		});
 	}

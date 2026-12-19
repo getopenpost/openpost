@@ -373,6 +373,7 @@ function previewCover(
 	switch (context.platform) {
 		case 'youtube':
 		case 'peertube':
+		case 'facebook':
 			coverKey = 'thumbnail_media_id';
 			break;
 		case 'instagram':

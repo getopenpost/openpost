@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/pgnotify"
+	"github.com/openpost/backend/internal/platform"
 	accountpreflightservice "github.com/openpost/backend/internal/services/accountpreflight"
 	analyticsservice "github.com/openpost/backend/internal/services/analytics"
 	billingservice "github.com/openpost/backend/internal/services/billing"
@@ -174,6 +175,9 @@ func (w *BackgroundWorker) registerExecutors() {
 	}
 	add(jobregistry.ExecutePublishPublication, s.Publisher != nil, func(ctx context.Context, job *models.Job) error {
 		return s.Publisher.HandlePublishPublicationJob(ctx, job.Payload)
+	})
+	add(jobregistry.ExecuteFacebookThumbnail, s.Publisher != nil, func(ctx context.Context, job *models.Job) error {
+		return s.Publisher.HandleFacebookThumbnailJob(ctx, job.Payload)
 	})
 	add(jobregistry.ExecuteRefreshToken, s.Tokens != nil, func(ctx context.Context, job *models.Job) error {
 		return w.handleRefreshTokenJob(ctx, job.Payload)
@@ -901,6 +905,9 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 		job.RunAt = time.Now().UTC().Add(definition.Recurrence)
 	case !failure.retryable || job.Attempts >= job.MaxAttempts:
 		job.Status = jobStatusFailed
+	case job.Attempts <= len(definition.RetryDelays):
+		job.Status = jobStatusPending
+		job.RunAt = time.Now().UTC().Add(definition.RetryDelays[job.Attempts-1])
 	default:
 		job.Status = jobStatusPending
 		jitter := float64((time.Now().UnixNano()%401)-200) / 1000
@@ -947,6 +954,10 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 	case job.Status == jobStatusFailed && job.Type == jobregistry.TypeImageGeneration && w.services.ImageGeneration != nil:
 		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
 			return w.services.ImageGeneration.MarkTerminalJobFailure(txCtx, tx, job.Payload)
+		}
+	case job.Status == jobStatusFailed && job.Type == jobregistry.TypeFacebookThumbnail && w.services.Publisher != nil:
+		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
+			return w.services.Publisher.MarkFacebookThumbnailFailure(txCtx, tx, job.Payload)
 		}
 	case job.Status == jobStatusFailed && job.Type == jobregistry.TypePublishPublication && w.terminalPublishMarker != nil:
 		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
@@ -1162,7 +1173,7 @@ func (w *BackgroundWorker) classifyJobFailure(ctx context.Context, job *models.J
 			result.message = definition.RecoveryMessage
 		}
 	case jobregistry.FailureProviderWrite:
-		result.retryable = false
+		result.retryable = job.Type == jobregistry.TypeFacebookThumbnail && errors.Is(processErr, platform.ErrFacebookVideoProcessing)
 		result.message = definition.FailureMessage
 	case jobregistry.FailureMediaCleanup:
 		result.retryable = !jobregistry.IsInvalidPayload(processErr)

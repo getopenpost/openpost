@@ -786,7 +786,7 @@ func settingGroup(key string) string {
 		"is_aigc", "contains_synthetic_media", "self_declared_made_for_kids", "paid_placement":
 		return "disclosure"
 	case "thumbnail_media_id", "cover_media_id", "thumbnail_timestamp_ms", "cover_timestamp_ms",
-		"caption_media_id", "collaborators", "user_tags", "product_tags", "location_id":
+		"caption_tracks", "caption_language", "caption_media_id", "collaborators", "user_tags", "product_tags", "location_id":
 		return "media_accessibility"
 	case "privacy", "privacy_level", "playlist_id", "category_id", "notify_subscribers", "publish_at",
 		"content_posting_method", "community_id", "topic_tag", "text_format_preset_id":
@@ -2578,6 +2578,11 @@ func validateProviderSettings(provider, profile string, mediaCount int, settings
 		return validateTikTokSettings(profile, mediaCount, settings)
 	case ProviderInstagram:
 		return validateInstagramSettings(profile, settings)
+	case ProviderYouTube:
+		if _, field, err := providerlimits.ParseYouTubeLanguages(settings); err != nil {
+			return []ValidationIssue{{Severity: "error", Code: "youtube_language_invalid", Message: err.Error(), Provider: provider, Profile: profile, Field: field}}
+		}
+		return nil
 	case ProviderGoogleBusiness:
 		return validateGoogleBusinessSettings(settings)
 	default:
@@ -3126,7 +3131,7 @@ func facebookSettings() []SettingDefinition {
 		{Key: "text_format_preset_id", Label: "Text background", Type: "select", Control: "remote_picker", OptionsSource: "facebook_text_presets", MediaShapes: []string{MediaShapeText}, UnavailableReason: "The connected Page has not returned text background presets."},
 		{Key: "video_title", Label: "Video title", Type: "text", MediaShapes: []string{MediaShapeVideo}},
 		{Key: "video_description", Label: "Video description", Type: "textarea", MediaShapes: []string{MediaShapeVideo}},
-		{Key: "thumbnail_media_id", Label: "Thumbnail", Type: "media", Control: "media_picker", MediaShapes: []string{MediaShapeVideo}, UnavailableReason: "Facebook does not accept a thumbnail URL for this video publishing flow."},
+		{Key: "thumbnail_media_id", Label: "Thumbnail", Type: "media", Control: "media_picker", MediaShapes: []string{MediaShapeVideo}, Intents: []string{IntentShortVideo, IntentVideo}, Constraints: SettingConstraint{Accept: []string{"image/jpeg", "image/png"}}},
 		{Key: "first_comment", Label: "First comment", Type: "textarea", Control: "follow_up", Scope: SettingScopeSegment},
 		{Key: "share_to_feed", Label: "Share Reel to feed", Type: "boolean", Intents: []string{IntentShortVideo}},
 	}
@@ -3231,7 +3236,10 @@ func youtubeSettings() []SettingDefinition {
 		{Key: "category_id", Label: "Category", Type: "select", Control: "remote_picker", Required: true, OptionsSource: "youtube_categories"},
 		{Key: "playlist_id", Label: "Playlist", Type: "select", Control: "remote_picker", OptionsSource: "youtube_playlists"},
 		{Key: "thumbnail_media_id", Label: "Thumbnail", Type: "media", Control: "media_picker"},
-		{Key: "caption_media_id", Label: "Caption file", Type: "media", Control: "captions_file"},
+		{Key: "default_language", Label: "Original language", Type: "text", Control: "language", PostOnly: true},
+		{Key: "localizations", Label: "Translated titles and descriptions", Type: "json", Control: "structured_editor", PostOnly: true},
+		{Key: "caption_tracks", Label: "Caption tracks", Type: "json", Control: "structured_editor", PostOnly: true, Constraints: SettingConstraint{Accept: []string{".vtt", ".srt"}}, Help: "Use timed VTT or SRT files up to 20 MB each."},
+		{Key: "caption_media_id", Label: "Caption file", Type: "media", Control: "captions_file", Legacy: true, Constraints: SettingConstraint{Accept: []string{".vtt", ".srt"}}},
 		{Key: "caption_language", Label: "Caption language", Type: "text", Control: "language", Dependencies: []SettingCondition{{Key: "caption_media_id", Operator: "present"}}},
 		{Key: "publish_at", Label: "YouTube publish time", Type: "text", PostOnly: true, Constraints: SettingConstraint{DateTime: true}, Dependencies: []SettingCondition{{Key: "privacy", Operator: "equals", Value: "private"}}, Help: "RFC 3339 time with a timezone, for example 2030-10-12T12:00:00Z. YouTube makes the video public at this time. A past time publishes immediately. OpenPost's schedule controls when the upload starts."},
 		{Key: "license", Label: "License", Type: "select", Default: "youtube", Options: []string{"youtube", "creativeCommon"}},

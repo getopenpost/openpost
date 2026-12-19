@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/mediastore"
+	"github.com/openpost/backend/internal/settingx"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
 )
@@ -230,8 +231,12 @@ func publicationSettingMedia(tx bun.Tx, publicationID string) *bun.SelectQuery {
 		SELECT rs.settings_json FROM rendition_segments rs
 		JOIN renditions r ON r.id = rs.rendition_id WHERE r.publication_id = ?
 	) AS settings`, publicationID, publicationID).
-		ColumnExpr("jsonb_extract_path_text(settings_json, key)").
-		Join("CROSS JOIN unnest(?::text[]) AS key", pgdialect.Array(slices.Collect(maps.Keys(settingMediaKeys))))
+		ColumnExpr("reference.media_id").
+		Join(`CROSS JOIN LATERAL (
+			SELECT jsonb_extract_path_text(settings_json, key) AS media_id FROM unnest(?::text[]) AS key
+			UNION ALL
+			SELECT btrim(track->>'media_id') FROM jsonb_path_query(settings_json, '$.caption_tracks[*]') AS track
+		) AS reference`, pgdialect.Array(slices.Collect(maps.Keys(settingMediaKeys))))
 }
 
 // KeepPublicationMedia restores temporary files cleaned up after an earlier
@@ -890,6 +895,9 @@ func settingMediaIDs(raw string) ([]string, error) {
 func walkSettingMedia(node any, visit func(string)) error {
 	switch value := node.(type) {
 	case map[string]any:
+		for _, id := range settingx.CaptionMediaIDs(value) {
+			visit(id)
+		}
 		for key, child := range value {
 			if _, ok := settingMediaKeys[key]; ok {
 				if child == nil {
@@ -1072,6 +1080,18 @@ func removeSettingMedia(node any, remove map[string]struct{}) (bool, error) {
 
 func removeSettingMediaFromMap(value map[string]any, remove map[string]struct{}) (bool, error) {
 	changed := false
+	if tracks, ok := value["caption_tracks"].([]any); ok {
+		kept := slices.DeleteFunc(tracks, func(item any) bool {
+			track, _ := item.(map[string]any)
+			id, _ := track["media_id"].(string)
+			_, drop := remove[strings.TrimSpace(id)]
+			return drop
+		})
+		if len(kept) != len(tracks) {
+			value["caption_tracks"] = kept
+			changed = true
+		}
+	}
 	for key, child := range value {
 		if _, isMediaKey := settingMediaKeys[key]; isMediaKey {
 			removeKey, err := shouldRemoveSettingMedia(key, child, remove)

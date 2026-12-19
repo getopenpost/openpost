@@ -1,3 +1,4 @@
+import { readLanguageSetting } from './youtube-languages';
 import { z } from 'zod';
 import { readMentionMetadata, type MentionMetadata } from '@openpost/platform-text/mentions';
 import type { SocialAccount } from '#lib/api/client.ts';
@@ -72,7 +73,10 @@ export function parseComposerSettingValue(value: ProviderSettingValue): Composer
 
 export function parseComposerSettingsRecord(values: ProviderSettings): ComposerSettings {
 	return Object.fromEntries(
-		Object.entries(values).map(([key, value]) => [key, parseComposerSettingValue(value)])
+		Object.entries(values).map(([key, value]) => [
+			key,
+			readLanguageSetting(key, value) ?? parseComposerSettingValue(value)
+		])
 	);
 }
 

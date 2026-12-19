@@ -414,7 +414,7 @@ func (h *MediaHandler) processStreamUpload(
 	if err := validateMediaAssetContent(input.AssetKind, input.Filename, input.DeclaredMimeType, prefix); err != nil {
 		return nil, err
 	}
-	mimeType := detectedMediaMimeType(prefix, input.DeclaredMimeType)
+	mimeType := detectedMediaMimeType(prefix, input.DeclaredMimeType, input.Filename)
 
 	mediaID := uuid.New().String()
 	objectKey := mediaID + filepath.Ext(input.Filename)
@@ -498,14 +498,7 @@ func (h *MediaHandler) processUploadBytes(ctx context.Context, input mediaUpload
 	hash := sha256.Sum256(input.Content)
 	fileHash := hex.EncodeToString(hash[:])
 
-	mimeType := http.DetectContentType(input.Content)
-	if strings.HasPrefix(mimeType, defaultMediaMimeType) {
-		mimeType = input.DeclaredMimeType
-		if mimeType == "" {
-			mimeType = defaultMediaMimeType
-		}
-	}
-
+	mimeType := detectedMediaMimeType(input.Content, input.DeclaredMimeType, input.Filename)
 	if input.PreparedImage != nil {
 		if input.Source != "image_fit" || !input.PreparedImage.Matches(input.Content, mimeType) {
 			return nil, errors.New("invalid image preparation receipt")

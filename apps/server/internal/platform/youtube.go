@@ -262,6 +262,8 @@ func (y *YouTubeAdapter) ResolveAccountPublishingCapabilities(ctx context.Contex
 		AvailableFeatures: map[string]bool{
 			"thumbnail_media_id": true,
 			"caption_media_id":   true,
+			"caption_tracks":     true,
+			"localizations":      true,
 		},
 	}, nil
 }
@@ -408,10 +410,11 @@ func (y *YouTubeAdapter) UploadMediaWithMetadata(ctx context.Context, accessToke
 }
 
 type youtubeResumableUploadState struct {
-	SessionURL       string `json:"session_url"`
-	ThumbnailApplied bool   `json:"thumbnail_applied,omitempty"`
-	PlaylistApplied  bool   `json:"playlist_applied,omitempty"`
-	CaptionApplied   bool   `json:"caption_applied,omitempty"`
+	SessionURL           string `json:"session_url"`
+	ThumbnailApplied     bool   `json:"thumbnail_applied,omitempty"`
+	PlaylistApplied      bool   `json:"playlist_applied,omitempty"`
+	CaptionApplied       bool   `json:"caption_applied,omitempty"`
+	LocalizationsApplied bool   `json:"localizations_applied,omitempty"`
 }
 
 func (y *YouTubeAdapter) UploadMediaResumable(
@@ -425,6 +428,14 @@ func (y *YouTubeAdapter) UploadMediaResumable(
 	if err != nil {
 		return "", err
 	}
+	languages, _, err := providerlimits.ParseYouTubeLanguages(req.Settings)
+	if err != nil {
+		return "", err
+	}
+	if err = validateYouTubeCaptionFiles(req, languages.Tracks); err != nil {
+		return "", err
+	}
+	metadata.Snippet.DefaultLanguage = languages.Default
 	providerState, err := decodeYouTubeResumableState(state.OpaqueState)
 	if err != nil {
 		return "", err
@@ -445,7 +456,7 @@ func (y *YouTubeAdapter) UploadMediaResumable(
 	if err != nil {
 		return "", err
 	}
-	if err := y.finalizeYouTubeUpload(ctx, accessToken, videoID, req, resumingFinalization, &providerState, &state, checkpoint); err != nil {
+	if err := y.finalizeYouTubeUpload(ctx, accessToken, videoID, req, languages, resumingFinalization, &providerState, &state, checkpoint); err != nil {
 		return "", err
 	}
 	return videoID, nil
@@ -622,6 +633,7 @@ func (y *YouTubeAdapter) finalizeYouTubeUpload(
 	accessToken string,
 	videoID string,
 	req UploadMediaRequest,
+	languages providerlimits.YouTubeLanguages,
 	resuming bool,
 	providerState *youtubeResumableUploadState,
 	state *ResumableMediaUploadState,
@@ -644,7 +656,16 @@ func (y *YouTubeAdapter) finalizeYouTubeUpload(
 	if err := y.finalizeYouTubePlaylist(ctx, accessToken, videoID, settingString(req.Settings, "playlist_id"), req, resuming, providerState, state, checkpoint); err != nil {
 		return err
 	}
-	if err := y.finalizeYouTubeCaption(ctx, accessToken, videoID, req, resuming, providerState, state, checkpoint); err != nil {
+	if len(languages.Localizations) > 0 && !providerState.LocalizationsApplied {
+		if err := applyYouTubeLocalizations(ctx, accessToken, videoID, req, languages.Localizations); err != nil {
+			return err
+		}
+		providerState.LocalizationsApplied = true
+		if err := checkpointYouTubeProviderState(state, *providerState, checkpoint); err != nil {
+			return err
+		}
+	}
+	if err := y.finalizeYouTubeCaption(ctx, accessToken, videoID, req, languages.Tracks, resuming, providerState, state, checkpoint); err != nil {
 		return err
 	}
 	// The upload receipt is durable even while processing continues. Publication
@@ -685,35 +706,6 @@ func (y *YouTubeAdapter) finalizeYouTubePlaylist(
 	return checkpointYouTubeProviderState(state, *providerState, checkpoint)
 }
 
-func (y *YouTubeAdapter) finalizeYouTubeCaption(
-	ctx context.Context,
-	accessToken, videoID string,
-	req UploadMediaRequest,
-	resuming bool,
-	providerState *youtubeResumableUploadState,
-	state *ResumableMediaUploadState,
-	checkpoint MediaUploadCheckpoint,
-) error {
-	if req.CaptionReader == nil || providerState.CaptionApplied {
-		return nil
-	}
-	if resuming {
-		exists, err := y.youtubeCaptionExists(ctx, accessToken, videoID, req)
-		if err != nil {
-			return err
-		}
-		if exists {
-			providerState.CaptionApplied = true
-			return checkpointYouTubeProviderState(state, *providerState, checkpoint)
-		}
-	}
-	if err := y.insertYouTubeCaption(ctx, accessToken, videoID, req); err != nil {
-		return err
-	}
-	providerState.CaptionApplied = true
-	return checkpointYouTubeProviderState(state, *providerState, checkpoint)
-}
-
 func decodeYouTubeResumableState(raw string) (youtubeResumableUploadState, error) {
 	if strings.TrimSpace(raw) == "" {
 		return youtubeResumableUploadState{}, nil
@@ -746,12 +738,9 @@ func checkpointYouTubeProviderState(state *ResumableMediaUploadState, providerSt
 	return nil
 }
 
-func (y *YouTubeAdapter) youtubeCaptionExists(ctx context.Context, accessToken, videoID string, req UploadMediaRequest) (bool, error) {
-	language := strings.TrimSpace(settingString(req.Settings, "caption_language"))
-	if language == "" {
-		return false, fmt.Errorf("youtube caption_language is required when a caption file is attached")
-	}
-	name := textutil.FirstNonEmpty(req.CaptionFilename, language)
+func existingYouTubeCaptions(ctx context.Context, accessToken, videoID string) (map[string]bool, error) {
+	existing := map[string]bool{}
+	seen := map[string]bool{}
 	pageToken := ""
 	for {
 		params := url.Values{}
@@ -764,23 +753,28 @@ func (y *YouTubeAdapter) youtubeCaptionExists(ctx context.Context, accessToken, 
 		endpoint := youtubeAPIBaseURL + "/captions?" + params.Encode()
 		response, err := doYouTubeRequest(ctx, http.MethodGet, endpoint, nil, bearerHeaders(accessToken))
 		if err != nil {
-			return false, fmt.Errorf("youtube caption reconciliation: %w", err)
+			return nil, fmt.Errorf("youtube caption reconciliation: %w", err)
 		}
 		if err := youtubeAPIError(response); err != nil {
-			return false, fmt.Errorf("youtube caption reconciliation: %w", err)
+			return nil, fmt.Errorf("youtube caption reconciliation: %w", err)
 		}
 		var captions youtubeCaptionsListResponse
 		if err := json.Unmarshal(response.body, &captions); err != nil {
-			return false, fmt.Errorf("decoding youtube captions: %w", err)
+			return nil, fmt.Errorf("decoding youtube captions: %w", err)
 		}
 		for _, item := range captions.Items {
-			if strings.EqualFold(strings.TrimSpace(item.Snippet.Language), language) && strings.TrimSpace(item.Snippet.Name) == name {
-				return true, nil
+			snippet := item.Snippet
+			if snippet.TrackKind == "" || strings.EqualFold(snippet.TrackKind, "standard") {
+				existing[captionIdentity(snippet.Language, snippet.Name)] = true
 			}
 		}
 		if captions.NextPageToken == "" {
-			return false, nil
+			return existing, nil
 		}
+		if seen[captions.NextPageToken] {
+			return nil, errors.New("youtube repeated a caption page")
+		}
+		seen[captions.NextPageToken] = true
 		pageToken = captions.NextPageToken
 	}
 }
@@ -812,9 +806,12 @@ func buildYouTubeCaptionRequest(videoID string, req UploadMediaRequest) (*bytes.
 	if language == "" {
 		return nil, "", fmt.Errorf("youtube caption_language is required when a caption file is attached")
 	}
-	captionBytes, err := io.ReadAll(req.CaptionReader)
+	captionBytes, err := io.ReadAll(io.LimitReader(req.CaptionReader, providerlimits.YouTubeCaptionMaxBytes+1))
 	if err != nil {
 		return nil, "", fmt.Errorf("reading youtube caption file: %w", err)
+	}
+	if len(captionBytes) > providerlimits.YouTubeCaptionMaxBytes {
+		return nil, "", errors.New("youtube caption file exceeds 20 MiB")
 	}
 	if len(captionBytes) == 0 {
 		return nil, "", fmt.Errorf("youtube caption file cannot be empty")
@@ -1485,10 +1482,11 @@ type youtubeVideoInsertRequest struct {
 }
 
 type youtubeVideoSnippet struct {
-	Title       string   `json:"title"`
-	Description string   `json:"description,omitempty"`
-	Tags        []string `json:"tags,omitempty"`
-	CategoryID  string   `json:"categoryId,omitempty"`
+	DefaultLanguage string   `json:"defaultLanguage,omitempty"`
+	Title           string   `json:"title"`
+	Description     string   `json:"description,omitempty"`
+	Tags            []string `json:"tags,omitempty"`
+	CategoryID      string   `json:"categoryId,omitempty"`
 }
 
 type youtubeVideoStatus struct {
@@ -1529,8 +1527,9 @@ type youtubeCaptionsListResponse struct {
 	Items         []struct {
 		ID      string `json:"id"`
 		Snippet struct {
-			Language string `json:"language"`
-			Name     string `json:"name"`
+			Language  string `json:"language"`
+			TrackKind string `json:"trackKind"`
+			Name      string `json:"name"`
 		} `json:"snippet"`
 	} `json:"items"`
 }

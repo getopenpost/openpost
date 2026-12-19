@@ -412,7 +412,7 @@ func (h *MediaHandler) completeDirectMediaUpload(ctx context.Context, userID, wo
 		return result, huma.Error400BadRequest(err.Error())
 	}
 
-	if err := validateMediaImageContent(detectedMediaMimeType(inspection.Prefix, media.MimeType), validationContent); err != nil {
+	if err := validateMediaImageContent(detectedMediaMimeType(inspection.Prefix, media.MimeType, media.OriginalFilename), validationContent); err != nil {
 		h.discardInvalidDirectUpload(ctx, &media)
 		return result, huma.Error400BadRequest(err.Error())
 	}
@@ -809,7 +809,7 @@ func (h *MediaHandler) directUploadImageMetadata(ctx context.Context, mediaID, m
 }
 
 func (h *MediaHandler) finalizeDirectMediaUploadRecord(ctx context.Context, media models.MediaAttachment, inspection mediaUploadInspection) (models.MediaAttachment, error) {
-	mimeType := detectedMediaMimeType(inspection.Prefix, media.MimeType)
+	mimeType := detectedMediaMimeType(inspection.Prefix, media.MimeType, media.OriginalFilename)
 	width, height, thumbnails, err := h.directUploadImageMetadata(ctx, media.ID, mimeType, inspection.Content)
 	if err != nil {
 		return media, err

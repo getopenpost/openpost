@@ -58,8 +58,18 @@ func TestMediaDeadlineLeavesAPICallsShort(t *testing.T) {
 	require.NoError(t, err)
 	_, err = DoRequest(t.Context(), "GET", "https://provider.test/me", nil, nil)
 	require.NoError(t, err)
-	require.Len(t, deadlines, 2)
-	require.Greater(t, deadlines[0], time.Minute)
-	require.LessOrEqual(t, deadlines[0], 10*time.Minute)
+	youtube := NewYouTubeAdapter("client", "secret", "https://app.example/callback")
+	require.NoError(t, youtube.insertYouTubeCaption(t.Context(), "token", "video", UploadMediaRequest{
+		Settings: map[string]any{"caption_language": "en"}, CaptionFilename: "en.vtt",
+		CaptionMimeType: "text/vtt", CaptionSize: 7, CaptionReader: strings.NewReader("WEBVTT\n"),
+	}))
+	require.NoError(t, youtube.setYouTubeThumbnail(t.Context(), "token", "video", UploadMediaRequest{
+		ThumbnailMimeType: "image/jpeg", ThumbnailSize: 5, ThumbnailReader: strings.NewReader("cover"),
+	}))
+	require.Len(t, deadlines, 4)
 	require.LessOrEqual(t, deadlines[1], 30*time.Second)
+	for _, index := range []int{0, 2, 3} {
+		require.Greater(t, deadlines[index], time.Minute)
+		require.LessOrEqual(t, deadlines[index], 10*time.Minute)
+	}
 }

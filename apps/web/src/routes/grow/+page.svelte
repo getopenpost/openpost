@@ -1,11 +1,3 @@
-<!--
-THESIS: Grow turns mutual-graph evidence into plain, actionable follow candidates without hype.
-OWN-WORLD: Warm canvas, hairline cards, compact Geist type, scarce Workshop Orange only on primary Follow.
-STORY: Pick a compatible account in For, see evidence-based cards with mutual avatars and reason chips, follow, open, or dismiss with immediate clarity.
-FIRST VIEWPORT: Page header with Grow plus Refresh, compact For selector plus last-updated meta, then 1-column phone / 2-col desktop / 3-col wide card grid.
-FORM: Flat bordered cards in Workshop list grammar, centered page-container rhythm.
-FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
--->
 <script lang="ts">
 	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import {
@@ -40,13 +32,14 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 	import * as Select from '@openpost/ui/components/select';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocaleTag } from '#lib/i18n.ts';
-	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
+	import { formatSocialAccountName, getPlatformKey, getPlatformName } from '#lib/utils.ts';
 	import {
 		compatibleAccounts,
 		selectInitialAccount,
 		shouldPollSync,
 		isSyncBusy,
 		syncErrorKind,
+		growthRefreshPlacement,
 		growthRankBucket,
 		growthMutualBucket,
 		applyGrowthControls,
@@ -66,10 +59,6 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 	let items = $state.raw<RecommendationView[]>([]);
 	let syncState = $state.raw<SyncStateView | null>(null);
 	let currentGenerationID = $state<string>('');
-	let inlineMessage = $state('');
-	let inlineTone = $state<'error' | 'warning' | 'info'>('info');
-	let inlineActionLabel = $state('');
-	let inlineActionHandler: (() => void) | null = $state(null);
 	let toastMessage = $state('');
 	let toastTone = $state<'neutral' | 'success' | 'error'>('neutral');
 	let growthView = $state<GrowthView>('all');
@@ -107,10 +96,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 	const selectedAccount = $derived(
 		selectedAccountID ? accounts.find((a) => a.id === selectedAccountID) : undefined
 	);
-	const refreshQueued = $derived(
-		syncState?.status === 'queued' || syncState?.status === 'refreshing'
-	);
-	const busy = $derived(refreshQueued || isSyncBusy(syncState));
+	const busy = $derived(isSyncBusy(syncState));
+	const syncError = $derived(syncErrorKind(syncState));
 	const hasPendingFollow = $derived(items.some((i) => i.follow_state === 'pending'));
 	const lastSuccessAt = $derived(syncState?.last_success_at ?? null);
 	const compatible = $derived(compatibleAccounts(accounts));
@@ -130,6 +117,9 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 		);
 	});
 	const isStaleDisabled = $derived(staleGrowFeature !== null);
+	const accountDetailsHref = $derived(
+		selectedAccount ? `/accounts?account_id=${encodeURIComponent(selectedAccount.id)}` : '/accounts'
+	);
 	const growthQuery = createQuery(() => ({
 		...growthQueryOptions(growthQueryAPI, workspaceID, queryAccountID),
 		refetchInterval:
@@ -161,7 +151,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			(accountsLoading || featuresLoading || (Boolean(selectedAccountID) && loading)) &&
 			!readError
 	);
-	const showAccountSelector = $derived(eligible.length > 0);
+	const showAccount = $derived(eligible.length > 0);
 	const noCompatible = $derived(
 		!accountsLoading && !featuresLoading && !readError && compatible.length === 0
 	);
@@ -173,26 +163,17 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			eligible.length === 0 &&
 			!isStaleDisabled
 	);
-	const neverGenerated = $derived(
-		!loading &&
-			!readError &&
-			!noCompatible &&
-			!noEligible &&
-			!isStaleDisabled &&
-			eligible.length > 0 &&
-			!syncState
-	);
-	const showGrid = $derived(
-		!loading && !noCompatible && !noEligible && !neverGenerated && items.length > 0
-	);
-	const isEmptyAfterSuccess = $derived(
-		!loading && !readError && !isStaleDisabled && items.length === 0 && syncState?.status === 'ok'
-	);
+	const showGrid = $derived(!loading && !noCompatible && !noEligible && items.length > 0);
 	const lastUpdatedText = $derived(
 		lastSuccessAt ? m.common_last_updated({ date: formatDate(lastSuccessAt) }) : ''
 	);
-	const canRefresh = $derived(
-		!isStaleDisabled && Boolean(selectedAccountID) && !noCompatible && !noEligible
+	const refreshPlacement = $derived(
+		!initialLoading &&
+			!readError &&
+			eligible.some((account) => account.id === queryAccountID) &&
+			(!syncError || syncError === 'rate_limited')
+			? growthRefreshPlacement(syncState?.status, items.length)
+			: null
 	);
 	const visibleItems = $derived(
 		applyGrowthControls(items, {
@@ -215,7 +196,6 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 		items = [];
 		syncState = null;
 		currentGenerationID = '';
-		inlineMessage = '';
 		pendingSessionIds = new Set();
 		appliedGrowthData = undefined;
 		appliedGrowthScope = '';
@@ -349,38 +329,6 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			toastMessage = m.grow_follow_failed({ handle: followToast.handle });
 			toastTone = 'error';
 			setTimeout(() => (toastMessage = ''), 3000);
-		}
-
-		if (newSync) {
-			const kind = syncErrorKind(newSync);
-			if (newSync.status === 'ok') {
-				inlineMessage = '';
-				inlineActionLabel = '';
-				inlineActionHandler = null;
-			} else if (kind === 'rate_limited') {
-				const platformKey = selectedAccount ? selectedAccount.platform.toLowerCase() : '';
-				let msg = m.grow_rate_limited_generic();
-				if (platformKey.includes('bluesky')) msg = m.grow_rate_limited_bluesky();
-				else if (platformKey.includes('mastodon')) msg = m.grow_rate_limited_mastodon();
-				inlineMessage = msg;
-				inlineTone = 'warning';
-				inlineActionLabel = '';
-				inlineActionHandler = null;
-			} else if (kind === 'auth') {
-				inlineMessage = m.grow_auth_required_description();
-				inlineTone = 'warning';
-				inlineActionLabel = m.common_manage_accounts();
-				inlineActionHandler = () => {
-					window.location.assign('/settings?tab=accounts');
-				};
-			} else if (kind === 'failed') {
-				inlineMessage = m.grow_temporary_unavailable();
-				inlineTone = 'error';
-				inlineActionLabel = m.common_refresh();
-				inlineActionHandler = () => {
-					if (workspaceID && selectedAccountID) void handleRefresh();
-				};
-			}
 		}
 
 		if (mergedItems.length > 0 && currentGenerationID) {
@@ -664,79 +612,86 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 	loadingItems={6}
 >
 	{#snippet actions()}
-		{#if canRefresh && !neverGenerated && !isEmptyAfterSuccess}
-			<Button
-				variant="outline"
-				size="icon-sm"
-				onclick={handleRefresh}
-				disabled={busy}
-				aria-busy={busy}
-				aria-label={busy ? m.common_refreshing() : m.common_refresh()}
-				data-testid="grow-refresh-button"
-			>
-				{#if busy}
-					<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
-				{:else}
-					<ThemeIcon role="refresh" class="size-4" />
-				{/if}
-			</Button>
-		{/if}
-	{/snippet}
-
-	{#snippet navigation()}
-		<Button
-			href="/inbox/engagement"
-			variant="ghost"
-			size="sm"
-			class="-ms-2"
-			data-testid="grow-back-to-inbox"
-		>
+		<Button href="/inbox/engagement" variant="ghost" size="sm" data-testid="grow-back-to-inbox">
 			<ThemeIcon role="arrow-left" class="size-4" />
 			{m.common_inbox()}
 		</Button>
-		{#if showAccountSelector}
-			<div class="flex flex-wrap items-center gap-3">
-				<label for="grow-account-select" class="text-sm font-medium">{m.grow_for_label()}</label>
-				<div class="max-w-xs min-w-40 flex-1">
-					<Select.Root
-						type="single"
-						value={selectedAccountID ?? ''}
-						onValueChange={(v) => {
-							resetGrowthForSwitch();
-							selectedAccountID = v;
-						}}
-					>
-						<Select.Trigger
-							id="grow-account-select"
-							class="h-9 w-full"
-							aria-label={accountSelectLabel(selectedAccount)}
-							data-testid="grow-account-select"
+	{/snippet}
+
+	{#snippet navigation()}
+		{#if showAccount}
+			<div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+				{#if eligible.length === 1 && selectedAccount}
+					<SocialAccountIdentity
+						name={accountName(selectedAccount)}
+						platform={selectedAccount.platform}
+						avatarUrl={selectedAccount.account_avatar_url}
+						size="sm"
+						class="max-w-xs min-w-40 flex-1 text-sm"
+					/>
+				{:else}
+					<label for="grow-account-select" class="text-sm font-medium">{m.grow_for_label()}</label>
+					<div class="max-w-xs min-w-40 flex-1">
+						<Select.Root
+							type="single"
+							value={selectedAccountID ?? ''}
+							onValueChange={(v) => {
+								resetGrowthForSwitch();
+								selectedAccountID = v;
+							}}
 						>
-							{#if selectedAccount}
-								<SocialAccountIdentity
-									name={accountName(selectedAccount)}
-									platform={selectedAccount.platform}
-									avatarUrl={selectedAccount.account_avatar_url}
-									size="sm"
-								/>
-							{:else}
-								<span class="text-muted-foreground">{m.grow_account_placeholder()}</span>
-							{/if}
-						</Select.Trigger>
-						<Select.Content class="w-72 max-w-[calc(100vw-1rem)]">
-							{#each eligible as acc (acc.id)}
-								<Select.Item value={acc.id} class="min-h-12 py-2">
+							<Select.Trigger
+								id="grow-account-select"
+								class="w-full"
+								aria-label={accountSelectLabel(selectedAccount)}
+								data-testid="grow-account-select"
+							>
+								{#if selectedAccount}
 									<SocialAccountIdentity
-										name={accountName(acc)}
-										platform={acc.platform}
-										avatarUrl={acc.account_avatar_url}
+										name={accountName(selectedAccount)}
+										platform={selectedAccount.platform}
+										avatarUrl={selectedAccount.account_avatar_url}
+										size="sm"
 									/>
-								</Select.Item>
-							{/each}
-						</Select.Content>
-					</Select.Root>
-				</div>
-				{#if !isStaleDisabled}
+								{:else}
+									<span class="text-muted-foreground">{m.grow_account_placeholder()}</span>
+								{/if}
+							</Select.Trigger>
+							<Select.Content class="w-72 max-w-[calc(100vw-1rem)]">
+								{#each eligible as acc (acc.id)}
+									<Select.Item value={acc.id} class="min-h-12 py-2">
+										<SocialAccountIdentity
+											name={accountName(acc)}
+											platform={acc.platform}
+											avatarUrl={acc.account_avatar_url}
+										/>
+									</Select.Item>
+								{/each}
+							</Select.Content>
+						</Select.Root>
+					</div>
+				{/if}
+				{#if refreshPlacement === 'toolbar'}
+					<Button
+						variant="outline"
+						size="icon-sm"
+						onclick={handleRefresh}
+						disabled={busy}
+						aria-busy={busy}
+						aria-label={busy ? m.common_refreshing() : m.common_refresh()}
+						data-testid="grow-refresh-button"
+					>
+						{#if busy}
+							<ProtectedIcon
+								icon="loading"
+								class="size-4 animate-spin motion-reduce:animate-none"
+							/>
+						{:else}
+							<ThemeIcon role="refresh" class="size-4" />
+						{/if}
+					</Button>
+				{/if}
+				{#if busy || lastUpdatedText}
 					<span class="text-xs text-muted-foreground" role="status">
 						{busy ? m.common_refreshing() : lastUpdatedText}
 					</span>
@@ -782,7 +737,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 							</Button>
 						{:else if staleGrowFeature.availability === 'missing_scope'}
 							<Button
-								href="/settings?tab=accounts"
+								href={accountDetailsHref}
 								variant="outline"
 								size="sm"
 								data-testid="grow-disabled-recovery-link"
@@ -791,7 +746,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 							</Button>
 						{:else}
 							<Button
-								href="/settings?tab=accounts"
+								href={accountDetailsHref}
 								variant="outline"
 								size="sm"
 								data-testid="grow-disabled-recovery-link"
@@ -804,17 +759,35 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			</div>
 		{/if}
 
-		{#if inlineMessage && !isStaleDisabled}
+		{#if syncError && !isStaleDisabled}
 			<div data-testid="grow-inline-message">
-				<InlineNotice tone={inlineTone} message={inlineMessage}>
-					{#snippet actions()}
-						{#if inlineActionLabel && inlineActionHandler}
-							<Button variant="outline" size="sm" onclick={inlineActionHandler}
-								>{inlineActionLabel}</Button
+				{#if syncError === 'auth'}
+					<InlineNotice tone="warning" message={m.grow_auth_required_description()}>
+						{#snippet actions()}
+							<Button href={accountDetailsHref} variant="outline" size="sm"
+								>{m.common_manage_accounts()}</Button
 							>
-						{/if}
-					{/snippet}
-				</InlineNotice>
+						{/snippet}
+					</InlineNotice>
+				{:else if syncError === 'failed'}
+					<InlineNotice tone="error" message={m.grow_temporary_unavailable()}>
+						{#snippet actions()}
+							<Button variant="outline" size="sm" onclick={handleRefresh}
+								>{m.common_refresh()}</Button
+							>
+						{/snippet}
+					</InlineNotice>
+				{:else}
+					{@const platform = getPlatformKey(selectedAccount?.platform ?? '')}
+					<InlineNotice
+						tone="warning"
+						message={platform === 'bluesky'
+							? m.grow_rate_limited_bluesky()
+							: platform === 'mastodon'
+								? m.grow_rate_limited_mastodon()
+								: m.grow_rate_limited_generic()}
+					/>
+				{/if}
 			</div>
 		{/if}
 
@@ -848,7 +821,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 						>
 							<Select.Trigger
 								id="grow-view-select"
-								class="h-9 w-full"
+								class="w-full"
 								aria-label={m.grow_view_label()}
 								data-testid="grow-view-select"
 							>
@@ -877,7 +850,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 						>
 							<Select.Trigger
 								id="grow-mutuals-select"
-								class="h-9 w-full"
+								class="w-full"
 								aria-label={m.grow_mutuals_label()}
 								data-testid="grow-mutuals-select"
 							>
@@ -911,7 +884,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 						>
 							<Select.Trigger
 								id="grow-sort-select"
-								class="h-9 w-full"
+								class="w-full"
 								aria-label={m.common_sort_by()}
 								data-testid="grow-sort-select"
 							>
@@ -934,33 +907,32 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			</section>
 		{/if}
 
-		{#if noCompatible}
-			<EmptyState
-				themeIconRole="users"
-				title={m.grow_no_compatible_title()}
-				actionLabel={m.common_connect_an_account()}
-				actionHref="/settings?tab=accounts"
-			/>
-		{:else if noEligible}
-			<EmptyState
-				themeIconRole="users"
-				title={m.grow_feature_all_disabled_title()}
-				actionLabel={m.feature_disabled_open_details()}
-				actionHref="/settings?tab=accounts"
-			/>
-		{:else if neverGenerated}
+		{#if noCompatible || noEligible}
+			<div class="@container w-full max-w-2xl">
+				<EmptyState
+					themeIconRole="users"
+					title={noCompatible ? m.grow_no_compatible_title() : m.grow_feature_all_disabled_title()}
+					description={noCompatible
+						? m.grow_feature_disabled_description()
+						: m.grow_feature_all_disabled_description()}
+					actionLabel={noCompatible ? m.common_connect_an_account() : m.common_manage_accounts()}
+					actionHref="/accounts"
+				/>
+			</div>
+		{:else if refreshPlacement === 'first'}
 			<EmptyState
 				themeIconRole="growth"
 				title={m.grow_never_generated_title()}
+				description={m.account_setup_feature_grow_description()}
 				actionLabel={m.grow_find_people()}
-				onAction={canRefresh ? handleRefresh : undefined}
+				onAction={handleRefresh}
 			/>
-		{:else if isEmptyAfterSuccess}
+		{:else if refreshPlacement === 'empty'}
 			<EmptyState
 				themeIconRole="users"
 				title={m.grow_empty_title()}
 				actionLabel={m.common_refresh()}
-				onAction={canRefresh ? handleRefresh : undefined}
+				onAction={handleRefresh}
 			/>
 		{:else if filterEmpty}
 			<EmptyState

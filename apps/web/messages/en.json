@@ -4555,7 +4555,7 @@
 	"grow_mutuals_minimum": "{count} or more",
 	"grow_reset_filters": "Reset filters",
 	"grow_no_filter_results_title": "No one matches these filters",
-	"grow_no_compatible_title": "Find people works with Bluesky and Mastodon",
+	"grow_no_compatible_title": "Connect Bluesky or Mastodon",
 	"grow_never_generated_title": "No recommendations yet",
 	"grow_empty_title": "No recommendations right now",
 	"grow_rate_limited_bluesky": "Bluesky has limited refreshes. Try again later.",

@@ -241,96 +241,106 @@
 	}
 </script>
 
-<section class="space-y-4">
+<section class="space-y-4 border-t pt-6">
 	<SectionHeader title={m.notifications_mutes_heading()} />
 	{#if queryStatus === 'local' && initialError}
-		<InlineNotice tone="error" message={initialError}
-			>{#snippet actions()}<Button
-					variant="outline"
-					size="sm"
-					onclick={() => void preferencesQuery.refetch()}>{m.common_retry()}</Button
-				>{/snippet}</InlineNotice
-		>
+		<InlineNotice tone="error" message={initialError}>
+			{#snippet actions()}
+				<Button variant="outline" size="sm" onclick={() => void preferencesQuery.refetch()}>
+					{m.common_retry()}
+				</Button>
+			{/snippet}
+		</InlineNotice>
 	{:else}
 		{#if queryStatus === 'local' && staleError}
 			<InlineNotice tone="error" message={staleError}>
 				{#snippet actions()}
-					<Button variant="outline" size="sm" onclick={() => void preferencesQuery.refetch()}
-						>{m.common_retry()}</Button
-					>
+					<Button variant="outline" size="sm" onclick={() => void preferencesQuery.refetch()}>
+						{m.common_retry()}
+					</Button>
 				{/snippet}
 			</InlineNotice>
 		{/if}
-		<div
-			class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
-			aria-busy={loading}
-		>
-			<div class="space-y-2">
-				<label class="text-sm font-medium" for="notification-mute-scope"
-					>{m.notifications_mute_scope()}</label
-				><Select.Root type="single" bind:value={muteScope}
-					><Select.Trigger id="notification-mute-scope" class="min-h-11 w-full"
-						>{muteScope === 'workspace'
-							? m.notifications_mute_workspace({ workspace: workspaceName })
-							: m.common_all_workspaces()}</Select.Trigger
-					><Select.Content
-						><Select.Item value="account">{m.common_all_workspaces()}</Select.Item><Select.Item
-							value="workspace"
-							disabled={!workspaceID}
-							>{m.notifications_mute_workspace({ workspace: workspaceName })}</Select.Item
-						></Select.Content
-					></Select.Root
-				>
-			</div>
-			<div class="space-y-2">
-				<label class="text-sm font-medium" for="notification-mute-duration"
-					>{m.notifications_mute_duration()}</label
-				><Select.Root type="single" bind:value={muteHours}
-					><Select.Trigger id="notification-mute-duration" class="min-h-11 w-full"
-						>{muteDurations
-							.find((duration) => String(duration.hours) === muteHours)
-							?.label()}</Select.Trigger
-					><Select.Content
-						>{#each muteDurations as duration (duration.hours)}<Select.Item
-								value={String(duration.hours)}>{duration.label()}</Select.Item
-							>{/each}</Select.Content
-					></Select.Root
-				>
-			</div>
-			<Button
-				variant="outline"
-				class="min-h-11"
-				disabled={loading || muting}
-				onclick={() => void createMute()}
-				>{muting ? m.notifications_mute_creating() : m.notifications_mute_create()}</Button
-			>
-		</div>
-		{#if mutes.length > 0}<ul class="space-y-2" aria-label={m.notifications_active_mutes()}>
-				{#each mutes as mute (mute.id)}<li
-						class="flex flex-col gap-3 border-b py-3 last:border-b-0 sm:flex-row sm:items-center sm:justify-between"
-					>
-						<p class="text-sm">
-							<span class="font-medium"
-								>{mute.scope === 'workspace'
+		{#if mutes.length > 0}
+			<ul class="divide-y" aria-label={m.notifications_active_mutes()}>
+				{#each mutes as mute (mute.id)}
+					<li class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0">
+						<p class="min-w-0 text-sm wrap-anywhere">
+							<span class="font-medium">
+								{mute.scope === 'workspace'
 									? m.notifications_mute_workspace({
 											workspace: mute.workspace_name || mute.workspace_id || workspaceName
 										})
-									: m.common_all_workspaces()}</span
-							><span class="block text-muted-foreground"
-								>{m.notifications_muted_until({ end: muteEndLabel(mute.ends_at) })}</span
-							>
+									: m.common_all_workspaces()}
+							</span>
+							<span class="block text-muted-foreground">
+								{m.notifications_muted_until({ end: muteEndLabel(mute.ends_at) })}
+							</span>
 						</p>
 						<Button
-							class="min-h-11"
 							variant="outline"
 							size="sm"
 							disabled={endingMuteIDs.has(mute.id)}
 							onclick={() => void endMute(mute.id)}
-							>{endingMuteIDs.has(mute.id)
-								? m.notifications_mute_ending()
-								: m.notifications_mute_end_now()}</Button
 						>
-					</li>{/each}
-			</ul>{/if}
+							{endingMuteIDs.has(mute.id)
+								? m.notifications_mute_ending()
+								: m.notifications_mute_end_now()}
+						</Button>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+		<div
+			class="grid grid-cols-2 items-end gap-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto]"
+			aria-busy={loading}
+		>
+			<div class="col-span-2 grid min-w-0 gap-2 sm:col-span-1">
+				<label class="text-sm font-medium" for="notification-mute-scope">
+					{m.notifications_mute_scope()}
+				</label>
+				<Select.Root type="single" bind:value={muteScope}>
+					<Select.Trigger id="notification-mute-scope" class="w-full min-w-0 text-start text-sm">
+						<span class="truncate">
+							{muteScope === 'workspace'
+								? m.notifications_mute_workspace({ workspace: workspaceName })
+								: m.common_all_workspaces()}
+						</span>
+					</Select.Trigger>
+					<Select.Content>
+						<Select.Item value="account">{m.common_all_workspaces()}</Select.Item>
+						<Select.Item value="workspace" disabled={!workspaceID}>
+							{m.notifications_mute_workspace({ workspace: workspaceName })}
+						</Select.Item>
+					</Select.Content>
+				</Select.Root>
+			</div>
+			<div class="grid min-w-0 gap-2">
+				<label class="text-sm font-medium" for="notification-mute-duration">
+					{m.notifications_mute_duration()}
+				</label>
+				<Select.Root type="single" bind:value={muteHours}>
+					<Select.Trigger
+						id="notification-mute-duration"
+						class="min-h-fit w-full min-w-0 text-start text-sm leading-5 wrap-anywhere whitespace-normal"
+					>
+						{muteDurations.find((duration) => String(duration.hours) === muteHours)?.label()}
+					</Select.Trigger>
+					<Select.Content>
+						{#each muteDurations as duration (duration.hours)}
+							<Select.Item value={String(duration.hours)}>{duration.label()}</Select.Item>
+						{/each}
+					</Select.Content>
+				</Select.Root>
+			</div>
+			<Button
+				variant="outline"
+				class="min-h-fit py-1 whitespace-normal"
+				disabled={loading || muting}
+				onclick={() => void createMute()}
+			>
+				{muting ? m.notifications_mute_creating() : m.notifications_mute_create()}
+			</Button>
+		</div>
 	{/if}
 </section>

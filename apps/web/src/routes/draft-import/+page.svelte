@@ -16,7 +16,6 @@
 	import { z } from 'zod';
 
 	let failed = $state(false);
-	let receiving = false;
 	const token = $derived(page.url.searchParams.get('token') ?? '');
 	function openComposer() {
 		const destination = `/?tool_draft=${encodeURIComponent(token)}`;
@@ -29,59 +28,63 @@
 			return;
 		}
 		let disposed = false;
-		let saved = false;
+		let interval: number | undefined;
 		const opener = window.opener;
 		const ready = () => {
-			if (!saved) opener?.postMessage({ type: 'openpost:tool-ready', token }, draftTransferOrigin);
+			opener.postMessage({ type: 'openpost:tool-ready', token }, draftTransferOrigin);
+		};
+		const stopRequests = () => {
+			window.clearInterval(interval);
+			window.removeEventListener('message', receive);
+		};
+		const dispose = () => {
+			disposed = true;
+			stopRequests();
+			window.clearTimeout(timeout);
 		};
 		const receive = async (event: MessageEvent) => {
-			if (
-				!opener ||
-				event.origin !== draftTransferOrigin ||
-				event.source !== opener ||
-				receiving ||
-				saved
-			)
-				return;
+			if (!opener || event.origin !== draftTransferOrigin || event.source !== opener) return;
 			const parsed = draftTransferMessageSchema.safeParse(event.data);
 			if (!parsed.success || parsed.data.token !== token) return;
-			receiving = true;
+			stopRequests();
 			try {
 				await storeToolDraft(token, parsed.data.draft);
-				saved = true;
 				if (disposed) return;
+				window.clearTimeout(timeout);
 				opener.postMessage({ type: 'openpost:tool-saved', token }, draftTransferOrigin);
 				openComposer();
 			} catch {
+				if (disposed) return;
+				dispose();
 				failed = true;
 				opener.postMessage({ type: 'openpost:tool-error', token }, draftTransferOrigin);
-			} finally {
-				receiving = false;
 			}
 		};
-		window.addEventListener('message', receive);
-		const interval = window.setInterval(ready, 1000);
 		const timeout = window.setTimeout(() => {
-			if (!saved) failed = true;
+			dispose();
+			failed = true;
 		}, draftTransferTimeoutMS);
 		void readToolDraft(token)
 			.then((draft) => {
 				if (disposed) return;
 				if (draft) {
-					saved = true;
+					window.clearTimeout(timeout);
 					openComposer();
-				} else if (!opener) failed = true;
-				else ready();
+				} else if (!opener) {
+					dispose();
+					failed = true;
+				} else {
+					window.addEventListener('message', receive);
+					interval = window.setInterval(ready, 1000);
+					ready();
+				}
 			})
 			.catch(() => {
+				if (disposed) return;
+				dispose();
 				failed = true;
 			});
-		return () => {
-			disposed = true;
-			window.clearInterval(interval);
-			window.clearTimeout(timeout);
-			window.removeEventListener('message', receive);
-		};
+		return dispose;
 	});
 </script>
 

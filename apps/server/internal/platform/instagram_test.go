@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -645,6 +646,106 @@ func TestInstagramResumePublishUnknownErrorIsRejectedOnlyForClientErrors(t *test
 			if result.SubmissionState != tc.wantSubmission || publishes != 1 {
 				t.Fatalf("publish outcome must follow the provider status: publishes=%d result=%+v", publishes, result)
 			}
+		})
+	}
+}
+
+func TestInstagram2207032RetriesOnlyBeforePublish(t *testing.T) {
+	original := metaPropagationBackoff
+	t.Cleanup(func() { metaPropagationBackoff = original })
+	metaPropagationBackoff = time.Millisecond
+	for _, profile := range []string{"post", "story"} {
+		t.Run(profile, func(t *testing.T) {
+			const failure = `{"error":{"code":1,"error_subcode":2207032,"message":"unknown"}}`
+			creates, publishes := 0, 0
+			ReplaceHTTPClientForTest(t, &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				switch {
+				case r.Method == http.MethodGet:
+					return jsonResponse(r, `{"status_code":"FINISHED"}`), nil
+				case strings.HasSuffix(r.URL.Path, "/media"):
+					creates++
+					if creates == 2 {
+						return jsonResponse(r, `{"id":"container"}`), nil
+					}
+				case strings.HasSuffix(r.URL.Path, "/media_publish"):
+					publishes++
+				}
+				return jsonResponseWithStatus(r, http.StatusBadRequest, failure), nil
+			})})
+			adapter := NewInstagramAdapter("", "", "")
+			req := &PublishRequest{Profile: profile, PlatformMediaIDs: []string{"https://media.example/image.jpg"}, Media: []MediaItem{{MimeType: "image/jpeg"}}}
+			var saved PublishResult
+			req.SetWriteFence(nil, func(result PublishResult) error { saved = result; return nil })
+			result, err := adapter.Publish(t.Context(), "token", "ig", req)
+			require.Error(t, err)
+			require.Equal(t, 2, creates)
+			require.Equal(t, 1, publishes)
+			require.Equal(t, PublishSubmissionPending, result.SubmissionState)
+			require.Equal(t, PublishRetryReconcileOnly, result.RetrySafety)
+			require.Equal(t, saved.ProviderReference, result.ProviderReference)
+			resumed, err := adapter.ResumePublish(t.Context(), "token", "ig", req, saved.ProviderReference)
+			require.NoError(t, err)
+			require.Equal(t, result.ProviderReference, resumed.ProviderReference)
+			require.Equal(t, 1, publishes)
+		})
+	}
+}
+
+func TestInstagramPublishedIDRequiresUniqueWriteTimeMatch(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		offsets []time.Duration
+		want    string
+	}{
+		{"older caption", []time.Duration{-time.Hour}, ""},
+		{"one during this write", []time.Duration{-time.Hour, 0}, "post-1"},
+		{"duplicates", []time.Duration{0, time.Second}, ""},
+		{"missing time", nil, ""},
+		{"later caption", []time.Duration{45 * time.Second}, ""},
+		{"legacy reference", []time.Duration{0}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var items []string
+				for index, offset := range tc.offsets {
+					at := time.Now().UTC().Add(offset).Format("2006-01-02T15:04:05-0700")
+					items = append(items, fmt.Sprintf(`{"id":"post-%d","media_type":"IMAGE","caption":"Launch","timestamp":%q}`, index, at))
+				}
+				if tc.offsets == nil {
+					items = []string{`{"id":"older","media_type":"IMAGE","caption":"Launch"}`}
+				}
+				status := "FINISHED"
+				publishes := 0
+				ReplaceHTTPClientForTest(t, &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					switch {
+					case strings.HasSuffix(r.URL.Path, "/container"):
+						return jsonResponse(r, `{"status_code":"`+status+`"}`), nil
+					case strings.HasSuffix(r.URL.Path, "/media_publish"):
+						publishes++
+						return jsonResponseWithStatus(r, http.StatusBadGateway, `{}`), nil
+					case strings.HasSuffix(r.URL.Path, "/media"):
+						return jsonResponse(r, `{"data":[`+strings.Join(items, ",")+`]}`), nil
+					}
+					t.Fatalf("unexpected request %s", r.URL.Path)
+					return nil, nil
+				})})
+				adapter := NewInstagramAdapter("", "", "")
+				req := &PublishRequest{Content: " Launch ", PlatformMediaIDs: []string{"https://media.example/image.jpg"}, Media: []MediaItem{{MimeType: "image/jpeg"}}}
+				pending, err := adapter.ResumePublish(t.Context(), "token", "ig", req, "ig1:f:container")
+				require.Error(t, err)
+				require.Equal(t, PublishSubmissionPending, pending.SubmissionState)
+				time.Sleep(time.Minute)
+				status = "PUBLISHED"
+				ref := pending.ProviderReference
+				if tc.name == "legacy reference" {
+					ref = "ig1:p:container"
+				}
+				result, err := adapter.ResumePublish(t.Context(), "token", "ig", req, ref)
+				require.NoError(t, err)
+				require.Equal(t, PublishSubmissionAccepted, result.SubmissionState)
+				require.Equal(t, tc.want, result.ExternalID, tc.name)
+				require.Equal(t, 1, publishes)
+			})
 		})
 	}
 }

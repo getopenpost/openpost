@@ -213,8 +213,12 @@ func (t *ThreadsAdapter) UploadMedia(_ context.Context, _ string, _ string, _ st
 }
 
 func (t *ThreadsAdapter) Publish(ctx context.Context, accessToken, userID string, req *PublishRequest) (PublishResult, error) {
-	// Only threads_publish can make this part public. A failed or interrupted
-	// container preparation must leave the write fence unentered.
+	if len(req.Media) != len(req.PlatformMediaIDs) || len(req.Media) > 20 {
+		return PublishResult{SubmissionState: PublishSubmissionRejected, RetrySafety: PublishRetrySafe}, errors.New("threads requires matching metadata for up to 20 media items")
+	}
+	if len(req.Media) > 0 {
+		return t.publishMedia(ctx, accessToken, userID, req, "", nil)
+	}
 	containerID, err := t.prepareContainer(ctx, accessToken, userID, req)
 	if err != nil {
 		return PublishResult{SubmissionState: PublishSubmissionRejected, RetrySafety: PublishRetrySafe}, normalizeMetaPublishError(err)
@@ -226,7 +230,7 @@ func (t *ThreadsAdapter) Publish(ctx context.Context, accessToken, userID string
 }
 
 func (t *ThreadsAdapter) prepareContainer(ctx context.Context, accessToken, userID string, req *PublishRequest) (string, error) {
-	containerID, err := t.createPostContainer(ctx, accessToken, userID, req)
+	containerID, err := t.createContainer(ctx, accessToken, userID, req.Content, "", false, req)
 	if err != nil {
 		return "", err
 	}
@@ -236,63 +240,36 @@ func (t *ThreadsAdapter) prepareContainer(ctx context.Context, accessToken, user
 	return containerID, nil
 }
 
-func (t *ThreadsAdapter) createPostContainer(ctx context.Context, accessToken, userID string, req *PublishRequest) (string, error) {
-	if len(req.PlatformMediaIDs) != len(req.Media) {
-		return "", fmt.Errorf("threads media publishing requires media metadata")
+func (t *ThreadsAdapter) createCarouselChild(ctx context.Context, accessToken, userID string, req *PublishRequest, index int) (string, error) {
+	mediaURL := req.PlatformMediaIDs[index]
+	if !strings.HasPrefix(mediaURL, "https://") {
+		return "", fmt.Errorf("carousel item %d: %w", index+1, errThreadsMediaURL)
 	}
-	if len(req.PlatformMediaIDs) > 1 {
-		if len(req.PlatformMediaIDs) > 20 {
-			return "", fmt.Errorf("threads carousel requires 2-20 media items")
-		}
-		return t.createCarouselContainer(ctx, accessToken, userID, req)
+	payload := map[string]string{
+		oauthParamAccessToken: accessToken,
+		"is_carousel_item":    "true",
 	}
-
-	isVideo := false
-	var mediaURL string
-
-	if len(req.PlatformMediaIDs) > 0 {
-		mediaURL = req.PlatformMediaIDs[0]
-		if len(req.Media) > 0 && isVideoMime(req.Media[0].MimeType) {
-			isVideo = true
-		}
+	if settingBool(req.Settings, "spoiler") {
+		payload["is_spoiler_media"] = "true"
 	}
-
-	return t.createContainer(ctx, accessToken, userID, req.Content, mediaURL, isVideo, req)
+	if altText := mediaAltTextAt(req, index); altText != "" {
+		payload["alt_text"] = altText
+	}
+	if isVideoMime(req.Media[index].MimeType) {
+		payload["media_type"] = "VIDEO"
+		payload["video_url"] = mediaURL
+	} else {
+		payload["media_type"] = "IMAGE"
+		payload["image_url"] = mediaURL
+	}
+	childID, err := t.postContainer(ctx, userID, payload)
+	if err != nil {
+		return "", fmt.Errorf("threads %w", &MediaItemError{Index: index + 1, Operation: MediaItemCreateContainer, Err: err})
+	}
+	return childID, nil
 }
 
-func (t *ThreadsAdapter) createCarouselContainer(ctx context.Context, accessToken, userID string, req *PublishRequest) (string, error) {
-	childIDs := make([]string, 0, len(req.PlatformMediaIDs))
-	for index, mediaURL := range req.PlatformMediaIDs {
-		if !strings.HasPrefix(mediaURL, "https://") {
-			return "", fmt.Errorf("carousel item %d: %w", index+1, errThreadsMediaURL)
-		}
-		payload := map[string]string{
-			oauthParamAccessToken: accessToken,
-			"is_carousel_item":    "true",
-		}
-		if settingBool(req.Settings, "spoiler") {
-			payload["is_spoiler_media"] = "true"
-		}
-		if altText := mediaAltTextAt(req, index); altText != "" {
-			payload["alt_text"] = altText
-		}
-		if isVideoMime(req.Media[index].MimeType) {
-			payload["media_type"] = "VIDEO"
-			payload["video_url"] = mediaURL
-		} else {
-			payload["media_type"] = "IMAGE"
-			payload["image_url"] = mediaURL
-		}
-		childID, err := t.postContainer(ctx, userID, payload)
-		if err != nil {
-			return "", fmt.Errorf("threads %w", &MediaItemError{Index: index + 1, Operation: MediaItemCreateContainer, Err: err})
-		}
-		if err := t.waitForContainerReady(ctx, accessToken, childID); err != nil {
-			return "", fmt.Errorf("threads %w", &MediaItemError{Index: index + 1, Operation: MediaItemContainerStatus, Err: err})
-		}
-		childIDs = append(childIDs, childID)
-	}
-
+func (t *ThreadsAdapter) createCarouselContainer(ctx context.Context, accessToken, userID string, req *PublishRequest, childIDs []string) (string, error) {
 	payload := map[string]string{
 		jsonFieldText:         ContentWithSettingURL(req.Content, req.Settings),
 		"media_type":          "CAROUSEL",
@@ -439,29 +416,15 @@ func (t *ThreadsAdapter) waitForContainerReady(ctx context.Context, accessToken,
 	)
 
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
-		statusURL := "https://graph.threads.net/v1.0/" + containerID + "?fields=status"
-
-		respBody, err := DoRequest(ctx, "GET", statusURL, nil, map[string]string{
-			headerAuthorization: bearerPrefix + accessToken,
-		})
-		if err != nil {
-			if attempt == maxAttempts {
-				return fmt.Errorf("threads container status check: %w", err)
-			}
-		} else {
-			var statusResp struct {
-				Status string `json:"status"`
-			}
-			if unmarshalErr := json.Unmarshal(respBody, &statusResp); unmarshalErr == nil {
-				switch statusResp.Status {
-				case "FINISHED", "PUBLISHED":
-					return nil
-				case "ERROR", "EXPIRED", platformStatusFailed:
-					// Never retain the provider's error_message: only a
-					// bounded failure signal leaves this function.
-					return errors.New("threads container not publishable")
-				}
-			}
+		status, err := t.containerStatus(ctx, accessToken, containerID)
+		if err != nil && attempt == maxAttempts {
+			return err
+		}
+		switch status {
+		case "FINISHED":
+			return nil
+		case "PUBLISHED", "ERROR", "EXPIRED", platformStatusFailed:
+			return errors.New("threads container not publishable")
 		}
 
 		if attempt < maxAttempts {
@@ -751,8 +714,8 @@ func (t *ThreadsAdapter) postContainer(ctx context.Context, userID string, paylo
 	if err := json.Unmarshal(respBody, &containerResp); err != nil {
 		return "", fmt.Errorf("decoding threads container: %w", err)
 	}
-	if containerResp.ID == "" {
-		return "", fmt.Errorf("decoding threads container: missing id")
+	if !validThreadsContainerID.MatchString(containerResp.ID) || isAllZeroDigits(containerResp.ID) {
+		return "", fmt.Errorf("decoding threads container: invalid id")
 	}
 	return containerResp.ID, nil
 }

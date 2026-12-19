@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"os"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -24,8 +23,6 @@ import (
 
 const (
 	defaultLinkedInVersionLagMonths    = 1
-	linkedInVideoAvailabilityPolls     = 30
-	linkedInDocumentAvailabilityPolls  = 30
 	linkedInOrganizationLogoProjection = "(localizedName,vanityName,logoV2(original,original~:playableStreams))"
 )
 
@@ -559,84 +556,77 @@ func (logo linkedInOrganizationLogo) avatarURL() string {
 }
 
 func (l *LinkedInAdapter) UploadMedia(ctx context.Context, accessToken, accountID, mimeType string, reader io.Reader) (string, error) {
-	data, err := io.ReadAll(reader)
-	if err != nil {
-		return "", fmt.Errorf("reading media: %w", err)
-	}
-
-	isVideo := strings.Contains(mimeType, "video")
-
-	if isVideo {
-		return l.uploadVideo(ctx, accessToken, accountID, mimeType, data)
-	}
-	if isLinkedInDocumentMime(mimeType) {
-		return l.uploadDocument(ctx, accessToken, accountID, data)
-	}
-	return l.uploadImage(ctx, accessToken, accountID, mimeType, data)
+	return l.UploadMediaResumable(ctx, accessToken, accountID, UploadMediaRequest{MimeType: mimeType, Reader: reader}, ResumableMediaUploadState{}, func(ResumableMediaUploadState) error { return nil })
 }
 
-func (l *LinkedInAdapter) uploadImage(ctx context.Context, accessToken, accountID, _ string, data []byte) (string, error) {
-	apiVersion := linkedInAPIVersion()
-
-	registerPayload := map[string]interface{}{
-		"initializeUploadRequest": map[string]interface{}{
-			"owner": linkedInAuthorURN(accountID),
-		},
+func (l *LinkedInAdapter) UploadMediaResumable(ctx context.Context, accessToken, accountID string, req UploadMediaRequest, state ResumableMediaUploadState, checkpoint MediaUploadCheckpoint) (string, error) {
+	kind := "image"
+	switch {
+	case isVideoMime(req.MimeType):
+		kind = "video"
+	case isLinkedInDocumentMime(req.MimeType):
+		kind = "document"
 	}
-
-	respBody, err := DoJSON(ctx, "POST", "https://api.linkedin.com/rest/images?action=initializeUpload", registerPayload, linkedinHeaders(accessToken, apiVersion))
-	if err != nil {
-		return "", fmt.Errorf("linkedin image register: %w", err)
+	urn := state.ProviderMediaID
+	if urn == "" {
+		if checkpoint == nil {
+			return "", errors.New("linkedin media checkpoint is required")
+		}
+		reader, err := openMediaSource(req)
+		if err != nil {
+			return "", err
+		}
+		defer reader.Close()
+		data, err := io.ReadAll(reader)
+		if err != nil {
+			return "", &MediaUploadError{RetryClassification: MediaRetrySafeResume, Err: fmt.Errorf("reading media: %w", err)}
+		}
+		urn, err = l.uploadMedia(ctx, accessToken, accountID, kind, req, data)
+		if err != nil {
+			return "", err
+		}
+		if kind == "image" {
+			return urn, nil
+		}
+		if err := checkpointProcessingMedia(checkpoint, urn, int64(len(data))); err != nil {
+			return "", fmt.Errorf("checkpointing linkedin %s: %w", kind, err)
+		}
 	}
-
-	return l.completeImageUpload(ctx, accessToken, respBody, data)
+	if kind != "image" {
+		if err := linkedInMediaStatus(ctx, accessToken, kind, urn); err != nil {
+			return "", checkpointMediaPoll(state, checkpoint, err)
+		}
+	}
+	return urn, nil
 }
 
-func (l *LinkedInAdapter) uploadVideo(ctx context.Context, accessToken, accountID, _ string, data []byte) (string, error) {
+func (l *LinkedInAdapter) uploadMedia(ctx context.Context, accessToken, accountID, kind string, req UploadMediaRequest, data []byte) (string, error) {
 	apiVersion := linkedInAPIVersion()
-
-	registerPayload := map[string]interface{}{
-		"initializeUploadRequest": map[string]interface{}{
-			"owner":           linkedInAuthorURN(accountID),
-			"fileSizeBytes":   int64(len(data)),
-			"uploadCaptions":  false,
-			"uploadThumbnail": false,
-		},
+	init := map[string]any{"owner": linkedInAuthorURN(accountID)}
+	if kind == "video" {
+		init["fileSizeBytes"] = int64(len(data))
+		init["uploadCaptions"] = false
+		init["uploadThumbnail"] = false
 	}
-
-	respBody, err := DoJSON(ctx, "POST", "https://api.linkedin.com/rest/videos?action=initializeUpload", registerPayload, linkedinHeaders(accessToken, apiVersion))
-	if err != nil {
-		return "", fmt.Errorf("linkedin video register: %w", err)
-	}
-
-	return l.completeVideoUpload(ctx, accessToken, apiVersion, respBody, data)
-}
-
-func (l *LinkedInAdapter) uploadDocument(ctx context.Context, accessToken, accountID string, data []byte) (string, error) {
-	apiVersion := linkedInAPIVersion()
-
-	registerPayload := map[string]interface{}{
-		"initializeUploadRequest": map[string]interface{}{
-			"owner": linkedInAuthorURN(accountID),
-		},
-	}
-
-	respBody, err := DoJSON(ctx, "POST", "https://api.linkedin.com/rest/documents?action=initializeUpload", registerPayload, linkedinHeaders(accessToken, apiVersion))
-	if err != nil {
-		return "", fmt.Errorf("linkedin document register: %w", err)
-	}
-
-	documentURN, err := l.completeDocumentUpload(ctx, accessToken, respBody, data)
-	if err != nil {
+	if err := checkUploadWrite(ctx, req); err != nil {
 		return "", err
 	}
-	if err := l.waitForDocumentAvailable(ctx, accessToken, apiVersion, documentURN); err != nil {
-		return "", err
+	endpoint := "https://api.linkedin.com/rest/" + kind + "s?action=initializeUpload"
+	body, err := DoJSON(ctx, http.MethodPost, endpoint, map[string]any{"initializeUploadRequest": init}, linkedinHeaders(accessToken, apiVersion))
+	if err != nil {
+		return "", &MediaUploadError{RetryClassification: MediaRetrySafeResume, Err: fmt.Errorf("linkedin %s register: %w", kind, err)}
 	}
-	return documentURN, nil
+	switch kind {
+	case "video":
+		return l.completeVideoUpload(ctx, accessToken, apiVersion, body, req, data)
+	case "document":
+		return l.completeDocumentUpload(ctx, accessToken, body, req, data)
+	default:
+		return l.completeImageUpload(ctx, accessToken, body, req, data)
+	}
 }
 
-func (l *LinkedInAdapter) completeImageUpload(ctx context.Context, accessToken string, registerResp []byte, data []byte) (string, error) {
+func (l *LinkedInAdapter) completeImageUpload(ctx context.Context, accessToken string, registerResp []byte, req UploadMediaRequest, data []byte) (string, error) {
 	var registerResult struct {
 		Value struct {
 			Image              string `json:"image"`
@@ -673,9 +663,12 @@ func (l *LinkedInAdapter) completeImageUpload(ctx context.Context, accessToken s
 		headers[headerAuthorization] = auth
 	}
 
-	_, err := DoRequest(ctx, "PUT", uploadURL, bytes.NewReader(data), headers)
+	if err := checkUploadWrite(ctx, req); err != nil {
+		return "", err
+	}
+	_, err := doMediaRequest(ctx, "PUT", uploadURL, bytes.NewReader(data), headers)
 	if err != nil {
-		return "", fmt.Errorf("linkedin media PUT upload: %w", err)
+		return "", unacceptedMediaError(fmt.Errorf("linkedin media PUT upload: %w", err))
 	}
 
 	assetURN := registerResult.Value.Image
@@ -690,7 +683,7 @@ func (l *LinkedInAdapter) completeImageUpload(ctx context.Context, accessToken s
 	return assetURN, nil
 }
 
-func (l *LinkedInAdapter) completeVideoUpload(ctx context.Context, accessToken, apiVersion string, registerResp []byte, data []byte) (string, error) {
+func (l *LinkedInAdapter) completeVideoUpload(ctx context.Context, accessToken, apiVersion string, registerResp []byte, req UploadMediaRequest, data []byte) (string, error) {
 	var registerResult struct {
 		Value struct {
 			Video              string `json:"video"`
@@ -721,12 +714,15 @@ func (l *LinkedInAdapter) completeVideoUpload(ctx context.Context, accessToken, 
 			return "", fmt.Errorf("linkedin video upload instruction has invalid byte range %d-%d for file size %d", instruction.FirstByte, instruction.LastByte, len(data))
 		}
 		part := data[instruction.FirstByte : instruction.LastByte+1]
-		_, headers, err := sendProviderRequest(ctx, httpClient, http.MethodPut, instruction.UploadURL, bytes.NewReader(part), map[string]string{
+		if err := checkUploadWrite(ctx, req); err != nil {
+			return "", err
+		}
+		_, headers, err := sendProviderRequest(ctx, mediaHTTPClient(httpClient), http.MethodPut, instruction.UploadURL, bytes.NewReader(part), map[string]string{
 			headerAuthorization: bearerPrefix + accessToken,
 			headerContentType:   contentTypeOctet,
 		})
 		if err != nil {
-			return "", fmt.Errorf("linkedin video PUT upload: %w", err)
+			return "", unacceptedMediaError(fmt.Errorf("linkedin video PUT upload: %w", err))
 		}
 		partID := headers.Get("ETag")
 		if partID == "" {
@@ -742,18 +738,17 @@ func (l *LinkedInAdapter) completeVideoUpload(ctx context.Context, accessToken, 
 			"uploadedPartIds": uploadedPartIDs,
 		},
 	}
-	if _, err := DoJSONWithHeaders(ctx, "POST", "https://api.linkedin.com/rest/videos?action=finalizeUpload", payload, linkedinHeaders(accessToken, apiVersion)); err != nil {
-		return "", fmt.Errorf("linkedin video finalize: %w", err)
-	}
-
-	if err := l.waitForVideoAvailable(ctx, accessToken, apiVersion, registerResult.Value.Video); err != nil {
+	if err := checkUploadWrite(ctx, req); err != nil {
 		return "", err
+	}
+	if _, err := DoJSONWithHeaders(ctx, "POST", "https://api.linkedin.com/rest/videos?action=finalizeUpload", payload, linkedinHeaders(accessToken, apiVersion)); err != nil {
+		return "", unacceptedMediaError(fmt.Errorf("linkedin video finalize: %w", err))
 	}
 
 	return registerResult.Value.Video, nil
 }
 
-func (l *LinkedInAdapter) completeDocumentUpload(ctx context.Context, accessToken string, registerResp []byte, data []byte) (string, error) {
+func (l *LinkedInAdapter) completeDocumentUpload(ctx context.Context, accessToken string, registerResp []byte, req UploadMediaRequest, data []byte) (string, error) {
 	var registerResult struct {
 		Value struct {
 			Document  string `json:"document"`
@@ -770,11 +765,14 @@ func (l *LinkedInAdapter) completeDocumentUpload(ctx context.Context, accessToke
 		return "", errors.New("linkedin response did not include a document upload URL")
 	}
 
-	if _, err := DoRequest(ctx, "PUT", registerResult.Value.UploadURL, bytes.NewReader(data), map[string]string{
+	if err := checkUploadWrite(ctx, req); err != nil {
+		return "", err
+	}
+	if _, err := doMediaRequest(ctx, "PUT", registerResult.Value.UploadURL, bytes.NewReader(data), map[string]string{
 		headerAuthorization: bearerPrefix + accessToken,
 		headerContentType:   contentTypeOctet,
 	}); err != nil {
-		return "", fmt.Errorf("linkedin document PUT upload: %w", err)
+		return "", unacceptedMediaError(fmt.Errorf("linkedin document PUT upload: %w", err))
 	}
 
 	return registerResult.Value.Document, nil
@@ -1295,90 +1293,36 @@ func linkedInCommentTarget(commentURN string) (string, string, error) {
 	return objectURN, commentID, nil
 }
 
-func (l *LinkedInAdapter) waitForVideoAvailable(ctx context.Context, accessToken, apiVersion, videoURN string) error {
-	encodedVideoURN := url.QueryEscape(videoURN)
-	statusURL := "https://api.linkedin.com/rest/videos/" + encodedVideoURN
-
-	for i := 0; i < linkedInVideoAvailabilityPolls; i++ {
-		respBody, err := DoRequest(ctx, "GET", statusURL, nil, linkedinHeaders(accessToken, apiVersion))
-		if err != nil {
-			return fmt.Errorf("linkedin video status: %w", err)
-		}
-
-		var result struct {
-			Status                  string `json:"status"`
-			ProcessingFailureReason string `json:"processingFailureReason"`
-		}
-		if err := json.Unmarshal(respBody, &result); err != nil {
-			return fmt.Errorf("decoding linkedin video status: %w", err)
-		}
-
-		switch result.Status {
-		case "AVAILABLE":
-			return nil
-		case "PROCESSING", "WAITING_UPLOAD":
-		case "PROCESSING_FAILED", platformStatusFailed:
-			if result.ProcessingFailureReason != "" {
-				return fmt.Errorf("linkedin video processing failed: %s", result.ProcessingFailureReason)
-			}
-			return fmt.Errorf("linkedin video processing failed")
-		default:
-			if result.Status == "" {
-				return fmt.Errorf("linkedin video status response missing status")
-			}
-			if !slices.Contains([]string{"PROCESSING", "WAITING_UPLOAD"}, result.Status) {
-				return fmt.Errorf("linkedin video is not available: %s", result.Status)
-			}
-		}
-
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(2 * time.Second):
-		}
+func linkedInMediaStatus(ctx context.Context, accessToken, kind, urn string) error {
+	if !strings.HasPrefix(urn, "urn:li:"+kind+":") {
+		return &MediaUploadError{RetryClassification: MediaRetryTerminal, Err: fmt.Errorf("invalid linkedin %s URN", kind)}
 	}
-
-	return fmt.Errorf("linkedin video processing timed out")
-}
-
-func (l *LinkedInAdapter) waitForDocumentAvailable(ctx context.Context, accessToken, apiVersion, documentURN string) error {
-	encodedDocumentURN := url.QueryEscape(documentURN)
-	statusURL := "https://api.linkedin.com/rest/documents/" + encodedDocumentURN
-
-	for i := 0; i < linkedInDocumentAvailabilityPolls; i++ {
-		respBody, err := DoRequest(ctx, "GET", statusURL, nil, linkedinHeaders(accessToken, apiVersion))
-		if err != nil {
-			return fmt.Errorf("linkedin document status: %w", err)
-		}
-
-		var result struct {
-			Status string `json:"status"`
-		}
-		if err := json.Unmarshal(respBody, &result); err != nil {
-			return fmt.Errorf("decoding linkedin document status: %w", err)
-		}
-
-		switch result.Status {
-		case "AVAILABLE":
-			return nil
-		case "PROCESSING", "WAITING_UPLOAD":
-		case "PROCESSING_FAILED", platformStatusFailed:
-			return fmt.Errorf("linkedin document processing failed")
-		default:
-			if result.Status == "" {
-				return fmt.Errorf("linkedin document status response missing status")
-			}
-			return fmt.Errorf("linkedin document is not available: %s", result.Status)
-		}
-
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(2 * time.Second):
-		}
+	statusURL := "https://api.linkedin.com/rest/" + kind + "s/" + url.QueryEscape(urn)
+	respBody, err := DoRequest(ctx, http.MethodGet, statusURL, nil, linkedinHeaders(accessToken, linkedInAPIVersion()))
+	if err != nil {
+		return &MediaUploadError{RetryClassification: MediaRetryReconcile, Err: fmt.Errorf("linkedin %s status: %w", kind, err)}
 	}
-
-	return fmt.Errorf("linkedin document processing timed out")
+	var result struct {
+		Status                  string `json:"status"`
+		ProcessingFailureReason string `json:"processingFailureReason"`
+	}
+	if err := json.Unmarshal(respBody, &result); err != nil {
+		return &MediaUploadError{RetryClassification: MediaRetryReconcile, Err: fmt.Errorf("decoding linkedin %s status: %w", kind, err)}
+	}
+	switch result.Status {
+	case "AVAILABLE":
+		return nil
+	case "PROCESSING", "WAITING_UPLOAD":
+		return ErrMediaProcessingPending
+	case "PROCESSING_FAILED", platformStatusFailed:
+		message := "linkedin " + kind + " processing failed"
+		if result.ProcessingFailureReason != "" {
+			message += ": " + result.ProcessingFailureReason
+		}
+		return &MediaUploadError{RetryClassification: MediaRetryTerminal, Err: errors.New(message)}
+	default:
+		return &MediaUploadError{RetryClassification: MediaRetryReconcile, Err: fmt.Errorf("unknown linkedin %s status %q", kind, result.Status)}
+	}
 }
 
 func isLinkedInVideoURN(urn string) bool {

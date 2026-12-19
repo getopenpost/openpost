@@ -241,34 +241,64 @@ func (b *BlueskyAdapter) GetProfile(ctx context.Context, accessToken string) (*U
 }
 
 func (b *BlueskyAdapter) UploadMedia(ctx context.Context, accessToken, accountID, mimeType string, reader io.Reader) (string, error) {
-	if isGIFMime(mimeType) {
+	return b.UploadMediaResumable(ctx, accessToken, accountID, UploadMediaRequest{MimeType: mimeType, Reader: reader}, ResumableMediaUploadState{}, func(ResumableMediaUploadState) error { return nil })
+}
+
+func (b *BlueskyAdapter) UploadMediaResumable(ctx context.Context, accessToken, accountID string, req UploadMediaRequest, state ResumableMediaUploadState, checkpoint MediaUploadCheckpoint) (string, error) {
+	if state.ProviderMediaID != "" {
+		// A ready upload stores the blob itself, while processing stores just the job ID.
+		if strings.HasPrefix(state.ProviderMediaID, "{") {
+			var blob blueskyBlob
+			if err := json.Unmarshal([]byte(state.ProviderMediaID), &blob); err != nil || blob.Ref.Link == "" {
+				return "", &MediaUploadError{RetryClassification: MediaRetryTerminal, Err: errors.New("invalid saved bluesky media blob")}
+			}
+			return state.ProviderMediaID, nil
+		}
+		blob, err := b.resumeVideoJob(ctx, accessToken, state.ProviderMediaID)
+		return blob, checkpointMediaPoll(state, checkpoint, err)
+	}
+	if checkpoint == nil {
+		return "", errors.New("bluesky media checkpoint is required")
+	}
+	reader, err := openMediaSource(req)
+	if err != nil {
+		return "", err
+	}
+	defer reader.Close()
+	req.Reader = reader
+	if isGIFMime(req.MimeType) {
 		mp4Data, err := blueskyGIFToMP4(ctx, reader)
 		if err != nil {
 			return "", err
 		}
-		return b.uploadVideo(ctx, accessToken, accountID, videoTypeMP4, bytes.NewReader(mp4Data))
+		req.MimeType = videoTypeMP4
+		req.Reader = bytes.NewReader(mp4Data)
 	}
-	if isVideoMime(mimeType) {
-		return b.uploadVideo(ctx, accessToken, accountID, mimeType, reader)
+	if isVideoMime(req.MimeType) {
+		return b.uploadVideo(ctx, accessToken, accountID, req, checkpoint)
 	}
+	if err := checkUploadWrite(ctx, req); err != nil {
+		return "", err
+	}
+	return b.uploadBlob(ctx, accessToken, req.MimeType, reader)
+}
 
-	respBody, err := b.doRequest(ctx, "POST", b.pdsURL+"/xrpc/com.atproto.repo.uploadBlob", reader, map[string]string{
-		headerAuthorization: bearerPrefix + accessToken,
-		headerContentType:   mimeType,
-	})
+func (b *BlueskyAdapter) uploadBlob(ctx context.Context, accessToken, mimeType string, reader io.Reader) (string, error) {
+	endpoint := b.pdsURL + "/xrpc/com.atproto.repo.uploadBlob"
+	headers := map[string]string{headerAuthorization: bearerPrefix + accessToken, headerContentType: mimeType}
+	var respBody []byte
+	var err error
+	if b.pdsPolicy != nil {
+		respBody, err = blueskyGuardedRequest(ctx, mediaHTTPClient(b.pdsClient), *b.pdsPolicy, http.MethodPost, endpoint, reader, headers)
+	} else {
+		respBody, err = doMediaRequest(ctx, http.MethodPost, endpoint, reader, headers)
+	}
 	if err != nil {
-		return "", fmt.Errorf("bluesky upload blob: %w", err)
+		return "", unacceptedMediaError(fmt.Errorf("bluesky upload blob: %w", err))
 	}
 
 	var result struct {
-		Blob struct {
-			Type string `json:"$type"`
-			Ref  struct {
-				Link string `json:"$link"`
-			} `json:"ref"`
-			MimeType string `json:"mimeType"`
-			Size     int    `json:"size"`
-		} `json:"blob"`
+		Blob blueskyBlob `json:"blob"`
 	}
 	if unmarshalErr := json.Unmarshal(respBody, &result); unmarshalErr != nil {
 		return "", fmt.Errorf("decoding bluesky blob: %w", unmarshalErr)
@@ -282,69 +312,56 @@ func (b *BlueskyAdapter) UploadMedia(ctx context.Context, accessToken, accountID
 	return string(blobJSON), nil
 }
 
-func (b *BlueskyAdapter) uploadVideo(ctx context.Context, accessToken, did, mimeType string, reader io.Reader) (string, error) {
+func (b *BlueskyAdapter) uploadVideo(ctx context.Context, accessToken, did string, req UploadMediaRequest, checkpoint MediaUploadCheckpoint) (string, error) {
 	if err := b.checkVideoEmail(ctx, accessToken); err != nil {
-		return "", err
+		return "", &MediaUploadError{RetryClassification: MediaRetrySafeResume, Err: err}
 	}
-	data, err := io.ReadAll(reader)
+	data, err := io.ReadAll(req.Reader)
 	if err != nil {
-		return "", fmt.Errorf("reading video data: %w", err)
+		return "", &MediaUploadError{RetryClassification: MediaRetrySafeResume, Err: fmt.Errorf("reading video data: %w", err)}
 	}
 
 	serviceToken, err := b.videoServiceAuthToken(ctx, accessToken)
 	if err != nil {
-		return "", err
+		return "", &MediaUploadError{RetryClassification: MediaRetrySafeResume, Err: err}
 	}
 
 	// Derive filename from MIME type
 	filename := "video.mp4"
 	switch {
-	case strings.Contains(mimeType, "quicktime"):
+	case strings.Contains(req.MimeType, "quicktime"):
 		filename = "video.mov"
-	case strings.Contains(mimeType, "webm"):
+	case strings.Contains(req.MimeType, "webm"):
 		filename = "video.webm"
 	}
 
 	// Upload video to Bluesky video service
 	uploadURL := "https://video.bsky.app/xrpc/app.bsky.video.uploadVideo?did=" + url.QueryEscape(did) + "&name=" + url.QueryEscape(filename)
-	jobResp, err := DoRequest(ctx, "POST", uploadURL, bytes.NewReader(data), map[string]string{
+	if err := checkUploadWrite(ctx, req); err != nil {
+		return "", err
+	}
+	jobResp, err := doMediaRequest(ctx, "POST", uploadURL, bytes.NewReader(data), map[string]string{
 		headerAuthorization: bearerPrefix + serviceToken,
-		headerContentType:   mimeType,
+		headerContentType:   req.MimeType,
 		"Content-Length":    strconv.Itoa(len(data)),
 	})
 	if err != nil {
-		return "", fmt.Errorf("bluesky video upload: %w", normalizeBlueskyVideoError(err))
+		return "", unacceptedMediaError(fmt.Errorf("bluesky video upload: %w", normalizeBlueskyVideoError(err)))
 	}
 
 	jobStatus, err := decodeBlueskyVideoJobStatus(jobResp)
 	if err != nil {
 		return "", fmt.Errorf("decoding bluesky video job: %w", err)
 	}
-	if jobStatus.State == "JOB_STATE_FAILED" {
-		if jobStatus.Error == "unconfirmed_email" {
-			return "", blueskyUnconfirmedEmailError()
-		}
-		return "", fmt.Errorf("bluesky video processing failed: %s", jobStatus.failureMessage())
+	if strings.HasPrefix(jobStatus.JobID, "{") {
+		return "", &MediaUploadError{RetryClassification: MediaRetryTerminal, Err: errors.New("invalid bluesky job ID")}
 	}
-
-	// Poll if video is still processing
-	if jobStatus.Blob == nil {
-		if jobStatus.JobID == "" {
-			return "", fmt.Errorf("bluesky video upload returned no job ID")
+	if jobStatus.JobID != "" {
+		if err := checkpointProcessingMedia(checkpoint, jobStatus.JobID, req.Size); err != nil {
+			return "", fmt.Errorf("checkpointing bluesky video job: %w", err)
 		}
-		blob, pollErr := b.pollVideoJob(ctx, serviceToken, jobStatus.JobID)
-		if pollErr != nil {
-			return "", pollErr
-		}
-		jobStatus.Blob = blob
 	}
-
-	blobJSON, err := json.Marshal(jobStatus.Blob)
-	if err != nil {
-		return "", fmt.Errorf("encoding bluesky video blob: %w", err)
-	}
-
-	return string(blobJSON), nil
+	return jobStatus.result()
 }
 
 func (b *BlueskyAdapter) videoServiceAuthToken(ctx context.Context, accessToken string) (string, error) {
@@ -624,12 +641,21 @@ func normalizeBlueskyPDSURL(ctx context.Context, raw string, policy netguard.URL
 	return strings.TrimRight(parsed.String(), "/"), nil
 }
 
+type blueskyBlob struct {
+	Type string `json:"$type"`
+	Ref  struct {
+		Link string `json:"$link"`
+	} `json:"ref"`
+	MimeType string `json:"mimeType"`
+	Size     int    `json:"size"`
+}
+
 type blueskyVideoJobStatus struct {
-	JobID   string      `json:"jobId"`
-	State   string      `json:"state"`
-	Blob    interface{} `json:"blob"`
-	Error   string      `json:"error"`
-	Message string      `json:"message"`
+	JobID   string       `json:"jobId"`
+	State   string       `json:"state"`
+	Blob    *blueskyBlob `json:"blob"`
+	Error   string       `json:"error"`
+	Message string       `json:"message"`
 }
 
 func (s blueskyVideoJobStatus) failureMessage() string {
@@ -657,42 +683,53 @@ func decodeBlueskyVideoJobStatus(data []byte) (blueskyVideoJobStatus, error) {
 	return result.blueskyVideoJobStatus, nil
 }
 
-func (b *BlueskyAdapter) pollVideoJob(ctx context.Context, serviceToken, jobID string) (interface{}, error) {
-	statusURL := "https://video.bsky.app/xrpc/app.bsky.video.getJobStatus?jobId=" + url.QueryEscape(jobID)
-
-	for i := 0; i < 60; i++ {
-		respBody, err := DoRequest(ctx, "GET", statusURL, nil, map[string]string{
-			headerAuthorization: bearerPrefix + serviceToken,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("bluesky video job status: %w", err)
-		}
-
-		jobStatus, err := decodeBlueskyVideoJobStatus(respBody)
-		if err != nil {
-			return nil, fmt.Errorf("decoding bluesky video job status: %w", err)
-		}
-
-		switch jobStatus.State {
-		case "JOB_STATE_COMPLETED":
-			if jobStatus.Blob != nil {
-				return jobStatus.Blob, nil
-			}
-		case "JOB_STATE_FAILED":
-			if jobStatus.Error == "unconfirmed_email" {
-				return nil, blueskyUnconfirmedEmailError()
-			}
-			return nil, fmt.Errorf("bluesky video processing failed: %s", jobStatus.failureMessage())
-		}
-
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(2 * time.Second):
-		}
+func (b *BlueskyAdapter) resumeVideoJob(ctx context.Context, accessToken, jobID string) (string, error) {
+	// Service tokens are short-lived. Only the job ID crosses job executions.
+	serviceToken, err := b.videoServiceAuthToken(ctx, accessToken)
+	if err != nil {
+		return "", &MediaUploadError{RetryClassification: MediaRetryReconcile, Err: err}
 	}
+	statusURL := "https://video.bsky.app/xrpc/app.bsky.video.getJobStatus?jobId=" + url.QueryEscape(jobID)
+	respBody, err := DoRequest(ctx, http.MethodGet, statusURL, nil, map[string]string{headerAuthorization: bearerPrefix + serviceToken})
+	if err != nil {
+		return "", &MediaUploadError{RetryClassification: MediaRetryReconcile, Err: fmt.Errorf("bluesky video job status: %w", err)}
+	}
+	status, err := decodeBlueskyVideoJobStatus(respBody)
+	if err != nil {
+		return "", &MediaUploadError{RetryClassification: MediaRetryReconcile, Err: fmt.Errorf("decoding bluesky video job status: %w", err)}
+	}
+	if status.JobID != jobID {
+		return "", &MediaUploadError{RetryClassification: MediaRetryReconcile, Err: errors.New("bluesky video job ID mismatch")}
+	}
+	return status.result()
+}
 
-	return nil, fmt.Errorf("bluesky video processing timed out")
+func (s blueskyVideoJobStatus) result() (string, error) {
+	switch s.State {
+	case "JOB_STATE_FAILED":
+		if s.Error == "unconfirmed_email" {
+			return "", blueskyUnconfirmedEmailError()
+		}
+		return "", &MediaUploadError{RetryClassification: MediaRetryTerminal, Err: fmt.Errorf("bluesky video processing failed: %s", s.failureMessage())}
+	case "JOB_STATE_COMPLETED":
+		if s.Blob == nil || s.Blob.Ref.Link == "" || !isVideoMime(s.Blob.MimeType) {
+			retry := MediaRetryReconcile
+			if s.JobID == "" {
+				retry = MediaRetryTerminal
+			}
+			return "", &MediaUploadError{RetryClassification: retry, Err: errors.New("bluesky completed video job without a valid video blob")}
+		}
+		blobJSON, err := json.Marshal(s.Blob)
+		if err != nil {
+			return "", fmt.Errorf("encoding bluesky video blob: %w", err)
+		}
+		return string(blobJSON), nil
+	}
+	if s.JobID == "" {
+		return "", &MediaUploadError{RetryClassification: MediaRetryTerminal, Err: errors.New("bluesky video upload returned no job ID")}
+	}
+	// The video service may add intermediate states. Only completion with a blob is ready.
+	return "", ErrMediaProcessingPending
 }
 
 func (b *BlueskyAdapter) Publish(ctx context.Context, accessToken, accountID string, req *PublishRequest) (PublishResult, error) {

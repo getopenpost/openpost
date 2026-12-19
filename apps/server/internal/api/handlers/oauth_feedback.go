@@ -17,6 +17,15 @@ var oauthDiagnosticCode = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,96}$`)
 // Keep callback failures inspectable without putting provider response text,
 // credential-bearing URLs, or arbitrary error wrappers into logs or redirects.
 func (h *OAuthHandler) redirectWithOAuthFailure(provider, reason string, cause error, workspaceIDs ...string) (*huma.StreamResponse, error) {
+	var failure *platform.HTTPError
+	if provider == "youtube" && errors.As(cause, &failure) {
+		switch failure.Code {
+		case "youtube:no_channel":
+			reason = "youtube_no_channel"
+		case "youtube:channel_suspended":
+			reason = "youtube_channel_suspended"
+		}
+	}
 	diagnostic := logAccountConnectionError(provider, reason, cause)
 	return h.oauthFeedbackRedirect("failed", reason, diagnostic, workspaceIDs...)
 }

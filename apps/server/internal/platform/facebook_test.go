@@ -150,3 +150,25 @@ func TestFacebookReelFinishUnknownErrorIsRejectedOnlyForClientErrors(t *testing.
 		})
 	}
 }
+
+func TestFacebookVideoPhases(t *testing.T) {
+	for _, status := range []string{"error", "expired", "failed", "upload_failed", "processing_failed", "publishing_failed"} {
+		s := facebookVideoStatus{VideoStatus: status, UploadingPhase: facebookVideoPhase{Status: "complete"}}
+		if !s.failed() || s.uploadComplete() {
+			t.Errorf("%s must stop processing", status)
+		}
+	}
+	for _, status := range []string{"complete", "completed"} {
+		s := facebookVideoStatus{UploadingPhase: facebookVideoPhase{Status: status}}
+		if !s.uploadComplete() {
+			t.Errorf("upload %s did not allow finish", status)
+		}
+		s.ProcessingPhase.Status = "failed"
+		if !s.failed() {
+			t.Error("phase failure ignored")
+		}
+	}
+	if (facebookVideoStatus{VideoStatus: "unknown"}).uploadComplete() {
+		t.Fatal("unknown state must wait")
+	}
+}

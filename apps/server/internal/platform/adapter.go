@@ -538,6 +538,9 @@ type MetadataMediaUploader interface {
 	UploadMediaWithMetadata(ctx context.Context, accessToken, accountID string, req UploadMediaRequest) (string, error)
 }
 
+// ErrMediaProcessingPending signals a checkpointed upload awaiting provider processing.
+var ErrMediaProcessingPending = errors.New("provider is processing uploaded media")
+
 type MediaUploadStatus string
 
 const (

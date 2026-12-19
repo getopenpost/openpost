@@ -756,19 +756,16 @@ func googleBusinessCallToActionPayload(settings map[string]interface{}) (*google
 	if !googleBusinessCallToActions[action] {
 		return nil, fmt.Errorf("google business call-to-action %q is not supported", action)
 	}
+	if action == "CALL" {
+		// Google uses the listing phone number, even for drafts that saved a tel: link.
+		return &googleBusinessCallToAction{ActionType: action}, nil
+	}
 	target := strings.TrimSpace(settingString(settings, "action_url"))
 	if target == "" {
 		return nil, fmt.Errorf("google business call-to-action requires an action_url")
 	}
 	parsed, err := url.Parse(target)
-	if err != nil || (parsed.Hostname() == "" && parsed.Scheme != "tel") || parsed.User != nil {
-		return nil, fmt.Errorf("google business action_url must be an absolute HTTP, HTTPS, or tel URL")
-	}
-	if action == "CALL" {
-		if !strings.EqualFold(parsed.Scheme, "tel") {
-			return nil, fmt.Errorf("google business CALL actions require a tel: URL")
-		}
-	} else if !strings.EqualFold(parsed.Scheme, "http") && !strings.EqualFold(parsed.Scheme, "https") {
+	if err != nil || parsed.Hostname() == "" || parsed.User != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
 		return nil, fmt.Errorf("google business action_url must be an absolute HTTP or HTTPS URL")
 	}
 	return &googleBusinessCallToAction{ActionType: action, URL: target}, nil

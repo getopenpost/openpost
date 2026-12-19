@@ -226,7 +226,7 @@ func (i *InstagramAdapter) FetchContentAnalytics(ctx context.Context, accessToke
 			ctx,
 			i.graphURL(externalID+"/insights"),
 			accessToken,
-			[]string{"views", "reach", "saved", "shares"},
+			[]string{"views", "reach", "saved", "shares", "reposts"},
 		)
 		if err != nil {
 			return nil, fmt.Errorf("instagram content insights: %w", err)

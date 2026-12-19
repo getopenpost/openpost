@@ -32,6 +32,8 @@ func TestClassifyFailureUsesStableTaxonomyAndRetryPolicy(t *testing.T) {
 		{"youtube thumbnail verification", &platform.HTTPError{StatusCode: 403, Code: "youtube:thumbnail_channel_verification_required"}, FailurePermission, false, FailureActionProvider, "youtube.com/verify"},
 		{"billing", &platform.HTTPError{StatusCode: 402}, FailureBillingRequired, false, FailureActionBilling, ""},
 		{"duplicate", &platform.HTTPError{StatusCode: 409}, FailureDuplicateContent, false, FailureActionEdit, ""},
+		{"TikTok creator cap", &platform.HTTPError{StatusCode: 429, Code: "spam_risk_too_many_posts"}, FailureRateLimited, false, FailureActionEdit, "daily post limit"},
+		{"TikTok app cap", &platform.HTTPError{StatusCode: 400, Code: "reached_active_user_cap"}, FailureRateLimited, false, FailureActionEdit, "daily limit on creators"},
 		{"rate limit", &platform.HTTPError{StatusCode: 429, RetryAfter: time.Minute}, FailureRateLimited, true, FailureActionRetry, ""},
 		{"network", context.DeadlineExceeded, FailureNetwork, true, FailureActionRetry, ""},
 		{"provider server", &platform.HTTPError{StatusCode: 503}, FailureProviderServer, true, FailureActionRetry, ""},

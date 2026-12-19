@@ -213,7 +213,7 @@ func doDiscordMultipartWithHeaders(ctx context.Context, endpoint string, payload
 		requestHeaders[key] = value
 	}
 	requestHeaders[headerContentType] = form.FormDataContentType()
-	response, requestErr := DoRequestNoRedirect(ctx, http.MethodPost, endpoint, reader, requestHeaders)
+	response, requestErr := requestWithoutRedirect(ctx, mediaHTTPClient(httpClient), http.MethodPost, endpoint, reader, requestHeaders)
 	if requestErr != nil {
 		_ = reader.CloseWithError(requestErr)
 	}

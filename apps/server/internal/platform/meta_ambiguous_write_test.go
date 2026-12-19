@@ -324,6 +324,8 @@ func runMetaWrite(t *testing.T, scenario metaWriteScenario, finalStatus int) *me
 		control.BindPublishRequest(&request)
 		var resumer platform.PublishResumer
 		switch scenario.provider {
+		case "threads":
+			resumer = platform.NewThreadsAdapter("", "", "")
 		case "instagram":
 			resumer = platform.NewInstagramAdapter("", "", "")
 		case "facebook":
@@ -526,4 +528,48 @@ func TestThreadsWriteRecoveryUsesPublishBoundaryAndProviderStatus(t *testing.T) 
 			require.Equal(t, 1, run.graph.writes["threads_publish"])
 		})
 	}
+}
+
+func TestThreadsVideoResumeNeverReplaysUnconfirmedPublish(t *testing.T) {
+	status := "IN_PROGRESS"
+	scenario := metaWriteScenario{
+		provider: "threads", account: "user-1",
+		request: platform.PublishRequest{
+			PlatformMediaIDs: []string{"https://media.example/video.mp4"},
+			Media:            []platform.MediaItem{{MimeType: "video/mp4"}},
+		},
+		answers: func(t *testing.T, _ int) func(*http.Request, url.Values) (int, string) {
+			return func(r *http.Request, form url.Values) (int, string) {
+				switch r.URL.Path {
+				case "/v1.0/user-1/threads":
+					return http.StatusOK, `{"id":"video-container"}`
+				case "/v1.0/video-container":
+					return http.StatusOK, `{"status":"` + status + `"}`
+				case "/v1.0/user-1/threads_publish":
+					require.Equal(t, "video-container", form.Get("creation_id"))
+					return transportFailure, ""
+				}
+				t.Fatalf("unexpected request %s", r.URL.Path)
+				return 0, ""
+			}
+		},
+	}
+	run := runMetaWrite(t, scenario, 0)
+	requirePendingOutcome(t, run.err)
+	require.Zero(t, run.graph.writes["threads_publish"])
+	before := run.attempt(t).ProviderReference
+	status = "FINISHED"
+	run.makeDue(t)
+	requirePendingOutcome(t, run.executeAgain(t))
+	require.NotEqual(t, before, run.attempt(t).ProviderReference)
+	require.ErrorIs(t, run.manualRetry(t), lifecycle.ErrRetryNeedsRecovery)
+	run.makeDue(t)
+	requirePendingOutcome(t, run.executeAgain(t))
+	status = "PUBLISHED"
+	run.makeDue(t)
+	require.NoError(t, run.executeAgain(t))
+	require.Equal(t, providerwrite.DeliveryLive, run.delivery(t).State)
+	require.Empty(t, run.attempt(t).ExternalID)
+	require.Equal(t, 1, run.graph.writes["threads"])
+	require.Equal(t, 1, run.graph.writes["threads_publish"])
 }

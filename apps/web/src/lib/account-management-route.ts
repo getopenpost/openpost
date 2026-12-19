@@ -14,6 +14,8 @@ export type AccountManagementURLFeedback = {
 		| 'instagram_no_page_linked_account'
 		| 'token_exchange_failed'
 		| 'profile_fetch_failed'
+		| 'youtube_no_channel'
+		| 'youtube_channel_suspended'
 		| 'account_selection_failed'
 		| 'account_save_failed';
 	diagnostic?: string;
@@ -73,6 +75,8 @@ export function interpretAccountManagementURL(url: URL): AccountManagementURLSta
 		oauthStatus === 'failed' &&
 		(oauthReason === 'token_exchange_failed' ||
 			oauthReason === 'profile_fetch_failed' ||
+			oauthReason === 'youtube_no_channel' ||
+			oauthReason === 'youtube_channel_suspended' ||
 			oauthReason === 'account_selection_failed' ||
 			oauthReason === 'account_save_failed')
 	) {
@@ -119,11 +123,16 @@ export function presentAccountManagementFeedback(
 		instagram_no_page_linked_account: m.accounts_oauth_instagram_no_page_linked_account,
 		token_exchange_failed: m.accounts_oauth_token_exchange_failed,
 		profile_fetch_failed: m.accounts_oauth_profile_fetch_failed,
+		youtube_no_channel: m.accounts_oauth_youtube_no_channel,
+		youtube_channel_suspended: m.accounts_oauth_youtube_channel_suspended,
 		account_selection_failed: m.accounts_oauth_account_selection_failed,
 		account_save_failed: m.accounts_oauth_account_save_failed
 	};
 	const message = messages[value.kind]();
-	return { tone: 'error', message: value.diagnostic ? `${message} ${value.diagnostic}.` : message };
+	return {
+		tone: 'error',
+		message: value.diagnostic ? `${message} ${value.diagnostic}.` : message
+	};
 }
 
 export function rememberAccountManagementContinuation(continuation: AccountManagementContinuation) {

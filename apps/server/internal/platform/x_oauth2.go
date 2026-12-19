@@ -240,6 +240,9 @@ func (x *XAdapter) doHTTPRequest(ctx context.Context, method, requestURL string,
 	if base == nil {
 		base = httpClient
 	}
+	if strings.HasPrefix(req.Header.Get(headerContentType), "multipart/") {
+		base = mediaHTTPClient(base)
+	}
 	client := *base
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	resp, err := client.Do(req)

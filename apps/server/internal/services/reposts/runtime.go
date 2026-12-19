@@ -923,8 +923,9 @@ func thresholdsSatisfied(rule Rule, metrics platform.AnalyticsValues) bool {
 	}
 	if rule.MinReposts > 0 {
 		value, present := metrics[platform.MetricReposts]
-		if shareValue, sharePresent := metrics[platform.MetricShares]; sharePresent && (!present || shareValue > value) {
-			value, present = shareValue, true
+		// Shares are a fallback only for providers without a measured repost count.
+		if !present {
+			value, present = metrics[platform.MetricShares]
 		}
 		checks = append(checks, present && value >= rule.MinReposts)
 	}

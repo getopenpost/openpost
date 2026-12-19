@@ -101,6 +101,13 @@ test.describe("integration settings", () => {
     await page.getByRole("button", { name: "Manage Social Sets", exact: true }).click();
     const manager = page.getByRole("dialog", { name: "Manage Social Sets", exact: true });
     await manager.getByRole("textbox", { name: "Set name", exact: true }).fill("Launch updates");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId("mobile-composer-controls")).toBeVisible();
+    await expect(manager.getByRole("textbox", { name: "Set name", exact: true })).toHaveValue(
+      "Launch updates",
+      { timeout: 2000 },
+    );
+    await page.setViewportSize({ width: 1440, height: 900 });
     await manager.getByLabel("Default format: Test server", { exact: true }).click();
     await page.getByRole("option", { name: "Discord message", exact: true }).click();
     await manager.getByRole("button", { name: "Edit post settings", exact: true }).click();

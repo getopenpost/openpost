@@ -305,6 +305,7 @@ export interface PostVariant {
   delivery?: ProviderDelivery;
   external_id?: string;
   external_url?: string;
+  remote_unavailable_at?: string;
   error_message?: string;
   error_kind?: string;
   error_code?: string;
@@ -426,6 +427,7 @@ export interface SocialAccount {
   is_active?: boolean;
   limit_profile?: string;
   messaging_supported?: boolean;
+  messaging_only?: boolean;
   messages_enabled?: boolean;
   thread_replies_supported?: boolean;
   grant_destination_count?: number;

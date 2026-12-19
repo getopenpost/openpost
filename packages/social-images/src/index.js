@@ -72,6 +72,7 @@ const platformNames = [
   ["tiktok", "TikTok"],
   ["youtube", "YouTube"],
   ["pinterest", "Pinterest"],
+  ["snapchat", "Snapchat"],
   ["googlebusiness", "Google Business"],
   ["telegram", "Telegram"],
   ["discord", "Discord"],

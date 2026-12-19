@@ -1675,6 +1675,22 @@ export const docsPageCatalog = Object.freeze([
     }
   },
   {
+    "page": "self-hosting/integrations/snapchat.mdx",
+    "title": "Snapchat",
+    "description": "Connect a Snapchat Public Profile and schedule image Stories with an approved Snap app.",
+    "route": "/self-hosting/integrations/snapchat",
+    "agentRepresentation": {
+      "membership": "ordinary"
+    },
+    "agentDiscovery": {
+      "membership": "unlisted"
+    },
+    "agentCorpus": {
+      "membership": "included",
+      "section": "self-hosting"
+    }
+  },
+  {
     "page": "self-hosting/integrations/telegram.mdx",
     "title": "Telegram",
     "description": "Connect a Telegram channel or group with a private Zernio code or your own Telegram bot.",

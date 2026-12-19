@@ -12,7 +12,7 @@ mock.module("expo-secure-store", () => ({
 }));
 const { composerPersistence } = await import("./persist-composer");
 
-function editor() {
+function editor(capabilities: { account_id: string; output_profile: string }[] = []) {
   const snapshot = {
     id: "post",
     revision: 3,
@@ -42,11 +42,13 @@ function editor() {
       const path = new URL(request.url).pathname;
       requests.push(`${request.method} ${path}`);
       if (request.body) writes.push(await request.json());
-      if (path === "/capabilities/resolve") return Response.json({ accounts: [] });
+      if (path === "/capabilities/resolve") return Response.json({ accounts: capabilities });
       return Response.json({ ...snapshot, revision: snapshot.revision + requests.length });
     },
   });
-  const resolveAttachments = mock(async () => []);
+  const resolveAttachments = mock<Parameters<typeof composerPersistence>[0]["resolveAttachments"]>(
+    async () => [],
+  );
   function save(accounts: KnownDestination[] | undefined, selected: string[], setId = "") {
     const persist = composerPersistence({
       draft: draft as ComposerDraft,
@@ -71,8 +73,58 @@ function editor() {
       api,
     );
   }
-  return { draft, requests, writes, resolveAttachments, save };
+  return { draft, snapshot, requests, writes, resolveAttachments, save };
 }
+
+test("a saved messaging-only account stays in the draft without being updated or deleted", async () => {
+  const { requests, save } = editor();
+  const accounts = [
+    { id: "old", platform: "x", messaging_only: true },
+    { id: "inbox", platform: "whatsapp" },
+  ];
+  await save(accounts, ["old", "inbox"]);
+  expect(requests).toEqual(["PUT /publications/post"]);
+});
+
+test("adding a Snapchat image Story keeps the internal name off the first segment", async () => {
+  const { draft, snapshot, writes, resolveAttachments, save } = editor([
+    { account_id: "snap", output_profile: "snapchat.story" },
+  ]);
+  snapshot.title = "Launch day";
+  draft.body = "";
+  resolveAttachments.mockResolvedValue([
+    { localId: "local", mediaId: "portrait", mimeType: "image/jpeg" },
+  ]);
+  await save([{ id: "snap", platform: "snapchat" }], ["snap"]);
+  expect(writes[1]).toMatchObject({
+    segments: [{ body: "", title: "", media: [{ media_id: "portrait" }] }],
+  });
+  expect(writes[1]).not.toHaveProperty("title");
+  expect(writes[2]).toEqual({ expected_revision: 5, renditions: [{ social_account_id: "snap" }] });
+});
+
+test("saved Snapchat Stories preserve explicit segment titles for validation", async () => {
+  const { snapshot, writes, save } = editor();
+  snapshot.title = "Internal name";
+  snapshot.segments = [
+    {
+      id: "first",
+      position: 0,
+      body: "",
+      title: "Authored title",
+      description: "",
+      settings: {},
+      media: [],
+    },
+  ];
+  Object.assign(snapshot.renditions![0], {
+    platform: "snapchat",
+    output_profile: "snapchat.story",
+  });
+  const accounts = [{ id: "old", platform: "snapchat" }];
+  await save(accounts, ["old"]);
+  expect(writes[0]).toMatchObject({ segments: [{ title: "Authored title" }] });
+});
 
 test("a replacement set waits for accounts before any save and can retry with the edits", async () => {
   const { requests, writes, resolveAttachments, save } = editor();

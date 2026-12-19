@@ -10,6 +10,7 @@ const providerIcons: Record<string, string> = {
   x: docsPath("/assets/logos/x.svg"),
   tiktok: docsPath("/assets/logos/tiktok.svg"),
   pinterest: docsPath("/assets/logos/pinterest.svg"),
+  snapchat: docsPath("/assets/logos/snapchat.svg"),
   facebook: docsPath("/assets/logos/facebook.svg"),
   instagram: docsPath("/assets/logos/instagram.svg"),
   threads: docsPath("/assets/logos/threads.svg"),

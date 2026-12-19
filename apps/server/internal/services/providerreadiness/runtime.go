@@ -322,8 +322,10 @@ func PublicationContract(
 		RequireLiveEvidence:          enforceCertification,
 		AllowTrialExecution:          enforceCertification,
 	}
-	if enforceCertification {
+	if enforceCertification || capability.Provider == capabilities.ProviderSnapchat {
 		requirements.RequiredScopes = scopes
+	}
+	if enforceCertification {
 		checks := publicationCheckRequirements(operation)
 		requirements.RequiredLocalChecks = append([]CheckRequirement(nil), checks...)
 		requirements.RequiredLiveChecks = append([]CheckRequirement(nil), checks...)
@@ -501,6 +503,8 @@ func accountOperationScopes(subject Subject) []string {
 
 func publicationScopes(subject Subject) []string {
 	switch subject.Provider {
+	case capabilities.ProviderSnapchat:
+		return []string{platform.SnapchatProfileScope}
 	case capabilities.ProviderFacebook:
 		return []string{"pages_manage_posts", "pages_read_engagement"}
 	case capabilities.ProviderPinterest:

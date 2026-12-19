@@ -34,6 +34,7 @@ const (
 	providerPeerTube       = "peertube"
 	providerLemmy          = "lemmy"
 	providerPieFed         = "piefed"
+	providerSnapchat       = "snapchat"
 	providerPinterest      = "pinterest"
 	providerTelegram       = "telegram"
 	providerTikTok         = "tiktok"

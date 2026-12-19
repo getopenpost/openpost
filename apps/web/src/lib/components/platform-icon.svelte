@@ -13,6 +13,7 @@
 	import instagram from '../../../../../assets/logos/instagram.svg?raw';
 	import facebook from '../../../../../assets/logos/facebook.svg?raw';
 	import tiktok from '../../../../../assets/logos/tiktok.svg?raw';
+	import snapchat from '../../../../../assets/logos/snapchat.svg?raw';
 	import pinterest from '../../../../../assets/logos/pinterest.svg?raw';
 	import whatsapp from '../../../../../assets/logos/whatsapp.svg?raw';
 	import slack from '../../../../../assets/logos/slack.svg?raw';
@@ -42,6 +43,7 @@
 		['instagram', instagram],
 		['facebook', facebook],
 		['tiktok', tiktok],
+		['snapchat', snapchat],
 		['pinterest', pinterest],
 		['whatsapp', whatsapp],
 		['slack', slack],

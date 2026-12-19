@@ -26,6 +26,8 @@ rows of single-colour platform glyphs. `../postiz-socials/YouTube.svg` places th
 glyph in white on a `#FF0033` tile to match the other coloured tiles in that folder.
 The app keeps `youtube.svg`.
 
+`snapchat.svg` uses the [Snapchat path from Simple Icons 16.40.0](https://github.com/simple-icons/simple-icons/blob/16.40.0/icons/snapchat.svg) in the current text color.
+
 `whatsapp-glyph.svg` uses the outline and handset paths from `whatsapp.svg` for monochrome navigation.
 
 | Asset               | Source                                                                                                                                                                   |

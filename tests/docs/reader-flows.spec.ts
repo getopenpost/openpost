@@ -130,6 +130,7 @@ const socialNetworks = [
   "google-business",
   "tiktok",
   "pinterest",
+  "snapchat",
 ];
 
 test("social integration directory opens each network setup guide", async ({ page }) => {

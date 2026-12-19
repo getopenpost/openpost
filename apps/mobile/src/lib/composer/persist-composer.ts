@@ -90,7 +90,9 @@ export function composerPersistence({
       (rendition) =>
         rendition.social_account_id && !activeAccounts.has(rendition.social_account_id),
     );
-    const recordedAccounts = new Set((saved.renditions ?? []).map((r) => r.social_account_id));
+    const recordedAccounts = new Map(
+      (saved.renditions ?? []).map((item) => [item.social_account_id, item.output_profile]),
+    );
     const addedAccounts = destinationIds.filter((accountId) => !recordedAccounts.has(accountId));
     const mediaIds = media.map((item) => item.mediaId);
     const addedCapabilities = addedAccounts.length
@@ -104,12 +106,19 @@ export function composerPersistence({
     const effectiveDate = scheduleOverride ?? scheduledAt;
     const previousTime = saved.scheduled_at ? new Date(saved.scheduled_at).getTime() : 0;
     const scheduleChanged = (effectiveDate?.getTime() ?? 0) !== previousTime;
+    // A legacy draft has no authored segment title. Do not copy its internal name into a Story.
+    const creatingStorySegment =
+      !saved.segments?.length &&
+      destinationIds.some(
+        (id) =>
+          (recordedAccounts.get(id) ?? addedCapabilities[id]?.output_profile) === "snapchat.story",
+      );
     const update = await requestApi.PUT("/publications/{id}", {
       params: { path: { id: scope.publicationId } },
       body: {
         expected_revision: saved.revision,
         ...publicationContentUpdate(
-          saved,
+          creatingStorySegment ? { ...saved, title: "" } : saved,
           body,
           mediaIds,
           altOverrides,

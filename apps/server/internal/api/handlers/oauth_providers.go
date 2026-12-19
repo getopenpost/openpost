@@ -269,6 +269,9 @@ func applyProviderAvailabilityReadiness(
 func providerAvailability(providers map[string]platform.Adapter, dynamicMastodonConfigured bool) []ProviderInfo {
 	infos := make([]ProviderInfo, 0, len(providerCatalog))
 	for _, item := range providerCatalog {
+		if item.Platform == capabilities.ProviderSnapchat && providers[item.Platform] == nil {
+			continue
+		}
 		if isCompatOAuthProvider(item.Platform) {
 			compatProviders := compatProviderAvailability(providers, item.Platform, dynamicMastodonConfigured)
 			infos = append(infos, compatProviders...)

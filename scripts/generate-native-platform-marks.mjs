@@ -18,6 +18,7 @@ const platforms = [
   "youtube",
   "tiktok",
   "pinterest",
+  "snapchat",
   "whatsapp",
   "slack",
   "telegram",

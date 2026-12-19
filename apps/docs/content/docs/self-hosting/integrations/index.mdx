@@ -30,6 +30,7 @@ Open **Accounts** to [connect a social account](/guides/accounts). If your netwo
 | [Pinterest](/self-hosting/integrations/pinterest)                     | Approved Pinterest app or [Zernio](/self-hosting/integrations/pinterest#connect-through-zernio)                        |
 | [Pixelfed](/self-hosting/integrations/pixelfed)                       | Instance OAuth for photo publishing                                                                                    |
 | [Slack](/self-hosting/integrations/slack)                             | Slack bot or [Zernio](/self-hosting/integrations/slack#connect-through-zernio)                                         |
+| [Snapchat](/self-hosting/integrations/snapchat)                       | Allowlisted Snap app and a Public Profile                                                                              |
 | [Telegram](/self-hosting/integrations/telegram)                       | Telegram bot and HTTPS webhook or [Zernio](/self-hosting/integrations/telegram#connect-through-zernio)                 |
 | [Threads](/self-hosting/integrations/threads)                         | Threads API app or [Zernio](/self-hosting/integrations/threads#connect-through-zernio)                                 |
 | [TikTok](/self-hosting/integrations/tiktok)                           | TikTok Login Kit or [Zernio](/self-hosting/integrations/tiktok#connect-through-zernio)                                 |
@@ -51,7 +52,7 @@ For direct connections on your own server, start with the network’s guide. It 
 
 ## Save your provider credentials
 
-For networks that use a developer app, save its credentials as a provider app in **Settings → Instance → Configuration → Provider apps**, an `OPENPOST_PROVIDER_APPS` JSON array, or a mounted `OPENPOST_PROVIDER_APPS_FILE`, then restart OpenPost (recreate the container after editing `.env`). [Provider apps](/self-hosting/configuration#provider-apps) covers each method and which one wins. Pinterest, Telegram, Google Business and Discord bot credentials need the JSON array, because the form does not offer them.
+For networks that use a developer app, save its credentials as a provider app in **Settings → Instance → Configuration → Provider apps**, an `OPENPOST_PROVIDER_APPS` JSON array, or a mounted `OPENPOST_PROVIDER_APPS_FILE`, then restart OpenPost (recreate the container after editing `.env`). [Provider apps](/self-hosting/configuration#provider-apps) covers each method and which one wins. Pinterest, Snapchat, Telegram, Google Business and Discord bot credentials need the JSON array, because the form does not offer them.
 
 ## Register the right callback
 

@@ -41,6 +41,7 @@ const providerColors = {
   peertube: "#f1680d",
   piefed: "#ff6847",
   pinterest: "#e60023",
+  snapchat: "#fffc00",
   pixelfed: "#4f5d75",
   telegram: "#229ed9",
   threads: "#302b28",

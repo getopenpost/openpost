@@ -22,6 +22,8 @@ type AppConfig struct {
 	BotToken       string `json:"bot_token,omitempty"`
 	BotUsername    string `json:"bot_username,omitempty"`
 	WebhookSecret  string `json:"webhook_secret,omitempty"`
+	// Only self-hosted operators can attest to Snap's app allowlisting.
+	SnapchatPublicProfileApproved bool `json:"snapchat_public_profile_approved,omitempty"`
 	// OAuth2ClientID and OAuth2ClientSecret are the OAuth 2.0 client of the
 	// same X app whose OAuth 1.0a consumer key is ClientID. X only.
 	OAuth2ClientID     string `json:"oauth2_client_id,omitempty"`
@@ -96,6 +98,9 @@ var appBuilders = map[string]appBuilder{
 			return NewDiscordBotAdapter(app.ClientID, app.ClientSecret, app.BotToken, app.RedirectURI), nil
 		}
 		return NewDiscordAdapter(), nil
+	},
+	providerSnapchat: func(app AppConfig, _ RegistryOptions) (Adapter, error) {
+		return &snapchatAdapter{clientID: app.ClientID, clientSecret: app.ClientSecret, redirectURI: app.RedirectURI}, nil
 	},
 	providerPinterest: func(app AppConfig, _ RegistryOptions) (Adapter, error) {
 		if strings.TrimSpace(app.ClientID) == "" || strings.TrimSpace(app.ClientSecret) == "" || strings.TrimSpace(app.RedirectURI) == "" {

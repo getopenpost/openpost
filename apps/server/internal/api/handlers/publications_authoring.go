@@ -675,7 +675,7 @@ func (h *PublicationHandler) insertRenditions(
 			OutputProfile:   outputProfile,
 			FormatLocked:    formatLocked,
 			Body:            publicationFirstNonEmpty(effectiveBody, publication.SourceText),
-			Title:           publicationFirstNonEmpty(effectiveTitle, publication.Title),
+			Title:           capabilities.DestinationTitle(account.Platform, publication.Title, effectiveTitle),
 			Description:     effectiveDescription,
 			SettingsJSON:    mustJSON(input.Settings),
 			Status:          status,

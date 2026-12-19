@@ -53,6 +53,7 @@ test("platform keys resolve aliases, padding, and instance suffixes", () => {
 test("labels tolerate padding around the platform", () => {
   expect(platformLabel(" mastodon ")).toBe("Mastodon");
   expect(platformLabel(" Twitter:instance ")).toBe("X");
+  expect(platformLabel(" SNAPCHAT:profile ")).toBe("Snapchat");
 });
 
 test("unknown keys pass through without resolving prototype properties", () => {

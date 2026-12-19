@@ -562,19 +562,8 @@ func (s *Service) renditionUploadRequest(ctx context.Context, workspaceID string
 		readers = append(readers, captionReader)
 	}
 	req := platform.UploadMediaRequest{
-		// A media upload can create the provider post (YouTube). Recheck the
-		// review gate and the worker lease immediately before the write.
 		BeforeWrite: func(writeCtx context.Context) error {
-			if err := publicationauth.RequireReview(writeCtx, s.db, rendition.PublicationID); err != nil {
-				return &platform.MediaUploadError{RetryClassification: platform.MediaRetrySafeResume, Err: err}
-			}
-			if err := publicationtracking.Require(writeCtx, s.db, rendition.PublicationID, rendition.ID); err != nil {
-				return &platform.MediaUploadError{RetryClassification: platform.MediaRetrySafeResume, Err: err}
-			}
-			if err := providerwrite.RequireCurrentJobExecution(writeCtx, s.db, ""); err != nil {
-				return &platform.MediaUploadError{RetryClassification: platform.MediaRetrySafeResume, Err: err}
-			}
-			return nil
+			return s.checkMediaWrite(writeCtx, rendition)
 		},
 		Profile:       rendition.Profile,
 		OutputProfile: rendition.OutputProfile,
@@ -617,6 +606,21 @@ func (s *Service) renditionUploadRequest(ctx context.Context, workspaceID string
 		req.CaptionFiles = files
 	}
 	return req, closeReaders, nil
+}
+
+// A media upload can create the provider post (YouTube). Recheck the
+// review gate and the worker lease immediately before the write.
+func (s *Service) checkMediaWrite(writeCtx context.Context, rendition *models.Rendition) error {
+	if err := publicationauth.RequireReview(writeCtx, s.db, rendition.PublicationID); err != nil {
+		return &platform.MediaUploadError{RetryClassification: platform.MediaRetrySafeResume, Err: err}
+	}
+	if err := publicationtracking.Require(writeCtx, s.db, rendition.PublicationID, rendition.ID); err != nil {
+		return &platform.MediaUploadError{RetryClassification: platform.MediaRetrySafeResume, Err: err}
+	}
+	if err := providerwrite.RequireCurrentJobExecution(writeCtx, s.db, ""); err != nil {
+		return &platform.MediaUploadError{RetryClassification: platform.MediaRetrySafeResume, Err: err}
+	}
+	return nil
 }
 
 // Resolve every track before the primary upload, but open only one blob at

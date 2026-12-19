@@ -383,7 +383,7 @@ func TestThreadsCarouselParentWaitsThroughReadinessRejection(t *testing.T) {
 	})
 	adapter := NewThreadsAdapter("", "", "")
 	req := threadsThreeImageCarousel()
-	req.SetWriteFence(func(result PublishResult) error { return nil }, func(result PublishResult) error { saved = result.ProviderReference; return nil })
+	req.SetWriteFence(func(PublishResult) error { return nil }, func(result PublishResult) error { saved = result.ProviderReference; return nil })
 	result, err := adapter.Publish(t.Context(), "token", "user-1", req)
 	require.NoError(t, err)
 	require.Equal(t, PublishSubmissionPending, result.SubmissionState)

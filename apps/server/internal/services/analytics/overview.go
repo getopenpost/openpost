@@ -197,6 +197,26 @@ type OverviewOptions struct {
 
 var ErrInvalidOverviewCursor = errors.New("invalid analytics overview cursor")
 
+func accountsForAggregation(selectedAccounts []AccountOverview) []AccountOverview {
+	comparableAccounts := make([]AccountOverview, 0, len(selectedAccounts))
+	for _, account := range selectedAccounts {
+		if account.Platform != "youtube" {
+			comparableAccounts = append(comparableAccounts, account)
+		}
+	}
+	return comparableAccounts
+}
+
+func contentForAggregation(allContent []ContentOverview) []ContentOverview {
+	comparableContent := make([]ContentOverview, 0, len(allContent))
+	for _, item := range allContent {
+		if item.Platform != "youtube" {
+			comparableContent = append(comparableContent, item)
+		}
+	}
+	return comparableContent
+}
+
 func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, days int, options OverviewOptions) (Overview, error) {
 	options = normalizeOverviewOptions(options)
 	if err := s.admitOverviewRead(ctx, workspaceID, days, options); err != nil {
@@ -254,12 +274,7 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 	selectedAccounts := filterOverviewAccounts(result.Accounts, options.AccountIDs)
 	// YouTube API Services policies III.E.2 and III.E.4(h) restrict aggregation
 	// and derived metrics. Preserve provider values on their source rows only.
-	comparableAccounts := make([]AccountOverview, 0, len(selectedAccounts))
-	for _, account := range selectedAccounts {
-		if account.Platform != "youtube" {
-			comparableAccounts = append(comparableAccounts, account)
-		}
-	}
+	comparableAccounts := accountsForAggregation(selectedAccounts)
 	result.FollowerSeries = combinedFollowerSeries(comparableAccounts)
 	result.Trends.Followers = dailyFollowerTrend(comparableAccounts)
 	result.Trends.Engagement, result.Trends.Views, result.Trends.Visibility, err = s.loadDailyContentTrends(ctx, workspaceID, start, end, options.AccountIDs, location)
@@ -272,12 +287,7 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 	}
 	projectContentVisibility(allContent)
 	orderContentOverviews(allContent, options.Sort)
-	comparableContent := make([]ContentOverview, 0, len(allContent))
-	for _, item := range allContent {
-		if item.Platform != "youtube" {
-			comparableContent = append(comparableContent, item)
-		}
-	}
+	comparableContent := contentForAggregation(allContent)
 	insightContent, err := s.loadStoredInsightContent(ctx, workspaceID, comparableContent)
 	if err != nil {
 		return Overview{}, err

@@ -42252,6 +42252,8 @@ export interface operations {
                 created_from?: string;
                 /** @description Include publications created before this RFC3339 timestamp */
                 created_before?: string;
+                /** @description List dated calendar occurrences earliest first without requiring date bounds. Uses offset pagination. */
+                calendar_order?: boolean;
                 /** @description Include calendar occurrences at or after this RFC3339 timestamp */
                 calendar_from?: string;
                 /** @description Include calendar occurrences before this RFC3339 timestamp */

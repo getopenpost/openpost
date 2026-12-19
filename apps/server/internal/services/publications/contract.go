@@ -111,6 +111,7 @@ type ListPublicationsInput struct {
 	Cursor         string `query:"cursor" doc:"Opaque cursor for stable newest-first pagination"`
 	CreatedFrom    string `query:"created_from" doc:"Include publications created at or after this RFC3339 timestamp"`
 	CreatedBefore  string `query:"created_before" doc:"Include publications created before this RFC3339 timestamp"`
+	CalendarOrder  bool   `query:"calendar_order" doc:"List dated calendar occurrences earliest first without requiring date bounds. Uses offset pagination."`
 	CalendarFrom   string `query:"calendar_from" doc:"Include calendar occurrences at or after this RFC3339 timestamp"`
 	CalendarBefore string `query:"calendar_before" doc:"Include calendar occurrences before this RFC3339 timestamp"`
 	Limit          int    `query:"limit" doc:"Limit, default 50"`

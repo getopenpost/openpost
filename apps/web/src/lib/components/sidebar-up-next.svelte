@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { schedulingPublicationsQueryOptions } from '@openpost/query-catalog';
+	import { upcomingPublicationsQueryOptions } from '@openpost/query-catalog';
 	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import { publicationInvalidationForWorkspace } from '#lib/publication-invalidation.ts';
@@ -17,18 +17,12 @@
 
 	const visibleCount = 3;
 	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
-	const scheduledQuery = createQuery(() =>
-		schedulingPublicationsQueryOptions(schedulingQueryAPI, workspaceId, {
-			status: 'scheduled',
-			limit: 50,
-			allPages: true
-		})
+	const options = $derived(
+		upcomingPublicationsQueryOptions(schedulingQueryAPI, workspaceId, visibleCount)
 	);
-	const scheduled = $derived(
-		(scheduledQuery.data ?? [])
-			.filter((publication) => publication.scheduled_at)
-			.toSorted((left, right) => left.scheduled_at!.localeCompare(right.scheduled_at!))
-	);
+	const scheduledQuery = createQuery(() => options);
+	const scheduled = $derived(scheduledQuery.data?.items ?? []);
+	const count = $derived(scheduledQuery.data?.total || scheduled.length);
 
 	let handledInvalidationRevision = 0;
 	$effect(() => {
@@ -39,11 +33,7 @@
 		if (!invalidation) return;
 		if (!invalidation.scopes.some((scope) => scope === 'activity' || scope === 'calendar')) return;
 		void queryClient.invalidateQueries({
-			queryKey: schedulingPublicationsQueryOptions(schedulingQueryAPI, workspaceId, {
-				status: 'scheduled',
-				limit: 50,
-				allPages: true
-			}).queryKey,
+			queryKey: options.queryKey,
 			exact: true
 		});
 	});
@@ -83,8 +73,7 @@
 				{m.sidebar_up_next()}
 				<span
 					class="rounded-full bg-sidebar-accent px-1.5 text-xs leading-5 text-sidebar-foreground tabular-nums"
-					aria-label={m.sidebar_scheduled_count({ count: scheduled.length })}
-					>{scheduled.length}</span
+					aria-label={m.sidebar_scheduled_count({ count })}>{count}</span
 				>
 			</span>
 			<button
@@ -96,7 +85,7 @@
 			</button>
 		</div>
 		<ul class="space-y-0.5">
-			{#each scheduled.slice(0, visibleCount) as publication (publication.id)}
+			{#each scheduled as publication (publication.id)}
 				{@const href = `/publications/${encodeURIComponent(publication.id)}`}
 				<li>
 					<a

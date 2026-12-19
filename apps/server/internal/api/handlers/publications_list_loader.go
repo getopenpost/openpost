@@ -118,7 +118,7 @@ func (h *PublicationHandler) loadPublicationResponsesWithDB(
 				output.Account = renditionAccountIdentity(account, rendition)
 			}
 			if delivery, ok := deliveryByRendition[rendition.ID]; ok {
-				output.Delivery = providerDeliveryResponse(delivery)
+				output.Delivery = providerDeliveryResponse(delivery, rendition)
 			}
 			output.Segments = renditionSegmentResponses(
 				rendition,
@@ -413,7 +413,7 @@ func renditionSegmentResponses(
 			Settings:             map[string]interface{}{},
 			Status:               rendition.Status,
 			ExternalID:           rendition.ExternalID,
-			ExternalURL:          rendition.ExternalURL,
+			ExternalURL:          availablePostURL(rendition.RemoteUnavailableAt, rendition.ExternalURL),
 			ErrorMessage:         rendition.ErrorMessage,
 			ErrorKind:            rendition.ErrorKind,
 			ErrorCode:            rendition.ErrorCode,
@@ -427,6 +427,9 @@ func renditionSegmentResponses(
 	for _, segment := range segments {
 		settings := map[string]interface{}{}
 		_ = json.Unmarshal([]byte(segment.SettingsJSON), &settings)
+		if !rendition.RemoteUnavailableAt.IsZero() && segment.ExternalID == rendition.ExternalID {
+			segment.ExternalURL = ""
+		}
 		out = append(out, RenditionSegmentResponse{
 			ID:                   segment.ID,
 			PublicationSegmentID: segment.PublicationSegmentID,

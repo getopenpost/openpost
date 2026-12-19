@@ -130,6 +130,8 @@ type ContentOverview struct {
 	LastSyncedAt       time.Time                                   `json:"last_synced_at,omitempty"`
 	NextSyncAt         time.Time                                   `json:"next_sync_at,omitempty"`
 	Stale              bool                                        `json:"stale"`
+
+	RemoteUnavailableAt time.Time `json:"remote_unavailable_at,omitempty,omitzero" doc:"When the provider reported this post unavailable. Omitted without active evidence."`
 }
 
 type PublicationOverview struct {
@@ -583,9 +585,6 @@ func buildContentOverviews(
 			continue
 		}
 		state := stateByID[stateID(subjectRendition, rendition.ID)]
-		if state.Status == string(platform.AnalyticsStatusNotFound) {
-			continue
-		}
 		item := buildContentOverview(
 			rendition,
 			publication,
@@ -613,7 +612,7 @@ func buildContentOverview(
 		publishedAt = publication.UpdatedAt
 	}
 	externalURL := rendition.ExternalURL
-	if !platform.IsSafeContentURL(externalURL) {
+	if !rendition.RemoteUnavailableAt.IsZero() || !platform.IsSafeContentURL(externalURL) {
 		externalURL = ""
 	}
 	item := ContentOverview{
@@ -635,6 +634,8 @@ func buildContentOverview(
 		Metrics:            platform.AnalyticsValues{},
 		MetricMetadata:     map[string]platform.AnalyticsMetricMetadata{},
 		Measurements:       map[string]ContentMeasurement{},
+
+		RemoteUnavailableAt: rendition.RemoteUnavailableAt,
 	}
 	if state.ID != "" {
 		item.Status = state.Status

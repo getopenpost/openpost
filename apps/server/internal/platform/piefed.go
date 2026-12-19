@@ -513,28 +513,5 @@ func (p *PieFedAdapter) FetchAccountAnalytics(ctx context.Context, accessToken s
 }
 
 func (p *PieFedAdapter) FetchContentAnalytics(ctx context.Context, accessToken string, input ContentAnalyticsRequest) (AnalyticsValues, error) {
-	total := AnalyticsValues{}
-	for _, externalID := range uniqueNonEmpty(input.ExternalIDs) {
-		postID, err := strconv.ParseInt(strings.TrimSpace(externalID), 10, 64)
-		if err != nil || postID <= 0 {
-			continue
-		}
-		response, err := communityJSONGet[struct {
-			PostView struct {
-				Counts *struct {
-					Comments *int64 `json:"comments"`
-					Upvotes  *int64 `json:"upvotes"`
-				} `json:"counts"`
-			} `json:"post_view"`
-		}](ctx, p.instanceURL, "/api/alpha/post", url.Values{"id": {strconv.FormatInt(postID, 10)}}, accessToken, "piefed content analytics")
-		if err != nil {
-			return nil, err
-		}
-		if response.PostView.Counts != nil {
-			addOptionalMetric(total, MetricLikes, response.PostView.Counts.Upvotes)
-			addOptionalMetric(total, MetricComments, response.PostView.Counts.Comments)
-		}
-	}
-	subtractOwnReplies(total, input.OwnReplyCount)
-	return total, nil
+	return communityContentAnalytics(ctx, p.instanceURL, "/api/alpha/post", accessToken, input)
 }

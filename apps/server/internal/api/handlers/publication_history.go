@@ -311,7 +311,7 @@ func sanitizedLifecycleEvent(
 		}
 	}
 	if delivery.ID != "" {
-		response.Delivery = providerDeliveryResponse(delivery)
+		response.Delivery = providerDeliveryResponse(delivery, rendition)
 		if response.Delivery.RecoveryAction == providerwrite.RecoveryRetry &&
 			rendition.Status != models.RenditionStatusFailed {
 			response.Delivery.RecoveryAction = providerwrite.RecoveryNone

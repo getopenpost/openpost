@@ -42,6 +42,8 @@
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import AppToast from '#lib/components/app-toast.svelte';
+	import { chartRange, performanceChart, type ChartMetric } from '#lib/analytics-chart.ts';
+	import AnalyticsChartShare from '#lib/components/analytics-chart-share.svelte';
 	import AnalyticsPerformanceChart from '#lib/components/analytics-performance-chart.svelte';
 	import AnalyticsNetworkProfile from '#lib/components/analytics-network-profile.svelte';
 	import { StatCard } from '@openpost/ui/components/dither';
@@ -81,7 +83,6 @@
 	type AnalyticsInsight = components['schemas']['Insight'];
 	type MetricSummary = components['schemas']['MetricSummary'];
 	type RangeDays = AnalyticsRangeDays;
-	type ChartMetric = 'followers' | 'engagement' | 'visibility';
 
 	const rangePresets: RangeDays[] = [0, 7, 30, 90, 365];
 	let rangeDays = $state<RangeDays>(
@@ -233,7 +234,35 @@
 			? accounts.find((account) => account.id === queryAccountIDs[0])
 			: undefined
 	);
-	const chartPoints = $derived(overview?.trends?.[chartMetric] ?? []);
+	const formatNumber = new Intl.NumberFormat(getLocaleTag(), {
+		notation: 'compact',
+		maximumFractionDigits: 1
+	}).format;
+	const chartDate = new Intl.DateTimeFormat(getLocaleTag(), {
+		month: 'short',
+		day: 'numeric',
+		timeZone: 'UTC'
+	});
+	const chart = $derived(
+		performanceChart(
+			chartMetric,
+			overview?.trends?.[chartMetric] ?? [],
+			overview?.follower_series ?? [],
+			scopedAccounts,
+			(date) => chartDate.format(new Date(`${date}T00:00:00Z`)),
+			chartMetric === 'followers' ? m.analytics_other_accounts() : m.analytics_other_networks()
+		)
+	);
+	const chartDates = $derived(
+		overview && chartRange(overview, rangeFrom, rangeTo, workspaceCtx.settings.timezone || 'UTC')
+	);
+	const chartPeriod = $derived(
+		chartDates
+			? `${chartDates.from}_${chartDates.to}`
+			: rangeDays === 0
+				? 'all-time'
+				: `last-${rangeDays}-days`
+	);
 	const chartTitle = $derived(
 		chartMetric === 'followers'
 			? m.analytics_followers_over_time()
@@ -660,13 +689,6 @@
 		}
 	}
 
-	function formatNumber(value: number) {
-		return new Intl.NumberFormat(getLocaleTag(), {
-			notation: 'compact',
-			maximumFractionDigits: 1
-		}).format(value);
-	}
-
 	function formatDate(value: string) {
 		return new Intl.DateTimeFormat(getLocaleTag(), {
 			month: 'short',
@@ -687,14 +709,6 @@
 			year: 'numeric',
 			timeZone: 'UTC'
 		}).formatRange(start, end);
-	}
-
-	function formatShortDate(value: string) {
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			month: 'short',
-			day: 'numeric',
-			timeZone: 'UTC'
-		}).format(new Date(`${value}T00:00:00Z`));
 	}
 
 	function formatDateTime(value: string) {
@@ -1327,25 +1341,33 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 				aria-labelledby="analytics-chart-heading"
 			>
 				<div class="mb-4">
-					<SectionHeading level={2} size="section" id="analytics-chart-heading">
-						{chartTitle}
-					</SectionHeading>
+					<div class="flex items-center justify-between gap-2">
+						<SectionHeading level={2} size="section" id="analytics-chart-heading">
+							{chartTitle}
+						</SectionHeading>
+						{#if chart && !analyticsQuery.isPlaceholderData}
+							<AnalyticsChartShare
+								{chart}
+								title={chartTitle}
+								range={chartDates ? formatDayRange(chartDates.from, chartDates.to) : rangeLabel}
+								filename={`openpost-${chartMetric}-${chartPeriod}.png`}
+								formatValue={formatNumber}
+							/>
+						{/if}
+					</div>
 					{#if chartMetric === 'visibility'}
 						<p class="mt-1 text-sm text-muted-foreground">{m.analytics_visibility_help()}</p>
 					{/if}
 				</div>
-				<AnalyticsPerformanceChart
-					points={chartPoints}
-					followerSeries={overview?.follower_series ?? []}
-					metric={chartMetric}
-					label={chartTitle}
-					emptyLabel={m.analytics_no_daily_changes()}
-					otherLabel={chartMetric === 'followers'
-						? m.analytics_other_accounts()
-						: m.analytics_other_networks()}
-					formatValue={formatNumber}
-					formatDate={formatShortDate}
-				/>
+				<figure class="min-w-0" data-testid="analytics-performance-chart">
+					{#if chart}
+						<AnalyticsPerformanceChart {chart} label={chartTitle} formatValue={formatNumber} />
+					{:else}
+						<p class="py-16 text-center text-sm text-muted-foreground">
+							{m.analytics_no_daily_changes()}
+						</p>
+					{/if}
+				</figure>
 			</section>
 
 			<div

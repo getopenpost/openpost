@@ -305,7 +305,7 @@ func (h *PublicationHandler) loadRenditionActionOutcomes(
 			TargetKey: rendition.TargetKey, Platform: rendition.Platform, Status: rendition.Status,
 		}
 		if delivery, ok := deliveries[rendition.ID]; ok {
-			outcome.Delivery = providerDeliveryResponse(delivery)
+			outcome.Delivery = providerDeliveryResponse(delivery, rendition)
 			if outcome.Delivery.RecoveryAction == providerwrite.RecoveryRetry &&
 				rendition.Status != models.RenditionStatusFailed {
 				outcome.Delivery.RecoveryAction = providerwrite.RecoveryNone

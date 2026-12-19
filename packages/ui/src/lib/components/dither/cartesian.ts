@@ -194,6 +194,7 @@ export const layoutPlot = ({
   formatTick,
   height,
   layout,
+  measureLabel,
   scale,
   width,
 }: {
@@ -202,14 +203,15 @@ export const layoutPlot = ({
   formatTick: (value: number) => string;
   height: number;
   layout: "point" | "band";
+  measureLabel: (label: string) => number;
   scale: Scale;
   width: number;
 }) => {
   const tickLabels = scale.ticks.map((tick) => formatTick(tick));
-  const longest = Math.max(1, ...tickLabels.map((label) => label.length));
+  const labelWidth = Math.max(0, ...tickLabels.map(measureLabel));
   const plot: Plot = {
     bottom: height - (axes ? 22 : 1),
-    left: axes ? Math.ceil(longest * AXIS_FONT_WIDTH) + 10 : 0,
+    left: axes ? Math.ceil(labelWidth) + 12 : 0,
     right: width - (axes && layout === "point" ? 6 : 0),
     top: axes ? 8 : 4,
   };

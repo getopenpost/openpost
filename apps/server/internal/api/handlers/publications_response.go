@@ -64,7 +64,7 @@ func renditionResponse(rendition models.Rendition, media []MediaSummary) Renditi
 		Settings:         settings,
 		Status:           rendition.Status,
 		ExternalID:       rendition.ExternalID,
-		ExternalURL:      rendition.ExternalURL,
+		ExternalURL:      availablePostURL(rendition.RemoteUnavailableAt, rendition.ExternalURL),
 		ErrorMessage:     rendition.ErrorMessage,
 		ErrorKind:        rendition.ErrorKind,
 		ErrorCode:        rendition.ErrorCode,
@@ -73,10 +73,19 @@ func renditionResponse(rendition models.Rendition, media []MediaSummary) Renditi
 		ErrorRetryAt:     formatOptionalTime(rendition.ErrorRetryAt),
 		ErrorAction:      rendition.ErrorAction,
 		Media:            media,
+
+		RemoteUnavailableAt: rendition.RemoteUnavailableAt,
 	}
 }
 
-func providerDeliveryResponse(delivery models.ProviderDelivery) *ProviderDeliveryResponse {
+func availablePostURL(unavailableAt time.Time, url string) string {
+	if !unavailableAt.IsZero() {
+		return ""
+	}
+	return url
+}
+
+func providerDeliveryResponse(delivery models.ProviderDelivery, rendition models.Rendition) *ProviderDeliveryResponse {
 	return &ProviderDeliveryResponse{
 		TargetKey:               delivery.TargetKey,
 		State:                   delivery.State,
@@ -85,7 +94,7 @@ func providerDeliveryResponse(delivery models.ProviderDelivery) *ProviderDeliver
 		CurrentAttemptNumber:    delivery.CurrentAttemptNumber,
 		CurrentAttemptCreatedAt: delivery.CurrentAttemptCreatedAt.UTC().Format(time.RFC3339Nano),
 		ExternalID:              delivery.ExternalID,
-		ExternalURL:             delivery.ExternalURL,
+		ExternalURL:             availablePostURL(rendition.RemoteUnavailableAt, delivery.ExternalURL),
 		ErrorKind:               delivery.SafeErrorClass,
 		ErrorCode:               delivery.SafeErrorCode,
 		MediaFailure:            delivery.MediaFailure,

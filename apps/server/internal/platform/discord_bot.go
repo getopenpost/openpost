@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -442,6 +443,10 @@ func (d *DiscordBotAdapter) FetchContentAnalyticsMeasurements(ctx context.Contex
 		var message discordMessage
 		path := "/channels/" + url.PathEscape(identity.channelID) + "/messages/" + url.PathEscape(identity.messageID)
 		if err := d.discordGetJSON(ctx, path, "Bot "+d.botToken, &message); err != nil {
+			var providerErr *HTTPError
+			if errors.As(err, &providerErr) && providerErr.StatusCode == http.StatusNotFound && providerErr.Code == "10008" {
+				return nil, unavailablePostError(identity.messageID)
+			}
 			return nil, fmt.Errorf("loading discord message analytics: %w", normalizeDiscordBotTokenError(err))
 		}
 		if message.ID != identity.messageID || (message.ChannelID != "" && message.ChannelID != identity.channelID) {

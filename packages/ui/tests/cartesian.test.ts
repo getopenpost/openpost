@@ -1,5 +1,20 @@
 import { describe, expect, test } from "vitest";
-import { labelAnchor, xLabelIndices } from "../src/lib/components/dither/cartesian.js";
+import { labelAnchor, layoutPlot, xLabelIndices } from "../src/lib/components/dither/cartesian.js";
+
+test("the full value label fits inside the exported plot at the theme font size", () => {
+  const { plot } = layoutPlot({
+    axes: true,
+    count: 14,
+    formatTick: String,
+    height: 200,
+    layout: "band",
+    scale: { min: 0, max: 150, ticks: [0, 50, 100, 150] },
+    width: 552,
+    measureLabel: (value) => value.length * 8,
+  });
+  // Labels sit ten pixels before the start of the grid.
+  expect(plot.left - 10).toBeGreaterThanOrEqual(24);
+});
 
 // Daily labels as the app formats them ("Dec 13"), ending on Dec 13, 2026.
 const dailyLabels = (days: number) =>

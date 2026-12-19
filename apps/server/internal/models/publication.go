@@ -213,6 +213,8 @@ type Rendition struct {
 	ErrorAction      string    `bun:"error_action,notnull,default:''" json:"error_action"`
 	CreatedAt        time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
 	UpdatedAt        time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
+
+	RemoteUnavailableAt time.Time `bun:"remote_unavailable_at,nullzero" json:"remote_unavailable_at,omitempty,omitzero"`
 }
 
 type RenditionSegment struct {

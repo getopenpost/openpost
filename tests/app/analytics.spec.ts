@@ -1,5 +1,6 @@
 import { execute } from "./database";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { authenticatePage, createPublication, createWorkspace, registerUser } from "./helpers";
 
@@ -44,7 +45,17 @@ test.describe("analytics date range", () => {
             ],
             content: [],
             insights: [],
-            trends: {},
+            trends: {
+              visibility: q.has("from")
+                ? [12, 36].map((value, index) => ({
+                    date: `2026-07-${21 + index}`,
+                    value,
+                    items: [
+                      { key: "private-id", label: "Private post", platform: "bluesky", value },
+                    ],
+                  }))
+                : [],
+            },
             summary: {
               followers: { value: 0, measured: 0 },
               engagement: { value: 0, measured: 0 },
@@ -58,7 +69,12 @@ test.describe("analytics date range", () => {
       });
       await page.goto(`/analytics?workspace=${workspace.id}`);
       const trigger = page.getByRole("button", { name: /^Reporting window:/ });
+      const share = page.getByRole("button", { name: "Share chart" });
       await expect(trigger).toContainText("30 days");
+      await expect(page.getByTestId("analytics-performance-chart")).toContainText(
+        "No daily changes",
+      );
+      await expect(share).toHaveCount(0);
       await trigger.click();
       await page.getByRole("button", { name: "Last year", exact: true }).click();
       await expect.poll(() => ranges.at(-1)).toEqual({ days: "365", from: null, to: null });
@@ -81,6 +97,39 @@ test.describe("analytics date range", () => {
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
       await expect(trigger).toBeFocused();
       expect(ranges.at(-1)).toEqual({ days: "30", from: "2026-07-21", to: "2026-07-22" });
+      await share.press("Enter");
+      const dialog = page.getByRole("dialog", { name: "Share chart" });
+      const download = page.waitForEvent("download");
+      await dialog.getByRole("button", { name: "Download PNG" }).click();
+      const file = await download;
+      expect(file.suggestedFilename()).toBe("openpost-visibility-2026-07-21_2026-07-22.png");
+      const bytes = await readFile(await file.path());
+      expect(bytes.subarray(0, 8)).toEqual(Buffer.from("89504e470d0a1a0a", "hex"));
+      // Check the downloaded plot itself. The second day has triple the first day's value.
+      const [left, right] = await page.evaluate(async (png) => {
+        const bitmap = await createImageBitmap(
+          new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))]),
+        );
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const context = canvas.getContext("2d")!;
+        context.drawImage(bitmap, 0, 0);
+        return [0.1, 0.5].map((x) => {
+          const { data } = context.getImageData(
+            bitmap.width * x,
+            bitmap.height * 0.25,
+            bitmap.width * 0.4,
+            bitmap.height * 0.45,
+          );
+          let colored = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+            if (Math.max(r, g, b) - Math.min(r, g, b) > 40) colored++;
+          }
+          return colored;
+        });
+      }, bytes.toString("base64"));
+      expect(left).toBeGreaterThan(0);
+      expect(right).toBeGreaterThan(left);
       expect(errors).toEqual([]);
     });
   });

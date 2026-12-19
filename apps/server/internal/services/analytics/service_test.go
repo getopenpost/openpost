@@ -315,7 +315,7 @@ func TestUnchangedMetricsBackOffTheNextSync(t *testing.T) {
 	values := platform.AnalyticsValues{platform.MetricImpressions: 99, platform.MetricLikes: 3}
 
 	for range 2 {
-		require.NoError(t, service.recordSuccess(t.Context(), subjectAccount, account.ID, account, "", "", values, nil, time.Hour))
+		require.NoError(t, service.recordSuccess(t.Context(), account, nil, values, nil, time.Hour))
 		now = now.Add(time.Hour)
 	}
 	state, err := service.loadState(t.Context(), subjectAccount, account.ID)

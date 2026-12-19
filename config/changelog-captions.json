@@ -1,4 +1,9 @@
 {
+  "scratchpad-capture": "**Scratchpad**\nPress Enter to save a thought and type the next one.",
+  "studio-templates": "**Screenshot templates**\nChoose a layout in Studio and edit the sample conversation.",
+  "workspace-theme": "**Workspace themes**\nSee the inherited theme or pick a different one for a client.",
+  "find-people": "**Find people**\nOpen account details to turn on Grow for Bluesky or Mastodon.",
+  "prompt-examples": "**Writing prompts**\nSearch for a topic and reveal examples when you need a starting point.",
   "media-filters": "**Media filters**\nFind square images without losing your search or selected tags.",
   "client-connection": "**Client connection links**\nLet a client connect an account without giving them access to your workspace.",
   "analytics-share": "**Share a chart**\nSave a chart as a PNG or send it straight from your device.",

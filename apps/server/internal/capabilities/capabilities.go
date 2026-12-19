@@ -370,20 +370,22 @@ func buildCatalog() []Capability {
 		"application/vnd.ms-powerpoint",
 		"application/vnd.openxmlformats-officedocument.presentationml.presentation",
 	}, MaxSizeBytes: 100 * 1024 * 1024}
-	publicImages := feedImages
-	publicImages.RequiresPublicURL = true
-	publicImages.RequiresHTTPSFetchable = true
-	publicImage := publicImages
-	publicImage.MaxCount = 1
-	publicCarousel := publicImages
-	publicCarousel.MinCount = 2
-	publicMedia := MediaConstraint{
-		MinCount:               1,
-		MaxCount:               10,
-		AllowedMIMEs:           []string{"image/jpeg", "image/png", "image/webp", "video/mp4", "video/quicktime"},
-		RequiresPublicURL:      true,
-		RequiresHTTPSFetchable: true,
+	feedImage := feedImages
+	feedImage.MaxCount = 1
+	feedCarousel := feedImages
+	feedCarousel.MinCount = 2
+	publicImage := feedImage
+	publicImage.RequiresPublicURL = true
+	publicImage.RequiresHTTPSFetchable = true
+	story := MediaConstraint{
+		MinCount: 1, MaxCount: 1,
+		AllowedMIMEs: []string{"image/jpeg", "image/png", "image/webp", "video/mp4", "video/quicktime"},
 	}
+	publicStory := story
+	publicStory.RequiresPublicURL = true
+	publicStory.RequiresHTTPSFetchable = true
+	publicMedia := publicStory
+	publicMedia.MaxCount = 10
 	publicMediaCarousel := publicMedia
 	publicMediaCarousel.MinCount = 2
 	instagramCarousel := publicMediaCarousel
@@ -397,8 +399,6 @@ func buildCatalog() []Capability {
 		RequiresPublicURL:      true,
 		RequiresHTTPSFetchable: true,
 	}
-	publicStory := publicMedia
-	publicStory.MaxCount = 1
 	devnullImages := MediaConstraint{MinCount: 1, MaxCount: providerlimits.DevNullMaxImages, AllowedMIMEs: []string{"image/jpeg", "image/png", "image/webp"}, MaxSizeBytes: providerlimits.DevNullMaxImageBytes, MaxWidth: providerlimits.DevNullMaxImageDimension, MaxHeight: providerlimits.DevNullMaxImageDimension}
 	video := MediaConstraint{MinCount: 1, MaxCount: 1, AllowedMIMEs: []string{"video/mp4", "video/quicktime"}, MaxSizeBytes: 2 * 1024 * 1024 * 1024}
 	shortVideo := video
@@ -532,11 +532,11 @@ func buildCatalog() []Capability {
 
 		defaultQueued(Capability{Provider: ProviderFacebook, Profile: models.ContentProfileShortText, Label: "Facebook Page post", TextLimit: 63206, Media: text, Settings: facebookSettings()}),
 		defaultQueued(Capability{Provider: ProviderFacebook, Profile: models.ContentProfileLinkShare, Label: "Facebook Page link", TextLimit: 63206, Media: text, Settings: facebookSettings()}),
-		defaultQueued(Capability{Provider: ProviderFacebook, Profile: models.ContentProfileImagePost, Label: "Facebook Page photo", TextLimit: 63206, Media: publicImage, RequiresPublicMedia: true, Settings: facebookSettings()}),
-		defaultQueued(Capability{Provider: ProviderFacebook, Profile: models.ContentProfileCarousel, Label: "Facebook multi-photo", TextLimit: 63206, Media: publicCarousel, RequiresPublicMedia: true, Settings: facebookSettings()}),
-		defaultQueued(Capability{Provider: ProviderFacebook, Profile: models.ContentProfileStory, Label: "Facebook Page Story", Media: publicStory, RequiresPublicMedia: true, RequiresAppReview: true, Settings: facebookSettings()}),
-		defaultQueued(Capability{Provider: ProviderFacebook, Profile: models.ContentProfileShortVideo, Label: "Facebook Reel/video", TextLimit: 63206, Media: publicShortVideo, RequiresPublicMedia: true, Settings: facebookSettings()}),
-		defaultQueued(Capability{Provider: ProviderFacebook, Profile: models.ContentProfileLongVideo, Label: "Facebook video", TextLimit: 63206, Media: longVideo, RequiresPublicMedia: true, Settings: facebookSettings()}),
+		defaultQueued(Capability{Provider: ProviderFacebook, Profile: models.ContentProfileImagePost, Label: "Facebook Page photo", TextLimit: 63206, Media: feedImage, Settings: facebookSettings()}),
+		defaultQueued(Capability{Provider: ProviderFacebook, Profile: models.ContentProfileCarousel, Label: "Facebook multi-photo", TextLimit: 63206, Media: feedCarousel, Settings: facebookSettings()}),
+		defaultQueued(Capability{Provider: ProviderFacebook, Profile: models.ContentProfileStory, Label: "Facebook Page Story", Media: story, RequiresAppReview: true, Settings: facebookSettings()}),
+		defaultQueued(Capability{Provider: ProviderFacebook, Profile: models.ContentProfileShortVideo, Label: "Facebook Reel/video", TextLimit: 63206, Media: shortVideo, Settings: facebookSettings()}),
+		defaultQueued(Capability{Provider: ProviderFacebook, Profile: models.ContentProfileLongVideo, Label: "Facebook video", TextLimit: 63206, Media: longVideo, Settings: facebookSettings()}),
 
 		defaultQueued(Capability{Provider: ProviderInstagram, Profile: models.ContentProfileImagePost, Label: "Instagram feed", TextLimit: providerlimits.InstagramCaptionMaxCharacters, Media: publicImage, RequiresPublicMedia: true, Settings: instagramSettings(models.ContentProfileImagePost), Content: instagramAltTextConstraint()}),
 		defaultQueued(Capability{Provider: ProviderInstagram, Profile: models.ContentProfileCarousel, Label: "Instagram carousel", TextLimit: providerlimits.InstagramCaptionMaxCharacters, Media: instagramCarousel, RequiresPublicMedia: true, Settings: instagramSettings(models.ContentProfileCarousel), Content: instagramAltTextConstraint()}),

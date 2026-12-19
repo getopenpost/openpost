@@ -53,6 +53,9 @@ func TestFacebookVideoPollKeepsExistingUploadAfterTransientFailure(t *testing.T)
 			}
 			return jsonResponse(req, `{"id":"reel-1"}`), nil
 		case req.URL.Host == "rupload.facebook.com":
+			if req.Header.Get("file_url") != "https://media.example/video.mp4" || req.Body != nil {
+				t.Fatal("hosted Reel must pass only the media URL to rupload")
+			}
 			return jsonResponse(req, `{"success":true}`), nil
 		case strings.HasSuffix(req.URL.Path, "/video-1"):
 			statusCalls++

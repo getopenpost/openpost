@@ -1,7 +1,7 @@
 import { OpenPostError } from "./errors.js";
 
 /**
- * Bounds for {@link iterateOffsetPages}.
+ * Bounds for {@link iterateOffsetPages}. Each must be a positive safe integer.
  */
 export interface OffsetPageOptions {
   /** Page size. Default 100. */
@@ -23,20 +23,10 @@ export async function* iterateOffsetPages<T>(
   const limit = options.limit ?? 100;
   const maxPages = options.maxPages ?? 100;
   const maxItems = options.maxItems ?? 10_000;
-  if (!Number.isFinite(limit) || limit <= 0) {
-    throw new OpenPostError(`Invalid page limit: ${String(options.limit)}`, {
-      code: "validation",
-    });
-  }
-  if (!Number.isFinite(maxPages) || maxPages <= 0) {
-    throw new OpenPostError(`Invalid maxPages: ${String(options.maxPages)}`, {
-      code: "validation",
-    });
-  }
-  if (!Number.isFinite(maxItems) || maxItems <= 0) {
-    throw new OpenPostError(`Invalid maxItems: ${String(options.maxItems)}`, {
-      code: "validation",
-    });
+  for (const [name, value] of Object.entries({ "page limit": limit, maxPages, maxItems })) {
+    if (!Number.isSafeInteger(value) || value <= 0) {
+      throw new OpenPostError(`Invalid ${name}: ${String(value)}`, { code: "validation" });
+    }
   }
   let yielded = 0;
   for (let page = 0; page < maxPages; page += 1) {

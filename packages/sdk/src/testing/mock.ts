@@ -11,7 +11,7 @@ import type {
   UpdatePostInput,
   WaitOptions,
 } from "../types.js";
-import { resolveWaitOptions } from "../wait.js";
+import { waitForJob, waitForPost } from "../wait.js";
 
 // Scenarios map one-to-one to the failure modes automation must handle:
 // success, async processing, partial failure, throttling, expired auth,
@@ -293,23 +293,7 @@ export class MockPosts {
   // wait polls the stored publication until it reaches a terminal status.
   // Only the processing scenario stays non-terminal until advance().
   async wait(id: string, options: WaitOptions = {}): Promise<Post> {
-    const { timeoutMs, intervalMs } = resolveWaitOptions(options);
-    const deadline = Date.now() + timeoutMs;
-    for (;;) {
-      const publication = await this.get(id);
-      if (publication.status === "published" || publication.status === "failed") {
-        return publication;
-      }
-      if (Date.now() >= deadline) {
-        throw new OpenPostError(
-          `Timed out waiting for publication ${id} (still ${publication.status})`,
-          { code: "timeout", details: { status: publication.status } },
-        );
-      }
-      await new Promise((resolve) =>
-        setTimeout(resolve, Math.min(intervalMs, deadline - Date.now())),
-      );
-    }
+    return waitForPost(id, () => this.get(id), options);
   }
 }
 
@@ -331,27 +315,7 @@ export class MockJobs {
   }
 
   async wait(id: string, options: WaitOptions = {}): Promise<Job> {
-    const { timeoutMs, intervalMs } = resolveWaitOptions(options);
-    const deadline = Date.now() + timeoutMs;
-    for (;;) {
-      const job = await this.get(id);
-      if (job.status === "completed") return job;
-      if (job.status === "failed") {
-        throw new OpenPostError(`Job ${id} failed${job.last_error ? `: ${job.last_error}` : ""}`, {
-          code: "operation_failed",
-          details: job,
-        });
-      }
-      if (Date.now() >= deadline) {
-        throw new OpenPostError(`Timed out waiting for job ${id} (still ${job.status})`, {
-          code: "timeout",
-          details: { status: job.status },
-        });
-      }
-      await new Promise((resolve) =>
-        setTimeout(resolve, Math.min(intervalMs, deadline - Date.now())),
-      );
-    }
+    return waitForJob(id, () => this.get(id), options);
   }
 }
 

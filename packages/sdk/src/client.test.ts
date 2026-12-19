@@ -12,6 +12,29 @@ function jsonResponse(body: unknown, status = 200, headers: Record<string, strin
   });
 }
 
+describe("SDK polling", () => {
+  it.each(["jobs", "posts"] as const)(
+    "does not start a %s request at the deadline",
+    async (resource) => {
+      vi.useFakeTimers();
+      try {
+        const fetch = vi.fn(async () => jsonResponse({ status: "pending" }));
+        const sdk = new OpenPost({ baseUrl: "https://example.test", token: "tok", fetch });
+        const result = sdk[resource].wait("id", { timeoutMs: 100, intervalMs: 60 });
+        const timeout = expect(result).rejects.toMatchObject({
+          code: "timeout",
+          details: { status: "pending" },
+        });
+        await vi.advanceTimersByTimeAsync(100);
+        await timeout;
+        expect(fetch).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+});
+
 describe("HttpClient", () => {
   it("sends the bearer token, workspace-agnostic paths, and SDK user agent", async () => {
     const fetch = vi.fn(async () => jsonResponse({ ok: true }));

@@ -10,15 +10,37 @@
 		id: string;
 		value?: string;
 		placeholder?: string;
+		usernameLookup?: {
+			search: (query: string) => void;
+			match?: { label: string; value: string };
+			loading: boolean;
+			error: boolean;
+		};
 		onChange: (value: string) => void;
 	}
 
-	let { id, value = '', placeholder = m.compose_tags_placeholder(), onChange }: Props = $props();
+	let {
+		id,
+		value = '',
+		placeholder = m.compose_tags_placeholder(),
+		usernameLookup,
+		onChange
+	}: Props = $props();
 	let draft = $state('');
 	let isComposing = $state(false);
 	let armedTag = $state('');
 	let status = $state('');
 	let inputRef = $state<HTMLInputElement | null>(null);
+	let suggestion = $state<HTMLButtonElement | null>(null);
+	const username = $derived(draft.trim().replace(/^@/, '').toLowerCase());
+	const match = $derived(
+		usernameLookup &&
+			!usernameLookup.loading &&
+			!usernameLookup.error &&
+			usernameLookup.match?.value.toLowerCase() === username
+			? usernameLookup.match
+			: undefined
+	);
 	const tags = $derived(
 		value
 			.split(/,|\n/)
@@ -36,10 +58,11 @@
 	}
 
 	function commitDraft() {
-		const additions = draft
+		const additions = (match?.value ?? draft)
 			.split(/,|\n/)
-			.map((tag) => tag.trim())
+			.map((tag) => (usernameLookup ? tag.trim().replace(/^@/, '') : tag.trim()))
 			.filter(Boolean);
+		usernameLookup?.search('');
 		if (additions.length === 0) {
 			draft = '';
 			armedTag = '';
@@ -131,17 +154,46 @@
 		bind:value={draft}
 		{placeholder}
 		oncompositionstart={() => (isComposing = true)}
-		oncompositionend={() => (isComposing = false)}
-		oninput={() => (armedTag = '')}
+		oncompositionend={(event) => {
+			isComposing = false;
+			usernameLookup?.search(event.currentTarget.value);
+		}}
+		oninput={(event) => {
+			armedTag = '';
+			if (!isComposing) usernameLookup?.search(event.currentTarget.value);
+		}}
 		onkeydown={handleKeydown}
-		onblur={() => {
-			if (!isComposing) commitDraft();
+		onblur={(event) => {
+			if (!isComposing && (!suggestion || event.relatedTarget !== suggestion)) commitDraft();
 		}}
 	/>
 	<div class="sr-only" role="status" aria-live="polite" aria-atomic="true">
 		{status}
 	</div>
 </div>
+{#if usernameLookup && username && !usernameLookup.error}
+	{#if match}
+		<Button
+			bind:ref={suggestion}
+			type="button"
+			variant="ghost"
+			class="mt-1 min-h-11 w-full justify-start"
+			onblur={(event) => {
+				if (event.relatedTarget !== inputRef) commitDraft();
+			}}
+			onclick={() => {
+				commitDraft();
+				inputRef?.focus();
+			}}
+		>
+			<span class="truncate">{match.label}</span>
+		</Button>
+	{:else if !usernameLookup.loading}
+		<p class="mt-1 text-xs text-muted-foreground" role="status">
+			{m.compose_instagram_lookup_empty()}
+		</p>
+	{/if}
+{/if}
 
 <style>
 	.tag-chip-armed {

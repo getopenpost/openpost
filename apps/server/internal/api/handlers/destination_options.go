@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"strconv"
@@ -74,7 +75,7 @@ type DestinationOptionsOutput struct {
 type PublishingOptionsInput struct {
 	AccountID string `path:"account_id" doc:"Connected social account ID"`
 	Source    string `path:"source" doc:"Publishing option source"`
-	Search    string `query:"search" doc:"Case-insensitive label search"`
+	Search    string `query:"search" doc:"Case-insensitive label search. For instagram_professional_accounts, enter one exact professional username with or without @."`
 	Locale    string `query:"locale" default:"en" doc:"BCP 47 locale"`
 	Region    string `query:"region" default:"US" doc:"ISO 3166-1 alpha-2 region"`
 	Cursor    string `query:"cursor" doc:"Opaque pagination cursor"`
@@ -159,69 +160,99 @@ func (h *DestinationOptionsHandler) registerPublishingOptions(api huma.API) {
 		Summary:     "Search one account-specific publishing option collection",
 		Tags:        []string{tagAccounts},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 404, 502},
+		Errors:      []int{400, 403, 404, 429, 502},
 	}, func(ctx context.Context, input *PublishingOptionsInput) (*PublishingOptionsOutput, error) {
 		account, err := h.loadDestinationAccount(ctx, input.AccountID)
 		if err != nil {
 			return nil, err
 		}
-		if account.Platform == "telegram" {
-			return h.telegramPublishingOptions(ctx, account, input)
-		}
-		if account.PublishingConnectionID != "" {
-			return h.connectionPublishingOptions(ctx, account, input)
-		}
-		adapter := h.adapterForDestinationAccount(account)
-		if adapter == nil {
-			return nil, huma.Error400BadRequest("provider is not configured")
-		}
-		if input.Source == "threads_locations" && strings.TrimSpace(input.Search) == "" {
-			return &PublishingOptionsOutput{}, nil
-		}
-		if requiredScope := publishingOptionsRequiredScope(account.Platform, input.Source); requiredScope != "" && !accountHasGrantedScope(account, requiredScope) {
-			return nil, huma.Error403Forbidden("Reconnect this Threads account to grant threads_location_tagging and enable location search")
-		}
-		if h.tokenSource == nil {
-			return nil, huma.Error502BadGateway("provider access token service is unavailable")
-		}
-		accessToken, err := h.tokenSource.GetValidAccessToken(ctx, account.ID)
-		if err != nil {
-			return nil, huma.Error502BadGateway("failed to authorize provider options")
-		}
-		limit := publishingOptionsPageLimit(input.Limit)
-
-		var page platform.PublishingOptionsPage
-		if searchProvider, ok := adapter.(platform.PublishingOptionsProvider); ok {
-			page, err = searchProvider.SearchPublishingOptions(ctx, accessToken, platform.PublishingOptionsInput{
-				Source:     input.Source,
-				Search:     input.Search,
-				Locale:     input.Locale,
-				RegionCode: input.Region,
-				Cursor:     input.Cursor,
-				Context:    map[string]string{"value": input.Context},
-				Limit:      limit,
-			})
-		} else if broadProvider, ok := adapter.(platform.DestinationOptionsProvider); ok {
-			var groups map[string][]platform.DestinationOption
-			groups, err = broadProvider.ListDestinationOptions(ctx, accessToken, platform.DestinationOptionsInput{
-				RegionCode: input.Region,
-				Language:   localeLanguage(input.Locale),
-			})
-			if err == nil {
-				page = paginatePublishingOptions(groups[input.Source], input.Search, input.Cursor, limit)
+		optionContext := map[string]string{"value": input.Context}
+		if input.Source == platform.InstagramProfessionalAccounts {
+			if err := requireExternalAccountGrants(ctx, h.db, account.WorkspaceID, []string{account.ID}); err != nil {
+				return nil, err
 			}
-		} else {
-			return nil, huma.Error400BadRequest("provider does not expose account-specific publishing options")
+			if !canDiscoverInstagramAccounts(account) {
+				return nil, huma.Error403Forbidden("Instagram account lookup requires Facebook or Unified Login with Instagram insights access")
+			}
+			if strings.TrimSpace(input.Search) == "" {
+				return &PublishingOptionsOutput{}, nil
+			}
+			optionContext["instagram_user_id"] = account.AccountID
 		}
-		if err != nil {
-			log.Printf("failed to load provider publishing options account=%s provider=%s source=%s: %v", account.ID, account.Platform, input.Source, err)
-			return nil, huma.Error502BadGateway("failed to load provider publishing options")
-		}
-		output := &PublishingOptionsOutput{}
-		output.Body.Options = page.Options
-		output.Body.NextCursor = page.NextCursor
-		return output, nil
+		return h.searchPublishingOptions(ctx, account, input, optionContext)
 	})
+}
+
+func (h *DestinationOptionsHandler) searchPublishingOptions(ctx context.Context, account models.SocialAccount, input *PublishingOptionsInput, optionContext map[string]string) (*PublishingOptionsOutput, error) {
+	if account.Platform == "telegram" {
+		return h.telegramPublishingOptions(ctx, account, input)
+	}
+	if account.PublishingConnectionID != "" {
+		return h.connectionPublishingOptions(ctx, account, input)
+	}
+	adapter := h.adapterForDestinationAccount(account)
+	if adapter == nil {
+		return nil, huma.Error400BadRequest("provider is not configured")
+	}
+	if input.Source == "threads_locations" && strings.TrimSpace(input.Search) == "" {
+		return &PublishingOptionsOutput{}, nil
+	}
+	if requiredScope := publishingOptionsRequiredScope(account.Platform, input.Source); requiredScope != "" && !accountHasGrantedScope(account, requiredScope) {
+		return nil, huma.Error403Forbidden("Reconnect this Threads account to grant threads_location_tagging and enable location search")
+	}
+	if h.tokenSource == nil {
+		return nil, huma.Error502BadGateway("provider access token service is unavailable")
+	}
+	accessToken, err := h.tokenSource.GetValidAccessToken(ctx, account.ID)
+	if err != nil {
+		return nil, huma.Error502BadGateway("failed to authorize provider options")
+	}
+	limit := publishingOptionsPageLimit(input.Limit)
+
+	var page platform.PublishingOptionsPage
+	if searchProvider, ok := adapter.(platform.PublishingOptionsProvider); ok {
+		page, err = searchProvider.SearchPublishingOptions(ctx, accessToken, platform.PublishingOptionsInput{
+			Source:     input.Source,
+			Search:     input.Search,
+			Locale:     input.Locale,
+			RegionCode: input.Region,
+			Cursor:     input.Cursor,
+			Context:    optionContext,
+			Limit:      limit,
+		})
+	} else if broadProvider, ok := adapter.(platform.DestinationOptionsProvider); ok {
+		var groups map[string][]platform.DestinationOption
+		groups, err = broadProvider.ListDestinationOptions(ctx, accessToken, platform.DestinationOptionsInput{
+			RegionCode: input.Region,
+			Language:   localeLanguage(input.Locale),
+		})
+		if err == nil {
+			page = paginatePublishingOptions(groups[input.Source], input.Search, input.Cursor, limit)
+		}
+	} else {
+		return nil, huma.Error400BadRequest("provider does not expose account-specific publishing options")
+	}
+	if err != nil {
+		return nil, publishingOptionsError(account, input.Source, err)
+	}
+	output := &PublishingOptionsOutput{}
+	output.Body.Options = page.Options
+	output.Body.NextCursor = page.NextCursor
+	return output, nil
+}
+
+func publishingOptionsError(account models.SocialAccount, source string, err error) error {
+	var upstream *platform.HTTPError
+	if source == platform.InstagramProfessionalAccounts && errors.As(err, &upstream) {
+		switch upstream.StatusCode {
+		case http.StatusUnauthorized, http.StatusForbidden:
+			return huma.Error403Forbidden("Instagram has not granted account lookup access")
+		case http.StatusTooManyRequests:
+			return huma.Error429TooManyRequests("Instagram account lookup is temporarily rate limited. Try again later")
+		}
+	}
+	log.Printf("failed to load provider publishing options account=%s provider=%s source=%s: %v", account.ID, account.Platform, source, err)
+	return huma.Error502BadGateway("failed to load provider publishing options")
 }
 
 func (h *DestinationOptionsHandler) telegramPublishingOptions(ctx context.Context, account models.SocialAccount, input *PublishingOptionsInput) (*PublishingOptionsOutput, error) {

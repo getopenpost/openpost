@@ -3005,6 +3005,8 @@
 	"compose_setting_blocked": "Not available with the current settings.",
 	"compose_notice_for_account": "{account}:",
 	"compose_tags_placeholder": "Type a tag, then press Enter",
+	"compose_instagram_lookup_placeholder": "Enter an exact Instagram username",
+	"compose_instagram_lookup_empty": "No professional account found. Press Enter to add the username.",
 	"interaction_tag_added": "Added {tag}",
 	"interaction_tag_duplicate": "{tag} is already added",
 	"interaction_tag_armed": "Press Backspace again to remove {tag}",

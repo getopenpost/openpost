@@ -11,9 +11,7 @@ import type {
   WaitOptions,
 } from "../types.js";
 import { OpenPostError } from "../errors.js";
-import { resolveWaitOptions } from "../wait.js";
-
-const TERMINAL_STATUSES = new Set(["published", "failed"]);
+import { waitForPost } from "../wait.js";
 
 function encodeId(id: string): string {
   return encodeURIComponent(id);
@@ -228,20 +226,6 @@ export class Posts {
    * @see {@link https://openpo.st/docs/automate/sdk/posts#read-the-outcome}
    */
   async wait(id: string, options: WaitOptions = {}): Promise<Post> {
-    const { timeoutMs, intervalMs } = resolveWaitOptions(options);
-    const deadline = Date.now() + timeoutMs;
-    for (;;) {
-      const post = await this.get(id);
-      if (TERMINAL_STATUSES.has(post.status)) return post;
-      if (Date.now() >= deadline) {
-        throw new OpenPostError(`Timed out waiting for post ${id} (still ${post.status})`, {
-          code: "timeout",
-          details: { status: post.status },
-        });
-      }
-      await new Promise((resolve) =>
-        setTimeout(resolve, Math.min(intervalMs, deadline - Date.now())),
-      );
-    }
+    return waitForPost(id, () => this.get(id), options);
   }
 }

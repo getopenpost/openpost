@@ -321,6 +321,7 @@
 			{/if}
 			{#if includesYouTube}
 				<p class="text-xs leading-5 text-muted-foreground">
+					{m.analytics_youtube_separate()}
 					{m.analytics_export_youtube_retention()}
 					<a
 						href="https://openpo.st/terms#youtube-data-exports"

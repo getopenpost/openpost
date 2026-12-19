@@ -192,41 +192,38 @@ func (y *YouTubeAdapter) FetchContentAnalytics(ctx context.Context, accessToken 
 	if len(ids) == 0 {
 		return nil, NewAnalyticsError(AnalyticsStatusNotFound, "missing_external_id")
 	}
-	total := AnalyticsValues{}
-	found := 0
-	for start := 0; start < len(ids); start += 50 {
-		end := min(start+50, len(ids))
-		query := url.Values{
-			"part": {"statistics"},
-			"id":   {strings.Join(ids[start:end], ",")},
-		}
-		body, err := DoRequest(ctx, http.MethodGet, youtubeAPIBaseURL+"/videos?"+query.Encode(), nil, bearerHeaders(accessToken))
-		if err != nil {
-			return nil, fmt.Errorf("youtube content analytics: %w", err)
-		}
-		var response struct {
-			Items []struct {
-				Statistics struct {
-					ViewCount    string `json:"viewCount"`
-					LikeCount    string `json:"likeCount"`
-					CommentCount string `json:"commentCount"`
-				} `json:"statistics"`
-			} `json:"items"`
-		}
-		if err := json.Unmarshal(body, &response); err != nil {
-			return nil, fmt.Errorf("decoding youtube content analytics: %w", err)
-		}
-		found += len(response.Items)
-		for _, video := range response.Items {
-			addStringMetric(total, MetricViews, video.Statistics.ViewCount)
-			addStringMetric(total, MetricLikes, video.Statistics.LikeCount)
-			addStringMetric(total, MetricComments, video.Statistics.CommentCount)
-		}
+	if len(ids) != 1 || strings.Contains(ids[0], ",") {
+		return nil, NewAnalyticsError(AnalyticsStatusUnsupported, "youtube_single_video_required")
 	}
-	if found == 0 {
+	query := url.Values{
+		"part": {"statistics"},
+		"id":   {ids[0]},
+	}
+	body, err := DoRequest(ctx, http.MethodGet, youtubeAPIBaseURL+"/videos?"+query.Encode(), nil, bearerHeaders(accessToken))
+	if err != nil {
+		return nil, fmt.Errorf("youtube content analytics: %w", err)
+	}
+	var response struct {
+		Items []struct {
+			Statistics struct {
+				ViewCount    string `json:"viewCount"`
+				LikeCount    string `json:"likeCount"`
+				CommentCount string `json:"commentCount"`
+			} `json:"statistics"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(body, &response); err != nil {
+		return nil, fmt.Errorf("decoding youtube content analytics: %w", err)
+	}
+	if len(response.Items) != 1 {
 		return nil, NewAnalyticsError(AnalyticsStatusNotFound, "content_not_found")
 	}
-	return total, nil
+	stats := response.Items[0].Statistics
+	values := AnalyticsValues{}
+	addStringMetric(values, MetricViews, stats.ViewCount)
+	addStringMetric(values, MetricLikes, stats.LikeCount)
+	addStringMetric(values, MetricComments, stats.CommentCount)
+	return values, nil
 }
 
 func (y *YouTubeAdapter) FetchAccountAnalyticsMeasurements(ctx context.Context, accessToken string, input AccountAnalyticsRequest) (AnalyticsMeasurements, error) {

@@ -60,7 +60,7 @@ WITH daily AS (
 	SELECT DISTINCT ON (s.rendition_id, local_day) s.*, local_day
 	FROM analytics_rendition_snapshots AS s
 	CROSS JOIN LATERAL (SELECT (s.captured_at AT TIME ZONE ?tz)::date AS local_day) AS d
-	WHERE s.workspace_id = ?workspace AND s.captured_at >= ?start AND s.captured_at < ?end
+	WHERE s.workspace_id = ?workspace AND s.platform <> 'youtube' AND s.captured_at >= ?start AND s.captured_at < ?end
 		AND (cardinality(?accounts::text[]) = 0 OR s.social_account_id = ANY(?accounts::text[]))
 	ORDER BY s.rendition_id, local_day, s.captured_at DESC, s.id DESC
 ), baseline AS (

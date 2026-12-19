@@ -15,7 +15,7 @@ for (const { name, viewport, width } of [
 	{ name: 'narrow-card', viewport: [1280, 900], width: 275 },
 	{ name: 'phone-320', viewport: [320, 900], width: 288 }
 ] as const) {
-	it(`ranks every network by one measure without sideways scroll (${name})`, async () => {
+	it(`ranks comparable networks without sideways scroll (${name})`, async () => {
 		await page.viewport(viewport[0], viewport[1]);
 		const screen = await render(Fixture, { width });
 		const root = screen.getByTestId('analytics-network-profile').element();
@@ -30,7 +30,6 @@ for (const { name, viewport, width } of [
 			'X 390',
 			'Mastodon 140',
 			'TikTok 0',
-			'YouTube Not measured',
 			'Instagram Not measured'
 		]);
 		await page.screenshot({
@@ -42,6 +41,8 @@ for (const { name, viewport, width } of [
 			await page.elementLocator(root.querySelector('[aria-label="Sort by"]')!).click();
 			await page.getByRole('option', { name: label }).click();
 		};
+		await pick('Followers');
+		await expect.poll(() => rowsText(root).join(' ')).not.toContain('YouTube');
 		await pick('Follower growth');
 		await expect.poll(() => rowsText(root)[0]).toBe('LinkedIn +750');
 		expect(rowsText(root).slice(-2)).toEqual(['X −12', 'Instagram Not measured']);
@@ -59,7 +60,6 @@ for (const { name, viewport, width } of [
 				'X 1.8%',
 				'Threads 1.1%',
 				'LinkedIn 1.1%',
-				'YouTube Not measured',
 				'TikTok Not measured',
 				'Instagram Not measured'
 			]);

@@ -1,4 +1,5 @@
 {
+	"analytics_youtube_separate": "YouTube reports figures for each channel and video. OpenPost excludes them from totals, trends and rankings.",
 	"analytics_export_youtube_retention": "YouTube API data in downloads must be refreshed or deleted within 30 days of its last fetch from YouTube, even if copied or shared.",
 	"analytics_export_youtube_terms": "YouTube export terms",
 	"common_not_specified": "Not specified",

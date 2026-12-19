@@ -40,11 +40,15 @@
 		}
 	}
 
+	function rankValue(item: Performance) {
+		return item.platform === 'youtube' ? null : measured(item, sort);
+	}
+
 	// Unmeasured accounts sort last instead of counting as zero.
 	const rows = $derived(
 		items.toSorted((left, right) => {
-			const a = measured(left, sort);
-			const b = measured(right, sort);
+			const a = rankValue(left);
+			const b = rankValue(right);
 			if (a === null || b === null) return a === null ? (b === null ? 0 : 1) : -1;
 			return b - a;
 		})
@@ -52,10 +56,10 @@
 	const leaderID = $derived.by(() => {
 		const first = rows[0];
 		const second = rows[1];
-		const top = first ? measured(first, sort) : null;
+		const top = first ? rankValue(first) : null;
 		if (!first || top === null || top <= 0) return '';
-		const next = second ? measured(second, sort) : null;
-		return next !== null && next === top ? '' : first.account_id;
+		const next = second ? rankValue(second) : null;
+		return next !== null && top > next ? first.account_id : '';
 	});
 
 	const columns = $derived<{ key: AccountPerformanceSort; label: string }[]>([

@@ -269,7 +269,7 @@ func exportFetchedAt(at time.Time) any {
 }
 
 func exportEngagement(item ContentOverview) any {
-	if item.MetricAvailability != "available" {
+	if item.Platform == "youtube" || item.MetricAvailability != "available" {
 		return nil
 	}
 	var total int64
@@ -341,6 +341,9 @@ func exportGroupedTable(content []ContentOverview, metrics []string, groupBy str
 		}
 		bucket.posts++
 		bucket.includeFetchedAt(item.CollectedAt)
+		if item.Platform == "youtube" {
+			continue
+		}
 		if engagement, ok := exportEngagement(item).(int64); ok {
 			bucket.engagement += engagement
 			bucket.measuredEng = true

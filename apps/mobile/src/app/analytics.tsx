@@ -166,6 +166,12 @@ function AnalyticsDashboard() {
         {overview ? (
           <>
             {actionError ? <BodyText accessibilityRole="alert">{actionError}</BodyText> : null}
+            {overview.performance?.some((account) => account.platform === "youtube") ? (
+              <BodyText>
+                YouTube reports figures for each channel and video. OpenPost excludes them from
+                totals, trends and rankings.
+              </BodyText>
+            ) : null}
             <AnalyticsTrends
               overview={overview}
               trend={trend}

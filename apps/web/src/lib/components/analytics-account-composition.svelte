@@ -23,6 +23,7 @@
 	const slices = $derived.by((): Slice[] => {
 		const byNetwork = new Map<string, { followers: number; accounts: number }>();
 		for (const account of accounts) {
+			if (account.platform === 'youtube') continue;
 			const followers = account.metrics.followers;
 			if (!Number.isFinite(followers) || followers <= 0) continue;
 			const current = byNetwork.get(account.platform) ?? { followers: 0, accounts: 0 };

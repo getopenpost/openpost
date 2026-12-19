@@ -34,6 +34,7 @@
 	const networks = $derived.by(() => {
 		const byPlatform = new Map<string, Totals>();
 		for (const item of items) {
+			if (item.platform === 'youtube') continue;
 			const current = byPlatform.get(item.platform) ?? {
 				platform: item.platform,
 				visibility: null,
@@ -143,7 +144,6 @@
 			{#each rows as row (row.platform)}
 				<li class="flex flex-col gap-1.5 border-t border-border/60 py-2.5 first:border-t-0">
 					<div class="flex min-w-0 items-center gap-2 text-sm">
-						<!-- YouTube has no glyph; the fixed slot keeps every name aligned. -->
 						<span class="flex size-3.5 shrink-0 items-center justify-center" aria-hidden="true">
 							<PlatformIcon platform={row.platform} class="size-3.5" />
 						</span>

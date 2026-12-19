@@ -216,9 +216,11 @@ type MessageReceivedFacts struct {
 }
 
 func NewMessageReceivedOutcome(facts MessageReceivedFacts) (Outcome, error) {
+	// Provider message IDs are unique only within a conversation.
+	eventID := strings.TrimSpace(facts.ConversationID) + ":" + strings.TrimSpace(facts.MessageID)
 	return newOutcome(semanticOutcome{
 		recipientID: facts.RecipientUserID, workspaceID: facts.WorkspaceID,
-		topic: TypeNewMessage, eventID: facts.MessageID,
+		topic: TypeNewMessage, eventID: eventID,
 		payload: map[string]any{"conversation_id": facts.ConversationID, "message_id": facts.MessageID, "provider": facts.Provider, "sender_name": facts.SenderName},
 	})
 }

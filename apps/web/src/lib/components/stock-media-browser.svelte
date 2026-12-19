@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, untrack } from 'svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import { Input } from '@openpost/ui/components/input';
@@ -165,8 +165,8 @@
 		loading = true;
 		error = '';
 		try {
-			if (accept === 'video') kind = 'video';
 			providers = await services.listProviders();
+			kind = stockMediaKindsForProviders(providers, accept)[0] ?? 'photo';
 			provider = providers.find((item) => supportsKind(item, kind))?.key ?? '';
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : m.stock_media_unavailable();
@@ -194,58 +194,65 @@
 	}
 
 	function changeProvider(value: string): void {
-		closePreview();
 		provider = value;
 		resetFilters();
-		results = [];
-		searched = false;
 	}
 
 	function changeKind(value: string): void {
-		closePreview();
 		kind = value === 'video' ? 'video' : 'photo';
 		if (!currentProvider || !supportsKind(currentProvider, kind)) {
 			provider = providers.find((item) => supportsKind(item, kind))?.key ?? '';
 		}
 		resetFilters();
-		results = [];
-		searched = false;
 	}
+
+	const criteria = $derived<StockMediaSearchInput>({
+		provider,
+		query: query.trim(),
+		kind,
+		orientation: filterValue('orientation', orientation),
+		size: filterValue('size', size),
+		color: filterValue('color', color),
+		locale: filterValue('locale', locale),
+		order: filterValue('order', order),
+		contentFilter: filterValue('content_filter', contentFilter),
+		collections: filterValue('collections', collections.trim()),
+		category: filterValue('category', category),
+		mediaSubtype: filterValue('media_subtype', mediaSubtype),
+		editorsChoice: availableFilters.has('editors_choice') ? editorsChoice : undefined,
+		minWidth: availableFilters.has('min_dimensions') ? positiveNumber(minWidth) : undefined,
+		minHeight: availableFilters.has('min_dimensions') ? positiveNumber(minHeight) : undefined
+	});
+
+	$effect(() => {
+		if (!criteria.provider) return;
+		untrack(closePreview);
+		results = [];
+		searching = false;
+		searched = false;
+		error = '';
+	});
 
 	async function search(reset = true): Promise<void> {
 		if (!query.trim() || !provider || searching) return;
 		closePreview();
 		searching = true;
 		error = '';
-		searched = true;
+		const input = criteria;
 		const requestedPage = reset ? 1 : page + 1;
 		try {
-			const response = await services.search({
-				provider,
-				query: query.trim(),
-				kind,
-				orientation: filterValue('orientation', orientation),
-				size: filterValue('size', size),
-				color: filterValue('color', color),
-				locale: filterValue('locale', locale),
-				order: filterValue('order', order),
-				contentFilter: filterValue('content_filter', contentFilter),
-				collections: filterValue('collections', collections.trim()),
-				category: filterValue('category', category),
-				mediaSubtype: filterValue('media_subtype', mediaSubtype),
-				editorsChoice: availableFilters.has('editors_choice') ? editorsChoice : undefined,
-				minWidth: availableFilters.has('min_dimensions') ? positiveNumber(minWidth) : undefined,
-				minHeight: availableFilters.has('min_dimensions') ? positiveNumber(minHeight) : undefined,
-				page: requestedPage
-			});
+			const response = await services.search({ ...input, page: requestedPage });
+			if (criteria !== input) return;
+			searched = true;
 			results = reset ? (response.items ?? []) : [...results, ...(response.items ?? [])];
 			page = response.page;
 			hasMore = response.has_more;
 			total = response.total;
 		} catch (cause) {
+			if (criteria !== input) return;
 			error = cause instanceof Error ? cause.message : m.stock_media_search_failed();
 		} finally {
-			searching = false;
+			if (criteria === input) searching = false;
 		}
 	}
 
@@ -347,7 +354,7 @@
 			<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
 			{m.common_loading()}
 		</div>
-	{:else if providers.length === 0}
+	{:else if kindOptions.length === 0}
 		{#if !error}
 			<EmptyState
 				themeIconRole="image"
@@ -758,7 +765,12 @@
 					</Button>
 				</div>
 			{/if}
-		{:else if searched && !searching}
+		{:else if searching}
+			<div class="flex items-center gap-2 py-6 text-sm text-muted-foreground" role="status">
+				<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
+				{m.common_loading()}
+			</div>
+		{:else if searched && !error}
 			<EmptyState
 				themeIconRole="search"
 				title={m.video_editor_no_results()}
@@ -766,7 +778,7 @@
 				size="sm"
 				headingLevel={3}
 			/>
-		{:else}
+		{:else if !error}
 			<EmptyState
 				themeIconRole="search"
 				title={emptyMessage}

@@ -29,6 +29,55 @@ test.setTimeout(90000);
 test("analytics-share", async ({ page, request }) => analyticsShare(page, request, record));
 test("repeat-post", async ({ page, request }) => repeatPostDemo(page, request, record));
 
+test("media-filters", async ({ page, request }) => {
+  const { token } = await registerUser(request, "iris@studio.example");
+  const workspace = await createWorkspace(request, token, "Studio");
+  await authenticatePage(page, token);
+  const samples = [
+    ["brand/features/source/ideas.webp", "kit-idea.webp"],
+    ["social/openpost/posts/media-studio-landscape.png", "kit-studio.png"],
+    ["brand/features/source/grow.webp", "kit-grow.webp"],
+    ["social/openpost/posts/publish-everywhere-portrait.png", "kit-poster.png"],
+    ["brand/features/source/media.webp", "kit-art.webp"],
+    ["social/openpost/posts/one-workspace-landscape.png", "kit-team.png"],
+  ] as const;
+  for (const [source, name] of samples) {
+    const upload = await request.post("/api/v1/media/upload", {
+      headers: { Authorization: `Bearer ${token}` },
+      multipart: {
+        workspace_id: workspace.id,
+        file: {
+          name,
+          mimeType: name.endsWith(".webp") ? "image/webp" : "image/png",
+          buffer: await readFile(new URL(`../../assets/${source}`, import.meta.url)),
+        },
+      },
+    });
+    expect(upload.ok(), await upload.text()).toBeTruthy();
+  }
+  await page.goto("/media");
+  await page.getByRole("button", { name: "Toggle sidebar", exact: true }).press("Enter");
+  const search = page.getByLabel("Search media", { exact: true });
+  await search.fill("kit");
+  await expect(page.getByText("kit-team.png")).toBeVisible();
+  await page.waitForFunction(() => Array.from(document.images).every((image) => image.complete));
+  await record(page, async () => {
+    await page.getByRole("button", { name: "View options" }).click();
+    await page.waitForTimeout(900);
+    await page.getByRole("menuitem", { name: "More filters" }).click();
+    await page.waitForTimeout(900);
+    await page.getByLabel("Aspect ratio", { exact: true }).click();
+    await page.waitForTimeout(800);
+    await page.getByRole("option", { name: "Square" }).click();
+    await page.waitForTimeout(900);
+    await page.getByRole("button", { name: "Apply filters" }).click();
+    await expect(page.getByText("kit-team.png")).toHaveCount(0);
+    await page.mouse.move(790, 710);
+  });
+  await expect(search).toHaveValue("kit");
+  await expect(page.getByText("kit-art.webp")).toBeVisible();
+});
+
 test("client-connection", async ({ page, request }) => {
   const { open, dialog } = await openClientLinks(page, request);
   await record(page, async () => {
@@ -48,7 +97,8 @@ test("client-connection", async ({ page, request }) => {
   await expect(dialog.getByRole("button", { name: "Revoke link" })).toBeVisible();
 });
 
-test.afterEach(({}, result) => {
+test.afterEach(() => {
+  const result = test.info();
   if (result.status === "passed") {
     execFileSync(process.execPath, ["scripts/encode-changelog.mjs", result.title], {
       stdio: "inherit",

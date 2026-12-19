@@ -1384,7 +1384,11 @@ func youtubeAPIError(response *youtubeHTTPResponse) error {
 		return nil
 	}
 	err := NewHTTPError(response.statusCode, response.header, response.body)
-	if (response.statusCode == http.StatusTooManyRequests || response.statusCode == http.StatusForbidden) && youtubeDailyUploadQuota(response.body) {
+	if response.statusCode == http.StatusBadRequest && youtubeErrorReason(response.body) == "uploadLimitExceeded" {
+		providerErr := err.(*HTTPError)
+		providerErr.Code = "uploadLimitExceeded"
+		providerErr.RetryAfter = 0
+	} else if (response.statusCode == http.StatusTooManyRequests || response.statusCode == http.StatusForbidden) && youtubeDailyUploadQuota(response.body) {
 		providerErr := err.(*HTTPError)
 		providerErr.Code = "youtube:daily_upload_quota_exceeded"
 		providerErr.RetryAfter = 0

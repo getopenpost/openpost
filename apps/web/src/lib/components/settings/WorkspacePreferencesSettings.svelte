@@ -73,7 +73,7 @@
 
 	async function saveSettings() {
 		nameTouched = true;
-		if (nameError || saving) return;
+		if (!isAdmin || nameError || saving) return;
 		saving = true;
 		try {
 			const settings: Partial<typeof workspaceCtx.settings> = {
@@ -161,28 +161,30 @@
 		<InlineNotice tone="info" message={m.settings_workspace_admin_only()} />
 	{/if}
 	<!-- A disabled fieldset makes every control read-only for non-admins. -->
-	<fieldset disabled={!isAdmin} class="m-0 min-w-0 space-y-10 border-0 p-0">
-		<section id="workspace" class="scroll-mt-24 space-y-6">
-			<div class="flex flex-wrap items-center gap-4">
-				<Avatar.Root class="size-16 rounded-lg">
+	<fieldset disabled={!isAdmin} class="m-0 min-w-0 space-y-8 border-0 p-0">
+		<section id="workspace" class="scroll-mt-24 space-y-5">
+			<div class="flex items-center gap-3 sm:gap-4">
+				<Avatar.Root class="size-16">
 					{#if workspaceCtx.settings.avatar_url}
 						<Avatar.Image
 							src={getAuthenticatedMediaURL(workspaceCtx.settings.avatar_url)}
 							alt={workspaceCtx.currentWorkspace?.name || m.settings_workspace()}
-							class="object-cover"
 						/>
 					{/if}
-					<Avatar.Fallback class="rounded-lg bg-muted text-lg font-semibold text-muted-foreground">
+					<Avatar.Fallback class="text-lg font-semibold">
 						{(workspaceCtx.settings.name.trim()[0] ?? 'W').toUpperCase()}
 					</Avatar.Fallback>
 				</Avatar.Root>
-				<div class="flex flex-col gap-2">
-					<p class="text-sm font-medium">
-						{m.settings_workspace_image_url()}
-						<span class="font-normal text-muted-foreground">({m.common_optional()})</span>
-					</p>
+				<div class="min-w-0 flex-1 space-y-2">
+					<p class="text-xs font-medium">{m.settings_workspace_image_url()}</p>
 					<div class="flex flex-wrap gap-2">
-						<Button type="button" variant="outline" onclick={() => (imagePickerOpen = true)}>
+						<Button
+							type="button"
+							variant="outline"
+							multiline
+							class="min-h-9 max-w-full py-1.5"
+							onclick={() => (imagePickerOpen = true)}
+						>
 							<ThemeIcon role="image" class="size-4" />
 							{m.settings_change_workspace_image()}
 						</Button>
@@ -190,16 +192,17 @@
 							<Button
 								type="button"
 								variant="ghost"
-								class="text-destructive hover:text-destructive"
+								class="px-2 text-destructive hover:text-destructive"
 								onclick={() => (workspaceCtx.settings.avatar_url = '')}
 							>
-								<ThemeIcon role="delete" class="size-4" />{m.common_remove()}
+								<ThemeIcon role="delete" class="size-4" />
+								<span class="sr-only sm:not-sr-only">{m.common_remove()}</span>
 							</Button>
 						{/if}
 					</div>
 				</div>
 			</div>
-			<div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+			<div class="grid gap-4 sm:grid-cols-2">
 				<FormField
 					id="workspace-name-input"
 					label={m.common_workspace_name()}
@@ -220,26 +223,26 @@
 				</FormField>
 				<div class="space-y-2">
 					<Label for="workspace-color">{m.settings_workspace_color()}</Label>
-					<div class="[&>button]:min-h-11 [&>button]:w-full">
-						<ColorPicker
-							id="workspace-color"
-							label={m.settings_workspace_color()}
-							value={workspaceCtx.settings.color}
-							{brandColors}
-							onChange={(color) => (workspaceCtx.settings.color = color)}
-						/>
-					</div>
+					<ColorPicker
+						id="workspace-color"
+						label={m.settings_workspace_color()}
+						value={workspaceCtx.settings.color}
+						disabled={!isAdmin}
+						{brandColors}
+						onChange={(color) => (workspaceCtx.settings.color = color)}
+					/>
 				</div>
 			</div>
 		</section>
 
 		<section id="date-time" class="scroll-mt-24 space-y-4">
 			<SectionHeader title={m.common_date_and_time()} />
-			<div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+			<div class="grid gap-4 sm:grid-cols-2">
 				<div class="space-y-2">
 					<Label for="timezone-select">{m.common_timezone()}</Label>
 					<TimezoneSelect
 						id="timezone-select"
+						triggerClass="min-h-fit w-full text-start whitespace-normal"
 						bind:value={workspaceCtx.settings.timezone}
 						disabled={!isAdmin}
 					/>
@@ -248,6 +251,7 @@
 					<Label for="week-start-select">{m.settings_week_starts()}</Label>
 					<Select.Root
 						type="single"
+						disabled={!isAdmin}
 						value={String(workspaceCtx.settings.week_start)}
 						onValueChange={(value) => (workspaceCtx.settings.week_start = Number(value))}
 					>
@@ -263,46 +267,43 @@
 			</div>
 		</section>
 
-		<section id="link-domains" class="flex scroll-mt-24 items-center justify-between gap-3">
-			<SectionHeader title={m.links_domains()} />
-			<Button variant="outline" size="sm" href={resolveAppPath('/analytics/links?domains')}>
-				{m.links_manage()}
-			</Button>
-		</section>
-
 		{#if isAdmin && (workspaceCtx.currentWorkspace?.client_reviews_enabled || workspaceCtx.savedSettings.require_client_review || workspaceCtx.savedSettings.approver_review_only)}
 			<section id="client-review" class="scroll-mt-24 space-y-4">
 				<SectionHeader title={m.common_client_review()} />
-				<div class="flex items-start gap-3">
-					<Checkbox
-						id="require-client-review"
-						bind:checked={workspaceCtx.settings.require_client_review}
-						aria-describedby="require-client-review-description"
-					/>
-					<div class="min-w-0 flex-1">
-						<Label for="require-client-review" class="font-medium"
-							>{m.settings_require_client_review()}</Label
-						>
-						<p id="require-client-review-description" class="mt-1 text-sm text-muted-foreground">
-							{m.settings_require_client_review_description()}
-						</p>
+				{#snippet reviewOption(
+					field: 'require_client_review' | 'approver_review_only',
+					id: string,
+					title: string,
+					description: string
+				)}
+					<div class="flex max-w-2xl items-start gap-3">
+						<Checkbox
+							{id}
+							class="mt-0.5"
+							bind:checked={workspaceCtx.settings[field]}
+							aria-labelledby={`${id}-label`}
+							aria-describedby={`${id}-description`}
+						/>
+						<Label for={id} class="block min-w-0 flex-1 cursor-pointer text-sm leading-5">
+							<span id={`${id}-label`}>{title}</span>
+							<span id={`${id}-description`} class="mt-1 block font-normal text-muted-foreground">
+								{description}
+							</span>
+						</Label>
 					</div>
-				</div>
-				<div class="flex items-start gap-3">
-					<Checkbox
-						id="approver-review-only"
-						bind:checked={workspaceCtx.settings.approver_review_only}
-						aria-describedby="approver-review-only-description"
-					/>
-					<div class="min-w-0 flex-1">
-						<Label for="approver-review-only" class="font-medium"
-							>{m.settings_approver_review_only()}</Label
-						>
-						<p id="approver-review-only-description" class="mt-1 text-sm text-muted-foreground">
-							{m.settings_approver_review_only_description()}
-						</p>
-					</div>
-				</div>
+				{/snippet}
+				{@render reviewOption(
+					'require_client_review',
+					'require-client-review',
+					m.settings_require_client_review(),
+					m.settings_require_client_review_description()
+				)}
+				{@render reviewOption(
+					'approver_review_only',
+					'approver-review-only',
+					m.settings_approver_review_only(),
+					m.settings_approver_review_only_description()
+				)}
 			</section>
 		{/if}
 	</fieldset>
@@ -318,6 +319,22 @@
 	{/if}
 </form>
 
+<section
+	id="link-domains"
+	class="mt-8 flex scroll-mt-24 flex-wrap items-center justify-between gap-3"
+>
+	<div id="link-domains-title"><SectionHeader title={m.links_domains()} /></div>
+	<Button
+		id="manage-domains"
+		aria-labelledby="manage-domains link-domains-title"
+		variant="outline"
+		size="sm"
+		href={resolveAppPath('/analytics/links?domains')}
+	>
+		{m.links_manage()}
+	</Button>
+</section>
+
 {#if isAdmin}
 	{#if workspaceCtx.currentWorkspace}
 		{#key workspaceCtx.currentWorkspace.id}
@@ -326,7 +343,7 @@
 	{/if}
 	<section
 		id="workspace-danger"
-		class="mt-12 scroll-mt-24 space-y-3 border-t pt-8"
+		class="mt-10 scroll-mt-24 border-t pt-6 sm:pt-8"
 		aria-labelledby="workspace-danger-heading"
 	>
 		<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -337,6 +354,13 @@
 				<p class="mt-1 max-w-2xl text-sm text-muted-foreground">
 					{m.workspace_delete_description()}
 				</p>
+				{#if deletionBlockers.length > 0}
+					<ul id="workspace-delete-blockers" class="mt-2 space-y-1 text-sm font-medium">
+						{#each deletionBlockers as blocker (blocker)}
+							<li>{blocker}</li>
+						{/each}
+					</ul>
+				{/if}
 			</div>
 			<Button
 				variant="destructive"
@@ -348,12 +372,5 @@
 				{m.workspace_delete_confirm()}
 			</Button>
 		</div>
-		{#if deletionBlockers.length > 0}
-			<ul id="workspace-delete-blockers" class="space-y-1 text-sm text-muted-foreground">
-				{#each deletionBlockers as blocker (blocker)}
-					<li>{blocker}</li>
-				{/each}
-			</ul>
-		{/if}
 	</section>
 {/if}

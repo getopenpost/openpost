@@ -298,8 +298,12 @@
 </script>
 
 <div class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
-	<div class="flex min-h-9 items-center gap-2 border-b px-3 {onOpenLayers ? 'py-0' : 'py-1'}">
-		<h2 class="min-w-0 flex-1 text-sm font-medium text-foreground">
+	<div
+		class="flex min-h-9 items-center gap-2 border-b px-3 [@media(pointer:coarse)]:min-h-11 {onOpenLayers
+			? 'py-0'
+			: 'py-1'}"
+	>
+		<h2 class="min-w-0 flex-1 text-sm font-semibold text-foreground">
 			{colorWorkspace ? m.image_editor_color() : m.common_properties()}
 		</h2>
 		{#if colorWorkspace && onOpenLayers}
@@ -319,9 +323,9 @@
 		{:else if !layer}
 			<PageBackgroundEditor {onOpenMedia} />
 		{:else}
-			<div class="space-y-5">
+			<div class="space-y-3.5">
 				<div
-					class="flex flex-wrap items-center gap-0.5"
+					class="flex flex-wrap items-center gap-0.5 border-b pb-2.5"
 					role="toolbar"
 					aria-label={m.image_editor_align()}
 					data-testid="image-editor-align-row"
@@ -365,7 +369,7 @@
 					<TextContentProperties>
 						<div class="grid grid-cols-2 gap-2">
 							<label class="grid gap-1 text-xs">
-								<span>{m.brand_font_style()}</span>
+								<span class="font-medium text-muted-foreground">{m.brand_font_style()}</span>
 								<AppSelect
 									value={selectedTextStyle?.font_style ?? layer.text.font_style}
 									ariaLabel={m.brand_font_style()}
@@ -376,16 +380,17 @@
 										{ value: 'normal', label: m.image_editor_normal() },
 										{ value: 'italic', label: m.common_italic() }
 									]}
-									class="h-7 w-full"
+									class="w-full"
 								/>
 							</label>
 							<label class="grid gap-1 text-xs">
-								<span>{m.common_line_height()}</span>
+								<span class="font-medium text-muted-foreground">{m.common_line_height()}</span>
 								<Input
 									type="number"
 									min="0.5"
 									max="4"
 									step="0.05"
+									class="tabular-nums"
 									value={layer.text.line_height}
 									disabled={!editor.canEdit || layerLocked}
 									oninput={(event) =>
@@ -433,7 +438,8 @@
 							</Button>
 						</div>
 						<label class="grid gap-1 text-xs">
-							<span>{m.image_editor_text_wrapping()}</span>
+							<span class="font-medium text-muted-foreground">{m.image_editor_text_wrapping()}</span
+							>
 							<AppSelect
 								value={layer.text.wrap ?? 'word'}
 								ariaLabel={m.image_editor_text_wrapping()}
@@ -452,16 +458,17 @@
 										label: m.image_editor_wrap_characters()
 									}
 								]}
-								class="h-7 w-full"
+								class="w-full"
 							/>
 						</label>
 						<label class="grid gap-1 text-xs">
-							<span>{m.common_letter_spacing()}</span>
+							<span class="font-medium text-muted-foreground">{m.common_letter_spacing()}</span>
 							<Input
 								type="number"
 								min="-20"
 								max="100"
 								step="0.1"
+								class="tabular-nums"
 								value={layer.text.letter_spacing}
 								disabled={!editor.canEdit || layerLocked}
 								oninput={(event) =>
@@ -478,9 +485,9 @@
 							/>
 						</label>
 
-						<div class="space-y-2 rounded-md border p-2">
+						<div class="space-y-2.5 rounded-md border p-2.5">
 							<label class="grid gap-1 text-xs">
-								<span>{m.image_editor_text_curve()}</span>
+								<span class="font-medium text-muted-foreground">{m.image_editor_text_curve()}</span>
 								<AppSelect
 									value={layer.text.curve?.type ?? 'none'}
 									ariaLabel={m.image_editor_text_curve()}
@@ -497,7 +504,7 @@
 										{ value: 'circle', label: m.common_circle() },
 										{ value: 'ellipse', label: m.common_ellipse() }
 									]}
-									class="h-7 w-full"
+									class="w-full"
 								/>
 							</label>
 							{#if layer.text.curve && layer.text.curve.type !== 'none'}
@@ -545,7 +552,7 @@
 						</div>
 						<div class="grid grid-cols-2 gap-2">
 							<label class="grid gap-1 text-xs">
-								<span>{m.image_editor_highlight()}</span>
+								<span class="font-medium text-muted-foreground">{m.image_editor_highlight()}</span>
 								<ColorPicker
 									label={m.image_editor_highlight()}
 									value={layer.text.highlight_color?.slice(0, 7) || '#ffffff'}
@@ -560,7 +567,7 @@
 								/>
 							</label>
 							<label class="grid gap-1 text-xs">
-								<span>{m.common_stroke()}</span>
+								<span class="font-medium text-muted-foreground">{m.common_stroke()}</span>
 								<ColorPicker
 									label={m.common_stroke()}
 									value={layer.text.stroke_color?.slice(0, 7) || '#000000'}
@@ -576,12 +583,13 @@
 							</label>
 						</div>
 						<label class="grid gap-1 text-xs">
-							<span>{m.common_stroke_width()}</span>
+							<span class="font-medium text-muted-foreground">{m.common_stroke_width()}</span>
 							<Input
 								type="number"
 								min="0"
 								max="32"
 								step="0.5"
+								class="tabular-nums"
 								value={layer.text.stroke_width}
 								disabled={!editor.canEdit || layerLocked}
 								oninput={(event) =>
@@ -616,9 +624,9 @@
 					</TextContentProperties>
 				{/if}
 				{#if singleType && layer.type === 'shape' && layer.shape}
-					<section class="space-y-2 border-t pt-4">
+					<section class="space-y-3">
 						<label class="grid gap-1 text-xs">
-							<span>{m.image_editor_shape_kind()}</span>
+							<span class="font-medium text-muted-foreground">{m.image_editor_shape_kind()}</span>
 							<AppSelect
 								value={layer.shape.kind}
 								ariaLabel={m.image_editor_shape_kind()}
@@ -643,11 +651,31 @@
 									{ value: 'ellipse', label: m.common_ellipse() },
 									{ value: 'line', label: m.image_editor_line() }
 								]}
-								class="h-7 w-full"
+								class="w-full"
 							/>
 						</label>
-						<label class="grid gap-1 text-xs">
-							<span>{m.image_editor_fill()}</span>
+						<div class="grid gap-1 text-xs">
+							<div class="flex items-center justify-between gap-2">
+								<span class="font-medium text-muted-foreground">{m.image_editor_fill()}</span>
+								<Button
+									variant="ghost"
+									size="xs"
+									class="h-6 border px-2 text-xs {layer.shape.fill === '#00000000'
+										? 'border-primary/40 bg-primary/15 font-medium text-foreground'
+										: 'border-border text-muted-foreground'}"
+									aria-pressed={layer.shape.fill === '#00000000'}
+									disabled={!editor.canEdit || layerLocked || layer.shape.kind === 'line'}
+									onclick={() =>
+										editor.updateLayer(layer.id, {
+											shape: {
+												...layer.shape!,
+												fill: layer.shape!.fill === '#00000000' ? '#ffffff' : '#00000000'
+											}
+										})}
+								>
+									{m.image_editor_no_fill()}
+								</Button>
+							</div>
 							<ColorPicker
 								label={m.image_editor_fill()}
 								value={layer.shape.fill}
@@ -662,28 +690,30 @@
 									)}
 								onCommit={(value) => editor.rememberColor(value)}
 							/>
-						</label>
-						<Button
-							variant="ghost"
-							size="xs"
-							class="border {layer.shape.fill === '#00000000'
-								? 'border-primary/40 bg-primary/15 font-medium text-foreground'
-								: 'border-border text-muted-foreground'}"
-							aria-pressed={layer.shape.fill === '#00000000'}
-							disabled={!editor.canEdit || layerLocked || layer.shape.kind === 'line'}
-							onclick={() =>
-								editor.updateLayer(layer.id, {
-									shape: {
-										...layer.shape!,
-										fill: layer.shape!.fill === '#00000000' ? '#ffffff' : '#00000000'
-									}
-								})}
-						>
-							{m.image_editor_no_fill()}
-						</Button>
-						<div class="grid grid-cols-2 gap-2">
-							<label class="grid gap-1 text-xs">
-								<span>{m.common_stroke()}</span>
+						</div>
+						<div class="grid gap-1 text-xs">
+							<div class="flex items-center justify-between gap-2">
+								<span class="font-medium text-muted-foreground">{m.common_stroke()}</span>
+								<Button
+									variant="ghost"
+									size="xs"
+									class="h-6 border px-2 text-xs {layer.shape.stroke_width === 0
+										? 'border-primary/40 bg-primary/15 font-medium text-foreground'
+										: 'border-border text-muted-foreground'}"
+									aria-pressed={layer.shape.stroke_width === 0}
+									disabled={!editor.canEdit || layerLocked}
+									onclick={() =>
+										editor.updateLayer(layer.id, {
+											shape: {
+												...layer.shape!,
+												stroke_width: layer.shape!.stroke_width === 0 ? 2 : 0
+											}
+										})}
+								>
+									{m.image_editor_no_stroke()}
+								</Button>
+							</div>
+							<div class="grid grid-cols-[minmax(0,1fr)_5.5rem] items-end gap-2">
 								<ColorPicker
 									label={m.common_stroke()}
 									value={layer.shape.stroke}
@@ -696,13 +726,12 @@
 										})}
 									onCommit={(value) => editor.rememberColor(value)}
 								/>
-							</label>
-							<label class="grid gap-1 text-xs">
-								<span>{m.common_stroke_width()}</span>
 								<Input
 									type="number"
 									min="0"
 									max="64"
+									aria-label={m.common_stroke_width()}
+									class="tabular-nums"
 									value={layer.shape.stroke_width}
 									disabled={!editor.canEdit || layerLocked}
 									oninput={(event) =>
@@ -713,31 +742,14 @@
 											}
 										})}
 								/>
-							</label>
+							</div>
 						</div>
-						<Button
-							variant="ghost"
-							size="xs"
-							class="border {layer.shape.stroke_width === 0
-								? 'border-primary/40 bg-primary/15 font-medium text-foreground'
-								: 'border-border text-muted-foreground'}"
-							aria-pressed={layer.shape.stroke_width === 0}
-							disabled={!editor.canEdit || layerLocked}
-							onclick={() =>
-								editor.updateLayer(layer.id, {
-									shape: {
-										...layer.shape!,
-										stroke_width: layer.shape!.stroke_width === 0 ? 2 : 0
-									}
-								})}
-						>
-							{m.image_editor_no_stroke()}
-						</Button>
 						<label class="grid gap-1 text-xs">
-							<span>{m.common_corner_radius()}</span>
+							<span class="font-medium text-muted-foreground">{m.common_corner_radius()}</span>
 							<Input
 								type="number"
 								min="0"
+								class="tabular-nums"
 								value={layer.shape.radius}
 								disabled={!editor.canEdit ||
 									layerLocked ||
@@ -759,12 +771,12 @@
 				{/if}
 
 				{#if singleType && layer.type === 'image' && layer.image}
-					<section class="space-y-2 border-t pt-4">
-						<h3 class="text-xs font-medium text-muted-foreground">
+					<section class="space-y-3">
+						<h3 class="text-xs font-semibold text-foreground">
 							{m.common_image()}
 						</h3>
 						<label class="grid gap-1 text-xs">
-							<span>{m.image_editor_fit()}</span>
+							<span class="font-medium text-muted-foreground">{m.image_editor_fit()}</span>
 							<AppSelect
 								value={layer.image.fit}
 								ariaLabel={m.image_editor_fit()}
@@ -781,7 +793,7 @@
 									{ value: 'contain', label: m.image_editor_contain() },
 									{ value: 'stretch', label: m.image_editor_stretch() }
 								]}
-								class="h-7 w-full"
+								class="w-full"
 							/>
 						</label>
 						<Button
@@ -949,34 +961,35 @@
 							onclick={onAIEdit}><ThemeIcon role="image-add" />{m.image_ai_edit()}</Button
 						>{/if}
 				{/if}
-				<Collapsible.Root bind:open={transformOpen} class="border-t pt-2">
+				<Collapsible.Root bind:open={transformOpen} class="border-t pt-2.5">
 					<Collapsible.Trigger>
 						{#snippet child({ props })}
 							<button
 								{...props}
 								type="button"
-								class="flex min-h-7 w-full items-center gap-2 rounded-md px-2 text-start text-xs font-semibold hover:bg-muted"
+								class="-mx-1.5 flex min-h-8 w-[calc(100%+0.75rem)] items-center gap-2 rounded-md px-1.5 text-start text-xs font-semibold hover:bg-muted"
 							>
 								<span class="min-w-0 flex-1">{m.video_editor_canvas_tool_transform()}</span>
 								{#if selectedTransform}
-									<span class="shrink-0 text-[11px] font-normal text-muted-foreground tabular-nums">
+									<span class="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
 										{Math.round(selectedTransform.width)}×{Math.round(selectedTransform.height)}
 									</span>
 								{/if}
 								<ThemeIcon
 									role="chevron-down"
-									class={`size-3.5 transition-transform ${transformOpen ? 'rotate-180' : ''}`}
+									class={`size-3.5 text-muted-foreground transition-transform ${transformOpen ? 'rotate-180' : ''}`}
 								/>
 							</button>
 						{/snippet}
 					</Collapsible.Trigger>
-					<Collapsible.Content class="space-y-2 pt-2">
+					<Collapsible.Content class="space-y-2.5 pt-2.5">
 						<div class="grid grid-cols-2 gap-2">
 							{#each [['X', 'x'], ['Y', 'y'], ['W', 'width'], ['H', 'height']] as [label, key] (key)}
-								<label class="grid grid-cols-[1.5rem_1fr] items-center">
-									<span class="text-xs text-muted-foreground">{label}</span>
+								<label class="grid grid-cols-[1.25rem_1fr] items-center gap-1">
+									<span class="text-xs font-medium text-muted-foreground">{label}</span>
 									<Input
 										type="number"
+										class="tabular-nums"
 										min={key === 'width' || key === 'height' ? 1 : undefined}
 										value={Math.round(
 											selectedTransform?.[key as 'x' | 'y' | 'width' | 'height'] ?? 0
@@ -1056,27 +1069,27 @@
 						/>
 					</Collapsible.Content>
 				</Collapsible.Root>
-				<Collapsible.Root bind:open={layerActionsOpen} class="border-t pt-2">
+				<Collapsible.Root bind:open={layerActionsOpen} class="border-t pt-2.5">
 					<Collapsible.Trigger>
 						{#snippet child({ props })}
 							<button
 								{...props}
 								type="button"
-								class="flex min-h-7 w-full items-center gap-2 rounded-md px-2 text-start text-xs font-semibold hover:bg-muted"
+								class="-mx-1.5 flex min-h-8 w-[calc(100%+0.75rem)] items-center gap-2 rounded-md px-1.5 text-start text-xs font-semibold hover:bg-muted"
 							>
 								<span class="min-w-0 flex-1">{m.image_editor_layer()}</span>
-								<span class="max-w-32 truncate text-[11px] font-normal text-muted-foreground">
+								<span class="max-w-32 truncate text-xs font-normal text-muted-foreground">
 									{layer.name}
 								</span>
 								<ThemeIcon
 									role="chevron-down"
-									class={`size-3.5 transition-transform ${layerActionsOpen ? 'rotate-180' : ''}`}
+									class={`size-3.5 text-muted-foreground transition-transform ${layerActionsOpen ? 'rotate-180' : ''}`}
 								/>
 							</button>
 						{/snippet}
 					</Collapsible.Trigger>
-					<Collapsible.Content class="space-y-2 pt-2">
-						<label for="layer-name" class="block text-xs font-medium"
+					<Collapsible.Content class="space-y-2.5 pt-2.5">
+						<label for="layer-name" class="block text-xs font-medium text-muted-foreground"
 							>{m.image_editor_layer_name()}</label
 						>
 						<Input

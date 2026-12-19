@@ -209,12 +209,12 @@
 </script>
 
 <div
-	class="flex h-12 shrink-0 flex-nowrap items-center gap-1 overflow-hidden border-t border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 py-0 text-[var(--video-editor-text)] sm:gap-1.5 sm:px-2 md:h-8 [@media(pointer:coarse)]:h-12"
+	class="flex h-12 shrink-0 flex-nowrap items-center gap-1 overflow-hidden border-t border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-1.5 py-0 text-[var(--video-editor-text)] sm:gap-1 sm:px-2 md:h-8 [@media(pointer:coarse)]:h-12"
 	data-video-transport
 	bind:clientWidth={barWidth}
 	data-voiceover-active={voiceoverRecorder.sessionOpen}
 >
-	<div class="flex shrink-0 items-center gap-1">
+	<div class="flex shrink-0 items-center gap-0.5">
 		<Button
 			class="hidden @min-[520px]/program:inline-flex"
 			size="icon-xs"
@@ -349,7 +349,7 @@
 					<button
 						{...props}
 						type="button"
-						class="rounded px-1 hover:bg-[var(--video-editor-control)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+						class="rounded px-1 font-medium text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
 						aria-label={`${m.video_editor_go_to_time()}, ${timecode} / ${durationTimecode}`}
 						data-transport-timecode
 						onclick={startTimeEdit}>{timecode}</button
@@ -357,10 +357,12 @@
 				{/snippet}
 			</Tip>
 		{/if}
-		<span class="text-muted-foreground max-[479px]:hidden">/ {durationTimecode}</span>
+		<span class="text-[var(--video-editor-muted)] max-[479px]:hidden"
+			><span class="mx-0.5 opacity-50" aria-hidden="true">/</span>{durationTimecode}</span
+		>
 	</span>
 
-	<div class="voiceover-secondary ms-auto flex shrink-0 items-center gap-1">
+	<div class="voiceover-secondary ms-auto flex shrink-0 items-center gap-0.5">
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props: menuProps })}
@@ -526,7 +528,7 @@
 						{...props}
 						size="xs"
 						variant="ghost"
-						class="min-w-12 gap-0.5 px-1.5 tabular-nums max-[479px]:hidden"
+						class="min-w-10 gap-0.5 px-1 tabular-nums max-[479px]:hidden"
 						aria-label={m.video_editor_preview_zoom({ zoom: zoomLabel })}
 					>
 						{zoomLabel}

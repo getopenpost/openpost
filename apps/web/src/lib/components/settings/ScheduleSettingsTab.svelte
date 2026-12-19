@@ -40,7 +40,7 @@
 		type PostingSchedule,
 		type ScheduleRow
 	} from '#lib/settings/settings-data.ts';
-	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 
 	const unsavedChanges = getOptionalUnsavedChanges();
 	const weekdayFormatter = $derived(
@@ -58,6 +58,16 @@
 		clearTimeout(saveTimer);
 		if (!timeRangeInvalid && !intervalError && workspaceCtx.settingsDirty) void saveSettings();
 	});
+	const hourFields = $derived([
+		{ key: 'slot_start_hour', id: 'start-time', label: m.settings_start_time() },
+		{ key: 'slot_end_hour', id: 'end-time', label: m.settings_end_time() }
+	] as const);
+
+	function delayLabel(minutes: number) {
+		if (!minutes) return m.settings_no_delay();
+		return `±${minutes === 60 ? m.common_1_hour() : m.common_minutes({ minutes })}`;
+	}
+
 	const timeRangeInvalid = $derived(
 		workspaceCtx.settings.slot_start_hour > workspaceCtx.settings.slot_end_hour
 	);
@@ -120,8 +130,7 @@
 
 	async function confirmRemoveTimeRow(): Promise<DestructiveActionOutcome> {
 		if (!pendingTimeRow) return { ok: false };
-		const result = await removeTimeRow(pendingTimeRow);
-		return result;
+		return removeTimeRow(pendingTimeRow);
 	}
 
 	// Scheduling preferences save on their own shortly after each change.
@@ -169,10 +178,8 @@
 
 	let intervalInput = $state(String(workspaceCtx.settings.slot_interval_minutes));
 	let intervalError = $state('');
-	let intervalTouched = $state(false);
 
 	function handleIntervalChange(value: string) {
-		intervalTouched = true;
 		intervalInput = value;
 		const parsed = parseDurationInput(value);
 		if (parsed !== null && parsed >= 1 && parsed <= 180) {
@@ -518,70 +525,78 @@
 <!-- A disabled fieldset makes every control read-only for non-admins; it keeps
 the parent's section rhythm because display: contents would drop it. -->
 <fieldset disabled={!isAdmin} class="m-0 min-w-0 space-y-6 border-0 p-0">
-	<section id="posting-schedule" class="scroll-mt-24">
-		<SectionHeader title={m.settings_weekly_times()} class="mb-4">
+	<section id="posting-schedule" class="@container/schedule scroll-mt-24">
+		<SectionHeader
+			title={m.settings_weekly_times()}
+			description={m.settings_new_rows_timezone({
+				timezone: getTimezoneLabel(workspaceCtx.settings.timezone, getLocaleTag())
+			})}
+			class="mb-4"
+		>
 			{#snippet actions()}
 				<Button
 					onclick={() => (showSuggestSchedule = !showSuggestSchedule)}
-					variant="outline"
+					aria-expanded={showSuggestSchedule}
+					variant="ghost"
+					class="min-h-8 whitespace-normal"
 					size="sm"
 				>
-					<ThemeIcon role="sparkles" class="me-2 h-4 w-4" />
+					<ThemeIcon role="sparkles" class="size-4" />
 					{m.settings_suggest_pattern()}
 				</Button>
 			{/snippet}
 		</SectionHeader>
 
-		<div class="mb-6 space-y-2">
+		<div class="mb-5 space-y-2">
 			<div class="flex flex-wrap items-end gap-3">
-				<div class="grid gap-2">
-					<label class="text-sm font-medium" for="new-time">{m.settings_add_time_row()}</label>
-					<Input id="new-time" bind:value={newTimeInput} type="time" step="900" class="w-36" />
-				</div>
-				<div class="grid gap-2">
+				<div
+					class="@container grid w-full gap-2 @min-[40rem]/schedule:w-auto @min-[40rem]/schedule:flex-1"
+				>
 					<span id="new-time-days" class="text-sm font-medium">{m.settings_active_days()}</span>
 					<div
 						role="group"
 						aria-labelledby="new-time-days"
-						class="flex overflow-hidden rounded-md border"
+						aria-describedby="new-time-error"
+						class="grid grid-cols-4 gap-1 @min-[21rem]:grid-cols-7"
 					>
 						{#each dayOrder as dayIndex (dayIndex)}
-							<button
-								type="button"
-								class={[
-									'flex h-11 min-w-11 items-center justify-center border-e px-2 text-sm last:border-e-0 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:h-[var(--theme-control-height)]',
-									newTimeDays.includes(dayIndex)
-										? 'bg-navigation-active font-medium text-foreground'
-										: 'text-muted-foreground hover:bg-navigation-hover/50'
-								]}
+							<Button
+								variant="ghost"
+								class="min-w-0 border-border px-0 text-muted-foreground aria-pressed:border-navigation-active aria-pressed:bg-navigation-active aria-pressed:font-semibold aria-pressed:text-navigation-active-foreground"
 								aria-pressed={newTimeDays.includes(dayIndex)}
 								aria-label={localizedWeekday(dayIndex, 'long')}
 								onclick={() => toggleNewDay(dayIndex)}
 							>
 								{localizedWeekday(dayIndex)}
-							</button>
+							</Button>
 						{/each}
 					</div>
 				</div>
-				<Button variant="outline" onclick={addTimeRow}>
-					<ThemeIcon role="add" class="size-4" />
-					{m.settings_add_time()}
-				</Button>
+				<div
+					class="grid flex-auto gap-2 @min-[40rem]/schedule:w-36 @min-[40rem]/schedule:flex-none"
+				>
+					<label class="text-sm font-medium" for="new-time">{m.settings_add_time_row()}</label>
+					<Input
+						id="new-time"
+						bind:value={newTimeInput}
+						type="time"
+						step="900"
+						aria-describedby="new-time-error"
+					/>
+				</div>
+				<AsyncActionButton
+					variant="outline"
+					onclick={addTimeRow}
+					icon="add"
+					label={m.settings_add_time()}
+				/>
 			</div>
-			{#if newTimeError}
-				<p class="text-xs text-destructive" role="status">{newTimeError}</p>
-			{:else}
-				<p class="text-xs text-muted-foreground">
-					{m.settings_new_rows_timezone({
-						timezone: getTimezoneLabel(workspaceCtx.settings.timezone, getLocaleTag())
-					})}
-				</p>
-			{/if}
+			<FieldFeedback id="new-time-error" error={newTimeError} touched={true} />
 		</div>
 
 		{#if showSuggestSchedule}
-			<div class="mb-4 rounded-xl border bg-background p-4">
-				<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+			<div class="mb-5 rounded-lg border p-4">
+				<div class="flex flex-wrap items-end justify-between gap-3">
 					<div class="space-y-2">
 						<label class="text-sm font-medium" for="posts-per-day"
 							>{m.settings_suggested_posts_day()}</label
@@ -599,7 +614,7 @@ the parent's section rhythm because display: contents would drop it. -->
 						<Select.Root
 							type="single"
 							value={String(suggestedPostsPerDay)}
-							onValueChange={(v) => (suggestedPostsPerDay = Number(v))}
+							onValueChange={(v: string) => (suggestedPostsPerDay = Number(v))}
 						>
 							<Select.Trigger id="posts-per-day" class="w-28">
 								{suggestedPostsPerDay}
@@ -611,13 +626,12 @@ the parent's section rhythm because display: contents would drop it. -->
 							</Select.Content>
 						</Select.Root>
 					</div>
-					<div class="flex gap-2">
+					<div class="flex flex-wrap gap-2">
 						<Button onclick={() => (showSuggestSchedule = false)} variant="outline" size="sm"
 							>{m.common_cancel()}</Button
 						>
 						<AsyncActionButton
 							label={m.common_generate()}
-							pendingLabel={m.common_generate()}
 							size="sm"
 							state={generatingSchedule ? 'pending' : 'idle'}
 							disabled={generatingSchedule}
@@ -648,103 +662,66 @@ the parent's section rhythm because display: contents would drop it. -->
 			<EmptyState
 				themeIconRole="calendar"
 				title={m.settings_no_posting_times()}
+				description={m.settings_queue_default_times()}
 				variant="muted"
 				size="sm"
 				headingLevel={3}
 			/>
 		{:else if scheduleDataReady}
-			<div class="space-y-3 xl:hidden">
-				{#each scheduleRows as row (row.key)}
-					<div class="rounded-xl border bg-card p-4">
-						<div class="mb-3 flex items-start justify-between gap-3">
-							<div>
-								<div class="font-medium">{formatTime(row.local_hour, row.local_minute)}</div>
-								{#if row.label}
-									<div class="text-xs text-muted-foreground">{row.label}</div>
-								{/if}
-							</div>
-							<Button
-								variant="ghost"
-								size="icon-sm"
-								onclick={() => requestRemoveTimeRow(row)}
-								aria-label={m.settings_remove_time_row({
-									time: formatTime(row.local_hour, row.local_minute)
-								})}
-							>
-								<ThemeIcon role="delete" class="size-4" />
-							</Button>
-						</div>
-						<div
-							class="grid grid-cols-2 gap-2 sm:grid-cols-4"
-							role="group"
-							aria-label={formatTime(row.local_hour, row.local_minute)}
-						>
-							{#each dayOrder as dayIndex (`mobile-${row.key}-${dayIndex}`)}
-								<label class="flex min-h-11 items-center gap-2 rounded-md border px-3 py-2 text-sm">
-									<Checkbox
-										checked={Boolean(row.days[dayIndex])}
-										onCheckedChange={() => toggleScheduleCell(row, dayIndex)}
-									/>
-									<span>{localizedWeekday(dayIndex)}</span>
-								</label>
-							{/each}
-						</div>
-					</div>
-				{/each}
-			</div>
-
-			<div class="hidden overflow-x-auto rounded-xl border xl:block">
-				<div class="min-w-[680px]">
-					<div class="grid grid-cols-[120px_repeat(7,minmax(56px,1fr))_52px] border-b bg-muted/30">
-						<div class="px-4 py-3 text-xs font-semibold text-muted-foreground">
-							{m.batch_time()}
-						</div>
+			<div class="divide-y rounded-lg border">
+				<div
+					class="hidden grid-cols-[8rem_1fr_3rem] items-center rounded-t-lg bg-muted/30 py-2 text-xs font-medium text-muted-foreground @min-[34rem]/schedule:grid"
+				>
+					<span class="ps-4">{m.batch_time()}</span>
+					<div class="grid grid-cols-7 text-center">
 						{#each dayOrder as dayIndex (dayIndex)}
-							<div class="px-2 py-3 text-center text-xs font-semibold text-muted-foreground">
-								{localizedWeekday(dayIndex)}
-							</div>
+							<span>{localizedWeekday(dayIndex)}</span>
 						{/each}
-						<div class="px-2 py-3"></div>
 					</div>
-
-					{#each scheduleRows as row (row.key)}
+				</div>
+				{#each scheduleRows as row (row.key)}
+					{@const time = formatTime(row.local_hour, row.local_minute)}
+					<div
+						class="grid grid-cols-[1fr_3rem] items-center py-1 @min-[34rem]/schedule:grid-cols-[8rem_1fr_3rem]"
+					>
+						<div class="min-w-0 ps-4 text-sm">
+							<div class="font-medium tabular-nums">{time}</div>
+							{#if row.label}
+								<div class="text-xs wrap-anywhere text-muted-foreground">{row.label}</div>
+							{/if}
+						</div>
 						<div
-							class="grid grid-cols-[120px_repeat(7,minmax(56px,1fr))_52px] border-b last:border-b-0"
+							role="group"
+							aria-label={time}
+							class="col-span-full row-start-2 grid grid-cols-4 px-2 pb-2 @min-[21rem]/schedule:grid-cols-7 @min-[34rem]/schedule:col-span-1 @min-[34rem]/schedule:row-auto @min-[34rem]/schedule:p-0"
 						>
-							<div class="px-4 py-3">
-								<div class="font-medium">{formatTime(row.local_hour, row.local_minute)}</div>
-								{#if row.label}
-									<div class="text-xs text-muted-foreground">{row.label}</div>
-								{/if}
-							</div>
-							{#each dayOrder as dayIndex (`${row.key}-${dayIndex}`)}
-								<div class="flex items-center justify-center px-2 py-3">
+							{#each dayOrder as dayIndex (dayIndex)}
+								<label
+									class="flex min-h-11 flex-col items-center justify-center gap-1 text-xs text-muted-foreground has-enabled:cursor-pointer"
+								>
+									<span class="@min-[34rem]/schedule:hidden">{localizedWeekday(dayIndex)}</span>
 									<Checkbox
 										checked={Boolean(row.days[dayIndex])}
 										onCheckedChange={() => toggleScheduleCell(row, dayIndex)}
 										aria-label={m.settings_toggle_schedule_cell({
 											day: localizedWeekday(dayIndex, 'long'),
-											time: formatTime(row.local_hour, row.local_minute)
+											time
 										})}
 									/>
-								</div>
+								</label>
 							{/each}
-							<div class="flex items-center justify-center px-2 py-3">
-								<Button
-									variant="ghost"
-									size="icon"
-									class="h-8 w-8"
-									onclick={() => requestRemoveTimeRow(row)}
-									aria-label={m.settings_remove_time_row({
-										time: formatTime(row.local_hour, row.local_minute)
-									})}
-								>
-									<ThemeIcon role="delete" class="h-4 w-4" />
-								</Button>
-							</div>
 						</div>
-					{/each}
-				</div>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							class="col-start-2 row-start-1 justify-self-center text-muted-foreground @min-[34rem]/schedule:col-start-3"
+							onclick={() => requestRemoveTimeRow(row)}
+							aria-label={m.settings_remove_time_row({ time })}
+						>
+							<ThemeIcon role="delete" class="size-4" />
+						</Button>
+					</div>
+				{/each}
 			</div>
 		{/if}
 	</section>
@@ -761,96 +738,60 @@ the parent's section rhythm because display: contents would drop it. -->
 				class="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
 			/>
 		</Collapsible.Trigger>
-		<Collapsible.Content class="space-y-6 border-t p-4">
-			<div class="space-y-2">
+		<Collapsible.Content class="@container space-y-5 border-t p-4">
+			<div class="grid gap-2">
 				<label class="text-sm font-medium" for="random-delay">{m.settings_time_variation()}</label>
 				<Select.Root
 					type="single"
 					value={String(workspaceCtx.settings.random_delay_minutes)}
-					onValueChange={(v) => {
+					onValueChange={(v: string) => {
 						workspaceCtx.settings.random_delay_minutes = Number(v);
 						scheduleSave();
 					}}
 				>
 					<Select.Trigger id="random-delay" class="w-full sm:w-64">
-						{#if workspaceCtx.settings.random_delay_minutes === 0}
-							{m.settings_no_delay()}
-						{:else}
-							±{m.common_minutes({
-								minutes: workspaceCtx.settings.random_delay_minutes
-							})}
-						{/if}
+						{delayLabel(workspaceCtx.settings.random_delay_minutes)}
 					</Select.Trigger>
 					<Select.Content>
-						<Select.Item value="0">{m.settings_no_delay()}</Select.Item>
-						{#each [5, 10, 15, 30, 45] as delay (delay)}
-							<Select.Item value={String(delay)}
-								>±{m.common_minutes({ minutes: delay })}</Select.Item
-							>
+						{#each [0, 5, 10, 15, 30, 45, 60] as delay (delay)}
+							<Select.Item value={String(delay)}>{delayLabel(delay)}</Select.Item>
 						{/each}
-						<Select.Item value="60">±{m.common_1_hour()}</Select.Item>
 					</Select.Content>
 				</Select.Root>
 			</div>
 
 			<div class="space-y-3">
-				<h3 class="text-sm font-medium">{m.settings_time_picker_range()}</h3>
-				<div class="grid gap-4 sm:grid-cols-3">
-					<div class="space-y-2">
-						<label class="text-sm font-medium" for="start-time">{m.settings_start_time()}</label>
-						<Select.Root
-							type="single"
-							value={String(workspaceCtx.settings.slot_start_hour)}
-							onValueChange={(v) => {
-								workspaceCtx.settings.slot_start_hour = Number(v);
-								scheduleSave();
-							}}
-						>
-							<Select.Trigger
-								id="start-time"
-								class="w-full"
-								aria-invalid={timeRangeInvalid}
-								aria-describedby="time-range-error"
+				<h3 class="text-sm font-semibold">{m.settings_time_picker_range()}</h3>
+				<div class="grid grid-cols-2 items-start gap-3 @min-[29rem]:grid-cols-3">
+					{#each hourFields as { key, id, label } (key)}
+						<div class="grid gap-2">
+							<label class="text-sm font-medium" for={id}>{label}</label>
+							<Select.Root
+								value={String(workspaceCtx.settings[key])}
+								onValueChange={(v: string) => {
+									workspaceCtx.settings[key] = Number(v);
+									scheduleSave();
+								}}
 							>
-								{workspaceCtx.settings.slot_start_hour.toString().padStart(2, '0')}:00
-							</Select.Trigger>
-							<Select.Content class="max-h-60 overflow-y-auto">
-								{#each Array.from({ length: 24 }, (_, i) => i) as hour (hour)}
-									<Select.Item value={String(hour)}
-										>{hour.toString().padStart(2, '0')}:00</Select.Item
-									>
-								{/each}
-							</Select.Content>
-						</Select.Root>
-					</div>
-					<div class="space-y-2">
-						<label class="text-sm font-medium" for="end-time">{m.settings_end_time()}</label>
-						<Select.Root
-							type="single"
-							value={String(workspaceCtx.settings.slot_end_hour)}
-							onValueChange={(v) => {
-								workspaceCtx.settings.slot_end_hour = Number(v);
-								scheduleSave();
-							}}
-						>
-							<Select.Trigger
-								id="end-time"
-								class="w-full"
-								aria-invalid={timeRangeInvalid}
-								aria-describedby="time-range-error"
-							>
-								{workspaceCtx.settings.slot_end_hour.toString().padStart(2, '0')}:00
-							</Select.Trigger>
-							<Select.Content class="max-h-60 overflow-y-auto">
-								{#each Array.from({ length: 24 }, (_, i) => i) as hour (hour)}
-									<Select.Item value={String(hour)}
-										>{hour.toString().padStart(2, '0')}:00</Select.Item
-									>
-								{/each}
-							</Select.Content>
-						</Select.Root>
-					</div>
-					<div class="space-y-2">
+								<Select.Trigger
+									{id}
+									class="w-full"
+									aria-invalid={timeRangeInvalid}
+									aria-describedby="time-range-error"
+								>
+									{String(workspaceCtx.settings[key]).padStart(2, '0')}:00
+								</Select.Trigger>
+								<Select.Content class="max-h-60 overflow-y-auto">
+									{#each Array.from({ length: 24 }, (_, i) => i) as hour (hour)}
+										<Select.Item value={String(hour)}
+											>{String(hour).padStart(2, '0')}:00</Select.Item
+										>
+									{/each}
+								</Select.Content>
+							</Select.Root>
+						</div>
+					{/each}
+					<div class="col-span-full grid gap-2 @min-[29rem]:col-span-1">
 						<label class="text-sm font-medium" for="interval">{m.settings_interval()}</label>
 						<Input
 							id="interval"
@@ -859,11 +800,10 @@ the parent's section rhythm because display: contents would drop it. -->
 							oninput={(e) => handleIntervalChange((e.target as HTMLInputElement).value)}
 							placeholder={m.settings_interval_placeholder()}
 							class={intervalError ? 'border-destructive' : ''}
-							onblur={() => (intervalTouched = true)}
 							aria-invalid={Boolean(intervalError)}
 							aria-describedby="interval-error"
 						/>
-						<FieldFeedback id="interval-error" error={intervalError} touched={intervalTouched} />
+						<FieldFeedback id="interval-error" error={intervalError} touched={true} />
 					</div>
 				</div>
 				<FieldFeedback

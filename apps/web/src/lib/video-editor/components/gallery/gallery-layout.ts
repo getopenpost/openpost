@@ -57,10 +57,10 @@ export interface GalleryLayout<T extends GalleryLayoutItem> {
 
 export const DEFAULT_GALLERY_METRICS: GalleryMetrics = {
 	width: 0,
-	gap: 6,
+	gap: 8,
 	padding: 8,
-	headerHeight: 26,
-	labelHeight: 20,
+	headerHeight: 30,
+	labelHeight: 22,
 	footerHeight: 34
 };
 

@@ -183,118 +183,119 @@
 				</ul>
 			</div>
 		{/if}
-		{#each slots as slot (slot)}
-			{@const effect = activeEffect(slot)}
-			<div class="slot-row" data-slot={slot}>
-				<EditorDisclosure
-					label={slotLabels[slot]}
-					summary={effect ? presetLabels[effect.presetId] : undefined}
-					class="rounded-md border border-[var(--video-editor-border)]"
-				>
-					<div class="preset-grid border-t border-[var(--video-editor-border)] p-1.5">
-						{#each catalog[slot] as preset (preset.id)}
-							{@const active = effect?.presetId === preset.id}
-							<button
-								type="button"
-								class:active
-								aria-pressed={active}
-								aria-label={active
-									? m.media_upload_remove({ name: presetLabels[preset.id] })
-									: presetLabels[preset.id]}
-								onclick={() => togglePreset(slot, preset)}
-								>{presetLabels[preset.id]}{active ? ' ×' : ''}</button
-							>
-						{/each}
-					</div>
-				</EditorDisclosure>
-				{#if effect}
-					<div class="controls mt-1.5">
-						<SliderRow
-							label={m.common_duration()}
-							value={effect.durationFrames}
-							min={1}
-							max={90}
-							step={1}
-							precision={0}
-							suffix="f"
-							onValueChange={(value) => liveEdit(slot, { durationFrames: value })}
-							onValueCommit={(value) => commitEdit(slot, { durationFrames: value })}
-						/>
-						{#if slot !== 'loop'}
+		<div class="slot-list">
+			{#each slots as slot (slot)}
+				{@const effect = activeEffect(slot)}
+				<div class="slot-row" data-slot={slot}>
+					<EditorDisclosure
+						label={slotLabels[slot]}
+						summary={effect ? presetLabels[effect.presetId] : undefined}
+						class="rounded-md border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-2"
+					>
+						<div class="preset-grid border-t border-[var(--video-editor-border)] py-1.5">
+							{#each catalog[slot] as preset (preset.id)}
+								{@const active = effect?.presetId === preset.id}
+								<button
+									type="button"
+									class:active
+									aria-pressed={active}
+									aria-label={active
+										? m.media_upload_remove({ name: presetLabels[preset.id] })
+										: presetLabels[preset.id]}
+									onclick={() => togglePreset(slot, preset)}
+									>{presetLabels[preset.id]}{active ? ' ×' : ''}</button
+								>
+							{/each}
+						</div>
+					</EditorDisclosure>
+					{#if effect}
+						<div class="controls mt-1.5">
 							<SliderRow
-								label={m.video_editor_gpu_param_offset()}
-								value={effect.offsetFrames ?? 0}
-								min={0}
-								max={Math.max(0, maxOffsetFor(slot))}
+								label={m.common_duration()}
+								value={effect.durationFrames}
+								min={1}
+								max={90}
 								step={1}
 								precision={0}
 								suffix="f"
-								onValueChange={(value) => liveEdit(slot, { offsetFrames: value })}
-								onValueCommit={(value) => commitEdit(slot, { offsetFrames: value })}
+								onValueChange={(value) => liveEdit(slot, { durationFrames: value })}
+								onValueCommit={(value) => commitEdit(slot, { durationFrames: value })}
 							/>
-						{/if}
-						<SliderRow
-							label={m.video_editor_text_motion_stagger()}
-							value={effect.staggerFrames}
-							min={0}
-							max={30}
-							step={1}
-							precision={0}
-							suffix="f"
-							onValueChange={(value) => liveEdit(slot, { staggerFrames: value })}
-							onValueCommit={(value) => commitEdit(slot, { staggerFrames: value })}
-						/>
-						<SliderRow
-							label={m.video_editor_gpu_param_intensity()}
-							value={effect.intensity}
-							min={0}
-							max={2}
-							step={0.05}
-							precision={0}
-							displayScale={100}
-							suffix="%"
-							onValueChange={(value) => liveEdit(slot, { intensity: value })}
-							onValueCommit={(value) => commitEdit(slot, { intensity: value })}
-						/>
-						<div class="select-row">
-							<label
-								>{m.common_unit()}<AppSelect
-									value={effect.unit ?? getTextMotionPreset(effect.presetId).unit}
-									options={units.map((unit) => ({ value: unit, label: unitLabels[unit] }))}
-									ariaLabel={m.common_unit()}
-									onValueChange={(value) => commitEdit(slot, { unit: value as TextMotionUnit })}
-									class="h-[25px] text-xs"
-								/></label
-							>
-							<label
-								>{m.common_order()}<AppSelect
-									value={effect.order}
-									options={orders.map((order) => ({ value: order, label: orderLabels[order] }))}
-									ariaLabel={m.common_order()}
-									onValueChange={(value) => commitEdit(slot, { order: value as TextMotionOrder })}
-									class="h-[25px] text-xs"
-								/></label
-							>
+							{#if slot !== 'loop'}
+								<SliderRow
+									label={m.video_editor_gpu_param_offset()}
+									value={effect.offsetFrames ?? 0}
+									min={0}
+									max={Math.max(0, maxOffsetFor(slot))}
+									step={1}
+									precision={0}
+									suffix="f"
+									onValueChange={(value) => liveEdit(slot, { offsetFrames: value })}
+									onValueCommit={(value) => commitEdit(slot, { offsetFrames: value })}
+								/>
+							{/if}
+							<SliderRow
+								label={m.video_editor_text_motion_stagger()}
+								value={effect.staggerFrames}
+								min={0}
+								max={30}
+								step={1}
+								precision={0}
+								suffix="f"
+								onValueChange={(value) => liveEdit(slot, { staggerFrames: value })}
+								onValueCommit={(value) => commitEdit(slot, { staggerFrames: value })}
+							/>
+							<SliderRow
+								label={m.video_editor_gpu_param_intensity()}
+								value={effect.intensity}
+								min={0}
+								max={2}
+								step={0.05}
+								precision={0}
+								displayScale={100}
+								suffix="%"
+								onValueChange={(value) => liveEdit(slot, { intensity: value })}
+								onValueCommit={(value) => commitEdit(slot, { intensity: value })}
+							/>
+							<div class="select-row">
+								<label
+									>{m.common_unit()}<AppSelect
+										value={effect.unit ?? getTextMotionPreset(effect.presetId).unit}
+										options={units.map((unit) => ({ value: unit, label: unitLabels[unit] }))}
+										ariaLabel={m.common_unit()}
+										onValueChange={(value) => commitEdit(slot, { unit: value as TextMotionUnit })}
+										class="h-[25px] text-xs"
+									/></label
+								>
+								<label
+									>{m.common_order()}<AppSelect
+										value={effect.order}
+										options={orders.map((order) => ({ value: order, label: orderLabels[order] }))}
+										ariaLabel={m.common_order()}
+										onValueChange={(value) => commitEdit(slot, { order: value as TextMotionOrder })}
+										class="h-[25px] text-xs"
+									/></label
+								>
+							</div>
 						</div>
-					</div>
-				{/if}
-			</div>
-		{/each}
+					{/if}
+				</div>
+			{/each}
+		</div>
 	</section>
 {/if}
 
 <style>
 	.text-motion-panel {
-		margin-top: 0.5rem;
-		border-top: 1px solid var(--video-editor-border);
-		padding-top: 0.75rem;
+		border-bottom: 1px solid var(--video-editor-border);
+		padding: 0.625rem 0.625rem 0.75rem;
 		color: var(--video-editor-text);
 	}
 	header {
 		display: flex;
 		justify-content: space-between;
-		gap: 0.75rem;
-		align-items: flex-start;
+		gap: 0.5rem;
+		align-items: center;
 	}
 	h2,
 	h3 {
@@ -302,18 +303,26 @@
 	}
 	h2 {
 		font-size: 0.75rem;
-		font-weight: 650;
+		font-weight: 600;
 	}
 	header > span {
 		flex: none;
-		border: 1px solid var(--video-editor-border);
 		border-radius: 999px;
-		padding: 0.15rem 0.4rem;
+		background: var(--video-editor-control);
+		padding: 0.125rem 0.45rem;
 		color: var(--video-editor-muted);
-		font-size: 0.75rem;
+		font-size: 11px;
+		font-weight: 500;
+		font-variant-numeric: tabular-nums;
+	}
+	.slot-list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.375rem;
+		margin-top: 0.5rem;
 	}
 	.slot-row {
-		margin-top: 0.75rem;
+		min-width: 0;
 	}
 	.applied-row {
 		margin-top: 0.75rem;

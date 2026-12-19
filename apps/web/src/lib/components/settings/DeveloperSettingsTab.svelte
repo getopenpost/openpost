@@ -18,6 +18,7 @@
 	import { showToast } from '#lib/toast.ts';
 	import { writeClipboardText } from '#lib/clipboard.ts';
 	import * as Select from '@openpost/ui/components/select';
+	import { Badge } from '@openpost/ui/components/badge';
 	import { Button } from '@openpost/ui/components/button';
 	import AsyncActionButton from '#lib/components/async-action-button.svelte';
 	import { Input } from '@openpost/ui/components/input';
@@ -146,13 +147,13 @@
 		return m.workflows_active();
 	}
 
-	function apiTokenExpiryLabel() {
-		if (apiTokenExpiryPreset === '30') return m.settings_token_expiry_30_days();
-		if (apiTokenExpiryPreset === '365') return m.settings_token_expiry_one_year();
-		if (apiTokenExpiryPreset === 'never') return m.settings_never();
-		if (apiTokenExpiryPreset === 'custom') return m.settings_token_expiry_custom();
-		return m.settings_token_expiry_90_days();
-	}
+	const expiryLabels = $derived({
+		'30': m.settings_token_expiry_30_days(),
+		'90': m.settings_token_expiry_90_days(),
+		'365': m.settings_token_expiry_one_year(),
+		never: m.settings_never(),
+		custom: m.settings_token_expiry_custom()
+	} satisfies Record<APITokenExpiryPreset, string>);
 
 	function mcpStatusLabel(status: string) {
 		if (status === 'success') return m.settings_mcp_status_success();
@@ -429,9 +430,6 @@
 			description: apiTokenScopeDescription(value)
 		}))
 	);
-	const selectedAPITokenScope = $derived(
-		apiTokenScopeOptions.find((option) => option.value === apiTokenScope) ?? apiTokenScopeOptions[0]
-	);
 	const apiTokenWorkspaceOptions = $derived([
 		{
 			value: 'current',
@@ -444,10 +442,6 @@
 			description: m.settings_all_workspaces_body()
 		}
 	]);
-	const selectedAPITokenWorkspaceScope = $derived(
-		apiTokenWorkspaceOptions.find((option) => option.value === apiTokenWorkspaceScope) ??
-			apiTokenWorkspaceOptions[0]
-	);
 	const developerDraftDirty = $derived(apiTokenDraftSnapshot() !== savedAPITokenDraft);
 
 	$effect(() => {
@@ -513,105 +507,101 @@
 	});
 </script>
 
-<SectionHeader title={m.settings_tokens_heading()} class="mb-4" />
+{#snippet accessOptions(options: { value: string; label: string; description: string }[])}
+	<Select.Content class="max-w-[calc(100vw-2rem)]">
+		{#each options as option (option.value)}
+			<Select.Item value={option.value}>
+				<div class="min-w-0 space-y-0.5 text-start wrap-anywhere whitespace-normal">
+					<p>{option.label}</p>
+					<p class="text-xs leading-5 text-muted-foreground">{option.description}</p>
+				</div>
+			</Select.Item>
+		{/each}
+	</Select.Content>
+{/snippet}
 
-{#if apiTokenScope === 'api:write'}
-	<InlineNotice tone="warning" message={m.settings_token_scope_api_write_boundary()} class="mb-4" />
-{:else if apiTokenScope === 'mcp:full'}
-	<InlineNotice tone="warning" message={m.settings_token_scope_mcp_full_boundary()} class="mb-4" />
-{/if}
+<section class="@container space-y-4">
+	<SectionHeader title={m.settings_tokens_heading()} />
+	<div class="grid gap-4 @lg:grid-cols-2">
+		<div class="min-w-0 space-y-2">
+			<Label for="api-token-name">{m.settings_token_name()}</Label>
+			<Input
+				id="api-token-name"
+				bind:value={apiTokenName}
+				placeholder={m.settings_token_name_placeholder()}
+				maxlength={120}
+			/>
+		</div>
+		<div class="min-w-0 space-y-2">
+			<Label for="api-token-scope">{m.settings_token_scope()}</Label>
+			<Select.Root
+				value={apiTokenScope}
+				onValueChange={(value: string) => {
+					if (value && isAPITokenScope(value)) apiTokenScope = value;
+				}}
+			>
+				<Select.Trigger id="api-token-scope" data-testid="api-token-scope" class="w-full text-sm">
+					{apiTokenScopeLabel(apiTokenScope)}
+				</Select.Trigger>
+				{@render accessOptions(apiTokenScopeOptions)}
+			</Select.Root>
+		</div>
+		<div class="min-w-0 space-y-2">
+			<Label for="api-token-workspace">{m.common_workspace_access()}</Label>
+			<Select.Root
+				value={apiTokenWorkspaceScope}
+				onValueChange={(value: string) => value && (apiTokenWorkspaceScope = value)}
+			>
+				<Select.Trigger id="api-token-workspace" class="w-full text-sm">
+					{apiTokenWorkspaceScope === 'current'
+						? m.common_current_workspace()
+						: m.common_all_workspaces()}
+				</Select.Trigger>
+				{@render accessOptions(apiTokenWorkspaceOptions)}
+			</Select.Root>
+		</div>
+		<div class="min-w-0 space-y-2">
+			<Label for="api-token-expiry">{m.settings_token_expiry()}</Label>
+			<Select.Root
+				value={apiTokenExpiryPreset}
+				onValueChange={(value: string) =>
+					value && (apiTokenExpiryPreset = value as APITokenExpiryPreset)}
+			>
+				<Select.Trigger id="api-token-expiry" class="w-full text-sm">
+					{expiryLabels[apiTokenExpiryPreset]}
+				</Select.Trigger>
+				<Select.Content>
+					{#each Object.entries(expiryLabels) as [value, label] (value)}
+						<Select.Item {value}>{label}</Select.Item>
+					{/each}
+				</Select.Content>
+			</Select.Root>
+			{#if apiTokenExpiryPreset === 'never'}
+				<p class="text-xs leading-5 text-muted-foreground">
+					{m.settings_token_expiry_never_description()}
+				</p>
+			{:else if apiTokenExpiryPreset === 'custom'}
+				<Label for="api-token-custom-expiry">{m.settings_token_custom_expiry()}</Label>
+				<Input
+					id="api-token-custom-expiry"
+					type="date"
+					bind:value={apiTokenCustomExpiry}
+					min={apiTokenCustomExpiryMin()}
+					max={apiTokenCustomExpiryMax()}
+				/>
+			{/if}
+		</div>
+	</div>
+	{#if apiTokenScope === 'api:write'}
+		<InlineNotice tone="warning" message={m.settings_token_scope_api_write_boundary()} />
+	{:else if apiTokenScope === 'mcp:full'}
+		<InlineNotice tone="warning" message={m.settings_token_scope_mcp_full_boundary()} />
+	{/if}
 
-{#if apiTokensLoadError}
-	<div data-testid="api-tokens-load-error" class="mb-4">
-		<InlineNotice tone={apiTokensReady ? 'warning' : 'error'} message={apiTokensLoadError}>
-			{#snippet actions()}
-				<Button variant="outline" size="sm" onclick={retryAPITokens} disabled={apiTokensLoading}>
-					{m.common_retry()}
-				</Button>
-			{/snippet}
-		</InlineNotice>
-	</div>
-{/if}
-{#if apiTokenError}
-	<InlineNotice tone="error" message={apiTokenError} class="mb-4" />
-{/if}
-
-<div class="mb-4 grid gap-3 sm:grid-cols-2">
-	<div class="space-y-2">
-		<Label for="api-token-name">{m.settings_token_name()}</Label>
-		<Input
-			id="api-token-name"
-			bind:value={apiTokenName}
-			placeholder={m.settings_token_name_placeholder()}
-			maxlength={120}
-		/>
-	</div>
-	<div class="space-y-2">
-		<Label for="api-token-scope">{m.settings_token_scope()}</Label>
-		<Select.Root
-			type="single"
-			value={apiTokenScope}
-			onValueChange={(value) => {
-				if (value && isAPITokenScope(value)) apiTokenScope = value;
-			}}
-		>
-			<Select.Trigger id="api-token-scope" data-testid="api-token-scope" class="w-full">
-				{selectedAPITokenScope.label}
-			</Select.Trigger>
-			<Select.Content>
-				{#each apiTokenScopeOptions as option (option.value)}
-					<Select.Item value={option.value}>
-						<div class="flex flex-col gap-0.5 text-start">
-							<span>{option.label}</span>
-							<span class="text-xs text-muted-foreground">{option.description}</span>
-						</div>
-					</Select.Item>
-				{/each}
-			</Select.Content>
-		</Select.Root>
-	</div>
-	<div class="space-y-2">
-		<Label for="api-token-workspace">{m.common_workspace_access()}</Label>
-		<Select.Root
-			type="single"
-			value={apiTokenWorkspaceScope}
-			onValueChange={(value) => value && (apiTokenWorkspaceScope = value)}
-		>
-			<Select.Trigger id="api-token-workspace" class="w-full">
-				{selectedAPITokenWorkspaceScope.label}
-			</Select.Trigger>
-			<Select.Content>
-				{#each apiTokenWorkspaceOptions as option (option.value)}
-					<Select.Item value={option.value}>
-						<div class="flex flex-col gap-0.5 text-start">
-							<span>{option.label}</span>
-							<span class="text-xs text-muted-foreground">{option.description}</span>
-						</div>
-					</Select.Item>
-				{/each}
-			</Select.Content>
-		</Select.Root>
-	</div>
-	<div class="space-y-2">
-		<Label for="api-token-expiry">{m.settings_token_expiry()}</Label>
-		<Select.Root
-			type="single"
-			value={apiTokenExpiryPreset}
-			onValueChange={(value) => value && (apiTokenExpiryPreset = value as APITokenExpiryPreset)}
-		>
-			<Select.Trigger id="api-token-expiry" class="w-full">
-				{apiTokenExpiryLabel()}
-			</Select.Trigger>
-			<Select.Content>
-				<Select.Item value="30">{m.settings_token_expiry_30_days()}</Select.Item>
-				<Select.Item value="90">{m.settings_token_expiry_90_days()}</Select.Item>
-				<Select.Item value="365">{m.settings_token_expiry_one_year()}</Select.Item>
-				<Select.Item value="never">{m.settings_never()}</Select.Item>
-				<Select.Item value="custom">{m.settings_token_expiry_custom()}</Select.Item>
-			</Select.Content>
-		</Select.Root>
-	</div>
-	<div class="flex items-end">
+	{#if apiTokenError}
+		<InlineNotice tone="error" message={apiTokenError} />
+	{/if}
+	<div class="flex flex-wrap items-center gap-x-4 gap-y-1">
 		<Button
 			onclick={createAPIToken}
 			disabled={apiTokenBusy ||
@@ -627,145 +617,127 @@
 			{/if}
 			{m.settings_create_token()}
 		</Button>
+		<a
+			href="https://openpo.st/docs/automate/api#make-your-first-request"
+			target="_blank"
+			rel="noreferrer"
+			class="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary hover:underline"
+		>
+			{m.settings_token_docs()}
+			<ThemeIcon role="external-link" class="size-4" aria-hidden="true" />
+		</a>
 	</div>
-</div>
-{#if apiTokenExpiryPreset === 'never'}
-	<p class="mb-4 max-w-md text-xs leading-5 text-muted-foreground">
-		{m.settings_token_expiry_never_description()}
-	</p>
-{/if}
-{#if apiTokenExpiryPreset === 'custom'}
-	<div class="mb-4 max-w-xs space-y-2">
-		<Label for="api-token-custom-expiry">{m.settings_token_custom_expiry()}</Label>
-		<Input
-			id="api-token-custom-expiry"
-			type="date"
-			bind:value={apiTokenCustomExpiry}
-			min={apiTokenCustomExpiryMin()}
-			max={apiTokenCustomExpiryMax()}
-		/>
-	</div>
-{/if}
 
-{#if createdAPIToken}
-	<div
-		class="mb-4 rounded-lg border border-amber-300/50 bg-amber-50 p-4 text-sm text-amber-950"
-		data-feedback-redact
-	>
-		<p class="font-medium">{m.settings_copy_token_now()}</p>
-		<Input
-			class="mt-2 font-mono text-xs"
-			value={createdAPIToken}
-			readonly
-			aria-label={m.settings_token_secret_label()}
-			onclick={(event) => event.currentTarget.select()}
-			onfocus={(event) => event.currentTarget.select()}
-		/>
-		<AsyncActionButton
-			type="button"
-			variant="outline"
-			class="mt-3 gap-2 border-amber-700/30 bg-white/80 text-amber-950 hover:bg-white"
-			state={apiTokenCopyState === 'copied'
-				? 'success'
-				: apiTokenCopyState === 'failed'
-					? 'error'
-					: 'idle'}
-			label={m.common_copy()}
-			successLabel={m.common_copied()}
-			errorLabel={m.common_retry()}
-			icon="copy"
-			announce={false}
-			onclick={copyCreatedAPIToken}
-		/>
-		<p class={apiTokenCopyState === 'failed' ? 'mt-2' : 'sr-only'} aria-live="polite">
-			{apiTokenCopyState === 'copied'
-				? m.settings_token_copy_success()
-				: apiTokenCopyState === 'failed'
-					? m.settings_token_copy_failed()
-					: ''}
-		</p>
-	</div>
-{/if}
-
-{#if apiTokensLoading && !apiTokensReady}
-	<PageLoading layout="list" label={m.common_loading()} items={2} />
-{:else if apiTokensReady && apiTokens.length === 0}
-	<p class="rounded-md border bg-muted/20 p-4 text-sm text-muted-foreground">
-		{m.settings_no_tokens()}
-	</p>
-{:else if apiTokens.length > 0}
-	<div class="space-y-2" data-testid="api-token-list">
-		{#each apiTokens as token (token.id)}
-			<div
-				class="flex flex-col gap-3 rounded-md border px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
-			>
-				<div class="min-w-0">
-					<div class="flex flex-wrap items-center gap-2">
-						<p class="text-sm font-medium">{token.name}</p>
-						<span
-							class={[
-								'rounded-full border px-2 py-0.5 text-xs font-medium',
-								token.status === 'active'
-									? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700'
-									: 'border-muted-foreground/30 bg-muted text-muted-foreground'
-							]}
-						>
-							{apiTokenStatusLabel(token.status)}
-						</span>
-					</div>
-					<p class="text-xs text-muted-foreground">
-						{m.settings_token_prefix()}
-						<span class="font-mono">{token.token_prefix}</span> ·
-						{apiTokenScopeLabel(token.scope)} ·
-						{m.settings_token_created({
-							date: formatDateTime(token.created_at)
-						})}
-						{#if token.workspace_id}
-							· {m.settings_workspace()}
-							<span>{workspaceLabel(token.workspace_id)}</span>
-						{:else}
-							· {m.common_all_workspaces()}
-						{/if}
-					</p>
-					<p class="mt-1 text-xs text-muted-foreground">
-						{m.settings_expires()}
-						{token.expires_at ? formatDateTime(token.expires_at) : m.settings_never()}
-						· {token.last_used_at
-							? m.settings_token_last_used({
-									date: formatDateTime(token.last_used_at)
-								})
-							: m.settings_token_never_used()}
-					</p>
-				</div>
-				<Button
-					variant="ghost"
-					size="sm"
-					class="text-destructive hover:text-destructive"
-					onclick={() => requestTokenRevocation(token.id)}
-					disabled={apiTokenBusy || token.status === 'revoked'}
-				>
-					{m.settings_revoke()}
-				</Button>
+	{#if createdAPIToken}
+		<div
+			class="space-y-2 rounded-lg border border-warning-foreground/25 bg-warning p-3 text-sm text-warning-foreground"
+			data-feedback-redact
+		>
+			<p role="status" class="font-medium">{m.settings_copy_token_now()}</p>
+			<div class="flex items-center gap-2">
+				<Input
+					class="min-w-0 flex-1 font-mono text-xs"
+					value={createdAPIToken}
+					readonly
+					aria-label={m.settings_token_secret_label()}
+					onclick={(event) => event.currentTarget.select()}
+					onfocus={(event) => event.currentTarget.select()}
+				/>
+				<AsyncActionButton
+					type="button"
+					variant="outline"
+					class="gap-2"
+					state={apiTokenCopyState === 'copied'
+						? 'success'
+						: apiTokenCopyState === 'failed'
+							? 'error'
+							: 'idle'}
+					label={m.common_copy()}
+					successLabel={m.common_copied()}
+					errorLabel={m.common_retry()}
+					icon="copy"
+					announce={false}
+					onclick={copyCreatedAPIToken}
+				/>
 			</div>
-		{/each}
-	</div>
-{/if}
-
-<a
-	href="https://openpo.st/docs/development/api-tokens"
-	target="_blank"
-	rel="noreferrer"
-	class="mt-4 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary hover:underline"
->
-	{m.settings_token_docs()}
-	<ThemeIcon role="external-link" class="size-4" aria-hidden="true" />
-</a>
-
-<div class="mt-6 border-t pt-6">
-	<div class="mb-4 flex items-center justify-between gap-3">
-		<div>
-			<h2 class="text-base font-semibold">{m.settings_mcp_activity()}</h2>
+			<p class={apiTokenCopyState === 'failed' ? 'mt-2' : 'sr-only'} aria-live="polite">
+				{apiTokenCopyState === 'copied'
+					? m.settings_token_copy_success()
+					: apiTokenCopyState === 'failed'
+						? m.settings_token_copy_failed()
+						: ''}
+			</p>
 		</div>
+	{/if}
+
+	{#if apiTokensLoadError}
+		<div data-testid="api-tokens-load-error">
+			<InlineNotice tone={apiTokensReady ? 'warning' : 'error'} message={apiTokensLoadError}>
+				{#snippet actions()}
+					<Button variant="outline" size="sm" onclick={retryAPITokens} disabled={apiTokensLoading}>
+						{m.common_retry()}
+					</Button>
+				{/snippet}
+			</InlineNotice>
+		</div>
+	{/if}
+	{#if apiTokensLoading && !apiTokensReady}
+		<PageLoading layout="list" label={m.common_loading()} items={2} />
+	{:else if apiTokensReady && apiTokens.length === 0}
+		<p class="text-sm text-muted-foreground">{m.settings_no_tokens()}</p>
+	{:else if apiTokens.length > 0}
+		<ul class="divide-y border-t" data-testid="api-token-list">
+			{#each apiTokens as token (token.id)}
+				<li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3 last:pb-0">
+					<div
+						class="min-w-0 flex-auto space-y-1 text-xs leading-5 wrap-anywhere text-muted-foreground"
+					>
+						<div class="flex flex-wrap items-center gap-2">
+							<h3 id={'token-' + token.id} class="text-sm font-medium text-foreground">
+								{token.name}
+							</h3>
+							<Badge tone={token.status === 'active' ? 'success' : 'neutral'}>
+								{apiTokenStatusLabel(token.status)}
+							</Badge>
+						</div>
+						<p>
+							{apiTokenScopeLabel(token.scope)} ·
+							{token.workspace_id ? workspaceLabel(token.workspace_id) : m.common_all_workspaces()} ·
+							{m.settings_token_prefix()} <span class="font-mono">{token.token_prefix}</span>
+						</p>
+						<p>
+							{m.settings_token_created({ date: formatDateTime(token.created_at) })} ·
+							{#if token.expires_at}
+								{m.settings_expires()} {formatDateTime(token.expires_at)}
+							{:else}
+								{m.settings_token_no_expiration()}
+							{/if}
+							· {token.last_used_at
+								? m.settings_token_last_used({ date: formatDateTime(token.last_used_at) })
+								: m.settings_token_never_used()}
+						</p>
+					</div>
+					{#if token.status !== 'revoked'}
+						<Button
+							variant="ghost"
+							size="sm"
+							class="ms-auto text-destructive hover:text-destructive"
+							aria-describedby={'token-' + token.id}
+							onclick={() => requestTokenRevocation(token.id)}
+							disabled={apiTokenBusy}
+						>
+							{m.settings_revoke()}
+						</Button>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	{/if}
+</section>
+
+<section class="space-y-3 border-t pt-6">
+	<div class="flex flex-wrap items-center justify-between gap-2">
+		<SectionHeader title={m.settings_mcp_activity()} />
 		<Button variant="outline" size="sm" onclick={retryMCPActivity} disabled={mcpActivityLoading}>
 			{#if mcpActivityLoading}
 				<ProtectedIcon
@@ -778,7 +750,7 @@
 	</div>
 
 	{#if mcpActivityError}
-		<div data-testid="mcp-activity-error" class="mb-3">
+		<div data-testid="mcp-activity-error">
 			<InlineNotice tone={mcpActivityReady ? 'warning' : 'error'} message={mcpActivityError} />
 		</div>
 	{/if}
@@ -786,55 +758,50 @@
 	{#if mcpActivityLoading && !mcpActivityReady}
 		<PageLoading layout="list" label={m.common_loading()} items={2} />
 	{:else if mcpActivityReady && mcpActivity.length === 0}
-		<p
-			data-testid="mcp-activity-empty"
-			class="rounded-md border bg-muted/20 p-4 text-sm text-muted-foreground"
-		>
+		<p data-testid="mcp-activity-empty" class="text-sm text-muted-foreground">
 			{m.settings_no_mcp_activity()}
 		</p>
 	{:else if mcpActivityReady}
-		<div data-testid="mcp-activity-list" class="space-y-2">
+		<ul data-testid="mcp-activity-list" class="divide-y">
 			{#each mcpActivity as call (call.id)}
-				<div class="rounded-md border px-3 py-3">
-					<div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-						<div class="min-w-0">
-							<p class="truncate text-sm font-medium">{call.tool_name}</p>
-							<p class="mt-1 text-xs text-muted-foreground">
-								{formatDateTime(call.created_at)} · {call.duration_ms} ms
-								{#if call.workspace_id}
-									· {m.settings_workspace()}
-									<span>{workspaceLabel(call.workspace_id)}</span>
-								{/if}
-							</p>
-							{#if call.client_name || call.client_scope}
-								<p class="mt-1 truncate text-xs text-muted-foreground">
-									{m.settings_mcp_client()}
-									{call.client_name || apiTokenScopeLabel(call.client_scope ?? '')}
-									{#if call.client_token_prefix}
-										· <span class="font-mono">{call.client_token_prefix}</span>
-									{/if}
-								</p>
-							{/if}
-						</div>
-						<span
-							class={[
-								'inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-xs font-medium',
-								call.status === 'success'
-									? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700'
-									: 'border-destructive/30 bg-destructive/10 text-destructive'
-							]}
+				<li
+					class="space-y-1 py-3 text-xs leading-5 wrap-anywhere text-muted-foreground first:pt-0 last:pb-0"
+				>
+					<div class="flex flex-wrap items-center justify-between gap-2">
+						<h3 class="text-sm font-medium text-foreground">{call.tool_name}</h3>
+						<Badge
+							tone={call.status === 'success'
+								? 'success'
+								: call.status === 'pending'
+									? 'neutral'
+									: 'destructive'}
 						>
 							{mcpStatusLabel(call.status)}
-						</span>
+						</Badge>
 					</div>
-					{#if call.error_message}
-						<p class="mt-2 text-xs text-destructive">{call.error_message}</p>
+					<p>
+						{formatDateTime(call.created_at)} · {call.duration_ms} ms
+						{#if call.workspace_id}
+							· {workspaceLabel(call.workspace_id)}
+						{/if}
+					</p>
+					{#if call.client_name || call.client_scope}
+						<p>
+							{m.settings_mcp_client()}
+							{call.client_name || apiTokenScopeLabel(call.client_scope ?? '')}
+							{#if call.client_token_prefix}
+								· <span class="font-mono">{call.client_token_prefix}</span>
+							{/if}
+						</p>
 					{/if}
-				</div>
+					{#if call.error_message}
+						<p class="text-destructive">{call.error_message}</p>
+					{/if}
+				</li>
 			{/each}
-		</div>
+		</ul>
 	{/if}
-</div>
+</section>
 
 <ConnectedApplicationsSettings />
 

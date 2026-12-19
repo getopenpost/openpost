@@ -45,9 +45,9 @@
 	]);
 </script>
 
-<section class="space-y-2.5" aria-labelledby="export-range-label">
+<section class="space-y-2" aria-labelledby="export-range-label">
 	<div class="flex items-center justify-between gap-2">
-		<h3 id="export-range-label" class="text-xs font-medium">
+		<h3 id="export-range-label" class="text-xs font-medium text-[var(--video-editor-text)]">
 			{m.video_editor_export_range_label()}
 		</h3>
 	</div>

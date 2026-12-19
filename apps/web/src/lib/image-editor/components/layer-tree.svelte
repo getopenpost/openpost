@@ -26,6 +26,8 @@
 		hasChildren: boolean;
 	}
 
+	let { reserveEndSpace = false }: { reserveEndSpace?: boolean } = $props();
+
 	const editor = useImageEditor();
 
 	function layerTypeLabel(type: ImageEditorLayer['type']): string {
@@ -438,13 +440,17 @@
 />
 
 <div class="flex h-full min-h-0 flex-col" data-testid="image-editor-layers">
-	<div class="flex min-h-8 items-center border-b px-3">
-		<h2 class="text-sm font-medium text-foreground">
+	<div
+		class="flex min-h-9 items-center border-b ps-3 {reserveEndSpace
+			? 'pe-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:pe-12'
+			: 'pe-2'}"
+	>
+		<h2 class="text-sm font-semibold text-foreground">
 			{m.image_editor_layers()}
 		</h2>
 		<div class="ms-auto flex items-center gap-1">
 			{#if editor.selectedLayerIDs.length > 1}
-				<span class="me-1 text-xs text-muted-foreground">
+				<span class="me-1 text-xs text-muted-foreground tabular-nums">
 					{m.common_selected({ count: editor.selectedLayerIDs.length })}
 				</span>
 			{/if}
@@ -506,11 +512,12 @@
 									})}
 									tabindex={focusedLayerID === layer.id && renamingID !== layer.id ? 0 : -1}
 									draggable={editor.canEdit && !effectivelyLocked && renamingID !== layer.id}
-									class="image-editor-layer-row group flex min-h-8 items-center gap-1 rounded-md pe-1 text-sm {editor.selectedLayerIDs.includes(
+									class="image-editor-layer-row group flex min-h-8 items-center gap-1 rounded-md pe-1 text-sm lg:text-xs [@media(pointer:coarse)]:text-sm {editor.selectedLayerIDs.includes(
 										layer.id
 									)
-										? 'bg-primary/10 text-foreground'
-										: 'hover:bg-muted'} {pointerDraggingID === layer.id && pointerDragActive
+										? 'bg-primary/10 font-medium text-foreground'
+										: 'hover:bg-muted'} {!layer.visible ? 'opacity-60' : ''} {pointerDraggingID ===
+										layer.id && pointerDragActive
 										? 'opacity-60'
 										: ''}"
 									class:layer-row-focused={focusedLayerID === layer.id}
@@ -602,7 +609,7 @@
 									{#if renamingID === layer.id}
 										<Input
 											{@attach focusInput}
-											class="h-7 min-w-0 flex-1 bg-background px-1.5 text-sm md:text-sm"
+											class="h-7 min-w-0 flex-1 bg-background px-1.5 text-sm md:text-xs lg:text-xs [@media(pointer:coarse)]:text-sm"
 											bind:value={renameDraft}
 											maxlength={120}
 											onclick={(event) => event.stopPropagation()}

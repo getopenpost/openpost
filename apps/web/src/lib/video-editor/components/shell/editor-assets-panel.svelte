@@ -262,26 +262,56 @@
 			{/if}
 		</nav>
 		<div class="flex min-w-0 flex-1 flex-col {layout.leftSidebarRail ? 'lg:hidden' : ''}">
-			<div
-				class="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-[var(--video-editor-border)] px-2"
-			>
-				<h2 class="min-w-0 truncate text-sm font-medium text-[var(--video-editor-text)]">
-					{heading}
-				</h2>
-				<div class="hidden shrink-0 items-center gap-1 lg:flex">
-					<Button
-						size="icon-xs"
-						variant="ghost"
-						aria-label={m.video_editor_collapse_assets_panel()}
-						aria-expanded={!layout.leftSidebarCollapsed}
-						aria-controls="video-editor-assets-panel"
-						data-layout-toggle="collapse-left"
-						onclick={() => layout.toggleLeftSidebar()}
-					>
-						<ThemeIcon role="chevron-left" />
-					</Button>
+			{#if groupTabs.length > 1}
+				<div
+					class="flex h-8 shrink-0 items-center justify-between gap-1 border-b border-[var(--video-editor-border)] pe-1.5"
+				>
+					<h2 class="sr-only">{heading}</h2>
+					<EditorTabs value={activeGroupTab} onValueChange={openGroupTab} class="min-w-0 flex-1">
+						<TabsList aria-label={heading} class="h-8 border-b-0">
+							{#each groupTabs as tab (groupTabKey(tab))}
+								<TabsTrigger value={groupTabKey(tab)} data-left-group-tab={groupTabKey(tab)}>
+									{tab.label}
+								</TabsTrigger>
+							{/each}
+						</TabsList>
+					</EditorTabs>
+					<div class="hidden shrink-0 items-center gap-1 lg:flex">
+						<Button
+							size="icon-xs"
+							variant="ghost"
+							aria-label={m.video_editor_collapse_assets_panel()}
+							aria-expanded={!layout.leftSidebarCollapsed}
+							aria-controls="video-editor-assets-panel"
+							data-layout-toggle="collapse-left"
+							onclick={() => layout.toggleLeftSidebar()}
+						>
+							<ThemeIcon role="chevron-left" />
+						</Button>
+					</div>
 				</div>
-			</div>
+			{:else}
+				<div
+					class="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-[var(--video-editor-border)] ps-2.5 pe-1.5"
+				>
+					<h2 class="min-w-0 truncate text-xs font-semibold text-[var(--video-editor-text)]">
+						{heading}
+					</h2>
+					<div class="hidden shrink-0 items-center gap-1 lg:flex">
+						<Button
+							size="icon-xs"
+							variant="ghost"
+							aria-label={m.video_editor_collapse_assets_panel()}
+							aria-expanded={!layout.leftSidebarCollapsed}
+							aria-controls="video-editor-assets-panel"
+							data-layout-toggle="collapse-left"
+							onclick={() => layout.toggleLeftSidebar()}
+						>
+							<ThemeIcon role="chevron-left" />
+						</Button>
+					</div>
+				</div>
+			{/if}
 			<div
 				class="flex shrink-0 gap-1 overflow-x-auto border-b border-[var(--video-editor-border)] p-1 lg:hidden"
 				aria-label={m.video_editor_assets()}
@@ -307,21 +337,6 @@
 					</button>
 				{/each}
 			</div>
-			{#if groupTabs.length > 1}
-				<EditorTabs
-					value={activeGroupTab}
-					onValueChange={openGroupTab}
-					class="shrink-0 border-b border-[var(--video-editor-border)]"
-				>
-					<TabsList aria-label={heading}>
-						{#each groupTabs as tab (groupTabKey(tab))}
-							<TabsTrigger value={groupTabKey(tab)} data-left-group-tab={groupTabKey(tab)}>
-								{tab.label}
-							</TabsTrigger>
-						{/each}
-					</TabsList>
-				</EditorTabs>
-			{/if}
 			<div
 				id="video-editor-left-tool-panel"
 				class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"

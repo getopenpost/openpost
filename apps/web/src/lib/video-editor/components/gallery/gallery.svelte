@@ -448,7 +448,7 @@
 		</div>
 		{#if showSectionChips || supportsFavorites}
 			<div
-				class="flex flex-wrap gap-1"
+				class="flex flex-wrap gap-1.5"
 				role="toolbar"
 				aria-label={m.video_editor_gallery_sections()}
 			>
@@ -618,10 +618,12 @@
 		inset-inline: 0.5rem;
 		top: 0;
 		display: flex;
-		align-items: center;
+		align-items: flex-end;
 		margin: 0;
+		padding-bottom: 5px;
 		font-size: 12px;
-		font-weight: 500;
+		font-weight: 600;
+		letter-spacing: -0.01em;
 		color: var(--video-editor-text);
 	}
 	.gallery-row {
@@ -631,7 +633,7 @@
 	}
 	.gallery-grid {
 		display: grid;
-		gap: 6px;
+		gap: 8px;
 		align-items: start;
 	}
 	.gallery-card {
@@ -643,7 +645,7 @@
 		width: 100%;
 		min-width: 0;
 		flex-direction: column;
-		gap: 2px;
+		gap: 3px;
 		border-radius: 6px;
 		padding: 0;
 		color: var(--video-editor-muted);
@@ -694,8 +696,9 @@
 		display: block;
 		overflow: hidden;
 		padding-inline: 2px;
-		font-size: 11px;
+		font-size: 11.5px;
 		line-height: 16px;
+		color: color-mix(in oklch, var(--video-editor-text) 82%, var(--video-editor-muted));
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
@@ -752,16 +755,22 @@
 	}
 	.gallery-chip {
 		display: inline-flex;
-		height: 22px;
+		height: 24px;
 		align-items: center;
 		gap: 4px;
 		border: 1px solid var(--video-editor-border);
 		border-radius: 999px;
-		padding-inline: 8px;
-		font-size: 11px;
+		padding-inline: 9px;
+		font-size: 11.5px;
+		font-weight: 500;
 		color: var(--video-editor-muted);
+		transition:
+			background-color 140ms ease-out,
+			color 140ms ease-out,
+			border-color 140ms ease-out;
 	}
 	.gallery-chip:hover {
+		background: var(--video-editor-control-hover);
 		color: var(--video-editor-text);
 	}
 	.gallery-chip[aria-pressed='true'] {
@@ -781,6 +790,11 @@
 	@media (pointer: coarse) {
 		.gallery-chip {
 			height: 32px;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.gallery-chip {
+			transition: none;
 		}
 	}
 	.gallery-hint {

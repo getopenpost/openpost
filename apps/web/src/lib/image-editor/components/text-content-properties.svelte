@@ -109,10 +109,10 @@
 </script>
 
 {#if layer?.type === 'text' && layer.text}
-	<section class="space-y-2">
+	<section class="space-y-3">
 		{#if brandTextStyles.length > 0}
 			<label class="grid gap-1 text-xs">
-				<span>{m.image_editor_text_styles()}</span>
+				<span class="font-medium text-muted-foreground">{m.image_editor_text_styles()}</span>
 				<AppSelect
 					value=""
 					ariaLabel={m.image_editor_apply_text_style()}
@@ -123,7 +123,7 @@
 						label: style.name
 					}))}
 					placeholder={m.image_editor_choose_text_style()}
-					class="h-7 w-full"
+					class="w-full"
 				/>
 			</label>
 		{/if}
@@ -149,7 +149,7 @@
 			</div>
 		{/if}
 		<label class="grid gap-1 text-xs">
-			<span>{m.video_editor_tool_text()}</span>
+			<span class="font-medium text-muted-foreground">{m.video_editor_tool_text()}</span>
 			<Textarea
 				class="min-h-20"
 				value={layer.text.text}
@@ -207,7 +207,7 @@
 			</p>
 		{/if}
 		<label class="grid gap-1 text-xs">
-			<span>{m.common_font_family()}</span>
+			<span class="font-medium text-muted-foreground">{m.common_font_family()}</span>
 			<ImageEditorFontPicker
 				value={layer.text.font_family}
 				ariaDescribedby={textRange ? textScopeID : undefined}
@@ -227,12 +227,13 @@
 		</label>
 		<div class="grid grid-cols-2 gap-2">
 			<label class="grid gap-1 text-xs">
-				<span>{m.video_editor_text_size()}</span>
+				<span class="font-medium text-muted-foreground">{m.video_editor_text_size()}</span>
 				<Input
 					type="number"
 					aria-describedby={textRange ? textScopeID : undefined}
 					min="1"
 					step="0.1"
+					class="tabular-nums"
 					value={layer.text.font_size === undefined
 						? undefined
 						: Math.round(layer.text.font_size * 10) / 10}
@@ -251,19 +252,19 @@
 				/>
 			</label>
 			<label class="grid gap-1 text-xs">
-				<span>{m.common_weight()}</span>
+				<span class="font-medium text-muted-foreground">{m.common_weight()}</span>
 				<AppSelect
 					value={String(selectedStyle?.font_weight ?? layer.text.font_weight)}
 					ariaLabel={m.common_weight()}
 					disabled={!editor.canEdit || layerLocked}
 					onValueChange={(value) => editor.updateTextStyle(layer.id, 'font_weight', Number(value))}
 					options={fontWeightOptions}
-					class="h-7 w-full"
+					class="w-full"
 				/>
 			</label>
 		</div>
 		<label class="grid gap-1 text-xs">
-			<span>{m.image_editor_color()}</span>
+			<span class="font-medium text-muted-foreground">{m.image_editor_color()}</span>
 			<ColorPicker
 				label={m.image_editor_color()}
 				value={selectedStyle?.color ?? layer.text.color}
@@ -275,30 +276,33 @@
 				onCommit={(value) => editor.rememberColor(value)}
 			/>
 		</label>
-		<div
-			class="inline-flex w-fit items-center rounded-md border bg-background p-0.5"
-			role="group"
-			aria-label={m.common_alignment()}
-		>
-			{#each [['left', 'editor-align-left'], ['center', 'editor-align-center-horizontal'], ['right', 'editor-align-right']] as [alignment, icon] (alignment)}
-				<Button
-					variant={layer.text?.align === alignment ? 'secondary' : 'ghost'}
-					size="icon-xs"
-					class="size-6 rounded-sm"
-					aria-pressed={layer.text?.align === alignment}
-					aria-label={alignmentLabel(alignment)}
-					disabled={!editor.canEdit || layerLocked}
-					onclick={() =>
-						editor.updateLayer(layer.id, {
-							text: {
-								...layer.text!,
-								align: alignment as 'left' | 'center' | 'right'
-							}
-						})}
-				>
-					<ProtectedIcon icon={icon as ProtectedIconRole} class="size-3.5" />
-				</Button>
-			{/each}
+		<div class="grid gap-1 text-xs">
+			<span class="font-medium text-muted-foreground">{m.common_alignment()}</span>
+			<div
+				class="inline-flex w-fit items-center rounded-md border bg-background p-0.5"
+				role="group"
+				aria-label={m.common_alignment()}
+			>
+				{#each [['left', 'editor-align-left'], ['center', 'editor-align-center-horizontal'], ['right', 'editor-align-right']] as [alignment, icon] (alignment)}
+					<Button
+						variant={layer.text?.align === alignment ? 'secondary' : 'ghost'}
+						size="icon-xs"
+						class="size-7 rounded-sm"
+						aria-pressed={layer.text?.align === alignment}
+						aria-label={alignmentLabel(alignment)}
+						disabled={!editor.canEdit || layerLocked}
+						onclick={() =>
+							editor.updateLayer(layer.id, {
+								text: {
+									...layer.text!,
+									align: alignment as 'left' | 'center' | 'right'
+								}
+							})}
+					>
+						<ProtectedIcon icon={icon as ProtectedIconRole} class="size-3.5" />
+					</Button>
+				{/each}
+			</div>
 		</div>
 		{@render children?.()}
 		{#if applicationFeedback}

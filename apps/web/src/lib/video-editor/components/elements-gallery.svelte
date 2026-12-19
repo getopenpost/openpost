@@ -218,7 +218,7 @@
 				label: m.video_editor_shapes(),
 				items: shapeItems,
 				aspect: 1,
-				minCardWidth: 56
+				minCardWidth: 76
 			},
 			{
 				id: 'backgrounds',
@@ -460,16 +460,17 @@
 					class="size-7 rounded"
 					style:background={`linear-gradient(135deg, ${item.shape.style.gradientStartColor}, ${item.shape.style.gradientEndColor})`}
 				></span>
-			{:else if item.shape.style}
+			{:else if item.shape.style?.fillColor}
 				<span class="size-7 rounded" style:background={item.shape.style.fillColor}></span>
 			{:else}
 				<svg viewBox="0 0 24 24" class="size-7">
 					<path
 						d={item.shape.path}
+						fill-rule={item.shape.type === 'spotlight' ? 'evenodd' : undefined}
 						class={item.shape.type === 'path' || item.shape.type === 'highlight'
 							? 'shape-outline'
 							: 'shape-fill'}
-						stroke-width="1"
+						stroke-width="1.25"
 						stroke-linejoin="round"
 					/>
 				</svg>

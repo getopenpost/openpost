@@ -99,15 +99,15 @@
 </section>
 
 <Disclosure summary={m.common_custom_size()} class="mt-4 border-b pb-4">
-	<div class="pt-1">
-		<div class="grid max-w-xl gap-2 sm:grid-cols-[1fr_1fr_auto]">
-			<label class="grid gap-1 text-xs">
-				<span>{m.image_editor_width()}</span>
-				<Input type="number" min="64" max="4096" bind:value={customWidth} />
+	<div class="pt-1.5">
+		<div class="grid max-w-xl gap-3 sm:grid-cols-[1fr_1fr_auto]">
+			<label class="grid gap-1.5 text-sm">
+				<span class="font-medium text-muted-foreground">{m.image_editor_width()}</span>
+				<Input type="number" min="64" max="4096" class="tabular-nums" bind:value={customWidth} />
 			</label>
-			<label class="grid gap-1 text-xs">
-				<span>{m.common_height()}</span>
-				<Input type="number" min="64" max="4096" bind:value={customHeight} />
+			<label class="grid gap-1.5 text-sm">
+				<span class="font-medium text-muted-foreground">{m.common_height()}</span>
+				<Input type="number" min="64" max="4096" class="tabular-nums" bind:value={customHeight} />
 			</label>
 			<Button
 				variant="outline"
@@ -143,7 +143,7 @@
 
 	{#if workspaceTemplatesFailed || (workspaceTemplatesPending && workspaceTemplates.length === 0) || matchingWorkspaceTemplates.length > 0}
 		<section aria-labelledby="workspace-templates-heading">
-			<h3 id="workspace-templates-heading" class="mb-3 text-sm font-semibold">
+			<h3 id="workspace-templates-heading" class="mb-3 text-xs font-medium text-muted-foreground">
 				{m.image_editor_workspace_templates()}
 			</h3>
 			{#if workspaceTemplatesFailed}
@@ -169,7 +169,7 @@
 
 	{#if visibleStarterTemplates.length > 0}
 		<section aria-labelledby="starter-templates-heading">
-			<h3 id="starter-templates-heading" class="mb-3 text-sm font-semibold">
+			<h3 id="starter-templates-heading" class="mb-3 text-xs font-medium text-muted-foreground">
 				{m.image_editor_starter_templates()}
 			</h3>
 			<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">

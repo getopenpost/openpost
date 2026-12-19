@@ -149,7 +149,7 @@
 				id="saved-animation-name"
 				bind:value={presetName}
 				maxlength={80}
-				class="h-[var(--editor-22,22px)] min-h-0 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-field)] px-2 text-[0.6rem] text-[var(--video-editor-field-text)]"
+				class="h-[var(--editor-22,22px)] min-h-0 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-field)] px-2 text-xs text-[var(--video-editor-field-text)]"
 				onkeydown={(event) => event.key === 'Enter' && savePreset()}
 			/>
 			<div>
@@ -172,7 +172,7 @@
 						type="search"
 						bind:value={localQuery}
 						placeholder={m.video_editor_saved_animation_search()}
-						class="h-[var(--editor-22,22px)] min-h-0 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-field)] px-2 text-[0.6rem] text-[var(--video-editor-field-text)]"
+						class="h-[var(--editor-22,22px)] min-h-0 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-field)] px-2 text-xs text-[var(--video-editor-field-text)]"
 					/>
 				</label>
 			{/if}
@@ -251,9 +251,8 @@
 
 <style>
 	.saved-library {
-		margin-top: 0.8rem;
 		border-top: 1px solid var(--video-editor-border);
-		padding-top: 0.75rem;
+		padding: 0.625rem 0.625rem 0.75rem;
 	}
 	.library-heading,
 	.saved-card,
@@ -271,27 +270,28 @@
 	}
 	h3 {
 		font-size: 0.75rem;
+		font-weight: 600;
 		color: var(--video-editor-text);
 	}
 	.empty,
 	.status {
-		margin-top: 0.15rem;
+		margin-top: 0.375rem;
 		font-size: 0.75rem;
-		line-height: 1.4;
+		line-height: 1.45;
 		color: var(--video-editor-muted);
 	}
 	button {
 		font: inherit;
 	}
 	button {
-		min-height: 22px;
+		min-height: 24px;
 		@media (pointer: coarse) {
 			min-height: 44px;
 		}
 		border-radius: 0.32rem;
-		padding: 0.25rem 0.5rem;
+		padding: 0.2rem 0.5rem;
 		font-size: 0.75rem;
-		font-weight: 700;
+		font-weight: 500;
 		cursor: pointer;
 	}
 	button:disabled {

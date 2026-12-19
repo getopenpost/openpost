@@ -699,7 +699,7 @@
 		</Dialog.Header>
 		<div class="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pb-1">
 			<section
-				class="overflow-hidden rounded-xl border bg-muted/20"
+				class="overflow-hidden rounded-xl border bg-muted/45"
 				aria-label={m.compose_preview()}
 			>
 				<div class="grid min-h-32 place-items-center p-3 sm:min-h-52">
@@ -734,7 +734,7 @@
 										src={objectURL}
 										alt={m.image_editor_export_page_preview_alt({ page: index + 1 })}
 										class={[
-											'rounded-md object-contain',
+											'rounded-md object-contain shadow-xs ring-1 ring-border/70',
 											exportPreview.objectURLs.length > 1
 												? 'max-h-32 sm:max-h-44'
 												: 'max-h-36 max-w-full sm:max-h-56'
@@ -861,7 +861,8 @@
 							{#each [1, 2] as scaleOption (scaleOption)}
 								<button
 									type="button"
-									class="rounded text-xs font-medium transition-colors {exportScale === scaleOption
+									class="rounded text-sm font-medium tabular-nums transition-colors {exportScale ===
+									scaleOption
 										? 'bg-background text-foreground shadow-xs'
 										: 'text-muted-foreground hover:text-foreground'}"
 									aria-pressed={exportScale === scaleOption}
@@ -994,7 +995,7 @@
 				</p>
 			{/if}
 		</div>
-		<Dialog.Footer class="shrink-0 sm:items-center">
+		<Dialog.Footer class="shrink-0 border-t pt-3 sm:items-center">
 			{#if exportStatus}
 				<p class="text-sm text-muted-foreground tabular-nums sm:me-auto" aria-live="polite">
 					{exportStatus}

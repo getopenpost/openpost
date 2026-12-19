@@ -31,15 +31,16 @@
 	import { queryClient } from '#lib/query/client.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 
-	const publicProfileFieldIDs = [
-		'display_name',
-		'avatar',
-		'joined_at',
-		'activity',
-		'platforms',
-		'workspaces',
-		'plan'
-	] as const;
+	const publicProfileFields = {
+		display_name: m.settings_display_name,
+		avatar: m.settings_public_field_avatar,
+		joined_at: m.settings_public_field_joined_at,
+		activity: m.settings_public_field_activity,
+		platforms: m.settings_public_field_platforms,
+		workspaces: m.settings_public_field_workspaces,
+		plan: m.settings_public_field_plan
+	};
+	const publicProfileFieldIDs = Object.keys(publicProfileFields);
 
 	const authState = $derived($auth);
 	const unsavedChanges = getOptionalUnsavedChanges();
@@ -93,16 +94,12 @@
 				return '';
 		}
 	});
-	const selectedPublicProfileFields = $derived(
-		publicProfileFieldIDs.filter((field) => profileVisibleFields.includes(field))
-	);
 	const profileInitials = $derived(initials(profileDisplayName || profileEmail || 'OP'));
-	const publicProfilePreviewInitials = $derived(
-		initials(
-			(profileVisibleFields.includes('display_name') ? profileDisplayName : '') ||
-				(usernameError ? savedProfileUsername : profileUsername) ||
-				'OP'
-		)
+	const previewUsername = $derived(
+		usernameError ? savedProfileUsername : profileUsername.trim().replace(/^@/, '').toLowerCase()
+	);
+	const previewName = $derived(
+		(profileVisibleFields.includes('display_name') && profileDisplayName.trim()) || previewUsername
 	);
 
 	function initials(value: string) {
@@ -119,17 +116,6 @@
 
 	function notify(message: string, tone: 'success' | 'error' = 'success') {
 		showToast(message, tone);
-	}
-
-	function publicProfileFieldLabel(field: string) {
-		if (field === 'display_name') return m.settings_display_name();
-		if (field === 'avatar') return m.settings_public_field_avatar();
-		if (field === 'joined_at') return m.settings_public_field_joined_at();
-		if (field === 'activity') return m.settings_public_field_activity();
-		if (field === 'platforms') return m.settings_public_field_platforms();
-		if (field === 'workspaces') return m.settings_public_field_workspaces();
-		if (field === 'plan') return m.settings_public_field_plan();
-		return field;
 	}
 
 	function togglePublicProfileField(field: string, checked: boolean) {
@@ -378,10 +364,10 @@
 	/>
 {/if}
 
-<form onsubmit={saveProfile} novalidate class="space-y-10">
-	<section class="flex flex-col gap-6 sm:flex-row sm:items-start">
-		<div class="group relative size-24 shrink-0">
-			<Avatar.Root class="size-24 border bg-muted">
+<form onsubmit={saveProfile} novalidate class="@container max-w-3xl space-y-6">
+	<section class="space-y-5">
+		<div class="flex items-center gap-4">
+			<Avatar.Root class="size-16 shrink-0 border bg-muted">
 				{#if profileAvatarURL}
 					<Avatar.Image
 						src={profileAvatarURL}
@@ -389,80 +375,79 @@
 						class="object-cover"
 					/>
 				{/if}
-				<Avatar.Fallback class="bg-muted text-xl font-semibold text-muted-foreground">
+				<Avatar.Fallback class="bg-muted text-lg font-semibold text-muted-foreground">
 					{profileInitials}
 				</Avatar.Fallback>
 			</Avatar.Root>
-			<button
-				type="button"
-				data-cuelume-toggle="tap"
-				onclick={openAvatarUploader}
-				class="absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:inset-auto [@media(pointer:coarse)]:end-0 [@media(pointer:coarse)]:bottom-0 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:border-2 [@media(pointer:coarse)]:border-background [@media(pointer:coarse)]:opacity-100"
-				aria-label={m.settings_change_profile_picture()}
-			>
-				<ThemeIcon role="camera" class="size-6" />
-			</button>
-		</div>
-		<div class="min-w-0 flex-1 space-y-5">
-			<div class="flex flex-wrap gap-2">
-				<Button type="button" variant="outline" onclick={openAvatarUploader}
-					><ThemeIcon role="camera" class="size-4" />{m.settings_change_picture()}</Button
+			<div class="flex min-w-0 flex-wrap gap-2">
+				<Button
+					type="button"
+					variant="outline"
+					class="max-w-full leading-4 whitespace-normal"
+					onclick={openAvatarUploader}
 				>
-				{#if profileAvatarURL}<Button
+					<ThemeIcon role="camera" class="size-4" />
+					{profileAvatarURL ? m.settings_change_picture() : m.settings_change_profile_picture()}
+				</Button>
+				{#if profileAvatarURL}
+					<Button
 						type="button"
 						variant="ghost"
 						class="text-destructive hover:text-destructive"
 						onclick={removeAvatar}
 						disabled={profileBusy}
-						><ThemeIcon role="delete" class="size-4" />{m.common_remove()}</Button
-					>{/if}
+					>
+						<ThemeIcon role="delete" class="size-4" />
+						{m.common_remove()}
+					</Button>
+				{/if}
 			</div>
-			<div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
-				<FormField id="profile-display-name" label={m.settings_display_name()}>
-					{#snippet children({ id, describedBy, invalid })}
+		</div>
+		<div class="grid gap-4 @lg:grid-cols-2">
+			<FormField id="profile-display-name" label={m.settings_display_name()}>
+				{#snippet children({ id, describedBy, invalid })}
+					<Input
+						{id}
+						aria-describedby={describedBy}
+						aria-invalid={invalid}
+						bind:value={profileDisplayName}
+						placeholder={m.settings_your_name()}
+						maxlength={120}
+					/>
+				{/snippet}
+			</FormField>
+			<FormField
+				id="profile-username"
+				label={m.common_username()}
+				description={publicProfilesAvailable ? m.settings_username_help() : undefined}
+				error={usernameError}
+				touched={usernameTouched}
+				required
+			>
+				{#snippet children({ id, describedBy, invalid })}
+					<div class="relative">
+						<span
+							class="pointer-events-none absolute inset-y-0 start-3 flex items-center text-sm text-muted-foreground"
+							aria-hidden="true">@</span
+						>
 						<Input
 							{id}
 							aria-describedby={describedBy}
 							aria-invalid={invalid}
-							bind:value={profileDisplayName}
-							placeholder={m.settings_your_name()}
-							maxlength={120}
+							bind:value={profileUsername}
+							oninput={() => (usernameTouched = true)}
+							class="ps-7"
+							maxlength={30}
+							autocomplete="username"
 						/>
-					{/snippet}
-				</FormField>
-				<FormField
-					id="profile-username"
-					label={m.common_username()}
-					description={m.settings_username_help()}
-					error={usernameError}
-					touched={usernameTouched}
-					required
-				>
-					{#snippet children({ id, describedBy, invalid })}
-						<div class="relative">
-							<span
-								class="pointer-events-none absolute inset-y-0 start-3 flex items-center text-sm text-muted-foreground"
-								aria-hidden="true">@</span
-							>
-							<Input
-								{id}
-								aria-describedby={describedBy}
-								aria-invalid={invalid}
-								bind:value={profileUsername}
-								oninput={() => (usernameTouched = true)}
-								class="ps-7"
-								maxlength={30}
-								autocomplete="username"
-							/>
-						</div>
-					{/snippet}
-				</FormField>
-			</div>
-			<div class="space-y-1">
-				<p class="text-sm font-medium">{m.common_email()}</p>
-				<p class="text-sm break-all">{profileEmail}</p>
-			</div>
+					</div>
+				{/snippet}
+			</FormField>
 		</div>
+		<dl class="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+			<dt class="text-muted-foreground">{m.common_email()}</dt>
+			<dd class="min-w-0 break-all"><bdi>{profileEmail}</bdi></dd>
+		</dl>
 	</section>
 
 	{#if publicProfilesError}
@@ -486,88 +471,87 @@
 	{#if publicProfilesAvailable === false}
 		<p class="text-sm text-muted-foreground">{m.settings_public_profile_unavailable()}</p>
 	{:else if publicProfilesAvailable === true}
-		<section class="space-y-5">
+		<section class="space-y-3 border-t pt-6">
 			<SectionHeader title={m.common_public_profile()} />
-			<div class="flex items-start gap-3">
-				<Checkbox
-					id="profile-public"
-					bind:checked={profilePublic}
-					aria-describedby="profile-public-description"
-				/>
-				<div class="min-w-0 flex-1">
-					<Label for="profile-public" class="font-medium">{m.settings_public_profile()}</Label>
-					{#if authState.user?.public_profile_enabled && authState.user.username}
-						<a
-							href={resolveAppPath(`/u/${authState.user.username}`)}
-							target="_blank"
-							rel="noreferrer"
-							class="mt-1 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary hover:underline"
-							>{m.settings_view_public_profile()}<ThemeIcon
-								role="external-link"
-								class="size-4"
-								aria-hidden="true"
-							/></a
-						>
+			<div class="flex flex-wrap items-center justify-between gap-x-2">
+				<div class="flex items-center gap-3">
+					<Checkbox
+						id="profile-public"
+						bind:checked={profilePublic}
+						aria-describedby="profile-public-description"
+					/>
+					<Label for="profile-public" class="min-h-11 text-sm leading-5">
+						{m.settings_public_profile()}
+					</Label>
+				</div>
+				{#if authState.user?.public_profile_enabled && authState.user.username}
+					<a
+						href={resolveAppPath(`/u/${authState.user.username}`)}
+						target="_blank"
+						rel="noreferrer"
+						class="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary hover:underline"
+					>
+						{m.settings_view_public_profile()}
+						<ThemeIcon role="external-link" class="size-4" aria-hidden="true" />
+					</a>
+				{/if}
+			</div>
+			{#if profilePublic}
+				<fieldset class="min-w-0 space-y-2">
+					<legend class="text-sm font-medium">{m.settings_public_profile_fields()}</legend>
+					<p id="profile-public-description" class="text-sm text-muted-foreground">
+						{m.settings_public_profile_fields_description()}
+					</p>
+					{#if profileVisibleFields.includes('workspaces')}
+						<InlineNotice tone="warning" message={m.settings_public_profile_workspace_warning()} />
+					{/if}
+					<div class="grid gap-x-4 @lg:grid-cols-2">
+						{#each Object.entries(publicProfileFields) as [field, label] (field)}
+							<div class="flex items-center gap-3">
+								<Checkbox
+									id={`public-profile-field-${field}`}
+									checked={profileVisibleFields.includes(field)}
+									onCheckedChange={(checked) => togglePublicProfileField(field, checked)}
+								/>
+								<Label
+									for={`public-profile-field-${field}`}
+									class="min-h-11 flex-1 text-sm leading-5 font-normal"
+								>
+									{label()}
+								</Label>
+							</div>
+						{/each}
+					</div>
+				</fieldset>
+			{/if}
+			{#if savedProfilePublic && !profilePublic}
+				<p id="profile-public-description" role="status" class="text-sm text-muted-foreground">
+					{m.settings_public_profile_pending_private()}
+				</p>
+			{:else}
+				<div class="space-y-2 rounded-lg border p-4" data-testid="public-profile-preview">
+					<p class="text-sm font-medium">{m.settings_public_profile_preview()}</p>
+					<div class="flex items-center gap-3">
+						<Avatar.Root class="size-11 shrink-0 border bg-muted">
+							{#if profileAvatarURL && profileVisibleFields.includes('avatar')}
+								<Avatar.Image src={profileAvatarURL} alt="" class="object-cover" />
+							{/if}
+							<Avatar.Fallback class="text-sm font-semibold text-muted-foreground">
+								{initials(previewName)}
+							</Avatar.Fallback>
+						</Avatar.Root>
+						<div class="min-w-0 text-sm">
+							<p class="truncate font-medium"><bdi>{previewName}</bdi></p>
+							<p class="truncate text-muted-foreground"><bdi>@{previewUsername}</bdi></p>
+						</div>
+					</div>
+					{#if !profilePublic}
+						<p id="profile-public-description" class="text-sm text-muted-foreground">
+							{m.settings_public_profile_preview_private()}
+						</p>
 					{/if}
 				</div>
-			</div>
-			<fieldset class="space-y-3">
-				<legend class="text-sm font-medium">{m.settings_public_profile_fields()}</legend>
-				<p id="profile-public-description" class="text-sm text-muted-foreground">
-					{m.settings_public_profile_fields_description()}
-				</p>
-				<div class="grid gap-x-4 sm:grid-cols-2">
-					{#each publicProfileFieldIDs as field (field)}
-						<div class="flex min-h-11 items-center gap-3">
-							<Checkbox
-								id={`public-profile-field-${field}`}
-								checked={profileVisibleFields.includes(field)}
-								onCheckedChange={(checked) => togglePublicProfileField(field, checked)}
-							/><Label for={`public-profile-field-${field}`} class="font-normal"
-								>{publicProfileFieldLabel(field)}</Label
-							>
-						</div>
-					{/each}
-				</div>
-				{#if profileVisibleFields.includes('workspaces')}<InlineNotice
-						tone="warning"
-						message={m.settings_public_profile_workspace_warning()}
-					/>{/if}
-			</fieldset>
-			<div class="max-w-md rounded-lg border p-4" data-testid="public-profile-preview">
-				<p class="mb-3 text-sm font-medium">
-					{m.settings_public_profile_preview()}
-				</p>
-				<div class="flex items-center gap-3">
-					{#if profileAvatarURL && profileVisibleFields.includes('avatar')}<img
-							src={profileAvatarURL}
-							alt=""
-							class="size-12 rounded-full border bg-muted object-cover"
-						/>{:else}<div
-							class="flex size-12 items-center justify-center rounded-full border bg-muted font-semibold"
-						>
-							{publicProfilePreviewInitials}
-						</div>{/if}
-					<div class="min-w-0">
-						{#if profileVisibleFields.includes('display_name') && profileDisplayName}<p
-								class="truncate font-medium"
-							>
-								{profileDisplayName}
-							</p>{/if}
-						<p class="truncate text-sm text-muted-foreground">
-							@{usernameError ? savedProfileUsername : profileUsername}
-						</p>
-					</div>
-				</div>
-				{#if !profilePublic}<p class="mt-3 text-sm text-muted-foreground">
-						{m.settings_public_profile_preview_private()}
-					</p>{:else if selectedPublicProfileFields.length}<div class="mt-3 flex flex-wrap gap-2">
-						{#each selectedPublicProfileFields as field (field)}<span
-								class="rounded-full border px-2 py-1 text-xs text-muted-foreground"
-								>{publicProfileFieldLabel(field)}</span
-							>{/each}
-					</div>{/if}
-			</div>
+			{/if}
 		</section>
 	{:else if !publicProfilesError}
 		<p class="text-sm text-muted-foreground" aria-live="polite">

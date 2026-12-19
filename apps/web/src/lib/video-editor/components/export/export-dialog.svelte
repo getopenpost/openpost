@@ -635,17 +635,22 @@
 				ontrimaudio={isActiveSequence ? () => void trimAudioTail() : undefined}
 			/>
 			<div class="mt-4 grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
-				<div class="min-w-0 space-y-5">
-					<SegmentedControl
-						label={m.video_editor_export_type()}
-						value={kind}
-						options={[
-							{ value: 'video', label: m.common_video() },
-							{ value: 'audio', label: m.common_audio() },
-							{ value: 'frames', label: m.video_editor_export_type_frames() }
-						]}
-						onchange={setKind}
-					/>
+				<div class="min-w-0 space-y-4">
+					<section class="space-y-2" aria-labelledby="export-kind-label">
+						<h3 id="export-kind-label" class="text-xs font-medium text-[var(--video-editor-text)]">
+							{m.video_editor_export_type()}
+						</h3>
+						<SegmentedControl
+							label={m.video_editor_export_type()}
+							value={kind}
+							options={[
+								{ value: 'video', label: m.common_video() },
+								{ value: 'audio', label: m.common_audio() },
+								{ value: 'frames', label: m.video_editor_export_type_frames() }
+							]}
+							onchange={setKind}
+						/>
+					</section>
 					<ExportRangeCard
 						mode={rangeMode}
 						{hasInOut}
@@ -655,15 +660,17 @@
 						onchange={(mode) => (rangeMode = mode)}
 					/>
 					<label class="block">
-						<span class="text-xs font-medium">{m.video_editor_export_file_name()}</span>
-						<span class="mt-1.5 flex items-center gap-1.5">
+						<span class="text-xs font-medium text-[var(--video-editor-text)]"
+							>{m.video_editor_export_file_name()}</span
+						>
+						<span class="mt-2 flex items-center gap-1.5">
 							<Input
 								class="h-8 min-w-0 flex-1 text-sm"
 								bind:value={fileName}
 								maxlength={120}
 								data-export-file-name
 							/>
-							<span class="shrink-0 text-xs text-[var(--video-editor-muted)]"
+							<span class="shrink-0 font-mono text-xs text-[var(--video-editor-muted)] tabular-nums"
 								>.{outputExtension}</span
 							>
 						</span>
@@ -672,7 +679,10 @@
 				<div class="min-w-0 space-y-4">
 					{#if kind === 'video'}
 						<section aria-labelledby="export-outcome-label">
-							<h3 id="export-outcome-label" class="text-xs font-medium">
+							<h3
+								id="export-outcome-label"
+								class="text-xs font-medium text-[var(--video-editor-text)]"
+							>
 								{m.video_editor_audio_eq_preset()}
 							</h3>
 							<div
@@ -687,15 +697,21 @@
 										aria-checked={activeOutcome === outcome}
 										data-export-outcome={outcome}
 										class={[
-											'min-h-10 rounded-lg border px-2.5 py-2 text-start text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)]',
+											'flex min-h-9 items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-start text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)]',
 											outcome === 'source' && 'col-span-2',
 											activeOutcome === outcome
-												? 'border-[var(--video-editor-focus-border)] bg-[var(--video-editor-accent-faint)]'
-												: 'border-[var(--video-editor-border)] hover:bg-[var(--video-editor-control-hover)]'
+												? 'border-[var(--video-editor-focus-border)] bg-[var(--video-editor-accent-faint)] text-[var(--video-editor-text)]'
+												: 'border-[var(--video-editor-border)] text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control-hover)]'
 										]}
 										onclick={() => chooseOutcome(outcome)}
 									>
-										{outcomeLabel(outcome)}
+										<span class="truncate">{outcomeLabel(outcome)}</span>
+										{#if activeOutcome === outcome}
+											<ThemeIcon
+												role="check"
+												class="size-3.5 shrink-0 text-[var(--video-editor-focus)]"
+											/>
+										{/if}
 									</button>
 								{/each}
 							</div>
@@ -856,10 +872,10 @@
 			{/if}
 		</div>
 		<footer
-			class="flex shrink-0 flex-col-reverse gap-2 border-t border-[var(--video-editor-border)] px-4 py-3 sm:flex-row sm:items-center"
+			class="flex shrink-0 flex-col-reverse gap-2 border-t border-[var(--video-editor-border)] bg-[var(--video-editor-control)]/40 px-4 py-3 sm:flex-row sm:items-center"
 			data-export-actions
 		>
-			<Button variant="ghost" class="sm:me-auto" onclick={() => (open = false)}>
+			<Button variant="ghost" class="sm:-ms-2 sm:me-auto" onclick={() => (open = false)}>
 				{m.common_close()}
 			</Button>
 			<Tip label={canPost ? '' : m.video_editor_export_post_unavailable()}>

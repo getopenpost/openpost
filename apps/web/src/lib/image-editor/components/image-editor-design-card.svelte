@@ -47,7 +47,9 @@
 	);
 </script>
 
-<div class="group relative min-w-0 overflow-hidden rounded-xl border bg-card">
+<div
+	class="group relative min-w-0 overflow-hidden rounded-xl border bg-card transition-colors hover:border-primary/40"
+>
 	<a {href} class="block focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
 		<div class="flex aspect-[4/3] items-center justify-center overflow-hidden bg-muted">
 			{#if previewMediaID}
@@ -74,7 +76,7 @@
 		<div class="space-y-1 border-t px-3 py-2.5">
 			<p class="flex text-sm font-medium"><TruncatedName text={title} /></p>
 			<div
-				class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
+				class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums"
 			>
 				<ProjectStorageStatus {storage} />
 				<span>{pages}</span>

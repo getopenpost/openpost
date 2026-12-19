@@ -59621,6 +59621,16 @@
 						}
 					},
 					{
+						"description": "List dated calendar occurrences earliest first without requiring date bounds. Uses offset pagination.",
+						"explode": false,
+						"in": "query",
+						"name": "calendar_order",
+						"schema": {
+							"description": "List dated calendar occurrences earliest first without requiring date bounds. Uses offset pagination.",
+							"type": "boolean"
+						}
+					},
+					{
 						"description": "Include calendar occurrences at or after this RFC3339 timestamp",
 						"explode": false,
 						"in": "query",

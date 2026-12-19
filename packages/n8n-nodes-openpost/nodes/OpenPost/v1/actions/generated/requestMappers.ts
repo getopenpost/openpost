@@ -634,6 +634,12 @@ export const generatedActionRequestMappers = [
         },
         {
           in: "query",
+          name: "calendar_order",
+          required: false,
+          type: "boolean",
+        },
+        {
+          in: "query",
           name: "calendar_from",
           required: false,
           type: "string",

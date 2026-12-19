@@ -1,6 +1,7 @@
 import { throwIfAborted } from "./caller-abort";
 import type { components } from "@openpost/api-contract";
 import type { QueryFunctionContext } from "@tanstack/query-core";
+import type { QueryPageResult } from "./api";
 import { capturePublicationListCacheContext, seedPublicationDetail } from "./cache";
 import { openPostWorkspaceKey } from "./keys";
 import { openPostQueryPolicy, queryStaleTime } from "./policies";
@@ -47,6 +48,11 @@ export interface PublishingOptionsInput {
 }
 
 export interface SchedulingQueryAPI {
+  listUpcomingPublications(
+    workspaceId: string,
+    limit: number,
+    signal: AbortSignal,
+  ): Promise<QueryPageResult<SchedulingPublication>>;
   listPublications(
     workspaceId: string,
     filters: NormalizedPublicationFilters,
@@ -69,6 +75,8 @@ export interface SchedulingQueryAPI {
 }
 
 export const schedulingQueryKeys = {
+  upcoming: (workspaceId: string, limit: number) =>
+    openPostWorkspaceKey(workspaceId, "publications", "list", "upcoming", limit),
   publicationLists: (workspaceId: string) =>
     openPostWorkspaceKey(workspaceId, "publications", "list", "scheduling"),
   publications: (workspaceId: string, filters: PublicationFilters) =>
@@ -97,6 +105,28 @@ export const schedulingQueryKeys = {
   publishingOptions: (workspaceId: string, input: PublishingOptionsInput) =>
     openPostWorkspaceKey(workspaceId, "publishing-options", normalizePublishingOptionsInput(input)),
 };
+
+export function upcomingPublicationsQueryOptions(
+  api: Pick<SchedulingQueryAPI, "listUpcomingPublications">,
+  workspaceId: string,
+  limit: number,
+) {
+  const queryKey = schedulingQueryKeys.upcoming(workspaceId, limit);
+  return {
+    ...openPostQueryPolicy(queryStaleTime),
+    queryKey,
+    enabled: Boolean(workspaceId),
+    queryFn: async ({ client, signal }: QueryFunctionContext<typeof queryKey>) => {
+      const listContext = capturePublicationListCacheContext(client, workspaceId);
+      const page = await api.listUpcomingPublications(workspaceId, limit, signal);
+      throwIfAborted(signal);
+      for (const publication of page.items) {
+        seedPublicationDetail(client, publication, workspaceId, listContext);
+      }
+      return page;
+    },
+  };
+}
 
 export function schedulingPublicationsQueryOptions(
   api: Pick<SchedulingQueryAPI, "listPublications">,

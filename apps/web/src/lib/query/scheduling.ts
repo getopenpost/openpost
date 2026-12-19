@@ -1,3 +1,4 @@
+import type { operations } from '@openpost/api-contract';
 import type {
 	NormalizedPublicationFilters,
 	NormalizedPublicationHistoryPage,
@@ -7,27 +8,44 @@ import type {
 } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { queryGET } from './transport';
+import { queryGET, queryPageResult } from './transport';
 
 type QueryTransport = Pick<typeof client, 'GET'>;
 
 export function createSchedulingQueryAPI(transport: QueryTransport): SchedulingQueryAPI {
+	function publicationPage(
+		query: operations['list-publications']['parameters']['query'],
+		signal: AbortSignal
+	) {
+		return queryGET({
+			signal,
+			fallback: m.day_posts_load_failed(),
+			request: async (requestSignal) => {
+				const result = await transport.GET('/publications', {
+					params: { query },
+					signal: requestSignal
+				});
+				return { ...result, data: result.error ? undefined : (result.data ?? []) };
+			}
+		});
+	}
+
 	return {
+		async listUpcomingPublications(workspaceId, limit, signal) {
+			const { data, response } = await publicationPage(
+				{ workspace_id: workspaceId, status: 'scheduled', calendar_order: true, limit },
+				signal
+			);
+			return queryPageResult(data, response);
+		},
 		async listPublications(workspaceId, filters, signal) {
 			const publications: SchedulingPublication[] = [];
 			let offset = 0;
 			while (true) {
-				const { data, response } = await queryGET({
-					signal,
-					fallback: m.day_posts_load_failed(),
-					request: async (requestSignal) => {
-						const result = await transport.GET('/publications', {
-							params: { query: publicationQuery(workspaceId, filters, offset) },
-							signal: requestSignal
-						});
-						return { ...result, data: result.error ? undefined : (result.data ?? []) };
-					}
-				});
+				const { data, response } = await publicationPage(
+					publicationQuery(workspaceId, filters, offset),
+					signal
+				);
 				publications.push(...data);
 				if (!filters.allPages) break;
 				if (response.headers.get('X-Has-More') !== 'true') break;

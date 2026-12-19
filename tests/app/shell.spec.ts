@@ -5,6 +5,39 @@ import { expectNoSeriousAccessibilityViolations } from "./accessibility";
 import { execute } from "./database";
 
 test.describe("navigation organization", () => {
+  test("Up next fetches only three posts and shows the full scheduled count", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `up-next-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Studio");
+    execute(`INSERT INTO publications (id, workspace_id, created_by, title, source_content, status, scheduled_at, created_at)
+      SELECT gen_random_uuid(), workspace_id, user_id, 'Launch ' || n, '', 'scheduled',
+        now() + n * interval '1 day', now() - (60 - n) * interval '1 minute'
+      FROM workspace_members CROSS JOIN generate_series(1, 60) AS n
+      WHERE workspace_id = '${workspace.id}'`);
+    await authenticatePage(page, auth.token);
+    const scheduledPages: Promise<number>[] = [];
+    page.on("response", (response) => {
+      const url = new URL(response.url());
+      if (
+        url.pathname === "/api/v1/publications" &&
+        url.searchParams.get("status") === "scheduled"
+      ) {
+        scheduledPages.push(response.json().then((items) => items.length));
+      }
+    });
+    await page.goto("/accounts");
+    const upcoming = page.getByTestId("sidebar-up-next");
+    await expect(upcoming.getByLabel("60 scheduled")).toBeVisible();
+    const posts = upcoming.getByRole("link");
+    await expect(posts).toHaveCount(3);
+    for (const [index, title] of ["Launch 1", "Launch 2", "Launch 3"].entries()) {
+      await expect(posts.nth(index).getByText(title, { exact: true })).toBeVisible();
+    }
+    expect(await Promise.all(scheduledPages)).toEqual([3]);
+  });
+
   test("navigation separates work, workspace management, and personal preferences", async ({
     page,
     request,

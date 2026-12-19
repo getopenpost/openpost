@@ -204,6 +204,10 @@ A `409` means the post changed after revision 3. Read it again before you write.
 
 To publish later, set `scheduled_at` to a future RFC 3339 time when you create or update the Publication, then call `/schedule` with the latest revision. Do not wait synchronously for that job: it stays pending until the scheduled time.
 
+## Find the next scheduled posts
+
+Use `GET /publications?workspace_id=ws_...&status=scheduled&calendar_order=true&limit=3` to get the next three posts by scheduled time. The `X-Total-Count` header counts all matching posts with a date. Use `offset` to page through this order. Omit `calendar_order` and the calendar date range to list posts by creation time, newest first.
+
 ## Inspect each destination
 
 Read `GET /publications/{id}` after the job finishes. Check each Rendition's status, provider URL, and error fields. Use `GET /publications/{id}/events` when you need the ordered lifecycle history.

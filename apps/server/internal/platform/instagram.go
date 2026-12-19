@@ -12,9 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openpost/backend/internal/textutil"
-
 	"github.com/openpost/backend/internal/providerlimits"
+	"github.com/openpost/backend/internal/textutil"
 )
 
 const (
@@ -93,7 +92,10 @@ func (i *InstagramAdapter) graphURL(path string) string {
 
 func (i *InstagramAdapter) SearchPublishingOptions(ctx context.Context, accessToken string, input PublishingOptionsInput) (PublishingOptionsPage, error) {
 	if i.instagramLogin {
-		return PublishingOptionsPage{}, fmt.Errorf("instagram location search requires a Facebook Login connection")
+		return PublishingOptionsPage{}, fmt.Errorf("instagram option search requires Facebook Login or Unified Login")
+	}
+	if input.Source == InstagramProfessionalAccounts {
+		return i.discoverProfessionalAccount(ctx, accessToken, input)
 	}
 	if input.Source != "instagram_locations" {
 		return PublishingOptionsPage{}, fmt.Errorf("instagram publishing option source %q is not supported", input.Source)

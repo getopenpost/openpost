@@ -73,6 +73,47 @@ async function userEventEscape(): Promise<void> {
 }
 
 describe('DestinationSettingsDialog', () => {
+	it('adds an exact Instagram match alongside existing and manually typed collaborators', async () => {
+		const onChange = vi.fn();
+		const onOptionSearch = vi.fn();
+		const field = setting('collaborators', 'Collaborators', {
+			type: 'tags',
+			control: 'user_picker',
+			options_source: 'instagram_professional_accounts'
+		});
+		const screen = await render(DestinationSettingsDialog, {
+			props: {
+				open: true,
+				account: { ...xAccount, platform: 'instagram' },
+				settings: [field],
+				values: { collaborators: 'first' },
+				onOptionSearch,
+				onChange
+			}
+		});
+		const input = screen.getByLabelText('Collaborators');
+		await input.fill('@Blue.Bottle');
+		await vi.waitFor(() => expect(onOptionSearch).toHaveBeenCalledWith(field, '@Blue.Bottle'));
+		await screen.rerender({
+			optionGroups: {
+				instagram_professional_accounts: [
+					{ value: 'blue.bottle', label: '@blue.bottle · Blue Bottle' }
+				]
+			}
+		});
+		const match = screen.getByRole('button', {
+			name: '@blue.bottle · Blue Bottle'
+		});
+		await match.click();
+		expect(onChange).toHaveBeenCalledExactlyOnceWith('collaborators', 'first, blue.bottle');
+		await screen.rerender({ values: { collaborators: 'first, blue.bottle' } });
+		await input.fill('blue');
+		expect(match.query()).toBeNull();
+		await input.fill('@personal');
+		await screen.getByRole('button', { name: 'Done', exact: true }).click();
+		expect(onChange).toHaveBeenLastCalledWith('collaborators', 'first, blue.bottle, personal');
+	});
+
 	it.each([
 		['facebook', 'thumbnail_media_id'],
 		['instagram', 'cover_media_id']

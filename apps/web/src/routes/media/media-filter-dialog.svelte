@@ -20,7 +20,21 @@
 	}
 
 	let { open = $bindable(false), value, onApply }: Props = $props();
-	const draft = $state<MediaAdvancedFilters>(untrack(() => ({ ...value })));
+	// The page passes its full discovery state. Only apply fields edited here.
+	const draft = $state<MediaAdvancedFilters>(
+		untrack(() => ({
+			usage: value.usage,
+			mediaType: value.mediaType,
+			source: value.source,
+			aspect: value.aspect,
+			minWidth: value.minWidth,
+			minHeight: value.minHeight,
+			maxWidth: value.maxWidth,
+			maxHeight: value.maxHeight,
+			dateFrom: value.dateFrom,
+			dateTo: value.dateTo
+		}))
+	);
 	const fieldId = $props.id();
 	const widthInvalid = $derived(draft.maxWidth > 0 && draft.minWidth > draft.maxWidth);
 	const heightInvalid = $derived(draft.maxHeight > 0 && draft.minHeight > draft.maxHeight);

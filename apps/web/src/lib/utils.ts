@@ -75,6 +75,8 @@ export function getPlatformName(platform: string): string {
 			return 'TikTok';
 		case 'pinterest':
 			return 'Pinterest';
+		case 'snapchat':
+			return 'Snapchat';
 		case 'whatsapp':
 			return 'WhatsApp';
 		case 'slack':
@@ -172,6 +174,7 @@ export const PLATFORM_COLORS = {
 	youtube: 'bg-red-600',
 	tiktok: 'bg-zinc-900',
 	pinterest: 'bg-red-700',
+	snapchat: 'bg-yellow-400',
 	reddit: 'bg-orange-600',
 	slack: 'bg-purple-800',
 	whatsapp: 'bg-green-600',

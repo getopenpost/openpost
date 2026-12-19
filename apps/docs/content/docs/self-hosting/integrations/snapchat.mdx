@@ -1,0 +1,36 @@
+---
+title: Snapchat
+description: Connect a Snapchat Public Profile and schedule image Stories with an approved Snap app.
+icon: snapchat
+---
+
+Self-hosted OpenPost can publish one vertical JPEG per Story. You need a Snapchat Public Profile and an OAuth app that Snap has allowlisted for the Public Profile API. Confirm with Snap that your app can post Stories before enabling it.
+
+## Get access from Snap
+
+1. Follow [Snap's setup guide](https://developers.snap.com/marketing-api/Public-Profile-API/GetStarted) to create a business account and an OAuth app in Business Manager.
+2. Register `https://post.example.com/api/v1/accounts/snapchat/callback` as the redirect URI. Replace `https://post.example.com` with your instance's public app URL.
+3. Send your Snap contact the client ID and a description of how you plan to publish Stories. Keep the client secret private. Wait for approval.
+
+## Enable the app
+
+Add this entry to your [provider apps](/self-hosting/integrations#save-your-provider-credentials) JSON array. Replace the placeholders with your app credentials. The approval flag records your confirmation. Snap controls access.
+
+```json
+[
+  {
+    "provider": "snapchat",
+    "client_id": "YOUR_CLIENT_ID",
+    "client_secret": "YOUR_CLIENT_SECRET",
+    "snapchat_public_profile_approved": true
+  }
+]
+```
+
+Set the array through `OPENPOST_PROVIDER_APPS_FILE` or `OPENPOST_PROVIDER_APPS` and restart OpenPost. In **Accounts**, choose **Snapchat** and approve the `snapchat-profile-api` permission. Check that the [Public Profile](https://developers.snap.com/marketing-api/Public-Profile-API/Profiles) shown in OpenPost is the one you want to use.
+
+## Schedule an image Story
+
+Select the profile, choose **Story** and attach one 9:16 JPEG up to 8 MiB. Leave the text empty. OpenPost does not support Snapchat videos, captions, Saved Stories, Spotlight or analytics.
+
+[Snap's Story API](https://developers.snap.com/marketing-api/Public-Profile-API/ProfileAssetManagement) returns a request receipt without a public link. If the result is uncertain, check the Story on Snapchat before creating another post. OpenPost won't automatically resend it.

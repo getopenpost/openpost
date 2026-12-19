@@ -299,7 +299,7 @@ func (s *Service) prepareSegments(ctx context.Context, plan *deliveryPlan, rows 
 		plan.segments = []preparedSegment{{
 			id:            plan.rendition.ID,
 			body:          plan.rendition.Body,
-			title:         textutil.FirstNonEmptyRaw(plan.rendition.Title, plan.publication.Title),
+			title:         capabilities.DestinationTitle(plan.rendition.Platform, plan.publication.Title, plan.rendition.Title),
 			description:   plan.rendition.Description,
 			settings:      maps.Clone(plan.baseSettings),
 			media:         []models.MediaAttachment{},
@@ -399,7 +399,7 @@ func (s *Service) resolveSegmentText(
 		return err
 	}
 	segment.body = delivered
-	segment.title = textutil.FirstNonEmptyRaw(row.Title, rendition.Title, plan.publication.Title)
+	segment.title = capabilities.DestinationTitle(rendition.Platform, plan.publication.Title, row.Title, rendition.Title)
 	segment.description = textutil.FirstNonEmptyRaw(segmentDescription, renditionDescription)
 	segment.settings = merged
 	return nil

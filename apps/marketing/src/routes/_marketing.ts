@@ -269,6 +269,8 @@ const X_VIDEO_STANDARD = { minutes: 20, gib: 8 } as const;
 const X_VIDEO_PREMIUM = { minutes: 125, gib: 16 } as const;
 // Capability claim sources — end
 
+export const pendingCertificationTag: string = 'Unavailable pending certification';
+
 const platformImplementations = [
 	{
 		slug: 'x',
@@ -958,6 +960,40 @@ const platformImplementations = [
 		docsUrl: 'https://openpo.st/docs/guides/accounts'
 	},
 	{
+		slug: 'snapchat',
+		name: 'Snapchat',
+		short: 'snapchat',
+		tag: pendingCertificationTag,
+		requiresProviderApproval: true,
+		implementationDetail: 'Self-hosted image Stories with an approved Snap app',
+		description:
+			'Schedule an image Story for a Snapchat Public Profile on your own OpenPost server.',
+		heroTitle: 'Schedule an image Story for your Public Profile.',
+		preview: {
+			label: 'Image Story',
+			headline: 'A vertical image for a Public Profile',
+			body: 'Put any text in the image before scheduling.',
+			detail: 'One 9:16 JPEG up to 8 MiB',
+			chips: ['JPEG', '9:16', 'Public Profile']
+		},
+		accountRequirement:
+			'A Snapchat Public Profile and an app approved by Snap for the Public Profile API.',
+		auth: 'Snapchat OAuth 2.0',
+		setup: [
+			'Get approval from Snap for the Public Profile API.',
+			'Configure the approved app on your own OpenPost server.',
+			'Sign in and select the Public Profile.'
+		],
+		formats: [{ name: 'Image Story', text: 'No separate caption', media: 'One vertical JPEG' }],
+		limits: ['9:16 aspect ratio', '8 MiB maximum'],
+		limitations: [
+			'Available only on self-hosted instances with an approved app.',
+			'Video, Spotlight, Saved Stories and analytics are unavailable.'
+		],
+		verification: 'Snap returns a receipt. Check the Story on the Public Profile.',
+		docsUrl: 'https://openpo.st/docs/self-hosting/integrations/snapchat'
+	},
+	{
 		slug: 'pinterest',
 		name: 'Pinterest',
 		short: 'pinterest',
@@ -1251,9 +1287,6 @@ export const platforms = platformImplementations.map((platform) => {
 				: 'No Hosted service provider-format certification claim is current.'
 	};
 });
-
-/** The certification tag a channel carries while Hosted cannot offer it yet. */
-export const pendingCertificationTag: string = 'Unavailable pending certification';
 
 /** Channels a visitor can use today. Every channel count on the site comes from here. */
 export const availablePlatforms = platforms.filter(

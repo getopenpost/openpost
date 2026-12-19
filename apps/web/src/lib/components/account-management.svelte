@@ -2101,7 +2101,8 @@
 	title={oauthConfirmProvider
 		? providerTitle(oauthConfirmProvider)
 		: m.accounts_callback_social_account()}
-	description={oauthConfirmProvider && isConnectorProvider(oauthConfirmProvider)
+	description={oauthConfirmProvider &&
+	(isConnectorProvider(oauthConfirmProvider) || oauthConfirmProvider.platform === 'snapchat')
 		? providerDescription(oauthConfirmProvider)
 		: null}
 	onConfirm={confirmOAuthConnection}

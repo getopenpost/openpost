@@ -29,6 +29,11 @@ func conformanceApps() []AppConfig {
 	apps := make([]AppConfig, 0, len(appBuilders)+2)
 	for provider := range appBuilders {
 		switch provider {
+		case providerSnapchat:
+			app := complete
+			app.Provider = provider
+			app.SnapchatPublicProfileApproved = true
+			apps = append(apps, app)
 		case providerDiscord:
 			apps = append(apps,
 				AppConfig{Provider: provider, ConnectionMode: ConnectionModeWebhook},

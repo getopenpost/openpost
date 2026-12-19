@@ -17,6 +17,26 @@ import (
 	"github.com/uptrace/bun"
 )
 
+func TestImageStoryDeliveryDoesNotCopyTheInternalPostName(t *testing.T) {
+	service := &Service{}
+	plan := &deliveryPlan{deliveryTarget: &deliveryTarget{
+		account:     &models.SocialAccount{ID: "profile", Platform: "snapchat"},
+		publication: &models.Publication{Title: "Launch day"},
+		rendition:   &models.Rendition{Platform: "snapchat", Profile: "story", OutputProfile: "snapchat.story"},
+	}}
+	source := models.PublicationSegment{ID: "source"}
+	segment := preparedSegment{row: &models.RenditionSegment{PublicationSegmentID: source.ID}}
+	resolve := func() error {
+		return service.resolveSegmentText(plan, &segment, []models.PublicationSegment{source},
+			map[string]canonicalSource{source.ID: {PublicationSegment: source}}, nil, false, false)
+	}
+	require.NoError(t, resolve())
+	require.Empty(t, segment.title)
+	segment.row.Title = "Explicit title"
+	require.NoError(t, resolve())
+	require.Equal(t, "Explicit title", segment.title, "validation must see an explicit unsupported title")
+}
+
 func TestMediaDeliveryRejectsMalformedPersistedSettingsBeforeProviderAccess(t *testing.T) {
 	service := &Service{}
 	target := &mediaUploadTarget{

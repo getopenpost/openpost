@@ -8,6 +8,7 @@
 	import { Textarea } from '@openpost/ui/components/textarea';
 	import * as RadioGroup from '@openpost/ui/components/radio-group';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import ZoomableImage from './zoomable-image.svelte';
 	import FeedbackMarkArea from '#lib/components/feedback-mark-area.svelte';
 	import { client } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/types.js';
@@ -119,7 +120,7 @@
 	}
 
 	function handleOpenChange(isOpen: boolean) {
-		if (!isOpen && step === 'writing') ui.closeFeedback();
+		if (!isOpen && step === 'writing' && !sending) ui.closeFeedback();
 	}
 
 	function markAgain() {
@@ -245,12 +246,15 @@
 <Dialog.Root open={dialogOpen} onOpenChange={handleOpenChange}>
 	<Dialog.Content
 		mobileLayout="fullscreen"
-		class="flex flex-col overflow-y-auto sm:max-w-xl"
+		class="flex flex-col overflow-y-auto sm:max-w-lg"
+		showCloseButton={!sending}
+		escapeKeydownBehavior={sending ? 'ignore' : 'close'}
+		interactOutsideBehavior={sending ? 'ignore' : 'close'}
 		data-feedback-ignore
 		overlayProps={{ 'data-feedback-ignore': '' }}
 	>
 		<Dialog.Header>
-			<Dialog.Title>{m.feedback_open()}</Dialog.Title>
+			<Dialog.Title class="text-base font-semibold">{m.feedback_open()}</Dialog.Title>
 			{#if config?.enabled && config.recipient && !sentTo}
 				<Dialog.Description class="pe-8 wrap-anywhere">
 					{m.feedback_recipient({ recipient: config.recipient })}
@@ -315,7 +319,7 @@
 						{m.feedback_success_body({ recipient: sentTo })}
 					</p>
 				</div>
-				<div class="flex justify-center gap-2">
+				<div class="flex flex-wrap justify-center gap-2">
 					<Button variant="outline" onclick={resetForm}>{m.feedback_send_another()}</Button>
 					<Button onclick={() => ui.closeFeedback()}>{m.common_done()}</Button>
 				</div>
@@ -328,18 +332,24 @@
 					void submit();
 				}}
 			>
-				<div class="-mx-1 min-h-0 space-y-4 overflow-y-auto overscroll-contain px-1 py-1">
+				<fieldset
+					disabled={sending}
+					class="-mx-1 min-h-0 min-w-0 space-y-3 overflow-y-auto overscroll-contain px-1 py-1"
+				>
 					<RadioGroup.Root
-						class="grid grid-cols-2 gap-2"
+						class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
 						value={category}
 						onValueChange={(value) => (category = value as FeedbackCategory)}
-						aria-label={m.media_type()}
+						aria-label={m.feedback_type()}
+						disabled={sending}
 					>
 						{#each [['bug', m.feedback_category_bug()], ['idea', m.feedback_category_idea()]] as option (option[0])}
 							<label
 								class={[
-									'relative flex min-h-10 cursor-pointer items-center justify-center rounded-md border px-3 text-sm has-[[data-slot=radio-group-item]:focus-visible]:ring-2 has-[[data-slot=radio-group-item]:focus-visible]:ring-ring has-[[data-slot=radio-group-item]:focus-visible]:outline-none pointer-coarse:min-h-11',
-									category === option[0] && 'border-primary bg-primary/8 text-primary'
+									'relative flex min-h-11 cursor-pointer items-center justify-center rounded-md px-3 text-sm font-medium has-[[data-slot=radio-group-item]:focus-visible]:ring-2 has-[[data-slot=radio-group-item]:focus-visible]:ring-ring has-[[data-slot=radio-group-item]:focus-visible]:outline-none sm:min-h-9 pointer-coarse:min-h-11',
+									category === option[0]
+										? 'bg-background text-foreground shadow-sm'
+										: 'text-muted-foreground'
 								]}
 							>
 								<RadioGroup.Item
@@ -352,37 +362,64 @@
 					</RadioGroup.Root>
 
 					<Textarea
-						class="min-h-28"
+						class="min-h-28 text-base sm:text-sm"
 						bind:value={message}
 						maxlength={config.max_message_characters}
-						placeholder={m.feedback_message_placeholder()}
+						placeholder={category === 'idea'
+							? m.feedback_idea_placeholder()
+							: m.feedback_message_placeholder()}
 						aria-label={m.feedback_message()}
 						required
 					/>
 
 					{#if screenshotDataURL}
-						<div class="space-y-2">
-							<div class="overflow-hidden rounded-md border bg-muted">
-								<img
-									src={screenshotDataURL}
-									alt={m.feedback_screenshot()}
-									class="max-h-[min(21dvh,13rem)] w-full object-contain"
-								/>
-							</div>
-							<div class="flex flex-wrap items-center gap-2">
-								<Button type="button" variant="outline" size="sm" onclick={markAgain}>
+						<div class="overflow-hidden rounded-lg border">
+							<Dialog.Root>
+								<Dialog.Trigger
+									class="relative block w-full cursor-zoom-in bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+									aria-label={m.feedback_screenshot_preview()}
+									disabled={sending}
+								>
+									<img
+										src={screenshotDataURL}
+										alt={m.feedback_screenshot()}
+										class="max-h-[min(20dvh,13rem)] w-full object-contain"
+									/>
+									<span
+										class="absolute end-2 bottom-2 rounded-md border bg-background p-1.5 shadow-sm"
+									>
+										<ProtectedIcon icon="editor-zoom-in" class="size-4" />
+									</span>
+								</Dialog.Trigger>
+								<Dialog.Content class="gap-2 p-3 sm:max-w-[min(90vw,70rem)]">
+									<Dialog.Header class="min-h-8 justify-center">
+										<Dialog.Title class="pe-10 text-sm">{m.compose_image_preview()}</Dialog.Title>
+									</Dialog.Header>
+									<ZoomableImage src={screenshotDataURL} alt={m.feedback_screenshot()} />
+								</Dialog.Content>
+							</Dialog.Root>
+							<div class="flex flex-wrap items-center justify-between gap-x-1 border-t px-1 py-0.5">
+								<Button type="button" variant="ghost" size="sm" onclick={markAgain}>
+									<ThemeIcon role="edit" class="size-4" />
 									{m.feedback_mark_again()}
 								</Button>
-								<Button type="button" variant="ghost" size="sm" onclick={clearScreenshot}>
-									{m.feedback_screenshot_remove()}
+								<Button
+									type="button"
+									variant="ghost"
+									size="sm"
+									aria-label={m.feedback_screenshot_remove()}
+									onclick={clearScreenshot}
+								>
+									<ThemeIcon role="remove" class="size-4" />{m.common_remove()}
 								</Button>
 							</div>
-							<p class="text-xs leading-5 text-muted-foreground">
+							<p class="px-3 pb-2.5 text-xs leading-5 text-muted-foreground">
 								{m.feedback_screenshot_privacy()}
 							</p>
 						</div>
 					{:else if shot}
-						<Button type="button" variant="outline" size="sm" onclick={applyScreenshot}>
+						<Button type="button" variant="outline" size="sm" onclick={markAgain}>
+							<ThemeIcon role="image" class="size-4" />
 							{m.feedback_screenshot()}
 						</Button>
 					{/if}
@@ -426,10 +463,15 @@
 							</Disclosure>
 						{/if}
 					</div>
-				</div>
+				</fieldset>
 				{#if error}<InlineNotice tone="error" message={error} />{/if}
-				<Dialog.Footer class="shrink-0 flex-row justify-end">
-					<Button type="button" variant="outline" onclick={() => ui.closeFeedback()}>
+				<Dialog.Footer class="shrink-0 flex-row flex-wrap justify-end border-t pt-3">
+					<Button
+						type="button"
+						variant="outline"
+						disabled={sending}
+						onclick={() => ui.closeFeedback()}
+					>
 						{m.common_cancel()}
 					</Button>
 					<Button type="submit" disabled={sending || !message.trim()}>

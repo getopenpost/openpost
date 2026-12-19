@@ -333,12 +333,20 @@ func (f *FacebookAdapter) listPages(ctx context.Context, token *TokenResult) ([]
 }
 
 func (f *FacebookAdapter) UploadMedia(_ context.Context, _ string, _ string, _ string, _ io.Reader) (string, error) {
-	return "", fmt.Errorf("facebook uses publicly accessible HTTPS media URLs for the initial adapter")
+	return "", errors.New("facebook media must be uploaded with the post")
 }
 
 func (f *FacebookAdapter) Publish(ctx context.Context, accessToken, pageID string, req *PublishRequest) (PublishResult, error) {
+	return f.PublishWithMedia(ctx, accessToken, pageID, req, nil)
+}
+
+func (f *FacebookAdapter) PublishWithMedia(ctx context.Context, accessToken, pageID string, req *PublishRequest, uploads []UploadMediaRequest) (PublishResult, error) {
+	media, err := facebookPublishMedia(req, uploads)
+	if err != nil {
+		return PublishResult{}, err
+	}
 	result, err := executePublishWrite(req, "publish_graph_object", func() (string, error) {
-		return f.publish(ctx, accessToken, pageID, req)
+		return f.publish(ctx, accessToken, pageID, req, media)
 	})
 	var pending *facebookPendingError
 	if errors.As(err, &pending) {
@@ -351,53 +359,35 @@ func (f *FacebookAdapter) Publish(ctx context.Context, accessToken, pageID strin
 	return result, normalizeMetaPublishError(err)
 }
 
-func (f *FacebookAdapter) publish(ctx context.Context, accessToken, pageID string, req *PublishRequest) (string, error) {
+func facebookIsStory(req *PublishRequest) bool {
+	return req.Profile == "story" || req.OutputProfile == "facebook.story"
+}
+
+func (f *FacebookAdapter) publish(ctx context.Context, accessToken, pageID string, req *PublishRequest, media []facebookMedia) (string, error) {
 	if req.ReplyToID != "" {
 		return f.publishCommentReply(ctx, accessToken, req.ReplyToID, req.Content)
 	}
-	if req.Profile == "story" || req.OutputProfile == "facebook.story" {
-		return f.publishStory(ctx, accessToken, pageID, req)
-	}
-	switch len(req.PlatformMediaIDs) {
+	switch len(media) {
 	case 0:
 		return f.publishFeedPost(ctx, accessToken, pageID, req)
+	case 1:
+		if media[0].video {
+			if facebookIsStory(req) || req.OutputProfile == "facebook.reel" || req.Profile == "short_video" {
+				return f.publishPhasedVideo(ctx, accessToken, pageID, req, media[0])
+			}
+			return f.publishVideo(ctx, accessToken, pageID, req, media[0])
+		}
+		if facebookIsStory(req) {
+			return f.publishPhotoStory(ctx, accessToken, pageID, req, media[0])
+		}
+		return f.uploadPhoto(ctx, accessToken, pageID, req, media[0], 0, true)
 	default:
-		if len(req.Media) != len(req.PlatformMediaIDs) {
-			return "", fmt.Errorf("facebook media publishing requires media metadata")
-		}
-		if len(req.PlatformMediaIDs) == 1 && isVideoMime(req.Media[0].MimeType) {
-			if req.OutputProfile == "facebook.reel" || req.Profile == "short_video" {
-				return f.publishReel(ctx, accessToken, pageID, req, req.PlatformMediaIDs[0])
-			}
-			return f.publishVideo(ctx, accessToken, pageID, req, req.PlatformMediaIDs[0])
-		}
-		for _, mediaURL := range req.PlatformMediaIDs {
-			if !strings.HasPrefix(mediaURL, "https://") {
-				return "", fmt.Errorf("facebook requires a publicly-accessible HTTPS media URL. Set OPENPOST_MEDIA_URL to your public media base URL")
-			}
-		}
-		if len(req.PlatformMediaIDs) == 1 {
-			return f.publishPhoto(ctx, accessToken, pageID, req.Content, req.PlatformMediaIDs[0], mediaAltTextAt(req, 0))
-		}
-		return f.publishMultiPhoto(ctx, accessToken, pageID, req)
+		return f.publishMultiPhoto(ctx, accessToken, pageID, req, media)
 	}
 }
 
-func (f *FacebookAdapter) publishReel(ctx context.Context, accessToken, pageID string, req *PublishRequest, mediaURL string) (string, error) {
+func (f *FacebookAdapter) publishPhasedVideo(ctx context.Context, accessToken, pageID string, req *PublishRequest, media facebookMedia) (string, error) {
 	edge, label, finishValues := facebookVideoFinishRequest(req)
-	return f.publishHostedVideo(ctx, accessToken, pageID, edge, label, mediaURL, finishValues, req)
-}
-
-func (f *FacebookAdapter) publishHostedVideo(
-	ctx context.Context,
-	accessToken string,
-	pageID string,
-	edge string,
-	label string,
-	mediaURL string,
-	finishValues map[string]string,
-	req *PublishRequest,
-) (string, error) {
 	startResponse, err := DoFormURLEncoded(ctx, http.MethodPost, f.graphURL(pageID+"/"+edge), map[string]string{
 		"upload_phase":        "start",
 		oauthParamAccessToken: accessToken,
@@ -412,7 +402,7 @@ func (f *FacebookAdapter) publishHostedVideo(
 	if err := json.Unmarshal(startResponse, &start); err != nil {
 		return "", fmt.Errorf("decoding %s upload start: %w", label, err)
 	}
-	if start.VideoID == "" || start.UploadURL == "" {
+	if !safeContentID.MatchString(start.VideoID) || strings.Contains(start.VideoID, ":") || start.UploadURL == "" {
 		return "", fmt.Errorf("%s upload start did not return a video id and upload URL", label)
 	}
 	if err := validateFacebookUploadURL(start.UploadURL); err != nil {
@@ -421,18 +411,12 @@ func (f *FacebookAdapter) publishHostedVideo(
 	if err := req.Checkpoint(pendingFacebookVideo("transfer", start.VideoID)); err != nil {
 		return "", err
 	}
-	uploadResponse, err := doFacebookRupload(ctx, start.UploadURL, accessToken, mediaURL)
+	uploadResponse, err := doFacebookRupload(ctx, start.UploadURL, accessToken, media)
 	if err != nil {
 		return "", facebookVideoOutcomeError("transfer", start.VideoID, fmt.Errorf("%s transfer: %w", label, err))
 	}
-	var uploaded struct {
-		Success bool `json:"success"`
-	}
-	if err := json.Unmarshal(uploadResponse, &uploaded); err != nil {
-		return "", err
-	}
-	if !uploaded.Success {
-		return "", facebookVideoOutcomeError("transfer", start.VideoID, &HTTPError{StatusCode: http.StatusBadRequest, Code: "facebook_video_transfer_rejected"})
+	if err := confirmFacebookTransfer(uploadResponse); err != nil {
+		return "", facebookVideoOutcomeError("transfer", start.VideoID, err)
 	}
 	if err := req.Checkpoint(pendingFacebookVideo("processing", start.VideoID)); err != nil {
 		return "", err
@@ -440,18 +424,47 @@ func (f *FacebookAdapter) publishHostedVideo(
 	if err := f.waitForFacebookVideoUpload(ctx, accessToken, start.VideoID); err != nil {
 		return "", facebookVideoOutcomeError("processing", start.VideoID, fmt.Errorf("%s processing: %w", label, err))
 	}
-	return f.finishHostedVideo(ctx, accessToken, pageID, edge, label, start.VideoID, finishValues, req)
+	return f.finishFacebookVideo(ctx, accessToken, pageID, edge, label, start.VideoID, finishValues, req)
 }
 
-func doFacebookRupload(ctx context.Context, uploadURL, accessToken, mediaURL string) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, uploadURL, nil)
+func confirmFacebookTransfer(uploadResponse []byte) error {
+	var uploaded struct {
+		Success *bool `json:"success"`
+	}
+	if err := json.Unmarshal(uploadResponse, &uploaded); err != nil || uploaded.Success == nil {
+		return errors.New("missing Facebook video transfer confirmation")
+	}
+	if !*uploaded.Success {
+		return &HTTPError{StatusCode: http.StatusBadRequest, Code: "facebook_video_transfer_rejected"}
+	}
+	return nil
+}
+
+// https://developers.facebook.com/docs/video-api/guides/reels-publishing/
+// https://developers.facebook.com/docs/page-stories-api/
+func doFacebookRupload(ctx context.Context, uploadURL, accessToken string, media facebookMedia) ([]byte, error) {
+	var body io.Reader
+	if media.upload != nil {
+		body = io.LimitReader(media.upload.Reader, media.upload.Size)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, uploadURL, body)
 	if err != nil {
 		return nil, fmt.Errorf("creating request: %w", err)
 	}
 	req.Header.Set(headerAuthorization, "OAuth "+accessToken)
-	req.Header.Set("file_url", mediaURL)
+	if media.upload != nil {
+		req.ContentLength = media.upload.Size
+		req.Header.Set(headerContentType, contentTypeOctet)
+		req.Header.Set("offset", "0")
+		req.Header.Set("file_size", strconv.FormatInt(media.upload.Size, 10))
+	} else {
+		req.Header.Set("file_url", media.url)
+	}
+	return doFacebookUpload(req)
+}
 
-	client := *httpClient
+func doFacebookUpload(req *http.Request) ([]byte, error) {
+	client := mediaHTTPClient(httpClient)
 	client.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
@@ -504,7 +517,7 @@ func isMetaRobotsBlockedMediaError(body []byte) bool {
 	return strings.Contains(combined, "fileurlprocessingerror") && strings.Contains(combined, "robots.txt")
 }
 
-func (f *FacebookAdapter) finishHostedVideo(ctx context.Context, accessToken, pageID, edge, label, videoID string, finishValues map[string]string, req *PublishRequest) (string, error) {
+func (f *FacebookAdapter) finishFacebookVideo(ctx context.Context, accessToken, pageID, edge, label, videoID string, finishValues map[string]string, req *PublishRequest) (string, error) {
 	if err := req.Checkpoint(pendingFacebookVideo("publishing", videoID)); err != nil {
 		return "", err
 	}
@@ -665,33 +678,37 @@ func (f *FacebookAdapter) publishFeedPost(ctx context.Context, accessToken, page
 	return id, err
 }
 
-func (f *FacebookAdapter) publishPhoto(ctx context.Context, accessToken, pageID, caption, mediaURL, altText string) (string, error) {
+func (f *FacebookAdapter) uploadPhoto(ctx context.Context, accessToken, pageID string, req *PublishRequest, media facebookMedia, index int, published bool) (string, error) {
 	values := map[string]string{
-		"url":                 mediaURL,
-		"caption":             strings.TrimSpace(caption),
-		"published":           "true",
+		"published":           strconv.FormatBool(published),
 		oauthParamAccessToken: accessToken,
 	}
-	if altText != "" {
+	if published {
+		values["caption"] = strings.TrimSpace(req.Content)
+	}
+	if altText := mediaAltTextAt(req, index); altText != "" {
 		values["alt_text_custom"] = altText
 	}
-	respBody, err := DoFormURLEncoded(ctx, http.MethodPost, f.graphURL(pageID+"/photos"), values, nil)
+	respBody, err := media.post(ctx, f.graphURL(pageID+"/photos"), "url", values)
 	if err != nil {
-		return "", fmt.Errorf("facebook photo publish: %w", err)
+		return "", fmt.Errorf("facebook photo upload: %w", err)
 	}
-	return facebookPublishedID("facebook photo publish", respBody)
+	return facebookPublishedID("facebook photo upload", respBody)
 }
 
-func (f *FacebookAdapter) publishVideo(ctx context.Context, accessToken, pageID string, req *PublishRequest, mediaURL string) (string, error) {
+func (f *FacebookAdapter) publishVideo(ctx context.Context, accessToken, pageID string, req *PublishRequest, media facebookMedia) (string, error) {
 	values := map[string]string{
-		"file_url":            mediaURL,
 		"description":         facebookVideoDescription(req),
 		oauthParamAccessToken: accessToken,
 	}
 	if title := textutil.FirstNonEmpty(settingString(req.Settings, "video_title"), req.Title); title != "" {
 		values["title"] = title
 	}
-	respBody, err := DoFormURLEncoded(ctx, http.MethodPost, f.graphURL(pageID+"/videos"), values, nil)
+	endpoint := f.graphURL(pageID + "/videos")
+	if media.upload != nil {
+		endpoint = "https://graph-video.facebook.com/" + f.graphVersion + "/" + pageID + "/videos"
+	}
+	respBody, err := media.post(ctx, endpoint, "file_url", values)
 	if err != nil {
 		return "", fmt.Errorf("facebook video publish: %w", err)
 	}
@@ -709,21 +726,17 @@ func facebookVideoDescription(req *PublishRequest) string {
 	return strings.TrimSpace(textutil.FirstNonEmpty(settingString(req.Settings, "video_description"), req.Description, req.Content))
 }
 
-func (f *FacebookAdapter) publishMultiPhoto(ctx context.Context, accessToken, pageID string, req *PublishRequest) (string, error) {
-	attached := make([]string, 0, len(req.PlatformMediaIDs))
-	for index, mediaURL := range req.PlatformMediaIDs {
-		photoID, err := f.uploadUnpublishedPhoto(ctx, accessToken, pageID, mediaURL, mediaAltTextAt(req, index))
-		if err != nil {
-			return "", err
-		}
-		attached = append(attached, fmt.Sprintf(`{"media_fbid":"%s"}`, photoID))
-	}
+func (f *FacebookAdapter) publishMultiPhoto(ctx context.Context, accessToken, pageID string, req *PublishRequest, media []facebookMedia) (string, error) {
 	values := map[string]string{
 		"message":             strings.TrimSpace(req.Content),
 		oauthParamAccessToken: accessToken,
 	}
-	for index, item := range attached {
-		values[fmt.Sprintf("attached_media[%d]", index)] = item
+	for index, item := range media {
+		photoID, err := f.uploadPhoto(ctx, accessToken, pageID, req, item, index, false)
+		if err != nil {
+			return "", err
+		}
+		values[fmt.Sprintf("attached_media[%d]", index)] = fmt.Sprintf(`{"media_fbid":"%s"}`, photoID)
 	}
 	respBody, err := DoFormURLEncoded(ctx, http.MethodPost, f.graphURL(pageID+"/feed"), values, nil)
 	if err != nil {
@@ -732,35 +745,8 @@ func (f *FacebookAdapter) publishMultiPhoto(ctx context.Context, accessToken, pa
 	return facebookPublishedID("facebook multi-photo publish", respBody)
 }
 
-func (f *FacebookAdapter) uploadUnpublishedPhoto(ctx context.Context, accessToken, pageID, mediaURL, altText string) (string, error) {
-	values := map[string]string{
-		"url":                 mediaURL,
-		"published":           "false",
-		oauthParamAccessToken: accessToken,
-	}
-	if altText != "" {
-		values["alt_text_custom"] = altText
-	}
-	respBody, err := DoFormURLEncoded(ctx, http.MethodPost, f.graphURL(pageID+"/photos"), values, nil)
-	if err != nil {
-		return "", fmt.Errorf("facebook unpublished photo: %w", err)
-	}
-	return facebookPublishedID("facebook unpublished photo", respBody)
-}
-
-func (f *FacebookAdapter) publishStory(ctx context.Context, accessToken, pageID string, req *PublishRequest) (string, error) {
-	if len(req.PlatformMediaIDs) != 1 || len(req.Media) != 1 {
-		return "", fmt.Errorf("facebook stories require exactly one media item per rendition")
-	}
-	mediaURL := req.PlatformMediaIDs[0]
-	if !strings.HasPrefix(mediaURL, "https://") {
-		return "", fmt.Errorf("facebook stories require a publicly-accessible HTTPS media URL")
-	}
-	if isVideoMime(req.Media[0].MimeType) {
-		edge, label, values := facebookVideoFinishRequest(req)
-		return f.publishHostedVideo(ctx, accessToken, pageID, edge, label, mediaURL, values, req)
-	}
-	photoID, err := f.uploadUnpublishedPhoto(ctx, accessToken, pageID, mediaURL, mediaAltTextAt(req, 0))
+func (f *FacebookAdapter) publishPhotoStory(ctx context.Context, accessToken, pageID string, req *PublishRequest, media facebookMedia) (string, error) {
+	photoID, err := f.uploadPhoto(ctx, accessToken, pageID, req, media, 0, false)
 	if err != nil {
 		return "", err
 	}
@@ -1060,7 +1046,7 @@ func (f *FacebookAdapter) ResumePublish(ctx context.Context, token, pageID strin
 	if status.PublishingPhase.complete() || status.VideoStatus == "published" || status.VideoStatus == "publish_complete" {
 		// Reel comments and video insights use the upload's video ID. The
 		// finish response may instead identify its associated feed post.
-		if req.Profile != "story" && req.OutputProfile != "facebook.story" {
+		if !facebookIsStory(req) {
 			publishedID = videoID
 		}
 		result := AcceptedPublishResult(publishedID)
@@ -1074,8 +1060,8 @@ func (f *FacebookAdapter) ResumePublish(ctx context.Context, token, pageID strin
 		return pending, nil
 	}
 	edge, label, values := facebookVideoFinishRequest(req)
-	// finishHostedVideo reports success as pending confirmation, never as nil.
-	_, err = f.finishHostedVideo(ctx, token, pageID, edge, label, videoID, values, req)
+	// finishFacebookVideo reports success as pending confirmation, never as nil.
+	_, err = f.finishFacebookVideo(ctx, token, pageID, edge, label, videoID, values, req)
 	var waiting *facebookPendingError
 	if errors.As(err, &waiting) {
 		return waiting.result, nil
@@ -1113,7 +1099,7 @@ func facebookVideoOutcomeError(stage, videoID string, err error) error {
 }
 
 func facebookVideoFinishRequest(req *PublishRequest) (string, string, map[string]string) {
-	if req.Profile == "story" || req.OutputProfile == "facebook.story" {
+	if facebookIsStory(req) {
 		return "video_stories", "facebook story", map[string]string{}
 	}
 	finishValues := map[string]string{

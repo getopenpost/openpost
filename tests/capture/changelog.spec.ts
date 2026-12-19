@@ -8,6 +8,7 @@ import { openClientLinks } from "../app/connection-link-fixture";
 import { openDisabledGrow } from "../app/find-people-fixture";
 import { repeatPostDemo } from "./repeat-post";
 import {
+  addWorkspaceMember,
   authenticatePage,
   createPublication,
   createWorkspace,
@@ -39,6 +40,209 @@ async function openStudioPage(page: Page, request: APIRequestContext, path: stri
     await page.getByRole("button", { name: "Toggle sidebar", exact: true }).press("Enter");
   }
 }
+
+function studioAccount(workspace: string, network: string, username: string) {
+  const id = randomUUID();
+  execute(
+    `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${id}','${workspace}','studio-${network}','${network}','${id}','${username}','\\x00',true)`,
+  );
+  return id;
+}
+
+async function studioComposer(page: Page, request: APIRequestContext) {
+  const { token } = await registerUser(request, test.info().title + "@studio.example");
+  const ws = await createWorkspace(request, token, "Acorn Studio");
+  studioAccount(ws.id, "x", "acornprints");
+  studioAccount(ws.id, "linkedin", "Acorn Studio");
+  studioAccount(ws.id, "mastodon", "acorn@mastodon.social");
+  await authenticatePage(page, token);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Toggle sidebar", exact: true }).press("Enter");
+  await page
+    .getByRole("textbox", { name: "Post text", exact: true })
+    .fill("Which print should we make next?");
+}
+
+test("group-accounts", async ({ page, request }) => {
+  await studioComposer(page, request);
+  await page.getByTestId("composer-account-control").click();
+  await page.getByRole("button", { name: "Manage Social Sets", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Manage Social Sets", exact: true });
+  const name = dialog.getByRole("textbox", { name: "Set name", exact: true });
+  await name.focus();
+  await record(page, async () => {
+    await name.pressSequentially("New collections", { delay: 85 });
+    await dialog.getByRole("checkbox", { name: /mastodon/i }).click();
+    await page.waitForTimeout(600);
+    await dialog.getByRole("button", { name: /Default format: @?acornprints/ }).click();
+    await page.waitForTimeout(850);
+    await page.getByRole("option", { name: "X post", exact: true }).click();
+    await expect(dialog.getByRole("button", { name: "Default format: @acornprints" })).toHaveText(
+      "X post",
+    );
+    await page.waitForTimeout(400);
+  });
+});
+
+test("poll-options", async ({ page, request }) => {
+  await studioComposer(page, request);
+  await page.getByRole("button", { name: "Add poll", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add poll", exact: true });
+  const use = dialog.getByRole("button", { name: "Use post text as the question" });
+  await expect(use).toBeVisible();
+  await record(page, async () => {
+    await use.click();
+    await dialog
+      .getByLabel("Option 1", { exact: true })
+      .pressSequentially("Coastal paths", { delay: 75 });
+    await dialog
+      .getByLabel("Option 2", { exact: true })
+      .pressSequentially("Wild gardens", { delay: 75 });
+    await dialog.getByRole("button", { name: "Add option", exact: true }).click();
+    await expect(dialog.getByLabel("Option 3", { exact: true })).toBeFocused();
+    await page.keyboard.type("Night skies", { delay: 70 });
+  });
+});
+
+async function studioDrafts(request: APIRequestContext) {
+  const email = test.info().title + "@studio.example";
+  const { token } = await registerUser(request, email);
+  execute(`UPDATE users SET display_name='Maya' WHERE email='${email}'`);
+  const ws = await createWorkspace(request, token, "Acorn Studio");
+  const account = studioAccount(ws.id, "bluesky", "acorn.bsky.social");
+  const posts = [];
+  for (const [title, copy] of [
+    ["Open studio", "Meet the artists behind our new coastal prints this Saturday."],
+    ["Spring market dates", "We’ll be at the spring market on 8 and 9 May. Find us at stand 12."],
+    [
+      "Signed prints",
+      "Friday is the last day to reserve a signed print from our spring collection.",
+    ],
+  ])
+    posts.push({
+      ...(await createPublication(request, token, ws.id, copy, {
+        title,
+        social_account_ids: [account],
+      })),
+      title,
+    });
+  return { token, workspace: ws.id, posts };
+}
+
+async function selectDrafts(page: Page, token: string, workspace: string) {
+  await authenticatePage(page, token);
+  await page.goto("/publications?tab=drafts&workspace_id=" + workspace);
+  await page.getByRole("button", { name: "Toggle sidebar", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Select drafts", exact: true }).click();
+  const boxes = page.getByRole("checkbox", { name: "Select post", exact: true });
+  await expect(boxes).toHaveCount(3);
+  for (const box of await boxes.all()) await box.check();
+}
+
+test("send-drafts", async ({ page, request }) => {
+  const { token, workspace } = await studioDrafts(request);
+  await addWorkspaceMember(request, token, workspace, "olivia@studio.example", "approver");
+  await selectDrafts(page, token, workspace);
+  await page.getByRole("button", { name: "Send to client", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Send to client" });
+  await expect(dialog.getByRole("button", { name: "Send 3 posts" })).toBeEnabled();
+  await record(page, async () => {
+    await dialog.getByRole("button", { name: "Remove Signed prints" }).click();
+    await page.waitForTimeout(700);
+    await dialog
+      .getByLabel("Note to the client")
+      .pressSequentially("Can you check the dates?", { delay: 85 });
+    await expect(dialog.getByRole("button", { name: "Send 2 posts" })).toBeEnabled();
+  });
+});
+
+test("review-feedback", async ({ page, request }) => {
+  const { token, workspace, posts } = await studioDrafts(request);
+  const recipient = await addWorkspaceMember(
+    request,
+    token,
+    workspace,
+    "alex@studio.example",
+    "approver",
+  );
+  const result = await request.post("/api/v1/publication-reviews", {
+    headers: { Authorization: "Bearer " + token },
+    data: {
+      workspace_id: workspace,
+      reviewer_id: recipient.userID,
+      note: "Please check the details.",
+      publications: posts.map((post) => ({ id: post.id, expected_revision: post.revision })),
+    },
+  });
+  expect(result.ok()).toBe(true);
+  await authenticatePage(page, recipient.token);
+  await page.goto("/review?workspace_id=" + workspace);
+  await page.getByRole("button", { name: "Toggle sidebar", exact: true }).press("Enter");
+  const feedback = page.getByRole("textbox", { name: "Feedback" }).first();
+  await expect(feedback).toBeVisible();
+  await record(page, async () => {
+    await feedback.pressSequentially("Can we add a link to the shop?", { delay: 85 });
+    const changes = page.getByRole("button", { name: "Request changes", exact: true }).first();
+    await expect(changes).toBeEnabled();
+    await changes.hover();
+    await page.waitForTimeout(650);
+  });
+});
+
+test("draft-dates", async ({ page, request }) => {
+  const { token, workspace, posts } = await studioDrafts(request);
+  // Sample accounts have no provider credentials. Only the preview response is simulated.
+  await page.route("**/api/v1/publications/batch-schedule/preview", (route) => {
+    const { publication_ids, start_date, interval_days } = route.request().postDataJSON();
+    expect(interval_days).toBe(3);
+    const date = new Date(start_date + "T10:00:00Z");
+    const items = publication_ids.map((id: string) => {
+      const post = posts.find((p) => p.id === id);
+      if (!post) throw new Error("Missing sample draft");
+      const scheduled_at = date.toISOString();
+      date.setUTCDate(date.getUTCDate() + interval_days);
+      return {
+        publication_id: id,
+        expected_revision: post.revision,
+        title: post.title,
+        scheduled_at,
+        preserved: false,
+      };
+    });
+    return route.fulfill({ json: { timezone: "UTC", items } });
+  });
+  await selectDrafts(page, token, workspace);
+  await page.getByRole("button", { name: "Schedule selected" }).click();
+  const dialog = page.getByRole("dialog", { name: "Schedule drafts" });
+  const days = dialog.getByLabel("Days between posts");
+  await expect(days).toBeVisible();
+  await record(page, async () => {
+    await days.focus();
+    await days.press("ArrowUp");
+    await page.waitForTimeout(550);
+    await days.press("ArrowUp");
+    await page.waitForTimeout(950);
+    await dialog.getByRole("button", { name: "Preview dates" }).click();
+    await expect(dialog.getByRole("button", { name: "Schedule selected posts" })).toBeEnabled();
+    await page.waitForTimeout(1100);
+  });
+});
+
+test("workflow-connection", async ({ page, request }) => {
+  await openStudioPage(page, request, "/workflows/connections");
+  await page.getByRole("button", { name: "Add connection", exact: true }).click();
+  const name = page.getByLabel("Connection name", { exact: true });
+  await name.focus();
+  await record(page, async () => {
+    await name.pressSequentially("Studio releases", { delay: 70 });
+    await page.getByLabel("Authentication", { exact: true }).click();
+    await page.waitForTimeout(800);
+    await page.getByRole("option", { name: "Bearer token", exact: true }).click();
+    await page
+      .getByLabel("Allowed host", { exact: true })
+      .pressSequentially("api.studio.example", { delay: 70 });
+  });
+});
 
 test("invite-role", async ({ page, request }) => {
   await openStudioPage(page, request, "/settings?tab=members");

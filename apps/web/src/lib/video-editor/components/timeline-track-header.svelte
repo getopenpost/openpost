@@ -164,7 +164,7 @@
 	// on a focusable wrapper; otherwise the tooltip props go straight onto the button.
 	type ControlProps = HTMLButtonAttributes;
 	const stateButton =
-		'inline-flex size-5 shrink-0 items-center justify-center rounded text-[var(--video-editor-muted)] opacity-60 hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:pointer-events-none data-[on=true]:bg-[var(--video-editor-selection)] data-[on=true]:text-[var(--video-editor-selection-text)] data-[on=true]:opacity-100 [@media(pointer:coarse)]:size-11';
+		'inline-flex size-5 shrink-0 items-center justify-center rounded text-[var(--video-editor-muted)] opacity-75 hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:pointer-events-none data-[on=true]:bg-[var(--video-editor-selection)] data-[on=true]:text-[var(--video-editor-selection-text)] data-[on=true]:opacity-100 [@media(pointer:coarse)]:size-11';
 </script>
 
 {#snippet guarded(label: string, reason: string | null, control: Snippet<[ControlProps]>)}
@@ -202,7 +202,7 @@
 	<button
 		{...props}
 		type="button"
-		class="{stateButton} font-mono text-[10px] font-semibold"
+		class="{stateButton} font-mono text-[11px] leading-none font-semibold"
 		data-on={effectiveTrack.solo}
 		aria-pressed={effectiveTrack.solo}
 		disabled={inheritedSolo}
@@ -330,7 +330,7 @@
 		{/if}
 	</div>
 
-	<div class="flex shrink-0 items-center">
+	<div class="flex shrink-0 items-center gap-0.5">
 		{#if !track.isGroup && !syncLockOn}
 			<Tip label={m.video_editor_track_sync_lock_off()}>
 				{#snippet trigger(props)}

@@ -304,7 +304,7 @@
 	class="flex h-full min-h-0 flex-col"
 	data-image-color-workspace
 >
-	<Tabs.List class="shrink-0 border-b" aria-label={m.image_editor_color()}>
+	<Tabs.List class="shrink-0 border-b px-3" aria-label={m.image_editor_color()}>
 		{#each tools as tool (tool.id)}
 			<Tabs.Trigger value={tool.id} class="whitespace-nowrap [@media(pointer:coarse)]:min-h-11"
 				>{tool.label}</Tabs.Trigger
@@ -315,7 +315,7 @@
 		class="image-editor-properties-scroll min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto p-3"
 		bind:this={toolScroller}
 	>
-		<div class="space-y-2">
+		<div class="space-y-1.5">
 			<div
 				class="grid grid-cols-2 overflow-hidden rounded-md border"
 				role="group"
@@ -324,7 +324,8 @@
 				<Button
 					type="button"
 					variant={scope === 'layer' ? 'secondary' : 'ghost'}
-					class="rounded-none"
+					size="sm"
+					class="h-8 rounded-none text-xs font-medium [@media(pointer:coarse)]:h-11"
 					aria-pressed={scope === 'layer'}
 					onclick={() => setScope('layer')}
 				>
@@ -333,14 +334,15 @@
 				<Button
 					type="button"
 					variant={scope === 'page' ? 'secondary' : 'ghost'}
-					class="rounded-none border-s"
+					size="sm"
+					class="h-8 rounded-none border-s text-xs font-medium [@media(pointer:coarse)]:h-11"
 					aria-pressed={scope === 'page'}
 					onclick={() => setScope('page')}
 				>
 					{m.image_editor_page()}
 				</Button>
 			</div>
-			<p class="text-xs text-muted-foreground" aria-live="polite">
+			<p class="text-xs text-muted-foreground tabular-nums" aria-live="polite">
 				{scope === 'page'
 					? (activePage?.name ?? m.image_editor_page())
 					: m.common_selected({ count: targetCount })}
@@ -352,11 +354,11 @@
 				{m.image_editor_command_requires_selection()}
 			</p>
 		{:else}
-			<Tabs.Content value="adjustments" class="space-y-5">
+			<Tabs.Content value="adjustments" class="space-y-4">
 				{#if editor.colorWorkspaceTool === 'adjustments'}
 					<section class="space-y-2">
-						<h3 class="text-xs font-medium">{m.image_editor_quick_looks()}</h3>
-						<div class="grid grid-cols-3 gap-1">
+						<h3 class="text-xs font-semibold text-foreground">{m.image_editor_quick_looks()}</h3>
+						<div class="grid grid-cols-3 gap-1.5">
 							{#each EDITOR_COLOR_GRADE_PRESETS as preset (preset.id)}
 								<Button
 									type="button"
@@ -373,8 +375,8 @@
 					</section>
 
 					{#each adjustmentGroups.filter((group) => scope === 'layer' || group.pageSupported) as group (group.label)}
-						<section class="space-y-3 border-t pt-4">
-							<h3 class="text-xs font-medium">{group.label}</h3>
+						<section class="space-y-2.5 border-t pt-3.5">
+							<h3 class="text-xs font-semibold text-foreground">{group.label}</h3>
 							{#each group.controls as [label, key, min, max] (key)}
 								<SliderRow
 									{label}
@@ -517,7 +519,7 @@
 			</Tabs.Content>
 		{/if}
 	</div>
-	<div class="shrink-0 border-t bg-card p-2">
+	<div class="shrink-0 border-t bg-card px-3 py-2">
 		<EditorColorComparison
 			mode={editor.colorComparisonBefore ? 'before' : 'after'}
 			disabled={!hasGrade}

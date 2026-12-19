@@ -496,8 +496,8 @@
 	/>
 
 	{#if onmotionclip}
-		<div class="flex items-center gap-2 px-2.5 py-2">
-			<Button size="xs" variant="ghost" onclick={onmotionclip}>
+		<div class="flex items-center border-t border-[var(--video-editor-border)] px-2.5 py-2.5">
+			<Button size="xs" variant="outline" class="w-full" onclick={onmotionclip}>
 				{selectedIsMotionClip ? m.video_editor_sequence_open() : m.video_editor_create_compound()}
 			</Button>
 		</div>

@@ -281,7 +281,7 @@
 		{#if hasTransition && transitionProperties}
 			<div class="p-2">{@render transitionProperties()}</div>
 		{:else if primary && activeTab === 'animate' && animate}
-			<div class="p-2">{@render animate()}</div>
+			<div class="flex flex-col pb-4">{@render animate()}</div>
 		{:else if primary}
 			<div class="flex flex-col pb-4" role="group" aria-label={m.video_editor_clip_properties()}>
 				{#if selected.length > 1}

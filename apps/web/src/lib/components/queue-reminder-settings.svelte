@@ -7,6 +7,7 @@
 	import { onDestroy, untrack } from 'svelte';
 	import { client } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/types.js';
+	import FieldFeedback from '#lib/components/field-feedback.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import SectionHeader from '#lib/components/section-header.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
@@ -202,62 +203,59 @@
 			<p class="text-sm text-muted-foreground">{m.notifications_queue_inactive()}</p>
 		{/if}
 
-		<div class="divide-y rounded-lg border">
-			<label
-				class="flex min-h-14 items-center gap-3 px-4 py-2"
-				class:cursor-pointer={emailAvailable === true}
-			>
-				<span class="flex min-h-11 items-center">
+		<div class="divide-y rounded-lg border text-sm font-medium">
+			<div class="px-4">
+				<label
+					class="flex min-h-14 items-center gap-3 py-2"
+					class:cursor-pointer={emailAvailable === true}
+				>
 					<Checkbox
 						bind:checked={lowRunwayEnabled}
 						disabled={emailAvailable !== true}
 						onCheckedChange={scheduleSave}
 						aria-label={m.notifications_queue_low_runway()}
 					/>
-				</span>
-				<span class="min-w-0">
-					<span class="block text-sm font-medium">{m.notifications_queue_low_runway()}</span>
-				</span>
-			</label>
+					{m.notifications_queue_low_runway()}
+				</label>
+				{#if lowRunwayEnabled && emailAvailable === true}
+					<div class="ms-7 pb-4">
+						<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+							<label class="font-normal" for="queue-runway-days">
+								{m.notifications_queue_runway_days()}
+							</label>
+							<Input
+								id="queue-runway-days"
+								type="number"
+								min="1"
+								max="30"
+								class="w-20 tabular-nums"
+								aria-invalid={!runwayValid}
+								aria-describedby="queue-runway-days-help"
+								bind:value={runwayDays}
+								oninput={scheduleSave}
+							/>
+						</div>
+						<FieldFeedback
+							id="queue-runway-days-help"
+							class="font-normal data-[visible=true]:mt-2"
+							error={runwayValid ? '' : m.notifications_queue_runway_range()}
+							touched={true}
+						/>
+					</div>
+				{/if}
+			</div>
 			<label
 				class="flex min-h-14 items-center gap-3 px-4 py-2"
 				class:cursor-pointer={emailAvailable === true}
 			>
-				<span class="flex min-h-11 items-center">
-					<Checkbox
-						bind:checked={queueEmptiedEnabled}
-						disabled={emailAvailable !== true}
-						onCheckedChange={scheduleSave}
-						aria-label={m.notifications_queue_emptied()}
-					/>
-				</span>
-				<span class="min-w-0">
-					<span class="block text-sm font-medium">{m.notifications_queue_emptied()}</span>
-				</span>
+				<Checkbox
+					bind:checked={queueEmptiedEnabled}
+					disabled={emailAvailable !== true}
+					onCheckedChange={scheduleSave}
+					aria-label={m.notifications_queue_emptied()}
+				/>
+				{m.notifications_queue_emptied()}
 			</label>
 		</div>
-
-		{#if lowRunwayEnabled && emailAvailable === true}
-			<div class="grid gap-2 sm:max-w-xs">
-				<label class="text-sm font-medium" for="queue-runway-days">
-					{m.notifications_queue_runway_days()}
-				</label>
-				<Input
-					id="queue-runway-days"
-					type="number"
-					min="1"
-					max="30"
-					aria-invalid={runwayValid ? undefined : true}
-					aria-describedby={runwayValid ? undefined : 'queue-runway-days-help'}
-					bind:value={runwayDays}
-					oninput={scheduleSave}
-				/>
-				{#if !runwayValid}
-					<p id="queue-runway-days-help" class="text-xs leading-5 text-destructive">
-						{m.notifications_queue_runway_range()}
-					</p>
-				{/if}
-			</div>
-		{/if}
 	{/if}
 </section>

@@ -221,12 +221,12 @@
 	}
 </script>
 
-<section class="space-y-4">
-	<h3 class="text-sm font-semibold">{m.image_editor_page_background()}</h3>
+<section class="space-y-3.5">
+	<h3 class="text-xs font-semibold text-foreground">{m.image_editor_page_background()}</h3>
 
 	{#if brandBackgrounds.length > 0}
 		<div class="space-y-2">
-			<p class="text-xs font-medium">{m.brand_page_backgrounds()}</p>
+			<p class="text-xs font-medium text-muted-foreground">{m.brand_page_backgrounds()}</p>
 			<div class="grid grid-cols-6 gap-2">
 				{#each brandBackgrounds as color (color)}
 					<IconTooltip label={m.image_editor_apply_brand_background({ color })}>
@@ -336,7 +336,7 @@
 				</Button>
 			</div>
 			<label class="grid gap-1 text-xs">
-				<span>
+				<span class="font-medium text-muted-foreground tabular-nums">
 					{m.image_editor_gradient_direction({
 						value: gradientAngle(background.gradient)
 					})}
@@ -381,7 +381,7 @@
 							onCommit={(color) => editor.rememberColor(color)}
 						/>
 						<label class="grid gap-1 text-xs">
-							<span
+							<span class="font-medium text-muted-foreground tabular-nums"
 								>{m.image_editor_gradient_stop_position({
 									value: Math.round(stop.offset * 100)
 								})}</span

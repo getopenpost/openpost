@@ -320,7 +320,7 @@
 												/>
 											</span>
 											<span
-												class="flex w-full shrink-0 items-center gap-1 border-t px-1.5 py-0.5 text-[11px] leading-3.5"
+												class="flex w-full shrink-0 items-center gap-1 border-t px-2 py-0.5 text-xs leading-4"
 											>
 												<span class="shrink-0 font-medium text-muted-foreground tabular-nums"
 													>{index + 1}</span
@@ -433,7 +433,7 @@
 		</Button>
 	{/snippet}
 	{#if expanded}
-		<div class="flex h-8 items-center gap-1 border-b px-2 lg:h-8 [@media(pointer:coarse)]:h-11">
+		<div class="flex h-9 items-center gap-1.5 border-b px-2 [@media(pointer:coarse)]:h-11">
 			<Button
 				variant="ghost"
 				size="icon-xs"
@@ -443,10 +443,8 @@
 			>
 				<ThemeIcon role={expanded ? 'chevron-down' : 'chevron-up'} />
 			</Button>
-			<span class="sr-only text-sm font-medium text-foreground sm:not-sr-only"
-				>{m.image_editor_pages()}</span
-			>
-			<span class="hidden text-xs text-muted-foreground sm:inline"
+			<span class="text-sm font-semibold text-foreground">{m.image_editor_pages()}</span>
+			<span class="text-xs text-muted-foreground tabular-nums"
 				>{editor.document?.pages.length ?? 0}</span
 			>
 			{#if editingPageID === editor.activePageID}
@@ -561,7 +559,7 @@
 			data-testid="page-status-row"
 		>
 			<span
-				class="min-w-0 flex-1 truncate text-center font-mono text-[11px] text-muted-foreground tabular-nums"
+				class="min-w-0 flex-1 truncate text-center font-mono text-xs text-muted-foreground tabular-nums"
 				role="status">{activeIndex + 1}/{pages.length}</span
 			>
 			<Button

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Tip } from '@openpost/ui/components/tooltip';
+	import SectionHeader from '#lib/components/section-header.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import BrandKitEditor from '#lib/image-editor/components/brand-kit-editor.svelte';
@@ -10,7 +10,6 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
-	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		registerSettingsInitialLoad,
@@ -25,7 +24,7 @@
 	const kit = $derived(brandQuery.data ?? null);
 	const loading = $derived(active && brandQuery.isPending && !brandQuery.data);
 	const error = $derived(
-		brandQuery.isError ? toUserMessage(brandQuery.error, m.media_hub_load_failed()) : ''
+		brandQuery.isError ? toUserMessage(brandQuery.error, m.settings_workspace_load_failed()) : ''
 	);
 	const reportInitialLoad = registerSettingsInitialLoad(SETTINGS_INITIAL_LOAD_PARTICIPANT.brand);
 	$effect(() => reportInitialLoad(loading));
@@ -43,92 +42,87 @@
 {#if loading}
 	<PageLoading layout="sections" label={m.media_loading_brand()} />
 {:else if kit}
-	{#if kit.can_edit}
-		<BrandKitEditor
-			{kit}
-			onSaved={(saved) =>
-				queryClient.setQueryData(imageEditorQueryKeys.brandKit(workspaceID), saved)}
-		/>
-	{:else}
-		<div class="space-y-8">
+	<div class="max-w-3xl space-y-6 wrap-anywhere">
+		{#if kit.can_edit}
+			{#key kit.workspace_id}
+				<BrandKitEditor
+					{kit}
+					onSaved={(saved) =>
+						queryClient.setQueryData(imageEditorQueryKeys.brandKit(saved.workspace_id), saved)}
+				/>
+			{/key}
+		{:else}
 			<p class="text-sm text-muted-foreground">{m.brand_read_only()}</p>
-			<div class="grid gap-8 lg:grid-cols-2">
-				<section class="space-y-4">
-					<div class="flex items-center gap-2">
-						<ThemeIcon role="appearance" class="size-4 text-primary" />
-						<h2 class="font-semibold">{m.brand_colors_backgrounds()}</h2>
-					</div>
-					<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-						{#each kit.colors as color (color.id || color.name)}
-							<div class="overflow-hidden rounded-xl border">
-								<div class="h-16" style:background={color.value}></div>
-								<div class="px-3 py-2 text-xs">
-									<p class="font-medium">{color.name}</p>
-									<p class="text-muted-foreground">{color.value}</p>
-								</div>
-							</div>
-						{/each}
-					</div>
-					{#if kit.logos.length > 0}
-						<div>
-							<h3 class="mb-2 text-sm font-medium">{m.brand_logos()}</h3>
-							<div class="flex flex-wrap gap-2">
-								{#each kit.logos as logo (logo.id)}
-									<Tip label={logo.name}>
-										{#snippet trigger(tipProps)}
-											<span
-												{...tipProps}
-												tabindex="-1"
-												class="grid size-16 place-items-center overflow-hidden rounded-lg border bg-muted/50 p-1"
-											>
-												<MediaPreviewImage
-													mediaId={logo.media_id}
-													alt={logo.name || m.brand_logo()}
-													thumbnailSize="sm"
-													class="max-h-full max-w-full object-contain"
-												/>
-											</span>
-										{/snippet}
-									</Tip>
-								{/each}
-							</div>
-						</div>
-					{/if}
-					<div>
-						<h3 class="mb-2 text-sm font-medium">{m.brand_page_backgrounds()}</h3>
-						<div class="flex flex-wrap gap-2">
-							{#each kit.backgrounds as background (background)}
-								<Tip label={background}>
-									{#snippet trigger(tipProps)}
-										<span
-											{...tipProps}
-											tabindex="-1"
-											class="size-11 rounded-lg border"
-											style:background
-										></span>
-									{/snippet}
-								</Tip>
+			{#if kit.colors.length || kit.backgrounds.length}
+				<section class="space-y-3">
+					{#if kit.colors.length}
+						<SectionHeader
+							title={kit.backgrounds.length ? m.brand_colors_backgrounds() : m.common_colors()}
+						/>
+						<ul class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))] gap-3">
+							{#each kit.colors as color}
+								<li class="space-y-1">
+									<div class="h-12 rounded-lg border" style:background-color={color.value}></div>
+									<p class="text-sm font-medium">{color.name}</p>
+									<p class="text-xs text-muted-foreground"><bdi dir="ltr">{color.value}</bdi></p>
+								</li>
 							{/each}
-						</div>
-					</div>
-				</section>
-				<section class="space-y-4">
-					<h2 class="font-semibold">{m.brand_fonts()}</h2>
-					<div class="divide-y rounded-xl border">
-						{#each kit.fonts as font (font.id)}
-							<div class="px-3 py-3">
-								<p class="text-sm font-medium">{font.family}</p>
-								<p class="text-xs text-muted-foreground">{font.weight} · {font.style}</p>
-							</div>
-						{/each}
-					</div>
-					{#if kit.fonts.length === 0}
-						<p class="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">
-							{m.brand_no_fonts()}
-						</p>
+						</ul>
+					{/if}
+					{#if kit.backgrounds.length}
+						{#if kit.colors.length}
+							<h3 class="pt-1 text-sm font-medium">{m.brand_page_backgrounds()}</h3>
+						{:else}
+							<SectionHeader title={m.brand_page_backgrounds()} />
+						{/if}
+						<ul class="flex flex-wrap gap-x-4 gap-y-2">
+							{#each kit.backgrounds as background}
+								<li class="flex items-center gap-2 text-xs">
+									<span class="size-8 rounded-md border" style:background-color={background}></span>
+									<bdi dir="ltr">{background}</bdi>
+								</li>
+							{/each}
+						</ul>
 					{/if}
 				</section>
-			</div>
-		</div>
-	{/if}
+			{/if}
+			{#if kit.logos.length}
+				<section class="space-y-3">
+					<SectionHeader title={m.brand_logos()} />
+					<ul class="grid gap-3 sm:grid-cols-2">
+						{#each kit.logos as logo (logo.id)}
+							<li class="flex items-center gap-3 text-sm">
+								<MediaPreviewImage
+									mediaId={logo.media_id}
+									alt=""
+									thumbnailSize="sm"
+									class="size-14 shrink-0 rounded-lg border bg-muted/50 object-contain p-1"
+								/>
+								{logo.name || m.brand_logo()}
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
+			<section class="space-y-3">
+				<SectionHeader title={m.brand_fonts()} />
+				{#if kit.fonts.length}
+					<ul class="divide-y">
+						{#each kit.fonts as font (font.id)}
+							<li class="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-3 first:pt-0 last:pb-0">
+								<span class="text-sm font-medium">{font.family}</span>
+								<span class="text-xs text-muted-foreground">
+									{font.weight} · {font.style === 'italic'
+										? m.common_italic()
+										: m.image_editor_normal()}
+								</span>
+							</li>
+						{/each}
+					</ul>
+				{:else}
+					<p class="text-sm text-muted-foreground">{m.brand_no_fonts()}</p>
+				{/if}
+			</section>
+		{/if}
+	</div>
 {/if}

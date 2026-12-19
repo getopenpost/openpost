@@ -364,10 +364,12 @@
 		max-width: 12rem;
 		min-width: 0;
 		overflow: hidden;
+		padding-inline: 0.25rem;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		font-size: 12px;
 		font-weight: 600;
+		color: var(--video-editor-text);
 	}
 	.target-eligibility,
 	.status {
@@ -382,8 +384,9 @@
 	.divider {
 		width: 1px;
 		height: 1.125rem;
+		margin-inline: 0.25rem;
 		flex-shrink: 0;
-		background: var(--video-editor-border);
+		background: color-mix(in oklch, var(--video-editor-border) 75%, var(--video-editor-muted));
 	}
 	.spacer {
 		flex: 1;

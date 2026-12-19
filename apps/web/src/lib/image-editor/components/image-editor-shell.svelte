@@ -2565,6 +2565,7 @@
 	class="image-editor-theme fixed inset-0 flex min-h-0 flex-col overflow-hidden bg-background text-foreground {imageAIStudioOpen
 		? 'pb-[50dvh] lg:pb-0'
 		: ''}"
+	data-density="editor"
 	data-testid="image-editor-shell"
 	data-agent-status={agentConnectionStatus}
 	{@attach initializeShell}
@@ -3271,7 +3272,7 @@
 					? 'bottom-3'
 					: pagesExpanded
 						? 'bottom-[9.5rem] lg:bottom-[calc(var(--image-editor-pages-height)_+_0.75rem)]'
-						: 'bottom-14 lg:bottom-12'} z-10 flex items-center gap-1 rounded-lg bg-background/90 p-1 shadow ring-1 ring-black/10"
+						: 'bottom-14 lg:bottom-12'} z-10 flex items-center gap-0.5 rounded-lg border border-border/80 bg-background/92 p-1 shadow-sm backdrop-blur-xs"
 			>
 				<Button
 					variant="ghost"
@@ -3283,7 +3284,7 @@
 				<Button
 					variant="ghost"
 					size="icon-xs"
-					class="size-8 min-w-12 px-2 text-xs md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:min-w-11"
+					class="size-8 min-w-12 px-2 text-xs font-medium tabular-nums md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:min-w-11"
 					onclick={() => editor.fitZoom()}
 					aria-label={`${m.common_zoom()} ${Math.round(editor.zoom * 100)}%`}
 				>
@@ -3406,13 +3407,13 @@
 	</div>
 
 	<nav
-		class="flex h-[calc(4rem+env(safe-area-inset-bottom))] shrink-0 border-t bg-background px-1 pt-1 pb-[env(safe-area-inset-bottom)] sm:hidden"
+		class="flex h-[calc(4rem+env(safe-area-inset-bottom))] shrink-0 items-center gap-0.5 border-t bg-background px-1.5 pt-1 pb-[env(safe-area-inset-bottom)] sm:hidden"
 		hidden={activeEditorWorkspace !== 'edit' || imageAIStudioOpen}
 		aria-label={m.image_editor_tools()}
 	>
 		<Button
 			variant="ghost"
-			class="h-12 min-w-0 flex-1 flex-col gap-0 px-0 text-xs"
+			class="h-12 min-w-0 flex-1 flex-col gap-0.5 px-0.5 text-xs"
 			onclick={() => (mobileSheet = 'assets')}
 		>
 			<ThemeIcon role="layout" />
@@ -3429,7 +3430,7 @@
 		})}
 		<Button
 			variant={mobileSheet === 'layers' ? 'secondary' : 'ghost'}
-			class="h-12 min-w-0 flex-1 flex-col gap-0 px-0 text-xs"
+			class="h-12 min-w-0 flex-1 flex-col gap-0.5 px-0.5 text-xs"
 			onclick={() => (mobileSheet = 'layers')}
 		>
 			<ProtectedIcon icon="editor-layers" />
@@ -3437,7 +3438,7 @@
 		</Button>
 		<Button
 			variant={mobileSheet === 'properties' ? 'secondary' : 'ghost'}
-			class="h-12 min-w-0 flex-[1.4] flex-col gap-0 px-0 text-xs"
+			class="h-12 min-w-0 flex-[1.4] flex-col gap-0.5 px-0.5 text-xs"
 			onclick={() => (mobileSheet = 'properties')}
 		>
 			<ThemeIcon role="controls" />
@@ -3514,6 +3515,7 @@
 		side="bottom"
 		modal={false}
 		showCloseButton={false}
+		data-density="editor"
 		class="max-h-[62dvh] w-full! rounded-t-2xl p-0"
 	>
 		<Sheet.Header class="sr-only">
@@ -3527,7 +3529,7 @@
 						{...props}
 						variant="ghost"
 						size="icon-sm"
-						class="absolute end-1 top-0 z-20 [@media(pointer:coarse)]:size-11"
+						class="absolute end-1 top-0.5 z-20 [@media(pointer:coarse)]:top-0 [@media(pointer:coarse)]:size-11"
 						aria-label={m.common_close()}
 					>
 						<ThemeIcon role="close" />
@@ -3557,7 +3559,8 @@
 >
 	<Sheet.Content
 		side={mobileSheet === 'layers' ? 'right' : 'bottom'}
-		showCloseButton={mobileSheet === 'layers'}
+		showCloseButton={false}
+		data-density="editor"
 		class={mobileSheet === 'layers'
 			? 'h-dvh! w-full! p-0 sm:max-w-sm!'
 			: 'max-h-[62dvh] w-full! rounded-t-2xl p-0'}
@@ -3569,23 +3572,23 @@
 			<Sheet.Description>{m.image_editor_editing_controls()}</Sheet.Description>
 		</Sheet.Header>
 		<div
-			class={mobileSheet === 'layers' ? 'h-full pt-14' : 'relative max-h-[62dvh] overflow-y-auto'}
+			class={mobileSheet === 'layers'
+				? 'relative h-full'
+				: 'relative max-h-[62dvh] overflow-y-auto'}
 		>
-			{#if mobileSheet !== 'layers'}
-				<Sheet.Close>
-					{#snippet child({ props })}
-						<Button
-							{...props}
-							variant="ghost"
-							size="icon-sm"
-							class="absolute end-1 top-0 z-20 [@media(pointer:coarse)]:size-11"
-							aria-label={m.common_close()}
-						>
-							<ThemeIcon role="close" />
-						</Button>
-					{/snippet}
-				</Sheet.Close>
-			{/if}
+			<Sheet.Close>
+				{#snippet child({ props })}
+					<Button
+						{...props}
+						variant="ghost"
+						size="icon-sm"
+						class="absolute end-1 top-0.5 z-20 [@media(pointer:coarse)]:top-0 [@media(pointer:coarse)]:size-11"
+						aria-label={m.common_close()}
+					>
+						<ThemeIcon role="close" />
+					</Button>
+				{/snippet}
+			</Sheet.Close>
 			{#if mobileSheet === 'assets'}
 				<div class="h-[70dvh]">
 					<AssetPanel
@@ -3597,7 +3600,7 @@
 					/>
 				</div>
 			{:else if mobileSheet === 'layers'}
-				<LayerTree />
+				<LayerTree reserveEndSpace />
 			{/if}
 		</div>
 	</Sheet.Content>

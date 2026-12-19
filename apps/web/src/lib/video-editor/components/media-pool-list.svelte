@@ -1668,12 +1668,15 @@
 			</ul>
 		</section>
 	{/if}
-	{#each mediaGroups as group (group.kind)}
-		<section aria-labelledby={`video-editor-media-${group.kind}`}>
+	{#each mediaGroups as group, groupIndex (group.kind)}
+		<section
+			aria-labelledby={`video-editor-media-${group.kind}`}
+			class={groupIndex > 0 ? 'mt-3 border-t border-[var(--video-editor-border)] pt-1' : ''}
+		>
 			{#if mediaGroups.length > 1}
 				<h3
 					id={`video-editor-media-${group.kind}`}
-					class="px-1 pt-2 pb-1 text-xs font-medium text-[var(--video-editor-text)]"
+					class="px-1 pt-2 pb-1.5 text-xs font-semibold tracking-[-0.01em] text-[var(--video-editor-text)]"
 				>
 					{groupLabel(group.kind)}
 				</h3>
@@ -1681,7 +1684,7 @@
 				<h3 id={`video-editor-media-${group.kind}`} class="sr-only">{groupLabel(group.kind)}</h3>
 			{/if}
 			<ul
-				class={assetViewMode === 'grid' ? 'grid gap-1.5' : 'flex flex-col gap-0.5'}
+				class={assetViewMode === 'grid' ? 'grid gap-2' : 'flex flex-col gap-0.5'}
 				style:grid-template-columns={assetViewMode === 'grid' ? assetGridTemplate : undefined}
 				role="list"
 				data-asset-group="media"
@@ -1758,7 +1761,7 @@
 											{/if}
 											{#if assetViewMode === 'grid' && ready && media.duration > 0}
 												<span
-													class="absolute end-1 bottom-1 rounded bg-[var(--video-editor-overlay)] px-1 font-mono text-xs leading-4 text-[var(--video-editor-overlay-text)]"
+													class="absolute end-1 bottom-1 rounded bg-[var(--video-editor-overlay)] px-1.5 py-0.5 font-mono text-[11px] leading-none font-medium text-[var(--video-editor-overlay-text)] tabular-nums"
 												>
 													{formatMediaDuration(media.duration)}
 												</span>
@@ -1788,7 +1791,7 @@
 													<span class="truncate">{sourceIssueLabel(issue)}</span>
 												</span>
 											{:else if ready && (assetViewMode === 'list' || media.duration <= 0)}
-												<span class="block truncate text-xs text-muted-foreground">
+												<span class="block truncate text-[11px] text-muted-foreground tabular-nums">
 													{formatMediaListSummary(media)}
 												</span>
 											{/if}

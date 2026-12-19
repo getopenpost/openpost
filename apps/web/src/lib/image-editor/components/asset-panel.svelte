@@ -409,8 +409,8 @@
 	aria-label={mode === 'overlay' ? m.common_add() : undefined}
 	onkeydown={handleOverlayKeydown}
 >
-	<div class="flex min-h-8 items-center border-b px-3">
-		<h2 class="min-w-0 flex-1 text-sm font-medium text-foreground">
+	<div class="flex min-h-9 items-center border-b px-3 [@media(pointer:coarse)]:min-h-11">
+		<h2 class="min-w-0 flex-1 text-sm font-semibold text-foreground">
 			{m.common_add()}
 		</h2>
 		<!-- The dock presentation lives in a sheet that owns its own close control. -->
@@ -430,12 +430,13 @@
 			{error}
 		</div>
 	{/if}
-	<div class="min-h-0 flex-1 overflow-y-auto p-2">
+	<div class="min-h-0 flex-1 overflow-y-auto p-3">
 		<section class="mb-3">
-			<div class="flex gap-1" role="toolbar" aria-label={m.common_add()}>
+			<div class="grid grid-cols-5 gap-1.5" role="toolbar" aria-label={m.common_add()}>
 				<Button
 					variant="outline"
 					size="icon-sm"
+					class="w-full"
 					aria-label={m.video_editor_tool_text()}
 					onclick={() => editor.addText(undefined, { edit: true })}
 				>
@@ -444,6 +445,7 @@
 				<Button
 					variant="outline"
 					size="icon-sm"
+					class="w-full"
 					aria-label={m.common_rectangle()}
 					onclick={() => editor.addShape('rectangle')}
 				>
@@ -452,6 +454,7 @@
 				<Button
 					variant="outline"
 					size="icon-sm"
+					class="w-full"
 					aria-label={m.image_editor_rounded_rectangle()}
 					onclick={() => editor.addShape('rounded_rectangle')}
 				>
@@ -460,6 +463,7 @@
 				<Button
 					variant="outline"
 					size="icon-sm"
+					class="w-full"
 					aria-label={m.common_ellipse()}
 					onclick={() => editor.addShape('ellipse')}
 				>
@@ -468,6 +472,7 @@
 				<Button
 					variant="outline"
 					size="icon-sm"
+					class="w-full"
 					aria-label={m.image_editor_line()}
 					onclick={() => editor.addShape('line')}
 				>
@@ -478,8 +483,8 @@
 		{#if !guestMode}
 			<BrandAssetsSection />
 		{/if}
-		<section class="mb-3 space-y-1.5">
-			<div class="grid grid-cols-3 gap-1" role="group" aria-label={m.media_source()}>
+		<section class="mb-3 space-y-2 border-t pt-3">
+			<div class="grid grid-cols-3 gap-1.5" role="group" aria-label={m.media_source()}>
 				<Button
 					variant={guestMode && guestSource === 'library' ? 'secondary' : 'outline'}
 					size="xs"
@@ -541,7 +546,7 @@
 		{/if}
 		{#if !guestMode || guestSource === 'library'}
 			<form
-				class="mb-2 flex gap-1"
+				class="mb-3 flex items-center gap-1.5"
 				onsubmit={(event) => {
 					event.preventDefault();
 					void searchMedia();
@@ -550,12 +555,12 @@
 				<div class="relative min-w-0 flex-1">
 					<ThemeIcon
 						role="search"
-						class="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+						class="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
 					/>
 					<Input
 						bind:ref={searchInput}
 						bind:value={search}
-						class="h-7 ps-7 text-xs"
+						class="h-8 ps-8 text-xs"
 						placeholder={m.image_editor_search_media()}
 						aria-label={m.image_editor_search_media()}
 						oninput={scheduleSearch}
@@ -575,7 +580,7 @@
 							{ value: 'size', label: m.media_sort_size() },
 							{ value: 'recently_used', label: m.media_recently_used() }
 						]}
-						class="h-7 w-28 min-w-0 shrink-0 text-xs"
+						class="h-8 w-28 min-w-0 shrink-0 text-xs md:data-[size=default]:h-8 [@media(pointer:coarse)]:h-11"
 					/>
 				{/if}
 			</form>

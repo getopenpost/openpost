@@ -171,7 +171,7 @@
 					nameLabel={m.video_editor_project_name()}
 					bind:renaming={() => shell.renaming, (renaming) => (shell.renaming = renaming)}
 					onrename={(name) => editorSession.renameProject(name)}
-					class="text-[var(--video-editor-text)]"
+					class="max-w-[7.25rem] text-[var(--video-editor-text)] sm:max-w-56"
 					contentClass="video-editor-theme w-64"
 				>
 					{@render item('project.rename', m.common_rename())}
@@ -189,6 +189,10 @@
 					{@render item('project.exportFile', m.video_editor_menu_export_file())}
 					{@render item('project.sendToOpenPost', m.video_editor_send_to_openpost())}
 					{#if !wide.current}
+						<Menubar.Separator />
+						<Menubar.Item onclick={() => layout.toggleLeftPanel('ai')}>
+							<span class="min-w-0 flex-1 truncate">{m.video_editor_agent_assistant()}</span>
+						</Menubar.Item>
 						<Menubar.Separator />
 						<Menubar.Group>
 							<Menubar.GroupHeading class="text-xs font-normal text-[var(--video-editor-muted)]"
@@ -311,6 +315,7 @@
 						type="button"
 						variant={layout.leftPanel === 'ai' ? 'secondary' : 'ghost'}
 						size="icon-sm"
+						class="max-[479px]:hidden"
 						aria-label={m.video_editor_agent_assistant()}
 						aria-pressed={layout.leftPanel === 'ai'}
 						onclick={() => layout.toggleLeftPanel('ai')}
@@ -349,7 +354,7 @@
 			Export slot: the one filled header action, with the running-export pill
 			and the queue and previous exports popover.
 		-->
-		<div class="ms-1 flex items-center" data-export-slot>
+		<div class="ms-0 flex items-center sm:ms-1" data-export-slot>
 			<ExportButton />
 		</div>
 	{/snippet}

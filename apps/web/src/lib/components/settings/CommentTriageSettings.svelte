@@ -25,12 +25,13 @@
 	const settings = createQuery(() =>
 		commentTriageQueryOptions(workspaceSettingsQueryAPI, workspaceId)
 	);
-	let saving = $state(false);
+	let pending = $state<boolean>();
+	const saving = $derived(pending !== undefined);
 	async function change(enabled: boolean) {
 		if (saving) return;
 		const session = captureQueryMutationSession();
 		const id = workspaceId;
-		saving = true;
+		pending = enabled;
 		try {
 			const { error, response } = await client.PUT('/engagement/triage', {
 				body: { workspace_id: id, enabled }
@@ -50,7 +51,7 @@
 			if (queryMutationSessionIsCurrent(session))
 				showToast(toUserMessage(cause, m.workspace_settings_save_failed()), 'error');
 		} finally {
-			saving = false;
+			pending = undefined;
 		}
 	}
 </script>
@@ -58,22 +59,34 @@
 <section class="mt-10 space-y-4">
 	<SectionHeader title={m.common_inbox()} />
 	{#if settings.data}
-		<div class="flex items-start gap-3">
+		{@const disabled = !settings.data.enabled && !settings.data.available}
+		<div class="flex max-w-lg items-start gap-3">
 			<Checkbox
 				id="comment-triage"
+				class="mt-0.5 after:-inset-4"
+				aria-labelledby="comment-triage-label"
 				aria-describedby="comment-triage-description"
-				checked={settings.data.enabled}
-				disabled={saving || (!settings.data.enabled && !settings.data.available)}
-				onCheckedChange={(checked) => void change(checked)}
+				aria-busy={saving}
+				readonly={saving}
+				{disabled}
+				bind:checked={
+					() => pending ?? settings.data?.enabled ?? false, (checked) => void change(checked)
+				}
 			/>
-			<div class="min-w-0 flex-1">
-				<Label for="comment-triage" class="font-medium">{m.engagement_triage_title()}</Label>
-				<p class="mt-1 max-w-2xl text-sm text-muted-foreground" id="comment-triage-description">
+			<Label
+				for="comment-triage"
+				class="block min-w-0 flex-1 cursor-pointer text-sm leading-5 peer-disabled:opacity-100"
+			>
+				<span id="comment-triage-label">{m.engagement_triage_title()}</span>
+				<span
+					id="comment-triage-description"
+					class="mt-1 block font-normal text-pretty text-muted-foreground"
+				>
 					{settings.data.available
 						? m.engagement_triage_description()
 						: m.engagement_triage_unavailable()}
-				</p>
-			</div>
+				</span>
+			</Label>
 		</div>
 	{:else if settings.isError}
 		<p class="text-sm text-muted-foreground">{m.settings_workspace_load_failed()}</p>

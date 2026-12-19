@@ -19,9 +19,9 @@
 	}
 </script>
 
-<section class="space-y-3 border-t pt-4" aria-label={m.image_editor_lens_effect()}>
+<section class="space-y-3 border-t pt-2.5" aria-label={m.image_editor_lens_effect()}>
 	<label class="grid gap-1 text-xs">
-		<span class="font-medium">{m.image_editor_lens_effect()}</span>
+		<span class="font-semibold text-foreground">{m.image_editor_lens_effect()}</span>
 		<AppSelect
 			value={effect?.kind ?? 'none'}
 			ariaLabel={m.image_editor_lens_effect()}

@@ -82,6 +82,7 @@ func (h *OAuthHandler) RegisterZernio(api huma.API) { h.registerZernio(api, zern
 func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections.Client) {
 	api = credentialAPI{api}
 	service := publishingconnections.Service{ServerKey: h.zernio, DB: h.db, Encryptor: h.crypto, Saver: h.accountSaver, Client: client}
+	h.registerConnectionLinks(api, service)
 	operation := func(id, method, path, summary, description string) huma.Operation {
 		return huma.Operation{OperationID: id, Method: method, Path: "/accounts/zernio" + path, Summary: summary, Tags: []string{tagAccounts}, Description: description,
 			Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}, MaxBodyBytes: 16384, Errors: []int{400, 403, 409, 502}}

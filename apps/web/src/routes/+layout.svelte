@@ -191,6 +191,7 @@
 	];
 
 	const standaloneRoutes = [
+		'/connect',
 		'/draft-import',
 		'/onboarding',
 		'/checkout',
@@ -314,7 +315,8 @@
 			Boolean(paddleTransactionIDFromSearchParams(page.url.searchParams))
 	);
 	let isPublicRoute = $derived(
-		currentPath === '/' ||
+		currentPath === '/connect' ||
+			currentPath === '/' ||
 			currentPath === '/draft-import' ||
 			isErrorRoute ||
 			isPublicProfileRoute ||
@@ -341,7 +343,8 @@
 	// The invite page joins a workspace itself; gating it on onboarding would
 	// remount it the moment the new workspace appears.
 	let routeSkipsWorkspaceBootstrap = $derived(
-		currentPath === '/onboarding' ||
+		currentPath === '/connect' ||
+			currentPath === '/onboarding' ||
 			currentPath === '/invite' ||
 			currentPath === '/draft-import' ||
 			currentPath === '/checkout' ||

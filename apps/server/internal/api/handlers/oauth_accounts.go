@@ -14,6 +14,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/accountavatar"
@@ -509,6 +510,7 @@ func accountResponse(acc models.SocialAccount, disableLinkedInThreadReplies bool
 		Slug:                   acc.Slug,
 		Alias:                  acc.Alias,
 		Platform:               acc.Platform,
+		MessagingOnly:          accountMessagingOnly(acc.Platform),
 		AccountID:              acc.AccountID,
 		AccountUsername:        acc.AccountUsername,
 		AccountAvatarURL:       acc.AccountAvatarURL,
@@ -523,6 +525,10 @@ func accountResponse(acc models.SocialAccount, disableLinkedInThreadReplies bool
 		MessagesEnabled:        capabilityState["messages_enabled"] == "true",
 		GrantDestinationCount:  1,
 	}
+}
+
+func accountMessagingOnly(provider string) bool {
+	return provider == capabilities.ProviderWhatsApp
 }
 
 func accountMessagingSupported(provider string) bool {

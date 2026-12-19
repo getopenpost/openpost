@@ -562,16 +562,22 @@ func TestManagedNetworkSignIn(t *testing.T) {
 	_, err := db.ExecContext(ctx, "UPDATE workspace_members SET role='editor' WHERE workspace_id='ws-1' AND user_id='user-1'")
 	require.NoError(t, err)
 	id := remote.signIn(t, e, "instagram")
+	whatsAppID := remote.signIn(t, e, "whatsapp")
 	var accounts []AccountResponse
 	require.NoError(t, json.Unmarshal(list(""), &accounts))
+	var messagingOnly []string
 	var found bool
 	for _, account := range accounts {
+		if account.MessagingOnly {
+			messagingOnly = append(messagingOnly, account.ID)
+		}
 		if account.ID == id {
 			found = true
 			require.True(t, account.ZernioManaged)
 		}
 	}
 	require.True(t, found)
+	require.Equal(t, []string{whatsAppID}, messagingOnly)
 	var a models.SocialAccount
 	require.NoError(t, db.NewSelect().Model(&a).Where("id = ?", id).Scan(ctx))
 	cap, ok := capabilities.ZernioCapability("instagram", "image_post", "instagram.feed")

@@ -74,7 +74,7 @@ func newPostCreateCmd() *cobra.Command {
 			if len(segments) > 0 {
 				content = segments[0].Body
 			}
-			accountIDs, accounts, err := resolveAccounts(cmd, client, workspaceID, splitCSV(flags.accounts))
+			accountIDs, accounts, err := resolvePostAccounts(cmd, client, workspaceID, splitCSV(flags.accounts))
 			if err != nil {
 				return err
 			}
@@ -253,7 +253,7 @@ func newPostUpdateCmd() *cobra.Command {
 				changed = true
 			}
 			if cmd.Flags().Changed("accounts") {
-				accountIDs, _, err := resolveAccounts(cmd, client, workspaceID, splitCSV(flags.accounts))
+				accountIDs, _, err := resolvePostAccounts(cmd, client, workspaceID, splitCSV(flags.accounts))
 				if err != nil {
 					return err
 				}
@@ -455,7 +455,7 @@ func confirmNaturalSchedule(skip bool, t *time.Time, source string) error {
 	return nil
 }
 
-func resolveAccounts(cmd *cobra.Command, client *api.Client, workspaceID string, selectors []string) ([]string, []api.SocialAccount, error) {
+func resolveAccounts(cmd *cobra.Command, client *api.Client, workspaceID string, selectors []string, purpose accountpicker.Purpose) ([]string, []api.SocialAccount, error) {
 	if len(selectors) == 0 {
 		return nil, nil, nil
 	}
@@ -463,8 +463,12 @@ func resolveAccounts(cmd *cobra.Command, client *api.Client, workspaceID string,
 	if err != nil {
 		return nil, nil, err
 	}
-	accountIDs, err := accountpicker.Resolve(workspaceID, selectors, accounts)
+	accountIDs, err := accountpicker.Resolve(workspaceID, selectors, accounts, purpose)
 	return accountIDs, accounts, err
+}
+
+func resolvePostAccounts(cmd *cobra.Command, client *api.Client, workspaceID string, selectors []string) ([]string, []api.SocialAccount, error) {
+	return resolveAccounts(cmd, client, workspaceID, selectors, accountpicker.ForPost)
 }
 
 func resolveMedia(cmd *cobra.Command, client *api.Client, workspaceID string, mediaValues, altValues []string) ([]string, error) {

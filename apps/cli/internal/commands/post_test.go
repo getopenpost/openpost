@@ -166,6 +166,59 @@ func TestParseThreadMarkdown(t *testing.T) {
 	}
 }
 
+func TestMessagingOnlyAccountSelection(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v1/workspaces":
+			_, _ = w.Write([]byte(`[{"id":"ws-1","name":"Production"}]`))
+		case "GET /api/v1/workspaces/ws-1/settings":
+			_, _ = w.Write([]byte(`{"timezone":"Europe/Lisbon"}`))
+		case "GET /api/v1/accounts":
+			_, _ = w.Write([]byte(`[
+				{"id":"acc_fb","platform":"facebook","slug":"news","is_active":true,"messaging_supported":true},
+				{"id":"acc_wa","platform":"whatsapp","slug":"support","is_active":true,"messaging_only":true},
+				{"id":"acc_wa2","platform":"whatsapp","slug":"sales","is_active":true,"messaging_only":true}
+			]`))
+		case "PATCH /api/v1/accounts/acc_wa":
+			_, _ = w.Write([]byte(`{"id":"acc_wa","slug":"help"}`))
+		case "GET /api/v1/publications/post-1":
+			_, _ = w.Write([]byte(`{"id":"post-1","revision":1}`))
+		default:
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	args := []string{"--instance", srv.URL, "--token", "op_cli_test", "--workspace", "Production"}
+	out, err := executeRootCaptureStdout(t, append(args, "account", "list")...)
+	if err != nil || !strings.Contains(out, "support") || strings.Count(out, "messages only") != 2 {
+		t.Errorf("expected two messages-only accounts in %q, got %v", out, err)
+	}
+	thread := filepath.Join(t.TempDir(), "thread.md")
+	if err := os.WriteFile(thread, []byte("---\naccounts: acc_wa\n---\nFirst\n---\nSecond"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		command []string
+		want    string
+	}{
+		{[]string{"post", "create", "--content", "Launch", "--accounts", "news,support", "--media", "med_1"}, "support"},
+		{[]string{"thread", "create", thread}, "support"},
+		{[]string{"post", "create", "--content", "Launch", "--accounts", "whatsapp"}, "whatsapp"},
+		{[]string{"post", "update", "post-1", "--accounts", "acc_wa"}, "support"},
+		{[]string{"media", "prepare-image", "med_1", "--account", "acc_wa", "--output-profile", "image"}, "support"},
+	} {
+		_, err := executeRootCaptureStdout(t, append(args, tc.command...)...)
+		if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "messages only") {
+			t.Errorf("%v: expected a messages-only error naming %s, got %v", tc.command, tc.want, err)
+		}
+	}
+	if _, err := executeRootCaptureStdout(t, append(args, "account", "rename", "acc_wa", "--slug", "help")...); err != nil {
+		t.Errorf("rename messaging-only account: %v", err)
+	}
+}
+
 func TestPostCreateScheduleFailureRecovery(t *testing.T) {
 	creates, schedules := 0, 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

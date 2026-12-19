@@ -3,6 +3,7 @@ import {
   applySocialSetSelection,
   destinationSummaryLabel,
   filterDestinationAccounts,
+  isPublicationDestination,
   orderedSocialSets,
   publicationDestinations,
   reconcileDestinationSelection,
@@ -34,6 +35,25 @@ const known = [
   { id: "active-a", platform: "x" },
   { id: "active-b", platform: "mastodon" },
 ];
+
+test("messaging-only accounts stay out of the chooser, defaults and Social Sets", () => {
+  const inbox = { id: "inbox", platform: "custom", messaging_only: true };
+  const story = { id: "profile", platform: "snapchat", messaging_only: false };
+  expect(isPublicationDestination(inbox)).toBe(false);
+  expect(isPublicationDestination({ platform: " WhatsApp:legacy " })).toBe(false);
+  expect(publicationDestinations([inbox, story], [], null, "").selectable).toEqual(["profile"]);
+  const saved = publicationDestinations([inbox, story], [], ["profile", "inbox"], "", [
+    { social_account_id: "inbox", platform: "custom" },
+  ]);
+  expect(saved.hasMessagingOnly).toBe(true);
+  expect(saved.selectable).toEqual(["profile"]);
+  expect(
+    applySocialSetSelection([
+      { ...inbox, social_account_id: inbox.id },
+      { ...story, social_account_id: story.id },
+    ]),
+  ).toEqual(["profile"]);
+});
 
 test("a connected messaging account is neither selectable nor disconnected", () => {
   const accounts = [...known, { id: "inbox", platform: "whatsapp" }];

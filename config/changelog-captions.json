@@ -1,4 +1,7 @@
 {
+  "client-connection": "**Client connection links**\nLet a client connect an account without giving them access to your workspace.",
+  "analytics-share": "**Share a chart**\nSave a chart as a PNG or send it straight from your device.",
+  "repeat-post": "**Repeat a post**\nTurn a post into a recurring workflow and review each copy before it goes out.",
   "telegram-connection": "**Telegram channels and groups**\nConnect with a private code and schedule posts without setting up your own bot.",
   "youtube-captions": "**YouTube captions**\nUpload a subtitle file for each language and let viewers choose their track.",
   "youtube-translations": "**YouTube titles and descriptions**\nTranslate one video’s title and description without uploading it again.",

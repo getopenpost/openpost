@@ -35,7 +35,7 @@ type FacebookAdapter struct {
 	clientSecret    string
 	redirectURI     string
 	graphVersion    string
-	requestInsights bool
+	disableInsights bool
 }
 
 func NewFacebookAdapter(clientID, clientSecret, redirectURI string) *FacebookAdapter {
@@ -1009,7 +1009,7 @@ func (f *FacebookAdapter) facebookScopes() []string {
 		"pages_manage_posts",
 		"pages_messaging",
 	}
-	if f.requestInsights {
+	if !f.disableInsights {
 		scopes = append(scopes, facebookInsightsScope)
 	}
 	return scopes

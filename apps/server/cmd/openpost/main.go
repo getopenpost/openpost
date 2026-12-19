@@ -547,7 +547,7 @@ func main() {
 		EnableLinkedInOrganizations:   cfg.EnableLinkedInOrganizations,
 		EnableLinkedInMemberReads:     cfg.EnableLinkedInMemberReads,
 		EnableLinkedInMemberAnalytics: cfg.EnableLinkedInMemberAnalytics,
-		EnableFacebookInsights:        cfg.EnableFacebookInsights,
+		DisableFacebookInsights:       !cfg.EnableFacebookInsights,
 		DisableTikTokDisplayAPI:       cfg.DisableTikTokDisplayAPI,
 		DisableTikTokDirectPost:       cfg.DisableTikTokDirectPost,
 		DisableTikTokInboxUpload:      cfg.DisableTikTokInboxUpload,

@@ -26,17 +26,20 @@ type Result struct {
 	Warning  string
 }
 
-var rfc3339 = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:?\d{2})$`)
+var (
+	offsetTimestamp = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(:\d{2}(?:[.,]\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})$`)
+	isoLocal        = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$`)
+	relativeClock   = regexp.MustCompile(`(?i)^(today|tomorrow|(?:next\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$`)
+)
 
-// Parse resolves the input. Returns an error for unparseable or
-// missing-time inputs unless `now`/`draft`/RFC3339 is supplied.
+// Parse resolves the input in the workspace or profile timezone unless it includes an offset.
 func Parse(input string, opts Options) (Result, error) {
 	input = strings.TrimSpace(input)
 	if input == "" {
 		return Result{}, errors.New("empty schedule string")
 	}
 
-	if strings.ToLower(input) == "draft" {
+	if strings.EqualFold(input, "draft") {
 		return Result{Source: "alias", Original: input}, nil
 	}
 
@@ -55,8 +58,8 @@ func Parse(input string, opts Options) (Result, error) {
 		return Result{Time: t, Source: source, Original: input}, nil
 	}
 
-	if rfc3339.MatchString(input) {
-		t, err := time.Parse(time.RFC3339, input)
+	if parts := offsetTimestamp.FindStringSubmatch(input); parts != nil {
+		t, err := parseOffsetTimestamp(parts)
 		if err != nil {
 			return Result{}, fmt.Errorf("invalid RFC3339 timestamp: %w", err)
 		}
@@ -64,6 +67,8 @@ func Parse(input string, opts Options) (Result, error) {
 	}
 
 	absoluteLayouts := []string{
+		"2006-01-02T15:04",
+		"2006-01-02T15:04:05",
 		"2006-01-02 15:04",
 		"2006-01-02 15:04:05",
 		"2006-01-02",
@@ -74,17 +79,34 @@ func Parse(input string, opts Options) (Result, error) {
 	}
 	loc := pickLocation(opts)
 	for _, layout := range absoluteLayouts {
-		if t, err := time.ParseInLocation(layout, input, loc); err == nil {
+		if wall, err := time.Parse(layout, input); err == nil {
+			t, err := localTime(wall, loc)
+			if err != nil {
+				return Result{}, err
+			}
 			return result(t, "absolute")
 		}
 	}
 
-	if t, ok := parseNextWeekday(input, opts.Now, loc); ok {
+	// Do not let the natural-language parser swap invalid ISO months and days.
+	if isoLocal.MatchString(input) {
+		return Result{}, fmt.Errorf("invalid date or time %q", input)
+	}
+
+	now := opts.Now.In(loc)
+	if now.IsZero() {
+		now = time.Now().In(loc)
+	}
+	if parts := relativeClock.FindStringSubmatch(input); parts != nil {
+		t, err := parseRelativeClock(parts, now)
+		if err != nil {
+			return Result{}, err
+		}
 		return result(t, "natural")
 	}
 
 	cfg := &dateparser.Configuration{
-		CurrentTime:         opts.Now,
+		CurrentTime:         now,
 		DefaultTimezone:     loc,
 		PreferredDateSource: dateparser.Future,
 	}
@@ -111,51 +133,64 @@ func pickLocation(opts Options) *time.Location {
 	return time.Local
 }
 
-var nextWeekday = regexp.MustCompile(`(?i)^next\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$`)
+func parseOffsetTimestamp(parts []string) (time.Time, error) {
+	date, clock, seconds, zone := parts[1], parts[2], parts[3], parts[4]
+	if seconds == "" {
+		seconds = ":00"
+	}
+	if len(zone) == 5 {
+		zone = zone[:3] + ":" + zone[3:]
+	}
+	// time.Parse accepts and normalizes offset hours of 24 and minutes of 60.
+	if zone != "Z" && (zone[1:3] > "23" || zone[4:] > "59") {
+		return time.Time{}, fmt.Errorf("invalid timezone offset %q", zone)
+	}
+	return time.Parse(time.RFC3339, date+"T"+clock+seconds+zone)
+}
 
-func parseNextWeekday(input string, now time.Time, loc *time.Location) (time.Time, bool) {
-	m := nextWeekday.FindStringSubmatch(input)
-	if m == nil {
-		return time.Time{}, false
+// Keep the requested clock separate until timezone conversion, since time.Date
+// silently shifts nonexistent local times during a daylight saving transition.
+func localTime(wall time.Time, loc *time.Location) (time.Time, error) {
+	t := time.Date(wall.Year(), wall.Month(), wall.Day(), wall.Hour(), wall.Minute(), wall.Second(), wall.Nanosecond(), loc)
+	if t.Format(time.DateTime) != wall.Format(time.DateTime) {
+		return time.Time{}, fmt.Errorf("%s does not exist in %s", wall.Format(time.DateTime), loc)
 	}
-	weekdays := map[string]time.Weekday{
-		"sunday":    time.Sunday,
-		"monday":    time.Monday,
-		"tuesday":   time.Tuesday,
-		"wednesday": time.Wednesday,
-		"thursday":  time.Thursday,
-		"friday":    time.Friday,
-		"saturday":  time.Saturday,
+	return t, nil
+}
+
+func parseRelativeClock(parts []string, now time.Time) (time.Time, error) {
+	hour, _ := strconv.Atoi(parts[2])
+	minute, _ := strconv.Atoi(parts[3])
+	ampm := strings.ToLower(parts[4])
+	if hour > 23 || minute > 59 || (ampm != "" && (hour < 1 || hour > 12)) {
+		return time.Time{}, fmt.Errorf("invalid time in %q", parts[0])
 	}
-	hour, err := strconv.Atoi(m[2])
-	if err != nil {
-		return time.Time{}, false
-	}
-	minute := 0
-	if m[3] != "" {
-		minute, err = strconv.Atoi(m[3])
-		if err != nil {
-			return time.Time{}, false
-		}
-	}
-	ampm := strings.ToLower(m[4])
 	if ampm == "pm" && hour < 12 {
 		hour += 12
 	}
 	if ampm == "am" && hour == 12 {
 		hour = 0
 	}
-	if hour > 23 || minute > 59 {
-		return time.Time{}, false
+
+	days := 0
+	switch day := strings.ToLower(parts[1]); day {
+	case "today":
+	case "tomorrow":
+		days = 1
+	default:
+		// "Monday" can be later today. "Next Monday" always skips today.
+		if strings.HasPrefix(day, "next") || hour*60+minute <= now.Hour()*60+now.Minute() {
+			days = 1
+		}
+		for ; days < 7; days++ {
+			weekday := (now.Weekday() + time.Weekday(days)) % 7
+			if strings.HasSuffix(day, strings.ToLower(weekday.String())) {
+				break
+			}
+		}
 	}
-	base := now.In(loc)
-	want := weekdays[strings.ToLower(m[1])]
-	days := (int(want) - int(base.Weekday()) + 7) % 7
-	if days == 0 {
-		days = 7
-	}
-	day := base.AddDate(0, 0, days)
-	return time.Date(day.Year(), day.Month(), day.Day(), hour, minute, 0, 0, loc), true
+	wall := time.Date(now.Year(), now.Month(), now.Day()+days, hour, minute, 0, 0, time.UTC)
+	return localTime(wall, now.Location())
 }
 
 // MustLoadLocation wraps time.LoadLocation with a sensible fallback.

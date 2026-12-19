@@ -1,12 +1,25 @@
 ---
 title: Telegram
-description: Connect a Telegram channel or group to your self-hosted instance through one instance-owned bot.
+description: Connect a Telegram channel or group with a private Zernio code or your own Telegram bot.
 icon: telegram
 ---
 
-OpenPost uses one bot owned by the instance. Each workspace connects a specific channel or group by sending a one-time command there. Telegram must be able to reach your OpenPost HTTPS webhook, and an administrator must record readiness before members connect: the bot token alone does not enable connection or publishing.
+Choose the instructions that match what **Accounts → Telegram → Connect** shows you. A private code uses Zernio. A chat ID field uses your own bot.
 
-Use this direct method for new connections. Existing accounts connected through [Zernio](/self-hosting/integrations/zernio#what-you-can-publish) still support text or one photo.
+## Connect through Zernio
+
+When an admin [enables Telegram through Zernio](/self-hosting/integrations/zernio), you can connect without setting up a webhook.
+
+1. In **Accounts**, choose **Connect** for Telegram. Choose **Continue with Zernio** if prompted.
+2. Add [@LateScheduleBot](https://t.me/LateScheduleBot) as an administrator of the channel or group with permission to post. Check the exact username.
+3. Copy the code and open a **private chat** with that bot. For a public channel, send the code followed by a space and the channel's `@username`. For a private channel or group, forward a message from it to the bot with the code.
+4. After the bot confirms, return to the same OpenPost dialog and choose **Check connection**.
+
+Keep the code private. Anyone who has it can link a chat until it expires. If the code expires, start again in **Accounts**.
+
+## Connect with your own bot
+
+For a direct connection, each workspace sends a one-time command in the target chat. Telegram must be able to reach your OpenPost HTTPS webhook. An administrator must record readiness before members connect.
 
 ## What you need
 

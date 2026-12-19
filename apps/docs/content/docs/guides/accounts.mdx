@@ -46,15 +46,15 @@ On a self-hosted server, a network marked **Admin setup required** needs your ad
 
 ## What each network needs
 
-| Network                                                                                      | What you need                                                                                             |
-| -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| X, LinkedIn, Threads, Facebook Pages, Instagram, YouTube, TikTok, Pinterest, Google Business | Your sign-in for that network, with access to the destination                                             |
-| Bluesky                                                                                      | Your **Handle** and an **App password** from Bluesky's Settings → App Passwords (not your login password) |
-| Mastodon, Pixelfed                                                                           | Your **Server address**, such as `mastodon.social`, then that server's sign-in                            |
-| PeerTube, Lemmy, PieFed                                                                      | The **Instance URL**, your **Username** and **Password**. With several channels, choose one.              |
-| Discord                                                                                      | A channel **Webhook URL** from Channel settings → Integrations → Webhooks, or **Install Discord bot**     |
-| [Slack](/self-hosting/integrations/slack)                                                    | A bot token and channel ID. Direct setup requires both instance and workspace admin access.               |
-| Telegram                                                                                     | Add the OpenPost bot as a channel admin, then post the connection command it gives you in that chat       |
+| Network                                                                                      | What you need                                                                                                                         |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| X, LinkedIn, Threads, Facebook Pages, Instagram, YouTube, TikTok, Pinterest, Google Business | Your sign-in for that network, with access to the destination                                                                         |
+| Bluesky                                                                                      | Your **Handle** and an **App password** from Bluesky's Settings → App Passwords (not your login password)                             |
+| Mastodon, Pixelfed                                                                           | Your **Server address**, such as `mastodon.social`, then that server's sign-in                                                        |
+| PeerTube, Lemmy, PieFed                                                                      | The **Instance URL**, your **Username** and **Password**. With several channels, choose one.                                          |
+| Discord                                                                                      | A channel **Webhook URL** from Channel settings → Integrations → Webhooks, or **Install Discord bot**                                 |
+| [Slack](/self-hosting/integrations/slack)                                                    | A bot token and channel ID. Direct setup requires both instance and workspace admin access.                                           |
+| [Telegram](/self-hosting/integrations/telegram)                                              | Admin access to the channel or group. Send a Zernio code privately to the bot. For your own bot, post the command in the target chat. |
 
 - For a direct connection, choose **Continue to Discord** or **Continue to Slack** if prompted. **Continue with Zernio** opens the [Zernio sign-in](#sign-in-through-zernio).
 - **Instagram** needs a Business or Creator account. Choose **Continue with Instagram** to sign in directly, or **Continue with Facebook** to connect through a Facebook Page you manage.
@@ -63,9 +63,9 @@ On a self-hosted server, a network marked **Admin setup required** needs your ad
 
 ### Sign in through Zernio
 
-On OpenPost Hosted and self-hosted instances, an instance admin who also administers your workspace can [enable Zernio](/self-hosting/integrations/zernio) for selected networks. Direct connections remain the default.
+An instance admin can [enable Zernio](/self-hosting/integrations/zernio) for selected networks across all workspaces. Workspace admins can also configure a separate key. [Telegram uses a private code](/self-hosting/integrations/telegram#connect-through-zernio). For the other networks, follow these steps.
 
-1. In **Accounts**, choose **Connect** next to the network, then **Continue with Zernio**.
+1. In **Accounts**, choose **Connect** next to the network, then **Continue with Zernio** if prompted.
 2. Sign in to the network and approve access. Choose the destination if prompted. You need no Zernio account or API key.
 3. Return to OpenPost in the same browser session. OpenPost verifies your sign-in automatically. Check the account marked **via Zernio** under **Connected accounts**.
 

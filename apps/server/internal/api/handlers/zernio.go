@@ -54,10 +54,9 @@ type ZernioConnectInput struct {
 }
 type ZernioConnectOutput struct {
 	NoStore string `header:"Cache-Control"`
-	Body    struct {
-		AuthURL string `json:"auth_url"`
-	}
+	Body    ZernioConnectOutputBody
 }
+type ZernioConnectOutputBody publishingconnections.Launch
 type ZernioCompleteInput struct {
 	Body struct {
 		State string `json:"state" format:"uuid" minLength:"36" maxLength:"36"`
@@ -122,13 +121,11 @@ func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections
 	})
 	huma.Register(api, operation("connect-zernio", http.MethodPost, "/connect", "Start a social sign-in through Zernio", memberConnectionAccess),
 		func(ctx context.Context, in *ZernioConnectInput) (*ZernioConnectOutput, error) {
-			authURL, err := service.Start(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), in.Body.WorkspaceID, in.Body.Platform, in.Body.LoginMethod, h.frontendURL)
+			launch, err := service.Start(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), in.Body.WorkspaceID, in.Body.Platform, in.Body.LoginMethod, h.frontendURL)
 			if err != nil {
 				return nil, zernioError(err)
 			}
-			out := &ZernioConnectOutput{NoStore: "no-store"}
-			out.Body.AuthURL = authURL
-			return out, nil
+			return &ZernioConnectOutput{NoStore: "no-store", Body: ZernioConnectOutputBody(launch)}, nil
 		})
 	huma.Register(api, operation("complete-zernio", http.MethodPost, "/complete", "Verify the result of a Zernio sign-in", memberConnectionAccess),
 		func(ctx context.Context, in *ZernioCompleteInput) (*ExchangeCodeOutput, error) {

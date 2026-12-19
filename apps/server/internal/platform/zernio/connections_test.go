@@ -15,7 +15,7 @@ const callbackURL = "https://app.example/callback?state=nonce"
 const launchResponse = `{"id":"c1","profileId":"profile","platform":"%s","status":"awaiting_authorization","authUrl":"%s","accountIds":[],"expiresAt":"2099-01-01T00:00:00Z"}`
 
 func TestStartConnection(t *testing.T) {
-	require.ElementsMatch(t, []string{"discord", "facebook", "googlebusiness", "instagram", "linkedin", "pinterest", "slack", "threads", "tiktok", "whatsapp", "x", "youtube"}, ConnectionPlatforms())
+	require.ElementsMatch(t, []string{"discord", "facebook", "googlebusiness", "instagram", "linkedin", "pinterest", "slack", "telegram", "threads", "tiktok", "whatsapp", "x", "youtube"}, ConnectionPlatforms())
 	for _, tt := range []struct{ local, remote, method, login string }{
 		{"instagram", "instagram", "", "https://www.instagram.com/oauth/authorize?client_id=client"},
 		{"instagram", "instagram", "facebook_login", "https://www.facebook.com/v21.0/dialog/oauth?client_id=client"},
@@ -51,6 +51,33 @@ func TestStartConnection(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, Connection{ID: "c1", Platform: tt.local, ProfileID: "profile", Status: "awaiting_authorization", AuthURL: tt.login, ExpiresAt: time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC), AccountIDs: []string{}}, conn)
 		})
+	}
+}
+
+func TestTelegramCodeConnection(t *testing.T) {
+	const response = `{"id":"c1","profileId":"profile","platform":"telegram","status":"awaiting_authorization","expiresAt":"2099-01-01T00:00:00Z","accessCode":{"code":"ZRN-ABC123","botUsername":"LateScheduleBot","instructions":["provider copy"]}}`
+	input := ConnectionInput{Platform: "telegram", ProfileID: "profile"}
+	c := mock(t, exchange{request: "POST /v2/connections", status: 201, body: response, check: func(r *http.Request) {
+		var body map[string]any
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+		require.Equal(t, map[string]any{"profileId": "profile", "platform": "telegram"}, body)
+	}})
+	conn, err := c.StartConnection(t.Context(), "secret", input)
+	require.NoError(t, err)
+	require.Equal(t, "c1", conn.ID)
+	require.Empty(t, conn.AuthURL)
+	for _, invalid := range []string{
+		strings.Replace(response, "LateScheduleBot", "AnotherBot", 1),
+		strings.Replace(response, "ZRN-ABC123", "code @otherchannel", 1),
+		strings.Replace(response, "ZRN-ABC123", "secret", 1),
+		strings.Replace(response, "accessCode", "missing", 1),
+		strings.Replace(response, "2099", "2000", 1),
+		strings.Replace(response, `"accessCode"`, `"authUrl":"https://zernio.com/connect/welcome?ticket=1","accessCode"`, 1),
+	} {
+		client := mock(t, exchange{request: "POST /v2/connections", status: 201, body: invalid})
+		rejected, err := client.StartConnection(t.Context(), "secret", input)
+		require.ErrorIs(t, err, errResponse)
+		require.Empty(t, rejected)
 	}
 }
 

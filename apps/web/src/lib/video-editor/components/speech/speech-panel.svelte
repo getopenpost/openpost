@@ -18,7 +18,7 @@
 	} from '#lib/components/editor-density/index.ts';
 	import { previewPlaybackSettings } from '../../preview/playback-settings.svelte';
 	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
-	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type { TranscriptionModel } from '@openpost/editor-shared/transcript';
 	import { editorSelection } from '../../editor-selection.svelte';
 	import { editorSettings } from '../../settings/editor-settings.svelte';
@@ -391,30 +391,43 @@
 
 	{#if words.length === 0}
 		{#if !busy}
-			<div class="flex flex-col items-center gap-2 px-4 py-8 text-center" data-speech-empty>
-				<p class="text-sm font-medium text-[var(--video-editor-text)]">
-					{m.video_editor_speech_empty_title()}
-				</p>
-				{#if audibleIds.length === 0}
-					<p class="text-xs text-[var(--video-editor-muted)]">
-						{scope === 'clip'
-							? m.video_editor_speech_empty_select_clip()
-							: m.video_editor_speech_empty_add_clip()}
+			<div class="my-auto px-3 py-6" data-speech-empty>
+				<div
+					class="flex flex-col items-center gap-2.5 rounded-lg border border-[var(--video-editor-border)] bg-[var(--video-editor-control)]/50 px-4 py-5 text-center"
+				>
+					<span
+						class="flex size-9 items-center justify-center rounded-lg border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] text-[var(--video-editor-muted)]"
+						aria-hidden="true"
+					>
+						<ProtectedIcon icon="editor-speech" class="size-4" />
+					</span>
+					<p class="text-[13px] leading-snug font-medium text-[var(--video-editor-text)]">
+						{m.video_editor_speech_empty_title()}
 					</p>
-					<Button
-						size="sm"
-						variant="ghost"
-						onclick={() => void editorCommands.invoke('captions.import')}
-						>{m.video_editor_import_captions()}</Button
-					>
-				{:else}
-					<Button size="sm" onclick={() => void transcribe()}
-						>{m.video_editor_speech_transcribe()}</Button
-					>
-					{#if needsDownload}
-						<p class="text-xs text-[var(--video-editor-muted)]">{downloadNote}</p>
+					{#if audibleIds.length === 0}
+						<p class="text-xs leading-relaxed text-[var(--video-editor-muted)]">
+							{scope === 'clip'
+								? m.video_editor_speech_empty_select_clip()
+								: m.video_editor_speech_empty_add_clip()}
+						</p>
+						<Button
+							size="sm"
+							variant="outline"
+							class="mt-0.5"
+							onclick={() => void editorCommands.invoke('captions.import')}
+							>{m.video_editor_import_captions()}</Button
+						>
+					{:else}
+						<Button size="sm" class="mt-0.5" onclick={() => void transcribe()}
+							>{m.video_editor_speech_transcribe()}</Button
+						>
+						{#if needsDownload}
+							<p class="text-[11px] text-[var(--video-editor-muted)] tabular-nums">
+								{downloadNote}
+							</p>
+						{/if}
 					{/if}
-				{/if}
+				</div>
 			</div>
 		{/if}
 	{:else}

@@ -301,31 +301,31 @@
 	</div>
 {/snippet}
 
-<Collapsible.Root bind:open={effectsOpen} class="border-t pt-2">
+<Collapsible.Root bind:open={effectsOpen} class="border-t pt-2.5">
 	<Collapsible.Trigger>
 		{#snippet child({ props })}
 			<button
 				{...props}
 				type="button"
-				class="flex min-h-7 w-full items-center gap-2 rounded-md px-2 text-start text-xs font-semibold hover:bg-muted"
+				class="-mx-1.5 flex min-h-8 w-[calc(100%+0.75rem)] items-center gap-2 rounded-md px-1.5 text-start text-xs font-semibold hover:bg-muted"
 			>
 				<span class="min-w-0 flex-1">{m.common_effects()}</span>
 				{#if activeEffectCount > 0}
-					<span class="text-[11px] font-normal text-muted-foreground">
+					<span class="text-xs font-normal text-muted-foreground tabular-nums">
 						{m.image_editor_effects_active({ count: activeEffectCount })}
 					</span>
 				{/if}
 				<ThemeIcon
 					role="chevron-down"
-					class={`size-3.5 transition-transform ${effectsOpen ? 'rotate-180' : ''}`}
+					class={`size-3.5 text-muted-foreground transition-transform ${effectsOpen ? 'rotate-180' : ''}`}
 				/>
 			</button>
 		{/snippet}
 	</Collapsible.Trigger>
-	<Collapsible.Content class="space-y-3 pt-3">
+	<Collapsible.Content class="space-y-3 pt-2.5">
 		<LayerEffectPresets {layer} {canUseInnerShadow} {canUseStroke} />
 		<label class="grid gap-1 text-xs">
-			<span>{m.common_blend_mode()}</span>
+			<span class="font-medium text-muted-foreground">{m.common_blend_mode()}</span>
 			<AppSelect
 				value={currentEffects().blend_mode}
 				ariaLabel={m.common_blend_mode()}
@@ -336,7 +336,7 @@
 					label: blendLabel(mode),
 					hint: blendHint(mode)
 				}))}
-				class="h-7 w-full"
+				class="w-full"
 			/>
 		</label>
 
@@ -367,7 +367,7 @@
 							onCommit={(color) => editor.rememberColor(color)}
 						/>
 						<label class="grid gap-1 text-xs">
-							<span class="inline-flex items-center gap-1"
+							<span class="inline-flex items-center gap-1 font-medium text-muted-foreground"
 								>{m.image_editor_border_position()}
 								{#if layer.type === 'image'}
 									<HintButton
@@ -389,11 +389,13 @@
 									{ value: 'center', label: m.image_editor_border_center() },
 									{ value: 'outside', label: m.image_editor_border_outside() }
 								]}
-								class="h-7 w-full"
+								class="w-full"
 							/>
 						</label>
 						<label class="grid gap-1 text-xs">
-							<span>{m.common_stroke_width()} · {Math.round(stroke.width)}</span>
+							<span class="font-medium text-muted-foreground tabular-nums"
+								>{m.common_stroke_width()} · {Math.round(stroke.width)}</span
+							>
 							<Slider
 								value={stroke.width}
 								min={1}
@@ -426,7 +428,7 @@
 		{#if canMask}
 			<div class="space-y-2">
 				<label class="grid gap-1 text-xs">
-					<span>{m.image_editor_mask()}</span>
+					<span class="font-medium text-muted-foreground">{m.image_editor_mask()}</span>
 					<AppSelect
 						value={layer.mask?.shape ?? 'none'}
 						ariaLabel={m.image_editor_mask()}
@@ -440,7 +442,7 @@
 							{ value: 'ellipse', label: m.common_ellipse() },
 							{ value: 'diamond', label: m.common_diamond() }
 						]}
-						class="h-7 w-full"
+						class="w-full"
 					/>
 				</label>
 				{#if layer.mask}

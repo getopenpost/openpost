@@ -35,7 +35,14 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 
-	type Phase = 'idle' | 'uploading' | 'confirming' | 'restarting' | 'restarted' | 'timeout';
+	type Phase =
+		| 'idle'
+		| 'uploading'
+		| 'discarding'
+		| 'confirming'
+		| 'restarting'
+		| 'restarted'
+		| 'timeout';
 
 	let { active, userID }: { active: boolean; userID: string } = $props();
 	const backupOptions = instanceBackupQueryOptions({ getInstanceBackup: fetchBackupStatus });
@@ -61,7 +68,12 @@
 	let restartAbort: AbortController | null = null;
 
 	const pending = $derived<BackupSummary | null>(status?.pending ?? null);
-	const busy = $derived(phase === 'uploading' || phase === 'confirming' || phase === 'restarting');
+	const busy = $derived(
+		phase === 'uploading' ||
+			phase === 'discarding' ||
+			phase === 'confirming' ||
+			phase === 'restarting'
+	);
 	const confirmMatches = $derived(confirmText.trim().toLowerCase() === RESTORE_CONFIRMATION_WORD);
 
 	async function refresh() {
@@ -140,12 +152,16 @@
 	}
 
 	async function discardPending() {
+		if (busy || !pending) return;
 		actionError = '';
+		phase = 'discarding';
 		try {
 			await cancelRestore();
 			await refresh();
 		} catch (cause) {
 			actionError = failureMessage(cause instanceof InstanceBackupError ? cause.code : 'unknown');
+		} finally {
+			phase = 'idle';
 		}
 	}
 
@@ -203,7 +219,7 @@
 	}
 </script>
 
-<div class="space-y-4" data-testid="instance-backup">
+<div class="@container space-y-4" data-testid="instance-backup">
 	<SectionHeader title={m.settings_backup_title()} />
 
 	{#if loadError}
@@ -222,37 +238,45 @@
 			<InlineNotice tone="error" message={actionError} onDismiss={() => (actionError = '')} />
 		{/if}
 
-		<div class="grid gap-4 lg:grid-cols-2">
-			<section class="space-y-3 rounded-lg border bg-muted/20 p-4">
+		<div class="grid gap-4 @2xl:grid-cols-2">
+			<section class="flex min-w-0 flex-col items-start gap-3">
 				<h3 class="font-medium">{m.settings_backup_export_title()}</h3>
-				<p class="text-sm text-muted-foreground">{m.settings_backup_key_note()}</p>
-				<Button href={BACKUP_EXPORT_URL} download disabled={busy}>
+				<p class="text-sm wrap-anywhere text-muted-foreground">{m.settings_backup_key_note()}</p>
+				<Button href={BACKUP_EXPORT_URL} download disabled={busy} class="mt-auto w-full @lg:w-auto">
 					{m.settings_backup_export_button()}
 				</Button>
 			</section>
 
-			<section class="space-y-3 rounded-lg border bg-muted/20 p-4">
+			<section
+				class="flex min-w-0 flex-col items-start gap-3 border-t pt-4 @2xl:border-t-0 @2xl:pt-0"
+			>
 				<h3 class="font-medium">{m.settings_backup_restore_title()}</h3>
 				<Input
 					bind:ref={fileInput}
 					type="file"
+					aria-label={m.settings_backup_choose_file()}
 					accept=".zip,application/zip"
-					class="sr-only"
+					class="hidden"
 					tabindex={-1}
 					onchange={onFileChosen}
 				/>
 				{#if phase === 'uploading'}
-					<div class="space-y-2" role="status" aria-live="polite">
-						<p class="text-sm">
+					<div class="w-full space-y-2" role="status" aria-live="polite">
+						<p id="backup-upload-status" class="text-sm">
 							{m.settings_backup_uploading({ percent: Math.round(progress * 100) })}
 						</p>
-						<progress class="h-2 w-full" max="1" value={progress}></progress>
+						<progress
+							aria-labelledby="backup-upload-status"
+							class="h-2 w-full"
+							max="1"
+							value={progress}
+						></progress>
 						<Button variant="outline" size="sm" onclick={() => uploadAbort?.abort()}>
 							{m.common_cancel()}
 						</Button>
 					</div>
 				{:else if pending}
-					<InlineNotice tone="warning">
+					<InlineNotice tone="warning" class="w-full">
 						<p class="font-medium">{m.settings_backup_ready_title()}</p>
 						<p class="mt-1">
 							{m.settings_backup_ready_body({
@@ -262,16 +286,32 @@
 							})}
 						</p>
 					</InlineNotice>
-					<div class="flex flex-wrap gap-2">
+					<div class="mt-auto flex w-full flex-col gap-2 @lg:flex-row @lg:flex-wrap">
 						<Button variant="destructive" disabled={busy} onclick={() => (confirmOpen = true)}>
 							{m.settings_backup_restore_button()}
 						</Button>
-						<Button variant="outline" disabled={busy} onclick={discardPending}>
+						<Button
+							variant="outline"
+							disabled={busy}
+							aria-busy={phase === 'discarding'}
+							onclick={discardPending}
+						>
+							{#if phase === 'discarding'}
+								<ProtectedIcon
+									icon="loading"
+									class="size-4 animate-spin motion-reduce:animate-none"
+								/>
+							{/if}
 							{m.settings_backup_discard()}
 						</Button>
 					</div>
 				{:else}
-					<Button variant="outline" disabled={busy} onclick={chooseFile}>
+					<Button
+						variant="outline"
+						class="mt-auto w-full @lg:w-auto"
+						disabled={busy}
+						onclick={chooseFile}
+					>
 						{m.settings_backup_choose_file()}
 					</Button>
 				{/if}
@@ -292,14 +332,16 @@
 		{/if}
 
 		{#if status.restore_points.length > 0}
-			<section class="space-y-3 rounded-lg border p-4">
+			<section class="space-y-1 border-t pt-4">
 				<h3 class="font-medium">{m.settings_backup_points_title()}</h3>
 				<ul class="divide-y">
 					{#each status.restore_points as point (point.name)}
 						<li class="flex items-center justify-between gap-3 py-2">
 							<span class="min-w-0 text-sm">
 								{formatDateTime(point.created_at)}
-								<span class="text-muted-foreground">· {formatBytes(point.bytes)}</span>
+								<span class="block text-muted-foreground @lg:inline">
+									<span class="me-1 hidden @lg:inline">·</span>{formatBytes(point.bytes)}
+								</span>
 							</span>
 							<Button
 								variant="destructive"

@@ -342,7 +342,7 @@
 			{#key `${primary.id}:${activeSpan}`}
 				<Textarea
 					disabled={locked}
-					class="my-1 min-h-12 w-full resize-y text-xs"
+					class="mt-1 mb-1.5 min-h-14 w-full resize-none text-xs leading-relaxed"
 					value={span ? span.text : (primary.text ?? '')}
 					aria-label={span ? spanLabel(activeSpan, spans.length) : m.video_editor_tool_text()}
 					onchange={(event) => {
@@ -459,6 +459,7 @@
 				disabled={locked}
 				affordances={false}
 				fieldsMinWidth="15rem"
+				class="pt-1 pb-0.5"
 			>
 				<SegmentedControl
 					label={m.video_editor_text_effect_style()}

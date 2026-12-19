@@ -408,7 +408,7 @@
 						{ value: 'cloud', label: m.common_openpost_cloud() },
 						{ value: 'local', label: m.common_this_device() }
 					]}
-					class="h-8 w-36 text-xs"
+					class="w-40 text-sm"
 				/>{/if}
 			<Button
 				onclick={() => blankPreset && startPreset(blankPreset)}
@@ -442,14 +442,16 @@
 		{/if}
 
 		{#if recentDesigns.length > 0 || workspaceID || localLoading || localLoadError}
-			<section class="mt-10 mb-10" aria-labelledby="recent-designs-heading">
-				<div class="mb-4 flex items-end justify-between gap-4">
+			<section class="mt-8 mb-10" aria-labelledby="recent-designs-heading">
+				<div class="mb-3 flex items-end justify-between gap-4">
 					<div>
 						<h2
 							bind:this={recentHeading}
 							id="recent-designs-heading"
+							data-slot="section-heading"
+							data-size="section"
 							tabindex="-1"
-							class="text-lg font-semibold outline-none"
+							class="text-base leading-6 font-semibold outline-none"
 						>
 							{m.common_your_designs()}
 						</h2>

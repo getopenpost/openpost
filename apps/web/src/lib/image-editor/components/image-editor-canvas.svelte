@@ -3239,7 +3239,7 @@
 		</div>
 		{#if cursorPoint && measuring}
 			<div
-				class="pointer-events-none absolute start-3 bottom-3 hidden rounded bg-[color-mix(in_oklch,var(--editor-canvas)_80%,transparent)] px-2 py-1 font-mono text-[10px] whitespace-nowrap text-[var(--editor-muted)] tabular-nums lg:block"
+				class="pointer-events-none absolute start-3 bottom-3 hidden rounded border border-border/60 bg-[color-mix(in_oklch,var(--editor-canvas)_85%,transparent)] px-2 py-1 font-mono text-xs whitespace-nowrap text-[var(--editor-muted)] tabular-nums lg:block"
 				aria-hidden="true"
 			>
 				{Math.round(cursorPoint.x)}, {Math.round(cursorPoint.y)} px

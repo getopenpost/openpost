@@ -306,7 +306,7 @@
 >
 	{#if labelRow}
 		<div
-			class="relative z-10 flex h-4 shrink-0 items-center gap-1 overflow-hidden px-1.5 text-[11px] leading-none text-[var(--video-editor-clip-label)]"
+			class="relative z-10 flex h-[18px] shrink-0 items-center gap-1 overflow-hidden px-2 text-[11px] leading-none font-medium tracking-[-0.005em] text-[var(--video-editor-clip-label)]"
 		>
 			<span class="min-w-0 flex-1 truncate" dir="auto">{item.label}</span>
 			{#if syncOffsetFrames !== null}
@@ -373,7 +373,7 @@
 		{/if}
 		{#if !labelRow}
 			<span
-				class="pointer-events-none absolute start-1 top-0.5 z-10 max-w-[calc(100%-8px)] truncate rounded-sm px-1 text-[10px] leading-4 text-[var(--video-editor-clip-label)]"
+				class="pointer-events-none absolute start-1 top-0.5 z-10 max-w-[calc(100%-8px)] truncate rounded-sm px-1.5 text-[10.5px] leading-4 font-medium text-[var(--video-editor-clip-label)]"
 				style:background="color-mix(in oklch, {fill} 80%, transparent)"
 				dir="auto">{item.label}</span
 			>

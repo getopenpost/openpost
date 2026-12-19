@@ -76,6 +76,10 @@ for (const colorScheme of ["light"] as const) {
         const separator = route.includes("?") ? "&" : "?";
         await page.goto(`${route}${separator}workspace=${workspace.id}`);
         await expectNoHorizontalOverflow(page, route);
+        if (route === "/settings?tab=schedule") {
+          const days = page.getByRole("group", { name: "Active days" });
+          await expect(days.getByRole("button").last()).toBeInViewport({ ratio: 1 });
+        }
       }
       expect(errors).toEqual([]);
     });

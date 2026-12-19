@@ -24,7 +24,9 @@
 	const installationsQuery = createQuery(() =>
 		externalInstallationsQueryOptions(externalApplicationQueryAPI)
 	);
-	let installations = $derived<Installation[]>(installationsQuery.data ?? []);
+	const installations = $derived<Installation[]>(
+		(installationsQuery.data ?? []).filter((installation) => installation.status === 'active')
+	);
 	let loading = $derived(installationsQuery.isPending);
 	let error = $derived(readQueryErrorMessage(installationsQuery.error) ?? '');
 	let pendingRevocation = $state<PendingRevocation | null>(null);
@@ -42,7 +44,7 @@
 	}
 
 	async function confirmRevocation() {
-		if (!pendingRevocation) return { ok: false };
+		if (!confirmOpen || !pendingRevocation) return { ok: false };
 		const request = pendingRevocation.workspaceID
 			? client.DELETE('/external-applications/installations/{id}/workspaces/{workspace_id}', {
 					params: {
@@ -61,13 +63,12 @@
 			queryKey: externalApplicationQueryKeys.installations(),
 			exact: true
 		});
-		pendingRevocation = null;
 		return { ok: true };
 	}
 </script>
 
-<div class="mt-6 border-t pt-6">
-	<SectionHeader title={m.settings_connected_apps()} class="mb-4" />
+<section class="space-y-3 border-t pt-6">
+	<SectionHeader title={m.settings_connected_apps()} />
 
 	{#if error}
 		<InlineNotice tone="error" message={error}>
@@ -79,54 +80,57 @@
 		</InlineNotice>
 	{:else if loading}
 		<PageLoading layout="list" label={m.common_loading()} items={2} />
-	{:else if installations.filter((installation) => installation.status === 'active').length === 0}
-		<p class="rounded-md border bg-muted/20 p-4 text-sm text-muted-foreground">
-			{m.settings_connected_apps_empty()}
-		</p>
+	{:else if installations.length === 0}
+		<p class="text-sm text-muted-foreground">{m.settings_connected_apps_empty()}</p>
 	{:else}
-		<div class="space-y-3">
-			{#each installations.filter((installation) => installation.status === 'active') as installation (installation.id)}
-				<div class="rounded-md border p-4">
-					<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-						<div class="min-w-0">
-							<h3 class="font-medium">{installation.application_name}</h3>
-							<div class="mt-2 flex flex-wrap gap-1.5">
-								{#each installation.scopes.split(/\s+/).filter(Boolean) as scope (scope)}
-									<Badge>{scope}</Badge>
-								{/each}
-							</div>
-						</div>
+		<ul class="divide-y">
+			{#each installations as installation (installation.id)}
+				<li class="space-y-3 py-4 text-sm wrap-anywhere first:pt-0 last:pb-0">
+					<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+						<h3 class="font-medium" id={'app-' + installation.id}>
+							{installation.application_name}
+						</h3>
 						<Button
 							variant="ghost"
 							size="sm"
-							class="text-destructive hover:text-destructive"
+							class="ms-auto text-destructive hover:text-destructive"
+							aria-describedby={'app-' + installation.id}
 							onclick={() => requestRevocation(installation.id)}
 						>
 							{m.settings_disconnect()}
 						</Button>
 					</div>
-					<div class="mt-4 space-y-2 border-t pt-3">
-						<p class="text-xs font-medium text-muted-foreground">
-							{m.common_workspaces()}
-						</p>
-						{#each installation.workspace_ids ?? [] as workspaceID (workspaceID)}
-							<div class="flex min-h-10 items-center justify-between gap-3 text-sm">
-								<span class="truncate">{workspaceName(workspaceID)}</span>
-								<Button
-									variant="ghost"
-									size="sm"
-									onclick={() => requestRevocation(installation.id, workspaceID)}
-								>
-									{m.common_remove()}
-								</Button>
-							</div>
+					<div class="flex flex-wrap gap-1.5">
+						{#each installation.scopes.split(/\s+/).filter(Boolean) as scope (scope)}
+							<Badge class="max-w-full">{scope}</Badge>
 						{/each}
 					</div>
-				</div>
+					{#if installation.workspace_ids?.length}
+						<div>
+							<h4 class="text-xs font-medium text-muted-foreground">{m.common_workspaces()}</h4>
+							{#each installation.workspace_ids as workspaceID (workspaceID)}
+								{@const workspaceLabelID = 'app-' + installation.id + '-' + workspaceID}
+								<div class="flex min-h-10 items-center justify-between gap-3">
+									<span id={workspaceLabelID}>{workspaceName(workspaceID)}</span>
+									<Button
+										variant="ghost"
+										size="sm"
+										aria-describedby={'app-' + installation.id + ' ' + workspaceLabelID}
+										onclick={() => requestRevocation(installation.id, workspaceID)}
+									>
+										{m.common_remove()}
+									</Button>
+								</div>
+							{/each}
+						</div>
+					{:else}
+						<p class="text-sm text-muted-foreground">{m.settings_connected_app_no_workspaces()}</p>
+					{/if}
+				</li>
 			{/each}
-		</div>
+		</ul>
 	{/if}
-</div>
+</section>
 
 <DestructiveConfirmDialog
 	bind:open={confirmOpen}

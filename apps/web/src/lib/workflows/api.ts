@@ -1,5 +1,6 @@
 import { client } from '#lib/api/client.ts';
 import type { components } from '#lib/api/types.js';
+import { ApiProblem } from '#lib/errors.ts';
 import { queryClient } from '#lib/query/client.ts';
 import {
 	captureQueryMutationSession,
@@ -32,7 +33,10 @@ async function mutation<T>(
 	)
 		throw new DOMException('Workspace changed', 'AbortError');
 	if (result.error || !result.data)
-		throw new Error(result.error?.detail || m.workflows_operation_failed());
+		throw new ApiProblem(
+			result.response.status,
+			result.error?.detail || m.workflows_operation_failed()
+		);
 	void queryClient.invalidateQueries({ queryKey: workflowQueryKeys.all(ws) });
 	return result.data;
 }
@@ -45,6 +49,9 @@ export function saveWorkflow(ws: string, id: string, body: Save) {
 				})
 			: client.POST('/workflows', { params: { query: { workspace_id: ws } }, body })
 	);
+}
+export function createWorkflowDraft(ws: string, name: string, definition: Definition) {
+	return saveWorkflow(ws, '', { name, description: '', expected_revision: 0, definition });
 }
 export function publishWorkflow(ws: string, id: string, revision: number) {
 	return mutation(ws, () =>

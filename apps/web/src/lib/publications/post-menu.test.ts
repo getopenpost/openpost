@@ -11,6 +11,7 @@ const options = {
 	canEdit: true,
 	onOpen: noop,
 	onDuplicate: noop,
+	onRepeat: noop,
 	onCopyLink: noop,
 	onDelete: noop
 };
@@ -60,10 +61,11 @@ describe('publicationDeleteKind', () => {
 });
 
 describe('publicationMenuEntries', () => {
-	it('lists open, duplicate, copy link, then delete last behind a separator', () => {
+	it('lists open, duplicate, repeat, copy link, then delete last behind a separator', () => {
 		expect(ids(publicationMenuEntries({ status: 'scheduled', renditions: [] }, options))).toEqual([
 			'open',
 			'duplicate',
+			'repeat',
 			'copy-link',
 			'before-delete',
 			'delete'
@@ -96,6 +98,16 @@ describe('publicationMenuEntries', () => {
 			}
 		);
 		expect(ids(entries)).toEqual(['open', 'copy-link', 'report']);
+	});
+
+	it('requires a destination and a settled post to repeat', () => {
+		const repeat = publicationMenuEntries({ status: 'draft', renditions: [] }, options).find(
+			(e) => e.id === 'repeat'
+		);
+		expect(repeat?.kind === 'item' && repeat.disabled && repeat.reason).toBeTruthy();
+		expect(
+			ids(publicationMenuEntries({ status: 'publishing', renditions: [] }, options))
+		).not.toContain('repeat');
 	});
 
 	it('disables duplicate with a reason while a copy is running', () => {

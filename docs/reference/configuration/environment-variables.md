@@ -282,7 +282,7 @@ Use a dedicated key with **All profiles** access. Set the same values on web and
 
 ```dotenv
 OPENPOST_ZERNIO_INSTANCE_API_KEY=your-instance-key
-OPENPOST_ZERNIO_INSTANCE_PLATFORMS=tiktok,instagram,facebook,threads,whatsapp,googlebusiness,pinterest
+OPENPOST_ZERNIO_INSTANCE_PLATFORMS=tiktok,instagram,facebook,threads,whatsapp,googlebusiness,pinterest,telegram
 ```
 
 OpenPost creates a profile for each workspace when someone starts sign-in. The selected networks use the instance key for new connections. Clearing the list leaves existing connections in place. See [instance setup and key rotation](https://openpo.st/docs/self-hosting/integrations/zernio#enable-networks-for-every-workspace).

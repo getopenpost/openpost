@@ -18,13 +18,19 @@ type Connection struct {
 	ID, Platform, ProfileID, Status, AuthURL string
 	AccountIDs                               []string
 	ExpiresAt                                time.Time
+	AccessCode                               *TelegramAccessCode
 }
 
-// ConnectionPlatforms lists only networks with a supported browser login.
+// TelegramAccessCode is returned only at launch. Never persist or log it.
+type TelegramAccessCode struct {
+	Code, BotUsername string
+}
+
+// ConnectionPlatforms lists only networks with a supported sign-in flow.
 // Existing credential-only and blocked networks can still renew their API key.
 func ConnectionPlatforms() []string {
 	return []string{"discord", "facebook", "googlebusiness", "instagram", "linkedin", "pinterest",
-		"slack", "threads", "tiktok", "whatsapp", "x", "youtube"}
+		"slack", "telegram", "threads", "tiktok", "whatsapp", "x", "youtube"}
 }
 
 func validAccountIDs(key string, ids []string) bool {
@@ -39,11 +45,24 @@ func validAccountIDs(key string, ids []string) bool {
 }
 
 func (input ConnectionInput) payload(key string) (map[string]any, error) {
+	if !slices.Contains(ConnectionPlatforms(), input.Platform) || !identifier.MatchString(input.ProfileID) ||
+		reflectsKey(key, input.ProfileID, input.RedirectURL) {
+		return nil, errRequest
+	}
+	if input.Platform == "telegram" {
+		if input.LoginMethod != "" || input.RedirectURL != "" {
+			return nil, errRequest
+		}
+		// No chatId: require confirmation in Telegram, never attach by ID.
+		return map[string]any{"platform": "telegram", "profileId": input.ProfileID}, nil
+	}
+	return input.redirectPayload()
+}
+
+func (input ConnectionInput) redirectPayload() (map[string]any, error) {
 	callback, err := url.Parse(input.RedirectURL)
 	if err != nil || callback.Hostname() == "" || callback.User != nil || callback.Fragment != "" ||
-		len(input.RedirectURL) > 2000 || !validCallbackScheme(callback) ||
-		!slices.Contains(ConnectionPlatforms(), input.Platform) || !identifier.MatchString(input.ProfileID) ||
-		reflectsKey(key, input.ProfileID, input.RedirectURL) {
+		len(input.RedirectURL) > 2000 || !validCallbackScheme(callback) {
 		return nil, errRequest
 	}
 	body := map[string]any{
@@ -144,6 +163,16 @@ func (input ConnectionInput) allowsEndpoint(endpoint string, query url.Values) b
 	return slices.Contains(loginEndpoints[input.Platform], endpoint)
 }
 
+func (input ConnectionInput) validHandoff(key string, conn Connection) bool {
+	if input.Platform != "telegram" {
+		return conn.AccessCode == nil && input.allowsLogin(key, conn.AuthURL)
+	}
+	// Only direct users to the bot identified by Zernio's Telegram guide.
+	code := conn.AccessCode
+	return conn.AuthURL == "" && code != nil && code.BotUsername == "LateScheduleBot" &&
+		identifier.MatchString(code.Code) && !reflectsKey(key, code.Code)
+}
+
 func (c *Client) StartConnection(ctx context.Context, key string, input ConnectionInput) (Connection, error) {
 	body, err := input.payload(key)
 	if err != nil {
@@ -161,7 +190,7 @@ func (c *Client) StartConnection(ctx context.Context, key string, input Connecti
 	if !identifier.MatchString(conn.ID) || reflectsKey(key, conn.ID) ||
 		conn.Platform != remoteNetwork(input.Platform) || conn.ProfileID != input.ProfileID ||
 		conn.Status != "awaiting_authorization" || len(conn.AccountIDs) != 0 || !conn.ExpiresAt.After(time.Now()) ||
-		!input.allowsLogin(key, conn.AuthURL) {
+		!input.validHandoff(key, conn) {
 		return Connection{}, errResponse
 	}
 	conn.Platform = input.Platform
@@ -179,7 +208,7 @@ func (c *Client) GetConnection(ctx context.Context, key, connectionID string) (C
 	conn.Platform = localNetwork(conn.Platform)
 	if conn.ID != connectionID || !slices.Contains(ConnectionPlatforms(), conn.Platform) ||
 		!identifier.MatchString(conn.ProfileID) || reflectsKey(key, conn.ProfileID) ||
-		conn.ExpiresAt.IsZero() || conn.AuthURL != "" {
+		conn.ExpiresAt.IsZero() || conn.AuthURL != "" || conn.AccessCode != nil {
 		return Connection{}, errResponse
 	}
 	switch conn.Status {

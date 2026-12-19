@@ -26,7 +26,7 @@ Alternatively, add both settings to the `.env` file next to `docker-compose.yml`
 
 ```dotenv
 OPENPOST_ZERNIO_INSTANCE_API_KEY=your-instance-key
-OPENPOST_ZERNIO_INSTANCE_PLATFORMS=tiktok,instagram,facebook,threads,whatsapp,googlebusiness,pinterest
+OPENPOST_ZERNIO_INSTANCE_PLATFORMS=tiktok,instagram,facebook,threads,whatsapp,googlebusiness,pinterest,telegram
 ```
 
 For a mounted secret, use `OPENPOST_ZERNIO_INSTANCE_API_KEY_FILE` with its path inside the container instead of the direct key. Supply the same settings to web and worker processes. [Recreate the containers](/self-hosting/configuration) to load the changes.
@@ -101,7 +101,7 @@ New workspaces keep the profile they chose. If you imported accounts from severa
 
 The 12 browser sign-in options are Discord, Facebook, Google Business, Instagram, LinkedIn, Pinterest, Slack, Threads, TikTok, WhatsApp Business, X and YouTube. WhatsApp Business supports message replies only.
 
-For new [Bluesky](/self-hosting/integrations/bluesky) and [Telegram](/self-hosting/integrations/telegram) accounts, use their direct connection methods.
+[Telegram](/self-hosting/integrations/telegram#connect-through-zernio) uses a private code instead of a browser redirect. For new [Bluesky](/self-hosting/integrations/bluesky) accounts, use the direct connection.
 
 ## Connect an account
 
@@ -148,10 +148,11 @@ OpenPost manages the schedule and sends to each destination separately. A queued
 | Discord                                   | Text, up to 10 images/GIFs or one video                                      | Check the connected channel. Discord notifications from mentions are disabled.                                                               |
 | [Slack](/self-hosting/integrations/slack) | Text                                                                         | Each account represents one channel.                                                                                                         |
 | Pinterest                                 | Image Pin or video Pin                                                       | Choose one of the account's boards. You can also set a title and destination link.                                                           |
+| Telegram                                  | Text, one or more images, or video                                           | Choose the channel or group you connected.                                                                                                   |
 | YouTube                                   | One MP4 video or Short                                                       | Enter the title and select visibility. The post text supplies the description unless you add one.                                            |
 | TikTok                                    | One MP4 video or photo post (1–35 images)                                    | Select an audience, review the post and confirm permission to publish. OpenPost checks the audience and limits with Zernio before uploading. |
 
-Existing Bluesky and Telegram connections through Zernio also support text, multi-image posts and video. Bluesky connections also support threads.
+Existing Bluesky connections through Zernio also support text, multi-image posts, video and threads.
 
 A thread on X, Threads or Bluesky goes to Zernio as one request, so it is published in full or not at all. Each post keeps its own text, media and alt text within that network's per-post limits. When Zernio confirms the thread, OpenPost marks every post published and links each one to the first post.
 

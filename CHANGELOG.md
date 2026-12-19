@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.22.0] - 2026-12-19
+
+### Added
+
+- Connect a Telegram channel or group with a private code on Hosted or through Zernio on your own server. You can schedule posts without setting up your own bot. [Watch the demo](https://openpo.st/changelog-clips/telegram-connection.mp4)
+
 ## [9.21.0] - 2026-12-19
 
 ### Changed

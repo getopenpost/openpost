@@ -29,13 +29,34 @@ func NewInstagramLoginAdapter(clientID, clientSecret, redirectURI string) *Insta
 	return adapter
 }
 
-func (i *InstagramAdapter) validateLoginSettings(req *PublishRequest) error {
+func (i *InstagramAdapter) validatePublishSettings(req *PublishRequest) error {
+	// A status check can resume an existing container without the original post.
+	if req == nil {
+		return nil
+	}
+	if settingBool(req.Settings, "paid_partnership") {
+		if req.ReplyToID != "" || instagramIsStory(req) || !providerlimits.InstagramPaidPartnershipSupported(req.Profile) {
+			return errors.New("an Instagram paid partnership label requires a feed post, carousel or Reel")
+		}
+	}
+	for _, media := range req.MediaSettings {
+		if settingBool(media, "paid_partnership") {
+			return errors.New("choose the Instagram paid partnership label for the whole post")
+		}
+	}
 	if !i.instagramLogin {
 		return nil
 	}
+	return validateInstagramLoginSettings(req)
+}
+
+func validateInstagramLoginSettings(req *PublishRequest) error {
 	settings := append([]map[string]interface{}{req.Settings}, req.MediaSettings...)
 	for _, values := range settings {
 		for key := range values {
+			if key == "paid_partnership" && !settingBool(values, key) {
+				continue
+			}
 			value := settingString(values, key)
 			if providerlimits.InstagramLoginSettingUnavailable(key) && value != "" && value != "[]" {
 				return fmt.Errorf("instagram setting %s requires a Facebook Login connection", key)

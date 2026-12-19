@@ -1,6 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { OpenPostError } from "./errors";
-import { iterateOffsetPages } from "./pagination";
+import { describe, expect, it, vi } from "vitest";
+import { iterateOffsetPages, OpenPostError } from "./index";
 
 describe("iterateOffsetPages", () => {
   it("collects every item across pages", async () => {
@@ -69,16 +68,16 @@ describe("iterateOffsetPages", () => {
     expect((error as OpenPostError).message).toContain("Stopped after 2 pages");
   });
 
-  it("rejects non-finite bounds before the first request", async () => {
-    let calls = 0;
-    const iterator = iterateOffsetPages(
-      async () => {
-        calls += 1;
-        return [1];
-      },
-      { limit: Number.NaN },
-    );
-    await expect(iterator.next()).rejects.toBeInstanceOf(OpenPostError);
-    expect(calls).toBe(0);
+  it.each([
+    { limit: Number.NaN },
+    { limit: 1.5 },
+    { maxPages: 1.5 },
+    { maxItems: 1.5 },
+    { maxItems: Number.MAX_SAFE_INTEGER + 1 },
+  ])("rejects invalid counts %j before the first request", async (options) => {
+    const fetchPage = vi.fn(async () => [1, 2]);
+    const iterator = iterateOffsetPages(fetchPage, options);
+    await expect(iterator.next()).rejects.toMatchObject({ code: "validation" });
+    expect(fetchPage).not.toHaveBeenCalled();
   });
 });

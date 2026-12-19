@@ -37,7 +37,7 @@ The current publishing adapters are X, Mastodon, Bluesky, LinkedIn, Threads, Fac
 - Bluesky and Discord need no shared server app keys.
 - Mastodon can use set server apps or create an app for a public server during connection.
 - Facebook, Instagram, and YouTube let the user choose the Page, account, or channel after OAuth.
-- Threads, Facebook, Instagram, and TikTok need public HTTPS media links for server-side media fetches.
+- Threads, Instagram and TikTok need public HTTPS media links for server-side media fetches. Direct Facebook uploads read from storage.
 - Each account and format still needs a live test. Working code and server setup do not prove that a social network will accept a real post.
 
 Analytics, comments, and inbox reads use optional adapter interfaces. They do not run inside the core publishing interface. Page loads read saved data; background jobs call social network APIs.

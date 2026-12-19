@@ -17,7 +17,7 @@ OpenPost connects Facebook Pages, not personal timelines. A person signs in thro
 
 <BeforeYouStart>
 
-- `OPENPOST_APP_URL` set to your instance's public HTTPS origin, and `OPENPOST_MEDIA_URL` set to a public HTTPS address before testing image, video or Story posts
+- `OPENPOST_APP_URL` set to your instance's public HTTPS origin
 - A [Meta developer account](https://developers.facebook.com/) and a Facebook Page that your test user can manage. Pages in a Business Portfolio may need full control and business access
 - A plan for Meta app review and, where required, business verification. Development-mode testing with app-role users is not production approval for anyone else
 
@@ -78,9 +78,8 @@ In **Settings → Instance → Configuration → Provider apps**, choose **Faceb
     Publish a short text test and confirm its status in OpenPost and on the Page.
   </Step>
   <Step title="Test media separately.">
-    Meta fetches the file from your public HTTPS media URL. Optional Comments and replies, Direct
-    messages and Analytics start disabled per Page. Enable and verify only the features your
-    approved app supports.
+    Try a Page photo, video, Reel or Story. OpenPost uploads media directly to Facebook, so you can
+    keep your media library private. Check the Page to confirm the result.
   </Step>
 </Steps>
 
@@ -108,11 +107,7 @@ Confirm the signed-in person can manage the Page, gave access to it in the conse
 
 #### Connected, but a post fails
 
-Read Meta's permission or media error. Confirm `pages_manage_posts` is granted and, for media, fetch the URL from outside your network. Reconnect after changing permissions.
-
-#### A Reel or video upload fails with `robots.txt` or HTTP 403
-
-Meta downloads hosted Reel and Story media with its `meta-externalfetcher` crawler. Allow `meta-externalfetcher` in your `robots.txt`, exempt your public media host from Cloudflare AI crawler blocking or bot-fight rules, and avoid gzip compression on video responses so `Content-Length` and byte-range requests stay intact.
+Read Meta's permission or media error. Check that the app has `pages_manage_posts` and that OpenPost can read the original file. Reconnect after changing permissions.
 
 ## Connect through Zernio
 

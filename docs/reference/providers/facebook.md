@@ -22,7 +22,6 @@ https://your-domain.com/api/v1/accounts/facebook/callback
   - `pages_manage_metadata`
   - `pages_manage_posts`
   - `pages_messaging`
-- Public `OPENPOST_MEDIA_URL` or S3/R2 public media URL for image and video posts
 
 ## Configuration
 
@@ -44,9 +43,9 @@ If `redirect_uri` is omitted, OpenPost derives it from `OPENPOST_APP_URL`.
 
 - Connects a selected Facebook Page.
 - Publishes text-only Page feed posts.
-- Publishes one image URL through the Page photos endpoint.
+- Uploads one image through the Page photos endpoint.
 - Publishes 2-10 images as an unpublished-photo set attached to one Page feed post.
-- Publishes one video URL through the Page videos endpoint.
+- Uploads one video through the Page videos endpoint.
 - Publishes one image or video as a Page Story when the Story profile is selected.
 - Lists, replies to, hides, and deletes eligible Page comments when Comments and replies is enabled for that Page.
 - Supports Page inbox collection for Direct messages when enabled and replies within Meta's reply window. Direct messages and Comments and replies are separate per-account choices that start off.
@@ -59,7 +58,7 @@ Direct messages, Comments and replies, and Analytics are optional and per connec
 
 - Multi-photo publishing creates a feed post, not a persistent Page album.
 - Comment actions depend on Meta's permission for that Page and comment.
-- Media URLs must be public HTTPS URLs.
+- Direct uploads read the original from storage. Legacy URL-based calls require public HTTPS media.
 - Live-account verification is still recommended before relying on production Page publishing.
 
 ## Analytics
@@ -71,5 +70,5 @@ For visibility and reach, [Meta's Page Insights API](https://developers.facebook
 ## Troubleshooting
 
 - `facebook account has no manageable pages` usually means the authenticated user has no eligible Pages, lacks full control of the Page, or the app lacks `business_management` or `pages_show_list`. Business Portfolio Pages require `business_management` for discovery.
-- Media publish failures usually mean the media URL is not public HTTPS or Meta cannot fetch it.
+- For upload failures, check that OpenPost can read the original media and that the Page grant includes publishing access.
 - Permission errors usually require Meta app review for the Pages permissions above.

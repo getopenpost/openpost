@@ -69,6 +69,7 @@ func TestFacebookFeedVideoKeepsVideoIdentityForCover(t *testing.T) {
 	defer func() { httpClient = original }()
 	httpClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		require.True(t, strings.HasSuffix(r.URL.Path, "/page/videos"))
+		require.Equal(t, "https://media.example/video.mp4", r.FormValue("file_url"))
 		return jsonResponse(r, `{"id":"video-id","post_id":"page_post-id"}`), nil
 	})}
 	result, err := NewFacebookAdapter("", "", "").Publish(t.Context(), "token", "page", &PublishRequest{

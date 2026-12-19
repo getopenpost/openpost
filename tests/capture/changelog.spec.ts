@@ -40,6 +40,118 @@ async function openStudioPage(page: Page, request: APIRequestContext, path: stri
   }
 }
 
+test("invite-role", async ({ page, request }) => {
+  await openStudioPage(page, request, "/settings?tab=members");
+  const email = page.getByTestId("team-invite-email");
+  await email.focus();
+  await record(page, async () => {
+    await email.pressSequentially("mira@studio.example", { delay: 75 });
+    await page.locator("#team-invite-role").click();
+    await page.waitForTimeout(1250);
+    await page.getByRole("option", { name: /^Approver/ }).click();
+    await expect(page.locator("#invite-role-help")).toContainText("Cannot publish posts");
+    await page.waitForTimeout(650);
+  });
+});
+
+test("pause-emails", async ({ page, request }) => {
+  await openStudioPage(page, request, "/settings?tab=notifications");
+  const pause = page.getByRole("button", { name: "Pause emails", exact: true });
+  await expect(pause).toBeEnabled();
+  await pause.evaluate((button) => button.scrollIntoView({ block: "center" }));
+  await record(page, async () => {
+    await page.locator("#notification-mute-scope").click();
+    await page.waitForTimeout(850);
+    await page.getByRole("option", { name: "Acorn Studio only" }).click();
+    await page.locator("#notification-mute-duration").click();
+    await page.waitForTimeout(850);
+    await page.getByRole("option", { name: "24 hours" }).click();
+    await page.waitForTimeout(800);
+    await pause.click();
+    await expect(page.getByRole("list", { name: "Paused emails" })).toContainText("Acorn Studio");
+  });
+});
+
+test("command-search", async ({ page, request }) => {
+  await openStudioPage(page, request, "/publications");
+  // Playwright’s desktop profile can advertise a different platform than the host.
+  const shortcut = await page
+    .getByTestId("sidebar-command-palette")
+    .getAttribute("aria-keyshortcuts");
+  await page.keyboard.press(shortcut === "Meta+K" ? "Meta+KeyK" : "Control+KeyK");
+  const input = page.getByTestId("command-palette-input");
+  await expect(input).toBeFocused();
+  await record(page, async () => {
+    await page.waitForTimeout(550);
+    await input.pressSequentially("calendar", { delay: 135 });
+    await page.waitForTimeout(1250);
+    await input.press("Enter");
+    await page.waitForURL(/\/calendar/);
+  });
+});
+
+test("rename-tag", async ({ page, request }) => {
+  await openStudioPage(page, request, "/media");
+  await page.getByRole("button", { name: "Manage tags" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Manage tags" });
+  const create = dialog.getByRole("textbox", { name: "New tag" });
+  await create.fill("Events");
+  await create.press("Enter");
+  const rename = dialog.getByRole("button", { name: "Rename Events" });
+  await expect(rename).toBeVisible();
+  await record(page, async () => {
+    await create.pressSequentially("Press", { delay: 120 });
+    await rename.click();
+    const name = dialog.getByRole("textbox", { name: "Rename tag" });
+    await name.selectText();
+    await name.pressSequentially("Events in May", { delay: 85 });
+    await page.waitForTimeout(800);
+    await name.press("Enter");
+    await expect(dialog.getByText("Events in May", { exact: true })).toBeVisible();
+    await expect(create).toHaveValue("Press");
+    await page.waitForTimeout(650);
+  });
+});
+
+test("feedback-preview", async ({ page, request }) => {
+  await openStudioPage(page, request, "/publications");
+  await page.keyboard.press("ControlOrMeta+Alt+KeyF");
+  await expect(page.getByRole("dialog", { name: "Mark the part you mean" })).toBeVisible();
+  await record(page, async () => {
+    await page.mouse.move(110, 30);
+    await page.mouse.down();
+    await page.mouse.move(370, 158, { steps: 30 });
+    await page.mouse.up();
+    const preview = page.getByRole("button", { name: "Preview screenshot" });
+    await expect(preview).toBeVisible();
+    await page.waitForTimeout(1050);
+    await preview.click();
+    await expect(page.getByRole("dialog", { name: "Image preview" })).toBeVisible();
+    await page.waitForTimeout(1400);
+    await page.keyboard.press("Escape");
+    await expect(preview).toBeFocused();
+  });
+});
+
+test("link-tracking", async ({ page, request }) => {
+  await openStudioPage(page, request, "/analytics/links");
+  await page.getByRole("button", { name: "New link", exact: true }).first().click();
+  await page.locator("#link-destination").focus();
+  await record(page, async () => {
+    await page
+      .locator("#link-destination")
+      .pressSequentially("https://acorn.example/spring", { delay: 55 });
+    await page.getByText("Tracking (UTM)", { exact: true }).click();
+    await page.waitForTimeout(550);
+    await page.locator("#link-utm-source").pressSequentially("newsletter", { delay: 100 });
+    await page
+      .getByText("https://acorn.example/spring?utm_source=newsletter", { exact: true })
+      .scrollIntoViewIfNeeded();
+    await page.waitForTimeout(400);
+  });
+  await expect(page.locator("#link-utm-source")).toHaveValue("newsletter");
+});
+
 test("scratchpad-capture", async ({ page, request }) => {
   await openStudioPage(page, request, "/ideas");
   const note = page.getByRole("textbox", { name: "Add to Scratchpad" });

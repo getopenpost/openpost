@@ -1,4 +1,10 @@
 {
+  "invite-role": "**Invite a teammate**\nCheck what someone can do before sending their invitation.",
+  "pause-emails": "**Pause emails**\nPause optional emails for one workspace without changing your usual alerts.",
+  "command-search": "**Command search**\nPress Ctrl K or ⌘ K and type a page, action or post.",
+  "rename-tag": "**Media tags**\nRename a tag and pick up the draft name you were typing.",
+  "feedback-preview": "**Feedback screenshots**\nCheck the exact screenshot you’ll send and zoom in on the details.",
+  "link-tracking": "**Link tracking**\nAdd a tracking source and check the destination URL before you create the link.",
   "scratchpad-capture": "**Scratchpad**\nPress Enter to save a thought and type the next one.",
   "studio-templates": "**Screenshot templates**\nChoose a layout in Studio and edit the sample conversation.",
   "workspace-theme": "**Workspace themes**\nSee the inherited theme or pick a different one for a client.",

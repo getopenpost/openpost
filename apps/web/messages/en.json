@@ -8322,7 +8322,7 @@
 	"theme_studio_create_and_edit": "Create and edit",
 	"theme_studio_default_description": "Workspaces without their own theme use this one.",
 	"theme_studio_description": "Brand themes for your organization and each client workspace.",
-	"theme_studio_empty_description": "Start from a style, add your brand color, and assign it to the workspaces that should use it.",
+	"theme_studio_empty_description": "Choose a style and brand color, then assign your theme to workspaces.",
 	"theme_studio_empty_title": "No themes yet",
 	"theme_studio_fine_tune_description": "Edit individual tokens for the {scheme} scheme. Switch schemes above the preview.",
 	"theme_studio_follow_default": "Organization default ({name})",

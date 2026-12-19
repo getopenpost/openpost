@@ -89,12 +89,14 @@ function deduplicateInheritedHeaders(source) {
   for (let index = 0; index < lines.length; index++) {
     if (!lines[index].startsWith("/")) continue;
     const headers = [];
+    let hasDirective = false;
     for (let bodyIndex = index + 1; bodyIndex < lines.length; bodyIndex++) {
       if (lines[bodyIndex].startsWith("/")) break;
       const match = lines[bodyIndex].match(/^\s+([^:]+):\s*(.+)$/u);
       if (match) headers.push({ index: bodyIndex, value: `${match[1].toLowerCase()}:${match[2]}` });
+      else if (lines[bodyIndex].trimStart().startsWith("!")) hasDirective = true;
     }
-    rules.push({ path: lines[index], headers });
+    rules.push({ index, path: lines[index], headers, hasDirective });
   }
 
   const duplicateLines = new Set();
@@ -109,6 +111,10 @@ function deduplicateInheritedHeaders(source) {
       ) {
         duplicateLines.add(header.index);
       }
+    }
+    // Pages rejects rules left empty after all their headers were inherited.
+    if (!rule.hasDirective && rule.headers.every((header) => duplicateLines.has(header.index))) {
+      duplicateLines.add(rule.index);
     }
   }
   return lines.filter((_, index) => !duplicateLines.has(index)).join("\n");

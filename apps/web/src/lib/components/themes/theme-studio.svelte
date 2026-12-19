@@ -16,7 +16,11 @@
 	import * as Avatar from '@openpost/ui/components/avatar';
 	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import * as Select from '@openpost/ui/components/select';
+	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageHeader from '#lib/components/page-header.svelte';
+	import SectionHeader from '#lib/components/section-header.svelte';
+	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { BUILT_IN_THEMES, type ThemeManifest, type ThemeScheme } from '@openpost/ui/themes/index';
@@ -244,27 +248,20 @@
 </script>
 
 <div class="min-h-dvh bg-background" data-testid="theme-studio">
-	<header class="sticky top-0 z-20 border-b border-border bg-background/96 backdrop-blur-sm">
-		<div class="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:px-6">
+	<div class="border-b border-border bg-background sm:sticky sm:top-0 sm:z-20">
+		<div data-theme-content class="flex items-start gap-2 py-3 sm:items-center sm:gap-3">
 			<Button
 				size="icon"
 				intent="quiet"
+				class="max-sm:-mt-2"
 				href={resolveAppPath('/settings?tab=appearance')}
 				aria-label={m.common_back()}><ThemeIcon role="arrow-left" class="size-4" /></Button
 			>
-			<div class="min-w-0 flex-1">
-				<h1 class="truncate text-lg font-semibold">{m.theme_studio_title()}</h1>
-				<p class="truncate text-xs text-muted-foreground">{m.theme_studio_description()}</p>
-			</div>
-			{#if canManageOrganization}
-				<Button intent="focal" onclick={() => (createOpen = true)} disabled={busy}>
-					<ThemeIcon role="add" class="size-4" />{m.theme_studio_new_theme()}
-				</Button>
-			{/if}
+			<PageHeader title={m.theme_studio_title()} description={m.theme_studio_description()} />
 		</div>
-	</header>
+	</div>
 
-	<main class="mx-auto max-w-7xl space-y-12 px-4 py-8 sm:px-6">
+	<main data-theme-content class="space-y-6 py-4 sm:space-y-8 sm:py-6">
 		{#if settings.isError}
 			<InlineNotice tone="error" message={m.theme_library_open_failed()}>
 				{#snippet actions()}
@@ -288,10 +285,15 @@
 		{/if}
 
 		{#if canManageOrganization}
-			<section class="space-y-4" aria-labelledby="studio-themes-heading">
-				<h2 id="studio-themes-heading" class="text-base font-semibold">
-					{m.theme_library_organization_themes()}
-				</h2>
+			<section class="@container space-y-3" aria-labelledby="studio-themes-heading">
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<h2 id="studio-themes-heading" class="text-base font-semibold">
+						{m.theme_library_organization_themes()}
+					</h2>
+					<Button intent="focal" onclick={() => (createOpen = true)} disabled={busy}>
+						<ThemeIcon role="add" class="hidden size-4 @xs:block" />{m.theme_studio_new_theme()}
+					</Button>
+				</div>
 
 				{#if themesQuery.isPending}
 					<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -302,14 +304,14 @@
 						{/each}
 					</div>
 				{:else if themes.length === 0}
-					<div
-						class="grid place-items-center gap-3 rounded-[var(--theme-radius-lg,var(--radius))] border border-dashed border-border px-6 py-14 text-center"
-					>
-						<p class="font-medium">{m.theme_studio_empty_title()}</p>
-						<p class="max-w-md text-sm text-muted-foreground">
-							{m.theme_studio_empty_description()}
-						</p>
-					</div>
+					<EmptyState
+						themeIconRole="appearance"
+						headingLevel={3}
+						title={m.theme_studio_empty_title()}
+						description={m.theme_studio_empty_description()}
+						size="sm"
+						variant="dashed"
+					/>
 				{:else}
 					<ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 						{#each themes as { summary, detail, manifest, published } (summary.reference.id)}
@@ -417,23 +419,21 @@
 				{/if}
 			</section>
 
-			<section class="space-y-4" aria-labelledby="studio-workspaces-heading">
-				<div>
-					<h2 id="studio-workspaces-heading" class="text-base font-semibold">
-						{m.common_workspaces()}
-					</h2>
-					<p class="mt-0.5 text-sm text-muted-foreground">
-						{m.theme_studio_workspaces_description()}
-					</p>
-				</div>
+			<section class="space-y-3" aria-label={m.common_workspaces()}>
+				<SectionHeader
+					title={m.common_workspaces()}
+					description={m.theme_studio_workspaces_description()}
+				/>
 
 				<div
-					class="divide-y divide-border rounded-[var(--theme-radius-lg,var(--radius))] border border-border"
+					class="divide-y divide-border rounded-[var(--theme-radius-lg,var(--radius))] border border-border bg-card"
 				>
-					<div class="flex flex-wrap items-center gap-3 px-4 py-3">
+					<div class="flex flex-wrap items-center gap-2 p-3 sm:gap-4 sm:p-4">
 						<div class="min-w-0 flex-1">
 							<p class="text-sm font-medium">{m.common_organization_default()}</p>
-							<p class="text-xs text-muted-foreground">{m.theme_studio_default_description()}</p>
+							<p id="studio-default-description" class="mt-1 text-xs text-muted-foreground">
+								{m.theme_studio_default_description()}
+							</p>
 						</div>
 						<Select.Root
 							type="single"
@@ -446,10 +446,12 @@
 							}}
 						>
 							<Select.Trigger
-								class="w-full sm:w-80 [&>span]:truncate"
+								class="w-full min-w-0 sm:w-80"
 								aria-label={m.common_organization_default()}
-								>{referenceName(organizationDefault)}</Select.Trigger
+								aria-describedby="studio-default-description"
 							>
+								<TruncatedText text={referenceName(organizationDefault)} />
+							</Select.Trigger>
 							<Select.Content>
 								{#each referenceOptions as option (option.key)}
 									<Select.Item value={option.key}>{option.label}</Select.Item>
@@ -458,18 +460,24 @@
 						</Select.Root>
 					</div>
 
-					<div class="flex items-center gap-3 px-4 py-3">
-						<div class="min-w-0 flex-1">
-							<p class="text-sm font-medium">{m.theme_library_lock_workspace()}</p>
-							<p class="text-xs text-muted-foreground">{m.theme_library_lock_description()}</p>
-						</div>
+					<div
+						class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-3 pt-1 pb-3 sm:gap-y-1 sm:p-4"
+					>
+						<p class="text-sm font-medium">{m.theme_library_lock_workspace()}</p>
+						<p
+							id="studio-lock-description"
+							class="col-span-full row-start-2 text-xs text-muted-foreground sm:col-span-1"
+						>
+							{m.theme_library_lock_description()}
+						</p>
 						<button
 							type="button"
 							role="switch"
 							aria-checked={locked}
 							aria-label={m.theme_library_lock_label()}
+							aria-describedby="studio-lock-description"
 							disabled={busy}
-							class="group relative h-11 w-14 shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
+							class="group relative col-start-2 row-start-1 h-11 w-14 rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50 sm:row-span-2"
 							onclick={() => {
 								if (!locked) {
 									lockOpen = true;
@@ -486,10 +494,10 @@
 							}}
 						>
 							<span
-								class="absolute start-1 top-2 h-7 w-12 rounded-full border border-border bg-muted transition-colors group-aria-checked:bg-[var(--action-primary)]"
+								class="absolute start-1 top-2 h-7 w-12 rounded-full border border-field-border bg-muted transition-colors group-aria-checked:bg-[var(--action-primary)]"
 							>
 								<span
-									class="absolute start-1 top-1/2 size-5 -translate-y-1/2 rounded-full bg-background shadow-sm transition-transform group-aria-checked:translate-x-5 rtl:group-aria-checked:-translate-x-5"
+									class="absolute start-1 top-1/2 size-5 -translate-y-1/2 rounded-full bg-muted-foreground transition-transform group-aria-checked:translate-x-5 group-aria-checked:bg-[var(--action-primary-foreground)] rtl:group-aria-checked:-translate-x-5"
 								></span>
 							</span>
 						</button>
@@ -501,7 +509,7 @@
 						{@const canAssign = Boolean(workspaceSetting?.can_manage_workspace) && !locked}
 						{@const imageURL = getAuthenticatedMediaURL(workspace.avatar_url.trim())}
 						<div
-							class="flex flex-wrap items-center gap-3 px-4 py-3"
+							class="flex flex-wrap items-center gap-2 p-3 sm:gap-3 sm:p-4"
 							data-theme-studio-workspace={workspace.id}
 						>
 							<Avatar.Root class="size-9 rounded-md">
@@ -511,7 +519,7 @@
 								>
 							</Avatar.Root>
 							<div class="min-w-0 flex-1">
-								<p class="truncate text-sm font-medium">{workspace.name}</p>
+								<TruncatedText text={workspace.name} class="text-sm font-medium" />
 								{#if workspaceSetting && !workspaceSetting.can_manage_workspace}
 									<p class="text-xs text-muted-foreground">
 										{m.theme_studio_workspace_admin_only()}
@@ -527,14 +535,15 @@
 								onValueChange={(key) => key && assign(workspace, key)}
 							>
 								<Select.Trigger
-									class="w-full sm:w-80 [&>span]:truncate"
+									class="w-full min-w-0 sm:w-80"
 									aria-label={m.theme_studio_workspace_theme({ workspace: workspace.name })}
-									>{selection
-										? referenceName(selection)
-										: m.theme_studio_follow_default({
-												name: referenceName(organizationDefault)
-											})}</Select.Trigger
 								>
+									<TruncatedText
+										text={selection
+											? referenceName(selection)
+											: m.theme_studio_follow_default({ name: referenceName(organizationDefault) })}
+									/>
+								</Select.Trigger>
 								<Select.Content>
 									<Select.Item value="inherit"
 										>{m.theme_studio_follow_default({

@@ -118,6 +118,8 @@ test.describe("marketing", () => {
       throw new Error("The canonical changelog has no user-facing entries");
     }
 
+    // The pace chart renders its final frame immediately with reduced motion.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/changelog");
 
     await expect(

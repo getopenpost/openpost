@@ -77,19 +77,29 @@ function sourceSummary(source: Definition['source']): string {
 	return m.workflows_trigger();
 }
 
+function draftSummary(step: Step): string {
+	const inputs = step.inputs ?? {};
+	if (step.kind === 'create_draft' && inputs.source_publication_id) {
+		const revision = Number(inputs.source_revision?.literal);
+		return Number.isSafeInteger(revision) && revision > 0
+			? m.workflows_post_revision_label({ revision })
+			: '';
+	}
+	if (inputs.social_set_id?.literal) return m.workflows_summary_set();
+	const accounts = inputs.account_ids?.literal;
+	return Array.isArray(accounts) && accounts.length
+		? m.day_posts_destination_count({ count: accounts.length })
+		: '';
+}
+
 function stepSummary(step: Step): string {
 	const inputs = step.inputs ?? {};
 	switch (step.kind) {
 		case 'ai_router':
 			return m.workflows_route_count({ count: step.routes?.length ?? 0 });
 		case 'build_draft':
-		case 'create_draft': {
-			if (inputs.social_set_id?.literal) return m.workflows_summary_set();
-			const accounts = inputs.account_ids?.literal;
-			return Array.isArray(accounts) && accounts.length
-				? m.day_posts_destination_count({ count: accounts.length })
-				: '';
-		}
+		case 'create_draft':
+			return draftSummary(step);
 		case 'wait':
 		case 'schedule': {
 			const minutes = Number(inputs.minutes?.literal);

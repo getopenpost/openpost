@@ -47,6 +47,7 @@ export type PublicationMenuOptions = {
 	/** Row menus lead with Edit or View. The detail page is already that view. */
 	onOpen?: () => void;
 	onDuplicate: () => void;
+	onRepeat: () => void;
 	duplicating?: boolean;
 	onCopyLink: () => void;
 	onDelete: (event: MouseEvent) => void;
@@ -80,6 +81,18 @@ export function publicationMenuEntries(
 			reason: options.duplicating ? m.publication_menu_duplicating_reason() : undefined,
 			run: options.onDuplicate
 		});
+		if (publication.status !== 'publishing') {
+			const hasDestinations = Boolean(publication.renditions?.length);
+			entries.push({
+				kind: 'item',
+				id: 'repeat',
+				label: m.repeat_post_action(),
+				icon: 'repeat',
+				disabled: !hasDestinations,
+				reason: hasDestinations ? undefined : m.repeat_post_missing_destinations(),
+				run: options.onRepeat
+			});
+		}
 	}
 	entries.push({
 		kind: 'item',

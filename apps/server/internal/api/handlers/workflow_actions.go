@@ -112,8 +112,26 @@ func workflowReceipt(input workflows.EffectRequest, operation string) idempotenc
 }
 func (a workflowActions) draft(ctx context.Context, input workflows.EffectRequest) (map[string]any, error) {
 	commands := a.publications.publicationApplication()
-	body := CreatePublicationBody{WorkspaceID: input.Authority.WorkspaceID, Title: workflowText(input.Inputs, "title"), SourceText: workflowText(input.Inputs, "text"), SourceURL: workflowText(input.Inputs, "url"), SocialAccountIDs: workflowAccounts(input.Inputs), SocialSetID: workflowText(input.Inputs, "social_set_id"), CreationPreset: "post", ContentProfile: "text", Metadata: map[string]any{"workflow_run_id": input.RunID, "workflow_step_id": input.StepID}}
-	publication, err := commands.CreateFromWorkflow(ctx, input.Authority.UserID, body, workflowReceipt(input, "create-draft"))
+	draft := workflowDraftInput{CreatePublicationBody: CreatePublicationBody{
+		WorkspaceID: input.Authority.WorkspaceID,
+		Metadata:    map[string]any{"workflow_run_id": input.RunID, "workflow_step_id": input.StepID},
+	}}
+	if _, copyPost := input.Inputs["source_publication_id"]; copyPost {
+		revision, err := workflowInt(input.Inputs, "source_revision")
+		if err != nil || revision < 1 {
+			return nil, workflows.ErrInvalid
+		}
+		draft.Source = &workflowPostSource{ID: workflowText(input.Inputs, "source_publication_id"), Revision: revision}
+	} else {
+		draft.Title = workflowText(input.Inputs, "title")
+		draft.SourceText = workflowText(input.Inputs, "text")
+		draft.SourceURL = workflowText(input.Inputs, "url")
+		draft.SocialAccountIDs = workflowAccounts(input.Inputs)
+		draft.SocialSetID = workflowText(input.Inputs, "social_set_id")
+		draft.CreationPreset = "post"
+		draft.ContentProfile = "text"
+	}
+	publication, err := commands.CreateFromWorkflow(ctx, input.Authority.UserID, draft, workflowReceipt(input, "create-draft"))
 	if err != nil {
 		return nil, err
 	}

@@ -1677,7 +1677,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "self-hosting/integrations/telegram.mdx",
     "title": "Telegram",
-    "description": "Connect a Telegram channel or group to your self-hosted instance through one instance-owned bot.",
+    "description": "Connect a Telegram channel or group with a private Zernio code or your own Telegram bot.",
     "route": "/self-hosting/integrations/telegram",
     "agentRepresentation": {
       "membership": "ordinary"

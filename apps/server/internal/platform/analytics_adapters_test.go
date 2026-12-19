@@ -28,7 +28,8 @@ func TestAnalyticsAdaptersNormalizeProviderMetrics(t *testing.T) {
 		case req.URL.Host == "graph.facebook.com" && strings.Contains(req.URL.RawQuery, "followers_count"):
 			body = `{"followers_count":100,"fan_count":90,"media_count":12}`
 		case req.URL.Host == "graph.facebook.com" && strings.HasSuffix(req.URL.Path, "/insights"):
-			body = `{"data":[{"name":"views","values":[{"value":70}]},{"name":"reach","values":[{"value":50}]},{"name":"saved","values":[{"value":4}]},{"name":"shares","values":[{"value":2}]}]}`
+			require.Contains(t, strings.Split(req.URL.Query().Get("metric"), ","), "reposts")
+			body = `{"data":[{"name":"reposts","values":[{"value":1}]},{"name":"views","values":[{"value":70}]},{"name":"reach","values":[{"value":50}]},{"name":"saved","values":[{"value":4}]},{"name":"shares","values":[{"value":2}]}]}`
 		case req.URL.Host == "graph.facebook.com" && strings.Contains(req.URL.RawQuery, "like_count"):
 			body = `{"like_count":11,"comments_count":3}`
 		case req.URL.Host == "graph.facebook.com":
@@ -92,6 +93,8 @@ func TestAnalyticsAdaptersNormalizeProviderMetrics(t *testing.T) {
 	require.Equal(t, int64(11), content[MetricLikes])
 	require.Equal(t, int64(70), content[MetricViews])
 	require.Equal(t, int64(4), content[MetricSaves])
+	require.Equal(t, int64(1), content[MetricReposts])
+	require.Equal(t, int64(2), content[MetricShares])
 
 	threads := NewThreadsAdapter("", "", "")
 	account, err = threads.FetchAccountAnalytics(ctx, "token", AccountAnalyticsRequest{AccountID: "person"})

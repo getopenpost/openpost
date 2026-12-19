@@ -9,6 +9,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -214,4 +215,33 @@ func TestPublisherRefreshesExpiredReadyXMedia(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "x-media-2", upload())
 	require.Equal(t, 2, adapter.uploads)
+}
+
+type processingMediaAdapter struct{ fakeResumablePublisherAdapter }
+
+func (f *processingMediaAdapter) UploadMediaResumable(_ context.Context, _, _ string, _ platform.UploadMediaRequest, state platform.ResumableMediaUploadState, checkpoint platform.MediaUploadCheckpoint) (string, error) {
+	if state.ProviderMediaID != "" && state.Status == platform.MediaUploadUploaded {
+		return state.ProviderMediaID, nil
+	}
+	f.uploadCalls++
+	state.ProviderMediaID = "accepted-video"
+	state.Status = platform.MediaUploadUploaded
+	state.RetryClassification = platform.MediaRetryReconcile
+	if err := checkpoint(state); err != nil {
+		return "", err
+	}
+	return "", platform.ErrMediaProcessingPending
+}
+
+func TestPublisherWaitsForAcceptedUploadWithoutRecordingFailure(t *testing.T) {
+	srv := newMediaFixture(t, "linkedin", "short_video", "{}", models.MediaAttachment{ID: "video", FilePath: "clip.mp4", MimeType: "video/mp4"})
+	adapter := &processingMediaAdapter{}
+	_, err := srv.upload(t, adapter)
+	delay, pending := providerwrite.IsPending(err)
+	require.True(t, pending, "%v", err)
+	require.Positive(t, delay)
+	id, err := srv.upload(t, adapter)
+	require.NoError(t, err)
+	require.Equal(t, "accepted-video", id)
+	require.Equal(t, 1, adapter.uploadCalls)
 }

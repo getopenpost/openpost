@@ -470,7 +470,7 @@ func (t *TikTokAdapter) uploadVideoFileToInbox(ctx context.Context, accessToken,
 func uploadTikTokChunk(ctx context.Context, uploadURL string, chunk []byte, headers map[string]string) error {
 	var lastErr error
 	for attempt := range tiktokChunkUploadMaxAttempts {
-		_, err := DoRequest(ctx, http.MethodPut, uploadURL, bytes.NewReader(chunk), headers)
+		_, err := doMediaRequest(ctx, http.MethodPut, uploadURL, bytes.NewReader(chunk), headers)
 		if err == nil {
 			return nil
 		}
@@ -858,8 +858,10 @@ func tiktokPostingPausedReason(err error) string {
 		return ""
 	}
 	switch providerErr.Code {
-	case "spam_risk_too_many_posts", "reached_active_user_cap":
-		return "TikTok isn't accepting more posts from this account right now. Try again later."
+	case "spam_risk_too_many_posts":
+		return "This TikTok account reached its daily post limit. Try again after the limit resets."
+	case "reached_active_user_cap":
+		return "This app reached TikTok’s daily limit on creators. Try again tomorrow."
 	case "spam_risk_user_banned_from_posting":
 		return "TikTok isn't letting this account post right now. Check the account in the TikTok app, then try again later."
 	default:

@@ -1100,8 +1100,11 @@ func (x *XAdapter) doSignedRequestObserved(ctx context.Context, combinedAccessTo
 	config := oauth1.NewConfig(x.consumerKey, x.consumerSecret)
 	token := oauth1.NewToken(accessToken, accessSecret)
 	client := config.Client(ctx, token)
+	client.Timeout = 30 * time.Second
+	if strings.HasPrefix(headers[headerContentType], "multipart/") {
+		client = mediaHTTPClient(client)
+	}
 	if observe != nil {
-		client.Timeout = 30 * time.Second
 		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	}
 

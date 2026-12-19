@@ -189,8 +189,17 @@ func (y *YouTubeAdapter) listChannels(ctx context.Context, accessToken string) (
 	params.Set("mine", "true")
 	params.Set("maxResults", "50")
 	endpoint := youtubeAPIBaseURL + "/channels?" + params.Encode()
-	respBody, err := DoRequest(ctx, http.MethodGet, endpoint, nil, bearerHeaders(accessToken))
+	respBody, _, err := sendProviderRequest(ctx, httpClient, http.MethodGet, endpoint, nil, bearerHeaders(accessToken))
 	if err != nil {
+		var failure *HTTPError
+		if errors.As(err, &failure) {
+			switch youtubeErrorReason(respBody) {
+			case "youtubeSignupRequired":
+				failure.Code = "youtube:no_channel"
+			case "authenticatedUserAccountSuspended", "channelSuspended", "accountSuspended":
+				failure.Code = "youtube:channel_suspended"
+			}
+		}
 		return nil, fmt.Errorf("youtube channels: %w", err)
 	}
 
@@ -207,7 +216,7 @@ func (y *YouTubeAdapter) listChannels(ctx context.Context, accessToken string) (
 		return nil, fmt.Errorf("youtube channels: %s", channelsResp.Error.Message)
 	}
 	if len(channelsResp.Items) == 0 {
-		return nil, fmt.Errorf("google account has no YouTube channels")
+		return nil, &HTTPError{StatusCode: http.StatusNotFound, Code: "youtube:no_channel"}
 	}
 	return channelsResp.Items, nil
 }

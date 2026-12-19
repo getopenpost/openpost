@@ -410,7 +410,7 @@
 			aria-label={m.scratchpad_draft()}
 			bind:value={form.draft_text}
 			oninput={(e) => update(e.currentTarget.value)}
-			class="field-sizing-content max-h-[50dvh] min-h-44 resize-y border-0 bg-transparent px-0 text-base leading-relaxed shadow-none focus-visible:ring-0"
+			class="max-h-[50dvh] min-h-44 resize-y border-0 bg-transparent px-1 shadow-none focus-visible:ring-ring/50 md:text-base/relaxed"
 			rows={6}
 			maxlength={50000}
 			placeholder={m.scratchpad_take()}
@@ -661,6 +661,8 @@
 		<div class="grid min-w-0 gap-3">
 			<Textarea
 				aria-label={m.scratchpad_note()}
+				dir="auto"
+				class="md:text-base/relaxed"
 				placeholder={m.scratchpad_note()}
 				maxlength={50000}
 				rows={4}

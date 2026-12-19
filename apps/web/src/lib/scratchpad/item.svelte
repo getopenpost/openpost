@@ -73,7 +73,8 @@
 	draggable="true"
 	ondragstart={(event) => event.dataTransfer?.setData('application/x-openpost-note', item.id)}
 	class={[
-		'group/item relative flex min-w-0 scroll-mb-28 flex-col gap-2 rounded-xl border p-3 text-start text-card-foreground transition-colors focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
+		'group/item relative flex min-w-0 scroll-mb-28 flex-col rounded-xl border text-start text-card-foreground transition-colors focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
+		compact ? 'gap-1 px-2 py-2.5' : 'gap-2 p-3',
 		selected
 			? 'border-primary/50 bg-accent/60'
 			: compact
@@ -89,59 +90,41 @@
 				: 'aspect-video max-h-56 w-full rounded-md object-cover'}
 		/>
 	{/each}
-	<div class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-		<ThemeIcon
-			role={reference ? 'link' : linked || item.draft_text ? 'edit' : 'file'}
-			class="size-3.5 shrink-0"
-		/>
-		{#if reference && source}
-			<a
-				class="relative z-10 truncate underline-offset-2 hover:underline"
-				href={item.source_url}
-				target="_blank"
-				rel="noreferrer noopener">{source}</a
-			>
-		{:else}
-			<span class="truncate"
-				>{reference
-					? m.scratchpad_inspire()
-					: draft || item.draft_text
-						? m.activity_status_draft()
-						: linked
-							? m.common_post()
-							: m.feedback_category_idea()}</span
-			>
-		{/if}
-		{#if item.source_author}<span class="min-w-0 truncate" dir="auto">{item.source_author}</span
-			>{/if}
-		<div class="relative z-10 ms-auto flex shrink-0 items-center">
-			{#if !reference && (!linked || draft)}<Button
-					size="sm"
-					class="h-7 gap-1 px-1.5 text-xs"
-					variant="ghost"
-					aria-label={day || m.common_plan()}
-					title={m.common_plan()}
-					onclick={plan}
+	{#if !compact || reference || linked || item.draft_text || item.source_author}
+		<div class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+			<ThemeIcon
+				role={reference ? 'link' : linked || item.draft_text ? 'edit' : 'file'}
+				class="size-3.5 shrink-0"
+			/>
+			{#if reference && source}
+				<a
+					class="relative z-10 truncate underline-offset-2 hover:underline"
+					href={item.source_url}
+					target="_blank"
+					rel="noreferrer noopener">{source}</a
 				>
-					<ThemeIcon role="calendar" class="size-3.5" />{day || m.common_plan()}
-				</Button>{/if}
-			<Button
-				variant="ghost"
-				size="icon-sm"
-				class="size-7"
-				aria-label={m.scratchpad_edit()}
-				title={m.scratchpad_edit()}
-				onclick={() => open('note')}><ThemeIcon role="edit" class="size-3.5" /></Button
-			>
+			{:else}
+				<span class="truncate"
+					>{reference
+						? m.scratchpad_inspire()
+						: draft || item.draft_text
+							? m.activity_status_draft()
+							: linked
+								? m.common_post()
+								: m.feedback_category_idea()}</span
+				>
+			{/if}
+			{#if item.source_author}<span class="min-w-0 truncate" dir="auto">{item.source_author}</span
+				>{/if}
 		</div>
-	</div>
+	{/if}
 	{#if reference && !item.text && !item.source_excerpt && source}
-		<p class="truncate text-sm" dir="auto">{item.source_url}</p>
+		<p class="truncate text-sm font-medium" dir="auto">{item.source_url}</p>
 	{:else}
 		<p
 			class={[
 				'wrap-anywhere whitespace-pre-wrap',
-				compact ? 'line-clamp-3 text-sm' : 'line-clamp-6 text-[0.9375rem]'
+				compact ? 'line-clamp-3 text-sm font-medium' : 'line-clamp-6 text-sm'
 			]}
 			dir="auto"
 		>
@@ -154,7 +137,24 @@
 		>
 			{item.source_excerpt}
 		</p>{/if}
-	<div class="mt-auto flex min-w-0 items-center justify-between gap-2">
+	<div class="mt-auto flex min-w-0 flex-wrap items-center gap-1">
+		<div class="relative z-10 flex shrink-0 items-center">
+			{#if !reference && (!linked || draft)}<Button
+					size="sm"
+					class="gap-1 px-1.5 font-medium"
+					variant="ghost"
+					aria-label={day ? m.scratchpad_date({ date: day }) : m.common_plan()}
+					onclick={plan}
+				>
+					<ThemeIcon role="calendar" class="size-3.5" />{day || m.common_plan()}
+				</Button>{/if}
+			<Button
+				variant="ghost"
+				size="icon-xs"
+				aria-label={m.scratchpad_edit()}
+				onclick={() => open('note')}><ThemeIcon role="edit" class="size-3.5" /></Button
+			>
+		</div>
 		{#if item.reference_ids?.length}
 			<span class="flex min-w-0 items-center gap-1 truncate text-xs text-muted-foreground"
 				><ThemeIcon role="link" class="size-3.5" />{item.reference_ids.length}</span
@@ -164,7 +164,7 @@
 			{href}
 			variant="ghost"
 			size="sm"
-			class="static ms-auto h-7 px-1.5 text-xs font-medium text-muted-foreground after:absolute after:inset-0 after:rounded-xl hover:text-foreground"
+			class="static ms-auto px-1.5 font-medium after:absolute after:inset-0 after:rounded-xl hover:text-foreground"
 			onclick={() => {
 				if (!linked) open(reference ? 'adapt' : 'draft');
 			}}

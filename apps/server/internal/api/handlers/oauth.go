@@ -353,6 +353,7 @@ type ListAccountsInput struct {
 }
 
 type AccountResponse struct {
+	MessagingOnly          bool       `json:"messaging_only,omitempty" doc:"This account supports messages only and cannot be selected for posts."`
 	ZernioManaged          bool       `json:"zernio_managed,omitempty" doc:"This account is linked through an instance-managed publishing connection."`
 	PublishingBackend      string     `json:"publishing_backend,omitempty" doc:"Publishing backend when the account uses an external service."`
 	ID                     string     `json:"id" doc:"Account ID"`

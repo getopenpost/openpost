@@ -99,7 +99,7 @@ export function usePublicationComposer({
     destinations: {
       selectedIds,
       resolved: destinations.resolved,
-      hasSavedWhatsApp: destinations.unavailable.some((row) => row.platform === "whatsapp"),
+      hasMessagingOnly: destinations.hasMessagingOnly,
       hasDestinations: destinationIds.length > 0,
       activeSocialSetId: destinations.activeSetId,
       toggleAccount,

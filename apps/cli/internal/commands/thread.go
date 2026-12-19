@@ -66,7 +66,7 @@ func newThreadCreateCmd() *cobra.Command {
 			if randomDelay == nil && fm.RandomDelay != 0 {
 				randomDelay = &fm.RandomDelay
 			}
-			accountIDs, _, err := resolveAccounts(cmd, client, workspaceID, splitCSV(accountCSV))
+			accountIDs, _, err := resolvePostAccounts(cmd, client, workspaceID, splitCSV(accountCSV))
 			if err != nil {
 				return err
 			}

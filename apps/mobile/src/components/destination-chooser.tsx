@@ -21,6 +21,7 @@ import { useNativeTheme, withAlpha } from "@/theme";
 type DestinationChooserAccount = {
   id: string;
   platform: string;
+  messaging_only?: boolean;
   publishing_backend?: string | null;
   account_username?: string | null;
   alias?: string | null;
@@ -277,9 +278,9 @@ function DestinationChooserLayout({
                       : "Unavailable destination"}
                   </Text>
                   <BodyText>
-                    {destination.platform === "whatsapp"
-                      ? "WhatsApp only supports replies. Tap to remove it."
-                      : "This account was disconnected. Tap to remove it."}
+                    {isPublicationDestination(destination)
+                      ? "This account was disconnected. Tap to remove it."
+                      : "Messages only. Tap to remove this account."}
                   </BodyText>
                 </View>
               </Pressable>

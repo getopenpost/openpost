@@ -34,7 +34,7 @@ Find the workspace and the connected accounts a post can target, and check wheth
 | Tool                                                | Access | What it does                                                                                                                  |
 | --------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------- |
 | [`list_workspaces`](#list_workspaces)               | Read   | List workspaces before any workspace-scoped task when no workspace ID is known.                                               |
-| [`list_accounts`](#list_accounts)                   | Read   | List connected destinations before drafting or scheduling for a workspace.                                                    |
+| [`list_accounts`](#list_accounts)                   | Read   | List active accounts in a workspace with IDs, platforms, slugs, usernames, and instance URLs.                                 |
 | [`list_provider_catalog`](#list_provider_catalog)   | Read   | Inspect the provider catalog before choosing a social platform.                                                               |
 | [`get_provider_readiness`](#get_provider_readiness) | Read   | Check whether configured providers are ready before scheduling or publishing.                                                 |
 | [`lookup_mentions`](#lookup_mentions)               | Read   | Search people on Bluesky or Mastodon, look up an exact LinkedIn company page vanity name, or find mentions for a Discord bot. |
@@ -49,7 +49,7 @@ No arguments.
 
 ### list_accounts
 
-**List social accounts.** List connected destinations before drafting or scheduling for a workspace. Returns active social account IDs, platforms, slugs, usernames, and instance URLs. Pair with list_provider_catalog for platform availability and get_provider_readiness for account-scoped checks before scheduling.
+**List social accounts.** List active accounts in a workspace with IDs, platforms, slugs, usernames, and instance URLs. Exclude accounts marked messaging_only from posts. Check list_provider_catalog for platform availability and get_provider_readiness before scheduling. Returns accounts in the structured result.
 
 Access: Read.
 

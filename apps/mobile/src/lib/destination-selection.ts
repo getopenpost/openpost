@@ -1,4 +1,5 @@
-import { platformLabel } from "./format";
+import type { SocialAccount } from "@openpost/query-catalog";
+import { platformKey, platformLabel } from "./format";
 
 function normalizeSearch(value: string): string {
   return value
@@ -26,13 +27,15 @@ export function filterDestinationAccounts<
   });
 }
 
-export type KnownDestination = {
-  id: string;
+type DestinationMetadata = Pick<SocialAccount, "messaging_only"> & {
   platform?: string | null;
 };
 
-export function isPublicationDestination(account: Pick<KnownDestination, "platform">): boolean {
-  return account.platform !== "whatsapp";
+export type KnownDestination = DestinationMetadata & { id: string };
+
+export function isPublicationDestination(account: DestinationMetadata): boolean {
+  // Older servers and Social Set members may only identify the platform.
+  return !account.messaging_only && platformKey(account.platform ?? "") !== "whatsapp";
 }
 
 export type StoredDestinationRendition = {
@@ -40,7 +43,7 @@ export type StoredDestinationRendition = {
   platform?: string | null;
 };
 
-type UnavailableDestination = {
+type UnavailableDestination = DestinationMetadata & {
   accountId: string;
   platform: string;
 };
@@ -52,9 +55,8 @@ export type SocialSetLike = {
   accounts?: readonly SocialSetAccountLike[] | null;
 };
 
-export type SocialSetAccountLike = {
+export type SocialSetAccountLike = DestinationMetadata & {
   social_account_id: string;
-  platform?: string | null;
 };
 
 /**
@@ -102,10 +104,12 @@ export function publicationDestinations(
       selected = fallback === "all" ? (accounts?.map((account) => account.id) ?? []) : [];
     }
   }
+  const selection = reconcileDestinationSelection(selected ?? [], accounts, renditions);
   return {
     activeSetId: socialSetId,
     resolved: accounts !== undefined && selected !== null,
-    ...reconcileDestinationSelection(selected ?? [], accounts, renditions),
+    hasMessagingOnly: selection.unavailable.some((row) => !isPublicationDestination(row)),
+    ...selection,
   };
 }
 
@@ -128,15 +132,19 @@ export function reconcileDestinationSelection(
   for (const accountId of new Set(selected)) {
     const account = accounts.get(accountId);
     const savedPlatform = platformByAccount.get(accountId);
-    const platform =
-      savedPlatform === "whatsapp" ? savedPlatform : (account?.platform ?? savedPlatform ?? "");
-    const eligible = isPublicationDestination({ platform });
+    const eligible =
+      isPublicationDestination({ platform: savedPlatform }) &&
+      (!account || isPublicationDestination(account));
     if (!eligible && savedPlatform === undefined) continue;
     selectedIds.push(accountId);
     if (account && eligible) {
       selectable.push(accountId);
     } else if (known || !eligible) {
-      unavailable.push({ accountId, platform });
+      unavailable.push({
+        accountId,
+        platform: savedPlatform || account?.platform || "",
+        ...(account?.messaging_only ? { messaging_only: true } : {}),
+      });
     }
   }
   return { selectedIds, selectable, unavailable };

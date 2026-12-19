@@ -10,6 +10,7 @@ import (
 // table renderers select the columns they need; --json re-emits the full
 // projection.
 type SocialAccount struct {
+	MessagingOnly          bool   `json:"messaging_only,omitempty"`
 	PublishingBackend      string `json:"publishing_backend,omitempty"`
 	ZernioManaged          bool   `json:"zernio_managed,omitempty"`
 	ID                     string `json:"id"`

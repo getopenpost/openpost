@@ -164,7 +164,7 @@ function Composer({
   const { snapshot, body, scheduledAt } = draft;
   const { selectedIds, hasDestinations, activeSocialSetId, toggleAccount, applySocialSet } =
     destinations;
-  const canDeliver = hasDestinations && !destinations.hasSavedWhatsApp;
+  const canDeliver = hasDestinations && !destinations.hasMessagingOnly;
   const missingCatalogs = (draft.selectionTouched ? [accounts] : [accounts, socialSets]).filter(
     (query) => query.data === undefined,
   );
@@ -414,8 +414,8 @@ function Composer({
         </Pressable>
 
         {renderPublishNotices()}
-        {destinations.hasSavedWhatsApp ? (
-          <BodyText>Remove WhatsApp from destinations before publishing or scheduling.</BodyText>
+        {destinations.hasMessagingOnly ? (
+          <BodyText>Remove messaging-only accounts before publishing or scheduling.</BodyText>
         ) : null}
 
         <View style={styles.footer}>

@@ -45,6 +45,12 @@ func TestResolve(t *testing.T) {
 			want:      nil,
 		},
 		{
+			name:      "explicit blank selector is invalid",
+			selectors: []string{" "},
+			accounts:  accounts,
+			wantErr:   true,
+		},
+		{
 			name:      "single token returns matching account",
 			selectors: []string{"acct-linkedin-1"},
 			accounts:  accounts,
@@ -130,7 +136,7 @@ func TestResolve(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := Resolve("workspace-1", tt.selectors, tt.accounts)
+			got, err := Resolve("workspace-1", tt.selectors, tt.accounts, ForPost)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("expected error, got nil")
@@ -175,7 +181,7 @@ func TestResolveInstanceHostSelectors(t *testing.T) {
 		"peertube:tube.example":  "acct-t-1",
 		"lemmy:lemmy.example":    "acct-l-1",
 	} {
-		got, err := Resolve("workspace-1", []string{selector}, accounts)
+		got, err := Resolve("workspace-1", []string{selector}, accounts, ForPost)
 		if err != nil {
 			t.Fatalf("selector %s: unexpected error: %v", selector, err)
 		}
@@ -184,7 +190,7 @@ func TestResolveInstanceHostSelectors(t *testing.T) {
 		}
 	}
 
-	if _, err := Resolve("workspace-1", []string{"peertube:other.example"}, accounts); err == nil {
+	if _, err := Resolve("workspace-1", []string{"peertube:other.example"}, accounts, ForPost); err == nil {
 		t.Fatal("expected error for unknown instance host, got nil")
 	}
 }

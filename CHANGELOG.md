@@ -4,6 +4,29 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.21.0] - 2026-12-19
+
+### Changed
+
+- Facebook Page connections now request Insights access by default. Reconnect existing Pages to collect visibility and reach. If Meta rejects `read_insights`, turn off **Request Facebook Page insights** in Instance settings or set `OPENPOST_ENABLE_FACEBOOK_INSIGHTS=false` and restart OpenPost.
+- Read YouTube figures on individual channels and videos. Totals, trends and rankings exclude YouTube data.
+
+### Added
+
+- Add caption tracks in several languages to one YouTube video or Short. Choose a timed VTT or SRT file for each language. [Watch the demo](https://openpo.st/changelog-clips/youtube-captions.mp4)
+- Give the same YouTube video a translated title and description in each language. [Watch the demo](https://openpo.st/changelog-clips/youtube-translations.mp4)
+- Choose a frame or upload a cover for Facebook videos and Reels. You can also pick an image from the post for Facebook or Instagram Reels. [Watch the demo](https://openpo.st/changelog-clips/facebook-cover.mp4)
+- Mark eligible Instagram feed posts and Reels as paid partnerships when connected through Facebook Login.
+
+### Fixed
+
+- Slow media transfers have more time to finish. LinkedIn videos and documents, Bluesky videos and Threads posts now resume from saved uploads while processing.
+- Instagram checks for an existing post when publishing is interrupted. It only links a matching post from the original publishing window.
+- Facebook recognises more video processing failures. Google Business Call buttons use the phone number on the listing.
+- TikTok daily limits and YouTube upload caps stop automatic retries. YouTube sign-in explains when a channel is missing or suspended.
+- Instagram reports reposts separately from shares. Repost rules use shares only when a repost count is unavailable.
+- The changelog opens correctly with reduced motion enabled. Play the short demos when you’re ready.
+
 ## [9.20.0] - 2026-12-18
 
 ### Fixed

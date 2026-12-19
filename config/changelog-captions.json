@@ -1,4 +1,10 @@
 {
+  "group-accounts": "**Social Sets**\nGroup accounts and choose the formats you want to start with.",
+  "poll-options": "**Polls**\nUse the post as your question and add options without leaving the keyboard.",
+  "send-drafts": "**Send to client**\nCheck the recipient and remove a post before sending one email.",
+  "review-feedback": "**Client review**\nRead the shared note once, then leave feedback on the post that needs it.",
+  "draft-dates": "**Schedule drafts**\nChoose how many days to leave between posts and preview the dates.",
+  "workflow-connection": "**Workflow connections**\nChoose an authentication method and limit an API connection to one host.",
   "invite-role": "**Invite a teammate**\nCheck what someone can do before sending their invitation.",
   "pause-emails": "**Pause emails**\nPause optional emails for one workspace without changing your usual alerts.",
   "command-search": "**Command search**\nPress Ctrl K or ⌘ K and type a page, action or post.",

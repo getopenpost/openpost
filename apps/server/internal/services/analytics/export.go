@@ -330,6 +330,31 @@ func (bucket *exportBucket) fetchedAtCell() any {
 	return exportFetchedAt(bucket.oldestFetch)
 }
 
+func (bucket *exportBucket) includeContent(item ContentOverview, metrics []string) {
+	bucket.posts++
+	bucket.includeFetchedAt(item.CollectedAt)
+	if item.Platform == "youtube" {
+		return
+	}
+	if engagement, ok := exportEngagement(item).(int64); ok {
+		bucket.engagement += engagement
+		bucket.measuredEng = true
+	}
+	for _, metric := range metrics {
+		if metric == "visibility" {
+			if item.Visibility != nil {
+				bucket.metrics[metric] += item.Visibility.Value
+			}
+			continue
+		}
+		// Publish-date buckets can sum lifetime counters, not averages or
+		// values measured over separate provider reporting periods.
+		if value, ok := compatibleCountMetricValue(item.Metrics, item.MetricMetadata, metric, platform.AnalyticsMetricAggregationLifetimeTotal); ok {
+			bucket.metrics[metric] += value
+		}
+	}
+}
+
 func exportGroupedTable(content []ContentOverview, metrics []string, groupBy string, location *time.Location) ExportTable {
 	buckets := map[string]*exportBucket{}
 	for _, item := range content {
@@ -339,28 +364,7 @@ func exportGroupedTable(content []ContentOverview, metrics []string, groupBy str
 			bucket = &exportBucket{key: key, label: label, metrics: map[string]int64{}, oldestFetch: item.CollectedAt}
 			buckets[key] = bucket
 		}
-		bucket.posts++
-		bucket.includeFetchedAt(item.CollectedAt)
-		if item.Platform == "youtube" {
-			continue
-		}
-		if engagement, ok := exportEngagement(item).(int64); ok {
-			bucket.engagement += engagement
-			bucket.measuredEng = true
-		}
-		for _, metric := range metrics {
-			if metric == "visibility" {
-				if item.Visibility != nil {
-					bucket.metrics[metric] += item.Visibility.Value
-				}
-				continue
-			}
-			// Publish-date buckets can sum lifetime counters, not averages or
-			// values measured over separate provider reporting periods.
-			if value, ok := compatibleCountMetricValue(item.Metrics, item.MetricMetadata, metric, platform.AnalyticsMetricAggregationLifetimeTotal); ok {
-				bucket.metrics[metric] += value
-			}
-		}
+		bucket.includeContent(item, metrics)
 	}
 	ordered := make([]*exportBucket, 0, len(buckets))
 	for _, bucket := range buckets {

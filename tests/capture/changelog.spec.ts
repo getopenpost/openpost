@@ -3,6 +3,9 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { expect, test, type Page, type APIRequestContext } from "@playwright/test";
 import { execute } from "../app/database";
+import { analyticsShare } from "./analytics-share";
+import { openClientLinks } from "../app/connection-link-fixture";
+import { repeatPostDemo } from "./repeat-post";
 import {
   authenticatePage,
   createPublication,
@@ -22,6 +25,28 @@ test.use({
   actionTimeout: 8000,
 });
 test.setTimeout(90000);
+
+test("analytics-share", async ({ page, request }) => analyticsShare(page, request, record));
+test("repeat-post", async ({ page, request }) => repeatPostDemo(page, request, record));
+
+test("client-connection", async ({ page, request }) => {
+  const { open, dialog } = await openClientLinks(page, request);
+  await record(page, async () => {
+    await open.click();
+    for (const name of ["Instagram", "Pinterest", "1 day"]) {
+      await page.waitForTimeout(900);
+      await dialog.getByRole("button", { name, exact: true }).click();
+    }
+    await page.waitForTimeout(850);
+    await dialog.getByRole("button", { name: "Create link" }).click();
+    await page.waitForTimeout(950);
+    await dialog.getByRole("button", { name: "Copy link" }).click();
+    await expect(dialog.getByRole("status")).toHaveText("Copied");
+  });
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await open.click();
+  await expect(dialog.getByRole("button", { name: "Revoke link" })).toBeVisible();
+});
 
 test.afterEach(({}, result) => {
   if (result.status === "passed") {

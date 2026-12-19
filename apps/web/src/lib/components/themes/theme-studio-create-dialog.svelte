@@ -91,16 +91,16 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content aria-busy={busy} class="sm:max-w-2xl">
+	<Dialog.Content aria-busy={busy} mobileLayout="fullscreen" class="sm:max-w-2xl">
 		<form
-			class="space-y-5"
+			class="min-w-0 space-y-4 sm:space-y-5"
 			onsubmit={(event) => {
 				event.preventDefault();
 				void submit();
 			}}
 		>
 			<Dialog.Header>
-				<Dialog.Title>{m.theme_studio_new_theme()}</Dialog.Title>
+				<Dialog.Title class="pe-10">{m.theme_studio_new_theme()}</Dialog.Title>
 				<Dialog.Description>{m.theme_studio_new_theme_description()}</Dialog.Description>
 			</Dialog.Header>
 
@@ -116,12 +116,15 @@
 				/>
 			</label>
 
-			<fieldset class="space-y-2">
-				<legend class="text-sm font-medium">{m.common_starting_point()}</legend>
+			<fieldset class="min-w-0 space-y-2">
+				<legend id="theme-create-start" class="text-sm font-medium"
+					>{m.common_starting_point()}</legend
+				>
 				<RadioGroup.Root
+					aria-labelledby="theme-create-start"
 					bind:value={sourceKey}
 					disabled={busy}
-					class="grid max-h-[22rem] grid-cols-2 gap-2 overflow-y-auto p-0.5 sm:grid-cols-3"
+					class="grid grid-cols-2 gap-2 p-0.5 sm:max-h-[22rem] sm:grid-cols-3 sm:overflow-y-auto"
 				>
 					{#each sources as candidate (candidate.key)}
 						<label

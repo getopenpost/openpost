@@ -1,17 +1,35 @@
 name: Announce Release
 
-# Announcements fire on the publication event itself, never as a tail job of
-# the release pipeline. A skipped or retried pipeline cannot silently drop the
-# announcement, and a manually completed publication can be announced through
-# the manual trigger below.
+# GITHUB_TOKEN publications call this workflow from release.yml. Releases
+# published outside the pipeline arrive as a release event instead.
 on:
   release:
     types: [published]
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+    secrets:
+      DISCORD_RELEASE_WEBHOOK_URL:
+        required: false
   workflow_dispatch:
     inputs:
       tag:
-        description: "Published release tag to announce (e.g. v4.34.1)"
+        description: Published release tag
         required: true
+        type: string
+      mode:
+        description: Choose publish only for a release with no Discord post
+        required: true
+        type: choice
+        default: edit
+        options: [edit, edit-and-clips, clip, publish]
+      message_id:
+        description: Existing Discord announcement ID for edits and missing clips
+        type: string
+      clip:
+        description: One missing clip slug, only for clip mode
         type: string
 
 permissions:
@@ -25,79 +43,32 @@ jobs:
   announce-discord:
     name: Announce release in Discord
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    timeout-minutes: 5
     steps:
-      - name: Post the release announcement
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/discord-release.mjs
+            /config/changelog-captions.json
+            /apps/marketing/static/changelog-clips/
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.19.0"
+      - name: Read the published release
         env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_RELEASE_WEBHOOK_URL }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
-        shell: bash
         run: |
-          set -euo pipefail
-          if [[ -z "$DISCORD_WEBHOOK_URL" ]]; then
-            echo "::notice::DISCORD_RELEASE_WEBHOOK_URL is not configured; skipping the Discord announcement."
-            exit 0
-          fi
-
-          gh release view "$RELEASE_TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            --json body,publishedAt,tagName,url \
-            > release.json
-
-          jq -n \
-            --arg tag "$(jq -r '.tagName' release.json)" \
-            --arg url "$(jq -r '.url' release.json)" \
-            --arg body "$(jq -r '.body // ""' release.json)" \
-            --arg published_at "$(jq -r '.publishedAt' release.json)" \
-            --arg repository "$GITHUB_REPOSITORY" \
-            '
-              ($body | if length == 0 then
-                "See what changed and download the release assets."
-              elif length > 3500 then
-                .[0:3400] + "\n\n…"
-              else
-                .
-              end) as $summary
-              | {
-                  username: "OpenPost Releases",
-                  avatar_url: "https://avatars.githubusercontent.com/u/316708436?v=4",
-                  allowed_mentions: { parse: [] },
-                  embeds: [
-                    {
-                      title: ("🚀 OpenPost " + $tag + " is live"),
-                      url: $url,
-                      description: ($summary + "\n\n**[Read the full release notes](" + $url + ")**"),
-                      color: 12012549,
-                      thumbnail: {
-                        url: "https://avatars.githubusercontent.com/u/316708436?v=4"
-                      },
-                      fields: [
-                        {
-                          name: "Version",
-                          value: ("`" + $tag + "`"),
-                          inline: true
-                        },
-                        {
-                          name: "Use OpenPost",
-                          value: "[Open the app](https://app.openpo.st) · [Self-host](https://openpo.st/docs/guide/quickstart)",
-                          inline: true
-                        }
-                      ],
-                      footer: { text: $repository },
-                      timestamp: $published_at
-                    }
-                  ]
-                }
-            ' > discord-payload.json
-
-          curl --fail-with-body --silent --show-error \
-            --retry 3 \
-            --retry-all-errors \
-            --connect-timeout 10 \
-            --max-time 30 \
-            --header 'Content-Type: application/json' \
-            --data-binary @discord-payload.json \
-            "${DISCORD_WEBHOOK_URL}?wait=true" \
-            > /dev/null
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --json body,publishedAt,tagName,url,isDraft > release.json
+      - name: Deliver and record Discord messages
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_RELEASE_WEBHOOK_URL }}
+          ANNOUNCEMENT_MODE: ${{ inputs.mode || 'publish' }}
+          MESSAGE_ID: ${{ inputs.message_id }}
+          CLIP: ${{ inputs.clip }}
+        run: node scripts/discord-release.mjs < release.json

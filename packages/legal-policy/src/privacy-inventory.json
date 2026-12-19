@@ -694,6 +694,18 @@
       "source_refs": ["apps/web/src/lib/stores/composer-preferences.svelte.ts"]
     },
     {
+      "id": "session-client-connection",
+      "technology": "sessionStorage",
+      "owner": "OpenPost client connection links",
+      "identifier_kind": "exact",
+      "identifier": "openpost:client-connection",
+      "purpose": "A random value binds account review and confirmation to the tab that started the provider sign-in. It contains no account details or connection link.",
+      "scope": "Application origin in the current browser tab.",
+      "duration": "Removed on confirmation or cancellation. Otherwise replaced at the next sign-in from a link or cleared when the tab closes.",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/routes/connect/+page.svelte"]
+    },
+    {
       "id": "local-oauth-workspace",
       "technology": "localStorage",
       "owner": "OpenPost social-account connection flow",

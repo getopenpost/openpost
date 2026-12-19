@@ -12,6 +12,13 @@
 		<link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png" />
 		<meta name="theme-color" content="#faf9f7" />
 		<script>
+			if (location.pathname === '/connect') {
+				const token = location.hash.startsWith('#link=') ? location.hash.slice(6) : '';
+				const state = new URLSearchParams(location.search).get('zernio_state');
+				history.replaceState(history.state, '', location.pathname);
+				if (/^[a-f0-9]{64}$/.test(token)) window.openPostConnection = { token };
+				else if (state && /^[a-f0-9-]{36}$/.test(state)) window.openPostConnection = { state };
+			}
 			// Remove the invitation before routing or analytics. Fragments never
 			// reach the HTTP request. Only the server can admit a signup.
 			if (location.pathname === '/register' && location.hash.startsWith('#signup=')) {

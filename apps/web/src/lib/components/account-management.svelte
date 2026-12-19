@@ -26,6 +26,7 @@
 	import CredentialConnectDialog from '#lib/components/credential-connect-dialog.svelte';
 	import OAuthConfirmDialog from '#lib/components/oauth-confirm-dialog.svelte';
 	import AccountSlackDialog from './account-slack-dialog.svelte';
+	import AccountConnectionLinks from './account-connection-links.svelte';
 	import FediverseConnectDialog from '#lib/components/fediverse-connect-dialog.svelte';
 	import TelegramConnectionDialog from '#lib/components/telegram-connection-dialog.svelte';
 	import TelegramCodeDialog from '#lib/components/telegram-code-dialog.svelte';
@@ -1834,7 +1835,23 @@
 
 {#snippet connectSection()}
 	<div>
-		<SectionHeader title={m.accounts_add_channel()} class="mb-4" />
+		<SectionHeader title={m.accounts_add_channel()} class="mb-4">
+			{#snippet actions()}
+				{#if canEditWorkspace && selectedWorkspaceId}
+					{#key selectedWorkspaceId}
+						<AccountConnectionLinks
+							workspaceID={selectedWorkspaceId}
+							networks={connectionProviderEntries
+								.filter(
+									(p) =>
+										p.zernio_available && p.platform !== 'telegram' && p.platform !== 'whatsapp'
+								)
+								.map((p) => p.platform)}
+						/>
+					{/key}
+				{/if}
+			{/snippet}
+		</SectionHeader>
 
 		{#if providersLoadError}
 			<div data-testid="providers-load-error" class="mb-4">

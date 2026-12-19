@@ -35,10 +35,14 @@ func challengeID(actor workspaceaccess.ActorFacts, state string) string {
 }
 
 func authorizeConnect(ctx context.Context, db bun.IDB, actor workspaceaccess.ActorFacts, workspace string) error {
+	return authorizeBrowser(ctx, db, actor, workspace, workspaceaccess.LevelConnect)
+}
+
+func authorizeBrowser(ctx context.Context, db bun.IDB, actor workspaceaccess.ActorFacts, workspace string, level workspaceaccess.Level) error {
 	if actor.SessionID == "" || actor.TokenID != "" || actor.CredentialWorkspaceID != "" || actor.ExternalInstallationID != "" {
 		return ErrLogin
 	}
-	decision, err := workspaceaccess.NewAuthorizer(db).Authorize(ctx, workspace, actor, workspaceaccess.LevelConnect)
+	decision, err := workspaceaccess.NewAuthorizer(db).Authorize(ctx, workspace, actor, level)
 	if err != nil {
 		return err
 	}
@@ -74,6 +78,10 @@ func (s Service) loginKey(ctx context.Context, actor workspaceaccess.ActorFacts,
 }
 
 func callbackURL(base, state string) (string, error) {
+	return connectionCallback(base, "accounts", state)
+}
+
+func connectionCallback(base, path, state string) (string, error) {
 	u, err := url.Parse(base)
 	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return "", ErrLogin
@@ -82,7 +90,7 @@ func callbackURL(base, state string) (string, error) {
 	if u.Scheme != "https" && (u.Scheme != "http" || !local) {
 		return "", ErrLogin
 	}
-	u = u.JoinPath("accounts")
+	u = u.JoinPath(path)
 	u.RawQuery = url.Values{"zernio_state": {state}}.Encode()
 	return u.String(), nil
 }

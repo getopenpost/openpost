@@ -11,6 +11,43 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestPublicationListCalendarOrderWithoutDateBounds(t *testing.T) {
+	t.Parallel()
+	db := testdb.New(t)
+	seedFKWorkspace(t, db, "studio", "", "author")
+	day := time.Date(2026, time.December, 15, 0, 0, 0, 0, time.UTC)
+	later := day.Add(time.Hour)
+	for id, at := range map[string]time.Time{"first": day, "second": day, "later": later, "undated": {}} {
+		_, err := db.NewInsert().Model(&models.Publication{
+			ID: id, WorkspaceID: "studio", CreatedByID: "author", ContentProfile: models.ContentProfileShortText,
+			Status: models.PublicationStatusScheduled, ScheduledAt: at, CreatedAt: day, UpdatedAt: day,
+		}).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	handler := &PublicationHandler{db: db}
+	input := &ListPublicationsInput{WorkspaceID: "studio", Status: models.PublicationStatusScheduled, CalendarOrder: true, Limit: 2}
+	page, err := handler.listPublicationsPage(t.Context(), input, "")
+	require.NoError(t, err)
+	require.Equal(t, 3, page.TotalCount)
+	require.True(t, page.HasMore)
+	require.Empty(t, page.NextCursor)
+	require.Len(t, page.Body, 2)
+	require.Equal(t, "first", page.Body[0].ID)
+	require.Equal(t, "second", page.Body[1].ID)
+
+	input.Offset = page.NextOffset
+	page, err = handler.listPublicationsPage(t.Context(), input, "")
+	require.NoError(t, err)
+	require.False(t, page.HasMore)
+	require.Len(t, page.Body, 1)
+	require.Equal(t, "later", page.Body[0].ID)
+
+	input.Offset = 0
+	input.Cursor = encodeTimestampIDCursor(day, "second")
+	_, err = handler.listPublicationsPage(t.Context(), input, "")
+	require.ErrorContains(t, err, "offset pagination")
+}
+
 func TestPublicationListSearchIsWorkspaceScopedAndCursorPaged(t *testing.T) {
 	t.Parallel()
 	db := testdb.New(t)

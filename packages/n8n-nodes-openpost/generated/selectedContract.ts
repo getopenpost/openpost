@@ -1042,6 +1042,12 @@ export const selectedContract = {
           },
           {
             in: "query",
+            name: "calendar_order",
+            required: false,
+            type: "boolean",
+          },
+          {
+            in: "query",
             name: "calendar_from",
             required: false,
             type: "string",
@@ -2917,7 +2923,7 @@ export const selectedContract = {
       synthetic: false,
     },
   ],
-  checksum: "d3afe2badeb69977c30628215c10b3a012bab3ba46225620977b2473d3247818",
+  checksum: "9992af3e34c35d16bd7cbe0ddbfeb511256be20c416c9e465ffbe368f49eaae1",
   findings: [
     {
       code: "selector-metadata-missing",

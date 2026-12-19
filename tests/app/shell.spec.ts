@@ -363,12 +363,23 @@ test.describe("workspace switcher", () => {
     await expect(dialog.getByRole("heading", { name: "Create workspace" })).toBeVisible();
     await dialog.getByLabel("Workspace name").fill(newName);
 
+    // The server accepted the request, but the client only saw a gateway error.
+    let acceptedID = "";
+    await page.route("**/api/v1/workspaces", async (route) => {
+      if (route.request().method() !== "POST" || acceptedID) return route.continue();
+      const saved = await route.fetch();
+      expect(saved.ok()).toBe(true);
+      acceptedID = (await saved.json()).id;
+      await route.fulfill({ status: 502, json: { detail: "Gateway timeout" } });
+    });
+    await dialog.getByRole("button", { name: "Create workspace" }).click();
+    await expect(dialog.getByText("Gateway timeout")).toBeVisible();
     const createResponse = page.waitForResponse((response) => {
       const url = new URL(response.url());
       return url.pathname === "/api/v1/workspaces" && response.request().method() === "POST";
     });
     await dialog.getByRole("button", { name: "Create workspace" }).click();
-    expect((await createResponse).ok()).toBe(true);
+    expect(await (await createResponse).json()).toMatchObject({ id: acceptedID });
 
     await expect(dialog).toBeHidden();
     await expect(workspaceButton).toContainText(newName);

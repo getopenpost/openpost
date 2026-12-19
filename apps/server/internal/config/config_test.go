@@ -647,3 +647,9 @@ func TestSelfHostedFeedbackDefaults(t *testing.T) {
 	t.Setenv("OPENPOST_FEEDBACK_ENABLED", "false")
 	require.False(t, Load().FeedbackEnabled)
 }
+
+func TestFacebookInsightsDefaultAndOperatorOptOut(t *testing.T) {
+	require.True(t, Load().EnableFacebookInsights)
+	t.Setenv("OPENPOST_ENABLE_FACEBOOK_INSIGHTS", "false")
+	require.False(t, Load().EnableFacebookInsights)
+}

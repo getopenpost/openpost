@@ -128,7 +128,7 @@ func TestAnalyticsAdaptersNormalizeProviderMetrics(t *testing.T) {
 func TestFacebookAnalyticsPermissions(t *testing.T) {
 	app := AppConfig{Provider: "facebook", ClientID: "page-app"}
 	for _, enabled := range []bool{false, true} {
-		adapters, _, err := BuildAdapterRegistry([]AppConfig{app}, RegistryOptions{EnableFacebookInsights: enabled})
+		adapters, _, err := BuildAdapterRegistry([]AppConfig{app}, RegistryOptions{DisableFacebookInsights: !enabled})
 		require.NoError(t, err)
 		authURL, _ := adapters["facebook"].GenerateAuthURL("state")
 		scopes := strings.Split(mustParseQuery(t, authURL).Get("scope"), ",")
@@ -254,4 +254,11 @@ func TestMetaInsightFallbackKeepsSupportedMetricsAndRejectsEntirelyInvalidReques
 			}
 		})
 	}
+}
+
+func TestFacebookDefaultAuthorizationIncludesInsights(t *testing.T) {
+	adapters, _, err := BuildAdapterRegistry([]AppConfig{{Provider: "facebook", ClientID: "app"}}, RegistryOptions{})
+	require.NoError(t, err)
+	authURL, _ := adapters["facebook"].GenerateAuthURL("state")
+	require.Contains(t, strings.Split(mustParseQuery(t, authURL).Get("scope"), ","), "read_insights")
 }

@@ -18,7 +18,7 @@ import (
 
 type activityProvider struct {
 	pages      map[string]platform.AccountActivityPage
-	fail       string
+	err        error
 	cursors    []string
 	duringRead func()
 }
@@ -42,7 +42,7 @@ func TestMastodonMentionsSyncWithParentScope(t *testing.T) {
 	_, err = s.db.NewUpdate().Model((*models.SocialAccount)(nil)).
 		Set("platform='mastodon'").Set("instance_url=?", instance).Set("oauth_grant_id=?", grant.ID).Where("id='a'").Exec(t.Context())
 	require.NoError(t, err)
-	provider := &activityProvider{fail: "never", pages: map[string]platform.AccountActivityPage{"": {Items: []platform.AccountActivityItem{activityMention("mention", "Hello")}}}}
+	provider := &activityProvider{pages: map[string]platform.AccountActivityPage{"": {Items: []platform.AccountActivityItem{activityMention("mention", "Hello")}}}}
 	s.SetActivityProvider(platform.AccountProviderKey("mastodon", instance, ""), &mastodonActivityProvider{provider})
 
 	_, err = s.RefreshWorkspace(t.Context(), Actor{UserID: "u"}, "w", true)
@@ -64,8 +64,8 @@ func (p *activityProvider) ListAccountActivity(_ context.Context, _, _ string, i
 	if p.duringRead != nil {
 		p.duringRead()
 	}
-	if input.Cursor == p.fail {
-		return platform.AccountActivityPage{}, &platform.HTTPError{StatusCode: http.StatusTooManyRequests}
+	if p.err != nil {
+		return platform.AccountActivityPage{}, p.err
 	}
 	page, found := p.pages[input.Cursor]
 	if !found {
@@ -98,6 +98,57 @@ func executeAccountActivity(t *testing.T, s *Service, job models.Job) {
 	require.NoError(t, s.HandleJob(ctx, job.Type, job.Payload))
 }
 
+func TestMentionPermissionFailureSurvivesScheduledRefresh(t *testing.T) {
+	t.Parallel()
+	s := admissionTestService(t)
+	s.tokenSource = moderationTokens{}
+	ctx := t.Context()
+	provider := &activityProvider{err: &platform.HTTPError{StatusCode: http.StatusForbidden}}
+	s.SetActivityProvider("bluesky", provider)
+	executeAccountActivity(t, s, accountActivityReceipt(t, s))
+	_, err := s.RefreshWorkspace(ctx, Actor{UserID: "u"}, "w", false)
+	require.NoError(t, err)
+	states, err := s.ListEngagementSyncStates(ctx, Actor{UserID: "u"}, "w")
+	require.NoError(t, err)
+	require.Len(t, states, 1)
+	require.Equal(t, "permission_required", states[0].Status)
+	require.True(t, states[0].NextSyncAt.After(s.now()))
+}
+
+func TestMentionSyncKeepsOneThreadedReplyAcrossFeeds(t *testing.T) {
+	t.Parallel()
+	s := admissionTestService(t)
+	s.tokenSource = moderationTokens{}
+	ctx := t.Context()
+	const uri = "at://did:plc:alice/app.bsky.feed.post/reply"
+	const previous = `{"uri":"at://did:plc:alice/app.bsky.feed.post/reply","cid":"old"}`
+	_, err := s.db.NewUpdate().Model((*models.EngagementItem)(nil)).
+		Set("remote_id=?", previous).Set("native_remote_id=?", uri).Set("parent_remote_id='parent'").
+		Set("can_like=true").Set("read_at=CURRENT_TIMESTAMP").Where("id='c'").Exec(ctx)
+	require.NoError(t, err)
+
+	mention := activityMention(uri, "question")
+	mention.ID = `{"uri":"at://did:plc:alice/app.bsky.feed.post/reply","cid":"new","_root":{"uri":"at://root","cid":"root"}}`
+	provider := &activityProvider{pages: map[string]platform.AccountActivityPage{
+		"":     {Items: []platform.AccountActivityItem{mention}, NextCursor: "next"},
+		"next": {Items: []platform.AccountActivityItem{mention}},
+	}}
+	s.SetActivityProvider("bluesky", provider)
+	executeAccountActivity(t, s, accountActivityReceipt(t, s))
+
+	page, err := s.ListEngagement(ctx, Actor{UserID: "u"}, Query{WorkspaceID: "w", Kind: "mention"})
+	require.NoError(t, err)
+	require.Len(t, page.Items, 1)
+	item := page.Items[0]
+	require.Equal(t, "c", item.ID)
+	require.Equal(t, "p", item.PublicationID)
+	require.False(t, item.ReadAt.IsZero())
+	require.Equal(t, uri, item.Subject.RemoteID)
+	require.Equal(t, "parent", item.ParentRemoteID)
+	require.True(t, item.CanLike)
+	require.Equal(t, []string{"", "next"}, provider.cursors)
+}
+
 func TestAccountActivityRejectsStaleAuthorityAndWorkerLeases(t *testing.T) {
 	t.Parallel()
 	for _, reason := range []string{"disabled", "reactivated", "grant replaced", "lease replaced"} {
@@ -106,7 +157,7 @@ func TestAccountActivityRejectsStaleAuthorityAndWorkerLeases(t *testing.T) {
 			s.tokenSource = moderationTokens{}
 			_, err := s.db.NewInsert().Model(&models.AccountFeature{SocialAccountID: "a", WorkspaceID: "w", Feature: "engagement", Enabled: true, DecidedAt: time.Now().UTC()}).Exec(t.Context())
 			require.NoError(t, err)
-			provider := &activityProvider{fail: "never", pages: map[string]platform.AccountActivityPage{"": {Items: []platform.AccountActivityItem{activityMention("stale", "Must not commit")}, NextCursor: "later"}}}
+			provider := &activityProvider{pages: map[string]platform.AccountActivityPage{"": {Items: []platform.AccountActivityItem{activityMention("stale", "Must not commit")}, NextCursor: "later"}}}
 			s.SetActivityProvider("bluesky", provider)
 			job := accountActivityReceipt(t, s)
 			provider.duringRead = func() {

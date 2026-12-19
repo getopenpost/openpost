@@ -115,3 +115,15 @@ func TestThreadsMentionKeepsGraphTimestamp(t *testing.T) {
 	require.Len(t, page.Items, 1)
 	require.True(t, page.Items[0].ObservedAt.Equal(time.Date(2026, 10, 24, 10, 0, 0, 0, time.UTC)))
 }
+
+func TestThreadsMentionPermissionErrorRequiresReconnect(t *testing.T) {
+	stubGoogleBusinessClient(t, func(request *http.Request) (*http.Response, error) {
+		response := jsonResponse(request, `{"error":{"code":200,"type":"OAuthException","message":"Permission denied"}}`)
+		response.StatusCode = http.StatusBadRequest
+		return response, nil
+	})
+	_, err := NewThreadsAdapter("", "", "").ListAccountActivity(t.Context(), "credential", "founder", AccountActivityRequest{Feed: "mentions"})
+	var provider *HTTPError
+	require.ErrorAs(t, err, &provider)
+	require.Equal(t, http.StatusForbidden, provider.StatusCode)
+}

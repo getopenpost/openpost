@@ -8716,6 +8716,7 @@
 	"demo_manual": "Manual target",
 	"demo_follow_cursor": "Follow cursor",
 	"demo_edge_snap": "Edge snap",
+	"inbox_mentions_empty_title": "No mentions yet",
 	"provider_health_title": "Publishing health",
 	"provider_health_window": "Time window",
 	"provider_health_hour": "Last hour",

@@ -297,8 +297,7 @@ test.describe("workflows", () => {
   test("connections keep saved secrets hidden and allow replacement", async ({ page }) => {
     await openWorkflows(page);
     await page.goto("/workflows/connections");
-    // With no connections yet, the empty state repeats the header's Add connection action.
-    await page.getByRole("button", { name: "Add connection", exact: true }).first().click();
+    await page.getByRole("button", { name: "Add connection", exact: true }).click();
     await page.getByLabel("Connection name", { exact: true }).fill("Release API");
     await page.getByLabel("Personal access token", { exact: true }).fill("example-test-secret");
     await page.getByRole("button", { name: "Save connection", exact: true }).click();

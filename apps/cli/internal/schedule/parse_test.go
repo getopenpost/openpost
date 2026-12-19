@@ -33,6 +33,18 @@ func TestParseNaturalLanguageSchedule(t *testing.T) {
 			source: "natural",
 		},
 		{
+			name:   "later today by weekday",
+			input:  "Monday 2pm",
+			want:   time.Date(2026, 6, 15, 14, 0, 0, 0, loc),
+			source: "natural",
+		},
+		{
+			name:   "earlier today by weekday rolls forward",
+			input:  "Monday 9am",
+			want:   time.Date(2026, 6, 22, 9, 0, 0, 0, loc),
+			source: "natural",
+		},
+		{
 			name:   "next monday 9am",
 			input:  "next monday 9am",
 			want:   time.Date(2026, 6, 22, 9, 0, 0, 0, loc),
@@ -82,5 +94,39 @@ func TestParseNaturalLanguageSchedule(t *testing.T) {
 				t.Fatalf("time = %s, want %s", got.Time, tt.want)
 			}
 		})
+	}
+}
+
+func TestParseWorkspaceSchedule(t *testing.T) {
+	t.Parallel()
+	opts := Options{
+		Now:               time.Date(2026, 3, 8, 4, 30, 0, 0, time.UTC), // Saturday 23:30 in New York
+		DefaultLocation:   time.UTC,
+		WorkspaceTimezone: "America/New_York",
+	}
+	for input, want := range map[string]string{
+		"2026-03-08 02:30 -0500":        "2026-03-08T07:30:00Z",
+		"2026-03-08T02:30:00.125-05:00": "2026-03-08T07:30:00.125Z",
+		"2026-03-08T02:30:00-05:00":     "2026-03-08T07:30:00Z",
+		"2026-03-08T02:30-0500":         "2026-03-08T07:30:00Z",
+		"2026-03-09T02:30Z":             "2026-03-09T02:30:00Z",
+		"2026-03-08 03:30":              "2026-03-08T07:30:00Z",
+		"tomorrow 2pm":                  "2026-03-08T18:00:00Z",
+		"in 3 hours":                    "2026-03-08T07:30:00Z",
+		"Sunday 10am":                   "2026-03-08T14:00:00Z",
+	} {
+		got, err := Parse(input, opts)
+		if err != nil || got.Time.UTC().Format(time.RFC3339Nano) != want {
+			t.Errorf("%q = %s, %v, want %s", input, got.Time, err, want)
+		}
+	}
+	for _, input := range []string{
+		"2026-03-08 02:30", "08/03/2026 02:30", "next Sunday 2:30am", "tomorrow 2:30am",
+		"2027-02-29", "2026-13-06 09:00", "31/04/2026 14:00", "next Monday 13pm",
+		"2026-03-10T12:00:00+12:60", "2026-03-10T12:00:00+24:00",
+	} {
+		if got, err := Parse(input, opts); err == nil {
+			t.Errorf("%q unexpectedly resolved to %s", input, got.Time)
+		}
 	}
 }

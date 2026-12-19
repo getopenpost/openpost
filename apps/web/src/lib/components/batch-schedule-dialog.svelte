@@ -17,6 +17,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		parseScheduleDateParam,
+		workspaceClock,
 		workspaceScheduleFromISO,
 		workspaceScheduleToISO
 	} from './compose/schedule-timezone';
@@ -121,11 +122,9 @@
 	function show() {
 		open = true;
 		if (!startDate) {
-			const zone = workspaceCtx.settings.timezone || 'UTC';
-			const tomorrow = new Date(Date.now() + 86400000),
-				end = new Date(Date.now() + 14 * 86400000);
-			startDate = tomorrow.toLocaleDateString('en-CA', { timeZone: zone });
-			endDate = end.toLocaleDateString('en-CA', { timeZone: zone });
+			const today = workspaceClock(workspaceCtx.settings.timezone || 'UTC').date;
+			startDate = today.add({ days: 1 }).toString();
+			endDate = today.add({ days: 14 }).toString();
 		}
 	}
 	async function preview() {
@@ -134,7 +133,7 @@
 		error = '';
 		const current = scope();
 		try {
-			const [hour, minute] = clock.split(':').map(Number);
+			const [hour, minute] = useSlots ? [0, 0] : clock.split(':').map(Number);
 			const result = await client.POST('/publications/batch-schedule/preview', {
 				body: {
 					workspace_id: workspaceId,
@@ -143,7 +142,7 @@
 					end_date: endDate,
 					hour,
 					minute,
-					interval_days: interval,
+					interval_days: useSlots ? 1 : interval,
 					use_slots: useSlots
 				}
 			});
@@ -232,32 +231,41 @@
 	>{m.batch_schedule_selected()}</Button
 >
 <Dialog.Root bind:open>
-	<Dialog.Content class="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-w-2xl">
-		<Dialog.Header
-			><Dialog.Title>{m.batch_title()}</Dialog.Title><Dialog.Description
-				>{m.batch_description()}</Dialog.Description
-			></Dialog.Header
-		>
-		<div class="min-h-0 space-y-4 overflow-y-auto">
-			{#if error}<InlineNotice tone="error" message={error} />{/if}
-			{#if !items.length}
-				<form
-					class="grid gap-4"
-					onsubmit={(event) => {
-						event.preventDefault();
-						void preview();
-					}}
-				>
-					<p class="text-sm text-muted-foreground">{workspaceCtx.settings.timezone || 'UTC'}</p>
-					<div class="grid grid-cols-2 gap-3">
-						<label class="grid min-w-0 gap-1 text-sm"
+	<Dialog.Content
+		class="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-w-lg"
+		showCloseButton={!busy}
+		escapeKeydownBehavior={busy ? 'ignore' : 'close'}
+		interactOutsideBehavior={busy ? 'ignore' : 'close'}
+	>
+		<Dialog.Header>
+			<Dialog.Title>{m.batch_title()}</Dialog.Title>
+			<Dialog.Description class="wrap-anywhere"
+				>{publicationIds.length === 1
+					? m.common_1_post()
+					: m.calendar_day_posts_summary({ count: publicationIds.length })} · {items.length
+					? timezone
+					: workspaceCtx.settings.timezone || 'UTC'}</Dialog.Description
+			>
+		</Dialog.Header>
+		{#if !items.length}
+			<form
+				class="flex min-h-0 flex-col gap-4"
+				onsubmit={(event) => {
+					event.preventDefault();
+					void preview();
+				}}
+			>
+				<div class="min-w-0 space-y-3 overflow-y-auto overscroll-contain">
+					<div class="grid gap-3 min-[400px]:grid-cols-2">
+						<label class="grid min-w-0 gap-1.5 text-sm font-medium"
 							>{m.batch_start()}<Input
 								type="date"
 								bind:value={startDate}
 								required
 								disabled={busy}
 							/></label
-						><label class="grid min-w-0 gap-1 text-sm"
+						>
+						<label class="grid min-w-0 gap-1.5 text-sm font-medium"
 							>{m.batch_end()}<Input
 								type="date"
 								bind:value={endDate}
@@ -267,18 +275,20 @@
 							/></label
 						>
 					</div>
-					<label class="flex min-h-11 items-center gap-3 text-sm"
+					<label class="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm"
 						><Checkbox bind:checked={useSlots} disabled={busy} />{m.batch_use_slots()}</label
 					>
-					{#if !useSlots}<div class="grid grid-cols-2 gap-3">
-							<label class="grid gap-1 text-sm"
+					{#if !useSlots}
+						<div class="grid items-end gap-3 min-[360px]:grid-cols-2">
+							<label class="grid min-w-0 gap-1.5 text-sm font-medium"
 								>{m.batch_time()}<Input
 									type="time"
 									bind:value={clock}
 									required
 									disabled={busy}
 								/></label
-							><label class="grid gap-1 text-sm"
+							>
+							<label class="grid min-w-0 gap-1.5 text-sm font-medium"
 								>{m.batch_interval()}<Input
 									type="number"
 									bind:value={interval}
@@ -288,22 +298,31 @@
 									disabled={busy}
 								/></label
 							>
-						</div>{/if}
+						</div>
+					{/if}
+					<p class="text-sm text-muted-foreground">{m.batch_description()}</p>
+					{#if error}<InlineNotice tone="error" message={error} />{/if}
+				</div>
+				<Dialog.Footer class="shrink-0 flex-row flex-wrap justify-end">
+					<Button type="button" variant="ghost" onclick={() => (open = false)} disabled={busy}
+						>{m.common_cancel()}</Button
+					>
 					<Button type="submit" disabled={busy || !publicationIds.length}
 						>{busy ? m.common_loading() : m.batch_preview()}</Button
 					>
-				</form>
-			{:else}
-				<p class="text-sm text-muted-foreground">{timezone}</p>
+				</Dialog.Footer>
+			</form>
+		{:else}
+			<div class="min-h-0 min-w-0 overflow-y-auto overscroll-contain">
 				<ol class="divide-y">
 					{#each items as item (item.publication_id)}{@const outcome =
 							outcomes[item.publication_id]}
-						<li class="space-y-1 py-3">
-							<label class="flex min-h-11 items-center gap-3 font-medium">
+						<li class="space-y-1 py-2 first:pt-0 last:pb-0">
+							<label class="flex min-h-11 items-center gap-3 text-sm font-medium wrap-anywhere">
 								<Checkbox
 									aria-label={`${m.batch_select_post()}: ${item.title || item.publication_id}`}
-									checked={!excluded.includes(item.publication_id)}
-									disabled={busy || outcome?.state === 'scheduled'}
+									checked={!item.error && !excluded.includes(item.publication_id)}
+									disabled={busy || !!item.error || outcome?.state === 'scheduled'}
 									onCheckedChange={(checked) => {
 										excluded = checked
 											? excluded.filter((id) => id !== item.publication_id)
@@ -312,9 +331,7 @@
 									}}
 								/>{item.title || item.publication_id}
 							</label>
-							{#if item.scheduled_at}<p class="text-sm">
-									{formatDate(item.scheduled_at)}{item.preserved ? ` · ${m.batch_preserved()}` : ''}
-								</p>{/if}
+
 							{#if item.scheduled_at && !item.preserved && !item.error && !attempted}
 								<Input
 									type="datetime-local"
@@ -323,7 +340,10 @@
 									disabled={busy || excluded.includes(item.publication_id)}
 									onchange={(event) => changeDate(item, event.currentTarget.value)}
 								/>
-							{/if}{#if item.error || outcome?.error}<InlineNotice
+							{:else if item.scheduled_at}<p class="text-sm text-muted-foreground">
+									{formatDate(item.scheduled_at)}{item.preserved ? ` · ${m.batch_preserved()}` : ''}
+								</p>{/if}
+							{#if item.error || outcome?.error}<InlineNotice
 									tone="error"
 									message={item.error || outcome?.error || ''}
 								/>{:else if outcome?.state === 'scheduled'}<p class="text-sm" role="status">
@@ -331,16 +351,16 @@
 								</p>{/if}
 						</li>{/each}
 				</ol>
-				<div class="flex flex-wrap gap-2">
-					<Button
-						onclick={() => void confirm()}
-						disabled={busy ||
-							invalidDates.some((id) => !excluded.includes(id)) ||
-							!remaining.length}>{busy ? m.common_loading() : m.batch_confirm()}</Button
-					><Button variant="ghost" onclick={editPlan} disabled={busy}>{m.batch_edit_dates()}</Button
-					>
-				</div>
-			{/if}
-		</div>
+			</div>
+			{#if error}<InlineNotice tone="error" message={error} />{/if}
+			<Dialog.Footer class="shrink-0">
+				<Button variant="ghost" onclick={editPlan} disabled={busy}>{m.batch_edit_dates()}</Button>
+				<Button
+					onclick={() => void confirm()}
+					disabled={busy || invalidDates.some((id) => !excluded.includes(id)) || !remaining.length}
+					>{busy ? m.common_loading() : m.batch_confirm()}</Button
+				>
+			</Dialog.Footer>
+		{/if}
 	</Dialog.Content>
 </Dialog.Root>

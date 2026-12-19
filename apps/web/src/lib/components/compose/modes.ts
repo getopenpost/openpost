@@ -181,6 +181,20 @@ type PublicationPayloadSegment = ComposerPublicationPayload['segments'][number];
 type PublicationPayloadRendition = ComposerPublicationPayload['renditions'][number];
 type PublicationPayloadRenditionSegment = PublicationPayloadRendition['segments'][number];
 
+// Omitted fields inherit shared content. An explicit empty value clears it.
+function segmentTextOverrides(values?: DestinationSegmentOverride) {
+	const result: Pick<
+		PublicationPayloadRenditionSegment,
+		'body_override' | 'title_override' | 'description_override' | 'url_override'
+	> = {};
+	if (values) {
+		for (const key of ['body', 'title', 'description', 'url'] as const) {
+			if (Object.hasOwn(values, key)) result[`${key}_override`] = values[key] ?? '';
+		}
+	}
+	return result;
+}
+
 export function buildPublicationPayload(
 	input: PublicationComposerInput
 ): ComposerPublicationPayload {
@@ -252,7 +266,9 @@ export function buildPublicationPayload(
 				input.requestedOutputProfiles?.[account.id] ??
 				resolved?.outputProfile ??
 				fallbackOutputProfile(platform, input.mode, canonicalSegments);
-			const profile = resolved?.profile ?? contentProfile;
+			const profile = resolved?.profile ?? (platform === 'snapchat' ? 'story' : contentProfile);
+			const fallbackTitle = platform === 'snapchat' ? '' : title;
+			const videoMetadata = VIDEO_METADATA_PLATFORMS.has(platform);
 			const settings = cloneComposerSettings(input.settingsByAccount?.[account.id]);
 			const destinationTitle = parseComposerSettingString(settings.title).trim();
 			const destinationDescription = parseComposerSettingString(settings.description).trim();
@@ -276,9 +292,9 @@ export function buildPublicationPayload(
 					? [joinCanonicalSegments(canonicalSegments)]
 					: canonicalSegments;
 			const renditionSegments = destinationSegments.map((segment) => {
-				const overrides = input.segmentOverridesByAccount?.[account.id]?.[segment.id];
-				const body =
-					overrides && Object.hasOwn(overrides, 'body') ? (overrides.body ?? '') : segment.content;
+				const overrides = segmentTextOverrides(
+					input.segmentOverridesByAccount?.[account.id]?.[segment.id]
+				);
 				const segmentSettings = cloneComposerSettings(segment.settingsByAccount?.[account.id]);
 				if (!segment.link && stripsLegacyMediaTextLink(platform) && profile !== 'link_share') {
 					delete segmentSettings.url;
@@ -301,31 +317,24 @@ export function buildPublicationPayload(
 					});
 				}
 				const segmentTitle =
-					overrides && Object.hasOwn(overrides, 'title')
-						? (overrides.title ?? '')
-						: VIDEO_METADATA_PLATFORMS.has(platform)
-							? firstNonEmpty(destinationTitle, segment.title, title)
-							: firstNonEmpty(segment.title, title);
+					overrides.title_override ??
+					firstNonEmpty(videoMetadata ? destinationTitle : '', segment.title, fallbackTitle);
 				const segmentDescription =
-					overrides && Object.hasOwn(overrides, 'description')
-						? (overrides.description ?? '')
-						: VIDEO_METADATA_PLATFORMS.has(platform)
-							? firstNonEmpty(
-									destinationDescription,
-									segment.description,
-									segment.content,
-									input.fields.postText
-								)
-							: firstNonEmpty(segment.description);
-				const segmentURL =
-					overrides && Object.hasOwn(overrides, 'url')
-						? (overrides.url ?? '')
-						: (segment.url ?? '');
+					overrides.description_override ??
+					(videoMetadata
+						? firstNonEmpty(
+								destinationDescription,
+								segment.description,
+								segment.content,
+								input.fields.postText
+							)
+						: firstNonEmpty(segment.description));
 				const destinationMedia = mediaPayload(segment.media, account.id);
 				const inheritedMedia = sameMediaIDs(destinationMedia, mediaPayload(segment.media));
 				const renditionSegment: PublicationPayloadRenditionSegment = {
 					publication_segment_id: segment.id,
-					body,
+					...overrides,
+					body: overrides.body_override ?? segment.content,
 					title: segmentTitle,
 					description: segmentDescription,
 					media_inherited: inheritedMedia,
@@ -338,20 +347,8 @@ export function buildPublicationPayload(
 						media_inherited: true
 					}));
 				}
-				const trimmedSegmentURL = segmentURL.trim();
+				const trimmedSegmentURL = (overrides.url_override ?? segment.url ?? '').trim();
 				if (trimmedSegmentURL) renditionSegment.url = trimmedSegmentURL;
-				if (overrides && Object.hasOwn(overrides, 'body')) {
-					renditionSegment.body_override = overrides.body ?? '';
-				}
-				if (overrides && Object.hasOwn(overrides, 'title')) {
-					renditionSegment.title_override = overrides.title ?? '';
-				}
-				if (overrides && Object.hasOwn(overrides, 'description')) {
-					renditionSegment.description_override = overrides.description ?? '';
-				}
-				if (overrides && Object.hasOwn(overrides, 'url')) {
-					renditionSegment.url_override = overrides.url ?? '';
-				}
 				return renditionSegment;
 			});
 			renditionSegments.push(...followUpSegments);
@@ -362,7 +359,7 @@ export function buildPublicationPayload(
 				output_profile: outputProfile,
 				format_locked: input.formatLockedByAccount?.[account.id] ?? false,
 				body: first?.body ?? sourceText,
-				title: first?.title ?? title,
+				title: first?.title ?? fallbackTitle,
 				description: first?.description ?? '',
 				settings,
 				media: (first?.media ?? []).map(({ media_id, role }) => ({
@@ -464,6 +461,7 @@ function fallbackOutputProfile(
 	segments: PublicationSegmentInput[]
 ): string {
 	if (mode === 'thread') return `${platform}.thread`;
+	if (platform === 'snapchat') return 'snapchat.story';
 	const media = segments.flatMap((segment) => segment.media);
 	if (platform === 'linkedin' && media.some((item) => item.mimeType.startsWith('application/'))) {
 		return 'linkedin.document';

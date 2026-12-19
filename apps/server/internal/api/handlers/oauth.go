@@ -508,6 +508,14 @@ var providerCatalog = []ProviderInfo{
 		Capabilities:    coreProviderCapabilities,
 	},
 	{
+		Platform:        "snapchat",
+		DisplayName:     "Snapchat",
+		AuthMode:        "oauth",
+		ConnectionModes: []string{"oauth"},
+		Description:     "Connect a Public Profile to post one 9:16 JPEG per Story.",
+		Capabilities:    []string{"Image Stories", "Scheduling"},
+	},
+	{
 		Platform:        "pinterest",
 		DisplayName:     "Pinterest",
 		AuthMode:        "oauth",

@@ -38,6 +38,7 @@ const (
 	ProviderPeerTube       = "peertube"
 	ProviderLemmy          = "lemmy"
 	ProviderPieFed         = "piefed"
+	ProviderSnapchat       = "snapchat"
 	ProviderPinterest      = "pinterest"
 	ProviderTelegram       = "telegram"
 	ProviderThreads        = "threads"
@@ -549,6 +550,9 @@ func buildCatalog() []Capability {
 		defaultQueued(Capability{Provider: ProviderTikTok, Profile: models.ContentProfileShortVideo, Label: "TikTok video", TextLimit: providerlimits.TikTokCaptionMaxUTF16, Media: tiktokVideo, RequiresPublicMedia: true, RequiresAppReview: true, Settings: tiktokSettings(), Notices: tiktokNotices(tiktokVideoNoun)}),
 		defaultQueued(Capability{Provider: ProviderTikTok, Profile: models.ContentProfileCarousel, Label: "TikTok photo post", TextLimit: providerlimits.TikTokPhotoDescriptionMaxUTF16, Media: tiktokPhotos, RequiresPublicMedia: true, RequiresAppReview: true, Settings: tiktokSettings(), Notices: tiktokNotices(tiktokPhotoNoun)}),
 
+		defaultQueued(Capability{Provider: ProviderSnapchat, Profile: models.ContentProfileStory, Label: "Snapchat Story", RequiresAppReview: true, Media: MediaConstraint{
+			MinCount: 1, MaxCount: 1, AllowedMIMEs: []string{"image/jpeg"}, MaxSizeBytes: providerlimits.SnapchatStoryMaxBytes, AspectRatios: []string{"9:16"},
+		}}),
 		defaultQueued(Capability{Provider: ProviderPinterest, Profile: models.ContentProfileImagePost, Label: "Pinterest Pin", TextLimit: 800, Media: pinterestImage, RequiresPublicMedia: true, Settings: pinterestSettings(), RequiresAppReview: true, UnavailableReason: "Pinterest delivery is not enabled until provider access and certification are complete."}),
 		defaultQueued(Capability{Provider: ProviderPinterest, Profile: models.ContentProfileCarousel, Label: "Pinterest multi-image Pin", TextLimit: 800, Media: pinterestCarousel, RequiresPublicMedia: true, Settings: pinterestSettings(), RequiresAppReview: true, UnavailableReason: "Pinterest delivery is not enabled until provider access and certification are complete."}),
 		defaultQueued(Capability{Provider: ProviderPinterest, Profile: models.ContentProfileShortVideo, Label: "Pinterest video Pin", TextLimit: 800, Media: pinterestVideo, Settings: pinterestSettings(), RequiresAppReview: true, UnavailableReason: "Pinterest delivery is not enabled until provider access and certification are complete."}),
@@ -1025,6 +1029,7 @@ var providerDisplayNames = map[string]string{
 	ProviderPeerTube:       "PeerTube",
 	ProviderLemmy:          "Lemmy",
 	ProviderPieFed:         "PieFed",
+	ProviderSnapchat:       "Snapchat",
 	ProviderPinterest:      "Pinterest",
 	ProviderTelegram:       "Telegram",
 	ProviderBluesky:        "Bluesky",
@@ -1626,6 +1631,15 @@ func FindOutput(provider, outputProfile string) (Capability, bool) {
 	return Capability{}, false
 }
 
+// DestinationTitle keeps internal post names out of image-only Stories.
+// Explicit titles still reach validation so unsupported text isn't silently lost.
+func DestinationTitle(provider, postName string, titles ...string) string {
+	if provider == ProviderSnapchat {
+		postName = ""
+	}
+	return textutil.FirstNonEmptyRaw(append(titles, postName)...)
+}
+
 func Validate(provider, profile, body, title, description string, media []MediaItem, settings map[string]any) []ValidationIssue {
 	capability, ok := Find(provider, profile)
 	if !ok {
@@ -1947,6 +1961,9 @@ func ValidateTextContent(capability Capability, body, title, description string,
 	title = textutil.FirstNonEmpty(settingsValue(settings, "title"), title)
 	description = textutil.FirstNonEmpty(description, settingsValue(settings, "description"))
 	issues := []ValidationIssue{}
+	if provider == ProviderSnapchat && strings.TrimSpace(body+title+description) != "" {
+		return []ValidationIssue{validationIssue("text_unsupported", "Remove the text to publish a Snapchat image Story.", provider, profile, "body")}
+	}
 	if provider == ProviderYouTube {
 		if err := providerlimits.ValidateYouTubeTitleCharacters(title); err != nil {
 			issues = append(issues, ValidationIssue{Severity: "error", Code: "title_invalid", Message: err.Error(), Provider: provider, Profile: profile, Field: "title"})
@@ -2830,7 +2847,11 @@ func validateMediaItem(capability Capability, item MediaItem) []ValidationIssue 
 	if capability.Media.MaxDurationSeconds > 0 && item.DurationMS > int64(capability.Media.MaxDurationSeconds)*1000 {
 		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_duration", Message: fmt.Sprintf("Video must be %d seconds or less", capability.Media.MaxDurationSeconds), Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
 	}
-	if len(capability.Media.AspectRatios) > 0 && item.Width > 0 && item.Height > 0 && !ratioAllowed(item.Width, item.Height, capability.Media.AspectRatios) {
+	if capability.Provider == ProviderSnapchat {
+		if !providerlimits.SnapchatStoryDimensions(item.Width, item.Height) {
+			issues = append(issues, ValidationIssue{Severity: "error", Code: "media_aspect", Message: "Use a 9:16 JPEG for a Snapchat Story.", Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
+		}
+	} else if len(capability.Media.AspectRatios) > 0 && item.Width > 0 && item.Height > 0 && !ratioAllowed(item.Width, item.Height, capability.Media.AspectRatios) {
 		issues = append(issues, ValidationIssue{Severity: "warning", Code: "media_aspect", Message: "Media should be vertical or square for this profile", Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
 	}
 	if strings.HasPrefix(item.MimeType, "video/") && videoAspectRatioConstrained(capability.Media) {

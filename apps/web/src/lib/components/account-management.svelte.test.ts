@@ -84,9 +84,22 @@ const links = {
 	pixelfedCallbackHref: '/accounts/pixelfed/callback'
 };
 
-it('starts Google Business OAuth in the selected workspace', async () => {
+it.each([
+	{
+		platform: 'googlebusiness',
+		display_name: 'Google Business',
+		url: 'https://accounts.google.com/o/oauth2/v2/auth?state=test-state'
+	},
+	{
+		platform: 'snapchat',
+		display_name: 'Snapchat',
+		description: 'Connect a Public Profile to post one 9:16 JPEG per Story.',
+		connection_modes: ['oauth'],
+		capabilities: ['Image Stories', 'Scheduling'],
+		url: 'https://accounts.snapchat.com/login/oauth2/authorize?scope=snapchat-profile-api&state=test-state'
+	}
+])('starts $display_name OAuth in the selected workspace', async ({ url, ...provider }) => {
 	const workspace = setupWorkspace();
-	const url = 'https://accounts.google.com/o/oauth2/v2/auth?state=test-state';
 	const get = vi.spyOn(client, 'GET').mockImplementation(async (path) => {
 		const response = new Response();
 		switch (path) {
@@ -96,8 +109,7 @@ it('starts Google Business OAuth in the selected workspace', async () => {
 				return {
 					data: [
 						{
-							platform: 'googlebusiness',
-							display_name: 'Google Business',
+							...provider,
 							auth_mode: 'oauth',
 							configured: true,
 							status: 'available',
@@ -124,18 +136,23 @@ it('starts Google Business OAuth in the selected workspace', async () => {
 	});
 
 	await page
-		.getByTestId('provider-card-googlebusiness')
+		.getByTestId(`provider-card-${provider.platform}`)
 		.getByRole('button', { name: 'Connect', exact: true })
 		.click();
-	const dialog = page.getByRole('dialog', { name: 'Connect Google Business' });
+	const dialog = page.getByRole('dialog', {
+		name: `Connect ${provider.display_name}`
+	});
 	await expect.element(dialog).toBeVisible();
-	await dialog.getByRole('button', { name: 'Continue to Google Business' }).click();
+	if (provider.description) {
+		await expect.element(dialog.getByText(provider.description)).toBeVisible();
+	}
+	await dialog.getByRole('button', { name: `Continue to ${provider.display_name}` }).click();
 
 	expect(get).toHaveBeenCalledWith(
 		'/accounts/{platform}/auth-url',
 		expect.objectContaining({
 			params: {
-				path: { platform: 'googlebusiness' },
+				path: { platform: provider.platform },
 				query: expect.objectContaining({ workspace_id: workspace.id })
 			}
 		})

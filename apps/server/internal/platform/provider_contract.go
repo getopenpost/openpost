@@ -36,6 +36,7 @@ var providerAppContracts = map[string]ProviderAppContract{
 	providerDevNull + ":" + ConnectionModeSSHSignature:     {Provider: providerDevNull, ConnectionMode: ConnectionModeSSHSignature, AdapterBacked: true, BuiltIn: true},
 	providerDiscord + ":" + ConnectionModeWebhook:          {Provider: providerDiscord, ConnectionMode: ConnectionModeWebhook, AdapterBacked: true, BuiltIn: true},
 	providerDiscord + ":" + ConnectionModeBot:              {Provider: providerDiscord, ConnectionMode: ConnectionModeBot, RequiredFields: []string{"client_id", "client_secret", "bot_token", "redirect_uri"}, AdapterBacked: true},
+	providerSnapchat + ":" + ConnectionModeOAuth:           {Provider: providerSnapchat, ConnectionMode: ConnectionModeOAuth, RequiredFields: []string{"client_id", "client_secret", "redirect_uri"}, AdapterBacked: true},
 	providerPinterest + ":" + ConnectionModeOAuth:          {Provider: providerPinterest, ConnectionMode: ConnectionModeOAuth, RequiredFields: []string{"client_id", "client_secret", "redirect_uri"}, AdapterBacked: true},
 	providerTelegram + ":" + ConnectionModeBot:             {Provider: providerTelegram, ConnectionMode: ConnectionModeBot, RequiredFields: []string{"bot_token", "bot_username", "webhook_secret"}},
 	providerX + ":" + ConnectionModeOAuth:                  {Provider: providerX, ConnectionMode: ConnectionModeOAuth, RequiredFields: []string{"client_id|oauth2_client_id"}, AdapterBacked: true},
@@ -68,6 +69,10 @@ func IsManagedProviderApp(provider, connectionMode string) bool {
 	if !ok {
 		return false
 	}
+	// Snapchat approval belongs to the operator's app configuration.
+	if contract.Provider == providerSnapchat {
+		return false
+	}
 	return !contract.BuiltIn || IsInstanceScopedProvider(contract.Provider)
 }
 
@@ -76,6 +81,9 @@ func ValidateAppConfig(app AppConfig) error {
 	contract, ok := ApplicationContract(app.Provider, app.ConnectionMode)
 	if !ok {
 		return fmt.Errorf("unsupported provider app: %s (%s)", app.Provider, app.ConnectionMode)
+	}
+	if app.Provider == providerSnapchat && !app.SnapchatPublicProfileApproved {
+		return fmt.Errorf("snapchat requires an allowlisted Public Profile API app")
 	}
 	values := map[string]string{
 		"client_id":        app.ClientID,

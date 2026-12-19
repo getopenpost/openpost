@@ -634,6 +634,9 @@ func defaultProviderAppConfig(cfg *Config, apps []platform.AppConfig) []platform
 	out := make([]platform.AppConfig, 0, len(apps))
 	for _, app := range apps {
 		app = platform.NormalizeAppConfig(app)
+		if app.Provider == "snapchat" && (cfg.Edition != EditionSelfHost || !app.SnapchatPublicProfileApproved) {
+			continue
+		}
 		if app.RedirectURI == "" && (app.Provider != "discord" || app.ConnectionMode != platform.ConnectionModeWebhook) {
 			app.RedirectURI = providerRedirectURI(cfg, app.Provider)
 		}
@@ -651,6 +654,7 @@ func providerRedirectURI(cfg *Config, provider string) string {
 		"instagram":      oauthRedirectFromFrontend("", "", cfg.FrontendURL, "/api/v1/accounts/instagram/callback"),
 		"mastodon":       cfg.MastodonRedirectURI,
 		"pixelfed":       cfg.MastodonRedirectURI,
+		"snapchat":       oauthRedirectFromFrontend("", "", cfg.FrontendURL, "/api/v1/accounts/snapchat/callback"),
 		"pinterest":      oauthRedirectFromFrontend("", "", cfg.FrontendURL, "/api/v1/accounts/pinterest/callback"),
 		"linkedin":       cfg.LinkedInRedirectURI,
 		"threads":        cfg.ThreadsRedirectURI,

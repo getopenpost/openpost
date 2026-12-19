@@ -6,7 +6,7 @@
 	import Disclosure from '#lib/components/disclosure.svelte';
 	import VoicePublishedExamples from './voice-published-examples.svelte';
 	import { getPlatformName } from '#lib/utils.ts';
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { voiceProfileQueryKeys, type VoiceProfile } from '@openpost/query-catalog';
 	import { client } from '#lib/api/client.ts';
 	import {
@@ -37,6 +37,11 @@
 	} = $props();
 
 	const initial = untrack(() => profile);
+	let current = initial;
+	let destroyed = false;
+	onDestroy(() => {
+		destroyed = true;
+	});
 	let name = $state(initial?.name ?? '');
 	let identity = $state(initial?.definition.identity_summary ?? '');
 	let language = $state(initial?.definition.preferred_language ?? '');
@@ -79,7 +84,7 @@
 		if (!canEdit || !name.trim() || busy || invalid) return;
 		const workspace = workspaceId;
 		const session = captureQueryMutationSession();
-		const current = initial;
+		let saved: VoiceProfile | undefined;
 		busy = true;
 		error = '';
 		const definition = {
@@ -121,7 +126,7 @@
 			if (result.error || !result.data) {
 				throw { detail: result.error?.detail, status: result.response.status };
 			}
-			let saved = result.data;
+			saved = result.data;
 			if (makeDefault && !saved.is_default) {
 				const updated = await client.POST('/voice-profiles/{id}/default', {
 					params: { path: { id: saved.id } },
@@ -138,10 +143,15 @@
 				saved = updated.data;
 			}
 			await queryClient.invalidateQueries({ queryKey: voiceProfileQueryKeys.list(workspace) });
-			if (workspace !== workspaceId) return;
+			if (destroyed || workspace !== workspaceId) return;
 			showToast(m.ideate_voice_saved(), 'success');
 			onSaved(saved);
 		} catch (cause) {
+			// The profile write can succeed even when making it the default fails.
+			if (saved) {
+				current = saved;
+				await queryClient.invalidateQueries({ queryKey: voiceProfileQueryKeys.list(workspace) });
+			}
 			if (workspace === workspaceId) error = toUserMessage(cause, m.ideate_voice_save_failed());
 		} finally {
 			if (workspace === workspaceId) busy = false;

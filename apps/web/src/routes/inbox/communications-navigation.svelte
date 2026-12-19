@@ -5,7 +5,7 @@
 	import { inboxUnreadQueryOptions } from '#lib/query/inbox.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 
-	type InboxTab = 'all' | 'comments' | 'messages' | 'reviews';
+	type InboxTab = 'all' | 'comments' | 'mentions' | 'messages' | 'reviews';
 
 	interface Props {
 		active: InboxTab;
@@ -30,6 +30,7 @@
 			href: '/inbox/engagement?kind=comment',
 			label: m.common_comments
 		},
+		{ id: 'mentions', href: '/inbox/engagement?kind=mention', label: m.common_mentions },
 		{ id: 'messages', href: '/inbox/messages', label: m.common_messages },
 		{
 			id: 'reviews',

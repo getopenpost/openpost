@@ -106,10 +106,14 @@
 		archived,
 		unreadOnly
 	} = $derived(filters);
-	const kindFilter = $derived.by((): 'comment' | 'review' | undefined => {
-		const kind = page.url.searchParams.get('kind');
-		return kind === 'comment' || kind === 'review' ? kind : undefined;
-	});
+	const feeds = [
+		{ kind: 'comment', id: 'comments', emptyTitle: m.engagement_comments_empty_title },
+		{ kind: 'mention', id: 'mentions', emptyTitle: m.inbox_mentions_empty_title },
+		{ kind: 'review', id: 'reviews', emptyTitle: m.engagement_reviews_empty_title }
+	] as const;
+	const feed = $derived(feeds.find(({ kind }) => kind === page.url.searchParams.get('kind')));
+	const kindFilter = $derived(feed?.kind);
+	const includesComments = $derived(!kindFilter || kindFilter === 'comment');
 	let searchQuery = $state('');
 	let selectedPublication = $state.raw<Publication | null>(null);
 	let publicationQuerySearch = $state('');
@@ -129,7 +133,7 @@
 	const sentReplies = new SvelteMap<string, string>();
 
 	let selectedLabel = $state<CommentTriageFilter>();
-	const triageFilter = $derived(kindFilter === 'review' ? undefined : selectedLabel);
+	const triageFilter = $derived(includesComments ? selectedLabel : undefined);
 	const engagementFilters = $derived({
 		triageFilter,
 		...filters,
@@ -226,9 +230,7 @@
 		syncStates.filter(
 			(state) =>
 				!['ok', 'pending', 'unsupported'].includes(state.status) &&
-				(!kindFilter ||
-					!state.feed ||
-					state.feed === (kindFilter === 'comment' ? 'comments' : 'reviews')) &&
+				(!feed || (state.feed || 'comments') === feed.id) &&
 				(!platformFilter || state.platform === platformFilter) &&
 				(!accountFilter || state.social_account_id === accountFilter)
 		)
@@ -269,13 +271,7 @@
 		);
 	});
 	const matchingTotal = $derived(engagementQuery.data?.pages[0]?.total ?? 0);
-	const emptyTitle = $derived(
-		kindFilter === 'review'
-			? m.engagement_reviews_empty_title()
-			: kindFilter === 'comment'
-				? m.engagement_comments_empty_title()
-				: m.engagement_empty_title()
-	);
+	const emptyTitle = $derived(feed?.emptyTitle() ?? m.engagement_empty_title());
 	// A feature the owner turned off is a choice, not a collection problem; the
 	// empty state already explains how to turn it on.
 	const collectionIssues = $derived<CollectionIssue[]>(
@@ -1097,7 +1093,7 @@
 			{filters}
 			onchange={changeFilters}
 			followUp={{ active: followUpOnly, onchange: selectView }}
-			active={kindFilter === 'comment' ? 'comments' : kindFilter === 'review' ? 'reviews' : 'all'}
+			active={feed?.id ?? 'all'}
 			postFiltered={Boolean(publicationFilter)}
 			labelFiltered={Boolean(triageFilter)}
 		>
@@ -1126,7 +1122,7 @@
 					onRetry={() => void publicationQuery.refetch()}
 				/>
 			</div>
-			{#if kindFilter !== 'review' && (triageEnabled || triageFilter)}
+			{#if includesComments && (triageEnabled || triageFilter)}
 				<CommentLabelFilter value={triageFilter} onchange={(filter) => (selectedLabel = filter)} />
 			{/if}
 		</InboxToolbar>

@@ -78,12 +78,21 @@ func (s *Service) persistAccountActivity(ctx context.Context, tx bun.Tx, account
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	item := engagementItemFromComment(models.Rendition{}, account, existing, remote.Comment, s.now())
+	now := s.now()
+	var item models.EngagementItem
+	if remote.Kind == "mention" && existing.RenditionID != "" {
+		// Notifications identify mentions but omit thread parents, moderation
+		// state and media. The post's comment sync owns those richer details.
+		item = existing
+		item.LastSeenAt, item.UpdatedAt = now, now
+	} else {
+		item = engagementItemFromComment(models.Rendition{}, account, existing, remote.Comment, now)
+	}
 	item.Kind = remote.Kind
 	if remote.Kind == "review" {
 		item.CanDelete, item.CanHide, item.CanLike, item.CanUnlike = false, false, false, false
 	}
-	item.SubjectJSON, item.ReviewReplyCheckAt, err = normalizedActivitySubject(remote, existing, s.now())
+	item.SubjectJSON, item.ReviewReplyCheckAt, err = normalizedActivitySubject(remote, existing, now)
 	if err != nil {
 		return err
 	}

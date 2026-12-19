@@ -24,7 +24,7 @@ func (t *ThreadsAdapter) ListAccountActivity(ctx context.Context, token, _ strin
 	}
 	data, err := doMetaRequest(ctx, http.MethodGet, "https://graph.threads.net/v1.0/me/mentions?"+query.Encode(), nil, bearerHeaders(token))
 	if err != nil {
-		return AccountActivityPage{}, err
+		return AccountActivityPage{}, metaCommentReadError(err)
 	}
 	var response struct {
 		Data   []struct{ ID, Text, Username, Timestamp, Permalink string } `json:"data"`

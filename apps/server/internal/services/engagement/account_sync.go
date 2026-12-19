@@ -81,7 +81,7 @@ func (s *Service) refreshAccountActivity(ctx context.Context, workspaceID string
 			continue
 		}
 		for _, support := range adapter.AccountActivitySupport() {
-			state, err := s.prepareActivityState(ctx, account, support)
+			state, err := s.prepareActivityState(ctx, account, support, force)
 			if errors.Is(err, errActivityInactive) {
 				continue
 			}
@@ -147,7 +147,7 @@ func (s *Service) loadActivityAuthority(ctx context.Context, db bun.IDB, account
 	return authority, nil
 }
 
-func (s *Service) prepareActivityState(ctx context.Context, account models.SocialAccount, support platform.AccountActivitySupport) (models.EngagementAccountSyncState, error) {
+func (s *Service) prepareActivityState(ctx context.Context, account models.SocialAccount, support platform.AccountActivitySupport, force bool) (models.EngagementAccountSyncState, error) {
 	var state models.EngagementAccountSyncState
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if err := organizationguard.LockWorkspace(ctx, tx, account.WorkspaceID); err != nil {
@@ -161,7 +161,7 @@ func (s *Service) prepareActivityState(ctx context.Context, account models.Socia
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		if state.Generation == "" || state.GrantID != authority.Account.OAuthGrantID || !state.GrantConsentedAt.Equal(authority.GrantConsentedAt) || !state.FeatureDecidedAt.Equal(authority.FeatureDecidedAt) || state.Status == "disabled" {
+		if activityGrantChanged(state, authority) {
 			state.Generation = uuid.NewString()
 			state.Cursor, state.CycleStartedAt, state.PendingWatermark = "", time.Time{}, time.Time{}
 			state.NextSyncAt = time.Time{}
@@ -170,7 +170,9 @@ func (s *Service) prepareActivityState(ctx context.Context, account models.Socia
 		state.SocialAccountID, state.WorkspaceID, state.Platform, state.Feed = account.ID, account.WorkspaceID, account.Platform, support.Feed
 		state.GrantID, state.GrantConsentedAt, state.FeatureDecidedAt = authority.Account.OAuthGrantID, authority.GrantConsentedAt, authority.FeatureDecidedAt
 		hasScopes := support.HasRequiredScopes(authority.Account.GrantedScopes)
-		if state.Status == "permission_required" && hasScopes {
+		// A provider can reject a token even when our stored grant lists the scope.
+		// Keep that recovery visible until a reconnect, manual refresh or retry.
+		if state.Status == "permission_required" && hasScopes && (state.ErrorCode == "missing_scope" || force || !state.NextSyncAt.After(s.now())) {
 			state.Status, state.ErrorCode, state.ErrorMessage = "pending", "", ""
 			state.NextSyncAt = time.Time{}
 		}
@@ -185,6 +187,14 @@ func (s *Service) prepareActivityState(ctx context.Context, account models.Socia
 		return err
 	})
 	return state, err
+}
+
+func activityGrantChanged(state models.EngagementAccountSyncState, authority activityAuthority) bool {
+	return state.Generation == "" ||
+		state.GrantID != authority.Account.OAuthGrantID ||
+		!state.GrantConsentedAt.Equal(authority.GrantConsentedAt) ||
+		!state.FeatureDecidedAt.Equal(authority.FeatureDecidedAt) ||
+		state.Status == "disabled"
 }
 
 func (s *Service) syncAccountActivity(ctx context.Context, input accountActivityJob) error {
@@ -293,7 +303,7 @@ func (s *Service) recordActivityFailure(ctx context.Context, state models.Engage
 	if errors.As(failure, &provider) {
 		switch provider.StatusCode {
 		case http.StatusUnauthorized, http.StatusForbidden:
-			status, code, message = "permission_required", "missing_scope", "Reconnect this account and grant access to this activity feed."
+			status, code, message = "permission_required", "authentication", "Reconnect this account and grant access to this activity feed."
 		case 429:
 			status, code, message = "rate_limited", "provider_rate_limit", "Activity collection is rate limited. Try again later."
 		}

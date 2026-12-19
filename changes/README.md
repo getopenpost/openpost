@@ -60,3 +60,17 @@ the width to 960 pixels and enforces a duration of 5 to 10 seconds.
 
 Paste the printed link at the end of the bullet. The site embeds the loop
 below the text. GitHub and feed readers keep a link you can also share.
+
+## Discord announcements
+
+The release workflow turns each demo link into a ▶️ and posts the MP4 below
+the announcement. The first sentence of the bullet becomes the caption.
+To give a clip a shorter description, add its filename without `.mp4` as a
+key in `config/changelog-captions.json`. Describe what someone can do.
+
+If delivery stops, check the channel and the message IDs in the workflow
+summary before sending anything else. Run **Announce Release** with the
+published tag and the original Discord message ID. Use `edit` to refresh
+only the notes, `clip` with a single missing filename stem to send that
+video, or `edit-and-clips` if no clips have been sent yet. Use `publish`
+only when there is no announcement.

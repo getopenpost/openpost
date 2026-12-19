@@ -98,6 +98,7 @@ test("links unchanged CLI/MCP and package versions, and rejects incomplete recov
   const notes = await reusedDownloads(options, deps);
   expect(verified).toHaveLength(assets.length);
   expect(new Set(verified)).toEqual(new Set(assets.map((asset) => asset.name)));
+  expect(notes).toContain("### Unchanged downloads\n\n- CLI");
   expect(notes).toContain("v1.0.0 downloads");
   expect(notes).toContain("wrapper pins v1.0.0");
   expect(notes).toContain("sdk/v/0.1.0");

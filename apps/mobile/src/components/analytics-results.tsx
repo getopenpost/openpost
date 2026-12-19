@@ -162,8 +162,8 @@ export function AnalyticsCoverage({ overview }: { overview: AnalyticsOverview })
         or completed reads.
       </BodyText>
       <BodyText>
-        OpenPost uses impressions when available, otherwise views. YouTube counts video views and
-        excludes thumbnail and ad impressions.
+        OpenPost uses impressions when available, otherwise views. YouTube video views appear only
+        in individual results.
       </BodyText>
       <BodyText>
         Visibility measured for {overview.summary.visibility?.measured ?? 0} of{" "}
@@ -176,7 +176,10 @@ export function AnalyticsCoverage({ overview }: { overview: AnalyticsOverview })
         </BodyText>
       ))}
       {(overview.performance ?? [])
-        .filter((account) => account.visibility.measured < account.published)
+        .filter(
+          (account) =>
+            account.platform !== "youtube" && account.visibility.measured < account.published,
+        )
         .map((account) => (
           <BodyText key={account.account_id}>
             {platformLabel(account.platform)} · {account.username}:{" "}

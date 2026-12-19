@@ -312,16 +312,21 @@
 			}
 		];
 	});
-	const networkCount = $derived(
-		new Set((overview?.performance ?? []).map((item) => item.platform)).size
+	const comparedAccounts = $derived(
+		(overview?.performance ?? []).filter((item) => item.platform !== 'youtube')
 	);
+	const missingVisibility = $derived(
+		comparedAccounts.filter((item) => item.visibility.measured < item.published)
+	);
+	const hasYouTube = $derived(overview?.performance?.some((item) => item.platform === 'youtube'));
+	const networkCount = $derived(new Set(comparedAccounts.map((item) => item.platform)).size);
 	/**
 	 * The network that led the selected metric, summed from Account performance
 	 * so it agrees with the table's leader, when two or more networks were measured.
 	 */
 	const leaderSentence = $derived.by(() => {
 		const totals = new Map<string, number>();
-		for (const item of overview?.performance ?? []) {
+		for (const item of comparedAccounts) {
 			const value =
 				chartMetric === 'visibility'
 					? item.visibility.measured > 0
@@ -1114,9 +1119,9 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 								})}
 							</p>
 						{/if}
-						{#if (overview?.performance?.filter((item) => item.visibility.measured < item.published) ?? []).length > 0}
+						{#if missingVisibility.length}
 							<ul class="space-y-1.5">
-								{#each overview?.performance?.filter((item) => item.visibility.measured < item.published) ?? [] as account (account.account_id)}
+								{#each missingVisibility as account (account.account_id)}
 									<li class="flex items-center justify-between gap-2">
 										<span class="min-w-0 truncate">
 											<bdi>{formatSocialAccountLabel(account.username, account.platform)}</bdi>:
@@ -1258,6 +1263,9 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 			{/if}
 
 			<div class="space-y-1" data-testid="analytics-summary">
+				{#if hasYouTube}
+					<p class="text-sm text-foreground">{m.analytics_youtube_separate()}</p>
+				{/if}
 				{#if leaderSentence}
 					<p class="text-sm text-foreground" data-testid="analytics-leader">{leaderSentence}</p>
 				{/if}

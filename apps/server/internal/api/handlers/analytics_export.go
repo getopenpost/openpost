@@ -240,7 +240,8 @@ func analyticsExportWorkbook(dataset analyticsservice.ExportDataset) ([]byte, er
 		{"Empty cells mean a missing measurement or a metric that cannot be aggregated. They are not zero."},
 		{"Publish times and day, week and month groups use the selected timezone."},
 		{"Daily trends use UTC calendar days, as the Analytics charts do."},
-		{"Grouped reports sum lifetime counters; averages and reporting-period measurements remain in Posts."},
+		{"Grouped reports sum lifetime counters. Averages and reporting-period measurements remain in Posts."},
+		{"YouTube figures appear in Posts and Accounts only. OpenPost excludes them from totals, trends and rankings."},
 		{"Post values retain stored integer units, including milliseconds and basis points."},
 	}
 	for index, row := range rows {

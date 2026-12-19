@@ -4,6 +4,94 @@ import { randomUUID } from "node:crypto";
 import { authenticatePage, createPublication, createWorkspace, registerUser } from "./helpers";
 import { execute } from "./database";
 
+for (const disable of [false, true]) {
+  const title = disable
+    ? "disabling a custom domain keeps the new link on the displayed domain"
+    : "switching to a managed domain ignores the hidden custom ending";
+  test(title, async ({ page, request }) => {
+    const { token } = await registerUser(request, `domain-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, token, "Link studio");
+    const path = "/api/v1/workspaces/" + workspace.id + "/links";
+    const custom = {
+      id: randomUUID(),
+      hostname: "go.studio.example",
+      status: "active",
+      shared: false,
+    };
+    await page.route(path + "/domains", async (route) => {
+      expect(route.request().postDataJSON()).toEqual({
+        action: "disable",
+        hostname: custom.hostname,
+      });
+      custom.status = "disabled";
+      await route.fulfill({ json: custom });
+    });
+    await page.route(
+      (url) => url.pathname === path,
+      async (route) => {
+        if (route.request().method() !== "GET") return route.continue();
+        const response = await route.fetch();
+        const library = await response.json();
+        library.domains.push(custom);
+        return route.fulfill({ response, json: library });
+      },
+    );
+    await authenticatePage(page, token);
+    await page.goto("/analytics/links");
+    await page.getByRole("button", { name: "New link", exact: true }).first().click();
+    await page.locator("#link-destination").fill("https://studio.example.com/prints");
+    const domain = page.locator("#link-domain");
+    await domain.click();
+    await page.getByRole("option", { name: "go.studio.example" }).click();
+    await page.locator("#link-slug").fill("two words");
+    await expect(page.locator("#link-slug")).toHaveAttribute("aria-invalid", "true");
+    if (disable) {
+      await page.getByRole("button", { name: "Link domains", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Link domains" });
+      await dialog.getByRole("button", { name: "Actions for " + custom.hostname }).click();
+      await page.getByRole("menuitem", { name: "Disable", exact: true }).click();
+      await page.getByRole("button", { name: "Disable", exact: true }).click();
+      await expect(dialog.getByText("Disabled", { exact: true })).toBeVisible();
+      await dialog.getByRole("button", { name: "Done" }).click();
+      await expect(
+        page.getByRole("dialog", { name: "New link" }).getByText("go.example.net", { exact: true }),
+      ).toBeVisible();
+    } else {
+      await domain.click();
+      await page.getByRole("option", { name: "go.example.net" }).click();
+    }
+    await expect(page.locator("#link-slug")).toHaveCount(0);
+    const sent = page.waitForRequest(
+      (r) => new URL(r.url()).pathname === path && r.method() === "POST",
+    );
+    await page.getByRole("button", { name: "Create link", exact: true }).click();
+    expect((await sent).postDataJSON().links[0].domain).toBe("go.example.net");
+    await expect(page.locator("#link-destination")).toHaveCount(0);
+    await expect(page.getByTestId("link-library")).toContainText("go.example.net");
+  });
+}
+
+test("tracking fields scroll clear of the create button", async ({ page, request }) => {
+  const { token } = await registerUser(request, `small-link-${randomUUID()}@example.com`);
+  await createWorkspace(request, token, "Link studio");
+  await authenticatePage(page, token);
+  await page.setViewportSize({ width: 800, height: 720 });
+  await page.goto("/analytics/links");
+  await page.getByRole("button", { name: "New link", exact: true }).first().click();
+  await page.locator("#link-destination").fill("https://acorn.example/spring");
+  await page.getByText("Tracking (UTM)", { exact: true }).click();
+  await page.locator("#link-utm-source").fill("newsletter");
+  const preview = page.getByText("https://acorn.example/spring?utm_source=newsletter", {
+    exact: true,
+  });
+  await preview.scrollIntoViewIfNeeded();
+  await expect(preview).toBeInViewport({ ratio: 1 });
+  const create = page.getByRole("button", { name: "Create link", exact: true });
+  const button = await create.boundingBox();
+  const url = await preview.boundingBox();
+  expect(url!.y + url!.height).toBeLessThanOrEqual(button!.y);
+});
+
 test("create a short link, inspect its results and open a historical post", async ({
   page,
   request,

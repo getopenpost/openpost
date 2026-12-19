@@ -228,6 +228,56 @@ it.each(['tiktok', 'facebook', 'threads', 'slack', 'whatsapp'])(
 	}
 );
 
+it('keeps the Telegram code private while the bot confirms a managed channel', async () => {
+	await page.viewport(320, 568);
+	try {
+		const telegram = {
+			bot_username: 'LateScheduleBot',
+			code: 'ZRN-DEMO42',
+			state: 'claim-state',
+			expires_at: new Date(Date.now() + 900000).toISOString()
+		};
+		const post = vi
+			.spyOn(client, 'POST')
+			.mockResolvedValueOnce({ data: { auth_url: '', telegram }, response: new Response() })
+			.mockResolvedValueOnce({
+				error: { code: 'zernio_pending' },
+				response: new Response(null, { status: 409 })
+			})
+			.mockResolvedValueOnce({
+				data: { workspace_id: 'workspace-google-business', account_ids: ['channel'] },
+				response: new Response()
+			});
+		const { onContinue, onConnected } = await openNetwork({
+			platform: 'telegram',
+			managed: true,
+			authMode: 'zernio'
+		});
+		const dialog = page.getByRole('dialog', { name: 'Connect Telegram' });
+		await expect.element(dialog.getByText(telegram.code)).toBeVisible();
+		expect(dialog.getByRole('link').element().getAttribute('href')).toBe(
+			'https://t.me/LateScheduleBot'
+		);
+		const check = dialog.getByRole('button', { name: 'Check connection' });
+		await check.click();
+		await expect.element(dialog.getByText(/still waiting/i)).toBeVisible();
+		expect(onConnected).not.toHaveBeenCalled();
+		const panel = dialog.element();
+		expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
+		await check.click();
+		await expect.poll(() => onConnected.mock.calls).toEqual([[['channel']]]);
+		expect(post).toHaveBeenLastCalledWith('/accounts/zernio/complete', {
+			body: { state: telegram.state },
+			cache: 'no-store'
+		});
+		expect(JSON.stringify(post.mock.calls)).not.toContain(telegram.code);
+		expect(onContinue).not.toHaveBeenCalled();
+		await expect.element(dialog).not.toBeInTheDocument();
+	} finally {
+		await page.viewport(1280, 800);
+	}
+});
+
 it.each(['Instagram', 'Facebook'])('connects managed Instagram with %s Login', async (network) => {
 	const post = vi.spyOn(client, 'POST').mockResolvedValue({
 		data: { auth_url: 'https://login.example/sign-in' },

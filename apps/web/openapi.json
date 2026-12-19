@@ -25144,6 +25144,29 @@
 				],
 				"type": "object"
 			},
+			"TelegramChallenge": {
+				"additionalProperties": false,
+				"properties": {
+					"bot_username": {
+						"type": "string"
+					},
+					"code": {
+						"description": "Single-use secret to send privately to the bot. Do not log or store it.",
+						"type": "string"
+					},
+					"expires_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"state": {
+						"description": "Return this value to the completion endpoint in the same browser session.",
+						"format": "uuid",
+						"type": "string"
+					}
+				},
+				"required": ["code", "bot_username", "expires_at", "state"],
+				"type": "object"
+			},
 			"Template": {
 				"additionalProperties": false,
 				"properties": {
@@ -30611,7 +30634,11 @@
 						"type": "string"
 					},
 					"auth_url": {
+						"description": "Open this URL to sign in. Empty for Telegram, which uses a one-time code instead.",
 						"type": "string"
+					},
+					"telegram": {
+						"$ref": "#/components/schemas/TelegramChallenge"
 					}
 				},
 				"required": ["auth_url"],

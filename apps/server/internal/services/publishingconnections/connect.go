@@ -87,38 +87,67 @@ func callbackURL(base, state string) (string, error) {
 	return u.String(), nil
 }
 
-func validLaunch(remote zernio.Connection, network, profile, key string) bool {
-	return remote.Platform == network && remote.ProfileID == profile && remote.ID != "" && remote.Status == "awaiting_authorization" &&
-		remote.AuthURL != "" && !strings.Contains(remote.AuthURL, key) && !strings.Contains(remote.ID, key)
+type Launch struct {
+	AuthURL  string             `json:"auth_url" doc:"Open this URL to sign in. Empty for Telegram, which uses a one-time code instead."`
+	Telegram *TelegramChallenge `json:"telegram,omitempty"`
 }
 
-func (s Service) Start(ctx context.Context, actor workspaceaccess.ActorFacts, workspace, network, method, base string) (string, error) {
+type TelegramChallenge struct {
+	Code        string    `json:"code" doc:"Single-use secret to send privately to the bot. Do not log or store it."`
+	BotUsername string    `json:"bot_username"`
+	ExpiresAt   time.Time `json:"expires_at"`
+	State       string    `json:"state" format:"uuid" doc:"Return this value to the completion endpoint in the same browser session."`
+}
+
+func validLaunch(remote zernio.Connection, network, profile, key string) bool {
+	if remote.Platform != network || remote.ProfileID != profile || remote.ID == "" ||
+		remote.Status != "awaiting_authorization" || strings.Contains(remote.ID, key) {
+		return false
+	}
+	if network == "telegram" {
+		return remote.AuthURL == "" && remote.AccessCode != nil && !remote.ExpiresAt.IsZero() &&
+			!strings.Contains(remote.AccessCode.Code, key) && !strings.Contains(remote.AccessCode.BotUsername, key)
+	}
+	return remote.AccessCode == nil && remote.AuthURL != "" && !strings.Contains(remote.AuthURL, key)
+}
+
+func loginRedirect(network, method, base, state string) (string, error) {
 	if method != "" && (network != "instagram" || (method != "instagram_login" && method != "facebook_login")) {
 		return "", ErrSelection
 	}
+	if network == "telegram" {
+		return "", nil
+	}
+	return callbackURL(base, state)
+}
+
+func (s Service) Start(ctx context.Context, actor workspaceaccess.ActorFacts, workspace, network, method, base string) (Launch, error) {
 	state := uuid.NewString()
-	redirect, err := callbackURL(base, state)
+	redirect, err := loginRedirect(network, method, base, state)
 	if err != nil {
-		return "", err
+		return Launch{}, err
 	}
 	c, key, err := s.loginKey(ctx, actor, workspace, network, true)
 	if err != nil {
-		return "", err
+		return Launch{}, err
 	}
 	remote, err := s.Client.StartConnection(ctx, key, zernio.ConnectionInput{Platform: network, ProfileID: c.ProfileID, LoginMethod: method, RedirectURL: redirect})
 	if err != nil {
-		return "", s.providerError(ctx, c, key, err)
+		return Launch{}, s.providerError(ctx, c, key, err)
 	}
 	if !validLaunch(remote, network, c.ProfileID, key) {
-		return "", ErrDiscovery
+		return Launch{}, ErrDiscovery
 	}
 	now := time.Now().UTC()
 	expires := now.Add(30 * time.Minute)
+	if network == "telegram" {
+		expires = now.Add(15 * time.Minute)
+	}
 	if !remote.ExpiresAt.IsZero() && remote.ExpiresAt.Before(expires) {
 		expires = remote.ExpiresAt
 	}
 	if !expires.After(now) {
-		return "", ErrState
+		return Launch{}, ErrState
 	}
 	payload, _ := json.Marshal(login{Workspace: workspace, Binding: c.ID, Profile: c.ProfileID, Network: network, RemoteID: remote.ID, Generation: c.Generation})
 	pending := models.AuthChallenge{ID: challengeID(actor, state), UserID: actor.UserID, Type: challengeType, ExpiresAt: expires, CreatedAt: now, Payload: string(payload)}
@@ -133,9 +162,14 @@ func (s Service) Start(ctx context.Context, actor workspaceaccess.ActorFacts, wo
 		return err
 	})
 	if err != nil {
-		return "", err
+		return Launch{}, err
 	}
-	return remote.AuthURL, nil
+	if code := remote.AccessCode; code != nil {
+		return Launch{Telegram: &TelegramChallenge{
+			Code: code.Code, BotUsername: code.BotUsername, State: state, ExpiresAt: expires,
+		}}, nil
+	}
+	return Launch{AuthURL: remote.AuthURL}, nil
 }
 
 func (s Service) pending(ctx context.Context, actor workspaceaccess.ActorFacts, state string) (login, error) {

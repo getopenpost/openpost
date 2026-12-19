@@ -53,6 +53,75 @@ async function record(page: Page, action: () => Promise<void>) {
   }
 }
 
+test("telegram-connection", async ({ page, request }) => {
+  const { token } = await registerUser(request, "lina@studio.example");
+  const workspace = await createWorkspace(request, token, "Studio");
+  await authenticatePage(page, token);
+  const account = {
+    id: randomUUID(),
+    workspace_id: workspace.id,
+    platform: "telegram",
+    account_username: "studio_updates",
+    is_active: true,
+    publishing_backend: "zernio",
+    zernio_managed: true,
+    capability_checked_at: new Date().toISOString(),
+  };
+  let confirmed = false;
+  const state = randomUUID();
+  await page.route("**/api/v1/accounts/providers?**", (route) =>
+    route.fulfill({
+      json: ["telegram", "googlebusiness", "pinterest"].map((platform) => ({
+        platform,
+        auth_mode: "zernio",
+        status: "available",
+        configured: true,
+        readiness: { state: "healthy", connectable: true },
+        zernio_available: true,
+        zernio_managed: true,
+      })),
+    }),
+  );
+  await page.route("**/api/v1/accounts?**", (route) =>
+    route.fulfill({ json: confirmed ? [account] : [] }),
+  );
+  await page.route("**/api/v1/accounts/zernio/connect", (route) =>
+    route.fulfill({
+      json: {
+        auth_url: "",
+        telegram: {
+          state,
+          bot_username: "LateScheduleBot",
+          code: "ZRN-DEMO42",
+          expires_at: new Date(Date.now() + 900000).toISOString(),
+        },
+      },
+    }),
+  );
+  await page.route("**/api/v1/accounts/zernio/complete", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ state });
+    confirmed = true;
+    return route.fulfill({ json: { workspace_id: workspace.id, account_ids: [account.id] } });
+  });
+  await page.goto("/accounts");
+  const connect = page
+    .getByTestId("provider-card-telegram")
+    .getByRole("button", { name: "Connect", exact: true });
+  await expect(connect).toBeVisible();
+  await record(page, async () => {
+    await connect.click();
+    const dialog = page.getByRole("dialog", { name: "Connect Telegram" });
+    await expect(dialog.getByText("ZRN-DEMO42")).toBeVisible();
+    await page.waitForTimeout(2100);
+    await dialog.getByRole("button", { name: "Copy", exact: true }).click();
+    await page.waitForTimeout(2500);
+    await dialog.getByRole("button", { name: "Check connection" }).click();
+    await expect(dialog).toBeHidden();
+  });
+  await expect(page.getByText(/studio_updates/).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reconnect account" })).toHaveCount(0);
+});
+
 // Use a local draft and sample provider capabilities. No OAuth or provider writes.
 async function openVideoSettings(
   page: Page,

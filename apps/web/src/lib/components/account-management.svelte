@@ -28,6 +28,7 @@
 	import AccountSlackDialog from './account-slack-dialog.svelte';
 	import FediverseConnectDialog from '#lib/components/fediverse-connect-dialog.svelte';
 	import TelegramConnectionDialog from '#lib/components/telegram-connection-dialog.svelte';
+	import TelegramCodeDialog from '#lib/components/telegram-code-dialog.svelte';
 	import AppToast from '#lib/components/app-toast.svelte';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import Disclosure from '#lib/components/disclosure.svelte';
@@ -245,6 +246,10 @@
 	let devnullError = $state('');
 	let discordModalOpen = $state(false);
 	let telegramModalOpen = $state(false);
+	let telegramLogin = $state.raw<{
+		request: ConnectionRequest;
+		challenge: components['schemas']['TelegramChallenge'];
+	} | null>(null);
 	let discordWebhookUrl = $state('');
 	let discordLoading = $state(false);
 	let discordError = $state('');
@@ -868,6 +873,7 @@
 			blueskyError = '';
 			discordModalOpen = false;
 			telegramModalOpen = false;
+			telegramLogin = null;
 			discordLoading = false;
 			discordError = '';
 			compatModalOpen = false;
@@ -1477,6 +1483,10 @@
 			});
 			if (!isCurrentConnectionRequest(request) || $auth.sessionExpired || !canConnectWorkspace)
 				return;
+			if (!error && provider.platform === 'telegram' && data?.telegram) {
+				telegramLogin = { request, challenge: data.telegram };
+				return;
+			}
 			if (error || !data?.auth_url || new URL(data.auth_url).protocol !== 'https:') {
 				throw new Error();
 			}
@@ -2215,7 +2225,16 @@
 	onErrorDismiss={() => (devnullError = '')}
 />
 
-{#if telegramModalOpen && selectedWorkspaceId}
+{#if telegramLogin && canConnectWorkspace && isCurrentConnectionRequest(telegramLogin.request) && !$auth.sessionExpired}
+	{@const login = telegramLogin}
+	<TelegramCodeDialog
+		challenge={login.challenge}
+		workspaceID={login.request.workspaceID}
+		onClose={() => (telegramLogin = null)}
+		onConnected={(connection) =>
+			finishConnection(login.request, connection, () => (telegramLogin = null))}
+	/>
+{:else if telegramModalOpen && selectedWorkspaceId}
 	{#key selectedWorkspaceId}
 		<TelegramConnectionDialog
 			workspaceID={selectedWorkspaceId}

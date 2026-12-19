@@ -18059,6 +18059,18 @@ export interface components {
             /** Format: int64 */
             value: number;
         };
+        TelegramChallenge: {
+            bot_username: string;
+            /** @description Single-use secret to send privately to the bot. Do not log or store it. */
+            code: string;
+            /** Format: date-time */
+            expires_at: string;
+            /**
+             * Format: uuid
+             * @description Return this value to the completion endpoint in the same browser session.
+             */
+            state: string;
+        };
         Template: {
             animated: boolean;
             blank_url: string;
@@ -20186,7 +20198,9 @@ export interface components {
              * @example https://example.com/api/v1/schemas/ZernioConnectOutputBody.json
              */
             readonly $schema?: string;
+            /** @description Open this URL to sign in. Empty for Telegram, which uses a one-time code instead. */
             auth_url: string;
+            telegram?: components["schemas"]["TelegramChallenge"];
         };
         ZernioProfile: {
             id: string;

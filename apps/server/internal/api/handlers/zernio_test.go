@@ -32,6 +32,7 @@ const zernioSecret = "temporary-secret-for-redaction"
 type zernioStub struct {
 	calls     int
 	fail      bool
+	pending   bool
 	redirect  string
 	profileID string
 	platform  string
@@ -57,9 +58,17 @@ func (s *zernioStub) StartConnection(_ context.Context, key string, i zernio.Con
 		return zernio.Connection{}, zernio.ErrUnauthorized
 	}
 	s.redirect, s.platform, s.profileID = i.RedirectURL, i.Platform, i.ProfileID
+	if i.Platform == "telegram" {
+		return zernio.Connection{ID: "remote-flow", Platform: i.Platform, ProfileID: i.ProfileID,
+			Status: "awaiting_authorization", ExpiresAt: time.Now().Add(time.Minute),
+			AccessCode: &zernio.TelegramAccessCode{Code: "ZRN-ABC123", BotUsername: "LateScheduleBot"}}, nil
+	}
 	return zernio.Connection{ID: "remote-flow", Platform: i.Platform, ProfileID: i.ProfileID, Status: "awaiting_authorization", AuthURL: "https://www.instagram.com/oauth/authorize?state=provider"}, nil
 }
 func (s *zernioStub) GetConnection(context.Context, string, string) (zernio.Connection, error) {
+	if s.pending {
+		return zernio.Connection{ID: "remote-flow", Platform: s.platform, ProfileID: s.profileID, Status: "awaiting_authorization"}, nil
+	}
 	return zernio.Connection{ID: "remote-flow", Platform: s.platform, ProfileID: s.profileID, Status: "connected", AccountIDs: []string{"z-" + s.platform}}, nil
 }
 func (s *zernioStub) ConnectedAccounts(_ context.Context, _ string, c zernio.Connection) (zernio.Identity, []zernio.Destination, error) {
@@ -76,7 +85,16 @@ func (s *zernioStub) signIn(t *testing.T, e *echo.Echo, network string) string {
 	t.Helper()
 	started := publicationApplicationRequest(t.Context(), t, e, http.MethodPost, "/api/v1/accounts/zernio/connect", map[string]string{"workspace_id": "ws-1", "platform": network})
 	require.Equal(t, 200, started.Code, started.Body.String())
-	confirmed := publicationApplicationRequest(t.Context(), t, e, http.MethodPost, "/api/v1/accounts/zernio/complete", map[string]string{"state": s.state(t)})
+	var state string
+	if network == "telegram" {
+		var launch ZernioConnectOutputBody
+		require.NoError(t, json.Unmarshal(started.Body.Bytes(), &launch))
+		require.NotNil(t, launch.Telegram)
+		state = launch.Telegram.State
+	} else {
+		state = s.state(t)
+	}
+	confirmed := publicationApplicationRequest(t.Context(), t, e, http.MethodPost, "/api/v1/accounts/zernio/complete", map[string]string{"state": state})
 	require.Equal(t, 200, confirmed.Code, confirmed.Body.String())
 	var body AccountConnectionResponse
 	require.NoError(t, json.Unmarshal(confirmed.Body.Bytes(), &body))
@@ -308,6 +326,44 @@ func TestServerZernioKeyRequiresWorkspaceAdminAndMatchingWorkspace(t *testing.T)
 	}
 }
 
+func TestZernioManagedTelegram(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := newMCPTestServer(t).db
+	e := echo.New()
+	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
+	h := NewOAuthHandler(db, crypto.NewTokenEncryptor("test-master-key"), nil, browserSessionTestAuthenticator(), false, "https://openpost.test")
+	h.zernio = config.ZernioKey{InstanceAPIKey: zernioSecret, InstancePlatforms: []string{"telegram"}}
+	remote := &zernioStub{pending: true}
+	h.registerZernio(api, remote)
+	started := publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/zernio/connect", map[string]string{"workspace_id": "ws-1", "platform": "telegram"})
+	require.Equal(t, http.StatusOK, started.Code, started.Body.String())
+	require.Equal(t, "no-store", started.Header().Get("Cache-Control"))
+	require.Empty(t, remote.redirect)
+	var launch ZernioConnectOutputBody
+	require.NoError(t, json.Unmarshal(started.Body.Bytes(), &launch))
+	require.Empty(t, launch.AuthURL)
+	require.NotNil(t, launch.Telegram)
+	require.Equal(t, "ZRN-ABC123", launch.Telegram.Code)
+	require.Equal(t, "LateScheduleBot", launch.Telegram.BotUsername)
+	var challenge models.AuthChallenge
+	require.NoError(t, db.NewSelect().Model(&challenge).Where("type = 'zernio_connect'").Scan(ctx))
+	require.NotContains(t, challenge.Payload, launch.Telegram.Code)
+	require.NotContains(t, challenge.Payload, launch.Telegram.State)
+	require.WithinDuration(t, time.Now().Add(time.Minute), challenge.ExpiresAt, 5*time.Second)
+	complete := func() *httptest.ResponseRecorder {
+		return publicationApplicationRequest(ctx, t, e, http.MethodPost, "/api/v1/accounts/zernio/complete", map[string]string{"state": launch.Telegram.State})
+	}
+	pending := complete()
+	require.Equal(t, http.StatusConflict, pending.Code)
+	require.Contains(t, pending.Body.String(), "zernio_pending")
+	remote.pending = false
+	confirmed := complete()
+	require.Equal(t, http.StatusOK, confirmed.Code, confirmed.Body.String())
+	require.NotContains(t, confirmed.Body.String(), launch.Telegram.Code)
+	require.Equal(t, http.StatusBadRequest, complete().Code)
+}
+
 func TestZernioOneKeySchedulesAcrossNetworks(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -476,7 +532,7 @@ func TestManagedNetworkSignIn(t *testing.T) {
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
 	oauth := NewOAuthHandler(db, crypto.NewTokenEncryptor("test-master-key"), nil, browserSessionTestAuthenticator(), false, "https://openpost.test")
-	networks := []string{"instagram", "tiktok", "facebook", "threads", "whatsapp", "googlebusiness", "pinterest"}
+	networks := []string{"instagram", "tiktok", "facebook", "threads", "whatsapp", "googlebusiness", "pinterest", "telegram"}
 	oauth.zernio = config.ZernioKey{InstanceAPIKey: zernioSecret, InstancePlatforms: networks}
 	remote := &zernioStub{}
 	oauth.registerZernio(api, remote)

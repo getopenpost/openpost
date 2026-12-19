@@ -227,16 +227,17 @@ func (commands publicationApplication) CreateIdempotent(
 	return result.Value, result.Replayed, nil
 }
 
-// CreateFromWorkflow replays the accepted draft before resolving mutable Social
-// Set defaults. A run's frozen input remains the identity across worker restarts.
-func (commands publicationApplication) CreateFromWorkflow(ctx context.Context, userID string, input CreatePublicationBody, request idempotency.Request) (PublicationResponse, error) {
+// CreateFromWorkflow replays the accepted draft before resolving the source post or
+// Social Set defaults. A run's frozen input remains the identity across worker restarts.
+func (commands publicationApplication) CreateFromWorkflow(ctx context.Context, userID string, draft workflowDraftInput, request idempotency.Request) (PublicationResponse, error) {
+	input := draft.CreatePublicationBody
 	ctx, cleanupTextCards := commands.handler.textCards.Mutation(ctx)
 	defer cleanupTextCards()
 
 	if err := requireWorkspaceLevel(ctx, commands.handler.db, input.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return PublicationResponse{}, err
 	}
-	hash, err := idempotency.Hash(input)
+	hash, err := idempotency.Hash(draft)
 	if err != nil {
 		return PublicationResponse{}, err
 	}
@@ -244,6 +245,11 @@ func (commands publicationApplication) CreateFromWorkflow(ctx context.Context, u
 	replay, found, err := idempotency.Replay[PublicationResponse](ctx, commands.handler.db, request)
 	if found || err != nil {
 		return replay.Value, err
+	}
+	if draft.Source != nil {
+		if err := commands.copyWorkflowPost(ctx, *draft.Source, &input); err != nil {
+			return PublicationResponse{}, err
+		}
 	}
 	prepared, err := commands.prepareCreate(ctx, userID, input)
 	if err != nil {

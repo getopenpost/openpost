@@ -146,7 +146,10 @@ export function workflowIssues(definition: Definition, sourceData?: WorkflowData
 				}
 			}
 		}
-		if (step.kind === 'create_draft' || step.kind === 'build_draft') {
+		if (
+			(step.kind === 'create_draft' && !step.inputs?.source_publication_id) ||
+			step.kind === 'build_draft'
+		) {
 			const message = draftDestinationIssue(step.inputs ?? {});
 			if (message) issues.push({ node: step.id, field: 'account_ids', message });
 		}

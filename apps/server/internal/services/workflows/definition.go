@@ -256,6 +256,9 @@ var requiredInputs = map[string][]string{
 }
 
 func validateRequiredInputs(step Step) error {
+	if _, repeat := step.Inputs["source_publication_id"]; step.Kind == KindDraft && repeat {
+		return validateRepeatSource(step)
+	}
 	for _, field := range requiredInputs[step.Kind] {
 		binding, exists := step.Inputs[field]
 		if !exists || (binding.Reference == "" && (binding.Literal == nil || isEmptyText(binding.Literal))) {
@@ -265,6 +268,18 @@ func validateRequiredInputs(step Step) error {
 	return nil
 }
 
+func validateRepeatSource(step Step) error {
+	source := step.Inputs["source_publication_id"]
+	id, ok := source.Literal.(string)
+	revision := step.Inputs["source_revision"]
+	n, err := number(revision.Literal)
+	fixedPost := ok && strings.TrimSpace(id) != "" && !strings.Contains(id, "{{") && source.Reference == ""
+	fixedRevision := revision.Reference == "" && err == nil && n >= 1 && n == float64(int(n))
+	if len(step.Inputs) != 2 || !fixedPost || !fixedRevision {
+		return invalid("choose a saved post and its revision to repeat")
+	}
+	return nil
+}
 func invalid(message string) error { return fmt.Errorf("%w: %s", ErrInvalid, message) }
 
 func findStep(steps []Step, matches func(Step) bool) *Step {

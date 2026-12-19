@@ -12,7 +12,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getPlatformName } from '#lib/utils.ts';
 	import { feedURLIssue } from './validation';
-	import { intervalLabel } from './catalog';
+	import { intervalLabel, intervalOptions } from './catalog';
 	let {
 		source,
 		connections,
@@ -25,13 +25,6 @@
 		onchange: (source: Source) => void;
 	} = $props();
 	const feedIssue = $derived(feedURLIssue(source.url));
-	const intervalOptions = $derived(
-		[15, 30, 60, 360, 720, 1440, 10080, source.interval_minutes ?? 1440]
-			// A value saved before these choices existed stays selectable until it is changed.
-			.filter((minutes, index, all) => all.indexOf(minutes) === index)
-			.map((minutes) => ({ value: String(minutes), label: intervalLabel(minutes) }))
-	);
-
 	function setAnySource(checked: boolean) {
 		if (checked) {
 			onchange({ ...source, account_ids: [] });
@@ -76,7 +69,7 @@
 				id="workflow-interval"
 				label={m.workflows_interval_minutes()}
 				value={String(source.interval_minutes ?? 1440)}
-				options={intervalOptions}
+				options={intervalOptions(source.interval_minutes ?? 1440)}
 				onchange={(value) => onchange({ ...source, interval_minutes: Number(value) })}
 				describedby="workflow-interval-timing"
 			/>

@@ -4,6 +4,7 @@
 	import Field from './field.svelte';
 	import Choice from './choice.svelte';
 	import CurlImport from './curl-import.svelte';
+	import { resolveAppPath } from '#lib/app-path.ts';
 	import { Label } from '@openpost/ui/components/label';
 	import Destinations from './destinations.svelte';
 	import type { SocialAccount } from '@openpost/query-catalog';
@@ -63,7 +64,24 @@
 	{#if step.kind === 'code'}<p class="text-xs leading-5 text-muted-foreground">
 			{m.workflows_code_hint()}
 		</p>{/if}
-	{#if step.kind === 'create_draft' || step.kind === 'build_draft'}<Destinations
+	{#if step.kind === 'create_draft' && step.inputs?.source_publication_id}
+		<div class="space-y-2 text-sm">
+			<a
+				class="underline underline-offset-4"
+				href={resolveAppPath(
+					'/publications/' + encodeURIComponent(String(step.inputs.source_publication_id.literal))
+				)}
+			>
+				{m.common_open_post()}
+			</a>
+			<p>
+				{m.workflows_post_revision_label({
+					revision: Number(step.inputs.source_revision?.literal)
+				})}
+			</p>
+			<p class="text-muted-foreground">{m.repeat_post_source()}</p>
+		</div>
+	{:else if step.kind === 'create_draft' || step.kind === 'build_draft'}<Destinations
 			{workspaceID}
 			{accounts}
 			inputs={step.inputs ?? {}}

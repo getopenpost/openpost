@@ -238,6 +238,42 @@ export function newStep(kind: Step['kind'], source?: Definition['source']['kind'
 	return step;
 }
 
+export function intervalOptions(current: number) {
+	// Older workflows may have a custom interval. Keep it selectable until changed.
+	return [...new Set([15, 30, 60, 360, 720, 1440, 10080, current])].map((minutes) => ({
+		value: String(minutes),
+		label: intervalLabel(minutes)
+	}));
+}
+
+function scheduleApprovedPost() {
+	return node('schedule', 'schedule', {
+		publication_id: reference('review.publication_id'),
+		revision: reference('review.revision'),
+		minutes: literal(60)
+	});
+}
+
+export function repeatPostDefinition(
+	post: { id: string; revision: number },
+	intervalMinutes: number
+): Definition {
+	const draft = node('draft', 'create_draft', {
+		source_publication_id: literal(post.id),
+		source_revision: literal(post.revision)
+	});
+	draft.name = m.publication_copy_as_draft();
+	return {
+		schema: 1,
+		source: { kind: 'interval', interval_minutes: intervalMinutes },
+		steps: [
+			draft,
+			node('review', 'approval', { publication_id: reference('draft.id') }),
+			scheduleApprovedPost()
+		]
+	};
+}
+
 export function templates(): {
 	id: string;
 	name: string;
@@ -350,15 +386,7 @@ export function templates(): {
 			definition: {
 				schema: 1,
 				source: { kind: 'rss', url: '' },
-				steps: [
-					draft,
-					approval,
-					node('schedule', 'schedule', {
-						publication_id: reference('review.publication_id'),
-						revision: reference('review.revision'),
-						minutes: literal(60)
-					})
-				]
+				steps: [draft, approval, scheduleApprovedPost()]
 			}
 		},
 		{

@@ -65,7 +65,8 @@ export function stepFields(kind: Step['kind'], inputs?: Step['inputs']): FieldSp
 	const minutes = () =>
 		field('minutes', m.workflows_minutes(), { ...required, numeric: true, max: 43200 });
 	const definitions = {
-		create_draft: () => [text, field('title', m.workflows_sample_title())],
+		create_draft: () =>
+			inputs?.source_publication_id ? [] : [text, field('title', m.workflows_sample_title())],
 		build_draft: () => [
 			text,
 			field('instructions', m.workflows_instructions(), { multiline: true })

@@ -1,4 +1,4 @@
-import { newStep, templates } from './catalog';
+import { newStep, repeatPostDefinition, templates } from './catalog';
 import { describe, expect, it } from 'vitest';
 import type { Definition, Step } from './api';
 import { workflowGraph, type GraphRun } from './graph';
@@ -6,6 +6,30 @@ import { duplicateStep } from './operations';
 import { workflowIssues } from './validation';
 import type { SocialAccount } from '#lib/api/client.ts';
 import { AI_SETUP_URL, describeRunError, workflowReadiness } from './readiness';
+
+it('repeats a saved revision and schedules only the approved copy', () => {
+	const definition = repeatPostDefinition({ id: 'launch', revision: 7 }, 1440);
+	expect(definition.source).toEqual({ kind: 'interval', interval_minutes: 1440 });
+	expect(workflowIssues(definition)).toEqual([]);
+	expect(definition.steps).toHaveLength(3);
+	const [copy, review, schedule] = definition.steps!;
+	expect(copy).toMatchObject({
+		kind: 'create_draft',
+		inputs: { source_publication_id: { literal: 'launch' }, source_revision: { literal: 7 } }
+	});
+	expect(review).toMatchObject({
+		kind: 'approval',
+		inputs: { publication_id: { reference: copy.id + '.id' } }
+	});
+	expect(schedule).toMatchObject({
+		kind: 'schedule',
+		inputs: {
+			publication_id: { reference: review.id + '.publication_id' },
+			revision: { reference: review.id + '.revision' },
+			minutes: { literal: 60 }
+		}
+	});
+});
 
 describe('workflow graph', () => {
 	const definition: Definition = {

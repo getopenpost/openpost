@@ -9,6 +9,7 @@
 		copyPublicationLink,
 		duplicatePublicationAsDraft
 	} from '#lib/publications/post-actions.ts';
+	import RepeatPostDialog from '#lib/workflows/repeat-post-dialog.svelte';
 	import { publicationDeleteKind, publicationMenuEntries } from '#lib/publications/post-menu.ts';
 	import { Badge } from '@openpost/ui/components/badge';
 	import { writeClipboardText } from '#lib/clipboard.ts';
@@ -57,6 +58,7 @@
 	} from '../publication-operation-scope';
 
 	type Publication = components['schemas']['PublicationResponse'];
+	let repeatTarget = $state.raw<Publication | null>(null);
 	let publication = $state.raw<Publication | null>(null);
 	let hasLoaded = $state(false);
 	let error = $state('');
@@ -411,6 +413,9 @@
 		}
 		return publicationMenuEntries(current, {
 			canEdit,
+			onRepeat: () => {
+				repeatTarget = current;
+			},
 			onDuplicate: () => void copyAsDraft(),
 			duplicating: copying,
 			onCopyLink: () => void copyPublicationLink(current),
@@ -647,3 +652,12 @@
 	confirmLabel={removalKind === 'delete' ? undefined : m.common_remove_from_openpost()}
 	onConfirm={removeLocalRecord}
 />
+
+{#if repeatTarget && canEdit && repeatTarget.workspace_id === workspaceCtx.currentWorkspace?.id}
+	<RepeatPostDialog
+		post={repeatTarget}
+		onclose={() => {
+			repeatTarget = null;
+		}}
+	/>
+{/if}

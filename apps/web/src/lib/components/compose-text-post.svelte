@@ -5419,106 +5419,59 @@
 				: 'border-b px-3 py-3 sm:px-4'}
 		/>
 	{/if}
-	{#if !desktopComposerControls.current}
-		<div
-			class="sticky top-0 z-20 border-b bg-background/94 px-3 py-1.5 backdrop-blur-md"
-			data-testid="mobile-composer-controls"
-			data-keyboard-collapse
-		>
-			<div class="flex min-w-0 items-center gap-1">
-				<div class="min-w-0 flex-1">
-					{@render socialSetControl()}
-				</div>
-				{#if accountControlLoading}
-					<Tip label={m.compose_accounts_loading()}>
-						{#snippet trigger(tipProps)}
-							<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
-							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-							<span {...tipProps} tabindex="0" class="inline-flex shrink-0">
-								<Button
-									type="button"
-									variant="outline"
-									size="icon"
-									class="size-11 shrink-0"
-									disabled
-									aria-label={m.compose_accounts_loading()}
-									data-testid="composer-account-loading"
-								>
-									<ProtectedIcon
-										icon="loading"
-										class="size-4 animate-spin motion-reduce:animate-none"
-									/>
-								</Button>
-							</span>
-						{/snippet}
-					</Tip>
-				{/if}
-				{@render saveIndicator()}
-				{@render validationMenu()}
-				{#if sidePreviewAccount}
-					<Button
-						type="button"
-						variant="ghost"
-						size="icon"
-						class="size-11 shrink-0 text-muted-foreground"
-						onclick={() => showPreview()}
-						aria-label={m.compose_show_preview()}
-						data-testid="composer-phone-preview"
-					>
-						<ThemeIcon role="eye" class="size-4" />
-					</Button>
-				{/if}
+	<div
+		class="flex items-center gap-1 border-b max-md:sticky max-md:top-0 max-md:z-20 max-md:bg-background/94 max-md:px-3 max-md:py-1.5 max-md:backdrop-blur-md md:flex-wrap md:justify-between md:gap-2 md:px-4 md:py-3"
+		data-testid={desktopComposerControls.current
+			? 'desktop-composer-controls'
+			: 'mobile-composer-controls'}
+		data-keyboard-collapse={desktopComposerControls.current ? undefined : ''}
+	>
+		<div class="flex min-w-0 items-center gap-1 max-md:flex-1 md:flex-wrap md:gap-2">
+			<div class="min-w-0 max-md:flex-1">
+				{@render socialSetControl()}
+			</div>
+			{#if accountControlLoading}
+				<Button
+					type="button"
+					variant="ghost"
+					size="sm"
+					class="shrink-0 gap-1.5 text-xs max-md:size-11"
+					disabled
+					data-testid="composer-account-loading"
+				>
+					<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
+					<span class="max-md:sr-only">{m.compose_accounts_loading()}</span>
+				</Button>
+			{/if}
+			{@render saveIndicator()}
+		</div>
+
+		<div class="flex items-center gap-1 md:flex-wrap md:gap-2">
+			{@render validationMenu()}
+			{#if !desktopComposerControls.current && sidePreviewAccount}
 				<Button
 					type="button"
 					variant="ghost"
 					size="icon"
 					class="size-11 shrink-0 text-muted-foreground"
-					onclick={() => (composerSettingsOpen = true)}
-					aria-label={m.compose_post_settings()}
+					onclick={() => showPreview()}
+					aria-label={m.compose_show_preview()}
+					data-testid="composer-phone-preview"
 				>
-					<ThemeIcon role="settings" class="size-4" />
+					<ThemeIcon role="eye" class="size-4" />
 				</Button>
-			</div>
-		</div>
-	{:else}
-		<div
-			class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3"
-			data-testid="desktop-composer-controls"
-		>
-			<div class="flex flex-wrap items-center gap-2">
-				{@render socialSetControl()}
-
-				{#if accountControlLoading}
-					<Button
-						type="button"
-						variant="ghost"
-						size="sm"
-						class="gap-1.5 text-xs"
-						disabled
-						data-testid="composer-account-loading"
-					>
-						<ProtectedIcon
-							icon="loading"
-							class="size-3.5 animate-spin motion-reduce:animate-none"
-						/>
-						{m.compose_accounts_loading()}
-					</Button>
-				{/if}
-				{@render saveIndicator()}
-			</div>
-
-			<div class="flex flex-wrap items-center gap-1.5 md:gap-2">
-				{@render validationMenu()}
-				<Button
-					variant="ghost"
-					size="icon"
-					class="text-muted-foreground"
-					onclick={() => (composerSettingsOpen = true)}
-					aria-label={m.compose_post_settings()}
-				>
-					<ThemeIcon role="settings" class="size-4" />
-				</Button>
-
+			{/if}
+			<Button
+				type="button"
+				variant="ghost"
+				size="icon"
+				class="shrink-0 text-muted-foreground max-md:size-11"
+				onclick={() => (composerSettingsOpen = true)}
+				aria-label={m.compose_post_settings()}
+			>
+				<ThemeIcon role="settings" class="size-4" />
+			</Button>
+			{#if desktopComposerControls.current}
 				<Button
 					variant="ghost"
 					size="icon"
@@ -5532,16 +5485,17 @@
 				>
 					<ThemeIcon role="eye" class="size-4" />
 				</Button>
-
 				{@render deliveryActions()}
-			</div>
+			{/if}
+		</div>
+		{#if desktopComposerControls.current}
 			<DestinationNoticeList
 				notices={publishNotices}
 				accountLabels={deliveryAccountLabels}
 				class="basis-full text-end"
 			/>
-		</div>
-	{/if}
+		{/if}
+	</div>
 
 	{#if showScheduleDialog}
 		{#await import('./composer-schedule-dialog.svelte') then { default: ComposerScheduleDialog }}

@@ -35,7 +35,6 @@
 	import { matchesAccountSearch } from './account-picker/search';
 	import AccountPickerSelectAll from './account-picker/select-all.svelte';
 	import { Button } from '@openpost/ui/components/button';
-	import * as Tabs from '@openpost/ui/components/tabs';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import * as Popover from '@openpost/ui/components/popover';
@@ -359,7 +358,11 @@
 		settingsOptionsError = '';
 	}
 
+	function needsSettingsFormat(account: SocialAccount) {
+		return !editorOutputProfiles[account.id] && !supportsTextCards(account.platform);
+	}
 	function toggleEditorAccount(accountId: string) {
+		if (accountId === settingsEditorAccountId) resetSettingsEditor();
 		editorAccountIds = editorAccountIds.includes(accountId)
 			? editorAccountIds.filter((id) => id !== accountId)
 			: [...editorAccountIds, accountId];
@@ -707,7 +710,10 @@
 
 	function handleManageOpenChange(next: boolean) {
 		manageOpen = next;
-		if (!next) return;
+		if (!next) {
+			resetSettingsEditor();
+			return;
+		}
 		// The composer can save a set's default format, so edit the latest cached sets.
 		const cached = queryClient.getQueryData<SocialSet[]>(openPostQueryKeys.socialSets(workspaceId));
 		if (cached) sets = cached;
@@ -964,75 +970,87 @@
 	</Popover.Root>
 
 	<Dialog.Root bind:open={manageOpen} onOpenChange={handleManageOpenChange}>
-		<Dialog.Content class="flex max-h-[min(44rem,90dvh)] flex-col overflow-hidden sm:max-w-2xl">
-			<Dialog.Header>
+		<Dialog.Content
+			mobileLayout="fullscreen"
+			class="flex flex-col overflow-hidden sm:max-h-[min(44rem,90dvh)] sm:max-w-2xl"
+		>
+			<Dialog.Header class="pe-9">
 				<Dialog.Title>{m.social_set_manage()}</Dialog.Title>
-				<Dialog.Description>{m.social_set_description()}</Dialog.Description>
+				<Dialog.Description class="sr-only">{m.social_set_description()}</Dialog.Description>
 			</Dialog.Header>
 
-			{#if error}
-				<InlineNotice tone="error" message={error} />
-			{/if}
+			<div class="-m-1 min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-1">
+				{#if error}
+					<InlineNotice tone="error" message={error} />
+				{/if}
 
-			<div class="grid min-h-0 flex-1 gap-5 overflow-y-auto md:grid-cols-[12rem_minmax(0,1fr)]">
-				<div class="max-h-64 space-y-1 overflow-y-auto">
-					<Tabs.Root
-						orientation="vertical"
-						value={editorId}
-						onValueChange={(next) => {
-							const set = sets.find((item) => item.id === next);
-							if (set) startEditing(set);
-						}}
-					>
-						<Tabs.List class="gap-1" aria-label={m.social_set_manage()}>
-							{#each sets as set (set.id)}
-								<Tabs.Trigger value={set.id}>
-									<span class="min-w-0 flex-1 truncate">{set.name}</span>
-									{#if set.is_default}
-										<span class="shrink-0 text-xs text-muted-foreground"
-											>{m.social_set_default()}</span
-										>
-									{/if}
-								</Tabs.Trigger>
-							{/each}
-						</Tabs.List>
-					</Tabs.Root>
-					<Button type="button" variant="outline" class="mt-2 h-11 w-full" onclick={startNewSet}>
-						{m.social_set_new()}
-					</Button>
-				</div>
-
-				<div class="min-w-0 space-y-5">
-					<div class="space-y-2">
+				<div
+					class="grid grid-cols-1 items-end gap-3 sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none"
+				>
+					{#if sets.length}
+						<AppSelect
+							class="w-full min-w-0"
+							contentClass="max-w-[calc(100vw-2rem)] [overflow-wrap:anywhere]"
+							ariaLabel={m.workflows_summary_set()}
+							value={editorId || '__new__'}
+							options={[
+								{ value: '__new__', label: m.social_set_new() },
+								...sets.map((set) => ({
+									value: set.id,
+									label: set.is_default ? `${set.name} · ${m.social_set_default()}` : set.name
+								}))
+							]}
+							onValueChange={(id) => {
+								if (id === (editorId || '__new__')) return;
+								const set = sets.find((item) => item.id === id);
+								if (set) startEditing(set);
+								else if (id === '__new__') startNewSet();
+							}}
+						/>
+					{/if}
+					<div class="min-w-0 space-y-1.5">
 						<Label for="social-set-name">{m.social_set_name()}</Label>
-						<Input id="social-set-name" bind:value={editorName} maxlength={80} />
+						<Input id="social-set-name" bind:value={editorName} maxlength={80} required />
 					</div>
-					<label class="flex min-h-11 items-center gap-3 rounded-md border px-3 py-2 text-sm">
-						<Checkbox bind:checked={editorDefault} />
-						<span class="min-w-0">
-							<span class="block font-medium">{m.social_set_use_default()}</span>
+				</div>
+				<label class="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm">
+					<Checkbox bind:checked={editorDefault} />
+					<span>
+						{m.social_set_use_default()}
+						{#if editorDefault && sets.some((set) => set.is_default && set.id !== editorId)}
 							<span class="block text-xs text-muted-foreground"
 								>{m.social_set_use_default_hint()}</span
 							>
-						</span>
-					</label>
+						{/if}
+					</span>
+				</label>
 
-					<fieldset class="space-y-2">
-						<legend class="text-sm font-medium">{m.common_accounts()}</legend>
-						<p class="text-xs text-muted-foreground">
-							{m.social_set_media_settings_on_post()}
-						</p>
-						<AccountPickerList
-							{accounts}
-							columns="single"
-							searchText={(account) =>
-								`${accountLabel(account)} ${account.account_username} ${destinationPlatformName(account)}`}
-						>
-							{#snippet children(account)}
-								<div class="rounded-md border px-3 py-2.5">
-									<label class="flex min-h-11 items-center gap-3 text-sm">
+				<fieldset class="min-w-0 space-y-2">
+					<legend class="text-sm font-medium">{m.common_accounts()}</legend>
+					<p class="text-xs text-muted-foreground">
+						{#if accounts.some((account) => editorAccountIds.includes(account.id) && account.publishing_backend !== 'zernio' && needsSettingsFormat(account))}
+							<span id="social-set-format-help">{m.social_set_default_format_hint()}</span>
+						{/if}
+						{m.social_set_media_settings_on_post()}
+					</p>
+					<AccountPickerList
+						{accounts}
+						bounded={false}
+						columns="single"
+						searchText={(account) =>
+							`${accountLabel(account)} ${account.account_username} ${destinationPlatformName(account)}`}
+					>
+						{#snippet children(account)}
+							{@const selected = editorAccountIds.includes(account.id)}
+							{@const needsFormat = needsSettingsFormat(account)}
+							{@const resolving = settingsResolveLoading && settingsEditorAccountId === account.id}
+							<div class="border-t py-2">
+								<div
+									class="grid grid-cols-1 items-center gap-1.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,55%)] sm:gap-3"
+								>
+									<label class="flex min-h-11 min-w-0 cursor-pointer items-center gap-2.5 text-sm">
 										<Checkbox
-											checked={editorAccountIds.includes(account.id)}
+											checked={selected}
 											onCheckedChange={() => toggleEditorAccount(account.id)}
 										/>
 										<SocialAccountIdentity
@@ -1043,80 +1061,68 @@
 											avatarUrl={account.account_avatar_url}
 										/>
 									</label>
-									{#if editorAccountIds.includes(account.id) && account.publishing_backend !== 'zernio'}
-										<div
-											class="mt-2 grid gap-2 border-t pt-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
-										>
+									{#if selected && account.publishing_backend !== 'zernio'}
+										<div class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2">
 											<div class="min-w-0 space-y-1">
 												<Label for="social-set-format-{account.id}"
 													>{m.social_set_default_format_label()}</Label
 												>
-												<p class="text-xs text-muted-foreground">
-													{m.social_set_default_format_hint()}
-												</p>
 												<AppSelect
 													id="social-set-format-{account.id}"
 													ariaLabel={`${m.social_set_default_format_label()}: ${accountLabel(account)}`}
 													value={editorOutputProfiles[account.id] || '__auto__'}
 													options={accountFormats(account)}
-													onValueChange={(value) => {
+													onValueChange={(value) =>
 														selectEditorOutputProfile(
 															account.id,
 															value === '__auto__' ? '' : value
-														);
-													}}
+														)}
 												/>
 											</div>
 											<Button
 												type="button"
 												variant="outline"
-												class="h-11"
-												disabled={(!editorOutputProfiles[account.id] &&
-													!supportsTextCards(account.platform)) ||
-													(settingsResolveLoading && settingsEditorAccountId === account.id)}
+												class="max-sm:size-11 max-sm:p-0"
+												disabled={needsFormat || resolving}
+												aria-describedby={needsFormat ? 'social-set-format-help' : undefined}
 												onclick={() => openSettingsEditor(account)}
 											>
-												{settingsResolveLoading && settingsEditorAccountId === account.id
-													? m.common_loading()
-													: m.social_set_edit_settings()}
+												<ThemeIcon role="settings" class="size-4 sm:hidden" />
+												<span class="max-sm:sr-only"
+													>{resolving ? m.common_loading() : m.social_set_edit_settings()}</span
+												>
 											</Button>
 										</div>
-										{#if !editorOutputProfiles[account.id]}
-											<p class="text-xs text-muted-foreground">
-												{m.common_choose_a_format()}
-											</p>
-										{/if}
-										{#if settingsResolveError && settingsEditorAccountId === account.id}
-											<InlineNotice tone="error" message={settingsResolveError} />
-										{/if}
-										{#if settingsResolveInfo && settingsEditorAccountId === account.id}
-											<InlineNotice tone="info" message={settingsResolveInfo} />
-										{/if}
 									{/if}
 								</div>
-							{/snippet}
-						</AccountPickerList>
-					</fieldset>
-				</div>
+								{#if settingsEditorAccountId === account.id}
+									{#if settingsResolveError}
+										<InlineNotice tone="error" message={settingsResolveError} />
+									{:else if settingsResolveInfo}
+										<InlineNotice tone="info" message={settingsResolveInfo} />
+									{/if}
+								{/if}
+							</div>
+						{/snippet}
+					</AccountPickerList>
+				</fieldset>
 			</div>
 
-			<Dialog.Footer class="shrink-0 gap-2 border-t pt-4 sm:justify-between">
-				<div>
-					{#if editorId}
-						<Button
-							type="button"
-							variant="ghost"
-							class="h-11 gap-2 text-destructive"
-							onclick={() => (deleteOpen = true)}
-						>
-							<ThemeIcon role="delete" class="size-4" />
-							{m.common_delete()}
-						</Button>
-					{/if}
-				</div>
+			<Dialog.Footer class="shrink-0 flex-row items-center gap-2 border-t pt-3">
+				{#if editorId}
+					<Button
+						type="button"
+						variant="ghost"
+						class="gap-2 text-destructive"
+						onclick={() => (deleteOpen = true)}
+					>
+						<ThemeIcon role="delete" class="size-4" />
+						{m.common_delete()}
+					</Button>
+				{/if}
 				<Button
 					type="button"
-					class="h-11"
+					class="ms-auto max-sm:flex-1"
 					disabled={!editorName.trim() || saving}
 					onclick={saveSet}
 				>

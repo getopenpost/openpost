@@ -28,7 +28,6 @@ const (
 	youtubeUploadBaseURL       = "https://www.googleapis.com/upload/youtube/v3"
 	youtubeTitleMaxRunes       = 100
 	youtubeDataAPIMetricSource = "youtube_data_api"
-	youtubeUploadTimeout       = 10 * time.Minute
 	// YouTube documents a finite but unspecified session lifetime. Stop
 	// automatic writes before the provider may forget the reconciliation URI.
 	youtubeResumableSessionLifetime = 6 * 24 * time.Hour
@@ -788,7 +787,7 @@ func (y *YouTubeAdapter) insertYouTubeCaption(ctx context.Context, accessToken, 
 		return err
 	}
 	endpoint := youtubeUploadBaseURL + "/captions?part=snippet&uploadType=multipart"
-	response, err := doYouTubeRequest(ctx, http.MethodPost, endpoint, body, map[string]string{
+	response, err := doYouTubeUploadRequest(ctx, http.MethodPost, endpoint, body, map[string]string{
 		headerAuthorization: bearerPrefix + accessToken,
 		headerContentType:   contentType,
 	})
@@ -895,7 +894,7 @@ func (y *YouTubeAdapter) setYouTubeThumbnail(ctx context.Context, accessToken, v
 	params := url.Values{}
 	params.Set("videoId", videoID)
 	endpoint := youtubeUploadBaseURL + "/thumbnails/set?" + params.Encode()
-	resp, err := doYouTubeRequest(ctx, http.MethodPost, endpoint, bytes.NewReader(thumbnailBytes), map[string]string{
+	resp, err := doYouTubeUploadRequest(ctx, http.MethodPost, endpoint, bytes.NewReader(thumbnailBytes), map[string]string{
 		headerAuthorization: bearerPrefix + accessToken,
 		headerContentType:   textutil.FirstNonEmpty(req.ThumbnailMimeType, "image/jpeg"),
 	})
@@ -1176,7 +1175,7 @@ func checkpointYouTubeUploadProgress(state *ResumableMediaUploadState, uploadedB
 }
 
 func (y *YouTubeAdapter) queryYouTubeUploadState(ctx context.Context, accessToken, sessionURL string, mediaSize int64) (youtubeUploadProbe, error) {
-	resp, err := doYouTubeUploadRequest(ctx, http.MethodPut, sessionURL, http.NoBody, map[string]string{
+	resp, err := doYouTubeRequest(ctx, http.MethodPut, sessionURL, http.NoBody, map[string]string{
 		headerAuthorization: bearerPrefix + accessToken,
 		"Content-Length":    "0",
 		"Content-Range":     fmt.Sprintf("bytes */%d", mediaSize),
@@ -1318,9 +1317,7 @@ func doYouTubeRequest(ctx context.Context, method, endpoint string, body io.Read
 }
 
 func doYouTubeUploadRequest(ctx context.Context, method, endpoint string, body io.Reader, headers map[string]string) (*youtubeHTTPResponse, error) {
-	client := *httpClient
-	client.Timeout = youtubeUploadTimeout
-	return doYouTubeRequestWithClient(ctx, &client, method, endpoint, body, headers)
+	return doYouTubeRequestWithClient(ctx, mediaHTTPClient(httpClient), method, endpoint, body, headers)
 }
 
 func doYouTubeRequestWithClient(ctx context.Context, client *http.Client, method, endpoint string, body io.Reader, headers map[string]string) (*youtubeHTTPResponse, error) {

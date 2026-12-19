@@ -2088,7 +2088,6 @@
 	"prompts_create_failed": "Não foi possível criar o prompt",
 	"prompts_delete_failed": "Não foi possível eliminar o prompt",
 	"prompts_load_failed": "Não foi possível carregar os prompts",
-	"prompts_random_failed": "Não foi possível escolher um prompt aleatório",
 	"prompts_example": "Exemplo de post",
 	"prompts_example_label": "Exemplo",
 	"prompts_example_placeholder": "Ex.: Adicionámos tradução com um clique à nossa app. Parece pouco, certo?",

@@ -2119,7 +2119,6 @@
 	"prompts_create_failed": "Impossibile creare il prompt",
 	"prompts_delete_failed": "Impossibile eliminare la richiesta",
 	"prompts_load_failed": "Impossibile caricare i prompt",
-	"prompts_random_failed": "Impossibile scegliere un prompt casuale",
 	"prompts_example": "Messaggio di esempio",
 	"prompts_example_label": "Esempio",
 	"prompts_example_placeholder": "ad es. Abbiamo appena inviato la traduzione con un clic alla nostra app. Sembra piccolo, vero?",

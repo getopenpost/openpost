@@ -2088,7 +2088,6 @@
 	"prompts_create_failed": "L’idée n’a pas pu être créée",
 	"prompts_delete_failed": "L’idée n’a pas pu être supprimée.",
 	"prompts_load_failed": "Les idées n’ont pas pu être chargées",
-	"prompts_random_failed": "Le choix d’une idée au hasard a échoué",
 	"prompts_example": "Exemple de post",
 	"prompts_example_label": "Exemple",
 	"prompts_example_placeholder": "ex. Nous venons d’ajouter la traduction en un clic à notre app. Ça semble peu, non ?",

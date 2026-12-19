@@ -2088,7 +2088,6 @@
 	"prompts_create_failed": "No se pudo crear la indicación",
 	"prompts_delete_failed": "No se pudo eliminar el prompt",
 	"prompts_load_failed": "No se han podido cargar los prompts",
-	"prompts_random_failed": "No se ha podido elegir una sugerencia aleatoria",
 	"prompts_example": "Publicación de ejemplo",
 	"prompts_example_label": "Ejemplo",
 	"prompts_example_placeholder": "p. ej. Acabamos de lanzar la traducción en un clic en nuestra aplicación. Parece poca cosa, ¿verdad?",

@@ -2088,7 +2088,6 @@
 	"prompts_create_failed": "无法创建提示",
 	"prompts_delete_failed": "无法删除提示",
 	"prompts_load_failed": "无法加载提示",
-	"prompts_random_failed": "无法随机选择提示",
 	"prompts_example": "示例帖子",
 	"prompts_example_label": "示例",
 	"prompts_example_placeholder": "例如：我们刚给应用加上了一键翻译，听起来很小，对吧？",

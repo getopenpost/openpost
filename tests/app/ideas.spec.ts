@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { execute } from "./database";
 import { expect, test } from "@playwright/test";
-import { authenticatePage, createPublication, createWorkspace, registerUser } from "./helpers";
+import {
+  addWorkspaceMember,
+  authenticatePage,
+  createPublication,
+  createWorkspace,
+  registerUser,
+} from "./helpers";
 
 test.describe("ideate", () => {
   test.use({ reducedMotion: "reduce" });
@@ -228,6 +234,80 @@ test.describe("ideate", () => {
 });
 
 test.describe("custom prompts", () => {
+  test("Random stays within the prompt search and clears a stale pick", async ({
+    page,
+    request,
+  }) => {
+    const owner = await registerUser(request, `pick-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, owner.token, "Studio");
+    const text = "What did you learn from making your first vase?";
+    const example = "My first porcelain vase cracked in the kiln.";
+    const create = await request.post("/api/v1/prompts", {
+      headers: { Authorization: `Bearer ${owner.token}` },
+      data: { workspace_id: workspace.id, text, example, category: "Developer" },
+    });
+    expect(create.ok()).toBe(true);
+    await authenticatePage(page, owner.token);
+    // A server-side random pick knows neither the search nor the custom-only filter.
+    await page.route("**/api/v1/prompts/random?**", (route) =>
+      route.fulfill({ json: { id: "another", text: "A different idea", is_built_in: true } }),
+    );
+    await page.goto("/prompts");
+    const search = page.getByRole("searchbox", { name: "Search prompts" });
+    const row = page.getByRole("article").filter({ hasText: text });
+    await expect(row).toBeVisible();
+    await expect(row).not.toContainText(example);
+    const examples = page.getByRole("checkbox", { name: "Show examples" });
+    await examples.click();
+    await expect(row).toContainText(example);
+    await examples.click();
+    await expect(row).not.toContainText(example);
+    await search.fill("porcelain");
+    await expect(row).toContainText(example);
+    await expect(page.getByText(text, { exact: true })).toBeVisible();
+    const random = page.getByRole("button", { name: "Random", exact: true });
+    await random.click();
+    const pick = page.getByRole("region", { name: "Writing prompt" });
+    await expect(pick).toContainText(text);
+    await expect(pick).toContainText(example);
+    await search.fill("no-such-prompt");
+    await expect(pick).toHaveCount(0);
+    await expect(random).toBeDisabled();
+    await page.getByRole("button", { name: "Clear search" }).first().click();
+    await page.getByLabel("Category", { exact: true }).click();
+    await page.getByRole("option", { name: "Custom prompts" }).click();
+    await random.click();
+    await expect(pick).toContainText(text);
+    await pick.getByRole("button", { name: "New post" }).click();
+    await expect(page.getByTestId("composer-prompt-note")).toContainText(text);
+  });
+
+  test("a workspace editor can read other authors' prompts without a dead delete action", async ({
+    page,
+    request,
+  }) => {
+    const owner = await registerUser(request, `author-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, owner.token, "Studio");
+    const member = await addWorkspaceMember(
+      request,
+      owner.token,
+      workspace.id,
+      `writer-${randomUUID()}@example.com`,
+      "editor",
+    );
+    const text = "Write about the spring exhibition.";
+    const create = await request.post("/api/v1/prompts", {
+      headers: { Authorization: `Bearer ${owner.token}` },
+      data: { workspace_id: workspace.id, text, example: "", category: "Developer" },
+    });
+    expect(create.ok()).toBe(true);
+    await authenticatePage(page, member.token);
+    await page.goto(`/prompts?workspace=${workspace.id}`);
+    const row = page.getByRole("article").filter({ hasText: text });
+    await expect(row).toBeVisible();
+    await expect(row.getByRole("button", { name: "Delete prompt" })).toHaveCount(0);
+  });
+
   test("public custom-prompt update preserves identity and rejects other actors and built-ins", async ({
     request,
   }) => {

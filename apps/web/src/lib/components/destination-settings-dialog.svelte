@@ -142,7 +142,7 @@
 	}: Props = $props();
 
 	let searchBySetting = $state<Record<string, string>>({});
-	let searchTimers: Record<string, ReturnType<typeof setTimeout>> = {};
+	let searchTimers = $state<Record<string, ReturnType<typeof setTimeout>>>({});
 	let uploadingSettingKey = $state('');
 	let uploadErrorBySetting = $state<Record<string, string>>({});
 	let validationKey = $state('');
@@ -555,7 +555,14 @@
 		searchBySetting = { ...searchBySetting, [setting.key]: search };
 		if (!onOptionSearch) return;
 		clearTimeout(searchTimers[setting.key]);
-		searchTimers[setting.key] = setTimeout(() => onOptionSearch(setting, search), 250);
+		if (!search && setting.control === 'user_picker') {
+			delete searchTimers[setting.key];
+			return;
+		}
+		searchTimers[setting.key] = setTimeout(() => {
+			delete searchTimers[setting.key];
+			onOptionSearch(setting, search);
+		}, 250);
 	}
 
 	onDestroy(() => {
@@ -959,9 +966,21 @@
 											oninput={(event) => onChange(setting.key, event.currentTarget.value)}
 										/>
 									{:else if ['tags', 'language', 'user_picker', 'media_tags'].includes(control)}
+										{@const lookup =
+											setting.options_source === 'instagram_professional_accounts' &&
+											onOptionSearch}
 										<TagInput
 											id="destination-setting-{setting.key}"
 											value={valueAsString(setting.key)}
+											placeholder={lookup ? m.compose_instagram_lookup_placeholder() : undefined}
+											usernameLookup={lookup
+												? {
+														search: (query) => updateOptionSearch(setting, query),
+														match: remoteOptions[0],
+														loading: Boolean(searchTimers[setting.key]) || optionsLoading,
+														error: Boolean(optionsError)
+													}
+												: undefined}
 											onChange={(value) => onChange(setting.key, value)}
 										/>
 									{:else if control === 'cover_frame' && videoMediaItem}

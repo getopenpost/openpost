@@ -82,7 +82,7 @@
 	} from '#lib/publication-invalidation.ts';
 	import { WorkspaceContextError, workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { cn } from '#lib/utils.ts';
-	import { CalendarDate } from '@internationalized/date';
+	import { calendarDate, calendarRequestRange } from '#lib/calendar/calendar-range.ts';
 
 	type Publication = components['schemas']['PublicationResponse'];
 	type Rendition = components['schemas']['RenditionResponse'];
@@ -208,7 +208,13 @@
 		buildWeekDays(currentMonth, workspaceCtx.weekStartsOn, workspaceTodayDate(viewerTimeZone))
 	);
 	const displayDays = $derived(viewMode === 'week' ? weekDays : days);
-	const visibleRange = $derived(calendarRequestRange(displayDays, viewerTimeZone));
+	const visibleRange = $derived(
+		calendarRequestRange(
+			displayDays[0].date,
+			displayDays[displayDays.length - 1].date,
+			viewerTimeZone
+		)
+	);
 	const loadKey = $derived(
 		`${visibleRange.from}|${visibleRange.before}|${activeWorkspaceIds.join(',')}|${workspaces.map((w) => w.id).join(',')}|${viewerTimeZone}`
 	);
@@ -1272,24 +1278,6 @@
 
 	function monthKey(date: Date) {
 		return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-	}
-
-	function calendarDate(date: Date) {
-		return new CalendarDate(date.getFullYear(), date.getMonth() + 1, date.getDate());
-	}
-
-	function calendarRequestRange(calendarDays: CalendarDay[], timeZone: string) {
-		const first = calendarDays[0]?.date ?? currentMonth;
-		const last = calendarDays[calendarDays.length - 1]?.date ?? currentMonth;
-		const beforeDate = addDays(last, 1);
-		return {
-			from: workspaceScheduleToISO(calendarDate(first), '00:00', timeZone) ?? first.toISOString(),
-			before:
-				workspaceScheduleToISO(calendarDate(beforeDate), '00:00', timeZone) ??
-				beforeDate.toISOString(),
-			firstKey: dateKey(first),
-			lastKey: dateKey(last)
-		};
 	}
 
 	function workspaceTodayDate(timeZone: string, instant = new Date()) {

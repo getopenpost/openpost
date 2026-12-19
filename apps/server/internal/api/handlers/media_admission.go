@@ -141,8 +141,25 @@ func formatMediaTime(value time.Time) string {
 	return value.UTC().Format(time.RFC3339)
 }
 
-func detectedMediaMimeType(content []byte, fallback string) string {
+var subRipCue = regexp.MustCompile(`^\d+\r?\n\d{2}:\d{2}:\d{2},\d{3}\s+-->\s+\d{2}:\d{2}:\d{2},\d{3}`)
+
+func detectedMediaMimeType(content []byte, fallback, filename string) string {
 	mimeType := http.DetectContentType(content)
+	// Browsers often send captions as plain text or octet-stream. Check
+	// the format signature before assigning the timed-text type.
+	if strings.HasPrefix(mimeType, "text/plain") {
+		prefix := bytes.TrimPrefix(content, []byte("\xef\xbb\xbf"))
+		switch strings.ToLower(filepath.Ext(filename)) {
+		case ".vtt":
+			if len(prefix) > 6 && string(prefix[:6]) == "WEBVTT" && strings.ContainsRune(" \t\r\n", rune(prefix[6])) {
+				return "text/vtt"
+			}
+		case ".srt":
+			if subRipCue.Match(bytes.TrimSpace(prefix)) {
+				return "application/x-subrip"
+			}
+		}
+	}
 	if declared := declaredOggMediaMimeType(mimeType, fallback); declared != "" {
 		return declared
 	}

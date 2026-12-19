@@ -71,3 +71,13 @@ func TestPublicationHistoryMediaFailure(t *testing.T) {
 		require.Empty(t, response.Error.Action)
 	})
 }
+
+func TestPublicationHistoryVideoCoverFailure(t *testing.T) {
+	event := models.PublicationLifecycleEvent{Type: lifecycle.EventVideoCoverFailed, Status: lifecycle.StatusFailed}
+	r := models.Rendition{ID: "reel", Platform: "facebook", Status: models.RenditionStatusPublished}
+	response := sanitizedLifecycleEvent(event, nil, publicationHistoryAuthorization{}, r, models.SocialAccount{}, models.ProviderDelivery{})
+	require.Equal(t, models.RenditionStatusPublished, response.Destination.Status)
+	require.NotNil(t, response.Error)
+	require.NotEmpty(t, response.Error.Message)
+	require.False(t, response.Error.Retryable)
+}

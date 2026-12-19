@@ -1,3 +1,5 @@
+import type { CaptionTrack, Localizations } from './youtube-languages';
+
 export type ComposerSettingValue =
 	| null
 	| string
@@ -5,7 +7,9 @@ export type ComposerSettingValue =
 	| boolean
 	| string[]
 	| number[]
-	| boolean[];
+	| boolean[]
+	| CaptionTrack[]
+	| Localizations;
 
 export interface ComposerSettings {
 	[key: string]: ComposerSettingValue;

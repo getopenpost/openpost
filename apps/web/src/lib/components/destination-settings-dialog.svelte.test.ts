@@ -1,3 +1,5 @@
+import { page } from 'vitest/browser';
+import { parseComposerSettingsRecord } from './compose/publication-codec';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { SocialAccount } from '#lib/api/client.ts';
@@ -71,6 +73,37 @@ async function userEventEscape(): Promise<void> {
 }
 
 describe('DestinationSettingsDialog', () => {
+	it.each([
+		['facebook', 'thumbnail_media_id'],
+		['instagram', 'cover_media_id']
+	])('reuses an attached image for a %s Reel without uploading it', async (platform, key) => {
+		const onChange = vi.fn();
+		const onFileChange = vi.fn();
+		const screen = await render(DestinationSettingsDialog, {
+			props: {
+				open: true,
+				account: { ...xAccount, platform },
+				settings: [
+					setting(key, 'Cover image', {
+						type: 'media',
+						control: 'media_picker'
+					})
+				],
+				values: {},
+				onChange,
+				onFileChange,
+				coverImages: [{ id: 'poster-1', mimeType: 'image/jpeg' }]
+			}
+		});
+		await screen
+			.getByRole('button', {
+				name: 'Use image 1 from this post as the cover'
+			})
+			.click();
+		expect(onChange).toHaveBeenCalledWith(key, 'poster-1');
+		expect(onFileChange).not.toHaveBeenCalled();
+	});
+
 	it('requires an explicit TikTok confirmation and sends the selected Zernio audience unchanged', async () => {
 		const onChange = vi.fn();
 		const screen = await render(DestinationSettingsDialog, {
@@ -112,6 +145,92 @@ describe('DestinationSettingsDialog', () => {
 		await screen.getByRole('button', { name: 'Who can view this post' }).click();
 		await screen.getByRole('option', { name: 'Only me' }).click();
 		expect(onChange).toHaveBeenCalledWith('privacy_level', 'SELF_ONLY');
+	});
+
+	it('explains burned-in captions on Reels without guessing from a filtered catalog', async () => {
+		const screen = await render(DestinationSettingsDialog, {
+			props: {
+				open: true,
+				account: { ...xAccount, platform: 'instagram' },
+				settings: [],
+				values: {},
+				onChange: vi.fn(),
+				mediaItems: [{ id: 'one', label: 'Video', mimeType: 'video/mp4' }],
+				formatValue: 'instagram.reel'
+			}
+		});
+		await expect.element(screen.getByText(/burn them into the video/)).toBeVisible();
+		await screen.rerender({
+			account: youtubeAccount,
+			formatValue: 'youtube.video'
+		});
+		await expect.element(screen.getByText(/burn them into the video/)).not.toBeInTheDocument();
+	});
+
+	it('edits YouTube translations and captions independently', async () => {
+		const onChange = vi.fn();
+		const onCaptionUpload = vi.fn().mockResolvedValue('new-track');
+		const values = parseComposerSettingsRecord({
+			default_language: 'en',
+			localizations: { fr: { title: 'Bonjour', description: 'Bienvenue' } },
+			caption_tracks: [{ media_id: 'existing', language_code: 'fr', name: 'Français' }]
+		});
+		const screen = await render(DestinationSettingsDialog, {
+			props: {
+				open: true,
+				account: youtubeAccount,
+				settings: [
+					setting('default_language', 'Original language', {
+						control: 'language'
+					}),
+					setting('localizations', 'Translated titles and descriptions', {
+						type: 'json',
+						control: 'structured_editor'
+					}),
+					setting('caption_tracks', 'Caption tracks', {
+						type: 'json',
+						control: 'structured_editor',
+						group: 'media_accessibility'
+					})
+				],
+				values,
+				onChange,
+				onCaptionUpload
+			}
+		});
+		await expect.element(screen.getByLabelText('Translated title')).toHaveValue('Bonjour');
+		await screen.getByLabelText('Language code').nth(0).fill('pt_BR');
+		await screen.getByRole('button', { name: 'Add translation' }).click();
+		expect(onChange).toHaveBeenLastCalledWith('localizations', {
+			fr: { title: 'Bonjour', description: 'Bienvenue' },
+			'pt-BR': { title: '', description: '' }
+		});
+		await screen.getByLabelText('Language code').nth(1).fill('es');
+		await screen.getByLabelText('Display name').nth(1).fill('Español');
+		const file = new File(['WEBVTT\n\n00:00.000 --> 00:01.000\nHola'], 'es.vtt', {
+			type: 'text/vtt'
+		});
+		await screen.getByLabelText('Upload captions').upload(file);
+		await vi.waitFor(() =>
+			expect(onChange).toHaveBeenLastCalledWith('caption_tracks', [
+				{ media_id: 'existing', language_code: 'fr', name: 'Français' },
+				{
+					media_id: 'new-track',
+					language_code: 'es',
+					name: 'Español',
+					track_kind: 'standard'
+				}
+			])
+		);
+		await screen.getByRole('button', { name: 'Remove fr captions' }).click();
+		expect(onChange).toHaveBeenLastCalledWith('caption_tracks', []);
+		for (const width of [320, 390, 1280]) {
+			await page.viewport(width, 800);
+			const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+			await vi.waitFor(() =>
+				expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth + 1)
+			);
+		}
 	});
 
 	it('authors explicit disclosure answers and can restore the channel default', async () => {

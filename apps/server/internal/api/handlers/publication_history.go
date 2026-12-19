@@ -332,7 +332,9 @@ func sanitizedLifecycleEvent(
 				TraceID:   historyMetadataString(media, "trace_id"),
 			}
 		}
-		if lifecycleFailureMatchesCurrent(rendition, delivery, response.Error, response.Superseded) {
+		if eventType == lifecycle.EventVideoCoverFailed {
+			response.Error.Message = "Open the video on Facebook to change its cover."
+		} else if lifecycleFailureMatchesCurrent(rendition, delivery, response.Error, response.Superseded) {
 			response.Error.Message = safeCurrentRenditionError(rendition)
 			response.Error.Action = rendition.ErrorAction
 		}
@@ -371,6 +373,8 @@ func lifecycleSummary(eventType, policyMode string) string {
 		return "Media upload started"
 	case lifecycle.EventUploadResumed:
 		return "Media upload resumed"
+	case lifecycle.EventVideoCoverFailed:
+		return "Video published without the custom cover"
 	case lifecycle.EventProviderProcessing:
 		return "Provider delivery started"
 	case lifecycle.EventPublished:

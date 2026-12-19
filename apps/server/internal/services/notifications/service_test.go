@@ -172,6 +172,37 @@ func TestListHidesAccountWideRowsForWorkspaceBoundCredentials(t *testing.T) {
 	require.Equal(t, 1, bound.UnreadCount)
 }
 
+func TestMessageNotificationsDeduplicateWithinConversation(t *testing.T) {
+	ctx := t.Context()
+	service := NewService(notificationsTestDB(t))
+	now := time.Now()
+	service.now = func() time.Time { return now }
+	for _, conversation := range []string{"first", "second", "first"} {
+		outcome, err := NewMessageReceivedOutcome(MessageReceivedFacts{
+			RecipientUserID: "user-1", WorkspaceID: "workspace-1", Provider: "instagram",
+			ConversationID: conversation, MessageID: "42", SenderName: "Anna",
+		})
+		require.NoError(t, err)
+		require.NoError(t, service.Record(ctx, outcome))
+	}
+
+	first, err := service.List(ctx, "user-1", "workspace-1", "", "", 1)
+	require.NoError(t, err)
+	require.Equal(t, 2, first.UnreadCount)
+	require.Len(t, first.Items, 1)
+	require.NotEmpty(t, first.NextCursor)
+	require.NoError(t, service.MarkRead(ctx, "user-1", "workspace-1", []string{first.Items[0].ID}, false))
+
+	second, err := service.List(ctx, "user-1", "workspace-1", "", first.NextCursor, 1)
+	require.NoError(t, err)
+	require.Equal(t, 1, second.UnreadCount)
+	require.Len(t, second.Items, 1)
+	require.Empty(t, second.NextCursor)
+	require.True(t, second.Items[0].ReadAt.IsZero())
+	require.ElementsMatch(t, []string{"/inbox/messages?conversation=first", "/inbox/messages?conversation=second"},
+		[]string{first.Items[0].Href, second.Items[0].Href})
+}
+
 func TestEngagementOutcomesRetainMissingOptionalContext(t *testing.T) {
 	db := notificationsTestDB(t)
 	service := NewService(db)

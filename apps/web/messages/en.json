@@ -1100,7 +1100,7 @@
 	"media_tag_deleted": "Tag deleted. Its media remains in the library.",
 	"media_tag_update_failed": "The tag could not be updated.",
 	"media_tag_create_failed": "The tag could not be created.",
-	"media_tags_description": "Add, rename, or delete tags. Deleting a tag never deletes its media.",
+	"media_tags_description": "Deleting a tag keeps its media in the library.",
 	"media_delete_tag_title": "Delete tag?",
 	"media_delete_tag_body": "Delete “{name}”? Its media files will remain in the library.",
 	"media_apply": "Apply",

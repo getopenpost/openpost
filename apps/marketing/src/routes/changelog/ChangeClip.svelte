@@ -22,8 +22,8 @@
 	}
 	onMount(() => {
 		const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-		const connection = (navigator as Navigator & { connection?: { saveData?: boolean } })
-			.connection;
+		const browser: Navigator & { connection?: { saveData?: boolean } } = navigator;
+		const saveData = browser.connection?.saveData === true;
 		let visible = false;
 		let disposed = false;
 		function refresh() {
@@ -32,7 +32,7 @@
 				!visible ||
 				document.hidden ||
 				manualPause ||
-				(!manualPlay && (reduce.matches || connection?.saveData))
+				(!manualPlay && (reduce.matches || saveData))
 			)
 				video.pause();
 			else play();

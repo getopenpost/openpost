@@ -1,6 +1,7 @@
 <script lang="ts">
 	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { untrack } from 'svelte';
+	import { ditherMask } from '@openpost/dither/engine';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
@@ -83,6 +84,7 @@
 	let queue = $state.raw<QueueItem[]>([]);
 	let fileInput = $state<HTMLInputElement | null>(null);
 	let dragging = $state(false);
+	let dragExpiry: ReturnType<typeof setTimeout> | undefined;
 	let busy = $state(false);
 	let error = $state('');
 	let currentController: AbortController | null = null;
@@ -116,6 +118,7 @@
 			}
 		});
 		return () => {
+			clearTimeout(dragExpiry);
 			currentController?.abort();
 			for (const item of queue) revokePreview(item.previewURL);
 		};
@@ -157,9 +160,23 @@
 		if (autoUpload && additions.some((item) => item.status === 'ready')) void uploadReady();
 	}
 
+	function clearDrag() {
+		clearTimeout(dragExpiry);
+		dragging = false;
+	}
+
+	function trackDrag(event: DragEvent) {
+		event.preventDefault();
+		if (!event.dataTransfer?.types.includes('Files')) return;
+		dragging = true;
+		// Native file drags can stop sending dragover without a final dragleave on Escape.
+		clearTimeout(dragExpiry);
+		dragExpiry = setTimeout(clearDrag, 1000);
+	}
+
 	function handleDrop(event: DragEvent): void {
 		event.preventDefault();
-		dragging = false;
+		clearDrag();
 		addDeviceFiles(Array.from(event.dataTransfer?.files ?? []));
 	}
 
@@ -496,21 +513,21 @@
 	<div class="space-y-4">
 		<button
 			type="button"
+			class:dropzone={queue.length === 0}
+			class:dragging
+			style:--drop-mask={queue.length === 0 ? ditherMask(0.25, { cell: 2 }) : undefined}
 			class={[
-				'group flex w-full items-center justify-center rounded-2xl border border-dashed text-center transition-[border-color,background-color,transform] duration-200 focus-visible:ring-2 focus-visible:ring-ring',
+				'group flex w-full items-center justify-center rounded-2xl border border-dashed text-center transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
 				queue.length > 0 ? 'min-h-16 gap-3 px-4 py-3' : 'min-h-52 flex-col px-5 py-8',
 				dragging
-					? 'scale-[1.005] border-primary bg-primary/7'
+					? 'border-primary bg-primary/7'
 					: 'border-border/80 bg-background shadow-sm hover:border-primary/45 hover:bg-primary/[0.025]'
 			]}
 			disabled={queue.length >= maxFiles}
 			onclick={() => fileInput?.click()}
-			ondragenter={(event) => {
-				event.preventDefault();
-				dragging = true;
-			}}
-			ondragover={(event) => event.preventDefault()}
-			ondragleave={() => (dragging = false)}
+			ondragenter={trackDrag}
+			ondragover={trackDrag}
+			ondragleave={clearDrag}
 			ondrop={handleDrop}
 		>
 			{#if queue.length > 0}
@@ -518,7 +535,7 @@
 				<span class="text-sm font-medium">{m.media_upload_add_more()}</span>
 			{:else}
 				<span
-					class="mb-4 flex size-14 items-center justify-center rounded-2xl bg-primary/8 ring-1 ring-primary/15 transition-transform duration-200 group-hover:-translate-y-0.5"
+					class="mb-4 flex size-14 items-center justify-center rounded-2xl bg-primary/8 ring-1 ring-primary/15 transition-transform duration-200 motion-safe:group-hover:-translate-y-0.5"
 				>
 					<ThemeIcon role="upload" class="size-6 text-primary" />
 				</span>
@@ -718,3 +735,37 @@
 	onSkip={(file) => completeVideoEdit(file)}
 	onCancel={() => completeVideoEdit(null)}
 />
+
+<style>
+	.dropzone {
+		position: relative;
+	}
+
+	/* Keep the button as the drag target when crossing the icon or labels. */
+	.dropzone > span {
+		pointer-events: none;
+	}
+
+	@media (forced-colors: none) {
+		:global([data-theme-decoration='dither']) .dropzone:enabled::before {
+			content: '';
+			position: absolute;
+			inset: 0;
+			border-radius: inherit;
+			pointer-events: none;
+			mask-image: var(--drop-mask);
+			box-shadow: inset 0 0 16px 3px var(--primary);
+			opacity: 0.16;
+		}
+
+		:global([data-theme-decoration='dither']) .dropzone.dragging:enabled::before {
+			opacity: 0.5;
+		}
+
+		@media (prefers-reduced-motion: no-preference) {
+			.dropzone::before {
+				transition: opacity var(--theme-motion-hover-duration) var(--theme-motion-hover-easing);
+			}
+		}
+	}
+</style>

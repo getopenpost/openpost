@@ -301,9 +301,7 @@ export class MediaActions {
 			if (!settleQueryMutationSession(context.session, response)) return false;
 			if (error) throw problem(error, response);
 			await this.#patchItem(context, media.id, (item) => ({ ...item, alt_text: next }));
-			if (!this.#current(context)) return false;
-			showToast(m.media_alt_saved(), 'success');
-			return true;
+			return this.#current(context);
 		} catch (cause) {
 			this.#fail(context, cause, m.media_alt_update_failed());
 			return false;

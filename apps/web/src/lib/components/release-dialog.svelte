@@ -1,14 +1,23 @@
 <script lang="ts">
+	import { prefersReducedMotion } from '@openpost/dither/engine';
 	import { Button } from '@openpost/ui/components/button';
 	import * as Dialog from '@openpost/ui/components/dialog';
-	import { DitherWave } from '@openpost/ui/components/dither';
-	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { releases } from '#lib/stores/releases.svelte.ts';
 	import DitherGradient from './dither/dither-gradient.svelte';
 
+	const id = $props.id();
 	let index = $state(0);
+	let activeDemo = $state<string>();
+	let failed = $state(false);
+
+	function showRelease(next: number) {
+		activeDemo = undefined;
+		index = next;
+	}
+
 	const release = $derived(releases.history[index]);
 	const shown = $derived(release.groups.reduce((sum, group) => sum + group.items.length, 0));
 	const headings = $derived<Record<string, string>>({
@@ -23,8 +32,8 @@
 
 <Dialog.Root
 	bind:open={releases.open}
-	onOpenChangeComplete={(open) => {
-		if (!open) index = 0;
+	onOpenChange={(open) => {
+		if (!open) showRelease(0);
 	}}
 >
 	<Dialog.Content class="flex flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
@@ -62,9 +71,18 @@
 					<div class="slope absolute inset-x-0 bottom-0 h-12 translate-y-4 skew-y-[-9deg]">
 						<DitherGradient direction="up" opacity={0.48} />
 					</div>
-					<div class="wave absolute inset-x-0 bottom-0 hidden h-10 text-action-focal">
-						<DitherWave />
-					</div>
+					<svg
+						class="grid-floor absolute inset-x-0 bottom-0 hidden h-7 w-full text-action-focal"
+						viewBox="0 0 200 28"
+						preserveAspectRatio="none"
+						fill="none"
+						stroke="currentColor"
+					>
+						<path d="M0 1H200M0 4H200M0 9H200M0 17H200M0 27H200" />
+						<path
+							d="M56 1L-32 28M67 1L1 28M78 1L34 28M89 1L67 28M100 1V28M111 1L133 28M122 1L166 28M133 1L199 28M144 1L232 28"
+						/>
+					</svg>
 				</div>
 			</div>
 		</div>
@@ -85,7 +103,57 @@
 						</h3>
 						<ul class="space-y-2.5 ps-6 text-sm leading-relaxed text-foreground/85">
 							{#each group.items as item, i (i)}
-								<li dir="auto" class="wrap-anywhere">{item}</li>
+								{@const itemId = `${id}-${group.kind}-${i}`}
+								{@const expanded = activeDemo === itemId}
+								<li dir="auto" class="wrap-anywhere">
+									<span id={itemId}>{item.text}</span>
+									{#if item.demo}
+										<button
+											type="button"
+											aria-expanded={expanded}
+											aria-describedby={itemId}
+											class="inline-flex min-h-6 items-center gap-1 rounded-sm align-middle text-xs font-medium text-action-focal hover:underline focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
+											onclick={() => {
+												failed = false;
+												activeDemo = expanded ? undefined : itemId;
+											}}
+										>
+											{#if expanded}
+												<ThemeIcon role="chevron-up" class="size-3.5" />
+												{m.release_hide_demo()}
+											{:else}
+												<ProtectedIcon icon="play" class="size-3.5" />
+												{m.release_play_demo()}
+											{/if}
+										</button>
+										{#if expanded}
+											{#if failed}
+												<p role="status" class="mt-1 text-sm">
+													{m.preview_video_error()}
+													<a
+														class="underline underline-offset-2"
+														href={item.demo}
+														target="_blank"
+														rel="noopener noreferrer">{m.release_open_demo()}</a
+													>
+												</p>
+											{:else}
+												<video
+													class="mt-2 block aspect-[10/9] max-h-[45dvh] w-full rounded-md border bg-muted object-contain"
+													{@attach (node) => node.scrollIntoView({ block: 'nearest' })}
+													loop={!prefersReducedMotion()}
+													aria-labelledby={itemId}
+													src={item.demo}
+													muted
+													controls
+													playsinline
+													autoplay
+													onerror={() => (failed = true)}
+												></video>
+											{/if}
+										{/if}
+									{/if}
+								</li>
 							{/each}
 						</ul>
 					</section>
@@ -115,7 +183,7 @@
 					variant="outline"
 					aria-label={m.release_older()}
 					disabled={index === releases.history.length - 1}
-					onclick={() => index++}
+					onclick={() => showRelease(index + 1)}
 				>
 					<ThemeIcon role="chevron-left" />
 				</Button>
@@ -124,7 +192,7 @@
 					variant="outline"
 					aria-label={m.release_newer()}
 					disabled={index === 0}
-					onclick={() => index--}
+					onclick={() => showRelease(index - 1)}
 				>
 					<ThemeIcon role="chevron-right" />
 				</Button>
@@ -140,21 +208,31 @@
 		}
 
 		.sun {
-			inset-inline-end: calc(54% - 2.25rem);
-			bottom: -0.375rem;
-			width: 4.5rem;
-			height: 4.5rem;
+			inset-inline-end: calc(50% - 2rem);
+			bottom: 1.75rem;
+			width: 4rem;
+			height: 2.875rem;
 			transform: scaleY(-1);
-			mask-image: radial-gradient(ellipse 62% 54% at 50% 75%, black 57%, transparent);
+			mask-image: linear-gradient(
+				black 6%,
+				transparent 6% 12%,
+				black 12% 24%,
+				transparent 24% 29%,
+				black 29% 44%,
+				transparent 44% 49%,
+				black 49%
+			);
+			border-radius: 0 0 2rem 2rem;
 		}
 
 		.slope {
 			display: none;
 		}
 
-		.wave {
+		.grid-floor {
 			display: block;
-			bottom: 0.25rem;
+			mask-image: linear-gradient(black, transparent 98%);
+			shape-rendering: crispEdges;
 		}
 	}
 </style>

@@ -151,6 +151,7 @@ type WorkflowLastRun struct {
 }
 
 type WorkflowSaveRequest struct {
+	IdempotencyKey   string     `json:"-"`
 	Name             string     `json:"name" minLength:"1" maxLength:"100"`
 	Description      string     `json:"description" maxLength:"500"`
 	ExpectedRevision int        `json:"expected_revision" minimum:"0"`
@@ -240,11 +241,12 @@ type Connection = WorkflowConnection
 
 // Secret values are write-only. Credentials are bound to one HTTPS host.
 type WorkflowCredentialRequest struct {
-	Name       string `json:"name" minLength:"1" maxLength:"100"`
-	Kind       string `json:"kind,omitempty" enum:"github,bearer,header,basic"`
-	Token      string `json:"token" minLength:"1" maxLength:"4000"`
-	Host       string `json:"host,omitempty" maxLength:"253"`
-	HeaderName string `json:"header_name,omitempty" maxLength:"100"`
+	IdempotencyKey string `json:"-"`
+	Name           string `json:"name" minLength:"1" maxLength:"100"`
+	Kind           string `json:"kind,omitempty" enum:"github,bearer,header,basic"`
+	Token          string `json:"token" minLength:"1" maxLength:"4000"`
+	Host           string `json:"host,omitempty" maxLength:"253"`
+	HeaderName     string `json:"header_name,omitempty" maxLength:"100"`
 }
 
 type ReplyStopper interface {

@@ -1533,7 +1533,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "self-hosting/integrations/instagram.mdx",
     "title": "Instagram",
-    "description": "Connect a professional account with Instagram Login, Facebook Login or Zernio.",
+    "description": "Connect a professional account with Unified Login, Instagram Login, Page-linked Facebook Login or Zernio.",
     "route": "/self-hosting/integrations/instagram",
     "agentRepresentation": {
       "membership": "ordinary"

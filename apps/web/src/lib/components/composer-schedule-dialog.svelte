@@ -74,6 +74,7 @@
 		onClear
 	}: Props = $props();
 
+	const quickOptionClass = 'min-h-11 border-border py-1 text-balance wrap-anywhere sm:min-h-8';
 	let scheduleInput = $state('');
 	let inputError = $state('');
 	const parsedPreview = $derived.by(() => {
@@ -228,6 +229,16 @@
 		inputError = '';
 	}
 
+	async function selectNextSlot() {
+		const previousDate = selectedDate;
+		const previousInput = scheduleInput;
+		await onSuggest();
+		if (selectedDate !== previousDate && scheduleInput === previousInput) {
+			scheduleInput = '';
+			inputError = '';
+		}
+	}
+
 	function selectTomorrow() {
 		const tomorrow = workspaceClock(timezone).date.add({ days: 1 });
 		selectedDate = new CalendarDate(tomorrow.year, tomorrow.month, tomorrow.day);
@@ -269,20 +280,21 @@
 <Dialog.Root bind:open>
 	<Dialog.Content
 		data-testid="schedule-dialog-shell"
-		class="flex max-h-[calc(100dvh-1rem)] max-w-[calc(100%-0.5rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[44rem]"
+		mobileLayout="fullscreen"
+		class="flex flex-col gap-0 overflow-hidden p-0 sm:max-w-[44rem]"
 	>
 		<Dialog.Header
-			class="shrink-0 border-b px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-4 text-start"
+			class="min-h-15 shrink-0 flex-row flex-wrap items-baseline gap-x-3 border-b ps-4 pe-14 pt-[max(1rem,env(safe-area-inset-top))] pb-3 text-start sm:ps-5"
 		>
 			<Dialog.Title>{m.compose_schedule()}</Dialog.Title>
-			<Dialog.Description class="text-sm text-muted-foreground">
+			<Dialog.Description class="text-sm wrap-anywhere text-muted-foreground">
 				{m.compose_schedule_timezone({ timezone })}
 			</Dialog.Description>
 		</Dialog.Header>
 
 		<div
 			data-testid="schedule-dialog-body"
-			class="min-h-0 flex-1 space-y-4 overflow-y-auto py-3 sm:p-5"
+			class="min-h-0 flex-1 space-y-3 overflow-y-auto py-3 sm:space-y-4 sm:p-5"
 		>
 			{#if !canSchedule && blockedReason}
 				<InlineNotice tone="warning" message={blockedReason} class="mx-3 sm:mx-0" />
@@ -297,7 +309,7 @@
 				<Input
 					bind:value={scheduleInput}
 					placeholder={m.compose_schedule_input_placeholder()}
-					class="bg-muted/40 text-base sm:text-sm"
+					class="min-h-11 text-base sm:min-h-9 sm:text-sm pointer-coarse:min-h-11"
 					aria-label={m.compose_schedule_time()}
 				/>
 				{#if inputError || externalError}
@@ -311,138 +323,157 @@
 				{/if}
 			</form>
 
-			<div aria-label={m.compose_quick_schedule()} class="mx-3 flex flex-wrap gap-2 sm:mx-0">
+			<div
+				aria-label={m.compose_quick_schedule()}
+				role="group"
+				class="mx-3 grid grid-cols-[3fr_2fr] gap-2 sm:mx-0 sm:flex sm:flex-wrap"
+			>
 				<Button
 					type="button"
-					variant="secondary"
+					variant="ghost"
 					size="sm"
-					class="gap-2"
-					onclick={onSuggest}
+					multiline
+					class="{quickOptionClass} col-span-2 gap-2"
+					onclick={selectNextSlot}
 					disabled={suggesting}
 				>
 					{#if suggesting}
 						<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
 					{:else}
-						<ThemeIcon role="arrow-right" class="size-4" />
+						<ThemeIcon role="calendar" class="size-4" />
 					{/if}
 					{m.compose_next_free_slot()}
 				</Button>
-				<Button type="button" variant="secondary" size="sm" onclick={selectTomorrow}>
+				<Button
+					type="button"
+					variant="ghost"
+					size="sm"
+					multiline
+					class={quickOptionClass}
+					onclick={selectTomorrow}
+				>
 					{m.compose_tomorrow_time({ time: formatWallClockTime('09:00') })}
 				</Button>
-				<Button type="button" variant="secondary" size="sm" onclick={selectInThreeHours}>
+				<Button
+					type="button"
+					variant="ghost"
+					size="sm"
+					multiline
+					class={quickOptionClass}
+					onclick={selectInThreeHours}
+				>
 					{m.compose_in_three_hours()}
 				</Button>
 			</div>
 
-			<div class="grid gap-4 sm:grid-cols-[19.25rem_minmax(0,1fr)] sm:gap-5">
-				<div class="min-w-0 space-y-3">
-					<div class="date-picker">
-						<Calendar
-							type="single"
-							value={browsedDate}
-							onValueChange={browseDate}
-							bind:placeholder={visibleMonth}
-							numberOfMonths={1}
-							pagedNavigation
-							preventDeselect
-							locale={getLocaleTag()}
-							class="w-full bg-transparent p-0 [--cell-size:2.75rem]"
-							{weekStartsOn}
-						>
-							{#snippet day({ day })}
-								{@const count = postsPerDay.get(day.toString()) ?? 0}
-								<Tip label={count ? postCountLabel(count) : ''}>
-									{#snippet trigger(tipProps)}
-										<Day
-											{...tipProps}
-											class="relative focus-visible:ring-2 focus-visible:outline-none"
-										>
-											{day.day}
-											{#if count > 0}<span
-													aria-hidden="true"
-													class="absolute bottom-1 size-1 rounded-full bg-current"
-												></span>{/if}
-										</Day>
-									{/snippet}
-								</Tip>
-							{/snippet}
-						</Calendar>
-					</div>
+			<div class="grid gap-3 sm:grid-cols-[19.25rem_minmax(0,1fr)] sm:gap-5">
+				<div class="date-picker mx-auto w-full max-w-sm min-w-0 px-1 min-[21rem]:px-3 sm:px-0">
+					<Calendar
+						type="single"
+						value={browsedDate}
+						onValueChange={browseDate}
+						bind:placeholder={visibleMonth}
+						numberOfMonths={1}
+						pagedNavigation
+						preventDeselect
+						locale={getLocaleTag()}
+						class="w-full bg-transparent p-0 [--cell-size:2.75rem]"
+						{weekStartsOn}
+					>
+						{#snippet day({ day })}
+							{@const count = postsPerDay.get(day.toString()) ?? 0}
+							<Tip label={count ? postCountLabel(count) : ''}>
+								{#snippet trigger(tipProps)}
+									<Day
+										{...tipProps}
+										class="relative w-full focus-visible:ring-2 focus-visible:outline-none"
+									>
+										{day.day}
+										{#if count > 0}<span
+												aria-hidden="true"
+												class="absolute bottom-1 size-1 rounded-full bg-current"
+											></span>{/if}
+									</Day>
+								{/snippet}
+							</Tip>
+						{/snippet}
+					</Calendar>
 				</div>
 				<section
 					data-testid="schedule-dialog-agenda"
 					aria-label={agendaDateLabel}
-					class="mx-3 flex min-w-0 flex-col rounded-lg border bg-card p-3 sm:mx-0 sm:p-4"
+					class="contents sm:block sm:min-w-0 sm:border-s sm:ps-5"
 				>
-					<h2 class="text-sm font-medium">{agendaDateLabel}</h2>
-					{#if isPastDay}
-						<p class="mt-2 text-sm text-muted-foreground">{m.compose_schedule_future()}</p>
-					{:else}
-						<div class="mt-3 space-y-2">
-							<div class="flex items-center justify-between gap-2">
-								<Label for="composer-schedule-time">{m.compose_schedule_publish_time()}</Label>
-								<Popover.Root bind:open={timeSlotsOpen}>
-									<Popover.Trigger>
-										{#snippet child({ props })}
-											<Button {...props} variant="ghost" size="xs" class="gap-1.5">
-												{m.compose_schedule_saved_slots()}
-												<ThemeIcon role="chevron-down" class="size-3" />
-											</Button>
-										{/snippet}
-									</Popover.Trigger>
-									<Popover.Content align="end" class="w-72 p-2">
-										<div data-testid="schedule-dialog-time-list" class="max-h-60 overflow-y-auto">
-											{#if timeSlots.length === 0}
-												<p class="p-3 text-sm text-muted-foreground">
-													{m.compose_no_remaining_slots_today()}
-												</p>
-											{:else}
-												<div class="grid grid-cols-3 gap-1">
-													{#each timeSlots as time (time)}
-														<Button
-															type="button"
-															variant={selectedTime === time ? 'default' : 'ghost'}
-															size="sm"
-															onclick={() => selectTime(time)}
-															aria-pressed={selectedTime === time}
-															class="tabular-nums">{time}</Button
-														>
-													{/each}
-												</div>
-											{/if}
-										</div>
-									</Popover.Content>
-								</Popover.Root>
-							</div>
-							<div class="flex items-center gap-2">
-								<Input
-									id="composer-schedule-time"
-									type="time"
-									step="60"
-									value={selectedTime ?? ''}
-									oninput={(event) => selectTime(event.currentTarget.value)}
-									aria-describedby={needsDateTime ? 'composer-schedule-time-hint' : undefined}
-									class="tabular-nums"
-								/>
-								{#if selectedDate || selectedTime}
-									<Button
-										type="button"
-										variant="ghost"
-										size="icon"
-										aria-label={m.compose_clear_schedule()}
-										onclick={clearSchedule}><ThemeIcon role="close" class="size-4" /></Button
-									>
+					<div class="mx-3 min-w-0 max-sm:order-first max-sm:border-t max-sm:pt-3 sm:mx-0 sm:pt-2">
+						<h2 class="text-sm font-medium">{agendaDateLabel}</h2>
+						{#if isPastDay}
+							<p class="mt-2 text-sm text-muted-foreground">{m.compose_schedule_future()}</p>
+						{:else}
+							<div class="space-y-1 sm:mt-2 sm:space-y-2">
+								<div class="flex items-center justify-between gap-2">
+									<Label for="composer-schedule-time">{m.compose_schedule_publish_time()}</Label>
+									<Popover.Root bind:open={timeSlotsOpen}>
+										<Popover.Trigger>
+											{#snippet child({ props })}
+												<Button {...props} variant="ghost" size="xs" class="gap-1.5">
+													{m.compose_schedule_saved_slots()}
+													<ThemeIcon role="chevron-down" class="size-3" />
+												</Button>
+											{/snippet}
+										</Popover.Trigger>
+										<Popover.Content align="end" class="w-72 p-2">
+											<div data-testid="schedule-dialog-time-list" class="max-h-60 overflow-y-auto">
+												{#if timeSlots.length === 0}
+													<p class="p-3 text-sm text-muted-foreground">
+														{m.compose_no_remaining_slots_today()}
+													</p>
+												{:else}
+													<div class="grid grid-cols-3 gap-1">
+														{#each timeSlots as time (time)}
+															<Button
+																type="button"
+																variant={selectedTime === time ? 'default' : 'ghost'}
+																size="sm"
+																onclick={() => selectTime(time)}
+																aria-pressed={selectedTime === time}
+																class="tabular-nums">{time}</Button
+															>
+														{/each}
+													</div>
+												{/if}
+											</div>
+										</Popover.Content>
+									</Popover.Root>
+								</div>
+								<div class="flex items-center gap-2">
+									<Input
+										id="composer-schedule-time"
+										type="time"
+										step="60"
+										value={selectedTime ?? ''}
+										oninput={(event) => selectTime(event.currentTarget.value)}
+										aria-describedby={needsDateTime ? 'composer-schedule-time-hint' : undefined}
+										class="min-h-11 min-w-0 text-base tabular-nums sm:min-h-9 sm:text-sm pointer-coarse:min-h-11"
+									/>
+									{#if selectedDate || selectedTime}
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon"
+											aria-label={m.compose_clear_schedule()}
+											onclick={clearSchedule}><ThemeIcon role="close" class="size-4" /></Button
+										>
+									{/if}
+								</div>
+								{#if needsDateTime}
+									<p id="composer-schedule-time-hint" class="text-xs text-muted-foreground">
+										{m.compose_select_date_time()}
+									</p>
 								{/if}
 							</div>
-							{#if needsDateTime}
-								<p id="composer-schedule-time-hint" class="text-xs text-muted-foreground">
-									{m.compose_select_date_time()}
-								</p>
-							{/if}
-						</div>
-					{/if}
-					<div class="mt-4 min-h-0 border-t pt-3">
+						{/if}
+					</div>
+					<div class="mx-3 min-h-0 border-t pt-3 sm:mx-0 sm:mt-4">
 						{#if dayEntries.length}
 							<h3 class="mb-1 text-sm font-medium">{postCountLabel(dayEntries.length)}</h3>
 						{/if}
@@ -455,7 +486,7 @@
 						{#if showLoading.current}
 							<PageLoading layout="list" items={2} label={m.common_loading()} defer={false} />
 						{:else if postsQuery.data && dayEntries.length === 0}
-							<p class="py-3 text-sm text-muted-foreground">{m.compose_schedule_empty_day()}</p>
+							<p class="text-sm text-muted-foreground">{m.compose_schedule_empty_day()}</p>
 						{:else}
 							<ul class="max-h-56 divide-y overflow-y-auto">
 								{#each dayEntries as { post, occursAt } (post.id)}
@@ -487,13 +518,13 @@
 			</div>
 
 			{#if randomDelayOptions.length > 0}
-				<Disclosure summary={m.compose_randomize_time()} boxed class="mx-3 bg-muted/10 sm:mx-0">
+				<Disclosure summary={m.compose_randomize_time()} class="mx-3 border-t sm:mx-0">
 					{#snippet summaryEnd()}
 						<span class="text-xs font-normal text-muted-foreground"
 							>{formatRandomDelay(effectiveRandomDelayMinutes)}</span
 						>
 					{/snippet}
-					<div class="border-t p-3">
+					<div class="pb-2">
 						<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 							<Select.Root
 								type="single"
@@ -528,13 +559,15 @@
 		</div>
 
 		<Dialog.Footer
-			class="shrink-0 flex-row justify-end border-t px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+			class="shrink-0 flex-row justify-end border-t px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-4"
 		>
-			<Button type="button" variant="outline" onclick={close}>{m.common_cancel()}</Button>
+			<Button type="button" variant="ghost" onclick={close}>{m.common_cancel()}</Button>
 			<Button
 				type="button"
 				onclick={schedule}
+				class="max-sm:flex-1"
 				disabled={submitting ||
+					suggesting ||
 					!canSchedule ||
 					(!scheduleInput.trim() && (isPastDay || !selectedDate || !selectedTime))}
 			>
@@ -550,16 +583,14 @@
 
 <style>
 	.date-picker :global([role='gridcell']),
-	.date-picker :global([role='columnheader']) {
+	.date-picker :global([data-calendar-head-cell]) {
 		width: calc(100% / 7);
 	}
 	.date-picker :global([role='gridcell']),
 	.date-picker :global([data-bits-day]) {
 		height: 2.75rem;
 	}
-	.date-picker :global([data-bits-day]) {
-		width: 100%;
-	}
+
 	.date-picker :global([data-calendar-grid-row]) {
 		margin-top: 0;
 	}

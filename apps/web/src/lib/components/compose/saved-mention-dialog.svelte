@@ -4,6 +4,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
+	import Disclosure from '#lib/components/disclosure.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import MentionProfileField from './mention-profile-field.svelte';
 	import {
@@ -33,7 +34,12 @@
 		oninsert: (entry: SavedMention, origin: number) => void;
 	} = $props();
 	const nameID = $props.id();
-	let name = $state(untrack(() => `@${initialName.replace(/^@/, '')}`));
+	let name = $state(
+		untrack(() => {
+			const alias = initialName.replace(/^@/, '');
+			return alias ? `@${alias}` : '';
+		})
+	);
 	let editingID = $state<string | undefined>();
 	let profiles = $state<MentionProfile[]>([]);
 	let entries = $state<SavedMention[]>([]);
@@ -76,6 +82,10 @@
 		}
 		return [...result.values()];
 	});
+	// Editing must keep every saved mapping visible, including disconnected accounts.
+	const showAll = $derived(Boolean(editingID) || !rows.some((row) => row.account));
+	const mainRows = $derived(showAll ? rows : rows.filter((row) => row.account));
+	const otherRows = $derived(showAll ? [] : rows.filter((row) => !row.account));
 	const normalizedName = $derived(`@${name.trim().replace(/^@/, '').replace(/\s+/g, '-')}`);
 	const canSave = $derived(
 		/^@[\p{L}\p{N}_.-]{1,79}$/u.test(normalizedName) &&
@@ -98,7 +108,7 @@
 	});
 	function edit(entry?: SavedMention) {
 		editingID = entry?.id;
-		name = entry?.name ?? '@';
+		name = entry?.name ?? '';
 		profiles = structuredClone($state.snapshot(entry?.profiles ?? []));
 		error = '';
 	}
@@ -139,6 +149,27 @@
 	}
 </script>
 
+{#snippet field(row: (typeof rows)[number])}
+	<MentionProfileField
+		{workspaceId}
+		account={row.account}
+		label={row.label}
+		value={profiles.find(
+			(profile) =>
+				profile.provider === row.provider && (profile.authority ?? '') === (row.authority ?? '')
+		) ?? { provider: row.provider, authority: row.authority, text: '' }}
+		onchange={(value) => {
+			profiles = [
+				...profiles.filter(
+					(profile) =>
+						profile.provider !== row.provider || (profile.authority ?? '') !== (row.authority ?? '')
+				),
+				value
+			];
+		}}
+	/>
+{/snippet}
+
 <Dialog.Root
 	open
 	onOpenChange={(open) => {
@@ -151,13 +182,15 @@
 				>{m.saved_mentions_description()}</Dialog.Description
 			></Dialog.Header
 		>
-		<div class="min-h-0 space-y-5 overflow-y-auto pe-1">
+		<div class="min-h-0 space-y-4 overflow-y-auto pe-1">
 			{#if loading}<p class="text-sm text-muted-foreground" role="status">
 					{m.editor_searching()}
 				</p>{/if}
 			{#if entries.length}
 				<div class="flex flex-wrap gap-1" aria-label={m.saved_mentions_title()}>
 					{#each entries as entry (entry.id)}<Button
+							multiline
+							class="max-w-full min-w-0 wrap-anywhere"
 							variant={editingID === entry.id ? 'secondary' : 'ghost'}
 							size="sm"
 							disabled={busy}
@@ -172,44 +205,36 @@
 				<Label for={nameID}>{m.saved_mentions_name()}</Label><Input
 					id={nameID}
 					bind:value={name}
-					placeholder="@alice"
+					placeholder="@maya"
 					disabled={busy}
 				/>
 			</div>
-			<fieldset disabled={busy} class="space-y-5">
-				{#each rows as row (row.key)}
-					<MentionProfileField
-						{workspaceId}
-						account={row.account}
-						label={row.label}
-						value={profiles.find(
-							(profile) =>
-								profile.provider === row.provider &&
-								(profile.authority ?? '') === (row.authority ?? '')
-						) ?? { provider: row.provider, authority: row.authority, text: '' }}
-						onchange={(value) => {
-							profiles = [
-								...profiles.filter(
-									(profile) =>
-										profile.provider !== row.provider ||
-										(profile.authority ?? '') !== (row.authority ?? '')
-								),
-								value
-							];
-						}}
-					/>
-				{/each}
-			</fieldset>
+			{#key editingID}
+				<fieldset disabled={busy} class="min-w-0 space-y-3">
+					{#each mainRows as row (row.key)}
+						{@render field(row)}
+					{/each}
+					{#if otherRows.length}
+						<Disclosure summary={m.analytics_other_networks()}>
+							<div class="space-y-3 pt-1">
+								{#each otherRows as row (row.key)}
+									{@render field(row)}
+								{/each}
+							</div>
+						</Disclosure>
+					{/if}
+				</fieldset>
+			{/key}
 			{#if error}<InlineNotice tone="error" message={error} />{/if}
 			{#if editingID}<p class="text-xs text-muted-foreground">
 					{m.saved_mentions_delete_hint()}
 				</p>{/if}
 		</div>
-		<Dialog.Footer class="shrink-0">
+		<Dialog.Footer class="shrink-0 flex-row flex-wrap justify-end">
 			{#if editingID}<Button variant="destructive" disabled={busy} onclick={remove}
 					>{m.common_delete()}</Button
 				>{/if}
-			<Button variant="outline" disabled={busy} onclick={onclose}>{m.common_cancel()}</Button>
+			<Button variant="ghost" disabled={busy} onclick={onclose}>{m.common_cancel()}</Button>
 			<Button disabled={busy || !canSave} onclick={save}>{m.saved_mentions_save_insert()}</Button>
 		</Dialog.Footer>
 	</Dialog.Content>

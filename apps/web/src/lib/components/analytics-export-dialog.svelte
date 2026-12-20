@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { downloadBlob } from '@openpost/editor-shared/download-blob';
 	import AsyncActionButton from '#lib/components/async-action-button.svelte';
+	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
 	import AccountPickerList from '#lib/components/account-picker/list.svelte';
 	import AccountPickerRow from '#lib/components/account-picker/row.svelte';
 	import { client } from '#lib/api/client.ts';
@@ -67,6 +68,8 @@
 			return 'UTC';
 		}
 	})();
+	const triggerClass =
+		'min-h-fit w-full min-w-0 text-start leading-tight whitespace-normal wrap-anywhere';
 	const groupOptions: GroupBy[] = ['post', 'day', 'week', 'month', 'platform', 'account'];
 	const datasetOptions: Dataset[] = ['report', 'posts', 'daily', 'accounts'];
 
@@ -74,22 +77,23 @@
 	let timezone = $state(browserTimezone);
 	let groupBy = $state<GroupBy>('day');
 	let dataset = $state<Dataset>('report');
-	// Empty selections mean "everything", so the default export needs no setup.
-	let selectedAccounts = $state<string[]>([]);
+	const hasReport = $derived(format === 'xlsx' || dataset === 'report');
+	const hasMetrics = $derived(hasReport || dataset === 'posts');
+	// An omitted filter exports every account. An explicit empty selection must not.
+	let selectedAccounts = $state<string[]>();
+	const noneSelected = $derived(selectedAccounts?.length === 0);
+	const allSelected = $derived(accounts.every(({ id }) => accountSelected(id)));
 	let selectedMetrics = $state<string[]>([]);
 	const includesYouTube = $derived(
-		accounts.some(
-			(account) =>
-				account.platform === 'youtube' &&
-				(selectedAccounts.length === 0 || selectedAccounts.includes(account.id))
-		)
+		accounts.some((account) => account.platform === 'youtube' && accountSelected(account.id))
 	);
 	let exporting = $state(false);
 	let error = $state('');
 
 	$effect(() => {
 		if (open) {
-			selectedAccounts = [...new Set([...accountIds, ...(accountId ? [accountId] : [])])];
+			const ids = [...new Set([...accountIds, ...(accountId ? [accountId] : [])])];
+			selectedAccounts = ids.length ? ids : undefined;
 			error = '';
 			selectedMetrics = [];
 		}
@@ -131,13 +135,16 @@
 		}
 	}
 
-	/** An empty selection means every account, so unchecking one keeps the rest. */
+	function accountSelected(id: string) {
+		return selectedAccounts?.includes(id) ?? true;
+	}
+
 	function toggleAccount(id: string) {
 		const all = accounts.map((account) => account.id);
-		const current = selectedAccounts.length === 0 ? all : selectedAccounts;
+		const current = selectedAccounts ?? all;
 		const next = toggle(current, id, !current.includes(id));
 		selectedAccounts =
-			next.length === all.length && all.every((item) => next.includes(item)) ? [] : next;
+			next.length === all.length && all.every((item) => next.includes(item)) ? undefined : next;
 	}
 
 	function toggle(list: string[], value: string, checked: boolean) {
@@ -151,7 +158,7 @@
 	}
 
 	async function download() {
-		if (exporting || !workspaceId) return;
+		if (exporting || !workspaceId || noneSelected) return;
 		exporting = true;
 		error = '';
 		try {
@@ -160,15 +167,12 @@
 				days,
 				from: from || undefined,
 				to: to || undefined,
-				account_ids: selectedAccounts.join(',') || undefined,
+				account_ids: selectedAccounts?.join(','),
 				format,
 				timezone,
 				group_by: groupBy,
 				dataset,
-				metrics:
-					format === 'xlsx' || dataset === 'report' || dataset === 'posts'
-						? selectedMetrics.join(',') || undefined
-						: undefined
+				metrics: hasMetrics ? selectedMetrics.join(',') || undefined : undefined
 			});
 			if (result.error || !(result.data instanceof Blob))
 				throw new Error('analytics export failed');
@@ -184,7 +188,7 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-w-xl">
+	<Dialog.Content class="flex flex-col overflow-hidden sm:max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title>{m.analytics_export_title()}</Dialog.Title>
 			<Dialog.Description
@@ -193,11 +197,14 @@
 					: m.analytics_export_description({ days })}</Dialog.Description
 			>
 		</Dialog.Header>
-		<div class="min-h-0 flex-1 space-y-5 overflow-y-auto pe-1" data-testid="analytics-export-form">
+		<div
+			class="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto p-1"
+			data-testid="analytics-export-form"
+		>
 			<div class="space-y-2">
 				<Label id="analytics-export-format-label">{m.video_editor_export_container()}</Label>
 				<div
-					class="inline-flex flex-wrap gap-0.5 rounded-md bg-muted p-0.5"
+					class="grid grid-cols-[1fr_2.4fr_1fr] gap-0.5 rounded-lg bg-muted p-0.5 sm:grid-cols-[1fr_2fr_1fr]"
 					role="group"
 					aria-labelledby="analytics-export-format-label"
 				>
@@ -205,10 +212,11 @@
 						<Button
 							type="button"
 							size="sm"
+							multiline
 							variant="ghost"
 							class={format === option.value
-								? 'h-10 bg-background text-foreground shadow-xs hover:bg-background sm:h-8'
-								: 'h-10 text-muted-foreground sm:h-8'}
+								? 'min-h-11 bg-background px-1 text-foreground shadow-xs hover:bg-background md:min-h-9'
+								: 'min-h-11 px-1 text-muted-foreground md:min-h-9'}
 							aria-pressed={format === option.value}
 							onclick={() => (format = option.value)}>{option.label}</Button
 						>
@@ -217,61 +225,65 @@
 			</div>
 
 			<div class="grid gap-4 sm:grid-cols-2">
-				<div class="space-y-2">
+				{#if format !== 'xlsx'}
+					<div class="space-y-2">
+						<Label for="analytics-export-table">{m.analytics_export_table()}</Label>
+						<Select.Root
+							type="single"
+							value={dataset}
+							onValueChange={(value) => (dataset = value as Dataset)}
+						>
+							<Select.Trigger id="analytics-export-table" class={triggerClass}>
+								{datasetLabel(dataset)}
+							</Select.Trigger>
+							<Select.Content>
+								{#each datasetOptions as option (option)}
+									<Select.Item value={option}>{datasetLabel(option)}</Select.Item>
+								{/each}
+							</Select.Content>
+						</Select.Root>
+					</div>
+				{/if}
+
+				{#if hasReport}
+					<div class="space-y-2">
+						<Label for="analytics-export-group">{m.analytics_export_group_by()}</Label>
+						<Select.Root
+							type="single"
+							value={groupBy}
+							onValueChange={(value) => (groupBy = value as GroupBy)}
+						>
+							<Select.Trigger id="analytics-export-group" class={triggerClass}>
+								{groupLabel(groupBy)}
+							</Select.Trigger>
+							<Select.Content>
+								{#each groupOptions as option (option)}
+									<Select.Item value={option}>{groupLabel(option)}</Select.Item>
+								{/each}
+							</Select.Content>
+						</Select.Root>
+					</div>
+				{/if}
+				<div class={format !== 'xlsx' && hasReport ? 'space-y-2 sm:col-span-2' : 'space-y-2'}>
 					<Label for="analytics-export-timezone">{m.common_timezone()}</Label>
-					<TimezoneSelect
-						id="analytics-export-timezone"
-						bind:value={timezone}
-						triggerClass="h-11 w-full sm:h-9"
-					/>
-				</div>
-				<div class="space-y-2">
-					<Label for="analytics-export-group">{m.analytics_export_group_by()}</Label>
-					<Select.Root
-						type="single"
-						value={groupBy}
-						onValueChange={(value) => (groupBy = value as GroupBy)}
-					>
-						<Select.Trigger id="analytics-export-group" class="h-11 w-full sm:h-9">
-							{groupLabel(groupBy)}
-						</Select.Trigger>
-						<Select.Content>
-							{#each groupOptions as option (option)}
-								<Select.Item value={option}>{groupLabel(option)}</Select.Item>
-							{/each}
-						</Select.Content>
-					</Select.Root>
+					<TimezoneSelect id="analytics-export-timezone" bind:value={timezone} {triggerClass} />
 				</div>
 			</div>
-
-			{#if format !== 'xlsx'}
-				<div class="space-y-2">
-					<Label for="analytics-export-table">{m.analytics_export_table()}</Label>
-					<Select.Root
-						type="single"
-						value={dataset}
-						onValueChange={(value) => (dataset = value as Dataset)}
-					>
-						<Select.Trigger id="analytics-export-table" class="h-11 w-full sm:h-9">
-							{datasetLabel(dataset)}
-						</Select.Trigger>
-						<Select.Content>
-							{#each datasetOptions as option (option)}
-								<Select.Item value={option}>{datasetLabel(option)}</Select.Item>
-							{/each}
-						</Select.Content>
-					</Select.Root>
-				</div>
-			{/if}
-
-			{#if accounts.length > 0}
+			{#if accounts.length === 1 && allSelected}
+				{@const account = accounts[0]}
+				<SocialAccountIdentity
+					name={formatSocialAccountName(account.username, account.platform) || account.platform}
+					platform={account.platform}
+					avatarUrl={account.avatar_url}
+				/>
+			{:else if accounts.length > 0}
 				<fieldset class="min-w-0 space-y-2">
 					<legend class="text-sm font-medium">{m.common_accounts()}</legend>
 					<label class="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
 						<Checkbox
-							checked={selectedAccounts.length === 0}
-							indeterminate={selectedAccounts.length > 0}
-							onCheckedChange={() => (selectedAccounts = [])}
+							checked={allSelected}
+							indeterminate={!allSelected && !noneSelected}
+							onCheckedChange={() => (selectedAccounts = allSelected ? [] : undefined)}
 						/>
 						<span>{m.common_all_accounts()}</span>
 					</label>
@@ -286,7 +298,7 @@
 									account.platform}
 								platform={account.platform}
 								avatarUrl={account.avatar_url}
-								selected={selectedAccounts.length === 0 || selectedAccounts.includes(account.id)}
+								selected={accountSelected(account.id)}
 								onToggle={() => toggleAccount(account.id)}
 							/>
 						{/snippet}
@@ -294,31 +306,27 @@
 				</fieldset>
 			{/if}
 
-			{#if metrics.length > 0 && (format === 'xlsx' || dataset === 'report' || dataset === 'posts')}
+			{#if metrics.length > 0 && hasMetrics}
 				<fieldset class="min-w-0 space-y-2">
 					<legend class="text-sm font-medium">{m.analytics_export_metrics()}</legend>
 					<p class="text-xs text-muted-foreground">{m.analytics_export_all_if_empty()}</p>
-					<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+					<div class="grid gap-x-4 sm:grid-cols-2">
 						{#each metrics as metric (metric)}
-							<div class="flex min-h-11 items-center gap-2">
+							<label class="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
 								<Checkbox
-									id={`analytics-export-metric-${metric}`}
 									checked={selectedMetrics.includes(metric)}
 									onCheckedChange={(checked) =>
 										(selectedMetrics = toggle(selectedMetrics, metric, checked === true))}
 								/>
-								<Label for={`analytics-export-metric-${metric}`} class="font-normal">
+								<span>
 									{analyticsMetricLabel(metric)}
-								</Label>
-							</div>
+								</span></label
+							>
 						{/each}
 					</div>
 				</fieldset>
 			{/if}
 
-			{#if error}
-				<InlineNotice tone="error" message={error} />
-			{/if}
 			{#if includesYouTube}
 				<p class="text-xs leading-5 text-muted-foreground">
 					{m.analytics_youtube_separate()}
@@ -332,14 +340,20 @@
 				</p>
 			{/if}
 		</div>
-		<Dialog.Footer>
-			<Button type="button" variant="outline" onclick={() => (open = false)}>
+		{#if noneSelected}
+			<p role="status" class="text-sm text-muted-foreground">{m.compose_select_account()}</p>
+		{:else if error}
+			<InlineNotice tone="error" message={error} />
+		{/if}
+		<Dialog.Footer class="flex-row flex-wrap justify-end">
+			<Button type="button" variant="ghost" onclick={() => (open = false)}>
 				{m.common_cancel()}
 			</Button>
 			<AsyncActionButton
 				label={m.common_download()}
 				icon="download"
-				disabled={!workspaceId}
+				class="grow sm:grow-0"
+				disabled={!workspaceId || noneSelected}
 				onclick={download}
 			/>
 		</Dialog.Footer>

@@ -10,6 +10,32 @@ import {
   expectPostText,
 } from "./helpers";
 
+test("the history close button stays above the first event on phones", async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { token } = await registerUser(request, `history-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, token, "History");
+  const post = await createPublication(request, token, workspace.id, "Studio tour");
+  await authenticatePage(page, token);
+  await page.goto("/publications/" + post.id);
+  await page.getByRole("button", { name: "Post settings", exact: true }).first().click();
+  await page.getByText("Version history", { exact: true }).click();
+  const drawer = page.getByTestId("publication-history-drawer");
+  const close = drawer.getByRole("button", { name: "Close", exact: true });
+  await expect(drawer.getByText("Post created")).toBeVisible();
+  const start = await page
+    .getByTestId("publication-history-scroll")
+    .evaluate((el) => el.getBoundingClientRect().top);
+  expect(await close.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(
+    start,
+  );
+  await close.click();
+  await expect(drawer).toBeHidden();
+});
+
 test.describe("calendar date selection", () => {
   test("Calendar keeps the chosen date across Month and Week and opens the composer on that date", async ({
     page,

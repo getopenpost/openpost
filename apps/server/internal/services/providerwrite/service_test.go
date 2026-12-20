@@ -354,18 +354,30 @@ func TestStaleWorkerAttemptBecomesAmbiguousBeforeJobRecovery(t *testing.T) {
 	}())
 	input := providerWriteTestInput(t, "stale")
 	input.JobID = "job-stale"
-	attempt, err := service.loadOrCreateAttempt(t.Context(), input)
-	require.NoError(t, err)
-	require.NoError(t, (&Control{service: service, attempt: attempt, ctx: t.Context()}).Begin(
-		platform.PublishResult{ProviderState: "create_post", RetrySafety: platform.PublishRetryNever},
-	))
-
-	count, err := service.MarkStaleJobAttempts(t.Context(), now.Add(-15*time.Minute))
-	require.NoError(t, err)
-	require.Equal(t, int64(1), count)
+	input.PublicationID, input.RenditionID, input.AuthorizationID = "post", "variant", "auth"
+	sends := 0
+	send := func(ctx context.Context, control *Control) (platform.PublishResult, error) {
+		sends++
+		require.NoError(t, control.Begin(platform.PublishResult{ProviderState: "create_post", RetrySafety: platform.PublishRetryNever}))
+		count, err := service.MarkStaleJobAttempts(ctx, now.Add(-15*time.Minute))
+		require.NoError(t, err)
+		require.Equal(t, int64(1), count)
+		// The response is lost after recovery has marked the in-flight write.
+		return platform.PublishResult{}, context.DeadlineExceeded
+	}
+	_, err := service.Execute(t.Context(), input, send, nil)
+	require.ErrorIs(t, err, ErrOutcomeAmbiguous)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	_, err = New(db).Execute(t.Context(), input, send, nil)
+	require.ErrorIs(t, err, ErrOutcomeAmbiguous)
+	require.Equal(t, 1, sends)
 	stored := latestProviderWriteAttempt(t, db, input.OperationID)
 	require.Equal(t, StatusAmbiguous, stored.Status)
 	require.Equal(t, "worker_interrupted", stored.SafeErrorClass)
+	var delivery models.ProviderDelivery
+	require.NoError(t, db.NewSelect().Model(&delivery).Where("rendition_id = ?", input.RenditionID).Scan(t.Context()))
+	require.Equal(t, stored.ID, delivery.CurrentAttemptID)
+	require.Equal(t, DeliveryManualResolution, delivery.State)
 }
 
 func newProviderWriteTestDB(t *testing.T) *bun.DB {

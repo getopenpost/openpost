@@ -6,6 +6,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -13,13 +14,13 @@ import (
 
 type firstCommentAdapter struct {
 	fakePublisherAdapter
-	comments []string
-	reject   bool
+	comments   []string
+	commentErr error
 }
 
 func (a *firstCommentAdapter) Publish(ctx context.Context, token, account string, req *platform.PublishRequest) (platform.PublishResult, error) {
 	if req.ReplyToID != "" {
-		if a.reject {
+		if a.commentErr != nil {
 			return platform.PublishResult{}, &platform.HTTPError{StatusCode: 400, Code: "meta:nonexistent"}
 		}
 		return (&platform.YouTubeAdapter{}).Publish(ctx, token, account, req)
@@ -29,8 +30,8 @@ func (a *firstCommentAdapter) Publish(ctx context.Context, token, account string
 
 func (a *firstCommentAdapter) PostFirstComment(_ context.Context, _, _, postID, body string) (string, error) {
 	a.comments = append(a.comments, postID+":"+body)
-	if a.reject {
-		return "", &platform.HTTPError{StatusCode: 400, Code: "meta:first_comment_rejected:20:1772107"}
+	if a.commentErr != nil {
+		return "", a.commentErr
 	}
 	return "comment-id", nil
 }
@@ -40,19 +41,22 @@ func TestComposerFirstCommentDelivery(t *testing.T) {
 	for _, tc := range []struct {
 		provider, profile, scopes string
 		retry                     bool
-		reject                    bool
+		commentErr                error
 	}{
-		{"youtube", "youtube.short", "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.upload", false, false},
-		{"youtube", "youtube.short", "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.upload", true, false},
-		{"instagram", "instagram.reel", "instagram_basic instagram_content_publish instagram_manage_comments", false, true},
+		{"youtube", "youtube.short", "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.upload", false, nil},
+		{"youtube", "youtube.short", "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.upload", true, nil},
+		{"instagram", "instagram.reel", "instagram_basic instagram_content_publish instagram_manage_comments", false, &platform.HTTPError{StatusCode: 400, Code: "meta:first_comment_rejected:20:1772107"}},
+		{"instagram", "instagram.reel", "instagram_basic instagram_content_publish instagram_manage_comments", false, context.DeadlineExceeded},
 	} {
 		name := tc.provider
 		if tc.retry {
 			name += "/retry"
+		} else if tc.commentErr == context.DeadlineExceeded {
+			name += "/comment_timeout"
 		}
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
-			adapter := &firstCommentAdapter{reject: tc.reject}
+			adapter := &firstCommentAdapter{commentErr: tc.commentErr}
 			srv := newProviderLifecycleTestServer(t, testdb.New(t), adapter, tc.provider, models.ContentProfileShortVideo, tc.scopes)
 			storage := &fakePublisherStorage{body: "clip"}
 			srv.service.SetStorage(storage)
@@ -75,6 +79,10 @@ func TestComposerFirstCommentDelivery(t *testing.T) {
 				wantPublishes = 0
 			}
 			require.NoError(t, srv.publishPublication(t))
+			if tc.commentErr == context.DeadlineExceeded {
+				// A repeated job must not resend a comment whose response was lost.
+				require.NoError(t, srv.publishPublication(t))
+			}
 			var rendition models.Rendition
 			require.NoError(t, srv.db.NewSelect().Model(&rendition).Scan(ctx))
 			require.Equal(t, wantPublishes, adapter.publishCalls, rendition.ErrorMessage)
@@ -95,9 +103,22 @@ func TestComposerFirstCommentDelivery(t *testing.T) {
 			require.Equal(t, providerwrite.DeliveryLive, delivery.State)
 			require.Equal(t, "external-post-id", delivery.ExternalID)
 			segments := loadSegments(t, srv)
-			if tc.reject {
+			if tc.commentErr != nil {
+				require.Equal(t, models.RenditionStatusPublished, segments[0].Status)
+				require.Equal(t, "external-post-id", segments[0].ExternalID)
+				require.Empty(t, rendition.ErrorKind)
 				require.Equal(t, models.RenditionStatusFailed, segments[1].Status)
-				require.Equal(t, "meta:first_comment_rejected:20:1772107", segments[1].ErrorCode)
+				require.False(t, segments[1].ErrorRetryable)
+				require.Zero(t, segments[1].ErrorRetryAt)
+				if tc.commentErr == context.DeadlineExceeded {
+					require.Equal(t, FailureNetwork, segments[1].ErrorKind)
+				} else {
+					require.Equal(t, "meta:first_comment_rejected:20:1772107", segments[1].ErrorCode)
+				}
+				var failures []string
+				require.NoError(t, srv.db.NewSelect().Model((*models.PublicationLifecycleEvent)(nil)).Column("type").
+					Where("status = ?", lifecycle.StatusFailed).Scan(ctx, &failures))
+				require.Equal(t, []string{lifecycle.EventModerationActionFailed}, failures)
 			} else {
 				require.Equal(t, models.RenditionStatusPublished, segments[1].Status)
 				require.Equal(t, "comment-id", segments[1].ExternalID)

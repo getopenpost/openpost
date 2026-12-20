@@ -1,5 +1,10 @@
 import { parseChangelog, type ChangelogSection } from '@openpost/changelog';
-import { firstSentence, isHighlight, presentRelease } from '@openpost/changelog/release-items';
+import {
+	firstSentence,
+	isHighlight,
+	presentRelease,
+	releaseDemo
+} from '@openpost/changelog/release-items';
 import { readCanonicalChangelog } from '../../lib/changelog';
 import type { PageServerLoad } from './$types';
 
@@ -60,7 +65,7 @@ export const load = (async () => {
 			const text = [...section.lead, ...section.more]
 				.filter((group) => group.kind === 'New')
 				.flatMap((group) => group.items)
-				.map((item) => firstSentence(item))
+				.map((item) => firstSentence(releaseDemo(item) ? item.slice(0, -1) : item))
 				.find(isHighlight);
 			return text ? [{ label: section.label, displayDate: section.displayDate, text }] : [];
 		})

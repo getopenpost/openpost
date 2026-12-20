@@ -58,15 +58,21 @@ the fragment. Keep sources and intermediates in ignored `tmp/changelog/`.
 Each pair must fit in 500 kB. The encoder strips audio and metadata, limits
 the width to 960 pixels and enforces a duration of 5 to 10 seconds.
 
-Paste the printed link at the end of the bullet. The site embeds the loop
-below the text. GitHub and feed readers keep a link you can also share.
+Paste the printed link at the end of the bullet. The public changelog groups
+the posters by release. Each poster and its matching note open the same player.
+What’s New plays highlights on demand and links to the full gallery. GitHub
+and feed readers keep a direct link you can also share.
+
+For a short gallery title and caption, add the filename without `.mp4` to
+`config/changelog-captions.json`. Use `**Feature name**\nWhat someone can do.`
+The gallery and Discord share this copy. They fall back to the first sentence
+of the note.
 
 ## Discord announcements
 
-The release workflow turns each demo link into a ▶️ and posts the MP4 below
-the announcement. The first sentence of the bullet becomes the caption.
-To give a clip a shorter description, add its filename without `.mp4` as a
-key in `config/changelog-captions.json`. Describe what someone can do.
+The release workflow turns each demo link into a ▶️. For releases with more
+than four demos, the announcement links to the whole gallery and sends four
+highlights in one follow-up. Smaller releases include all their clips.
 
 If delivery stops, check the channel and the message IDs in the workflow
 summary before sending anything else. Run **Announce Release** with the

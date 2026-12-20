@@ -7,6 +7,7 @@ const identity = {
   avatar_url: "https://avatars.githubusercontent.com/u/316708436?v=4",
 };
 const noMentions = { allowed_mentions: { parse: [] } };
+const maxHighlights = 4;
 const demoLink =
   /\[([^\]\n]+)\]\((https:\/\/openpo\.st\/changelog-clips\/([a-z0-9]+(?:-[a-z0-9]+)*)\.mp4)\)$/;
 const titles = new Map([
@@ -67,33 +68,60 @@ export function announcement(release) {
       budget -= field.name.length + field.value.length;
     }
   }
+  const links = [
+    `[${abbreviated ? "All changes" : "Release notes"}](${release.url})`,
+    "[Open app](https://app.openpo.st)",
+    "[Self-host](https://openpo.st/docs/self-hosting)",
+  ].join(" · ");
   const embed = {
     title: "OpenPost " + release.tagName,
     url: release.url,
     color: 12012549,
     description:
-      "[" +
-      (abbreviated ? "All changes" : "Release notes") +
-      "](" +
-      release.url +
-      ") · [Open app](https://app.openpo.st) · [Self-host](https://openpo.st/docs/self-hosting)",
+      clips.size > maxHighlights
+        ? `**[Watch all ${clips.size} demos](https://openpo.st/changelog#${release.tagName})**\n${links}`
+        : links,
     fields,
     timestamp: release.publishedAt,
   };
   return { summary: { ...noMentions, embeds: [embed] }, clips };
 }
 
+// Prefer the first demo from each topic (analytics-share, analytics-export, etc.)
+// in release order, then fill any remaining slots from the same topics.
+function highlights(clips) {
+  const topics = new Set();
+  const first = [];
+  const others = [];
+  for (const entry of clips) {
+    const topic = entry[0].split("-", 1)[0];
+    if (topics.has(topic)) others.push(entry);
+    else first.push(entry);
+    topics.add(topic);
+    if (first.length === maxHighlights) break;
+  }
+  return first.concat(others).slice(0, maxHighlights);
+}
+
+function highlightCaption(text) {
+  const line = text.trim().replace(/\r?\n+/g, " · ");
+  const chars = Array.from(line);
+  return chars.length <= 180 ? line : chars.slice(0, 179).join("").trimEnd() + "…";
+}
+
 function* clipGroups(clips, captions) {
   const grouped = clips.size > 3;
+  const large = clips.size > maxHighlights;
   let number = 0;
   let group = [];
   let length = 0;
-  for (const [slug, fallback] of clips) {
+  for (const [slug, fallback] of large ? highlights(clips) : clips) {
     number++;
-    const description = (captions[slug] ?? fallback).slice(0, 1000);
+    const text = captions[slug] ?? fallback;
+    const description = large ? highlightCaption(text) : text.slice(0, 1000);
     const caption = grouped ? `**${number}.** ${description}` : description;
     const filename = grouped ? `${number}-${slug}.mp4` : `${slug}.mp4`;
-    if (group.length === (grouped ? 4 : 1) || length + caption.length > 2000) {
+    if (group.length === (grouped ? maxHighlights : 1) || length + caption.length > 2000) {
       yield group;
       group = [];
       length = 0;

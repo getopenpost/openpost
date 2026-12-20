@@ -6,6 +6,10 @@ import '@webgpu/types';
 
 declare global {
 	interface Window {
+		openPostStartup: {
+			disconnect(): void;
+			show(title: string, retry: string): void;
+		};
 		openPostConnection?: { state?: string; token?: string };
 	}
 

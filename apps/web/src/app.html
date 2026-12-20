@@ -54,6 +54,77 @@
 	</head>
 
 	<body data-sveltekit-preload-data="hover">
+		<template id="startup-error">
+			<main
+				data-testid="app-startup-error"
+				style="
+					position: fixed;
+					inset: 0;
+					overflow: auto;
+					display: grid;
+					place-content: safe center;
+					gap: 1rem;
+					padding: 1.5rem;
+					text-align: center;
+					font-family: system-ui, sans-serif;
+				"
+			>
+				<h1
+					id="startup-title"
+					style="margin: 0; font-size: 1.25rem; font-weight: 600; text-wrap: balance"
+				>
+					%startup.title%
+				</h1>
+				<button
+					type="button"
+					aria-describedby="startup-title"
+					style="
+						justify-self: center;
+						min-height: 44px;
+						padding: 0.5rem 1rem;
+						border: 1px solid currentColor;
+						border-radius: 0.5rem;
+						background: none;
+						color: inherit;
+						font: inherit;
+						cursor: pointer;
+					"
+				>
+					%startup.retry%
+				</button>
+			</main>
+		</template>
+		<script>
+			// SvelteKit imports the entry modules before any client hooks can run.
+			{
+				const template = document.getElementById('startup-error');
+				const show = (title, label) => {
+					const main = template.content.querySelector('main').cloneNode(true);
+					const heading = main.querySelector('h1');
+					const retry = main.querySelector('button');
+					if (title) heading.textContent = title;
+					if (label) retry.textContent = label;
+					retry.addEventListener('click', () => location.reload());
+					document.body.replaceChildren(main);
+					retry.focus();
+				};
+				const onFailure = (event) => {
+					const message = event.reason?.message;
+					if (typeof message !== 'string') return;
+					if (
+						message.includes('/_app/immutable/entry/') ||
+						message.includes('Importing a module script failed')
+					) {
+						show();
+					}
+				};
+				window.addEventListener('unhandledrejection', onFailure);
+				window.openPostStartup = {
+					show,
+					disconnect: () => window.removeEventListener('unhandledrejection', onFailure)
+				};
+			}
+		</script>
 		<div style="display: contents">%sveltekit.body%</div>
 	</body>
 </html>

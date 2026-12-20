@@ -198,6 +198,25 @@ test.describe("not found", () => {
 test.describe("chunk recovery navigation", () => {
   test.use({ serviceWorkers: "block" });
 
+  test("a failed app entry download offers a manual retry before client hooks load", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    const entry = "**/_app/immutable/entry/app.*.js";
+    await page.route(entry, (route) => route.abort("failed"));
+    await page.goto("/login");
+    const fallback = page.getByTestId("app-startup-error");
+    await expect(
+      fallback.getByRole("heading", { name: "OpenPost could not show this page" }),
+    ).toBeVisible();
+    const retry = fallback.getByRole("button", { name: "Try again" });
+    await expect(retry).toBeFocused();
+    await page.unroute(entry);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    await expect(fallback).toHaveCount(0);
+  });
+
   test("a persistent route import failure stops at a visible error", async ({ page }) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 390, height: 844 });

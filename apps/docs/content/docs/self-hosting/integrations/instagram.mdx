@@ -1,6 +1,6 @@
 ---
 title: Instagram
-description: Connect a professional account with Instagram Login, Facebook Login or Zernio.
+description: Connect a professional account with Unified Login, Instagram Login, Page-linked Facebook Login or Zernio.
 icon: instagram
 ---
 
@@ -13,34 +13,64 @@ You need an Instagram **Business** or **Creator** account.
 
 ## Connect through Meta
 
-Choose a login method before you configure the Meta app. Each needs different credentials.
+Meta recommends [Unified Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login) for new integrations. In OpenPost, choose **Instagram (Facebook Login)** and enter the **Instagram configuration ID**. You can connect without a Facebook Page.
 
-|                              | Instagram login                                                      | Facebook login                                   |
-| ---------------------------- | -------------------------------------------------------------------- | ------------------------------------------------ |
-| Connect button               | **Continue with Instagram**                                          | **Continue with Facebook**                       |
-| Needs a linked Facebook Page | No                                                                   | Only for the Page-linked flow; not Unified Login |
-| Credentials                  | Instagram App ID and Secret                                          | Meta App ID and Secret                           |
-| Provider app in OpenPost     | **Instagram (direct login)**, `"connection_mode": "instagram_login"` | **Instagram**, no `connection_mode`              |
+| Meta setup                        | Provider app in OpenPost                               | Connect button              |
+| --------------------------------- | ------------------------------------------------------ | --------------------------- |
+| Unified Login                     | **Instagram (Facebook Login)** with a configuration ID | **Continue with Facebook**  |
+| Facebook Login with a linked Page | **Instagram (Facebook Login)**                         | **Continue with Facebook**  |
+| Instagram Login                   | **Instagram (direct login)**                           | **Continue with Instagram** |
 
-You can configure both on the same server. A method that is not configured is disabled in the connect dialog.
+You can offer direct Instagram Login alongside one of the two Facebook Login options.
 
 ### What you need for Meta
 
 <BeforeYouStart>
 
 - `OPENPOST_APP_URL` set to your instance's public HTTPS origin, and `OPENPOST_MEDIA_URL` set to a public HTTPS media address. Meta must fetch media before it can publish it
-- The target Instagram account switched to **Business** or **Creator**. Page-linked Facebook login also needs a linked Page and a person who can manage it; Unified Login does not
+- Access to the business portfolio that owns the account for Unified Login, or permission to manage the linked Page for Page-based login
 - A [Meta developer app](https://developers.facebook.com/apps/) and a plan for app review and business verification where Meta requires them. App-role testing in development mode does not give other users access
 
 </BeforeYouStart>
 
 ### Configure the Meta app
 
-Both methods use this redirect URI, with your own domain:
+Use your own domain in the Instagram redirect URI for all three setups.
 
 ```text
 https://post.example.com/api/v1/accounts/instagram/callback
 ```
+
+#### New Meta apps: Unified Login with config_id
+
+<Steps>
+  <Step title="Open Unified Login.">
+    In the [Meta app dashboard](https://developers.facebook.com/apps/), go to **Use cases → Manage
+    messaging & content on Instagram → Customize → API setup with Unified login**. If the tab is
+    missing, check that a business portfolio owns the app and that the app uses **Facebook Login for
+    Business**.
+  </Step>
+  <Step title="Choose a configuration.">
+    Under **Configure your app**, select **Create new configuration** or choose one marked
+    **Instagram Login Compatible**. Check the preview for a **System-user access token**. Keep the
+    required `instagram_basic` and `instagram_manage_messages` permissions. Include
+    `instagram_content_publish` for publishing, `instagram_manage_comments` for comments and
+    `instagram_manage_insights` for analytics.
+  </Step>
+  <Step title="Save the redirect URL and copy the configuration ID.">
+    Select **Use this configuration**, enter the Instagram callback above under **Redirect URL** and
+    save. Copy the value of `config_id` from the **Login URL**. For example, if the URL contains
+    `&config_id=123456789&`, copy just `123456789`.
+  </Step>
+  <Step title="Copy the Meta App ID and App Secret.">
+    Open **App settings → Basic** in the same Meta app. The separate Instagram App ID and Secret are
+    for direct login.
+  </Step>
+</Steps>
+
+See Meta's [setup guide](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started) and [permission list](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/permissions). For users without an app role, request Advanced Access through App Review and switch the app to Live mode.
+
+#### Other login methods
 
 <Tabs group="instagram-auth">
   <Tab title="Instagram login">
@@ -74,7 +104,7 @@ Complete Meta's app review and business verification for your intended users. In
 OpenPost refreshes direct-login access tokens before they expire, and an expired or revoked token needs reconnection. Direct login does not offer Shopping tags or Facebook Page location search. See Meta's [Instagram Login documentation](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/) and [Content Publishing guide](https://developers.facebook.com/documentation/instagram-platform/content-publishing).
 
   </Tab>
-  <Tab title="Facebook login">
+  <Tab title="Page-linked Facebook login">
 
 <Steps>
   <Step title="Create or open an app with Facebook Login.">
@@ -112,49 +142,39 @@ Meta's [Instagram API documentation](https://developers.facebook.com/docs/instag
   </Tab>
 </Tabs>
 
-#### New Meta apps: Unified Login with config_id
-
-This applies to Facebook login only.
-
-Meta forces newer apps onto its **Unified Login** setup. If your app was created recently, the dashboard shows: "API setup with Instagram login is not available for newer apps. Your app uses API setup with Unified login instead." The standalone Instagram authorize endpoint then rejects the app with "Invalid platform app", and the Facebook dialog rejects explicit permission lists with "Invalid Scopes". Apps created before the change keep working with the scope-based flow above.
-
-For a newer app, authorize through a **Facebook Login for Business** configuration instead of a scope list:
-
-1. Open your app and go to **Use cases → Manage messaging & content on Instagram → Customize → API setup with Unified login**. The app must be owned by a business portfolio for the tab to appear.
-2. Select **Create new configuration**, choose **System-user access token**, grant it the Instagram permissions OpenPost needs (`instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`, `instagram_manage_messages`, `instagram_manage_insights`), and select **Use this configuration**.
-3. Enter your redirect URI and copy the **Configuration ID** (`config_id`). OpenPost sends this ID instead of a permission list.
-
-Then add `config_id` to your Instagram entry in `OPENPOST_PROVIDER_APPS`. Provider apps saved in **Settings** have no `config_id` field, so a Unified Login app must be configured in the environment. The field is optional, and an entry without it keeps using the permission list:
-
-```json
-{
-  "provider": "instagram",
-  "client_id": "your-meta-app-id",
-  "client_secret": "your-meta-app-secret",
-  "redirect_uri": "https://post.example.com/api/v1/accounts/instagram/callback",
-  "config_id": "your-facebook-login-for-business-configuration-id"
-}
-```
-
-With a `config_id`, OpenPost asks Meta for an authorization code (`response_type=code` with `override_default_response_type=true`). A configuration that issues **System-user access tokens** returns a token that never expires or lasts 60 days, and OpenPost keeps it as issued. A configuration that issues short-lived **User access tokens** is upgraded to a long-lived token, as in the scope-based flow. OpenPost inspects configured tokens once during exchange: user tokens keep Page-linked account discovery, while system-user tokens use Unified Login discovery.
-
-With Unified Login, OpenPost discovers the Instagram accounts shared from the selected business portfolio through `/me/assigned_instagram_accounts`. A linked Facebook Page is not required. Each selected profile keeps the system-user token and its expiry; OpenPost does not replace it with a Page token.
-
-In OpenPost, choose **Continue with Facebook** for this configuration. Select the business portfolio that owns your professional Instagram account, then share the intended profile. If you manage several profiles, add them to the portfolio and connect each one in OpenPost. A private personal profile can stay personal; only the profiles you connect must be Business or Creator accounts.
-
-See Meta's [Instagram API with Unified Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login) and [Facebook Login for Business](https://developers.facebook.com/docs/facebook-login/facebook-login-for-business/) documentation. Test each publishing format you intend to use; a successful image post does not verify Reels, Stories or optional account features.
-
 ### Save the credentials in OpenPost
 
 <Tabs group="provider-apps">
   <Tab title="Settings form">
 
-As an instance administrator, open **Settings → Instance → Configuration → Provider apps**. For Instagram login choose **Instagram (direct login)** and enter the Instagram App ID and Secret. For Facebook login choose **Instagram** and enter the Meta App ID and Secret. The callback URL is derived from `OPENPOST_APP_URL`. Save, then restart OpenPost.
+1. As an instance administrator, open **Settings → Instance → Configuration → Provider apps**. Choose **Edit** if you already saved the app.
+2. Choose the provider app that matches your setup.
+   - **Instagram (Facebook Login)** uses the **Meta App ID** and **Meta App Secret**. For Unified Login, paste `config_id` into **Instagram configuration ID**. Leave it blank if your Page-linked app requests individual permissions.
+   - **Instagram (direct login)** uses the **Instagram App ID** and **Instagram App Secret**.
+3. Leave the callback blank to use the one derived from `OPENPOST_APP_URL`. Save and restart OpenPost.
+
+To publish to a [Facebook Page](/self-hosting/integrations/facebook) with the same Meta app, add **Facebook Pages** separately. Register both callbacks in Meta. The Instagram configuration ID belongs only on the Instagram entry.
 
   </Tab>
   <Tab title="Environment JSON">
 
-Add the entry for your method to your `OPENPOST_PROVIDER_APPS` array, replacing the domain and credentials. Instagram login:
+For Unified Login, set `OPENPOST_PROVIDER_APPS` to this array or add its object to your existing array. Replace the example domain, credentials and configuration ID. Keep the ID in quotes.
+
+```json
+[
+  {
+    "provider": "instagram",
+    "client_id": "your-meta-app-id",
+    "client_secret": "your-meta-app-secret",
+    "redirect_uri": "https://post.example.com/api/v1/accounts/instagram/callback",
+    "config_id": "123456789"
+  }
+]
+```
+
+For Page-linked Facebook Login with individual permissions, omit `config_id`. An existing Facebook Login for Business configuration that issues a user token still needs a linked Page.
+
+For direct Instagram Login, use this entry with the credentials from Instagram API setup.
 
 ```json
 {
@@ -166,35 +186,25 @@ Add the entry for your method to your `OPENPOST_PROVIDER_APPS` array, replacing 
 }
 ```
 
-Facebook login:
-
-```json
-{
-  "provider": "instagram",
-  "client_id": "your-meta-app-id",
-  "client_secret": "your-meta-app-secret",
-  "redirect_uri": "https://post.example.com/api/v1/accounts/instagram/callback"
-}
-```
-
-Keep both entries to offer both methods.
+Restart OpenPost after changing the environment. If you edited `.env`, recreate the container.
 
   </Tab>
 </Tabs>
 
-Environment variables win over values saved in the form. See [provider apps](/self-hosting/configuration#provider-apps).
+An [environment entry](/self-hosting/configuration#provider-apps) overrides the saved app for the same login method. If the form is locked, edit that entry or remove it and restart before using the form.
 
 ### Connect and test
 
 <Steps>
   <Step title="Open Accounts and choose Instagram.">
-    Select **Continue with Instagram** or **Continue with Facebook**.
+    For Unified Login or Page-linked login, select **Continue with Facebook**. For direct login,
+    select **Continue with Instagram**.
   </Step>
   <Step title="Authorize the account.">
-    For Instagram login, authorize the professional account. For Facebook login, sign in as the
-    person who manages the linked Page, grant Page access, and select the Instagram account Meta
-    returns. For Unified Login, select the owning business portfolio and share the professional
-    Instagram account; no Page is needed.
+    With Unified Login, sign in through Meta with Instagram or Facebook, select the business
+    portfolio that owns the account and share the professional profile. For Page-linked login, grant
+    access to the linked Page and select the Instagram account. For direct login, authorize the
+    professional account.
   </Step>
   <Step title="Publish one image with a short caption.">
     Confirm the result in OpenPost and on Instagram. Instagram requires media, but OpenPost can turn
@@ -218,6 +228,13 @@ To use Unified Login without a Facebook Page, confirm that the Facebook Login fo
 
 For Page-linked Facebook login, verify the account is linked to a Page the signed-in person can manage and that the Page and Instagram permissions were granted. Direct Instagram Login is another option for apps that support it.
 
+<details>
+<summary>How OpenPost selects accounts</summary>
+
+With `config_id`, OpenPost requests an authorization code with `override_default_response_type=true`. OpenPost checks the token type during exchange. For a [system-user token](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/authentication), it reads `/me/assigned_instagram_accounts` and keeps the token and its expiry for each selected account. For a user token, it upgrades short-lived tokens and looks for Instagram accounts linked to Pages.
+
+</details>
+
 #### Media creation fails
 
 For a direct Meta connection, fetch a specific uploaded file URL under `OPENPOST_MEDIA_URL` from outside your network. It must be public HTTPS and return the correct file and media type.
@@ -228,7 +245,7 @@ Check app review, the scopes granted in consent and the exact redirect URI. Reco
 
 #### A new Meta app fails with "Invalid platform app" or "Invalid Scopes"
 
-Meta forces newer apps onto Unified Login. Use a Facebook Login for Business configuration and add its `config_id` to the Instagram provider app entry, as in the Unified Login note under [Configure the Meta app](#configure-the-meta-app).
+Check whether your app uses [Unified Login](#configure-the-meta-app). In **Provider apps**, edit **Instagram (Facebook Login)** and verify the Meta App ID, Meta App Secret and Instagram configuration ID all come from the same app. Save, restart OpenPost and try **Continue with Facebook** again.
 
 #### OpenPost could not exchange the authorization code
 

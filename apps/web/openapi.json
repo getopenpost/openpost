@@ -17524,6 +17524,10 @@
 						"description": "OAuth client or application ID",
 						"type": "string"
 					},
+					"config_id": {
+						"description": "Facebook Login for Business configuration ID for Instagram",
+						"type": "string"
+					},
 					"connection_mode": {
 						"description": "Instance-owned provider connection mode",
 						"type": "string"
@@ -22650,6 +22654,10 @@
 					},
 					"client_secret": {
 						"description": "OAuth client secret. Omit to preserve the existing secret when updating.",
+						"type": "string"
+					},
+					"config_id": {
+						"description": "Facebook Login for Business configuration ID for Instagram. Omit to keep the saved ID or send an empty string to request individual permissions.",
 						"type": "string"
 					},
 					"connection_mode": {

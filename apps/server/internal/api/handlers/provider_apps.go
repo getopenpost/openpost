@@ -30,6 +30,7 @@ type ProviderAppResponse struct {
 	ConnectionMode          string `json:"connection_mode" doc:"Instance-owned provider connection mode"`
 	Name                    string `json:"name,omitempty" doc:"Optional provider app display name"`
 	ClientID                string `json:"client_id" doc:"OAuth client or application ID"`
+	ConfigID                string `json:"config_id,omitempty" doc:"Facebook Login for Business configuration ID for Instagram"`
 	RedirectURI             string `json:"redirect_uri,omitempty" doc:"OAuth redirect URI"`
 	InstanceURL             string `json:"instance_url,omitempty" doc:"Federated provider instance URL"`
 	BotUsername             string `json:"bot_username,omitempty" doc:"Public bot username without the at-sign"`
@@ -55,6 +56,7 @@ type SaveProviderAppInput struct {
 		ConnectionMode string  `json:"connection_mode,omitempty" doc:"Provider connection mode; inferred when omitted"`
 		Name           string  `json:"name,omitempty" doc:"Optional provider app display name"`
 		ClientID       string  `json:"client_id,omitempty" doc:"OAuth client or application ID"`
+		ConfigID       *string `json:"config_id,omitempty" doc:"Facebook Login for Business configuration ID for Instagram. Omit to keep the saved ID or send an empty string to request individual permissions."`
 		ClientSecret   *string `json:"client_secret,omitempty" doc:"OAuth client secret. Omit to preserve the existing secret when updating."`
 		RedirectURI    string  `json:"redirect_uri,omitempty" doc:"OAuth redirect URI"`
 		InstanceURL    string  `json:"instance_url,omitempty" doc:"Federated provider instance URL"`
@@ -173,6 +175,7 @@ func (h *ProviderAppHandler) listProviderApps(ctx context.Context, _ *struct{}) 
 			ConnectionMode:          app.ConnectionMode,
 			Name:                    app.Name,
 			ClientID:                app.ClientID,
+			ConfigID:                app.ConfigID,
 			RedirectURI:             app.RedirectURI,
 			InstanceURL:             app.InstanceURL,
 			BotUsername:             app.BotUsername,
@@ -226,6 +229,7 @@ func (h *ProviderAppHandler) saveProviderApp(ctx context.Context, input *SavePro
 		ConnectionMode: appConfig.ConnectionMode,
 		Name:           appConfig.Name,
 		ClientID:       appConfig.ClientID,
+		ConfigID:       input.Body.ConfigID,
 		ClientSecret:   input.Body.ClientSecret,
 		RedirectURI:    appConfig.RedirectURI,
 		InstanceURL:    appConfig.InstanceURL,
@@ -280,6 +284,7 @@ func providerAppResponse(app models.ProviderApp) ProviderAppResponse {
 		ConnectionMode:          config.ConnectionMode,
 		Name:                    app.Name,
 		ClientID:                app.ClientID,
+		ConfigID:                app.ConfigID,
 		RedirectURI:             app.RedirectURI,
 		InstanceURL:             app.InstanceURL,
 		BotUsername:             app.BotUsername,

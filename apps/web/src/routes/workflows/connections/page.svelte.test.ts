@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { QueryClient, QueryClientProvider } from '@tanstack/svelte-query';
-import type { Workspace } from '#lib/api/client.ts';
+import { client, type Workspace } from '#lib/api/client.ts';
 import { workflowQueryAPI } from '#lib/query/workflows.ts';
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 import Connections from './+page.svelte';
@@ -66,4 +66,29 @@ it('discards an unsaved secret when switching workspaces', async () => {
 	await page.getByLabelText('Personal access token').fill('test-only');
 	workspaceCtx.currentWorkspace = { ...workspace, id: 'workspace-b' };
 	await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+});
+
+it('retries a lost connection create until the secret changes or the dialog resets', async () => {
+	const post = vi.fn().mockRejectedValue(new Error('Response lost'));
+	vi.spyOn(client, 'POST').mockImplementation(post);
+	const secret = page.getByLabelText('Personal access token');
+	const save = page.getByRole('button', { name: 'Save connection' });
+	await secret.fill('first-secret');
+	await save.click();
+	await expect.element(page.getByText('Response lost')).toBeVisible();
+	await save.click();
+	await secret.fill('second-secret');
+	await save.click();
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	await page.getByRole('button', { name: 'Add connection' }).click();
+	await page.getByLabelText('Connection name').fill('Releases');
+	await secret.fill('second-secret');
+	await save.click();
+
+	expect(post).toHaveBeenCalledTimes(4);
+	const keys = post.mock.calls.map(([, request]) => request.params.header['Idempotency-Key']);
+	for (const key of keys) expect(key).toMatch(/^[a-f0-9-]{36}$/);
+	expect(keys[1]).toBe(keys[0]);
+	expect(keys[2]).not.toBe(keys[1]);
+	expect(keys[3]).not.toBe(keys[2]);
 });

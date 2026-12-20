@@ -9,7 +9,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Label } from '@openpost/ui/components/label';
-	import { createWorkflowDraft } from './api';
+	import { workflowDraftCreation } from './api';
 	import { intervalOptions, repeatPostDefinition } from './catalog';
 	import Choice from './choice.svelte';
 
@@ -21,6 +21,7 @@
 		onclose: () => void;
 	} = $props();
 
+	const createWorkflowDraft = workflowDraftCreation();
 	let minutes = $state(10080);
 	let busy = $state(false);
 	let savedID = $state('');
@@ -47,8 +48,8 @@
 		try {
 			const workflow = await createWorkflowDraft(
 				post.workspace_id,
-				workflowName(),
-				repeatPostDefinition(post, minutes)
+				{ name: workflowName(), definition: repeatPostDefinition(post, minutes) },
+				{ postID: post.id, revision: post.revision, minutes }
 			);
 			if (disposed) return;
 			savedID = workflow.id;

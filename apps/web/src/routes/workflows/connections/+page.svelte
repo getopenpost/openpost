@@ -3,6 +3,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { workflowConnectionsQueryOptions } from '@openpost/query-catalog';
 	import { workflowQueryAPI } from '#lib/query/workflows.ts';
+	import { CreationAttempt } from '#lib/query/creation-attempt.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import {
@@ -53,10 +54,12 @@
 				.includes(search.toLowerCase())
 		)
 	);
+	const creation = new CreationAttempt();
 	const actorID = $derived($auth.user?.id);
 	const scope = $derived({ actorID, workspaceID, canAdmin });
 	$effect(() => {
 		void scope;
+		creation.reset();
 		busy = false;
 		adding = false;
 		rotating = null;
@@ -68,6 +71,7 @@
 	});
 
 	function openConnection(connection: Connection | null = null) {
+		creation.reset();
 		rotating = connection;
 		name = '';
 		host = '';
@@ -85,12 +89,17 @@
 		error = '';
 		try {
 			if (rotating) await rotateConnection(workspaceID, rotating.id, token);
-			else
-				await createConnection(workspaceID, name, token, {
+			else {
+				const fields = {
+					name,
 					kind,
 					host: kind === 'github' ? '' : host,
 					header_name: kind === 'header' ? header : ''
-				});
+				};
+				const { key } = creation.begin([workspaceID, fields]);
+				await createConnection(workspaceID, { ...fields, token }, key);
+				creation.reset(key);
+			}
 			if (scope !== startedIn) return;
 			token = '';
 			name = '';
@@ -301,6 +310,7 @@
 				autocomplete="new-password"
 				required
 				disabled={busy}
+				oninput={() => creation.reset()}
 				bind:value={token}
 			/>{#if kind === 'github'}
 				<p id="connection-auth-help" class="text-xs text-muted-foreground">

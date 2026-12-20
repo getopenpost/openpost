@@ -23,7 +23,7 @@
 	import Disclosure from '#lib/components/disclosure.svelte';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import {
-		createWorkflowDraft,
+		workflowDraftCreation,
 		deleteWorkflow,
 		type Workflow,
 		type Definition
@@ -241,10 +241,13 @@
 		const card = runList?.querySelector<HTMLButtonElement>(`#workflow-run-${CSS.escape(origin)}`);
 		(card ?? runList)?.focus();
 	}
-	async function create(
-		name: string = m.workflows_untitled(),
-		definition: Definition = { schema: 1, source: { kind: 'manual' }, steps: [] }
-	) {
+	const createWorkflowDraft = $derived.by(() => {
+		// Leaving the setup form ends its retry lifetime.
+		void tab;
+		void replyTemplate;
+		return workflowDraftCreation();
+	});
+	async function create(draft?: { name: string; definition: Definition }, templateID?: string) {
 		if (createDisabled) return;
 		const origin = page.url.href;
 		const setup = replyTemplate;
@@ -252,7 +255,7 @@
 		busy = true;
 		error = '';
 		try {
-			const workflow = await createWorkflowDraft(workspaceID, name, definition);
+			const workflow = await createWorkflowDraft(workspaceID, draft, templateID);
 			if (!current()) return;
 			savedID = workflow.id;
 			await goto(`/workflows/${savedID}`);
@@ -381,7 +384,7 @@
 						accounts={accountsQuery.data ?? []}
 						{workspaceID}
 						busy={createDisabled}
-						onsubmit={create}
+						onsubmit={(name, definition) => create({ name, definition })}
 						onclose={() => (replyTemplate = null)}
 					/>
 				{/key}
@@ -409,7 +412,11 @@
 										onclick={() => {
 											if (template.definition.source.kind === 'comment_received')
 												replyTemplate = template;
-											else void create(template.name, template.definition);
+											else
+												void create(
+													{ name: template.name, definition: template.definition },
+													template.id
+												);
 										}}>{m.workflows_use_template()}</Button
 									>
 								</div>{/each}

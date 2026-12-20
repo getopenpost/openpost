@@ -4,6 +4,7 @@
 	import { client, type SocialAccount as ConnectedAccount } from '#lib/api/client.ts';
 	import { loadWorkspaceSocialSets } from '#lib/api/performance-cache.ts';
 	import { openPostQueryKeys } from '@openpost/query-catalog';
+	import { CreationAttempt } from '#lib/query/creation-attempt.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import {
 		captureQueryMutationSession,
@@ -222,6 +223,7 @@
 	$effect(() => {
 		if (workspaceId === mutationWorkspaceId) return;
 		mutationWorkspaceId = workspaceId;
+		creation.reset();
 		mutationSequence += 1;
 		manageOpen = false;
 		editorId = '';
@@ -305,7 +307,10 @@
 		pickerOpen = false;
 	}
 
+	const creation = new CreationAttempt<{ locale: string; region: string }>();
+
 	function startNewSet() {
+		creation.reset();
 		resetSettingsEditor();
 		editorId = '';
 		editorName = '';
@@ -623,23 +628,20 @@
 				settleQueryMutationSession(view.session, response);
 				if (saveError) throw new Error(saveError.detail || m.social_set_save_failed());
 			} else {
+				const input = { workspace_id: view.workspaceId, name, is_default: isDefault, accounts };
+				const { key, defaults } = creation.begin(input, { locale, region });
 				const {
 					data,
 					error: saveError,
 					response
 				} = await client.POST('/social-sets', {
-					body: {
-						workspace_id: view.workspaceId,
-						name,
-						is_default: isDefault,
-						locale,
-						region,
-						accounts
-					}
+					params: { header: { 'Idempotency-Key': key } },
+					body: { ...input, ...defaults }
 				});
 				settleQueryMutationSession(view.session, response);
 				if (saveError || !data) throw new Error(saveError?.detail || m.social_set_save_failed());
 				if (data.workspace_id !== view.workspaceId) throw new Error(m.social_set_save_failed());
+				creation.reset(key);
 				savedID = data.id;
 			}
 			const queryKey = openPostQueryKeys.socialSets(view.workspaceId);

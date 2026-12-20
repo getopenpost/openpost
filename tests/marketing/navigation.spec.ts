@@ -109,6 +109,24 @@ test.describe("marketing", () => {
     ).toBe(true);
   });
 
+  for (const path of ["/agencies", "/pricing"]) {
+    test(`${path} keeps plan choices in view with enlarged text`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 720 });
+      await page.goto(path);
+      await dismissTelemetryConsent(page);
+      await page.evaluate(async () => {
+        document.documentElement.style.fontSize = "200%";
+        await document.fonts.ready;
+      });
+      if (path === "/pricing") {
+        const yearly = page.getByRole("button", { name: /Yearly/ });
+        await yearly.click();
+        await expect(yearly).toHaveAttribute("aria-pressed", "true");
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    });
+  }
+
   test("public changelog is generated from the canonical release record", async ({ page }) => {
     const canonicalSection = parseChangelog(
       readFileSync(new URL("../../CHANGELOG.md", import.meta.url), "utf8"),
